@@ -1,4 +1,5 @@
 import argparse
+import datetime
 import hashlib
 import io
 import json
@@ -17,6 +18,7 @@ import gate_receipt
 import harness_runtime
 import local_paths
 import notarize
+import package_windows
 import release
 from release import release_guard,source_state,sources_moved
 from source_fingerprint import shipping_path
@@ -150,6 +152,7 @@ class CanonicalReleaseTests(unittest.TestCase):
         for name in [*release.source_fingerprint.RELEASE_TOOLS,'tools/qa/suites.json']:
             path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.touch()
         path=root/'app/packaging/release.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(profile))
+        (root/'app/packaging/entitlements').mkdir();(root/'app/packaging/entitlements/main.plist').write_text('main entitlements')
         self.git(root,'add','.');self.git(root,'commit','-m','release fixture')
         art=root/'.local/art';(art/'brand').mkdir(parents=True);(art/'art-manifest.json').write_text('{}');(art/'brand/AppIcon.icns').write_text('icon')
     def receipt(self,root,profile='commit',**fields):
@@ -179,10 +182,13 @@ class CanonicalReleaseTests(unittest.TestCase):
             (run or no_run)(['prepare',str(cache),str(root_)])
             return Path('/cache/Electron.app'),dict(schema='endfield-electron-runtime/v1',version='45.4.1',sha256='e'*64,files={'x':{}})
         electron.prepare=prepare
+        def vpk(cache,root_):
+            (run or no_run)(['prepare_vpk',str(cache),str(root_)])
+            return Path('/cache/vpk/vpk'),{'DOTNET_ROOT':'/cache/dotnet'}
         profile_hash=hashlib.sha256(release.default_profile(root).read_bytes()).hexdigest()
         with mock.patch.dict(sys.modules,{'harness_runtime':runtime,'electron_runtime':electron}),mock.patch.object(release.source_fingerprint,'compute',return_value=({release.source_fingerprint.PROFILE_KEY:profile_hash},'F'*64)),\
                 mock.patch.object(release.subprocess,'run',side_effect=run_or_git),mock.patch.object(release.subprocess,'check_output',side_effect=check_output),\
-                mock.patch.object(release,'build_web',side_effect=lambda root,ui:ui) as web:
+                mock.patch.object(release,'build_web',side_effect=lambda root,ui:ui) as web,mock.patch.object(release,'prepare_vpk',side_effect=vpk):
             release.build(args,root=root)
         return web
     def test_release_without_gate_receipt_is_refused_before_any_subprocess(self):
@@ -324,19 +330,25 @@ class CanonicalReleaseTests(unittest.TestCase):
                 components=[dict(id=id,version='1',tree_sha256=hashlib.sha256(id.encode()).hexdigest(),placement='bundle')
                     for id in ['renderer','web-ui','agentd','characters.fixture']]
                 fuses=dict(file='f',version='1',fuses={'RunAsNode':'disabled'}) if '--electron-app' in argv else None
-                output.mkdir(parents=True);(output/'staging-manifest.json').write_text(json.dumps(dict(
+                output.mkdir(parents=True);(output/'Agentic Complex.app/Contents').mkdir(parents=True)
+                (output/'staging-manifest.json').write_text(json.dumps(dict(
                     app='Agentic Complex.app',layout='portable',host=host,components=components,electron_fuses=fuses)))
                 (output/'source-manifest.json').write_text(json.dumps(dict(fingerprint='F'*64)))
+            if argv[1:2]==['pack']:
+                releases=Path(argv[argv.index('--outputDir')+1]);releases.mkdir()
+                (releases/'AgenticComplex-osx-arm64-stable-Portable.zip').write_bytes(b'portable')
+            if argv[:3]==['ditto','-x','-k']:(Path(argv[4])/'Agentic Complex.app/Contents/MacOS').mkdir(parents=True)
+            if argv[:2]==['hdiutil','create']:Path(argv[-1]).write_bytes(b'dmg')
             if 'artifact_smoke.py' in argv[2]:
                 self.assertEqual(argv[3:8],['--app',str(output/'Agentic Complex.app'),'--fingerprint','F'*64,'--output'])
                 Path(argv[8]).write_text(json.dumps(dict(result=smoke_result,error=None if smoke_result=='PASS' else 'no HOSTLINK hello character= within 180 s')))
             return subprocess.CompletedProcess(argv,0 if smoke_result=='PASS' else 1)
         return run
-    def profile_release(self,root,ui_art,**fields):
+    def profile_release(self,root,ui_art,build_version='1',**fields):
         """Runs a full stubbed release on a --profile whose ui_art and fields are given; returns the package_app.py argv."""
         doc=json.loads((root/'app/packaging/release.json').read_text());doc['ui_art']=ui_art;doc.update(fields)
-        return self.release_command(root,doc)
-    def release_command(self,root,doc):
+        return self.release_command(root,doc,build_version)
+    def release_command(self,root,doc,build_version='1'):
         """Runs a full stubbed release on the profile document doc; returns the package_app.py argv."""
         output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc))
         commands=[];package=self.packaging(output,'PASS')
@@ -344,7 +356,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             commands.append(argv);return package(argv,**k)
         with mock.patch.dict(os.environ,{'AAC_RELEASE_PROFILE':str(profile)}),mock.patch('sys.stdout',new_callable=io.StringIO):
             gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-            self.build(root,self.args(output=output,profile=profile),run=run)
+            self.build(root,self.args(output=output,profile=profile,build_version=build_version),run=run)
         return next(argv for argv in commands if len(argv)>2 and 'package_app.py' in argv[2])
     def test_profile_with_null_ui_art_ships_without_art_or_icon(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -392,13 +404,14 @@ class CanonicalReleaseTests(unittest.TestCase):
                 self.build(root,self.args(output=output),run=self.packaging(output,'FAIL'))
             self.assertNotIn('release_ready',out.getvalue())
             self.assertFalse((output/'release-receipt.json').exists())
-    def shell_release(self,root,identity='-',status='Accepted',skip=False,**fields):
+    def shell_release(self,root,identity='-',status='Accepted',skip=False,observe=None,**fields):
         """A full stubbed release on the fixture profile plus fields, signed as identity; returns (commands, receipt)."""
         doc=json.loads((root/'app/packaging/release.json').read_text());doc.update(fields)
         output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc))
         commands=[];package=self.packaging(output,'PASS')
         def run(argv,**k):
             commands.append((argv,k))
+            if observe:observe(argv)
             return package(argv,**k)
         def notarized(app,keychain_profile):
             commands.append((['notarize',str(app),keychain_profile],{}))
@@ -470,12 +483,10 @@ class CanonicalReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'^web build lacks '+release.WEB_PAGES[-1]+'$'):release.check_web(ui)
     def test_a_notary_profile_notarizes_only_a_developer_id_signature_after_signing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);app=str(root/'out/release/Agentic Complex.app')
+            root=Path(tmp);self.release_repo(root);output=root/'out/release';dmg=str(output/'Agentic Complex.dmg')
             commands,receipt=self.shell_release(root,'Developer ID Application: Example (TEAMID1234)',notary_keychain_profile='ac-notary')
             argvs=[argv for argv,_ in commands]
-            order=[next(i for i,argv in enumerate(argvs) if any(key in part for part in argv)) for key in ('sign_bundle.sh','notarize','inventory_app.py','artifact_smoke.py')]
-            self.assertEqual(order,sorted(order))
-            self.assertIn(['notarize',app,'ac-notary'],argvs)
+            self.assertEqual([argv for argv in argvs if argv[0]=='notarize'],[['notarize',dmg,'ac-notary']])
             self.assertEqual(receipt['notarization'],dict(id='sub-1',status='Accepted'))
             shutil.rmtree(root/'out/release')
             with self.assertRaisesRegex(ValueError,'^notarization Invalid: submission sub-1$'):
@@ -486,6 +497,88 @@ class CanonicalReleaseTests(unittest.TestCase):
             commands,receipt=self.shell_release(root,'Developer ID Application: Example (TEAMID1234)')
             self.assertFalse([argv for argv,_ in commands if argv[0]=='notarize'])
             self.assertIsNone(receipt['notarization'])
+    def step(self,argvs,match):
+        """The index of the one command match accepts."""
+        found=[i for i,argv in enumerate(argvs) if match(argv)]
+        self.assertEqual(len(found),1,found);return found[0]
+    def test_vpk_signs_and_notarizes_the_app_it_packs_and_the_dmg_of_its_portable_zip_is_notarized(self):
+        identity='Developer ID Application: Example (TEAMID1234)'
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root);output=root/'out/release';app=output/'Agentic Complex.app';dmg=output/'Agentic Complex.dmg'
+            seen={}
+            def entitlements(argv):
+                if argv[1:2]==['pack']:
+                    path=Path(argv[argv.index('--signEntitlements')+1]);seen['entitlements']=(path.name,path.read_text())
+            commands,receipt=self.shell_release(root,identity,notary_keychain_profile='ac-notary',app_version='0.3.0',observe=entitlements)
+            argvs=[argv for argv,_ in commands]
+            sign=self.step(argvs,lambda argv:argv==['bash',str(root/'tools/platform/sign_bundle.sh'),str(app)])
+            prepare=self.step(argvs,lambda argv:argv==['prepare_vpk',str(root/'.local/cache/velopack'),str(root)])
+            pack=self.step(argvs,lambda argv:argv[:2]==['/cache/vpk/vpk','pack'])
+            portable=output/'releases/AgenticComplex-osx-arm64-stable-Portable.zip'
+            unzip=self.step(argvs,lambda argv:argv[:4]==['ditto','-x','-k',str(portable)])
+            image=self.step(argvs,lambda argv:argv[:2]==['hdiutil','create'])
+            signed=self.step(argvs,lambda argv:argv[0]=='codesign')
+            notarized=self.step(argvs,lambda argv:argv[0]=='notarize')
+            inventory=self.step(argvs,lambda argv:any('inventory_app.py' in part for part in argv))
+            smoke=self.step(argvs,lambda argv:any('artifact_smoke.py' in part for part in argv))
+            self.assertEqual([sign,prepare,pack,unzip,image,signed,notarized,inventory,smoke],sorted([sign,prepare,pack,unzip,image,signed,notarized,inventory,smoke]))
+            argv,kwargs=commands[pack]
+            options={argv[i]:argv[i+1] for i in range(2,len(argv)-1) if argv[i].startswith('--') and not argv[i+1].startswith('--')}
+            self.assertEqual({k:options[k] for k in ('--packId','--packVersion','--packDir','--mainExe','--packTitle','--runtime','--outputDir')},
+                {'--packId':'AgenticComplex','--packVersion':'0.3.0-1','--packDir':str(app),'--mainExe':'AgenticComplex',
+                 '--packTitle':'Agentic Complex','--runtime':'osx-arm64','--outputDir':str(output/'releases')})
+            flags=['--channel','osx-arm64-stable','--noInst','--signAppIdentity',identity,'--signDisableDeep','--signEntitlements',
+                   options['--signEntitlements'],'--notaryProfile','ac-notary']
+            self.assertEqual(argv[argv.index('--channel'):argv.index('--notaryProfile')+2],flags)
+            self.assertEqual(argv[-2:],['--skip-updates','--legacyConsole'])
+            self.assertNotIn('--noPortable',argv)
+            self.assertEqual(seen['entitlements'],('main.entitlements','main entitlements'))
+            self.assertEqual((kwargs['check'],kwargs['env']['DOTNET_ROOT']),(True,'/cache/dotnet'))
+            folder=argvs[unzip][4]
+            self.assertEqual(argvs[image],['hdiutil','create','-volname','Agentic Complex','-srcfolder',folder,'-format','UDZO',str(dmg)])
+            self.assertEqual(argvs[signed],['codesign','--force','--timestamp','--sign',identity,str(dmg)])
+            self.assertEqual(argvs[notarized],['notarize',str(dmg),'ac-notary'])
+            # The app beside the receipts is the one vpk packed, unpacked from its Portable.zip.
+            self.assertTrue((app/'Contents/MacOS').is_dir());self.assertFalse(Path(folder).exists())
+            self.assertFalse([argv for argv in argvs if argv[0]=='bash' and str(app) not in argv and 'sign_bundle.sh' in ' '.join(argv)])
+            self.assertEqual((receipt['dmg'],receipt['velopack']),('Agentic Complex.dmg',dict(pack_id='AgenticComplex',version='0.3.0-1',channel='osx-arm64-stable')))
+    def test_without_a_developer_id_vpk_signs_nothing_and_sign_bundle_signs_the_unpacked_app(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root);output=root/'out/release'
+            commands,receipt=self.shell_release(root,'-',skip=True,notary_keychain_profile='ac-notary')
+            argvs=[argv for argv,_ in commands]
+            pack=next(argv for argv in argvs if argv[1:2]==['pack'])
+            self.assertFalse({'--signAppIdentity','--signDisableDeep','--signEntitlements','--notaryProfile'}&set(pack))
+            self.assertEqual(pack[pack.index('--channel'):pack.index('--noInst')+1],['--channel','osx-arm64-stable','--noInst'])
+            folder=next(argv for argv in argvs if argv[:3]==['ditto','-x','-k'])[4]
+            signs=[argv[2] for argv in argvs if argv[:2]==['bash',str(root/'tools/platform/sign_bundle.sh')]]
+            self.assertEqual(signs,[str(output/'Agentic Complex.app'),str(Path(folder)/'Agentic Complex.app')])
+            self.assertLess(argvs.index(next(argv for argv in argvs if argv[2:3]==[signs[1]])),argvs.index(next(argv for argv in argvs if argv[0]=='hdiutil')))
+            self.assertFalse([argv for argv in argvs if argv[0] in ('codesign','notarize')])
+            self.assertIsNone(receipt['notarization'])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root)
+            commands,_=self.shell_release(root,'Developer ID Application: Example (TEAMID1234)',skip=True,notary_keychain_profile='ac-notary')
+            argvs=[argv for argv,_ in commands]
+            pack=next(argv for argv in argvs if argv[1:2]==['pack'])
+            self.assertIn('--signAppIdentity',pack);self.assertNotIn('--notaryProfile',pack)
+            self.assertEqual(len([argv for argv in argvs if argv[0]=='codesign']),1)
+            self.assertFalse([argv for argv in argvs if argv[0]=='notarize'])
+    def test_the_default_build_version_has_no_leading_zeros_and_rises_with_the_time(self):
+        times=[datetime.datetime(2026,1,2,0,0,0),datetime.datetime(2026,1,2,0,0,5),datetime.datetime(2026,1,2,9,15,3),
+               datetime.datetime(2026,1,2,10,0,0),datetime.datetime(2026,1,2,23,59,59),datetime.datetime(2026,1,3,0,0,1)]
+        versions=[release.default_build_version(t) for t in times]
+        self.assertEqual(versions,['20260102.0','20260102.5','20260102.91503','20260102.100000','20260102.235959','20260103.1'])
+        for version in versions:self.assertRegex(package_windows.release_version('0.2.0',version),r'^0\.2\.0-[1-9]\d*\.(0|[1-9]\d*)$')
+        self.assertEqual(sorted(versions,key=lambda v:[int(n) for n in v.split('.')]),versions)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root)
+            with mock.patch.object(release,'default_build_version',return_value='20260102.91503') as default:
+                command=self.profile_release(root,'.local/art',build_version=None)
+            self.assertIsInstance(default.call_args.args[0],datetime.datetime)
+            self.assertEqual(command[command.index('--build-version')+1],'20260102.91503')
+            shutil.rmtree(root/'out/release')
+            with self.assertRaisesRegex(ValueError,'build_version_not_numeric'):self.profile_release(root,'.local/art',build_version='20260102.091503')
     def test_skipping_notarization_signs_with_any_identity_and_records_none(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)
@@ -513,6 +606,48 @@ class CanonicalReleaseTests(unittest.TestCase):
                  'app/helpers/mac/.build/release/ac-helper','app/helpers/mac/Tests/HelperCoreTests/ControlTests.swift']
         for path in sources:self.assertTrue(shipping_path(path),path)
         for path in outside:self.assertFalse(shipping_path(path),path)
+
+
+class PrepareVpkTests(unittest.TestCase):
+    def lock(self,root,archive):
+        sdk=dict(version='10.0.404',platform='win-x64',archive='w.zip',url='https://example.invalid/w.zip',sha512='0'*128)
+        mac=dict(version='10.0.404',platform='osx-arm64',archive='dotnet-sdk-10.0.404-osx-arm64.tar.gz',
+                 url='https://example.invalid/dotnet-sdk-10.0.404-osx-arm64.tar.gz',sha512=hashlib.sha512(archive).hexdigest())
+        path=root/release.VELOPACK_LOCK;path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(dict(schema='endfield-velopack/v1',version='1.3.39-g8d2844f',dotnet_sdk=dict(sdk,platforms={'osx-arm64':mac}))))
+    def prepare(self,root,cache,archive):
+        calls=[]
+        def run(argv,**kwargs):
+            calls.append((argv,kwargs))
+            if argv[0]=='tar':(Path(argv[4])/'sdk/10.0.404').mkdir(parents=True);(Path(argv[4])/'dotnet').write_text('dotnet')
+            else:(Path(argv[argv.index('--tool-path')+1])/'.store/vpk/1.3.39-g8d2844f').mkdir(parents=True)
+            return subprocess.CompletedProcess(argv,0)
+        with mock.patch.object(release.urllib.request,'urlopen',side_effect=lambda url,timeout:io.BytesIO(archive)) as fetch,\
+                mock.patch.object(release.subprocess,'run',side_effect=run):
+            found=release.prepare_vpk(cache,root)
+        return found,[url for (url,),_ in fetch.call_args_list],calls
+    def test_the_locked_macos_sdk_is_checked_unpacked_and_installs_the_locked_vpk_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'checkout';cache=Path(tmp).resolve()/'cache';self.lock(root,b'sdk archive')
+            (vpk,env),fetched,calls=self.prepare(root,cache,b'sdk archive')
+            sdk=cache/'dotnet-sdk-10.0.404-osx-arm64'
+            self.assertEqual(fetched,['https://example.invalid/dotnet-sdk-10.0.404-osx-arm64.tar.gz'])
+            self.assertEqual(calls[0][0][:2]+calls[0][0][3:],['tar','-xzf','-C',str(cache/'dotnet-sdk-10.0.404-osx-arm64.partial')])
+            config=cache/'home/nuget.config'
+            self.assertEqual(calls[1][0],[str(sdk/'dotnet'),'tool','install','vpk','--version','1.3.39-g8d2844f','--tool-path',str(cache/'vpk-1.3.39-g8d2844f'),
+                                          '--allow-roll-forward','--configfile',str(config)])
+            self.assertIn('<clear />',config.read_text())
+            self.assertEqual((vpk,env['DOTNET_ROOT'],env['DOTNET_CLI_TELEMETRY_OPTOUT'],env['DOTNET_ADD_GLOBAL_TOOLS_TO_PATH']),
+                             (cache/'vpk-1.3.39-g8d2844f/vpk',str(sdk),'1','false'))
+            self.assertEqual(calls[1][1]['env']['DOTNET_ROOT'],str(sdk))
+            self.assertEqual(sorted(p.name for p in cache.iterdir()),['dotnet-sdk-10.0.404-osx-arm64','home','vpk-1.3.39-g8d2844f'])
+            self.assertFalse((cache/'home/dotnet-sdk-10.0.404-osx-arm64.tar.gz').exists())
+            self.assertEqual(self.prepare(root,cache,b'sdk archive')[1:],([],[]))
+    def test_an_sdk_archive_off_its_sha512_is_refused_before_it_is_unpacked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'checkout';cache=Path(tmp)/'cache';self.lock(root,b'sdk archive')
+            with self.assertRaisesRegex(ValueError,'^dotnet_sdk_hash_mismatch: https://example.invalid/'):self.prepare(root,cache,b'other bytes')
+            self.assertEqual(sorted(p.name for p in cache.rglob('*')),['home'])
 
 
 class LocalPathTests(unittest.TestCase):

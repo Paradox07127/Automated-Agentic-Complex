@@ -19,6 +19,7 @@ from package_app import stage
 import build_components
 import component_manifest
 import package_app
+import package_windows
 import release
 import source_fingerprint
 from source_fingerprint import CONTENT_SOURCES, shipping_path
@@ -583,7 +584,10 @@ def synthetic_electron_app(directory):
 def synthetic_electron_dir(directory):
     """app/electron after `npm run build`: package.json and dist/ with a source map that stays out of the app."""
     electron = Path(directory) / 'electron'
-    for relative in ['dist/main.mjs', 'dist/main.mjs.map', 'dist/preload.cjs', 'dist/native/preview.node']:
+    # With npm ci's velopack, its native modules of every platform, and its loader.
+    for relative in ['dist/main.mjs', 'dist/main.mjs.map', 'dist/preload.cjs', 'dist/native/preview.node', *package_app.VELOPACK_SDK_FILES,
+                     'node_modules/velopack/lib/index.d.ts', 'node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node',
+                     'node_modules/esbuild/package.json']:
         (electron / relative).parent.mkdir(parents=True, exist_ok=True)
         (electron / relative).write_text('synthetic ' + relative)
     (electron / 'package.json').write_text(json.dumps(dict(name='agentic-complex-electron', version='0.0.0', private=True,
@@ -626,7 +630,11 @@ class ElectronHostStageTests(unittest.TestCase):
         self.assertTrue(os.access(contents / 'MacOS/ac-helper', os.X_OK))
         app = self.resources / 'app'
         self.assertEqual(sorted(p.relative_to(app).as_posix() for p in app.rglob('*') if p.is_file()),
-                         ['dist/main.mjs', 'dist/native/preview.node', 'dist/preload.cjs', 'package.json'])
+                         ['dist/main.mjs', 'dist/native/preview.node', 'dist/preload.cjs',
+                          'node_modules/@neon-rs/load/LICENSE', 'node_modules/@neon-rs/load/dist/index.js', 'node_modules/@neon-rs/load/package.json',
+                          'node_modules/velopack/lib/index.js', 'node_modules/velopack/lib/load.js',
+                          'node_modules/velopack/lib/native/velopack_nodeffi_osx.node', 'node_modules/velopack/package.json', 'package.json'])
+        self.assertEqual(package_app.VELOPACK_SDK_FILES, package_windows.velopack_sdk_files('velopack_nodeffi_osx.node'))
         self.assertEqual(json.loads((app / 'package.json').read_text()), dict(name='agentic-complex-electron',
             productName='Agentic Complex', version='0.3.0', private=True, type='module', main='dist/main.mjs'))
         for dropped in ['default_app.asar', 'electron.icns']: self.assertFalse((self.resources / dropped).exists(), dropped)

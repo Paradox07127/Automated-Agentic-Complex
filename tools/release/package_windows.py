@@ -37,14 +37,22 @@ HELPER_LICENSES = ROOT / 'app/helpers/windows/licenses'
 RENDERER = 'efw.exe'
 # The built main process and the preview addon as app/electron/build.mjs writes them on Windows; source maps stay out.
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
-# What main/velopack.ts imports from app/electron's node_modules at run time: the velopack package with its win-x64 module
-# and its loader @neon-rs/load.
-VELOPACK_SDK_FILES = ('node_modules/velopack/package.json', 'node_modules/velopack/lib/index.js', 'node_modules/velopack/lib/load.js',
-                      'node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node',
-                      'node_modules/@neon-rs/load/package.json', 'node_modules/@neon-rs/load/dist/index.js',
-                      'node_modules/@neon-rs/load/LICENSE')
-# vpk's stable package id: Setup.exe installs to %LocalAppData%\<it> and names the uninstall entry after it.
+
+
+def velopack_sdk_files(native):
+    """What main/velopack.ts imports from app/electron's node_modules at run time: the velopack package with the native
+    module native of its lib/native/ and its loader @neon-rs/load."""
+    return ('node_modules/velopack/package.json', 'node_modules/velopack/lib/index.js', 'node_modules/velopack/lib/load.js',
+            'node_modules/velopack/lib/native/' + native,
+            'node_modules/@neon-rs/load/package.json', 'node_modules/@neon-rs/load/dist/index.js',
+            'node_modules/@neon-rs/load/LICENSE')
+
+
+VELOPACK_SDK_FILES = velopack_sdk_files('velopack_nodeffi_win_x64_msvc.node')
+# vpk's stable package id, the macOS release's too: Setup.exe installs to %LocalAppData%\<it> and names the uninstall entry after it.
 PACK_ID = 'AgenticComplex'
+# The update channel vpk packs and the app follows; the macOS release's is osx-arm64-stable.
+CHANNEL = 'win-x64-stable'
 # A SemVer2 MAJOR.MINOR.PATCH, and dot-separated numbers without leading zeros.
 APP_VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)')
 BUILD_VERSION = re.compile(r'(0|[1-9]\d*)(\.(0|[1-9]\d*))*')
@@ -165,7 +173,8 @@ def vpk_pack(vpk, package, releases, version, title, icon):
     earlier one, the portable zip and the feed files), unsigned; return each file's name, bytes and sha256."""
     argv = [str(vpk), 'pack', '--packId', PACK_ID, '--packVersion', version, '--packDir', str(package), '--mainExe', EXECUTABLE,
             # Without --runtime vpk marks the package x86.
-            '--packTitle', title, '--runtime', 'win-x64', '--outputDir', str(releases), *(['--icon', str(icon)] if icon else []),
+            '--packTitle', title, '--runtime', 'win-x64', '--channel', CHANNEL, '--outputDir', str(releases),
+            *(['--icon', str(icon)] if icon else []),
             # No check for a newer vpk and no live console widgets in a build log.
             '--skip-updates', '--legacyConsole']
     subprocess.run(argv, check=True, timeout=1800)

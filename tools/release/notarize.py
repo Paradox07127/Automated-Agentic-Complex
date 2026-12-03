@@ -1,24 +1,20 @@
-"""Notarize a Developer ID signed app with notarytool and staple the ticket to it."""
+"""Notarize a Developer ID signed DMG with notarytool and staple the ticket to it. The app inside is notarized by vpk pack."""
 import json
 from pathlib import Path
 import subprocess
-import tempfile
 
 
 class NotarizationError(RuntimeError):
     pass
 
 
-def notarize(app, keychain_profile, run=subprocess.run):
-    """Submit the app in one archive; return {'id', 'status', 'covers'} of an accepted submission, covers the names the
-    archive holds, or raise NotarizationError."""
-    app = Path(app)
+def notarize(dmg, keychain_profile, run=subprocess.run):
+    """Submit the DMG itself; return {'id', 'status', 'covers'} of an accepted submission, covers the DMG's name, or raise
+    NotarizationError."""
+    dmg = Path(dmg)
     profile = ['--keychain-profile', keychain_profile]
-    with tempfile.TemporaryDirectory(prefix='notarize-') as temporary:
-        archive = Path(temporary) / (app.stem + '.zip')
-        run(['ditto', '-c', '-k', '--keepParent', str(app), str(archive)], check=True)
-        submitted = run(['xcrun', 'notarytool', 'submit', str(archive), *profile, '--wait', '--output-format', 'json'],
-                        capture_output=True, text=True)
+    submitted = run(['xcrun', 'notarytool', 'submit', str(dmg), *profile, '--wait', '--output-format', 'json'],
+                    capture_output=True, text=True)
     try:
         submission = json.loads(submitted.stdout)
         identifier, status = submission['id'], submission['status']
@@ -28,6 +24,6 @@ def notarize(app, keychain_profile, run=subprocess.run):
     if status != 'Accepted':
         log = run(['xcrun', 'notarytool', 'log', identifier, *profile], capture_output=True, text=True)
         raise NotarizationError(f'notarization {status}: submission {identifier}\n{log.stdout.strip() or log.stderr.strip()}')
-    run(['xcrun', 'stapler', 'staple', str(app)], check=True)
-    run(['xcrun', 'stapler', 'validate', str(app)], check=True)
-    return dict(id=identifier, status=status, covers=[app.name])
+    run(['xcrun', 'stapler', 'staple', str(dmg)], check=True)
+    run(['xcrun', 'stapler', 'validate', str(dmg)], check=True)
+    return dict(id=identifier, status=status, covers=[dmg.name])

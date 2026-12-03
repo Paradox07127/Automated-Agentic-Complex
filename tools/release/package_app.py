@@ -24,6 +24,7 @@ from release import release_guard
 from harness_runtime import LAYOUT, validate_runtime
 import build_components
 import component_manifest
+from package_windows import velopack_sdk_files
 import source_fingerprint
 
 
@@ -41,6 +42,8 @@ USAGE_DESCRIPTIONS = dict(NSAppleEventsUsageDescription='按设置读取前台�
     NSSpeechRecognitionUsageDescription='按住说话时在本机把语音转成文字。')
 # The built main process as app/electron/build.mjs writes it; source maps stay out.
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
+# The velopack SDK with its macOS module, a universal Mach-O that sign_bundle.sh signs with the app.
+VELOPACK_SDK_FILES = velopack_sdk_files('velopack_nodeffi_osx.node')
 # Electron's own app (loaded when Resources/app is missing) and its icon.
 ELECTRON_DROPPED = ('Resources/default_app.asar', 'Resources/electron.icns')
 # The .lproj languages kept in the app and in Electron Framework; Chromium names its gendered variants <language>_<GENDER>.
@@ -67,7 +70,7 @@ def stage_electron_host(host, electron_app, electron_dir, helper, identity, prod
     source = json.loads((Path(electron_dir) / 'package.json').read_text())
     if source['main'] not in ELECTRON_APP_FILES: raise ValueError('electron_main_not_built: ' + source['main'])
     app = host / 'Resources/app'
-    for relative in ELECTRON_APP_FILES:
+    for relative in ELECTRON_APP_FILES + VELOPACK_SDK_FILES:
         (app / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(Path(electron_dir) / relative, app / relative)
     write_json(app / 'package.json', dict(name=source['name'], productName=product_name, version=app_version,

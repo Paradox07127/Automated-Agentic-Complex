@@ -9,6 +9,16 @@
     "archive": "dotnet-sdk-10.0.404-win-x64.zip",
     "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip",
     "sha512": "330ddd2665b43cd2e428216a0d8ea1ac7bb19b5434fdc530e62010dc3b52823a620bf95489d628e1ed6f5122401793ee4887cca4a019122361a1231497f632ee",
-    "checksum_source": "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json"
+    "checksum_source": "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json",
+    "platforms": {
+      "osx-arm64": {
+        "version": "10.0.404",
+        "platform": "osx-arm64",
+        "archive": "dotnet-sdk-10.0.404-osx-arm64.tar.gz",
+        "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-osx-arm64.tar.gz",
+        "sha512": "1c9a13f625d0c08f08ef5a53597bababe3d2473527e98db2199210940c69dd5fc599a39a4d7c30ebf297ca2334a81b2f64b9bf05ff99585de9af4a5d85215e96",
+        "checksum_source": "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json"
+      }
+    }
   }
 }

@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -413,7 +414,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(argv[:2] + argv[-2:], [str(Path('C:/vpk/vpk.exe')), 'pack', '--skip-updates', '--legacyConsole'])
         self.assertEqual(options, {'--packId': PACK_ID, '--packVersion': '0.2.0-20261121.1', '--packDir': str(Path('C:/out/Agentic Complex')),
                                    '--mainExe': 'Agentic Complex.exe', '--packTitle': 'Agentic Complex', '--runtime': 'win-x64',
-                                   '--outputDir': str(releases),
+                                   '--channel': 'win-x64-stable', '--outputDir': str(releases),
                                    '--icon': str(Path('C:/out/AppIcon.ico'))})
         self.assertNotIn(' ', PACK_ID)
         self.assertTrue(run.call_args.kwargs['check'])
@@ -452,6 +453,14 @@ class PackageWindowsTests(unittest.TestCase):
         lock = json.loads((ROOT / 'app/packaging/velopack.lock.json').read_text())
         self.assertEqual(lock['version'], lock['npm_version'])
         self.assertEqual(json.loads((ROOT / 'app/electron/package.json').read_text())['dependencies'], {'velopack': lock['npm_version']})
+        # The SDK vpk runs on: win-x64 at the top, as the Windows host reads it, and osx-arm64 for release.py.
+        sdk = lock['dotnet_sdk']
+        for platform, entry in (('win-x64', sdk), ('osx-arm64', sdk['platforms']['osx-arm64'])):
+            with self.subTest(platform=platform):
+                self.assertEqual((entry['platform'], entry['version']), (platform, sdk['version']))
+                self.assertRegex(entry['archive'], rf'^dotnet-sdk-{re.escape(sdk["version"])}-{platform}\.(zip|tar\.gz)$')
+                self.assertEqual(entry['url'], f'https://builds.dotnet.microsoft.com/dotnet/Sdk/{sdk["version"]}/{entry["archive"]}')
+                self.assertRegex(entry['sha512'], '^[0-9a-f]{128}$')
 
 
 class WindowsExeTests(unittest.TestCase):
