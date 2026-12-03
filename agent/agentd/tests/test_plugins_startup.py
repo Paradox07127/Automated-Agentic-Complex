@@ -25,6 +25,7 @@ def probe():
     from character_agent.services.workspace import WorkspaceService
     from daemon.main import AgentdServer, main
     from infra import paths
+    from motion.performer import Performer
     from infra.store import open_store
     from observation.attention import AttentionStore
     from observation.blacklist import Blacklist
@@ -74,6 +75,11 @@ def probe():
                     paths.attention_db(state), Blacklist(paths.blacklist(state)))) as attention:
                 snapshot["remaining"] = [len(workspace.list_scopes()),
                                          attention.db.execute("SELECT COUNT(*) FROM events_raw").fetchone()[0]]
+        if os.environ.get("TEST_MOTION"):
+            motion, mocap = server.motion, server.mocap
+            snapshot["motion"] = {"service_url": motion.service_url, "ensurer": motion.ensurer is not None,
+                                  "client": "client" in vars(motion), "prewarmed": prewarmed,
+                                  "mocap": None if mocap is None else [mocap.service_url, mocap.ensurer is not None]}
         if os.environ.get("TEST_PLUGIN_BRIEF"):
             briefs = agent.observation_briefs
             # The daemon's own ticker starts the due daily brief under this lock at any moment after startup.
@@ -85,9 +91,12 @@ def probe():
     def bind(server):
         server.server_port = server.server_address[1]
 
+    prewarmed = []  # the drivers main() prewarmed the motion service for; recorded only, nothing is fitted
+
     with patch.object(AgentdServer, "server_bind", bind), patch.object(AgentdServer, "server_activate"), \
             patch.object(AgentdServer, "serve_forever", serve), patch.object(AgentdServer, "shutdown"), \
-            patch.object(DiscoveryService, "_local_candidates", candidates):
+            patch.object(DiscoveryService, "_local_candidates", candidates), \
+            patch.object(Performer, "prewarm", lambda _, driver: prewarmed.append(driver)):
         main()
     assert not paths.ui_runtime(state).exists(), "orderly shutdown left the daemon address published"
 
@@ -148,6 +157,15 @@ class PluginStartupTest(unittest.TestCase):
     def test_brief_with_no_sources_is_empty(self):
         state = self.snapshot("--plugin-on", "daily_brief", TEST_PLUGIN_BRIEF="1")
         self.assertEqual(state["brief"], "empty")
+
+    def test_motion_services_follow_their_plugins(self):
+        services = ("--motion-url", "http://127.0.0.1:9", "--motion-ensure-host", "gpu", "--motion-ensure-script", "ensure.sh",
+                    "--mocap-url", "http://127.0.0.1:10", "--mocap-ensure-host", "gpu", "--mocap-ensure-script", "ensure.sh")
+        off = self.snapshot(*services, TEST_MOTION="1")["motion"]
+        self.assertEqual(off, {"service_url": None, "ensurer": False, "client": False, "prewarmed": [], "mocap": None})
+        on = self.snapshot(*services, "--plugin-on", "motion_generation", "--plugin-on", "motion_capture", TEST_MOTION="1")
+        self.assertEqual(on["motion"], {"service_url": "http://127.0.0.1:9", "ensurer": True, "client": False,
+                                        "prewarmed": ["game"], "mocap": ["http://127.0.0.1:10", True]})
 
     def test_unknown_plugin_is_a_start_error(self):
         result = self.run_main("--plugin-on", "not_a_plugin")

@@ -6,6 +6,7 @@ import { MOTION_PROMPT_MAX } from '../../bridge/character';
 import type { Toast } from '../../features/character/feedback';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
+import { switchRoute } from '../../shell/registry';
 import { TextArea } from '../../ui';
 import { DarkRow, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
 import { failed } from './operatorScene';
@@ -77,7 +78,7 @@ export function GenerateTry(p: GenerateTryProps) {
   if (!enabled)
     return (
       <div className={styles.connect} data-generate="plugin-off">
-        <YellowKey label="去开启" icon="sync" micro="Motion generation" onClick={() => navigate({ page: 'settings', group: 'perm', item: 'plugins.motion_generation' })} />
+        <YellowKey label="去开启" icon="sync" micro="Motion generation" onClick={() => navigate(switchRoute('motion_generation'))} />
       </div>
     );
   if (off === null) return null;

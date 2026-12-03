@@ -305,7 +305,7 @@ export const PLUGINS = [
     ],
     "agentd": {
       "routes": [
-        "/motion/settings",
+        "/motion",
         "/motions"
       ]
     },
@@ -314,7 +314,9 @@ export const PLUGINS = [
     },
     "web": {
       "pages": [],
-      "settings": []
+      "settings": [
+        "services.motionToken"
+      ]
     }
   },
   {
@@ -336,7 +338,9 @@ export const PLUGINS = [
     },
     "web": {
       "pages": [],
-      "settings": []
+      "settings": [
+        "services.mocapToken"
+      ]
     }
   }
 ] as const;

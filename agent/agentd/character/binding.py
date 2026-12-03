@@ -7,6 +7,7 @@ import threading
 from brain.language import SUPPORTED
 from brain.persona import BASE_LANGUAGE, LOCALIZED
 from fsutil import atomic_write_json
+from infra import plugins
 
 
 def effective(server, cid=None):
@@ -21,8 +22,8 @@ def effective(server, cid=None):
 
 
 def bound(card, binding):
-    """(card with binding's persona overrides, render_persona's motion: True for the generated driver, "game" for the game
-    one); binding None: (card, False)."""
+    """(card with binding's persona overrides, render_persona's motion: True for the generated driver while the
+    motion_generation plug-in is on, else "game"); binding None: (card, False)."""
     if binding is None:
         return card, False
     overrides = binding["persona"]["overrides"]
@@ -30,7 +31,7 @@ def bound(card, binding):
     mine = {key: value for key, value in overrides.items() if key in LOCALIZED}
     if mine:  # localized() would put the package translation, or no examples, over the user's own fields
         card["i18n"] = {code: {**card.get("i18n", {}).get(code, {}), **mine} for code in SUPPORTED if code != BASE_LANGUAGE}
-    return card, binding["motion"]["driver"] == "generated" or "game"
+    return card, binding["motion"]["driver"] == "generated" and plugins.on("motion_generation") or "game"
 
 
 class Bindings:

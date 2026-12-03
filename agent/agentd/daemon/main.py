@@ -456,18 +456,22 @@ def main(secret_store=None):
     server.spatial.parked = lambda on: server.desk.span("edge", on)
     from motion.performer import Performer
     from mocap.service import MocapService
+    generation = plugins.on("motion_generation")
+    # Off, the performer plays the game's motions only: without a service URL or ensurer it never reaches the service.
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character).root, state_dir / "motion-cache",
-                              offer=server.spatial.offer, trace=server._trace, service_url=args.motion_url,
-                              ensurer=ensurer("motion", args.motion_ensure_host, args.motion_ensure_script))
+                              offer=server.spatial.offer, trace=server._trace,
+                              service_url=args.motion_url if generation else None,
+                              ensurer=ensurer("motion", args.motion_ensure_host, args.motion_ensure_script) if generation else None)
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character).root, state_dir / "mocap-cache",
                                 service_url=args.mocap_url,
-                                ensurer=ensurer("mocap", args.mocap_ensure_host, args.mocap_ensure_script))
+                                ensurer=ensurer("mocap", args.mocap_ensure_host, args.mocap_ensure_script)) \
+        if plugins.on("motion_capture") else None
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend)
     server.voice_tuning = VoiceTuning(state_dir)
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
-    if plugins.on("motion_generation"):
+    if generation:
         server.motion.prewarm(server.motion.settings.backend if args.character is None else effective(server)["motion"]["driver"])
     if args.character is not None:  # without a character server.state stays None and records nothing
         server.state = CharacterState(store_db, lambda cid: repository.load_card(cid).get("state_profile"))

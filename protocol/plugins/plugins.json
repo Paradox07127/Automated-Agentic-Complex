@@ -304,7 +304,7 @@
     ],
     "agentd": {
       "routes": [
-        "/motion/settings",
+        "/motion",
         "/motions"
       ]
     },
@@ -313,7 +313,9 @@
     },
     "web": {
       "pages": [],
-      "settings": []
+      "settings": [
+        "services.motionToken"
+      ]
     }
   },
   {
@@ -335,7 +337,9 @@
     },
     "web": {
       "pages": [],
-      "settings": []
+      "settings": [
+        "services.mocapToken"
+      ]
     }
   }
 ]

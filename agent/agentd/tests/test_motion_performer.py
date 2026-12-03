@@ -585,6 +585,19 @@ class MotionTurnTest(MotionCase):
         self.say()
         self.assertEqual(len(self.starts), 2)
 
+    def test_a_generated_binding_plays_game_motions_while_motion_generation_is_off(self):
+        from unittest.mock import patch
+        from character.binding import Bindings
+        from infra import plugins
+        (self.state / "character-bindings.json").write_text(
+            json.dumps({"revision": 1, "characters": {"aster": {"motion": {"driver": "generated"}}}}),
+            encoding="utf-8")
+        self.server.bindings = Bindings(self.state, self.server.characters, lambda: self.settings.backend)
+        with patch.dict(plugins.resolved, motion_generation=False):
+            self.say()
+        self.assertEqual(self.starts, [])
+        self.assertEqual([prompt for prompt, *_ in self.gestures], ["waves her right hand happily", "bows deeply"])
+
     def test_a_game_binding_outranks_a_generated_global(self):
         from character.binding import Bindings
         self.settings.update(SERVICE)

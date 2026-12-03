@@ -10,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from infra import plugins
 from infra.secrets import MemorySecrets
 from brain import persona
 from brain.provider import Mouth
@@ -140,6 +141,7 @@ class PackageDefaultsTest(BindingCase):
 class DefaultPromptTest(BindingCase):
     def test_no_file_prompts_match_the_package_cards(self):
         from character.binding import Bindings, effective
+        support.enable_plugins(self, "motion_generation")
         self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
         for backend in ("game", "generated"):
             self.settings.update({"backend": backend})
@@ -192,6 +194,7 @@ class BoundPromptTest(BindingCase):
         return bound(self.server.characters.load_card(self.server.character), effective(self.server))[0]["post_history_instructions"]
 
     def test_a_generated_binding_follows_its_character_through_switches(self):
+        support.enable_plugins(self, "motion_generation")
         self.assertNotIn(persona.MOTION_RULE, self.text())
         self.bind("aster", {"revision": 0, "motion": {"driver": "generated"}})
         self.assertEqual(self.settings.backend, "game")
@@ -217,10 +220,23 @@ class BoundPromptTest(BindingCase):
         self.bind("aster", {"revision": 1, "persona": None})
         self.assertEqual(self.text(), package_prompt(self.server, "aster", False))
 
+    def test_a_generated_binding_gets_the_game_rule_while_motion_generation_is_off(self):
+        from brain.provider import chat_system
+        from character.binding import effective
+        phrases = ["waves", "bows deeply"]
+        self.bind("aster", {"revision": 0, "motion": {"driver": "generated"}})
+        with mock.patch.dict(plugins.resolved, motion_generation=False):
+            text = chat_system(self.server.characters.load_card("aster"), effective(self.server), phrases)[0]
+        self.assertEqual(effective(self.server)["motion"]["driver"], "generated")  # the saved binding is kept
+        self.assertIn(persona.GAME_MOTION_RULE.format(phrases[0], "; ".join(phrases)), text)
+        self.assertNotIn(persona.MOTION_RULE, text)
+
     def test_bound_tells_the_generated_rule_the_game_rule_and_none_apart(self):
         from character.binding import bound
         card = self.server.characters.load_card("aster")
         binding = {"motion": {"driver": "generated"}, "persona": {"overrides": {}}}
+        self.assertEqual(bound(card, binding), (card, "game"))  # motion_generation is off by default
+        support.enable_plugins(self, "motion_generation")
         self.assertEqual(bound(card, None), (card, False))
         self.assertEqual(bound(card, binding), (card, True))
         self.assertEqual(bound(card, {**binding, "motion": {"driver": "game"}}), (card, "game"))

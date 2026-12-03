@@ -260,8 +260,6 @@ const DELETES = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'delrecen
 
 /** Rows a capability owns (most nested in its band) that protocol/plugins/plugins.json does not list by row. */
 const BAND_ROWS: Readonly<Record<string, PluginId>> = {
-  motionToken: 'motion_generation',
-  mocapToken: 'motion_capture',
   briefHour: 'daily_brief',
   hk_new: 'personal_agent',
   ...Object.fromEntries(

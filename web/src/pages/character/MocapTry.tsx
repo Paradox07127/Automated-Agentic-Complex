@@ -11,6 +11,7 @@ import {
 import type { Toast } from '../../features/character/feedback';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
+import { switchRoute } from '../../shell/registry';
 import { Btn, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
 import { failed } from './operatorScene';
@@ -319,7 +320,7 @@ export function MocapTry(p: MocapTryProps) {
   if (!enabled) {
     return (
       <div className={styles.connect} data-mocap="plugin-off">
-        <YellowKey label="去开启" icon="sync" micro="Motion capture" onClick={() => navigate({ page: 'settings', group: 'perm', item: 'plugins.motion_capture' })} />
+        <YellowKey label="去开启" icon="sync" micro="Motion capture" onClick={() => navigate(switchRoute('motion_capture'))} />
       </div>
     );
   }

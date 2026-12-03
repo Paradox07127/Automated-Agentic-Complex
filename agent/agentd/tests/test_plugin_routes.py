@@ -78,6 +78,23 @@ class PluginRoutesTest(unittest.TestCase):
             self.assertEqual((status, reply), (202, {"accepted": True}))
             self.assertIn("selected window", server._attention_context(look=opened["request_id"]))
 
+    def test_motion_routes_answer_only_while_their_plugin_is_on(self):
+        server = self.server
+        routes = {"motion_generation": (("GET", "/motion/settings"), ("PUT", "/motion/settings"), ("POST", "/motion/test"),
+                                        ("POST", "/motions/try"), ("POST", "/motions/generate"),
+                                        ("GET", "/motions/gm-0123456789abcdef/meta")),
+                  "motion_capture": (("GET", "/mocap/settings"), ("GET", "/mocap/health"), ("POST", "/mocap/capture"),
+                                     ("GET", "/mocap/clips/mc-0123456789abcdef/keys"))}
+        unbuilt = {"motion_generation": {"error": "no_motion"}, "motion_capture": {"error": "no_mocap"}}
+        for plugin, calls in routes.items():
+            for method, path in calls:
+                body = None if method == "GET" else {}
+                with self.subTest(path=path, method=method):
+                    with patch.dict(plugins.resolved, {plugin: False}):
+                        self.assertEqual(request(server, method, path, body), (409, {"error": "plugin_off", "plugin": plugin}))
+                    with patch.dict(plugins.resolved, {plugin: True}):  # on: the route's own handler answers
+                        self.assertEqual(request(server, method, path, body), (503, unbuilt[plugin]))
+
     def test_runtime_settings_remain_accessible_for_harness_only(self):
         server = self.server
         with patch.dict(plugins.resolved, light_ai=False, harness_bridge=True):
