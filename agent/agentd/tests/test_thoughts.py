@@ -71,7 +71,7 @@ def session(name, state, cwd=None):
 class ThoughtsTest(unittest.TestCase):
     def setUp(self):
         self.now = T0
-        self.gate = Gate(enabled=True)
+        self.gate = Gate(enabled=True, monotonic=lambda: self.now)
         self.client, self.published = FakeSemantic(), []
         self.scene = {"activity": "editing_code", "confidence": 0.8, "mode": "coding", "state": "flowing"}
         self.rows = [session("claude:A", "thinking", "/work/SECRET-PROJECT")]
@@ -497,8 +497,9 @@ class ThoughtsTest(unittest.TestCase):
         self.assertEqual(len(self.thoughts()), 1)
 
     def test_proactive_lines_budget_does_not_hold_thoughts(self):
+        self.now = T0 - Gate.BUBBLE_GAP
         for _ in range(self.gate.daily_limit):
-            self.gate.commit("comment", datetime.datetime.fromtimestamp(T0 - Gate.BUBBLE_GAP))
+            self.gate.commit("comment", datetime.datetime.fromtimestamp(self.now))
         self.assertTrue(self.notice(0))
 
     def test_no_thought_while_user_nows_presence_is_away(self):
@@ -702,9 +703,11 @@ class ThoughtsTest(unittest.TestCase):
         self.assertFalse(self.notice(9))
         self.assertEqual(self.client.calls, [])
         self.assertTrue(self.notice(Gate.BUBBLE_GAP))
-        shown = datetime.datetime.fromtimestamp(self.now)
-        self.assertEqual(self.gate.check("comment", shown + datetime.timedelta(seconds=9)), "bubble_gap")
-        self.assertIsNone(self.gate.check("comment", shown + datetime.timedelta(seconds=Gate.BUBBLE_GAP)))
+        shown = self.now
+        self.now = shown + 9
+        self.assertEqual(self.gate.check("comment", datetime.datetime.fromtimestamp(self.now)), "bubble_gap")
+        self.now = shown + Gate.BUBBLE_GAP
+        self.assertIsNone(self.gate.check("comment", datetime.datetime.fromtimestamp(self.now)))
 
     def test_unreadable_or_switching_is_no_activity_trigger(self):
         self.see("unknown", 0.0)

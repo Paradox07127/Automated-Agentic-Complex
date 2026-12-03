@@ -103,8 +103,8 @@ class DiagnosticsMixin:
                 "speech_failed": self._speech_failed}
 
     def _diag_gate(self):
-        gate, now = self.gate, datetime.datetime.now()
-        left = lambda last, cooldown: round(cooldown - (now - last).total_seconds(), 1)  # noqa: E731
+        gate, now, tick = self.gate, datetime.datetime.now(), self.gate.monotonic()
+        left = lambda last, cooldown: round(cooldown - (tick - last), 1)  # noqa: E731
 
         def cooldown(kind):  # as Gate._reason scales it
             scale = gate.scale.get(kind, 1)
@@ -114,9 +114,9 @@ class DiagnosticsMixin:
         return {"enabled": gate.enabled, "companion_mode": bool(gate.companion),
                 "quiet_hours": gate.quiet, "meeting": gate.meeting,
                 "fullscreen": gate.fullscreen, "user_speaking": gate.user_speaking,
-                "cooldown_s": {kind: left(last, cooldown(kind)) for kind, last in list(gate._last.items())
+                "cooldown_s": {kind: left(last, cooldown(kind)) for kind, last in list(gate._committed.items())
                                if left(last, cooldown(kind)) > 0},
-                "cross_cooldown_s": max(0.0, left(gate._last_any, gate.cross_cooldown)) if gate._last_any else 0.0,
+                "cross_cooldown_s": 0.0 if gate._last_commit is None else max(0.0, left(gate._last_commit, gate.cross_cooldown)),
                 "today": gate._count if gate._day == now.date() else 0, "daily_limit": gate.daily_limit,
                 "blocked_today": gate._blocked if gate._day == now.date() else 0}
 

@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -74,16 +75,17 @@ class ProactiveTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.tmp.cleanup)
         self.now = T0
+        self.clock = lambda: self.now
         self.store = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
                                     Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), clock=lambda: self.now)
         self.addCleanup(self.store.close)
-        self.gate = Gate(enabled=True)
+        self.gate = Gate(enabled=True, monotonic=self.clock)
         self.gate.set_companion(True)
         self.backend, self.published, self.lines, self.busy = WantBackend(), [], [], False
         self.materials = []
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
                            self.start, lambda: self.busy,
-                           judge=Judge(self.backend), clock=lambda: self.now, spawn=lambda f: f())
+                           judge=Judge(self.backend), clock=self.clock, monotonic=self.clock, spawn=lambda f: f())
 
     def start(self, line_id, text, reason=None, material=None):
         """start_line, voiced at once; its material goes to self.materials."""
@@ -116,7 +118,7 @@ class ProactiveTest(unittest.TestCase):
         for window, expected in cases:
             with self.subTest(window=window):
                 self.published, self.p = [], Proactive(self.store, self.gate, lambda e, d: self.published.append((e, d)),
-                                                       None, lambda: False, clock=lambda: self.now)
+                                                       None, lambda: False, clock=self.clock, monotonic=self.clock)
                 self.run_for(1, CODE, focus_window=window)
                 self.assertEqual(len(self.nudges("alert")), int(expected))
         self.published = []
@@ -240,7 +242,7 @@ class ProactiveTest(unittest.TestCase):
         path = Path(self.tmp.name) / "proactive-judge.jsonl"
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
                            self.start, lambda: self.busy, judge=Judge(self.backend, path, clock=lambda: self.now),
-                           clock=lambda: self.now, spawn=lambda f: f())
+                           clock=self.clock, monotonic=self.clock, spawn=lambda f: f())
 
         def read():
             rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
@@ -298,7 +300,7 @@ class ProactiveTest(unittest.TestCase):
                       "can_interrupt": True, "now": None, **scene}
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
                            self.start, lambda: self.busy,
-                           judge=Judge(self.backend), clock=lambda: self.now, spawn=lambda f: f(),
+                           judge=Judge(self.backend), clock=self.clock, monotonic=self.clock, spawn=lambda f: f(),
                            activity=lambda: dict(self.scene))
 
     def silent(self, nudge):
@@ -452,7 +454,8 @@ class ProactiveTest(unittest.TestCase):
     def after_last(self, cooldowns):
         """gate.check for a comment `cooldowns` same_cooldowns after the last voiced one."""
         at = self.voiced_at + datetime.timedelta(seconds=cooldowns * self.gate.same_cooldown)
-        return self.gate.check("comment", at)
+        with patch.object(self, "now", at.timestamp()):
+            return self.gate.check("comment", at)
 
     def test_unanswered_comments_stretch_the_comment_cooldown(self):
         self.backend.want = False  # the dwell below starts no comment of its own
@@ -497,10 +500,10 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual((self.p.misses, self.gate.scale["comment"]), (0, 1))
 
     def test_an_answer_still_resets_misses_with_a_state_scale(self):
-        self.gate = Gate(enabled=True, state_scale=lambda: 1.5)
+        self.gate = Gate(enabled=True, state_scale=lambda: 1.5, monotonic=self.clock)
         self.gate.set_companion(True)
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
-                           self.start, lambda: self.busy, judge=Judge(self.backend), clock=lambda: self.now,
+                           self.start, lambda: self.busy, judge=Judge(self.backend), clock=self.clock, monotonic=self.clock,
                            spawn=lambda f: f())
         self.backend.want = False
         for _ in range(3):
@@ -521,7 +524,7 @@ class ProactiveTest(unittest.TestCase):
         self.addCleanup(db.close)
         log = ProactiveLog(db)
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
-                           self.start, lambda: self.busy, judge=Judge(self.backend), clock=lambda: self.now,
+                           self.start, lambda: self.busy, judge=Judge(self.backend), clock=self.clock, monotonic=self.clock,
                            spawn=lambda f: f(), log=log)
         return log
 
@@ -585,11 +588,12 @@ class ProactiveTest(unittest.TestCase):
             self.voice(f"p{self.now}")
             self.run_for(RESPONSE_WINDOW + 2, CODE)
         self.assertEqual((self.p.factor, self.gate.scale["comment"]), (2, 3.0), "stacked multiplier is capped")
-        self.gate = Gate(enabled=True, state_scale=lambda: 1.5)
+        self.gate = Gate(enabled=True, state_scale=lambda: 1.5, monotonic=self.clock)
         Proactive(self.store, self.gate, lambda event, data: None, self.start, lambda: False, log=log)
         self.assertEqual(self.gate.scale["comment"], 3.0, "a restart keeps the capped factor")
         self.gate.commit("comment", datetime.datetime.fromtimestamp(self.now))
-        self.assertIsNone(self.gate.check("comment", datetime.datetime.fromtimestamp(self.now + 3.0 * self.gate.same_cooldown)))
+        self.now += 3 * self.gate.same_cooldown
+        self.assertIsNone(self.gate.check("comment", datetime.datetime.fromtimestamp(self.now)))
         self.p.feedback("t4", "useful", channel="thought")
         self.assertEqual((self.p.misses, log.less()), (3, 4 / 1.5), "a useful thought answers no line")
         for value in ("useful", "useful", "useful", "useful"):
@@ -801,7 +805,7 @@ class ProactiveTest(unittest.TestCase):
         """A proactive without a judge whose claims are kept in self.claims as (line_id, text, reason)."""
         self.claims = []
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)), self.start,
-                           lambda: self.busy, clock=lambda: self.now,
+                           lambda: self.busy, clock=self.clock, monotonic=self.clock,
                            claim=lambda line_id, text, recheck, reason: self.claims.append((line_id, text, reason)) or True,
                            **kwargs)
 
@@ -864,9 +868,10 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual(len(self.claims), 1)
         # The gate keeps its own cooldown of 45 minutes once the line is voiced.
         self.assertTrue(self.p.voiced(line_id))
-        last = datetime.datetime.now()  # Proactive commits its own lines on the wall clock
-        self.assertEqual((self.gate.check("break", last + datetime.timedelta(minutes=44)),
-                          self.gate.check("break", last + datetime.timedelta(minutes=45))), ("same_cooldown", None))
+        self.now += 44 * 60
+        self.assertEqual(self.gate.check("break"), "same_cooldown")
+        self.now += 60
+        self.assertIsNone(self.gate.check("break"))
 
     def test_the_reason_text_is_in_the_reply_language(self):
         for language, text in ((None, "已连续使用电脑 45 分钟"),
@@ -963,6 +968,7 @@ class StuckTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.tmp.cleanup)
         self.now = T0
+        self.clock = lambda: self.now
         self.store = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
                                     Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), clock=lambda: self.now)
         self.addCleanup(self.store.close)
@@ -972,7 +978,7 @@ class StuckTest(unittest.TestCase):
         self.scene = {"activity": "editing_code", "subject": None, "focus_id": None, "can_interrupt": True,
                       "mode": "coding", "state": "stuck", "thread": "Endfield", "blocker": "error: line 42 failed"}
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)), None,
-                           lambda: False, clock=lambda: self.now,
+                           lambda: False, clock=self.clock, monotonic=self.clock,
                            activity=lambda: None if self.scene is None else dict(self.scene),
                            claim=lambda line_id, text, recheck, reason, material=None:
                            self.claims.append((line_id, text, reason)) or self.materials.append(material) or True)
@@ -1099,6 +1105,117 @@ def analysis(now, events=(), tasks=(), newest_age=20.0):
                               "state": s, "unresolved": [], "next_steps": [], "confidence": 0.9, "evidence": [],
                               "last_observed_at": now - newest_age} for k, s in tasks],
             "batch": {"newest_observed_at": now - newest_age}}
+
+
+class ProactiveClockJumpTest(unittest.TestCase):
+    def setUp(self):
+        self.elapsed = 0
+        self.wall_start = T0
+        self.nudges = []
+        self.gate = Gate(enabled=True, monotonic=lambda: self.elapsed)
+        store = Mock()
+        store.blacklist.scrub.return_value = CODE
+        self.scene = {"activity": "coding", "can_interrupt": True, "state": "flowing"}
+        self.p = Proactive(store, self.gate, lambda event, data: self.nudges.append((data["kind"], data["gate"])),
+                           lambda *args, **kwargs: None, lambda: False, clock=self.wall, monotonic=lambda: self.elapsed,
+                           activity=lambda: self.scene, break_minutes=1, water_minutes=1)
+
+    def wall(self):
+        return self.wall_start + self.elapsed
+
+    def tick(self, seconds=0, **fields):
+        self.elapsed += seconds
+        self.p.beat(beat(self.wall(), CODE, **fields))
+
+    def test_response_window_after_rollback(self):
+        self.p.log = Mock()
+        self.p.log.less.return_value = 1
+        self.p.voiced("line")
+        self.tick()
+        self.wall_start -= 3600
+        self.tick(RESPONSE_WINDOW)
+        self.assertEqual(self.p.misses, 0)
+        self.tick(1)
+        self.assertEqual(self.p.misses, 1)
+        self.p.log.ignore.assert_called_once_with("line", self.wall())
+
+    def test_dialog_alert_after_rollback(self):
+        self.tick(focus_window=DIALOG)
+        self.wall_start -= 3600
+        self.tick(ALERT_EVERY - 1, focus_window=DIALOG)
+        self.assertEqual(len(self.nudges), 1)
+        self.tick(1, focus_window=DIALOG)
+        self.assertEqual(len(self.nudges), 2)
+
+    def test_rest_reminders_after_rollback(self):
+        active = {"idle_s": 4, "input": {"keys_60s": 30}}
+        self.tick(**active)
+        self.wall_start -= 3600
+        self.tick(59, **active)
+        self.assertEqual(self.nudges, [])
+        self.tick(1, **active)
+        for kind in ("break", "water"):
+            with self.subTest(kind=kind):
+                self.assertIn((kind, None), self.nudges)
+
+    def test_rest_retries_after_rollback(self):
+        active = {"idle_s": 4, "input": {"keys_60s": 30}}
+        self.tick(**active)
+        self.gate.meeting = True
+        self.tick(3700, **active)  # both reminders stay due even after the jump
+        self.assertEqual(self.nudges, [("break", "meeting"), ("water", "meeting")])
+        self.gate.meeting = False
+        self.wall_start -= 3600
+        self.tick(29, **active)
+        self.assertEqual(len(self.nudges), 2)
+        self.tick(1, **active)
+        for kind in ("break", "water"):
+            with self.subTest(kind=kind):
+                self.assertIn((kind, None), self.nudges)
+
+    def test_stuck_scene_after_rollback(self):
+        self.scene["state"] = "stuck"
+        self.tick()
+        self.wall_start -= 3600
+        self.tick(119)
+        self.assertEqual(self.nudges, [])
+        self.tick(1)
+        self.assertEqual(self.nudges, [("stuck", None)])
+
+    def test_stuck_retry_after_rollback(self):
+        self.scene["state"] = "stuck"
+        self.tick()
+        self.gate.meeting = True
+        self.tick(3800)
+        self.assertEqual(self.nudges, [("stuck", "meeting")])
+        self.gate.meeting = False
+        self.wall_start -= 3600
+        self.tick(59)
+        self.assertEqual(len(self.nudges), 1)
+        self.tick(1)
+        self.assertIn(("stuck", None), self.nudges)
+
+    def test_blocked_work_after_rollback(self):
+        self.p.interpreted(analysis(self.wall(), [work_event("render", "blocked")], [("render", "blocked")]))
+        self.wall_start -= 3600
+        self.tick(179)
+        self.assertEqual(self.nudges, [])
+        self.tick(1)
+        self.assertEqual(self.nudges, [("stuck", None)])
+
+    def test_blocked_work_expires_after_rollback(self):
+        tasks = [("render", "blocked")]
+        self.p.interpreted(analysis(self.wall(), [work_event("render", "blocked")], tasks))
+        self.elapsed += 30
+        self.p.interpreted(analysis(self.wall(), tasks=tasks))  # refresh the last sighting
+        self.wall_start -= 3600
+        self.elapsed += 601
+        with self.subTest(reader="heartbeat"):
+            self.tick()
+            self.assertEqual(self.nudges, [])
+        self.p.interpreted(analysis(self.wall(), tasks=tasks))
+        with self.subTest(reader="analysis"):
+            self.assertNotIn("render", self.p._work_blocked)
 
 
 class WorkStuckTest(unittest.TestCase):

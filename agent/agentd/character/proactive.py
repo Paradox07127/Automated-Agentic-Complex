@@ -84,7 +84,8 @@ def _version(scene):
 class Proactive:
     def __init__(self, store, gate, publish, start_line, busy, judge=None, clock=time.time, spawn=_thread,
                  activity=None, claim=None, sessions=None, break_minutes=0, water_minutes=0, log=None,
-                 user=lambda: PROMPT_USER, language=lambda: None, absence=lambda: None, work=None):
+                 user=lambda: PROMPT_USER, language=lambda: None, absence=lambda: None, work=None,
+                 monotonic=time.monotonic):
         """publish(event, data) -> /feed; start_line(line_id, text, reason=, material=) runs a mouth line, material
         (observed text or None) going to its live context only; busy() -> a line or speech is in progress; judge
         None turns comments off. activity() -> activity.assemble's result or None; claim(line_id, text, recheck,
@@ -103,6 +104,7 @@ class Proactive:
         self.store, self.gate, self.publish, self.start_line, self.busy = store, gate, publish, start_line, busy
         self.user, self.language, self.absence, self.work = user, language, absence, work
         self.judge, self.clock, self.spawn = judge, clock, spawn
+        self.monotonic = monotonic  # Local timers use elapsed seconds. Observations and logs use clock().
         self.activity, self.claim, self.sessions = activity, claim, sessions
         self._back = None  # line_id of the last started back report; voiced() starts the back cooldown
         self.break_minutes, self.water_minutes = break_minutes, water_minutes
@@ -222,13 +224,13 @@ class Proactive:
         """The open line is a miss once RESPONSE_WINDOW has passed since its speech ended."""
         if self._open is None:
             return
-        now = self.clock()
+        now = self.monotonic()
         if self._open[1] is None:
             if not self.busy():
                 self._open[1] = now
         elif now - self._open[1] > RESPONSE_WINDOW:
             if self.log is not None:
-                self.log.ignore(self._open[0], now)
+                self.log.ignore(self._open[0], self.clock())
             self._missed()
 
     def _missed(self):
@@ -345,7 +347,7 @@ class Proactive:
         break_minutes after the last one, voiced or not, on a beat with typing or clicking."""
         if not self.break_minutes:
             return
-        now = self.clock()
+        now = self.monotonic()
         if self.absence() is not None:
             self._break_reset()
             return
@@ -365,10 +367,10 @@ class Proactive:
                    "passing, not announcing the time; do not push, do not lecture.")
         line_reason = {"code": "break", "kind": "break", "text": self._reason("break", minutes=minutes),
                        "minutes": minutes}
-        if self._offer_rest(now, text, line_reason):
+        if self._offer_rest(text, line_reason):
             self._break_due = now + self.break_minutes * 60
 
-    def _offer_rest(self, now, text, line_reason):
+    def _offer_rest(self, text, line_reason):
         key = secrets.token_hex(6)
         scene = self._scene()
         kind = line_reason["kind"]
@@ -382,7 +384,7 @@ class Proactive:
         elif self.claim is None and self.busy():
             speak, reason = False, "busy"
         else:
-            speak, reason = self.gate.admit(kind, LEVEL, datetime.datetime.fromtimestamp(now), key=key,
+            speak, reason = self.gate.admit(kind, LEVEL, datetime.datetime.fromtimestamp(self.clock()), key=key,
                                             commit=False)
         if speak:
             if kind == "break":
@@ -407,7 +409,7 @@ class Proactive:
         """Active time between heartbeats adds up, across absences, to a water reminder every water_minutes."""
         if not self.water_minutes:
             return
-        now = self.clock()
+        now = self.monotonic()
         if self.absence() is not None:
             self._water_beat = None
             return
@@ -425,7 +427,7 @@ class Proactive:
                             "water.",
                    "Gently remind them to drink water in one or two short sentences, like a passing word of care; do "
                    "not give the time, do not ask questions.")
-        if self._offer_rest(now, text, {"code": "water", "kind": "water", "text": self._reason("water")}):
+        if self._offer_rest(text, {"code": "water", "kind": "water", "text": self._reason("water")}):
             self._water_s = 0.0
 
     def _stuck(self):
@@ -436,7 +438,7 @@ class Proactive:
         if self.gate.check("stuck", datetime.datetime.fromtimestamp(self.clock())) == "companion_off":
             return
         scene = self._scene()
-        now = self.clock()
+        now = self.monotonic()
         stuck = scene is not None and scene.get("state") == "stuck"
         work = None if stuck or scene is None else self._work_stuck(now)
         # reset() clears this state under the lock; resets tells a line made before one from a line made after.
@@ -486,7 +488,7 @@ class Proactive:
         elif self.claim is None and self.busy():
             speak, reason = False, "busy"
         else:
-            speak, reason = self.gate.admit("stuck", LEVEL, datetime.datetime.fromtimestamp(now), key=key,
+            speak, reason = self.gate.admit("stuck", LEVEL, datetime.datetime.fromtimestamp(self.clock()), key=key,
                                             commit=False)
         if speak:
             self._stuck_line = key  # before the claim: its line may be voiced before claim returns
@@ -508,9 +510,9 @@ class Proactive:
         later analyses do not find the task otherwise; a result_observed event of a task the last analysis saw in a
         WAITED state may start a comment (_result). A backlog batch, whose newest observation is older than
         INTERPRETED_FRESH, adds neither."""
-        now = self.clock()
+        now = self.monotonic()
         tasks = {t["task_key"]: t["state"] for t in body["task_updates"]}
-        current = now - (body["batch"].get("newest_observed_at") or 0) <= INTERPRETED_FRESH
+        current = self.clock() - (body["batch"].get("newest_observed_at") or 0) <= INTERPRETED_FRESH
         finished = None
         with self._lock:
             known, self._work_states = self._work_states, tasks
@@ -607,7 +609,7 @@ class Proactive:
         window_id = self.store.blacklist.scrub(body["front"]).get("window_id")
         if not isinstance(window_id, int) or isinstance(window_id, bool):
             return
-        now = self.clock()
+        now = self.monotonic()
         with self._lock:
             self._alerted = {w: t for w, t in self._alerted.items() if now - t < ALERT_EVERY}
             if window_id in self._alerted:

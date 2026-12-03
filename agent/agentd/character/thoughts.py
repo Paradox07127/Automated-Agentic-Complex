@@ -274,7 +274,7 @@ class Thoughts:
         with self._lock:
             self._kept.append((now, data))
             self._recent.append(data["text"])
-            self.gate.thought_shown(datetime.datetime.fromtimestamp(now))
+            self.gate.thought_shown()
             self.publish("thought", data)
 
     def latest(self):
@@ -385,7 +385,7 @@ class Thoughts:
         data = {**data, "at": wall(now)}
         self._kept.append((now, data))
         self._recent.append(data["text"])
-        self.gate.thought_shown(datetime.datetime.fromtimestamp(now))
+        self.gate.thought_shown()
         self.publish("thought", data)
         if data["reason"] in self._rest:  # the probe after a rest: the next one waits for its answer or REST
             self._rest[data["reason"]] = now + REST

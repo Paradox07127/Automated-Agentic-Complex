@@ -3,19 +3,21 @@ import datetime
 import json
 import secrets
 import threading
+import time
 
 from character.interactions import preset
 
 
 class Gate:
-    """Times are local naive datetimes; context flags are set by whoever observes them."""
+    """Local datetimes select quiet hours and the budget day. Cooldowns use monotonic seconds."""
 
     COMPANION = ("comment", "stuck")
     MAX_COMMENT_SCALE = 3.0
     BUBBLE_GAP = 45.0  # seconds between a thought bubble and a non-P1 spoken line, whichever came first
 
     def __init__(self, enabled=False, same_cooldown=None, cross_cooldown=30.0,
-                 daily_limit=20, state_scale=None, interaction_preset="balanced", db=None, db_lock=None):
+                 daily_limit=20, state_scale=None, interaction_preset="balanced", db=None, db_lock=None,
+                 monotonic=time.monotonic):
         """state_scale: None, or a callable giving her state's factor on the comment cooldown; below 1 counts as 1.
         db: a store connection the day's count and refusals (gate_day) and the muted categories (gate_mute) are kept
         in; None keeps them in memory only."""
@@ -32,8 +34,9 @@ class Gate:
         self.stage = "normal"  # user_now's stage; offstage and quiet hold every non-P0 line
         self.focus = False  # a focus session runs: only P0 and P1 pass
         self.muted = frozenset()  # categories the user turned off; their P0 and P1 lines still pass
-        self._last = {}
-        self._last_any = None
+        self.monotonic = monotonic
+        self._committed = {}
+        self._last_commit = None
         self._spoken = self._thought = None  # last non-P0 line admitted or voiced, last thought shown
         self._day, self._count = None, 0
         self._blocked = 0  # non-P0 lines refused on self._day
@@ -123,11 +126,12 @@ class Gate:
         commit False: an admitted line is counted later, by commit()."""
         now = now or datetime.datetime.now()
         with self._settings_lock:
-            reason = None if level == "P0" else self._settled_reason(category, now, level)
+            tick = self.monotonic()
+            reason = None if level == "P0" else self._settled_reason(category, now, level, tick)
             if level != "P0" and reason is None:
-                self._spoken = now
+                self._spoken = tick
             if commit and level != "P0" and reason is None:
-                self._commit_locked(category, now)
+                self._commit_locked(category, now, tick)
             if reason is not None:
                 if self._day != now.date():
                     self._day, self._count, self._blocked = now.date(), 0, 0
@@ -149,17 +153,17 @@ class Gate:
         """Start the cooldowns of a non-P0 line and add it to the daily count."""
         now = now or datetime.datetime.now()
         with self._settings_lock:
-            self._commit_locked(category, now)
+            self._commit_locked(category, now, self.monotonic())
 
-    def thought_shown(self, now=None):
+    def thought_shown(self):
         """A thought bubble went up: spoken lines keep BUBBLE_GAP to it; counts nothing."""
         with self._settings_lock:
-            self._thought = now or datetime.datetime.now()
+            self._thought = self.monotonic()
 
-    def _commit_locked(self, category, now):
+    def _commit_locked(self, category, now, tick):
         if self._day != now.date():
             self._day, self._count, self._blocked = now.date(), 0, 0
-        self._last[category] = self._last_any = self._spoken = now
+        self._committed[category] = self._last_commit = self._spoken = tick
         self._count += 1
         self._save()
 
@@ -175,13 +179,10 @@ class Gate:
 
     def check(self, category, now=None, level=None):
         """The reason a non-P0 admit at level would give now, or None; counts and reports nothing."""
-        return self._reason(category, now or datetime.datetime.now(), level)
-
-    def _reason(self, category, now, level=None):
         with self._settings_lock:
-            return self._settled_reason(category, now, level)
+            return self._settled_reason(category, now or datetime.datetime.now(), level, self.monotonic())
 
-    def _settled_reason(self, category, now, level):
+    def _settled_reason(self, category, now, level, tick):
         if not self.enabled:
             return "disabled"
         if category in self.COMPANION and not self.companion:
@@ -203,20 +204,20 @@ class Gate:
             return "quiet_hours"
         # Before the budget reasons, which a thought does not keep.
         other = self._spoken if category == "thought" else None if level == "P1" else self._thought
-        if other and (now - other).total_seconds() < self.BUBBLE_GAP:
+        if other is not None and tick - other < self.BUBBLE_GAP:
             return "bubble_gap"
         if self._day != now.date():
             self._day, self._count, self._blocked = now.date(), 0, 0
         if self._count >= self.daily_limit:
             return "daily_limit"
-        last = self._last.get(category)
+        last = self._committed.get(category)
         scale = self.scale.get(category, 1)
         if category == "comment":
             if self.state_scale is not None:
                 scale *= max(1, self.state_scale())
             scale = min(self.MAX_COMMENT_SCALE, scale)
-        if last and (now - last).total_seconds() < self.cooldown.get(category, self.same_cooldown) * scale:
+        if last is not None and tick - last < self.cooldown.get(category, self.same_cooldown) * scale:
             return "same_cooldown"
-        if self._last_any and (now - self._last_any).total_seconds() < self.cross_cooldown:
+        if self._last_commit is not None and tick - self._last_commit < self.cross_cooldown:
             return "cross_cooldown"
         return None
