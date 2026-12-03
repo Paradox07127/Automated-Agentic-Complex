@@ -1,0 +1,17 @@
+{
+  "name": "示例声线",
+  "identity": "你是示例声线，测试用的占位角色。",
+  "personality": "平实、简洁。",
+  "relationship": "合作关系。",
+  "knowledge": {
+    "knows": "系统告诉你的事",
+    "does_not_know": "没告诉你的事"
+  },
+  "tone_rules": [],
+  "catchphrases": [],
+  "do_dont": [],
+  "canon": "fixture",
+  "markers": "",
+  "examples": [],
+  "post_history_instructions": "保持简短。"
+}

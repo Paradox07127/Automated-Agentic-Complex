@@ -14,7 +14,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from character_library import Library, Package, need, read_json, validate_pack, write_json
+from character_library import Library, Package, copy_without_voice_model, need, read_json, validate_pack, write_json
 from motion.zip_import import Failure
 from resource_store import clone_or_copy, digest
 
@@ -106,7 +106,8 @@ def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, outp
     seed = Library(seed_catalog.parent, seed_catalog.name)
     existing = Library(existing_catalog.parent, existing_catalog.name)
     previous = {p.id: p for p in existing.packages()}
-    selected = dict(previous, **{p.id: p for p in seed.packages()})
+    seeded = {p.id: p for p in seed.packages()}
+    selected = dict(previous, **seeded)
     old_default = existing.snapshot().get('default_character')
     default = old_default if old_default in selected else seed.snapshot()['default_character']
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -116,7 +117,13 @@ def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, outp
         target = Library(stage)
         progress(0, len(selected))
         for done, cid in enumerate([default] + sorted(set(selected) - {default}), 1):
-            target.install(selected[cid].root); progress(done, len(selected))
+            package = selected[cid]
+            # A voice stays on its owner's devices: the seed's packages are distributed and carry none.
+            if cid in seeded and package.voice_files:
+                voiceless = stage / '.voiceless'
+                target.install(copy_without_voice_model(package, voiceless)); shutil.rmtree(voiceless)
+            else: target.install(package.root)
+            progress(done, len(selected))
         for name in RECORDS:
             if (existing.root / name).is_dir(): shutil.copytree(existing.root / name, stage / name, symlinks=True, copy_function=clone_or_copy)
         work = stage / '.reapply'; failed = {}

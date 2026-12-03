@@ -13,6 +13,12 @@
   "vulkan_fields": {
     "optional": ["vulkan_frame"]
   },
+  "voice_model": {
+    "engines": ["gsv-gguf"],
+    "variants": ["v5dev", "v5turbo"],
+    "languages": ["ja", "zh"],
+    "ar_magic": "GGUF"
+  },
   "schemas": {
     "catalog": "endfield-character-library/v1",
     "definition": {"schema": "endfield-character-definition", "schema_version": 1},

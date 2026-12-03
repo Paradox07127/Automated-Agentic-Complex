@@ -43,6 +43,11 @@ MAX_FILES = 50000
 MAX_BYTES = 32 * 1024 ** 3
 # The largest character.json check reads; the release packages' are under 1 MiB.
 MAX_DEFINITION_BYTES = 16 * 1024 * 1024
+# A voice component's optional model: gsv.cpp's AR GGUF of one generation, whose shared base set is not in the package.
+VOICE_ENGINES = ("gsv-gguf",)
+VOICE_VARIANTS = ("v5dev", "v5turbo")
+VOICE_LANGUAGES = ("ja", "zh")
+GGUF_MAGIC = b"GGUF"
 
 
 def file_manager_file(name):
@@ -450,9 +455,12 @@ class Package:
                  isinstance(x.get("source"), str) and x["source"] for x in game["fields"]), "invalid_game_data_provenance")
             need(len({x['key'] for x in game['fields']}) == len(game['fields']), "duplicate_game_data_key")
         self.voice_enabled = c.get("voice") is not None
+        # The inventory files of the voice model; export and the distribution seed leave them out.
+        self.voice_files = set()
         if self.voice_enabled:
             need(isinstance(c["voice"], dict) and all(isinstance(c["voice"].get(k), str) and c["voice"][k]
                  for k in ("character", "language")), "invalid_voice_profile")
+            if "model" in c["voice"]: self.voice_files = self._voice_model(c["voice"]["model"], c["voice"]["language"])
         self.native = self.native_entry = None
         if not self.render_enabled: return
         self.native = n = read_json(self.resolve(self.native_ref))
@@ -534,6 +542,26 @@ class Package:
                 except ValueError: return False
                 return raw==(ref['sha256'],ref.get('byte_count'))
             check_mod_settings(table,appearance_ids,source,indexed)
+
+    def _voice_model(self, model, language):
+        """The files of a voice component's model part; of the AR only its GGUF magic is read."""
+        need(isinstance(model, dict), "invalid_voice_model")
+        need(model.get("engine") in VOICE_ENGINES, "unknown_voice_engine")
+        need(model.get("variant") in VOICE_VARIANTS, "unknown_voice_model_variant")
+        languages = model.get("languages")
+        need(isinstance(languages, dict) and languages and set(languages) <= set(VOICE_LANGUAGES), "invalid_voice_model")
+        need(language in languages, "voice_language_not_in_model")
+        files = set()
+        for code, entry in languages.items():
+            need(isinstance(entry, dict) and isinstance(entry.get("ar"), dict) and isinstance(entry.get("reference"), dict),
+                 "invalid_voice_model: " + code)
+            text = entry["reference"].get("text")
+            need(isinstance(text, str) and text.strip(), "missing_voice_reference_text: " + code)
+            with self.resolve(entry["ar"]).open("rb") as stream:
+                need(stream.read(len(GGUF_MAGIC)) == GGUF_MAGIC, "invalid_voice_model_ar: " + code)
+            self.resolve(entry["reference"])
+            files.update((entry["ar"]["file"], entry["reference"]["file"]))
+        return files
 
     def resolve(self, ref):
         return _indexed_path(self.root, self.inventory, ref)
@@ -1263,18 +1291,40 @@ def validate_pack(host, package):
     raise PackageError(f"load_failed: host validation exited {result.returncode}" + (": " + said if said else ""))
 
 
+def without_voice_model(package):
+    """(character.json bytes, inventory files) of package as it leaves its owner's devices: one with a voice model loses its
+    voice component and the model's files, its character.json rewritten; one without keeps its own (bytes None)."""
+    if not package.voice_files: return None, sorted(package.inventory)
+    document = copy.deepcopy(package.document)
+    del document["components"]["voice"]
+    document["inventory"] = [ref for ref in document["inventory"] if ref["file"] not in package.voice_files]
+    return json_bytes(document), sorted(set(package.inventory) - package.voice_files)
+
+
+def copy_without_voice_model(package, output):
+    """package, which has a voice model, copied to the new directory output by without_voice_model; returns output."""
+    definition, files = without_voice_model(package)
+    for name in files:
+        target = output / name; target.parent.mkdir(parents=True, exist_ok=True)
+        clone_or_copy(contained(package.root, name), target)
+    (output / "character.json").write_bytes(definition)
+    return output
+
+
 def export_package(source, output):
     package = Package(source); output = Path(output)
     need(output.suffix == ".endfield-character", "unsupported_package_file")
     need(not output.exists(), "output_already_exists")
     output.parent.mkdir(parents=True, exist_ok=True)
+    definition, files = without_voice_model(package)
     fd, temporary = tempfile.mkstemp(prefix=".export-", dir=output.parent); os.close(fd)
     try:
         with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
-            for name in ["character.json", *sorted(package.inventory)]:
+            for name in ["character.json", *files]:
                 info = zipfile.ZipInfo(name); info.external_attr = 0o100644 << 16
-                with contained(package.root, name).open("rb") as src, archive.open(info, "w", force_zip64=True) as dst:
-                    shutil.copyfileobj(src, dst, 1024 * 1024)
+                with archive.open(info, "w", force_zip64=True) as dst:
+                    if name == "character.json" and definition is not None: dst.write(definition); continue
+                    with contained(package.root, name).open("rb") as src: shutil.copyfileobj(src, dst, 1024 * 1024)
         os.rename(temporary, output)
     finally:
         if os.path.exists(temporary): os.unlink(temporary)

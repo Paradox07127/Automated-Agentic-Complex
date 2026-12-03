@@ -27,6 +27,14 @@ class CharacterLibraryContractTest(unittest.TestCase):
         native = c["native_fields"]
         self.assertEqual(character_library.NATIVE_FIELDS, tuple(native["required"] + native["optional"]), "native_fields")
         self.assertEqual(character_library.VULKAN_FIELDS, tuple(c["vulkan_fields"]["optional"]), "vulkan_fields")
+        voice = c["voice_model"]
+        self.assertEqual((character_library.VOICE_ENGINES, character_library.VOICE_VARIANTS, character_library.VOICE_LANGUAGES,
+                          character_library.GGUF_MAGIC.decode()),
+                         (tuple(voice["engines"]), tuple(voice["variants"]), tuple(voice["languages"]), voice["ar_magic"]), "voice_model")
+
+    def test_voice_model_fixture_is_a_valid_package(self):
+        package = character_library.Package(CONTRACT.parent / "fixtures" / "voice-model-package")
+        self.assertEqual(package.voice_files, {"voice/zh/ar.model", "voice/zh/reference.wav"})
 
 
 if __name__ == "__main__":
