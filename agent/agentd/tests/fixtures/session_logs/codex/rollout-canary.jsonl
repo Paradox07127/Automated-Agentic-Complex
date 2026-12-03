@@ -1,0 +1,7 @@
+{"type": "session_meta", "payload": {"id": "fixture-codex", "cwd": "/work/fixture", "source": "cli", "originator": "codex_cli_rs", "base_instructions": {"text": "LOG-ONLY-CANARY base_instructions"}}}
+{"type": "event_msg", "payload": {"type": "task_started", "turn_id": "t-1"}}
+{"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Run the fixture tests"}]}}
+{"type": "response_item", "payload": {"type": "reasoning", "summary": [{"type": "summary_text", "text": "LOG-ONLY-CANARY reasoning summary"}], "content": [{"type": "reasoning_text", "text": "LOG-ONLY-CANARY reasoning"}], "encrypted_content": "LOG-ONLY-CANARY encrypted"}}
+{"type": "response_item", "payload": {"type": "function_call", "call_id": "c-1", "name": "shell", "arguments": "{\"command\": [\"make\", \"test\"]}"}}
+{"type": "response_item", "payload": {"type": "function_call_output", "call_id": "c-1", "output": "tests passed"}}
+{"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "t-1", "last_agent_message": "All fixture tests pass"}}
