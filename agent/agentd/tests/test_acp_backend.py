@@ -110,7 +110,7 @@ class AcpSessionTest(AcpHarnessCase):
         self.decision = None
         self.interactions = InteractionService(self.store, emit=self.card)
         self.controller = SimpleNamespace(python=sys.executable, store=self.store, interactions=self.interactions, semantic=SimpleNamespace(reply=lambda: None),
-                                          _acp_logins={})
+                                          _acp_logins={}, server=SimpleNamespace(_turn_trace=None))
         self.handled = []
         approve = MethodType(CharacterAgentController._harness_permission, self.controller)
         self.controller._harness_permission = lambda request, source, name: \

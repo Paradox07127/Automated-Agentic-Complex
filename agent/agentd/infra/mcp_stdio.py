@@ -1,11 +1,19 @@
 """Shared stdio JSON-RPC 2.0 framing loop for MCP servers."""
 import json
 
+from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, LATEST_HANDSHAKE_VERSION
+
 
 class RpcError(Exception):
     def __init__(self, code, message):
         super().__init__(message)
         self.code, self.message = code, message
+
+
+def negotiated_version(params):
+    """The MCP initialize answer: the client's version when supported, else the newest one this server speaks."""
+    requested = params.get("protocolVersion")
+    return requested if requested in HANDSHAKE_PROTOCOL_VERSIONS else LATEST_HANDSHAKE_VERSION
 
 
 def serve_stdio(source, output, handle, max_request):

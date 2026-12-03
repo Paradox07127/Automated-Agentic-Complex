@@ -292,7 +292,8 @@ class HarnessPermissionDangerTest(unittest.TestCase):
         rows = []
         service = InteractionService(self.store, emit=lambda e: rows.append(service.get(e['request_id'])), wait_seconds=0)
         self.addCleanup(service.close)
-        controller = SimpleNamespace(store=self.store, interactions=service, semantic=SimpleNamespace(reply=lambda: None))
+        controller = SimpleNamespace(store=self.store, interactions=service, semantic=SimpleNamespace(reply=lambda: None),
+                                     server=SimpleNamespace(_turn_trace=None))
         self.store.begin(run_id, 'c' * 32, 'aster', 1)
         MethodType(CharacterAgentController._harness_permission, controller)(
             {'run_id': run_id, 'options': [{'option_id': 'allow-once', 'kind': 'allow_once'}], **request}, 'claude', 'Claude Code')

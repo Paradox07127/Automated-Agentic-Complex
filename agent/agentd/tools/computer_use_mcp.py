@@ -9,7 +9,7 @@ import sys
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.mcp_stdio import RpcError, serve_stdio
+from infra.mcp_stdio import RpcError, negotiated_version, serve_stdio
 from tool_gateway.computer_use import ComputerControlConfig, ComputerUseError, MAX_REQUEST, mcp_result
 from tool_gateway import desktop
 from tool_gateway.ledger import EffectLedger
@@ -58,7 +58,7 @@ def act(client, ledger, args):
 def serve(client, source=sys.stdin.buffer, output=sys.stdout, ledger=None):
     def handle(method, params):
         if method == "initialize":
-            return {"protocolVersion": params.get("protocolVersion", "2024-11-05"),
+            return {"protocolVersion": negotiated_version(params),
                     "capabilities": {"tools": {}}, "serverInfo": {"name": "agentic-complex-desktop", "version": "1"}}
         if method == "ping":
             return {}

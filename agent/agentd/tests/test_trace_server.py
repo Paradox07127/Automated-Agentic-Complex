@@ -534,6 +534,35 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
         self.assertNotIn("PRIVATE", json.dumps(events))
         self.assertEqual(validate_stream(events), [])
 
+    def test_a_native_mcp_approval_lands_in_the_turn_trace_with_its_kernel_input_and_answer(self):
+        answers = iter(["allow", "deny"])
+
+        def answer(event):
+            if event["state"] == "pending":
+                card = self.controller.interactions.get(event["request_id"])
+                self.controller.interactions.respond(card["request_id"], card["revision"], {"decision": [next(answers)]})
+
+        self.controller.interactions.emit = answer
+        trace = self.server._open_trace("turn-mcp", self.server.turn_generation, "text", "查一下笔记")
+        self.controller.store.begin("turn-mcp", "c" * 32, self.server.character, self.server.turn_generation)
+        secret = "sk-test-1234567890abcdefghij"
+        for request_id in ("req-1", "req-2"):
+            self.controller._harness_permission(
+                {"run_id": "turn-mcp", "request_id": request_id, "title": "mcp__notes__read: notes.md", "kind": "other",
+                 "locations": None, "raw_input": {"path": "notes.md", "token": secret},
+                 "options": [{"option_id": "allow_once", "name": "Allow", "kind": "allow_once"},
+                             {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]}, "pi", "Pi")
+        events = self.server.trace.turn(trace["trace_id"], with_text=True)["events"]
+        asks = [e for e in events if e["kind"].startswith("approval.")]
+        self.assertEqual([(e["kind"], e["attrs"]["request_id"]) for e in asks],
+                         [("approval.opened", "req-1"), ("approval.decided", "req-1"),
+                          ("approval.opened", "req-2"), ("approval.decided", "req-2")])
+        self.assertEqual({(e["attrs"]["tool"], e["attrs"]["kernel"]) for e in asks}, {("mcp__notes__read", "pi")})
+        self.assertEqual([(e["attrs"]["decision"], e["attrs"]["by"]) for e in asks[1::2]], [("allow", "card"), ("deny", "card")])
+        self.assertEqual(json.loads(asks[0]["text"]["input"])["path"], "notes.md")
+        self.assertNotIn(secret, json.dumps(events))
+        self.assertEqual(validate_stream(events), [])
+
     def test_avatar_tool_and_real_c1_receipt_handler_share_the_turn_trace(self):
         generation = self.server.turn_generation
         trace = self.server._open_trace("turn-face", generation, "text", "测试右转")

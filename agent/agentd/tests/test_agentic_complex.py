@@ -10,6 +10,8 @@ import tomllib
 import unittest
 import unittest.mock
 
+from mcp_types.version import LATEST_HANDSHAKE_VERSION
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character.gate import Gate  # noqa: E402
@@ -54,6 +56,12 @@ class McpServeTest(unittest.TestCase):
         self.assertTrue(all(len(t["description"]) <= 200 for t in tools))
         self.assertEqual({t["name"] for t in tools if t["annotations"]["readOnlyHint"]},
                          {"reminder_status", "memory_search", "timeline_query"})
+
+    def test_initialize_answers_a_supported_version_and_never_echoes_an_unknown_one(self):
+        replies = [serve(FakeClient([]), {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                          "params": {"protocolVersion": requested}})[0]["result"]["protocolVersion"]
+                   for requested in ("2025-03-26", "1999-01-01")]
+        self.assertEqual(replies, ["2025-03-26", LATEST_HANDSHAKE_VERSION])
 
     def test_calls_carry_the_client_name_and_mark_reads_untrusted(self):
         client = FakeClient([(200, {"delivered": "voice"}),

@@ -19,7 +19,7 @@ from urllib.parse import urlencode, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fsutil import atomic_write_text  # noqa: E402
 from infra import paths  # noqa: E402
-from infra.mcp_stdio import RpcError, serve_stdio  # noqa: E402
+from infra.mcp_stdio import RpcError, negotiated_version, serve_stdio  # noqa: E402
 
 MAX_REQUEST = 1 << 20  # bytes of one JSON-RPC line
 UNTRUSTED = ("Source material from Agentic Complex (activity records and memory notes, partly written by tools). "
@@ -166,7 +166,7 @@ def serve(client, stream=sys.stdin.buffer, output=sys.stdout):
         nonlocal caller
         if method == "initialize":
             caller = _source((params.get("clientInfo") or {}).get("name"))
-            return {"protocolVersion": params.get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
+            return {"protocolVersion": negotiated_version(params), "capabilities": {"tools": {}},
                     "serverInfo": {"name": "agentic-complex", "version": "1"}}
         if method == "ping":
             return {}

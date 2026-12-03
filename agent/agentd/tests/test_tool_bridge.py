@@ -1,6 +1,7 @@
 """tool_bridge over infra.platform's private IPC endpoint: a unix socket on POSIX, a named pipe on Windows."""
 import asyncio
 import ctypes
+import io
 import json
 import os
 from pathlib import Path
@@ -11,10 +12,12 @@ import threading
 import time
 import unittest
 
+from mcp_types.version import LATEST_HANDSHAKE_VERSION
+
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 from character_agent.harness.codex_runner import Runner  # noqa: E402
-from character_agent.harness.tool_bridge import BRIDGE, BridgeServer, Upstream, error_result  # noqa: E402
+from character_agent.harness.tool_bridge import BRIDGE, BridgeServer, Upstream, error_result, serve  # noqa: E402
 from infra.platform import connect_ipc, serve_ipc  # noqa: E402
 
 TOOLS = [{"name": "fixture_read", "description": "Read a fixture", "inputSchema": {"type": "object"}}]
@@ -192,6 +195,15 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(replies[2]["tools"], TOOLS)
         self.assertEqual(replies[3]["content"], [{"type": "text", "text": 'fixture_read:{"path": "\\u00fc"}'}])
 
+
+    def test_initialize_answers_a_supported_version_and_never_echoes_an_unknown_one(self):
+        def answer(requested):
+            output = io.StringIO()
+            serve(None, io.BytesIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                               "params": {"protocolVersion": requested}}).encode() + b"\n"), output)
+            return json.loads(output.getvalue())["result"]["protocolVersion"]
+
+        self.assertEqual([answer("2025-03-26"), answer("1999-01-01")], ["2025-03-26", LATEST_HANDSHAKE_VERSION])
 
 class RunnerToolTests(unittest.IsolatedAsyncioTestCase):
     async def test_arguments_that_cannot_be_framed_fail_the_call_and_leave_no_pending_id(self):

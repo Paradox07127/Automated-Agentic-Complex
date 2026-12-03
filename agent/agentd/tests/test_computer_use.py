@@ -19,6 +19,8 @@ import types
 import unittest
 from unittest.mock import Mock, patch
 
+from mcp_types.version import LATEST_HANDSHAKE_VERSION
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import until  # noqa: E402
 from sessions.approvals import ApprovalBroker
@@ -28,6 +30,7 @@ from daemon.main import parse_args
 from sessions.lifecycle import SessionRun
 from sessions.own import CodexProcess, OwnSession, SessionManager, real_argv
 from infra.tokens import write_secret
+from tools import computer_use_mcp
 
 if sys.platform == "win32":
     import _winapi
@@ -312,6 +315,18 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(replies[-1]["result"]["structuredContent"]["effect"], "confirmed")
         self.assertNotIn("native-secret", process.stdout + process.stderr)
 
+
+
+class McpInitializeTest(unittest.TestCase):
+    def test_initialize_answers_a_supported_version_and_never_echoes_an_unknown_one(self):
+        def answer(requested):
+            output = io.StringIO()
+            computer_use_mcp.serve(None, io.BytesIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                                                "params": {"protocolVersion": requested}}).encode() + b"\n"),
+                                   output)
+            return json.loads(output.getvalue())["result"]["protocolVersion"]
+
+        self.assertEqual([answer("2025-03-26"), answer("1999-01-01")], ["2025-03-26", LATEST_HANDSHAKE_VERSION])
 
 class EndpointNameTest(unittest.TestCase):
     def test_windows_endpoint_is_a_named_pipe_name_and_nothing_else(self):

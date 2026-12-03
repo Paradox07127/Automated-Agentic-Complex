@@ -800,14 +800,27 @@ class CharacterAgentController:
                    "raw_input": json.loads(redact(json.dumps(request.get("raw_input"), ensure_ascii=False), contacts=False)[0])}
         if isinstance(preview["title"], str): preview["title"] = redact(preview["title"], contacts=False)[0]
         dangerous, rule = harness_danger(request)
+        # The kernel's own calls (its MCP servers among them) pass no tool gateway; the turn trace records this card.
+        trace = self.server._turn_trace
+        trace = trace if trace and trace['turn_id'] == run_id and self.server._traced(trace) else None
+        span, opened = new_span_id(), time.monotonic()
+        attrs = {"request_id": request.get("request_id"), "kernel": source,
+                 "tool": str(preview["title"] or "").split(":", 1)[0][:128] or None}
+        if trace:
+            self.server._step(trace, "approval.opened", span, attrs=attrs,
+                              texts={"input": json.dumps(preview["raw_input"], ensure_ascii=False)})
         try:
             self.interactions.approve(run_id, preview,
                 valid=lambda: (self.store.get(run_id) or {}).get("state") in ("running", "awaiting_approval"),
                 character_id=run["character_id"], scope_id=run["scope_id"], language=self.semantic.reply(),
                 dangerous=dangerous, danger_rule=rule)
-        except ValueError:
-            return None
-        return allow
+            answer = {"decision": "allow", "by": "card"}
+        except ValueError as error:
+            answer = {"decision": "deny", "by": "card"} if str(error) == "approval_denied" else {"reason": str(error)}
+        if trace:
+            self.server._step(trace, "approval.decided" if "by" in answer else "approval.retired", span,
+                              duration_ms=round((time.monotonic() - opened) * 1000), attrs={**attrs, **answer})
+        return allow if answer.get("decision") == "allow" else None
 
     def capability(self):
         """No process or network probe from polling diagnostics."""

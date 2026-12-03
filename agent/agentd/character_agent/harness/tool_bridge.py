@@ -20,6 +20,7 @@ import threading
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from infra.mcp_stdio import negotiated_version
 from infra.platform import connect_ipc, serve_ipc
 
 BRIDGE = Path(__file__).resolve()
@@ -185,7 +186,7 @@ def serve(upstream, source, output):
                 continue
             params = message.get("params") or {}
             if method == "initialize":
-                result = {"protocolVersion": params.get("protocolVersion", "2025-06-18"),
+                result = {"protocolVersion": negotiated_version(params),
                           "capabilities": {"tools": {}}, "serverInfo": {"name": "agentic_complex", "version": "1"}}
             elif method == "ping":
                 result = {}
