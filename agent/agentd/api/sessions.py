@@ -159,12 +159,16 @@ class SessionsMixin:
         return self._json(200, {'schedules': store.list()})
 
     def _schedules_post(self, body):
+        self._idempotent(lambda: self._schedule_create(body), body)
+
+    def _schedule_create(self, body):
+        """(code, body) of one POST /schedules."""
         store = self.server.schedules_store()
         if store is None:
-            return self._json(503, {'error': 'no_schedules'})
+            return 503, {'error': 'no_schedules'}
         if not isinstance(body, dict) or set(body) - {'title', 'instruction', 'trigger', 'enabled', 'conversation_id', 'scope_id'} \
                 or not {'title', 'instruction', 'trigger'} <= set(body):
-            return self._json(400, {'error': 'invalid_schedule'})
+            return 400, {'error': 'invalid_schedule'}
         try:
             if 'conversation_id' not in body:
                 history = self.server.history
@@ -175,8 +179,8 @@ class SessionsMixin:
             self.server.schedule_context(body['conversation_id'], body['scope_id'])
             item = store.add(**body)
         except ValueError as exc:
-            return self._json(400, {'error': getattr(exc, 'code', str(exc))})
-        return self._json(201, {'schedule': item})
+            return 400, {'error': getattr(exc, 'code', str(exc))}
+        return 201, {'schedule': item}
 
     def _schedule_put(self, schedule_id):
         store = self.server.schedules_store()

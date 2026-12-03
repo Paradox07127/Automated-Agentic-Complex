@@ -1,4 +1,5 @@
 """User-enabled local schedules and durable, at-most-once occurrence claims."""
+import calendar
 from datetime import date, timedelta
 import hashlib
 import json
@@ -38,6 +39,15 @@ def validate_trigger(trigger):
     return {'kind': kind, 'at': at, **({'weekdays': sorted(set(days))} if kind == 'daily' else {'weekday': days[0]})}
 
 
+def _wall(day, hour, minute):
+    """The epoch of a local wall time: the earlier of a repeated one; a skipped one moves on by the clock's jump."""
+    wall = calendar.timegm((day.year, day.month, day.day, hour, minute, 0))
+    offsets = {time.localtime(wall + shift).tm_gmtoff for shift in (-2 * 86400, 0, 2 * 86400)}
+    times = [wall - offset for offset in offsets
+             if time.localtime(wall - offset)[:5] == (day.year, day.month, day.day, hour, minute)]
+    return float(min(times) if times else wall - min(offsets))
+
+
 def next_run(trigger, after):
     """First occurrence strictly after after, in system local time (ISO weekdays: Monday=1)."""
     trigger = validate_trigger(trigger)
@@ -50,10 +60,16 @@ def next_run(trigger, after):
     for offset in range(8):
         candidate = day + timedelta(days=offset)
         if candidate.isoweekday() in days:
-            at = time.mktime((*candidate.timetuple()[:3], hour, minute, 0, 0, 0, -1))
+            at = _wall(candidate, hour, minute)
             if at > after:
                 return at
     raise ValueError('invalid_schedule_trigger')
+
+
+def _occurrence(item, due_at):
+    """The run id of a calendar schedule's local day at due_at: one claim per schedule, local date and time."""
+    return hashlib.sha256(json.dumps([item['schedule_id'], time.strftime('%Y-%m-%d', time.localtime(due_at)),
+                                      item['trigger']['at']]).encode()).hexdigest()
 
 
 def _row(row):
@@ -78,14 +94,40 @@ class Schedules:
         self.db, self.lock, self.clock = db, lock if lock is not None else threading.RLock(), clock
         self.revision = 0  # counts this store's writes
         self._next = None  # next_due()'s answer until a write; None: not known
+        self._offset = None  # the UTC offset the plans were last checked in; None: not since start
 
     def _changed(self):
         self.revision += 1
         self._next = None
 
+    def _plan(self, item, after):
+        """next_run after after, past the local occurrences claimed already."""
+        while True:
+            at = next_run(item['trigger'], after)
+            if at is None or self.db.execute('SELECT 1 FROM schedule_runs WHERE run_id=?',
+                                             (_occurrence(item, at),)).fetchone() is None:
+                return at
+            after = at
+
+    def _rezone(self, now):
+        """At the first check and when the UTC offset changed, plans each schedule not yet due in the current zone."""
+        # A running process keeps the zone it read at start until tzset; Windows' C runtime has no tzset and rereads it.
+        if hasattr(time, 'tzset'):
+            time.tzset()
+        offset = time.localtime(now).tm_gmtoff
+        if offset == self._offset:
+            return
+        self._offset = offset
+        for item in [_row(r) for r in self.db.execute(SELECT + ' WHERE enabled=1 AND next_run_at>?', (now,)).fetchall()]:
+            due = self._plan(item, now)
+            if due != item['next_run_at']:
+                self._changed()
+                self.db.execute('UPDATE schedules SET next_run_at=? WHERE schedule_id=?', (due, item['schedule_id']))
+
     def next_due(self):
         """The earliest next_run_at of an enabled schedule; inf when none has one."""
-        with self.lock:
+        with self.lock, self.db:
+            self._rezone(self.clock())
             if self._next is None:
                 due = self.db.execute('SELECT MIN(next_run_at) FROM schedules WHERE enabled=1').fetchone()[0]
                 self._next = math.inf if due is None else due
@@ -135,7 +177,7 @@ class Schedules:
             trigger = validate_trigger(item['trigger'])
             now = self.clock()
             self._changed()
-            due = next_run(trigger, now) if item['enabled'] else None
+            due = self._plan({**item, 'trigger': trigger}, now) if item['enabled'] else None
             if trigger == saved['trigger'] and item['enabled'] == saved['enabled']:
                 due = item['next_run_at']
             # The first enable accepts it for good: a paused accepted proposal is no proposal any more.
@@ -161,16 +203,27 @@ class Schedules:
             return None
         self._changed()
         if advance:
-            self.db.execute('UPDATE schedules SET next_run_at=?,updated_at=? WHERE schedule_id=?',
-                (next_run(item['trigger'], now) if item['enabled'] else None, now, item['schedule_id']))
+            self._advance(item, now)
         return {'run_id': run_id, 'schedule_id': item['schedule_id'], 'due_at': due_at, 'schedule': item}
+
+    def _advance(self, item, now):
+        self.db.execute('UPDATE schedules SET next_run_at=?,updated_at=? WHERE schedule_id=?',
+            (self._plan(item, now) if item['enabled'] else None, now, item['schedule_id']))
 
     def due(self, now=None):
         now = self.clock() if now is None else now
         with self.lock, self.db:
             self.db.execute('BEGIN IMMEDIATE')
+            self._rezone(now)
             items = [_row(r) for r in self.db.execute(SELECT + ' WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at', (now,)).fetchall()]
-            runs = [self._claim(item, item['next_run_at'], now, missed=now - item['next_run_at'] > GRACE) for item in items]
+            runs = []
+            for item in items:
+                run = self._claim(item, item['next_run_at'], now, run_id=_occurrence(item, item['next_run_at']),
+                                  missed=now - item['next_run_at'] > GRACE)
+                if run is None:  # its local occurrence was claimed already
+                    self._changed()
+                    self._advance(item, now)
+                runs.append(run)
             self._next = None
             return [run for run in runs if run and now - run['due_at'] <= GRACE]
 

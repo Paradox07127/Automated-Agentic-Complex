@@ -1,4 +1,6 @@
 """Local schedules: calendar recurrence, durable claims, user-only activation and background reports."""
+import calendar
+from contextlib import contextmanager
 import io
 import json
 import os
@@ -26,6 +28,22 @@ DAILY = {'kind': 'daily', 'at': '18:30', 'weekdays': [1, 2, 3, 4, 5]}
 
 def local(year, month, day, hour=0, minute=0):
     return time.mktime((year, month, day, hour, minute, 0, 0, 0, -1))
+
+
+def utc(year, month, day, hour=0, minute=0):
+    return calendar.timegm((year, month, day, hour, minute, 0))
+
+
+@contextmanager
+def zone(name):
+    old = os.environ.get('TZ')
+    os.environ['TZ'] = name; time.tzset()
+    try:
+        yield
+    finally:
+        if old is None: os.environ.pop('TZ', None)
+        else: os.environ['TZ'] = old
+        time.tzset()
 
 
 class ScheduleTests(unittest.TestCase):
@@ -56,9 +74,10 @@ class ScheduleTests(unittest.TestCase):
         from personal.schedules import Schedules
         return Schedules(self.db, lock=self.memory.lock, clock=lambda: self.now)
 
-    def request(self, method, path, body=None, token='ui'):
+    def request(self, method, path, body=None, token='ui', headers=None):
         payload = b'' if body is None else json.dumps(body).encode()
         auth = '' if token is None else f'Authorization: Bearer {token}\r\n'
+        auth += ''.join(f'{name}: {value}\r\n' for name, value in (headers or {}).items())
         raw = (f'{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}'
                f'Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n').encode() + payload
         handler = Handler.__new__(Handler)
@@ -89,6 +108,48 @@ class ScheduleTests(unittest.TestCase):
             if old is None: os.environ.pop('TZ', None)
             else: os.environ['TZ'] = old
             time.tzset()
+
+    @unittest.skipIf(sys.platform == "win32", "the test needs time.tzset")
+    def test_a_skipped_or_repeated_wall_time_runs_once_at_the_earlier_or_shifted_minute(self):
+        from personal.schedules import next_run
+        every_day = {**DAILY, 'weekdays': list(range(1, 8))}
+        with zone('America/New_York'):
+            # 01:30 comes twice on Nov 1: the first (EDT) one runs, the second is no other run.
+            first = next_run({**every_day, 'at': '01:30'}, utc(2026, 11, 1, 4))
+            self.assertEqual(first, utc(2026, 11, 1, 5, 30))
+            self.assertEqual(next_run({**every_day, 'at': '01:30'}, first), utc(2026, 11, 2, 6, 30))
+            # 02:30 does not exist on Mar 8 (02:00 jumps to 03:00): it runs at 03:30 EDT.
+            self.assertEqual(next_run({**every_day, 'at': '02:30'}, utc(2026, 3, 8, 5)), utc(2026, 3, 8, 7, 30))
+
+    @unittest.skipIf(sys.platform == "win32", "the test needs time.tzset")
+    def test_a_daily_time_follows_the_current_zone_and_each_local_day_runs_once(self):
+        every_day = {**DAILY, 'weekdays': list(range(1, 8))}
+        with zone('Asia/Shanghai'):
+            self.now = utc(2026, 12, 3, 4)
+            store = self.store()
+            item = store.add('日报', '总结', every_day, enabled=True)
+            self.assertEqual(item['next_run_at'], utc(2026, 12, 3, 10, 30))
+            self.now = item['next_run_at']
+            self.assertEqual(len(store.due()), 1)
+        with zone('America/New_York'):
+            # 05:30 on Dec 3 in New York: Dec 3 ran already, so the next is 18:30 on Dec 4 there.
+            self.now = utc(2026, 12, 3, 10, 31)
+            self.assertEqual(store.next_due(), utc(2026, 12, 4, 23, 30))
+            # A plan left on Dec 3 18:30 here is the same local occurrence: not claimed again.
+            self.db.execute('UPDATE schedules SET next_run_at=?', (utc(2026, 12, 3, 23, 30),)); self.db.commit()
+            self.now = utc(2026, 12, 3, 23, 30)
+            self.assertEqual(store.due(), [])
+            self.assertEqual(store.get(item['schedule_id'])['next_run_at'], utc(2026, 12, 4, 23, 30))
+            self.assertEqual(self.db.execute('SELECT COUNT(*) FROM schedule_runs').fetchone()[0], 1)
+            self.now = utc(2026, 12, 3, 17)
+            item = self.store().add('周报', '总结', every_day, enabled=True)
+            self.assertEqual(item['next_run_at'], utc(2026, 12, 3, 23, 30))
+        with zone('Asia/Shanghai'):
+            # A start in Shanghai at 04:00 on Dec 4 plans 18:30 there, not New York's 18:30 (07:30 here).
+            self.now = utc(2026, 12, 3, 20)
+            store = self.store()
+            self.assertEqual(store.next_due(), utc(2026, 12, 4, 10, 30))
+            self.assertEqual(store.get(item['schedule_id'])['next_run_at'], utc(2026, 12, 4, 10, 30))
 
     def test_tick_claims_due_once_and_records_job(self):
         item = self.store().add('日报', '总结仓库变化', DAILY, enabled=True)
@@ -356,6 +417,15 @@ class ScheduleTests(unittest.TestCase):
         self.server._schedules_due()
         self.assertEqual(self.server.claim_line.call_args.kwargs['conversation_id'], origin['id'])
         self.assertEqual(self.server.claim_line.call_args.kwargs['resume_run_id'], 'bg-1')
+
+    def test_a_create_repeated_with_its_idempotency_key_makes_one_schedule(self):
+        body = {'title': '日报', 'instruction': '总结', 'trigger': DAILY, 'enabled': True}
+        first = self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-1'})
+        self.assertEqual(first[0], 201)
+        self.assertEqual(self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-1'}), first)
+        self.assertEqual(len(self.store().list()), 1)
+        self.assertEqual(self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-2'})[0], 201)
+        self.assertEqual(len(self.store().list()), 2)
 
     def test_invalid_trigger_and_payload_leave_no_rows(self):
         for trigger in ({**DAILY, 'at': '24:00'}, {**DAILY, 'weekdays': []}, {**DAILY, 'weekdays': [True]},
