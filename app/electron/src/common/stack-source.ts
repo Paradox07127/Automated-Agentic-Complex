@@ -682,7 +682,12 @@ export class StackSource implements EventSource {
       this.notified.push(id);
       if (reminder) this.awayPaths.set(id, REMINDERS_PATH);
       this.post({ id, kind, text: a.headline, sound: mode === 'sound', sessionId: a.session_id ?? null, traceId: a.trace_id ?? null,
-        commitmentId: reminder ? a.origin ?? null : null }, due);
+        commitmentId: reminder ? a.origin ?? null : null }, due, (added) => {
+        if (added || due.length === 0) return;
+        // Still due: each takes its listed card, which waits for her.
+        for (const c of due) this.unposted.add(`rem-${c}`);
+        this.requestRefresh();
+      });
       return true;
     }
     // There is no card spot next to her while she is hidden.

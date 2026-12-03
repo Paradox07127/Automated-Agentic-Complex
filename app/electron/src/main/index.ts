@@ -80,7 +80,7 @@ import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
 import { openAnnouncement, shellMenus } from './menus/shell.ts';
 import { trayContextMenu } from './menus/tray.ts';
-import { SystemNotifier } from './notify/system.ts';
+import { notificationsGranted, SystemNotifier } from './notify/system.ts';
 import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
@@ -92,6 +92,7 @@ import { watch } from './ops/events.ts';
 import { type OpsContext, registry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
 import { sessionsRoute } from './ops/open.ts';
+import { helperStatus } from './ops/permissions.ts';
 import { saveSettings, settingsOps } from './ops/settings.ts';
 import { ProcessHistory, processState } from './ops/supervisor.ts';
 import { runAgentdTool, validationHost } from './ops/tools.ts';
@@ -1386,7 +1387,8 @@ function startDesktop(): void {
     // Read on each announcement.
     notify: () => notifySettings(readObject(configPath), (observation?.quietUntil() ?? null) !== null),
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
-      notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent }),
+      notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent,
+      granted: () => notificationsGranted(shellPlatform(), () => helperStatus({ helper, log })) }),
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink?.hidden ?? false,
     frontFullscreen: () => watchers?.frontFullscreen ?? false,

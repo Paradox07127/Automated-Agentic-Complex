@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { clickRoute, noteContent } from '../src/common/notify.ts';
 import { RecentAnnouncements } from '../src/common/recent-announcements.ts';
 import { type SystemNote, StackSource } from '../src/common/stack-source.ts';
-import { type NoteContent, SystemNotifier } from '../src/main/notify/system.ts';
+import { type NoteContent, notificationsGranted, SystemNotifier } from '../src/main/notify/system.ts';
 import { setNotificationId } from '../src/main/platform/index.ts';
 
 test('toasts: on Windows the app takes the product\'s AppUserModelID; macOS sets none', () => {
@@ -42,9 +42,12 @@ class Harness {
   path = (id: string): string | null => this.paths.get(id) ?? null;
   /** What the fake system does on `show`. */
   answer: 'show' | 'failed' | null = 'show';
+  /** Whether the system's notification setting reads as allowed. */
+  granted = true;
   recent = new RecentAnnouncements();
   notifier = new SystemNotifier({
     supported: () => this.supported,
+    granted: async () => this.granted,
     create: (content) => {
       const n = new FakeNote(content);
       const show = n.show.bind(n);
@@ -101,6 +104,31 @@ test('post: false when the system refused it (notifications turned off) or has n
   // A refused one is not held: withdrawing it closes nothing.
   h.notifier.withdraw(['announce-1']);
   assert.equal(h.notes[0]!.closed, 0);
+});
+
+test('post: with notifications not allowed or not known to be, the note is still shown but its show does not count; false', async () => {
+  const h = new Harness();
+  h.granted = false;
+  assert.equal(await h.notifier.post(note({ id: 'rem-c1', kind: 'reminder', commitmentId: 'c1' })), false);
+  assert.equal(h.notes.length, 1);
+  h.granted = true;
+  assert.equal(await h.notifier.post(note()), true);
+  assert.equal(h.notes.length, 2);
+});
+
+test('granted: macOS takes the helper\'s notifications state, granted only; Windows has none to read and is never granted', async () => {
+  const asked: string[] = [];
+  const status = (reading: Record<string, unknown> | null) => async () => {
+    asked.push('status');
+    return reading;
+  };
+  assert.equal(await notificationsGranted('mac', status({ notifications: 'granted' })), true);
+  for (const reading of [{ notifications: 'denied' }, { notifications: 'notDetermined' }, { notifications: 'notApplicable' }, {}, null]) {
+    assert.equal(await notificationsGranted('mac', status(reading)), false, JSON.stringify(reading));
+  }
+  assert.equal(asked.length, 6);
+  assert.equal(await notificationsGranted('windows', status({ notifications: 'granted' })), false);
+  assert.equal(asked.length, 6, 'Windows does not ask the helper');
 });
 
 test('click: opens the route the source names for the id, read at the click, else by the note\'s trace and session', async () => {
@@ -164,7 +192,37 @@ test('with StackSource: a hidden avatar\'s reminder goes to a notification, is s
   h.notes[1]!.emit('click', {});
   assert.deepEqual(h.opened, ['/overview?focus=reminders', '/diag?tab=turns&turn=t-9']);
   assert.equal(source.announce(JSON.stringify({ seq: 9, level: 'P1', kind: 'task', headline: '又失败了' })), true);
+  await new Promise((r) => setImmediate(r));
   // agentd gone: the notifications still up are taken back.
   source.stop();
   assert.deepEqual(h.notes.map((n) => n.closed), [0, 0, 1]);
+});
+
+test('with StackSource: a hidden avatar\'s reminder the system would not show is not seen, stays due, and takes its card for when she is back', async () => {
+  const h = new Harness();
+  h.granted = false;
+  const calls: string[] = [];
+  let hidden = true;
+  const source = new StackSource({
+    request: async (method, path) => {
+      calls.push(`${method} ${path}`);
+      if (path === '/commitments?state=triggered') {
+        return { status: 200, body: JSON.stringify({ commitments: [{ id: 'c1', text: '喝水', due_at: 1, state: 'triggered' }] }) };
+      }
+      return { status: 404, body: '{"error":"not_found"}' };
+    },
+    notify: () => ({ modes: { reminder: 'card' }, systemNotifications: true }),
+    avatarHidden: () => hidden, frontFullscreen: () => false, playSound: () => {}, notifier: h.notifier,
+  });
+  assert.equal(source.announce(JSON.stringify({ seq: 7, level: 'P0', kind: 'reminder_due', headline: '提醒你：喝水', origin: 'c1', commitment_ids: ['c1'] })), true);
+  // No poll runs while she is hidden; the refused post reads the list itself.
+  for (let i = 0; i < 200 && source.entryOf('rem-c1') === undefined; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(source.entryOf('rem-c1'), 'the listed reminder waits on the stack');
+  assert.equal(h.notes.length, 1, 'shown, but its show is no proof it reached the user');
+  assert.deepEqual(calls.filter((c) => c.endsWith('/seen')), []);
+  hidden = false;
+  const card = source.snapshot().cards.find((c) => c.id === 'rem-c1');
+  // The page that draws it reports it seen (useSeenReceipt) by this commitment id.
+  assert.equal(card?.commitment_id, 'c1');
+  assert.deepEqual(calls.filter((c) => c.endsWith('/seen')), []);
 });
