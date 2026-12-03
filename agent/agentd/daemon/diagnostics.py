@@ -110,6 +110,8 @@ class DiagnosticsMixin:
             scale = gate.scale.get(kind, 1)
             if kind == "comment" and gate.state_scale is not None:
                 scale *= max(1, gate.state_scale())
+            if kind == "comment":
+                scale = min(gate.MAX_COMMENT_SCALE, scale)
             return gate.cooldown.get(kind, gate.same_cooldown) * scale
         return {"enabled": gate.enabled, "companion_mode": bool(gate.companion),
                 "quiet_hours": gate.quiet, "meeting": gate.meeting,

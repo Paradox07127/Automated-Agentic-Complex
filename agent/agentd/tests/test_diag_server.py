@@ -419,6 +419,12 @@ class DiagStateTest(DiagCase):
         self.assertEqual(self.server.gate.admit("comment", "P2"), (True, None))
         self.assertGreater(self.state()["gate"]["cooldown_s"]["comment"], 600 + 1)  # 600 s × 1.5
 
+    def test_gate_cooldown_caps_the_comment_scale_as_the_gate_does(self):
+        self.server.gate = Gate(enabled=True, state_scale=lambda: 10, monotonic=lambda: 0.0)
+        self.server.gate.set_companion(True)
+        self.assertEqual(self.server.gate.admit("comment", "P2"), (True, None))
+        self.assertEqual(self.state()["gate"]["cooldown_s"]["comment"], 600 * Gate.MAX_COMMENT_SCALE)
+
     def test_diag_state_has_a_character_state_block(self):
         empty = self.state()["character_state"]
         self.assertEqual((empty["character_id"], empty["labels"], empty["causes"]), (None, None, []))
