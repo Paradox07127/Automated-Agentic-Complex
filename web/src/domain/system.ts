@@ -73,15 +73,6 @@ export interface Pipeline {
   gpu_allocated_mb: number;
 }
 
-export interface ProcessRow {
-  name: string;
-  /** Last 20 CPU % samples. */
-  cpu: number[];
-  memory_mb: number;
-  /** Up intervals over the last 24 h; end null = still up. */
-  uptime: Array<{ start: number; end: number | null }>;
-}
-
 /** Diag budget row (usage.py today().by_call). `unpriced` calls have no cost in `cost_usd`. */
 export interface ModelCall {
   label: string;

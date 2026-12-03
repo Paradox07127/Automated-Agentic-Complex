@@ -3,13 +3,8 @@ import { fromRuntimePublic } from '../../domain/adapt';
 import type { WireKernelModels } from '../../domain/wire';
 import { WIRE_RUNTIME } from './wire/system';
 
-const runtime = fromRuntimePublic(WIRE_RUNTIME);
-
 /** Kernel runtimes, one per backend (`/character/runtime` available_backends + installed_runtimes). */
-export const RUNTIMES: RuntimeInfo[] = runtime.runtimes;
-
-/** Selected kernel; must be one of RUNTIMES. */
-export const SELECTED_RUNTIME = runtime.selected;
+export const RUNTIMES: RuntimeInfo[] = fromRuntimePublic(WIRE_RUNTIME).runtimes;
 
 /**
  * System permissions. Screen recording is granted because today's screenshot budget is in use;
@@ -22,44 +17,6 @@ export const PERMISSIONS: PermissionRow[] = [
   { kind: 'automation', label: '自动化', purpose: '读浏览器网址、跳到终端', state: 'denied', features: ['读浏览器网址', '跳到终端'] },
   { kind: 'notifications', label: '通知', purpose: '系统通知', state: 'granted', features: ['系统通知'] },
 ];
-
-/** Saved settings values (prototype SDEF), keyed by setting id. */
-export const SETTINGS: Record<string, string | number | boolean> = {
-  mute: false,
-  tts: '远端',
-  proactive: '适中',
-  speakUp: true,
-  rest: true,
-  n_done: '只出卡',
-  n_appr: '出声',
-  n_err: '出声',
-  n_brief: '只出卡',
-  n_remind: '出声',
-  sysnotify: true,
-  wintext: true,
-  grain: 'focused',
-  web: true,
-  typing: false,
-  agent_sessions: true,
-  shot: true,
-  keys: true,
-  mask: true,
-  login: true,
-  k_ask: true,
-  kernel: SELECTED_RUNTIME,
-  runsrc: '本机 CLI',
-  exe: '/opt/homebrew/bin/codex',
-  acct: '本机登录',
-  provider: 'OpenAI',
-  mainModel: 'gpt-5-codex',
-  maxCost: WIRE_RUNTIME.max_budget_usd,
-  archive: '不清理',
-  svc: 'Anthropic',
-  apiBase: 'api.anthropic.com',
-  chatModel: 'claude-sonnet-4-5',
-  think: '中',
-};
-
 
 /** `GET /character/models` per kernel; ACP agents list none, so their rows keep the model id field. */
 export const KERNEL_MODELS: Partial<Record<string, WireKernelModels>> = {
@@ -86,12 +43,5 @@ export const KERNEL_MODELS: Partial<Record<string, WireKernelModels>> = {
     listed_at: 1796000000,
   },
 };
-
-/** Redaction counts since this launch. */
-export const REDACTIONS: Array<{ label: string; count: number }> = [
-  { label: '密钥', count: 2 },
-  { label: '邮箱', count: 5 },
-  { label: '电话', count: 0 },
-];
 
 export { SETTING_GROUPS } from '../../pages/settings/groups';

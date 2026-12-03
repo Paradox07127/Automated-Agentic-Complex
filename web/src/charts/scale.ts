@@ -63,12 +63,6 @@ export function offsetTickLabel(ms: number, totalMs: number): string {
   return totalMs < MIN ? formatMs(ms) : formatElapsed(ms);
 }
 
-/** Linear map from a domain to 0..1 (clamped). */
-export function linear(lo: number, hi: number): (v: number) => number {
-  const span = hi - lo;
-  return (v) => (span === 0 ? 0.5 : clamp((v - lo) / span, 0, 1));
-}
-
 export type UsageLevel = 'ok' | 'high' | 'over';
 
 /** Threshold colour of a usage meter: < 70 % ok, 70–90 % high (▲), ≥ 90 % over (■). */

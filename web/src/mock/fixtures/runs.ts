@@ -1,5 +1,5 @@
-import type { ActiveRun, Run, StepEvent, TaskKey, ToolItem } from '../../domain';
-import { fromRun, fromStep, fromToolItem, indexActiveRuns } from '../../domain/adapt';
+import type { ActiveRun, StepEvent, TaskKey, ToolItem } from '../../domain';
+import { fromStep, fromToolItem, indexActiveRuns } from '../../domain/adapt';
 import type { WireRun } from '../../domain/wire';
 import { at, MINUTE, NOW, SECOND, seeded } from './clock';
 import { C2, C3, T1, T3 } from './ids';
@@ -34,7 +34,6 @@ function conversationRuns(count: number): WireRun[] {
 /** `GET /agent/runs`: exactly the 50 the backend returns, oldest first. */
 export const WIRE_RUNS: WireRun[] = [...conversationRuns(45), ...WIRE_TASK_RUNS].sort((a, b) => a.started_at - b.started_at);
 
-export const RUNS: Run[] = WIRE_RUNS.map(fromRun);
 
 const planOf = (taskId: TaskKey) => {
   const t = TASKS.find((x) => x.id === taskId);

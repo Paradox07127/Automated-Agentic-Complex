@@ -1,31 +1,20 @@
 import type {
-  Budget,
-  Cooldown,
   Health,
   Pipeline,
-  ProcessRow,
   RenderSample,
   StageStatus,
   Turn,
   TurnDot,
   TurnResult,
 } from '../../domain';
-import { fromCooldowns, fromDiagBudget } from '../../domain/adapt';
-import { isoToMsOrNull } from '../../domain/units';
 import { at, DAY, NOW, seeded, SECOND } from './clock';
-import { WIRE_DIAG_BUDGET, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS } from './wire/system';
 
-/** Link health; options switch the three branches for demos. Defaults match PROCESSES uptime. */
-export function healthOf(opts: { agentdDown?: boolean; kernelBad?: boolean; backoff?: number } = {}): Health {
-  return {
-    agentd: { up: !opts.agentdDown, started_at: at(13, 20) },
-    runtime: { ready: !opts.kernelBad, name: 'Codex', error: opts.kernelBad ? 'not_authenticated' : null },
-    avatar: { child: opts.backoff ? { backoff: opts.backoff } : 'running', fps: opts.backoff ? null : 60 },
-    voice: { state: 'unreachable', retryAfterS: null },
-  };
-}
-
-export const HEALTH: Health = healthOf();
+export const HEALTH: Health = {
+  agentd: { up: true, started_at: at(13, 20) },
+  runtime: { ready: true, name: 'Codex', error: null },
+  avatar: { child: 'running', fps: 60 },
+  voice: { state: 'unreachable', retryAfterS: null },
+};
 
 /** 60 one-second samples ending 14:31:59; gpu is ms. A stall at 22–23 s, suspended 46–50 s. */
 export const RENDER_STATS: RenderSample[] = Array.from({ length: 60 }, (_, i) => {
@@ -138,42 +127,3 @@ export const TURN_DOTS: TurnDot[] = (() => {
   }
   return out.sort((a, b) => a.started_at - b.started_at);
 })();
-
-/** Process table (CPU, uptime). Totals: 840 MB, CPU 16 % on the last sample. */
-export const PROCESSES: ProcessRow[] = [
-  { name: 'Companion', cpu: [3, 3, 4, 2, 3, 5, 3, 3, 2, 3, 4, 3, 3, 6, 4, 3, 3, 2, 3, 3], memory_mb: 210, uptime: [{ start: at(13, 20), end: null }] },
-  {
-    name: '后台服务',
-    cpu: [2, 2, 3, 2, 2, 8, 4, 2, 2, 2, 3, 2, 2, 2, 5, 2, 2, 2, 3, 2],
-    memory_mb: 180,
-    uptime: [
-      { start: NOW - DAY, end: at(13, 19) },
-      { start: at(13, 20), end: null },
-    ],
-  },
-  {
-    name: '角色',
-    cpu: [11, 12, 11, 10, 11, 18, 14, 11, 11, 12, 11, 10, 11, 11, 13, 11, 12, 11, 11, 11],
-    memory_mb: 450,
-    uptime: [
-      { start: NOW - DAY, end: at(13, 33) },
-      { start: at(13, 34), end: null },
-    ],
-  },
-  { name: '语音', cpu: [], memory_mb: 0, uptime: [] },
-];
-
-/** Diag budget (`/diag/state` budget + gate blocks). by_call tokens sum to 1.24 M; character runs are unpriced. */
-export const BUDGET: Budget = fromDiagBudget(WIRE_DIAG_BUDGET, WIRE_DIAG_GATE);
-
-/** Gate cooldowns and 7-day trend; the last day is today's count. */
-export const GATE: { cooldowns: Cooldown[]; d7: number[] } = {
-  cooldowns: fromCooldowns(WIRE_DIAG_GATE),
-  d7: [9, 12, 7, 11, 12, 4, BUDGET.gate.today],
-};
-
-/** Coding-tool hooks (`/diag/state hooks.*`), last_at in ms. */
-export const HOOKS = {
-  claude: { installed: WIRE_DIAG_HOOKS.claude.installed === true, last_at: isoToMsOrNull(WIRE_DIAG_HOOKS.claude.last_at) },
-  codex: { installed: WIRE_DIAG_HOOKS.codex.installed === true, last_at: isoToMsOrNull(WIRE_DIAG_HOOKS.codex.last_at) },
-};
