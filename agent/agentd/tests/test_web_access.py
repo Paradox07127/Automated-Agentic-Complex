@@ -15,7 +15,7 @@ class WebSettingsTests(unittest.TestCase):
     def test_default_validation_and_persistence(self):
         with tempfile.TemporaryDirectory() as directory:
             settings = RuntimeSettings(directory)
-            self.assertEqual(settings.snapshot()['web_access'], 'off')
+            self.assertEqual(settings.snapshot()['web_access'], 'search')
             for mode in ('off', 'search', 'search_and_fetch'):
                 settings.save({'web_access': mode})
                 self.assertEqual(RuntimeSettings(directory).snapshot()['web_access'], mode)

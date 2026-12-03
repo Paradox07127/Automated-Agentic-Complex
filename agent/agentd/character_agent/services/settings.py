@@ -16,7 +16,7 @@ from infra.urls import api_url_problem
 DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             "auth_source": "existing_login", "provider": "",
             "model": "", "effort": None, "max_budget_usd": 10.0,
-            "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "off",
+            "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "search",
             "routes": {}, "acp_agent": None, "acp_launcher": "local", "workspace_dir": None,
             "reply_language": "auto", "pi_tool_approval": True,
             # Daily caps over every kernel's calls (None: none) and the USD per million tokens of an unpriced call.
