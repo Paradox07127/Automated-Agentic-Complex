@@ -9,7 +9,7 @@ import json
 import re
 import time
 
-from infra.store import DELIVERY_SCHEMA as SCHEMA, ensure_delivery_schema as ensure_schema
+from infra.store import ensure_delivery_schema as ensure_schema
 from brain.language import localized
 
 

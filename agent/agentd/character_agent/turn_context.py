@@ -234,8 +234,8 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
     unheard_text = '\nTurns this session has not seen, since its last reply here (oldest first; the user may answer them): ' + \
         json.dumps(missed, ensure_ascii=False) if missed else None
-    context, knowledge, directives = controller._assemble_turn_context(
-        server, trace, text, wait, refused, turn_started, cancel, line_id,
+    context, knowledge, directives = assemble_turn_context(
+        controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
         source, side, resume_run_id, lore, egress)
     if scope_id:
         scope = controller.workspace.get_scope(scope_id)

@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 
-from infra.store import CONTINUOUS_OBSERVATION_SCHEMA as SCHEMA, compact, path_of
+from infra.store import compact, path_of
 from observation.capture import image_size
 from infra.canonical_json import digest, dump
 

@@ -1,5 +1,4 @@
 """Product runtime settings. Credentials remain in the existing model settings."""
-import json
 import math
 import os
 from pathlib import Path
@@ -154,7 +153,7 @@ class RuntimeSettings:
         return result
 
     @staticmethod
-    def route(config, purpose, *, pi_provider=None):
+    def route(config, purpose):
         """The kernel config `purpose` (one of ROUTES) runs on: the main config with its routes entry applied.
         `_turn_effort` is the session's reasoning effort, the entry's or else the main one; None leaves the harness's own."""
         entry = config["routes"].get(purpose)

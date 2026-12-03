@@ -2,7 +2,6 @@
 import datetime
 import json
 import os
-import stat
 import time
 
 from character.behavior import category

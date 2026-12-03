@@ -1,7 +1,6 @@
 """CUDA high-precision GEM-X (Body Motion + Contact/IK) + FAH (3D Hands) + FaceTracker backend."""
 import io
 import json
-import os
 import sys
 import time
 from pathlib import Path

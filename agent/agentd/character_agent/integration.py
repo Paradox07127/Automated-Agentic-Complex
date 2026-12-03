@@ -2,14 +2,12 @@
 import copy
 from collections import deque
 from datetime import datetime
-import importlib.util
 import json
 import logging
 import os
 from pathlib import Path
 import shlex
 import shutil
-import subprocess
 import sys
 import threading
 import time
@@ -1874,13 +1872,6 @@ class CharacterAgentController:
             held = any(held is runtime for _, held in self._side_runtimes.values())
         if runtime is not None and not held:
             runtime.close()
-
-    def _assemble_turn_context(self, server, trace, text, wait, refused, turn_started, cancel, line_id,
-                               source, side, resume_run_id, lore, egress):
-        """Build turn context string, knowledge service, and outside-context runtime directives."""
-        return turn_context.assemble_turn_context(
-            self, server, trace, text, wait, refused, turn_started, cancel, line_id,
-            source, side, resume_run_id, lore, egress)
 
     def _prepare(self, line_id, text, cancel, generation, source, trace, *, scope_id=None, expected_outputs=None,
                  wait=None, refused=None, resume_run_id=None, runtime=None, side=False, look_wait_ms=0):

@@ -1,5 +1,5 @@
 """HTTP adapter for renderer clients. Audio timing is sample-clock RMS."""
-import argparse,asyncio,collections,contextlib,gc,json,os,pathlib,queue,shutil,subprocess,sys,threading,traceback,uuid
+import argparse,asyncio,contextlib,gc,json,os,pathlib,queue,shutil,subprocess,threading,traceback,uuid
 def parse_args(argv=None):
     parser=argparse.ArgumentParser()
     parser.add_argument('port',type=int,nargs='?',default=9888)

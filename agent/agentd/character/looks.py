@@ -182,10 +182,7 @@ class Looks:
 def route(h, method, path):
     if path != RECEIPT_PATH:
         return False
-    try:
-        body = h.body()
-    except ValueError:
-        body = None
+    body = h.body_or_none()
     if not _receipt_ok(body):
         h.json(400, {"error": "invalid_receipt"})
         return True

@@ -1,7 +1,6 @@
 """InstantHMR-Medium ONNX (CoreML / CUDA / CPU) + Head-ROI MediaPipe facial tracker backend."""
 import io
 import json
-import os
 import sys
 import time
 from pathlib import Path

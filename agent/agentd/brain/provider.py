@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from brain import characters
-from brain.persona import HAIKU_RULE, SECTIONS, render_persona
+from brain.persona import SECTIONS, render_persona
 from character.binding import bound
 from brain.lorebook import Lorebook
 

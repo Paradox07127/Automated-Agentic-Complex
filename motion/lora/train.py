@@ -239,11 +239,6 @@ def add_lora_entries(net, entries, rank, alpha):
     return mods
 
 
-def add_lora(net, layers, rank, alpha):
-    """{layer: LoRAQKV} registered as a parametrization of each layer's in_proj_weight."""
-    return add_lora_entries(net, lora_entries(layers, ['qkv']), rank, alpha)
-
-
 def lora_tensors(mods):
     return {f'{layer}.{n}': getattr(mod, n).detach().clone() for layer, mod in mods.items() for n in ('A', 'B')}
 

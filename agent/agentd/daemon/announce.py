@@ -1,5 +1,4 @@
 """Announcement slots, the tick and ledger loops, and task and commitment recovery."""
-import datetime
 import logging
 import time
 

@@ -4,7 +4,6 @@ import sqlite3
 import threading
 import time
 import uuid
-from pathlib import Path
 from infra.store import open_private_db
 
 RUN_STORE_SCHEMA = """
