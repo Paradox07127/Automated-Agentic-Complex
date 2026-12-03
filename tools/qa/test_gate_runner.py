@@ -437,6 +437,14 @@ class LoadSuites(unittest.TestCase):
             self.load({'a': {'run': ['true'], 'parse': 'exit'}}, {},
                       private={'suites': {'a': {'run': ['true'], 'parse': 'exit'}}, 'profiles': {}})
 
+    def test_a_profile_runs_the_suites_a_suite_requires_before_it(self):
+        suites = {'build': {'run': ['true'], 'parse': 'exit'}, 'use': {'run': ['true'], 'parse': 'exit', 'requires': ['build']}}
+        self.load(suites, {'lane': {'phases': [{'lanes': [['build', 'use']]}]},
+                           'phase': {'phases': [{'lanes': [['build']]}, {'lanes': [['use']]}]}})
+        for lanes in ([['build'], ['use']], [['use', 'build']], [['use']]):
+            with self.subTest(lanes=lanes), self.assertRaisesRegex(ValueError, 'use requires build, which must run before it'):
+                self.load(suites, {'p': {'phases': [{'lanes': lanes}]}})
+
     def test_checked_in_suites_load_and_name_their_paths_and_scripts(self):
         doc = gate.load_suites()
         for sid, suite in doc['suites'].items():

@@ -9,7 +9,8 @@ Usage: gate.py --profile <name> [--checkout <dir>] [--logs <dir>] [--only a,b | 
 or under a suite path git ignores and modified after <base>'s commit time), plus the suites they require; a changed
 file that no suite and no_suite lists runs the full profile, and so does no changed file unless the profile sets
 "empty_changes": "none".
-Phases run one after another, the lanes of a phase at once. Prints each suite's result lines in profile order, then
+Phases run one after another, the lanes of a phase at once; a profile must run each suite a suite requires before it,
+earlier in its lane or in an earlier phase. Prints each suite's result lines in profile order, then
 `receipt: <path>` and GATE PASS or GATE FAIL; exits 1 on failure. Without --logs the logs are deleted after the run.
 A suite with paths, outside a lock block and not fatal reuses a stored PASS of the same inputs (see cache_keys) unless
 another suite that runs requires it; --no-cache reads no stored result. A run whose sources did not change stores the
@@ -260,7 +261,9 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
     for name, profile in doc['profiles'].items():
         seen = []
         for phase in profile['phases']:
+            earlier = set(seen)
             for lane in phase['lanes']:
+                done = set(earlier)
                 for item in lane:
                     block = item if isinstance(item, dict) else None
                     for sid in block['suites'] if block else [item]:
@@ -273,6 +276,10 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
                             raise ValueError(f'profile {name}: {sid} needs a window or the gpu, so it must sit in a gpu block')
                         if not locked and block and block['lock'] == 'gpu':
                             raise ValueError(f'profile {name}: {sid} needs no window or gpu, so it takes no gpu lock')
+                        if missing := set(doc['suites'][sid].get('requires', [])) - done:
+                            raise ValueError(f'profile {name}: {sid} requires {", ".join(sorted(missing))}, which must '
+                                             'run before it: earlier in its lane or in an earlier phase')
+                        done.add(sid)
                         seen.append(sid)
         if len(seen) != len(set(seen)):
             raise ValueError(f'profile {name}: a suite appears twice')
