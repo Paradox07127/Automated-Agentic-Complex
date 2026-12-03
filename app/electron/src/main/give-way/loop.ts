@@ -16,8 +16,6 @@ export interface GiveWayPorts {
   reflex(): ReflexState | null;
   /** The screen targets, in C3 global points, each time a read changes them. */
   keepClear(rects: KeepClearRect[]): void;
-  /** Whether the surface source reports a covering window. */
-  covered(): boolean;
   /** config.json `fullscreen_behavior` and `hide_on_screen_capture`. */
   fullscreenBehavior(): string;
   hideOnScreenCapture(): boolean;
@@ -51,11 +49,6 @@ export class GiveWay {
   constructor(ports: GiveWayPorts) {
     this.ports = ports;
     this.unsubWorkspace = ports.workspace.subscribe((data) => this.workspaceChanged(data));
-  }
-
-  /** The front app's window covers her. */
-  get covered(): boolean {
-    return this.ports.covered();
   }
 
   /** She is hidden by the fullscreen rule. */

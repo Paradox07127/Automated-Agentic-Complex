@@ -29,7 +29,7 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
   const keepClear: KeepClearRect[][] = [];
   const hides: [boolean, string][] = [];
   const logs: string[] = [];
-  const state = { hidden: false, behavior: 'hide', reflex: null as ReflexState | null, covered: false };
+  const state = { hidden: false, behavior: 'hide', reflex: null as ReflexState | null };
   const helper: Record<string, Answer> = {
     'screens.list': SCREENS, 'workspace.watch': (p) => ok({ watching: p.enabled }), 'ax.focused': ok({ focus: FIELD }),
     'ax.dialog_buttons': ok({ buttons: [] }), 'ax.overlays': ok({ banners: [], ime: [] }), ...o.helper,
@@ -47,7 +47,6 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
     ownPids: () => [4000, 4001],
     reflex: () => state.reflex,
     keepClear: (rects) => keepClear.push(rects),
-    covered: () => state.covered,
     fullscreenBehavior: () => state.behavior,
     hideOnScreenCapture: () => true,
     avatarHidden: () => state.hidden,
@@ -75,13 +74,6 @@ test('nothing is read before the helper says hello; then the screens and the wor
   await t.feed();
   assert.equal(t.ops().includes('ax.focused'), true);
   assert.equal(t.ops().includes('windows.list'), false, 'the surface source checks for covering windows');
-});
-
-test('whether she is covered is the surface source\'s', () => {
-  const t = setup();
-  assert.equal(t.giveWay.covered, false);
-  t.state.covered = true;
-  assert.equal(t.giveWay.covered, true);
 });
 
 test('Windows: helper rects keep their y in C3 (physical pixels, y down)', async () => {

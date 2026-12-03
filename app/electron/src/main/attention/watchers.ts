@@ -166,7 +166,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   const giveWay = startGiveWay({
     helper: o.helper, workspace: o.workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
-    covered: () => surfaces.isCovered,
     // On Windows efw keeps her out of captures itself.
     fullscreenBehavior: () => { const v = o.saved()?.fullscreen_behavior; return typeof v === 'string' ? v : 'hide'; },
     hideOnScreenCapture: () => o.platform === 'mac' && o.saved()?.hide_on_screen_capture !== false,
