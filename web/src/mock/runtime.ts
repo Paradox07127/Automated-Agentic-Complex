@@ -27,7 +27,10 @@ const CAPABILITIES = {
     native_resume: feature(false, 'product_checkpoints_only'),
     parallel_background_tasks: feature(true),
     native_computer_use: feature(false, 'computer_route_unavailable'),
-    web_access: { implemented: true, enabled: WIRE_RUNTIME.web_access !== 'off', mode: WIRE_RUNTIME.web_access, reason: null },
+    // Codex searches with its own web_search; agentd's web_fetch reads pages.
+    web_access: { implemented: true, enabled: WIRE_RUNTIME.web_access !== 'off', mode: WIRE_RUNTIME.web_access, reason: null,
+      search_via: WIRE_RUNTIME.web_access === 'off' ? null : 'kernel',
+      fetch_via: WIRE_RUNTIME.web_access === 'search_and_fetch' ? 'agentd' : null, backend_required: false },
   },
 };
 

@@ -28,6 +28,8 @@ class ClaudeConfig:
     native_home: str | None = None
     runtime_source: str = "local"
     effort: str | None = None
+    # The runtime setting: which of the CLI's own WebSearch and WebFetch a native turn keeps.
+    web_access: str = "off"
     backend: str = field(default="claude", init=False)
     # The directory the harness's own tools work in; native_tools False: the harness offers none of them.
     workspace_dir: str = field(kw_only=True)
@@ -46,7 +48,7 @@ class ClaudeConfig:
         self.validate(require_key=False)
         return {"state_dir": str(Path(self.state_dir).resolve()), "model": self.model, "cli_path": self.cli_path,
                 "tool_timeout": self.tool_timeout, "effort": self.effort, "workspace_dir": self.workspace_dir,
-                "native_tools": self.native_tools}
+                "native_tools": self.native_tools, "web_access": self.web_access}
 
     def public(self):
         return {"backend": self.backend, "runtime_source": self.runtime_source, "auth_mode": self.auth_mode,
@@ -76,6 +78,8 @@ class CodexConfig:
     native_home: str | None = None
     runtime_source: str = "local"
     effort: str | None = None
+    # The runtime setting: whether a native turn keeps Codex's own web_search.
+    web_access: str = "off"
     backend: str = field(default="codex", init=False)
     # The directory the harness's own tools work in; native_tools False: the harness offers none of them.
     workspace_dir: str = field(kw_only=True)
@@ -104,7 +108,8 @@ class CodexConfig:
                 "api_key": self.api_key, "cli_path": self.cli_path,
                 "tool_timeout": self.tool_timeout, "persist_session": False,
                 "base_url": self.base_url, "auth_mode": self.auth_mode, "runtime_source": self.runtime_source,
-                "effort": self.effort, "workspace_dir": self.workspace_dir, "native_tools": self.native_tools}
+                "effort": self.effort, "workspace_dir": self.workspace_dir, "native_tools": self.native_tools,
+                "web_access": self.web_access}
 
     def public(self):
         return {"backend": self.backend, "runtime_source": self.runtime_source, "auth_mode": self.auth_mode,
@@ -154,6 +159,8 @@ class AcpConfig:
     mode: str | None = None
     permission_timeout: float = POLICY.window("exact_call")
     effort: str | None = None
+    # The runtime setting: "off" refuses the agent's fetch-kind permission requests unasked on a native turn.
+    web_access: str = "off"
     api_key: str = field(default="", repr=False)
     python: str = sys.executable
     startup_timeout: float = 120.0
@@ -191,7 +198,7 @@ class AcpConfig:
         return {"state_dir": str(Path(self.state_dir).resolve()), "agent_command": list(self.agent_command),
                 "agent_env": env, "model": self.model, "session_meta": self.session_meta, "mode": self.mode,
                 "tool_timeout": self.tool_timeout, "permission_timeout": self.permission_timeout, "effort": self.effort,
-                "workspace_dir": self.workspace_dir, "native_tools": self.native_tools}
+                "workspace_dir": self.workspace_dir, "native_tools": self.native_tools, "web_access": self.web_access}
 
     def public(self):
         return {"backend": self.backend, "runtime_source": self.runtime_source, "auth_mode": self.auth_mode,

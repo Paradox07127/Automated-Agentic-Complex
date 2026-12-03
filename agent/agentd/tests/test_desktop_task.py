@@ -245,7 +245,7 @@ class DesktopTaskTests(unittest.TestCase):
                 controller = Mock(session_factory_override=None, state_dir=Path(tmp.name))
                 controller._model.return_value = 'model'
                 controller.settings.workspace.return_value = '/shared'
-                config = {'backend': backend, 'auth_source': 'existing_login', 'runtime_source': 'local'}
+                config = {'backend': backend, 'auth_source': 'existing_login', 'runtime_source': 'local', 'web_access': 'off'}
                 with enable, patch.dict('character_agent.integration.HARNESSES', {backend: harness}):
                     CharacterAgentController._session_factory(controller, ['tool'], config, 'desktop-task-x',
                                                               native_tools=False, private_workspace=True, max_turns=9)

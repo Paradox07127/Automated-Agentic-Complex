@@ -319,10 +319,12 @@ def policy_settings(root, catalog, config, mcp_names=()):
     """mcp_names: the MCP servers of the user's Codex config, which a restricted session turns off one by one;
     an empty mcp_servers table does not replace the user's."""
     if config.get("native_tools"):
-        # Native tools follow the user's Codex config; only keep role sessions out of the user's history and logs.
+        # Native tools follow the user's Codex config, but for web search; only keep role sessions out of the user's history and logs.
         settings = {"model": config["model"], "history.persistence": "none", "check_for_update_on_startup": False,
                     "analytics.enabled": False, "log_dir": str(root / "logs"),
-                    "sqlite_home": str(root / "isolated-state-v1" / "sqlite")}
+                    "sqlite_home": str(root / "isolated-state-v1" / "sqlite"),
+                    # web_access decides over the user's config; live searches the web now, not a cached index.
+                    "web_search": "disabled" if config.get("web_access", "off") == "off" else "live"}
     else:
         settings = {
             "model": config["model"], "model_catalog_json": str(catalog), "web_search": "disabled",

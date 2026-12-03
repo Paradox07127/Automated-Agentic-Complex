@@ -108,12 +108,26 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(BUILTIN['web_search'].grant, 'none')
         self.assertEqual(BUILTIN['web_fetch'].grant, 'card')
 
-    def test_capabilities_report_the_bridge_web_tools_whatever_the_kernel_runs_itself(self):
-        for backend in ('codex', 'pi', 'claude', 'acp'):
-            for mode, enabled in (('off', False), ('search', True), ('search_and_fetch', True)):
-                with self.subTest(backend=backend, mode=mode):
-                    feature = describe({'backend': backend, 'web_access': mode})['features']['web_access']
-                    self.assertEqual(feature, {'implemented': True, 'enabled': enabled, 'mode': mode, 'reason': None})
+    def test_the_kernels_own_web_tools_replace_agentds(self):
+        self.assertEqual(names(turn(native=frozenset({'search'}))), ['web_fetch'])
+        self.assertEqual(names(turn(native=frozenset({'search', 'fetch'}))), [])
+        self.assertEqual(names(turn('search', native=frozenset({'fetch'}))), ['web_search'])
+        self.assertEqual(web.offered('search_and_fetch', False, frozenset({'search'})), ['web_fetch'])
+
+    def test_capabilities_say_whether_the_kernel_or_agentd_serves_search_and_fetch(self):
+        for mode, kernel_web, search_ready, search_via, fetch_via, backend_required in (
+                ('off', {'search', 'fetch'}, False, None, None, False),
+                ('off', set(), False, None, None, False),
+                ('search', {'search', 'fetch'}, False, 'kernel', None, False),
+                ('search_and_fetch', {'search'}, False, 'kernel', 'agentd', False),
+                ('search_and_fetch', set(), False, 'agentd', 'agentd', True),
+                ('search', set(), True, 'agentd', None, False)):
+            with self.subTest(mode=mode, kernel_web=kernel_web, search_ready=search_ready):
+                feature = describe({'backend': 'codex', 'web_access': mode}, kernel_web=frozenset(kernel_web),
+                                   search_ready=search_ready)['features']['web_access']
+                self.assertEqual(feature, {'implemented': True, 'enabled': mode != 'off', 'mode': mode, 'reason': None,
+                                           'search_via': search_via, 'fetch_via': fetch_via,
+                                           'backend_required': backend_required})
 
 
 class FetchTests(unittest.TestCase):
@@ -417,6 +431,15 @@ class ConversationWebTests(integration.IntegrationFixture):
         self.controller.jobs.close()
         self.assertIn('web_fetch', self.names())
         self.assertIn('web_search', self.names())
+
+    def test_a_native_turn_offers_only_the_web_tools_its_kernel_lacks(self):
+        from support import enable_plugins
+        enable_plugins(self, 'harness_bridge', 'light_ai')
+        self.controller.configure({'backend': 'codex', 'runtime_source': 'local', 'web_access': 'search_and_fetch'})
+        self.controller.web_search.update({'provider': 'searxng', 'url': 'http://127.0.0.1:8888'})
+        self.line('查一下')
+        self.assertIn('web_fetch', self.names())
+        self.assertNotIn('web_search', self.names())
 
     def test_a_new_host_posts_an_approval_card_in_the_inbox(self):
         self.controller.configure({'web_access': 'search_and_fetch'})

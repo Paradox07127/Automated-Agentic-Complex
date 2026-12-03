@@ -25,7 +25,8 @@ class DescribeGuardTest(unittest.TestCase):
     def test_web_access_defaults_off_when_unset(self):
         actual = describe({"backend": "pi", "auth_source": "existing_login"})
         self.assertEqual(actual["features"]["web_access"],
-                         {"implemented": True, "enabled": False, "mode": "off", "reason": None})
+                         {"implemented": True, "enabled": False, "mode": "off", "reason": None, "search_via": None,
+                          "fetch_via": None, "backend_required": False})
         self.assertEqual(actual["features"]["native_computer_use"], COMPUTER_USE_BLOCKED)
 
 

@@ -67,10 +67,11 @@ class WebError(ValueError):
         super().__init__(code)
 
 
-def offered(web_access, search_ready):
-    """The web tool names the web_access setting offers; web_search only with a configured backend."""
-    names = ["web_search"] if web_access != "off" and search_ready else []
-    return names + (["web_fetch"] if web_access == "search_and_fetch" else [])
+def offered(web_access, search_ready, native=frozenset()):
+    """The web tool names the web_access setting offers; web_search only with a configured backend. native: the
+    kernel's own web tools on this turn ("search", "fetch"), which replace agentd's."""
+    names = ["web_search"] if web_access != "off" and search_ready and "search" not in native else []
+    return names + (["web_fetch"] if web_access == "search_and_fetch" and "fetch" not in native else [])
 
 
 def _check_search_url(value):
@@ -229,10 +230,11 @@ class WebTurn:
     this run. approve(title, raw_input) is interactions.approved for the run: 'allowed', 'denied', 'expired' or
     'dismissed'. observed(text) is the egress for text bound to the model."""
 
-    def __init__(self, web_access, backend, *, approve, observed, language=None, transport=None, fetch=net_guard.fetch):
+    def __init__(self, web_access, backend, *, approve, observed, language=None, transport=None, fetch=net_guard.fetch,
+                 native=frozenset()):
         self.backend, self.approve, self.observed, self.language = backend, approve, observed, language
         self.transport, self.fetch = transport, fetch
-        self.names = offered(web_access, backend is not None)
+        self.names = offered(web_access, backend is not None, native)
         self.allowed, self._lock = set(), threading.Lock()
 
     def tool_definitions(self):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scripted ACP v1 agent for test_acp_runner.py; stdout is ACP JSON-RPC only.
 
-FAKE_ACP_SCRIPT picks the prompt turn (normal, cancel, exit, fs, permissions, edit, own_tool, json, thought, auth, echo).
+FAKE_ACP_SCRIPT picks the prompt turn (normal, cancel, exit, fs, permissions, web, edit, own_tool, json, thought, auth, echo).
 json answers one JSON object, after calling observation_image when the bridge lists it; auth rejects the prompt
 with ACP's auth_required error. FAKE_ACP_OWN_KIND is the kind own_tool's request carries (none by default).
 FAKE_ACP_OPTIONS=no_reject_once leaves reject_once out of the permission options.
@@ -50,6 +50,9 @@ PERMISSION_CALLS = [
     {"toolCallId": "call_edit", "title": "Edit notes.txt", "kind": "edit",
      "locations": [{"path": "/work/notes.txt", "line": 3}], "rawInput": {"path": "/work/notes.txt", "new_text": "hi"}},
     {"toolCallId": "call_other", "title": "Do something"}]
+# claude-agent-acp's kinds: WebSearch and WebFetch are fetch, Grep and Glob are search.
+WEB_CALLS = [{"toolCallId": "call_fetch", "title": "Fetch https://lake.example/a", "kind": "fetch"},
+             {"toolCallId": "call_grep", "title": 'grep "lake"', "kind": "search"}]
 
 
 def select(option_id, name, category, values, current):
@@ -180,8 +183,8 @@ def turn(request_id, params):
         log("fs_reply", reply=request("fs/read_text_file", {"sessionId": state["session"], "path": "/etc/hosts"}))
         log("terminal_reply", reply=request("terminal/create", {"sessionId": state["session"], "command": "ls"}))
         chunk("no files")
-    elif SCRIPT == "permissions":
-        for call in PERMISSION_CALLS:
+    elif SCRIPT in ("permissions", "web"):
+        for call in PERMISSION_CALLS if SCRIPT == "permissions" else WEB_CALLS:
             answer = request("session/request_permission", {"sessionId": state["session"], "toolCall": call,
                                                             "options": PERMISSION_OPTIONS})
             log("permission", tool=call["toolCallId"], answer=answer)

@@ -465,6 +465,9 @@ class AcpRunner(Runner):
         # Without native tools the agent has only Endfield's, so a request for any other tool is refused unasked.
         if not self.config.get("native_tools"):
             return permission_outcome(options)
+        # ACP's fetch kind is external data (claude-agent-acp: WebSearch and WebFetch); its search kind is also local Grep and Glob.
+        if kind == "fetch" and self.config.get("web_access", "off") == "off":
+            return permission_outcome(options)
 
         locations = tool_call.get("locations")
         option_id = await self.ask_permission(run, {

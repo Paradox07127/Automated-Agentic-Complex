@@ -322,7 +322,7 @@ class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as workspace:
             keys, thread, ready, commands = await self.start(directory, True, workspace)
         self.assertEqual(sorted(keys), sorted(["model", "history.persistence", "check_for_update_on_startup",
-                                               "analytics.enabled", "log_dir", "sqlite_home"]))
+                                               "analytics.enabled", "log_dir", "sqlite_home", "web_search"]))
         self.assertEqual(commands, 1)
         self.assertEqual((thread["cwd"], thread["runtimeWorkspaceRoots"]), (workspace, [workspace]))
         for key in ("sandbox", "approvalPolicy", "approvalsReviewer", "environments", "baseInstructions"):

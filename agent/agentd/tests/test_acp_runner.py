@@ -273,6 +273,24 @@ class AcpRunnerTest(unittest.TestCase):
         runner.close()
         self.assertIsNone(c8.check(runner.lines))
 
+    def test_web_access_off_rejects_a_fetch_unasked_and_keeps_local_search_on_the_card(self):
+        for mode, asked in (("off", ["search"]), ("search_and_fetch", ["fetch", "search"])):
+            with self.subTest(mode=mode):
+                runner, _ = self.native_runner("web", web_access=mode)
+                runner.next("ready")
+                runner.query("run-1")
+                kinds = []
+                for _ in asked:
+                    request, _ = runner.next("permission_request")
+                    kinds.append(request["kind"])
+                    self.permission_result(runner, request, "allow-once")
+                runner.next("result")
+                self.assertEqual(kinds, asked)
+                self.assertEqual(self.permission_answers(runner)["call_fetch"],
+                                 "reject-once" if mode == "off" else "allow-once")
+                runner.close()
+                self.assertIsNone(c8.check(runner.lines))
+
     def test_unanswered_permission_times_out_as_reject(self):
         runner, _ = self.native_runner("permissions", permission_timeout=0.3)
         runner.next("ready")

@@ -2,9 +2,13 @@
 from character_agent.harness.registry import HARNESSES
 
 
-def describe(config, selected=None, *, computer_use_ready=False):
+def describe(config, selected=None, *, computer_use_ready=False, kernel_web=frozenset(), search_ready=False):
+    """kernel_web: the chat kernel's own web tools ("search", "fetch"); search_ready: agentd's search backend is set."""
     backend = config["backend"]
     native = backend in HARNESSES
+    mode = config.get("web_access", "off")
+    search_via = None if mode == "off" else "kernel" if "search" in kernel_web else "agentd"
+    fetch_via = None if mode != "search_and_fetch" else "kernel" if "fetch" in kernel_web else "agentd"
     value = {
         "backend": backend,
         "discovered": selected is not None,
@@ -15,11 +19,14 @@ def describe(config, selected=None, *, computer_use_ready=False):
         "tool_inventory_verified": None,
         "task_verified": None,
         "features": {
-            # agentd's own web_search and web_fetch reach every kernel over the tool bridge; each kernel's own web stays off.
+            # On a chat turn with the kernel's own tools, its web tools serve what they cover and agentd's web_search and
+            # web_fetch the rest; restricted turns get agentd's. backend_required: agentd must search and has no backend.
             "web_access": {"implemented": native,
-                "enabled": native and config.get("web_access", "off") != "off",
-                "mode": config.get("web_access", "off"),
-                "reason": None if native else "native_harness_required"},
+                "enabled": native and mode != "off",
+                "mode": mode,
+                "reason": None if native else "native_harness_required",
+                "search_via": search_via, "fetch_via": fetch_via,
+                "backend_required": search_via == "agentd" and not search_ready},
             "domain_tools": {"implemented": native, "reason": None if native else "native_harness_required"},
             "automatic_memory_observation_proactive": {"implemented": native, "reason": None if native else "native_harness_required"},
             "observation_briefs": {"implemented": native, "reason": "evidence_bound_daily_weekly_backend" if native else "native_harness_required"},

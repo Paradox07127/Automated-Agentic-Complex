@@ -33,7 +33,7 @@ from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed
 from character_agent.harness import deepseek
 from character_agent.harness.discovery import DiscoveryService
-from character_agent.harness.registry import DISCOVERED, HARNESSES, acp_agent, harness, pi_catalog
+from character_agent.harness.registry import DISCOVERED, HARNESSES, acp_agent, harness, native_web, pi_catalog
 from character_agent.harness.transport import HarnessError
 from character_agent.services.workspace import WorkspaceService
 from infra import paths, plugins
@@ -397,8 +397,9 @@ class CharacterAgentController:
                 knowledge_service=knowledge, mode='background',
                 question_session=QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid,
                                               p["user_request"], p["scope_id"], job["job_id"]),
-                web_session=self._web_turn(config['web_access'], job['run_id'], cid, p['scope_id'], current, s.egress,
-                                           job_id=job['job_id']),
+                web_session=self._web_turn(config['web_access'],
+                                           native_web(config) if getattr(self._turn, 'native_tools', True) else frozenset(),
+                                           job['run_id'], cid, p['scope_id'], current, s.egress, job_id=job['job_id']),
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))
             adapter = harness(runtime.backend)
@@ -599,7 +600,8 @@ class CharacterAgentController:
                     "native_images": False, "custom_tools": True},
                 "pi_session": self._pi_facts, "product_login": self.logins.public()}
         self._last_public = value
-        value["capabilities"] = describe_capabilities(config, selected, computer_use_ready=self._computer_use_ready(config))
+        value["capabilities"] = describe_capabilities(config, selected, computer_use_ready=self._computer_use_ready(config),
+            kernel_web=native_web(RuntimeSettings.route(config, "chat")), search_ready=self.web_search.backend() is not None)
         from character_agent.services.providers import catalog
         value['provider_profiles'] = catalog()
         return value
@@ -790,10 +792,11 @@ class CharacterAgentController:
         from character_agent.harness import acp_agents
         return acp_agents.install(agent_id)
 
-    def _web_turn(self, web_access, run_id, character_id, scope_id, current, egress, job_id=None):
-        """The run's web tools under web_access and the saved search backend; a fetch card goes to the request inbox."""
+    def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None):
+        """The run's web tools under web_access and the saved search backend, less the kernel's own (native: empty on a
+        restricted turn); a fetch card goes to the request inbox."""
         language = self.semantic.reply()
-        return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=language,
+        return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=language, native=native,
                        approve=lambda title, raw_input: approved(self.interactions, run_id, title, raw_input, valid=current,
                            character_id=character_id, scope_id=scope_id, language=language, job_id=job_id))
 
@@ -1283,6 +1286,9 @@ class CharacterAgentController:
         # Only Pi's config has a turn ceiling; the semantic service counts tool calls for every harness.
         if max_turns is not None and config["backend"] == "pi":
             common["max_turns"] = max_turns
+        # Pi has no web tool of its own.
+        if config["backend"] != "pi":
+            common["web_access"] = config["web_access"]
         return HARNESSES[config["backend"]].session(self, config, common, definitions)
 
     def prewarm(self):
@@ -1970,8 +1976,10 @@ class CharacterAgentController:
                     question_session=QuestionTurn(self.interactions, self.settings.snapshot()['interactive_tools'], line_id,
                                                   server.character, egress.user_text(text), scope_id)
                         if main_session and trace.get("remember", True) else None,
-                    web_session=self._web_turn(self.settings.snapshot()['web_access'], line_id, server.character, scope_id,
-                                               current, egress) if main_session and trace.get("remember", True) else None,
+                    web_session=self._web_turn(self.settings.snapshot()['web_access'],
+                                               native_web(route_config) if native else frozenset(), line_id,
+                                               server.character, scope_id, current, egress)
+                        if main_session and trace.get("remember", True) else None,
                     conversation_id=trace.get("conversation_id") or (server.history.conversations.active if server.history else None),
                     on_first_token=lambda: server._step(trace, "model.first_token", span),
                     on_tool=lambda *event: server._trace_tool(trace, *event),

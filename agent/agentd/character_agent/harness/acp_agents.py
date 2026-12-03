@@ -72,6 +72,9 @@ LOCAL_COMMANDS = {
 # Bridges of harnesses that have their own kernel; settings offer that kernel instead.
 NATIVE_BACKENDS = {"claude-acp": "claude", "codex-acp": "codex"}
 
+# Agents whose own web tools are known; every other agent gets agentd's web_search and web_fetch.
+NATIVE_WEB = {"claude-acp": frozenset({"search", "fetch"})}
+
 # Registry source -> (installer, arguments before the package spec) of a global install.
 INSTALLERS = {"npx": ("npm", ["install", "-g"]), "uvx": ("uv", ["tool", "install"])}
 INSTALL_TIMEOUT = 300

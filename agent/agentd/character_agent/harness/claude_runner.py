@@ -43,6 +43,8 @@ PERMISSION_SCHEMA = {"type": "object", "properties": {"tool_name": {"type": "str
 PERMISSION_OPTIONS = [{"option_id": "allow_once", "name": "Allow", "kind": "allow_once"},
                       {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+# web_access -> the CLI's own web tools a native turn turns off.
+WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
 
 
 def cli_argv(cli, config, system_prompt, mcp_config, tool_names):
@@ -52,6 +54,9 @@ def cli_argv(cli, config, system_prompt, mcp_config, tool_names):
     if native:
         argv += ["--mcp-config", json.dumps(mcp_config), "--permission-prompt-tool", TOOL_PREFIX + PERMISSION_TOOL,
                  "--no-session-persistence", "--no-chrome"]
+        blocked = WEB_DISALLOWED[config.get("web_access", "off")]
+        if blocked:
+            argv += ["--disallowedTools", ",".join(blocked)]
     else:
         argv += ["--tools", "", "--mcp-config", json.dumps(mcp_config), "--strict-mcp-config",
                  "--permission-mode", "dontAsk", "--permission-prompts", "none", "--setting-sources", "",

@@ -1523,7 +1523,15 @@ export interface CharacterRuntimeResponse {
       persistent_reminder_tools: { implemented: boolean; reason: string | null };
       embodied_response: { implemented: boolean; reason: string | null };
       memory_write_and_journal: { implemented: boolean; reason: unknown };
-      web_access: { implemented: boolean; enabled: boolean; mode: string; reason: unknown };
+      web_access: {
+        implemented: boolean;
+        enabled: boolean;
+        mode: string;
+        reason: unknown;
+        search_via: unknown;
+        fetch_via: unknown;
+        backend_required: boolean;
+      };
       native_shell: { implemented: boolean; enabled: boolean; reason: string | null };
       clarification_and_approval: { implemented: boolean; enabled: boolean; reason: string | null };
       native_resume: { implemented: boolean; reason: string | null };

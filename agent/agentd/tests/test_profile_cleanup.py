@@ -132,7 +132,7 @@ class RunnerCleanupTests(unittest.TestCase):
         controller._model.return_value = 'fixture-model'
         controller._selected_runtime.return_value = {'entry_supported': True, 'path': str(self.root / 'codex')}
         controller.settings.workspace.return_value = self.root
-        config = {'backend': 'codex', 'runtime_source': 'local', 'auth_source': 'existing_login'}
+        config = {'backend': 'codex', 'runtime_source': 'local', 'auth_source': 'existing_login', 'web_access': 'off'}
         session = CharacterAgentController._session_factory(controller, [], config, actor_id='semantic-one', native_tools=False)
         actor = self.runner / 'codex/jobs/semantic-one'
         self.assertEqual(session.config.state_dir, actor)
