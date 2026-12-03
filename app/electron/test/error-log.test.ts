@@ -1,5 +1,5 @@
 // error.jsonl (src/common/error-record.ts, src/main/log.ts recordError), the per-key line limit, the logs' rotation while
-// running, and what 复制诊断信息 adds from avatar.log, ui.log and error.jsonl.
+// running, and what 复制诊断信息 takes from error.jsonl and the logs.
 import assert from 'node:assert/strict';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { diagnosticsText, errorRecords, logTail } from '../src/common/diagnostics.ts';
+import { errorCodeCounts, errorLineCounts, stateCode } from '../src/common/diagnostics.ts';
 import { ERROR_CODES, ErrorLog, type ErrorRecord, LineLimiter } from '../src/common/error-record.ts';
 import { appendLog, flushErrors, flushLogs, LOG_ROTATE_BYTES, prepareLogs, recordError, rotateLogs } from '../src/main/log.ts';
 
@@ -148,18 +148,14 @@ test('a log passing 20 MiB while the shell runs moves to .1: companion.log at it
   }
 });
 
-test('复制诊断信息: avatar.log\'s last lines without its JSON report, ui.log\'s, and the last error records', () => {
-  const avatar = ['2026-11-23 05:00:00.000 Host[1:2] AAC_HOSTLINK fps=60', 'error: Unprepared jsspsi/default/A', '{', '  "frames" : 3,',
-    '  "clips" : [', '  ]', '}', 'host: bye'].join('\n');
-  assert.deepEqual(logTail(avatar, 3), ['2026-11-23 05:00:00.000 Host[1:2] AAC_HOSTLINK fps=60', 'error: Unprepared jsspsi/default/A', 'host: bye']);
-  assert.deepEqual(logTail('a\nb\r\nc\n', 2), ['b', 'c']);
-  const records = Array.from({ length: 60 }, (_, i) => JSON.stringify({ t: 't', component: 'bridge', code: 'op_failed', message: `op${i} busy`, count: 1 }));
-  const got = errorRecords(`${records.join('\n')}\nnot json\n`);
-  assert.equal(got.length, 50);
-  assert.equal(got[0], 't bridge op_failed op10 busy');
-  assert.equal(errorRecords(JSON.stringify({ t: 't', component: 'host', code: 'host_exit', message: 'status=1', detail: 'error: x', count: 3 }))[0],
-    't host host_exit status=1 · error: x ×3');
-  const text = diagnosticsText('1.0', '7', [['agentd', 'running']], ['e1'], { records: ['r1'], avatar: ['a1'], ui: ['u1'] });
-  assert.deepEqual(text.split('\n'), ['Agentic Complex 1.0 (7)', '', '子进程', 'agentd: running', '', '最近 1 行错误（companion.log、agentd.log）', 'e1',
-    '', '最近 1 条错误记录（error.jsonl）', 'r1', '', 'avatar.log 最后 1 行', 'a1', '', 'ui.log 最后 1 行', 'u1']);
+test('复制诊断信息: error.jsonl\'s records as (component, code) with their summed counts and the last time, the latest first', () => {
+  const records = Array.from({ length: 60 }, (_, i) => JSON.stringify({ t: `2026-12-03T10:${String(i).padStart(2, '0')}:00`, component: 'bridge',
+    code: 'op_failed', message: `op${i} busy`, count: 1 }));
+  records.push(JSON.stringify({ t: '2026-12-03T09:00:00', component: 'host', code: 'host_exit', message: 'status=1', detail: 'error: x', count: 3 }));
+  assert.deepEqual(errorCodeCounts(`${records.join('\n')}\nnot json\n`),
+    ['bridge op_failed ×60 · 2026-12-03T10:59:00', 'host host_exit ×3 · 2026-12-03T09:00:00']);
+  assert.equal(stateCode({ kind: 'backoff', seconds: 4, code: 'crash' }), 'backoff(4 crash)');
+  assert.equal(stateCode({ kind: 'failed', reason: '缺 renderer 组件' }), 'failed(?)');
+  assert.equal(stateCode({ kind: 'external' }), 'external');
+  assert.deepEqual(errorLineCounts('a failed\nok\n', 'Traceback (most recent call last):\nValueError: x\n'), { companion: 1, agentd: 2 });
 });

@@ -198,7 +198,7 @@ TTS（`tts`）、动作服务 Kimodo（`motion`）和兼容 OpenAI 的模型 API
 | `import_failed` | shell：角色包没导入 | `<code>`，`code` 同上 |
 
 - 降噪：同一连接上的 `rejected type=… why=…` 和 `heartbeat stale` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`；只有记下的 stale 才记它的 `heartbeat resumed`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
-- 复制诊断信息在 companion.log、agentd.log 的错误行之后附上最近 50 条错误记录、`avatar.log` 最后 40 行（不含退出时的 JSON 运行报告）和 `ui.log` 最后 40 行。
+- 复制诊断信息只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 里每个错误码的次数和最近一次时间、companion.log 与 agentd.log 的错误行数；不含日志原文和错误 detail。
 
 ## 退出
 

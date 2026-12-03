@@ -192,6 +192,20 @@ test('a new build with the same catalog is another seed and takes the migration'
     join(app.support, 'character-libraries', `seed-20261127.1-from-${prior.slice(0, 16)}`, 'current.json'));
 });
 
+test('a new build whose seed has no characters keeps the existing library: no migration is run', async (t) => {
+  const root = temp(t), app = packagedApp(root), tools = fakeTools();
+  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
+  const first = readJSON(configPath).character_catalog;
+  const lock = join(app.resources, 'composition.lock.json'), composition = readJSON(lock);
+  write(lock, JSON.stringify({ ...composition, components: (composition.components as { id: string }[]).filter((c) => c.id !== 'characters.fixture') }));
+  rmSync(join(app.bundle, 'characters.fixture'), { recursive: true });
+  app.edit((d) => { d.buildVersion = '20261127.1'; });
+  await preparePackaged(app.options, tools.ports);
+  assert.deepEqual(tools.calls.map((c) => c.tool), ['character_tool.py']);
+  assert.equal(readJSON(configPath).character_catalog, first);
+  assert.deepEqual(readdirSync(join(app.support, 'character-libraries')), ['seed-20261126.1']);
+});
+
 test('the same build with another composed catalog is the same seed: nothing is composed or migrated', async (t) => {
   const root = temp(t), app = packagedApp(root), seed = { version: '1' }, tools = fakeTools(seed);
   const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;

@@ -270,10 +270,13 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
       // A catalog without a readable marker is not this seed's.
       marked = undefined;
     }
-    if (marked !== build && seedLacking.length > 0) {
+    // A seed without characters would only copy the existing library into a new generation: it stays.
+    const emptySeed = resolved.characters.length === 0 && !seedLacking.some((id) => id.startsWith('characters.'));
+    const reseed = marked !== build && !emptySeed;
+    if (reseed && seedLacking.length > 0) {
       // The existing library stays; a later launch with every seed component migrates it.
       appendLog(logDir(), 'companion', `seed migration deferred: ${seedLacking.join(' ')}`);
-    } else if (marked !== build) {
+    } else if (reseed) {
       const { agentd, python } = seedTools();
       const priorHash = sha256(readFileSync(previous));
       const next = join(support, 'character-libraries', `seed-${build}-from-${priorHash.slice(0, 16)}`);

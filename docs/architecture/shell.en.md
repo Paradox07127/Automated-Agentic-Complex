@@ -198,7 +198,7 @@ TTS (`tts`), the motion service Kimodo (`motion`) and the OpenAI-compatible mode
 | `import_failed` | shell: a character package was not imported | `<code>`, the `code` as above |
 
 - Noise: on one connection, `rejected type=… why=…` and `heartbeat stale` go out at most once a minute each, the skipped count riding on the next one as `(+N more)`; a `heartbeat resumed` only follows a logged stale. `desk: <panel> frame` at most once a minute per panel (the latest frame); the character page preview's frame-rate line after each load's first at most once a minute.
-- 复制诊断信息 adds, after the error lines of companion.log and agentd.log, the last 50 error records, the last 40 lines of `avatar.log` (without the JSON run report of an exit) and the last 40 lines of `ui.log`.
+- 复制诊断信息 gives a structured summary only: version, build, platform, each child process's state code, the count and latest time of each error code in `error.jsonl`, and the number of error lines in companion.log and agentd.log; no log text and no error detail.
 
 ## Quitting
 

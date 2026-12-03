@@ -1,10 +1,6 @@
-// 复制诊断信息: version, child process states, the last error lines of the logs, the last error records and the last lines
-// of avatar.log and ui.log; no chat content. Reading the logs is the caller's.
-
-export const MAX_ERROR_LINES = 50;
-export const MAX_LINE_LENGTH = 240;
-/** Lines of avatar.log and of ui.log. */
-export const MAX_TAIL_LINES = 40;
+// 复制诊断信息: version, build, platform, process states, error codes and counts; no free text (no log line, detail,
+// reason, window title or path), so it can be shared as it is. Reading the logs is the caller's.
+import type { SlotState } from './runtime.ts';
 
 /** companion.log has no level field: an error line says so in words (`=failed(`, `… failed:`, `KILL`), or carries a
  *  non-2xx `status=`. */
@@ -31,43 +27,44 @@ export function isAgentdError(line: string): boolean {
 }
 
 const lines = (text: string) => text.split(/\r\n|\r|\n/).filter((l) => l !== '');
-const clip = (l: string) => [...l].slice(0, MAX_LINE_LENGTH).join('');
 
-/** The last `limit` lines, each cut to MAX_LINE_LENGTH, leaving out the lines of a pretty-printed JSON block (the renderer's
- *  run report at its exit). */
-export function logTail(text: string, limit = MAX_TAIL_LINES): string[] {
-  const kept = lines(text).filter((l) => !/^[\s{}[\]]/.test(l));
-  return kept.slice(Math.max(0, kept.length - limit)).map(clip);
+/** A process state without its free-text reason: `failed(<code>)`, `backoff(<seconds>[ <code>])`, else its kind. */
+export function stateCode(s: SlotState): string {
+  switch (s.kind) {
+    case 'failed': return `failed(${s.code ?? '?'})`;
+    case 'backoff': return `backoff(${s.seconds}${s.code === undefined ? '' : ` ${s.code}`})`;
+    default: return s.kind;
+  }
 }
 
-/** The last `limit` records of error.jsonl as `t component code message[ · detail][ ×count]`; a line that is not one is skipped. */
-export function errorRecords(text: string, limit = MAX_ERROR_LINES): string[] {
-  const out = lines(text).flatMap((l) => {
+/** Each (component, code) of error.jsonl's records as `component code ×<count> · <last t>`, the latest first; a line that is
+ *  not a record is skipped. */
+export function errorCodeCounts(text: string): string[] {
+  const seen = new Map<string, { count: number; last: string }>();
+  for (const l of lines(text)) {
     let r: Record<string, unknown>;
     try {
       r = JSON.parse(l) as Record<string, unknown>;
     } catch {
-      return [];
+      continue;
     }
-    if (typeof r !== 'object' || r === null || typeof r.code !== 'string' || typeof r.message !== 'string') return [];
-    const detail = typeof r.detail === 'string' && r.detail !== '' ? ` · ${r.detail}` : '';
-    const count = typeof r.count === 'number' && r.count > 1 ? ` ×${r.count}` : '';
-    return [`${String(r.t)} ${String(r.component)} ${r.code} ${r.message}${detail}${count}`];
-  });
-  return out.slice(Math.max(0, out.length - limit)).map(clip);
+    if (typeof r !== 'object' || r === null || typeof r.code !== 'string') continue;
+    const key = `${String(r.component)} ${r.code}`, t = typeof r.t === 'string' ? r.t : '?';
+    const prior = seen.get(key) ?? { count: 0, last: '' };
+    seen.set(key, { count: prior.count + (typeof r.count === 'number' && r.count > 1 ? r.count : 1), last: t > prior.last ? t : prior.last });
+  }
+  return [...seen].sort(([, a], [, b]) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0)).map(([k, v]) => `${k} ×${v.count} · ${v.last}`);
 }
 
-/** companion.log's error lines, then agentd.log's, each cut to `MAX_LINE_LENGTH`; the last `limit` of them. */
-export function errorLines(companionLog: string, agentdLog: string, limit = MAX_ERROR_LINES): string[] {
-  const all = [...lines(companionLog).filter(isCompanionError), ...lines(agentdLog).filter(isAgentdError)];
-  return all.slice(Math.max(0, all.length - limit)).map(clip);
+/** The number of error lines of companion.log and of agentd.log. */
+export function errorLineCounts(companionLog: string, agentdLog: string): { companion: number; agentd: number } {
+  return { companion: lines(companionLog).filter(isCompanionError).length, agentd: lines(agentdLog).filter(isAgentdError).length };
 }
 
-/** `children` are (name, state) in the order shown; `more` the error records (errorRecords) and the tails (logTail). */
-export function diagnosticsText(version: string, build: string, children: [string, string][], errors: string[],
-  more?: { records: string[]; avatar: string[]; ui: string[] }): string {
-  return [`Agentic Complex ${version} (${build})`, '', '子进程', ...children.map(([n, s]) => `${n}: ${s}`), '',
-    `最近 ${errors.length} 行错误（companion.log、agentd.log）`, ...errors,
-    ...(more ? ['', `最近 ${more.records.length} 条错误记录（error.jsonl）`, ...more.records, '', `avatar.log 最后 ${more.avatar.length} 行`,
-      ...more.avatar, '', `ui.log 最后 ${more.ui.length} 行`, ...more.ui] : [])].join('\n');
+/** `children` are (name, stateCode) in the order shown, `codes` errorCodeCounts', `errorLines` errorLineCounts'. */
+export function diagnosticsText(version: string, build: string, os: string, children: [string, string][], codes: string[],
+  errorLines: { companion: number; agentd: number }): string {
+  return [`Agentic Complex ${version} (${build})`, `平台 ${os}`, '', '子进程', ...children.map(([n, s]) => `${n}: ${s}`), '',
+    '错误码（error.jsonl：次数 · 最近一次）', ...codes, '',
+    `错误行数：companion.log ${errorLines.companion}，agentd.log ${errorLines.agentd}`].join('\n');
 }

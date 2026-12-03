@@ -2,16 +2,14 @@
 import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
-import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { SERVICE_IDS, type ShellPlatform } from '../../common/config.ts';
-import { diagnosticsText, errorLines, errorRecords, logTail } from '../../common/diagnostics.ts';
+import { diagnosticsText, errorCodeCounts, errorLineCounts, stateCode } from '../../common/diagnostics.ts';
 import { ERROR_FILES } from '../../common/log-line.ts';
 import { supportDirOf } from '../config.ts';
 import { logPath } from '../log.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
-import { slotText } from './supervisor.ts';
 
 const ACTIONS = new Set(['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder', 'open_config',
   'test_approval_card', 'test_announcement', 'quit']);
@@ -124,19 +122,15 @@ export function appOps(ctx: OpsContext): Ops {
         case 'copy_diagnostics': {
           // Also while config.json does not load: the logs its error went to.
           const support = ctx.config.supportDir ?? supportDirOf(ctx.config.path, dirname(ctx.config.path));
-          const agentd = stateText(ctx.supervisor?.state() ?? { kind: 'stopped' });
-          const avatar = stateText(ctx.supervisor?.avatar() ?? { kind: 'stopped' });
+          const agentd = stateCode(ctx.supervisor?.state() ?? { kind: 'stopped' });
+          const avatar = stateCode(ctx.supervisor?.avatar() ?? { kind: 'stopped' });
           const services = SERVICE_IDS.flatMap((id): [string, string][] => {
             const state = ctx.services?.view(id).state ?? null;
-            return state === null ? [] : [[id, slotText(state)]];
+            return state === null ? [] : [[id, stateCode(state)]];
           });
-          ctx.clipboard.writeText(diagnosticsText(ctx.app.version, ctx.app.build ?? '?', [['agentd', agentd], ['avatar', avatar], ...services],
-            errorLines(readText(logPath(support, 'companion')), readText(logPath(support, 'agentd'))), {
-              records: errorRecords(readTail(join(support, 'logs', ERROR_FILES.shell), 256 * 1024)),
-              // The renderer's run report at its exit can be thousands of lines.
-              avatar: logTail(readTail(logPath(support, 'avatar'), 4 * 1024 * 1024)),
-              ui: logTail(readTail(logPath(support, 'ui'), 256 * 1024)),
-            }));
+          ctx.clipboard.writeText(diagnosticsText(ctx.app.version, ctx.app.build ?? '?', ctx.app.os, [['agentd', agentd], ['avatar', avatar], ...services],
+            errorCodeCounts(readTail(join(support, 'logs', ERROR_FILES.shell), 256 * 1024)),
+            errorLineCounts(readText(logPath(support, 'companion')), readText(logPath(support, 'agentd')))));
           return null;
         }
         case 'test_approval_card':

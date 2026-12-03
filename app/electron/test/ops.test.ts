@@ -162,6 +162,31 @@ function context(dir: string): OpsContext {
   };
 }
 
+test('复制诊断信息 is a summary: version, build, platform, process states, error codes with their counts, no free text', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'diag-'));
+  try {
+    mkdirSync(join(dir, 'logs'));
+    writeFileSync(join(dir, 'logs', 'error.jsonl'), [
+      { t: '2026-12-03T10:00:00.000+08:00', component: 'host', code: 'host_exit', message: 'status=1', detail: '用户的文档 秘密.txt', count: 2 },
+      { t: '2026-12-03T10:01:00.000+08:00', component: 'page', code: 'page_exception', message: 'Uncaught 窗口 秘密', count: 1 },
+      { t: '2026-12-03T10:05:00.000+08:00', component: 'host', code: 'host_exit', message: 'status=1', detail: '/Users/u/秘密.txt', count: 1 },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\nnot json\n');
+    writeFileSync(join(dir, 'logs', 'companion.log'), 'open /Users/u/秘密.txt failed\nSTATUS agentd=running\n');
+    writeFileSync(join(dir, 'logs', 'avatar.log'), 'window 秘密 文档\n');
+    let copied = '';
+    const ops = registry({ ...context(dir), clipboard: { writeText: (text) => { copied = text; } }, app: { version: '1.2', os: 'macOS 26.2', build: '77' },
+      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {},
+        avatar: () => ({ kind: 'failed', reason: '打开 秘密.txt 失败', code: 'host_exit', detail: '秘密' }) } });
+    assert.deepEqual(await handle('main', page0, { op: 'app.action', args: ['copy_diagnostics'] }, ops, new PageSession(() => {})), { ok: true, value: null });
+    assert.doesNotMatch(copied, /秘密|status=1|Uncaught|\/Users/);
+    assert.deepEqual(copied.split('\n'), ['Agentic Complex 1.2 (77)', '平台 macOS 26.2', '', '子进程', 'agentd: running', 'avatar: failed(host_exit)', '',
+      '错误码（error.jsonl：次数 · 最近一次）', 'host host_exit ×3 · 2026-12-03T10:05:00.000+08:00', 'page page_exception ×1 · 2026-12-03T10:01:00.000+08:00', '',
+      '错误行数：companion.log 1，agentd.log 0']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('settings.save writes the changed keys and refuses launch keys and bad values', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'settings-'));
   try {
