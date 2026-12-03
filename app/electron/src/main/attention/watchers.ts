@@ -1,14 +1,12 @@
 // The surface source and the give-way loop (the core's), turning toward the user's focus, and apart from them the
 // activity and timeline recorders, as index.ts starts them. The user's mouse presses (mouse-downs.ts) feed keep_clear's
-// `control` and `near_clicks` and `near_clicks_10s`, and FocusVisibility hides her in the window viewport.
+// `control` and `near_clicks` and `near_clicks_10s`.
 // All of them read the user's windows or input, so `--no-attention` starts none of them.
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
 import { appKitY, type AttentionSample, type HelperY, helperY, type Rect as HelperRect, type ReflexState, toAppKit } from '../../common/attention.ts';
-import { type Box, boxIntersection, type Capsule, capsuleHit, capsulesBox, CURSOR, readCapsules } from '../../common/c3.ts';
-import { COVER } from '../../common/surfaces.ts';
+import { type Box, type Capsule, capsuleHit, capsulesBox, readCapsules } from '../../common/c3.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { FocusSide } from '../../common/focus-side.ts';
-import { FocusVisibility } from '../../common/focus-visibility.ts';
 import { ControlTargets, gap, KEEP_CLEAR, type KeepClearRect, NearClickCells, NearClickCount } from '../../common/keepclear.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { Subsystem } from '../../common/plugins.ts';
@@ -25,7 +23,7 @@ import type { BlacklistFile } from './blacklist.ts';
 import { MouseDowns } from './mouse-downs.ts';
 import { NO_ANSWER, type UserAnswer } from './sampler.ts';
 
-/** The link's tick, which runs FocusVisibility and the `control` hover. */
+/** The link's tick, which runs the `control` hover. */
 const TICK_MS = 1000 / 60;
 
 /** C3's y of the helper's coordinates on each platform. */
@@ -63,9 +61,6 @@ export interface WatcherOptions {
   avatarHidden(): boolean;
   /** setAvatarHidden with the fullscreen rule's reason. */
   setHidden(hidden: boolean, reason: 'fullscreen' | 'fullscreen_exit'): void;
-  /** FocusVisibility's hide or show (HostLink's `set_visible`), which is not the user's:
-   *  the caller does not call userSetHidden for it. Without it FocusVisibility does not run. */
-  setFocusHidden?(hidden: boolean): void;
   /** The companion log and the hostlink log. */
   log(line: string): void;
   linkLog(line: string): void;
@@ -130,21 +125,16 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   const user = () => o.attention()?.user ?? NO_ANSWER;
   const link = o.link;
   // HostLink.Connection's: new at each hello.
-  let visibility = new FocusVisibility();
   let controls = new ControlTargets();
   let cells = new NearClickCells();
   /** The rects of the latest `pass_through`, the `control` source's. */
   let passThrough: readonly Box[] = [];
   const kinematics = new NearClickCount();
-  // While FocusVisibility hides her, coverage checks still use her last body bounds.
   const surfaceLink: SurfaceLink = {
     get hello() { return link.hello; },
     get capabilities() { return link.capabilities; },
-    get hidden() { return link.hidden && !visibility.hidden; },
-    on: (listener) => link.on((e) => {
-      if (visibility.hidden && e.kind === 'message' && e.message.type === 'hit_capsules' && readCapsules(e.message.capsules).length === 0) return;
-      listener(e);
-    }),
+    get hidden() { return link.hidden; },
+    on: (listener) => link.on(listener),
     sendSurfaces: (seq, windows) => link.sendSurfaces(seq, windows),
     sendSurface: (s) => link.sendSurface(s),
     sendCovered: (w) => link.sendCovered(w),
@@ -166,22 +156,18 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   const giveWay = startGiveWay({
     helper: o.helper, workspace: o.workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
-    // On Windows efw keeps her out of captures itself.
-    fullscreenBehavior: () => { const v = o.saved()?.fullscreen_behavior; return typeof v === 'string' ? v : 'hide'; },
+    // A fullscreen app hides her only when the setting says 'hide'; else she gives way. On Windows efw keeps her out of captures itself.
+    fullscreenBehavior: () => { const v = o.saved()?.fullscreen_behavior; return typeof v === 'string' ? v : 'corner'; },
     hideOnScreenCapture: () => o.platform === 'mac' && o.saved()?.hide_on_screen_capture !== false,
-    // HostLink.sendSetVisible: any hide or show but FocusVisibility's own cancels its pending change.
     avatarHidden: o.avatarHidden, systemPaused: () => o.attention()?.systemPaused ?? false,
-    setHidden: (hidden, reason) => { visibility.manual(seconds()); o.setHidden(hidden, reason); }, log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y,
+    setHidden: o.setHidden, log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y,
   });
-  // HostLink.avatarBodySample's frame: the bounds of this avatar's latest `hit_capsules` in global points. `at` is when they
-  // came (seconds), `focusBody` her last body in global points.
-  let avatar: { capsules: Box | null; list: Capsule[]; at: number | null; global: boolean; frame: Box | null; viewport: unknown;
-    dragging: boolean; focusBody: Box | null } | null = null;
+  // HostLink.avatarBodySample's frame: the bounds of this avatar's latest `hit_capsules` in global points.
+  let avatar: { capsules: Box | null; list: Capsule[]; global: boolean; frame: Box | null } | null = null;
   let cancelTick: (() => void) | null = null;
   const unlisten = link.on((e) => {
     if (e.kind === 'hello') {
-      avatar = { capsules: null, list: [], at: null, global: false, frame: null, viewport: null, dragging: false, focusBody: null };
-      visibility = new FocusVisibility();
+      avatar = { capsules: null, list: [], global: false, frame: null };
       controls = new ControlTargets();
       cells = new NearClickCells();
       passThrough = [];
@@ -190,20 +176,15 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     } else if (e.kind === 'lost') {
       cancelTick?.();
       cancelTick = null;
-      if (!visibility.hidden) avatar = null;
+      avatar = null;
       syncMouseDemand();
     } else if (e.kind === 'message' && avatar && e.message.type === 'hit_capsules') {
       avatar.list = readCapsules(e.message.capsules);
       avatar.capsules = capsulesBox(avatar.list);
-      avatar.at = seconds();
       avatar.global = e.message.space === 'global';
     } else if (e.kind === 'message' && avatar && e.message.type === 'window_frame') {
       const f = e.message.frame as Record<string, number>;
       avatar.frame = { x: f.x!, y: f.y!, w: f.w!, h: f.h! };
-      avatar.viewport = e.message.viewport;
-    } else if (e.kind === 'message' && avatar && e.message.type === 'drag') {
-      if (e.message.phase === 'begin') avatar.dragging = true;
-      if (e.message.phase === 'end') avatar.dragging = false;
     }
   });
   const bodyBox = (): Box | null => {
@@ -242,17 +223,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     const a = avatar, press = pressed;
     pressed = false;
     if (!a || (o.attention()?.systemPaused ?? false)) return;
-    const now = seconds();
-    a.focusBody = bodyBox() ?? a.focusBody;
-    if (o.setFocusHidden && a.viewport === 'window' && a.focusBody && (!link.hidden || visibility.hidden)) {
-      const hovering = !link.hidden && a.at !== null && now - a.at <= CURSOR.fresh && hitAt(o.cursor());
-      const visible = visibility.update(surfaces.isCovered, now, a.dragging || press || mouse.buttonsDown || hovering);
-      if (visible !== null) {
-        o.setFocusHidden(!visible);
-        link.cursorMoved();
-      }
-    }
-    if (!link.hidden && a.frame && link.capabilities.includes('keep_clear')) controls.update(o.cursor(), passThrough, press, now);
+    if (!link.hidden && a.frame && link.capabilities.includes('keep_clear')) controls.update(o.cursor(), passThrough, press, seconds());
   }
   const wall = o.wall ?? Date.now;
   /** The focus turn's gate: a manual or detected meeting, or agentd putting her offstage, stops it as a pause does. */
@@ -289,14 +260,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       giveWay.sampled(s, freshWorkspace);
       focusSampled(s);
       surfaces.sampled(s, freshWorkspace);
-      const b = avatar?.focusBody ?? null;
-      const mainHeight = o.mainHeight?.() ?? null;
-      if (visibility.hidden && b && !s.locked && !s.asleep && mainHeight !== null) {
-        const r = s.frontBounds ? toAppKit(s.frontBounds, mainHeight, y) : null;
-        const overlap = r && boxIntersection(b, { x: r.x, y: r.y, w: r.width, h: r.height });
-        const covered = overlap !== null && overlap.w * overlap.h >= b.w * b.h * COVER.leaveFraction;
-        if (visibility.update(covered, seconds(), false) === true) o.setFocusHidden?.(false);
-      }
     },
     track: (e) => surfaces.track(e),
     // The screen targets, then the controls, then the near click cells.
@@ -304,10 +267,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       ...cells.rects(seconds()).map((frame) => ({ kind: 'near_clicks' as const, frame }))].map((k) => ({ kind: k.kind, frame: fromC3(k.frame) })),
     get frontFullscreen() { return o.attention()?.frontFullscreen ?? false; },
     get fullscreenHidden() { return giveWay.fullscreenHidden; },
-    userSetHidden: () => {
-      visibility.manual(seconds());
-      giveWay.userSetHidden();
-    },
+    userSetHidden: () => giveWay.userSetHidden(),
     onMouseDown(listener) {
       outsideListeners += 1;
       syncMouseDemand();

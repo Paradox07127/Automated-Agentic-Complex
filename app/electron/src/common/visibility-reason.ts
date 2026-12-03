@@ -23,11 +23,11 @@ export class AvatarVisibility {
     this.ports = ports;
   }
 
-  /** Every show or hide: a hide for any reason except `fullscreen`, `user`, or `focus_overlap` expires after `HIDE_EXPIRY_MS`. */
+  /** Every show or hide: a hide for any reason except `fullscreen` or `user` expires after `HIDE_EXPIRY_MS`. */
   set(hidden: boolean, reason: string): void {
     this.reason = reason;
     this.cancel?.();
-    const expires = hidden && reason !== 'fullscreen' && reason !== 'user' && reason !== 'focus_overlap';
+    const expires = hidden && reason !== 'fullscreen' && reason !== 'user';
     this.cancel = expires ? this.ports.after(HIDE_EXPIRY_MS, () => this.ports.expired()) : null;
     this.hiddenUntil = expires ? (this.ports.now?.() ?? Date.now()) + HIDE_EXPIRY_MS : null;
   }

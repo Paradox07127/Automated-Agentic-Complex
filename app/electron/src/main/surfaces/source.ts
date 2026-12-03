@@ -167,11 +167,6 @@ export class SurfaceSource {
     for (const s of this.stops.splice(0)) s();
   }
 
-  /** The front app's window covers her. */
-  get isCovered(): boolean {
-    return this.conn?.cover.covered ?? false;
-  }
-
   /** Each attention sample: without `workspace.watch`'s `front_pid` its front app stands in for the one at start
    *  until the watch speaks. */
   sampled(s: AttentionSample, freshWorkspace = true): void {

@@ -56,7 +56,7 @@ interface Observed { meeting: boolean; pausedUntil: number | null }
 const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 
 function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; platform?: 'mac' | 'windows'; frontFullscreen?: boolean;
-  observation?: Observed | null; helper?: Record<string, HelperAnswer>; focus?: boolean; plan?: ReadonlySet<Subsystem>;
+  observation?: Observed | null; helper?: Record<string, HelperAnswer>; plan?: ReadonlySet<Subsystem>;
   user?: Partial<UserAnswer> } = {}) {
   let clock = 0;
   /** The sampler's last `/user/coarse` answer. */
@@ -64,7 +64,6 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
   const answers = { ...HELPER, ...o.helper };
   let cursor = { x: 0, y: 0 };
   let lastCursorHit = false;
-  const focusHides: boolean[] = [];
   const timers = new Set<{ ms: number; fn: () => void; at: number }>();
   const requests: [string, Record<string, unknown>][] = [];
   const posts: [string, string, unknown][] = [];
@@ -102,8 +101,6 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
     avatarHidden: () => hidden,
     setHidden: (h, reason) => { hides.push([h, reason]); hidden = h; },
     log: () => {}, linkLog: () => {},
-    // index.ts: the link's set_visible and the runtime's visibility.
-    ...(o.focus && { setFocusHidden: (h: boolean) => { focusHides.push(h); hidden = h; } }),
     // Null leaves the option out.
     ...(o.observation !== null && { observation: () => o.observation ?? { meeting: false, pausedUntil: null } }),
     mainHeight: () => 900,
@@ -134,7 +131,7 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
   };
   const message = (m: Record<string, unknown>) => { for (const l of listeners) l({ kind: 'message', message: { v: 1, ...m } as never }); };
   const lost = () => { for (const l of listeners) l({ kind: 'lost' } as never); };
-  return { watchers, recorders, workspace, requests, posts, sent, hides, step, hello, message, lost, timers, ops: () => requests.map(([op]) => op), answers, focusHides,
+  return { watchers, recorders, workspace, requests, posts, sent, hides, step, hello, message, lost, timers, ops: () => requests.map(([op]) => op), answers,
     point: (p: { x: number; y: number }) => { cursor = p; }, cursorHit: (hit: boolean) => { lastCursorHit = hit; },
     setHidden: (h: boolean) => { hidden = h; }, answer: (over: Partial<UserAnswer>) => { user = { ...NO_ANSWER, ...over }; } };
 }
@@ -204,15 +201,21 @@ test('screen awareness off leaves the recorders off while agentd runs; agentd st
     'agentd stopping stops the recorder');
 });
 
-test('each attention sample may hide her for fullscreen; the front fullscreen is the sampler\'s', () => {
+test('a fullscreen front app hides her only with fullscreen_behavior hide, a capture on macOS whatever it says; the front fullscreen is the sampler\'s', () => {
   const t = setup({ frontFullscreen: true });
   const w = t.watchers!;
   assert.equal(w.frontFullscreen, true);
   w.sampled(sample({ fullscreen: true }));
-  assert.deepEqual(t.hides, [[true, 'fullscreen']]);
-  assert.equal(w.fullscreenHidden, true);
-  w.userSetHidden();
-  assert.equal(w.fullscreenHidden, false);
+  assert.deepEqual(t.hides, [], 'by default she gives way instead');
+  const captured = setup();
+  captured.watchers!.sampled(sample({ screenCaptured: true }));
+  assert.deepEqual(captured.hides, [[true, 'fullscreen']]);
+  const hide = setup({ saved: { fullscreen_behavior: 'hide' } });
+  hide.watchers!.sampled(sample({ fullscreen: true }));
+  assert.deepEqual(hide.hides, [[true, 'fullscreen']]);
+  assert.equal(hide.watchers!.fullscreenHidden, true);
+  hide.watchers!.userSetHidden();
+  assert.equal(hide.watchers!.fullscreenHidden, false);
   assert.equal(setup().watchers!.frontFullscreen, false);
   // Windows: efw keeps her out of captures itself, so a capture hides nothing here.
   const win = setup({ platform: 'windows', saved: { hide_on_screen_capture: true } });
@@ -416,76 +419,16 @@ test('the helper up asks for input.watch, whose mouse downs reach onMouseDown wi
   w.stop();
 });
 
-test('focus visibility: covered 1.2 s in the window viewport hides her; uncovered 0.8 s and hidden 3 s shows her', async () => {
-  const t = setup({ focus: true });
+test('covered past 1.2 s in the window viewport she is not hidden: agentd\'s `covered` makes her give way', async () => {
+  const t = setup();
   const w = t.watchers!;
   w.helper(true);
   t.hello();
   w.sampled(sample());
   for (const m of COVERED) t.message(m);
-  await t.step(1400);
-  assert.deepEqual(t.focusHides, [], 'the cover itself takes 0.3 s');
-  await t.step(400);
-  assert.deepEqual(t.focusHides, [true]);
-  // Hidden, she sends no capsules; the cover is still judged on her last body.
-  t.message({ type: 'hit_capsules', space: 'global', capsules: [] });
-  t.answers['windows.list'] = ok({ windows: [{ window_id: 640, pid: 702, layer: 0, alpha: 1, bounds: r(1000, 120, 400, 300) }] });
-  w.sampled(sample({ frontBounds: r(1000, 120, 400, 300) }));
-  await t.step(2500);
-  assert.deepEqual(t.focusHides, [true], 'not before 3 s hidden');
-  await t.step(600);
-  assert.deepEqual(t.focusHides, [true, false]);
-  w.stop();
-});
-
-test('focus visibility retains the hide across renderer exit and restores after the window clears', async () => {
-  const t = setup({ focus: true });
-  const w = t.watchers!;
-  w.helper(true);
-  t.hello();
+  await t.step(3000);
   w.sampled(sample());
-  for (const m of COVERED) t.message(m);
-  await t.step(1800);
-  assert.deepEqual(t.focusHides, [true]);
-  t.lost();
-  assert.deepEqual(t.focusHides, [true]);
-  w.sampled(sample({ frontBounds: r(0, 0, 20, 20) }));
-  await t.step(3200);
-  w.sampled(sample({ frontBounds: r(0, 0, 20, 20) }));
-  assert.deepEqual(t.focusHides, [true, false]);
-  w.stop();
-});
-
-test('focus visibility: not in the fullscreen viewport, and a press or a show by the user holds it off 3 s', async () => {
-  const full = setup({ focus: true });
-  full.watchers!.helper(true);
-  full.hello();
-  full.watchers!.sampled(sample());
-  full.message({ ...COVERED[0], viewport: 'fullscreen' });
-  full.message(BODY);
-  await full.step(3000);
-  assert.deepEqual(full.focusHides, []);
-  full.watchers!.stop();
-
-  const t = setup({ focus: true });
-  const w = t.watchers!;
-  w.helper(true);
-  t.hello();
-  w.sampled(sample());
-  for (const m of COVERED) t.message(m);
-  await t.step(1000);
-  press(t);
-  await t.step(2900);
-  assert.deepEqual(t.focusHides, [], 'a press holds it off 3 s');
-  await t.step(1500);
-  assert.deepEqual(t.focusHides, [true]);
-  // 显示 from the menu: the user's show wins and the covered run starts again.
-  t.setHidden(false);
-  w.userSetHidden();
-  await t.step(2900);
-  assert.deepEqual(t.focusHides, [true]);
-  await t.step(1500);
-  assert.deepEqual(t.focusHides, [true, true]);
+  assert.deepEqual(t.hides, []);
   w.stop();
 });
 
@@ -511,27 +454,6 @@ test('buttonsDown (HostLink.buttonsDown): from a press to its release once the h
   await t.step(20);
   w.helper(false);
   assert.equal(w.buttonsDown, false, 'the helper went');
-  w.stop();
-});
-
-test('focus visibility: a button held down keeps her shown; 3 s after its release the cover hides her', async () => {
-  const t = setup({ focus: true });
-  const w = t.watchers!;
-  w.helper(true);
-  t.hello();
-  w.sampled(sample());
-  for (const m of COVERED) t.message(m);
-  press(t);
-  release(t);
-  await t.step(1000);
-  press(t);
-  await t.step(6000);
-  assert.deepEqual(t.focusHides, [], 'held 6 s');
-  release(t);
-  await t.step(2900);
-  assert.deepEqual(t.focusHides, []);
-  await t.step(1500);
-  assert.deepEqual(t.focusHides, [true]);
   w.stop();
 });
 

@@ -541,11 +541,9 @@ async function coveredBy(s: ReturnType<typeof setup>, list: W[], front: () => vo
 test('A pause ends the cover at once with `covered` null', async () => {
   const s = setup();
   await coveredBy(s, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
-  assert.equal(s.source.isCovered, true);
   s.message({ type: 'drag', phase: 'begin' });
   await s.step(20);
   assert.deepEqual(s.covered(), [6, null]);
-  assert.equal(s.source.isCovered, false);
   assert.ok(s.logs.includes('SURFACES cover left'));
 });
 

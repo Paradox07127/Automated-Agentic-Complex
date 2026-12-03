@@ -1,9 +1,7 @@
-// The press-made keep-clear sources (`control`, `near_clicks`), CursorKinematics.click's 10 s count for `near_clicks_10s`,
-// and the focus visibility.
+// The press-made keep-clear sources (`control`, `near_clicks`) and CursorKinematics.click's 10 s count for `near_clicks_10s`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fnv1a64 } from '../src/common/agentd.ts';
-import { FOCUS_VISIBILITY,FocusVisibility } from '../src/common/focus-visibility.ts';
 import { ControlTargets, KEEP_CLEAR, NEAR_CLICKS, NearClickCells, NearClickCount } from '../src/common/keepclear.ts';
 
 test('near clicks: a 50 pt cell pressed 3 times within 600 s is a target; older presses fall out', () => {
@@ -68,32 +66,6 @@ test('near_clicks_10s: presses off her and within 120 pt of her bounds, for 10 s
   n.click(4, { x: 780, y: 580 }, body, false);
   assert.equal(n.count(5), 2);
   assert.equal(n.count(10), 1, 'the first is 10 s old');
-});
-
-test('focus visibility: hides after 1.2 s covered, shows 0.8 s after clear but not before 3 s hidden', () => {
-  const f = new FocusVisibility();
-  assert.equal(f.update(true, 0, false), null);
-  assert.equal(f.update(true, FOCUS_VISIBILITY.enterDelay - 0.01, false), null);
-  assert.equal(f.update(true, FOCUS_VISIBILITY.enterDelay, false), false);
-  assert.equal(f.hidden, true);
-  assert.equal(f.update(false, 1.5, false), null);
-  assert.equal(f.update(false, 2.5, false), null, 'clear 1 s, hidden only 1.3 s');
-  assert.equal(f.update(false, 4.2, false), true);
-  assert.equal(f.hidden, false);
-});
-
-test('focus visibility: interacting or a manual change holds it off for 3 s', () => {
-  const f = new FocusVisibility();
-  f.update(true, 0, false);
-  assert.equal(f.update(true, 1, true), null);
-  assert.equal(f.update(true, 3.9, false), null, 'within the grace after interacting');
-  assert.equal(f.update(true, 4, false), null, 'the covered run starts again');
-  assert.equal(f.update(true, 5.2, false), false);
-  f.manual(6);
-  assert.equal(f.hidden, false);
-  assert.equal(f.update(true, 8.9, false), null);
-  assert.equal(f.update(true, 9, false), null);
-  assert.equal(f.update(true, 10.3, false), false);
 });
 
 test('the shared FNV-1a 64 equals the one keepClearId used to carry', () => {

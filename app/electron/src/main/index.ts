@@ -748,7 +748,7 @@ function attentionMediaNeeded(): boolean {
 }
 
 function syncAttentionDemand(): void {
-  const recovering = visibility.reason === 'focus_overlap' || visibility.reason === 'fullscreen';
+  const recovering = visibility.reason === 'fullscreen';
   const needed = attentionMediaNeeded() || recovering || plan().has('context');
   attention?.agentd(agentdState.kind === 'running' && needed);
 }
@@ -769,10 +769,6 @@ const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers(
   keyIdle: readKeyIdle,
   windowScene: async (seq, scene) => sceneClient ? agentdPost(sceneClient)('/behavior/window_scene', { session: sceneSession, seq, scene }) : { status: 0, body: null },
   avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
-  // FocusVisibility keeps its overlap state through its own renderer shutdown.
-  setFocusHidden: (hidden) => {
-    setAvatarHidden(hidden, hidden ? 'focus_overlap' : 'focus_clear');
-  },
   log: (line) => appendLog(config!.supportDir, 'companion', line),
   linkLog: (line) => appendLog(config!.supportDir, 'hostlink', line),
   // Turn toward the focused window.
@@ -1282,7 +1278,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   const sent = hostLink?.setVisible(!hidden, hidden || !wasHidden) ?? false;
   visibility.set(hidden, reason);
   reports?.visibility(hidden, reason);
-  if (!['fullscreen', 'fullscreen_exit', 'focus_overlap', 'focus_clear'].includes(reason)) watchers?.userSetHidden();
+  if (!['fullscreen', 'fullscreen_exit'].includes(reason)) watchers?.userSetHidden();
   renderer?.setEnabled(!hidden);
   syncAmbient();
   syncAttentionDemand();
