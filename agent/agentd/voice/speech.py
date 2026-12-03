@@ -478,7 +478,8 @@ class SpeechRelay:
         return connect(scheme, host, port, CONNECT_S)
 
     def _run(self, speech, text):
-        ids = {"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
+        from voice.providers.c2_writer import c2_items  # c2_writer imports this module
+        ids ={"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
         request = ClauseRequest(text, self.character, self.language, ids, speech.v2,
                                 int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {})
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, "empty_stream"
@@ -488,7 +489,7 @@ class SpeechRelay:
             if speech.reason:
                 stream.close()
         try:
-            for item in stream:
+            for item in c2_items(stream, request, self.engine):
                 if speech.generation is not None and self.generation is not None and not speech.keep \
                         and speech.generation != self.generation:
                     speech.reason = speech.reason or "superseded"
