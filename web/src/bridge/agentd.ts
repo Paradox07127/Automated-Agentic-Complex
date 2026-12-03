@@ -1,7 +1,7 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
 import { AGENTD_ROUTES } from './agentd-routes.generated';
 import { getBridge } from './index';
-import type { AgentdResponse, HttpMethod } from './protocol';
+import type { AgentdHeaders, AgentdResponse, HttpMethod } from './protocol';
 import type { WireCharacterVoice, WireVoice, WireVoicePreview, WireVoiceReference, WireVoiceTest, WireVoiceTuning } from '../domain/wire';
 
 /** 409 codes meaning someone else changed the row first; reload and show CONFLICT_TEXT. agentd's other 409 codes are refusals. */
@@ -40,6 +40,7 @@ export const BRIDGE_REFUSED: ReadonlySet<string> = new Set([
   'route_class',
   'surface_not_allowed',
   'invalid_body',
+  'invalid_headers',
   'invalid_files',
   'handle_required',
   'declined',
@@ -75,14 +76,15 @@ export class AgentdCallError extends Error {
 export const isConflict = (e: unknown): boolean => e instanceof AgentdCallError && CONFLICT_CODES.has(e.code);
 
 /** Raw bridge request with the body defaults: POST/PUT/PATCH without a body send `{}` except on `noBody` routes; GET and DELETE send none. */
-export function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<AgentdResponse<T>> {
+export function request<T>(method: HttpMethod, path: string, body?: unknown, headers?: AgentdHeaders): Promise<AgentdResponse<T>> {
   const sent = body === undefined && (method === 'POST' || method === 'PUT' || method === 'PATCH') && !noBody(method, path) ? {} : body;
-  return getBridge().agentd.request<T>(method, path, sent);
+  const agentd = getBridge().agentd;
+  return headers ? agentd.request<T>(method, path, sent, headers) : agentd.request<T>(method, path, sent);
 }
 
 /** agentd call; resolves with the 2xx body, else throws AgentdCallError whose message is the backend detail for a toast. */
-export async function call<T>(method: HttpMethod, path: string, body?: unknown): Promise<T> {
-  const res = await request<T>(method, path, body);
+export async function call<T>(method: HttpMethod, path: string, body?: unknown, headers?: AgentdHeaders): Promise<T> {
+  const res = await request<T>(method, path, body, headers);
   if (res.status < 200 || res.status >= 300 || res.body == null) {
     const message = res.error?.detail ?? res.error?.code ?? `HTTP ${res.status}`;
     throw new AgentdCallError(res.status, res.error?.code ?? `http_${res.status}`, res.error?.detail, res.body, message);
@@ -91,7 +93,7 @@ export async function call<T>(method: HttpMethod, path: string, body?: unknown):
 }
 
 export const get = <T>(path: string) => call<T>('GET', path);
-export const post = <T>(path: string, body?: unknown) => call<T>('POST', path, body);
+export const post = <T>(path: string, body?: unknown, headers?: AgentdHeaders) => call<T>('POST', path, body, headers);
 export const put = <T>(path: string, body?: unknown) => call<T>('PUT', path, body);
 export const patch = <T>(path: string, body?: unknown) => call<T>('PATCH', path, body);
 export const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, body);

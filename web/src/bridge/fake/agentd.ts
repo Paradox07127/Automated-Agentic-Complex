@@ -1,4 +1,4 @@
-import type { AgentdResponse, BridgeError, HttpMethod } from '../protocol';
+import type { AgentdHeaders, AgentdResponse, BridgeError, HttpMethod } from '../protocol';
 import { noBody } from '../agentd';
 import type { MockRoute } from '../../mock/types';
 
@@ -30,9 +30,19 @@ function reply<T>(status: number, body: unknown, error?: BridgeError): AgentdRes
   return { status, body: (body ?? null) as T | null, ...(e ? { error: e } : {}) };
 }
 
-/** Dispatches by method + path like agentd: unknown route 404, then a write without a body 400; later routes win over earlier ones with the same pattern. `/state` names `character()` when given. */
+/** Dispatches by method + path like agentd: unknown route 404, then a write without a body 400; later routes win over earlier ones with the same pattern. `/state` names `character()` when given. A repeated Idempotency-Key gets its first reply. */
 export function createDispatcher(routes: MockRoute[], character?: () => string) {
-  return async function request<T>(method: HttpMethod, fullPath: string, body?: unknown): Promise<AgentdResponse<T>> {
+  const receipts = new Map<string, AgentdResponse<unknown>>();
+  return async function request<T>(method: HttpMethod, fullPath: string, body?: unknown, headers?: AgentdHeaders): Promise<AgentdResponse<T>> {
+    const key = headers?.['Idempotency-Key'];
+    const seen = key === undefined ? undefined : receipts.get(key);
+    if (seen) return seen as AgentdResponse<T>;
+    const out = await dispatch<T>(method, fullPath, body);
+    if (key !== undefined) receipts.set(key, out);
+    return out;
+  };
+
+  async function dispatch<T>(method: HttpMethod, fullPath: string, body?: unknown): Promise<AgentdResponse<T>> {
     const [path = '', qs = ''] = fullPath.split('?');
     for (let i = routes.length - 1; i >= 0; i--) {
       const r = routes[i];
@@ -47,5 +57,5 @@ export function createDispatcher(routes: MockRoute[], character?: () => string) 
       return character && method === 'GET' && path === '/state' && out.body ? { ...out, body: { ...out.body, character: character() } } : out;
     }
     return reply(404, { error: 'not_found' });
-  };
+  }
 }

@@ -281,7 +281,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       onRuntime: () => none,
     },
     agentd: {
-      request: (method, path, body) => request(method, path, body),
+      request: (method, path, body, headers) => request(method, path, body, headers),
       // `demo=disconnected` or `agentdoff`: agentd is gone while the bridge still serves the last data it read.
       connection: async () => (['disconnected', 'agentdoff'].includes(hashQuery().get('demo') ?? '') ? 'offline' : 'connected'),
     },

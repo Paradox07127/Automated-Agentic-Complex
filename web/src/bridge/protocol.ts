@@ -60,6 +60,8 @@ export interface Capabilities {
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+/** The only header a page may send: agentd answers a repeat of a key with its first reply (at most 128 printable ASCII). */
+export interface AgentdHeaders { 'Idempotency-Key': string }
 export interface BridgeError { code: string; detail?: string }
 
 /**
@@ -67,7 +69,7 @@ export interface BridgeError { code: string; detail?: string }
  * - agentd answered non-2xx: `body` is agentd's whole error JSON; `error.code` = `body.error` when it is a string,
  *   else `http_<status>`; `error.detail` = `body.detail`.
  * - the bridge did not send the request: status 0, `body` null, `error.code` one of invalid_method, invalid_path,
- *   unclassified_route, route_class, surface_not_allowed, invalid_body, handle_required, declined; or `offline`,
+ *   unclassified_route, route_class, surface_not_allowed, invalid_body, invalid_headers, handle_required, declined; or `offline`,
  *   the only code meaning agentd is unreachable.
  * - an op-level failure never resolves: the promise rejects with a `BridgeError` (forbidden_frame, op_not_allowed …).
  */
@@ -180,7 +182,7 @@ export interface AgenticComplexBridge {
     onRuntime(cb: (s: RuntimeSnapshot) => void): Unsubscribe;
   };
   agentd: {
-    request<T>(method: HttpMethod, path: string, body?: unknown): Promise<AgentdResponse<T>>;
+    request<T>(method: HttpMethod, path: string, body?: unknown, headers?: AgentdHeaders): Promise<AgentdResponse<T>>;
     connection(): Promise<AgentdConnection>;
   };
   feed: {

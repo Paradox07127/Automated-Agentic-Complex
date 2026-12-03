@@ -643,6 +643,37 @@ test('trusted main surface skips decisionGate for approvals and interactions; st
   }
 });
 
+test('agentd.request sends the page\'s Idempotency-Key to agentd and refuses any other header', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'idem-'));
+  const keys: (string | undefined)[] = [];
+  const server = fakeAgentd((_body, req, res) => {
+    keys.push(req.headers['idempotency-key'] as string | undefined);
+    res.writeHead(201, { 'Content-Type': 'application/json' }).end('{"schedule":{}}');
+  });
+  try {
+    const runtime = join(dir, 'ui-runtime.json');
+    writeFileSync(runtime, JSON.stringify({ base_url: `http://127.0.0.1:${await listen(server)}`, ui_token: 't' }));
+    const ops = registry({ ...context(dir), agentd: new AgentdClient(runtime) }), page = new PageSession(() => {});
+    const post = async (headers: unknown) =>
+      ((await handle('main', page0, { op: 'agentd.request', args: ['POST', '/schedules', { title: 't' }, headers] }, ops, page)) as
+        { ok: true; value: { status: number; error?: { code: string } } }).value;
+    const key = crypto.randomUUID();
+    assert.equal((await post({ 'Idempotency-Key': key })).status, 201);
+    assert.equal((await post(null)).status, 201, 'no headers');
+    for (const headers of [{ Authorization: 'Bearer x' }, { 'idempotency-key': key }, { 'Idempotency-Key': key, Cookie: 'a' },
+      { 'Idempotency-Key': '' }, { 'Idempotency-Key': 'k'.repeat(129) }, { 'Idempotency-Key': 'a\r\nX-Evil: 1' },
+      { 'Idempotency-Key': 7 }, ['Idempotency-Key', key], 'Idempotency-Key']) {
+      assert.equal((await post(headers)).error?.code, 'invalid_headers', JSON.stringify(headers));
+    }
+    assert.equal((await post({ 'Idempotency-Key': 'k'.repeat(128) })).status, 201, 'agentd\'s longest key');
+    assert.deepEqual(keys, [key, undefined, 'k'.repeat(128)]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a main-window message agentd took gets its T1 marks from the reply, timed from before it was sent', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'marks-'));
   try {

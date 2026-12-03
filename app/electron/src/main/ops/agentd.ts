@@ -9,6 +9,17 @@ import type { Ops, OpsContext } from './context.ts';
 
 const DECISION = /^\/approvals\/([^/]+)\/decision$/u;
 const ANSWER = /^\/agent\/interactions\/([^/]+)\/answer$/u;
+// agentd's IDEMPOTENCY_KEY_MAX bytes; printable ASCII, so no key can end the header line.
+const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,128}$/u;
+
+/** The headers a page may send: none, or only an Idempotency-Key agentd takes; null for anything else. */
+function pageHeaders(headers: unknown): Record<string, string> | null {
+  if (headers == null) return {};
+  const o = asObject(headers);
+  if (o === null || Object.keys(o).join() !== 'Idempotency-Key') return null;
+  const key = o['Idempotency-Key'];
+  return typeof key === 'string' && IDEMPOTENCY_KEY.test(key) ? { 'Idempotency-Key': key } : null;
+}
 
 /** A decision the page posts itself meets StackDecisions' rules against agentd's live approval or interaction of that id,
  *  with no click to stand for the gesture: what needs one asks natively. The refusal to reply with, or null to send it. */
@@ -42,9 +53,11 @@ export function agentdOps(ctx: OpsContext): Ops {
   const table = new RouteTable(ctx.routes);
   return {
     /** protocol.ts `AgentdResponse`; a request the bridge does not send has status 0 and an error. */
-    'agentd.request': async ([method, path, body], page) => {
+    'agentd.request': async ([method, path, body, headers], page) => {
       const checked = checkRequest(table, ctx.surface, method, path, body);
       if (!checked.ok) return checked.reply;
+      const extra = pageHeaders(headers);
+      if (extra === null) return rejected('invalid_headers', 'only an Idempotency-Key');
       const route = checked.path.split('?')[0]!;
       let swapped: ReturnType<typeof swapHandles>;
       try {
@@ -72,7 +85,7 @@ export function agentdOps(ctx: OpsContext): Ops {
       const generation = page.generation;
       let status: number, data: Buffer;
       try {
-        ({ status, body: data } = await ctx.agentd.request(checked.method, checked.path, swapped.body));
+        ({ status, body: data } = await ctx.agentd.request(checked.method, checked.path, swapped.body, extra));
       } catch (e) {
         // Never sent, the page may send them again unless its document ended meanwhile; otherwise agentd may have taken them.
         for (const [handle, entry] of taken) {

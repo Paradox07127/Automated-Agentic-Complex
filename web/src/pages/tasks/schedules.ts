@@ -83,6 +83,8 @@ export function useScheduleWrites(push: PushToast) {
   const refresh = () => void client.invalidateQueries({ queryKey: ['schedules'] });
   // Each run request claims a fresh occurrence, so one schedule has at most one on its way.
   const sending = useRef(new Set<string>());
+  // The create agentd may have taken without the page hearing back: its sent body and key, until a save succeeds.
+  const unsaved = useRef<{ body: string; key: string } | null>(null);
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
   const run = async <T,>(op: () => Promise<T>, done: string): Promise<T | null> => {
     try {
@@ -115,8 +117,25 @@ export function useScheduleWrites(push: PushToast) {
     remove: (s: Schedule) => run(() => del(`/schedules/${seg(s.schedule_id)}`), `已删除「${s.title}」`),
     /** Resolves with the schedule's id; null when it failed. */
     save: async (id: string | null, body: SchedulePayload) => {
+      const create = async () => {
+        // agentd answers a resent key with its first reply, so a create it did take is not made twice.
+        const sent = { ...body, enabled: true };
+        const text = JSON.stringify(sent);
+        if (unsaved.current?.body !== text) unsaved.current = { body: text, key: crypto.randomUUID() };
+        const headers = { 'Idempotency-Key': unsaved.current.key };
+        const send = () => post<{ schedule: WireSchedule }>('/schedules', sent, headers);
+        let r: { schedule: WireSchedule };
+        try {
+          r = await send();
+        } catch (e) {
+          if (!(e instanceof AgentdCallError && e.code === 'offline')) throw e;
+          r = await send();
+        }
+        unsaved.current = null;
+        return r;
+      };
       const r = await run(
-        () => (id ? put<{ schedule: WireSchedule }>(`/schedules/${seg(id)}`, body) : post<{ schedule: WireSchedule }>('/schedules', { ...body, enabled: true })),
+        () => (id ? put<{ schedule: WireSchedule }>(`/schedules/${seg(id)}`, body) : create()),
         id ? `已更新「${body.title}」` : `已新建「${body.title}」`,
       );
       return r ? (r.schedule?.schedule_id ?? id) : null;

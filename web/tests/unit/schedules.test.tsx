@@ -1,7 +1,7 @@
 // 任务页「定时」页签：domain/schedules 适配与触发器格式、今天页「进行中」节头入口、定时任务列表/启用/编辑/新建/立即运行/删除。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -11,6 +11,7 @@ import { C1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
 import { RunningSection } from '../../src/pages/overview/RunningSection';
 import { TasksPage } from '../../src/pages/tasks/Page';
+import { useScheduleWrites, type SchedulePayload } from '../../src/pages/tasks/schedules';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { ToastHost } from '../../src/shell/toast';
 
@@ -235,10 +236,76 @@ describe('tasks page 定时 tab', () => {
             conversation_id: C1,
             enabled: true,
           },
+          { 'Idempotency-Key': expect.any(String) },
         ],
       ]),
     );
     expect(await within(await list()).findByText('晨间待办检查')).toBeTruthy();
     bottom.remove();
+  });
+});
+
+describe('useScheduleWrites save of a new schedule', () => {
+  const body: SchedulePayload = {
+    title: '晨间待办检查',
+    instruction: '梳理今日优先事项',
+    trigger: { kind: 'daily', at: '09:30', weekdays: [1, 2, 3, 4, 5] },
+    scope_id: null,
+    conversation_id: null,
+  };
+  const writes = () => {
+    const client = createQueryClient();
+    return renderHook(() => useScheduleWrites(() => {}), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    }).result.current;
+  };
+  const keys = (spy: Spy) => sent(spy, 'POST', '/schedules').map((c) => (c[3] as { 'Idempotency-Key': string } | undefined)?.['Idempotency-Key']);
+
+  it('sends again with the same Idempotency-Key when agentd could not be reached', async () => {
+    const spy = install();
+    spy.mockResolvedValueOnce({ status: 0, body: null, error: { code: 'offline', detail: 'agentd is unreachable' } });
+    const id = await writes().save(null, body);
+    expect(id).toEqual(expect.any(String));
+    const [first, second, ...rest] = keys(spy);
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
+    expect(rest).toEqual([]);
+  });
+
+  it('gives each save its own Idempotency-Key', async () => {
+    const spy = install();
+    const save = writes().save;
+    await save(null, body);
+    await save(null, body);
+    const [first, second] = keys(spy);
+    expect(first).toEqual(expect.any(String));
+    expect(second).toEqual(expect.any(String));
+    expect(second).not.toBe(first);
+  });
+
+  it('saves the same form again with the key of a save that failed, and a changed form with a new key', async () => {
+    const spy = install();
+    const save = writes().save;
+    spy.mockResolvedValueOnce({ status: 500, body: { error: 'internal' }, error: { code: 'internal' } });
+    expect(await save(null, body)).toBeNull();
+    await save(null, body);
+    spy.mockResolvedValueOnce({ status: 500, body: { error: 'internal' }, error: { code: 'internal' } });
+    await save(null, body);
+    await save(null, { ...body, title: '晚间回顾' });
+    const [failed, retried, failedAgain, changed] = keys(spy);
+    expect(retried).toBe(failed);
+    expect(failedAgain).not.toBe(retried);
+    expect(changed).not.toBe(failedAgain);
+  });
+
+  it('the fake bridge answers a repeated Idempotency-Key with its first reply and creates nothing more', async () => {
+    install();
+    const bridge = window.agenticComplex!;
+    const headers = { 'Idempotency-Key': 'save-1' };
+    const first = await bridge.agentd.request<{ schedule: { schedule_id: string } }>('POST', '/schedules', { ...body, enabled: true }, headers);
+    const again = await bridge.agentd.request<{ schedule: { schedule_id: string } }>('POST', '/schedules', { ...body, enabled: true }, headers);
+    expect(again).toEqual(first);
+    const listed = await bridge.agentd.request<{ schedules: Array<{ title: string }> }>('GET', '/schedules');
+    expect(listed.body!.schedules.filter((s) => s.title === body.title)).toHaveLength(1);
   });
 });
