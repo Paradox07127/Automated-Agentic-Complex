@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { defaultScheduler, notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -21,10 +21,15 @@ import { AgentdCallError } from '../../src/bridge/agentd';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so the page reads and shows what its plug-ins add.
-beforeEach(() => pluginsOn());
+beforeEach(() => {
+  pluginsOn();
+  // Publish the mock character, conversation, and turn reads without waiting for three timer ticks.
+  notifyManager.setScheduler(queueMicrotask);
+});
 afterEach(() => pluginsReset());
 
 afterEach(() => {
+  notifyManager.setScheduler(defaultScheduler);
   cleanup();
   vi.useRealTimers();
   delete window.agenticComplex;
@@ -397,8 +402,8 @@ describe('chat writes', () => {
 
   it('renames, pins and archives with the row revision; undo sends the revision agentd returned', async () => {
     const b = bridge();
-    await mount(`&demo=history&conv=${C2}`);
-    await screen.findByText(/超时阈值是 1.5 s/);
+    const thread = await mount(`&demo=history&conv=${C2}`);
+    await within(thread).findByText(/超时阈值是 1.5 s/);
     const c2 = WIRE_CONVERSATIONS.find((c) => c.id === C2)!;
     menu('HostLink 断线排查', /重命名/);
     const box = within(topics()).getByRole('textbox', { name: '话题名' });
@@ -428,8 +433,8 @@ describe('chat writes', () => {
       { method: 'POST', path: `/conversations/${C2}/activate`, handler: () => ((active = true), { status: 200, body: { ...c2, active: true } }) },
       { method: 'POST', path: `/conversations/${C2}/messages`, handler: () => (active ? { status: 202, body: { line_id: 'line-c2', generation: 1, run_id: 'run-c2' } } : { status: 409, body: { error: 'conversation_not_active' } }) },
     ]);
-    await mount(`&demo=history&conv=${C2}`);
-    await screen.findByText(/超时阈值是 1.5 s/);
+    const thread = await mount(`&demo=history&conv=${C2}`);
+    await within(thread).findByText(/超时阈值是 1.5 s/);
     fireEvent.change(screen.getByRole('textbox', { name: '消息' }), { target: { value: '继续查' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
@@ -444,8 +449,8 @@ describe('chat writes', () => {
 
   it('a version conflict says 已在别处更新 and re-reads the list', async () => {
     const b = bridge([{ method: 'PUT', path: '/conversations/:id', handler: () => ({ status: 409, body: { error: 'version_conflict' } }) }]);
-    await mount(`&demo=history&conv=${C2}`);
-    await screen.findByText(/超时阈值是 1.5 s/);
+    const thread = await mount(`&demo=history&conv=${C2}`);
+    await within(thread).findByText(/超时阈值是 1.5 s/);
     const reads = () => b.of('GET', '/conversations?character=si').length;
     const before = reads();
     menu('HostLink 断线排查', '置顶');
