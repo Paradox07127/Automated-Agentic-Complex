@@ -1,0 +1,57 @@
+# Runs the public gate profile (tools/qa/suites.json "public") from a clean checkout: no secrets, no private inputs.
+name: public-ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-gate:
+    name: public gate (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The gate receipt reads refs/heads/main (tools/release/release.py source_state); a PR checkout is detached.
+      - name: Name the checked-out commit main
+        run: git switch --quiet -C main
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12' # the Python the public locks are generated for
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.1' # app/packaging/node-runtime.lock.json; engines.node minimum
+
+      # gate.py takes agentd's Python from AGENTD_PYTHON, else agent/.venv (tools/platform/agentd-python.sh).
+      - name: Install public Python dependencies into agent/.venv
+        run: |
+          python3 -m venv agent/.venv
+          agent/.venv/bin/python -m pip install --require-hashes --only-binary=:all: \
+            -r agent/agentd/requirements-character-agent.lock -r app/packaging/requirements-content.lock
+
+      - name: Public gate
+        env:
+          AGENTD_PYTHON: ${{ github.workspace }}/agent/.venv/bin/python
+        run: python3 -I tools/qa/gate.py --profile public --no-cache --logs .local/gate-receipts/logs
+
+      - name: Upload gate receipt
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-gate-receipt
+          path: .local/gate-receipts/
+          include-hidden-files: true
+          if-no-files-found: ignore

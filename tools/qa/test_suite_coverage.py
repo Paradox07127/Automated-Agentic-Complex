@@ -38,6 +38,9 @@ class SuiteCoverageTest(unittest.TestCase):
         literal = re.compile(r"""['"`]((?:\.\./)+[\w@.-][\w@./-]*)['"`]""")
         suites = gate.load_suites()['suites']
         for sid, roots in runs.items():
+            if sid not in suites:  # defined in private/suites.json, which a public checkout lacks
+                self.assertFalse((REPO / 'private/suites.json').exists(), sid)
+                continue
             suite = suites[sid]
             for name in sorted(t for t in tracked if gate._under(t, roots) and t.endswith(('.ts', '.tsx', '.mjs'))):
                 for ref in literal.findall((REPO / name).read_text()):
