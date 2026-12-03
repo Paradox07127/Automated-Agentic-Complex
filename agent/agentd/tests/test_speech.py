@@ -41,7 +41,7 @@ def upstream_lines(body, segments=2, end="complete", cues=False):
     lines = [{"event": "speech.begin", **ids, "schema": "endfield-speech-timeline-v1",
               "clock": {"unit": "sample", "sample_rate": 48000, "origin": "first_pcm_sample"},
               "format": "pcm_s16le", "channels": 1, "lang": "zh",
-              "engine": {"gpt_sovits_commit": "1b47ca07", "variant": "v5dev"},
+              "engine": {"kind": "gsv", "gpt_sovits_commit": "1b47ca07", "variant": "v5dev"},
               "expires_at_ms": body["expires_at_ms"]}]
     if "utterance_id" in body:  # a clause request: its clause fields come back in the begin
         lines[0].update({k: body[k] for k in V2_FIELDS}, schema="endfield-speech-timeline-v2")

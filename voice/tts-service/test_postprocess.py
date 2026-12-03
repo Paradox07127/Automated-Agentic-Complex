@@ -68,7 +68,7 @@ class SendFragmentTest(unittest.TestCase):
             def take(self,samples,tail):
                 meta=metas.pop(0);assert samples==1920*meta['semantic_tokens']+tail;return meta
         class Runtime:segments=Segments();tail_samples=TAIL;split_texts=len(tokens)
-        lines=[];stream=C2Stream('E1','T1','S1',put=lines.append);stream.begin('zh',{},0)
+        lines=[];stream=C2Stream('E1','T1','S1',put=lines.append);stream.begin('zh',{'kind':'gsv'},0)
         cues=CueStream(stream,'zh',load_vowel_map(HERE.parents[1]/'protocol/C2-speech-stream/phone-vowel-map.json'),None,threading.Event())
         raw=[voiced(1920*n+TAIL,v,seed=i) for i,(n,v) in enumerate(zip(tokens,voiced_samples))]
         pcm=[np.round(y*32768).astype(np.int16) for y in raw]

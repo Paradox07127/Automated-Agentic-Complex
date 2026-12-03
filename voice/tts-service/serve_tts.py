@@ -240,7 +240,7 @@ def speech_stream(request:SpeechRequest):
     cues=CueStream(stream,request.language,VOWEL_MAP,MFA,cancelled)
     def worker():
         try:
-            stream.begin(request.language,{'gpt_sovits_commit':GPT_SOVITS_COMMIT,'variant':entry['variant'],'voice_id':entry.voice_id,'version':entry['version'],'postprocess':post},request.expires_at_ms,clause=clause)
+            stream.begin(request.language,{'kind':'gsv','gpt_sovits_commit':GPT_SOVITS_COMMIT,'variant':entry['variant'],'voice_id':entry.voice_id,'version':entry['version'],'postprocess':post},request.expires_at_ms,clause=clause)
             with gpu():
                 load_entry(entry);artifact_id=uuid.uuid4().hex;runtime=loaded
                 fragment=lambda sr,chunk,elapsed:send_fragment(cues,runtime,post,sr,chunk,elapsed)

@@ -5,19 +5,21 @@ import sys
 COMMON = ("event", "session_epoch", "turn_id", "speech_id", "seq")
 REQUIRED = {
     "speech.begin": ("schema", "clock", "format", "channels", "lang", "engine", "expires_at_ms"),
-    "segment": ("segment_index", "norm_text", "phones", "start_sample", "semantic_tokens",
-                "token_hop_samples", "speech_samples", "tail_silence_samples"),
+    "segment": ("segment_index", "norm_text", "phones", "start_sample", "speech_samples",
+                "tail_silence_samples"),
     "audio": ("segment_index", "start_sample", "samples", "pcm_base64"),
     "cues": ("segment_index", "revision", "source", "items"),
     "complete": ("total_samples", "segments", "cues_complete"),
     "cancelled": ("reason", "last_sample_sent"),
 }
+# Segment fields required only when speech.begin.engine.kind is "gsv" (GPT-SoVITS, 1920 samples per token).
+GSV_SEGMENT = ("semantic_tokens", "token_hop_samples")
 SCHEMAS = ("endfield-speech-timeline-v1", "endfield-speech-timeline-v2")
 # speech.begin fields; engine.voice_fingerprint stays optional.
 V2_STRINGS = ("utterance_id", "clause_id", "voice_profile_id", "trace_id")
 V2_POLICIES = {"immediate", "clause_end"}
 VOWELS = {"a", "i", "u", "e", "o"}
-SOURCES = {"mfa", "qwen3-fa", "mrte-attn", "ulipsync", "rms"}
+SOURCES = {"mfa", "qwen3-fa", "mrte-attn", "ulipsync", "rms", "viseme", "char-align", "phoneme-align"}
 LANGS = {"zh", "ja", "en"}
 
 
@@ -30,6 +32,12 @@ def check(lines):
         return "schema or sample_rate"
     if begin.get("lang") not in LANGS:
         return "lang"
+    engine = begin.get("engine")
+    if not isinstance(engine, dict) or not isinstance(engine.get("kind"), str) or not engine["kind"]:
+        return "engine.kind"
+    if not isinstance(engine.get("provider", ""), str):
+        return "engine.provider"
+    gsv = engine["kind"] == "gsv"
     if begin["schema"] == SCHEMAS[1]:
         err = check_v2_begin(begin)
         if err:
@@ -47,7 +55,9 @@ def check(lines):
         if kind == "speech.begin" and n:
             return f"line {n}: second begin"
         if kind == "segment":
-            if e["token_hop_samples"] != 1920 or e["speech_samples"] != 1920 * e["semantic_tokens"]:
+            if gsv and any(k not in e for k in GSV_SEGMENT):
+                return f"line {n}: gsv segment without semantic_tokens or token_hop_samples"
+            if gsv and (e["token_hop_samples"] != 1920 or e["speech_samples"] != 1920 * e["semantic_tokens"]):
                 return f"line {n}: speech_samples != 1920*tokens"
             segments[e["segment_index"]] = e
         if kind == "audio":

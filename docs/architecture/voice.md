@@ -108,6 +108,12 @@ voice.json
 
 `/speech_stream` 先发 `speech.begin`，再对每个句段片段依次发 `segment`、该段的 `audio` 和该段 revision 1 的 `cues`。
 
+C2 不限于 GPT-SoVITS（校验器 `protocol/C2-speech-stream/validate.py`）：
+
+- `speech.begin.engine.kind` 必填，是非空字符串，本服务发 `gsv`。`engine.provider` 可选，是字符串，标明引擎的来源。
+- 只有 `kind` 为 `gsv` 时，`segment` 必须带 `semantic_tokens` 和 `token_hop_samples`，且 `token_hop_samples` 为 1920、`speech_samples` 等于 `1920 × semantic_tokens`。其他引擎的 `segment` 不带这两项。
+- `cues.source` 可取 `mrte-attn`、`mfa`、`qwen3-fa`、`ulipsync`、`rms`，以及给其他引擎用的 `viseme`（引擎给出的口型事件）、`char-align`（字级时间对齐）、`phoneme-align`（音素级时间对齐）。
+
 | revision | source | 方法 | `confidence` |
 |---|---|---|---|
 | 1 | `mrte-attn` | 合成时在 `enc_p.mrte.cross_attention` 上挂 hook，取目标句的注意力，用单调 Viterbi 求每个 phone 的帧区间（中文用第 0 头，日语用 4 头均值；停顿只放在片段首尾和标点处）。一帧 960 样本 | phone 在其帧上的平均注意力，[0,1] |

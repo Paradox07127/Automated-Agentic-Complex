@@ -108,6 +108,12 @@ The service records the model it loaded last (`voices/.last-loaded.json`). At th
 
 `/speech_stream` sends `speech.begin` first. Then, for each sentence fragment, it sends `segment`, that segment's `audio`, and that segment's revision 1 `cues`, in that order.
 
+C2 is not limited to GPT-SoVITS (validator `protocol/C2-speech-stream/validate.py`):
+
+- `speech.begin.engine.kind` is required and is a non-empty string; this service sends `gsv`. `engine.provider` is optional and is a string naming where the engine comes from.
+- Only when `kind` is `gsv` must a `segment` carry `semantic_tokens` and `token_hop_samples`, with `token_hop_samples` 1920 and `speech_samples` equal to `1920 × semantic_tokens`. Other engines' `segment` lines omit both.
+- `cues.source` is one of `mrte-attn`, `mfa`, `qwen3-fa`, `ulipsync`, `rms`, and, for other engines, `viseme` (mouth-shape events the engine reports), `char-align` (character-level time alignment), `phoneme-align` (phoneme-level time alignment).
+
 | revision | source | Method | `confidence` |
 |---|---|---|---|
 | 1 | `mrte-attn` | During synthesis a hook on `enc_p.mrte.cross_attention` takes the target sentence's attention; a monotonic Viterbi finds each phone's frame span (head 0 for Chinese, the mean of the 4 heads for Japanese; pauses only at fragment edges and punctuation). One frame is 960 samples | The phone's mean attention over its frames, [0,1] |

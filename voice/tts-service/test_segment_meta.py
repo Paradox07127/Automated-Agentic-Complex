@@ -50,7 +50,7 @@ PARTS={'你好你':([2,3,4,5,2,3],[2,2,2],'你好你'),'你好':([2,3,4,5],[2,2]
        '你好啊好':([2,3,4,5,6,4,5],[2,2,1,2],'你好啊好'),'kore':([7,8,9,10,6,6],None,'kore'),'K':([11,12],None,'K')}
 
 def stream(engine,texts,recorder):
-    s=C2Stream('E1','T1','S1');lines=[s.begin('zh',{'gpt_sovits_commit':'1b47ca07','variant':'v5dev'},0)];recorder.reset()
+    s=C2Stream('E1','T1','S1');lines=[s.begin('zh',{'kind':'gsv','gpt_sovits_commit':'1b47ca07','variant':'v5dev'},0)];recorder.reset()
     for sr,samples in engine.run('prompt',texts):
         meta=recorder.take(samples,TAIL);lines+=s.fragment(b'\0\0'*samples,samples,meta,TAIL,0.)
     lines.append(s.complete());return lines
@@ -95,7 +95,7 @@ class SegmentMetaTest(unittest.TestCase):
         with self.assertRaises(ValueError):self.recorder.take(1920*20+TAIL,TAIL)
 
 CLAUSE={'utterance_id':'U1','clause_id':'C0','clause_index':0,'spoken_text_revision':1,'voice_profile_id':'voice_a.zh.default','interrupt_policy':'clause_end','turn_generation':0}
-ENGINE={'gpt_sovits_commit':'1b47ca07','variant':'v5dev'}
+ENGINE={'kind':'gsv','gpt_sovits_commit':'1b47ca07','variant':'v5dev'}
 
 class ClauseFieldsTest(unittest.TestCase):
     def body(self,**changes):return {'session_epoch':'E1','text':'你好',**CLAUSE,**changes}
@@ -146,8 +146,9 @@ class C2ExamplesTest(unittest.TestCase):
         paths=sorted((HERE.parents[1]/'protocol/C2-speech-stream/examples').glob('ok-*.ndjson'))
         self.assertTrue(paths)
         for path in paths:
-            if path.name in ('ok-late-revision.ndjson','ok-v22-no-cues.ndjson'):
+            if path.name in ('ok-late-revision.ndjson','ok-v22-no-cues.ndjson','ok-v2-other-engine.ndjson'):
                 # Two audio lines share one segment, or audio without a segment; fragment() always emits segment+audio.
+                # A non-gsv engine's stream has no semantic_tokens.
                 continue
             with self.subTest(example=path.name):
                 expected=path.read_text(encoding='utf-8').splitlines()
