@@ -1,5 +1,4 @@
 @import './HudCardLooks.css';
-@import './HudCardArt.css';
 /* `stk` shell: HUD glass head and body, a 4px priority bar on the left, the structure line 10px outside it. */
 .card {
   --lc: var(--ef-line-strong);
@@ -37,22 +36,6 @@
   left: -10px;
   width: 1px;
   background: var(--ef-rule);
-}
-
-.kEsc,
-.kEnter {
-  position: absolute;
-  right: 4px;
-  display: inline-flex;
-  transform: translateY(-50%);
-}
-
-.kEsc {
-  top: 14px;
-}
-
-.kEnter {
-  top: calc(100% - 22px);
 }
 
 .pbar {
@@ -135,32 +118,3 @@
   gap: var(--ef-sp-8);
   margin-top: var(--ef-sp-4);
 }
-
-/* Bracket on the top card's right edge. */
-.rbr {
-  position: absolute;
-  top: 0;
-  right: -8px;
-  bottom: 0;
-  width: 1px;
-  background: var(--ef-line);
-}
-
-.rbr::before,
-.rbr::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  width: 6px;
-  height: 1px;
-  background: var(--ef-line);
-}
-
-.rbr::before {
-  top: 0;
-}
-
-.rbr::after {
-  bottom: 0;
-}
-

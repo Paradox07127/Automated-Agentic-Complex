@@ -50,7 +50,7 @@ export interface ApprovalCardProps {
   onOpenTimeline?: () => void;
   /** 桌面浮窗栈的白纸卡：胶带、右上倒计时、目录和链接收进折叠段、卡内底行放拒绝 / 批准胶囊；top 为假时批准降为次要按钮 */
   paper?: { top: boolean };
-  /** 白纸卡的紧凑版（浮窗栈收起时的顶卡）：只有倒计时、标题和拒绝 / 批准。在会话卡里（InSession）白纸卡换成 SessionApproval */
+  /** 白纸卡的紧凑版（浮窗栈收起时的顶卡）：只有倒计时、标题和拒绝 / 批准 */
   compact?: boolean;
   /** 危险批准点两次：第一次变「确认批准」，CONFIRM_MS 内再点才决定；白纸卡默认开 */
   confirmDanger?: boolean;

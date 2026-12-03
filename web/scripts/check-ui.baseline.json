@@ -40,9 +40,6 @@
   "src/features/approval/QuestionBox.module.css": {
     "space": 1
   },
-  "src/features/approval/QuestionBox.tsx": {
-    "btn": 1
-  },
   "src/features/approval/WaitMeter.module.css": {
     "space": 1
   },
@@ -803,22 +800,11 @@
   "src/surfaces/desktop/comm/Subtitle.tsx": {
     "btn": 1
   },
-  "src/surfaces/stack/CardFrame.module.css": {
-    "color": 1,
-    "space": 2
-  },
   "src/surfaces/stack/HudCard.module.css": {
     "space": 4,
     "radius": 2
   },
   "src/surfaces/stack/HudCardLooks.css": {
-    "fontPx": 1,
-    "space": 3
-  },
-  "src/surfaces/stack/cards/DesktopNotice.module.css": {
-    "space": 1
-  },
-  "src/surfaces/stack/cards/NoticeBody.module.css": {
     "fontPx": 1,
     "space": 1
   },

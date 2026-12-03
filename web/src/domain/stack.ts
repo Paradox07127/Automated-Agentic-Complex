@@ -67,8 +67,6 @@ export type StackCard =
       commitment_ids?: string[];
     });
 
-export type PendingCard = Extract<StackCard, { kind: 'approval' | 'question' | 'review' }>;
-
 /** History row: the original card, so a click can bring it back. */
 export interface StackHistoryEntry {
   id: string;

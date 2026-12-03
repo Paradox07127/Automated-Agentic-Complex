@@ -34,6 +34,3 @@ export type Act = (a: CardAction) => void;
 
 /** Same wording as the chat page's cancel receipt. */
 export const CANCEL_RECEIPT = '已取消这次提问';
-
-/** Seconds a cancel receipt can still be undone before it is sent. */
-export const UNDO_S = 5;

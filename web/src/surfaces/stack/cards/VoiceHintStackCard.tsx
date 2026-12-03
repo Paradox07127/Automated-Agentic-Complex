@@ -10,14 +10,12 @@ import styles from './DesktopNotice.module.css';
 /** 语音提示卡（P3，stk）：按住说话的录音、结果（2.5 秒后自己走）和模型下载；麦克风被拒时一直留着，等你关掉或去设置。 */
 export interface VoiceHintStackCardProps {
   card: Extract<DesktopStackCard, { variant: 'voice' }>;
-  top: boolean;
-  highlight?: boolean;
   act: Act;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-export function VoiceHintStackCard({ card, top, highlight, act }: VoiceHintStackCardProps) {
+export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
   const denied = card.phase === 'mic_denied';
   const fraction = Math.max(0, Math.min(1, card.fraction ?? 0));
   const meta =
@@ -27,14 +25,13 @@ export function VoiceHintStackCard({ card, top, highlight, act }: VoiceHintStack
         ? `${Math.round(card.received_mb ?? 0)} / ${Math.round(card.total_mb)} MB`
         : undefined;
   return (
-    <CardFrame cardId={card.id} highlight={highlight}>
+    <CardFrame cardId={card.id}>
       <HudCard
         title={card.title}
         state={denied ? 'failed' : card.phase === 'discarded' ? 'warning' : card.phase === 'sent' ? 'done' : 'running'}
         label={`语音：${card.title}`}
         eyebrow="Voice"
         priority={priorityOf(card)}
-        top={top}
         meta={meta && <span className={styles.meta}>{meta}</span>}
         onClose={denied ? () => act({ type: 'archive', id: card.id }) : undefined}
         footer={

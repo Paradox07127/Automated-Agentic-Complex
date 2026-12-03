@@ -11,7 +11,7 @@ afterEach(cleanup);
 describe('voice hint download', () => {
   it('draws the download on a dark-tone LoadBar at its share', () => {
     const card = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: 0, phase: 'downloading', title: '首次使用需下载语音识别模型', fraction: 0.42, received_mb: 42, total_mb: 100 } as const;
-    render(<VoiceHintStackCard card={card} top={false} act={() => {}} />);
+    render(<VoiceHintStackCard card={card} act={() => {}} />);
     const bar = screen.getByRole('meter', { name: '下载进度' });
     expect(bar.getAttribute('data-stub')).toBe('LoadBar');
     expect(bar.getAttribute('data-tone')).toBe('dark');

@@ -226,8 +226,8 @@ export function BubbleRoot() {
   } else if (hint) {
     kind = hint.variant === 'loading' ? 'error' : 'notice';
     main = hint.variant === 'voice'
-      ? <VoiceHintStackCard card={hint} top={false} act={act} />
-      : <AvatarLoadingStackCard card={hint} top={false} now={Date.now()} act={act} />;
+      ? <VoiceHintStackCard card={hint} act={act} />
+      : <AvatarLoadingStackCard card={hint} act={act} />;
     text = hint.title;
   } else if (cards.failed) {
     const f = cards.failed;

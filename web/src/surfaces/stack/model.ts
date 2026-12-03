@@ -1,10 +1,9 @@
 // Desktop floating-card stack model. Pure data and ordering rules.
 import type { DesktopStackCard } from '../../bridge/protocol';
-import type { PendingCard, StackCard as DomainStackCard } from '../../domain';
+import type { StackCard as DomainStackCard } from '../../domain';
 import { approvalView, isApprovalCard, type ApprovalStackItem } from '../../features/approval/approvalView';
 
-export type { NoticeVariant, PendingCard } from '../../domain';
-export type { DesktopStackCard, StackHistoryEntry, StackPayload } from '../../bridge/protocol';
+export type { DesktopStackCard } from '../../bridge/protocol';
 
 /** The domain cards and the notices native raises itself (电脑操作, 语音提示, 角色加载). */
 export type StackCard = DomainStackCard | DesktopStackCard;
@@ -18,10 +17,6 @@ export function isStackApproval(c: StackCard): c is ApprovalStackItem {
 
 /** A broker or role approval the policy judged dangerous. */
 const isDangerous = (c: StackCard) => isStackApproval(c) && approvalView(c).dangerous;
-
-export function isPending(c: StackCard): c is PendingCard {
-  return c.kind === 'approval' || c.kind === 'question' || c.kind === 'review';
-}
 
 /**
  * P0 safety, P1 decision, P2 notification, P3 hint.
