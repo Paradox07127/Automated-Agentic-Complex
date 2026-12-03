@@ -1,5 +1,6 @@
 """gate_daemon.py on a temporary git repo whose tools/qa/gate.py is a stub driven by $GATE_STUB_CTL."""
 import contextlib
+import fcntl
 import io
 import json
 import os
@@ -364,7 +365,9 @@ class GateDaemonTest(unittest.TestCase):
         path = mock.patch.dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}')
         path.start()
         self.addCleanup(path.stop)
-        self.assertEqual(gate_daemon.pack(self.daemon), 0)
+        with mock.patch.object(gate_daemon.fifo_lock, 'held', wraps=gate_daemon.fifo_lock.held) as held:
+            self.assertEqual(gate_daemon.pack(self.daemon), 0)
+        held.assert_called_once_with('pack', f'gate-daemon pack {c1[:12]}', self.daemon.locks)
         self.assertEqual((self.ctl / 'tools.log').read_text().splitlines(),
                          ['npm --prefix web ci --ignore-scripts --prefer-offline',
                           'npm --prefix app/electron ci --ignore-scripts --prefer-offline',
@@ -537,8 +540,7 @@ class GateDaemonTest(unittest.TestCase):
     def test_ensure_keeps_a_hook_it_did_not_install(self):
         hook = self.repo / '.git/hooks/reference-transaction'
         hook.write_text('#!/bin/sh\necho mine\n')
-        with mock.patch.object(gate_daemon, 'lock_pid', lambda lock: os.getpid()), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+        with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(gate_daemon.ensure(self.daemon), 1)
         self.assertEqual(hook.read_text(), '#!/bin/sh\necho mine\n')
         self.assertIn(str(hook), err.getvalue())
@@ -546,16 +548,18 @@ class GateDaemonTest(unittest.TestCase):
     def test_ensure_installs_the_hook_where_core_hooks_path_points_and_makes_it_executable(self):
         self.git('config', 'core.hooksPath', 'githooks')
         hook = self.repo / 'githooks/reference-transaction'
-        with mock.patch.object(gate_daemon, 'lock_pid', lambda lock: os.getpid()):
+        self.write('.local/cache/gate-daemon.lock/pid', str(os.getpid()))
+        with mock.patch.object(self.daemon, 'checkout') as checkout:
             self.assertEqual(gate_daemon.ensure(self.daemon), 0)
             self.assertEqual(hook.read_text(), gate_daemon.main_moved.HOOK)
             hook.chmod(0o644)
             gate_daemon.ensure(self.daemon)
+        checkout.assert_not_called()
         self.assertTrue(os.access(hook, os.X_OK))
 
     def test_ensure_installs_a_git_hook_that_records_who_moved_main_and_red_names_them(self):
         self.daemon.tick()
-        with mock.patch.object(gate_daemon, 'lock_pid', lambda lock: os.getpid()):
+        with mock.patch.object(self.daemon, 'running_pid', return_value=os.getpid()):
             gate_daemon.ensure(self.daemon)
         self.git('checkout', '-q', '-b', 'work')
         c1 = self.commit_file('broken', 'agentd', 'Break agentd')
@@ -593,6 +597,27 @@ class GateDaemonTest(unittest.TestCase):
         self.write('tools/qa/gate_daemon.py', DAEMON.read_text() + '\n# changed\n')
         self.commit('Change the daemon')
         self.assertTrue(self.daemon.tick())
+
+    def test_serve_keeps_its_lock_across_exec(self):
+        self.daemon.prepare(self.daemon.gr)
+        # On reload, probe the lock before serve reopens it, then leave after its first tick.
+        self.write('tools/qa/gate_daemon.py',
+                   'import fcntl, sys\n'
+                   f'sys.path.insert(0, {str(DAEMON.parent)!r})\n'
+                   'import gate_daemon\n'
+                   f'daemon = gate_daemon.Daemon({str(self.repo)!r})\n'
+                   'with daemon.daemon_lock.open() as lock:\n'
+                   '    try: fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)\n'
+                   '    except BlockingIOError: pass\n'
+                   '    else: sys.exit("singleton lock released during exec")\n'
+                   'daemon.tick = lambda: sys.exit(0)\n'
+                   'sys.exit(gate_daemon.serve(daemon))\n')
+        self.commit('Update runner')
+        done = subprocess.run([sys.executable, '-I', str(self.daemon.gr / 'tools/qa/gate_daemon.py'), 'serve'],
+                              capture_output=True, text=True, timeout=10)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        first, restarted = self.events('serve')
+        self.assertEqual(first['pid'], restarted['pid'])
 
     def test_ensure_starts_the_daemon_of_main_when_a_stopped_runner_left_gr_on_an_older_commit(self):
         self.daemon.tick()
@@ -679,26 +704,28 @@ class GateDaemonTest(unittest.TestCase):
         self.assertFalse((wt / '.local/output').exists())
         self.assertFalse((wt / 'characters/sample-library/current.json').is_symlink())
 
-    def test_second_serve_is_refused_and_a_dead_holder_is_reclaimed(self):
-        lock = self.repo / '.local/cache/gate-daemon.lock'
-        lock.mkdir(parents=True)
-        (lock / 'pid').write_text(f'{os.getppid()}\n')
-        self.assertEqual(gate_daemon.serve(self.daemon), 1)
-        self.assertEqual((lock / 'pid').read_text().strip(), str(os.getppid()))
-        dead = subprocess.Popen([sys.executable, '-c', 'pass'])
-        dead.wait()
-        (lock / 'pid').write_text(f'{dead.pid}\n')
-        self.assertTrue(gate_daemon.acquire(lock, 'test', wait=False))
-        self.assertEqual((lock / 'pid').read_text().strip(), str(os.getpid()))
-
-    def test_a_lock_without_a_pid_is_reclaimed_only_once_it_is_old(self):
-        lock = self.repo / '.local/cache/gate-checkout.lock'
-        lock.mkdir(parents=True)
-        self.assertFalse(gate_daemon.acquire(lock, 'test', wait=False))
-        old = time.time() - 60
-        os.utime(lock, (old, old))
-        self.assertTrue(gate_daemon.acquire(lock, 'test', wait=False))
-        self.assertEqual((lock / 'pid').read_text().strip(), str(os.getpid()))
+    def test_second_serve_exits_immediately_while_the_first_holds_the_lock(self):
+        self.daemon.update(verified=self.c0)
+        cli = [sys.executable, '-I', str(self.repo / 'tools/qa/gate_daemon.py')]
+        first = subprocess.Popen(cli + ['serve'], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (first.kill(), first.wait(), first.stdout.close()))
+        self.assertEqual(json.loads(first.stdout.readline())['event'], 'serve')
+        second = subprocess.run(cli + ['serve'], capture_output=True, text=True, timeout=5)
+        self.assertEqual(second.returncode, 1)
+        self.assertIn(f'already running (pid {first.pid})', second.stderr)
+        self.assertEqual(len(self.events('serve')), 1)
+        with self.daemon.daemon_lock.open() as lock:
+            self.assertEqual(int(lock.read()), first.pid)
+            with self.assertRaises(BlockingIOError):
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        running = subprocess.run(cli + ['ensure'], capture_output=True, text=True, check=True)
+        self.assertIn(f'running, pid {first.pid}', running.stdout)
+        first.kill()
+        first.wait()
+        # A stale PID in the unlocked file can belong to a live process again.
+        self.daemon.daemon_lock.write_text(f'{os.getpid()}\n')
+        doc = json.loads(subprocess.check_output(cli + ['status', '--json']))
+        self.assertEqual((doc['running'], doc['pid']), (False, None))
 
     def test_status_says_how_far_main_is_ahead_of_green(self):
         run = lambda: json.loads(subprocess.run(

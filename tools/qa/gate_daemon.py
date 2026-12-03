@@ -36,8 +36,8 @@ State lives in <root>/.local/gate-daemon/ (status.json, events.jsonl, daemon.log
 the git reference-transaction hook ensure installs records who moved main, via tools/qa/main_moved.py). Stdlib only.
 """
 import argparse
-import contextlib
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -110,63 +110,6 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
-def lock_pid(lock):
-    try:
-        return int((Path(lock) / 'pid').read_text().strip())
-    except (OSError, ValueError):
-        return None
-
-
-def acquire(lock, label, wait=True):
-    """Takes the mkdir lock as tools/platform/gpu-lock.sh does; a dead pid is reclaimed, our own pid (after execv) kept."""
-    lock = Path(lock)
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    while True:
-        try:
-            lock.mkdir()
-            break
-        except FileExistsError:
-            pid = lock_pid(lock)
-            if pid == os.getpid():
-                break
-            if pid is not None and not alive(pid):
-                shutil.rmtree(lock, ignore_errors=True)
-                continue
-            # Without a pid a lock younger than 30 s may be one whose holder is still writing it.
-            try:
-                stale = pid is None and time.time() - lock.stat().st_mtime > 30
-            except FileNotFoundError:
-                continue
-            if stale:
-                shutil.rmtree(lock, ignore_errors=True)
-                continue
-            if not wait:
-                return False
-            time.sleep(5)
-    (lock / 'pid').write_text(f'{os.getpid()}\n')
-    (lock / 'owner').write_text(f'{label} {utc()}\n')
-    return True
-
-
-@contextlib.contextmanager
-def held(lock, label):
-    acquire(lock, label)
-    try:
-        yield
-    finally:
-        shutil.rmtree(lock, ignore_errors=True)
-
-
 def idle_seconds():
     """Seconds since this Mac's last keyboard or mouse input; None when ioreg does not say."""
     out = subprocess.run(['ioreg', '-c', 'IOHIDSystem', '-d', '4'], capture_output=True, text=True).stdout
@@ -198,12 +141,28 @@ class Daemon:
         self.logs = self.state / 'logs'
         self.gr = self.root / '.claude/worktrees/gr'
         self.pk = self.root / '.claude/worktrees/pk'
-        cache = self.root / '.local/cache'
-        self.daemon_lock = cache / 'gate-daemon.lock'
-        # The fifo_lock directory of the one-slot `runner` lock, held whenever gr changes.
-        self.locks = cache
-        self.pack_lock = cache / 'pack.lock'
+        self.locks = self.root / '.local/cache'
+        self.daemon_lock = self.locks / 'gate-daemon.flock'
         self.self_hash = sha256(__file__)
+
+    def running_pid(self):
+        # The old mkdir lock can be dropped once the pre-flock runner has been restarted.
+        for path in (self.daemon_lock, self.locks / 'gate-daemon.lock/pid'):
+            try:
+                with path.open() as lock:
+                    pid = int(lock.read())
+                    if not fifo_lock.alive(pid):
+                        continue
+                    if path != self.daemon_lock:
+                        return pid
+                    # An unlocked file can still name a PID that has since been reused.
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return pid
+            except (FileNotFoundError, ValueError):
+                continue
+        return None
 
     def load(self):
         path = self.state / 'status.json'
@@ -411,23 +370,36 @@ class Daemon:
 
 
 def serve(daemon):
-    if not acquire(daemon.daemon_lock, 'gate-daemon serve', wait=False):
-        print(f'gate-daemon: already running (pid {lock_pid(daemon.daemon_lock)})', file=sys.stderr)
-        return 1
-    daemon.update(pid=os.getpid(), started_at=utc(), current=None)
-    daemon.event('serve', pid=os.getpid())
-    while True:
-        restart = False
+    daemon.locks.mkdir(parents=True, exist_ok=True)
+    inherited = os.environ.pop('_GATE_DAEMON_LOCK_FD', None)
+    with open(int(inherited) if inherited is not None else daemon.daemon_lock, 'a+') as lock:
+        if inherited is not None:
+            os.set_inheritable(lock.fileno(), False)
         try:
-            restart = daemon.tick()
-        except Exception:
-            traceback.print_exc()
-            daemon.event('error', error=traceback.format_exc().splitlines()[-1])
-        if restart:
-            daemon.event('restart')
-            script = str(daemon.gr / 'tools/qa/gate_daemon.py')
-            os.execv(sys.executable, [sys.executable, '-I', script, 'serve'])
-        time.sleep(POLL_S)
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f'gate-daemon: already running (pid {daemon.running_pid()})', file=sys.stderr)
+            return 1
+        lock.truncate(0)
+        lock.write(f'{os.getpid()}\n')
+        lock.flush()
+        daemon.update(pid=os.getpid(), started_at=utc(), current=None)
+        daemon.event('serve', pid=os.getpid())
+        while True:
+            restart = False
+            try:
+                restart = daemon.tick()
+            except Exception:
+                traceback.print_exc()
+                daemon.event('error', error=traceback.format_exc().splitlines()[-1])
+            if restart:
+                daemon.event('restart')
+                script = str(daemon.gr / 'tools/qa/gate_daemon.py')
+                # Keep ownership while the new interpreter starts.
+                os.set_inheritable(lock.fileno(), True)
+                os.execve(sys.executable, [sys.executable, '-I', script, 'serve'],
+                          dict(os.environ, _GATE_DAEMON_LOCK_FD=str(lock.fileno())))
+            time.sleep(POLL_S)
 
 
 def ensure(daemon):
@@ -439,8 +411,8 @@ def ensure(daemon):
     hook.parent.mkdir(parents=True, exist_ok=True)
     hook.write_text(main_moved.HOOK)
     hook.chmod(0o755)
-    pid = lock_pid(daemon.daemon_lock)
-    if pid is not None and alive(pid):
+    pid = daemon.running_pid()
+    if pid is not None:
         print(f'gate-daemon: running, pid {pid}')
         return 0
     # A runner stopped mid-run leaves gr on an older commit, whose gate_daemon.py would run.
@@ -457,11 +429,11 @@ def ensure(daemon):
 
 def status(daemon, as_json):
     st = daemon.load()
-    pid = lock_pid(daemon.daemon_lock)
-    running = pid is not None and alive(pid)
+    pid = daemon.running_pid()
+    running = pid is not None
     main, green = rev(daemon.root, MAIN), rev(daemon.root, GREEN)
     ahead = int(git(daemon.root, 'rev-list', '--count', f'{green}..{main}')) if green and main else None
-    doc = dict(running=running, pid=pid if running else None, current=st.get('current') if running else None,
+    doc = dict(running=running, pid=pid, current=st.get('current') if running else None,
                main=main, green=green, ahead=ahead, last=st.get('last'), last_red=st.get('last_red'),
                flaky=st.get('flaky', []), last_full=st.get('last_full'), green_mac=rev(daemon.root, GREEN_MAC),
                last_mac=st.get('last_mac'), last_mac_red=st.get('last_mac_red'),
@@ -559,8 +531,7 @@ def wait(daemon, commits):
         if found:
             print(found[1])
             return found[0]
-        pid = lock_pid(daemon.daemon_lock)
-        if pid is None or not alive(pid):
+        if daemon.running_pid() is None:
             print(f'RUNNER STOPPED before judging {tip[:12]}: run gate_daemon.py ensure, then wait again.')
             return 3
         time.sleep(POLL_S)
@@ -586,7 +557,7 @@ def pack(daemon, profile=None, local=False):
     sha = rev(daemon.root, MAIN)
     if profile:
         os.environ[PROFILE_ENV] = str(Path(profile).resolve())
-    with held(daemon.pack_lock, f'gate-daemon pack {sha[:12]}'):
+    with fifo_lock.held('pack', f'gate-daemon pack {sha[:12]}', daemon.locks):
         daemon.checkout(daemon.pk, sha)
         if profile:
             try:
