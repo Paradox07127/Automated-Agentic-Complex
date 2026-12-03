@@ -2,6 +2,7 @@
 import fnmatch
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
@@ -24,6 +25,28 @@ class SuiteCoverageTest(unittest.TestCase):
         suites = json.loads((REPO / 'tools/qa/suites.json').read_text(encoding='utf-8'))['suites']
         tracked = subprocess.run(['git', 'ls-files', '-z'], cwd=REPO, capture_output=True, text=True, check=True).stdout.split('\0')
         self.assertEqual(unplaced(tracked, suites, REPO, ALLOWED), [])
+
+    def test_a_suite_names_the_repo_files_its_tests_read_by_relative_path(self):
+        # --changed and the result cache see only `paths`; a test reading '../../x' outside them goes stale silently.
+        # Files the installer under test reads for it (install_hooks.py's config-examples) are not found here.
+        runs = {'electron-unit': ['app/electron/test/', 'app/electron/src/'],
+                'electron-unit-win': ['app/electron/test/', 'app/electron/src/'],
+                'electron-e2e': ['app/electron/test/e2e-headless.test.ts', 'app/electron/src/'],
+                'electron-e2e-win': ['app/electron/test/e2e-headless.test.ts', 'app/electron/src/'],
+                'web-unit': ['web/tests/unit/', 'web/src/']}
+        tracked = set(subprocess.run(['git', 'ls-files'], cwd=REPO, capture_output=True, text=True, check=True).stdout.split())
+        literal = re.compile(r"""['"`]((?:\.\./)+[\w@.-][\w@./-]*)['"`]""")
+        suites = gate.load_suites()['suites']
+        for sid, roots in runs.items():
+            suite = suites[sid]
+            for name in sorted(t for t in tracked if gate._under(t, roots) and t.endswith(('.ts', '.tsx', '.mjs'))):
+                for ref in literal.findall((REPO / name).read_text()):
+                    for base in (REPO / name).parent, REPO / suite['cwd']:
+                        target = (base / ref).resolve()
+                        if target.is_relative_to(REPO) and str(target.relative_to(REPO)) in tracked:
+                            with self.subTest(sid=sid, file=name):
+                                self.assertTrue(gate._under(str(target.relative_to(REPO)), suite['paths']), ref)
+                            break
 
     def test_helper_reports_a_file_no_suite_runs(self):
         suites = {'s': {'modules': {'dirs': ['tools/qa'], 'patterns': ['test_gate_cache.py']}}}
