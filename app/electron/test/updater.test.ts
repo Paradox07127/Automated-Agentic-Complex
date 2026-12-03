@@ -1,0 +1,131 @@
+// main/updater.ts on a fake UpdateManager and fake dialogs.
+import assert from 'node:assert/strict';
+import { mock, test } from 'node:test';
+import type { UpdateInfo } from 'velopack';
+import { CHECK_EVERY_MS, FIRST_CHECK_MS, type UpdateManagerPort, Updater } from '../src/main/updater.ts';
+
+const UPDATE = { TargetFullRelease: { Version: '0.3.0' } } as UpdateInfo;
+
+/** An updater whose dialogs answer from `answers` (by message) and whose calls land in `calls`. */
+function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Record<string, number>; manager?: () => Promise<UpdateManagerPort>;
+  checked?: Promise<void> } = {}) {
+  const calls: string[] = [];
+  const manager: UpdateManagerPort = {
+    checkForUpdatesAsync: async () => {
+      calls.push('check');
+      await o.checked;
+      return o.found === undefined ? UPDATE : o.found;
+    },
+    downloadUpdateAsync: async (u) => { calls.push(`download ${u.TargetFullRelease.Version}`); },
+    waitExitThenApplyUpdate: (u) => { calls.push(`apply ${u.TargetFullRelease.Version}`); },
+  };
+  const updater = new Updater({
+    enabled: o.enabled ?? true,
+    manager: o.manager ?? (async () => {
+      calls.push('manager');
+      return manager;
+    }),
+    ask: async (message, detail, buttons) => {
+      calls.push(`ask ${message}${detail ? ` (${detail})` : ''} [${buttons.join('/')}]`);
+      return o.answers?.[message] ?? buttons.length - 1;
+    },
+    quit: () => calls.push('quit'),
+    log: (line) => calls.push(`log ${line}`),
+  });
+  return { calls, updater };
+}
+
+test('an automatic check that finds an update asks, and downloads only after 下载; 立即重启更新 applies and quits', async () => {
+  const h = harness({ answers: { '发现新版本 0.3.0': 0, '新版本 0.3.0 已下载': 0 } });
+  await h.updater.check(false);
+  assert.deepEqual(h.calls, ['manager', 'check', 'log update check: 0.3.0 available', 'ask 发现新版本 0.3.0 [下载/以后再说]', 'download 0.3.0',
+    'log update 0.3.0 downloaded', 'ask 新版本 0.3.0 已下载 [立即重启更新/稍后]', 'apply 0.3.0', 'quit']);
+});
+
+test('以后再说 downloads nothing; 稍后 after a download leaves it for the next launch', async () => {
+  const later = harness();
+  await later.updater.check(false);
+  assert.deepEqual(later.calls.filter((c) => !c.startsWith('log')), ['manager', 'check', 'ask 发现新版本 0.3.0 [下载/以后再说]']);
+
+  const h = harness({ answers: { '发现新版本 0.3.0': 0 } });
+  await h.updater.check(false);
+  assert.ok(h.calls.includes('ask 新版本 0.3.0 已下载 [立即重启更新/稍后]'));
+  assert.ok(!h.calls.includes('quit') && !h.calls.some((c) => c.startsWith('apply')));
+  // The downloaded version again: an automatic check stays silent, 检查更新 asks to restart without a second download.
+  h.calls.length = 0;
+  await h.updater.check(false);
+  assert.deepEqual(h.calls, ['check', 'log update check: 0.3.0 available']);
+  h.calls.length = 0;
+  await h.updater.check(true);
+  assert.deepEqual(h.calls, ['check', 'log update check: 0.3.0 available', 'ask 新版本 0.3.0 已下载 [立即重启更新/稍后]']);
+});
+
+test('检查更新 with no update says 已是最新版本; an automatic one only logs', async () => {
+  const h = harness({ found: null });
+  await h.updater.check(true);
+  assert.deepEqual(h.calls, ['manager', 'check', 'log update check: up to date', 'ask 已是最新版本 [好]']);
+  h.calls.length = 0;
+  await h.updater.check(false);
+  assert.deepEqual(h.calls, ['check', 'log update check: up to date']);
+});
+
+test('a failed check shows its error on 检查更新 and is only logged when automatic', async () => {
+  const h = harness({ manager: async () => ({
+    checkForUpdatesAsync: async () => { throw new Error('rate limited'); },
+    downloadUpdateAsync: async () => {}, waitExitThenApplyUpdate: () => {},
+  }) });
+  await h.updater.check(false);
+  assert.deepEqual(h.calls, ['log update check failed: rate limited']);
+  await h.updater.check(true);
+  assert.deepEqual(h.calls.slice(1), ['log update check failed: rate limited', 'ask 检查更新失败 (rate limited) [好]']);
+});
+
+test('checks while one runs join it: one check, and a 检查更新 that joins gets its answer', async () => {
+  let release = () => {};
+  const h = harness({ found: null, checked: new Promise<void>((r) => { release = r; }) });
+  const all = [h.updater.check(false), h.updater.check(false), h.updater.check(true)];
+  release();
+  await Promise.all(all);
+  assert.deepEqual(h.calls, ['manager', 'check', 'log update check: up to date', 'ask 已是最新版本 [好]']);
+});
+
+test('a dev run (unpackaged) makes no UpdateManager and starts no timer', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    const h = harness({ enabled: false });
+    h.updater.start();
+    mock.timers.tick(CHECK_EVERY_MS * 2);
+    await h.updater.check(true);
+    assert.deepEqual(h.calls, []);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a packaged run checks shortly after start and every 6 hours until stopped', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    const h = harness({ found: null });
+    h.updater.start();
+    const checks = async (ms: number) => {
+      mock.timers.tick(ms);
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+      return h.calls.filter((c) => c === 'check').length;
+    };
+    assert.equal(await checks(FIRST_CHECK_MS - 1), 0);
+    assert.equal(await checks(1), 1);
+    assert.equal(await checks(CHECK_EVERY_MS - FIRST_CHECK_MS), 2);
+    h.updater.stop();
+    assert.equal(await checks(CHECK_EVERY_MS), 2);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a missing native module is logged, throws nowhere and shows only on 检查更新', async () => {
+  const h = harness({ manager: async () => { throw new Error("Cannot find module './native/velopack_nodeffi_osx.node'"); } });
+  await h.updater.check(false);
+  assert.deepEqual(h.calls, ["log update check failed: Cannot find module './native/velopack_nodeffi_osx.node'"]);
+  await h.updater.check(true);
+  assert.equal(h.calls.at(-1), "ask 检查更新失败 (Cannot find module './native/velopack_nodeffi_osx.node') [好]");
+});

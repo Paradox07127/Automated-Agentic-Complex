@@ -126,16 +126,19 @@ import { singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiServe } from './ui-scheme.ts';
+import { githubManager, Updater } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster, webMissing } from './wiring.ts';
 
 // Before any other startup code: a Velopack hook run must exit without taking the lock, a window or a child.
-if (shellPlatform() === 'windows') await velopackStartup();
+const velopackFailure = await velopackStartup();
 
-/** Put in by build.mjs: the checkout's commit, and the release profile's UI art directory relative to the checkout. */
+/** Put in by build.mjs: the checkout's commit, the release profile's UI art directory relative to the checkout, and the
+ *  GitHub repository whose releases update the app. */
 declare const AAC_BUILD_GIT: string | undefined;
 declare const AAC_UI_ART: string | undefined;
+declare const AAC_UPDATE_REPO: string | undefined;
 
 // This file is bundled to app/electron/dist/main.mjs.
 const WEB_DIST = resolve(import.meta.dirname, '../../../web/dist');
@@ -188,6 +191,7 @@ if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
   ready: shellStarted, showMain: () => openMain(), pid: process.pid, appPath: app.getAppPath(),
   log: (line) => appendLog(supportDir, 'companion', line) })) process.exit(0);
 appendLog(supportDir, 'companion', `STARTED pid=${process.pid} app=${app.getAppPath()} config=${configPath}`);
+if (velopackFailure !== null) appendLog(supportDir, 'companion', `velopack startup failed: ${velopackFailure}`);
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 /** The GPU process has reported its device: the Windows preview checks the renderer's adapter against it. */
 const gpuReported = new Promise<void>((resolve) => app.once('gpu-info-update', () => resolve()));
@@ -1340,6 +1344,18 @@ const menus = shellMenus({
   notice: (id, title) => desktop?.source.addFailure(id, title),
   setIcon: (icon: IconBitmap) => tray?.setImage(trayIcon(icon)),
 });
+/** Only a packaged app checks for updates, and not a `--config` run of it. */
+const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO === 'string';
+const updater = new Updater({
+  enabled: updatesOn,
+  manager: () => githubManager(AAC_UPDATE_REPO!),
+  ask: async (message, detail, buttons) =>
+    (await dialog.showMessageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
+  quit: () => app.quit(),
+  log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line),
+});
+/** 检查更新 of the menus; greyed where nothing is checked. */
+const checkUpdates = updatesOn ? () => { void updater.check(true); } : undefined;
 
 /** With the web panels: the loading card, under the character's name and the
  *  stage's title. */
@@ -1495,7 +1511,8 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
  *  Electron's default menu bar: its page keys are the main window's `pageShortcut`. */
 function setAppMenu(): void {
   if (shellPlatform() !== 'mac') return Menu.setApplicationMenu(null);
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit() }, supervisor?.plugins ?? DEFAULT_PLUGINS)));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit(), checkUpdates },
+    supervisor?.plugins ?? DEFAULT_PLUGINS)));
 }
 
 /** Registers global hotkeys, or re-registers them when `plan().has('reading')` changes after an agentd restart. */
@@ -1542,6 +1559,7 @@ app.on('will-quit', (e) => {
     }
   };
   flushErrors();
+  updater.stop();
   store?.stop();
   diagStream?.stop();
   desktop?.stop();
@@ -1743,7 +1761,8 @@ void app.whenReady().then(async () => {
   const click = (right: boolean, keys: { altKey?: boolean }, bounds: Rectangle) => {
     trayClick(trayClickOf(shellPlatform(), right, keys, bounds), {
       desktop, toPlacement: (b) => space.fromDip(b),
-      popUpMenu: () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayContextMenu(shellPlatform(), menus.state(), menus.ports()))),
+      popUpMenu: () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayContextMenu(shellPlatform(), menus.state(),
+        { ...menus.ports(), checkUpdates }))),
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line),
     });
   };
@@ -1772,6 +1791,7 @@ void app.whenReady().then(async () => {
   if (start.open === 'main') openMainAt(start.route, config === null);
   else if (start.open === 'onboarding') guide.begin();
   started();
+  updater.start();
   // A test run records what came up, then quits as the tray's 退出 does.
   const quitAfter = quitAfterFromArgs(process.argv);
   if (quitAfter !== null) {

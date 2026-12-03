@@ -1,0 +1,113 @@
+// In-app updates from a GitHub repository's stable releases through Velopack: a check shortly after start and every 6 hours,
+// and 检查更新 from the menus. A new version is only announced; it downloads after 下载 and applies on 立即重启更新, else at the
+// next launch (velopackStartup's auto-apply).
+import type { UpdateInfo } from 'velopack';
+
+export const FIRST_CHECK_MS = 30_000;
+export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+
+/** The part of velopack's UpdateManager the updater uses. */
+export interface UpdateManagerPort {
+  checkForUpdatesAsync(): Promise<UpdateInfo | null>;
+  downloadUpdateAsync(update: UpdateInfo): Promise<void>;
+  waitExitThenApplyUpdate(update: UpdateInfo): void;
+}
+
+/** The manager on `repo`'s releases that are not prereleases, in the channel the running build was packed with. */
+export async function githubManager(repo: string): Promise<UpdateManagerPort> {
+  const { GithubSource, UpdateManager } = await import('velopack');
+  return new UpdateManager(new GithubSource(repo, undefined, false));
+}
+
+export interface UpdaterOptions {
+  /** A packaged app with an update repository; otherwise nothing is checked and no manager is made. */
+  enabled: boolean;
+  /** Made at the first check; a failure (a missing native module) fails that check and the later ones. */
+  manager(): Promise<UpdateManagerPort>;
+  /** A native message box; the index of the button pressed. */
+  ask(message: string, detail: string, buttons: string[]): Promise<number>;
+  quit(): void;
+  /** companion.log. */
+  log(line: string): void;
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export class Updater {
+  private manager: Promise<UpdateManagerPort> | null = null;
+  private running: Promise<void> | null = null;
+  /** A 检查更新 joined the check in flight: it reports what it found. */
+  private manual = false;
+  private downloaded: string | null = null;
+  private timers: ReturnType<typeof setTimeout>[] = [];
+  private readonly o: UpdaterOptions;
+
+  constructor(o: UpdaterOptions) {
+    this.o = o;
+  }
+
+  start(): void {
+    if (!this.o.enabled) return;
+    this.timers.push(setTimeout(() => void this.check(false), FIRST_CHECK_MS), setInterval(() => void this.check(false), CHECK_EVERY_MS));
+  }
+
+  stop(): void {
+    for (const timer of this.timers) clearTimeout(timer);
+    this.timers = [];
+  }
+
+  /** `manual` for 检查更新; a check while one runs joins it. */
+  check(manual: boolean): Promise<void> {
+    if (!this.o.enabled) return Promise.resolve();
+    if (manual) this.manual = true;
+    this.running ??= this.run().finally(() => {
+      this.running = null;
+      this.manual = false;
+    });
+    return this.running;
+  }
+
+  private async run(): Promise<void> {
+    let found: UpdateInfo | null;
+    let manager: UpdateManagerPort;
+    try {
+      manager = await (this.manager ??= this.o.manager());
+      found = await manager.checkForUpdatesAsync();
+    } catch (e) {
+      this.o.log(`update check failed: ${message(e)}`);
+      if (this.manual) await this.o.ask('检查更新失败', message(e), ['好']);
+      return;
+    }
+    if (found === null) {
+      this.o.log('update check: up to date');
+      if (this.manual) await this.o.ask('已是最新版本', '', ['好']);
+      return;
+    }
+    const version = found.TargetFullRelease.Version;
+    this.o.log(`update check: ${version} available`);
+    if (this.downloaded === version) {
+      // Downloaded and left for later: only 检查更新 asks again; otherwise it applies at the next launch.
+      if (!this.manual) return;
+    } else {
+      if (await this.o.ask(`发现新版本 ${version}`, '', ['下载', '以后再说']) !== 0) return;
+      try {
+        await manager.downloadUpdateAsync(found);
+      } catch (e) {
+        this.o.log(`update download failed: ${message(e)}`);
+        await this.o.ask('下载更新失败', message(e), ['好']);
+        return;
+      }
+      this.downloaded = version;
+      this.o.log(`update ${version} downloaded`);
+    }
+    if (await this.o.ask(`新版本 ${version} 已下载`, '', ['立即重启更新', '稍后']) !== 0) return;
+    try {
+      manager.waitExitThenApplyUpdate(found);
+    } catch (e) {
+      this.o.log(`update apply failed: ${message(e)}`);
+      await this.o.ask('更新失败', message(e), ['好']);
+      return;
+    }
+    this.o.quit();
+  }
+}

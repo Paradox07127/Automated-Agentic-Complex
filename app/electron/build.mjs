@@ -15,11 +15,13 @@ const git = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, e
 const localProfile = join(repo, 'private/release/release.json');
 const profile = process.env.AAC_RELEASE_PROFILE || (existsSync(localProfile) ? localProfile : join(repo, 'app/packaging/release.json'));
 const uiArt = JSON.parse(readFileSync(profile, 'utf8')).ui_art ?? '';
+// The GitHub repository whose stable releases update a packaged app; a test build points AAC_UPDATE_REPO at another one.
+const updateRepo = process.env.AAC_UPDATE_REPO || 'https://github.com/Paradox07127/Automated-Agentic-Complex';
 
 // velopack loads its native .node from its own directory, so it stays in node_modules (package_windows.py ships it).
 const shared = { bundle: true, platform: 'node', target: 'node24', external: ['electron', 'velopack'], sourcemap: 'linked', logLevel: 'warning' };
 await build({ ...shared, entryPoints: ['src/main/entry.ts'], format: 'esm', outfile: 'dist/main.mjs',
-  define: { AAC_BUILD_GIT: JSON.stringify(git), AAC_UI_ART: JSON.stringify(uiArt) } });
+  define: { AAC_BUILD_GIT: JSON.stringify(git), AAC_UI_ART: JSON.stringify(uiArt), AAC_UPDATE_REPO: JSON.stringify(updateRepo) } });
 await build({ ...shared, entryPoints: ['src/preload/index.ts'], format: 'cjs', outfile: 'dist/preload.cjs' });
 if (process.platform === 'darwin') buildPreviewAddon('dist/native/preview.node');
 else if (process.platform === 'win32') buildPreviewAddonWin('dist/native/preview.node');

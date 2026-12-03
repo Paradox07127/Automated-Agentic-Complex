@@ -4,7 +4,10 @@ import { MENU_ROUTES, type MenuState } from '../../common/menus.ts';
 import { appearanceItem, characterEntries, framingItems, freeRoamItem, item, label, type MenuItem, type MenuPorts, page, quietItem, SEPARATOR,
   submenu } from './items.ts';
 
-export function trayMenu(s: MenuState, ports: MenuPorts): MenuItem[] {
+/** `checkUpdates`: 检查更新; absent in a dev run, which greys it. */
+export type TrayPorts = MenuPorts & { checkUpdates?(): void };
+
+export function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
   const quit = () => ports.quit();
   const home = item('home', '打开主页', page(ports, MENU_ROUTES.home), { accelerator: 'Command+0' });
   const diag = item('diag', '诊断', page(ports, MENU_ROUTES.diag));
@@ -35,13 +38,13 @@ export function trayMenu(s: MenuState, ports: MenuPorts): MenuItem[] {
   const looks = appearanceItem(s, ports);
   if (looks) e.push(looks);
   e.push(SEPARATOR, item('settings', '设置…', page(ports, MENU_ROUTES.settings), { accelerator: 'Command+,' }),
-    diag, item('turns', '对话轮次', page(ports, MENU_ROUTES.turns)),
+    item('checkUpdates', '检查更新', ports.checkUpdates), diag, item('turns', '对话轮次', page(ports, MENU_ROUTES.turns)),
     item('restartChildren', '重启后台服务与角色', ports.restartChildren), quitItem);
   return e;
 }
 
 /** The menu `trayClick` pops up: `trayMenu`, off the Mac without its Command+ shortcuts. */
-export function trayContextMenu(platform: ShellPlatform, s: MenuState, ports: MenuPorts): MenuItem[] {
+export function trayContextMenu(platform: ShellPlatform, s: MenuState, ports: TrayPorts): MenuItem[] {
   if (platform === 'mac') return trayMenu(s, ports);
   return trayMenu(s, ports).map((i) => {
     const { accelerator, ...rest } = i;

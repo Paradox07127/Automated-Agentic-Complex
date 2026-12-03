@@ -1,13 +1,20 @@
 // Velopack's Setup.exe and Update.exe start the installed exe with --veloapp-install, -updated, -obsolete or -uninstall and
-// a version; run() answers those by exiting the process, and otherwise returns.
+// a version; run() answers those by exiting the process, and otherwise returns. It also applies an update downloaded and
+// left for later (auto-apply on startup, on by default).
 
 /** The part of the velopack package the shell uses. */
 export interface VelopackSdk {
   VelopackApp: { build(): { run(): void } };
 }
 
-/** Velopack's startup handling, Windows only: the package's win-x64 native module ships beside dist/ in node_modules\velopack
- *  (build.mjs keeps it out of the bundle), the macOS app carries none. */
-export async function velopackStartup(load: () => Promise<VelopackSdk> = () => import('velopack')): Promise<void> {
-  (await load()).VelopackApp.build().run();
+/** Velopack's startup handling; the package's native module for the platform ships beside dist/ in node_modules/velopack
+ *  (build.mjs keeps it out of the bundle). The failure's message when the package or its module did not load or run, else
+ *  null. */
+export async function velopackStartup(load: () => Promise<VelopackSdk> = () => import('velopack')): Promise<string | null> {
+  try {
+    (await load()).VelopackApp.build().run();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
 }

@@ -5,7 +5,8 @@ import type { ShellPlatform } from '../../common/config.ts';
 import type { Plugins } from '../../common/plugins.ts';
 import { PLUGINS } from '../../common/plugins.generated.ts';
 import { isOverlay } from '../platform/index.ts';
-import { type MenuItem, type MenuPorts, SEPARATOR } from './items.ts';
+import { item, type MenuItem, type MenuPorts, SEPARATOR } from './items.ts';
+import type { TrayPorts } from './tray.ts';
 
 /** 设置 and 前往's pages by each page's route.ts `hotkey` (角色's ⌘4 is the menu's own): id, label, the key after Command+,
  *  route. */
@@ -19,11 +20,11 @@ function pages(plugins: Plugins) {
 }
 
 /** `plugins` are the ones agentd runs with: 前往 leaves out the pages of those that are off. */
-export function appMenu(ports: Pick<MenuPorts, 'openMain' | 'quit'>, plugins: Plugins): MenuItem[] {
+export function appMenu(ports: Pick<MenuPorts, 'openMain' | 'quit'> & Pick<TrayPorts, 'checkUpdates'>, plugins: Plugins): MenuItem[] {
   const [settings, ...go] = pages(plugins).map(([id, label, key, route]): MenuItem =>
     ({ id, label, accelerator: `Command+${key}`, click: () => ports.openMain(route) }));
   return [
-    { label: 'Agentic Complex', submenu: [settings!, SEPARATOR,
+    { label: 'Agentic Complex', submenu: [settings!, item('checkUpdates', '检查更新', ports.checkUpdates), SEPARATOR,
       { id: 'quit', label: '退出 Agentic Complex', accelerator: 'Command+Q', click: () => ports.quit() }] },
     // `role: 'close'` would close a desktop panel that has the keyboard for good.
     { label: '文件', submenu: [{ id: 'close', label: '关闭窗口', accelerator: 'Command+W', click: (_item, win) => {

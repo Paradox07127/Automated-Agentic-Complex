@@ -187,7 +187,7 @@ test('menus: the app menu has ⌘, ⌘0–⌘4, ⌘W, ⌘M, ⌘Q and the edit it
   assert.deepEqual(menu.map((m) => m.label), ['Agentic Complex', '文件', '编辑', '前往', '窗口']);
   const rows = (m: MenuItem) => (m.submenu as MenuItem[]).map((i) => (i.type === 'separator' ? '-' : `${i.label} ${i.accelerator}${i.role ? ` ${i.role}` : ''}`));
   assert.deepEqual(menu.map(rows), [
-    ['设置… Command+,', '-', '退出 Agentic Complex Command+Q'],
+    ['设置… Command+,', '检查更新 undefined', '-', '退出 Agentic Complex Command+Q'],
     ['关闭窗口 Command+W'],
     ['撤销 Command+Z undo', '重做 Shift+Command+Z redo', '-', '剪切 Command+X cut', '复制 Command+C copy', '粘贴 Command+V paste',
       '全选 Command+A selectAll'],
@@ -197,6 +197,21 @@ test('menus: the app menu has ⌘, ⌘0–⌘4, ⌘W, ⌘M, ⌘Q and the edit it
   for (const m of [menu[0]!, menu[3]!]) for (const i of m.submenu as MenuItem[]) if (i.click) click(i);
   assert.deepEqual(h.calls, ['openMain "/settings"', 'quit', 'openMain "/home"', 'openMain "/overview"', 'openMain "/chat"', 'openMain "/memory"',
     'openMain "/character"']);
+});
+
+test('menus: 检查更新 in the app menu and the tray menu calls its port; without one (a dev run) it is greyed', () => {
+  const on = Object.fromEntries(PLUGIN_IDS.map((id) => [id, true])) as Plugins;
+  const h = ports();
+  const checks: string[] = [];
+  const withCheck = { ...h.ports, checkUpdates: () => checks.push('checkUpdates') };
+  click(find(appMenu(withCheck, on)[0]!.submenu as MenuItem[], '检查更新'));
+  click(find(trayMenu(SAMPLE, withCheck), '检查更新'));
+  click(find(trayContextMenu('windows', SAMPLE, withCheck), '检查更新'));
+  assert.deepEqual(checks, ['checkUpdates', 'checkUpdates', 'checkUpdates']);
+  for (const item of [find(appMenu(h.ports, on)[0]!.submenu as MenuItem[], '检查更新'), find(trayMenu(SAMPLE, h.ports), '检查更新')]) {
+    assert.equal(item.enabled, false);
+    assert.equal(item.click, undefined);
+  }
 });
 
 test('menus: ⌘W closes the focused window, never a desktop overlay', () => {
