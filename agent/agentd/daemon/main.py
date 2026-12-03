@@ -58,7 +58,7 @@ from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
 from voice.tuning import VoiceTuning, request_fields
-from voice.voice_provider import NoVoice, RemoteWsVoice, make_provider
+from voice.voice_provider import NoVoice, EngineVoice, make_provider
 
 LOG = logging.getLogger(__name__)
 
@@ -561,7 +561,7 @@ def main(secret_store=None):
     if light and args.character is not None and not start_optional(server, "speech", start_voice):
         server.voice = NoVoice("start_failed")  # text-only, as without --tts-url
     server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
-    if isinstance(server.voice, RemoteWsVoice):
+    if isinstance(server.voice, EngineVoice):
         server.voice.probe()
     server.startup_stage = "recovery"
     if server.tasks is not None:

@@ -10,8 +10,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.speech import SpeechRelay  # noqa: E402
+from voice.providers.gsv_remote import GsvRemoteEngine  # noqa: E402
 from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
-from voice.voice_provider import (IDLE, STATES, NoVoice, RemoteWsVoice, VoiceProvider,  # noqa: E402
+from voice.voice_provider import (IDLE, STATES, NoVoice, EngineVoice, VoiceProvider,  # noqa: E402
                             VoiceState, make_provider, observe, step)
 from support import serve_in_thread
 
@@ -207,22 +208,25 @@ class EnsureRun:
 
 
 class Repository:
-    def __init__(self, voices):
-        self.voices = voices
+    def __init__(self, voices, providers=None):
+        self.voices, self.providers = voices, providers or {}
 
     def voice(self, character):
         return self.voices.get(character)
+
+    def provider(self, character):
+        return self.providers.get(character, "gsv_remote")
 
 
 def args(tts_url="http://127.0.0.1:9888", host=None, script=None, character="aster"):
     return Namespace(tts_url=tts_url, tts_ensure_host=host, tts_ensure_script=script, character=character)
 
 
-class RemoteWsVoiceTest(unittest.TestCase):
+class EngineVoiceTest(unittest.TestCase):
     def test_ensure_outcomes_drive_the_state(self):
         clock = Clock()
         ensurer = ServiceEnsurer("tts", "tts-host", "ensure.sh", run=EnsureRun("fail down\n", 1), clock=clock)
-        voice, changes = RemoteWsVoice(object(), ensurer, clock=clock), []
+        voice, changes = EngineVoice(object(), ensurer, clock=clock), []
         voice.on_change = changes.append
         ensurer.request()
         self.assertFalse(ensurer.wait_ready(5))
@@ -235,7 +239,7 @@ class RemoteWsVoiceTest(unittest.TestCase):
     def test_ensure_ready_is_ready(self):
         clock = Clock()
         ensurer = ServiceEnsurer("tts", "tts-host", "ensure.sh", run=EnsureRun("ready 3\n", 0), clock=clock)
-        voice = RemoteWsVoice(object(), ensurer, clock=clock)
+        voice = EngineVoice(object(), ensurer, clock=clock)
         ensurer.request()
         self.assertTrue(ensurer.wait_ready(5))
         self.assertEqual((voice.state().state, voice.state().last_ok), ("ready", 100.0))
@@ -243,7 +247,7 @@ class RemoteWsVoiceTest(unittest.TestCase):
     def test_reset_clears_the_negative_cache(self):
         clock, run = Clock(), EnsureRun("fail down\n", 1)
         ensurer = ServiceEnsurer("tts", "tts-host", "ensure.sh", run=run, clock=clock)
-        voice = RemoteWsVoice(object(), ensurer, clock=clock)
+        voice = EngineVoice(object(), ensurer, clock=clock)
         ensurer.request()
         ensurer.wait_ready(5)
         voice.reset("user")
@@ -254,7 +258,7 @@ class RemoteWsVoiceTest(unittest.TestCase):
 
     def test_relay_and_ensurer(self):
         relay = object()
-        voice = RemoteWsVoice(relay, clock=Clock())
+        voice = EngineVoice(relay, clock=Clock())
         self.assertEqual((voice.name, voice.relay(), voice.ensurer), ("remote-ws", relay, None))
         voice.reset("user")
         self.assertEqual(voice.state().state, "unknown")
@@ -285,7 +289,7 @@ class ProbeTest(unittest.TestCase):
 
     def voice(self, url, ensurer=None):
         relay = SpeechRelay(url, epoch=1, character="voice_a", language="zh", token="secret")
-        voice, changes = RemoteWsVoice(relay, ensurer, clock=Clock()), []
+        voice, changes = EngineVoice(relay, ensurer, clock=Clock()), []
         voice.on_change = changes.append
         return voice, changes
 
@@ -317,7 +321,7 @@ class ProbeTest(unittest.TestCase):
         url, _ = self.tts(503)
         clock = Clock()
         ensurer = ServiceEnsurer("tts", "tts-host", "ensure.sh", run=EnsureRun("fail down\n", 1), clock=clock)
-        voice = RemoteWsVoice(SpeechRelay(url, epoch=1, character="voice_a", language="zh"), ensurer, clock=clock)
+        voice = EngineVoice(SpeechRelay(url, epoch=1, character="voice_a", language="zh"), ensurer, clock=clock)
         ensurer.request()
         ensurer.wait_ready(5)
         voice.probe().join(5)
@@ -344,12 +348,25 @@ class MakeProviderTest(unittest.TestCase):
 
     def test_tts_url_builds_the_relay_without_ensurer(self):
         voice = make_provider(args(), Repository({"aster": ("voice_a", "ja")}), 7, "secret")
-        self.assertIsInstance(voice, RemoteWsVoice)
+        self.assertIsInstance(voice, EngineVoice)
         relay = voice.relay()
         self.assertIsInstance(relay, SpeechRelay)
         self.assertEqual((relay.port, relay.epoch, relay.character, relay.language, relay.token, relay.ensurer),
                          (9888, "7", "voice_a", "ja", "secret", None))
         self.assertIsNone(voice.ensurer)
+
+    def test_the_binding_provider_picks_the_engine(self):
+        voice = make_provider(args(), Repository({"aster": ("voice_a", "ja")}, {"aster": "gsv_remote"}), 7, None)
+        self.assertIsInstance(voice, EngineVoice)
+        self.assertIsInstance(voice.relay().engine, GsvRemoteEngine)
+
+    def test_an_unknown_provider_is_text_only(self):
+        voice = make_provider(args(host="tts-host", script="ensure.sh"),
+                              Repository({"aster": ("voice_a", "ja")}, {"aster": "piper"}), 7, None)
+        self.assertIsInstance(voice, NoVoice)
+        self.assertEqual((voice.relay(), voice.ensurer), (None, None))
+        self.assertEqual(voice.state().wire(0.0), {"provider": "none", "state": "off",
+                                                   "reason": "unknown_provider:piper", "retry_after_s": None})
 
     def test_a_character_without_a_voice_binds_none(self):
         relay = make_provider(args(character="birch"), Repository({}), 7, None).relay()

@@ -20,7 +20,7 @@ from voice.credential import TtsCredential
 from api.handler import Handler  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
-from voice.voice_provider import IDLE, NoVoice, RemoteWsVoice  # noqa: E402
+from voice.voice_provider import IDLE, NoVoice, EngineVoice  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
@@ -71,7 +71,7 @@ class DiagTtsTest(unittest.TestCase):
     def test_transition_published_once(self):
         clock = Clock()
         relay = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
-        self.server.voice = RemoteWsVoice(relay, clock=clock)
+        self.server.voice = EngineVoice(relay, clock=clock)
         before = self.server.feed.seq
         for kind, attrs in (("speech.failed", {"reason": "unreachable"}),
                             ("speech.failed", {"reason": "unreachable"}),
@@ -106,7 +106,7 @@ class DiagTtsTest(unittest.TestCase):
 
     def test_speech_events_reach_the_provider_and_the_legacy_result(self):
         relay = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
-        self.server.voice, self.server.speech = RemoteWsVoice(relay), relay
+        self.server.voice, self.server.speech = EngineVoice(relay), relay
         self.assertEqual(self.tts(), {"configured": True, "result": None, "at": None, "provider": "remote-ws",
                                       "state": "unknown", "reason": None, "retry_after_s": None, "token_set": False})
         self.server.on_speech_event("speech.failed", "s1", {"reason": "unreachable"})
@@ -120,7 +120,7 @@ class DiagTtsTest(unittest.TestCase):
         clock = Clock()
         ensurer = ServiceEnsurer("tts", "ws", "script", clock=clock)
         relay = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh", ensurer=ensurer)
-        self.server.voice = RemoteWsVoice(relay, ensurer, clock=clock)
+        self.server.voice = EngineVoice(relay, ensurer, clock=clock)
         ensurer.on_change("ensure_failed", "fail ssh", clock.now + NEGATIVE)
         clock.now += 30
         tts = self.tts()
@@ -128,8 +128,8 @@ class DiagTtsTest(unittest.TestCase):
                          ("unreachable", "ensure:fail ssh", NEGATIVE - 30))
 
 
-class Recording(RemoteWsVoice):
-    """RemoteWsVoice whose reset and probe are recorded; probe touches no network."""
+class Recording(EngineVoice):
+    """EngineVoice whose reset and probe are recorded; probe touches no network."""
     def __init__(self, relay, calls):
         super().__init__(relay)
         self.calls = calls

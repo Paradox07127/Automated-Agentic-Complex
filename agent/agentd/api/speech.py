@@ -9,7 +9,7 @@ from voice.speech import REASONS, endpoint, port
 from api.views import _is_dir
 from voice import packs
 from voice.tuning import PROFILE, profiles, reference_audio, request_fields, valid
-from voice.voice_provider import RemoteWsVoice
+from voice.voice_provider import EngineVoice
 from voice.voice_test import check, preview
 
 PLAYBACK_STATES = ("started", "buffering", "resumed", "ended", "interrupted", "failed", "degraded")
@@ -228,7 +228,7 @@ class SpeechMixin:
         if voice is None:
             return self._json(503, {"error": "no_tts"})
         voice.reset("user")
-        if isinstance(voice, RemoteWsVoice):
+        if isinstance(voice, EngineVoice):
             voice.probe()
         self._json(200, {"tts": voice.state().wire(voice.clock())})
 

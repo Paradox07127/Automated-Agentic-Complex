@@ -9,6 +9,8 @@ from brain.persona import BASE_LANGUAGE, LOCALIZED
 from fsutil import atomic_write_json
 from infra import plugins
 
+DEFAULT_PROVIDER = "gsv_remote"  # the provider of a voice binding that names none
+
 
 def effective(server, cid=None):
     """cid's effective binding, the current character's by default. Before main() builds server.bindings: no persona
@@ -54,10 +56,11 @@ class Bindings:
             record = self._characters.get(cid, {})
             voice = record.get("voice")
             if voice is not None:
-                voice = {**voice, "source": "user"}
+                voice = {"provider": DEFAULT_PROVIDER, **voice, "source": "user"}
             else:
                 package = self.repository.voice(cid)
-                voice = None if package is None else {"voice_id": package[0], "language": package[1], "source": "package"}
+                voice = None if package is None else {"provider": DEFAULT_PROVIDER, "voice_id": package[0],
+                                                      "language": package[1], "source": "package"}
             motion = record.get("motion")
             persona = record.get("persona")
             return {"character_id": cid, "revision": self.revision, "voice": voice,
@@ -69,6 +72,11 @@ class Bindings:
     def voice(self, cid):
         voice = self.effective(cid)["voice"]
         return None if voice is None else (voice["voice_id"], voice["language"])
+
+    def provider(self, cid):
+        """The TTS engine provider that speaks cid; the default one for a character without a voice."""
+        voice = self.effective(cid)["voice"]
+        return DEFAULT_PROVIDER if voice is None else voice["provider"]
 
     def set_voice(self, cid, voice_id, language):
         """Bind cid to the user's voice voice_id in language and save it as the next revision."""

@@ -76,12 +76,17 @@ class BindingCase(unittest.TestCase):
 
 
 class PackageDefaultsTest(BindingCase):
+    def bindings(self):
+        """What main() hands make_provider: Bindings, which without a file give the package voices."""
+        from character.binding import Bindings
+        return Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+
     def test_no_file_voice_and_switch_defaults_for_all_five_characters(self):
         self.assertEqual(self.server.characters.ids(), sorted(VOICES))
         for cid, expected in VOICES.items():
             with self.subTest(cid=cid):
                 self.assertEqual(self.voices.voice(cid), expected)
-                relay = make_provider(voice_args(cid), self.voices, 7, None).relay()
+                relay = make_provider(voice_args(cid), self.bindings(), 7, None).relay()
                 self.assertEqual((relay.character, relay.language), expected or (None, None))
                 self.server.speech = relay
                 with self.server._mouth_lock, self.server._switch_lock:
@@ -103,7 +108,7 @@ class PackageDefaultsTest(BindingCase):
             if expected is None:
                 continue  # no voice: agentd voices none of its lines (the test above)
             with self.subTest(cid=cid):
-                relay = make_provider(voice_args(cid), self.voices, 7, "tts-secret").relay()
+                relay = make_provider(voice_args(cid), self.bindings(), 7, "tts-secret").relay()
                 self.server.speech = relay
                 connection = mock.Mock()
 
@@ -283,7 +288,8 @@ class BindingsTest(BindingCase):
             with self.subTest(cid=cid):
                 self.assertEqual(self.bindings.effective(cid), {
                     "character_id": cid, "revision": 0,
-                    "voice": None if voice is None else {"voice_id": voice[0], "language": voice[1], "source": "package"},
+                    "voice": None if voice is None else {"provider": "gsv_remote", "voice_id": voice[0],
+                                                         "language": voice[1], "source": "package"},
                     "motion": {"driver": "game", "source": "global"},
                     "persona": {"overrides": {}, "source": "package"}})
         self.settings.update({"backend": "generated"})
@@ -305,11 +311,35 @@ class BindingsTest(BindingCase):
         loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
         self.assertEqual(loaded.effective("aster"), {
             "character_id": "aster", "revision": 3,
-            "voice": {**voice, "source": "user"}, "motion": {**motion, "source": "user"},
+            "voice": {"provider": "gsv_remote", **voice, "source": "user"}, "motion": {**motion, "source": "user"},
             "persona": {"overrides": overrides, "source": "user"}})
         self.assertEqual(loaded.voice("aster"), ("custom", "ja"))
         with self.assertRaises(ValueError):
             loaded.effective("unknown")
+
+    def test_the_voice_provider_defaults_to_gsv_remote_and_a_named_one_is_kept(self):
+        from character.binding import Bindings
+        self.path.write_text(json.dumps({"revision": 1, "characters": {
+            "aster": {"voice": {"voice_id": "custom", "language": "ja"}},
+            "birch": {"voice": {"provider": "piper", "voice_id": "si", "language": "zh"}}}}), encoding="utf-8")
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        self.assertEqual(loaded.effective("aster")["voice"],
+                         {"provider": "gsv_remote", "voice_id": "custom", "language": "ja", "source": "user"})
+        self.assertEqual(loaded.effective("birch")["voice"],
+                         {"provider": "piper", "voice_id": "si", "language": "zh", "source": "user"})
+        self.assertEqual([loaded.provider(cid) for cid in ("aster", "birch", "cedar")],
+                         ["gsv_remote", "piper", "gsv_remote"])
+        self.assertEqual(loaded.voice("birch"), ("si", "zh"))
+
+    def test_an_unknown_provider_leaves_the_character_text_only(self):
+        from character.binding import Bindings
+        from voice.voice_provider import NoVoice
+        self.path.write_text(json.dumps({"revision": 1, "characters": {
+            "birch": {"voice": {"provider": "piper", "voice_id": "si", "language": "zh"}}}}), encoding="utf-8")
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        voice = make_provider(voice_args("birch"), loaded, 7, None)
+        self.assertIsInstance(voice, NoVoice)
+        self.assertEqual(voice.state().reason, "unknown_provider:piper")
 
 
 class BindingRoutesTest(BindingCase):

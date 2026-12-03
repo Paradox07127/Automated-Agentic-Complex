@@ -18,7 +18,7 @@ _READY = ("ensure_ready", "speech_complete", "speech_cancelled", "probe_ready")
 class VoiceState:
     provider: str  # "remote-ws" | "none"
     state: str  # one of STATES
-    reason: str | None  # "not_configured" | "start_failed" | a speech failure code | "ensure:<first line>"
+    reason: str | None  # "not_configured" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>"
     since: float  # monotonic time of the last state change
     last_ok: float | None  # monotonic time of the last success
     retry_after: float | None  # monotonic end of the ensurer's negative cache, as the ensurer reported it
@@ -113,7 +113,7 @@ class VoiceProvider:
 
 
 class NoVoice(VoiceProvider):
-    """No TTS: always off and text only; `reason` is "not_configured" or "start_failed"."""
+    """No TTS: always off and text only; `reason` is "not_configured", "start_failed" or "unknown_provider:<provider>"."""
     name = "none"
 
     def __init__(self, reason="not_configured", clock=time.monotonic):
@@ -124,8 +124,8 @@ class NoVoice(VoiceProvider):
         return VoiceState(self.name, "off", self.reason, now, None, None)
 
 
-class RemoteWsVoice(VoiceProvider):
-    """The ws TTS: a SpeechRelay, plus the ServiceEnsurer that starts it on demand when one is given."""
+class EngineVoice(VoiceProvider):
+    """A TTS engine behind a SpeechRelay, plus the ServiceEnsurer that starts it on demand when one is given."""
     name = "remote-ws"
 
     def __init__(self, speech, ensurer=None, clock=time.monotonic):
@@ -159,14 +159,21 @@ class RemoteWsVoice(VoiceProvider):
         self._apply(lambda s, now: step(s, event, now, reason=why, retry_after=retry_after))
 
 
+ENGINES = {"gsv_remote": GsvRemoteEngine}  # a voice binding's provider -> its Engine
+
+
 def make_provider(args, bindings, epoch, token):
-    """The provider agentd's arguments ask for: no --tts-url means NoVoice("not_configured")."""
+    """The provider agentd's arguments and the character's voice binding ask for: no --tts-url means
+    NoVoice("not_configured"), a binding provider ENGINES lacks NoVoice("unknown_provider:<provider>")."""
     if not args.tts_url:
         return NoVoice("not_configured")
+    provider = bindings.provider(args.character)
+    if provider not in ENGINES:
+        return NoVoice(f"unknown_provider:{provider}")
     voice, language = bindings.voice(args.character) or (None, None)  # without one agentd voices no line
     ensurer = None
     if args.tts_ensure_host and args.tts_ensure_script:
         ensurer = ServiceEnsurer("tts", args.tts_ensure_host, args.tts_ensure_script)
     speech = SpeechRelay(args.tts_url, epoch, character=voice, language=language, token=token, ensurer=ensurer,
-                         engine=GsvRemoteEngine)
-    return RemoteWsVoice(speech, ensurer)
+                         engine=ENGINES[provider])
+    return EngineVoice(speech, ensurer)
