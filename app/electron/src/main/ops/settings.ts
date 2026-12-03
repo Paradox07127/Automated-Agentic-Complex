@@ -1,7 +1,7 @@
 // `settings.*` over config.json. A save runs the effects agentd and the login item take, and on Windows
 // restarts the renderer; not the hot keys'. Hot keys the system refused read as none.
 import { existsSync, readdirSync, readFileSync, truncateSync, lstatSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { storedSwitches, withSwitches } from '../../common/looks.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
@@ -62,7 +62,7 @@ function wipeLocalFiles(supportDir: string): number {
   const logs = join(supportDir, 'logs'), ui = logPath(supportDir, 'ui');
   const logFiles = [
     ...(existsSync(logs) ? readdirSync(logs).map((name) => join(logs, name)) : []),
-    ...(webLogs(supportDir) === logs ? [] : [ui, `${ui}.1`].filter((p) => existsSync(p))),
+    ...(resolve(webLogs(supportDir)) === resolve(logs) ? [] : [ui, `${ui}.1`].filter((p) => existsSync(p))),
   ];
   for (const file of logFiles) {
     try {

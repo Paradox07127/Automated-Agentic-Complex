@@ -1555,7 +1555,8 @@ test('character.exportPackage: cancelled runs nothing; a failed export keeps the
   }
 });
 
-test('character.exportPackage keeps the original failure and releases the switch when temporary cleanup fails', async () => {
+test('character.exportPackage keeps the original failure and releases the switch when temporary cleanup fails',
+  { skip: process.platform === 'win32' ? 'Windows renames a directory over a file, so the rename does not fail' : false }, async () => {
   const f = fixture();
   try {
     catalog(f, ['aster', 'si'], 'si');
