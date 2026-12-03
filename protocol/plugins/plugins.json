@@ -2,6 +2,14 @@
   {
     "id": "light_ai",
     "default": true,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [
+      "microphone"
+    ],
+    "required_services": [
+      "tts"
+    ],
     "agentd": {
       "routes": [
         "/say",
@@ -31,6 +39,14 @@
   {
     "id": "screen_awareness",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [
+      "accessibility",
+      "screenRecording",
+      "browserAutomation"
+    ],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/context/attention",
@@ -77,6 +93,12 @@
   {
     "id": "screen_reading",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [
+      "screenRecording"
+    ],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/look",
@@ -102,6 +124,10 @@
   {
     "id": "daily_brief",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/observation/briefs",
@@ -130,6 +156,10 @@
   {
     "id": "coding_sessions",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/sessions",
@@ -157,6 +187,10 @@
   {
     "id": "personal_agent",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/agent/scopes",
@@ -189,6 +223,10 @@
   {
     "id": "harness_bridge",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/character/acp",
@@ -212,6 +250,13 @@
   {
     "id": "computer_use",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [
+      "accessibility",
+      "screenRecording"
+    ],
+    "required_services": [],
     "agentd": {
       "routes": []
     },
@@ -228,6 +273,10 @@
   {
     "id": "external_access",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/integration",
@@ -247,6 +296,12 @@
   {
     "id": "motion_generation",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [
+      "motion"
+    ],
     "agentd": {
       "routes": [
         "/motion/settings",
@@ -264,6 +319,12 @@
   {
     "id": "motion_capture",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [
+      "mocap"
+    ],
     "agentd": {
       "routes": [
         "/mocap"

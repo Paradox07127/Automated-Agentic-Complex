@@ -3,6 +3,14 @@ export const PLUGINS = [
   {
     "id": "light_ai",
     "default": true,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [
+      "microphone"
+    ],
+    "required_services": [
+      "tts"
+    ],
     "agentd": {
       "routes": [
         "/say",
@@ -32,6 +40,14 @@ export const PLUGINS = [
   {
     "id": "screen_awareness",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [
+      "accessibility",
+      "screenRecording",
+      "browserAutomation"
+    ],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/context/attention",
@@ -78,6 +94,12 @@ export const PLUGINS = [
   {
     "id": "screen_reading",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [
+      "screenRecording"
+    ],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/look",
@@ -103,6 +125,10 @@ export const PLUGINS = [
   {
     "id": "daily_brief",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/observation/briefs",
@@ -131,6 +157,10 @@ export const PLUGINS = [
   {
     "id": "coding_sessions",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/sessions",
@@ -158,6 +188,10 @@ export const PLUGINS = [
   {
     "id": "personal_agent",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/agent/scopes",
@@ -190,6 +224,10 @@ export const PLUGINS = [
   {
     "id": "harness_bridge",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/character/acp",
@@ -213,6 +251,13 @@ export const PLUGINS = [
   {
     "id": "computer_use",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [
+      "accessibility",
+      "screenRecording"
+    ],
+    "required_services": [],
     "agentd": {
       "routes": []
     },
@@ -229,6 +274,10 @@ export const PLUGINS = [
   {
     "id": "external_access",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/integration",
@@ -248,6 +297,12 @@ export const PLUGINS = [
   {
     "id": "motion_generation",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [
+      "motion"
+    ],
     "agentd": {
       "routes": [
         "/motion/settings",
@@ -265,6 +320,12 @@ export const PLUGINS = [
   {
     "id": "motion_capture",
     "default": false,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [],
+    "required_services": [
+      "mocap"
+    ],
     "agentd": {
       "routes": [
         "/mocap"
