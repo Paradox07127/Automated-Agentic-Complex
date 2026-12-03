@@ -146,22 +146,18 @@ class Daemon:
         self.self_hash = sha256(__file__)
 
     def running_pid(self):
-        # The old mkdir lock can be dropped once the pre-flock runner has been restarted.
-        for path in (self.daemon_lock, self.locks / 'gate-daemon.lock/pid'):
-            try:
-                with path.open() as lock:
-                    pid = int(lock.read())
-                    if not fifo_lock.alive(pid):
-                        continue
-                    if path != self.daemon_lock:
-                        return pid
-                    # An unlocked file can still name a PID that has since been reused.
-                    try:
-                        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                    except BlockingIOError:
-                        return pid
-            except (FileNotFoundError, ValueError):
-                continue
+        try:
+            with self.daemon_lock.open() as lock:
+                pid = int(lock.read())
+                if not fifo_lock.alive(pid):
+                    return None
+                # An unlocked file can still name a PID that has since been reused.
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return pid
+        except (FileNotFoundError, ValueError):
+            pass
         return None
 
     def load(self):

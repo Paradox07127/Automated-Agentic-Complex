@@ -548,8 +548,8 @@ class GateDaemonTest(unittest.TestCase):
     def test_ensure_installs_the_hook_where_core_hooks_path_points_and_makes_it_executable(self):
         self.git('config', 'core.hooksPath', 'githooks')
         hook = self.repo / 'githooks/reference-transaction'
-        self.write('.local/cache/gate-daemon.lock/pid', str(os.getpid()))
-        with mock.patch.object(self.daemon, 'checkout') as checkout:
+        with mock.patch.object(self.daemon, 'checkout') as checkout, \
+                mock.patch.object(self.daemon, 'running_pid', return_value=os.getpid()):
             self.assertEqual(gate_daemon.ensure(self.daemon), 0)
             self.assertEqual(hook.read_text(), gate_daemon.main_moved.HOOK)
             hook.chmod(0o644)
