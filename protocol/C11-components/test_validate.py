@@ -7,18 +7,17 @@ import tempfile
 import unittest
 
 import validate
-from validate import check_component, check_index, check_lock
+from validate import check_component, check_lock
 
 HERE = Path(__file__).resolve().parent
 EXPECTED = {
     "bad-missing-key.json": "component: missing field entrypoints",
     "bad-sha.json": "component.tree_sha256 must be 64 lowercase hex",
     "bad-duplicate-id.json": "lock: duplicate id agentd",
-    "bad-placement.json": "lock.components[0].placement must be support for split",
+    "bad-placement.json": "lock.components[0].placement must be bundle",
     "bad-placed-agentd.component.json": "component.placed is only allowed for host and renderer",
     "bad-placed-type.component.json": "component.placed must be an object",
     "bad-placed-path.component.json": "component.placed target must be a relative POSIX path without . or ..",
-    "bad-index-dir.json": "index.components[0].dir must be a relative POSIX path without . or ..",
 }
 
 
@@ -37,40 +36,16 @@ class ExamplesTest(unittest.TestCase):
         self.assertIsNone(check_component(doc), "character IDs may contain _")
 
     def test_valid_locks(self):
-        for edition in ("portable", "split"):
-            with self.subTest(edition):
-                self.assertIsNone(check_lock(read(f"ok-{edition}.composition.lock.json")))
-
-    def test_valid_index_lists_the_split_support_components(self):
-        index = read("ok-index.json")
-        self.assertIsNone(check_index(index))
-        self.assertEqual(
-            [{key: c[key] for key in ("id", "version", "tree_sha256")} for c in index["components"]],
-            [{key: c[key] for key in ("id", "version", "tree_sha256")}
-             for c in read("ok-split.composition.lock.json")["components"] if c["placement"] == "support"],
-        )
-        result = subprocess.run([sys.executable, "-I", str(HERE / "validate.py"), str(HERE / "examples" / "ok-index.json")],
-                                capture_output=True, text=True, encoding="utf-8")
-        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        self.assertIsNone(check_lock(read("ok-portable.composition.lock.json")))
 
     def test_invalid_examples_report_their_error(self):
         names = sorted(path.name for path in (HERE / "examples").glob("bad-*.json"))
         self.assertEqual(names, sorted(EXPECTED))
         for name in names:
             doc = read(name)
-            check = {"endfield-composition/v1": check_lock,
-                     "endfield-components-index/v1": check_index}.get(doc["schema"], check_component)
+            check = check_lock if doc["schema"] == "endfield-composition/v1" else check_component
             with self.subTest(name):
                 self.assertEqual(check(doc), EXPECTED[name])
-
-    def test_editions_pin_the_same_component_trees(self):
-        portable = read("ok-portable.composition.lock.json")
-        split = read("ok-split.composition.lock.json")
-        self.assertEqual(portable["host"], split["host"])
-        self.assertEqual(
-            {c["id"]: (c["version"], c["tree_sha256"]) for c in portable["components"]},
-            {c["id"]: (c["version"], c["tree_sha256"]) for c in split["components"]},
-        )
 
 
 class CompositionTest(unittest.TestCase):
@@ -95,11 +70,10 @@ class CompositionTest(unittest.TestCase):
 
     def test_valid_compositions_with_shared_interface_providers(self):
         manifests = list(self.manifests.values())
-        for edition in ("portable", "split"):
-            for documents in (manifests, manifests[::-1]):
-                with self.subTest(edition=edition, first=documents[0]["id"]):
-                    self.assertIsNone(validate.check_composition(
-                        read(f"ok-{edition}.composition.lock.json"), documents))
+        for documents in (manifests, manifests[::-1]):
+            with self.subTest(first=documents[0]["id"]):
+                self.assertIsNone(validate.check_composition(
+                    read("ok-portable.composition.lock.json"), documents))
 
     def test_windows_composition_and_mixed_platforms(self):
         lock = dict(self.lock, platform="windows-x64")
@@ -291,54 +265,19 @@ class ValidationTest(unittest.TestCase):
             with self.subTest(doc=doc):
                 self.assertIsNotNone(check_lock(doc))
 
-    def test_index_fields_ids_and_dirs(self):
-        cases = (
-            ({"schema": "endfield-components-index/v2"}, "index.schema must be endfield-components-index/v1"),
-            ({"components": {}}, "index.components must be an array"),
-            ({"components": [1]}, "index.components[0] must be an object"),
-            ({"components": [{"id": "agentd"}]}, "index.components[0]: missing field version"),
-            ({"components": [{"id": "agentd", "version": "1.0.0", "tree_sha256": "a" * 64}]},
-             "index.components[0]: missing field dir"),
-            ({"components": [dict(id="agentd", version="1.0.0", tree_sha256="a" * 64, manifest_sha256="b" * 64, dir="agentd")] * 2},
-             "index: duplicate id agentd"),
-        )
-        for edit, error in cases:
-            doc = dict(read("ok-index.json"), **edit)
-            with self.subTest(edit=edit):
-                self.assertEqual(check_index(doc), error)
-        for key in ("schema", "components"):
-            doc = read("ok-index.json")
-            del doc[key]
-            with self.subTest(missing=key):
-                self.assertEqual(check_index(doc), f"index: missing field {key}")
-        for component_id in ("host", "renderer", "web-ui"):
-            doc = read("ok-index.json")
-            doc["components"][0]["id"] = component_id
-            with self.subTest(id=component_id):
-                self.assertEqual(check_index(doc), f"index.components[0].id {component_id} stays in the app")
-        for path in (None, "", "/agentd", "agentd/", ".", "..", "a/../agentd", "agentd\\x", "agentd\0"):
-            doc = read("ok-index.json")
-            doc["components"][0]["dir"] = path
-            with self.subTest(dir=path):
-                self.assertEqual(check_index(doc), "index.components[0].dir must be a relative POSIX path without . or ..")
-        for doc in (None, [], "index"):
-            with self.subTest(doc=doc):
-                self.assertEqual(check_index(doc), "index must be an object")
-
     def test_edition_placements_and_host_id_uniqueness(self):
-        for edition in ("portable", "split"):
-            original = read(f"ok-{edition}.composition.lock.json")
-            for index in range(len(original["components"])):
-                doc = copy.deepcopy(original)
-                component = doc["components"][index]
-                component["placement"] = "support" if component["placement"] == "bundle" else "bundle"
-                with self.subTest(edition=edition, id=component["id"]):
-                    self.assertIsNotNone(check_lock(doc))
-                del component["placement"]
-                with self.subTest(edition=edition, missing_placement=component["id"]):
-                    self.assertIsNotNone(check_lock(doc))
-            original["components"].append(dict(original["host"], placement="bundle"))
-            self.assertEqual(check_lock(original), "lock: duplicate id host")
+        original = read("ok-portable.composition.lock.json")
+        for index in range(len(original["components"])):
+            doc = copy.deepcopy(original)
+            component = doc["components"][index]
+            component["placement"] = "support"
+            with self.subTest(id=component["id"]):
+                self.assertIsNotNone(check_lock(doc))
+            del component["placement"]
+            with self.subTest(missing_placement=component["id"]):
+                self.assertIsNotNone(check_lock(doc))
+        original["components"].append(dict(original["host"], placement="bundle"))
+        self.assertEqual(check_lock(original), "lock: duplicate id host")
 
 
 if __name__ == "__main__":

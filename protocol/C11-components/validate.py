@@ -1,4 +1,4 @@
-"""Check C11 manifests, locks, split import indexes, or a lock with its manifests. Exit 0 when valid."""
+"""Check C11 manifests, locks, or a lock with its manifests. Exit 0 when valid."""
 from datetime import datetime
 import json
 import re
@@ -82,8 +82,8 @@ def check_lock(doc):
             return f"lock: missing field {key}"
     if doc["schema"] != "endfield-composition/v1":
         return "lock.schema must be endfield-composition/v1"
-    if doc["edition"] not in ("portable", "split"):
-        return "lock.edition must be portable or split"
+    if doc["edition"] != "portable":
+        return "lock.edition must be portable"
     if doc["platform"] not in PLATFORMS:
         return "lock.platform must be macos-arm64 or windows-x64"
     created_at = doc["created_at"]
@@ -108,42 +108,8 @@ def check_lock(doc):
         ids.add(component["id"])
         if "placement" not in component:
             return f"lock.components[{index}]: missing field placement"
-        placement = "bundle" if doc["edition"] == "portable" or component["id"] in ("renderer", "web-ui") else "support"
-        if component["placement"] != placement:
-            return f"lock.components[{index}].placement must be {placement} for {doc['edition']}"
-    return None
-
-
-def check_index(doc):
-    if not isinstance(doc, dict):
-        return "index must be an object"
-    for key in ("schema", "components"):
-        if key not in doc:
-            return f"index: missing field {key}"
-    if doc["schema"] != "endfield-components-index/v1":
-        return "index.schema must be endfield-components-index/v1"
-    if not isinstance(doc["components"], list):
-        return "index.components must be an array"
-    ids = set()
-    for index, component in enumerate(doc["components"]):
-        label = f"index.components[{index}]"
-        err = check_identity(component, label)
-        if err:
-            return err
-        if component["id"] in ("host", "renderer", "web-ui"):
-            return f"{label}.id {component['id']} stays in the app"
-        if component["id"] in ids:
-            return f"index: duplicate id {component['id']}"
-        ids.add(component["id"])
-        if "dir" not in component:
-            return f"{label}: missing field dir"
-        path = component["dir"]
-        if (not isinstance(path, str) or "\\" in path or "\0" in path
-                or any(part in ("", ".", "..") for part in path.split("/"))):
-            return f"{label}.dir must be a relative POSIX path without . or .."
-        digest = component.get("manifest_sha256")
-        if not isinstance(digest, str) or not SHA256.fullmatch(digest):
-            return f"{label}.manifest_sha256 must be 64 lowercase hex"
+        if component["placement"] != "bundle":
+            return f"lock.components[{index}].placement must be bundle"
     return None
 
 
@@ -195,8 +161,6 @@ if __name__ == "__main__":
         err = check_component(doc)
     elif isinstance(doc, dict) and doc.get("schema") == "endfield-composition/v1":
         err = check_lock(doc)
-    elif isinstance(doc, dict) and doc.get("schema") == "endfield-components-index/v1":
-        err = check_index(doc)
     else:
         err = "unknown schema"
     if not err and len(sys.argv) > 2:
