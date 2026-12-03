@@ -136,7 +136,7 @@ class UsageMeter:
                 before = self._total()[0]
                 existing = self.db.execute("SELECT channel_json FROM model_usage WHERE day = ? AND model = ? AND call = ?",
                                            (day, model, call)).fetchone()
-                details = self._details(existing[0] if existing else "{}")
+                details = json.loads(existing[0]) if existing else {}
                 # Both components are controlled identifiers; JSON keys retain the provider even where
                 # the same routing channel can contain models from different underlying providers.
                 key = json.dumps([provider, channel, bool(local), 2], separators=(",", ":"))
@@ -148,8 +148,7 @@ class UsageMeter:
                                         "estimated_usd"),
                                        (*tokens, price if price is not None else 0.0, *ended, int(missing), unpriced, pricing_unverified,
                                         estimate)):
-                    # Details written before estimated_usd existed lack it.
-                    item[name] = item.get(name, 0) + value
+                    item[name] += value
                 item["local"] += int(local)
                 self.db.execute(
                     f"INSERT INTO model_usage (day, model, call, calls, {', '.join(TOKENS)}, cost_usd, {', '.join(UNFINISHED)},"
@@ -187,16 +186,6 @@ class UsageMeter:
         if name == "cost":
             return f"今日费用 ${spent[1]:.2f} / ${budget:.2f}，已到上限的 {math.floor(ratio * 100)}%"
         return f"今日 Token {_tokens(used[1])} / {_tokens(tokens)}，已到上限的 {math.floor(ratio * 100)}%"
-
-    @staticmethod
-    def _details(raw):
-        try:
-            data = json.loads(raw)
-            if not isinstance(data, dict):
-                return {}
-            return {k: v for k, v in data.items() if isinstance(v, dict)}
-        except (TypeError, ValueError):
-            return {}
 
     def _admit(self, call, conversation):
         if call not in BACKGROUND:
@@ -258,11 +247,11 @@ class UsageMeter:
                                (self._day(),)).fetchall()
         total, by_call, by_channel = self._zero(), {}, {}
         for call, raw_json in rows:
-            for key, item in self._details(raw_json).items():
+            for key, item in json.loads(raw_json).items():
                 channel = json.loads(key)[1]
                 for row in (total, by_call.setdefault(call, self._zero()), by_channel.setdefault(channel, self._zero())):
                     for name in row:
-                        row[name] += item.get(name, 0)
+                        row[name] += item[name]
         return total, by_call, by_channel
 
     def _over(self, total):
