@@ -849,7 +849,8 @@ if (process.platform === 'win32') for (const restartOnly of [false, true]) test(
     const config = loadConfig(shellConfig);
     // The character library's layout: packages/<id>/<sha>/character.json, its character directory runtime/characters/<id>.
     const entries = (JSON.parse(readFileSync(SWITCH_LIBRARY, 'utf8')) as { characters: { id: string; definition: { file: string } }[] }).characters;
-    const [first, second] = entries.map((c) => c.id) as [string, string];
+    const first = config.character;
+    const second = entries.find((c) => c.id !== first)!.id;
     const directory = (id: string) => join(dirname(SWITCH_LIBRARY), dirname(entries.find((c) => c.id === id)!.definition.file), 'runtime', 'characters', id);
     const log = (line: string) => writeFileSync(join(stack.dir, 'hostlink.log'), `${line}\n`, { flag: 'a' });
     const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { version: 'e2e' },
