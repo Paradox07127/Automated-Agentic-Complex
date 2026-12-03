@@ -7,20 +7,8 @@ from mocap.service import MAX_LIVE_IMAGE_BYTES, ServiceError, check_capture_body
 from route_registry import MOCAP_CLIP_PATH
 
 
-def _bytes(h, data, content_type):
-    h.send_response(200)
-    h.send_header("Content-Type", content_type)
-    h.send_header("Cache-Control", "no-store")
-    h.send_header("Content-Length", str(len(data)))
-    h.end_headers()
-    h.wfile.write(data)
-
-
 def _capture(h, svc):
-    try:
-        body = h.body()
-    except ValueError:
-        body = None
+    body = h.body_or_none()
     err = check_capture_body(body)
     if err is not None:
         h.json(400, {"error": err})
@@ -47,10 +35,7 @@ def _capture(h, svc):
 
 
 def _live_frame(h, svc):
-    try:
-        body = h.body()
-    except ValueError:
-        body = None
+    body = h.body_or_none()
     if not isinstance(body, dict) or not isinstance(body.get("jpeg_b64"), str) or not body["jpeg_b64"].strip():
         h.json(400, {"error": "invalid_mocap_request"})
         return
@@ -107,11 +92,11 @@ def route(h, method, path):
         if found is None or (part == "face" and found[2] is None):
             h.json(404, {"error": "unknown_mocap_clip"})
         elif part == "meta":
-            _bytes(h, found[0], "application/json")
+            h.send_bytes(found[0], "application/json")
         elif part == "keys":
-            _bytes(h, found[1], "application/octet-stream")
+            h.send_bytes(found[1], "application/octet-stream")
         else:
-            _bytes(h, found[2], "application/json")
+            h.send_bytes(found[2], "application/json")
     elif path == "/mocap/health":
         h.json(200, svc.health())
     elif path == "/mocap/capture":
@@ -123,10 +108,7 @@ def route(h, method, path):
     elif method == "GET":
         h.json(200, svc.settings.public())
     else:
-        try:
-            body = h.body()
-        except ValueError:
-            body = None
+        body = h.body_or_none()
         status, reply = svc.settings.update(body)
         h.json(status, reply)
     return True

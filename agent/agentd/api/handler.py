@@ -195,6 +195,14 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             # Do not turn it into duplicate handler tracebacks or retry a reply.
             self.close_connection = True
 
+    def send_bytes(self, data, content_type):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def _no_content(self):
         self.send_response(204)
         self.send_header("Content-Length", "0")
@@ -233,7 +241,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         self._unread_body = False
         return json.loads(self.rfile.read(size))
 
-    def _body_or_none(self):
+    def body_or_none(self):
         """The JSON body, or None for a missing, oversized or malformed one: routes that answer both alike."""
         try:
             return self._body()
@@ -523,7 +531,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return localized(HOOK_DETAILS, self.server.reply_language_code())[error]
 
     def _privacy_sync(self):
-        body = self._body_or_none()
+        body = self.body_or_none()
         if not isinstance(body, dict) or set(body) - {"revoke", "dry_run"} or \
                 not isinstance(body.get("revoke", []), list) or \
                 any(kind not in ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
@@ -647,7 +655,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self._json(status, reply)
 
     def _character_state_delete(self):
-        body = self._body_or_none()
+        body = self.body_or_none()
         expected = body.get("character_id") if isinstance(body, dict) else None
         if not isinstance(expected, str) or not expected:
             return self._json(400, {"error": "invalid_character_id"})

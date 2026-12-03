@@ -141,7 +141,7 @@ class CharacterMixin:
 
     def _avatar_put(self):
         """PUT /avatar/visibility {visible, reason}:Companion's word on whether the character is shown."""
-        body = self._body_or_none()
+        body = self.body_or_none()
         visible, reason = (body.get("visible"), body.get("reason")) if isinstance(body, dict) else (None, None)
         if not isinstance(visible, bool) or not (reason is None or isinstance(reason, str)
                                                  and len(reason.encode()) <= 64):
@@ -151,7 +151,7 @@ class CharacterMixin:
     def _state_switch_put(self):
         """PUT /character/state/switch {affects_behavior}:off, her state is still recorded but changes nothing
         she does or says; kept in memory only."""
-        body = self._body_or_none()
+        body = self.body_or_none()
         if not isinstance(body, dict) or set(body) != {"affects_behavior"} \
                 or not isinstance(body["affects_behavior"], bool):
             return self._json(400, {"error": "invalid_payload"})
@@ -228,7 +228,7 @@ class CharacterMixin:
     def _motion_prefs_put(self):
         """PUT /behavior/motion_prefs: the current character's action switches and motion overrides as the
         Companion's config.json keeps them; her chooser holds them until the next character switch."""
-        body = self._body_or_none()
+        body = self.body_or_none()
         if not _motion_prefs_ok(body):
             return self._json(400, {"error": "invalid_motion_prefs"})
         with self.server._switch_lock:  # a commit swaps her chooser under it

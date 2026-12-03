@@ -42,10 +42,7 @@ def route(h, method, path):
         query = parse_qs(urlparse(h.path).query, keep_blank_values=path == "/integration/memory")
         {"/integration/memory": _memory_search, "/integration/timeline": _timeline}[path](h, query)
         return True
-    try:
-        body = h.body()
-    except ValueError:
-        body = None
+    body = h.body_or_none()
     {"/integration/notify": _notify, "/integration/reminders": _propose_reminder,
      "/integration/memory": _propose_fact}[path](h, body)
     return True

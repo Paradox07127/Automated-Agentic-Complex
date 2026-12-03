@@ -291,7 +291,7 @@ class SpeechMixin:
         stores = self._voice_stores()
         if stores is None:
             return
-        body = self._body_or_none()
+        body = self.body_or_none()
         if not isinstance(body, dict) or set(body) != {"tuning"} or not valid(body["tuning"]):
             return self._json(400, {"error": "invalid_payload"})
         try:

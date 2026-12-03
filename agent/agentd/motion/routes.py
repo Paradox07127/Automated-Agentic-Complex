@@ -5,20 +5,8 @@ from motion import performer
 from route_registry import MOTION_FILE_PATH, MOTION_TRACKS_PATH
 
 
-def _bytes(h, data, content_type):
-    h.send_response(200)
-    h.send_header("Content-Type", content_type)
-    h.send_header("Cache-Control", "no-store")
-    h.send_header("Content-Length", str(len(data)))
-    h.end_headers()
-    h.wfile.write(data)
-
-
 def _generate(h, motion):
-    try:
-        body = h.body()
-    except ValueError:
-        body = None
+    body = h.body_or_none()
     if performer.check(body):
         h.json(400, {"error": "invalid_motion_request"})
     elif effective(h.server)["motion"]["driver"] != "generated":
@@ -33,10 +21,7 @@ def _generate(h, motion):
 
 
 def _try(h, motion):
-    try:
-        body = h.body()
-    except ValueError:
-        body = None
+    body = h.body_or_none()
     if performer.check_try(body):
         h.json(400, {"error": "invalid_motion_try"})
         return
@@ -49,10 +34,7 @@ def _try(h, motion):
 
 
 def _test(h, motion):
-    try:
-        body = h.body()
-    except ValueError:
-        body = None
+    body = h.body_or_none()
     if not isinstance(body, dict) or set(body) - {"token"} or not isinstance(body.get("token", ""), str):
         h.json(400, {"error": "invalid_payload"})
         return
@@ -78,22 +60,19 @@ def route(h, method, path):
         if found is None or found[2] is None:
             h.json(404, {"error": "unknown_tracks"})
         else:
-            _bytes(h, found[2], "application/json")
+            h.send_bytes(found[2], "application/json")
     elif file is not None:
         found = motion.clip(file[1])
         if found is None:
             h.json(404, {"error": "unknown_motion"})
         elif file[2] == "meta":
-            _bytes(h, found[0], "application/json")
+            h.send_bytes(found[0], "application/json")
         else:
-            _bytes(h, found[1], "application/octet-stream")
+            h.send_bytes(found[1], "application/octet-stream")
     elif method == "GET":
         h.json(200, motion.settings.public())
     else:
-        try:
-            body = h.body()
-        except ValueError:
-            body = None
+        body = h.body_or_none()
         was = motion.settings.backend
         status, reply = motion.settings.update(body)
         if status == 200 and motion.settings.backend != was and h.server.mouth is not None:
