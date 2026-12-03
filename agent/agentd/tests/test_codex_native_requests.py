@@ -131,6 +131,54 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([event['type'] for event in self.events], ['permission_request'])
         self.assertEqual(self.client.writes, [{'id': 24, 'result': {'decision': 'decline'}}])
 
+    def elicitation(self, **params):
+        return {'serverName': 'notes', 'mode': 'form', 'message': 'Allow notes to run tool "write"?',
+                'requestedSchema': {'type': 'object', 'properties': {}},
+                '_meta': {'codex_approval_kind': 'mcp_tool_call'}, **params}
+
+    async def test_mcp_tool_approval_reaches_the_user_card(self):
+        self.runner.config['native_tools'] = True
+        frame, reply = await self.approval(40, 'mcpServer/elicitation/request', self.elicitation(), 'allow_once')
+        self.assertEqual((frame['title'], frame['kind']), ('notes: Allow notes to run tool "write"?', 'other'))
+        self.assertEqual(reply, {'id': 40, 'result': {'action': 'accept', 'content': {}}})
+        for ident, option_id in ((41, 'reject_once'), (42, None)):
+            _, reply = await self.approval(ident, 'mcpServer/elicitation/request', self.elicitation(), option_id)
+            self.assertEqual(reply, {'id': ident, 'result': {'action': 'decline', 'content': None}})
+
+    async def test_an_elicitation_without_a_turn_id_reaches_the_card(self):
+        self.runner.config['native_tools'] = True
+        task = asyncio.create_task(self.client.answer({'id': 43, 'method': 'mcpServer/elicitation/request',
+                                                       'params': {'threadId': 'thread', 'turnId': None, **self.elicitation()}}))
+        await asyncio.sleep(0)
+        [frame] = self.events
+        self.runner._accept({'type': 'permission_result', 'run_id': 'run', 'request_id': frame['request_id'],
+                             'option_id': 'allow_once'})
+        await task
+        self.assertEqual(self.client.writes, [{'id': 43, 'result': {'action': 'accept', 'content': {}}}])
+
+    async def test_a_form_with_fields_or_a_url_declines_without_a_card(self):
+        self.runner.config['native_tools'] = True
+        form = {'type': 'object', 'properties': {'name': {'type': 'string'}}, 'required': ['name']}
+        for ident, params in ((44, {'requestedSchema': form}),
+                              (45, {'mode': 'url', 'url': 'https://example.com', 'elicitationId': 'e'})):
+            with self.subTest(mode=params.get('mode', 'form')):
+                await self.client.answer({'id': ident, 'method': 'mcpServer/elicitation/request',
+                                          'params': {'threadId': 'thread', 'turnId': 'turn', **self.elicitation(**params)}})
+                self.assertFalse(self.events)
+                self.assertEqual(self.client.writes.pop(), {'id': ident, 'result': {'action': 'decline', 'content': None}})
+
+    async def test_an_elicitation_out_of_the_running_turn_declines_without_a_card(self):
+        self.runner.config['native_tools'] = True
+        for ident, case in enumerate(('thread', 'turn', 'inactive', 'cancelled', 'restricted'), 46):
+            with self.subTest(case=case):
+                self.runner.config['native_tools'] = case != 'restricted'
+                self.runner.active = None if case == 'inactive' else {'id': 'run', 'cancelled': case == 'cancelled'}
+                params = {'threadId': 'other' if case == 'thread' else 'thread',
+                          'turnId': 'other' if case == 'turn' else 'turn', **self.elicitation()}
+                await self.client.answer({'id': ident, 'method': 'mcpServer/elicitation/request', 'params': params})
+                self.assertFalse(self.events)
+                self.assertEqual(self.client.writes.pop(), {'id': ident, 'result': {'action': 'decline', 'content': None}})
+
     async def test_semantic_tasks_decline_approvals_without_asking(self):
         await self.client.answer({'id': 25, 'method': 'item/commandExecution/requestApproval', 'params': {
             'threadId': 'thread', 'turnId': 'turn', 'itemId': 'item', 'startedAtMs': 0, 'command': 'ls'}})

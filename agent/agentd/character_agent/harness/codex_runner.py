@@ -734,6 +734,27 @@ class CodexRunner(Runner):
             return {"permissions": params.get("permissions", {}) if allowed else {}, "scope": "turn"}
         return {"decision": "accept" if allowed else "decline"}
 
+    async def elicitation(self, params):
+        """An MCP server's elicitation: a fieldless form, Codex's MCP tool approval, becomes an approval card and is
+        accepted once the user allows it. A form with fields or a URL is declined with no card: a question card answers
+        in a later turn, after this request must already be answered."""
+        run = self.active
+        schema = params.get("requestedSchema")
+        approval = params.get("mode") == "form" and isinstance(schema, dict) and not schema.get("properties")
+        if not (approval and self.config.get("native_tools") and run and not run["cancelled"]
+                and params.get("threadId") == self.thread_id and params.get("turnId") in (None, self.turn_id)):
+            return {"action": "decline", "content": None}
+        title = f"{params.get('serverName')}: {params.get('message') or ''}"
+        option_id = await self.ask_permission(run, {
+            "title": title[:500], "kind": "other", "locations": None,
+            "raw_input": preview_input({key: params[key] for key in ("serverName", "message", "mode", "url", "requestedSchema")
+                                        if key in params}),
+            "options": [{"option_id": "allow_once", "name": "Allow once", "kind": "allow_once"},
+                        {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]})
+        if option_id == "allow_once" and self.active is run and not run["cancelled"]:
+            return {"action": "accept", "content": {}}
+        return {"action": "decline", "content": None}
+
     async def server_request(self, method, params):
         if method == "item/tool/call":
             if not self.active or params.get("threadId") != self.thread_id or params.get("turnId") != self.turn_id \
@@ -769,7 +790,7 @@ class CodexRunner(Runner):
                     await self.interrupt(run['id'])
                 raise RunnerFailure("user_answer_unavailable") from None
         if method == "mcpServer/elicitation/request":
-            return {"action": "decline", "content": None}
+            return await self.elicitation(params)
         raise RunnerFailure("unsupported_codex_request")
 
     async def run(self, message):
