@@ -37,7 +37,7 @@ def _thread(target):
 class SessionLogs:
     """Calls on_event(event, payload) for each event the session logs gain while started.
 
-    start() reads every file present then from its end; stop() closes every handle and forgets every offset at once,
+    start() reads every file present then from its end; stop() forgets every offset and mapper state at once,
     and the polling thread ends within a tick."""
 
     def __init__(self, on_event, clock=time.monotonic, stat=os.stat, spawn=_thread):

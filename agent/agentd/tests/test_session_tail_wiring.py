@@ -167,8 +167,6 @@ class SessionTailWiringTest(unittest.TestCase):
         self.append(path, lines(claude("user", "s", message={"content": "first"})))
         self.discover()
         self.assertTrue(wait_for(lambda: self.state("claude", "s") == "thinking"))
-        handles = [entry.handle for tailer in self.logs._tailers for entry in tailer._files.values() if entry.handle]
-        self.assertTrue(handles)
         at_clear = []
         clear = self.attention.clear_agent_sessions
         with mock.patch.object(self.attention, "clear_agent_sessions",
@@ -177,7 +175,6 @@ class SessionTailWiringTest(unittest.TestCase):
             self.server.sync_privacy()
         self.assertEqual(at_clear, [False])
         self.assertFalse(self.logs.running)
-        self.assertTrue(all(handle.closed for handle in handles))
         self.assertTrue(wait_for(lambda: not self.logs._threaded, timeout=tail.TICK_S + 1.0))
         self.append(path, lines(claude("assistant", "s", requestId="r", message={
             "id": "m", "stop_reason": "end_turn", "content": [{"type": "text", "text": "while off"}]})))
@@ -219,6 +216,10 @@ class SessionTailWiringTest(unittest.TestCase):
             "claude", "PermissionRequest", "card", tool_name="Bash", tool_input=tool_input)))
         waiting.start()
         self.assertTrue(wait_for(lambda: self.request("GET", "/approvals")[1]["approvals"]))
+        # A log line comes after the hook it follows. Windows' clock ticks every 15.6 ms, and a stamp floored to the
+        # microsecond in the hook's tick would read as older than the hook.
+        asked = lambda: self.server.registry.sessions.get(("claude", "card"))  # noqa: E731
+        self.assertTrue(wait_for(lambda: asked() and datetime.now(timezone.utc).timestamp() > asked().last_event))
         path = self.claude_dir / "card.jsonl"
         self.append(path, lines(
             claude("assistant", "card", requestId="r", message={"id": "m", "stop_reason": "tool_use", "content": [

@@ -106,6 +106,19 @@ class TailerTest(unittest.TestCase):
         self.tick()
         self.assertEqual(self.taken(), [(str(path), b'{"new":1}')])
 
+    def test_no_handle_is_held_between_polls(self):
+        # On Windows an open handle keeps the CLI from renaming or deleting its own log.
+        path = self.active_file()
+        streams = []
+        real_fdopen = os.fdopen
+        with mock.patch.object(os, "fdopen", side_effect=lambda *a, **k: streams.append(real_fdopen(*a, **k))
+                               or streams[-1]):
+            self.write(path, b'{"a":1}\n')
+            self.tick()
+        self.assertEqual(self.taken(), [(str(path), b'{"a":1}')])
+        self.assertTrue(streams)
+        self.assertTrue(all(stream.closed for stream in streams))
+
     def test_at_most_one_stat_per_active_file_per_tick(self):
         quiet = self.root / "project" / "quiet.jsonl"
         self.write(quiet, b"{}\n")
@@ -136,7 +149,6 @@ class TailerTest(unittest.TestCase):
             self.assertEqual(opened, [str(path)])
             # This tick also scans, which finds quiet changed and opens it.
             self.tick(WINDOW)
-            self.assertIsNone(self.tailer._files[str(path)].handle)
             self.assertEqual(opened, [str(path), str(quiet)])
             self.stats.clear()
             self.tick()
@@ -160,15 +172,12 @@ class TailerTest(unittest.TestCase):
         self.assertEqual(self.lines, [])
         self.assertEqual(set(self.stats), set())
 
-    def test_stop_closes_handles_and_forgets_offsets(self):
+    def test_stop_forgets_offsets(self):
         path = self.active_file()
         self.write(path, b"{}\n")
         self.tick()
-        handle = self.tailer._files[str(path)].handle
-        self.assertFalse(handle.closed)
         self.tailer.start()
         self.tailer.stop()
-        self.assertTrue(handle.closed)
         self.assertEqual(self.tailer._files, {})
         self.taken()
         self.write(path, b'{"while_stopped":1}\n')

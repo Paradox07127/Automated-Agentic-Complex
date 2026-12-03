@@ -18,21 +18,15 @@ DISCOVER_S = 15.0
 
 
 class _File:
-    __slots__ = ("ident", "size", "mtime", "offset", "pending", "handle", "active", "changed_at")
+    __slots__ = ("ident", "size", "mtime", "offset", "pending", "active", "changed_at")
 
     def __init__(self, info, active, now, offset):
         self.ident = (info.st_dev, info.st_ino)
         self.size, self.mtime = info.st_size, info.st_mtime_ns
         self.offset = offset
         self.pending = b""
-        self.handle = None
         self.active = active
         self.changed_at = now
-
-    def close(self):
-        if self.handle is not None:
-            self.handle.close()
-            self.handle = None
 
 
 class Tailer:
@@ -40,8 +34,9 @@ class Tailer:
 
     pattern is matched against file names at any depth; no symlink below a root is followed. Every tick stats each
     active file (one changed within active_window_s) once; files that are not active are only stat'ed by the
-    directory scan every DISCOVER_S, and only active files are opened. A file that keeps its (dev, inode) but shrinks
-    is read again from 0; one whose (dev, inode) changed is read from its new end."""
+    directory scan every DISCOVER_S, and only active files are opened, each only while it is read (an open handle
+    on Windows keeps the CLI from renaming or deleting its log). A file that keeps its (dev, inode) but shrinks is
+    read again from 0; one whose (dev, inode) changed is read from its new end."""
 
     def __init__(self, roots, pattern, active_window_s, on_line, clock=time.monotonic, stat=os.stat):
         self._roots = list(roots)
@@ -61,13 +56,11 @@ class Tailer:
         self._thread.start()
 
     def stop(self):
-        """Ends the polling thread, closes every handle and forgets every offset."""
+        """Ends the polling thread and forgets every offset."""
         self._stop.set()
         if self._thread is not None:
             self._thread.join()
             self._thread = None
-        for entry in self._files.values():
-            entry.close()
         self._files = {}
         self._discover_at = None
 
@@ -94,7 +87,7 @@ class Tailer:
         for root in self._roots:
             self._scan(os.path.realpath(os.path.expanduser(root)), found)
         for path in set(self._files) - found:
-            self._files.pop(path).close()
+            del self._files[path]
         for path in sorted(found):
             entry = self._files.get(path)
             if entry is not None and entry.active:
@@ -128,10 +121,9 @@ class Tailer:
         try:
             info = self._stat(path)
         except OSError:
-            self._files.pop(path).close()
+            del self._files[path]
             return
         if (info.st_dev, info.st_ino) != entry.ident:
-            entry.close()
             self._files[path] = _File(info, active=True, now=now, offset=info.st_size)
             return
         if info.st_size < entry.offset:
@@ -141,23 +133,20 @@ class Tailer:
             entry.active, entry.changed_at = True, now
         elif entry.active and now - entry.changed_at >= self._window:
             entry.active = False
-            entry.close()
         if entry.active and info.st_size > entry.offset:
             self._read(path, entry, info.st_size)
 
     def _read(self, path, entry, size):
-        if entry.handle is None:
-            try:
-                handle = os.fdopen(open_private_file(path, os.O_RDONLY), "rb")
-            except OSError:
-                return
+        try:
+            handle = os.fdopen(open_private_file(path, os.O_RDONLY), "rb")
+        except OSError:
+            return
+        with handle:
             opened = os.fstat(handle.fileno())
             if (opened.st_dev, opened.st_ino) != entry.ident:
-                handle.close()
                 return
-            entry.handle = handle
-        entry.handle.seek(entry.offset)
-        data = entry.handle.read(size - entry.offset)
+            handle.seek(entry.offset)
+            data = handle.read(size - entry.offset)
         entry.offset += len(data)
         *lines, entry.pending = (entry.pending + data).split(b"\n")
         for line in lines:
