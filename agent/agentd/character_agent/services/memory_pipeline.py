@@ -3,7 +3,6 @@
 Keep task meaning instead of repeated app-name captions. Source quotes and
 ownership are checked in code; inference never becomes user confirmation.
 """
-import datetime
 import json
 import re
 import threading
@@ -106,7 +105,6 @@ class MemoryPipeline:
         self.stopped = threading.Event()
         self.worker = None
         self.extract_lock = threading.Lock()
-        self.retry_until = float(self.server.memory.setting('agent_memory_retry_until') or 0) if self.server.memory is not None else 0
 
     def start(self):
         if self.worker is not None: return
@@ -206,7 +204,7 @@ class MemoryPipeline:
         if self.stopped.is_set(): return
         if self.server.memory.paused(): return
         with self.lock:
-            if self.running or now < self.retry_until or now-self.last < 120: return
+            if self.running or now-self.last < 120: return
             self.running, self.last = True, now
         def work():
             try: self.run_once()
@@ -219,15 +217,7 @@ class MemoryPipeline:
     def run_once(self):
         if not self.extract_lock.acquire(blocking=False): return None
         try:
-            if self.clock() < self.retry_until: return None
             return self._run_once()
-        except ValueError as exc:
-            if str(exc) == 'usage_cap':
-                # UsageMeter quotas reset at local midnight, including DST changes.
-                now = datetime.datetime.fromtimestamp(self.clock())
-                self.retry_until = datetime.datetime.combine(now.date()+datetime.timedelta(days=1), datetime.time()).timestamp()
-                self.server.memory.set_setting('agent_memory_retry_until', str(self.retry_until))
-            raise
         finally: self.extract_lock.release()
 
     def _run_once(self):

@@ -290,5 +290,29 @@ class TaskServerTest(unittest.TestCase):
         self.assertIsInstance(body["at"], str)
 
 
+class CharacterTaskContinueTest(unittest.TestCase):
+    def setUp(self):
+        import test_character_agent_integration as integration_fixtures
+        self.fixture = integration_fixtures.IntegrationTests()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+        self.addCleanup(self.fixture.tearDown)
+
+    def test_continue_refuses_an_accepted_task_before_starting_a_turn(self):
+        f = self.fixture
+        f.server.tasks.create("task-1", "character", "/synthetic", "Goal", "workspace_write")
+        for state in ("approved", "running", "returned", "verifying", "needs_review", "accepted"):
+            f.server.tasks.transition("task-1", state)
+        store = f.controller.store
+        store.begin("old-run", store.conversation_id, f.server.character, 1)
+        store.finish("old-run", "completed", task_id="task-1")
+        store.checkpoint("old-run", "task-1", {"task_id": "task-1", "scope_id": None, "goal": "Goal", "dependencies": []})
+        with unittest.mock.patch.object(f.server, "say", return_value=(202, {"run_id": "new-run"})) as say:
+            self.assertEqual(f.request("POST", "/tasks/task-1/continue", {"text": "继续"}),
+                             (409, {"error": "task_already_accepted"}))
+        say.assert_not_called()
+        self.assertEqual(f.server.tasks.get("task-1")["state"], "accepted")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -62,14 +62,20 @@ class MemoryCursorTests(unittest.TestCase):
                 user_text=text,reply='好',state='completed',started_at=now-8*3600+i)
         self.assertEqual([row['user'] for row in self.pipeline.sources()],['周五要交报告'])
 
-    def test_usage_cap_defers_same_batch_until_reset_even_after_restart(self):
+    def test_usage_cap_holds_the_batch_until_the_current_caps_admit_it(self):
         self.source()
-        with patch.object(self.c.semantic,'run',side_effect=ValueError('usage_cap')) as run:
+        meter=self.c.semantic.usage
+        meter.record('custom-model','judge',SimpleNamespace(input_tokens=1000,output_tokens=0,cache_creation_input_tokens=0,cache_read_input_tokens=0))
+        limits={'daily_budget_usd':None,'daily_token_cap':500,'unpriced_usd_per_mtok':{'input':3.0,'output':15.0}}
+        with patch.object(meter,'limits',lambda:limits):
             with self.assertRaisesRegex(ValueError,'usage_cap'):self.pipeline.run_once()
-            self.assertIsNone(self.pipeline.run_once())
-            restarted=MemoryPipeline(self.c);self.assertIsNone(restarted.run_once());self.assertEqual(run.call_count,1)
-        self.assertGreater(self.pipeline.retry_until,time.time())
-        self.assertIsNone(self.server.memory.setting('agent_memory_history_cursor'))
+            self.assertIsNone(self.server.memory.setting('agent_memory_history_cursor'))
+            limits={**limits,'daily_token_cap':10_000,'daily_budget_usd':0.001}
+            with self.assertRaisesRegex(ValueError,'usage_cap'):self.pipeline.run_once()
+            limits={**limits,'daily_budget_usd':None}
+            self.assertIsNotNone(self.pipeline.run_once())
+        self.assertEqual(len(self.sessions),1)
+        self.assertFalse(self.pipeline.sources())
 
     def test_rejected_batch_is_quarantined_without_creating_a_fact(self):
         self.source();self.reply={'no_new_knowledge':False,'projects':[],'memories':[]}

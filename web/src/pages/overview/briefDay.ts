@@ -95,7 +95,7 @@ export const ITEMS: Record<BriefItemId, ItemMeta> = {
   touch: { name: '互动触碰', src: '摸头、脸颊交互、拖动与右键轮盘', unit: '次', need: [] },
   voice: { name: '语音播报', src: '语音合成播放总时长', unit: '', kind: 'sec', need: ['voice'] },
   mem: { name: '新增记忆', src: '写入记忆库的事实条目', unit: '条', need: [] },
-  cost: { name: '模型用量费用', src: '对话、执行内核与记忆整理消耗', unit: '', kind: 'usd', need: [] },
+  cost: { name: '模型用量费用（按记账日）', src: '对话、执行内核与记忆整理消耗', unit: '', kind: 'usd', need: [] },
   code: { name: '编码会话', src: 'Claude Code、Codex 会话数', unit: '个', need: ['code'] },
   shot: { name: '屏幕截图', src: '屏幕识读附带的截图数量', unit: '张', need: ['shot'] },
   mask: { name: '发送前脱敏', src: '发送给模型前已脱敏处理的字段数', unit: '处', need: ['scr', 'shot'] },

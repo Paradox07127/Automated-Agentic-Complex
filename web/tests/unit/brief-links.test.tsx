@@ -102,7 +102,7 @@ describe('总览 readouts open what they count', () => {
 
   it('模型花费 opens 诊断 › 链路 at the model calls', async () => {
     mount();
-    fireEvent.click((await band()).getByRole('button', { name: /^模型用量费用 / }));
+    fireEvent.click((await band()).getByRole('button', { name: /^模型用量费用（按记账日） / }));
     expect(window.location.hash).toMatch(/^#\/diag\?tab=flow&item=usage/);
   });
 
@@ -118,8 +118,8 @@ describe('总览 readouts open what they count', () => {
       withErrors(ERRORS);
       mount();
       const b = await band();
-      expect(b.queryByRole('button', { name: /^模型用量费用 / })).toBeNull();
-      expect(b.getByText('模型用量费用')).toBeTruthy();
+      expect(b.queryByRole('button', { name: /^模型用量费用（按记账日） / })).toBeNull();
+      expect(b.getByText('模型用量费用（按记账日）')).toBeTruthy();
       fireEvent.click(b.getByRole('button', { name: /^异常 4，/ }));
       const sheet = await screen.findByRole('dialog', { name: '异常记录' });
       await waitFor(() => expect(sheet.querySelectorAll('[data-err]')).toHaveLength(4));

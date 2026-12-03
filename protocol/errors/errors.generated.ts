@@ -78,6 +78,7 @@ export type FailureCode =
   | 'internal_error'
   | 'agentd_exit'
   | 'local_data_newer_version'
+  | 'task_already_accepted'
   | 'helper_exit'
   | 'helper_protocol_mismatch'
   | 'permission_denied';

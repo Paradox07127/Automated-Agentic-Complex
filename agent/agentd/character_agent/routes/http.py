@@ -268,6 +268,8 @@ def route(handler, method, path):
                 if not controller.cancel_task(task[1]):
                     return reply(409, {"error": "task_not_active"})
                 return reply(202, {"task_id": task[1], "cancellation_requested": True})
+            if item["state"] == "accepted":
+                return reply(409, {"error": "task_already_accepted"})
             if set(body) - {"text"} or not isinstance(body.get("text", ""), str) or len(body.get("text", "")) > 8000:
                 return reply(400, {"error": "invalid_payload"})
             if controller.jobs:
