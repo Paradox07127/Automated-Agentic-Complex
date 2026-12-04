@@ -22,8 +22,15 @@ ROOT = Path(__file__).resolve().parents[2]
 # The locks a prepared runtime is installed from, and the recipe that bundles Pi's entries from its npm tree.
 LOCKS = ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock',
          'agent/agentd/character_agent/pi-runtime/package-lock.json', 'app/packaging/node-runtime.lock.json',
-         'agent/agentd/character_agent/harness/pi_install_runtime.py')
+         'agent/agentd/character_agent/harness/pi_install_runtime.py', 'app/packaging/requirements-voice-frontend.lock')
+# The locks agentd's development venv holds too (tools/qa/gate_daemon.py VENV_LOCKS).
 PYTHON_LOCKS = LOCKS[:2]
+# The voice text frontend's lock: only in the release's python-site, installed after PYTHON_LOCKS without dependency
+# resolution, since g2p-en declares distance (GPL) and never imports it.
+VOICE_LOCK = LOCKS[5]
+# The wheels the voice lock pins that PyPI has only as sdists: build_voice_wheels.py builds them into VOICE_WHEELS.
+VOICE_WHEELS_LOCK = 'app/packaging/voice-frontend-wheels.lock.json'
+VOICE_WHEELS = '.local/cache/voice-frontend-wheels'
 EXPECTED = {'numpy': '2.5.4'}
 HOST = 'win32-x64' if sys.platform == 'win32' else 'darwin-arm64'
 # Paths in the prepared runtime (node/ is the official archive's root) and in a venv.
@@ -45,9 +52,17 @@ def lock_hashes(root=ROOT):
     return {name: sha(root / name) for name in LOCKS}
 
 
+def voice_wheels(root=ROOT, platform=HOST):
+    """The built wheels platform installs: name, version, sdist and the platform's file, sha256 and toolchain. Each
+    platform builds its own, pure-Python ones too: a wheel holds its files' modes, and Windows has none."""
+    lock = json.loads((Path(root) / VOICE_WHEELS_LOCK).read_text())
+    if lock.get('schema') != 'endfield-built-wheels/v1': raise ValueError('invalid_voice_wheels_lock')
+    return [{key: entry[key] for key in ('name', 'version', 'sdist')} | entry['platforms'][platform] for entry in lock['wheels']]
+
+
 def python_pins(root=ROOT):
     pins = {}
-    for name in PYTHON_LOCKS:
+    for name in (*PYTHON_LOCKS, VOICE_LOCK):
         for line in (root / name).read_text().splitlines():
             if not line.strip() or line.lstrip().startswith('#'): continue
             match = re.fullmatch(r'([A-Za-z0-9_.-]+)==([^ ]+)( ; sys_platform == "win32")? (--hash=sha256:[0-9a-f]{64})(?: --hash=sha256:[0-9a-f]{64})*', line.strip())
@@ -125,7 +140,29 @@ def copy_python_site(overlay, destination):
                                                      or Path(directory) == overlay and name == 'bin'])
 
 
-def prepare(destination, python, root=ROOT):
+def check_voice_wheels(wheels, root=ROOT, platform=HOST):
+    """Raise unless wheels holds every built wheel of voice_wheels with its pinned sha256."""
+    for wheel in voice_wheels(root, platform):
+        path = Path(wheels) / wheel['file']
+        if not wheel['file'] or not path.is_file() or sha(path) != wheel['sha256']:
+            raise ValueError(f'voice_wheel_missing: {wheel["name"]} {wheel["file"]} in {wheels}; '
+                             'build it with tools/release/build_voice_wheels.py')
+
+
+def install_python_site(pip_python, site, wheels, root=ROOT):
+    """pip install PYTHON_LOCKS into site, then VOICE_LOCK without dependencies with wheels as a source; hashes required,
+    wheels only: the built ones are wheels too, so nothing is built here."""
+    command = [str(pip_python), '-I', '-m', 'pip', '--isolated', 'install', '--require-hashes', '--only-binary=:all:',
+               '--no-compile', '--disable-pip-version-check', '--index-url', 'https://pypi.org/simple']
+    subprocess.run([*command, '--target', str(site), *[arg for name in PYTHON_LOCKS for arg in ('-r', str(root / name))]],
+                   check=True, timeout=300)
+    # The second install into the same target leaves the first one's bin/ in place and warns; nothing ships bin/.
+    subprocess.run([*command, '--no-deps', '--find-links', str(wheels), '--target', str(site), '-r', str(root / VOICE_LOCK)],
+                   check=True, timeout=600)
+
+
+def prepare(destination, python, root=ROOT, wheels=None):
+    """wheels: the directory of the built voice wheels, default <root>/VOICE_WHEELS."""
     destination = Path(destination).resolve(); python = Path(python).absolute()
     if destination.exists():
         return validate_runtime(destination, root, execute=True)
@@ -133,6 +170,8 @@ def prepare(destination, python, root=ROOT):
     layout = LAYOUT[HOST]
     if lock['schema'] != 'endfield-node-runtime/v1' or not lock['url'].startswith('https://nodejs.org/dist/'):
         raise ValueError('invalid_node_lock')
+    wheels = Path(wheels or root / VOICE_WHEELS).resolve()
+    check_voice_wheels(wheels, root)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.harness-runtime-', dir=destination.parent) as temporary:
         temporary = Path(temporary); staging = temporary / 'payload'; staging.mkdir()
@@ -153,10 +192,7 @@ def prepare(destination, python, root=ROOT):
         # disposable installer venv, never mutate the developer interpreter.
         installer = temporary / 'installer'
         subprocess.run([str(python), '-I', '-m', 'venv', str(installer)], check=True, timeout=60)
-        command = [str(installer / layout['venv_python']), '-I', '-m', 'pip', '--isolated', 'install', '--require-hashes', '--only-binary=:all:',
-                   '--no-compile', '--disable-pip-version-check', '--index-url', 'https://pypi.org/simple', '--target', str(site)]
-        for name in PYTHON_LOCKS: command += ['-r', str(root / name)]
-        subprocess.run(command, check=True, timeout=300)
+        install_python_site(installer / layout['venv_python'], site, wheels, root)
         verify_python_site(site, python_pins(root))
         sys.path.insert(0, str(root / 'agent/agentd'))
         from character_agent.harness.pi_install_runtime import install_runtime

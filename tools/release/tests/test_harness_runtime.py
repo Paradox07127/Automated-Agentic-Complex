@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -8,8 +9,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harness_runtime import (HOST, LAYOUT, LOCKS, ROOT, inventory_tree, lock_hashes, copy_python_site,
-                             python_pins, validate_runtime, verify_node)
+from harness_runtime import (HOST, LAYOUT, LOCKS, PYTHON_LOCKS, ROOT, VOICE_LOCK, check_voice_wheels, inventory_tree,
+                             install_python_site, lock_hashes, copy_python_site, normalized, python_pins, sha, validate_runtime,
+                             verify_node, voice_wheels)
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_agent.harness.pi_install_runtime import bundle_runtime
 
@@ -45,6 +47,87 @@ def prepared_fixture(directory, platform=HOST):
     (directory / 'pi-runtime/THIRD-PARTY-LICENSES.txt').write_text('synthetic notices')
     write_manifest(directory)
     return directory
+
+
+def requirements(lock, root=ROOT):
+    """{normalized name: (version, win32 only, hashes)} of a hashed requirements lock."""
+    found = {}
+    for line in (root / lock).read_text().splitlines():
+        if not line.strip() or line.startswith('#'): continue
+        match = re.fullmatch(r'([A-Za-z0-9_.-]+)==(\S+)( ; sys_platform == "win32")?((?: --hash=sha256:[0-9a-f]{64})+)', line)
+        found[normalized(match[1])] = (match[2], bool(match[3]), re.findall('[0-9a-f]{64}', match[4]))
+    return found
+
+
+def wheels_lock(root, wheels):
+    path = root / 'app/packaging/voice-frontend-wheels.lock.json'; path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({'schema': 'endfield-built-wheels/v1', 'wheels': wheels}))
+
+
+class VoiceLockTests(unittest.TestCase):
+
+    def test_the_voice_frontend_ships_in_runtime_python_but_not_in_agentds_venv(self):
+        self.assertIn(VOICE_LOCK, LOCKS)
+        self.assertNotIn(VOICE_LOCK, PYTHON_LOCKS)
+        pins = python_pins()
+        for name in ('onnxruntime', 'opencc', 'fasttext-predict', 'jieba', 'pyopenjtalk', 'nltk', 'g2p-en', 'pypinyin'):
+            self.assertIn(name, pins)
+        self.assertEqual(pins['pyopenjtalk'], '0.4.1')
+        with patch('harness_runtime.sys.platform', 'darwin'): self.assertNotIn('colorama', python_pins())
+        with patch('harness_runtime.sys.platform', 'win32'): self.assertEqual(python_pins()['colorama'], '0.4.6')
+
+    def test_no_korean_frontend_and_no_other_japanese_or_chinese_one_is_locked(self):
+        excluded = {'python-mecab-ko', 'python-mecab-ko-dic', 'g2pk2', 'jamo', 'ko-pron', 'pyopenjtalk-plus', 'sudachipy',
+                    'sudachidict-core', 'jieba-fast', 'distance'}
+        self.assertFalse(set(requirements(VOICE_LOCK)) & excluded)
+
+    def test_the_voice_lock_pins_nothing_agentds_locks_pin(self):
+        # It installs after them without dependency resolution: a second pin would be a second copy in the same site.
+        agentd = {name for lock in PYTHON_LOCKS for name in requirements(lock)}
+        self.assertFalse(set(requirements(VOICE_LOCK)) & agentd)
+
+    def test_each_built_wheel_is_locked_by_the_hashes_of_its_platform_builds(self):
+        locked = requirements(VOICE_LOCK)
+        builds = [wheel for platform in ('darwin-arm64', 'win32-x64') for wheel in voice_wheels(platform=platform)]
+        self.assertEqual({wheel['name'] for wheel in builds}, {'jieba', 'pyopenjtalk'})
+        for name in ('jieba', 'pyopenjtalk'):
+            version, _, hashes = locked[name]
+            mine = [wheel for wheel in builds if wheel['name'] == name]
+            self.assertEqual({wheel['version'] for wheel in mine}, {version})
+            self.assertEqual(set(hashes), {wheel['sha256'] for wheel in mine if wheel['sha256']})
+            for wheel in mine:
+                self.assertTrue(wheel['sdist']['url'].startswith('https://files.pythonhosted.org/'))
+                self.assertTrue(wheel['sdist']['url'].endswith(f'/{name}-{version}.tar.gz'))
+                if wheel['file']: self.assertTrue(wheel['file'].startswith(f'{name}-{version}-'))
+
+    def test_the_built_wheels_must_be_there_with_their_pinned_hash(self):
+        built = {'name': 'pkg', 'version': '1.0', 'sdist': {'url': 'https://files.pythonhosted.org/pkg-1.0.tar.gz', 'sha256': '0' * 64}}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / 'checkout'; wheels = Path(temporary) / 'wheels'; wheels.mkdir()
+            wheel = wheels / 'pkg-1.0-py3-none-any.whl'; wheel.write_bytes(b'built')
+            pinned = {'file': wheel.name, 'sha256': sha(wheel), 'toolchain': {}}
+            wheels_lock(root, [built | {'platforms': {'darwin-arm64': pinned, 'win32-x64': {'file': '', 'sha256': '', 'toolchain': {}}}}])
+            check_voice_wheels(wheels, root, 'darwin-arm64')
+            with self.assertRaisesRegex(ValueError, 'voice_wheel_missing: pkg  in'): check_voice_wheels(wheels, root, 'win32-x64')
+            wheel.write_bytes(b'another build')
+            with self.assertRaisesRegex(ValueError, 'voice_wheel_missing: pkg pkg-1.0-py3-none-any.whl'):
+                check_voice_wheels(wheels, root, 'darwin-arm64')
+            wheel.unlink()
+            with self.assertRaisesRegex(ValueError, 'voice_wheel_missing'): check_voice_wheels(wheels, root, 'darwin-arm64')
+
+    def test_the_voice_lock_installs_after_agentds_without_dependencies_and_from_the_built_wheels(self):
+        with patch('harness_runtime.subprocess.run') as run:
+            install_python_site(Path('/installer/bin/python'), Path('/site'), Path('/wheels'))
+        first, second = [call.args[0] for call in run.call_args_list]
+        for argv in (first, second):
+            self.assertEqual(argv[:6], [str(Path('/installer/bin/python')), '-I', '-m', 'pip', '--isolated', 'install'])
+            self.assertIn('--require-hashes', argv); self.assertIn('--only-binary=:all:', argv)
+            self.assertEqual(argv[argv.index('--target') + 1], str(Path('/site')))
+        requirement_files = lambda argv: [argv[index + 1] for index, arg in enumerate(argv) if arg == '-r']
+        self.assertEqual(requirement_files(first), [str(ROOT / name) for name in PYTHON_LOCKS])
+        self.assertEqual(requirement_files(second), [str(ROOT / VOICE_LOCK)])
+        self.assertNotIn('--no-deps', first); self.assertIn('--no-deps', second)
+        self.assertNotIn('--find-links', first); self.assertEqual(second[second.index('--find-links') + 1], str(Path('/wheels')))
 
 
 class HarnessPackagingTests(unittest.TestCase):
@@ -113,7 +196,7 @@ class HarnessPackagingTests(unittest.TestCase):
     def test_runtime_always_carries_node_and_pi(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = prepared_fixture(Path(temporary) / 'runtime')
-            self.assertEqual(len(validate_runtime(directory)['locks']), 5)
+            self.assertEqual(len(validate_runtime(directory)['locks']), 6)
             (directory / 'node/LICENSE').unlink(); write_manifest(directory)
             with self.assertRaisesRegex(ValueError, 'harness_runtime_incomplete'): validate_runtime(directory)
 

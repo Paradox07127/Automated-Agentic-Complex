@@ -16,8 +16,11 @@ import build_components
 from harness_runtime import lock_hashes, normalized, python_pins, validate_runtime
 
 PROBE = '''
-import importlib, json, sys
+import importlib, json, socket, sys
 from pathlib import Path
+# g2p_en's import asks nltk to download data the runtime does not carry; nltk reports the refusal and the import goes on.
+def refuse(*args, **kwargs): raise OSError('runtime.python smoke: no network')
+socket.socket.connect = socket.create_connection = socket.getaddrinfo = refuse
 runtime = Path(sys.argv[1]).resolve()
 assert sys.flags.isolated and Path(sys.prefix).resolve() == runtime
 assert all(p and Path(p).resolve().is_relative_to(runtime) for p in sys.path), sys.path
@@ -63,7 +66,8 @@ class RuntimePythonSmokeTests(unittest.TestCase):
         for name, dist in sorted(distributions.items()):
             self.assertTrue(dist.files, 'Missing release input RECORD: ' + name)
             names = {p.parts[0].split('.')[0] for p in dist.files if p.suffix in ('.py', '.so')}
-            names = {name for name in names if name.isidentifier()}
+            # split-lang ships a top-level tests package, which strip_python_site removes with every tests directory.
+            names = {name for name in names if name.isidentifier() and name != 'tests'}
             self.assertTrue(names, 'No import modules in release input: ' + name)
             modules.update(names)
         with tempfile.TemporaryDirectory(prefix='runtime-python-smoke-') as temporary:

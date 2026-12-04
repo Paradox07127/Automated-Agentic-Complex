@@ -57,8 +57,11 @@ CHANNEL = 'win-x64-stable'
 APP_VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)')
 BUILD_VERSION = re.compile(r'(0|[1-9]\d*)(\.(0|[1-9]\d*))*')
 # What agentd, its harness and mcp's Windows stdio client (pywin32) import from runtime.python; agentd imports no anthropic SDK.
+# Then the voice text frontend's imports, but g2p_en: its import downloads NLTK data that is not there.
 RUNTIME_IMPORTS = ('ssl, sqlite3, ctypes, httpx, jwt, mcp, numpy, pydantic_core, cryptography, win32api, win32job, '
-                   'pypdfium2, docx, openpyxl, lxml, trafilatura')
+                   'pypdfium2, docx, openpyxl, lxml, trafilatura, '
+                   'onnxruntime, opencc, fasttext, jieba, pyopenjtalk, nltk, pypinyin, cn2an, ToJyutping, wordsegment, inflect, '
+                   'fast_langdetect, split_lang, requests')
 # The UI art's square icon, from which the macOS release's AppIcon.icns is made too.
 ICON_SOURCE = 'brand/AppIcon-1024.png'
 # Electron's locales\*.pak the package keeps: Chromium falls back to en-US.pak for any other system language.

@@ -1,0 +1,32 @@
+{
+  "schema": "endfield-built-wheels/v1",
+  "wheels": [
+    {
+      "name": "jieba",
+      "version": "0.42.1",
+      "sdist": {
+        "url": "https://files.pythonhosted.org/packages/c6/cb/18eeb235f833b726522d7ebed54f2278ce28ba9438e3135ab0278d9792a2/jieba-0.42.1.tar.gz",
+        "sha256": "055ca12f62674fafed09427f176506079bc135638a14e23e25be909131928db2"
+      },
+      "platforms": {
+        "darwin-arm64": {"file": "jieba-0.42.1-py3-none-any.whl", "sha256": "e15bebb554c4a29e8ae1b3b07520ff63c05ae834a3b9f2b563dcd3b5d6723f68",
+                         "toolchain": {"python": "3.12.15", "setuptools": "84.2.1"}},
+        "win32-x64": {"file": "", "sha256": "", "toolchain": {}}
+      }
+    },
+    {
+      "name": "pyopenjtalk",
+      "version": "0.4.1",
+      "sdist": {
+        "url": "https://files.pythonhosted.org/packages/58/74/ccd31c696f047ba381f9b11a504bf1199756c3f30f3de64e3eeb83e10b4a/pyopenjtalk-0.4.1.tar.gz",
+        "sha256": "d5ada46f7fc2b52c1c79c273eb9668ff6ad7ab276a8db9d8be119ef93440f0dc"
+      },
+      "platforms": {
+        "darwin-arm64": {"file": "pyopenjtalk-0.4.1-cp312-cp312-macosx_11_0_arm64.whl", "sha256": "1d4f042d05a16bcca5161d11f58f10c960190c29ee457cfac8ba65fdb9fd045e",
+                         "toolchain": {"python": "3.12.15", "setuptools": "84.2.1", "cython": "3.3.2", "cmake": "4.5.1",
+                                       "compiler": "AppleClang 21.0.0.21000401", "sdk": "27.2"}},
+        "win32-x64": {"file": "", "sha256": "", "toolchain": {}}
+      }
+    }
+  ]
+}

@@ -318,8 +318,10 @@ class PackageWindowsTests(unittest.TestCase):
                 argv, env = run.call_args.args[0], run.call_args.kwargs['env']
                 self.assertEqual(argv[:4], [str(python), '-I', '-B', '-c'])
                 for module in ('ssl', 'sqlite3', 'ctypes', 'httpx', 'jwt', 'mcp', 'numpy', 'pydantic_core', 'cryptography',
-                               'win32api'):
+                               'win32api', 'onnxruntime', 'opencc', 'fasttext', 'jieba', 'pyopenjtalk', 'nltk', 'pypinyin'):
                     self.assertIn(module, argv[4])
+                # Its import would download NLTK data.
+                self.assertNotIn('g2p_en', argv[4])
                 self.assertEqual(set(env), {'SYSTEMROOT'})
 
     def test_the_ui_art_ships_in_the_pages_and_brands_the_exe_before_the_fuses(self):
