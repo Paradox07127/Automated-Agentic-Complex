@@ -189,6 +189,24 @@ class ServerBaseGateTest(FeedServerCase):
         support.until(self, self.spoken)
         self.assertEqual(self.spoken(), [("speak", line_id, "你来了，管理员。")])
 
+    def announce(self, kind, headline):
+        self.server.announce({"ts": 1.0, "level": "P0", "kind": kind, "headline": headline, "project": None,
+                              "session_id": None, "detail": None})
+        return [i["data"] for i in self.server.feed.since(0) if i["event"] == "announce"][-1]["seq"]
+
+    def text_lines(self):
+        return [(i["line_id"], i["state"]) for i in self.server.registry.intents_since(0) if i.get("event") == "text_line"]
+
+    def test_announcements_are_text_only_until_the_base_is_ready(self):
+        self.announce("dispatch_done", "任务完成了")
+        self.assertEqual((self.base.starts, self.spoken(), self.text_lines()), (1, [], []))
+        seq = self.announce("reminder_due", "日程提醒：喝水")
+        self.assertEqual(self.spoken(), [])
+        self.assertEqual(self.text_lines(), [(f"announce-{seq}", "started"), (f"announce-{seq}", "ended")])
+        self.base.now = State("ready")
+        seq = self.announce("dispatch_done", "任务完成了")
+        self.assertEqual(self.spoken(), [("speak", f"announce-{seq}", "任务完成了")])
+
     def test_routes_read_and_retry_the_base(self):
         self.assertEqual(self.request("GET", "/voice/base"),
                          (200, {"state": "absent", "fraction": None, "bytes_done": None, "bytes_total": 1000,

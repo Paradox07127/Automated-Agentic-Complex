@@ -35,10 +35,12 @@ def voice(server):
     if server.speech is None:
         return _item("unavailable", "no_tts")
     reason = server.voice.state().reason
-    if reason is not None and reason.startswith(("base_downloading", "base_failed:")):
+    if reason is not None and reason.startswith(("base_downloading", "base_failed:", "probe:base_not_ready")):
         return _item("unavailable", reason)  # her engine's base model is not on disk yet
     if server.muted:
         return _item("configured", "muted")
+    if reason is not None and reason.startswith(("engine_failed:", "probe:engine_failed")):
+        return _item("degraded", reason)  # the local engine's processes failed; the next clause starts them again
     failed, last = server._speech_failed, server._tts_last
     # _speech_failed stays set; only a failure that is still the latest speech outcome counts.
     if failed and failed["reason"] and last and last["at"] == failed["at"]:

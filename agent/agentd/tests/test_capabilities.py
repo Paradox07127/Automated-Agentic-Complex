@@ -94,6 +94,10 @@ class CollectTest(unittest.TestCase):
                 ("failed then spoke", dict(_speech_failed=failed, _tts_last={"result": "complete", "at": "t2"}), ("ready", None)),
                 ("base downloading", dict(voice=voice("base_downloading")), ("unavailable", "base_downloading")),
                 ("base failed", dict(muted=True, voice=voice("base_failed:disk_space")), ("unavailable", "base_failed:disk_space")),
+                ("base not ready", dict(muted=True, voice=voice("probe:base_not_ready")), ("unavailable", "probe:base_not_ready")),
+                ("engine failed", dict(voice=voice("engine_failed:crash_loop: exit 1")), ("degraded", "engine_failed:crash_loop: exit 1")),
+                ("engine failed probe", dict(voice=voice("probe:engine_failed")), ("degraded", "probe:engine_failed")),
+                ("engine failed muted", dict(muted=True, voice=voice("engine_failed:crash_loop: exit 1")), ("configured", "muted")),
                 ("ready", {}, ("ready", None))):
             with self.subTest(name):
                 self.assertEqual(item(collect(server(**fields)), "voice"), expected)

@@ -368,7 +368,7 @@ class AnnounceMixin:
                 return
             _, seq, headline, kind, level = self._announce_slots.pop(next(iter(self._announce_slots)))
             if level == "P0" or self.gate.check(kind, level=level) in (None, *COUNTED):  # a gate closed since is a drop
-                self._voice_announcement(seq, headline)
+                self._voice_announcement(seq, headline, kind)
 
     def announce(self, announcement):
         self._quiet_due()
@@ -392,10 +392,8 @@ class AnnounceMixin:
             with FAILURES("schedules_session_done"):
                 self._schedules_session_done(announcement)
         if not speak or self.speech is None or self._text_only("announce") or self.closing:
-            # The host does not return to a session pose after a text line, so she greets only while idle.
-            if speak and announcement["kind"] == "reminder_due" and not self.closing and self.avatar["visible"] \
-                    and self.registry.snapshot()["focus"]["state"] == "idle":
-                self._show_announcement(item["seq"], announcement["headline"])
+            if speak and not self.closing:
+                self._text_announcement(item["seq"], announcement["headline"], announcement["kind"])
             return
         if announcement['kind'] in dispatch_report.REPORTED and self.character_agent is not None \
                 and self._report_dispatch(announcement):
@@ -418,7 +416,7 @@ class AnnounceMixin:
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], announcement["kind"],
                                              announcement["level"])
             else:
-                self._voice_announcement(item["seq"], announcement["headline"])
+                self._voice_announcement(item["seq"], announcement["headline"], announcement["kind"])
         return True
 
     def _report_dispatch(self, announcement):
@@ -465,10 +463,18 @@ class AnnounceMixin:
                 with self._announce_lock:
                     self._reported_tasks.discard(task_id)
 
-    def _voice_announcement(self, seq, headline):
+    def _voice_announcement(self, seq, headline, kind):
+        if not self.voice.voiced():  # her engine's base model is not ready; the check starts its download
+            self._text_announcement(seq, headline, kind)
+            return
         utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
         self._speaking = self.speech.add_clause(utterance, headline)
         self.speech.end_utterance(utterance)
+
+    def _text_announcement(self, seq, headline, kind):
+        # The host does not return to a session pose after a text line, so she greets only while idle.
+        if kind == "reminder_due" and self.avatar["visible"] and self.registry.snapshot()["focus"]["state"] == "idle":
+            self._show_announcement(seq, headline)
 
     def _show_announcement(self, seq, headline):
         """An announcement shown only as text: the host's body greets it as a text-only line, in the current turn."""
