@@ -103,7 +103,7 @@
 .mark[data-k='attn'] {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--ef-sp-4);
   color: var(--ef-attention-text);
 }
 
@@ -111,7 +111,6 @@
   content: '';
   width: 6px;
   height: 6px;
-  border-radius: 1px;
   background: var(--ef-badge-dot);
   transform: rotate(45deg);
 }
