@@ -374,23 +374,19 @@ class Pass {
     return this.noRoom(r);
   }
 
-  /** The chip beside her head on the side away from the bubble beside her, else from the dock, else above her head when
-   *  that side has no room, else on their side with its card `GAP` under theirs, else over it; null with neither beside her.
-   *  The column's side stays the bubble's. */
+  /** The chip beside her head on the side away from the bubble beside her, else above her head when that side has no room,
+   *  else on its side with its card `GAP` under the bubble's, else over it; null with no bubble beside her. The column's side
+   *  stays the bubble's. The dock is not avoided: the chip draws nothing while it is open, and one closing still shows. */
   awayFrom(r: PanelRequest, k: Rect, head: Rect): PanelPlacement | null {
-    const kind = (['bubble', 'dock'] as const).find((x) => {
-      const p = this.out[x];
-      return p && p.docked === null && (p.side === 'left' || p.side === 'right');
-    });
-    const by = kind && this.out[kind];
-    if (!by) return null;
+    const by = this.out.bubble;
+    if (!by || by.docked !== null || (by.side !== 'left' && by.side !== 'right')) return null;
     for (const side of [by.side === 'left' ? 'right' : 'left', 'above'] as PanelSide[]) {
       const f = Pass.beside(side, r.size, r.cardInsets, k, this.v, maxY(head), midX(head), 0);
       if (f) return this.placed(f, side, r);
     }
     const f = Pass.beside(by.side, r.size, r.cardInsets, k, this.v, maxY(head), midX(head), 0);
     if (!f) return null;
-    const card = cardIn(this.input.requests.find((x) => x.kind === kind)?.cardInsets ?? ZERO_INSETS, by.frame), i = r.cardInsets;
+    const card = cardIn(this.input.requests.find((x) => x.kind === 'bubble')?.cardInsets ?? ZERO_INSETS, by.frame), i = r.cardInsets;
     for (const y of [card.y - GAP - f.h + i.top, maxY(card) + GAP - i.bottom]) {
       if (y >= this.v.y && y + f.h <= maxY(this.v)) return this.placed({ ...f, y }, by.side, r);
     }

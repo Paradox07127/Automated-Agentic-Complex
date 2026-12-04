@@ -230,13 +230,18 @@ test('the chip\'s status column beside her face on the side away from the bubble
   }
 });
 
-test('the chip goes opposite her hover buttons without a bubble, and above her head when the far side has no room', () => {
-  let { placements: p } = layout(r(600, 100, 200, 400), { requests: [dock, chip] });
-  assert.equal(p.dock?.side, 'right');
-  assert.equal(p.chip?.side, 'left');
+test('the chip takes the column beside her head while her hover buttons, closing, still show', () => {
+  // At the screen's right edge the buttons go left; the chip, back when they close, stands where it stays once they hide.
+  const body = r(1272, 100, 200, 400);
+  const { placements: p } = layout(body, { requests: [dock, chip] });
+  assert.equal(p.dock?.side, 'left');
+  assert.deepEqual(p.chip, layout(body, { requests: [chip] }).placements.chip);
+});
+
+test('the chip goes above her head when the far side from the bubble has no room', () => {
   // At the screen's right edge the bubble goes left and the right has no room for the chip.
   const withBubble = { ...bubble, cardInsets: fallbackInsets('bubble') };
-  ({ placements: p } = layout(r(1272, 100, 200, 400), { requests: [withBubble, chip] }));
+  const { placements: p } = layout(r(1272, 100, 200, 400), { requests: [withBubble, chip] });
   assert.equal(p.bubble?.side, 'left');
   assert.equal(p.chip?.side, 'above');
   assert.equal(overlaps(cardIn(chip.cardInsets, p.chip!.frame), cardIn(withBubble.cardInsets, p.bubble!.frame)), false);
