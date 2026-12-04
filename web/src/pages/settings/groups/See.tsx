@@ -91,8 +91,8 @@ export function SeeGroup() {
         />
       </Band>
 
-      <Band plugin="coding_sessions" fold="读取会话工具输入输出、Claude Code、Codex">
-        <SetRow id="agent_sessions" title={labelOf('agent_sessions')} desc="用于跟踪开发进度；关闭时将清除已保存的会话内容" indent control={c.toggle('agent_sessions')} />
+      <Band plugin="coding_sessions" fold="读取本机会话日志的工具输入输出、Claude Code、Codex">
+        <SetRow id="agent_sessions" title={labelOf('agent_sessions')} desc="读取本机会话日志以跟踪开发进度，见 每日简报 › 进行中；关闭时将清除已保存的会话内容" indent control={c.toggle('agent_sessions')} />
         <HookRows />
       </Band>
 

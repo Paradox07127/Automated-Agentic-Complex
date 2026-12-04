@@ -66,10 +66,10 @@ function nativeCapabilities(surface: Surface): Capabilities {
 }
 
 /** The shell's hook install steps with placeholder launch paths. */
-const FAKE_HOOK_INSTALLER = "'/path/to/runtime/python/bin/python3' '/path/to/agentd/tools/install_hooks.py' --hook-script '/path/to/support/bin/agentic-complex-hook'";
+const FAKE_HOOK_INSTALLER = "'/path/to/runtime/python/bin/python3' '/path/to/agentd/tools/install_hooks.py' --hook-script '/path/to/support/bin/agentic-complex-hook' --url http://127.0.0.1:8765 --token-file '/path/to/state/hook.token'";
 const FAKE_HOOK_INSTALL_STEPS = [
-  { label: '先看会改什么', command: `${FAKE_HOOK_INSTALLER} --dry-run`, terminal: true },
-  { label: '确认改动后执行', command: FAKE_HOOK_INSTALLER, terminal: true },
+  { label: '预览将修改的项', command: `${FAKE_HOOK_INSTALLER} --dry-run`, terminal: true },
+  { label: '确认并执行安装', command: FAKE_HOOK_INSTALLER, terminal: true },
 ];
 
 /** The shell's stub for an op the surface may not send. */

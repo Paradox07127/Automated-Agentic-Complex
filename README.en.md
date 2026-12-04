@@ -33,7 +33,7 @@
 
 - **Screen awareness (off by default)**: When enabled in Settings › 感知 (Awareness), the app records foreground app, window, and activity summaries locally and can generate daily or weekly briefs. Filtering supports both exclude mode (**排除名单**) and allow-list mode (**仅允许名单**, the default).
 - **Proactive interaction & Do Not Disturb**: Choose when the character initiates interaction, how often, and quiet-hour ranges in Settings › 交流 (Communication). Break and water reminders are built-in proactive reminders; turn one kind off with 关闭此类 (Disable this category) in the bubble action menu. Do Not Disturb presets (`30 分钟` / `1 小时` / `到明早 7:00`) cover quiet times and screen sharing.
-- **Coding sessions**: When 读取编码会话 (Read coding sessions) is on and the hooks are installed, progress, completion, and approval requests from local Claude Code and Codex sessions appear on desktop overlays.
+- **Coding sessions**: When 读取编码会话 (Read coding sessions) is on, the app reads the local Claude Code and Codex session logs and shows their progress and completion on desktop overlays. After you install one hook from a terminal, Claude Code's permission requests can be approved on the desktop; Codex approvals stay in Codex.
 - **Desktop interactions**: Reacts to clicking body regions, dragging, and gifts from the context menu, and plays idle animations when inactive.
 
 ### Rendering and desktop

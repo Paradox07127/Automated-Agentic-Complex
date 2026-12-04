@@ -33,8 +33,8 @@ export const demos: Demo[] = [
   { name: 'model-chatgpt-light', params: { group: 'kernel', demo: 'chatgpt', theme: 'light' } },
   { name: 'kernel-no-key', params: { group: 'kernel', demo: 'no-key' } }, // 未就绪原因 + 去填写 API Key
   { name: 'kernel-no-key-light', params: { group: 'kernel', demo: 'no-key', theme: 'light' } },
-  { name: 'hooks-off', params: { group: 'privacy', demo: 'hooks-off', item: 'hooks2' } }, // 编码工具未接入：安装步骤
-  { name: 'hooks-off-light', params: { group: 'privacy', demo: 'hooks-off', item: 'hooks2', theme: 'light' } },
+  { name: 'hooks-off', params: { group: 'privacy', demo: 'hooks-off', item: 'hooks' } }, // 审批 hook 未安装：安装步骤
+  { name: 'hooks-off-light', params: { group: 'privacy', demo: 'hooks-off', item: 'hooks', theme: 'light' } },
   { name: 'perm-light', params: { group: 'perm', theme: 'light' } }, // 输入监控行 + 允许
   { name: 'privacy-agentdoff', params: { group: 'privacy', demo: 'agentdoff', item: 'mask' } }, // agentd 断开：依赖它的行只读
   { name: 'privacy-agentdoff-light', params: { group: 'privacy', demo: 'agentdoff', item: 'mask', theme: 'light' } },

@@ -1,4 +1,4 @@
-// 编码工具接入: the install commands come from `app.info` `hookInstallSteps`, never from a path the page knows.
+// Claude Code 桌面审批: the install commands come from `app.info` `hookInstallSteps`, never from a path the page knows.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -60,28 +60,29 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-const steps = (name: string) => screen.getByRole('list', { name: `${name} 接入步骤` });
+const steps = () => screen.getByRole('list', { name: 'Claude Code 审批 hook 安装步骤' });
 
-describe('coding-tool hook install steps', () => {
-  it('runs the dry run the app gave for this tool', async () => {
+describe('approval hook install steps', () => {
+  it('runs the dry run the app gave, aimed at Claude Code, and shows no Codex row', async () => {
     expect(info.hookInstallSteps).toHaveLength(2);
     const run = vi.spyOn(bridge.open, 'runInTerminal');
     render(<Harness />);
     const first = await waitFor(() => {
-      const b = within(steps('Claude Code')).getAllByRole('button', { name: '在终端运行' })[0]!;
+      const b = within(steps()).getAllByRole('button', { name: '在终端运行' })[0]!;
       expect(b.getAttribute('aria-disabled')).toBeNull();
       return b;
     });
-    expect(within(steps('Claude Code')).getAllByRole('listitem')[0]!.textContent).toContain(info.hookInstallSteps[0]!.label);
+    expect(within(steps()).getAllByRole('listitem')[0]!.textContent).toContain(info.hookInstallSteps[0]!.label);
     await act(async () => void fireEvent.click(first));
     expect(run).toHaveBeenCalledWith(`${info.hookInstallSteps[0]!.command} --target claude`);
+    expect(document.body.textContent).not.toContain('Codex');
   });
 
   it('disables both terminal steps when this build gives no installer', async () => {
     vi.spyOn(bridge.app, 'info').mockResolvedValue({ ...info, hookInstallSteps: [] });
     render(<Harness />);
-    await waitFor(() => expect(within(steps('Codex')).getByText('这个版本没有提供安装命令')).toBeTruthy());
-    const buttons = within(steps('Codex')).getAllByRole('button', { name: '在终端运行' });
+    await waitFor(() => expect(within(steps()).getByText('这个版本没有提供安装命令')).toBeTruthy());
+    const buttons = within(steps()).getAllByRole('button', { name: '在终端运行' });
     expect(buttons).toHaveLength(2);
     expect(buttons.map((b) => b.getAttribute('aria-disabled'))).toEqual(['true', 'true']);
     expect(document.body.textContent).not.toMatch(/install_hooks/);

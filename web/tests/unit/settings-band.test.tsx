@@ -61,8 +61,8 @@ describe('能力 band saved on, backend not yet running it', () => {
     await waitFor(() => expect(row('plugins.coding_sessions')).not.toBeNull());
     const band = row('plugins.coding_sessions')!;
     const hidden = [...band.querySelectorAll('[aria-hidden="true"]')].map((el) => el.textContent).join(' ');
-    expect(hidden).not.toContain('接入 Claude Code 与 Codex');
-    expect(band.textContent).toContain('接入 Claude Code 与 Codex');
+    expect(hidden).not.toContain('读取本机 Claude Code 与 Codex 会话日志');
+    expect(band.textContent).toContain('读取本机 Claude Code 与 Codex 会话日志');
   });
 });
 
@@ -78,9 +78,9 @@ describe('names shared between pages and the settings search', () => {
     expect(offText('role')).toContain(labelOf('plugins.personal_agent'));
   });
 
-  it('says hooked sessions show under 每日简报 › 进行中, where external sessions are listed', async () => {
+  it('says read sessions show under 每日简报 › 进行中, where external sessions are listed', async () => {
     await mount('&group=privacy');
-    await waitFor(() => expect(row('hooks')?.textContent).toContain('每日简报 › 进行中'));
-    expect(row('hooks')!.textContent).not.toContain('任务 › 编码会话');
+    await waitFor(() => expect(row('agent_sessions')?.textContent).toContain('每日简报 › 进行中'));
+    expect(row('agent_sessions')!.textContent).not.toContain('任务 › 编码会话');
   });
 });

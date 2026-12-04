@@ -13,10 +13,10 @@ test('model group lists every saved ChatGPT account', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('a coding tool that is not hooked up shows its install steps', async ({ page }) => {
+test('the approval hook that is not installed shows its install steps', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('main.html#/settings?plugins=all&group=privacy&demo=hooks-off&item=hooks2&still=1');
-  await expect(page.getByRole('list', { name: 'Codex 接入步骤' }).getByRole('listitem')).toHaveCount(3);
+  await page.goto('main.html#/settings?plugins=all&group=privacy&demo=hooks-off&item=hooks&still=1');
+  await expect(page.getByRole('list', { name: 'Claude Code 审批 hook 安装步骤' }).getByRole('listitem')).toHaveCount(2);
   await expect(page.getByText(/install_hooks/)).toHaveCount(0);
   expect(errors).toEqual([]);
 });

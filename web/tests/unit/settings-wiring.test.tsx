@@ -401,13 +401,13 @@ describe('pi 账号与凭据', () => {
     expect(request.mock.calls.filter((c) => c[1] === '/model/settings').at(-1)?.[2]).toEqual({ provider: 'anthropic', clear_key: true });
   });
 
-  it('unbinds a coding tool through agentd and shows the hook state from /diag/state', async () => {
+  it('uninstalls the approval hook through agentd and shows the hook state from /diag/state', async () => {
     render(<Harness d={d}><SeeGroup /></Harness>);
     const claude = document.querySelector('[data-row="hooks"]')!;
-    expect(claude.textContent).toContain('已接入');
-    expect(document.querySelector('[data-row="hooks2"]')?.textContent).toContain('已安装，没收到事件');
-    await click(within(claude as HTMLElement).getByRole('button', { name: '解绑' }));
-    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '解绑' }));
+    expect(claude.textContent).toContain('已安装');
+    expect(document.querySelector('[data-row="hooks2"]')).toBeNull();
+    await click(within(claude as HTMLElement).getByRole('button', { name: '卸载' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '卸载' }));
     expect(sent('POST', '/integrations/hooks/disconnect')).toEqual({ target: 'claude' });
   });
 });
