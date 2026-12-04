@@ -160,8 +160,13 @@ export function setComposition(c: Record<string, unknown>, composition: Composit
   c.python = composition.python ?? '';
   c.agentd_launcher = composition.launcher ?? '';
   c.harness_sites = composition.harnessSites;
-  c.gsv_server = composition.gsvServer ?? '';
-  c.gsv_sidecar_script = composition.gsvSidecar ?? '';
+  if (composition.gsvServer !== null && composition.gsvSidecar !== null) {
+    c.gsv_server = composition.gsvServer;
+    c.gsv_sidecar_script = composition.gsvSidecar;
+  } else {
+    delete c.gsv_server;
+    delete c.gsv_sidecar_script;
+  }
   if (Object.keys(composition.missing).length > 0) c.missing_components = composition.missing;
   else delete c.missing_components;
 }

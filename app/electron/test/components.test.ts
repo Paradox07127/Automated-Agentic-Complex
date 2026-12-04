@@ -252,7 +252,7 @@ test('voice.gsv gives gsv_server and gsv_sidecar_script; absent or broken, both 
   assert.deepEqual([without.missing, without.gsvServer, without.gsvSidecar], [{}, null, null]);
   const written: Record<string, unknown> = {};
   setComposition(written, without);
-  assert.deepEqual([written.gsv_server, written.gsv_sidecar_script, 'missing_components' in written], ['', '', false]);
+  assert.deepEqual(['gsv_server' in written, 'gsv_sidecar_script' in written, 'missing_components' in written], [false, false, false]);
 
   const broken = voiceApp(join(root, 'broken'), 'mac');
   rmSync(broken.sidecar);
