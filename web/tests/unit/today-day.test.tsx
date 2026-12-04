@@ -156,7 +156,7 @@ describe('今天: 今日一句', () => {
   it('without a day summary 今日一句 carries today’s counts; with one it carries its headline', async () => {
     mount();
     const local = await screen.findByRole('region', { name: '今日摘要' }, { timeout: 3000 });
-    await waitFor(() => expect(local.textContent).toMatch(/个编码会话/), { timeout: 3000 });
+    await waitFor(() => expect(local.textContent).toMatch(/个智能体会话/), { timeout: 3000 });
     expect(local.textContent).toMatch(/^今日摘要今日数据汇总，非角色生成日报/);
     cleanup();
     const request = getBridge().agentd.request.bind(getBridge().agentd);
@@ -176,7 +176,7 @@ describe('今天: 今日一句 without the coding-sessions plug-in', () => {
     mount();
     const line = await screen.findByRole('region', { name: '今日摘要' }, { timeout: 3000 });
     await waitFor(() => expect(line.textContent).toMatch(/^今日摘要今日数据汇总，非角色生成日报下一条提醒 /), { timeout: 3000 });
-    expect(line.textContent).not.toMatch(/编码会话/);
+    expect(line.textContent).not.toMatch(/智能体会话/);
   });
 });
 
@@ -185,7 +185,7 @@ describe('今天: work memory first, today’s reads when it is absent', () => {
     const request = vi.spyOn(getBridge().agentd, 'request');
     mount();
     const line = await screen.findByRole('region', { name: '今日摘要' }, { timeout: 3000 });
-    await waitFor(() => expect(line.textContent).toMatch(/个编码会话/), { timeout: 3000 });
+    await waitFor(() => expect(line.textContent).toMatch(/个智能体会话/), { timeout: 3000 });
     expect(screen.queryByRole('region', { name: '当前任务' })).toBeNull();
     expect(request.mock.calls.some(([, path]) => path.startsWith('/memory/tasks'))).toBe(false);
   });

@@ -36,7 +36,7 @@ const toolWho = (t: Pick<Task, 'agent' | 'target'>) => (/codex/i.test(`${t.agent
 const stepsText = (t: Task) => (t.steps_total ? `第 ${Math.min(t.steps_done + 1, t.steps_total)} / ${t.steps_total} 步` : t.steps.length ? `第 ${Math.min(t.steps_done + 1, t.steps.length)} / ${t.steps.length} 步` : null);
 const dirOf = (t: Task) => (t.cwd ?? '').split(/[\\/]/).filter(Boolean).pop() ?? null;
 
-/** 进行中: the cards still live, waiting ones in 要你处理; external sessions stay with 编码会话. */
+/** 进行中: the cards still live, waiting ones in 要你处理; external sessions stay with 智能体会话. */
 export function runGroups(view: TasksView, cards: readonly BoardCard[], who: string, now: number): RowGroup[] {
   const wait: ListRow[] = [];
   const run: ListRow[] = [];
@@ -68,7 +68,7 @@ export function runGroups(view: TasksView, cards: readonly BoardCard[], who: str
   }
   return [
     ...(wait.length ? [{ key: 'wait', title: '待处理', vital: true, rows: wait }] : []),
-    ...(run.length ? [{ key: 'run', title: '运行中', note: '角色任务与派发编码会话', rows: run }] : []),
+    ...(run.length ? [{ key: 'run', title: '运行中', note: '角色任务与派发智能体会话', rows: run }] : []),
   ];
 }
 
@@ -100,7 +100,7 @@ export function doneGroups(tasks: readonly Task[], view: TasksView, who: string,
       id: t.id,
       title: t.title,
       state: s.text,
-      sub: [t.source === 'role' ? '角色任务' : (t.agent ?? '编码会话'), formatClock(at), ...(files ? [`产物 ${files}`] : [])],
+      sub: [t.source === 'role' ? '角色任务' : (t.agent ?? '智能体会话'), formatClock(at), ...(files ? [`产物 ${files}`] : [])],
       shape: s.shape,
       src: t.source === 'code' ? 'code' : 'role',
       who: t.source === 'code' ? toolWho(t) : who,

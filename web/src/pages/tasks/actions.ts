@@ -66,10 +66,10 @@ const REASON: Readonly<Record<string, string>> = {
   task_not_active: '任务已结束，不在运行中',
   unknown_character_task: '未找到该角色任务',
   unknown_session: '未找到该会话',
-  not_own: '外部编码会话不支持在此操作',
+  not_own: '外部智能体会话不支持在此操作',
   idle: '会话当前未运行，无法发送消息',
   archived: '会话已归档',
-  start_failed: '编码工具启动失败',
+  start_failed: '智能体工具启动失败',
   character_busy: '角色正在执行，请稍后再试',
   personal_runtime_required: '执行内核尚未就绪',
   checkpoint_missing: '未找到可继续的断点进度',
@@ -294,12 +294,12 @@ export function createTasksActions(d: ActionDeps) {
       case 'send_session': {
         const session = d.view.sessions.find((s) => s.own && s.task_id === task.id);
         if (!session) {
-          d.push('未找到该任务的编码会话', { severity: 'danger' });
+          d.push('未找到该任务的智能体会话', { severity: 'danger' });
           return;
         }
         try {
           await post(`/sessions/${seg(session.id)}/messages`, { text: a.text });
-          d.push('已发送至编码会话');
+          d.push('已发送至智能体会话');
           d.reload();
           return true;
         } catch (e) {

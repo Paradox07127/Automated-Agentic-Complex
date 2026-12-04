@@ -55,7 +55,7 @@ export function useOutboundRows(): OutRow[] {
     { key: 'wintext', label: '窗口文字', row: 'wintext', ...(typeof grain === 'string' && { detail: GRAIN_DETAIL[grain] }), on: toCloud('wintext', windowText) },
     { key: 'web', label: '网页正文', row: 'web', on: toCloud('web') },
     { key: 'typing', label: '输入的文字', row: 'typing', on: toCloud('typing') },
-    { key: 'agent_sessions', label: '编码会话', row: 'agent_sessions', on: toCloud('agent_sessions') },
+    { key: 'agent_sessions', label: '智能体会话', row: 'agent_sessions', on: toCloud('agent_sessions') },
   ];
 }
 

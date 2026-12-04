@@ -52,7 +52,7 @@ const KINDS: ReadonlyArray<{ id: SourceKind; label: string; icon: 'history' | 'e
 ];
 const ORIGIN: Record<string, string> = {
   work_event: '整理片段', native_ax: '窗口文字', native_ax_tree: '窗口控件', browser: '网页',
-  input_event: '交互', selection: '选中文字', local_ocr: '屏幕识读', hook: '编码会话',
+  input_event: '交互', selection: '选中文字', local_ocr: '屏幕识读', hook: '智能体会话',
 };
 const STATE: Record<string, string> = {
   working: '处理中', reading: '阅读', comparing: '比较', investigating: '排查',

@@ -259,7 +259,7 @@ describe('tasks: continue, session message, approvals, questions, goals', () => 
     const d = deps();
     await createTasksActions(d).onTask(pick(TASKS, T2))({ kind: 'send_session', text: '先跑测试' });
     expect(writes(calls)).toEqual([{ method: 'POST', path: `/sessions/${S_C07A}/messages`, body: { text: '先跑测试' } }]);
-    expect(d.push).toHaveBeenCalledWith('已发送至编码会话');
+    expect(d.push).toHaveBeenCalledWith('已发送至智能体会话');
   });
 
   it('approval decision carries the card generation; a 409 says 已在别处更新 and reloads', async () => {
@@ -835,19 +835,19 @@ describe('tasks: a coding session made from the editor', () => {
     expect(await screen.findByRole('heading', { name: '补测试' })).toBeTruthy();
   });
 
-  it('with 编码会话 off the editor offers no 编码会话', async () => {
+  it('with 智能体会话 off the editor offers no 智能体会话', async () => {
     pluginsOn('personal_agent');
     const { bridge } = install();
     mountPage(bridge, '&create=role');
     const form = await screen.findByRole('form', { name: '派发任务' });
     expect(within(form).getByRole('radio', { name: /角色任务/ })).toBeTruthy();
-    expect(within(form).queryByRole('radio', { name: '编码会话' })).toBeNull();
+    expect(within(form).queryByRole('radio', { name: '智能体会话' })).toBeNull();
   });
 
   it('a plugin_off refusal says the switch is off', async () => {
     const { bridge } = install((m, p) => (m === 'POST' && p === '/sessions' ? { status: 409, body: { error: 'plugin_off', plugin: 'coding_sessions' }, error: { code: 'plugin_off' } } : null));
     await send(bridge);
-    expect(await screen.findByText('派发失败：已在设置中关闭「编码会话」')).toBeTruthy();
+    expect(await screen.findByText('派发失败：已在设置中关闭「智能体会话」')).toBeTruthy();
   });
 });
 

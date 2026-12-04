@@ -109,7 +109,7 @@ export function OverviewPage() {
   }, [demo, q.data, snap, setDecided, setLast]);
   const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
   const plugins = usePlugins();
-  // 在做 lists 个人代理's role tasks and 编码会话's sessions; with both off it shows 已关闭.
+  // 在做 lists 个人代理's role tasks and 智能体会话's sessions; with both off it shows 已关闭.
   const runningOn = plugins.personal_agent || plugins.coding_sessions;
   const schedQ = useQuery({
     queryKey: ['overview', demo, 'schedules'],
@@ -200,11 +200,11 @@ export function OverviewPage() {
               state="off"
               mode="block"
               title="进行中"
-              reason="「派发任务与定时任务」与「编码会话」均已在设置中关闭，此处不展示执行中的角色任务、编码会话与定时任务。"
+              reason="「派发任务与定时任务」与「智能体会话」均已在设置中关闭，此处不展示执行中的角色任务、智能体会话与定时任务。"
               action={{ label: '前往开启', onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' }) }}
               more={
                 <Btn variant="ghost" size="sm" onClick={() => go({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' })}>
-                  编码会话
+                  智能体会话
                 </Btn>
               }
             >

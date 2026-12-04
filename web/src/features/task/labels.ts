@@ -3,7 +3,7 @@ import { formatClock, pendingKind, stateVisual, type EffectiveState, type Pendin
 
 export function sourceLabel(task: Pick<Task, 'source' | 'agent'>): string {
   if (task.source === 'role') return '角色任务';
-  return `${task.agent ?? ''} │ ${task.source === 'code' ? '编码会话' : '外部会话'}`;
+  return `${task.agent ?? ''} │ ${task.source === 'code' ? '智能体会话' : '外部会话'}`;
 }
 
 /** State key for the status lamp (StatusTag while waiting): stopped and queued get their own glyphs, everything else follows effectiveState. */

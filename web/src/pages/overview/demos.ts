@@ -3,7 +3,7 @@ import type { Demo } from '../../shell/types';
 // Demo list is the to-do list: every state below must open by URL and look right (prototype-v3 home ok / sparse / loading / error).
 export const demos: Demo[] = [
   { name: 'default', params: {} },
-  { name: 'sparse', params: { demo: 'sparse' } }, // 数据少：没有待处理和编码会话，一段对话
+  { name: 'sparse', params: { demo: 'sparse' } }, // 数据少：没有待处理和智能体会话，一段对话
   { name: 'light', params: { theme: 'light' } }, // 亮色主题
   { name: 'loading', params: { state: 'loading' } }, // 加载
   { name: 'error', params: { state: 'error' } }, // 刷新失败：保留上次数据并标时间

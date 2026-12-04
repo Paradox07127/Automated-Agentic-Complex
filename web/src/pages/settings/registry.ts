@@ -62,7 +62,7 @@ export const DELETE_WHAT: Record<string, string> = {
   wintext: '窗口文字',
   web: '网页正文摘要，以及由它推出的记忆',
   typing: '输入记录',
-  agent_sessions: '编码会话内容',
+  agent_sessions: '智能体会话内容',
 };
 
 export type SettingEffect = 'instant' | 'restartBackend' | 'restartAvatar' | 'groupApply' | 'action';
@@ -127,9 +127,9 @@ const RAW: Raw[] = [
   ['keys', 'privacy', '屏幕感知', '记录键鼠交互频次', '键盘 鼠标 键鼠计数'],
   ['plugins.screen_reading', 'privacy', '屏幕识读', '屏幕识读', '识读 截图 剪贴板 选中文本'],
   ['shot', 'privacy', '屏幕识读', '屏幕识读时附带截图', '截图 识读 额度'],
-  ['plugins.coding_sessions', 'privacy', '编码会话', '编码会话', 'Claude Code Codex 会话 日志 审批'],
-  ['agent_sessions', 'privacy', '编码会话', '允许读取编码会话', 'Claude Code Codex 会话 日志 工具 输入 输出 结果'],
-  ['hooks', 'privacy', '编码会话', 'Claude Code 桌面审批', 'hook 审批 权限 安装 卸载'],
+  ['plugins.coding_sessions', 'privacy', '智能体会话', '智能体会话', 'Claude Code Codex 会话 日志 审批'],
+  ['agent_sessions', 'privacy', '智能体会话', '允许读取智能体会话', 'Claude Code Codex 会话 日志 工具 输入 输出 结果'],
+  ['hooks', 'privacy', '智能体会话', 'Claude Code 桌面审批', 'hook 审批 权限 安装 卸载'],
   ['plugins.daily_brief', 'privacy', '每日简报', '每日简报功能', '简报 今日 周报 工作记录'],
   ['brief_daily', 'privacy', '每日简报', '启用每日简报', '简报 日报'],
   ['brief_weekly', 'privacy', '每日简报', '启用每周简报', '简报 周报'],

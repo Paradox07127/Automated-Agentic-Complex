@@ -14,7 +14,7 @@ export interface RunningSectionProps {
   q: RegionSource<unknown>;
   rows: RunRow[];
   convs: number;
-  /** Coding sessions in the rows; undefined with 编码会话 off. */
+  /** Coding sessions in the rows; undefined with 智能体会话 off. */
   code?: number | undefined;
   activeRuns: Record<string, ActiveRun>;
   now: number;
@@ -156,7 +156,7 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
       metaTitle={`${s.agent} │ ${dirOf(s.cwd)}${s.last_line ? ` │ 「${s.last_line}」` : ''}`}
       state={<Mark state={state} label={text} />}
       cap={<span className="num">{elapsed(now - (r.started ?? s.since))}</span>}
-      label={`${s.agent} │ ${s.title}，${text}，${s.own && s.task_id ? '打开任务详情' : '前往编码会话'}`}
+      label={`${s.agent} │ ${s.title}，${text}，${s.own && s.task_id ? '打开任务详情' : '前往智能体会话'}`}
       onClick={() => {
         // The tasks page lists no external session; its row switches to its terminal.
         if (s.own && s.task_id) go({ page: 'tasks', sel: s.task_id });
@@ -179,7 +179,7 @@ function Cell({ run, children }: { run?: string; children: ReactNode }) {
 const titleOf = (r: RunRow) => (r.k === 'conv' ? r.conv.title : r.k === 'task' ? r.task.title || '已撤回的任务' : r.session.title);
 
 /**
- * 02 进行中：执行中的对话、角色任务和编码会话，最多 3 行，其余收进「另有 N 个」折叠段。
+ * 02 进行中：执行中的对话、角色任务和智能体会话，最多 3 行，其余收进「另有 N 个」折叠段。
  * 收起的行里等你的不自动打开：它们要你做的事在 01 待处理。
  */
 export function RunningSection(p: RunningSectionProps) {
@@ -210,7 +210,7 @@ export function RunningSection(p: RunningSectionProps) {
                 对话 <span className="num">{p.convs}</span>
                 {p.code !== undefined && (
                   <>
-                    {' '}│ 编码 <span className="num">{p.code}</span>
+                    {' '}│ 智能体 <span className="num">{p.code}</span>
                   </>
                 )}
               </span>
@@ -237,7 +237,7 @@ export function RunningSection(p: RunningSectionProps) {
                 {cells(shown)}
                 {p.code === 0 && (
                   <Cell>
-                    <Empty inline title="当前没有编码会话" />
+                    <Empty inline title="当前没有智能体会话" />
                   </Cell>
                 )}
               </ul>

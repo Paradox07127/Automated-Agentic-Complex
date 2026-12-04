@@ -44,14 +44,14 @@ export function parseTodayParams(search: string): TodayParams {
 }
 
 /**
- * 今天 7 个编码会话，已完成 1 个；下一条提醒 15:20 组会带周报。null when there is neither.
+ * 今天 7 个智能体会话，已完成 1 个；下一条提醒 15:20 组会带周报。null when there is neither.
  * Counts 总览 shows elsewhere are left out: conversations (聊了什么), running (进行中) and waiting (待处理) sessions.
  */
 export function summaryText(snap: OverviewSnapshot, now: number, codingOn: boolean): string | null {
   const code = codeCounts(snap);
   const next = nextReminder(snap.reminders, now);
   const parts = [
-    !codingOn ? '' : code.total ? `今天 ${code.total} 个编码会话${code.done ? `，已完成 ${code.done} 个` : ''}` : '今天还没有编码会话',
+    !codingOn ? '' : code.total ? `今天 ${code.total} 个智能体会话${code.done ? `，已完成 ${code.done} 个` : ''}` : '今天还没有智能体会话',
     next ? `下一条提醒 ${reminderTime(next.due_at, now)} ${next.title}` : '',
   ].filter(Boolean);
   return parts.length ? `${parts.join('；')}。` : null;
@@ -125,7 +125,7 @@ export function timelineFromDay(episodes: readonly DayEpisode[], segments: WireD
     }
     for (const o of p.own) {
       const reg = sessions.find((x) => x.id === o.session_id);
-      put({ id: `own:${o.session_id}`, t0: secToMs(o.started_at), t1: secToMs(o.updated_at), title: short(o.title ?? reg?.title ?? '编码会话'), source: 'own', taskId: reg?.task_id ?? null, open: { sel: reg?.task_id ?? o.session_id }, origin: 'segment' });
+      put({ id: `own:${o.session_id}`, t0: secToMs(o.started_at), t1: secToMs(o.updated_at), title: short(o.title ?? reg?.title ?? '智能体会话'), source: 'own', taskId: reg?.task_id ?? null, open: { sel: reg?.task_id ?? o.session_id }, origin: 'segment' });
     }
   }
   for (const c of convs) {

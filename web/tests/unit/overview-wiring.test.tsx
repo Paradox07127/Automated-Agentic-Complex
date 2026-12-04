@@ -43,7 +43,7 @@ function gate() {
   return { wait, open: () => act(() => open()) };
 }
 
-// 进行中 reads only with 编码会话 and 个人代理 on.
+// 进行中 reads only with 智能体会话 and 个人代理 on.
 beforeEach(() => pluginsOn());
 
 afterEach(() => {
@@ -120,7 +120,7 @@ describe('overview reads', () => {
     expect(s.health).toBeNull();
     expect(s.diag_error).toBe('回复无法读取');
     expect(s.kernel?.runtime.id).toBe('codex');
-    expect(s.day.lane_errors).toEqual({ code: '读取编码记录失败：后台服务处理出错（500）' });
+    expect(s.day.lane_errors).toEqual({ code: '读取智能体记录失败：后台服务处理出错（500）' });
     expect(s.pending).toHaveLength(5);
   });
 

@@ -125,7 +125,7 @@ export function HomePage() {
   );
   const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
   const conn = snapshotOn ? connOf(q.data && snap.connection, q.isError) : connOf(health.data, health.isError);
-  // 在做 counts 编码会话's sessions and 个人代理's runs.
+  // 在做 counts 智能体会话's sessions and 个人代理's runs.
   const counts = { pending: pendingOn && q.data ? pending.length : null, ...(runningOn && { running: reads.running.data ? run.rows.length : null }) };
 
   useEffect(() => {
@@ -220,7 +220,7 @@ export function HomePage() {
             : r.k === 'task'
               ? { id: r.id, kind: '任务', title: r.task.title, sub: r.task.agent ?? null, go: () => go({ page: 'tasks', sel: r.id }) }
               : // The tasks page lists no external session; its row switches to its terminal.
-                { id: r.id, kind: '编码', title: r.session.title, sub: r.session.agent, go: () => (r.session.own ? go({ page: 'tasks', sel: r.session.task_id ?? r.id }) : act.onJumpSession(r.session)) },
+                { id: r.id, kind: '智能体', title: r.session.title, sub: r.session.agent, go: () => (r.session.own ? go({ page: 'tasks', sel: r.session.task_id ?? r.id }) : act.onJumpSession(r.session)) },
         )
       : null;
   const doing = [snap.role?.app ? `当前应用：${snap.role.app}` : null, snap.role?.doing].filter(Boolean).join(' │ ');

@@ -24,7 +24,7 @@ export function draftProblem(d: CreateDraft, canPick: boolean): string | null {
 }
 
 /** The refusal of a send whose plug-in agentd does not run. */
-export const offText = (kind: CreateKind) => `已在设置中关闭「${kind === 'code' ? '编码会话' : '派发任务与定时任务'}」`;
+export const offText = (kind: CreateKind) => `已在设置中关闭「${kind === 'code' ? '智能体会话' : '派发任务与定时任务'}」`;
 
 /** Sends the draft; `select` is the new task row's id (a coding session's own id), `label` names it in the toast. */
 export async function submitDraft(d: CreateDraft): Promise<{ select: string; label: string }> {

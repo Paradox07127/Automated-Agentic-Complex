@@ -7,7 +7,7 @@ import styles from './SegMeter.module.css';
 export interface SegMeterProps {
   /** 步骤（text + status） */
   steps: PlanStep[];
-  /** 类别（角色任务 mission、编码 neutral）；只写进 data-category，格子颜色只表示状态 */
+  /** 类别（角色任务 mission、智能体 neutral）；只写进 data-category，格子颜色只表示状态 */
   category?: 'mission' | 'neutral';
   /** 格 6 / 4 / 6 px；desk 上限 12 格，默认 main */
   size?: 'main' | 'mini' | 'desk';

@@ -230,8 +230,8 @@ describe(' 02 进行中', () => {
   it('without coding sessions a ghost row says so; 派发任务 stays in the action band only', () => {
     const go = vi.fn();
     const { container } = render(<RunningSection q={READY} rows={[]} convs={0} code={0} activeRuns={{}} now={NOW} lost={false} go={go} onJumpSession={noop} />);
-    expect(screen.getByText('当前没有编码会话')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '派发编码任务' })).toBeNull();
+    expect(screen.getByText('当前没有智能体会话')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '派发智能体任务' })).toBeNull();
     expect(container.textContent).not.toContain('派发任务');
   });
 });

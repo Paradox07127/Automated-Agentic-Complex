@@ -58,7 +58,7 @@ export interface CreateFormProps {
   onPickFolder: () => void;
 }
 
-/** 新建：类型由菜单项预选；角色任务写标题、要求和验收条件，编码任务选工具、目录和权限。 */
+/** 新建：类型由菜单项预选；角色任务写标题、要求和验收条件，智能体任务选工具、目录和权限。 */
 export function CreateForm({ draft, onChange, goals, canPick, onPickFolder }: CreateFormProps) {
   const set = (patch: Partial<CreateDraft>) => onChange({ ...draft, ...patch });
   const codeOn = usePlugins().coding_sessions;
@@ -68,7 +68,7 @@ export function CreateForm({ draft, onChange, goals, canPick, onPickFolder }: Cr
         label="新建类型"
         value={draft.kind}
         onChange={(v) => set({ kind: v as CreateKind })}
-        options={[{ value: 'role', label: '角色任务' }, ...(codeOn ? [{ value: 'code', label: '编码会话' }] : [])]}
+        options={[{ value: 'role', label: '角色任务' }, ...(codeOn ? [{ value: 'code', label: '智能体会话' }] : [])]}
       />
       {draft.kind === 'role' && (
         <label className={styles.field}>
@@ -112,9 +112,9 @@ export function CreateForm({ draft, onChange, goals, canPick, onPickFolder }: Cr
       {draft.kind === 'code' && (
         <>
           <div className={styles.field}>
-            <span>编码工具</span>
+            <span>智能体工具</span>
             <GameSeg
-              label="编码工具"
+              label="智能体工具"
               value={draft.agent}
               onChange={(v) => set({ agent: v as CreateDraft['agent'] })}
               options={[

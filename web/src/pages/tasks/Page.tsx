@@ -204,10 +204,10 @@ export function TasksPage() {
   const newLabel = tab === 'sched' ? '新建定时任务' : '派发任务';
   const emptyText = tab === 'run' ? '当前无运行中的任务' : tab === 'sched' ? '尚无定时任务' : '尚无历史任务记录';
   const plugins = usePlugins();
-  // Coding sessions are one kind of row in 进行中 and 已完成; with 编码会话 off that kind says 已关闭 over the list.
+  // Coding sessions are one kind of row in 进行中 and 已完成; with 智能体会话 off that kind says 已关闭 over the list.
   const codeOff =
     plugins.personal_agent && !plugins.coding_sessions && tab !== 'sched' ? (
-      <PowerState state="off" mode="block" title="编码会话" reason="已在「设置 › 感知」中关闭「编码会话」，此处不显示 Claude Code 与 Codex 会话。" action={{ label: '前往开启', onClick: () => go({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' }) }}>
+      <PowerState state="off" mode="block" title="智能体会话" reason="已在「设置 › 感知」中关闭「智能体会话」，此处不显示 Claude Code 与 Codex 会话。" action={{ label: '前往开启', onClick: () => go({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' }) }}>
         {null}
       </PowerState>
     ) : null;

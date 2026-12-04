@@ -53,7 +53,7 @@ export function TaskSections({ task, now, deliveries = [], steps = [], tools = [
         <section className={styles.sec}>
           <SecHead no="01" title="会话控制" right={<span className={styles.cap}>{task.agent} │ 实时输出请在终端查看</span>} />
           <div className={styles.send}>
-            <input className={styles.input} placeholder="向当前编码会话发送补充指令…" value={msg} onChange={(e) => setMsg(e.target.value)} aria-label="向编码会话发送指令" />
+            <input className={styles.input} placeholder="向当前智能体会话发送补充指令…" value={msg} onChange={(e) => setMsg(e.target.value)} aria-label="向智能体会话发送指令" />
             <Btn
               variant="ghost"
               disabled={msg.trim() === ''}

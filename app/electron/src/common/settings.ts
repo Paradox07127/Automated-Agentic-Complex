@@ -10,7 +10,7 @@ export type SettingValue = boolean | number | string;
 
 const PLUGIN_LABELS: Readonly<Record<PluginId, string>> = {
   light_ai: '轻量 AI（对话、语音、记忆）', screen_awareness: '屏幕感知', screen_reading: '屏幕识读', daily_brief: '每日简报',
-  coding_sessions: '编码会话', personal_agent: '个人代理', harness_bridge: '外部框架桥接', computer_use: '电脑操作',
+  coding_sessions: '智能体会话', personal_agent: '个人代理', harness_bridge: '外部框架桥接', computer_use: '电脑操作',
   external_access: '外部接入', motion_generation: '动作生成', motion_capture: '视频动捕',
 };
 
@@ -132,7 +132,7 @@ const ITEMS: Item[] = [
   toggle('share_window_text', '允许读取窗口文本', false),
   toggle('share_typed_text', '允许读取当前输入文本', false),
   toggle('share_actions', '记录操作时间线', false, 'none'),
-  toggle('share_agent_sessions', '允许读取编码会话', false),
+  toggle('share_agent_sessions', '允许读取智能体会话', false),
   toggle('share_screenshots', '屏幕识读时附带截图', false),
   toggle('sense_input_counts', '记录键鼠交互频次', true),
   toggle('redact_sensitive', '发送前脱敏敏感信息', true),

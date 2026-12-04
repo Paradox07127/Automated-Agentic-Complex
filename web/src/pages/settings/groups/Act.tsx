@@ -36,7 +36,7 @@ export function ActGroup() {
           id="k_ask"
           title={labelOf('k_ask')}
           desc={model.value('k_ask') === false ? '关闭后，角色将不再弹出提问卡片' : '当缺少关键信息时，角色可弹出提问卡片向您确认'}
-          info="仅控制角色的提问卡片；关闭时将取消未完成的后台提问任务。工具审批与编码会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
+          info="仅控制角色的提问卡片；关闭时将取消未完成的后台提问任务。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
           control={c.toggle('k_ask', labelOf('k_ask'))}
         />
       </SetSection>

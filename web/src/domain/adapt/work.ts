@@ -247,7 +247,7 @@ export function fromCodingReview(t: Task & { task_id: string; delivery_id: Deliv
     task_id: t.id as CanonicalTaskId,
     delivery_id: t.delivery_id,
     title: t.title,
-    source: `${t.agent ?? '编码工具'} │ ${t.title}`,
+    source: `${t.agent ?? '智能体工具'} │ ${t.title}`,
     since: t.updated_at,
     revision: 0,
     generation: 0,

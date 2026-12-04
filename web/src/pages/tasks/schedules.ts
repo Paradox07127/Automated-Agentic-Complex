@@ -153,7 +153,7 @@ export function triggerText(t: ScheduleTrigger): string {
     return `${when} ${t.at}`;
   }
   if (t.kind === 'weekly') return `每周${weekdayLabel(t.weekday)} ${t.at}`;
-  const tool = t.target === 'claude' ? 'Claude Code' : t.target === 'codex' ? 'Codex' : '编码';
+  const tool = t.target === 'claude' ? 'Claude Code' : t.target === 'codex' ? 'Codex' : '智能体';
   return `${tool}${t.project ? ` │ ${t.project}` : ''} 会话结束后`;
 }
 

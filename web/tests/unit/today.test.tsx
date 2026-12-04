@@ -16,7 +16,7 @@ import { pluginsOn, pluginsReset } from './plugins';
 beforeEach(() => {
   localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
-  // 进行中 and 派发任务 need 编码会话 and 个人代理.
+  // 进行中 and 派发任务 need 智能体会话 and 个人代理.
   pluginsOn();
 });
 
@@ -91,7 +91,7 @@ describe('今天', () => {
   it('with 开发者模式 off there is no role band and no screenshot readout', async () => {
     setDevMode(false);
     mount();
-    await screen.findAllByText(/个编码会话/, undefined, { timeout: 3000 });
+    await screen.findAllByText(/个智能体会话/, undefined, { timeout: 3000 });
     expect(document.querySelector('[data-band]')).toBeNull();
     expect(screen.queryByRole('link', { name: /前往角色页/ })).toBeNull();
     expect(document.body.textContent).not.toContain('截图');
@@ -107,7 +107,7 @@ describe('今天', () => {
   it('heads the day with 今日一句 and the readouts; 待处理 leads the left column, 进行中 the right', async () => {
     mount();
     const line = await screen.findByRole('region', { name: '今日摘要' }, { timeout: 3000 });
-    await waitFor(() => expect(line.textContent).toMatch(/^今日摘要今日数据汇总，非角色生成日报今天 \d+ 个编码会话/), { timeout: 3000 });
+    await waitFor(() => expect(line.textContent).toMatch(/^今日摘要今日数据汇总，非角色生成日报今天 \d+ 个智能体会话/), { timeout: 3000 });
     // 聊了什么 and 进行中 count those; the line does not say them again.
     expect(line.textContent).not.toMatch(/段对话|进行中|待批准/);
     expect(within(screen.getByRole('list', { name: '读数' })).getAllByRole('listitem').length).toBeGreaterThan(0);
@@ -121,7 +121,7 @@ describe('今天', () => {
   it('the page has one name, 每日简报, and no 派发任务: the action band draws its buttons alike', async () => {
     mount('&demo=sparse');
     await screen.findByRole('tablist', { name: '简报页签' }, { timeout: 3000 });
-    await screen.findByText('当前没有编码会话');
+    await screen.findByText('当前没有智能体会话');
     expect(document.body.textContent).not.toContain('今日简报');
     expect(document.body.textContent).not.toContain('工业简报');
     const band = screen.getByRole('toolbar', { name: '常用操作' });

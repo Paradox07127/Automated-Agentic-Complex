@@ -104,7 +104,7 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
   const conv = task.conversation_id;
   const where = code ? (
     <span>
-      {task.agent ?? '编码'} │ 编码会话{task.cwd ? <> │ <span className="num">{task.cwd}</span></> : null}
+      {task.agent ?? '智能体'} │ 智能体会话{task.cwd ? <> │ <span className="num">{task.cwd}</span></> : null}
     </span>
   ) : (
     <span>
@@ -218,7 +218,7 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
             />
             <pre className={styles.logs}>{lines.isError ? '未能读取会话输出' : lines.data == null ? <><Spinner label="正在读取会话输出" /> 正在读取会话输出…</> : lines.data.length ? lines.data.slice(-6).map((l) => `› ${l}`).join('\n') : '尚无输出'}</pre>
             <div className={styles.send}>
-              <Field label="给编码会话发消息" placeholder="向该会话发送补充指令…" value={msg} onChange={setMsg} />
+              <Field label="给智能体会话发消息" placeholder="向该会话发送补充指令…" value={msg} onChange={setMsg} />
               <Btn size="sm" variant="ghost" disabled={!msg.trim()} disabledReason="请先输入发送内容" onClick={async () => {
                 const sent = msg;
                 if (await actions.onTask(task)({ kind: 'send_session', text: sent.trim() })) setMsg((m) => (m === sent ? '' : m));

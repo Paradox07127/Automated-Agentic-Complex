@@ -23,7 +23,7 @@ export const SOURCE: Record<TodaySource, { icon: IconName; label: string }> = {
   chat: { icon: 'send', label: '对话' },
 };
 
-const ORIGIN: Record<TimelineEntry['origin'], string> = { l1: '会话摘要', episode: '活动片段', segment: '编码记录', conv: '对话记录' };
+const ORIGIN: Record<TimelineEntry['origin'], string> = { l1: '会话摘要', episode: '活动片段', segment: '智能体记录', conv: '对话记录' };
 
 export interface DayTimelineProps {
   q: RegionSource<TimelineEntry[]>;

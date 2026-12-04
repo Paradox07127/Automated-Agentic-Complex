@@ -213,7 +213,7 @@ describe('home disc', () => {
     expect(within(tabs).getAllByRole('tab').map((t) => t.textContent?.replace(/\d+/g, ''))).toEqual(['待处理', '进行中']);
     fireEvent.click(within(tabs).getByRole('tab', { name: /^进行中/ }));
     const running = screen.getByRole('tabpanel', { name: '进行中' });
-    expect(within(running).getAllByRole('button', { name: /^(对话|任务|编码)：/ }).length).toBeGreaterThan(0);
+    expect(within(running).getAllByRole('button', { name: /^(对话|任务|智能体)：/ }).length).toBeGreaterThan(0);
   });
 
   it('switches to the terminal of an external coding session in 在做, which the tasks page does not list', async () => {
@@ -222,7 +222,7 @@ describe('home disc', () => {
     const tabs = await screen.findByRole('tablist', { name: '圆盘' }, { timeout: 3000 });
     fireEvent.click(within(tabs).getByRole('tab', { name: /^进行中/ }));
     const running = screen.getByRole('tabpanel', { name: '进行中' });
-    for (const b of within(running).getAllByRole('button', { name: /^编码：/ })) fireEvent.click(b);
+    for (const b of within(running).getAllByRole('button', { name: /^智能体：/ })) fireEvent.click(b);
     expect(jump.mock.calls.map(([id]) => id)).toEqual(expect.arrayContaining([S_9A41]));
     expect(window.location.hash).not.toContain('ext');
   });
@@ -584,7 +584,7 @@ describe('home with the plug-ins at their defaults', () => {
     }
   });
 
-  it('the report counts no 在做 while neither 编码会话 nor 个人代理 is on', async () => {
+  it('the report counts no 在做 while neither 智能体会话 nor 个人代理 is on', async () => {
     pluginsOn('daily_brief');
     mount('&state=empty');
     expect((await screen.findByRole('button', { name: /^今日任务/ }, { timeout: 3000 })).textContent).not.toContain('进行中');

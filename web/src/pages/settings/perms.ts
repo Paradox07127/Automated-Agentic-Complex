@@ -11,7 +11,7 @@ const PERM_INFO: Array<Omit<PermRow, 'state'>> = [
   { kind: 'accessibility', label: '辅助功能', purpose: '用于读取窗口文本及执行电脑操作', features: ['允许读取窗口文本', '电脑操作'] },
   { kind: 'microphone', label: '麦克风与语音识别', purpose: '用于按住语音输入', features: ['按住语音输入'] },
   { kind: 'inputMonitoring', label: '输入监控', purpose: '用于按住语音输入全局快捷键', features: ['按住语音输入'] },
-  { kind: 'automation', label: '自动化（终端）', purpose: '用于控制「终端」以跳转至编码会话', features: ['跳转至终端'] },
+  { kind: 'automation', label: '自动化（终端）', purpose: '用于控制「终端」以跳转至智能体会话', features: ['跳转至终端'] },
   { kind: 'browserAutomation', label: '自动化（浏览器）', purpose: '用于读取 Safari 与 Chrome 当前标签页的网址', features: ['读取浏览器网址'] },
   { kind: 'notifications', label: '通知', purpose: '用于发送系统通知', features: ['系统通知'] },
 ];

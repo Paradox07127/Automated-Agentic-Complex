@@ -81,6 +81,6 @@ describe('names shared between pages and the settings search', () => {
   it('says read sessions show under 每日简报 › 进行中, where external sessions are listed', async () => {
     await mount('&group=privacy');
     await waitFor(() => expect(row('agent_sessions')?.textContent).toContain('每日简报 › 进行中'));
-    expect(row('agent_sessions')!.textContent).not.toContain('任务 › 编码会话');
+    expect(row('agent_sessions')!.textContent).not.toContain('任务 › 智能体会话');
   });
 });

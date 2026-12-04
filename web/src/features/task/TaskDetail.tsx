@@ -49,7 +49,7 @@ export interface TaskDetailProps {
   files?: FileEffect[];
   /** 步骤、工具、文件的读取状态 */
   stepsStatus?: 'ok' | 'loading' | 'error';
-  /** 编码或外部会话 id（跳到终端） */
+  /** 智能体或外部会话 id（跳到终端） */
   sessionId?: string | null;
   /** 上一次决定失败的原因 */
   decideFail?: DecideFailCode | null;

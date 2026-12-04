@@ -23,7 +23,7 @@ export interface OverviewTabProps extends BriefTabProps {
   isToday: boolean;
   /** 今日一句; undefined while it is read, null when the day has none. */
   line: DayLine | null | undefined;
-  /** 待批准, drawn only today with Agent 内核 or 编码会话 on. */
+  /** 待批准, drawn only today with Agent 内核 or 智能体会话 on. */
   pending: ReactNode;
   /** 在做, drawn only today; false with its plug-ins off. */
   running: ReactNode;
@@ -122,7 +122,7 @@ const ERR_KIND: Record<WireBriefError['kind'], [string, string]> = {
   task: ['任务', '未命名任务'],
   run: ['角色进程', '角色运行失败'],
   turn: ['对话', '该轮对话未能完成'],
-  session: ['编码会话', '编码会话出错'],
+  session: ['智能体会话', '智能体会话出错'],
 };
 
 /** The day's 出错, the very `/brief/day` errors the readout counts, newest first: a row opens its task, else its turn in
@@ -233,7 +233,7 @@ export function OverviewTab(p: OverviewTabProps) {
                           height="compact"
                           category="mission"
                           title={task.title || '未命名任务'}
-                          sub={`${task.source === 'role' ? '角色任务' : '编码任务'}${failed ? ' │ 出错' : ''}`}
+                          sub={`${task.source === 'role' ? '角色任务' : '智能体任务'}${failed ? ' │ 出错' : ''}`}
                           right={<span className="num">{formatClock(task.updated_at)}</span>}
                           data-err={failed || undefined}
                           onClick={() => p.onTask(task.id)}

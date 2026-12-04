@@ -176,7 +176,7 @@ export function ReviewPaper({ review, kernelName, busy, decideFail, onAction, qu
 export function CodeReviewPaper({ verify, onReview }: { verify: { exit_code: number | null; reason: string | null } | null; onReview: (v: 'accept' | 'reject') => void }) {
   return (
     <div className={styles.paper} data-depth="" data-theme="light">
-      <h4>验收编码结果</h4>
+      <h4>验收智能体结果</h4>
       <p>{verify ? (verify.reason === 'no_verify_cmd' ? `${verifyText(verify)}，结果待复核` : verifyText(verify)) : '无检查结果'}</p>
       <div className={styles.btns}>
         <Btn size="sm" variant="primary" onClick={() => onReview('accept')}>

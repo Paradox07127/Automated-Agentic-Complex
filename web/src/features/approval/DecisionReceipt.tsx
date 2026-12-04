@@ -10,7 +10,7 @@ export interface DecisionReceiptProps {
   outcome: ApprovalOutcome;
   /** 发起方，例如「Codex」，用在超时后果里 */
   agent?: string;
-  /** 去终端；只有编码工具的 hook 审批有 */
+  /** 去终端；只有智能体工具的 hook 审批有 */
   onGoTerminal?: () => void;
   /** 卡从哪来：hook 超时后工具回到自己终端里的确认框；自有会话和派活卡没有终端可去 */
   origin: ApprovalOrigin;

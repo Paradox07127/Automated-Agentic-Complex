@@ -74,7 +74,7 @@ describe('409 plugin_off', () => {
   });
 });
 
-describe('每日简报 with 编码会话 off', () => {
+describe('每日简报 with 智能体会话 off', () => {
   it('keeps 进行中 for 个人代理 with nothing about coding sessions and no 已在其他位置更新', async () => {
     pluginsOn('daily_brief', 'personal_agent');
     asAgentd();
@@ -82,7 +82,7 @@ describe('每日简报 with 编码会话 off', () => {
     const run = await screen.findByRole('region', { name: '进行中' }, { timeout: 3000 });
     await settle();
     expect(within(run).queryByRole('alert')).toBeNull();
-    expect(within(run).queryByText(/编码/)).toBeNull();
+    expect(within(run).queryByText(/智能体/)).toBeNull();
     expect(document.body.textContent).not.toContain('已在其他位置更新');
     expect(within(run).getByRole('button', { name: /^定时任务/ })).toBeTruthy();
   });
@@ -103,7 +103,7 @@ describe('每日简报 with 编码会话 off', () => {
     expect(document.body.textContent).not.toContain('已在其他位置更新');
   });
 
-  it('reads neither 编码会话 nor 个人代理 for the task desk and names no 编码会话 on the page while both are off', async () => {
+  it('reads neither 智能体会话 nor 个人代理 for the task desk and names no 智能体会话 on the page while both are off', async () => {
     pluginsOn('daily_brief');
     const paths = asAgentd();
     mount(OverviewPage);
@@ -115,10 +115,10 @@ describe('每日简报 with 编码会话 off', () => {
     const line = screen.getByRole('region', { name: '今日摘要' }).textContent ?? '';
     // 进行中's 已关闭 strip names the switch.
     const off = screen.getByRole('status', { name: '进行中' }).textContent ?? '';
-    expect(document.body.textContent?.replace(line, '').replace(off, '')).not.toContain('编码会话');
+    expect(document.body.textContent?.replace(line, '').replace(off, '')).not.toContain('智能体会话');
   });
 
-  it('reads the task desk again once 个人代理 and 编码会话 turn on after the page read', async () => {
+  it('reads the task desk again once 个人代理 and 智能体会话 turn on after the page read', async () => {
     pluginsOn('daily_brief');
     const paths = asAgentd(['daily_brief', 'personal_agent', 'coding_sessions']);
     mount(OverviewPage);
@@ -138,7 +138,7 @@ describe('每日简报 with 编码会话 off', () => {
     expect(within(band).getAllByRole('button').map((b) => b.textContent?.replace(/[⌃⌥⌘].*$/, ''))).toEqual(['快速输入', '屏幕识读', '命令面板']);
   });
 
-  it('shows no error in 进行中 while agentd still has 编码会话 and 个人代理 off after they were switched on', async () => {
+  it('shows no error in 进行中 while agentd still has 智能体会话 and 个人代理 off after they were switched on', async () => {
     pluginsOn('daily_brief', 'personal_agent', 'coding_sessions');
     const paths = asAgentd(['daily_brief']);
     mount(OverviewPage);

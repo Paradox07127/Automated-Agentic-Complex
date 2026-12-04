@@ -132,7 +132,7 @@ describe('task detail: notes and messages', () => {
       (path.endsWith('/messages') ? { status: 409, body: { error: 'busy' }, error: { code: 'busy' } } : await real(method, path, body)) as never);
     window.agenticComplex = bridge;
     mount(T2);
-    const field = screen.getByRole('textbox', { name: '给编码会话发消息' }) as HTMLInputElement;
+    const field = screen.getByRole('textbox', { name: '给智能体会话发消息' }) as HTMLInputElement;
     fireEvent.change(field, { target: { value: '先跑测试' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(bridge.agentd.request).toHaveBeenCalledWith('POST', `/sessions/${S_C07A}/messages`, { text: '先跑测试' }));
@@ -148,7 +148,7 @@ describe('task detail: notes and messages', () => {
       (path.endsWith('/messages') ? await new Promise<unknown>((r) => (land = r)) : await real(method, path, body)) as never);
     window.agenticComplex = bridge;
     mount(T2);
-    const field = screen.getByRole('textbox', { name: '给编码会话发消息' }) as HTMLInputElement;
+    const field = screen.getByRole('textbox', { name: '给智能体会话发消息' }) as HTMLInputElement;
     fireEvent.change(field, { target: { value: '先跑测试' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(bridge.agentd.request).toHaveBeenCalledWith('POST', `/sessions/${S_C07A}/messages`, { text: '先跑测试' }));

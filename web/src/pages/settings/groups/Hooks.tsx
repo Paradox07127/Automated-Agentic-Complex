@@ -27,7 +27,7 @@ function tag(h: Hook) {
   return h.installed ? <StatusLamp size="sm" state="ok" label="已安装" /> : <StatusLamp size="sm" state="idle" label="未安装" />;
 }
 
-/** Claude Code's approval hook under 编码会话: installed or not from `/diag/state`, the install steps while it is not, removal through agentd. */
+/** Claude Code's approval hook under 智能体会话: installed or not from `/diag/state`, the install steps while it is not, removal through agentd. */
 export function HookRows() {
   const { model, ro, diag, reload } = useSettings();
   const bridge = getBridge();

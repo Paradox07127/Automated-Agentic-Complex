@@ -51,7 +51,7 @@ const NODE_DEF: ReadonlyArray<[NodeId, string, number, number]> = [
   ['tts', '语音', 5, 1],
   ['play', '播放', 6, 1],
   ['motion', '动作', 7, 1],
-  ['hook', '编码 hook', 0, 2],
+  ['hook', '审批 hook', 0, 2],
   ['sess', '会话', 1, 2],
   ['appr', '审批', 2, 2],
   ['memx', '记忆提取', 4, 2],

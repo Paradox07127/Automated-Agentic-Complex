@@ -8,7 +8,7 @@ export interface RowProps {
   title: ReactNode;
   /** 副行 */
   sub?: ReactNode;
-  /** 左类别条：角色任务 / 编码会话 / 外部会话（虚线框） */
+  /** 左类别条：角色任务 / 智能体会话 / 外部会话（虚线框） */
   category?: 'mission' | 'neutral' | 'ext' | 'none';
   /** 「需要你」：类别条换成等你橙 */
   attention?: boolean;

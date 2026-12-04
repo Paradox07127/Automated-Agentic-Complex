@@ -71,7 +71,7 @@ describe('总览 readouts open what they count', () => {
     const rows = [...sheet.querySelectorAll<HTMLElement>('[data-err]')];
     expect(rows.map((r) => r.textContent)).toEqual([
       '下载资源索引13:10 │ 角色进程 │ network',
-      '编码会话出错12:40 │ 编码会话 │ error',
+      '智能体会话出错12:40 │ 智能体会话 │ error',
       '该轮对话未能完成11:30 │ 对话 │ timeout',
       '整理 11 月发票09:05 │ 任务 │ verify_failed',
     ]);

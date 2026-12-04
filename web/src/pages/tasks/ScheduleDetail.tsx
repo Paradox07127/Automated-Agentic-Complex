@@ -113,7 +113,7 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
                   下一次 <b>{dayText(s.next_run_at, now)}</b>
                 </>
               ) : t.kind === 'session_done' ? (
-                `下一次：${t.target === 'codex' ? 'Codex' : t.target === 'claude' ? 'Claude Code' : '编码工具'}${t.project ? ` 在 ${t.project}` : ''} 的会话结束时`
+                `下一次：${t.target === 'codex' ? 'Codex' : t.target === 'claude' ? 'Claude Code' : '智能体工具'}${t.project ? ` 在 ${t.project}` : ''} 的会话结束时`
               ) : (
                 '下一次 —'
               )}

@@ -151,7 +151,7 @@ describe('diag empty flow', () => {
   it('counts an unvisited node as 0 次; the 记忆管线 stations keep no count', () => {
     const { nodes, edges } = flowOf({ turns: [], decisions: [], since: 0, failAt: {}, voiceDown: false, hookSub: '未安装', hourly: null });
     const { container } = render(<DgFlow nodes={nodes} edges={edges} sel={null} onPick={noop} onStation={noop} live={null} dead={false} calm />);
-    const plates = [...container.querySelectorAll('button')].filter((b) => !b.textContent?.includes('编码 hook'));
+    const plates = [...container.querySelectorAll('button')].filter((b) => !b.textContent?.includes('审批 hook'));
     const counts = plates.filter((b) => !b.hasAttribute('data-station')).map((b) => b.children[2]?.textContent);
     expect(counts.length).toBe(10);
     expect(counts.every((c) => c === '0 次')).toBe(true);

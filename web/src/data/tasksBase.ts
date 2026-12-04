@@ -129,7 +129,7 @@ async function part<T, R>(path: string, map: (body: T, now: number) => R[]): Pro
   return { res, rows: res.body ? map(res.body, appNow()) : [] };
 }
 
-/** Which pending endpoints to read: `/approvals` needs 个人代理 / 编码会话 / 外部接入, `/agent/interactions` needs 个人代理. */
+/** Which pending endpoints to read: `/approvals` needs 个人代理 / 智能体会话 / 外部接入, `/agent/interactions` needs 个人代理. */
 export interface PendingReads {
   approvals: boolean;
   interactions: boolean;
@@ -221,7 +221,7 @@ const roleQuery = (roleFail: boolean, demo: string | null) => (window.agenticCom
 const readRoles = (roleFail: boolean, demo: string | null) => (q: string) => get<{ tasks: WireTaskRow[]; next_cursor: string | null }>(`/agent/tasks?${roleQuery(roleFail, demo)}${q}`);
 const readVersions = (q: string) => get<{ deliveries: WireDelivery[]; next_cursor: string | null }>(`/agent/deliveries?${q}`);
 
-/** The plug-ins the task list reads for: `sessions` 编码会话's `/sessions`, `agent` 个人代理's `/tasks`, `/agent/goals` and `/agent/runs`. */
+/** The plug-ins the task list reads for: `sessions` 智能体会话's `/sessions`, `agent` 个人代理's `/tasks`, `/agent/goals` and `/agent/runs`. */
 export interface ListReads {
   sessions: boolean;
   agent: boolean;
@@ -230,7 +230,7 @@ export interface ListReads {
 /** A read whose plug-in is off: not sent, read as empty. */
 const off = <T>(body: T): Promise<Got<T> & { next: null }> => Promise.resolve({ status: 200, body, next: null });
 
-/** The task list's reads: `/agent/tasks`, `/agent/deliveries`, `/tasks`, `/agent/goals`, `/agent/runs` (个人代理) and `/sessions` (编码会话). */
+/** The task list's reads: `/agent/tasks`, `/agent/deliveries`, `/tasks`, `/agent/goals`, `/agent/runs` (个人代理) and `/sessions` (智能体会话). */
 export async function loadTasksList(roleFail: boolean, on: ListReads, demo: string | null = null, all = false): Promise<TasksListPage> {
   const demoCode = demo === 'code-review' && !window.agenticComplex;
   const [conn, role, versions, ledger, sessions, goals, runs] = await Promise.all([

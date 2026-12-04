@@ -33,7 +33,7 @@ describe('resolveWorkRoute', () => {
     expect(resolveWorkRoute(p, { kind: 'reminders' })).toEqual(BRIEF_SWITCH);
   });
 
-  it('does not send 编码会话 alone to the tasks page, which 个人代理 gates', () => {
+  it('does not send 智能体会话 alone to the tasks page, which 个人代理 gates', () => {
     expect(resolveWorkRoute(only('light_ai', 'coding_sessions'), { kind: 'pending' })).toEqual(BRIEF_SWITCH);
   });
 });

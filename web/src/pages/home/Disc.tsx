@@ -19,7 +19,7 @@ export interface DiscProps {
   urgent: readonly PendingItem[];
   /** Absent while 日报与简报 is off: nothing reads today's runs. */
   report: Report | null;
-  /** What runs now; null while neither 编码会话 nor 个人代理 is on. */
+  /** What runs now; null while neither 智能体会话 nor 个人代理 is on. */
   running: readonly RunItem[] | null;
   /** Each settles once agentd has answered, so the item's buttons stay off until then. */
   act: {
@@ -119,7 +119,7 @@ function ReportPlate({ done, total, running, onClick }: Report & { onClick: () =
 /** A running conversation, task or coding session on the 在做 page. */
 export interface RunItem {
   id: string;
-  kind: '对话' | '任务' | '编码';
+  kind: '对话' | '任务' | '智能体';
   title: string;
   /** Agent or project, when known. */
   sub: string | null;

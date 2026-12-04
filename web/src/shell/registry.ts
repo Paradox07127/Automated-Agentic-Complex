@@ -28,7 +28,7 @@ export const SWITCH_NAME: Record<PluginId, string> = {
   screen_awareness: '屏幕感知',
   screen_reading: '屏幕识读',
   daily_brief: '每日简报',
-  coding_sessions: '编码会话',
+  coding_sessions: '智能体会话',
   personal_agent: '派发任务与定时任务',
   harness_bridge: '外部执行内核接入（Codex / Claude Code / ACP）',
   computer_use: '电脑操作',

@@ -221,7 +221,7 @@ export interface RunningRead {
   runs: WireRun[];
 }
 
-/** 进行中: `/sessions` with 编码会话 on and `/agent/runs` with 个人代理 on; one that is off reads empty. */
+/** 进行中: `/sessions` with 智能体会话 on and `/agent/runs` with 个人代理 on; one that is off reads empty. */
 export async function readRunning(on: { sessions: boolean; runs: boolean }): Promise<RunningRead> {
   const [s, r] = await Promise.all([
     on.sessions ? orNone(get<{ sessions: WireSession[] }>('/sessions'), { sessions: [] }) : { sessions: [] },
@@ -316,8 +316,8 @@ export function overviewOf(p: OverviewParts): OverviewSnapshot {
   const laneErrors: Record<string, string> = {};
   if (p.runningError) laneErrors.runs = `读取运行记录失败：${p.runningError}`;
   const segments = p.day ? part({ status: 'fulfilled', value: p.day }, (d) => daySegments(d, sessions)) : null;
-  if (p.day && !segments) laneErrors.code = '读取编码记录失败：回复无法读取';
-  else if (p.dayError) laneErrors.code = `读取编码记录失败：${p.dayError}`;
+  if (p.day && !segments) laneErrors.code = '读取智能体记录失败：回复无法读取';
+  else if (p.dayError) laneErrors.code = `读取智能体记录失败：${p.dayError}`;
 
   return {
     now,

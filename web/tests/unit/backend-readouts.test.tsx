@@ -147,7 +147,7 @@ describe('coding task verify result', () => {
     const { container } = mountTaskDetail(t);
     expect((container.textContent ?? '').match(/没有设置检查命令/g)).toHaveLength(1);
     expect(container.textContent).not.toContain('no_verify_cmd');
-    expect(screen.getByRole('heading', { name: '验收编码结果' }).parentElement?.textContent).toContain('结果待复核');
+    expect(screen.getByRole('heading', { name: '验收智能体结果' }).parentElement?.textContent).toContain('结果待复核');
   });
   it.each(['succeeded', 'failed'] as const)('a %s task without a verify command says nothing about review', (state) => {
     const t = fromLedgerTask(ledger({ state, result: { exit_code: null, output_tail: null, reason: 'no_verify_cmd' } }));

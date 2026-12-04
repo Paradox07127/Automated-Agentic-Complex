@@ -96,14 +96,14 @@ describe('settings › 隐私', () => {
         <SeeGroup />
       </Harness>,
     );
-    const toggle = screen.getByRole('switch', { name: '允许读取编码会话' });
+    const toggle = screen.getByRole('switch', { name: '允许读取智能体会话' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(native.rows.agent_sessions).toMatchObject({ default: false, restart: 'none', destructive: true });
     await act(async () => fireEvent.click(toggle));
     expect(save).toHaveBeenCalledWith({ agent_sessions: true });
     save.mockClear();
     await act(async () => fireEvent.click(toggle));
-    expect(screen.getByRole('dialog', { name: '关闭「允许读取编码会话」并删除已收集的内容？' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '关闭「允许读取智能体会话」并删除已收集的内容？' })).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '关闭并删除' })));
     expect(consent).toHaveBeenCalledWith('agent_sessions');

@@ -91,7 +91,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, canPick
         <div className={styles.form} role="form" aria-label={title} data-nav-target="task-create">
           {!d.scheduleId && (
             <Row label="执行主体">
-              <GameSeg label="执行主体" value={d.type} options={[{ value: 'role', label: `${who}（角色任务）` }, ...(codeOn ? [{ value: 'code', label: '编码会话' }] : [])]} onChange={(v) => set({ type: v as EditDraft['type'], ...(v === 'code' ? { when: 'now' as const } : {}) })} />
+              <GameSeg label="执行主体" value={d.type} options={[{ value: 'role', label: `${who}（角色任务）` }, ...(codeOn ? [{ value: 'code', label: '智能体会话' }] : [])]} onChange={(v) => set({ type: v as EditDraft['type'], ...(v === 'code' ? { when: 'now' as const } : {}) })} />
             </Row>
           )}
           {role && !d.scheduleId && (
@@ -109,8 +109,8 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, canPick
           </Row>
           {!role && (
             <>
-              <Row label="编码工具">
-                <GameSeg label="编码工具" value={d.agent} options={[{ value: 'claude', label: 'Claude Code' }, { value: 'codex', label: 'Codex' }]} onChange={(v) => set({ agent: v as EditDraft['agent'] })} />
+              <Row label="智能体工具">
+                <GameSeg label="智能体工具" value={d.agent} options={[{ value: 'claude', label: 'Claude Code' }, { value: 'codex', label: 'Codex' }]} onChange={(v) => set({ agent: v as EditDraft['agent'] })} />
               </Row>
               <Row label="目录">
                 <span className={styles.dir}>
@@ -135,7 +135,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, canPick
               <GameSeg
                 label="触发"
                 value={d.trig}
-                options={[{ value: 'daily', label: '按星期重复' }, { value: 'weekly', label: '每周一次' }, { value: 'session_done', label: '编码会话结束后' }]}
+                options={[{ value: 'daily', label: '按星期重复' }, { value: 'weekly', label: '每周一次' }, { value: 'session_done', label: '智能体会话结束后' }]}
                 onChange={(v) => set({ trig: v as EditDraft['trig'] })}
               />
             </Row>
@@ -190,7 +190,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, canPick
           <div className={styles.preview}>
             <Clock size={18} />
             {d.trig === 'session_done' ? (
-              <b>下一次：{d.target === 'codex' ? 'Codex' : d.target === 'claude' ? 'Claude Code' : '编码工具'}{d.project.trim() ? ` 在 ${d.project.trim()}` : ''} 的会话结束时</b>
+              <b>下一次：{d.target === 'codex' ? 'Codex' : d.target === 'claude' ? 'Claude Code' : '智能体工具'}{d.project.trim() ? ` 在 ${d.project.trim()}` : ''} 的会话结束时</b>
             ) : next != null ? (
               <b>
                 下一次：{dayText(next, now)} │ 还有 {spanText(next - now)}

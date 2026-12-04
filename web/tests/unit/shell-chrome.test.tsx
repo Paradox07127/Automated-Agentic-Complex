@@ -118,7 +118,7 @@ describe('CommandBar', () => {
           sub="隐私"
           right={<span>已连接</span>}
           action={<button type="button">派发任务</button>}
-          bottom={<span>3 段对话，6 个编码会话</span>}
+          bottom={<span>3 段对话，6 个智能体会话</span>}
         />
         <TabsPage />
       </>
@@ -127,7 +127,7 @@ describe('CommandBar', () => {
     expect(within(nav.querySelector('[data-slot="action"]') as HTMLElement).getByRole('button', { name: '派发任务' })).toBeTruthy();
     expect(within(nav.querySelector('[data-slot="tabs"]') as HTMLElement).getByRole('tablist', { name: '测试页签' })).toBeTruthy();
     const bottomBar = container.querySelector('[data-shell="bottom-bar"]') as HTMLElement;
-    expect(within(bottomBar).getByText('3 段对话，6 个编码会话')).toBeTruthy();
+    expect(within(bottomBar).getByText('3 段对话，6 个智能体会话')).toBeTruthy();
     // The selected icon tab's name beats the page's sub.
     expect(await within(nav).findByRole('button', { name: '设置 / 甲' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: '乙' }));

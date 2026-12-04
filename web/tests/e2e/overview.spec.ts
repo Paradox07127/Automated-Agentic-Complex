@@ -35,7 +35,7 @@ test('sparse: nothing waiting, no coding sessions; no 派发任务 on the brief'
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1&demo=sparse');
   await expect(need(page)).toContainText('当前没有待处理事项');
-  await expect(run(page)).toContainText('当前没有编码会话');
+  await expect(run(page)).toContainText('当前没有智能体会话');
   await expect(run(page).getByRole('button', { name: /派发/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /派发/ })).toHaveCount(0);
   expect(errors).toEqual([]);
