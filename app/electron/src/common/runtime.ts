@@ -38,7 +38,7 @@ export type TtsPhase = 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' 
 const TTS_PHASES: readonly string[] = ['unknown', 'probing', 'ready', 'cold', 'unreachable', 'off'];
 
 export interface TtsView {
-  /** "remote-ws" or "none". */
+  /** "remote-ws", "local-gsv" or "none". */
   provider: string;
   phase: TtsPhase;
   reason: string | null;

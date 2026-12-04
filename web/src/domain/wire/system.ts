@@ -241,7 +241,7 @@ export type WireDiagHooks = Record<'claude' | 'codex', { installed: boolean | nu
 
 /** voice_provider.py VoiceState.wire; POST /voice/reset answers `{tts: WireVoice}`. retry_after_s: seconds left of the TTS negative cache, null when none. */
 export interface WireVoice {
-  provider: 'remote-ws' | 'none';
+  provider: 'remote-ws' | 'local-gsv' | 'none';
   state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
   reason: string | null;
   retry_after_s: number | null;

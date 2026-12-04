@@ -21,6 +21,7 @@ import {
   WIRE_DIAG_HOOKS,
   WIRE_DIAG_TURN,
   WIRE_OBSERVATION,
+  WIRE_TTS_LOCAL,
 } from './fixtures';
 import { BY_CHANNEL, demoParam, SPARSE_BY_CALL, SPARSE_BY_CHANNEL, SPARSE_TURNS, use } from './diagDemo';
 import type { MockRoute } from './types';
@@ -326,6 +327,11 @@ export const SUMMARY_RUNS: WireSummaryRun[] = [
 ];
 
 const ok = (body: unknown) => ({ status: 200, body });
+/** `demo=voice-local` / `demo=voice-local-base`: the current character speaks through the bundled engine, ready or with its base model downloading. */
+const localVoice = (): WireDiagState | null => {
+  const tts = { 'voice-local': WIRE_TTS_LOCAL.ready, 'voice-local-base': WIRE_TTS_LOCAL.base_downloading }[demoParam() ?? ''];
+  return tts ? { ...DIAG_STATE, connections: { ...DIAG_STATE.connections, tts } } : null;
+};
 /** `state=` of the page URL (`#/diag?state=…`); real agentd never sees it. */
 const demoState = () => new URLSearchParams((globalThis.location?.hash ?? '').split('?')[1] ?? '').get('state');
 
@@ -333,7 +339,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/diag/state',
-    handler: () => (demoState() === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(demoParam() === 'sparse' ? SPARSE_STATE() : DIAG_STATE)),
+    handler: () => (demoState() === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(demoParam() === 'sparse' ? SPARSE_STATE() : localVoice() ?? DIAG_STATE)),
   },
   { method: 'GET', path: '/capabilities', handler: () => ok(CAPABILITIES) },
   {

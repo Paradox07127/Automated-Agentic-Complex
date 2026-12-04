@@ -55,7 +55,7 @@ export interface RuntimeSnapshot {
   };
   visibility: { hidden: boolean; reason: string | null; fullscreen_hidden: boolean; click_through_all: boolean };
   tts: {
-    provider: 'remote-ws' | 'none';
+    provider: 'remote-ws' | 'local-gsv' | 'none';
     state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
     reason: string | null;
     retry_after_s: number | null;

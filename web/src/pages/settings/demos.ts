@@ -9,6 +9,9 @@ export const demos: Demo[] = [
   { name: 'agentdoff', params: { demo: 'agentdoff' } }, // 后台未连接：依赖 agentd 的组只读
   { name: 'configerr', params: { demo: 'configerr' } }, // config.json 读取失败 [打开配置文件]
   { name: 'speak', params: { group: 'speak' } },
+  { name: 'speak-local', params: { group: 'speak', demo: 'voice-local' } }, // 角色包自带声音模型：本机引擎就绪
+  { name: 'speak-local-base', params: { group: 'speak', demo: 'voice-local-base' } }, // 本机引擎：底模下载中
+  { name: 'services-local', params: { group: 'services', demo: 'voice-local' } }, // 外部语音服务卡片：当前角色未使用
   { name: 'keys', params: { group: 'keys' } },
   { name: 'kernel', params: { group: 'kernel' } },
   { name: 'model', params: { group: 'kernel', demo: 'pi' } }, // Pi 用 Anthropic 的 API Key：模型提供方、模型、测试连接
