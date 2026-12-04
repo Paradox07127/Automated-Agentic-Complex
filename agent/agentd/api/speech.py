@@ -2,10 +2,14 @@
 /voice/base/retry, GET /speech, /voice/reference and /voice/base, and GET and PUT /characters/<id>/voice."""
 import json
 import os
+import secrets
+import time
 from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import FEEDBACK, MAX_SAY, say_text
-from voice.speech import REASONS, endpoint, port
+from voice.providers.base import ClauseRequest, EngineError
+from voice.providers.c2_writer import c2_items
+from voice.speech import EXPIRES_MS, REASONS, endpoint, port
 from api.views import _is_dir
 from voice import packs
 from voice.tuning import PROFILE, profiles, reference_audio, request_fields, valid
@@ -33,6 +37,37 @@ def relay_url(relay):
     """The TTS address the relay speaks to."""
     host = f"[{relay.host}]" if ":" in relay.host else relay.host
     return f"{relay.scheme}://{host}:{relay.port}{relay.base}"
+
+
+def local_check(relay):
+    """check()'s result for the relay's own engine, which runs here: one test clause synthesized through it."""
+    result = {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": None}
+    _, why = relay.engine.health()
+    if why == "base_not_ready":  # the processes start with the clause; only a missing base model stops it
+        result["reason"] = why
+        return result
+    ids = {"session_epoch": relay.epoch, "turn_id": secrets.token_hex(6), "speech_id": secrets.token_hex(6)}
+    request = ClauseRequest({"en": "Hello.", "ja": "こんにちは。"}.get(relay.language, "你好。"), relay.character,
+                            relay.language, ids, None, int(time.time() * 1000) + EXPIRES_MS,
+                            relay.tuning() if relay.tuning else {})
+    started = time.monotonic()
+    stream = relay.engine.synthesize_clause(request)
+    try:
+        for item in c2_items(stream, request, relay.engine):
+            event = item.line.get("event")
+            if event == "audio" and result["first_audio_ms"] is None:
+                result["first_audio_ms"] = int((time.monotonic() - started) * 1000)
+            elif event == "complete":
+                result.update(ok=True, total_ms=int((time.monotonic() - started) * 1000))
+                return result
+        result["reason"] = "empty_stream"
+    except EngineError as e:
+        result["reason"] = e.code
+    except (ValueError, KeyError):
+        result["reason"] = "bad_stream"
+    finally:
+        stream.close()
+    return result
 
 
 class SpeechMixin:
@@ -256,7 +291,9 @@ class SpeechMixin:
             return self._json(503, {"error": "no_tts"})
         if not self.server.character_voice_enabled:
             return self._json(200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "no_voice"})
-        url = body.get("url", relay_url(relay))
+        if "url" not in body and relay.host is None:
+            return self._json(200, local_check(relay))
+        url = body["url"] if "url" in body else relay_url(relay)
         try:
             parts = endpoint(url)
             own = (parts.scheme, parts.hostname, port(parts)) == \
@@ -297,6 +334,8 @@ class SpeechMixin:
             found, reason = [], "no_voice"
         elif relay is None:
             found, reason = [], "no_tts"
+        elif relay.host is None:
+            found, reason = [], "local_engine"
         else:
             found, reason = started(relay, lambda: profiles(relay, *voice), lambda r: r[1] in ("unreachable", "timeout"))
         self._json(200, {"tuning": stores[1].get(cid), "language": None if voice is None else voice[1],
@@ -324,6 +363,8 @@ class SpeechMixin:
         relay = self.server.speech
         if relay is None:
             return self._json(503, {"error": "no_tts"})
+        if relay.host is None:
+            return self._json(409, {"error": "local_engine"})
         stores = self._voice_stores()
         if stores is None:
             return
@@ -347,6 +388,8 @@ class SpeechMixin:
         relay = self.server.speech
         if relay is None:
             return self._json(503, {"error": "no_tts"})
+        if relay.host is None:
+            return self._json(409, {"error": "local_engine"})
         stores = self._voice_stores()
         if stores is None:
             return
@@ -393,6 +436,8 @@ class SpeechMixin:
         relay = self.server.speech
         if relay is None:
             return self._json(503, {"error": "no_tts"})
+        if relay.host is None:
+            return self._json(409, {"error": "local_engine"})
         stores = self._voice_stores()
         if stores is None:
             return

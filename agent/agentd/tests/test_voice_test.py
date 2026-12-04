@@ -13,6 +13,12 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from support import serve_in_thread  # noqa: E402
+from api.handler import Handler  # noqa: E402
+from daemon.agentd_server import AgentdServer  # noqa: E402
+from test_gsv_cpp_engine import Case  # noqa: E402
+from test_voice_gsv_cpp_proc import DGPU_AND_IGPU, FAKE_SERVER, FAKE_SIDECAR, FakeProcesses  # noqa: E402
+from voice.providers.gsv_cpp import GsvCppEngine  # noqa: E402
+from voice.speech import SpeechRelay  # noqa: E402
 
 
 def stream():
@@ -222,6 +228,73 @@ class VoiceCheckTest(unittest.TestCase):
                     self.assertTrue(self.check("http://127.0.0.1:9", "token", "voice_a", lang)["ok"])
                     sent = [c.args[2] for c in connection.return_value.request.call_args_list if c.args[0] == "POST"][0]
                     self.assertEqual(json.loads(sent)["text"], expected)
+
+
+class LocalEngineRouteTest(Case):
+    """POST /voice/test with the local gsv.cpp engine synthesizes its test line through that engine."""
+
+    def setUp(self):
+        super().setUp()
+        with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
+            self.server = AgentdServer(("127.0.0.1", 0), "hook-token", "ui-token", events_token="events-token")
+        self.addCleanup(self.server.server_close)
+
+    def local(self, **env):
+        procs = FakeProcesses(FAKE_SERVER, sys.executable, FAKE_SIDECAR, models_dir=self.base.root,
+                              library_dir=self.repository.catalog.parent, state_dir=self.state_dir,
+                              env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU, **env})
+        self.addCleanup(procs.stop)
+        self.server.speech = SpeechRelay(None, epoch=1, character="voiced", language="zh", token="saved-token",
+                                         engine=lambda relay: GsvCppEngine(self.base, procs, self.repository))
+        return procs
+
+    def records(self, who):
+        if not self.record.exists():
+            return []
+        return [r for r in map(json.loads, self.record.read_text(encoding="utf-8").splitlines()) if r["who"] == who]
+
+    def request(self, body):
+        payload = json.dumps(body).encode()
+        raw = (f"POST /voice/test HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ui-token\r\n"
+               f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode() + payload
+        handler = Handler.__new__(Handler)
+        handler.server = self.server
+        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
+        handler.handle_one_request()
+        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
+        return int(headers.split()[1]), json.loads(response)
+
+    def test_the_test_line_is_synthesized_by_the_local_engine(self):
+        self.local()
+        status, reply = self.request({})
+        self.assertEqual(status, 200, reply)
+        self.assertEqual(set(reply), {"ok", "first_audio_ms", "total_ms", "reason"})
+        self.assertTrue(reply["ok"], reply)
+        self.assertIsNone(reply["reason"])
+        self.assertIsInstance(reply["first_audio_ms"], int)
+        self.assertGreaterEqual(reply["total_ms"], reply["first_audio_ms"])
+        [tts] = self.records("tts")
+        self.assertEqual((tts["body"]["text"], tts["body"]["voice"]), ("你好。", "voiced-zh-1.0.0"))
+        self.assertEqual(self.server.speech.lines.since(0), [], "the test line never reaches the renderer")
+
+    def test_a_base_model_not_on_disk_is_the_reason(self):
+        self.local()
+        self.base.name = "absent"
+        self.assertEqual(self.request({}), (200, {"ok": False, "first_audio_ms": None, "total_ms": None,
+                                                  "reason": "base_not_ready"}))
+        self.assertEqual(self.records("server"), [], "nothing starts without the base model")
+
+    def test_an_engine_failure_is_the_reason(self):
+        self.local(FAKE_GSV_TTS_STATUS="503")
+        self.assertEqual(self.request({}), (200, {"ok": False, "first_audio_ms": None, "total_ms": None,
+                                                  "reason": "http_503"}))
+
+    def test_a_given_address_is_tested_without_the_saved_token(self):
+        self.local()
+        reply = {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "unreachable"}
+        with patch("api.speech.check", return_value=reply) as check:
+            self.assertEqual(self.request({"url": "http://tts.example/tts"}), (200, reply))
+        check.assert_called_once_with("http://tts.example/tts", None, "voiced", "zh")
 
 
 if __name__ == "__main__":

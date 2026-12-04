@@ -327,6 +327,25 @@ class ReferenceTest(RouteCase):
         self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=x"), (503, {"error": "no_tts"}))
 
 
+class LocalEngineTest(RouteCase):
+    """With the local gsv.cpp engine there is no service to list profiles, preview against or read references from."""
+
+    def setUp(self):
+        super().setUp()
+        self.server.speech = SpeechRelay(None, epoch=1, character="si", language="zh", engine=lambda relay: None)
+
+    def test_the_tuning_is_read_and_the_service_says_local_engine(self):
+        self.assertEqual(self.request("GET", "/characters/aster/voice"),
+                         (200, {"tuning": EMPTY, "language": "zh", "service": {"profiles": [], "reason": "local_engine"}}))
+        self.assertEqual(self.request("PUT", "/characters/aster/voice", {"tuning": FULL}), (200, {"tuning": FULL}))
+
+    def test_preview_and_reference_are_a_conflict(self):
+        self.assertEqual(self.request("POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
+                         (409, {"error": "local_engine"}))
+        self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=x"), (409, {"error": "local_engine"}))
+        self.assertEqual(self.tts.requests, [])
+
+
 class SpeechBodyTest(unittest.TestCase):
     def test_spoken_lines_carry_the_on_screen_character_s_tuning(self):
         tts = speech_helpers.FakeTTS()

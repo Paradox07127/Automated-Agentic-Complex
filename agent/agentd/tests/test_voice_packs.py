@@ -210,6 +210,12 @@ class FailureTest(PackRouteCase):
                                                   "detail": None}]))
         self.assertFalse((self.state_dir / "character-bindings.json").exists())
 
+    def test_the_local_engine_takes_no_pack(self):
+        self.server.speech = SpeechRelay(None, epoch=1, character="si", language="zh", engine=lambda relay: None)
+        self.assertEqual(self.request({"path": str(pack(self.dir)), "character": "birch"}),
+                         (409, "application/json", {"error": "local_engine"}))
+        self.assertFalse((self.state_dir / "character-bindings.json").exists())
+
     def test_entry_errors_never_reach_the_tts(self):
         good = str(pack(self.dir))
         renamed = self.dir / "si2.tar"
