@@ -44,7 +44,7 @@ export interface PreviewOps {
   /** Places or moves it and plays `action`; true once the character is drawn there, false where the shell has no live preview. */
   show(at: PreviewPlacement): Promise<boolean>;
   hide(): Promise<void>;
-  /** The inspection camera; absent `tilt`, `pan`, `frame` are 0, [0, 0], [0, 0, 1, 1]. The shell keeps it across loads. */
+  /** The inspection view (she turns, the camera stays); an absent `frame` is [0, 0, 1, 1]. The shell keeps it across loads. */
   view(v: PreviewView): Promise<void>;
   /** `{ fraction }` 0–1 while a load builds her anew; null once none does (drawn, failed, replaced). A clip change reports none. */
   onProgress(cb: (p: { fraction: number } | null) => void): Unsubscribe;

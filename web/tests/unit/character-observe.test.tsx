@@ -1,4 +1,4 @@
-// 角色页检查镜头：每个分区都能在她身上拖动转向（左键）、平移（右键、中键、Shift + 左键）、滚轮和触控板捏合在指针处放大，经
+// 角色页检查镜头：照游戏，每个分区都能在她身上横向拖动转她本身（只认左键，纵向不动），滚轮和触控板捏合以她为中心放大，经
 // avatar.preview.view 交给外壳，一帧最多发一次，带上舞台在预览层里的位置（frame）；跨分区保留，换人和离开角色页回正；镜头回正键。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -20,7 +20,7 @@ const rect = ({ left, top, width, height }: Box) =>
 /** The stage 600 × 400 at (100, 0) in a 1000 × 800 layer at the origin. */
 let stageBox: Box;
 const LAYER: Box = { left: 0, top: 0, width: 1000, height: 800 };
-const DEFAULT = { turn: 0, tilt: 0, zoom: 1, pan: [0, 0] };
+const DEFAULT = { turn: 0, zoom: 1 };
 
 function Probe({ character = 'si' }: { character?: string }) {
   const [grip, setGrip] = useState<HTMLDivElement | null>(null);
@@ -49,7 +49,7 @@ const flush = () =>
   });
 const sent = () => view.mock.calls.map(([v]) => v);
 const last = () => sent().at(-1)!;
-const camera = (v: PreviewView | undefined) => v && { turn: v.turn, tilt: v.tilt, zoom: v.zoom, pan: v.pan };
+const camera = (v: PreviewView | undefined) => v && { turn: v.turn, zoom: v.zoom };
 const grip = () => screen.getByTestId('grip');
 const drag = (el: HTMLElement, from: [number, number], to: [number, number][], init: { button?: number; shiftKey?: boolean } = {}) => {
   fireEvent.pointerDown(el, { pointerId: 1, button: init.button ?? 0, shiftKey: init.shiftKey ?? false, clientX: from[0], clientY: from[1] });
@@ -93,14 +93,14 @@ describe('useInspect', () => {
     expect(screen.getByTestId('stage').dataset.moved).toBeUndefined();
   });
 
-  it('a left drag of (100, 40) px turns 50 × dpr and tilts 20 × dpr, with pointer capture and no inertia', () => {
+  it('a left drag of (100, 40) px turns her 50 × dpr and ignores the vertical part, with pointer capture and no inertia', () => {
     render(<Probe />);
     const el = grip();
     drag(el, [100, 100], [[150, 120], [200, 140]]);
     expect(capture).toHaveBeenCalledWith(1);
     expect(el.dataset.grabbing).toBe('');
     flush();
-    expect(camera(last())).toEqual({ turn: 50 * devicePixelRatio, tilt: 20 * devicePixelRatio, zoom: 1, pan: [0, 0] });
+    expect(last()).toEqual({ turn: 50 * devicePixelRatio, zoom: 1, frame: [0.1, 0, 0.6, 0.5] });
     expect(screen.getByTestId('stage').dataset.moved).toBe('true');
     release(el);
     expect(el.dataset.grabbing).toBeUndefined();
@@ -110,50 +110,32 @@ describe('useInspect', () => {
     expect(view).toHaveBeenCalledTimes(n);
   });
 
-  it('clamps the tilt to ±80 and turns past 360', () => {
+  it('turns past 360', () => {
     render(<Probe />);
-    const el = grip();
-    drag(el, [0, 0], [[400, 1000]]);
+    drag(grip(), [0, 0], [[400, 1000]]);
     flush();
-    expect(last().tilt).toBe(80);
     expect(last().turn).toBe(400);
-    fireEvent.pointerMove(el, { pointerId: 1, clientX: 400, clientY: -1000 });
-    flush();
-    expect(last().tilt).toBe(-80);
   });
 
-  it('pans with Shift + left, right or middle drag so the point under the pointer stays: one stage width is zoom fit widths', () => {
+  it('a Shift + left, right or middle drag does nothing, and the stage keeps its context menu off', () => {
     render(<Probe />);
     const el = grip();
-    drag(el, [100, 100], [[160, 140]], { shiftKey: true });
+    for (const init of [{ shiftKey: true }, { button: 2 }, { button: 1 }]) {
+      drag(el, [100, 100], [[160, 140]], init);
+      release(el);
+    }
     flush();
-    expect(camera(last())).toEqual({ turn: 0, tilt: 0, zoom: 1, pan: [-0.1, -0.1] });
-    release(el);
+    expect(sent()).toEqual([{ ...DEFAULT, frame: [0.1, 0, 0.6, 0.5] }]);
     expect(fireEvent.contextMenu(el)).toBe(false);
-    drag(el, [100, 100], [[40, 100]], { button: 2 });
-    flush();
-    expect(last().pan![0]).toBeCloseTo(0);
-    release(el);
-    // Zoomed in to half at the stage's centre (the pan stays), a stage width of drag moves half a fit width.
-    fireEvent.wheel(el, { deltaY: Math.log(0.5) / 0.0015, clientX: 400, clientY: 200 });
-    drag(el, [100, 100], [[700, 100]], { button: 1 });
-    flush();
-    expect(last().zoom).toBeCloseTo(0.5);
-    expect(last().pan![0]).toBeCloseTo(-0.5);
-    expect(last().pan![1]).toBeCloseTo(-0.1);
   });
 
-  it('zooms at the pointer: a wheel at the stage\'s right edge keeps that point where it is', () => {
+  it('zooms about her wherever the wheel is: the view has no pan', () => {
     render(<Probe />);
     const el = grip();
     expect(fireEvent.wheel(el, { deltaY: -100, deltaMode: 0, clientX: 700, clientY: 200 })).toBe(false);
     flush();
     const z = Math.exp(-100 * 0.0015);
-    expect(last().zoom).toBeCloseTo(z);
-    // q = (0.5, 0): pan += q × (zoom_old − zoom_new); the point at 0.5 stage widths right of centre shows the same fit point.
-    expect(last().pan![0]).toBeCloseTo(0.5 * (1 - z));
-    expect(last().pan![1]).toBeCloseTo(0);
-    expect(last().pan![0] + 0.5 * last().zoom).toBeCloseTo(0.5);
+    expect(last()).toEqual({ turn: 0, zoom: expect.closeTo(z), frame: [0.1, 0, 0.6, 0.5] });
     // A line counts 33 px.
     fireEvent.wheel(el, { deltaY: 3, deltaMode: 1, clientX: 400, clientY: 200 });
     flush();
@@ -235,7 +217,7 @@ describe('useInspect', () => {
     // The drag goes on from where the pointer is.
     fireEvent.pointerMove(el, { pointerId: 1, clientX: 115, clientY: 10 });
     flush();
-    expect(camera(last())).toEqual({ turn: 10, tilt: 0, zoom: 1, pan: [0, 0] });
+    expect(camera(last())).toEqual({ turn: 10, zoom: 1 });
     view.mockClear();
     unmount();
     expect(sent().map(camera)).toEqual([DEFAULT]);
@@ -287,7 +269,7 @@ describe('inspection on the character page', () => {
     const el = gripOf(ui);
     drag(el, [0, 0], [[100, 40]]);
     flush();
-    expect(camera(last())).toEqual({ turn: 100, tilt: 40, zoom: 1, pan: [0, 0] });
+    expect(camera(last())).toEqual({ turn: 100, zoom: 1 });
     // Without a preview layer the stage is the whole placed rect.
     expect(last().frame).toEqual([0, 0, 1, 1]);
     done();

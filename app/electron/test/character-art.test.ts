@@ -53,7 +53,6 @@ test('the art file is the package\'s ui reference when it is listed, inside the 
   const real = realpathSync(library);
   assert.equal(characterArt(catalog, 'si', 'head'), join(real, 'si', 'ui', 'head.png'));
   assert.equal(characterArt(catalog, 'si', 'portrait'), join(real, 'si', 'ui', 'portrait.png'));
-  assert.equal(characterArt(catalog, 'si', 'background'), join(real, 'si', 'ui', 'background.png'));
   assert.equal(characterArt(catalog, 'cedar', 'head'), join(real, 'cedar', 'ui', 'head.png'), 'the listed sha256 is not checked');
   assert.equal(characterArt(catalog, 'dahlia', 'head'), null, 'size mismatch');
   assert.equal(characterArt(catalog, 'cedar', 'portrait'), null, 'no portrait');
@@ -82,19 +81,19 @@ test('a symbolic link in the package, or a package reached through one, leaves n
   assert.equal(characterArt(linkedCatalog, 'si', 'head'), null, 'a linked package');
 });
 
-test('character.list gives head, portrait and background URLs only for the art there is', async () => {
+test('character.list gives head and portrait URLs only for the art there is, and none for a package background', async () => {
   const ctx = { library: { catalog, launched: 'si' }, agentd: null, avatar: null, log: () => {} } as unknown as OpsContext;
   const listed = await characterOps(ctx)['character.list']!([], null as never) as Record<string, unknown>[];
-  assert.deepEqual(listed.map((e) => [e.id, e.head ?? null, e.portrait ?? null, e.background ?? null]), [
-    ['si', 'agentic-complex-ui://app/characters/si/head.png', 'agentic-complex-ui://app/characters/si/portrait.png',
-      'agentic-complex-ui://app/characters/si/background.png'],
-    ['cedar', 'agentic-complex-ui://app/characters/cedar/head.png', null, null], ['dahlia', null, null, null], ['voice_a', null, null, null],
-    ['ember', null, null, null], ['wulfgard', null, null, null], ['yvonne', null, null, null],
+  assert.deepEqual(listed.map((e) => [e.id, e.head ?? null, e.portrait ?? null]), [
+    ['si', 'agentic-complex-ui://app/characters/si/head.png', 'agentic-complex-ui://app/characters/si/portrait.png'],
+    ['cedar', 'agentic-complex-ui://app/characters/cedar/head.png', null], ['dahlia', null, null], ['voice_a', null, null],
+    ['ember', null, null], ['wulfgard', null, null], ['yvonne', null, null],
   ]);
+  assert.equal('background' in listed[0]!, false, 'si still ships ui/background.png');
   assert.equal('head' in listed[2]!, false, 'absent, as Swift leaves a nil key out');
 });
 
-test('the scheme serves the head and background as they are and the portrait at most 1024 pixels on its longest side, once per character', () => {
+test('the scheme serves the head as it is and the portrait at most 1024 pixels on its longest side, once per character', () => {
   const root = join(tmp, 'dist');
   mkdirSync(root, { recursive: true });
   const images: string[] = [];
@@ -112,7 +111,6 @@ test('the scheme serves the head and background as they are and the portrait at 
   assert.equal(head.headers['Content-Security-Policy'], CSP);
   assert.equal(head.headers['Content-Length'], '4');
   assert.equal(head.body.toString(), 'head');
-  assert.equal(serve('agentic-complex-ui://app/characters/si/background.png').body.toString(), 'background');
   assert.equal(serve('agentic-complex-ui://app/characters/si/portrait.png').body.toString(), '683x1024 best');
   assert.equal(serve('agentic-complex-ui://app/characters/si/portrait.png').status, 200);
   assert.deepEqual(images, [join(realpathSync(library), 'si', 'ui', 'portrait.png')], 'the downscaled portrait is kept');
@@ -121,6 +119,7 @@ test('the scheme serves the head and background as they are and the portrait at 
     'agentic-complex-ui://app/characters/ember/head.png',
     'agentic-complex-ui://app/characters/si/head.jpg',
     'agentic-complex-ui://app/characters/si/face.png',
+    'agentic-complex-ui://app/characters/si/background.png',
     'agentic-complex-ui://app/characters/si/ui/head.png',
     'agentic-complex-ui://app/characters/..%2Fsecret/head.png',
     'agentic-complex-ui://app/characters/%2E%2E/head.png',

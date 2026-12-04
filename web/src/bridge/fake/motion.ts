@@ -35,10 +35,9 @@ export function fakePreviewView(): (v: PreviewView) => Promise<void> {
   viewed = null;
   return async (v) => {
     const frame = v?.frame ?? [0, 0, 1, 1];
-    const ok = finite(v?.turn) && finite(v?.zoom) && (v.tilt === undefined || finite(v.tilt)) && (v.pan === undefined || numbers(v.pan, 2))
-      && numbers(frame, 4) && frame[0] >= 0 && frame[1] >= 0 && frame[2] > 0 && frame[3] > 0 && frame[0] + frame[2] <= 1 && frame[1] + frame[3] <= 1;
-    if (!ok) return Promise.reject({ code: 'invalid_args', detail: '{turn, tilt?, zoom, pan?: [x, y], frame?: [x, y, w, h] in 0–1}: finite numbers' } satisfies BridgeError);
-    viewed = { turn: v.turn, tilt: Math.min(80, Math.max(-80, v.tilt ?? 0)), zoom: Math.min(2, Math.max(0.1, v.zoom)), pan: v.pan ?? [0, 0], frame };
+    const ok = finite(v?.turn) && finite(v?.zoom) && numbers(frame, 4) && frame[0] >= 0 && frame[1] >= 0 && frame[2] > 0 && frame[3] > 0 && frame[0] + frame[2] <= 1 && frame[1] + frame[3] <= 1;
+    if (!ok) return Promise.reject({ code: 'invalid_args', detail: '{turn, zoom, frame?: [x, y, w, h] in 0–1}: finite numbers' } satisfies BridgeError);
+    viewed = { turn: v.turn, zoom: Math.min(2, Math.max(0.1, v.zoom)), frame };
   };
 }
 

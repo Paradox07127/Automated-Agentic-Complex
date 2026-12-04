@@ -1,4 +1,4 @@
-/* 视角方块 at the stage's top-right corner: the cube turned with the camera (--turn, --tilt on .box), a key on each face, the X, Y, Z axes from its left-bottom-back corner. */
+/* 视角方块 at the stage's top-right corner: the cube turned as she is (--turn on .box), a key on each side face, the X, Y, Z axes from its left-bottom-back corner. */
 .cube {
   --vc: 36px;
   --vc-h: calc(var(--vc) / 2);
@@ -26,7 +26,7 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  transform: rotateX(calc(var(--tilt) * -1)) rotateY(var(--turn));
+  transform: rotateY(var(--turn));
   transform-style: preserve-3d;
 }
 
@@ -80,16 +80,6 @@
 
 .face[data-face='left'] {
   transform: rotateY(-90deg) translateZ(var(--vc-h));
-}
-
-.face[data-face='top'] {
-  background: var(--ef-surface-1);
-  transform: rotateX(90deg) translateZ(var(--vc-h));
-}
-
-.face[data-face='bottom'] {
-  background: var(--ef-surface-3);
-  transform: rotateX(-90deg) translateZ(var(--vc-h));
 }
 
 /* The front face's yellow corner: which way she faces. */
@@ -183,7 +173,7 @@
   color: var(--axis);
   font: 700 12px / 1 var(--ef-font-num);
   pointer-events: none;
-  transform: translate3d(var(--at)) rotateY(calc(var(--turn) * -1)) rotateX(var(--tilt));
+  transform: translate3d(var(--at)) rotateY(calc(var(--turn) * -1));
 }
 
 .letter[data-axis='x'] {

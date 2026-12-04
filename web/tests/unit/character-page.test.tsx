@@ -182,19 +182,23 @@ describe('角色 page layout', () => {
 });
 
 describe('character · real data', () => {
-  it("draws the current character's package background as the room's watermark, and none without one", async () => {
+  it("leaves the room's lattice, floor curves and shadow to her 3D stage when her package has one", async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
-    const background = 'agentic-complex-ui://app/characters/si/background.png';
-    vi.spyOn(bridge.character, 'list').mockResolvedValue([{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: false, appearances: [], background }]);
+    const list = vi.spyOn(bridge.character, 'list');
+    list.mockResolvedValue([{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: false, appearances: [], stage: true }]);
     window.agenticComplex = bridge;
     await mount();
-    const watermark = () => document.querySelector('[data-training-room] img');
-    await waitFor(() => expect(watermark()?.getAttribute('src')).toBe(background));
+    await screen.findByText('示例乙');
+    const room = () => document.querySelector('[data-training-room]')!;
+    expect(room().querySelectorAll('svg').length).toBe(0);
+    expect(room().querySelector('[data-room-shadow]')).toBeNull();
     cleanup();
-    vi.spyOn(bridge.character, 'list').mockResolvedValue([{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: false, appearances: [] }]);
+    list.mockResolvedValue([{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: false, appearances: [] }]);
     await mount();
     await screen.findByText('示例乙');
-    expect(watermark()).toBeNull();
+    expect(room().querySelectorAll('svg line').length).toBeGreaterThan(0);
+    expect(room().querySelectorAll('svg path').length).toBeGreaterThan(0);
+    expect(room().querySelector('[data-room-shadow]')).not.toBeNull();
   });
 });
 

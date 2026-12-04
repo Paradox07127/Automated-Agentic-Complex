@@ -66,18 +66,15 @@ export type StageControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at
 /** A stage load's `position`: `t` seconds of `duration` into its clip; `action` the dance it plays. */
 export interface StagePosition { t: number; duration: number; playing: boolean; action: string }
 
-/** Preview `view`: `turn` degrees on her camera yaw, `tilt` degrees on its pitch (±80), `zoom` the share 0.1–2 of the fitted
- *  frame shown, `pan` the shown centre's offset from the fit's in fitted-frame sizes (y down), `frame` where the fit sits in the
- *  output as x, y, w, h shares of it (y down). */
+/** Preview `view`: `turn` degrees she turns about her upright axis with the camera and the stage still, `zoom` the share 0.1–2
+ *  of the fitted frame shown about its centre, `frame` where the fit sits in the output as x, y, w, h shares of it (y down). */
 export interface CameraView {
   turn: number;
-  tilt: number;
   zoom: number;
-  pan: [number, number];
   frame: [number, number, number, number];
 }
 
-const DEFAULT_VIEW: CameraView = { turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame: [0, 0, 1, 1] };
+const DEFAULT_VIEW: CameraView = { turn: 0, zoom: 1, frame: [0, 0, 1, 1] };
 
 const OUTPUT_HEIGHTS = [576, 864, 1152, 1440, 1728];
 const OUTPUT_MAX = 4096;

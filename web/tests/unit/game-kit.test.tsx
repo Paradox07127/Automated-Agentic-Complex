@@ -260,18 +260,6 @@ describe('keys, capsule, rail cell, action bar, marks, room', () => {
     expect(container.querySelector('[data-stub="Diamond"]')?.getAttribute('data-tone')).toBe('white');
   });
 
-  it('the room draws her watermark only when given one, and drops it when it does not load', () => {
-    const { container, rerender } = render(<TrainingRoom />);
-    expect(container.querySelector('img')).toBeNull();
-    rerender(<TrainingRoom watermark="art/characters/si/charinfo-bg.png" />);
-    const img = container.querySelector('img') as HTMLImageElement;
-    expect(img.getAttribute('src')).toBe('art/characters/si/charinfo-bg.png');
-    fireEvent.error(img);
-    expect(container.querySelector('img')).toBeNull();
-    rerender(<TrainingRoom watermark="art/characters/cedar/charinfo-bg.png" />);
-    expect(container.querySelector('img')?.getAttribute('src')).toBe('art/characters/cedar/charinfo-bg.png');
-  });
-
   it('the room draws the game lattice from both cameras and floor contours, and no ids two rooms could share', () => {
     const { container } = render(
       <>

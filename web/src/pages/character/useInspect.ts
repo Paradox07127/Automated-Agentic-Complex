@@ -1,12 +1,11 @@
-// 检查镜头：角色页每个分区都能看她。左键（一根手指）拖动转向、俯仰，右键、中键或 Shift + 左键平移，滚轮和触控板捏合在指针处放大缩小；
-// 松手即停。镜头跨分区保留，换人和离开角色页回正。
+// 检查镜头：照游戏，角色页每个分区都能看她。左键（一根手指）横向拖动转她本身，镜头和展示台不动；滚轮和触控板捏合以她为中心放大缩小；
+// 松手即停。转向和缩放跨分区保留，换人和离开角色页回正。
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type PreviewView } from '../../bridge';
 import { PREVIEW_LAYER } from '../../features/character/usePreview';
 
-/** Degrees per device pixel of drag, on her yaw and on her pitch. */
+/** Degrees per device pixel of sideways drag on her yaw. */
 const TURN_PER_PX = 0.5;
-export const TILT_MAX = 80;
 /** A wheel scales the zoom by exp(deltaY × this); a pinch (Chromium's wheel with `ctrlKey`) by exp(deltaY × PINCH_PER_PX). */
 const ZOOM_PER_PX = 0.0015;
 const PINCH_PER_PX = 0.01;
@@ -19,30 +18,26 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 interface Camera {
   turn: number;
-  tilt: number;
   zoom: number;
-  pan: [number, number];
 }
 
-const home = (): Camera => ({ turn: 0, tilt: 0, zoom: 1, pan: [0, 0] });
-const atHome = (c: Camera) => c.turn === 0 && c.tilt === 0 && c.zoom === 1 && c.pan[0] === 0 && c.pan[1] === 0;
+const home = (): Camera => ({ turn: 0, zoom: 1 });
+const atHome = (c: Camera) => c.turn === 0 && c.zoom === 1;
 const send = (v: PreviewView) => void getBridge().avatar.preview.view(v).catch(() => {});
-/** A drag of (dx, dy) CSS px on her: dragging down raises the camera. */
-const spun = (c: Camera, dx: number, dy: number) => {
+/** A sideways drag of dx CSS px on her. */
+const spun = (c: Camera, dx: number) => {
   c.turn += TURN_PER_PX * dx * devicePixelRatio;
-  c.tilt = clamp(c.tilt + TURN_PER_PX * dy * devicePixelRatio, -TILT_MAX, TILT_MAX);
 };
 
 export interface Inspect {
   moved: boolean;
   reset: () => void;
-  /** The camera's turn and tilt now, in degrees. */
+  /** Her turn now, in degrees. */
   turn: number;
-  tilt: number;
-  /** Puts the camera at `turn` and `tilt`, keeping its zoom and pan. */
-  aim: (turn: number, tilt: number) => void;
-  /** Turns the camera as a drag of (dx, dy) px on the grip does. */
-  spin: (dx: number, dy: number) => void;
+  /** Turns her to `turn`, keeping the zoom. */
+  aim: (turn: number) => void;
+  /** Turns her as a sideways drag of dx px on the grip does. */
+  spin: (dx: number) => void;
 }
 
 /** Where `stage` sits in the page's preview layer, as x, y, w, h shares of it inside 0–1; the whole rect without a layer. */
@@ -57,14 +52,14 @@ export function stageFrame(stage: Element): [number, number, number, number] {
 }
 
 /**
- * `grip` takes the drag, the wheel and the pinch that move the live preview's camera about her on `stage`; the view, with the
+ * `grip` takes the drag that turns her and the wheel and the pinch that zoom the live preview on `stage`; the view, with the
  * stage's place in the preview layer as its frame, goes to the shell at most once a frame and only when it changed, on every
  * frame of the stage's own transitions too. A new `character` and unmounting send the default view. `moved` is true while the
  * view is not the default one; `reset` returns it there.
  */
 export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, character: string): Inspect {
   const [moved, setMoved] = useState(false);
-  const [look, setLook] = useState({ turn: 0, tilt: 0 });
+  const [turn, setTurn] = useState(0);
   const camera = useRef(home());
   const reset = useRef(() => {});
   const update = useRef(() => {});
@@ -73,7 +68,7 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
     if (!grip || !stage) return;
     let frame = 0;
     let sent = '';
-    let drag: { id: number; x: number; y: number; pan: boolean } | null = null;
+    let drag: { id: number; x: number } | null = null;
     // The stage's properties in transition: the frame follows them every frame until they end.
     const moving = new Set<string>();
     const flush = () => {
@@ -90,7 +85,7 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
     };
     const changed = () => {
       setMoved(!atHome(camera.current));
-      setLook({ turn: camera.current.turn, tilt: camera.current.tilt });
+      setTurn(camera.current.turn);
       schedule();
     };
     update.current = changed;
@@ -99,33 +94,23 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
       frame = 0;
       camera.current = home();
       setMoved(false);
-      setLook({ turn: 0, tilt: 0 });
+      setTurn(0);
       flush();
     };
-    // The first pointer down drags until it is released, on the grip or past it; another finger meanwhile does nothing.
+    // The first left press drags until it is released, on the grip or past it; another finger meanwhile does nothing.
     const down = (e: PointerEvent) => {
-      if (drag || e.button > 2) return;
+      if (drag || e.button !== 0 || e.shiftKey) return;
       e.preventDefault();
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey };
+      drag = { id: e.pointerId, x: e.clientX };
       grip.setPointerCapture(e.pointerId);
       grip.dataset.grabbing = '';
     };
     const move = (e: PointerEvent) => {
       if (e.pointerId !== drag?.id) return;
       const dx = e.clientX - drag.x;
-      const dy = e.clientY - drag.y;
-      if (dx === 0 && dy === 0) return;
+      if (dx === 0) return;
       drag.x = e.clientX;
-      drag.y = e.clientY;
-      const c = camera.current;
-      if (drag.pan) {
-        // The point under the pointer stays under it: a stage width of drag is `zoom` fit widths.
-        const s = stage.getBoundingClientRect();
-        if (s.width <= 0 || s.height <= 0) return;
-        c.pan = [c.pan[0] - (dx / s.width) * c.zoom, c.pan[1] - (dy / s.height) * c.zoom];
-      } else {
-        spun(c, dx, dy);
-      }
+      spun(camera.current, dx);
       changed();
     };
     const up = (e: PointerEvent) => {
@@ -133,18 +118,11 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
       drag = null;
       delete grip.dataset.grabbing;
     };
-    // Zoom at the pointer: with q its offset from the stage's centre in stage sizes, the fit point under it stays.
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const dy = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * LINE_PX : e.deltaY;
       const c = camera.current;
-      const zoom = clamp(c.zoom * Math.exp(dy * (e.ctrlKey ? PINCH_PER_PX : ZOOM_PER_PX)), ZOOM_MIN, ZOOM_MAX);
-      const s = stage.getBoundingClientRect();
-      if (s.width > 0 && s.height > 0) {
-        const q = [(e.clientX - s.left) / s.width - 0.5, (e.clientY - s.top) / s.height - 0.5] as const;
-        c.pan = [c.pan[0] + q[0] * (c.zoom - zoom), c.pan[1] + q[1] * (c.zoom - zoom)];
-      }
-      c.zoom = zoom;
+      c.zoom = clamp(c.zoom * Math.exp(dy * (e.ctrlKey ? PINCH_PER_PX : ZOOM_PER_PX)), ZOOM_MIN, ZOOM_MAX);
       changed();
     };
     const menu = (e: Event) => e.preventDefault();
@@ -195,14 +173,13 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
   return {
     moved,
     reset: () => reset.current(),
-    ...look,
-    aim: (turn, tilt) => {
-      camera.current.turn = turn;
-      camera.current.tilt = clamp(tilt, -TILT_MAX, TILT_MAX);
+    turn,
+    aim: (to) => {
+      camera.current.turn = to;
       update.current();
     },
-    spin: (dx, dy) => {
-      spun(camera.current, dx, dy);
+    spin: (dx) => {
+      spun(camera.current, dx);
       update.current();
     },
   };

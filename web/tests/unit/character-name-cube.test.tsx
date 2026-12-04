@@ -1,4 +1,4 @@
-// 角色名字完整显示（不省略、不裁切，长名字换行降档）；舞台右上角的视角方块：点面转到那一面，拖它和拖舞台一样转镜头。
+// 角色名字完整显示（不省略、不裁切，长名字换行降档）；舞台右上角的视角方块：只有四个侧面，点面让她把那一面转过来，拖它和拖舞台一样转她。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
@@ -10,7 +10,7 @@ import { NameBlock } from '../../src/pages/character/NameBlock';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 
-const view = (v: PreviewView | undefined) => v && { turn: v.turn, tilt: v.tilt };
+const view = (v: PreviewView | undefined) => v && { turn: v.turn };
 
 let bridge: AgenticComplexBridge;
 let sendView: MockInstance<AgenticComplexBridge['avatar']['preview']['view']>;
@@ -91,7 +91,8 @@ describe('the view cube', () => {
     const { done } = inShell(props);
     const c = cube()!;
     expect(c.closest('[data-preview-stage]')).not.toBeNull();
-    for (const f of ['正面', '右面', '背面', '左面', '顶面', '底面']) expect(c.contains(face(`镜头转到${f}`))).toBe(true);
+    for (const f of ['正面', '右面', '背面', '左面']) expect(c.contains(face(`镜头转到${f}`))).toBe(true);
+    for (const f of ['顶面', '底面']) expect(screen.queryByRole('button', { name: `镜头转到${f}` })).toBeNull();
     expect(c.textContent).toBe('XYZ');
     expect(c.contains(screen.queryByRole('button', { name: '镜头回正', hidden: true }))).toBe(false);
     done();
@@ -111,30 +112,24 @@ describe('the view cube', () => {
     const { done } = inShell(props);
     fireEvent.click(face('镜头转到右面'));
     flush();
-    expect(view(last())).toEqual({ turn: -90, tilt: 0 });
-    fireEvent.click(face('镜头转到顶面'));
-    flush();
-    expect(view(last())).toEqual({ turn: -90, tilt: 80 });
+    expect(view(last())).toEqual({ turn: -90 });
     fireEvent.click(face('镜头转到左面'));
     flush();
-    expect(view(last())).toEqual({ turn: 90, tilt: 0 });
-    fireEvent.click(face('镜头转到底面'));
-    flush();
-    expect(view(last())).toEqual({ turn: 90, tilt: -80 });
+    expect(view(last())).toEqual({ turn: 90 });
     fireEvent.click(face('镜头转到背面'));
     flush();
-    expect(view(last())).toEqual({ turn: 180, tilt: 0 });
+    expect(view(last())).toEqual({ turn: 180 });
     // From the back 右面 is a quarter turn on, and 正面 one more.
     fireEvent.click(face('镜头转到右面'));
     flush();
-    expect(view(last())).toEqual({ turn: 270, tilt: 0 });
+    expect(view(last())).toEqual({ turn: 270 });
     fireEvent.click(face('镜头转到正面'));
     flush();
-    expect(view(last())).toEqual({ turn: 360, tilt: 0 });
+    expect(view(last())).toEqual({ turn: 360 });
     done();
   });
 
-  it('turns the camera when dragged, as a drag on the stage does, and a drag is not a press', () => {
+  it('turns her when dragged sideways, as a drag on the stage does, and a drag is not a press', () => {
     const { ui, done } = inShell(props);
     const c = cube()!;
     const right = face('镜头转到右面');
@@ -144,14 +139,14 @@ describe('the view cube', () => {
     fireEvent.pointerUp(c, { pointerId: 1 });
     fireEvent.click(right, { detail: 1 });
     flush();
-    expect(view(last())).toEqual({ turn: 60, tilt: 10 });
+    expect(view(last())).toEqual({ turn: 60 });
     // The same drag on the stage turns it as far.
     const grip = ui.container.querySelector<HTMLElement>('[data-inspect]')!;
     fireEvent.pointerDown(grip, { pointerId: 2, button: 0, clientX: 0, clientY: 0 });
     fireEvent.pointerMove(grip, { pointerId: 2, clientX: 60, clientY: 10 });
     fireEvent.pointerUp(grip, { pointerId: 2 });
     flush();
-    expect(view(last())).toEqual({ turn: 120, tilt: 20 });
+    expect(view(last())).toEqual({ turn: 120 });
     done();
   });
 });

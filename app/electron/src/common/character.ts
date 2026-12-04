@@ -88,7 +88,7 @@ export function mmdEntries(line: Json): Json[] {
 }
 
 /** The files `characters/<id>/<kind>.png` may name. */
-export type ArtKind = 'head' | 'portrait' | 'background';
+export type ArtKind = 'head' | 'portrait';
 
 export interface AssetReference { file: string; sha256: string; byteCount: number }
 
@@ -100,7 +100,7 @@ export function isPackagePath(file: string): boolean {
     && file.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 }
 
-/** The head, portrait or background before the file is read: `components.ui.<kind>` of `character.json` when it is a
+/** The head or portrait before the file is read: `components.ui.<kind>` of `character.json` when it is a
  *  valid reference (CharacterPackage.validate) the inventory lists; null otherwise. */
 export function artReference(def: Json, kind: ArtKind): AssetReference | null {
   if (!isObject(def.components) || !isObject(def.components.ui)) return null;

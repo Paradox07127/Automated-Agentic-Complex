@@ -110,19 +110,6 @@
   opacity: var(--close);
 }
 
-/* Her faint grey art on the 总览 camera, left of her: its right edge at the stage's middle. */
-.wm {
-  position: absolute;
-  top: 3%;
-  right: calc(50% + (var(--room-stage-r, 28%) - var(--room-stage-l, 28%)) / 2);
-  height: 70%;
-  aspect-ratio: 1;
-  object-fit: contain;
-  opacity: calc(0.15 * (1 - var(--close)));
-  filter: grayscale(1);
-  mix-blend-mode: multiply;
-}
-
 /* The stage's span: her shadow under it. */
 .scene {
   position: absolute;

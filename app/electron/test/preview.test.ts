@@ -80,7 +80,7 @@ test('a load connects, sends the selection and resolves once its first frame is 
   let live = false;
   const loaded = s.load(selection({ clip: 'wave', appearance: 'summer', loop: true })).then(() => { live = true; });
   assert.equal(transport.connections.length, 1);
-  assert.deepEqual(transport.sent, [{ op: 'view', turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame: [0, 0, 1, 1] }, { op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64),
+  assert.deepEqual(transport.sent, [{ op: 'view', turn: 0, zoom: 1, frame: [0, 0, 1, 1] }, { op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64),
     character: 'si', rate: 1, load_id: 1, clip: 'wave', appearance: 'summer', loop: true }]);
   transport.emit({ event: 'loaded', load_id: 1, character: 'si', clip: 'wave' });
   transport.emit({ event: 'frame', load_id: 0 }, 'old', 7);
@@ -405,12 +405,12 @@ test('a saved light strength is one load with the new render_args; the service k
 
 test('view sends the op and keeps it: a new connection gets it again with every field before its first load, the same connection does not', () => {
   const { s, transport } = session();
-  s.view({ turn: 30, tilt: 10, zoom: 0.5, pan: [0.1, -0.2], frame: [0.25, 0, 0.5, 1] });
+  s.view({ turn: 30, zoom: 0.5, frame: [0.25, 0, 0.5, 1] });
   assert.equal(transport.connections.length, 0, 'no connection before a load');
   s.load(selection()).catch(() => {});
-  assert.deepEqual(transport.sent, [{ op: 'view', turn: 30, tilt: 10, zoom: 0.5, pan: [0.1, -0.2], frame: [0.25, 0, 0.5, 1] },
+  assert.deepEqual(transport.sent, [{ op: 'view', turn: 30, zoom: 0.5, frame: [0.25, 0, 0.5, 1] },
     { op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64), character: 'si', rate: 1, load_id: 1 }]);
-  const later = { turn: -725.5, tilt: -80, zoom: 1.6, pan: [0, 0.4] as [number, number], frame: [0.3, 0.1, 0.4, 0.9] as [number, number, number, number] };
+  const later = { turn: -725.5, zoom: 1.6, frame: [0.3, 0.1, 0.4, 0.9] as [number, number, number, number] };
   s.view(later);
   assert.deepEqual(transport.sent.at(-1), { op: 'view', ...later });
   // The service keeps the view across later loads.
@@ -430,7 +430,7 @@ test('a session no view was asked of resets a reused service to the default view
   transport.emit({ event: 'disconnected' });
   s.load(selection()).catch(() => {});
   assert.deepEqual(transport.ops(), ['view', 'load', 'view', 'load']);
-  assert.deepEqual(transport.sent.at(-2), { op: 'view', turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame: [0, 0, 1, 1] });
+  assert.deepEqual(transport.sent.at(-2), { op: 'view', turn: 0, zoom: 1, frame: [0, 0, 1, 1] });
   s.disconnect();
 });
 
@@ -518,7 +518,7 @@ const library: MotionLibrary = { bundle: '/b.json', sha256: 'f'.repeat(64), char
 test('the controller passes a view to the window preview', () => {
   const view = new FakeView();
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  const v: CameraView = { turn: 90, tilt: 5, zoom: 0.4, pan: [0.1, 0], frame: [0, 0, 0.5, 1] };
+  const v: CameraView = { turn: 90, zoom: 0.4, frame: [0, 0, 0.5, 1] };
   c.view(v);
   assert.deepEqual(view.views, [v]);
 });
@@ -795,19 +795,18 @@ test('without a preview host (Windows) the seven ops answer not_implemented, aft
   assert.equal(((await call(null, 'avatar.preview.view', [{ turn: Number.NaN, zoom: 1 }])) as { error: { code: string } }).error.code, 'invalid_args');
 });
 
-test('avatar.preview.view takes finite numbers, clamps the zoom to 0.1–2 and the tilt to ±80, fills the defaults and reaches the host', async () => {
+test('avatar.preview.view takes finite numbers, clamps the zoom to 0.1–2, fills the frame and passes turn, zoom and frame alone to the host', async () => {
   const views: CameraView[] = [];
   const host: PreviewHost = { show: async () => true, hide: () => {}, sequence: async () => {}, progress: new PushSource('progress'),
     view: (v) => { views.push(v); }, control: () => {}, position: new PushSource('position'), facial: async () => true,
     playGenerated: async () => true, packagesChanged: () => {} };
-  assert.deepEqual(await call(host, 'avatar.preview.view', [{ turn: 725.5, tilt: 12, zoom: 0.6, pan: [0.1, -0.3], frame: [0.28, 0, 0.44, 1] }]),
+  assert.deepEqual(await call(host, 'avatar.preview.view', [{ turn: 725.5, zoom: 0.6, frame: [0.28, 0, 0.44, 1] }]),
     { ok: true, value: null });
-  await call(host, 'avatar.preview.view', [{ turn: -30, zoom: 0.01, tilt: -95 }]);
-  await call(host, 'avatar.preview.view', [{ turn: 0, zoom: 4, tilt: 200, frame: [0, 0, 1, 1] }]);
+  await call(host, 'avatar.preview.view', [{ turn: -30, zoom: 0.01, tilt: -95, pan: [0.1, 0] }]);
+  await call(host, 'avatar.preview.view', [{ turn: 0, zoom: 4, frame: [0, 0, 1, 1] }]);
   const bad = [{ turn: Number.NaN, zoom: 1 }, { turn: 0, zoom: Number.NaN }, { turn: Number.POSITIVE_INFINITY, zoom: 1 },
     { turn: 0, zoom: Number.NEGATIVE_INFINITY }, { turn: '0', zoom: 1 }, { turn: 0 }, { zoom: 1 }, null, 'view', [0, 1],
-    { turn: 0, zoom: 1, tilt: Number.NaN }, { turn: 0, zoom: 1, tilt: '5' }, { turn: 0, zoom: 1, pan: [0] }, { turn: 0, zoom: 1, pan: [0, Number.NaN] },
-    { turn: 0, zoom: 1, pan: { x: 0, y: 0 } }, { turn: 0, zoom: 1, frame: [0, 0, 1] }, { turn: 0, zoom: 1, frame: [-0.1, 0, 0.5, 1] },
+    { turn: 0, zoom: 1, frame: [0, 0, 1] }, { turn: 0, zoom: 1, frame: [-0.1, 0, 0.5, 1] },
     { turn: 0, zoom: 1, frame: [0.6, 0, 0.5, 1] }, { turn: 0, zoom: 1, frame: [0, 0.2, 1, 0.9] }, { turn: 0, zoom: 1, frame: [0, 0, 0, 1] },
     { turn: 0, zoom: 1, frame: [0, 0, 1, Number.POSITIVE_INFINITY] }];
   for (const value of bad) {
@@ -815,9 +814,9 @@ test('avatar.preview.view takes finite numbers, clamps the zoom to 0.1–2 and t
     assert.equal(r.error?.code, 'invalid_args', JSON.stringify(value));
   }
   assert.deepEqual(views, [
-    { turn: 725.5, tilt: 12, zoom: 0.6, pan: [0.1, -0.3], frame: [0.28, 0, 0.44, 1] },
-    { turn: -30, tilt: -80, zoom: 0.1, pan: [0, 0], frame: [0, 0, 1, 1] },
-    { turn: 0, tilt: 80, zoom: 2, pan: [0, 0], frame: [0, 0, 1, 1] },
+    { turn: 725.5, zoom: 0.6, frame: [0.28, 0, 0.44, 1] },
+    { turn: -30, zoom: 0.1, frame: [0, 0, 1, 1] },
+    { turn: 0, zoom: 2, frame: [0, 0, 1, 1] },
   ]);
 });
 
@@ -967,7 +966,7 @@ test('a view the page sends before the window has a preview reaches the service 
     getContentSize: () => [800, 600], webContents: { send() {}, on() {}, getZoomFactor: () => 1 } };
   const addon = Object.assign(transport, { rendezvous: () => 'test.preview.1', setPreventsActivation: () => true });
   const wp = new WindowPreview({ addon: addon as never, service: addon.rendezvous(), platform: 'mac', window: () => win as never, log: () => {} });
-  const v: CameraView = { turn: 20, tilt: 0, zoom: 0.8, pan: [0, 0], frame: [0.3, 0, 0.4, 1] };
+  const v: CameraView = { turn: 20, zoom: 0.8, frame: [0.3, 0, 0.4, 1] };
   wp.view(v);
   wp.place({ x: 0, y: 0, w: 300, h: 400 });
   void wp.load(selection()).catch(() => {});

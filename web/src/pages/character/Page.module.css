@@ -7,7 +7,7 @@
   min-height: 0;
 }
 
-/* The room draws her shadow and watermark around the stage's span (Stage.module.css): on a detail page between the
+/* The room draws her shadow around the stage's span (Stage.module.css): on a detail page between the
    left edge and the panel (rail 64, gaps 12, the panel's tier from OperatorPart1.css) above the status slot and the action bar.
    总览 keeps the room's own camera, the game's 总览 one (floor line at 76.9 %). Every other
    section stands her left of a panel as the game's 档案 does, so it takes that closer camera: the floor line at 87.6 %,

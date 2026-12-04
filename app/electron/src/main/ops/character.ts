@@ -780,9 +780,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           try {
             pkgDir = dirname(containedPackagePath(realRoot, entry.definition));
           } catch { /* symlink or escaping path: no art served */ }
-          // A missing head, portrait or background is left out.
+          // A missing head or portrait is left out.
           const art = pkgDir === null ? {}
-            : Object.fromEntries((['head', 'portrait', 'background'] as const).filter((kind) => resolveArtFile(pkgDir, parsed, kind) !== null)
+            : Object.fromEntries((['head', 'portrait'] as const).filter((kind) => resolveArtFile(pkgDir, parsed, kind) !== null)
               .map((kind) => [kind, `${SCHEME}://${HOST}/characters/${entry.id}/${kind}.png`]));
           // character_library.py `view()`'s version: the package's character.json `version`.
           const { version } = parsed as { version?: unknown };

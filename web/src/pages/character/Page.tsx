@@ -270,7 +270,7 @@ export function CharacterPage() {
   const stage = isCharTab(tab) ? 'set' : isPane(pane) && pane !== 'overview' ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (
     <div className={styles.page} data-page="character" data-stage-span={stage} data-compact={scene.compact || undefined}>
-      <TrainingRoom watermark={her?.background} />
+      <TrainingRoom stage={her?.stage} />
       {/* The shell draws the live preview in here: over the room, under every part of the page (usePreview.ts). */}
       <div className={styles.layer} data-preview-layer="" aria-hidden="true" />
       {fb.node}
