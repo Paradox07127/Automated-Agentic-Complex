@@ -8,9 +8,10 @@ import threading
 import time
 
 from infra import paths
+from infra.platform import plain_path
 from voice.base_model import BaseModel, load_manifest, root_for
 from voice.providers.gsv_cpp import GsvCppEngine
-from voice.providers.gsv_cpp_proc import GsvCppProcesses
+from voice.providers.gsv_cpp_proc import FAILED, GsvCppProcesses
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.speech import SpeechRelay
 from infra.service_ensure import ServiceEnsurer
@@ -20,11 +21,12 @@ IDLE = 3600.0  # seconds; ws stops the TTS after TTS_IDLE_S (local tool `tts_ond
 _READY = ("ensure_ready", "speech_complete", "speech_cancelled", "probe_ready")
 BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
 BASE_POLL_S = 0.5  # seconds between reads of a running base model download
+BASE_RETRY_S = 60.0  # seconds a failed base waits before a held line restarts it, so offline lines do not each refetch
 
 
 @dataclass(frozen=True)
 class VoiceState:
-    provider: str  # "remote-ws" | "none"
+    provider: str  # "remote-ws" | "local-gsv" | "none"
     state: str  # one of STATES
     reason: str | None  # "not_configured" | "not_configured:gsv_cpp" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>" | "base_downloading" | "base_failed:<BaseModel reason>"
     since: float  # monotonic time of the last state change
@@ -160,11 +162,14 @@ class EngineVoice(VoiceProvider):
     base_poll = BASE_POLL_S
 
     def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None, processes=None):
-        """processes: the GsvCppProcesses a local engine runs on; None for a remote one."""
+        """processes: the GsvCppProcesses a local engine runs on, named "local-gsv"; None for a remote one."""
+        if processes is not None:
+            self.name = "local-gsv"
         super().__init__(clock)
         self.speech, self.ensurer, self.base, self.processes = speech, ensurer, base, processes
         self._base_lock = threading.Lock()
         self._base_watch = None
+        self._base_failed_at = None  # monotonic time a held line first saw the base failed
         if ensurer is not None:
             ensurer.on_change = self._on_ensure
 
@@ -181,26 +186,35 @@ class EngineVoice(VoiceProvider):
         super().reset(why)
 
     def probe(self):
-        """GET <tts_url>/health in a background thread, which it returns: ready on 200; otherwise cold when the
-        ensurer can start the TTS, unreachable without one. Leaves the ensurer's negative cache alone."""
-        self._apply(lambda s, now: step(s, "probe_started", now))
+        """The engine's health in a background thread, which it returns: ready when healthy; otherwise cold when the
+        ensurer, or a local engine that has not failed, can start the TTS, unreachable else. Leaves the ensurer's
+        negative cache and a base_* reason alone."""
+        self._apply(lambda s, now: _probed(s, "probe_started", now))
         thread = threading.Thread(target=self._probe, daemon=True)
         thread.start()
         return thread
 
     def _probe(self):
         ok, why = self.speech.engine.health()
-        event = "probe_ready" if ok else "probe_cold" if self.ensurer is not None else "probe_unreachable"
-        self._apply(lambda s, now: step(s, event, now, reason=why))
+        startable = self.ensurer is not None or self.processes is not None and why != f"engine_{FAILED}"
+        event = "probe_ready" if ok else "probe_cold" if startable else "probe_unreachable"
+        self._apply(lambda s, now: _probed(s, event, now, reason=why))
 
     def _on_ensure(self, event, why, retry_after):
         self._apply(lambda s, now: step(s, event, now, reason=why, retry_after=retry_after))
 
     def voiced(self):
-        """Until the base model is ready a line is text only; the first such line starts its download."""
+        """Until the base model is ready a line is text only; the first such line starts its download, and the first
+        one BASE_RETRY_S after a held line saw it failed starts it again."""
         if self.base is None:
             return True
         name = self.base.state().name
+        if name == "failed":
+            now = self.clock()
+            if self._base_failed_at is None:
+                self._base_failed_at = now
+            if now - self._base_failed_at >= BASE_RETRY_S:
+                self._fetch_base()
         if name == "absent":
             self._fetch_base()
         return name == "ready"
@@ -212,28 +226,40 @@ class EngineVoice(VoiceProvider):
 
     def _fetch_base(self):
         with self._base_lock:
-            if self._base_watch is not None and self._base_watch.is_alive():
+            running = self.base.state().name in ("downloading", "verifying")
+            if running and self._base_watch is not None and self._base_watch.is_alive():
                 return
+            self._base_failed_at = None
             self.base.start()
             self._base_watch = threading.Thread(target=self._watch_base, name="voice-base-watch", daemon=True)
             self._base_watch.start()
 
     def _watch_base(self):
-        """Folds the running download into the state until it ends."""
-        while True:
+        """Folds the running download into the state until it ends or a retry's watcher replaces this one."""
+        me = threading.current_thread()
+        while self._base_watch is me:
             base = self.base.state()
             if base.name == "downloading":
                 fraction = round(base.fraction, 2)
-                self._apply(lambda s, now: step(s, "base_downloading", now, fraction=fraction))
+                self._fold(me, "base_downloading", fraction=fraction)
             elif base.name == "verifying":
-                self._apply(lambda s, now: step(s, "base_downloading", now))
+                self._fold(me, "base_downloading")
             elif base.name == "failed":
-                self._apply(lambda s, now: step(s, "base_failed", now, reason=base.reason))
+                self._fold(me, "base_failed", reason=base.reason)
             elif base.name == "ready":
-                self._apply(lambda s, now: step(s, "base_ready", now))
+                self._fold(me, "base_ready")
             if base.name not in ("downloading", "verifying"):
                 return
             time.sleep(self.base_poll)
+
+    def _fold(self, watch, event, **fields):
+        # Checked under the state lock, so a replaced watcher's late failure cannot land after the retry's progress.
+        self._apply(lambda s, now: step(s, event, now, **fields) if self._base_watch is watch else s)
+
+
+def _probed(s, event, now, reason=None):
+    """step, except that a base_* reason stays: the base watcher owns the state while it downloads or failed."""
+    return s if s.reason is not None and s.reason.startswith("base_") else step(s, event, now, reason=reason)
 
 
 def base_wire(base):
@@ -274,9 +300,14 @@ def make_provider(args, bindings, epoch, token):
     engine, processes = ENGINES[provider], None
     if local:
         repository = bindings.repository
+        frontend = base.root / "frontend"
+        # The text sidecar's data, where gsv_base_manifest.json puts it under the base model.
+        env = {"GSV_G2PW_MODEL": frontend / "g2pw", "GSV_BERT_DIR": frontend / "bert_tokenizer",
+               "NLTK_DATA": base.root / "nltk_data", "GSV_FAST_LANGDETECT": frontend / "fast_langdetect",
+               "OPEN_JTALK_DICT_DIR": frontend / "open_jtalk_dic_utf_8-1.11"}
         processes = GsvCppProcesses(args.gsv_server, args.gsv_sidecar_python, args.gsv_sidecar_script,
                                     models_dir=base.root, library_dir=repository.catalog.parent,
-                                    state_dir=args.state_dir)
+                                    state_dir=args.state_dir, env={k: plain_path(v) for k, v in env.items()})
         engine = lambda relay: GsvCppEngine(base, processes, repository)  # noqa: E731
     speech = SpeechRelay(None if local else args.tts_url, epoch, character=voice, language=language, token=token,
                          ensurer=ensurer, engine=engine)

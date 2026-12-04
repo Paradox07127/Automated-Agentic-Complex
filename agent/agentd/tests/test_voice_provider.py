@@ -2,18 +2,25 @@ from argparse import Namespace
 from dataclasses import FrozenInstanceError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
+import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.providers.gsv_remote import GsvRemoteEngine  # noqa: E402
 from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
-from voice.voice_provider import (IDLE, STATES, NoVoice, EngineVoice, VoiceProvider,  # noqa: E402
+from voice import voice_provider  # noqa: E402
+from voice.base_model import State  # noqa: E402
+from voice.voice_provider import (BASE_RETRY_S, IDLE, STATES, NoVoice, EngineVoice, VoiceProvider,  # noqa: E402
                             VoiceState, make_provider, observe, step)
+import support  # noqa: E402
 from support import serve_in_thread
 
 EVENTS = ("ensure_started", "ensure_ready", "ensure_failed", "speech_complete", "speech_cancelled",
@@ -378,6 +385,107 @@ class MakeProviderTest(unittest.TestCase):
         self.assertEqual((voice.ensurer.host, voice.ensurer.script), ("tts-host", "ensure.sh"))
         self.assertIs(voice.relay().ensurer, voice.ensurer)
         self.assertIsNone(make_provider(args(host="tts-host"), Repository({}), 7, None).ensurer)
+
+
+class FakeBase:
+    """A BaseModel double whose state the test sets; start() counts and begins a download at 0."""
+
+    def __init__(self, name="absent"):
+        self.now, self.starts = State(name), 0
+
+    def state(self):
+        return self.now
+
+    def start(self):
+        self.starts += 1
+        self.now = State("downloading", fraction=0.0)
+
+
+class LocalEngineTest(unittest.TestCase):
+    """EngineVoice over the local gsv.cpp engine: processes is not None, no ensurer."""
+
+    def voice(self, health, base=None, clock=None):
+        speech = Namespace(engine=Namespace(health=lambda: health))
+        voice = EngineVoice(speech, clock=clock or Clock(), base=base, processes=object())
+        voice.base_poll = 0.01
+        return voice
+
+    def test_its_name_is_local_gsv(self):
+        voice = self.voice((True, None))
+        self.assertEqual((voice.name, voice.state().provider), ("local-gsv", "local-gsv"))
+
+    def test_a_probe_before_its_first_line_is_cold(self):
+        for why, expected in (("base_not_ready", "cold"), ("engine_stopped", "cold"),
+                              ("engine_failed", "unreachable")):
+            with self.subTest(why=why):
+                voice = self.voice((False, why))
+                voice.probe().join(5)
+                self.assertEqual((voice.state().state, voice.state().reason), (expected, f"probe:{why}"))
+
+    def test_a_probe_leaves_a_base_reason_alone(self):
+        base = FakeBase()
+        voice = self.voice((False, "base_not_ready"), base)
+        voice.voiced()
+        support.until(self, lambda: voice.state().reason == "base_downloading")
+        voice.probe().join(5)
+        self.assertEqual(voice.state().reason, "base_downloading")
+        base.now = State("failed", reason="download:a.bin")
+        support.until(self, lambda: voice.state().reason == "base_failed:download:a.bin")
+        voice.probe().join(5)
+        self.assertEqual(voice.state().reason, "base_failed:download:a.bin")
+
+    def test_a_failed_base_starts_again_after_the_cooldown(self):
+        clock, base = Clock(), FakeBase()
+        voice = self.voice((False, "base_not_ready"), base, clock)
+        voice.voiced()
+        base.now = State("failed", reason="download:a.bin")
+        support.until(self, lambda: voice.state().reason == "base_failed:download:a.bin")
+        self.assertFalse(voice.voiced())
+        clock.now += BASE_RETRY_S - 1
+        self.assertFalse(voice.voiced())
+        self.assertEqual(base.starts, 1)
+        clock.now += 1
+        self.assertFalse(voice.voiced())
+        self.assertEqual(base.starts, 2)
+
+    def test_a_retry_is_not_dropped_while_the_watcher_reports_the_failure(self):
+        base = FakeBase()
+        voice = self.voice((False, "base_not_ready"), base)
+        reporting, go = threading.Event(), threading.Event()
+
+        def on_change(state):
+            if state.reason == "base_failed:download:a.bin" and not go.is_set():
+                reporting.set()
+                go.wait(5)
+        voice.on_change = on_change
+        voice.voiced()
+        base.now = State("failed", reason="download:a.bin")
+        self.assertTrue(reporting.wait(5))
+        voice.retry_base()
+        go.set()
+        self.assertEqual(base.starts, 2)
+        support.until(self, lambda: voice.state().reason == "base_downloading")
+
+
+class MakeLocalProviderTest(unittest.TestCase):
+    def test_the_sidecar_gets_the_frontend_paths_under_the_base(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        args = Namespace(character="aster", tts_url=None, tts_ensure_host=None, tts_ensure_script=None,
+                         gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
+                         gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"))
+        bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: ("voice_a", "zh"),
+                             repository=Namespace(catalog=tmp / "library" / "current.json"))
+        with mock.patch.object(voice_provider.paths, "local_support_dir", lambda: tmp):
+            voice = make_provider(args, bindings, 7, None)
+        root = voice.base.root
+        self.assertEqual(voice.processes.env, {
+            "GSV_G2PW_MODEL": str(root / "frontend" / "g2pw"),
+            "GSV_BERT_DIR": str(root / "frontend" / "bert_tokenizer"),
+            "NLTK_DATA": str(root / "nltk_data"),
+            "GSV_FAST_LANGDETECT": str(root / "frontend" / "fast_langdetect"),
+            "OPEN_JTALK_DICT_DIR": str(root / "frontend" / "open_jtalk_dic_utf_8-1.11")})
+        self.assertEqual(voice.name, "local-gsv")
 
 
 if __name__ == "__main__":

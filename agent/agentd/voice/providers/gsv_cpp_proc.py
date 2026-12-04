@@ -78,13 +78,15 @@ class GsvCppProcesses:
         reference audio lives. Both are --allow-path. state_dir: agentd's; logs, the working directory and the
         temporary directory go under its gsv_cpp/. env: variables added to both processes' environment (the
         sidecar's GSV_G2PW_MODEL, GSV_BERT_DIR, NLTK_DATA and the like)."""
-        self.server_bin = Path(server_bin)
-        self.sidecar_python = Path(sidecar_python)
-        self.sidecar_script = Path(sidecar_script)
-        self.models_dir = Path(models_dir)
-        self.library_dir = Path(library_dir)
-        self.root = Path(state_dir) / "gsv_cpp"
+        # Absolute, as the children run in root/work; not resolved, which would leave a venv by its python's symlink.
+        self.server_bin = Path(server_bin).absolute()
+        self.sidecar_python = Path(sidecar_python).absolute()
+        self.sidecar_script = Path(sidecar_script).absolute()
+        self.models_dir = Path(models_dir).absolute()
+        self.library_dir = Path(library_dir).absolute()
+        self.root = Path(state_dir).absolute() / "gsv_cpp"
         self.env = dict(env or {})
+        self._life = threading.Lock()  # held through stop(); a start() meanwhile does nothing
         self._cond = threading.Condition()
         self._status = GsvCppStatus(STOPPED, None, None, None, None, None, None)
         self._thread = None
@@ -103,26 +105,32 @@ class GsvCppProcesses:
             return None
 
     def start(self):
-        """Starts the supervisor unless it runs; returns at once."""
-        with self._cond:
-            if self._thread is not None and self._thread.is_alive():
-                return
-            self._stop = threading.Event()
-            self._set(state=STARTING, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
-            self._thread = threading.Thread(target=self._supervise, args=(self._stop,), name="gsv-cpp-supervisor",
-                                            daemon=True)
-            self._thread.start()
+        """Starts the supervisor unless it runs or a stop() is under way; returns at once."""
+        if not self._life.acquire(blocking=False):
+            return
+        try:
+            with self._cond:
+                if self._thread is not None and self._thread.is_alive():
+                    return
+                self._stop = threading.Event()
+                self._set(state=STARTING, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
+                self._thread = threading.Thread(target=self._supervise, args=(self._stop,),
+                                                name="gsv-cpp-supervisor", daemon=True)
+                self._thread.start()
+        finally:
+            self._life.release()
 
     def stop(self):
         """Stops both processes and waits until they have exited."""
-        with self._cond:
-            thread, self._thread = self._thread, None
-            if self._stop is not None:
-                self._stop.set()
-        if thread is not None:
-            thread.join()
-        with self._cond:
-            self._set(state=STOPPED, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
+        with self._life:
+            with self._cond:
+                thread, self._thread = self._thread, None
+                if self._stop is not None:
+                    self._stop.set()
+            if thread is not None:
+                thread.join()
+            with self._cond:
+                self._set(state=STOPPED, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
 
     def _set(self, **fields):
         with self._cond:

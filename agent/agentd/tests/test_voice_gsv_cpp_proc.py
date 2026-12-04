@@ -7,12 +7,15 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from unittest import mock
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
+from voice.providers import gsv_cpp_proc  # noqa: E402
 from voice.providers.gsv_cpp_proc import FAILED, READY, STOPPED, GsvCppProcesses, choose_device  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -189,6 +192,42 @@ class GsvCppProcessesTest(unittest.TestCase):
         procs.start()
         status = self.wait_state(procs, FAILED)
         self.assertEqual(status.reason, "server_unavailable: FileNotFoundError")
+
+    def test_relative_paths_name_the_same_files_from_the_work_directory(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.dir)
+        procs = FakeProcesses(FAKE_SERVER, sys.executable, os.path.relpath(FAKE_SIDECAR), models_dir="voice-base",
+                              library_dir="library", state_dir="state",
+                              env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU})
+        self.addCleanup(procs.stop)
+        procs.start()
+        self.wait_state(procs, READY)
+        flags = self.starts()[2]["argv"]
+        self.assertEqual([flags[i + 1] for i, value in enumerate(flags) if value == "--allow-path"],
+                         [str(Path.cwd() / "voice-base"), str(Path.cwd() / "library")])
+
+    def test_a_start_during_a_stop_leaves_no_child_running(self):
+        procs = self.make()
+        procs.start()
+        self.wait_state(procs, READY)
+        stopping, go = threading.Event(), threading.Event()
+        terminate = gsv_cpp_proc._terminate
+
+        def slow_terminate(proc, wait_s):
+            stopping.set()
+            go.wait(10)
+            terminate(proc, wait_s)
+        with mock.patch.object(gsv_cpp_proc, "_terminate", slow_terminate):
+            stopper = threading.Thread(target=procs.stop)
+            stopper.start()
+            self.assertTrue(stopping.wait(10))
+            procs.start()
+            go.set()
+            stopper.join(30)
+        self.assertEqual(procs.status().state, STOPPED)
+        self.assertIsNone(procs.wait_for(lambda status: status.sidecar_pid is not None, 2), procs.status())
+        self.assertEqual([start["who"] for start in self.starts()], ["list-devices", "sidecar", "server"])
+        self.assertTrue(gone_within([start["pid"] for start in self.starts()], 5))
 
     def test_both_exit_when_agentd_dies(self):
         # A stand-in agentd starts both, reports their pids and dies without stopping them.
