@@ -196,7 +196,12 @@ class GsvCppProcessesTest(unittest.TestCase):
     def test_relative_paths_name_the_same_files_from_the_work_directory(self):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.dir)
-        procs = FakeProcesses(FAKE_SERVER, sys.executable, os.path.relpath(FAKE_SIDECAR), models_dir="voice-base",
+        # Copied under the work directory: on Windows the fixtures may be on another drive, with no relative path to them.
+        (self.dir / "fixtures").mkdir()
+        for fixture in (FAKE_SIDECAR, FAKE_SERVER):
+            shutil.copy(fixture, self.dir / "fixtures")
+        sidecar = os.path.join("fixtures", FAKE_SIDECAR.name)
+        procs = FakeProcesses(FAKE_SERVER, sys.executable, sidecar, models_dir="voice-base",
                               library_dir="library", state_dir="state",
                               env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU})
         self.addCleanup(procs.stop)

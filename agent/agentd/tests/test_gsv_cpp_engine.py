@@ -26,6 +26,7 @@ from brain.characters import Repository  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from character_library import Library  # noqa: E402
 import fake_gsv_server  # noqa: E402
+from infra.platform import plain_path  # noqa: E402
 from test_c2_writer import c2, collect  # noqa: E402
 from test_voice_gsv_cpp_proc import DGPU_AND_IGPU, FAKE_SERVER, FAKE_SIDECAR, FakeProcesses  # noqa: E402
 from voice import voice_provider  # noqa: E402
@@ -200,7 +201,7 @@ class EngineTest(Case):
         package, entry = self.model_entry()
         [tts] = self.records("tts")
         self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": self.voice_name(),
-                                       "ref_audio_path": str(package.resolve(entry["reference"])),
+                                       "ref_audio_path": plain_path(package.resolve(entry["reference"])),
                                        "prompt_text": entry["reference"]["text"], "prompt_lang": "zh", "stream": True})
         self.assertEqual(procs.status().state, READY)
         self.assertEqual(relay.engine.health(), (True, None))
@@ -267,7 +268,7 @@ class RegistrationTest(Case):
         self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh")), self.voice_name())
         document = json.loads(self.manifest().read_bytes())
         ar = package.resolve(entry["ar"])
-        self.assertEqual(document, {"name": self.voice_name(), "version": "v5turbo", "ar": str(ar),
+        self.assertEqual(document, {"name": self.voice_name(), "version": "v5turbo", "ar": plain_path(ar),
                                     **{key: f"../../{name}" for key, name in BASE_FILES.items()}})
         self.assertTrue(Path(document["ar"]).is_absolute())
         self.assertEqual(Path(document["ar"]).read_bytes()[:4], b"GGUF")
@@ -426,7 +427,8 @@ class ProviderTest(Case):
         procs = voice.processes
         self.assertIsInstance(procs, GsvCppProcesses)
         self.assertEqual((procs.server_bin, procs.sidecar_python, procs.sidecar_script),
-                         (Path("/opt/gsv_server"), Path("/opt/python3"), Path("/opt/text_sidecar.py")))
+                         (Path("/opt/gsv_server").absolute(), Path("/opt/python3").absolute(),
+                          Path("/opt/text_sidecar.py").absolute()))
         self.assertEqual((procs.models_dir, procs.library_dir, procs.root),
                          (voice.base.root, self.repository.catalog.parent, self.state_dir / "gsv_cpp"))
         self.assertEqual(procs.status().state, STOPPED, "started by the first voiced line, not here")

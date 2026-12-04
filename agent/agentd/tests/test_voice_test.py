@@ -274,7 +274,7 @@ class LocalEngineRouteTest(Case):
         self.assertIsInstance(reply["first_audio_ms"], int)
         self.assertGreaterEqual(reply["total_ms"], reply["first_audio_ms"])
         [tts] = self.records("tts")
-        self.assertEqual((tts["body"]["text"], tts["body"]["voice"]), ("你好。", "voiced-zh-1.0.0"))
+        self.assertEqual((tts["body"]["text"], tts["body"]["voice"]), ("你好。", self.voice_name()))
         self.assertEqual(self.server.speech.lines.since(0), [], "the test line never reaches the renderer")
 
     def test_a_base_model_not_on_disk_is_the_reason(self):
