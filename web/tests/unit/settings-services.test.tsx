@@ -110,7 +110,7 @@ describe('settings › 服务 cards', () => {
 
   it('show each service\'s name, who uses it, its 接法 and its lamp on the head, with nothing to open', () => {
     draw(MIXED, MIXED_RT);
-    const who: Array<[string, string, string]> = [['语音服务', '用于语音播报', 'SSH'], ['动作服务', '用于生成角色动作', '本机'], [LLM, 'Pi 选择「兼容 API」时使用', '地址']];
+    const who: Array<[string, string, string]> = [['语音服务', '供没有自带声音模型的角色播报', 'SSH'], ['动作服务', '用于生成角色动作', '本机'], [LLM, 'Pi 选择「兼容 API」时使用', '地址']];
     for (const [name, use, mode] of who) {
       expect(head(name).textContent).toContain(use);
       expect(picked(name)).toBe(mode);

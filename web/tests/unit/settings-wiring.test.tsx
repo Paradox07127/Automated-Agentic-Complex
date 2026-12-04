@@ -6,7 +6,7 @@ import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireBlacklist, WireDiagConnections, WireRuntimePublic } from '../../src/domain/wire';
-import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION, WIRE_TTS } from '../../src/mock/fixtures';
+import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION, WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { failure } from '../../src/pages/settings/api';
@@ -559,8 +559,18 @@ describe('语音状态', () => {
     expect(row()?.textContent).toContain('当前仅使用文字回复');
     unmount();
     render(<Harness d={withTts(WIRE_TTS.ready)}><SpeakGroup /></Harness>);
-    expect(row()?.textContent).toContain('需自行部署外部语音服务并在「服务」中配置地址；本应用不内置语音合成模型');
+    expect(row()?.textContent).toContain('角色包没有自带声音模型时，需自行部署外部语音服务并在「服务」中配置地址');
     expect(row()?.textContent).not.toContain('只显示文字');
+  });
+
+  it('names the bundled engine for a character with its own voice model, without the external service row', () => {
+    const { unmount } = render(<Harness d={withTts(WIRE_TTS_LOCAL.ready)}><SpeakGroup /></Harness>);
+    expect(row()?.textContent).toContain('本机引擎');
+    expect(row()?.textContent).toContain('角色包自带声音模型，在本机合成');
+    expect(document.querySelector('[data-row="ttsJump"]')).toBeNull();
+    unmount();
+    render(<Harness d={withTts(WIRE_TTS_LOCAL.base_downloading)}><SpeakGroup /></Harness>);
+    expect(row()?.textContent).toContain('底模下载中');
   });
 
   it('counts the retry seconds down on an unreachable voice', () => {
