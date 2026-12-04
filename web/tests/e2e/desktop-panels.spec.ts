@@ -71,7 +71,10 @@ test('chip: her face over the marks in a column at the panel\'s centre, each mar
   const panel = (await root.boundingBox())!;
   const box = (await face.boundingBox())!;
   expect(Math.abs(box.x + box.width / 2 - (panel.x + panel.width / 2))).toBeLessThan(1);
-  await expect.poll(async () => ((await sent('window.setInteractiveRegions')).at(-1) as Box[] | undefined)?.length ?? 0).toBe(2);
+  // Each mark clicks; the whole column drags the panel.
+  const regions = async () => ((await sent('window.setInteractiveRegions')).at(-1) as Box[] | undefined) ?? [];
+  await expect.poll(async () => (await regions()).filter((r) => !r.drag).length).toBe(2);
+  expect((await regions()).filter((r) => r.drag).length).toBe(1);
   // She stands to the panel's right in the fake, so the tip opens on the left.
   await face.hover();
   const tip = (await root.getByRole('tooltip').boundingBox())!;
