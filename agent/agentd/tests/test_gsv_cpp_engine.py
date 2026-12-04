@@ -3,12 +3,17 @@ registered under the base model's voices/, the first voiced line starts both pro
 a cut disconnects, and server errors leave the line text only with their reason."""
 from argparse import Namespace
 import base64
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 TESTS = Path(__file__).resolve().parent
@@ -25,9 +30,12 @@ from test_c2_writer import c2, collect  # noqa: E402
 from test_voice_gsv_cpp_proc import DGPU_AND_IGPU, FAKE_SERVER, FAKE_SIDECAR, FakeProcesses  # noqa: E402
 from voice import voice_provider  # noqa: E402
 from voice.base_model import BaseModel, State  # noqa: E402
+from voice.providers import gsv_cpp  # noqa: E402
+from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine, register, voice_model  # noqa: E402
-from voice.providers.gsv_cpp_proc import READY, STOPPED, GsvCppProcesses  # noqa: E402
+from voice.providers.gsv_cpp_proc import READY, STOPPED, GsvCppProcesses, GsvCppStatus  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
+from voice.tuning import EMPTY, request_fields  # noqa: E402
 from voice.voice_provider import EngineVoice, NoVoice, make_provider  # noqa: E402
 
 FIXTURE = ROOT / "protocol" / "character-library" / "fixtures" / "voice-model-package"
@@ -62,6 +70,98 @@ class Case(unittest.TestCase):
     def model_entry(self):
         package = self.repository.package("voiced")
         return package, package.components["voice"]["model"]["languages"]["zh"]
+
+    def voice_name(self, version="1.0.0"):
+        return f"voiced-zh-{version}-{self.model_entry()[1]['ar']['sha256'][:16]}"
+
+    def install_copy(self, change, replace=False):
+        """Installs a copy of the fixture after change(definition, its directory)."""
+        copy = Path(tempfile.mkdtemp(dir=self.dir)) / "package"
+        shutil.copytree(FIXTURE, copy)
+        definition = json.loads((copy / "character.json").read_text(encoding="utf-8"))
+        change(definition, copy)
+        (copy / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
+        self.library.install(copy, replace=replace)
+
+
+def wav_header(fmt_size=16, fmt=1, channels=1, rate=48000, chunk=b"data"):
+    return (b"RIFF" + struct.pack("<I", 0xFFFFFFFF) + b"WAVEfmt "
+            + struct.pack("<IHHIIHH", fmt_size, fmt, channels, rate, rate * channels * 2, channels * 2, 16)
+            + chunk + struct.pack("<I", 0xFFFFFFFF))
+
+
+class Server:
+    """A gsv_server double on a loopback port: /set_gpt_weights answers 200, POST /tts streams tts (its first 44 bytes,
+    then the rest), /health answers ready. While hold is set, /health and the stream after its first 44 bytes wait.
+    requests lists each (method, path)."""
+
+    def __init__(self, test, tts=b""):
+        self.tts, self.requests = tts, []
+        self.hold, self.go = threading.Event(), threading.Event()
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def wait(self):
+                if owner.hold.is_set():
+                    owner.go.wait(10)
+
+            def do_GET(self):
+                owner.requests.append(("GET", self.path))
+                if self.path == "/health":
+                    self.wait()
+                body = json.dumps({"ok": True, "engine": "ready", "sidecar": True}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self):
+                owner.requests.append(("POST", self.path))
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                try:
+                    for part in (owner.tts[:44], owner.tts[44:]):
+                        if part:
+                            self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+                            self.wfile.flush()
+                        self.wait()
+                    self.wfile.write(b"0\r\n\r\n")
+                except OSError:
+                    pass
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd.handle_error = lambda request, address: None  # a client that leaves mid-stream
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        test.addCleanup(self.httpd.server_close)
+        test.addCleanup(self.httpd.shutdown)
+        test.addCleanup(self.go.set)
+
+
+class Ready:
+    """A GsvCppProcesses double, ready at url; starts counts start()."""
+
+    def __init__(self, url):
+        self.url, self.starts = url, 0
+
+    def start(self):
+        self.starts += 1
+
+    def status(self):
+        return GsvCppStatus(READY, None, self.url, None, "cpu", 1, 2)
+
+    def wait_for(self, predicate, timeout):
+        return self.status() if predicate(self.status()) else None
+
+
+def clause(voice="voiced"):
+    return ClauseRequest("你好。", voice, "zh", {}, None, int(time.time() * 1000) + 60000, {})
 
 
 class EngineTest(Case):
@@ -99,7 +199,7 @@ class EngineTest(Case):
                          "the WAV header is skipped and 48 kHz audio passes unchanged")
         package, entry = self.model_entry()
         [tts] = self.records("tts")
-        self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": "voiced-zh-1.0.0",
+        self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": self.voice_name(),
                                        "ref_audio_path": str(package.resolve(entry["reference"])),
                                        "prompt_text": entry["reference"]["text"], "prompt_lang": "zh", "stream": True})
         self.assertEqual(procs.status().state, READY)
@@ -138,6 +238,18 @@ class EngineTest(Case):
     def test_a_stream_without_audio_leaves_the_line_text_only(self):
         self.failed("empty_stream", FAKE_GSV_TTS_EMPTY="1")
 
+    def test_inference_tuning_reaches_tts(self):
+        procs, relay, voice = self.make()
+        relay.tuning = lambda: request_fields({**EMPTY, "profile": "fast", "postprocess": "fix", "reference_id": "r1",
+                                               "temperature": 0.7, "top_k": 20, "sample_steps": 8, "cfg_rate": 1.5})
+        relay.speak("line-1", "你好。")
+        collect(relay, 60)
+        [tts] = self.records("tts")
+        self.assertEqual({key: tts["body"].get(key) for key in ("temperature", "top_k", "sample_steps", "cfg_rate")},
+                         {"temperature": 0.7, "top_k": 20, "sample_steps": 8, "cfg_rate": 1.5})
+        self.assertFalse({"model_profile", "postprocess", "reference_id", "inference_overrides"} & set(tts["body"]),
+                         "the remote service's fields gsv_server does not take")
+
     def test_a_voice_without_a_model_leaves_the_line_text_only(self):
         procs, relay, voice = self.make()
         relay.character = "voice_a"
@@ -152,10 +264,10 @@ class RegistrationTest(Case):
 
     def test_the_manifest_names_the_package_ar_and_the_base_files(self):
         package, entry = self.model_entry()
-        self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh")), "voiced-zh-1.0.0")
+        self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh")), self.voice_name())
         document = json.loads(self.manifest().read_bytes())
         ar = package.resolve(entry["ar"])
-        self.assertEqual(document, {"name": "voiced-zh-1.0.0", "version": "v5turbo", "ar": str(ar),
+        self.assertEqual(document, {"name": self.voice_name(), "version": "v5turbo", "ar": str(ar),
                                     **{key: f"../../{name}" for key, name in BASE_FILES.items()}})
         self.assertTrue(Path(document["ar"]).is_absolute())
         self.assertEqual(Path(document["ar"]).read_bytes()[:4], b"GGUF")
@@ -174,15 +286,104 @@ class RegistrationTest(Case):
         definition["version"] = "1.0.1"
         (update / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
         self.library.install(update, replace=True)
-        self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh")), "voiced-zh-1.0.1")
+        self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh")),
+                         self.voice_name("1.0.1"))
         after = json.loads(self.manifest().read_bytes())
-        self.assertEqual(after["name"], "voiced-zh-1.0.1")
+        self.assertEqual(after["name"], self.voice_name("1.0.1"))
         self.assertNotEqual(after["ar"], before["ar"])
         self.assertTrue(Path(after["ar"]).is_file())
+
+    def test_a_reinstalled_package_of_the_same_version_with_another_ar_gets_a_new_name(self):
+        before = register(self.base.root, voice_model(self.repository, "voiced", "zh"))
+
+        def change(definition, copy):
+            ar = copy / "voice" / "zh" / "ar.model"
+            ar.write_bytes(b"GGUF" + bytes(len(ar.read_bytes()) - 4))
+            sha = hashlib.sha256(ar.read_bytes()).hexdigest()
+            definition["components"]["voice"]["model"]["languages"]["zh"]["ar"]["sha256"] = sha
+            next(x for x in definition["inventory"] if x["file"] == "voice/zh/ar.model")["sha256"] = sha
+        self.install_copy(change, replace=True)
+        after = register(self.base.root, voice_model(self.repository, "voiced", "zh"))
+        self.assertNotEqual(after, before, "gsv_server keeps a name it knows loaded, so new content needs a new name")
+        self.assertEqual(after, self.voice_name())
+        self.assertEqual(json.loads(self.manifest().read_bytes())["name"], after)
+
+    def test_the_package_whose_id_is_the_voice_wins_over_another_with_the_same_voice(self):
+        def change(definition, copy):
+            definition["id"] = "another"
+            definition["source_identity"]["character_id"] = "another"
+        self.install_copy(change)
+        self.assertEqual(self.repository.ids()[0], "another", "the other package comes first")
+        model = voice_model(self.repository, "voiced", "zh")
+        self.assertEqual(model.character, "voiced")
+        self.assertEqual(model.ar, self.model_entry()[0].resolve(self.model_entry()[1]["ar"]))
 
     def test_no_model_for_another_voice_or_language(self):
         self.assertIsNone(voice_model(self.repository, "voice_a", "zh"))
         self.assertIsNone(voice_model(self.repository, "voiced", "ja"))
+
+
+class StreamTest(Case):
+    """One clause stream against a gsv_server double that is ready at once."""
+
+    def engine(self, tts=b""):
+        server = Server(self, tts)
+        processes = Ready(server.url)
+        return server, processes, GsvCppEngine(self.base, processes, self.repository)
+
+    def test_a_stream_closed_before_its_first_next_opens_nothing(self):
+        server, processes, engine = self.engine(wav_header() + bytes(4800))
+        stream = engine.synthesize_clause(clause())
+        self.assertFalse(stream.close())
+        with self.assertRaises(StopIteration):
+            next(stream)
+        self.assertEqual(processes.starts, 0, "no supervisor start")
+        self.assertFalse((self.base.root / "voices").exists(), "no voice registered")
+        self.assertEqual(server.requests, [])
+
+    def stream(self, engine):
+        stream = engine.synthesize_clause(clause())
+        self.addCleanup(stream.close)
+        return stream
+
+    def failure(self, engine):
+        """The EngineError code engine's stream for one clause ends with."""
+        with self.assertRaises(EngineError) as caught:
+            list(self.stream(engine))
+        return caught.exception.code
+
+    def test_a_valid_header_passes_its_pcm(self):
+        server, processes, engine = self.engine(wav_header() + bytes(range(256)) * 20)
+        self.assertEqual(b"".join(chunk.pcm for chunk in self.stream(engine)), bytes(range(256)) * 20)
+
+    def test_a_header_other_than_48_khz_mono_s16_pcm_with_its_data_chunk_is_a_bad_stream(self):
+        bodies = {"json error": json.dumps({"message": "text sidecar unreachable, " * 3, "code": "sidecar"}).encode(),
+                  "24 kHz": wav_header(rate=24000), "stereo": wav_header(channels=2), "float": wav_header(fmt=3),
+                  "extended fmt": wav_header(fmt_size=18), "no data chunk": wav_header(chunk=b"LIST")}
+        for name, body in bodies.items():
+            with self.subTest(name):
+                server, processes, engine = self.engine(body + bytes(4800))
+                self.assertEqual(self.failure(engine), "bad_stream")
+
+    def test_an_end_with_half_a_sample_is_a_bad_stream(self):
+        server, processes, engine = self.engine(wav_header() + bytes(4801))
+        self.assertEqual(self.failure(engine), "bad_stream")
+
+    def test_a_timed_out_stream_makes_the_next_health_check_ask_the_server(self):
+        server, processes, engine = self.engine(wav_header() + bytes(4800))
+        for name, value in (("STREAM_S", 0.5), ("HEALTH_S", 0.5)):
+            self.addCleanup(setattr, gsv_cpp, name, getattr(gsv_cpp, name))
+            setattr(gsv_cpp, name, value)
+        self.assertEqual(engine.health(), (True, None))
+        server.hold.set()
+        self.assertEqual(self.failure(engine), "unreachable")
+        self.assertEqual(engine.health(), (False, "engine_unresponsive"), "the server is asked and does not answer")
+        self.assertIn(("GET", "/health"), server.requests)
+        server.hold.clear()
+        self.assertEqual(engine.health(), (True, None), "it answers again")
+        asked = server.requests.count(("GET", "/health"))
+        self.assertEqual(engine.health(), (True, None))
+        self.assertEqual(server.requests.count(("GET", "/health")), asked, "an answer ends the asking")
 
 
 class ProviderTest(Case):

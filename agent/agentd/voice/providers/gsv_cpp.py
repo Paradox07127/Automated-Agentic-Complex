@@ -4,11 +4,12 @@ stream: true for each clause, in the voice of the package whose voice component 
 A package voice is registered as <base>/voices/<character>-<language>/manifest.json: the package's AR by absolute
 path, the other models the base model's files. gsv_server keeps a voice it loaded under its name and looks under
 voices/ again only for a name it does not know (gsv_server.cpp:993-995, svc_core.h:681), so the name carries the
-package version."""
+package version and the AR's sha256."""
 from dataclasses import dataclass
 import http.client
 import json
 from pathlib import Path
+import struct
 import threading
 import time
 from urllib.parse import quote, urlsplit
@@ -20,8 +21,14 @@ from voice.providers.gsv_cpp_proc import FAILED, READY
 from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect
 
 STREAM_S = 120  # seconds without a byte from gsv_server before its stream counts as lost; a voice switch loads models
+HEALTH_S = 3.0  # seconds for gsv_server's GET /health, which asks the text sidecar for up to 1 s
 WAV_HEADER = 44  # bytes a stream sends before its PCM (api.md:74-75)
 SAMPLE_RATE = 48000  # the stream's PCM is 48 kHz mono s16le (api.md:68)
+# The header's fmt chunk: its size, PCM, mono, the rate, byte rate, block align, 16 bits (gsv_server.cpp:1077-1084).
+WAV_FMT = (16, 1, 1, SAMPLE_RATE, SAMPLE_RATE * 2, 2, 16)
+# The tuning's inference overrides /tts takes as they are (gsv_server.cpp:219-246); it has no model profile,
+# postprocess or reference clip id, so those tuning fields are not applied.
+TUNING = ("temperature", "top_k", "sample_steps", "cfg_rate")
 CHUNK = 1 << 14
 # The base model's files by voice manifest key (svc_core.h:505-512), relative to <base>/voices/<voice>/
 # (svc_core.h:497-503); the file names are gsv_engine's defaults (gsv_engine.cpp:190-244).
@@ -37,30 +44,34 @@ class VoiceModel:
     package_version: str
     variant: str  # v5turbo | v5dev
     ar: Path
+    ar_sha256: str  # as the package records it; a reinstall of the same version can change it
     reference: Path
     reference_text: str
 
     @property
     def name(self):
-        return f"{self.character}-{self.language}-{self.package_version}"
+        return f"{self.character}-{self.language}-{self.package_version}-{self.ar_sha256[:16]}"
 
 
 def voice_model(repository, voice, language):
-    """The VoiceModel of the package whose voice component speaks as voice with a model in language; None when no
-    available package does."""
-    for cid in repository.ids():
-        if not repository.available(cid):
-            continue
+    """The VoiceModel of the package whose voice component speaks as voice with a model in language: the package whose
+    id is voice, else the only other available one; None when none or several do."""
+    def model(cid):
         package = repository.package(cid)
         component = package.components.get("voice")
         if not component or component["character"] != voice or "model" not in component:
-            continue
+            return None
         entry = component["model"]["languages"].get(language)
-        if entry is not None:
-            return VoiceModel(package.id, language, package.version, component["model"]["variant"],
-                              package.resolve(entry["ar"]), package.resolve(entry["reference"]),
-                              entry["reference"]["text"])
-    return None
+        if entry is None:
+            return None
+        return VoiceModel(package.id, language, package.version, component["model"]["variant"],
+                          package.resolve(entry["ar"]), entry["ar"]["sha256"], package.resolve(entry["reference"]),
+                          entry["reference"]["text"])
+    ids = repository.ids()
+    if voice in ids and repository.available(voice) and (own := model(voice)) is not None:
+        return own
+    others = [found for cid in ids if cid != voice and repository.available(cid) and (found := model(cid)) is not None]
+    return others[0] if len(others) == 1 else None
 
 
 def register(base_root, model):
@@ -86,17 +97,50 @@ class GsvCppEngine:
         """base: the BaseModel gsv_server runs from; processes: its GsvCppProcesses, started by the first clause;
         repository: the character packages whose voice models it speaks."""
         self.base, self.processes, self.repository = base, processes, repository
+        self._lock = threading.Lock()
+        self._silent = None  # the URL of the ready gsv_server a request to which timed out, until its /health answers
 
     def synthesize_clause(self, request):
         return _Stream(self, request)
 
     def health(self):
         """(True, None) once the base model is ready and both processes are; else base_not_ready or
-        engine_<their state>."""
+        engine_<their state>. After a request to the ready server timed out, engine_unresponsive until its /health
+        answers ready again."""
         if self.base.state().name != "ready":
             return False, "base_not_ready"
-        state = self.processes.status().state
-        return (True, None) if state == READY else (False, f"engine_{state}")
+        status = self.processes.status()
+        if status.state != READY:
+            return False, f"engine_{status.state}"
+        with self._lock:
+            silent = self._silent == status.url
+        if silent:
+            if not _answers(status):
+                return False, "engine_unresponsive"
+            with self._lock:
+                if self._silent == status.url:
+                    self._silent = None
+        return True, None
+
+    def _timed_out(self, url):
+        with self._lock:
+            self._silent = url
+
+
+def _answers(status):
+    """True when the server at status.url answers GET /health with its engine and sidecar ready."""
+    server = urlsplit(status.url)
+    conn = connect(server.scheme, server.hostname, server.port, HEALTH_S)
+    try:
+        conn.request("GET", "/health", headers=auth_headers(status.token))
+        response = conn.getresponse()
+        body = json.loads(response.read()) if response.status == 200 else None
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
+    finally:
+        conn.close()
+    return isinstance(body, dict) and body.get("ok") is True and body.get("engine") == "ready" \
+        and body.get("sidecar") is True
 
 
 class _Stream(ClauseStream):
@@ -110,10 +154,11 @@ class _Stream(ClauseStream):
         self._sock = None  # the connected socket close() shuts down; None while starting or connecting
         self._response = None  # the /tts response past its WAV header; None when closed before it
         self._odd = b""  # the first byte of a sample a read split
+        self._url = None  # the ready gsv_server's URL once known
 
     def __next__(self):
         with self._lock:
-            if self._closed and self._opened:
+            if self._closed:
                 raise StopIteration
             self._busy = True
         try:
@@ -123,6 +168,8 @@ class _Stream(ClauseStream):
             while self._response is not None:
                 data = self._response.read1(CHUNK)
                 if not data:
+                    if self._odd and not self._closed:
+                        raise EngineError("bad_stream")
                     break
                 pcm = self._odd + data
                 cut = len(pcm) - len(pcm) % 2
@@ -133,6 +180,8 @@ class _Stream(ClauseStream):
         except OSError as e:
             if self._closed:  # close() interrupted the read
                 raise StopIteration from None
+            if isinstance(e, TimeoutError) and self._url is not None:
+                self.engine._timed_out(self._url)
             raise EngineError("unreachable") from e
         except http.client.HTTPException as e:
             if self._closed:
@@ -175,6 +224,7 @@ class _Stream(ClauseStream):
         status = self._ready()
         if status is None:
             return None
+        self._url = status.url
         server = urlsplit(status.url)
         # An unknown name makes gsv_server scan voices/ again (gsv_server.cpp:987-1006); /tts would not.
         response = self._send(server, status.token, "GET", f"/set_gpt_weights?weights_path={quote(name, safe='')}")
@@ -182,9 +232,11 @@ class _Stream(ClauseStream):
             return None
         response.read()
         # Request fields: gsv_server.cpp:213-218 (parse_params), stream at :1166.
+        overrides = request.tuning.get("inference_overrides", {})
         body = json.dumps({"text": request.text, "text_lang": request.language, "voice": name,
                            "ref_audio_path": plain_path(model.reference), "prompt_text": model.reference_text,
-                           "prompt_lang": request.language, "stream": True}).encode()
+                           "prompt_lang": request.language, "stream": True,
+                           **{key: overrides[key] for key in TUNING if key in overrides}}).encode()
         response = self._send(server, status.token, "POST", "/tts", body)
         if response is None:
             return None
@@ -194,6 +246,9 @@ class _Stream(ClauseStream):
             if not data:
                 raise EngineError("bad_stream")
             header += data
+        if header[:4] != b"RIFF" or header[8:16] != b"WAVEfmt " or struct.unpack("<IHHIIHH", header[16:36]) != WAV_FMT \
+                or header[36:40] != b"data":
+            raise EngineError("bad_stream")
         return response
 
     def _ready(self):
