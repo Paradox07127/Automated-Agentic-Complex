@@ -10,6 +10,7 @@ import type { ServiceView, VoicePids } from '../../common/runtime.ts';
 import type { LookResult } from '../../common/screen-context.ts';
 import type { AgentdClient } from '../agentd/client.ts';
 import type { AgentStore } from '../agentd/store.ts';
+import type { ComponentInUse } from '../components.ts';
 import type { ServiceActionResult } from '../services/supervisor.ts';
 import type { HelperReply } from '../helper/client.ts';
 import type { CharacterHold, CharacterSwitch } from '../../common/switch.ts';
@@ -49,6 +50,8 @@ export interface OpsContext {
   feedSource?: EventSource | null;
   /** `GET /diag/stream`, connected while a page subscribes. */
   diag: EventSource | null;
+  /** The components agentd last launched with (components.ts Composition `inUse`); null or absent without a packaged launch. */
+  components?: (() => ComponentInUse[]) | null;
   /** `avatar` is the renderer's state; `restartAvatar` and `avatarPid` are there once the renderer is supervised.
    *  `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
   supervisor: {

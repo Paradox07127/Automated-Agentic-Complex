@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { agentdArguments } from '../src/common/agentd.ts';
-import { type Catalog, CatalogError, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter } from '../src/common/config.ts';
+import { type Catalog, CatalogError, componentStoreDir, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter } from '../src/common/config.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from '../src/main/config.ts';
@@ -202,6 +202,30 @@ test('defaults of Config', () => {
   // Credentials belong in the OS secret store, not config.json: a proxy that carries them is no proxy.
   assert.equal(parse({ ...ASTER, proxy_url: 'http://u:p@proxy:8080' }).proxyUrl, '');
   assert.equal(parse({ ...ASTER, proxy_url: 'http://Proxy:8080/' }).proxyUrl, 'http://proxy:8080');
+});
+
+test('components_index is an http(s) address agentd takes; dev_component_keys holds keys of 64 hex digits', () => {
+  const c = parse(ASTER);
+  assert.deepEqual([c.componentsIndex, c.devComponentKeys], [null, []]);
+  const key = 'Ab'.repeat(32);
+  const set = parse({ ...ASTER, components_index: 'http://127.0.0.1:8000/components-index.json', dev_component_keys: [key] });
+  assert.deepEqual([set.componentsIndex, set.devComponentKeys], ['http://127.0.0.1:8000/components-index.json', [key]]);
+  fails({ ...ASTER, components_index: 1 }, '字段 components_index 类型错误');
+  for (const url of ['ftp://host/i.json', 'https://u:p@host/i.json', 'https://host/i.json?x=1', 'https://host/i.json#a', 'i.json']) {
+    fails({ ...ASTER, components_index: url }, '字段 components_index 不是 http(s) 地址');
+  }
+  fails({ ...ASTER, dev_component_keys: key }, '字段 dev_component_keys 类型错误');
+  fails({ ...ASTER, dev_component_keys: [key, 'ab'.repeat(31)] }, '字段 dev_component_keys.Index 1 不是 64 位十六进制');
+  fails({ ...ASTER, dev_component_keys: ['g'.repeat(64)] }, '字段 dev_component_keys.Index 0 不是 64 位十六进制');
+});
+
+test("the component store is components beside agentd's state dir: agentd's own default for the installed app's", () => {
+  const mac = defaultDirs('darwin', {}, '/Users/a').agentdStateDir;
+  assert.equal(componentStoreDir(mac, 'mac'), '/Users/a/Library/Application Support/AgenticComplex/components');
+  const windows = defaultDirs('win32', { LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }, 'C:\\Users\\a').agentdStateDir;
+  assert.equal(componentStoreDir(windows, 'windows'), 'C:\\Users\\a\\AppData\\Local\\Agentic Complex\\components');
+  assert.equal(componentStoreDir('/st/', 'mac'), '/components');
+  assert.equal(componentStoreDir('/s/agentd-local.test', 'mac'), '/s/components');
 });
 
 test('services: an absent id or field is its default, unknown service ids are tolerated', () => {

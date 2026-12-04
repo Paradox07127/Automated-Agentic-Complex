@@ -6,6 +6,7 @@ import { Region, type RegionSource } from '../../../ui';
 import { readServices } from '../api';
 import { useSettings } from '../ctx';
 import { SERVICE_NAME } from '../servicesDraft';
+import { ComponentsSection } from './Components';
 import { NetworkSection } from './Network';
 import { ServicesGroup } from './Services';
 
@@ -42,7 +43,7 @@ function useServiceRuntimes(): [RuntimeSnapshot['services'] | null, () => void] 
 }
 
 /** 服务: config.json's `services` through the shell's `services.*`, with each one's state from app.runtime; read again after each 应用.
- *  Then 网络, a settings row that does not wait for the services' read. */
+ *  Then 组件 and 网络, which do not wait for the services' read. */
 export function ServicesData() {
   const { model, ro, goPage } = useSettings();
   const [records, setRecords] = useState<RegionSource<Record<ServiceId, ServiceRecord>>>({ status: 'pending', data: undefined });
@@ -94,6 +95,7 @@ export function ServicesData() {
           />
         )}
       </Region>
+      <ComponentsSection />
       <NetworkSection />
     </>
   );

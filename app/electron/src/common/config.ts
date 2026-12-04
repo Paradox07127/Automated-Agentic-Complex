@@ -220,6 +220,10 @@ export interface Config {
   /** `services`, each id it leaves out at its default. */
   services: Record<ServiceId, ServiceRecord>;
   devResources: string | null;
+  /** agentd's `--component-index`; null leaves the launch's default. */
+  componentsIndex: string | null;
+  /** Each one more `--component-key`: the dev console's own index signers. */
+  devComponentKeys: string[];
 }
 
 type Check<T> = (v: unknown, path: string) => T;
@@ -238,6 +242,18 @@ const stringMap: Check<Record<string, string>> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, str(x, `${path}.${k}`)]));
 };
+/** As agentd's `--component-index`: http or https with a host, and no user information, query or fragment. */
+const indexUrl: Check<string> = (v, path) => {
+  const url = URL.parse(str(v, path));
+  if (url === null || !['http:', 'https:'].includes(url.protocol) || url.hostname === '' || url.username !== '' || url.password !== ''
+    || url.search !== '' || url.hash !== '') throw new ConfigError(`字段 ${path} 不是 http(s) 地址`);
+  return v as string;
+};
+/** Raw Ed25519 public keys, as agentd's `--component-key` takes them. */
+const hexKeys: Check<string[]> = (v, path) => strings(v, path).map((key, i) => {
+  if (!/^[0-9a-fA-F]{64}$/.test(key)) throw new ConfigError(`字段 ${path}.Index ${i} 不是 64 位十六进制`);
+  return key;
+});
 const plugins: Check<Plugins> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
   return {
@@ -369,13 +385,15 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const agentdStateDir = optional(o, 'agentd_state_dir', str) ?? ctx.agentdStateDir;
   const servicesOn = optional(o, 'services', services) ?? SERVICE_DEFAULTS;
   const devResources = optional(o, 'dev_resources', str) ?? null;
+  const componentsIndex = optional(o, 'components_index', indexUrl) ?? null;
+  const devComponentKeys = optional(o, 'dev_component_keys', hexKeys) ?? [];
   return {
     characters, characterCatalog, character, avatarApp, avatarExecutable, agentdDir, python, agentdLauncher, harnessSites, gsvServer, gsvSidecarScript,
     ...(damagedCharacters !== undefined && { damagedCharacters }),
     ...(damagedStartup !== undefined && { damagedStartup }),
     missingComponents, characterLibraryMissing, agentdPort, supportDir, interactionPreset, plugins: pluginsOn,
     sharePageText, shareWindowText, shareTypedText, shareActions, shareAgentSessions, shareScreenshots, redactSensitive, proactiveSpeech,
-    proxyUrl, mute, agentdStateDir, services: servicesOn, devResources,
+    proxyUrl, mute, agentdStateDir, services: servicesOn, devResources, componentsIndex, devComponentKeys,
   };
 }
 
@@ -411,6 +429,18 @@ export function firstMissingComponent(config: Config, ids = ['agentd', 'runtime.
 /** The agentd the supervisor starts: the dev directory's with `dev_resources`, else `agentd_dir`. */
 export function launchAgentdDir(config: Config): string {
   return config.devResources === null ? config.agentdDir : `${config.devResources}/runtime/agentd`;
+}
+
+/**
+ * agentd's `--component-store` and where the shell looks for installed components: `components` beside agentd's state dir.
+ * For the app's own state dir that is agentd's default, `local_support_dir()/components`.
+ */
+export function componentStoreDir(agentdStateDir: string, platform: ShellPlatform): string {
+  const separators = platform === 'windows' ? /[\\/]/ : /\//;
+  const parts = agentdStateDir.split(separators);
+  while (parts.length > 1 && parts.at(-1) === '') parts.pop();
+  const sep = platform === 'windows' ? '\\' : '/';
+  return [...parts.slice(0, -1), 'components'].join(sep);
 }
 
 /** Instances on another support dir (the automated tests) must not look like the installed app in the menu bar. */

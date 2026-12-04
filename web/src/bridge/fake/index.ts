@@ -24,6 +24,7 @@ import {
 } from '../character';
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
+import { COMPONENTS_IN_USE } from '../../mock/components';
 import { CAMERA_DEMO, COMPUTER_DEMO, PHOTO_DEMO, RESIZE_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
@@ -323,6 +324,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       onChange: () => none,
     },
     services: services.ops,
+    components: { list: async () => COMPONENTS_IN_USE.map((c) => ({ ...c })) },
     permissions: {
       status: async () => ({ ...permissions }),
       request: async (kind) => permissions[kind],

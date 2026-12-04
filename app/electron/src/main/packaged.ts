@@ -7,7 +7,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { CatalogError, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
+import { CatalogError, componentStoreDir, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
 import { asObject } from '../common/json.ts';
 import { current } from '../common/settings.ts';
 import { type Composition, prepareComponents, setComposition } from './components.ts';
@@ -173,7 +173,31 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
   chmodSync(support, 0o700);
   // The .app bundle; on Windows the portable directory.
   const avatar = platform === 'windows' ? dirname(resources) : dirname(dirname(resources));
-  const resolved = prepareComponents({ resources, platform });
+  const configPath = join(support, 'config.json');
+  const original = existsSync(configPath) ? readFileSync(configPath, 'utf8') : null;
+  let config: Record<string, unknown>;
+  if (original !== null) {
+    const existing: unknown = JSON.parse(original);
+    if (typeof existing !== 'object' || existing === null || Array.isArray(existing)) throw new ConfigError('发行配置不是对象');
+    config = existing as Record<string, unknown>;
+  } else {
+    config = {
+      agentd_port: manifest.port, characters: [],
+      // Not control+space: macOS switches the input source on it.
+      voice_hotkey: current({}, null, platform).values.voice_hotkey, hotkey_quick_input: 'control+option+space', hotkey_look: 'control+option+l',
+      hotkey_toggle_avatar: 'control+option+h', hotkey_click_through: 'control+option+p', hotkey_radial_menu: 'control+option+r',
+      hotkey_selection: 'control+option+s', viewport: 'fullscreen',
+      sense_input_counts: true,
+      share_page_text: false, share_window_text: false, share_typed_text: false, share_actions: false, share_agent_sessions: false,
+      share_screenshots: false,
+      proactive_speech: true, mute: false,
+      system_notifications: true, hide_on_screen_capture: platform !== 'windows',
+    };
+  }
+  const logDir = () => (typeof config.support_dir === 'string' ? config.support_dir : support);
+  // The store agentd installs into for the state dir it runs with.
+  const store = componentStoreDir(typeof config.agentd_state_dir === 'string' ? config.agentd_state_dir : agentdStateDir, platform);
+  const resolved = prepareComponents({ resources, platform, store, log: (line) => appendLog(logDir(), 'companion', line) });
   const webUI = resolved.webUI;
   if (webUI === null) {
     throw new ConfigError(`界面组件无法使用：web-ui ${resolved.missing['web-ui']}。请重新下载完整的安装包；便携版请完整解压后再打开。`);
@@ -206,28 +230,6 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     if (r.status !== 0) throw new ConfigError(`发行角色库合成失败：${r.stderr}`);
     return join(output, 'current.json');
   };
-  const configPath = join(support, 'config.json');
-  const original = existsSync(configPath) ? readFileSync(configPath, 'utf8') : null;
-  let config: Record<string, unknown>;
-  if (original !== null) {
-    const existing: unknown = JSON.parse(original);
-    if (typeof existing !== 'object' || existing === null || Array.isArray(existing)) throw new ConfigError('发行配置不是对象');
-    config = existing as Record<string, unknown>;
-  } else {
-    config = {
-      agentd_port: manifest.port, characters: [],
-      // Not control+space: macOS switches the input source on it.
-      voice_hotkey: current({}, null, platform).values.voice_hotkey, hotkey_quick_input: 'control+option+space', hotkey_look: 'control+option+l',
-      hotkey_toggle_avatar: 'control+option+h', hotkey_click_through: 'control+option+p', hotkey_radial_menu: 'control+option+r',
-      hotkey_selection: 'control+option+s', viewport: 'fullscreen',
-      sense_input_counts: true,
-      share_page_text: false, share_window_text: false, share_typed_text: false, share_actions: false, share_agent_sessions: false,
-      share_screenshots: false,
-      proactive_speech: true, mute: false,
-      system_notifications: true, hide_on_screen_capture: platform !== 'windows',
-    };
-  }
-  const logDir = () => (typeof config.support_dir === 'string' ? config.support_dir : support);
   let migrationLog: string | null = null;
   if (typeof config.character_catalog === 'string' && !existsSync(config.character_catalog)) {
     appendLog(logDir(), 'companion', `ERROR config character_catalog missing: ${config.character_catalog}`);

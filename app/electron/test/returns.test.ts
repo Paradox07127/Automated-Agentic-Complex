@@ -52,6 +52,7 @@ const IMPLEMENTED = [
   'settings.recordHotkey',
   'logs.sources', 'logs.read', 'logs.errors',
   'services.read', 'services.save', 'services.start', 'services.stop', 'services.restart',
+  'components.list',
   'character.expressions', 'avatar.preview.facial', 'motion.tryGenerate', 'mocap.captureVideo',
   'mocap.listSources', 'mocap.pushFrame', 'mocap.stopLive', 'avatar.preview.playGenerated',
 ];
@@ -220,6 +221,7 @@ function context(surface: Surface): OpsContext {
   return {
     surface, routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null },
     agentd: new AgentdClient(runtime), store, diag: silentSource,
+    components: () => [{ id: 'harness.pi', version: '1.2.0', bytes: 1024, source: 'store' }],
     // supervisor.state lists the voice engine's two processes only while agentd names their pids.
     voicePids: () => ({ server: process.pid, sidecar: process.pid }),
     supervisor: { state: () => ({ kind: 'running' }), pid: () => process.pid, restart: () => { calls.push('restart'); },

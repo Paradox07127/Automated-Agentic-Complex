@@ -10,10 +10,12 @@ import {
   ComponentFailure, componentPlatform, parseLock, parseManifest, rendererExit, rendererPreflight,
 } from '../src/common/components.ts';
 import { parseConfig } from '../src/common/config.ts';
-import { type Composition, prepareComponents, resolveComponents, setComposition } from '../src/main/components.ts';
+import { type Composition, composedConfig, prepareComponents, resolveComponents, setComposition } from '../src/main/components.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { readObject, writeObject } from '../src/main/ops/settings.ts';
 import { slotText } from '../src/main/ops/supervisor.ts';
+import { componentsOps } from '../src/main/ops/components.ts';
+import type { OpsContext } from '../src/main/ops/context.ts';
 
 const REPO = resolve(import.meta.dirname, '../../..');
 const EXAMPLES = join(REPO, 'protocol/C11-components/examples');
@@ -262,6 +264,81 @@ test('voice.gsv gives gsv_server and gsv_sidecar_script; absent or broken, both 
   assert.equal(preflightFailure(baseConfig(written)), null);
 });
 
+/** A store copy of `id` at `version` (agentd's components/store.py layout) named in `installed.json` with `more`. */
+function storeCopy(store: string, id: string, version: string, spec: Spec & { files?: string[]; platform?: string; manifestId?: string },
+  more: Record<string, string> = {}): string {
+  const dir = join(store, id, version);
+  write(join(dir, 'component.json'), manifest(spec.manifestId ?? id, { ...spec, version: spec.version ?? version },
+    { sha256: SHA('5'), files: (spec.files ?? []).length, bytes: 4096 }, spec.platform));
+  for (const file of spec.files ?? []) write(join(dir, 'payload', file), '', 0o755);
+  write(join(store, 'installed.json'), JSON.stringify({ [id]: version, ...more }));
+  return join(dir, 'payload');
+}
+
+const GSV_ENTRYPOINTS = { server: 'bin/gsv_server', sidecar: 'text-frontend/tools/text_sidecar.py' };
+const GSV_FILES = Object.values(GSV_ENTRYPOINTS);
+
+test('an installed voice.gsv in the store stands in for the bundled one: its paths go to agentd and it is listed as store', (t) => {
+  const root = temp(t), app = voiceApp(join(root, 'app'), 'mac'), store = join(root, 'components');
+  const payload = storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: GSV_FILES,
+    requires: { 'runtime.python': '3.13.9' } }, { 'engine.unknown': '2.0.0' });
+  write(join(store, 'engine.unknown/2.0.0/component.json'), manifest('engine.unknown', { version: '2.0.0' }));
+  const lines: string[] = [];
+  const composition = prepareComponents({ resources: app.resources, platform: 'mac', store, log: (line) => lines.push(line) });
+  assert.deepEqual([composition.gsvServer, composition.gsvSidecar], [join(payload, 'bin/gsv_server'), join(payload, 'text-frontend/tools/text_sidecar.py')]);
+  assert.deepEqual(composition.missing, {});
+  assert.deepEqual(lines, []);
+  // Unknown ids in the store start nothing and are not listed.
+  assert.deepEqual(composition.inUse.map((c) => [c.id, c.version, c.source]), [['host', '1.0.0', 'bundle'], ['renderer', '1.0.0', 'bundle'],
+    ['web-ui', '1.0.0', 'bundle'], ['runtime.python', '3.13.9', 'bundle'], ['agentd', '1.0.0', 'bundle'], ['voice.gsv', '1.1.0', 'store']]);
+  assert.equal(composition.inUse.find((c) => c.id === 'voice.gsv')!.bytes, 4096);
+
+  // Removed from installed.json: the bundled copy again.
+  write(join(store, 'installed.json'), '{}');
+  const again: string[] = [];
+  const bundled = prepareComponents({ resources: app.resources, platform: 'mac', store, log: (line) => again.push(line) });
+  assert.deepEqual([bundled.gsvServer, bundled.inUse.at(-1)!.source, again], [app.server, 'bundle', []]);
+
+  // A restart's config takes the composition's paths.
+  const config = composedConfig(baseConfig({ gsv_server: app.server, gsv_sidecar_script: app.sidecar }), composition);
+  assert.deepEqual([config.gsvServer, config.gsvSidecarScript], [composition.gsvServer, composition.gsvSidecar]);
+});
+
+test('a store copy that does not hold falls back to the bundled one, with one log line naming why', (t) => {
+  const root = temp(t);
+  const cases: [string, (store: string) => void, string][] = [
+    ['no manifest', (store) => write(join(store, 'installed.json'), JSON.stringify({ 'voice.gsv': '1.1.0' })), 'componentMissing'],
+    ['another id', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: GSV_FILES, manifestId: 'voice.other' }),
+      'manifestMismatch'],
+    ['another version', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: GSV_FILES, version: '1.2.0' }),
+      'manifestMismatch'],
+    ['another platform', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: GSV_FILES, platform: 'windows-x64' }),
+      'manifestMismatch'],
+    ['an entrypoint gone', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: ['bin/gsv_server'] }),
+      'entrypointMissing'],
+    ['requires unmet', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: GSV_FILES,
+      requires: { 'runtime.python': '3.14.0' } }), 'requirementUnmet'],
+    ['the host unmet', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: GSV_FILES,
+      provides: {} }), 'requirementUnmet'],
+  ];
+  for (const [name, make, reason] of cases) {
+    const app = voiceApp(join(root, name), 'mac'), store = join(root, name, 'components');
+    if (name === 'the host unmet') {
+      // The host needs the bundled copy's interface, which this store copy lacks.
+      write(join(app.bundle, 'voice.gsv/component.json'), manifest('voice.gsv', { sha: SHA('7'), entrypoints: GSV_ENTRYPOINTS,
+        provides: { TTS: '1' } }));
+      write(join(app.bundle, 'host/component.json'), manifest('host', { sha: SHA('c'), entrypoints: { executable: 'MacOS/AgenticComplex' },
+        placed: { 'MacOS/AgenticComplex': 'MacOS/AgenticComplex' }, requires: { C6: '1', TTS: '1' } }));
+    }
+    make(store);
+    const lines: string[] = [];
+    const composition = prepareComponents({ resources: app.resources, platform: 'mac', store, log: (line) => lines.push(line) });
+    assert.deepEqual([composition.gsvServer, composition.gsvSidecar, composition.missing], [app.server, app.sidecar, {}], name);
+    assert.deepEqual(composition.inUse.find((c) => c.id === 'voice.gsv')!.source, 'bundle', name);
+    assert.deepEqual(lines, [`component voice.gsv 1.1.0 in ${store} not used: ${reason}`], name);
+  }
+});
+
 test('the renderer: a missing component or library fails it, exit 78, 69 and 71 fail it without a restart', () => {
   assert.deepEqual(rendererPreflight(baseConfig({ missing_components: { renderer: 'componentMissing' } })),
     { kind: 'failed', reason: '缺 renderer 组件' });
@@ -294,4 +371,11 @@ test('each child\'s preflight state names what is missing, as supervisor.state w
   assert.deepEqual(missing({ 'runtime.python': 'componentMissing', agentd: 'requirementUnmet' }), ['stopped', 'failed(缺 agentd 组件)']);
   assert.deepEqual(missing({}, { character_library_missing: ['characters.aster'] }),
     ['failed(没有角色库：缺 characters.aster 组件)', 'failed(没有角色库：缺 characters.aster 组件)']);
+});
+
+test('components.list names only the components the store can replace', async () => {
+  const used = (id: string) => ({ id, version: '1.0.0', bytes: 1, source: 'bundle' as const, payload: `/x/${id}` });
+  const ops = componentsOps({ components: () => ['host', 'agentd', 'harness.pi', 'characters.aster', 'voice.gsv'].map(used) } as unknown as OpsContext);
+  assert.deepEqual((await ops['components.list']!([], undefined as never)) as { id: string }[],
+    [{ id: 'harness.pi', version: '1.0.0', bytes: 1, source: 'bundle' }, { id: 'voice.gsv', version: '1.0.0', bytes: 1, source: 'bundle' }]);
 });

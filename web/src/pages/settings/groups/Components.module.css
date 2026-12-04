@@ -1,0 +1,51 @@
+/* 组件: the index state and 刷新 on the head's right; each row's version and size, then its one control or its job. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+}
+
+.state,
+.job {
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-caption);
+  line-height: var(--ef-lh-meta);
+}
+
+.state[data-bad] {
+  color: var(--ef-danger-text);
+}
+
+.ctl {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--ef-sp-16);
+}
+
+.meta,
+.pct {
+  color: var(--ef-text-3);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-fs-caption);
+  line-height: var(--ef-lh-mono);
+  white-space: nowrap;
+}
+
+.meta {
+  display: flex;
+  gap: var(--ef-sp-12);
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  width: 160px;
+}
+
+.pct {
+  min-width: 4ch;
+  color: var(--ef-text-2);
+  text-align: right;
+}

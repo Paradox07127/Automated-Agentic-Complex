@@ -3,7 +3,7 @@
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
-import { type Config, firstMissingComponent, launchAgentdDir, SERVICE_IDS, type ShellPlatform } from './config.ts';
+import { componentStoreDir, type Config, firstMissingComponent, launchAgentdDir, SERVICE_IDS, type ShellPlatform } from './config.ts';
 import { PLUGIN_IDS } from './plugins.ts';
 
 /** `code` and `detail` (protocol/errors/README.md) say why it crashed or failed, where known. */
@@ -180,6 +180,8 @@ export interface LaunchContext {
   platform?: ShellPlatform;
   /** The shell's user id, for controlEndpoint. */
   uid: number;
+  /** `--component-index` when config.json sets none: a packaged build's release index; absent passes none. */
+  componentIndex?: string;
 }
 
 /** The basename of the TTS credential reference shared with agentd (C10). */
@@ -227,6 +229,10 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   if (config.gsvServer !== '' && config.gsvSidecarScript !== '') {
     args.push('--gsv-server', config.gsvServer, '--gsv-sidecar-python', config.python, '--gsv-sidecar-script', config.gsvSidecarScript);
   }
+  args.push('--component-store', componentStoreDir(config.agentdStateDir, ctx.platform ?? 'mac'));
+  const index = config.componentsIndex ?? ctx.componentIndex;
+  if (index !== undefined) args.push('--component-index', index);
+  for (const key of config.devComponentKeys) args.push('--component-key', key);
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);
   for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
   if (config.plugins.computer_use) {

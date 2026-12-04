@@ -71,6 +71,8 @@ export interface SupervisorOptions {
   /** config.json read again for each restart; throws when it does not load.
    *  Absent restarts with `config`. */
   reload?: () => Config;
+  /** LaunchContext `componentIndex`: a packaged build's release index. */
+  componentIndex?: string;
   /** The host manifest's `requires.C6`: a ready agentd reporting another `c6_contract` is stopped and failed. Absent without a
    *  host manifest. */
   c6Contract?: string;
@@ -198,7 +200,7 @@ export class AgentdSupervisor {
     const character = typeof this.options.character === 'string' ? this.options.character : this.options.character(this.config);
     return agentdArguments(this.config, { pythonFlags: this.options.pythonFlags, launcherScript: this.options.launcherScript,
       parentPid: process.pid, character, privacyConfigPath: this.options.privacyConfigPath, platform: shellPlatform(),
-      uid: process.getuid?.() ?? 0 });
+      uid: process.getuid?.() ?? 0, ...(this.options.componentIndex !== undefined && { componentIndex: this.options.componentIndex }) });
   }
 
   private async startAgentd(): Promise<void> {

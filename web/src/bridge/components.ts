@@ -1,0 +1,70 @@
+// `components.list` (app/electron/src/main/ops/components.ts) and agentd's `GET /components` body
+// (agent/agentd/api/components.py), re-exported by protocol.ts.
+
+/** A component the shell launches with: the app's own copy, or the one agentd installed in the component store. */
+export interface ComponentInUse {
+  id: string;
+  version: string;
+  bytes: number;
+  source: 'bundle' | 'store';
+}
+
+/** Main surface only. */
+export interface ComponentsOps {
+  /** Empty outside a packaged app. */
+  list(): Promise<ComponentInUse[]>;
+}
+
+/** `broken`: null, or why the store directory does not hold it (`missing`, `manifest`, `manifest:<field>`); the other fields are null then. */
+export interface WireInstalledComponent {
+  id: string;
+  version: string;
+  bytes: number | null;
+  files: number | null;
+  platform: string | null;
+  broken: string | null;
+}
+
+/** `at`: when the listed entries were fetched (UTC `YYYY-MM-DDTHH:MM:SSZ`), null before any good fetch. */
+export interface WireComponentIndex {
+  state: 'absent' | 'loading' | 'ready' | 'failed';
+  reason: string | null;
+  at: string | null;
+  url_set: boolean;
+}
+
+/** An index entry; `bytes` is its archive's size. */
+export interface WireComponentEntry {
+  id: string;
+  version: string;
+  platform: string;
+  kind: 'engine' | 'runtime' | 'weights';
+  title: string;
+  description: string;
+  bytes: number;
+  url: string;
+  sha256: string;
+  tree_sha256: string;
+  requires: Record<string, string>;
+  publisher: string;
+  revoked: string | null;
+  installable: boolean;
+  installed_version: string | null;
+}
+
+/** `fraction`: the archive's share on disk while downloading; `reason` once failed. */
+export interface WireComponentJob {
+  id: string;
+  version: string;
+  op: 'install';
+  state: 'downloading' | 'verifying' | 'installing' | 'done' | 'failed';
+  fraction: number | null;
+  reason: string | null;
+}
+
+export interface WireComponents {
+  store: { installed: WireInstalledComponent[] };
+  index: WireComponentIndex;
+  available: WireComponentEntry[];
+  jobs: WireComponentJob[];
+}

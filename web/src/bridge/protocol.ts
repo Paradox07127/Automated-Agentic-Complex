@@ -5,6 +5,7 @@ import type { AppInfo } from './appInfo';
 import type { AvatarOps } from './avatar';
 import type { CameraOps } from './camera';
 import type { CharacterOps, MocapOps, MotionOps, VoiceOps } from './character';
+import type { ComponentsOps } from './components';
 import type { ComputerUseOps } from './computerUse';
 import type { DesktopOps, DesktopWindowOps, GlassRect, Region } from './desktop';
 import type { LogsOps } from './logs';
@@ -23,6 +24,7 @@ export type * from './avatar';
 export type * from './avatarDetails';
 export type * from './camera';
 export type * from './character';
+export type * from './components';
 export type * from './computerUse';
 export type * from './desktop';
 export type * from './motionOverrides';
@@ -238,6 +240,7 @@ export interface AgenticComplexBridge {
   computerUse: ComputerUseOps;
   logs: LogsOps;
   services: ServicesOps;
+  components: ComponentsOps;
   /** The 调整镜头, 调整大小 and 拍照 overlay pages' own. */
   camera: CameraOps;
   resize: ResizeOps;

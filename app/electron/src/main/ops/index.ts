@@ -6,6 +6,7 @@ import { appOps } from './app.ts';
 import { avatarOps } from './avatar.ts';
 import { characterOps, mmdOps } from './character.ts';
 import { clipboardOps } from './clipboard.ts';
+import { componentsOps } from './components.ts';
 import { computerUseOps } from './computer-use.ts';
 import type { OpsContext } from './context.ts';
 import { diagOps } from './diag.ts';
@@ -26,6 +27,7 @@ export type { OpsContext } from './context.ts';
 
 export function registry(ctx: OpsContext): Map<string, Handler<PageSession>> {
   const namespaces = [agentdOps, feedOps, diagOps, eventsOps, supervisorOps, appOps, settingsOps, openOps, filesOps, clipboardOps,
-    windowOps, characterOps, mmdOps, onboardingOps, avatarOps, previewOps, permissionsOps, computerUseOps, logsOps, servicesOps];
+    windowOps, characterOps, mmdOps, onboardingOps, avatarOps, previewOps, permissionsOps, computerUseOps, logsOps, servicesOps,
+    componentsOps];
   return new Map(namespaces.flatMap((ns) => Object.entries(ns(ctx))));
 }

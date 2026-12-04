@@ -23,7 +23,9 @@ import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import { shownFrame } from '../common/keepclear.ts';
 import type { Rect } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
-import { type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceId, startupCharacter, statusTitle } from '../common/config.ts';
+import {
+  componentStoreDir, type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceId, startupCharacter, statusTitle,
+} from '../common/config.ts';
 import { FeedSource, SharedSource } from '../common/feed.ts';
 import { processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
@@ -58,6 +60,7 @@ import { PhotoOverlayWindow } from './camera/photo-overlay.ts';
 import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
+import { composedConfig, type Composition, prepareComponents } from './components.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
@@ -238,6 +241,20 @@ if (!explicitConfig && bootstrapError === null) {
   } finally {
     app.off('before-quit', holdQuit);
   }
+}
+/** The packaged launch's components, resolved again at each agentd restart. */
+let composition: Composition | null = packaged?.composition ?? null;
+/** `c` with the components resolved again, so an install or removal in the component store takes effect at agentd's restart. */
+function recompose(c: Config): Config {
+  if (packaged === null) return c;
+  const platform = shellPlatform(), log = (line: string) => appendLog(c.supportDir, 'companion', line);
+  try {
+    composition = prepareComponents({ resources: RESOURCES, platform, store: componentStoreDir(c.agentdStateDir, platform), log });
+  } catch (e) {
+    log(`components not resolved again: ${e instanceof Error ? e.message : String(e)}`);
+    return c;
+  }
+  return composedConfig(c, composition);
 }
 /** `app.runtime`; `runtimeChanged` sends it what this shell reads of its parts. */
 const runtime = new RuntimeCoordinator(Date.now);
@@ -454,8 +471,11 @@ function restartServices(what: string, only?: ServiceId): void {
   for (const [id, service] of services) if (only === undefined || id === only) void service.restart(fresh);
 }
 const supervisor = config && new AgentdSupervisor({
-  config, reload: () => loadConfig(configPath), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
+  config, reload: () => recompose(loadConfig(configPath)), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
   ...(packaged?.composition.hostRequires.C6 !== undefined && { c6Contract: packaged.composition.hostRequires.C6 }),
+  // A packaged build's catalog is its release's.
+  ...(CONTENTS !== null && typeof AAC_UPDATE_REPO === 'string'
+    && { componentIndex: `${AAC_UPDATE_REPO}/releases/latest/download/components-index.json` }),
   // Read at each start: a switch or the first import changes it.
   character: (c) => activatingAgentdRole ?? childCharacter(c),
   privacyConfigPath: configPath, onStatus: (state) => {
@@ -1064,6 +1084,7 @@ function opsContext(surface: Surface): OpsContext {
       agentdStateDir: config?.agentdStateDir ?? null },
     agentd: agentdClient, store, feedSource,
     diag: diagSource,
+    components: () => composition?.inUse ?? [],
     supervisor: supervisor && {
       state: () => supervisor.state, pid: () => supervisor.pid, restart: () => { void supervisor.restart(); restartServices('backend'); }, avatar: () => rendererState,
       restartAvatar: renderer ? restartAfterPackageChange : undefined, avatarPid: () => renderer?.pid,

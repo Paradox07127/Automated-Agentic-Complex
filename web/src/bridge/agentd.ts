@@ -2,6 +2,7 @@
 import { AGENTD_ROUTES } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod } from './protocol';
+import type { WireComponents } from './components';
 import type { WireCharacterVoice, WireVoice, WireVoiceBase, WireVoicePreview, WireVoiceReference, WireVoiceTest, WireVoiceTuning } from '../domain/wire';
 
 /** 409 codes meaning someone else changed the row first; reload and show CONFLICT_TEXT. agentd's other 409 codes are refusals. */
@@ -126,3 +127,15 @@ export const previewVoice = (body: { character: string; text: string; tuning: Wi
 /** A reference clip of one of her profiles (main surface only). */
 export const readVoiceReference = (character: string, profile: string, id: string) =>
   get<WireVoiceReference>(`/voice/reference?${new URLSearchParams({ character, profile, id }).toString()}`);
+
+/** The component store's installed components, the signed index and the install jobs (main surface only). */
+export const readComponents = () => get<WireComponents>('/components');
+
+/** Fetches the component index again. */
+export const refreshComponents = () => post<WireComponents>('/components/refresh');
+
+/** Starts installing an index entry; answers 202 with GET /components' body. */
+export const installComponent = (id: string, version: string) => post<WireComponents>('/components/install', { id, version });
+
+/** Drops an installed component from the store. */
+export const removeComponent = (id: string) => post<WireComponents>('/components/remove', { id });
