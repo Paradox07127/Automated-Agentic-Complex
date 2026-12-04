@@ -202,7 +202,8 @@ class EngineTest(Case):
         [tts] = self.records("tts")
         self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": self.voice_name(),
                                        "ref_audio_path": plain_path(package.resolve(entry["reference"])),
-                                       "prompt_text": entry["reference"]["text"], "prompt_lang": "zh", "stream": True})
+                                       "prompt_text": entry["reference"]["text"], "prompt_lang": "zh", "stream": True,
+                                       "sample_steps": 4, "cfg_rate": 0})
         self.assertEqual(procs.status().state, READY)
         self.assertEqual(relay.engine.health(), (True, None))
         support.until(self, lambda: voice.state().state == "ready")
@@ -250,6 +251,14 @@ class EngineTest(Case):
                          {"temperature": 0.7, "top_k": 20, "sample_steps": 8, "cfg_rate": 1.5})
         self.assertFalse({"model_profile", "postprocess", "reference_id", "inference_overrides"} & set(tts["body"]),
                          "the remote service's fields gsv_server does not take")
+
+    def test_tts_always_sends_the_v5turbo_steps_and_cfg(self):
+        procs, relay, voice = self.make()
+        relay.speak("line-1", "你好。")
+        collect(relay, 60)
+        [tts] = self.records("tts")
+        self.assertEqual((tts["body"].get("sample_steps"), tts["body"].get("cfg_rate")), (4, 0),
+                         "a stream without them answers 200 with no audio")
 
     def test_a_voice_without_a_model_leaves_the_line_text_only(self):
         procs, relay, voice = self.make()

@@ -29,6 +29,9 @@ WAV_FMT = (16, 1, 1, SAMPLE_RATE, SAMPLE_RATE * 2, 2, 16)
 # The tuning's inference overrides /tts takes as they are (gsv_server.cpp:219-246); it has no model profile,
 # postprocess or reference clip id, so those tuning fields are not applied.
 TUNING = ("temperature", "top_k", "sample_steps", "cfg_rate")
+# A streamed /tts skips the per-voice step and cfg defaults and answers 200 with no audio without them
+# (svc_core.h:1508 resolves nothing, unlike the batch path at :1563); these are the v5turbo values (svc_core.h:738-741).
+STREAM_DEFAULTS = {"sample_steps": 4, "cfg_rate": 0}
 CHUNK = 1 << 14
 # The base model's files by voice manifest key (svc_core.h:505-512), relative to <base>/voices/<voice>/
 # (svc_core.h:497-503); the file names are gsv_engine's defaults (gsv_engine.cpp:190-244).
@@ -235,7 +238,7 @@ class _Stream(ClauseStream):
         overrides = request.tuning.get("inference_overrides", {})
         body = json.dumps({"text": request.text, "text_lang": request.language, "voice": name,
                            "ref_audio_path": plain_path(model.reference), "prompt_text": model.reference_text,
-                           "prompt_lang": request.language, "stream": True,
+                           "prompt_lang": request.language, "stream": True, **STREAM_DEFAULTS,
                            **{key: overrides[key] for key in TUNING if key in overrides}}).encode()
         response = self._send(server, status.token, "POST", "/tts", body)
         if response is None:
