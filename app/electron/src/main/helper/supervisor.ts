@@ -42,7 +42,7 @@ export interface HelperOptions {
   clientVersion: string;
   onStatus?: (state: ChildState) => void;
   onEvent?: (event: HelperEvent) => void;
-  /** Multiplies every delay and timeout; tests shorten them. */
+  /** Multiplies every delay and timeout but hello's (see ConnectionOptions); tests shorten them. */
   timeScale?: number;
 }
 

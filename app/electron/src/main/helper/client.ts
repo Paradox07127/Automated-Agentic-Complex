@@ -30,7 +30,7 @@ export interface ConnectionOptions {
   /** An illegal message or a stuck helper; the connection is dead after it. */
   onBroken: (reason: string) => void;
   onEvent?: (event: HelperEvent) => void;
-  /** Multiplies every timeout; tests shorten them. */
+  /** Multiplies every timeout but hello's; tests shorten them. A loaded machine can take longer than a shortened hello to start a process. */
   timeScale?: number;
 }
 
@@ -71,7 +71,7 @@ export class HelperConnection {
       return Promise.resolve<HelperReply>({ ok: false, error: { code: 'bad_request', message: 'the request is longer than max_line_bytes' } });
     }
     return new Promise((resolve) => {
-      const timer = setTimeout(() => this.timedOut(id), timeoutMs(op) * (this.options.timeScale ?? 1));
+      const timer = setTimeout(() => this.timedOut(id), timeoutMs(op) * (op === 'hello' ? 1 : this.options.timeScale ?? 1));
       const cancel = () => void this.request('cancel', { target: id });
       signal?.addEventListener('abort', cancel, { once: true });
       this.pending.set(id, { op, timer, resolve: (r) => {
