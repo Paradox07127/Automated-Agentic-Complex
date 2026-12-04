@@ -215,17 +215,6 @@
   row-gap: var(--ef-sp-6);
 }
 
-.quote {
-  margin: 0;
-  padding-left: var(--ef-sp-6);
-  overflow: hidden;
-  border-left: 2px solid var(--ef-accent);
-  color: var(--bubble-t2);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 20px var(--ef-font-sans);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .acts {
   display: flex;
   flex-wrap: wrap;
