@@ -1,0 +1,14 @@
+# gsv.cpp engine for macOS
+
+`./build_mac.sh <out-dir>` writes `<out-dir>/gsv_server` (arm64, macOS 15+, Metal and CPU, ggml static, links only /usr/lib and /System). Needs Xcode, cmake, git and network on first run; sources are cached in `.local/cache/gsv-build/`.
+
+`lock.json` pins gsv.cpp v0.1.3 (5737e83f), llama.cpp f0c41e01, the sha256 of every patch, and the Windows release zip used by the Windows package.
+
+Patches, applied after gsv.cpp's own ggml patch:
+- `0001` (llama.cpp): Metal `supports_op` accepts IM2COL_FAST_1D under the stock IM2COL rule; the upstream patch already routes it to the stock im2col kernel, but without this entry Metal aborts with `unsupported op 'IM2COL_FAST_1D'`.
+- `0002` (gsv.cpp):
+  - `src/gsv_ops.h`: LAYERNORM_AFFINE, ADD_ACT and CONV_DIRECT_1D are emitted only when the backend supports them; otherwise the same math is built from stock ops (norm/mul/add, add + relu/gelu_erf/mish, im2col + mul_mat + bias/residual + leaky/tanh). Used by DiT, HuBERT and the vocoder; AR and BERT already had their own fallback.
+  - `gsv_hubert.cpp`: a portable loop for the host pos_conv, whose AVX2 intrinsics do not compile on arm64.
+  - `CMakeLists.txt`: `GGML_VULKAN` is a default, not forced, and a Metal build links ggml-metal.
+
+Licenses of the shipped code are in `LICENSES/`.

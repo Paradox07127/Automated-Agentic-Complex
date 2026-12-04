@@ -1,0 +1,215 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -47,7 +47,7 @@
+         message(FATAL_ERROR "no ggml libraries under '${GSV_GGML_LIB_DIR}' (set GSV_GGML_LIB_DIR or clear it to build llama.cpp as a subproject)")
+     endif()
+ else()
+-    set(GGML_VULKAN ON CACHE BOOL "" FORCE)
++    set(GGML_VULKAN ON CACHE BOOL "ggml: use Vulkan")
+     set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+     set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+     add_subdirectory("${GSV_LLAMA_DIR}" "${CMAKE_BINARY_DIR}/llama.cpp" EXCLUDE_FROM_ALL)
+@@ -55,6 +55,9 @@
+     if(GGML_VULKAN)
+         list(APPEND GSV_GGML_LIBS ggml-vulkan)
+     endif()
++    if(GGML_METAL)
++        list(APPEND GSV_GGML_LIBS ggml-metal)
++    endif()
+ endif()
+ 
+ # ---------------------------------------------------------------- engine
+--- a/src/gsv_dit.cpp
++++ b/src/gsv_dit.cpp
+@@ -5,6 +5,7 @@
+ //   [step 图]   x_mel + t -> linear(proj[:100]) + static -> conv_pos(分组 conv, 2 层 + Mish)
+ //               -> 22 x DiTBlock(AdaLN + 16 头注意力 + RoPE(head0) + FFN) -> norm_out -> proj_out -> vel
+ #include "gsv_dit.h"
++#include "gsv_ops.h"
+ #include "gsv_device.h"
+ #include "gsv_sampler.h"      // gsv_rng
+ #include "gsv_progress.h"
+@@ -183,11 +184,11 @@
+         return ggml_add(c, ggml_mul(c, x, ggml_add(c, scale, ones)), shift);
+     }
+     // LN(x) * (1 + scale) + shift in one pass (patch op layernorm_affine, wb = [w, b]).
+-    static ggml_tensor * modulate_ln(ggml_context * c, ggml_tensor * x, ggml_tensor * scale,
+-                                     ggml_tensor * shift, ggml_tensor * ones) {
++    ggml_tensor * modulate_ln(ggml_context * c, ggml_tensor * x, ggml_tensor * scale,
++                              ggml_tensor * shift, ggml_tensor * ones) {
+         ggml_tensor * w  = ggml_add(c, scale, ones);
+         ggml_tensor * wb = ggml_concat(c, w, shift, 0);
+-        return ggml_layernorm_affine(c, x, nullptr, nullptr, wb, NORM_EPS);
++        return gsv_layernorm_affine(c, s_back, x, nullptr, nullptr, wb, NORM_EPS);
+     }
+     // RoPE (只作用于 head 0 = q/k 的前 64 维): q [64, T] 稠密, cos/sin [32, T] -> [64, T]
+     // torch: t*cos + rotate_half(t)*sin (交错配对), 角度 = n * inv_freq[i] 且同对相邻维共享
+@@ -220,7 +221,7 @@
+             ggml_tensor * hg = mm(c, wg, im, "conv_pos_g");              // [64, T]
+             y = y ? ggml_concat(c, y, hg, 0) : hg;
+         }
+-        return act ? ggml_add_act(c, y, need(bname), act)                // bias + activation in one pass
++        return act ? gsv_add_act(c, s_back, y, need(bname), act)         // bias + activation in one pass
+                    : ggml_add(c, y, need(bname));                       // [1024, T]
+     }
+     // GRN (ConvNeXtV2): 沿时间轴求 L2 范数, 通道均值归一, gamma*(x*Nx)+beta+x
+--- a/src/gsv_hubert.cpp
++++ b/src/gsv_hubert.cpp
+@@ -1,5 +1,6 @@
+ #include "gsv_hubert.h"
+ #include "gsv_device.h"
++#include "gsv_ops.h"
+ 
+ #include "ggml.h"
+ #include "ggml-alloc.h"
+@@ -13,7 +14,9 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <chrono>
++#if defined(__x86_64__) || defined(_M_X64)
+ #include <immintrin.h>
++#endif
+ #include <string>
+ #include <vector>
+ 
+@@ -164,7 +167,7 @@
+             for (int g = 1; g < 16; g++) pos = ggml_concat(g1_ctx, pos, pparts[g], 0);   // [768, T, 1]
+             pos = ggml_reshape_2d(g1_ctx, pos, D_HID, T);
+             pos = ggml_gelu_erf(g1_ctx, ggml_add(g1_ctx, pos, need("hubert.pos_conv.b")));
+-            g1_out = ggml_layernorm_affine(g1_ctx, feat, pos, nullptr, t_enc_wb, LN_EPS);
++            g1_out = gsv_layernorm_affine(g1_ctx, s_back, feat, pos, nullptr, t_enc_wb, LN_EPS);
+         } else {
+             g1_out = feat;
+         }
+@@ -240,11 +243,11 @@
+                 attn = ggml_flash_attn_ext(g2_ctx, qh, kh, vh, msk, scale, 0.0f, 0.0f);
+                 attn = ggml_reshape_2d(g2_ctx, ggml_reshape_4d(g2_ctx, attn, D, T, 1, 1), D, T);
+                 ggml_tensor * ao = ggml_mul_mat(g2_ctx, W("out_w"), attn);
+-                cur = ggml_layernorm_affine(g2_ctx, cur, ao, W("out_b"), t_ln1_wb[li], LN_EPS);
+-                ggml_tensor * h = ggml_add_act(g2_ctx,
+-                                               ggml_mul_mat(g2_ctx, W("ffn1_w"), cur), W("ffn1_b"), GGML_ACT_GELU_ERF);
++                cur = gsv_layernorm_affine(g2_ctx, s_back, cur, ao, W("out_b"), t_ln1_wb[li], LN_EPS);
++                ggml_tensor * h = gsv_add_act(g2_ctx, s_back,
++                                              ggml_mul_mat(g2_ctx, W("ffn1_w"), cur), W("ffn1_b"), GGML_ACT_GELU_ERF);
+                 ggml_tensor * fo = ggml_mul_mat(g2_ctx, W("ffn2_w"), h);
+-                cur = ggml_layernorm_affine(g2_ctx, cur, fo, W("ffn2_b"), t_ln2_wb[li], LN_EPS);
++                cur = gsv_layernorm_affine(g2_ctx, s_back, cur, fo, W("ffn2_b"), t_ln2_wb[li], LN_EPS);
+                 if (dbg) fprintf(stderr, "  g2 L%d: cur=[%lld,%lld] attn=[%lld,%lld] h=[%lld,%lld] (diet)\n",
+                                  li, cur->ne[0], cur->ne[1], attn->ne[0], attn->ne[1], h->ne[0], h->ne[1]);
+                 continue;
+@@ -576,6 +579,7 @@
+                 for (int o = 0; o < 8; o++) {
+                     const int c = g * CG + ob + o;
+                     const float * wp = w + (size_t)c * (CG * K);
++#if defined(__x86_64__) || defined(_M_X64)
+                     __m256 a0 = _mm256_setzero_ps(), a1 = a0, a2 = a0, a3 = a0;
+                     __m256 a4 = a0, a5 = a0, a6 = a0;
+                     for (int ic = 0; ic < CG; ic++) {
+@@ -598,6 +602,19 @@
+                     _mm256_storeu_ps(tmp + 16, a2); _mm256_storeu_ps(tmp + 24, a3);
+                     _mm256_storeu_ps(tmp + 32, a4); _mm256_storeu_ps(tmp + 40, a5);
+                     _mm256_storeu_ps(tmp + 48, a6);
++#else
++                    // same (ic, k) accumulation order per lane; the compiler vectorizes the lane loop
++                    float tmp[FB] = {};
++                    for (int ic = 0; ic < CG; ic++) {
++                        const float * xp = &xt[(size_t)(g * CG + ic) * TPAD + tb];
++                        const float * wrow = wp + (size_t)ic * K;
++                        for (int k = 0; k < K; k++) {
++                            const float wv = wrow[k];
++                            const float * xb = xp + k;
++                            for (int j = 0; j < FB; j++) tmp[j] += wv * xb[j];
++                        }
++                    }
++#endif
+                     float * yc = &y[(size_t)c];
+                     for (int t = 0; t < nb; t++) {
+                         const float v = tmp[t] + bias[c];
+--- a/src/gsv_vocoder_ggml.cpp
++++ b/src/gsv_vocoder_ggml.cpp
+@@ -9,6 +9,7 @@
+ // Weights come from tools/export_vocoder_gguf.py (torch layouts transposed so that
+ // conv weights are [K, IC, OC] and transposed-conv weights are [K, Cout, Cin]).
+ #include "gsv_vocoder_ggml.h"
++#include "gsv_ops.h"
+ 
+ #include "gsv_device.h"
+ #include "gsv_gguf_slice.h"
+@@ -61,8 +62,8 @@
+         if (!ww) return nullptr;
+         const int64_t K   = ww->ne[0];
+         const int64_t pad = (K / 2) * dil;
+-        return ggml_conv_direct_1d_fused(c, ww, x, need(pre + ".bias"), res,
+-                                         (int) pad, dil, leaky, in_scale, in_slope);
++        return gsv_conv_direct_1d_fused(c, backend, ww, x, need(pre + ".bias"), res,
++                                        (int) pad, dil, leaky, in_scale, in_slope);
+     }
+ 
+     // Sub-pixel upsampling: conv1d on the input grid (M taps) + phase interleave,
+@@ -75,8 +76,8 @@
+         const int CS  = (int) ww->ne[2];
+         const int cout = CS / stride;
+         const int64_t L = x->ne[0];
+-        ggml_tensor * y = ggml_conv_direct_1d_fused(c, ww, x, need(pre + ".bias"), nullptr,
+-                                                    M / 2, 1, 0.0f, in_scale, in_slope);
++        ggml_tensor * y = gsv_conv_direct_1d_fused(c, backend, ww, x, need(pre + ".bias"), nullptr,
++                                                   M / 2, 1, 0.0f, in_scale, in_slope);
+         if (y->ne[0] != L) {
+             // symmetric pad produced M-1 extra rows on the right; keep the first L
+             y = ggml_cont(c, ggml_view_2d(c, y, L, CS, y->nb[1], 0));
+--- /dev/null
++++ b/src/gsv_ops.h
+@@ -0,0 +1,53 @@
++#pragma once
++
++// The patch's fused ops (LAYERNORM_AFFINE, ADD_ACT, CONV_DIRECT_1D) exist on CPU and Vulkan only.
++// Each helper emits the fused node when the backend supports it, else the same math in stock ggml
++// ops (the gsv_ar.cpp ln_affine/add_act pattern), so Metal never meets an op it cannot encode.
++
++#include "ggml.h"
++#include "ggml-backend.h"
++
++// LN(x + r + bias) * w + b, wb = [w; b]; r and bias may be NULL.
++inline ggml_tensor * gsv_layernorm_affine(ggml_context * c, ggml_backend_t be, ggml_tensor * x,
++                                          ggml_tensor * r, ggml_tensor * bias, ggml_tensor * wb, float eps) {
++    ggml_tensor * fused = ggml_layernorm_affine(c, x, r, bias, wb, eps);
++    if (ggml_backend_supports_op(be, fused)) return fused;
++    const int64_t n = x->ne[0];
++    if (r)    x = ggml_add(c, x, r);
++    if (bias) x = ggml_add(c, x, bias);
++    ggml_tensor * w = ggml_view_1d(c, wb, n, 0);
++    ggml_tensor * b = ggml_view_1d(c, wb, n, (size_t) n * ggml_element_size(wb));
++    return ggml_add(c, ggml_mul(c, ggml_norm(c, x, eps), w), b);
++}
++
++// act(a + b), b a [ne0] vector broadcast over the rows.
++inline ggml_tensor * gsv_add_act(ggml_context * c, ggml_backend_t be, ggml_tensor * a, ggml_tensor * b, int act) {
++    ggml_tensor * fused = ggml_add_act(c, a, b, act);
++    if (ggml_backend_supports_op(be, fused)) return fused;
++    ggml_tensor * t = ggml_add(c, a, b);
++    switch (act) {
++        case GGML_ACT_RELU:     return ggml_relu(c, t);
++        case GGML_ACT_GELU_ERF: return ggml_gelu_erf(c, t);
++        case GGML_ACT_MISH:     return ggml_mul(c, t, ggml_tanh(c, ggml_softplus(c, t)));
++        default:                return t;
++    }
++}
++
++// Stride-1 conv1d [T, IC] -> [OL, OC] with the fused op's prologue (x*in_scale, then leaky in_slope)
++// and epilogue (+bias, +res, then leaky_slope > 0 leaky / < 0 tanh), as im2col + mul_mat.
++inline ggml_tensor * gsv_conv_direct_1d_fused(ggml_context * c, ggml_backend_t be, ggml_tensor * w,
++                                              ggml_tensor * x, ggml_tensor * bias, ggml_tensor * res,
++                                              int pad, int dil, float leaky_slope, float in_scale, float in_slope) {
++    ggml_tensor * fused = ggml_conv_direct_1d_fused(c, w, x, bias, res, pad, dil, leaky_slope, in_scale, in_slope);
++    if (ggml_backend_supports_op(be, fused)) return fused;
++    if (in_scale != 1.0f) x = ggml_scale(c, x, in_scale);
++    if (in_slope != 0.0f) x = ggml_leaky_relu(c, x, in_slope, false);
++    ggml_tensor * im = ggml_im2col(c, w, x, 1, 0, pad, 0, dil, 0, false, GGML_TYPE_F32);   // [IC*K, OL]
++    ggml_tensor * y = ggml_mul_mat(c, ggml_reshape_2d(c, im, im->ne[0], im->ne[1]),
++                                   ggml_reshape_2d(c, w, w->ne[0] * w->ne[1], w->ne[2]));  // [OL, OC]
++    if (bias) y = ggml_add(c, y, ggml_reshape_2d(c, bias, 1, bias->ne[0]));
++    if (res)  y = ggml_add(c, y, res);
++    if (leaky_slope > 0.0f) return ggml_leaky_relu(c, y, leaky_slope, false);
++    if (leaky_slope < 0.0f) return ggml_tanh(c, y);
++    return y;
++}
