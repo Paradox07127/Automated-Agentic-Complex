@@ -11,7 +11,8 @@
       "platforms": {
         "darwin-arm64": {"file": "jieba-0.42.1-py3-none-any.whl", "sha256": "e15bebb554c4a29e8ae1b3b07520ff63c05ae834a3b9f2b563dcd3b5d6723f68",
                          "toolchain": {"python": "3.12.15", "setuptools": "84.2.1"}},
-        "win32-x64": {"file": "", "sha256": "", "toolchain": {}}
+        "win32-x64": {"file": "jieba-0.42.1-py3-none-any.whl", "sha256": "524173f4374434a32ab2adfcfaf7f4ed0f704a91381b6fc10449e71607ebf6be",
+                      "toolchain": {"python": "3.12.10", "setuptools": "84.2.1"}}
       }
     },
     {
@@ -25,7 +26,9 @@
         "darwin-arm64": {"file": "pyopenjtalk-0.4.1-cp312-cp312-macosx_11_0_arm64.whl", "sha256": "1d4f042d05a16bcca5161d11f58f10c960190c29ee457cfac8ba65fdb9fd045e",
                          "toolchain": {"python": "3.12.15", "setuptools": "84.2.1", "cython": "3.3.2", "cmake": "4.5.1",
                                        "compiler": "AppleClang 21.0.0.21000401", "sdk": "27.2"}},
-        "win32-x64": {"file": "", "sha256": "", "toolchain": {}}
+        "win32-x64": {"file": "pyopenjtalk-0.4.1-cp312-cp312-win_amd64.whl", "sha256": "4084b2b2874f7def404b5f6572a2aadf8830956796aa078908d3fc502feb17ac",
+                      "toolchain": {"python": "3.12.10", "setuptools": "84.2.1", "cython": "3.3.2", "cmake": "4.5.1",
+                                    "compiler": "MSVC 19.44.35222.0"}}
       }
     }
   ]

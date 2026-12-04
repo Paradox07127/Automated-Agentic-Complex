@@ -9,9 +9,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harness_runtime import (HOST, LAYOUT, LOCKS, PYTHON_LOCKS, ROOT, VOICE_LOCK, check_voice_wheels, inventory_tree,
-                             install_python_site, lock_hashes, copy_python_site, normalized, python_pins, sha, validate_runtime,
-                             verify_node, voice_wheels)
+from harness_runtime import (HOST, LAYOUT, LOCKS, PYTHON_LOCKS, ROOT, VOICE_LOCK, VOICE_WHEELS, check_voice_wheels, inventory_tree,
+                             install_python_site, lock_hashes, copy_python_site, normalized, prepare, python_pins, sha,
+                             validate_runtime, verify_node, voice_wheels)
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_agent.harness.pi_install_runtime import bundle_runtime
 
@@ -114,6 +114,21 @@ class VoiceLockTests(unittest.TestCase):
                 check_voice_wheels(wheels, root, 'darwin-arm64')
             wheel.unlink()
             with self.assertRaisesRegex(ValueError, 'voice_wheel_missing'): check_voice_wheels(wheels, root, 'darwin-arm64')
+
+    def test_prepare_finds_the_built_wheels_in_the_cache_directory_of_its_platform(self):
+        # jieba's wheel has one name on both platforms and different bytes on each.
+        built = {'name': 'pkg', 'version': '1.0', 'sdist': {'url': 'https://files.pythonhosted.org/pkg-1.0.tar.gz', 'sha256': '0' * 64}}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve() / 'checkout'; flat = root / VOICE_WHEELS; flat.mkdir(parents=True)
+            wheel = flat / 'pkg-1.0-py3-none-any.whl'; wheel.write_bytes(b'built')
+            wheels_lock(root, [built | {'platforms': {HOST: {'file': wheel.name, 'sha256': sha(wheel), 'toolchain': {}}}}])
+            shutil.copyfile(ROOT / LOCKS[3], root / LOCKS[3])
+            expected = flat / HOST
+            with patch('harness_runtime.urllib.request.urlopen', side_effect=OSError('past the wheels')):
+                with self.assertRaisesRegex(ValueError, re.escape(f'voice_wheel_missing: pkg {wheel.name} in {expected};')):
+                    prepare(Path(temporary) / 'runtime', Path('/python'), root)
+                expected.mkdir(); wheel.rename(expected / wheel.name)
+                with self.assertRaisesRegex(OSError, 'past the wheels'): prepare(Path(temporary) / 'runtime', Path('/python'), root)
 
     def test_the_voice_lock_installs_after_agentds_without_dependencies_and_from_the_built_wheels(self):
         with patch('harness_runtime.subprocess.run') as run:

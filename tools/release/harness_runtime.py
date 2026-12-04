@@ -28,7 +28,8 @@ PYTHON_LOCKS = LOCKS[:2]
 # The voice text frontend's lock: only in the release's python-site, installed after PYTHON_LOCKS without dependency
 # resolution, since g2p-en declares distance (GPL) and never imports it.
 VOICE_LOCK = LOCKS[5]
-# The wheels the voice lock pins that PyPI has only as sdists: build_voice_wheels.py builds them into VOICE_WHEELS.
+# The wheels the voice lock pins that PyPI has only as sdists: build_voice_wheels.py builds them into VOICE_WHEELS/<platform>,
+# platform a key of VOICE_WHEELS_LOCK's platforms; jieba's wheel has one name and other bytes on each platform.
 VOICE_WHEELS_LOCK = 'app/packaging/voice-frontend-wheels.lock.json'
 VOICE_WHEELS = '.local/cache/voice-frontend-wheels'
 EXPECTED = {'numpy': '2.5.4'}
@@ -162,7 +163,7 @@ def install_python_site(pip_python, site, wheels, root=ROOT):
 
 
 def prepare(destination, python, root=ROOT, wheels=None):
-    """wheels: the directory of the built voice wheels, default <root>/VOICE_WHEELS."""
+    """wheels: the directory of the built voice wheels, default <root>/VOICE_WHEELS/HOST."""
     destination = Path(destination).resolve(); python = Path(python).absolute()
     if destination.exists():
         return validate_runtime(destination, root, execute=True)
@@ -170,7 +171,7 @@ def prepare(destination, python, root=ROOT, wheels=None):
     layout = LAYOUT[HOST]
     if lock['schema'] != 'endfield-node-runtime/v1' or not lock['url'].startswith('https://nodejs.org/dist/'):
         raise ValueError('invalid_node_lock')
-    wheels = Path(wheels or root / VOICE_WHEELS).resolve()
+    wheels = Path(wheels or root / VOICE_WHEELS / HOST).resolve()
     check_voice_wheels(wheels, root)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.harness-runtime-', dir=destination.parent) as temporary:

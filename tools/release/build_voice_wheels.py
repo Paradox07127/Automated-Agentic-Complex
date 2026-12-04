@@ -6,7 +6,7 @@ Run it with the bundled runtime's CPython 3.12 (agent/.venv's base on macOS, the
 network for the sdists and the build requirements. Each sdist is hash-checked, unpacked at a fixed path under --output and
 built by pip without build isolation in a venv holding only app/packaging/requirements-voice-wheel-build.lock, with
 SOURCE_DATE_EPOCH fixed. Every wheel must have the sha256 the lock pins. Prints one JSON line: per wheel its file, sha256 and the
-toolchain it was built with.
+toolchain it was built with. --output defaults to .local/cache/voice-frontend-wheels/<platform>, where harness_runtime.py looks.
 """
 import argparse
 import json
@@ -88,6 +88,6 @@ def build(output, python=sys.executable, root=ROOT, platform=HOST):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--output', type=Path, default=ROOT / VOICE_WHEELS)
+    parser.add_argument('--output', type=Path, default=ROOT / VOICE_WHEELS / HOST)
     args = parser.parse_args()
     print(json.dumps(build(args.output)))
