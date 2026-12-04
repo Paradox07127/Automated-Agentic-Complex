@@ -65,6 +65,8 @@ export class AvatarPlacer {
   /** When `body` came (`clock`), and the host's `visual` rect sent with it in the global space. */
   private bodyAt: number | null = null;
   private visual: Rect | null = null;
+  /** Her head capsule's disc sent with `body`, in the placement space; null when the renderer left it out. */
+  private head: Rect | null = null;
   /** `body`'s capsules in the placement space, for the pointer's hit. */
   private capsules: Capsule[] = [];
   private keepClear = new KeepClearState();
@@ -199,7 +201,7 @@ export class AvatarPlacer {
   }
 
   private reset(): void {
-    this.frame = this.c3Frame = this.placement = this.body = this.visual = this.viewport = null;
+    this.frame = this.c3Frame = this.placement = this.body = this.visual = this.head = this.viewport = null;
     this.bodyAt = null;
     this.capsules = [];
     this.dragging = false;
@@ -266,6 +268,12 @@ export class AvatarPlacer {
           && v.every((n) => Math.abs(n as number) <= MAX_COORDINATE)) {
           this.visual = this.o.space.rectFromC3({ x: v[0], y: v[1], w: v[2], h: v[3] });
         }
+        const h = m.head;
+        this.head = null;
+        if (this.body && Array.isArray(h) && h.length === 3 && h.every(finite) && h[2] > 0 && h.every((n) => Math.abs(n as number) <= MAX_COORDINATE)) {
+          const origin = m.space === 'global' ? { x: 0, y: 0 } : this.c3Frame!;
+          this.head = this.o.space.rectFromC3({ x: h[0] + origin.x - h[2], y: h[1] + origin.y - h[2], w: 2 * h[2], h: 2 * h[2] });
+        }
         break;
       }
     }
@@ -298,10 +306,10 @@ export class AvatarPlacer {
   }
 
   /** HostLink.avatarBodySample with her last placement and whether she is dragged, on `clock`, for the desktop panels. */
-  anchorSample(): { now: number; body: Rect | null; bodyAt: number | null; visual: Rect | null; placement: AvatarPlacement | null;
-    dragging: boolean } {
-    return { now: this.clock(), body: this.body, bodyAt: this.body && this.bodyAt, visual: this.visual, placement: this.placement,
-      dragging: this.dragging };
+  anchorSample(): { now: number; body: Rect | null; bodyAt: number | null; visual: Rect | null; head: Rect | null;
+    placement: AvatarPlacement | null; dragging: boolean } {
+    return { now: this.clock(), body: this.body, bodyAt: this.body && this.bodyAt, visual: this.visual, head: this.head,
+      placement: this.placement, dragging: this.dragging };
   }
 
   /** Use screen targets and the main window as keep-clear areas. */

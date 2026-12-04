@@ -17,6 +17,8 @@ export interface AnchorInput {
   figure: string | null;
   /** The host's box over every visible mesh of hers, sent with `body`; null when the host left it out. */
   visual: Rect | null;
+  /** Her head capsule's disc, sent with `body`; null or left out when the renderer sends none. */
+  head?: Rect | null;
 }
 
 export type DockPhase = 'hidden' | 'fullscreen' | 'offscreen' | 'stale';
@@ -33,6 +35,10 @@ export interface AnchorSnapshot {
   lastScreen: ScreenInfo | null;
   /** Her anchor, what her column's extents came from and her posture; null without a placement. */
   column: { anchor: { x: number; y: number }; source: 'visual' | 'capsules' | 'placement'; posture: Posture } | null;
+  /** Her head capsule's disc from her last fresh sample; null when that sample had none. */
+  liveHead: Rect | null;
+  /** No fresh sample for `STALE`, short of `STALE_DOCK`: the panels hold where they are. */
+  stalled: boolean;
 }
 
 interface Extents { lo: number; hi: number; top: number }
@@ -44,6 +50,7 @@ export const SWAY_SETTLE = 1;
 export const FOLLOW_STEP = 24;
 export const FRESH = 0.5;
 export const STALE = 3;
+export const STALE_DOCK = 10;
 export const DRAG_GRACE = 0.15;
 const COLUMN_SAMPLES = 15;
 const HALF_WIDTH = { min: 60, max: 800 };
@@ -116,6 +123,7 @@ export class AnchorTracker {
   private figure: string | null | undefined = undefined;
   private posture: Posture = 'standing';
   private nextPosture: { posture: Posture; since: number } | null = null;
+  private liveHead: Rect | null = null;
 
   private setSettled(b: Rect | null): void {
     this.settled = b;
@@ -125,7 +133,10 @@ export class AnchorTracker {
   update(input: AnchorInput): AnchorSnapshot {
     const now = input.now;
     const sample = input.body && input.bodyAt !== null && now - input.bodyAt <= FRESH ? input.body : null;
-    if (sample) this.lastFreshAt = now;
+    if (sample) {
+      this.lastFreshAt = now;
+      this.liveHead = input.head ?? null;
+    }
 
     if (input.dragging) {
       this.motion = 'dragging';
@@ -233,10 +244,11 @@ export class AnchorTracker {
     let phase: AnchorPhase;
     if (input.hidden) phase = { docked: 'hidden' };
     else if (input.frontFullscreen) phase = { docked: 'fullscreen' };
-    else if (this.lastFreshAt === null || now - this.lastFreshAt >= STALE) phase = { docked: 'stale' };
+    else if (this.lastFreshAt === null || now - this.lastFreshAt >= STALE_DOCK) phase = { docked: 'stale' };
     else if (!herScreen) phase = { docked: 'offscreen' };
     else phase = this.motion;
-    return { phase, body: this.body, settledBody, head, screen, lastScreen, column: placedColumn };
+    const stalled = typeof phase !== 'object' && this.lastFreshAt !== null && now - this.lastFreshAt >= STALE;
+    return { phase, body: this.body, settledBody, head, screen, lastScreen, column: placedColumn, liveHead: this.liveHead, stalled };
   }
 
   private postureOf(b: Rect, p: Rect): Posture {

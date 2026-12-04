@@ -248,6 +248,29 @@ test('HostLink onDragging: anchorSample is dragging from a begin to its end, and
   }
 });
 
+test('hit_capsules: her head capsule as a rect in the placement space, none when it is malformed or left out', () => {
+  const s = placer();
+  try {
+    s.link.hello();
+    const capsules = [{ a: [120, 110], b: [120, 230], r: 10 }];
+    s.link.message({ type: 'hit_capsules', space: 'global', capsules, head: [120, 250, 20] });
+    assert.deepEqual(s.p.anchorSample().head, { x: 100, y: 230, w: 40, h: 40 });
+    for (const head of [[120, 250], [120, 250, 0], [120, 250, -1], [120, 'x', 20], [Number.NaN, 250, 20], [120, 250, 20, 1], [1e9, 250, 20], 'head']) {
+      s.link.message({ type: 'hit_capsules', space: 'global', capsules, head });
+      assert.equal(s.p.anchorSample().head, null, JSON.stringify(head));
+    }
+    s.link.message({ type: 'hit_capsules', space: 'global', capsules, head: [120, 250, 20] });
+    s.link.message({ type: 'hit_capsules', space: 'global', capsules });
+    assert.equal(s.p.anchorSample().head, null, 'an older renderer sends none');
+    // In the window's space it moves with the window's frame, like her capsules.
+    s.windowFrame(frame(300, 200), 'window');
+    s.link.message({ type: 'hit_capsules', capsules, head: [120, 250, 20] });
+    assert.deepEqual(s.p.anchorSample().head, { x: 400, y: 430, w: 40, h: 40 });
+  } finally {
+    s.done();
+  }
+});
+
 test('currentScreen: the screen under her window in a window, her placement\'s display in fullscreen, none before a frame', () => {
   const s = placer();
   try {

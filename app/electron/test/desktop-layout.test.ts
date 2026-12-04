@@ -208,17 +208,17 @@ test('the column side outlasts ten minutes hidden', () => {
 
 const chip: PanelRequest = { kind: 'chip', size: { w: 708, h: 246 }, cardInsets: fallbackInsets('chip'), visible: true };
 
-test('the chip\'s status column beside her face on the side away from the bubble, its top at her head', () => {
+test('the chip\'s status column on the bubble\'s side of her face, its card GAP under the bubble\'s', () => {
   // Head top (700, 500), face 640…760.
   const body = r(600, 100, 200, 400);
   assert.deepEqual(fallbackInsets('chip'), { left: 330, right: 330, top: 0, bottom: 8 });
   const withBubble = { ...bubble, cardInsets: fallbackInsets('bubble') };
   let { placements: p, memory: mem } = layout(body, { requests: [withBubble, chip] });
   assert.equal(p.bubble?.side, 'right');
-  assert.deepEqual(p.chip, { frame: r(254, 254, 708, 246), side: 'left', docked: null, far: false });
-  assert.deepEqual(cardIn(chip.cardInsets, p.chip!.frame), r(584, 262, 48, 238));
-  assert.equal(overlaps(cardIn(chip.cardInsets, p.chip!.frame), cardIn(withBubble.cardInsets, p.bubble!.frame)), false);
-  assert.equal(mem.bubble?.side, 'right', 'the chip leaves the column\'s side to the bubble');
+  assert.deepEqual(cardIn(withBubble.cardInsets, p.bubble!.frame), r(768, 338, 348, 162));
+  assert.deepEqual(p.chip, { frame: r(438, 84, 708, 246), side: 'right', docked: null, far: false });
+  assert.deepEqual(cardIn(chip.cardInsets, p.chip!.frame), r(768, 92, 48, 238));
+  assert.equal(mem.bubble?.side, 'right');
   // Alone it takes the column's remembered side, and keeps the column from going stale.
   mem = { bubble: { side: 'left', candidate: null, since: 0, hiddenAt: null } };
   ({ placements: p, memory: mem } = layout(body, { requests: [chip], memory: mem, now: 100 }));
@@ -238,12 +238,25 @@ test('the chip takes the column beside her head while her hover buttons, closing
   assert.deepEqual(p.chip, layout(body, { requests: [chip] }).placements.chip);
 });
 
-test('the chip goes above her head when the far side from the bubble has no room', () => {
-  // At the screen's right edge the bubble goes left and the right has no room for the chip.
+test('the chip stays on the bubble\'s side, not above her, when she stands 150 px from a screen edge', () => {
   const withBubble = { ...bubble, cardInsets: fallbackInsets('bubble') };
-  const { placements: p } = layout(r(1272, 100, 200, 400), { requests: [withBubble, chip] });
-  assert.equal(p.bubble?.side, 'left');
-  assert.equal(p.chip?.side, 'above');
+  for (const [x, side] of [[50, 'right'], [1262, 'left']] as const) {
+    const { placements: p } = layout(r(x, 100, 200, 400), { requests: [withBubble, chip] });
+    assert.equal(p.bubble?.side, side);
+    assert.equal(p.chip?.side, side);
+    const b = cardIn(withBubble.cardInsets, p.bubble!.frame), c = cardIn(chip.cardInsets, p.chip!.frame);
+    assert.equal(c.y + c.h, b.y - 8, 'its card GAP under the bubble\'s');
+    assert.equal(side === 'right' ? c.x : c.x + c.w, side === 'right' ? b.x : b.x + b.w, 'on the bubble\'s edge facing her');
+  }
+});
+
+test('the chip goes above her head, kept on screen, only when neither side has its room', () => {
+  // 382 a side beside her face: the bubble's 380, short of the chip's 386.
+  const narrow: ScreenInfo = { id: 5, frame: r(0, 0, 900, 982), visibleFrame: r(0, 0, 900, 957) };
+  const withBubble = { ...bubble, cardInsets: fallbackInsets('bubble') };
+  const { placements: p } = layout(r(350, 100, 200, 400), { screens: [narrow], requests: [withBubble, chip] });
+  assert.equal(p.bubble?.side, 'right');
+  assert.deepEqual(p.chip, { frame: r(96, 508, 708, 246), side: 'above', docked: null, far: false });
   assert.equal(overlaps(cardIn(chip.cardInsets, p.chip!.frame), cardIn(withBubble.cardInsets, p.bubble!.frame)), false);
 });
 
@@ -282,9 +295,9 @@ class Panel implements FollowPanel {
   releaseKey() { this.released += 1; }
 }
 
-function sample(body: Rect | null, now: number, o: { placement?: Rect | null; hidden?: boolean } = {}) {
+function sample(body: Rect | null, now: number, o: { placement?: Rect | null; hidden?: boolean; head?: Rect } = {}) {
   return { body, bodyAt: body ? now : null, hidden: o.hidden ?? false, frontFullscreen: false, dragging: false, now, screens: [main],
-    placement: o.placement ?? null, figure: 'si/default', visual: null };
+    placement: o.placement ?? null, figure: 'si/default', visual: null, head: o.head ?? null };
 }
 
 test('the follower places a shown panel at once, holds inside the dead zone and docks when her samples go stale', () => {
@@ -300,10 +313,64 @@ test('the follower places a shown panel at once, holds inside the dead zone and 
   // A small sway stays inside the dead zone.
   f.tick(sample(r(610, 100, 200, 400), 0.1), { x: 0, y: 0 });
   assert.equal(b.moves.length, 1);
-  f.tick(sample(null, 3.1), { x: 0, y: 0 });
+  f.tick(sample(null, 10.1), { x: 0, y: 0 });
   assert.equal(f.state, 'docked');
   assert.equal(b.anchors.at(-1)?.docked, 'stale');
   assert.equal(b.anchors.at(-1)?.side, 'menubar');
+});
+
+test('a renderer stall under ten seconds keeps every panel where it is; one of ten docks them', () => {
+  const b = new Panel({ w: 380, h: 200 }), d = new Panel({ w: 212, h: 188 });
+  const f = new DesktopFollow({ bubble: b, dock: d });
+  f.tick(sample(r(600, 100, 200, 400), 0), { x: 0, y: 0 });
+  for (const now of [3.1, 5, 9.9]) {
+    f.tick(sample(null, now), { x: 0, y: 0 });
+    assert.notEqual(f.state, 'docked', `at ${now}`);
+    assert.equal(b.anchors.at(-1)?.docked, null, `at ${now}`);
+    assert.equal(b.moves.length, 1, `at ${now}`);
+    assert.equal(d.moves.length, 1, `at ${now}`);
+  }
+  f.tick(sample(null, 11), { x: 0, y: 0 });
+  assert.equal(f.state, 'docked');
+  assert.equal(b.anchors.at(-1)?.docked, 'stale');
+});
+
+test('with her head capsule a seated wide column puts the bubble beside her head and the chip under it', () => {
+  const display: ScreenInfo = { id: 4, frame: r(0, 0, 1920, 1080), visibleFrame: r(0, 0, 1920, 1055) };
+  const b = new Panel({ w: 380, h: 200 }), c = new Panel({ w: 708, h: 246 });
+  const f = new DesktopFollow({ bubble: b, chip: c });
+  // The logged seated column, 1086 × 821, with her head a little under its top centre.
+  const column = r(417, 34, 1086, 821), head = r(910, 700, 100, 100);
+  f.tick({ ...sample(column, 0, { head }), screens: [display] }, { x: 0, y: 0 });
+  const bubbleCard = f.placedCard('bubble')!, chipCard = f.placedCard('chip')!;
+  assert.ok(bubbleCard.side === 'left' || bubbleCard.side === 'right', bubbleCard.side);
+  assert.equal(bubbleCard.card.y + bubbleCard.card.h, 800, 'its card top at her head top');
+  assert.equal(overlaps(bubbleCard.card, head), false);
+  assert.equal(chipCard.side, bubbleCard.side);
+  assert.ok(chipCard.card.y + chipCard.card.h <= bubbleCard.card.y, 'the chip under the bubble');
+});
+
+test('while she walks the bubble eases after her head past a small dead zone and keeps its side', () => {
+  const b = new Panel({ w: 380, h: 200 });
+  const f = new DesktopFollow({ bubble: b });
+  let t = 0, x = 600;
+  const at = () => {
+    f.tick(sample(r(x, 100, 200, 400), t, { head: r(x + 60, 440, 80, 80) }), { x: 0, y: 0 });
+    t += 1 / 30;
+  };
+  at();
+  const start = b.moves.at(-1)!.frame;
+  // 40 px at 150 px/s, then three still ticks, short of her settling.
+  for (let i = 0; i < 8; i++) {
+    x += 5;
+    at();
+  }
+  for (let i = 0; i < 3; i++) at();
+  assert.equal(f.state, 'moving');
+  const moved = b.moves.at(-1)!.frame.x - start.x;
+  assert.ok(moved >= 20 && moved <= 40, `the bubble moved ${moved}`);
+  assert.equal(f.placedCard('bubble')?.side, 'right');
+  assert.ok(b.moves.slice(1).every((m) => !m.animated), 'eased by the ticks, not glided');
 });
 
 test('hidden, the bubble is the subtitle bar under the menu bar; a bubble page with nothing to show learns of the dock', () => {

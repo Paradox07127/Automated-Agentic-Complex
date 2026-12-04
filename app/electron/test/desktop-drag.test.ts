@@ -96,15 +96,17 @@ test('a drop next to the default slot snaps back to it and keeps no offset', () 
   assert.deepEqual(b.moves.at(-1), { frame: r(768, 300, 380, 200), animated: true });
 });
 
-test('a drop beside her keeps its gap, at most 96, and the panel follows her with it', () => {
+test('a drop beside her keeps its gap, at most 240, and the panel follows her with it', () => {
   const { b, f, offsets } = dragged();
   f.userMoved('bubble', r(900, 330, 380, 200));
-  assert.deepEqual(offsets.get('bubble'), { side: 'right', gap: 96, along: -170 });
+  assert.deepEqual(offsets.get('bubble'), { side: 'right', gap: 140, along: -170 });
+  f.userMoved('bubble', r(1050, 330, 380, 200));
+  assert.deepEqual(offsets.get('bubble'), { side: 'right', gap: 240, along: -170 });
   f.tick(sample(body, 0.1), { x: 0, y: 0 });
-  assert.deepEqual(b.moves.at(-1)?.frame, r(856, 330, 380, 200));
+  assert.deepEqual(b.moves.at(-1)?.frame, r(1000, 330, 380, 200));
   // She walks 300 to the left: the panel keeps the offset from her new box.
   for (let t = 0.2; t < 3; t += 0.1) f.tick(sample(r(300, 100, 200, 400), t), { x: 0, y: 0 });
-  assert.deepEqual(b.moves.at(-1)?.frame, r(556, 330, 380, 200));
+  assert.deepEqual(b.moves.at(-1)?.frame, r(700, 330, 380, 200));
 });
 
 test('a drop more than 400 from her pins the panel until it is reset or she stands on another display', () => {

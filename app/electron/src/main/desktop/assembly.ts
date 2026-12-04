@@ -65,7 +65,8 @@ export interface DesktopOptions {
   mouseDowns?(listener: () => void): () => void;
   notify(): Notify;
   /** Her body sample on the follower's clock (AvatarPlacer.anchorSample). */
-  sample(): { now: number; body: Rect | null; bodyAt: number | null; visual: Rect | null; placement: AvatarPlacement | null; dragging: boolean };
+  sample(): { now: number; body: Rect | null; bodyAt: number | null; visual: Rect | null; head?: Rect | null; placement: AvatarPlacement | null;
+    dragging: boolean };
   avatarHidden(): boolean;
   /** The front app is fullscreen in the attention sampler's last sample. */
   frontFullscreen(): boolean;
@@ -623,7 +624,7 @@ export class DesktopAssembly {
     this.follow.tick({
       body: s.body, bodyAt: s.bodyAt, hidden: this.o.avatarHidden(), frontFullscreen: this.o.frontFullscreen(), dragging: s.dragging, now: s.now,
       screens: this.o.screens(), placement: s.placement && placementBox(s.placement.x, s.placement.y, s.placement.scale),
-      figure: this.o.figure(), visual: s.visual,
+      figure: this.o.figure(), visual: s.visual, head: s.head ?? null,
     }, this.o.mouse());
     if (!this.follow.wantsTicks && this.timer) {
       clearInterval(this.timer);

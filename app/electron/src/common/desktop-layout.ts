@@ -1,5 +1,5 @@
 // Where the desktop panels go so none covers her, for the panels this shell has: the bubble beside
-// her head and the chip there too, her hover buttons (the dock) beside her chest, the command layer (the wheel) and the console
+// her head and the chip under it, her hover buttons (the dock) beside her chest, the command layer (the wheel) and the console
 // under the menu bar button. Rects are in the placement space of placement.ts (y up, `screens[0]` the main one).
 import { boxContains, type Point, type Rect, type ScreenInfo, union } from './placement.ts';
 
@@ -88,6 +88,10 @@ export interface LayoutInput {
   scale?: number;
   /** Her bust framing; null or left out, her full figure. */
   bust?: Bust | null;
+  /** Her head capsule's disc the bubble and chip go by, its top their head; null or left out, they go by `head`. */
+  face?: Rect | null;
+  /** She walks: the bubble and chip keep the side they are on while it holds them. */
+  holdSides?: boolean;
 }
 
 /** The bust framing: her face runs from `face[0]` to `face[1]` of her box's height from its bottom, as her pipeline report has it. */
@@ -140,9 +144,10 @@ export function torsoAndFace(body: Rect, head: Rect, bust: Bust | null = null): 
 }
 
 /** `kind`'s keep-out: the bubble's and the chip's is her face, `FACE_HALF_WIDTH` × `scale` either side of her head top, or a
- *  bust's wider face, over the body's; the dock's her torso and face grown by `KEEP_OUT_MARGIN`, so it may cover her arms,
+ *  bust's wider face, over the body's; with her head capsule's disc `face`, at least that disc grown by `KEEP_OUT_MARGIN`, from
+ *  the body's bottom to the disc's top. The dock's is her torso and face grown by `KEEP_OUT_MARGIN`, so it may cover her arms,
  *  skirt and hair. */
-export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number, bust: Bust | null = null): Rect {
+export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number, bust: Bust | null = null, face: Rect | null = null): Rect {
   if (kind === 'dock') {
     const { torso: t, face: f } = torsoAndFace(body, head, bust);
     return inset(union(t, f), -KEEP_OUT_MARGIN);
@@ -150,7 +155,14 @@ export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number
   const k = keepOut(body);
   if (kind !== 'bubble' && kind !== 'chip') return k;
   const a = Math.max(FACE_HALF_WIDTH * scale, bust ? torsoAndFace(body, head, bust).face.w / 2 : 0);
-  return { x: midX(head) - a, y: k.y, w: 2 * a, h: k.h };
+  if (!face) return { x: midX(head) - a, y: k.y, w: 2 * a, h: k.h };
+  const fa = Math.max(a, face.w / 2 + KEEP_OUT_MARGIN), y = Math.min(k.y, face.y - KEEP_OUT_MARGIN);
+  return { x: midX(face) - fa, y, w: 2 * fa, h: maxY(face) + KEEP_OUT_MARGIN - y };
+}
+
+/** The top of `face`, as a rect of no size. */
+export function headTop(face: Rect): Rect {
+  return { x: midX(face), y: maxY(face), w: 0, h: 0 };
 }
 
 /** True when the two rects share a positive area; touching edges do not count. */
@@ -233,16 +245,23 @@ class Pass {
     this.docked = input.docked ?? (input.body === null ? 'hidden' : null);
   }
 
+  /** The bubble's and chip's head is their `face`'s top when the input has one. */
+  headOf(kind: PanelKind): Rect | null {
+    const face = this.input.face;
+    return face && (kind === 'bubble' || kind === 'chip') ? headTop(face) : this.head;
+  }
+
   place(r: PanelRequest): PanelPlacement {
     if (r.kind === 'console') return this.console(r);
-    const head = this.head, body = this.input.body;
+    const head = this.headOf(r.kind), body = this.input.body;
     if (this.docked !== null || !head || !body) {
       if (r.kind === 'bubble') {
         if (this.memory.bubble) this.memory.bubble = { ...this.memory.bubble, candidate: null };
       } else delete this.memory[r.kind];
       return this.dockedPlacement(r, this.docked ?? 'hidden');
     }
-    const k = keepOutOf(r.kind, body, head, this.input.scale ?? 1, this.input.bust ?? null);
+    const face = r.kind === 'bubble' || r.kind === 'chip' ? this.input.face ?? null : null;
+    const k = keepOutOf(r.kind, body, head, this.input.scale ?? 1, this.input.bust ?? null, face);
     if (r.pin) {
       const f = { x: r.pin.x, y: r.pin.y - r.size.h, w: r.size.w, h: r.size.h };
       return { frame: f, side: Pass.sideOf(cardIn(r.cardInsets, f), k), docked: null, far: true };
@@ -254,9 +273,8 @@ class Pass {
       return this.placed(dragged, side, r);
     }
     if (r.kind === 'dock') return this.dock(r, k, body, head);
-    const away = r.kind === 'chip' ? this.awayFrom(r, k, head) : null;
-    if (away) return away;
-    if (r.kind === 'bubble' || r.kind === 'chip') return this.column(r, k, (s) => Pass.beside(s, r.size, r.cardInsets, k, this.v, maxY(head), midX(head), 0));
+    if (r.kind === 'chip') return this.chip(r, k, head);
+    if (r.kind === 'bubble') return this.column(r, k, (s) => Pass.beside(s, r.size, r.cardInsets, k, this.v, maxY(head), midX(head), 0));
     const v = this.v;
     const roomier: PanelSide = maxX(v) - maxX(k) >= k.x - v.x ? 'right' : 'left';
     const beside = (s: PanelSide, top = maxY(head)): Candidate =>
@@ -316,17 +334,24 @@ class Pass {
 
   /** Rule 6 for the companion column, the bubble and the chip beside her head: first the side with more room; then that side while it
    *  fits with `GAP` to spare. One that does not gives way to a side with `HYSTERESIS` more room once that side has been
-   *  wanted for `SIDE_DELAY`, or at once when it cannot hold the panel at all. Above or below her only when neither does. */
+   *  wanted for `SIDE_DELAY`, or at once when it cannot hold the panel at all. Above or below her only when neither does.
+   *  The bubble's side fits only with room for the chip under it too; while she walks the side it is on holds. */
   column(r: PanelRequest, k: Rect, frame: (s: PanelSide) => Rect | null): PanelPlacement {
     const now = this.input.now ?? 0, v = this.v;
     const reach = (s: PanelSide) => GAP + r.size.w - near(r.cardInsets, s);
     const room: Record<string, number> = { left: k.x - v.x, right: maxX(v) - maxX(k) };
-    const fits = (s: PanelSide) => room[s]! >= reach(s) + GAP;
+    const chip = r.kind === 'bubble' ? this.input.requests.find((x) => x.kind === 'chip' && x.visible && !x.pin && !x.userOffset) : undefined;
+    const fits = (s: PanelSide) => room[s]! >= reach(s) + GAP && (!chip || Pass.beside(s, chip.size, chip.cardInsets, k, v, 0, 0, 0) !== null);
     const roomier: PanelSide = room.right! >= room.left! ? 'right' : 'left';
     const other: PanelSide = roomier === 'left' ? 'right' : 'left';
     let mem: PanelMemory = this.memory.bubble ?? { side: null, candidate: null, since: 0, hiddenAt: null };
     let order: PanelSide[];
     const s = mem.side;
+    const kept = this.input.holdSides && (s === 'left' || s === 'right') ? frame(s) : null;
+    if (kept) {
+      this.memory.bubble = { ...mem, candidate: null };
+      return this.placed(kept, s!, r);
+    }
     if (s === 'left' || s === 'right') {
       const o: PanelSide = s === 'left' ? 'right' : 'left';
       if (fits(s)) {
@@ -343,7 +368,7 @@ class Pass {
       }
       order = mem.candidate === o ? [o, s] : [s, o];
     } else if (s === null) {
-      order = [roomier, other];
+      order = [...[roomier, other].filter(fits), roomier, other];
     } else {
       order = [...[roomier, other].filter(fits), s, roomier, other];
     }
@@ -374,23 +399,33 @@ class Pass {
     return this.noRoom(r);
   }
 
-  /** The chip beside her head on the side away from the bubble beside her, else above her head when that side has no room,
-   *  else on its side with its card `GAP` under the bubble's, else over it; null with no bubble beside her. The column's side
-   *  stays the bubble's. The dock is not avoided: the chip draws nothing while it is open, and one closing still shows. */
-  awayFrom(r: PanelRequest, k: Rect, head: Rect): PanelPlacement | null {
-    const by = this.out.bubble;
-    if (!by || by.docked !== null || (by.side !== 'left' && by.side !== 'right')) return null;
-    for (const side of [by.side === 'left' ? 'right' : 'left', 'above'] as PanelSide[]) {
-      const f = Pass.beside(side, r.size, r.cardInsets, k, this.v, maxY(head), midX(head), 0);
-      if (f) return this.placed(f, side, r);
+  /** The chip on the bubble's side of her with its card `GAP` under the bubble's, else above her head; with no bubble shown,
+   *  beside her head on the column's side, else above her head. The dock is not avoided: the chip draws nothing while it is
+   *  open, and one closing still shows. */
+  chip(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
+    const by = this.out.bubble, i = r.cardInsets;
+    if (by && by.docked === null && (by.side === 'left' || by.side === 'right')) {
+      const f = Pass.beside(by.side, r.size, i, k, this.v, maxY(head), midX(head), 0);
+      const card = cardIn(this.input.requests.find((x) => x.kind === 'bubble')?.cardInsets ?? ZERO_INSETS, by.frame);
+      const y = card.y - GAP + i.top - r.size.h;
+      if (f && y >= this.v.y) return this.placed({ ...f, y }, by.side, r);
+      return this.above(r, k, head);
     }
-    const f = Pass.beside(by.side, r.size, r.cardInsets, k, this.v, maxY(head), midX(head), 0);
-    if (!f) return null;
-    const card = cardIn(this.input.requests.find((x) => x.kind === 'bubble')?.cardInsets ?? ZERO_INSETS, by.frame), i = r.cardInsets;
-    for (const y of [card.y - GAP - f.h + i.top, maxY(card) + GAP - i.bottom]) {
-      if (y >= this.v.y && y + f.h <= maxY(this.v)) return this.placed({ ...f, y }, by.side, r);
+    if (by && by.docked === null) return this.above(r, k, head);
+    const p = this.column(r, k, (s) => Pass.beside(s, r.size, i, k, this.v, maxY(head), midX(head), 0));
+    return p.side === 'left' || p.side === 'right' ? p : this.above(r, k, head);
+  }
+
+  /** The chip's card `GAP` above her keep-out `k` and over a bubble above her, centred on her head, kept in the visible frame. */
+  above(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
+    const { w, h } = r.size, v = this.v, i = r.cardInsets, by = this.out.bubble;
+    const clamp = (n: number, lo: number, hi: number) => Math.max(Math.min(n, hi), lo);
+    let y = maxY(k) + GAP - i.bottom;
+    if (by && by.docked === null && by.side === 'above') {
+      y = Math.max(y, maxY(cardIn(this.input.requests.find((x) => x.kind === 'bubble')?.cardInsets ?? ZERO_INSETS, by.frame)) + GAP - i.bottom);
     }
-    return null;
+    const f = { x: clamp(midX(head) - (w - i.left - i.right) / 2 - i.left, v.x, maxX(v) - w), y: clamp(y, v.y, maxY(v) - h), w, h };
+    return this.placed(f, 'above', r);
   }
 
   /** The card of a bubble beside her on the dock's side meeting the dock's moves up to `GAP` above it, kept on screen; a
@@ -474,7 +509,7 @@ class Pass {
   }
 
   placed(f: Rect, side: PanelSide, r: PanelRequest): PanelPlacement {
-    const head = this.head;
+    const head = this.headOf(r.kind);
     const far = head ? Pass.distance(midX(head), midY(head), cardIn(r.cardInsets, f)) > FAR_DISTANCE : false;
     return { frame: f, side, docked: null, far };
   }
