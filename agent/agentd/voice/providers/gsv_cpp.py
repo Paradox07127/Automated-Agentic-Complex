@@ -236,7 +236,7 @@ class _Stream(ClauseStream):
         response.read()
         # Request fields: gsv_server.cpp:213-218 (parse_params), stream at :1166.
         overrides = request.tuning.get("inference_overrides", {})
-        body = json.dumps({"text": request.text, "text_lang": request.language, "voice": name,
+        body = json.dumps({"text": request.text, "text_lang": request.text_language or request.language, "voice": name,
                            "ref_audio_path": plain_path(model.reference), "prompt_text": model.reference_text,
                            "prompt_lang": request.language, "stream": True, **STREAM_DEFAULTS,
                            **{key: overrides[key] for key in TUNING if key in overrides}}).encode()

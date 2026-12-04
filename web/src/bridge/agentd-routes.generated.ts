@@ -370,6 +370,7 @@ export interface StateResponse {
   character_generation: number;
   switching: { switch_id: string; to: string; expires_at: string } | null;
   turn_generation: number;
+  reply_language: string | null;
   observation: { paused_until: string | null; quiet_until: unknown; meeting: boolean; off: boolean };
   avatar: { visible: boolean; reason: string | null; since: string };
 }

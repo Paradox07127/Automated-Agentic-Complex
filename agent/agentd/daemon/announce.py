@@ -59,6 +59,12 @@ class AnnounceMixin:
         setting = None if agent is None else agent.settings.snapshot()['reply_language']
         return setting if setting in SUPPORTED else None
 
+    def reply_language_now(self):
+        """The language she replies in now (zh-Hans, en or ja), the one "auto" pinned included; None under "harness"
+        or while no character agent runs."""
+        agent = self.character_agent
+        return None if agent is None else agent.reply_language.current(agent.settings.snapshot()['reply_language'])
+
     def _headlines(self):
         return localized(HEADLINES, self.reply_language_code())
 

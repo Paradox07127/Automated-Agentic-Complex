@@ -366,6 +366,18 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((status, state["observation"]),
                          (200, {"paused_until": None, "quiet_until": None, "meeting": False, "off": False}))
 
+    def test_state_names_the_language_she_replies_in_now(self):
+        self.assertIsNone(self.request("GET", "/state")[1]["reply_language"], "no character agent")
+        settings = {"reply_language": "auto"}
+        self.server.character_agent = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: dict(settings)),
+                                                      reply_language=ReplyLanguage(), close=lambda: None)
+        self.addCleanup(setattr, self.server, "character_agent", None)
+        self.assertEqual(self.request("GET", "/state")[1]["reply_language"], "zh-Hans")
+        self.server.character_agent.reply_language.observe("auto", "Please summarize this meeting for me.")
+        self.assertEqual(self.request("GET", "/state")[1]["reply_language"], "en")
+        settings["reply_language"] = "harness"
+        self.assertIsNone(self.request("GET", "/state")[1]["reply_language"])
+
     def test_get_character_state_has_labels_and_causes_and_no_token_is_401(self):
         self.assertEqual(self.request("GET", "/character/state"), (503, {"error": "no_state"}))
         state = self.server.state = SayTest.her_state(self, 12)

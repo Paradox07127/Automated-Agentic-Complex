@@ -16,7 +16,7 @@ export const demos: Demo[] = [
   { name: 'perm', params: { group: 'perm' } },
   { name: 'data', params: { group: 'data' } },
   { name: 'about', params: { group: 'about' } },
-  { name: 'dropdown-open', params: { group: 'speak', demo: 'dropdown-open', item: 'replyLang' } }, // 下拉展开
+  { name: 'dropdown-open', params: { group: 'general', demo: 'dropdown-open', item: 'replyLang' } }, // 下拉展开
   { name: 'confirm-danger', params: { group: 'privacy', demo: 'confirm-danger', item: 'wintext' } }, // 关闭并删除 214 条
   { name: 'confirm-wipe', params: { group: 'data', demo: 'confirm-wipe' } }, // 删除所有本地数据：白纸确认卡
   { name: 'pending', params: { group: 'privacy', demo: 'pending' } }, // ⟳ 待应用

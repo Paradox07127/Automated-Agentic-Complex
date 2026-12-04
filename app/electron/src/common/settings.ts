@@ -124,7 +124,6 @@ const ITEMS: Item[] = [
   toggle('desktop_presence', '角色状态气泡', true),
   toggle('desktop_hover_hints', '悬浮快捷键提示', true),
   hotkey('voice_hotkey', '按住语音输入', 'right_option'),
-  choice('asr_locale', '语音识别语言', [['auto', '跟随系统'], ['zh-CN', '中文'], ['en-US', 'English']], 'auto'),
   toggle('mute', '静音（仅文字回复）', false),
   toggle('proactive_speech', '主动交互', true),
   text('proxy_url', '代理', ''),
@@ -155,7 +154,7 @@ const ITEMS: Item[] = [
 ];
 
 const REGISTRY_ROWS: [string, string, string][] = [
-  ['mute', 'speak', 'mute'], ['asr', 'speak', 'asr_locale'],
+  ['mute', 'speak', 'mute'],
   ['proactive', 'speak', 'interaction_preset'],
   ['speakUp', 'speak', 'proactive_speech'],
   ['n_done', 'speak', 'notify_done'],

@@ -32,12 +32,12 @@ test('main theme= in the URL wins over the system appearance', async ({ page }) 
 });
 
 test("Q and E step through the page's own tabs and wrap, do nothing while typing, and Esc goes home", async ({ page }) => {
-  await page.goto('main.html#/settings?view=all&still=1');
+  await page.goto('main.html#/settings?still=1');
   const tabs = page.getByRole('tablist', { name: '设置分组' });
   const selected = () => tabs.getByRole('tab', { selected: true });
-  await expect(selected()).toHaveAttribute('title', '交流');
+  await expect(selected()).toHaveAttribute('title', '通用');
   await page.keyboard.press('e');
-  await expect(selected()).toHaveAttribute('title', '能力');
+  await expect(selected()).toHaveAttribute('title', '交流');
   await page.keyboard.press('q');
   await page.keyboard.press('q');
   await expect(selected()).toHaveAttribute('title', '关于');
@@ -45,7 +45,7 @@ test("Q and E step through the page's own tabs and wrap, do nothing while typing
   for (let i = 0; i < 4; i++) await page.keyboard.press('q');
   await expect(selected()).toHaveAttribute('title', '内核');
   await page.keyboard.press('q');
-  await expect(selected()).toHaveAttribute('title', '显示');
+  await expect(selected()).toHaveAttribute('title', '感知');
   await page.keyboard.press('e');
   await expect(selected()).toHaveAttribute('title', '内核');
   await expect(page.locator('main[data-route-id="settings"]')).toBeVisible();
@@ -61,10 +61,10 @@ test("Q and E step through the page's own tabs and wrap, do nothing while typing
 });
 
 test('focus follows the picked tab, so no tab that is not selected draws a ring after Q, E or another key', async ({ page }) => {
-  await page.goto('main.html#/settings?view=all&still=1');
+  await page.goto('main.html#/settings?still=1');
   const tabs = page.getByRole('tablist', { name: '设置分组' }).getByRole('tab');
   const ringed = () => tabs.evaluateAll((els) => els.filter((el) => el.getAttribute('aria-selected') !== 'true' && getComputedStyle(el).outlineStyle !== 'none').map((el) => el.getAttribute('title')));
-  await tabs.filter({ has: page.getByText('显示', { exact: true }) }).click();
+  await tabs.filter({ has: page.getByText('感知', { exact: true }) }).click();
   await page.keyboard.press('a');
   expect(await ringed()).toEqual([]);
   await page.keyboard.press('e');

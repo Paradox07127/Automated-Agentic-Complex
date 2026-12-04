@@ -14,6 +14,7 @@ class ClauseRequest:
     v2: dict | None  # a clause's request fields (utterance_id, clause_id, ...); None for a whole line
     expires_at_ms: int
     tuning: dict  # the character's voice tuning request fields
+    text_language: str | None = None  # the language the text is written in; None is the voice's
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,5 @@
 // A capability band: its rows open as soon as the switch is saved on (before the backend restarts), with a restart mark and
-// the restart button beside the title; the 做 / 要 / 花 line reaches screen readers; names agree between page and search.
+// the restart button beside the title; the one-line description reaches screen readers; names agree between page and search.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -56,13 +56,13 @@ describe('能力 band saved on, backend not yet running it', () => {
     expect(within(row('plugins.coding_sessions')!).queryByRole('button', { name: '重启后台服务' })).toBeNull();
   });
 
-  it('lets screen readers read the 做 / 要 / 花 line', async () => {
+  it('lets screen readers read the one-line description', async () => {
     await mount('&group=privacy');
     await waitFor(() => expect(row('plugins.coding_sessions')).not.toBeNull());
     const band = row('plugins.coding_sessions')!;
     const hidden = [...band.querySelectorAll('[aria-hidden="true"]')].map((el) => el.textContent).join(' ');
-    expect(hidden).not.toContain('读取本机 Claude Code 与 Codex 会话日志');
-    expect(band.textContent).toContain('读取本机 Claude Code 与 Codex 会话日志');
+    expect(hidden).not.toContain('读取本机 Claude Code 与 Codex 的会话记录');
+    expect(band.textContent).toContain('读取本机 Claude Code 与 Codex 的会话记录');
   });
 });
 

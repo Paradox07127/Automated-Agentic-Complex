@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -24,6 +25,7 @@ sys.path.insert(0, str(TESTS / "fixtures"))
 
 import support  # noqa: E402
 from brain.characters import Repository  # noqa: E402
+from brain.language import ReplyLanguage  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from character_library import Library  # noqa: E402
 from daemon import main as daemon_main  # noqa: E402
@@ -257,6 +259,16 @@ class EngineTest(Case):
                          {"temperature": 0.7, "top_k": 20, "sample_steps": 8, "cfg_rate": 1.5})
         self.assertFalse({"model_profile", "postprocess", "reference_id", "inference_overrides"} & set(tts["body"]),
                          "the remote service's fields gsv_server does not take")
+
+    def test_an_english_line_in_a_chinese_voice_sends_english_text_with_the_chinese_prompt(self):
+        procs, relay, voice = self.make()
+        relay.text_language = lambda: "en"
+        relay.speak("line-1", "Hello there.")
+        lines = collect(relay, 60)
+        [tts] = self.records("tts")
+        self.assertEqual((tts["body"]["text_lang"], tts["body"]["prompt_lang"]), ("en", "zh"))
+        self.assertEqual(tts["body"]["voice"], self.voice_name(), "the zh model, the only one the voice has")
+        self.assertEqual(lines[0]["lang"], "en")
 
     def test_tts_always_sends_the_v5turbo_steps_and_cfg(self):
         procs, relay, voice = self.make()
@@ -513,6 +525,18 @@ class SwitchTest(Case):
         self.assert_voice(True, ("voiced", "zh"))
         self.assertEqual(self.server.tts_credential.reads, 0)
         self.assertEqual([json.loads(line)["code"] for line in self.errors], [])
+
+    def test_the_relay_writes_in_the_language_she_replies_in_now(self):
+        self.start("voiced")
+        settings = {"reply_language": "en"}
+        self.server.character_agent = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: dict(settings)),
+                                                      reply_language=ReplyLanguage())
+        self.addCleanup(setattr, self.server, "character_agent", None)
+        self.assertEqual(self.server.speech.text_language(), "en")
+        settings["reply_language"] = "zh-Hans"
+        self.assertEqual(self.server.speech.text_language(), "zh")
+        settings["reply_language"] = "harness"
+        self.assertIsNone(self.server.speech.text_language(), "the voice's own language")
 
     def test_a_remote_character_starts_with_the_tts_credential(self):
         self.start("remote")

@@ -441,6 +441,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                 "character_generation": self.server.character_generation,
                                 "switching": self.server.switch_state(),
                                 "turn_generation": self.server.turn_generation,
+                                "reply_language": self.server.reply_language_now(),
                                 "observation": self.server.observation_state(),
                                 "avatar": dict(self.server.avatar)})
 

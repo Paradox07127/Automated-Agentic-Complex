@@ -14,6 +14,7 @@ import { runtimeView, SettingsCtx, type SettingsCtxValue } from '../../src/pages
 import { diagView } from '../../src/pages/settings/diag';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
 import { DataGroup } from '../../src/pages/settings/groups/Data';
+import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { PiSections } from '../../src/pages/settings/groups/Model';
@@ -121,24 +122,24 @@ const sent = (method: string, path: string) => request.mock.calls.find((c) => c[
 describe('native rows (settings.schema / read / save)', () => {
   it('shows the schema options and saves the option value, not the label', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(<Harness d={d}><SpeakGroup /></Harness>);
-    const asr = screen.getByRole('radiogroup', { name: '语音识别语言' });
-    expect(within(asr).getAllByRole('radio').map((r) => r.textContent)).toEqual(['跟随系统', '中文', 'English']);
-    await click(within(asr).getByRole('radio', { name: '中文' }));
-    expect(save).toHaveBeenCalledWith({ asr: 'zh-CN' });
+    render(<Harness d={d}><GeneralGroup /></Harness>);
+    const theme = screen.getByRole('radiogroup', { name: '界面主题' });
+    expect(within(theme).getAllByRole('radio').map((r) => r.textContent)).toEqual(['跟随系统', '浅色', '深色']);
+    await click(within(theme).getByRole('radio', { name: '浅色' }));
+    expect(save).toHaveBeenCalledWith({ appTheme: 'light' });
   });
 
   it('picking the option already chosen sends nothing (Seg fires onChange for it too)', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(<Harness d={d}><SpeakGroup /></Harness>);
-    const asr = screen.getByRole('radiogroup', { name: '语音识别语言' });
-    const chosen = within(asr).getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true');
+    render(<Harness d={d}><GeneralGroup /></Harness>);
+    const theme = screen.getByRole('radiogroup', { name: '界面主题' });
+    const chosen = within(theme).getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true');
     expect(chosen?.textContent).toBe('跟随系统');
     await click(chosen!);
     expect(save).not.toHaveBeenCalled();
     expect(screen.queryByTestId('toast')).toBeNull();
-    await click(within(asr).getByRole('radio', { name: '中文' }));
-    expect(save).toHaveBeenCalledWith({ asr: 'zh-CN' });
+    await click(within(theme).getByRole('radio', { name: '浅色' }));
+    expect(save).toHaveBeenCalledWith({ appTheme: 'light' });
   });
 
   it('marks a restart from the schema flag only (backend yes, notification routing no)', async () => {
@@ -150,12 +151,12 @@ describe('native rows (settings.schema / read / save)', () => {
   });
 
   it('a refused save shows a fixed reason instead of a fake saved toast; the shell text goes to the console', async () => {
-    vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'asr_locale: zh-CN' });
+    vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'app_theme: light' });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    render(<Harness d={d}><SpeakGroup /></Harness>);
-    await click(within(screen.getByRole('radiogroup', { name: '语音识别语言' })).getByRole('radio', { name: '中文' }));
-    expect(screen.getByTestId('toast').textContent).toBe('没有保存「语音识别语言」：桌面端没有接受这次修改');
-    expect(warn).toHaveBeenCalledWith('settings.save refused', 'asr_locale: zh-CN');
+    render(<Harness d={d}><GeneralGroup /></Harness>);
+    await click(within(screen.getByRole('radiogroup', { name: '界面主题' })).getByRole('radio', { name: '浅色' }));
+    expect(screen.getByTestId('toast').textContent).toBe('没有保存「界面主题」：桌面端没有接受这次修改');
+    expect(warn).toHaveBeenCalledWith('settings.save refused', 'app_theme: light');
   });
 
   it('asks before a destructive switch goes off, logs consent, then saves', async () => {
@@ -576,10 +577,10 @@ describe('语音状态', () => {
 });
 
 describe('回复语言', () => {
-  it('sits after 识别语言 with its five choices in a dropdown and saves reply_language through PUT /character/runtime', async () => {
+  it('sits under 通用 › 语言 with its five choices in a dropdown and saves reply_language through PUT /character/runtime', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(<Harness d={d}><SpeakGroup /></Harness>);
-    expect(document.querySelector('[data-row="asr"] + [data-row="replyLang"]')).not.toBeNull();
+    render(<Harness d={d}><GeneralGroup /></Harness>);
+    expect(within(screen.getByRole('region', { name: '语言' })).getByRole('button', { name: '回复语言' })).toBeTruthy();
     await click(screen.getByRole('button', { name: '回复语言' }));
     const reply = screen.getByRole('listbox', { name: '回复语言' });
     expect(within(reply).getAllByRole('option').map((o) => o.textContent?.replace('（默认）', ''))).toEqual(['跟随对话', '简体中文', 'English', '日本語', '按内核设置']);
@@ -672,8 +673,7 @@ describe('AI 对话 over the AI tab', () => {
     unmount();
     setPlugins({ 'plugins.light_ai': false });
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
-    // The folded line also says what is gone while it is off.
-    expect(screen.getByText(/未开启 │ 开启后可配置执行内核、账号与模型/).textContent).toContain('停用功能：日常对话、长期记忆与主动交互');
+    expect(screen.getByText('开启后可设置执行内核、账号与模型')).toBeTruthy();
     expect(document.querySelector('[data-row="svc"]')).toBeNull();
     expect(screen.queryByRole('region', { name: '模型' })).toBeNull();
     expect(screen.queryByRole('region', { name: '当前内核' })).toBeNull();

@@ -8,18 +8,18 @@ import { useDevMode } from '../../shell/devMode';
 import { pluginKey, usePlugins, type PluginId, type PluginState } from '../../shell/plugins';
 import type { IconName } from '../../ui';
 
-export type GroupId = 'speak' | 'perm' | 'privacy' | 'display' | 'kernel' | 'services' | 'keys' | 'data' | 'about';
+export type GroupId = 'general' | 'speak' | 'perm' | 'privacy' | 'kernel' | 'services' | 'keys' | 'data' | 'about';
 
 // 能力, 感知 and 内核 keep the ids 'perm', 'privacy' and 'kernel' that other pages and agentd actions link to.
-export const GROUP_IDS: GroupId[] = ['speak', 'perm', 'privacy', 'display', 'kernel', 'services', 'keys', 'data', 'about'];
+export const GROUP_IDS: GroupId[] = ['general', 'speak', 'perm', 'privacy', 'kernel', 'services', 'keys', 'data', 'about'];
 
-export const DEFAULT_GROUP: GroupId = 'speak';
+export const DEFAULT_GROUP: GroupId = 'general';
 
 export const GROUP_ICON: Record<GroupId, IconName> = {
+  general: 'settings',
   speak: 'voice',
   perm: 'tool',
   privacy: 'eye',
-  display: 'sun',
   kernel: 'kernel',
   services: 'radio',
   keys: 'keys',
@@ -39,7 +39,7 @@ export const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 
 export const NEEDS_AGENTD: GroupId[] = ['kernel'];
 
 /** Groups holding config.json rows; they turn read-only when the shell cannot read it. */
-export const NATIVE_GROUPS: GroupId[] = ['speak', 'perm', 'privacy', 'display', 'services', 'keys', 'about'];
+export const NATIVE_GROUPS: GroupId[] = ['general', 'speak', 'perm', 'privacy', 'services', 'keys', 'about'];
 
 export function isGroup(v: string | null | undefined): v is GroupId {
   return GROUP_IDS.includes(v as GroupId);
@@ -90,8 +90,7 @@ type Raw = [id: string, group: RegEntry['group'], section: string, label: string
 const RAW: Raw[] = [
   ['mute', 'speak', '语音与播报', '语音播报', '静音 只显示文字 仅文字 语音'],
   ['tts', 'speak', '语音与播报', '语音服务', 'tts 外部 令牌 测试 无法连接 重新连接'],
-  ['asr', 'speak', '语音与播报', '语音识别语言', '识别语言 语音识别 中文 英文 English 按住语音输入'],
-  ['replyLang', 'speak', '语音与播报', '回复语言', '回答 语言 中文 英文 日文 English 日本語 reply_language 内核'],
+  ['replyLang', 'general', '语言', '回复语言', '回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言'],
   ['speakWhen', 'speak', '主动交互', '主动交互', '主动发言 主动提示 仅响应对话 自动触发'],
   ['proactive', 'speak', '主动交互', '主动交互频率', '主动程度 频率 均衡 高频 静默'],
   ['quiet_hours', 'speak', '主动交互', '免打扰时段', '勿扰 夜间 时段 添加时段'],
@@ -137,13 +136,13 @@ const RAW: Raw[] = [
   ['briefHour', 'privacy', '每日简报', '简报生成时间', '简报 日报 周报 时间'],
   ['mask', 'privacy', '遮蔽与排除', '发送前脱敏敏感信息', '脱敏 遮蔽 密钥 邮箱'],
   ['exclude', 'privacy', '遮蔽与排除', '排除名单与允许名单', '排除名单 仅允许名单'],
-  ['appTheme', 'display', '外观', '界面主题', '深色 浅色 跟随系统 外观 dark light'],
-  ['winBg', 'display', '外观', '窗口背景', '磨砂 毛玻璃 透明 不透明 背景 外观 vibrancy'],
-  ['glassAlpha', 'display', '外观', '磨砂强度', '磨砂 透明度 浓度 背景 外观'],
-  ['reduceMotion', 'display', '外观', '减弱动态效果', '动画 动效 动态效果 外观'],
-  ['uiZoom', 'display', '外观', '界面缩放', '缩放 放大 缩小 字号 字体大小 外观'],
-  ['capHide', 'display', '桌面显示', '屏幕录制或共享时隐藏', '录屏 共享屏幕 隐藏'],
-  ['switchTitle', 'display', '桌面显示', '切换角色时显示标题动画', '切换角色 名字 标题 显示'],
+  ['appTheme', 'general', '外观', '界面主题', '深色 浅色 跟随系统 外观 dark light'],
+  ['winBg', 'general', '外观', '窗口背景', '磨砂 毛玻璃 透明 不透明 背景 外观 vibrancy'],
+  ['glassAlpha', 'general', '外观', '磨砂强度', '磨砂 透明度 浓度 背景 外观'],
+  ['reduceMotion', 'general', '外观', '减弱动态效果', '动画 动效 动态效果 外观'],
+  ['uiZoom', 'general', '外观', '界面缩放', '缩放 放大 缩小 字号 字体大小 外观'],
+  ['capHide', 'general', '桌面显示', '屏幕录制或共享时隐藏', '录屏 共享屏幕 隐藏'],
+  ['switchTitle', 'general', '桌面显示', '切换角色时显示标题动画', '切换角色 名字 标题 显示'],
   ['plugins.light_ai', 'kernel', '选择内核', '轻量 AI（对话、语音、记忆）', '对话 聊天 轻量 AI 记忆 主动交互 模型账号'],
   ['plugins.harness_bridge', 'kernel', '选择内核', '外部执行内核接入', '执行内核桥接 Claude Code Codex ACP 内核'],
   ['kcur', 'kernel', '选择内核', '当前执行内核 │ 重新检测', '运行时 codex claude 登录 内核 pi 能力'],
@@ -197,7 +196,7 @@ const RAW: Raw[] = [
   ['reset', 'data', '删除', '恢复默认设置', '重置 默认', true],
   ['delall', 'data', '删除', '删除所有本地数据', '清空 删除', true],
   ['ver', 'about', '关于', '版本', '开发版 正式版 系统 macOS 复制版本信息'],
-  ['login', 'about', '启动', '登录后自动启动', '登录项 启动应用 开机 自启'],
+  ['login', 'general', '启动', '登录后自动启动', '登录项 启动应用 开机 自启'],
   ['copydiag', 'about', '排障', '复制诊断信息', '诊断', true],
   ['logdir', 'about', '排障', '日志目录', '日志', true],
   ['onb', 'about', '排障', '重新运行首次设置', '引导 首次', true],
@@ -327,7 +326,7 @@ type HelperBit = 'helperPushToTalk' | 'helperWindowText' | 'helperTypedText' | '
 
 /** Rows whose feature needs platform helper ops: the capability bit that says the running helper has them. */
 const ROW_HELPER: Readonly<Record<string, HelperBit>> = {
-  hk_ptt: 'helperPushToTalk', asr: 'helperPushToTalk', wintext: 'helperWindowText', grain: 'helperWindowText',
+  hk_ptt: 'helperPushToTalk', wintext: 'helperWindowText', grain: 'helperWindowText',
   typing: 'helperTypedText', actions: 'helperActionTimeline', hk_sel: 'helperSelectedText',
 };
 

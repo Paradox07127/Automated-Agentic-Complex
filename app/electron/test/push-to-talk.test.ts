@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  type HelperAnswer, HINT, normalizeTranscript, PushToTalk, rejectedHint, speechLocale, type VoiceHint,
+  type HelperAnswer, HINT, normalizeTranscript, PushToTalk, rejectedHint, replyLocale, speechLocale, type VoiceHint,
 } from '../src/common/push-to-talk.ts';
 import { TurnMarks } from '../src/common/turn-marks.ts';
 import { settle } from './wait.ts';
@@ -35,7 +35,7 @@ function later<T>() {
 }
 
 function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
-  marks?: TurnMarks } = {}) {
+  marks?: TurnMarks; locale?: () => Promise<string> } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -79,7 +79,7 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
     },
     stopSpeech: (g) => stops.push(g),
     onHint: (h) => hints.push(h),
-    locale: () => 'zh-CN',
+    locale: o.locale ?? (async () => 'zh-CN'),
     now: () => clock,
     after: (ms, fn) => {
       const t = { at: clock + ms, fn, live: true };
@@ -128,11 +128,38 @@ test('normalizeTranscript collapses whitespace, drops it between Chinese charact
   assert.equal([...normalizeTranscript('𠀀'.repeat(2001))].length, 2000);
 });
 
-test('speechLocale: auto takes the first Chinese or English preferred language, else zh-CN; another setting is kept', () => {
-  assert.equal(speechLocale('auto', ['ja-JP', 'en-GB', 'zh-Hans-CN']), 'en-US');
-  assert.equal(speechLocale('auto', ['zh_TW']), 'zh-CN');
-  assert.equal(speechLocale('auto', ['fr-FR']), 'zh-CN');
-  assert.equal(speechLocale('en-US', ['zh-CN']), 'en-US');
+test('speechLocale: a reply language takes its locale; none takes the first Chinese or English preferred language, else zh-CN', () => {
+  assert.equal(speechLocale('zh-Hans', ['en-US']), 'zh-CN');
+  assert.equal(speechLocale('en', ['zh-CN']), 'en-US');
+  assert.equal(speechLocale('ja', ['zh-CN']), 'ja-JP');
+  assert.equal(speechLocale(null, ['ja-JP', 'en-GB', 'zh-Hans-CN']), 'en-US');
+  assert.equal(speechLocale(null, ['zh_TW']), 'zh-CN');
+  assert.equal(speechLocale(null, ['fr-FR']), 'zh-CN');
+});
+
+test('replyLocale follows GET /state reply_language; agentd down, refusing or naming none takes the system\'s', async () => {
+  const read = (reply: { status: number; body: Record<string, unknown> | null } | 'down') => replyLocale(async (method, path) => {
+    assert.equal(`${method} ${path}`, 'GET /state');
+    if (reply === 'down') throw new Error('connect ECONNREFUSED');
+    return reply;
+  }, ['en-GB']);
+  assert.equal(await read({ status: 200, body: { reply_language: 'ja' } }), 'ja-JP');
+  assert.equal(await read({ status: 200, body: { reply_language: 'zh-Hans' } }), 'zh-CN');
+  assert.equal(await read({ status: 200, body: { reply_language: null } }), 'en-US');
+  assert.equal(await read({ status: 503, body: { error: 'starting' } }), 'en-US');
+  assert.equal(await read('down'), 'en-US');
+});
+
+test('mic.start goes out with the press\'s locale once it is read', async () => {
+  const locale = later<string>();
+  const s = setup({ locale: () => locale.promise });
+  await s.up();
+  await s.event('ptt.down');
+  assert.ok(!s.ops().includes('mic.start'), 'not before the locale is read');
+  locale.resolve('ja-JP');
+  await s.settle(20);
+  const start = s.requests.find(([op]) => op === 'mic.start')!;
+  assert.equal(start[1].locale, 'ja-JP');
 });
 
 test('a refused /say shows the short recovery for a role runtime, the code\'s sentence, or 没发出去', () => {

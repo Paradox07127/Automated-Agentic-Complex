@@ -67,7 +67,6 @@
         "rnd.wrap": false,
         "scn.parallax": false,
         "rnd.sway": false,
-        "asr": "value",
         "proactive": "value",
         "proxy": "value",
         "n_done": "value",

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getBridge, type AppActionName, type AppInfo, type ProcessState } from '../../../bridge';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
-import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { Btn, Switch } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
@@ -11,10 +10,9 @@ import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
 import styles from '../groups.module.css';
 
-/** 关于: the version plate, the login item, and troubleshooting (diagnostics, logs, first-run setup, licences, developer mode). */
+/** 关于: the version plate and troubleshooting (diagnostics, logs, first-run setup, licences, developer mode). */
 export function AboutGroup() {
-  const { model, native, agentdOff, goPage } = useSettings();
-  const c = useControls();
+  const { model, agentdOff, goPage } = useSettings();
   const devMode = useDevMode();
   const shown = useRowShown();
   const bridge = getBridge();
@@ -60,22 +58,6 @@ export function AboutGroup() {
           </Btn>
         </div>
       </Slab>
-
-      <SetSection title="启动">
-        <SetRow
-          id="login"
-          title={labelOf('login')}
-          desc={
-            native?.statuses.login ??
-            (model.value('login') === true
-              ? bridge.platform === 'windows'
-                ? '已在系统「启动应用」中启用开机自启'
-                : '已在系统「登录项」中允许自启'
-              : '已关闭')
-          }
-          control={c.toggle('login')}
-        />
-      </SetSection>
 
       <SetSection title="排障">
         <SetRow id="copydiag" title={labelOf('copydiag')} desc="不含对话正文与记忆内容" control={<Btn onClick={act('copy_diagnostics', '诊断信息已复制', '复制诊断信息')}>复制</Btn>} />

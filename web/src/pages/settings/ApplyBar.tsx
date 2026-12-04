@@ -9,7 +9,7 @@ import styles from './ApplyBar.module.css';
 
 /**
  * The page's line in the shell's bottom bar: drafts「未应用 N 项 [撤销] [应用]」; saved changes that wait for a backend restart,
- * each name opening its row in 全部 (the one place 常用 and every group show them);
+ * each name opening its row in its group;
  * the backend gone; else how changes take effect.
  */
 export function ApplyBar() {

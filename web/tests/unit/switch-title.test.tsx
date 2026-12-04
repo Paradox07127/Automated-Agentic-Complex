@@ -1,5 +1,5 @@
 // 雷霆大字: the title page (`stack.html#/title`) shows the name from its URL with the English name under it or no line, and
-// 设置 › 显示 has its switch, which saves `switchTitle`.
+// 设置 › 通用 has its switch, which saves `switchTitle`.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -43,10 +43,10 @@ describe('切换角色时的雷霆大字', () => {
     delete window.agenticComplex;
   });
 
-  it('is a switch in 设置 › 显示, on by default, that saves switchTitle', async () => {
+  it('is a switch in 设置 › 通用, on by default, that saves switchTitle', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     await pluginsSaved();
-    const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&group=display'] }) });
+    const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&group=general'] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />

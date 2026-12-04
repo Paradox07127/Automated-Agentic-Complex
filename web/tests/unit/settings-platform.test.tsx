@@ -90,7 +90,7 @@ describe('settings on the Windows shell', () => {
     expect([...row('hk_page_chat')!.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual(['Ctrl', '2']);
     expect(document.body.textContent).not.toMatch(/[⌘⌃⌥⇧]/);
     cleanup();
-    await mount('&group=display');
+    await mount('&group=general');
     await waitFor(() => expect(row('capHide')?.textContent).toContain('启用渲染器屏幕采集保护'));
     expect(document.body.textContent).not.toMatch(/[⌘⌃⌥⇧]/);
   });
@@ -138,7 +138,7 @@ describe('settings on the macOS shell', () => {
     await mount('&group=speak');
     expect(await screen.findByRole('switch', { name: '使用系统通知' })).toBeTruthy();
     cleanup();
-    await mount('&group=display');
+    await mount('&group=general');
     await waitFor(() => expect(row('capHide')?.textContent).toContain('按 ⌃⌥H 重新显示'));
     cleanup();
     await mount('&group=keys');

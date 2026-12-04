@@ -126,9 +126,9 @@ describe('settings rows of a plug-in', () => {
     // Besides the bands' own switches, 键鼠计数 is the only reading left: the coarse beat reads it with screen awareness off.
     const rows = [...document.querySelectorAll('[data-row]:not([data-row^="plugins."])')].filter((r) => r.querySelector('[role="switch"]'));
     expect(rows.map((r) => r.getAttribute('data-row'))).toEqual(['keys', 'mask']);
-    expect(screen.getByText(/^关着 │ 打开后可以设：窗口文本/)).toBeTruthy();
+    expect(screen.getByText(/^开启后可设置：窗口文本/)).toBeTruthy();
     const nav = screen.getByRole('tablist', { name: '设置分组' });
-    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['交流', '能力', '感知', '显示', '内核', '服务', '快捷键', '数据', '关于']);
+    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '交流', '能力', '感知', '内核', '服务', '快捷键', '数据', '关于']);
   });
 
   it('keep developer rows out of 开发者模式 off', async () => {

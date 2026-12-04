@@ -64,8 +64,8 @@ export interface PushToTalkPorts {
   onHint(hint: VoiceHint | null): void;
   /** With every change of the hint, the try's readout for the guide's voice step. */
   onTrial?(trial: VoiceTrial): void;
-  /** Read on every press: a locale identifier such as zh-CN. */
-  locale(): string;
+  /** Read on every press, before mic.start: a locale identifier such as zh-CN. */
+  locale(): Promise<string>;
   /** Unix milliseconds. */
   now(): number;
   /** Runs `fn` after `ms`; the returned function cancels it. */
@@ -90,15 +90,29 @@ export function normalizeTranscript(s: string): string {
   return [...out.join('').trim()].slice(0, 2000).join('').trim();
 }
 
-/** `auto` maps the first Chinese or English entry of `preferred` to zh-CN or en-US, else zh-CN. */
-export function speechLocale(setting: string, preferred: readonly string[]): string {
-  if (setting !== 'auto') return setting;
+const LOCALES = new Map([['zh-Hans', 'zh-CN'], ['en', 'en-US'], ['ja', 'ja-JP']]);
+
+/** The locale of the reply language; without one the first Chinese or English entry of `preferred` gives zh-CN or
+ *  en-US, else zh-CN. */
+export function speechLocale(replyLanguage: string | null, preferred: readonly string[]): string {
+  const locale = replyLanguage === null ? undefined : LOCALES.get(replyLanguage);
+  if (locale !== undefined) return locale;
   for (const id of preferred) {
     const language = id.split(/[-_]/)[0];
     if (language === 'zh') return 'zh-CN';
     if (language === 'en') return 'en-US';
   }
   return 'zh-CN';
+}
+
+/** speechLocale of the language she replies in now, `GET /state` `reply_language`; null while agentd does not answer. */
+export async function replyLocale(agentd: AgentdApi['json'], preferred: readonly string[]): Promise<string> {
+  let language: unknown = null;
+  try {
+    const reply = await agentd('GET', '/state');
+    if (reply.status === 200) language = reply.body?.reply_language;
+  } catch { /* agentd down: the system's language */ }
+  return speechLocale(typeof language === 'string' ? language : null, preferred);
 }
 
 /** ErrorText.recovery with `short`. */
@@ -466,7 +480,8 @@ export class PushToTalk {
     const session = `ptt-${++this.sessions}`;
     this.session = session;
     this.downloaded = false;
-    const reply = await this.ports.helper.request('mic.start', { session, locale: this.ports.locale(), level_events: true });
+    const locale = await this.ports.locale();
+    const reply = await this.ports.helper.request('mic.start', { session, locale, level_events: true });
     if (!reply.ok) {
       this.session = null;
       return this.failed('mic.start', reply.error.code);

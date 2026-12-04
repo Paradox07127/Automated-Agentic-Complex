@@ -59,6 +59,7 @@ from infra.store import NewerStoreError, checkpoint, open_store
 from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
+from voice.speech import TEXT_LANGUAGES
 from voice.tuning import VoiceTuning, request_fields
 from voice.voice_provider import NoVoice, EngineVoice, make_provider
 
@@ -307,6 +308,7 @@ def use_voice(server, args, cid):
         if server.voice.relay() is not None:
             server.voice.relay().on_event = server.on_speech_event
             server.voice.relay().tuning = lambda: request_fields(server.voice_tuning.get(server.character))
+            server.voice.relay().text_language = lambda: TEXT_LANGUAGES.get(server.reply_language_now())
     if not start_optional(server, "speech", build):
         server.voice = NoVoice("start_failed")  # text-only, as without --tts-url
     server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer

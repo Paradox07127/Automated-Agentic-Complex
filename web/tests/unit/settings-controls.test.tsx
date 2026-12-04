@@ -239,12 +239,12 @@ describe('Switch', () => {
   });
 });
 
-describe('设置 › 显示 › 外观', () => {
+describe('设置 › 通用 › 外观', () => {
   it('draws 界面缩放 and 磨砂强度 as sliders that keep a typed value', async () => {
     pluginsOn();
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
     await pluginsSaved();
-    const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&group=display'] }) });
+    const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&group=general'] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />

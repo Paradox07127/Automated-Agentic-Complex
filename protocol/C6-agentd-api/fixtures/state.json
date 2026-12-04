@@ -15,6 +15,7 @@
   "character_generation": 0,
   "switching": {"switch_id": "0123456789abcdef", "to": "si", "expires_at": "2026-10-23T15:20:31.123+08:00"},
   "turn_generation": 0,
+  "reply_language": "zh-Hans",
   "observation": {"paused_until": "2026-10-23T15:40:01.123+08:00", "quiet_until": null, "meeting": false, "off": false},
   "avatar": {"visible": true, "reason": "user", "since": "2026-10-23T15:20:01.123+08:00"}
 }

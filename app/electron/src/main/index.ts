@@ -34,7 +34,7 @@ import { PushSource } from '../common/push.ts';
 import { desktopScreens } from '../common/desktop-screens.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { RecentAnnouncements } from '../common/recent-announcements.ts';
-import { PushToTalk, speechLocale } from '../common/push-to-talk.ts';
+import { PushToTalk, replyLocale } from '../common/push-to-talk.ts';
 import { startupWindow } from '../common/startup.ts';
 import { trayTitle } from '../common/tray-title.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
@@ -716,10 +716,7 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
       menus.refreshIcon();
     },
     onTrial: (trial) => voiceTrials.send(trial),
-    locale: () => {
-      const setting = readObject(configPath).asr_locale;
-      return speechLocale(typeof setting === 'string' ? setting : 'auto', app.getPreferredSystemLanguages());
-    },
+    locale: () => replyLocale(client.json.bind(client), app.getPreferredSystemLanguages()),
     now: Date.now,
     after: (ms, fn) => {
       const timer = setTimeout(fn, ms);

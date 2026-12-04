@@ -28,7 +28,6 @@ const ROWS: Row[] = [
   // 轻量 AI has a row but no registry entry: the 插件 group shows no switch for it.
   ...PLUGINS.map((p): Row => [pluginKey(p.id), 'plugins', p.id === 'light_ai' ? '轻量 AI' : labelOf(pluginKey(p.id)), p.default, 'backend']),
   ['mute', 'speak', '静音（仅文字回复）', false, 'none'],
-  ['asr', 'speak', '语音识别语言', 'auto', 'none', [['auto', '跟随系统'], ['zh-CN', '中文'], ['en-US', 'English']]],
   ['proactive', 'speak', '主动交互频率', 'balanced', 'none', [['quiet', '静默'], ['balanced', '均衡'], ['active', '高频']]],
   ['speakUp', 'speak', '主动交互', true, 'none'],
   ['n_done', 'speak', '完成', 'card', 'none', NOTIFY],

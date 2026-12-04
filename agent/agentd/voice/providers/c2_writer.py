@@ -58,7 +58,8 @@ class C2Writer:
             request = self.request
             lines.append(self._line("speech.begin", schema=C2_SCHEMAS[0 if request.v2 is None else 1],
                                     clock={"unit": "sample", "sample_rate": SAMPLE_RATE, "origin": "first_pcm_sample"},
-                                    format=C2_FORMAT, channels=C2_CHANNELS, lang=request.language, engine=self.engine,
+                                    format=C2_FORMAT, channels=C2_CHANNELS,
+                                    lang=request.text_language or request.language, engine=self.engine,
                                     expires_at_ms=request.expires_at_ms, **(request.v2 or {})))
         if item.sample_rate != self.rate:
             raise ValueError("sample rate changed within a clause")

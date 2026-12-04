@@ -171,10 +171,10 @@ describe('onboarding page', () => {
     await waitFor(() => expect(sw.getAttribute('aria-disabled')).toBeNull());
     fireEvent.click(sw);
     await waitFor(() => expect(saves).toEqual([{ 'plugins.light_ai': false }]));
-    await within(guide()).findByText('关着 │ 打开后可以设：模型提供方、账号、测试连接');
+    await within(guide()).findByText('开启后可设置：模型提供方、账号、测试连接');
     expect(screen.queryByRole('group', { name: '模型服务' })).toBeNull();
     await toStep(3);
-    expect(guide().textContent).toContain('对话关着 │ 打开后可以设：角色念出回答、按住说话');
+    expect(guide().textContent).toContain('开启对话后可设置：角色念出回答、按住说话');
   });
 
   it('a step cell jumps there; Q goes back', async () => {

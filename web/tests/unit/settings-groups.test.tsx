@@ -10,6 +10,7 @@ import { runtimeView, SettingsCtx, useSettings, type RuntimeView, type SettingsC
 import { diagView } from '../../src/pages/settings/diag';
 import type { Native } from '../../src/pages/settings/native';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
+import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
@@ -205,11 +206,11 @@ describe('settings › 能做 › 系统权限', () => {
 });
 
 describe('settings › 启动与关于', () => {
-  it('gives 登录时启动 the switch only, also when the shell reports the login item did not take', () => {
+  it('gives 登录时启动 the switch only under 通用, also when the shell reports the login item did not take', () => {
     native = { ...native, statuses: { ...native.statuses, login: '系统没有允许登录项' } };
     const { container } = render(
       <Harness>
-        <AboutGroup />
+        <GeneralGroup />
       </Harness>,
     );
     const row = container.querySelector('[data-row="login"]') as HTMLElement;

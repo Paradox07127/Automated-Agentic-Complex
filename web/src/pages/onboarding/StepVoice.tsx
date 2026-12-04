@@ -220,7 +220,7 @@ export function StepVoice({ g, her }: { g: GuideSettings; her: CharacterEntry | 
         </>
       ) : (
         <SetSection title="角色的声音">
-          <div className={band.fold}>对话关着 │ 打开后可以设：角色念出回答、按住说话</div>
+          <div className={band.fold}>开启对话后可设置：角色念出回答、按住说话</div>
         </SetSection>
       )}
     </Frame>

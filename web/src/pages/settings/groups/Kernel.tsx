@@ -5,7 +5,6 @@ import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
 import { Btn, Fold, Missing, RadioDot, Select, Skel, Switch, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { LoadBar, StatusLamp } from '../../../ui/game';
-import { BAND } from '../Band';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { acctOptions, effortOptions, KERNEL_LABEL, modelOptions, providerOptions, ROUTES, routeIds, RUNSRC, type ProviderProfile, type Vals } from '../fields';
@@ -52,10 +51,7 @@ export function KernelGroup() {
       <SetSection title="选择内核" info="执行内核负责处理对话推理与任务执行，由所有角色共用；角色设定由各自角色档案决定。Pi 随应用内置；Codex、Claude Code 与 ACP 智能体需在本机预先安装。">
         <AiRow pi={pi} />
         {!on ? (
-          <div className={band.fold}>
-            未开启 │ 开启后可配置执行内核、账号与模型
-            <span className={band.lost}>│ 停用功能：{BAND.light_ai.does}</span>
-          </div>
+          <div className={band.fold}>开启后可设置执行内核、账号与模型</div>
         ) : runtime ? (
           <KernelPick acp={acp} />
         ) : (
@@ -296,7 +292,7 @@ function CapsSection() {
 }
 
 /** Today's use left of its cap's field: the amount, and against a set cap a quota bar ticked where the 80% reminder fires. */
-export function Used({ label, used, cap, text }: { label: string; used: number; cap: number | null; text: string }) {
+function Used({ label, used, cap, text }: { label: string; used: number; cap: number | null; text: string }) {
   const f = cap ? used / cap : 0;
   return (
     <span className={styles.used} data-near={(cap != null && f >= 0.8) || undefined}>

@@ -118,6 +118,7 @@ function state(demo: string | null): WireState & Record<string, unknown> {
     character_generation: 1,
     switching: null,
     turn_generation: 42,
+    reply_language: 'zh-Hans',
     observation: {
       ...WIRE_OBSERVATION,
       paused_until: demo === 'pause' ? isoWithOffset(NOW + 18 * MINUTE) : null,

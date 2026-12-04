@@ -1,5 +1,5 @@
 /* The capability band; Band.tsx also puts rows.module.css `.band` on it for the shared ⓘ and reduced-motion rules. */
-/* SettingItemCell/TitleNode: the grey band holding a capability's switch, what it does, needs and costs. */
+/* SettingItemCell/TitleNode: the grey band holding a capability's switch and the one line on what it gives. */
 .band {
   position: relative;
   display: grid;
@@ -27,18 +27,9 @@
 }
 
 .bw {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
   color: var(--ef-text-2);
   font-size: 12px;
   line-height: 18px;
-}
-
-.bw b {
-  margin-right: 4px;
-  color: var(--ef-text-3);
-  font-weight: 500;
 }
 
 .bctl {
@@ -84,13 +75,6 @@
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-sans);
 }
 
-/* What the capability's absence takes away: its 做 line, which the narrow band hides. */
-.lost {
-  min-width: 0;
-  color: var(--ef-text-3);
-  font-weight: var(--ef-fw-regular);
-}
-
 @keyframes cellIn {
   from {
     opacity: 0;
@@ -107,9 +91,5 @@
 
   .bt {
     font-size: 15px;
-  }
-
-  .bw {
-    display: none;
   }
 }

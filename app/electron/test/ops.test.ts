@@ -208,9 +208,9 @@ test('settings.save writes the changed keys and refuses launch keys and bad valu
     const refused = await call('settings.save', { python: '/x' });
     assert.ok(refused.ok);
     assert.match((refused.value as { error: string }).error, /启动参数/);
-    const bad = await call('settings.save', { asr: 'nope' });
+    const bad = await call('settings.save', { appTheme: 'nope' });
     assert.ok(bad.ok);
-    assert.match((bad.value as { error: string }).error, /可选值：auto（跟随系统）/);
+    assert.match((bad.value as { error: string }).error, /可选值：system（跟随系统）/);
     assert.deepEqual(await call('settings.save', { hk_quick: '⌃⌥H' }),
       { ok: true, value: { restart: 'none', notApplied: [], error: '⌃⌥H 已被「显示或隐藏角色」占用' } });
     assert.deepEqual(await call('settings.validateHotkey', 'hk_quick', '⌘K'), { ok: true, value: { ok: false, conflictWith: '命令面板' } });

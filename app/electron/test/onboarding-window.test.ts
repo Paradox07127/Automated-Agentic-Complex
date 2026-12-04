@@ -515,7 +515,7 @@ async function trialRun(levels: number[], ms: number, text: string) {
     helper: { hello: { ops: ['ptt.register', 'ptt.unregister', 'permissions.status', 'mic.start', 'mic.stop'] },
       request: async (op) => answers[op] ?? { ok: false, error: { code: 'unsupported' } } },
     agentd: async () => ({ status: 202, body: JSON.stringify({ line_id: 'l1' }) }),
-    stopSpeech: () => {}, onHint: () => {}, onTrial: (t) => trials.push(t), locale: () => 'zh-CN', now: () => clock,
+    stopSpeech: () => {}, onHint: () => {}, onTrial: (t) => trials.push(t), locale: async () => 'zh-CN', now: () => clock,
     after: () => () => {}, log: () => {},
   });
   ptt.helper(true);

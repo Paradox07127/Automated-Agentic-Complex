@@ -26,6 +26,8 @@ EVENTS = ("speech.begin", "segment", "audio", "cues") + ENDS
 REASONS = ("client_cancel", "superseded", "error")
 # Recent speeches kept for cancel-by-id.
 HISTORY = 256
+# The TTS text language of each reply language.
+TEXT_LANGUAGES = {"zh-Hans": "zh", "en": "en", "ja": "ja"}
 # The C2 speech.begin line's schemas, clock rate and PCM layout.
 C2_SCHEMAS = ("endfield-speech-timeline-v1", "endfield-speech-timeline-v2")
 SAMPLE_RATE = 48000  # C2 clock
@@ -159,6 +161,7 @@ class SpeechRelay:
         self.generation = None  # agentd's current turn_generation; None compares nothing
         self.on_event = None  # T1 trace: callable(kind, speech_id, attrs); whatever it raises is dropped
         self.tuning = None  # callable: the on-screen character's voice tuning request fields; None sends none
+        self.text_language = None  # callable: the language lines are written in (zh, en, ja), None the voice's
         self.engine = (engine or GsvRemoteEngine)(self)
 
     def speak(self, turn_id, text, generation=None):
@@ -486,9 +489,10 @@ class SpeechRelay:
     def _run(self, speech, text):
         from voice.providers.c2_writer import c2_items  # c2_writer imports this module
         ids ={"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
-        spoken = spoken_zh(text) if (self.language or "").startswith("zh") else text
+        text_language = self.text_language() if self.text_language else None
+        spoken = spoken_zh(text) if (text_language or self.language or "").startswith("zh") else text
         request = ClauseRequest(spoken, self.character, self.language, ids, speech.v2,
-                                int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {})
+                                int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {}, text_language)
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, "empty_stream"
         stream = self.engine.synthesize_clause(request)
         with self._lock:

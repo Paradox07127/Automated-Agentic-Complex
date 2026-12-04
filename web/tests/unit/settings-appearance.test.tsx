@@ -1,4 +1,4 @@
-// 设置 › 显示 › 外观: theme, window ground, frost, motion and size as the first section; 窗口背景 locked where the system has
+// 设置 › 通用 › 外观: theme, window ground, frost, motion and size as the first section; 窗口背景 locked where the system has
 // no glass; 恢复默认 takes them back too.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
@@ -34,9 +34,9 @@ async function mount(search: string) {
 const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTMLElement;
 const options = (name: string) => within(screen.getByRole('radiogroup', { name })).getAllByRole('radio').map((r) => r.textContent);
 
-describe('设置 › 显示 › 外观', () => {
+describe('设置 › 通用 › 外观', () => {
   it('is the first section of 显示, with its five rows in order, their choices and the ranges of the two sliders', async () => {
-    await mount('&group=display');
+    await mount('&group=general');
     const sec = await screen.findByRole('region', { name: '外观' });
     expect(document.querySelector('section[aria-label]')).toBe(sec);
     expect([...sec.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'))).toEqual(['appTheme', 'winBg', 'glassAlpha', 'reduceMotion', 'uiZoom']);
@@ -49,7 +49,7 @@ describe('设置 › 显示 › 外观', () => {
   });
 
   it('saves a choice at once, and 磨砂强度 is off while the window is opaque', async () => {
-    await mount('&group=display');
+    await mount('&group=general');
     await screen.findByRole('region', { name: '外观' });
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     expect((screen.getByRole('slider', { name: '磨砂强度' }) as HTMLInputElement).disabled).toBe(false);
@@ -67,7 +67,7 @@ describe('设置 › 显示 › 外观', () => {
       const snap = await read();
       return { saved: { ...snap.saved, winBg: 'opaque' }, statuses: { ...snap.statuses, winBg: '要 Windows 11 22H2 或更新才有磨砂' } };
     });
-    await mount('&group=display');
+    await mount('&group=general');
     await screen.findByRole('region', { name: '外观' });
     await waitFor(() => expect(row('winBg').textContent).toContain('要 Windows 11 22H2 或更新才有磨砂'));
     expect(options('窗口背景')).toEqual(['不透明']);
@@ -83,7 +83,7 @@ describe('设置 › 显示 › 外观', () => {
   });
 
   it('goes back to its defaults with 恢复默认设置', async () => {
-    await mount('&group=display');
+    await mount('&group=general');
     await screen.findByRole('region', { name: '外观' });
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     await act(async () => fireEvent.keyDown(within(row('uiZoom')).getByRole('slider', { name: '界面缩放' }), { key: 'End' }));

@@ -34,7 +34,7 @@ describe('platform wording', () => {
 describe('settings rows by the helper\'s ops', () => {
   const plugins = Object.fromEntries(PLUGINS.map((p) => [p.id, true])) as PluginState;
   const all = { helperPushToTalk: true, helperWindowText: true, helperTypedText: true, helperActionTimeline: true, helperSelectedText: true };
-  const ROWS = ['hk_ptt', 'asr', 'wintext', 'grain', 'typing', 'actions', 'hk_sel'];
+  const ROWS = ['hk_ptt', 'wintext', 'grain', 'typing', 'actions', 'hk_sel'];
 
   it('shows every row and finds none lacking when the helper has every op', () => {
     for (const id of [...ROWS, 'web', 'hk_quick']) expect(rowShown(id, plugins, false), id).toBe(true);

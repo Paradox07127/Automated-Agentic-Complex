@@ -88,7 +88,7 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
       const r = await client.request(method, path, json);
       return { status: r.status, body: r.body.toString('utf8') };
     },
-    stopSpeech: (g) => stops.push(g), onHint: (h) => hints.push(h), locale: () => 'zh-CN',
+    stopSpeech: (g) => stops.push(g), onHint: (h) => hints.push(h), locale: async () => 'zh-CN',
     now: Date.now, after: (ms, fn) => {
       const t = setTimeout(fn, ms);
       return () => clearTimeout(t);

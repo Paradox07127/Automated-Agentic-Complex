@@ -8,7 +8,6 @@ import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import type { DiagView } from '../diag';
-import { REPLY_LANGUAGE } from '../fields';
 import { Btn, RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { GameSeg, PowerState, StatusLamp } from '../../../ui/game';
 import { Dis } from '../kit';
@@ -131,13 +130,6 @@ export function SpeakGroup() {
             />
           </Linked>
         )}
-        <SetRow id="asr" title={labelOf('asr')} desc="按住语音输入时使用的识别语言" info="跟随系统：使用操作系统首选语言进行识别。若实际语音语种与所选语言不符，可能导致识别错误。" control={c.seg('asr')} />
-        <SetRow
-          id="replyLang"
-          title={labelOf('replyLang')}
-          info="跟随对话：根据用户输入语言自动匹配回复语言；按内核设置：交由执行内核自身配置决定。"
-          control={c.select('replyLang', REPLY_LANGUAGE)}
-        />
       </SetSection>
 
       <SetSection title="主动交互">
