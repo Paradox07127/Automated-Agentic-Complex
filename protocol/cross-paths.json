@@ -47,6 +47,7 @@
   "state.json": "host window state (app/electron/src/main/placement/store.ts) and a C6 fixture name (agent/agentd/route_registry.py) are different files",
   "voice.json": "the first member of an endfield-voice-pack/v1 tar (docs/architecture/voice.md): the TTS service installs from it, agentd reads its voice_id before the upload",
   "manifest.json": "a fit manifest (characters/agentic_complex_build/secondary_fit.py) and a TTS model manifest (voice/tts-service/tts_runtime.py) are different files",
+  "component.json": "the C11 component manifest each component directory carries (protocol/C11-components): the shell's resolver (app/electron/src/main/components.ts) and agentd's component store (agent/agentd/components/store.py) both read it",
   "index.json": "the shared MMD library index (agent/agentd/motion_tool.py) and the component and distribution indexes (app/electron/src/main/components.ts) are different files"
  },
  "allow": [
