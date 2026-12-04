@@ -186,10 +186,12 @@ def vpk_pack(vpk, package, releases, version, title, icon):
 
 
 def check_runtime_python(python):
-    """Run the shipped python.exe with only SYSTEMROOT in its environment: it must import RUNTIME_IMPORTS and have
-    its prefix and every sys.path entry in its own directory, so no installed Python is needed."""
+    """Run the shipped python.exe with only SYSTEMROOT and APPDATA in its environment: it must import RUNTIME_IMPORTS and
+    have its prefix and every sys.path entry in its own directory, so no installed Python is needed."""
     code = 'import json, sys, ' + RUNTIME_IMPORTS + '; print(json.dumps([sys.prefix, sys.path]))'
-    done = subprocess.run([str(python), '-I', '-B', '-c', code], env={'SYSTEMROOT': os.environ.get('SYSTEMROOT', 'C:\\Windows')},
+    done = subprocess.run([str(python), '-I', '-B', '-c', code], env={'SYSTEMROOT': os.environ.get('SYSTEMROOT', 'C:\\Windows'),
+                               # import nltk fails without it: its default download directory is under APPDATA.
+                               **{key: os.environ[key] for key in ('APPDATA',) if key in os.environ}},
                           cwd=python.parent, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
     if done.returncode:
         raise ValueError('runtime_python_import_failed: ' + (done.stderr.strip().splitlines() or ['exit ' + str(done.returncode)])[-1])

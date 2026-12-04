@@ -311,14 +311,15 @@ class PackageWindowsTests(unittest.TestCase):
         (self.root / 'onnxruntime.dll').unlink()
         with self.assertRaisesRegex(ValueError, 'helper_dll_missing: onnxruntime.dll'): self.stage()
 
-    def test_the_relocation_check_runs_python_with_only_systemroot_and_needs_its_own_prefix(self):
+    def test_the_relocation_check_runs_python_with_only_systemroot_and_appdata_and_needs_its_own_prefix(self):
         python = self.root / 'Agentic Complex/resources/components/runtime.python/payload/python.exe'
         prefix = str(python.parent)
         for stdout, code, error in ((json.dumps([prefix, [prefix, prefix + os.sep + 'Lib']]), 0, None),
                                     (json.dumps([prefix, ['C:\\Python312\\Lib']]), 0, 'runtime_python_path_outside'),
                                     (json.dumps(['C:\\Python312', []]), 0, 'runtime_python_prefix'),
                                     ('', 1, 'runtime_python_import_failed: .*No module named win32api')):
-            with self.subTest(error), patch.object(package_windows.subprocess, 'run') as run:
+            with self.subTest(error), patch.object(package_windows.subprocess, 'run') as run, \
+                    patch.dict(package_windows.os.environ, {'APPDATA': 'C:\\Users\\u\\AppData\\Roaming', 'PATH': 'C:\\Python312'}):
                 run.return_value = package_windows.subprocess.CompletedProcess([], code, stdout,
                                                                                'Traceback\nModuleNotFoundError: No module named win32api\n')
                 if error is None: package_windows.check_runtime_python(python)
@@ -331,7 +332,9 @@ class PackageWindowsTests(unittest.TestCase):
                     self.assertIn(module, argv[4])
                 # Its import would download NLTK data.
                 self.assertNotIn('g2p_en', argv[4])
-                self.assertEqual(set(env), {'SYSTEMROOT'})
+                # nltk's import finds its default download directory from APPDATA, as in agentd's child environment.
+                self.assertEqual(set(env), {'SYSTEMROOT', 'APPDATA'})
+                self.assertEqual(env['APPDATA'], 'C:\\Users\\u\\AppData\\Roaming')
 
     def test_the_ui_art_ships_in_the_pages_and_brands_the_exe_before_the_fuses(self):
         art = self.art()
