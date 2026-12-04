@@ -338,9 +338,10 @@ class Spatial:
         self._giving_way = False  # the last poll saw the fullscreen give-way hold
         # a chain perform got rejected / unsupported: one perform per clip until a report, a lost renderer or cancel_all
         self._chains_off = False
-        # (behavior id of the chain perform, _choose's arguments but s and now) of the first choice that waits for that
-        # chain to end
+        # (behavior id of the chain perform, [_choose's arguments but s and now]) of the choices that wait for that chain
+        # to end, first chosen first
         self._waiting = None
+        self._refused_local = []  # _choose's arguments but s and now of the base choices her local reaction refused
         # whether the current chooser's entrance waits for a stage she shows on and for her to stand; a return
         # performance that plays meanwhile has greeted the user in its place
         self._enter = False
@@ -678,7 +679,7 @@ class Spatial:
             self._event_key = self._posture_key = None  # a row that still holds is sent again at the next poll
             self._unsupported.clear()  # the next character may run other types
             self._busy.clear()
-            self._waiting = None
+            self._waiting, self._refused_local = None, []
             self._chains_off = self._local_busy = False
             if reason == "character_switch":
                 self.capabilities = None
@@ -920,7 +921,7 @@ class Spatial:
             self._returned = []
             self._hold_at, self._seated, self._voice, self._held = 0.0, False, False, False
             self._enter, self._within, self._variant, self._user_play = chooser is not None, None, None, False
-            self._local_busy, self._waiting = False, None
+            self._local_busy, self._waiting, self._refused_local = False, None, []
             self._window_climb = None
             self.window_scene.reset()
             self._busy.clear()
@@ -1160,8 +1161,11 @@ class Spatial:
                 if freed:
                     self._busy.clear()
                 if freed and self.chooser is not None and self._seen is not None:
-                    self._hold_at = 0.0  # now, not at the next retry
-                    self._hold(self._seen, self.clock())
+                    current = self.chooser.playhead()[0]
+                    refused, self._refused_local = self._refused_local, []
+                    if not self._from_start([r for r in refused if r[0]["clip"] != current]):
+                        self._hold_at = 0.0  # now, not at the next retry
+                        self._hold(self._seen, self.clock())
                 return
             if body["origin"] == "user":
                 if body["phase"] == "started":
@@ -1350,7 +1354,9 @@ class Spatial:
                 self._trace_chosen(chosen, "base", base["behavior"]["behavior_id"])
                 return  # a step the chain perform plays
             if steps is not None and base.get("ending"):
-                self._waiting = (base["behavior"]["behavior_id"], (choice, source, kind, blend, cause))
+                if self._waiting is None or self._waiting[0] != base["behavior"]["behavior_id"]:
+                    self._waiting = (base["behavior"]["behavior_id"], [])
+                self._waiting[1].append((choice, source, kind, blend, cause))
                 self._trace_chosen(chosen, None, None)
                 return  # it goes out once the renderer has played the chain to its end
             if steps is None and base is not None and base["spec"]["clip"]["id"] == clip:
@@ -1394,7 +1400,9 @@ class Spatial:
             self._return_over()
         if not admitted:
             # her local reaction plays on top, the give-way plays the rest loop: the chooser goes on as if it played
-            if refused not in ("local", "fullscreen"):
+            if refused == "local" and not overlay:
+                self._refused_local.append((choice, source, kind, blend, cause))
+            elif refused not in ("local", "fullscreen"):
                 self.chooser.interrupt(*self._played())
         elif overlay:
             self._overlay, self._staged = clip, None
@@ -1434,6 +1442,7 @@ class Spatial:
     def _new_base(self, now):
         """The chosen perform just sent holds the base layer; a loop is kept for the next agentd until the renderer
         would drop it unrenewed."""
+        self._refused_local = []
         self._base_id = next(reversed(self.active))
         record = self.active[self._base_id]
         spec = record["spec"]
@@ -1611,8 +1620,8 @@ class Spatial:
 
     def _chain_over(self, record, phase):
         """The renderer ended the chain perform on the base layer. Completed: the chooser goes on as after its last
-        step, and the latest choice that waited for the end goes out with the chooser on it from its start, as the
-        renderer starts it now. Cancelled or expired: the chooser goes on from what the base layer plays."""
+        step, and the choices that waited for the end go out from their chain's start (_from_start). Cancelled or
+        expired: the chooser goes on from what the base layer plays."""
         self._trace_clock()
         waiting, self._waiting = self._waiting, None
         if phase != "completed":
@@ -1620,16 +1629,29 @@ class Spatial:
             return
         pack, steps = self.chooser.pack, self._steps(record)
         current = self.chooser.playhead()[0]
-        # the waiting choice first: it may start the chain that just ended again
+        # the waiting choices first: one may start the chain that just ended again
         if waiting is not None and waiting[0] == record["behavior"]["behavior_id"] and self._seen is not None \
-                and current in pack.chain(waiting[1][0]["clip"]):
-            choice, source, kind, blend, cause = waiting[1]
-            self.chooser.report_playhead(choice["clip"], 0.0)
-            self._choose(choice, source, kind, blend, self._seen, self.clock(), cause)
-        elif current in steps:
+                and self._from_start(waiting[1]):
+            return
+        if current in steps:
             last = steps[-1]
             self.chooser.report_playhead(last, max(pack.lengths[last], record["spec"]["clip"].get("hold_s", {})
                                                    .get(last, 0.0)))
+
+    def _from_start(self, choices):
+        """choices (_choose's arguments but s and now, first chosen first) that could not go out: the first of the
+        latest ones that follow each other along one chain goes out with the chooser on it from its start, as the
+        renderer starts it now, so a chain start is not skipped for the clips the chooser played on to meanwhile. False
+        when that chain does not reach the chooser's clip."""
+        chain, at = self.chooser.pack.chain, len(choices) - 1
+        while at > 0 and choices[at][0]["clip"] in chain(choices[at - 1][0]["clip"]):
+            at -= 1
+        if at < 0 or self.chooser.playhead()[0] not in chain(choices[at][0]["clip"]):
+            return False
+        choice, source, kind, blend, cause = choices[at]
+        self.chooser.report_playhead(choice["clip"], 0.0)
+        self._choose(choice, source, kind, blend, self._seen, self.clock(), cause)
+        return True
 
     def _played(self):
         """The clip the base layer plays and its time on the chooser's clock, for a chain perform the step the renderer

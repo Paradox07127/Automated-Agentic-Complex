@@ -3610,6 +3610,24 @@ class HandoverTest(SpatialCase):
         self.assertEqual(chooser.playhead()[0], "think1_start")
         self.assertValid()
 
+    def test_a_chain_start_and_its_next_that_wait_for_a_chain_s_end_go_out_from_that_start(self):
+        start = self.play_timed_think_to_its_end()
+        chain, chooser = start["behavior_id"], self.spatial.chooser
+        self.run_clock(2)
+        chooser.report_playhead("to_relax", 0.0)  # the chooser, ahead of the renderer, starts a chain
+        self.choose("to_relax", "toward relax_loop")
+        self.run_clock(spatial.MOTION_WAKE)
+        chooser.report_playhead("relax_loop", 0.0)  # and plays it on to its next before the renderer's chain ends
+        self.choose("relax_loop", "next of to_relax")
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertEqual(self.after(start), [])
+        self.state(chain, "think1_end", "ended", busy=False)
+        self.receipt(chain, "completed")
+        [first] = self.after(start)
+        self.assertEqual((first["clip"]["id"], first["layer"]), ("to_relax", "base"))
+        self.assertEqual(chooser.playhead()[:2], ("to_relax", 0.0))
+        self.assertValid()
+
     def test_a_chain_perform_that_runs_out_before_its_receipt_leaves_the_chooser_on_what_the_base_layer_plays(self):
         start = self.play_timed_think_to_its_end()
         chain, chooser = start["behavior_id"], self.spatial.chooser
@@ -3882,6 +3900,28 @@ class HandoverTest(SpatialCase):
         [held] = self.performs()
         self.assertEqual((held["clip"], held["layer"]), ({"id": chooser.playhead()[0]}, "base"))
         self.assertIn("blend_s", held)
+        self.assertValid()
+
+    def test_a_chain_start_her_local_reaction_refused_goes_out_from_that_start_once_the_reaction_ends(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.use_motion(MotionChooser(think_pack(root)))
+        self.run_clock(1)
+        [loop] = self.performs()
+        self.local("started", True)
+        self.receipt(loop["behavior_id"], "cancelled", "user_click")  # the reaction took the base layer
+        self.sent.clear()
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(spatial.MOTION_WAKE)  # think1_start is chosen and refused: her reaction holds her
+        self.run_clock(1.5)
+        chooser = self.spatial.chooser
+        self.assertEqual(chooser.playhead()[0], "think1_loop")  # the chooser played it on meanwhile
+        self.assertEqual(self.performs(), [])
+        self.local("ended", False)
+        self.flush()
+        [start] = self.performs()
+        self.assertEqual((start["clip"]["id"], start["layer"]), ("think1_start", "base"))
+        self.assertEqual(chooser.playhead()[:2], ("think1_start", 0.0))
         self.assertValid()
 
     def test_an_expired_sit_holds_the_body_until_the_renderer_s_terminal_receipt(self):
