@@ -1,0 +1,162 @@
+/* The game's remote comm window on BubbleRoot's band tokens: square, no shadow, no tail; 420 wide and at most --card-max
+   tall. The head card on the left; the name row, the log and the input row on the right. */
+.comm {
+  position: relative;
+  display: flex;
+  gap: var(--ef-sp-12);
+  box-sizing: border-box;
+  width: 420px;
+  max-height: var(--card-max, 420px);
+  padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-12) var(--ef-sp-12);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ef-hud-band) 95%, transparent),
+    color-mix(in srgb, var(--ef-hud-band) 88%, transparent)
+  );
+  color: var(--bubble-t1);
+  font: var(--ef-fw-regular) var(--ef-fs-title-2) / 24px var(--ef-font-sans);
+  animation: comm-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .comm {
+    background: var(--ef-hud-solid);
+  }
+}
+
+/* 无痕对话 on: the window's edge turns dashed. */
+.comm:has([data-nomem]) {
+  outline: 1.5px dashed var(--bubble-t2);
+  outline-offset: -1.5px;
+}
+
+@keyframes comm-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The comm head card: dot ground, a 4 px square in each corner and the yellow deco line near its foot. */
+.port {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  width: 62px;
+  height: 80px;
+  background:
+    radial-gradient(var(--ef-hud-ink-faint) 0.6px, transparent 0.8px) 0 0 / 3px 3px,
+    var(--ef-hud-row-head);
+}
+
+.port::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--ef-text-1), var(--ef-text-1)) left 2px top 2px / 4px 4px no-repeat,
+    linear-gradient(var(--ef-text-1), var(--ef-text-1)) right 2px top 2px / 4px 4px no-repeat,
+    linear-gradient(var(--ef-text-1), var(--ef-text-1)) left 2px bottom 2px / 4px 4px no-repeat,
+    linear-gradient(var(--ef-text-1), var(--ef-text-1)) right 2px bottom 2px / 4px 4px no-repeat,
+    linear-gradient(var(--ef-accent), var(--ef-accent)) left 0 bottom 9px / 100% 2px no-repeat;
+  pointer-events: none;
+}
+
+/* Her head fills the card from the top, its bottom edge fading over 25 px. */
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+  -webkit-mask: linear-gradient(currentcolor calc(100% - 25px), transparent);
+  mask: linear-gradient(currentcolor calc(100% - 25px), transparent);
+}
+
+.col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  min-height: 0;
+}
+
+.top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-4);
+}
+
+/* The name and the room after it move the panel; the buttons stay out of it. */
+.grip {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  min-width: 0;
+}
+
+.msgs {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* Scrolled down, the top 26 px fade out. */
+.msgs[data-fade] {
+  -webkit-mask: linear-gradient(transparent, currentcolor 26px);
+  mask: linear-gradient(transparent, currentcolor 26px);
+}
+
+.msgs > * {
+  padding: var(--ef-sp-6) 0;
+}
+
+.msgs > * + * {
+  border-top: 1px solid var(--ef-hud-ink-faint);
+}
+
+/* Her line whole: the bubble's five-line cap does not hold here. */
+.msgs .her {
+  max-height: none;
+  overflow: visible;
+}
+
+.you {
+  margin: 0;
+  color: var(--ef-text-2);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  line-break: strict;
+}
+
+.mark {
+  margin-right: var(--ef-sp-8);
+  color: var(--ef-accent-text);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 24px var(--ef-font-sans);
+}
+
+.col [data-slot='input'] {
+  flex: none;
+  padding-top: var(--ef-sp-8);
+  border-top: 2px solid var(--ef-hud-ink-rule);
+}
+
+/* The window's own top row names her and closes it: the box's head stays out. */
+.col [data-slot='input'] [role='dialog'] > :first-child {
+  display: none;
+}
+
+:global(.still) .comm {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comm {
+    animation: none;
+  }
+}

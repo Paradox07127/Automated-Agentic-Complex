@@ -12,29 +12,39 @@ export interface BubbleInputProps {
   state: DesktopState | null;
   attachment: Attachment | null;
   onDrop: () => void;
-  onClose: (sent: boolean) => void;
+  /** Esc or the box's own ✕. */
+  onClose: () => void;
+  /** A line went out: the box starts afresh for the next one. */
+  onSent: (text: string) => void;
 }
 
-/** 快速输入 under the bubble's text; each open starts from its prefill or the draft esc kept. */
-export function BubbleInput({ open, state, attachment, onDrop, onClose }: BubbleInputProps) {
+/** 快速输入 in the 通讯窗's input row; each open starts from its prefill or the draft esc kept, and only its first line
+ *  answers what 回复 quoted. */
+export function BubbleInput({ open, state, attachment, onDrop, onClose, onSent }: BubbleInputProps) {
   const [q] = useState(stackQuery);
   const preset = window.agenticComplex ? undefined : inputPreset(q.get('demo'));
+  const [sent, setSent] = useState({ n: 0, count: 0 });
+  const rounds = sent.n === open.n ? sent.count : 0;
+  const first = rounds === 0;
   return (
     <div className={styles.input} data-slot="input">
-      {open.quote && <p className={styles.quote}>引用：{open.quote}</p>}
       <QuickInput
-        key={open.n}
+        key={`${open.n}.${rounds}`}
         role={state?.character?.name ?? '角色'}
-        prefill={open.prefill}
+        prefill={first ? open.prefill : undefined}
         voice={state?.pips.voice === 'on'}
         autoFocus={q.get('still') !== '1'}
         look={state?.plugins.includes('screen_reading') ?? false}
-        initial={open.n === 1 ? preset : undefined}
+        initial={open.n === 1 && first ? preset : undefined}
         attachment={attachment}
-        surface={open.quote ? 'bubble_reply' : 'quick_input'}
-        replyTo={open.replyTo}
+        surface={first && open.quote ? 'bubble_reply' : 'quick_input'}
+        replyTo={first ? open.replyTo : undefined}
         onDrop={onDrop}
         onClose={onClose}
+        onSent={(text) => {
+          onSent(text);
+          setSent({ n: open.n, count: rounds + 1 });
+        }}
       />
     </div>
   );

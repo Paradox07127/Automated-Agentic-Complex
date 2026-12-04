@@ -7,7 +7,7 @@ import styles from './Bubble.module.css';
 
 /**
  * Her line as radio chatter: her name between two rules over the line, five lines at most. Streaming, the view follows the
- * newest words; once finished it stays at the end, scrolls, and can open in the main window.
+ * newest words; once finished it stays at the end, scrolls, and opens whole in the 通讯窗.
  * An error says why, with its next step through `go`.
  */
 export function Speech({ bar, name, onOpen, go }: { bar: Bar; name: string; onOpen: () => void; go?: (to: NavTarget) => void }) {
@@ -64,7 +64,7 @@ export function Speech({ bar, name, onOpen, go }: { bar: Bar; name: string; onOp
         {bar.phase === 'interrupted' && <p className={styles.note}>已打断</p>}
         {clamped && !live && (
           <button type="button" className={styles.more} data-region="" onClick={onOpen}>
-            在对话页查看全文
+            展开全文
           </button>
         )}
       </div>

@@ -15,8 +15,9 @@ import { useSeenReceipt } from '../stack/useSeenReceipt';
 import { useStackActions } from '../stack/useStackActions';
 import { Acts, type ActsProps, CloseAct, StopAct, type Vote } from './bubble/Acts';
 import { BubbleInput } from './bubble/BubbleInput';
+import { CommWindow } from './bubble/CommWindow';
 import { ConfirmCard } from './bubble/ConfirmCard';
-import { bubbleCards, bubbleLine, bubblePresence } from './bubble/demo';
+import { bubbleCards, bubbleLine, bubblePresence, commLog } from './bubble/demo';
 import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
 import { NoticeStrip, type NoticeTone } from './bubble/NoticeStrip';
 import { Reminder } from './bubble/Reminder';
@@ -24,7 +25,7 @@ import { Speech } from './bubble/Speech';
 import { Thought } from './bubble/Thought';
 import { useBubbleCards } from './bubble/useBubbleCards';
 import { useCollapse, type CollapseTarget } from './bubble/useCollapse';
-import { useQuickInput } from './bubble/useQuickInput';
+import { saidBar, useQuickInput } from './bubble/useQuickInput';
 import { useSpeech } from './bubble/useSpeech';
 import { asksFeedback, ERROR_MS, failOf, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
@@ -63,12 +64,14 @@ const PAD_X = 16;
 const PAD_TOP = 22;
 const PAD_BOTTOM = 16;
 /** The tallest card per mode: the text card is padding 13 + kind row 22 + five 24 px lines + one action row 32 + padding 15;
- *  the approval holds a four-line command, a wrapped title and a note; 快速输入 a five-line text over the box and its error. */
-const CARD_MAX_H = { text: 202, confirm: 300, input: 360 };
+ *  the approval holds a four-line command, a wrapped title and a note; the 通讯窗 is as tall as it is wide. */
+const CARD_MAX_H = { text: 202, confirm: 300, comm: 420 };
 type Mode = keyof typeof CARD_MAX_H;
 /** The hover actions' room under the text card. */
 const ACTS_H = 40;
 const PANEL_W = CARD_W + 2 * PAD_X;
+/** The 通讯窗's width; its panel has PAD_X all round. */
+const COMM_W = 420;
 
 function shownThoughts(): string[] {
   try {
@@ -120,8 +123,8 @@ function tailOf(a: DesktopAnchor | null): 'left' | 'right' | 'top' | 'bottom' | 
 /**
  * `stack.html#/bubble`, the bubble beside her head, only while there is something to say: an approval on the white paper
  * card, else her line or a new thought in the bubble, or a system event (a due reminder, a failure, a result, usage, a
- * voice hint) in the notice strip, one at a time by rank; each goes after its time (an approval stays), and 快速输入
- * opens in the bubble. Native sizes and places the panel.
+ * voice hint) in the notice strip, one at a time by rank; each goes after its time (an approval stays). 快速输入 opens as
+ * the 通讯窗, which takes her lines while open and keeps everything else back until it closes. Native sizes and places the panel.
  */
 export function BubbleRoot() {
   const [q] = useState(stackQuery);
@@ -137,11 +140,12 @@ export function BubbleRoot() {
   const [demo] = useState(fakeDemo);
   const [demoCards] = useState(() => bubbleCards(demo));
   const [demoLine] = useState(() => bubbleLine(demo));
+  const [demoLog] = useState(() => commLog(demo));
   const pushed = usePresence();
   const presence = useMemo(() => bubblePresence(pushed, demo), [pushed, demo]);
   const view = useMemo(() => readPresence(presence), [presence]);
   const cards = useBubbleCards(demoCards);
-  const input = useQuickInput();
+  const input = useQuickInput(demoLog);
   const { notice, unfold, again, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
   const [voted, setVoted] = useState<{ id: string; value: Vote } | null>(null);
@@ -152,6 +156,13 @@ export function BubbleRoot() {
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
   const { bar, side, dispatch, preparing, heldForVoice } = useSpeech(demoLine, still, hovered, state?.playback ?? NO_PLAYBACK, voiceOn);
+  // While the 通讯窗 is open her lines go into its log.
+  const commOpen = input.open != null;
+  const hear = input.hear;
+  useEffect(() => {
+    if (!commOpen) return;
+    for (const b of [bar, side]) if (b && b.phase !== 'fading') hear(b);
+  }, [commOpen, bar, side, hear]);
   const all = cards.all;
   // A decision that did not go out (a declined native confirm, busy, offline) shows on the approval card for NOTICE_MS.
   const [decideNote, setDecideNote] = useState<{ text: string } | null>(null);
@@ -268,10 +279,10 @@ export function BubbleRoot() {
   if (pick == null) {
     // Nothing to say.
   } else if (again && pick.startsWith('again:')) {
+    const reopened = saidBar(again.id, again.text);
     main = again.kind === 'thought'
       ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} composing={input.open != null} />
-      : <Speech bar={{ id: again.id, kind: 'main', text: again.text, phase: 'linger', reason: null, error: null, pinned: false, held: false, left: 0, total: 0, seq: 0 }}
-          name="" onOpen={() => openChat(again.id)} />;
+      : <Speech bar={reopened} name="" onOpen={() => input.expand(reopened)} />;
     text = again.text;
     replyTo = { kind: again.kind, id: again.id };
     onClose = () => setAgain(null);
@@ -335,14 +346,14 @@ export function BubbleRoot() {
     line = true;
     wide = true;
   } else if (bar && pick === `line:${bar.id}` && bar.phase === 'thinking') {
-    main = <Speech bar={bar} name="" onOpen={() => openChat(bar.id)} />;
+    main = <Speech bar={bar} name="" onOpen={() => input.expand(bar)} />;
     stop = stopOf(bar);
     line = true;
     wide = true;
   } else if (bar && pick === `line:${bar.id}`) {
     main = (
       <>
-        <Speech bar={bar} name="" onOpen={() => openChat(bar.id)} />
+        <Speech bar={bar} name="" onOpen={() => input.expand(bar)} />
         {preparing && <p className={bubble.note} role="status">语音准备中</p>}
       </>
     );
@@ -377,7 +388,7 @@ export function BubbleRoot() {
     main = (
       <div className={bubble.main}>
         {main}
-        <Speech bar={side} name="" onOpen={() => openChat(side.id)} go={go} />
+        <Speech bar={side} name="" onOpen={() => input.expand(side)} go={go} />
       </div>
     );
   }
@@ -400,10 +411,10 @@ export function BubbleRoot() {
   const said = main != null && !gone;
   const ownId = own?.id ?? null;
   useEffect(() => {
-    if (said && ownId != null && (hovered || input.open != null)) seen.current = ownId;
-  }, [said, ownId, hovered, input.open]);
-  // The reminder is seen only where a body below draws `main`: in the input, or when no approval covers it and she is on screen.
-  useSeenReceipt(dueIds, !demoCards && due != null && pick === `card:${due.id}` && said && (input.open != null || (!confirm && !docked)));
+    if (said && ownId != null && hovered && !commOpen) seen.current = ownId;
+  }, [said, ownId, hovered, commOpen]);
+  // The reminder is seen only where a body below draws `main`: when neither the 通讯窗 nor an approval covers it and she is on screen.
+  useSeenReceipt(dueIds, !demoCards && due != null && pick === `card:${due.id}` && said && !commOpen && !confirm && !docked);
   // A thought shown once, then replaced or put away, does not come back.
   const showingThought = said && !docked && !confirm && awayKey?.startsWith('thought:') ? awayKey.slice('thought:'.length) : null;
   const lastThought = useRef<string | null>(null);
@@ -438,13 +449,26 @@ export function BubbleRoot() {
   let body: ReactNode = null;
   let mode: Mode = 'text';
   if (input.open) {
-    mode = 'input';
+    mode = 'comm';
+    const closeComm = () => {
+      input.close();
+      // What she said in it does not pop up again over her head.
+      for (const e of input.log) {
+        if (e.kind !== 'her') continue;
+        if (e.of === 'thought') setGoneThoughts((s) => new Set(s).add(e.bar.id));
+        else dispatch({ type: 'close', id: e.bar.id });
+        if (again?.id === e.bar.id) setAgain(null);
+      }
+    };
     body = (
-      <HeadBubble kind="speech" tail={tail} textKey={textKey}>
-        {said && main}
-        {input.error && <p className={bubble.err} role="alert">{input.error}</p>}
-        <BubbleInput open={input.open} state={state} attachment={input.attachment} onDrop={input.drop} onClose={input.close} />
-      </HeadBubble>
+      <CommWindow name={state?.character?.name ?? '角色'} log={input.log} error={input.error} go={go} onClose={closeComm}
+        onOpenChat={(turn) => {
+          if (turn) openChat(turn);
+          else go({ page: 'chat' });
+          closeComm();
+        }}>
+        <BubbleInput open={input.open} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeComm} onSent={input.said} />
+      </CommWindow>
     );
   } else if (confirm) {
     mode = 'confirm';
@@ -511,18 +535,19 @@ export function BubbleRoot() {
   }, [leaving]);
   const shown = body ?? last.current;
   // A fixed size per mode, the card at its top (at its bottom above her): native resizes the panel only when the mode changes.
-  const sized = shown && !(docked && bar) ? lastMode.current : null;
+  const subtitled = docked && bar && !commOpen;
+  const sized = shown && !subtitled ? lastMode.current : null;
   const sizing = sized
     ? ({
-        width: PANEL_W,
-        height: PAD_TOP + CARD_MAX_H[sized] + (sized === 'text' ? ACTS_H : 0) + PAD_BOTTOM,
+        width: sized === 'comm' ? COMM_W + 2 * PAD_X : PANEL_W,
+        height: (sized === 'comm' ? 2 * PAD_X : PAD_TOP + PAD_BOTTOM) + CARD_MAX_H[sized] + (sized === 'text' ? ACTS_H : 0),
         '--card-max': `${CARD_MAX_H[sized]}px`,
       } as CSSProperties)
     : undefined;
 
   return (
     <div ref={rootRef} className={styles.root} style={sizing} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor?.side} data-docked={anchor?.docked ?? undefined}>
-      {docked && bar && (
+      {subtitled && (
         <div className={styles.sub} data-glass="">
           <Subtitle bar={bar} name={state?.character?.name ?? ''} onOpen={() => openChat(bar.id)} go={go} onStop={stopOf(bar)} />
           {side && <Subtitle bar={side} name="" onOpen={() => openChat(side.id)} go={go} />}

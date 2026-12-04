@@ -9,7 +9,6 @@ import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
 import type { AvatarAction } from '../../src/bridge';
 import type { WireRuntimePublic } from '../../src/domain';
 import { actionItems, giftOff, pendingCount, poseItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
-import { ECHO_MS } from '../../src/surfaces/desktop/cmd/input/QuickInput';
 import { CommandRing } from '../../src/surfaces/desktop/cmd/ring/CommandRing';
 import { runCmdAction, type RunItem } from '../../src/surfaces/desktop/cmd/ring/run';
 import { stubMatchMedia } from './mediaStub';
@@ -597,7 +596,7 @@ describe('快速输入 under the bubble', () => {
     const box = await openInput();
     await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
     expect(say).toHaveBeenCalledWith({ text: '你好', attachWindow: false, noMemory: false, surface: 'quick_input' });
-    expect((await screen.findByRole('status')).textContent).toBe('你：你好');
+    await waitFor(() => expect(document.querySelector('[data-comm-log]')?.textContent).toContain('你好'));
     const paths = request.mock.calls.map((c) => c[1]);
     expect(paths).not.toContain('/say');
     expect(paths.some((p) => p.startsWith('/desktop/input'))).toBe(false);
@@ -619,17 +618,15 @@ describe('快速输入 under the bubble', () => {
     expect(say).toHaveBeenCalledTimes(1);
   });
 
-  it('the echo stays 2 s, then the input folds and native gets the key back', async () => {
+  it('a sent line goes into the log at once; the box starts afresh and native keeps the key away', async () => {
     const bridge = stackBridge();
     const releaseKey = vi.spyOn(bridge.window, 'releaseKey');
     const box = await openInput();
     await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
-    await screen.findByText('你好');
-    const shown = Date.now();
+    await waitFor(() => expect(document.querySelector('[data-comm-log]')?.textContent).toContain('你好'));
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
+    expect(screen.queryByRole('status')).toBeNull();
     expect(releaseKey).not.toHaveBeenCalled();
-    await waitFor(() => expect(releaseKey).toHaveBeenCalledTimes(1), { timeout: ECHO_MS + 1500 });
-    expect(Date.now() - shown).toBeGreaterThanOrEqual(ECHO_MS - 100);
-    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
   it('a failed send keeps the text; agentd offers 重启后台服务', async () => {
@@ -715,7 +712,8 @@ describe('快速输入 under the bubble', () => {
     const again = (await screen.findByRole('textbox')) as HTMLTextAreaElement;
     expect(again.value).toBe('没写完的话');
     await flush(async () => fireEvent.keyDown(again, { key: 'Enter' }));
-    await screen.findByRole('status');
+    await waitFor(() => expect(document.querySelector('[data-comm-log]')?.textContent).toContain('没写完的话'));
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
     await push({ kind: 'open', mode: 'input' });
     expect(((await screen.findByRole('textbox')) as HTMLTextAreaElement).value).toBe('');
   });

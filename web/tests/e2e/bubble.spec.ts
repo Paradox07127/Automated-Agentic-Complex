@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { collectErrors } from './shots.ts';
 
 // The bubble beside her head (`stack.html#/bubble`) in every preset: nothing runs out sideways, no text under 13 px,
-// and the bubble stays within 300 px.
+// and the bubble stays within 300 px. 快速输入 opens as the 通讯窗, in a 452 x 452 panel.
 
 async function open(page: Page, params: Record<string, string>) {
   await page.goto('about:blank');
@@ -10,22 +10,31 @@ async function open(page: Page, params: Record<string, string>) {
 }
 
 for (const [theme, text] of [['dark', 'rgb(237, 237, 237)'], ['light', 'rgb(22, 22, 22)']] as const) {
-  test(`${theme} 快速输入: the input takes the bubble's theme, with no rail or keycaps left of it`, async ({ page }) => {
+  test(`${theme} 通讯窗: the input takes the panel's theme, and nothing in the 420 px window runs out sideways`, async ({ page }) => {
     await open(page, { mode: 'input', theme });
-    const dialog = page.locator('[data-bubble]').getByRole('dialog', { name: '快速输入' });
+    const comm = page.locator('[data-comm]');
+    const dialog = comm.getByRole('dialog', { name: '快速输入' });
     await expect(dialog).toBeVisible();
     expect(await dialog.getByRole('textbox').evaluate((el) => getComputedStyle(el).color)).toBe(text);
-    const gap = await dialog.evaluate((box) => {
-      const head = box.querySelector<HTMLElement>(':scope > div')!.getBoundingClientRect();
-      return { caps: box.querySelectorAll(':scope > [aria-hidden="true"]').length, inset: head.left - box.getBoundingClientRect().left };
-    });
-    expect(gap).toEqual({ caps: 0, inset: 0 });
-    // Nothing in it is wider than the bubble, so the bubble keeps its rounded right edge.
-    expect(await page.locator('[data-bubble]').evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
+    expect(await comm.evaluate((c) => [c.getBoundingClientRect().width, c.scrollWidth - c.clientWidth])).toEqual([420, 0]);
+    expect(await page.locator('[data-surface-root="bubble"]').evaluate((r) => [r.getBoundingClientRect().width, r.getBoundingClientRect().height])).toEqual([452, 452]);
   });
 }
 
-test('reply and the feedback icons show on hover; reply quotes the thought', async ({ page }) => {
+test('demo=comm: two rounds in the log, the long answer whole, scrolled to its newest words with the top faded', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page, { mode: 'input', demo: 'comm' });
+  const log = page.locator('[data-comm-log]');
+  await expect(log.locator(':scope > *')).toHaveCount(4);
+  await expect(log).toHaveAttribute('data-fade', '');
+  const at = await log.evaluate((el) => ({ over: el.scrollHeight > el.clientHeight, left: el.scrollHeight - el.scrollTop - el.clientHeight }));
+  expect(at.over).toBe(true);
+  expect(at.left).toBeLessThan(2);
+  expect(await page.locator('[data-comm]').evaluate((c) => c.getBoundingClientRect().height)).toBeLessThanOrEqual(420);
+  expect(errors).toEqual([]);
+});
+
+test('reply and the feedback icons show on hover; reply opens the 通讯窗 with the thought', async ({ page }) => {
   const errors = collectErrors(page);
   await open(page, { demo: 'thought' });
   const card = page.locator('[data-bubble]');
@@ -34,10 +43,11 @@ test('reply and the feedback icons show on hover; reply quotes the thought', asy
   for (const name of ['有帮助', '减少此类提示']) await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(card.getByRole('button', { name: '更多操作' })).toHaveCount(0);
   await page.getByRole('button', { name: '回复', exact: true }).click();
-  await expect(card.getByRole('dialog', { name: '快速输入' })).toBeVisible();
-  await expect(card).toContainText('引用：测试又红了');
-  await card.getByRole('textbox').press('Escape');
-  await expect(card.getByRole('dialog', { name: '快速输入' })).toHaveCount(0);
+  const comm = page.locator('[data-comm]');
+  await expect(comm.getByRole('dialog', { name: '快速输入' })).toBeVisible();
+  await expect(comm.locator('[data-comm-log]')).toContainText('测试又红了');
+  await comm.getByRole('textbox').press('Escape');
+  await expect(page.getByRole('dialog', { name: '快速输入' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

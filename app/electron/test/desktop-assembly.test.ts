@@ -397,6 +397,20 @@ test('dockChanged hears each opening and closing of the hover buttons, which doc
   h.done();
 });
 
+test('dockChanged hears 快速输入 opening and closing, and holdsWalks holds her while it is open', () => {
+  const seen: boolean[] = [];
+  const h = setup(['--no-attention'], { dockChanged: () => seen.push(h.desktop.holdsWalks) });
+  h.desktop.start();
+  h.desktop.openQuickInput();
+  assert.deepEqual(seen, [true]);
+  h.desktop.openQuickInput();
+  assert.deepEqual(seen, [true], 'an open one opened again changes nothing');
+  h.desktop.closeQuickInput();
+  assert.deepEqual(seen, [true, false]);
+  assert.equal(h.desktop.holdsWalks, false);
+  h.done();
+});
+
 test('The hover buttons do not open while she walks, and do once she stops', async () => {
   const h = setup(['--no-attention'], { hovered: true });
   h.desktop.setMoving(true);

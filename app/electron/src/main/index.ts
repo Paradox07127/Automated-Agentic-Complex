@@ -315,7 +315,7 @@ const surfaceOptions = surfaceLinkOptions(process.argv, (e) => watchers?.track(e
 /** What the link reports to agentd beside trace and receipts (renderer/reports.ts). */
 const reports = config && agentdClient !== null ? rendererReports({
   agentd: agentdClient, agentdRunning: () => agentdState.kind === 'running', settings: () => readObject(configPath),
-  dockOpen: () => desktop?.dockShown ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
+  dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   companionLog: (line) => appendLog(config!.supportDir, 'companion', line),
   stroke: (token) => desktop?.stroke(token),
@@ -1100,7 +1100,7 @@ function opsContext(surface: Surface): OpsContext {
     dropped: drops && drops.dropped,
     // Only the main window's messages are marked.
     turnMarks: surface === 'main' ? turnMarks : null,
-    dockOpen: () => desktop?.dockShown ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
+    dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     library: config && {
       catalog: config.characterCatalog, launched,
       characterName: config.characters.find((c) => c.id === config!.character)?.name ?? '',

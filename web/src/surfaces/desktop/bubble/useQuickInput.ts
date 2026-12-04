@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type SayReplyTo } from '../../../bridge';
+import type { Bar } from '../comm/commReducer';
 import { useAttachment, type Attachment } from '../cmd/input/selection';
 import { why } from './why';
 
@@ -13,16 +14,30 @@ export interface OpenInput {
   replyTo?: SayReplyTo;
 }
 
+/** A row of the 通讯窗's log: a line the user sent, or one of hers (a line or a thought) as it last showed. */
+export type CommEntry = { kind: 'you'; id: number; text: string } | { kind: 'her'; of: SayReplyTo['kind']; bar: Bar };
+
+/** Three rounds of the user's line and her answer. */
+const KEEP = 6;
+
+/** Her finished line or thought as the log keeps it when no reducer bar carries it. */
+export const saidBar = (id: string, text: string): Bar => ({
+  id, kind: 'main', text, phase: 'linger', reason: null, error: null, pinned: false, held: false, left: 0, total: 0, seq: 0,
+});
+
 /**
- * 快速输入 under the bubble: native's `{kind:'open', mode:'input'}` unfolds it with the selection or scope
- * sent just before; esc or a sent line folds it and hands the key back. The attachment stays until ✕ or a sent line.
+ * 快速输入 as the 通讯窗: native's `{kind:'open', mode:'input'}` unfolds it with the selection or scope sent just before;
+ * esc or ✕ folds it and hands the key back. Its log of the last three rounds stays with the page.
+ * The attachment stays until ✕ or a sent line.
  */
-export function useQuickInput() {
+export function useQuickInput(initialLog: CommEntry[] = []) {
   const attachment = useAttachment();
   const [dropped, setDropped] = useState<Attachment | null>(null);
   const [open, setOpen] = useState<OpenInput | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [log, setLog] = useState(initialLog);
   const opens = useRef(0);
+  const sent = useRef(0);
 
   useEffect(
     () =>
@@ -35,23 +50,46 @@ export function useQuickInput() {
     [],
   );
 
+  /** Her line goes in by its id, in place of what it showed before. */
+  const hear = useCallback((bar: Bar, of: SayReplyTo['kind'] = 'line') => {
+    setLog((l) => {
+      const at = l.findIndex((e) => e.kind === 'her' && e.bar.id === bar.id);
+      if (at < 0) return [...l, { kind: 'her' as const, of, bar }].slice(-KEEP);
+      const old = l[at]!;
+      return old.kind === 'her' && old.bar === bar ? l : l.map((e, i) => (i === at ? { kind: 'her' as const, of: old.kind === 'her' ? old.of : of, bar } : e));
+    });
+  }, []);
+
+  /** Unfolds it here at once and asks native for the key. */
+  const unfold = (o: Omit<OpenInput, 'n'>) => {
+    const n = (opens.current += 1);
+    setError(null);
+    setOpen({ n, ...o });
+    void getBridge().desktop.action('quickInput').catch((failure: unknown) => {
+      if (opens.current === n) setError(why(failure));
+    });
+  };
+
   return {
     open,
     error,
+    log,
+    hear,
     attachment: attachment === dropped ? null : attachment,
     drop: () => setDropped(attachment),
-    /** Unfolds it here at once, quoting `quote` as an answer to `replyTo`, and asks native for the key. */
+    /** 回复: `quote`, the line or thought `replyTo` names, goes in the log, and the next line sent answers it. */
     reply: (quote: string, replyTo?: SayReplyTo) => {
-      const n = (opens.current += 1);
-      setError(null);
-      setOpen({ n, quote, replyTo });
-      void getBridge().desktop.action('quickInput').catch((failure: unknown) => {
-        if (opens.current === n) setError(why(failure));
-      });
+      if (replyTo) hear(saidBar(replyTo.id, quote), replyTo.kind);
+      unfold({ quote, ...(replyTo && { replyTo }) });
     },
-    close: (sent: boolean) => {
+    /** 展开全文: her line, whole, in the log. */
+    expand: (bar: Bar) => {
+      hear(bar);
+      unfold({});
+    },
+    said: (text: string) => setLog((l) => [...l, { kind: 'you' as const, id: (sent.current += 1), text }].slice(-KEEP)),
+    close: () => {
       getBridge().window.releaseKey();
-      if (sent) setDropped(attachment);
       opens.current += 1;
       setError(null);
       setOpen(null);

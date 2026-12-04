@@ -1,7 +1,8 @@
 // Browser-preview data of `stack.html#/bubble` (`demo=speech|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|voice|mic|voice-base|voice-base-failed|loading|queue|hidden`,
-// `mode=input`); native never reads it.
+// `mode=input`, with `demo=comm` for a 通讯窗 two rounds in); native never reads it.
 import type { StackPayload } from '../../../bridge';
 import type { useComm } from '../comm/useComm';
+import { saidBar, type CommEntry } from './useQuickInput';
 
 type Obj = Record<string, unknown>;
 type Card = StackPayload['cards'][number];
@@ -62,6 +63,27 @@ export function bubbleCards(demo: string | null): StackPayload | null {
   if (demo === 'queue') return { now, cards: [cards.reminder!, cards.done!], history: [] };
   const card = demo ? cards[demo] : undefined;
   return { now, cards: card ? [card] : [], history: [] };
+}
+
+/** `comm`'s first answer, over eight lines of the 通讯窗. */
+const COMM_LONG = [
+  '构建停在 tokens.css 第 41 行：那一行的声明少了结尾的分号，',
+  'CSS 把下一条声明当成了同一条的值，整段吞掉，所以从 --ef-hud-band 往后的变量全都没有生效。',
+  '浏览器不会为这种错误报错，只会静默丢弃，看起来就像变量没定义。',
+  '我对比了上一次通过的提交，这一行是昨天整理颜色时改的，其余地方没有变化。',
+  '另外 check:ui 的基线也跟着这次改动多记了两处颜色字面量，补完分号后可以一起重写基线。',
+  '最后，截图测试里有三张用到了这些变量，修好之后需要重新生成。',
+].join('');
+
+/** `comm`'s log: two rounds, a long answer, and the last one still streaming. */
+export function commLog(demo: string | null): CommEntry[] | undefined {
+  if (window.agenticComplex || demo !== 'comm') return undefined;
+  return [
+    { kind: 'you', id: 1, text: '构建为什么失败了？' },
+    { kind: 'her', of: 'line', bar: saidBar('d-comm-1', COMM_LONG) },
+    { kind: 'you', id: 2, text: '补上分号就够了吗？' },
+    { kind: 'her', of: 'line', bar: { ...saidBar('d-comm-2', '够了。补上之后先跑 npm run check:ui，'), phase: 'streaming' } },
+  ];
 }
 
 /** The line a demo plays: her reply for `speech` and `queue`, and for `hidden` as a subtitle. */

@@ -243,7 +243,7 @@ describe('the bubble', () => {
     expect(screen.queryByRole('button', { name: '稍后' })).toBeNull();
   });
 
-  it('an open input command unfolds 快速输入 under the bubble; esc folds it and hands the key back', async () => {
+  it('an open input command unfolds 快速输入 in the 通讯窗 in the thought’s place; esc folds it and hands the key back', async () => {
     const b = mountBubble();
     const releaseKey = vi.spyOn(b.bridge.window, 'releaseKey');
     await b.presence(presenceOf());
@@ -251,10 +251,12 @@ describe('the bubble', () => {
     await b.command({ kind: 'open', mode: 'input', prefill: '派发任务：' });
     const box = screen.getByRole('textbox') as HTMLTextAreaElement;
     expect(box.value).toBe('派发任务：');
-    screen.getByText(THOUGHT.text);
+    expect(document.querySelector('[data-comm]')).not.toBeNull();
+    expect(said(THOUGHT.text)).toBeNull();
     fireEvent.keyDown(box, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: '快速输入' })).toBeNull();
     expect(releaseKey).toHaveBeenCalledTimes(1);
+    screen.getByText(THOUGHT.text);
   });
 
   it('a notice command shows its line in the bubble for 4 s, beside her thought', async () => {

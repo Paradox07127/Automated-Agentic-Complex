@@ -49,6 +49,12 @@
   justify-content: flex-end;
 }
 
+/* The 通讯窗 drags by its own top row and has no tail: the same inset all round. */
+.root[data-mode='comm'] {
+  --pad-top: var(--pad-x);
+  --pad-bottom: var(--pad-x);
+}
+
 /* Light: the band turns white under dark text. */
 :global(html[data-theme='light']) .root {
   --band-a: 88%;
@@ -72,9 +78,8 @@
   width: 300px;
 }
 
-/* 快速输入 under what she said, in the same bubble. */
+/* 快速输入 in the 通讯窗's input row. */
 .root [data-slot='input'] {
-  margin-top: var(--ef-sp-8);
   text-shadow: none;
 }
 

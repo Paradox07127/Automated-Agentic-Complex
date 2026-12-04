@@ -36,6 +36,7 @@ async function nativeBridge(page: Page, anchor: Anchor = { docked: null, side: '
     };
     w.agenticComplex = deep({
       surface: 'stack',
+      capabilities: {},
       app: deep({ runtime: () => Promise.reject(new Error('not_implemented: app.runtime')), onRuntime: () => none }),
       feed: deep({ subscribe: list(feed) }),
       agentd: deep({
@@ -51,8 +52,9 @@ async function nativeBridge(page: Page, anchor: Anchor = { docked: null, side: '
         setInteractiveRegions: (regions: unknown) => calls.push({ op: 'window.setInteractiveRegions', arg: regions }),
       }),
       desktop: deep({
-        onState: once({ character: { id: 'nochar', name: '示例甲' }, avatarHovered: false }),
+        onState: once({ character: { id: 'nochar', name: '示例甲' }, avatarHovered: false, pips: { voice: 'off' }, plugins: [] }),
         onPresence: once(null),
+        action: async (name: string) => calls.push({ op: 'desktop.action', arg: name }),
       }),
     });
   }, anchor);
@@ -94,3 +96,16 @@ test('docked noroom keeps the bubble', async ({ page }) => {
   await expect(page.locator('[data-subtitle]')).toHaveCount(0);
 });
 
+test('展开全文 opens her long line whole in the 通讯窗, not the main window', async ({ page }) => {
+  const native = await nativeBridge(page);
+  await openBubble(page);
+  const long = '构建停在第 41 行，那一行少了分号，后面的声明全被吞掉了。'.repeat(6);
+  await native.line({ line_id: 'l1', text_delta: long });
+  await native.line({ line_id: 'l1', text_delta: '', final: true });
+  await page.getByRole('button', { name: '展开全文' }).click();
+  const log = page.locator('[data-comm] [data-comm-log]');
+  await expect(log).toContainText(long);
+  expect(await log.evaluate((el) => el.querySelector('[data-phase]')!.scrollHeight <= el.querySelector('[data-phase]')!.clientHeight + 1)).toBe(true);
+  expect(await native.calls('desktop.action')).toEqual(['quickInput']);
+  expect(await native.calls('window.openMain')).toEqual([]);
+});

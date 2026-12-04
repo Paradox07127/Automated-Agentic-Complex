@@ -90,7 +90,7 @@ export interface DesktopOptions {
   guard?: WebGuardPorts;
   /** 最近播报 for the console: its rows, and `open` reads one and shows its session; absent, `desktop.onRecent` is empty. */
   recent?: { rows(): MenuAnnouncement[]; open(id: string): void; markAllRead(): void };
-  /** Her hover buttons opened or closed (`dockShown`). */
+  /** Her hover buttons or 快速输入 opened or closed (`holdsWalks`). */
   dockChanged?(): void;
   /** System screen is locked or asleep. */
   systemPaused?(): boolean;
@@ -167,7 +167,7 @@ export class DesktopAssembly {
   private talking = false;
   /** The `dock` last sent. */
   private dockSent = '';
-  /** `dockShown` as `dockChanged` last heard it. */
+  /** `holdsWalks` as `dockChanged` last heard it. */
   private dockHeard = false;
   /** She walks. */
   private moving = false;
@@ -244,6 +244,9 @@ export class DesktopAssembly {
 
   /** Her hover buttons are open. */
   get dockShown(): boolean { return dockOpen(this.dock); }
+
+  /** Her hover buttons or 快速输入 are open: she does not walk off on her own (`hold_free_walks`). */
+  get holdsWalks(): boolean { return this.dockShown || this.follow.quickInputOpen; }
 
   /** `desktop.onState`'s source, for a page outside the panels to watch. */
   get stateSource(): EventSource { return this.state; }
@@ -445,6 +448,7 @@ export class DesktopAssembly {
   openQuickInput(first?: DesktopCommand, prefill?: string): void {
     this.wakeBubble([...(first ? [first] : []), { kind: 'open', mode: 'input', ...(prefill === undefined ? {} : { prefill }) }]);
     this.follow.openQuickInput(prefill, first);
+    this.heardWalks();
     this.kick();
   }
 
@@ -452,7 +456,15 @@ export class DesktopAssembly {
   closeQuickInput(): void {
     this.bubbleStartup = [];
     this.follow.closeQuickInput();
+    this.heardWalks();
     this.kick();
+  }
+
+  /** `dockChanged` hears each change of `holdsWalks`. */
+  private heardWalks(): void {
+    if (this.holdsWalks === this.dockHeard) return;
+    this.dockHeard = this.holdsWalks;
+    this.o.dockChanged?.();
   }
 
   /** A press at the pointer closes the open console and the open wheel it is outside of.
@@ -521,10 +533,7 @@ export class DesktopAssembly {
       dock: placed?.card ?? null, blocked, held: this.talking }, performance.now() / 1000);
     if (!was && dockOpen(this.dock)) this.panels.dock.start();
     if (JSON.stringify(this.dockView()) !== this.dockSent) this.pushState();
-    if (this.dockShown !== this.dockHeard) {
-      this.dockHeard = this.dockShown;
-      this.o.dockChanged?.();
-    }
+    this.heardWalks();
     if (dockOpen(this.dock) !== was) this.kick();
   }
 
