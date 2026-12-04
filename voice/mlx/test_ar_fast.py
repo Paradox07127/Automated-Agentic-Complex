@@ -73,7 +73,7 @@ class FastARTest(unittest.TestCase):
         got = np.array(FastAR(self.gpt).infer(self.phones, self.bert, self.prompt, top_k=1, early_stop_num=60))[0]
         want = np.array(self.gpt.infer(self.phones, self.bert, self.prompt, top_k=1, early_stop_num=60))[0]
         self.assertGreater(len(want), 10)
-        np.testing.assert_array_equal(got, want)
+        np.testing.assert_array_equal(got, want[:-1])  # the vendored infer keeps the stopping step's token
 
 
 if __name__ == "__main__":

@@ -7,6 +7,8 @@ import glob
 import json
 import os
 import random
+import re
+import sys
 import threading
 import time
 import urllib.request
@@ -29,14 +31,18 @@ from gsvmlx.text.bert import BertModel
 from gsvmlx.text.hubert import HubertModel
 from gsvmlx.text.mel_frontend import mel_spectrogram, spectrogram
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tts-service"))
+import postprocess  # noqa: E402  the ws service's `fix`, numpy only
+
 SR = 48000
 QOS_CLASS_USER_INTERACTIVE = 0x21  # <sys/qos.h>
 PUNCT = set("。！？；：，、…—.!?;:,~\n")
+UP_SPLITS = "，。？！,.?!~:：—…"  # upstream TextPreprocessor's splits: sentence ends it checks for
 
 
-def split_text_stream(text, min_chars=4, max_chars=60):
-    """gsv_server's streaming split (svc_core.h:317): cut after punctuation, join pieces up to min_chars, hard-cut
-    any piece longer than max_chars."""
+def split_text_stream(text, min_chars=5, max_chars=60):
+    """gsv_server's streaming split (svc_core.h:317): cut after punctuation, join pieces up to min_chars (5, upstream
+    merge_short_text_in_array's threshold; gsv_server uses 4), hard-cut any piece longer than max_chars."""
     raw, cur = [], ""
     for ch in text:
         cur += ch
@@ -62,6 +68,21 @@ def split_text_stream(text, min_chars=4, max_chars=60):
     return out or [text]
 
 
+def upstream_text(text):
+    """Upstream pre_seg_text's padding: a leading 。 when the text's first clause is under 4 characters (else a short
+    line is spoken too fast)."""
+    text = text.strip("\n")
+    if text and text[0] not in UP_SPLITS and len(re.split(f"[{re.escape(UP_SPLITS)}]", text)[0].strip()) < 4:
+        text = "。" + text
+    return text
+
+
+def end_stop(text):
+    """text with a trailing 。 unless it already ends in one of upstream's splits, as upstream does per segment and
+    for the reference text."""
+    return text if text[-1:] in tuple(UP_SPLITS) else text + "。"
+
+
 class LRU(OrderedDict):
     def __init__(self, size):
         super().__init__()
@@ -78,10 +99,11 @@ class LRU(OrderedDict):
 
 
 class Engine:
-    def __init__(self, models_dir, sidecar, idle_unload_s, log):
+    def __init__(self, models_dir, sidecar, idle_unload_s, log, fix=True):
         """models_dir: the gsv base directory (voices/ beside it, MLX exports under mlx/); sidecar: (host, port) of
-        text_sidecar.py; idle_unload_s: seconds without a request before the models are released (0 = never)."""
-        self.models_dir, self.sidecar, self.idle_unload_s, self.log = models_dir, sidecar, idle_unload_s, log
+        text_sidecar.py; idle_unload_s: seconds without a request before the models are released (0 = never);
+        fix: run the ws service's `fix` on each segment (5-12 kHz line suppression; tail trim on the last)."""
+        self.models_dir, self.sidecar, self.idle_unload_s, self.log, self.fix = models_dir, sidecar, idle_unload_s, log, fix
         self.lock = threading.Lock()  # one request (load, voice switch or synthesis) at a time
         # MLX streams are per thread and a lazy array only evaluates on the thread that built it, so every MLX call
         # runs on this one thread.
@@ -205,6 +227,7 @@ class Engine:
         return self.texts.get_or((text, lang), make)
 
     def ref_prep(self, ref_path, prompt_text, prompt_lang):
+        prompt_text = end_stop(prompt_text.strip("\n"))
         return self.refs.get_or((ref_path, os.path.getmtime(ref_path), prompt_text, prompt_lang), lambda: self._ref(
             load_audio(ref_path, 16000), load_audio(ref_path, 32000), *self.text_prep(prompt_text, prompt_lang)))
 
@@ -265,7 +288,7 @@ class Engine:
                     raise RuntimeError("no voice loaded")
                 p["key"] = mx.random.key(p["seed"] if p["seed"] >= 0 else random.getrandbits(31))
                 return self.ref_prep(p["ref_audio_path"], p["prompt_text"], p["prompt_lang"])
-            segs = split_text_stream(p["text"])
+            segs = [end_stop(s) for s in split_text_stream(upstream_text(p["text"]))]
             timing["segments"] = len(segs)
             lang = p["text_lang"]
             g2ps = [None if (seg, lang) in self.texts else self._g2p.submit(self.g2p, seg, lang) for seg in segs]
@@ -273,9 +296,16 @@ class Engine:
                 t = time.perf_counter()
                 ref = self.run(begin)
                 timing["ref"] = time.perf_counter() - t
-                for i, seg in enumerate(segs):
-                    yield self.run(self.segment, ref, seg, p, timing, g2ps[i])
-                    if i + 1 < len(segs) and p["fragment_interval"] > 0:
+                job = self._mlx.submit(self.segment, ref, segs[0], p, timing, g2ps[0])
+                for i in range(len(segs)):
+                    audio = job.result()
+                    last = i + 1 == len(segs)
+                    if not last:  # the next segment generates while this one is post-processed and sent
+                        job = self._mlx.submit(self.segment, ref, segs[i + 1], p, timing, g2ps[i + 1])
+                    if self.fix:
+                        audio = postprocess.fix(audio, SR) if last else postprocess.suppress_lines(audio, SR)
+                    yield audio
+                    if not last and p["fragment_interval"] > 0:
                         yield np.zeros(int(p["fragment_interval"] * SR), np.float32)
             finally:
                 self.run(mx.clear_cache)  # also after a client that hung up mid-stream

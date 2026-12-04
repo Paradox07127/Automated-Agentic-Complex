@@ -60,6 +60,8 @@ def main():
                     help="seconds without a request before the models are released; 0 keeps them loaded")
     ap.add_argument("--cache-mb", type=int, default=int(os.environ.get("GSV_MLX_CACHE_MB", 512)),
                     help="MLX buffer cache limit; unlimited it grew to tens of GB under load")
+    ap.add_argument("--postprocess", choices=("fix", "none"), default="fix",
+                    help="fix: the ws service's 5-12 kHz line suppression per segment and tail trim on the last")
     a = ap.parse_args()
     if a.list_devices:
         info = mx.device_info()
@@ -80,7 +82,7 @@ def main():
             log_file.flush()
 
     host, port = a.sidecar.rsplit(":", 1)
-    engine = Engine(a.models, (host, int(port)), a.idle_unload, log)
+    engine = Engine(a.models, (host, int(port)), a.idle_unload, log, fix=a.postprocess == "fix")
     engine.ensure_loaded()
     allowed = [os.path.realpath(p) + os.sep for p in a.allow_path]
     state = {"waiters": 0}

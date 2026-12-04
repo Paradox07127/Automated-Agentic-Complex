@@ -180,5 +180,7 @@ class FastAR:
         while end is None and checked < len(stops):
             end = checked if stops[checked].item() else None
             checked += 1
-        tokens = tokens[:len(tokens) if end is None else end + 1]
+        # As upstream (y[:, :-1]): the token sampled at the stopping step is dropped; it is EOS, or the sample drawn
+        # when the argmax was EOS. Decoding EOS (1024, past the 1024-entry codebook) garbles the segment's tail.
+        tokens = tokens[:max(1, len(tokens) - 1 if end is None else end)]
         return mx.concatenate([t[None] for t in tokens], axis=1)
