@@ -221,6 +221,47 @@ const baseConfig = (extra: Record<string, unknown>) => parseConfig(JSON.stringif
   agentd_dir: '/a', python: '/p', agentd_port: 48999, support_dir: '/s', characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app' }], ...extra,
 }), { supportDir: '/s', agentdStateDir: '/st', catalog: () => null });
 
+/** `portableApp` plus a `voice.gsv` component whose payload has the gsv.cpp server and the text sidecar. */
+function voiceApp(root: string, platform: 'mac' | 'windows') {
+  const lockPlatform = componentPlatform(platform), server = platform === 'windows' ? 'bin/gsv_server.exe' : 'bin/gsv_server';
+  const app = portableApp(root, [], lockPlatform);
+  const lock = JSON.parse(readFileSync(app.lock, 'utf8'));
+  lock.components.push({ id: 'voice.gsv', version: '1.0.0', tree_sha256: SHA('7'), placement: 'bundle' });
+  write(app.lock, JSON.stringify(lock));
+  write(join(app.bundle, 'voice.gsv/component.json'), manifest('voice.gsv', { sha: SHA('7'),
+    entrypoints: { server, sidecar: 'text-frontend/tools/text_sidecar.py' }, requires: { 'runtime.python': '3.13.9' } }, undefined, lockPlatform));
+  write(join(app.bundle, 'voice.gsv/payload', server), '', 0o755);
+  write(join(app.bundle, 'voice.gsv/payload/text-frontend/tools/text_sidecar.py'), '');
+  return { ...app, server: join(app.bundle, 'voice.gsv/payload', server),
+    sidecar: join(app.bundle, 'voice.gsv/payload/text-frontend/tools/text_sidecar.py') };
+}
+
+test('voice.gsv gives gsv_server and gsv_sidecar_script; absent or broken, both are empty and agentd still starts', (t) => {
+  const root = temp(t);
+  for (const platform of ['mac', 'windows'] as const) {
+    const app = voiceApp(join(root, platform), platform);
+    const composition = prepareComponents({ resources: app.resources, platform });
+    assert.deepEqual(composition.missing, {}, platform);
+    assert.deepEqual([composition.gsvServer, composition.gsvSidecar], [app.server, app.sidecar], platform);
+    const written: Record<string, unknown> = {};
+    setComposition(written, composition);
+    assert.deepEqual([written.gsv_server, written.gsv_sidecar_script], [app.server, app.sidecar], platform);
+  }
+
+  const without = prepareComponents({ resources: portableApp(join(root, 'without')).resources, platform: 'mac' });
+  assert.deepEqual([without.missing, without.gsvServer, without.gsvSidecar], [{}, null, null]);
+  const written: Record<string, unknown> = {};
+  setComposition(written, without);
+  assert.deepEqual([written.gsv_server, written.gsv_sidecar_script, 'missing_components' in written], ['', '', false]);
+
+  const broken = voiceApp(join(root, 'broken'), 'mac');
+  rmSync(broken.sidecar);
+  const composition = prepareComponents({ resources: broken.resources, platform: 'mac' });
+  assert.deepEqual([composition.missing, composition.gsvServer, composition.gsvSidecar], [{ 'voice.gsv': 'entrypointMissing' }, null, null]);
+  setComposition(written, composition);
+  assert.equal(preflightFailure(baseConfig(written)), null);
+});
+
 test('the renderer: a missing component or library fails it, exit 78, 69 and 71 fail it without a restart', () => {
   assert.deepEqual(rendererPreflight(baseConfig({ missing_components: { renderer: 'componentMissing' } })),
     { kind: 'failed', reason: '缺 renderer 组件' });

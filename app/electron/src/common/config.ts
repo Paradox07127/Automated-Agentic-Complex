@@ -195,6 +195,9 @@ export interface Config {
   /** The agentd component's `launcher` entrypoint; null without a composition lock. */
   agentdLauncher: string | null;
   harnessSites: Record<string, string>;
+  /** `voice.gsv`'s gsv.cpp server and text sidecar script; '' without that component. */
+  gsvServer: string;
+  gsvSidecarScript: string;
   missingComponents: Record<string, string>;
   characterLibraryMissing: string[];
   agentdPort: number;
@@ -342,6 +345,8 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const python = required(o, 'python', str);
   const agentdLauncher = optional(o, 'agentd_launcher', str) ?? null;
   const harnessSites = optional(o, 'harness_sites', stringMap) ?? {};
+  const gsvServer = optional(o, 'gsv_server', str) ?? '';
+  const gsvSidecarScript = optional(o, 'gsv_sidecar_script', str) ?? '';
   const missingComponents = optional(o, 'missing_components', stringMap) ?? {};
   // A character_catalog that loaded is a library, also one the user set after the launch that wrote character_library_missing.
   const characterLibraryMissing = characterCatalog === null ? optional(o, 'character_library_missing', strings) ?? [] : [];
@@ -365,7 +370,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const servicesOn = optional(o, 'services', services) ?? SERVICE_DEFAULTS;
   const devResources = optional(o, 'dev_resources', str) ?? null;
   return {
-    characters, characterCatalog, character, avatarApp, avatarExecutable, agentdDir, python, agentdLauncher, harnessSites,
+    characters, characterCatalog, character, avatarApp, avatarExecutable, agentdDir, python, agentdLauncher, harnessSites, gsvServer, gsvSidecarScript,
     ...(damagedCharacters !== undefined && { damagedCharacters }),
     ...(damagedStartup !== undefined && { damagedStartup }),
     missingComponents, characterLibraryMissing, agentdPort, supportDir, interactionPreset, plugins: pluginsOn,

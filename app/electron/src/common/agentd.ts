@@ -224,6 +224,9 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   if (ctx.character !== '' || (config.characterCatalog !== null && config.characters.length > 0)) args.push('--character', ctx.character);
   if (config.characterCatalog !== null) args.push('--character-catalog', config.characterCatalog);
   for (const id of Object.keys(config.harnessSites).sort()) args.push('--harness-site', `${id}=${config.harnessSites[id]}`);
+  if (config.gsvServer !== '' && config.gsvSidecarScript !== '') {
+    args.push('--gsv-server', config.gsvServer, '--gsv-sidecar-python', config.python, '--gsv-sidecar-script', config.gsvSidecarScript);
+  }
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);
   for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
   if (config.plugins.computer_use) {

@@ -98,6 +98,8 @@ export interface Composition {
   agentd: string | null; python: string | null; renderer: string | null; webUI: string | null; launcher: string | null;
   /** `harness.pi` → its payload directory. */
   harnessSites: Record<string, string>;
+  /** `voice.gsv`'s gsv.cpp server and text sidecar script; null without that optional component. */
+  gsvServer: string | null; gsvSidecar: string | null;
   /** Components other than host that did not resolve → why. */
   missing: Record<string, Reason>;
   /** The payloads of the `characters.` components, in lock order: what the seed library is composed of. */
@@ -135,10 +137,15 @@ export function prepareComponents(options: { resources: string; platform: ShellP
   const agentd = url('agentd', (c) => (existsSync(join(c.payload, 'agentd')) ? join(c.payload, 'agentd') : undefined));
   const launcher = url('agentd', (c) => c.entrypoints.launcher), python = url('runtime.python', (c) => c.entrypoints.python);
   const renderer = url('renderer', (c) => c.entrypoints.executable), webUI = url('web-ui', (c) => c.payload);
+  // Optional: a lock without voice.gsv leaves it out of `missing`.
+  const voiced = Object.hasOwn(missing, 'voice.gsv') || resolved.components.some((c) => c.id === 'voice.gsv');
+  const gsvServer = voiced ? url('voice.gsv', (c) => c.entrypoints.server) : null;
+  const gsvSidecar = voiced ? url('voice.gsv', (c) => c.entrypoints.sidecar) : null;
   return {
     agentd: Object.hasOwn(missing, 'agentd') ? null : agentd, python, renderer, webUI, launcher,
     // agentd exits 2 on any other --harness-site ID (C9).
     harnessSites: Object.fromEntries(resolved.components.filter((c) => c.id === 'harness.pi').map((c) => [c.id, c.payload])),
+    gsvServer: Object.hasOwn(missing, 'voice.gsv') ? null : gsvServer, gsvSidecar,
     missing, characters: resolved.components.filter((c) => c.id.startsWith('characters.')).map((c) => c.payload),
     // The host always resolves: prepare throws otherwise.
     hostRequires: resolved.components.find((c) => c.id === 'host')!.requires,
@@ -153,6 +160,8 @@ export function setComposition(c: Record<string, unknown>, composition: Composit
   c.python = composition.python ?? '';
   c.agentd_launcher = composition.launcher ?? '';
   c.harness_sites = composition.harnessSites;
+  c.gsv_server = composition.gsvServer ?? '';
+  c.gsv_sidecar_script = composition.gsvSidecar ?? '';
   if (Object.keys(composition.missing).length > 0) c.missing_components = composition.missing;
   else delete c.missing_components;
 }

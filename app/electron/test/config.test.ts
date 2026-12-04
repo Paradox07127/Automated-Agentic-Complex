@@ -61,6 +61,21 @@ test('startup keeps the exact damaged preference and can tell agentd to launch w
   assert.deepEqual(args.slice(args.indexOf('--character'), args.indexOf('--character') + 2), ['--character', '']);
 });
 
+test('agentd gets --gsv-server, --gsv-sidecar-python <config.python> and --gsv-sidecar-script only when both gsv paths are set', () => {
+  const gsv = (o: Record<string, unknown>) => {
+    const args = agentdArguments(parse({ ...ASTER, ...o }), { launcherScript: 'l.py', parentPid: 1, uid: 501, character: 'aster' });
+    return args.flatMap((a, i) => (a.startsWith('--gsv-') ? [a, args[i + 1]] : []));
+  };
+  const server = '/app/components/voice.gsv/payload/bin/gsv_server';
+  const script = '/app/components/voice.gsv/payload/text-frontend/tools/text_sidecar.py';
+  assert.deepEqual(gsv({ gsv_server: server, gsv_sidecar_script: script }),
+    ['--gsv-server', server, '--gsv-sidecar-python', '/a/python', '--gsv-sidecar-script', script]);
+  assert.deepEqual(gsv({}), []);
+  assert.deepEqual(gsv({ gsv_server: server, gsv_sidecar_script: '' }), []);
+  assert.deepEqual(gsv({ gsv_server: '', gsv_sidecar_script: script }), []);
+  fails({ ...ASTER, gsv_server: 1 }, '字段 gsv_server 类型错误');
+});
+
 test('required keys are reported as 缺少字段', () => {
   for (const key of Object.keys(BASE)) {
     const o: Record<string, unknown> = { ...BASE, characters: [{ id: 'a', name: 'A', avatar_app: '/A.app' }] };
