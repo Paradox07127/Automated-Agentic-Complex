@@ -24,6 +24,7 @@ import release
 import source_fingerprint
 from source_fingerprint import CONTENT_SOURCES, shipping_path
 from test_harness_runtime import prepared_fixture
+from test_build_components import fake_gsv
 
 sys.path.insert(0, str(package_app.ROOT / 'agent/agentd/tests'))
 from test_character_library import fixture as character_fixture
@@ -55,6 +56,7 @@ class SingleAppStageTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(package_app, 'sign_payload', create=True))
         self.enterContext(patch.object(package_app, 'strip_local_symbols'))
+        fake_gsv(self, self.enterContext(tempfile.TemporaryDirectory()))
 
     def test_stage_keeps_identity_and_embeds_every_runtime(self):
         library = Path(__file__).resolve().parents[3] / 'protocol/character-library/fixtures/library'
@@ -306,6 +308,7 @@ class PortableComponentStageTests(unittest.TestCase):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.sign = self.enterContext(patch.object(package_app, 'sign_payload', create=True))
         self.strip = self.enterContext(patch.object(package_app, 'strip_local_symbols'))
+        fake_gsv(self, self.root)
         binaries = self.root / 'binaries'; binaries.mkdir()
         (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable'); (binaries / 'metal-avatar-host').chmod(0o755)
         python = self.root / 'python'; (python / 'bin').mkdir(parents=True)
@@ -335,7 +338,7 @@ class PortableComponentStageTests(unittest.TestCase):
         self.resources = self.contents / 'Resources'
         self.components = self.resources / 'components'
         self.character_ids = {'characters.' + row['id'] for row in self.catalog['characters']}
-        self.payload_ids = {'runtime.python', 'agentd', 'web-ui', 'harness.pi'} | self.character_ids
+        self.payload_ids = {'runtime.python', 'agentd', 'voice.gsv', 'web-ui', 'harness.pi'} | self.character_ids
 
     def test_stage_ignores_developer_site_packages(self):
         site = self.root / 'developer-site'
@@ -487,6 +490,23 @@ class PortableComponentStageTests(unittest.TestCase):
         payload = self.components / 'agentd/payload'
         self.assertEqual((payload / 'tools/fbx-motion').read_bytes(), self.args.fbx_tool.read_bytes())
         self.assertTrue((payload / 'licenses/ufbx').is_file())
+
+    def test_voice_gsv_ships_its_server_signed_with_its_payload_and_the_sidecar_beside_it(self):
+        signed = []
+        self.sign.side_effect = lambda payload: signed.append(
+            (payload.parent.name, (payload / 'bin/gsv_server').is_file() and os.access(payload / 'bin/gsv_server', os.X_OK)))
+        stage(self.args)
+        self.assertIn(('voice.gsv', True), signed)
+        doc = json.loads((self.components / 'voice.gsv/component.json').read_text())
+        # app/electron/src/main/components.ts passes these to agentd as --gsv-server and --gsv-sidecar-script.
+        self.assertEqual(doc['entrypoints'], {'server': 'bin/gsv_server', 'sidecar': 'text-frontend/tools/text_sidecar.py'})
+        self.assertEqual(doc['requires'], {'runtime.python': '3.12.99'})
+        payload = self.components / 'voice.gsv/payload'
+        for relative in doc['entrypoints'].values(): self.assertTrue((payload / relative).is_file(), relative)
+        self.assertTrue(os.access(payload / 'bin/gsv_server', os.X_OK))
+        self.assertTrue((payload / 'LICENSES/gsv.cpp-MIT.txt').is_file())
+        lock = json.loads((self.resources / 'composition.lock.json').read_text())
+        self.assertIn('voice.gsv', {ref['id'] for ref in lock['components']})
 
     def test_the_browser_host_sits_beside_agentd_where_the_shell_looks_for_it(self):
         stage(self.args)

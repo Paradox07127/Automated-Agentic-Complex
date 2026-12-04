@@ -2,11 +2,13 @@
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,6 +35,12 @@ PYTHON_SKIPPED = ('include', 'share', 'lib/pkgconfig', 'lib/libpython3.12.dylib'
                     'lib2to3', 'pydoc_data', 'config-3.12-darwin', 'lib-dynload/_tkinter.cpython-312-darwin.so')))
 # Tcl/Tk libraries in lib/ and the launchers in bin/ of the modules left out; their names carry versions.
 PYTHON_SKIPPED_PREFIXES = {'lib': ('tcl', 'tk', 'itcl', 'thread', 'libtcl'), 'bin': ('2to3', 'idle3', 'pip')}
+# voice.gsv's sources: lock.json, build_mac.sh, stage_frontend.py (the text sidecar) and LICENSES/ (windows/ on Windows only).
+GSV = ROOT / 'voice/gsv'
+# The macOS gsv_server per build key and the Windows release zip; tools/qa/gate_daemon.py links it into each checkout.
+GSV_CACHE = ROOT / '.local/cache/gsv-server'
+# What the pinned Windows release zip holds, at its top.
+GSV_WINDOWS_FILES = ('gsv_server.exe', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll', 'ggml-vulkan.dll')
 
 
 def check_manifest_file(source, name, what):
@@ -310,6 +318,98 @@ def stage_fbx_tool(fbx_tool, service, name='fbx-motion'):
     (service / 'licenses').mkdir(); shutil.copy2(UFBX_LICENSE, service / 'licenses/ufbx')
 
 
+def gsv_server_macos():
+    """gsv_server as voice/gsv/build_mac.sh builds it, kept in GSV_CACHE under the sha256 of lock.json (which pins every
+    patch) and of the build script: it is built again only when one of them changes."""
+    key = hashlib.sha256(b''.join(hashlib.sha256((GSV / name).read_bytes()).digest()
+                                  for name in ('lock.json', 'build_mac.sh'))).hexdigest()
+    built = GSV_CACHE / ('macos-arm64-' + key[:16]) / 'gsv_server'
+    if built.is_file(): return built
+    GSV_CACHE.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.build-', dir=GSV_CACHE) as temporary:
+        done = subprocess.run(['bash', str(GSV / 'build_mac.sh'), temporary])
+        if done.returncode:
+            raise ValueError(f'voice_gsv_build_failed: {GSV / "build_mac.sh"} exited {done.returncode}; its output is above')
+        built.parent.mkdir(exist_ok=True)
+        os.replace(Path(temporary) / 'gsv_server', built)
+    return built
+
+
+def gsv_windows_release(release):
+    """The Windows release zip lock.json's windows entry pins, from GSV_CACHE, where it is downloaded when absent."""
+    archive = GSV_CACHE / ('gsv.cpp-windows-x64-' + release['sha256'] + '.zip')
+    if archive.is_file() and digest(archive) == release['sha256']: return archive
+    GSV_CACHE.mkdir(parents=True, exist_ok=True)
+    partial = archive.with_name(archive.name + '.part')
+    with urllib.request.urlopen(release['url'], timeout=120) as response, partial.open('wb') as out:
+        shutil.copyfileobj(response, out)
+    if digest(partial) != release['sha256']:
+        partial.unlink()
+        raise ValueError('voice_gsv_release_sha256_mismatch: ' + release['url'])
+    os.replace(partial, archive)
+    return archive
+
+
+def visual_studios():
+    """The installation directories of the Visual Studio instances vswhere.exe lists; none without vswhere."""
+    vswhere = Path(os.environ.get('ProgramFiles(x86)', 'C:\\Program Files (x86)')) / 'Microsoft Visual Studio/Installer/vswhere.exe'
+    if not vswhere.is_file(): return []
+    listed = subprocess.check_output([str(vswhere), '-all', '-products', '*', '-property', 'installationPath'],
+                                     text=True, encoding='utf-8')
+    return [Path(line.strip()) for line in listed.splitlines() if line.strip()]
+
+
+def vc_runtime(pin):
+    """{file name: path} of the VC++ runtime DLLs pin (lock.json's vc_runtime) names, from the x64 redist directory of its
+    MSVC version in a Visual Studio vswhere lists; each must have its pinned sha256."""
+    redist = next((path for path in (studio / 'VC/Redist/MSVC' / pin['redist'] / 'x64' for studio in visual_studios())
+                   if path.is_dir()), None)
+    if redist is None:
+        raise ValueError('voice_gsv_vc_runtime_missing: ' + pin['redist'] + ', the MSVC redist voice/gsv/lock.json pins, '
+                         'is in no Visual Studio vswhere.exe lists')
+    found = {}
+    for relative, sha256 in pin['files'].items():
+        path = redist / relative
+        if not path.is_file() or digest(path) != sha256: raise ValueError('voice_gsv_vc_runtime_mismatch: ' + str(path))
+        found[PurePosixPath(relative).name] = path
+    return found
+
+
+def stage_text_frontend(target):
+    """voice/gsv/stage_frontend.py's text sidecar in target: tools/text_sidecar.py, the frontend/ it imports and LICENSES/."""
+    script = GSV / 'stage_frontend.py'
+    if not script.is_file():
+        raise ValueError(f'voice_gsv_frontend_missing: {script} stages the text sidecar the app speaks with')
+    subprocess.run([sys.executable, '-I', str(script), str(target)], check=True)
+
+
+def stage_gsv(payload, platform, python_version):
+    """voice.gsv in payload: gsv_server in bin/ (on Windows the pinned release's exe and ggml DLLs, with the VC++ runtime
+    beside them), the text sidecar runtime.python runs in text-frontend/ and the licenses in LICENSES/; return its
+    arguments for write_component."""
+    payload = Path(payload); payload.mkdir(parents=True)
+    lock = json.loads((GSV / 'lock.json').read_text(encoding='utf-8'))
+    stage_text_frontend(payload / 'text-frontend')
+    binaries = payload / 'bin'; binaries.mkdir()
+    licenses = [path for path in sorted((GSV / 'LICENSES').iterdir()) if path.is_file()]
+    if platform == 'windows-x64':
+        with zipfile.ZipFile(gsv_windows_release(lock['windows'])) as packed:
+            if sorted(packed.namelist()) != sorted(GSV_WINDOWS_FILES):
+                raise ValueError('voice_gsv_release_files: ' + ', '.join(sorted(packed.namelist())))
+            for name in GSV_WINDOWS_FILES: (binaries / name).write_bytes(packed.read(name))
+        for name, path in vc_runtime(lock['vc_runtime']).items(): shutil.copy2(path, binaries / name)
+        licenses += sorted((GSV / 'LICENSES/windows').iterdir())
+        server = 'bin/gsv_server.exe'
+    else:
+        shutil.copy2(gsv_server_macos(), binaries / 'gsv_server')
+        server = 'bin/gsv_server'
+    (payload / 'LICENSES').mkdir()
+    for path in licenses: shutil.copy2(path, payload / 'LICENSES' / path.name)
+    return dict(id='voice.gsv', version=lock['version'],
+                entrypoints={'server': server, 'sidecar': 'text-frontend/tools/text_sidecar.py'},
+                provides={}, requires={'runtime.python': python_version})
+
+
 # Per C11 platform: the harness runtime's platform, runtime.python's staging and the fbx-motion file name.
 PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion'),
              'windows-x64': ('win32-x64', stage_runtime_python_windows, 'fbx-motion.exe')}
@@ -349,6 +449,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, librar
                      'install_hooks': 'agentd/tools/install_hooks.py', 'distribution_seed': 'agentd/distribution_seed.py',
                      'fbx_tool': 'tools/' + fbx_name},
         provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
+    components.append(stage_gsv(stage / 'voice.gsv/payload', platform, python_version))
     stage_ui(web_dist, ui_art, stage / 'web-ui/payload', WINDOWS_UI_ART_SKIPPED if platform == 'windows-x64' else ())
     components.append(dict(id='web-ui', version=build_version, entrypoints={'index': 'ui/main.html'},
                            provides={}, requires={}))

@@ -672,6 +672,10 @@ class GateDaemonTest(unittest.TestCase):
         self.assertFalse((wt / 'agent/.venv').is_symlink())
         for name in ['private', '.local/gate-receipts', '.local/output/rel-1', '.local/output/ui-art-1']:
             self.assertEqual((wt / name).resolve(), self.repo / name)
+        # The gsv.cpp caches a release build fills: shared with the main checkout, which has them before any build ran.
+        for name in ['.local/cache/gsv-server', '.local/cache/gsv-frontend']:
+            self.assertEqual(os.readlink(wt / name), str(self.repo / name))
+            self.assertTrue((wt / name).is_dir(), name)
         self.assertNotEqual(subprocess.run(daemon + [str(self.repo)], capture_output=True).returncode, 0)
 
     def test_link_keeps_a_worktree_s_own_private_copy_and_links_the_rest(self):

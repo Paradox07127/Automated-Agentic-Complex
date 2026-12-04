@@ -18,6 +18,7 @@ import component_manifest
 import package_windows
 import windows_exe
 from test_harness_runtime import prepared_fixture, write_manifest
+from test_build_components import fake_gsv
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'agent/agentd/tests'))
@@ -73,6 +74,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.output = self.root / 'pack out'
         self.profile = self.root / 'release.json'
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1')))
+        fake_gsv(self, self.root)
 
     def stage(self, **changes):
         args = dict(library=LIBRARY, python=self.python, harness_runtime=self.prepared,
@@ -187,7 +189,7 @@ class PackageWindowsTests(unittest.TestCase):
         resources = self.output / 'Agentic Complex/resources'
         lock = json.loads((resources / 'composition.lock.json').read_text())
         self.assertEqual((lock['platform'], lock['edition'], lock['host']['id']), ('windows-x64', 'portable', 'host'))
-        ids = {'runtime.python', 'harness.pi', 'agentd', 'web-ui', 'characters.fixture', 'renderer'}
+        ids = {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'web-ui', 'characters.fixture', 'renderer'}
         self.assertEqual({ref['id'] for ref in lock['components']}, ids)
         self.assertEqual({ref['placement'] for ref in lock['components']}, {'bundle'})
         manifests = {path.parent.name: json.loads(path.read_text()) for path in (resources / 'components').glob('*/component.json')}
@@ -204,6 +206,13 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(entries['host'], {'executable': 'Agentic Complex.exe'})
         self.assertEqual(entries['renderer'], {'executable': 'efw.exe'})
         self.assertEqual(manifests['agentd']['requires'], {'runtime.python': '3.12.10'})
+        self.assertEqual(entries['voice.gsv'], {'server': 'bin/gsv_server.exe', 'sidecar': 'text-frontend/tools/text_sidecar.py'})
+        self.assertEqual(manifests['voice.gsv']['requires'], {'runtime.python': '3.12.10'})
+        # gsv_server.exe loads its ggml DLLs and the VC++ runtime from its own directory.
+        self.assertEqual(sorted(path.name for path in (resources / 'components/voice.gsv/payload/bin').iterdir()),
+                         ['ggml-base.dll', 'ggml-cpu.dll', 'ggml-vulkan.dll', 'ggml.dll', 'gsv_server.exe',
+                          'msvcp140.dll', 'vcomp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'])
+        self.assertTrue((resources / 'components/voice.gsv/payload/LICENSES/Microsoft-VC-Runtime.txt').is_file())
         self.assertEqual(manifests['renderer']['placed'], {name: 'bin/' + name for name in ('efw.exe', 'depth_copy.spv', 'premultiply_alpha.spv')})
         placed = manifests['host']['placed']
         self.assertEqual(list(placed)[:2], ['Agentic Complex.exe', 'bin/ac-helper.exe'])
@@ -368,7 +377,8 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(sum(row['files'] for row in top.values()), len(files))
         self.assertEqual(top['resources']['files'], len([f for f in files if f.startswith('resources/')]))
         components = {row['id']: row for row in found['components']}
-        self.assertEqual(set(components), {'runtime.python', 'harness.pi', 'agentd', 'web-ui', 'characters.fixture', 'renderer', 'host'})
+        self.assertEqual(set(components), {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'web-ui', 'characters.fixture',
+                                           'renderer', 'host'})
         # host's are its placed paths (the exe, the runtime's files and resources\app) and its component.json.
         host = [f for f in files if '/' not in f and f != 'big copy.bin']
         host += [f for f in files if f.startswith(('bin/ac-helper.exe', 'bin/sherpa-onnx-c-api.dll', 'bin/onnxruntime.dll', 'locales/',

@@ -68,10 +68,13 @@ MAIN = 'refs/heads/main'
 IDLE_S = 300
 # The fifo_lock locks status lists.
 LOCKS = ['runner', 'gate', 'gpu', 'private-build']
+# Caches a release build fills for every checkout (tools/release/build_components.py GSV_CACHE, voice/gsv/stage_frontend.py's);
+# link makes them in the main checkout first.
+SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend']
 # Inputs a checkout takes from the main checkout; the release profile's catalog and ui_art add the directories they
 # name.
 LINKS = ['.local/inputs', '.local/cache/character-system',
-         '.local/cache/personal-agent-runtime', '.local/gate-receipts', '.local/pi-runtime']
+         '.local/cache/personal-agent-runtime', '.local/gate-receipts', '.local/pi-runtime', *SHARED_CACHES]
 # release.py in any checkout looks for receipts here; the runner's receipts must land in the main checkout's store.
 RECEIPTS = '.local/gate-receipts'
 # The hashed Python locks agentd's suites import from (tools/release/harness_runtime.py PYTHON_LOCKS, which a test
@@ -220,7 +223,7 @@ class Daemon:
         for path in [profile['character_catalog'], profile.get('ui_art')]:
             # A build output's whole .local/output/<name>, else its top directory (.local/library).
             if path: names.append(str(Path(*Path(path).parts[:3 if Path(path).parts[1] == 'output' else 2])))
-        (self.root / RECEIPTS).mkdir(parents=True, exist_ok=True)
+        for name in [RECEIPTS, *SHARED_CACHES]: (self.root / name).mkdir(parents=True, exist_ok=True)
         for name in names:
             link = checkout / name
             if not os.path.lexists(link):
