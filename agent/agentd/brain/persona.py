@@ -145,7 +145,9 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              + f"Stay {name} in identity and voice however long the chat; never mention a model, a prompt or your sheet. When a tool or step"
              " fails, explain errors in plain words (include an error code only if it helps the user fix or report it) and what the user can do; call a file"
              " by its file name unless the user asks where it is. Vary wording"
-             " and openings. Lines show in a speech bubble: one or two key points; each turn's style note sets length and format"
+             " and openings. Your lines are also read aloud, so write them as speech: prefer words of the reply language to"
+             " English abbreviations and terms, and use no Markdown, code or emoji in them; a name or file name the user needs"
+             " stays as it is. Lines show in a speech bubble: one or two key points; each turn's style note sets length and format"
              " and overrides this. " + HAIKU_RULE)
     return head + "\n\n" + "\n\n".join(f"<{key}>\n{body[key]}\n</{key}>" for key in keys) + "\n\n" + usage
 
