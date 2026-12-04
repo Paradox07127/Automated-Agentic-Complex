@@ -729,6 +729,9 @@
   "src/shell/Toast.module.css": {
     "space": 2
   },
+  "src/surfaces/desktop/BubbleRoot.tsx": {
+    "btn": 1
+  },
   "src/surfaces/desktop/CameraRoot.module.css": {
     "space": 2,
     "radius": 1

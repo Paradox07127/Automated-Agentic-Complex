@@ -1,4 +1,4 @@
-// Browser-preview data of `stack.html#/bubble` (`demo=speech|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|voice|mic|voice-base|voice-base-failed|loading|queue|hidden`,
+// Browser-preview data of `stack.html#/bubble` (`demo=speech|stack|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|voice|mic|voice-base|voice-base-failed|loading|queue|hidden`,
 // `mode=input`, with `demo=comm` for a 通讯窗 two rounds in); native never reads it.
 import type { StackPayload } from '../../../bridge';
 import type { useComm } from '../comm/useComm';
@@ -86,8 +86,9 @@ export function commLog(demo: string | null): CommEntry[] | undefined {
   ];
 }
 
-/** The line a demo plays: her reply for `speech` and `queue`, and for `hidden` as a subtitle. */
+/** The line a demo plays: her reply for `speech` and `queue`, and for `hidden` as a subtitle; for `stack` two more of hers under it. */
 export function bubbleLine(demo: string | null): Parameters<typeof useComm>[0] {
   if (window.agenticComplex) return null;
+  if (demo === 'stack') return 'stack';
   return demo === 'speech' || demo === 'queue' || demo === 'hidden' ? 'reply' : null;
 }

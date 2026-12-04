@@ -2,7 +2,7 @@ import type { StreamEvent, Unsubscribe } from '../../../bridge';
 
 // Scripted `/feed` events for screenshots (the bubble plays `reply` for `#/bubble?demo=speech|hidden`); `still=1` delivers them all at once.
 
-export const COMM_DEMOS = ['reply', 'proactive', 'side', 'error', 'subtitle', 'long'] as const;
+export const COMM_DEMOS = ['reply', 'proactive', 'side', 'error', 'subtitle', 'long', 'stack'] as const;
 export type CommDemo = (typeof COMM_DEMOS)[number];
 
 type Line = Record<string, unknown>;
@@ -52,6 +52,12 @@ function script(demo: CommDemo): Line[] {
       return streamed('d-long', LONG, {}, 6);
     case 'proactive':
       return streamed('d-pro', '这个窗口你已经看了一阵了，要不要我帮你把报错整理一下？', { reason: { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟', activity: 'coding', dwell_min: 12 } });
+    case 'stack':
+      return [
+        ...streamed('d-reply', REPLY),
+        ...streamed('d-look', '你终端里又跑了一遍，这次过了。', { reason: { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟' } }),
+        ...streamed('d-ask', '要我顺手把这次的改动整理成提交说明吗？', { reason: { code: 'long_dwell', kind: 'comment', text: '构建刚通过' } }),
+      ];
     case 'error':
       return [line('d-err', '我去读一下那个日志'), line('d-err', '', { final: true, error: 'kernel_timeout' })];
     case 'side': {

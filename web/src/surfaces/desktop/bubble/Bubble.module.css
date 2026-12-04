@@ -83,6 +83,40 @@
   mask: linear-gradient(transparent, currentcolor 24px);
 }
 
+/* Her earlier lines over her newest: two lines each, dimmer, a rule under each; 2 × 24 + 8 + 1 + 8 = CARD_MAX_H.stack's 65 a row. */
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.past {
+  display: block;
+  margin: 0 0 var(--ef-sp-8);
+  padding: 0 0 var(--ef-sp-8);
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--bubble-t1) 14%, transparent);
+  background: none;
+  color: var(--bubble-t2);
+  font: inherit;
+  text-align: start;
+  text-shadow: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+
+/* The clamp sits inside: on the button itself its bottom padding would show a third line. */
+.past > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.past:hover {
+  color: var(--bubble-t1);
+}
+
 .say :is(ul, ol) { margin: 0; padding-inline-start: 1.55em; }
 .say > :not(:first-child) { margin-top: var(--ef-sp-4); }
 .say code { font-family: var(--ef-font-mono); font-size: max(12px, 0.87em); color: inherit; }
@@ -259,6 +293,7 @@
 
 .act:focus-visible,
 .more:focus-visible,
+.past:focus-visible,
 .x:focus-visible,
 .say:focus-visible {
   outline: 2px solid var(--ef-focus);

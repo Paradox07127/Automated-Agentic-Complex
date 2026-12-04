@@ -25,6 +25,7 @@ import { Speech } from './bubble/Speech';
 import { Thought } from './bubble/Thought';
 import { useBubbleCards } from './bubble/useBubbleCards';
 import { useCollapse, type CollapseTarget } from './bubble/useCollapse';
+import { usePast, type PastRow } from './bubble/usePast';
 import { saidBar, useQuickInput } from './bubble/useQuickInput';
 import { useSpeech } from './bubble/useSpeech';
 import { asksFeedback, ERROR_MS, failOf, lingerMs, type Bar } from './comm/commReducer';
@@ -64,8 +65,9 @@ const PAD_X = 16;
 const PAD_TOP = 22;
 const PAD_BOTTOM = 16;
 /** The tallest card per mode: the text card is padding 13 + kind row 22 + five 24 px lines + one action row 32 + padding 15;
- *  the approval holds a four-line command, a wrapped title and a note; the 通讯窗 is as tall as it is wide. */
-const CARD_MAX_H = { text: 202, confirm: 300, comm: 420 };
+ *  the stack is that card under two of her earlier lines (Bubble.module.css `.past`, 65 a row); the approval holds a four-line
+ *  command, a wrapped title and a note; the 通讯窗 is as tall as it is wide. */
+const CARD_MAX_H = { text: 202, stack: 332, confirm: 300, comm: 420 };
 type Mode = keyof typeof CARD_MAX_H;
 /** The hover actions' room under the text card. */
 const ACTS_H = 40;
@@ -156,13 +158,7 @@ export function BubbleRoot() {
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
   const { bar, side, dispatch, preparing, heldForVoice } = useSpeech(demoLine, still, hovered, state?.playback ?? NO_PLAYBACK, voiceOn);
-  // While the 通讯窗 is open her lines go into its log.
   const commOpen = input.open != null;
-  const hear = input.hear;
-  useEffect(() => {
-    if (!commOpen) return;
-    for (const b of [bar, side]) if (b && b.phase !== 'fading') hear(b);
-  }, [commOpen, bar, side, hear]);
   const all = cards.all;
   // A decision that did not go out (a declined native confirm, busy, offline) shows on the approval card for NOTICE_MS.
   const [decideNote, setDecideNote] = useState<{ text: string } | null>(null);
@@ -256,6 +252,26 @@ export function BubbleRoot() {
   showing.current = pick;
   waited.current = new Map(queue.filter(([k]) => k !== pick));
 
+  // Her lines and thoughts stack while she goes on: what a newer one took the place of stays above it, two rows deep.
+  const drawsHers = pick != null && !commOpen && !confirm && !docked;
+  const hers: PastRow[] | null = !drawsHers
+    ? null
+    : bar && pick === `line:${bar.id}`
+      ? [bar, ...(side ? [side] : [])].map((b) => ({ id: b.id, text: b.text, of: 'line' as const }))
+      : thought && pick === `thought:${thought.id}`
+        ? [{ id: thought.id, text: thought.text, of: 'thought' }]
+        : again && pick.startsWith('again:')
+          ? [{ id: again.id, text: again.text, of: again.kind }]
+          : null;
+  const past = usePast(hers);
+  // While the 通讯窗 is open her lines go into its log, the rows over her newest first.
+  const hear = input.hear;
+  useEffect(() => {
+    if (!commOpen) return;
+    for (const r of past.rows) hear(saidBar(r.id, r.text), r.of);
+    for (const b of [bar, side]) if (b && b.phase !== 'fading') hear(b);
+  }, [commOpen, past.rows, bar, side, hear]);
+
   let kind: BubbleKind = 'speech';
   /** A system event shows in the notice strip, with its kind's colour, icon and word. */
   let strip: { tone: NoticeTone; icon: IconName; word: string; card?: boolean } | null = null;
@@ -333,8 +349,9 @@ export function BubbleRoot() {
     text = hint.title;
   } else if (bar && pick === `line:${bar.id}` && bar.phase === 'error') {
     const { reason, next } = failOf(bar);
-    kind = 'error';
-    main = <p className={bubble.text}>{reason}</p>;
+    // Under rows of hers it says why in the error colour, without the kind row over them all.
+    if (!past.rows.length) kind = 'error';
+    main = <p className={past.rows.length ? bubble.err : bubble.text}>{reason}</p>;
     text = bar.text;
     one = (
       <span className={bubble.acts}>
@@ -392,6 +409,25 @@ export function BubbleRoot() {
       </div>
     );
   }
+  const stacked = hers != null && past.rows.length > 0;
+  if (stacked) {
+    wide = true;
+    main = (
+      <div className={bubble.stack}>
+        {past.rows.map((r) => (
+          <button key={r.id} type="button" className={bubble.past} data-past="" aria-label={`展开全文：${r.text}`} onClick={() => input.expand(saidBar(r.id, r.text))}>
+            <span>{r.text}</span>
+          </button>
+        ))}
+        {main}
+      </div>
+    );
+    const closeNewest = onClose;
+    if (closeNewest) onClose = () => {
+      past.clear();
+      closeNewest();
+    };
+  }
 
   // Docked, only her line shows (in the subtitle bar), so only it runs out.
   const { collapsed, timer } = useCollapse(confirm || (docked && !line) ? null : away, still, hovered || input.open != null);
@@ -401,6 +437,7 @@ export function BubbleRoot() {
   const gone = collapsed && !(heldForVoice && awayKey === `line:${bar?.id}`);
   useEffect(() => {
     if (!gone || awayKey == null) return;
+    if (!awayKey.startsWith('card:')) past.clear();
     if (awayKey.startsWith('line:')) dispatch({ type: 'close', id: awayKey.slice('line:'.length) });
     if (awayKey.startsWith('again:')) setAgain(null);
     if (own && !docked && seen.current !== own.id) getBridge().desktop.unread(own);
@@ -452,6 +489,7 @@ export function BubbleRoot() {
     mode = 'comm';
     const closeComm = () => {
       input.close();
+      past.clear();
       // What she said in it does not pop up again over her head.
       for (const e of input.log) {
         if (e.kind !== 'her') continue;
@@ -480,6 +518,7 @@ export function BubbleRoot() {
       }} onDetails={() => bridge.window.openMain(navRoute(resolveWorkRoute(plugins, { kind: 'item', id: confirm.id })))} />
     );
   } else if (!docked && (said || extra)) {
+    if (said && stacked && !strip) mode = 'stack';
     const notes = (
       <>
         {notice && (
@@ -542,7 +581,7 @@ export function BubbleRoot() {
   const sizing = sized
     ? ({
         width: sized === 'comm' ? COMM_W + 2 * PAD_X : PANEL_W,
-        height: (sized === 'comm' ? 2 * PAD_X : PAD_TOP + PAD_BOTTOM) + CARD_MAX_H[sized] + (sized === 'text' ? ACTS_H : 0),
+        height: (sized === 'comm' ? 2 * PAD_X : PAD_TOP + PAD_BOTTOM) + CARD_MAX_H[sized] + (sized === 'text' || sized === 'stack' ? ACTS_H : 0),
         '--card-max': `${CARD_MAX_H[sized]}px`,
       } as CSSProperties)
     : undefined;
