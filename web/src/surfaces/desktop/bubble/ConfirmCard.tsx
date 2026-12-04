@@ -66,9 +66,11 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
           <Icon name="close" size={14} />
         </button>
       </p>
-      <h4 className={styles.title}>{v.title}</h4>
-      {v.origin && <p className={styles.who}>{v.origin}</p>}
-      {shown && <q className={styles.cmd}>{shown}</q>}
+      <div className={styles.scroll}>
+        <h4 className={styles.title}>{v.title}</h4>
+        {v.origin && <p className={styles.who}>{v.origin}</p>}
+        {shown && <q className={styles.cmd}>{shown}</q>}
+      </div>
       {left != null && (
         <div className={styles.left} aria-hidden="true">
           <i style={{ transform: `scaleX(${left})` }} />

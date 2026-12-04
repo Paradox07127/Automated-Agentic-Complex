@@ -7,7 +7,8 @@ const GLASS = '[data-glass]';
 const SETTLED = ['animationend', 'animationcancel', 'transitionend', 'transitioncancel'];
 
 function collect(root: HTMLElement): Region[] {
-  return [...root.querySelectorAll<HTMLElement>(SELECTOR)].map((el) => {
+  // What is not visible takes no click: it is no region.
+  return [...root.querySelectorAll<HTMLElement>(SELECTOR)].filter((el) => getComputedStyle(el).visibility !== 'hidden').map((el) => {
     const r = el.getBoundingClientRect();
     const region: Region = { x: r.left, y: r.top, width: r.width, height: r.height };
     if (el.hasAttribute('data-drag')) region.drag = true;
@@ -62,7 +63,9 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
       watch();
       later();
     });
-    mo.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-region', 'data-drag', 'data-glass', 'class', 'style'] });
+    // The panels' CSS places a card, or shows the bubble's hover row, by these too, without a resize.
+    const moves = ['data-side', 'data-tip', 'data-mirror', 'data-tail', 'data-mode', 'data-open'];
+    mo.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-region', 'data-drag', 'data-glass', 'class', 'style', ...moves] });
     window.addEventListener('resize', later);
     SETTLED.forEach((type) => root.addEventListener(type, later));
     watch();

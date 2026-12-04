@@ -509,6 +509,7 @@ export function BubbleRoot() {
         one={said ? one : null}
         timer={said ? timer : null}
         speaking={said && line && playing}
+        hovered={hovered}
       >
         {said && main}
         {notes}
@@ -536,7 +537,8 @@ export function BubbleRoot() {
   const shown = body ?? last.current;
   // A fixed size per mode, the card at its top (at its bottom above her): native resizes the panel only when the mode changes.
   const subtitled = docked && bar && !commOpen;
-  const sized = shown && !subtitled ? lastMode.current : null;
+  // Only her line alone runs free in the subtitle; an approval under it keeps its size.
+  const sized = shown && !(subtitled && lastMode.current === 'text') ? lastMode.current : null;
   const sizing = sized
     ? ({
         width: sized === 'comm' ? COMM_W + 2 * PAD_X : PANEL_W,

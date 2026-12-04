@@ -38,6 +38,8 @@ export interface HeadBubbleProps {
   timer?: { key: string; ms: number; total: number; paused: boolean } | null;
   /** Her voice plays: a wave takes the time line's place. */
   speaking?: boolean;
+  /** The pointer is on the card or its actions, by the mouse or native's pointer: the actions and ✕ show. */
+  hovered?: boolean;
   children: ReactNode;
 }
 
@@ -46,7 +48,7 @@ export interface HeadBubbleProps {
  * inner rim together; the kind's row for a reminder, a result or an error, the actions on hover under it and a 2 px time
  * line along the bottom. Its top padding drags the panel.
  */
-export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, children }: HeadBubbleProps) {
+export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, hovered = false, children }: HeadBubbleProps) {
   const head = HEAD[kind];
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -59,6 +61,9 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // Keyboard focus inside shows the actions too.
+  const [focused, setFocused] = useState(false);
+  const open = hovered || focused;
 
   // Inset half a pixel so the 1 px stroke falls inside the card.
   const l = 0.5, t = 0.5, r = size.w - 0.5, b = size.h - 0.5, cx = size.w / 2, k = R - 0.5;
@@ -86,6 +91,9 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
       data-kind={kind}
       data-tail={tail ?? undefined}
       data-speaking={speaking ? '' : undefined}
+      data-open={open ? '' : undefined}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => setFocused(e.currentTarget.contains(e.relatedTarget))}
     >
       {size.w > 0 && (
         <svg className={styles.shape} aria-hidden="true">
@@ -122,7 +130,8 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
           />
         )
       )}
-      {acts && <div className={styles.acts}>{acts}</div>}
+      {/* Shown, the row with its gap to the card is one region, so the pointer crosses into it without leaving the panel. */}
+      {acts && <div className={styles.acts} data-region={open ? '' : undefined}>{acts}</div>}
     </div>
   );
 }

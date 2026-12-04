@@ -583,23 +583,9 @@ export class DesktopAssembly {
   }
 
   private presentPresence(p: Record<string, unknown>): void {
-    const role = p.role as { state?: string } | undefined;
-    const agent = p.agent as { state?: string; since?: number } | undefined;
-    const now = Number(p.sampled_at ?? Date.now() / 1000);
-    const pending = p.pending as Record<string, unknown> | undefined;
-    const sessions = Array.isArray(p.sessions) ? p.sessions : [];
     if (p.thought && p.proactive_speech !== false) this.wakeBubble();
-    if (this.o.avatarHidden() || this.panels.chip.loaded) return;
-    const waiting = ['approvals', 'questions'].some((key) => {
-      const rows = pending?.[key];
-      return (Array.isArray(rows) && rows.length > 0) || Number(pending?.[`${key}_more`] ?? 0) > 0;
-    });
-    const recent = (since: unknown) => typeof since === 'number' && now - since < 8;
-    const relevant = (role?.state && ['thinking', 'running_tool', 'subagent', 'compacting', 'background', 'awaiting_approval', 'awaiting_input', 'error'].includes(role.state))
-      || agent?.state === 'failed' || (agent?.state === 'done' && recent(agent.since))
-      || waiting || Number(pending?.observed_waiting ?? 0) > 0
-      || sessions.some((s) => s?.own_app || ['needs_you', 'error'].includes(s?.status) || (s?.status === 'done' && recent(s.updated_at)));
-    if (relevant) this.panels.chip.start();
+    // The status column always holds her face: a reaped chip comes back with the next presence.
+    if (!this.o.avatarHidden() && !this.panels.chip.loaded) this.panels.chip.start();
   }
 
   /** The presence poll timer runs, between start and stop, only while there is no feed or the feed is failing. */

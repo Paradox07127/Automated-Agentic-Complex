@@ -242,6 +242,17 @@ test('the chip goes opposite her hover buttons without a bubble, and above her h
   assert.equal(overlaps(cardIn(chip.cardInsets, p.chip!.frame), cardIn(withBubble.cardInsets, p.bubble!.frame)), false);
 });
 
+test('with no room for the chip opposite the bubble or above her, it stands under the bubble\'s card, both on screen', () => {
+  const wide: ScreenInfo = { id: 4, frame: r(0, 0, 1440, 900), visibleFrame: r(0, 0, 1440, 900) };
+  const text = { ...bubble, size: { w: 352, h: 280 }, cardInsets: fallbackInsets('bubble') };
+  const { placements: p } = layout(r(280, 350, 200, 400), { screens: [wide], requests: [text, chip] });
+  assert.equal(p.bubble?.side, 'right');
+  const b = cardIn(text.cardInsets, p.bubble!.frame), c = cardIn(chip.cardInsets, p.chip!.frame);
+  assert.equal(overlaps(b, c), false, `bubble ${JSON.stringify(b)} chip ${JSON.stringify(c)}`);
+  const v = inset(wide.visibleFrame, 8);
+  assert.ok(inside(p.bubble!.frame, v) && inside(p.chip!.frame, v));
+});
+
 test('the anchor payload: toHead from the panel centre, y down; room is the visible frame less the edge', () => {
   const { placements: p } = layout(r(600, 100, 200, 400));
   const a = anchorPayload('bubble', p.bubble!, 'settled', r(700, 500, 0, 0), [main]);

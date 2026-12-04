@@ -306,6 +306,29 @@ test('the chip panel loads #/chip, shows with its circle\'s region beside her he
   h.done();
 });
 
+test('an idle presence starts the chip once, and again after the hidden chip was reaped', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const kinds: string[] = [];
+  let feedListener: ((e: StreamEvent) => void) | null = null;
+  const feed: EventSource = { subscribe: (_after, onEvent) => {
+    feedListener = onEvent;
+    return () => { feedListener = null; };
+  } };
+  const idle = JSON.stringify({ role: { state: 'idle', body: { activity: 'idle', mood: 'happy' } }, pending: {}, sessions: [] });
+  const h = setup(['--no-attention'], { feed, makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: idle }) });
+  h.desktop.start();
+  await settle();
+  assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip']);
+  feedListener!({ event: 'presence', id: null, data: '{}' });
+  await settle();
+  assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip']);
+  t.mock.timers.tick(12_001);
+  feedListener!({ event: 'presence', id: null, data: '{}' });
+  await settle();
+  assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip', 'chip']);
+  h.done();
+});
+
 test('on a 200 % display the page\'s reported size is the window\'s size in DIPs', async () => {
   // A placement space of physical pixels, as on Windows; a DIP is two of them.
   const h = setup(['--no-attention'], {

@@ -32,10 +32,20 @@ describe('columnOf: primary marks', () => {
   it('counts approvals, questions and own-app waits, reminders and unread lines', () => {
     const pending = { ...TWO_APPROVALS, questions: [{ id: 'q1' }], approvals_more: 2, reminders: [{ id: 'r1' }], reminders_more: 1 };
     const marks = col(presenceOf({ role: role('running_tool'), pending }), { unread: 4 }).primary;
-    expect(marks.map((m) => [m.kind, m.count])).toEqual([['waiting', 5], ['reminder', 2], ['unread', 4]]);
+    // A reminder past the rows (`reminders_more`) cannot be told due or not: it does not count.
+    expect(marks.map((m) => [m.kind, m.count])).toEqual([['waiting', 5], ['reminder', 1], ['unread', 4]]);
     expect(col(presenceOf({ role: role('awaiting_input') })).primary[0]).toMatchObject({ kind: 'waiting', count: 1 });
     const own = [{ id: 's1', title: 'Claude', state: 'awaiting_approval', status: 'needs_you', own_app: true }];
     expect(col(presenceOf({ sessions: own })).primary[0]).toMatchObject({ kind: 'waiting', count: 1 });
+  });
+
+  it('counts a reminder only once it is due: at 9:00 an armed one at 16:00 has no mark, a triggered one has', () => {
+    const at = (h: number) => SAMPLED + h * 3600;
+    const later = { id: 'r1', text: '交周报', due_at: at(7), state: 'armed' };
+    expect(primary(presenceOf({ pending: { reminders: [later] } }))).toEqual([]);
+    expect(col(presenceOf({ pending: { reminders: [later] } }), {}, null, at(7) * 1000).primary).toMatchObject([{ kind: 'reminder', count: 1 }]);
+    const fired = { id: 'r2', text: '喝水', due_at: at(-1), state: 'triggered' };
+    expect(col(presenceOf({ pending: { reminders: [later, fired], reminders_more: 2 } })).primary).toMatchObject([{ kind: 'reminder', count: 1 }]);
   });
 
   it('has no waiting mark while the bubble shows an approval card, but her face still asks', () => {

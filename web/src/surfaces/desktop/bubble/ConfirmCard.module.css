@@ -4,7 +4,10 @@
   composes: tape from '../../../ui/Tape.module.css';
   position: relative;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   width: 300px;
+  max-height: var(--card-max, none);
   padding: 16px 16px 12px;
   background: var(--ef-paper);
   box-shadow: var(--ef-shadow-card);
@@ -67,6 +70,19 @@
 
 .fold:hover {
   color: var(--ef-paper-text);
+}
+
+/* No taller than the panel's card: the title, origin and command scroll, the tag and the decision row stay. */
+.tag,
+.left,
+.err,
+.row {
+  flex: none;
+}
+
+.scroll {
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .title {

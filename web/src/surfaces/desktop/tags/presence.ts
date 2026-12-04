@@ -84,8 +84,8 @@ export interface PresenceView {
   /** The running focus session (focus.py `presence`): `until` in epoch seconds. */
   focus: { until: number; minutes: number } | null;
   thought: PresenceThought | null;
-  /** Due reminders, rows plus `_more`. */
-  reminders: number;
+  /** Today's reminder rows (`_more` has none): `dueAt` in epoch seconds; a row without either field counts as due. */
+  reminders: { dueAt: number | null; state: string | null }[];
   /** Native could not reach agentd for a while; the rest is the last presence it had. */
   offline: boolean;
   /** The voice service; null from an agentd that does not send it. */
@@ -157,7 +157,7 @@ export function readPresence(raw: unknown): PresenceView {
         : { state: 'idle', since: null, count: 0 },
     focus: focusUntil != null ? { until: focusUntil, minutes: num(focus?.minutes) ?? 0 } : null,
     thought: p?.proactive_speech !== false && thoughtId && thoughtText ? { id: thoughtId, text: thoughtText, offer: str(thought?.offer), reply: str(thought?.reply) } : null,
-    reminders: count(pending, 'reminders'),
+    reminders: (Array.isArray(pending?.reminders) ? pending.reminders : []).map((x) => ({ dueAt: num(obj(x)?.due_at), state: str(obj(x)?.state) })),
     offline: p?.offline === true,
     voice: voiceState ? { state: voiceState, muted: voice?.muted === true } : null,
     observation: { paused: observation?.paused === true, active: observation?.active === true },
@@ -250,10 +250,12 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
     role === 'error' ? `role:${p.role?.runId ?? p.role?.since ?? ''}` : null,
   ].filter((k): k is string => k != null && !seen.has(k));
   const ritual = input.ritual === undefined ? p.ritual : input.ritual;
+  // An armed one later today has not rung yet: the stack it opens lists only the ones due.
+  const reminders = p.reminders.filter((x) => x.state === 'triggered' || (x.dueAt != null ? x.dueAt * 1000 <= now : x.state == null)).length;
   const primary = [
     waiting && asking === 0 ? mark('waiting', { count: Math.max(1, asks + own) }) : null,
     errors.length > 0 ? mark('error', { errors }) : null,
-    p.reminders > 0 ? mark('reminder', { count: p.reminders }) : null,
+    reminders > 0 ? mark('reminder', { count: reminders }) : null,
     unread > 0 ? mark('unread', { count: unread }) : null,
     ritual ? mark('ritual', { ritual: ritual.kind }) : null,
   ].filter((m): m is PrimaryMark => m != null);

@@ -2,7 +2,7 @@ import { act as flush, cleanup, fireEvent, render, screen } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { DesktopAnchor, DesktopCommand, DesktopState, AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
+import type { DesktopAnchor, DesktopCommand, DesktopState, AgenticComplexBridge, PointerState, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import { stackScenario } from '../../src/mock/stack';
@@ -161,6 +161,8 @@ function mountChip() {
   vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => ((presence = cb), () => {}));
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((onState = cb), () => {}));
   vi.spyOn(bridge.window, 'onAnchor').mockImplementation((cb) => ((onAnchor = cb), () => {}));
+  let onPointer: ((p: PointerState) => void) | null = null;
+  vi.spyOn(bridge.window, 'onPointer').mockImplementation((cb) => ((onPointer = cb), () => {}));
   let cards: ((p: StackPayload) => void) | null = null;
   vi.spyOn(bridge.feed, 'subscribe').mockImplementation(() => () => {});
   vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => ((cards = cb), () => {}));
@@ -171,6 +173,7 @@ function mountChip() {
     action,
     openMain,
     cards: (list: StackPayload['cards']) => flush(async () => cards?.({ now: NOW, cards: list, history: [] })),
+    pointer: (p: PointerState) => flush(async () => onPointer?.(p)),
     push: (raw: unknown, s: Partial<DesktopState> = {}, a: DesktopAnchor = ANCHOR) =>
       flush(async () => {
         onAnchor?.(a);
@@ -265,6 +268,17 @@ describe('the status column page', () => {
     expect(c.action).toHaveBeenLastCalledWith('openStack');
     expect(items()).toEqual(['mood']);
     expect(screen.getByRole('img', { name: '平静' })).not.toBeNull();
+  });
+
+  it('a mark clicked away under the mouse leaves no hover behind: native\'s pointer shows the next tip', async () => {
+    const c = mountChip();
+    await c.push(presenceOf({ sessions: [{ id: 's1', title: 'Codex', state: 'error', status: 'error' }] }));
+    fireEvent.mouseEnter(item('error')!);
+    await flush(async () => press('error'));
+    expect(items()).toEqual(['mood']);
+    // jsdom lays nothing out: every mark is at (0, 0), so the pointer there is on the first, her face.
+    await c.pointer({ x: 0, y: 0, inside: true });
+    expect(screen.getByRole('tooltip').textContent).toBe('平静');
   });
 
   it('claims a ritual on a click, and has no mark for it until the next one', async () => {

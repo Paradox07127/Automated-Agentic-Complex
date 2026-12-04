@@ -166,10 +166,17 @@
   transition: opacity 150ms var(--ef-ease-g-fade);
 }
 
-.bubble:hover :is(.acts, .close),
-.bubble:focus-within :is(.acts, .close) {
+/* Hidden, the row is no region (useRegions skips what is not visible): it goes once it has faded, and comes at once. */
+.acts {
+  visibility: hidden;
+  transition: opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
+}
+
+.bubble[data-open] :is(.acts, .close) {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition-delay: 0s;
 }
 
 @keyframes hb-timer {

@@ -58,6 +58,27 @@ test('the tail leaves the card edge toward her head, on the bubble and on the co
   await expect(page.locator('[data-confirm]')).toHaveAttribute('data-tail', 'right');
 });
 
+test('an approval with a long summary and a long command keeps its decision row inside the card and the panel', async ({ page }) => {
+  await open(page, { demo: 'confirm' });
+  const card = page.locator('[data-confirm]');
+  await expect(card).toBeVisible();
+  // The demo's approval is short: its title, origin and command are made long in place.
+  await card.evaluate((c) => {
+    const long = (s: string, n: number) => Array.from({ length: n }, () => s).join('');
+    c.querySelector('h4')!.textContent = long('在补桌面叠卡设计说明时运行构建脚本并清理旧产物，', 4);
+    c.querySelector('h4 + p')!.textContent = long('Codex │ 补桌面叠卡的设计说明，', 3);
+    c.querySelector('q')!.textContent = long('rm -rf build/ && swift build --configuration release && ', 6);
+  });
+  const panel = (await page.locator('[data-surface-root="bubble"]').boundingBox())!;
+  const box = (await card.boundingBox())!;
+  expect(box.height).toBeLessThanOrEqual(300);
+  for (const name of ['详情', '拒绝', '批准']) {
+    const b = (await card.getByRole('button', { name, exact: true }).boundingBox())!;
+    expect(b.y + b.height, name).toBeLessThanOrEqual(box.y + box.height);
+    expect(b.y + b.height, name).toBeLessThanOrEqual(panel.y + panel.height);
+  }
+});
+
 test('with nothing to say there is no bubble', async ({ page }) => {
   await open(page, {});
   await expect(page.locator('[data-surface-root="bubble"]')).toBeAttached();

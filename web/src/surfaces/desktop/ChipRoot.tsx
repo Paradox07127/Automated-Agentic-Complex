@@ -150,7 +150,6 @@ export function ChipRoot() {
       }),
     [],
   );
-  const hovered = mouse ?? pointer;
   const hover = (key: string) => ({ 'data-item': key, onMouseEnter: () => setMouse(key), onMouseLeave: () => setMouse((m) => (m === key ? null : m)) });
 
   const bridge = getBridge();
@@ -211,6 +210,9 @@ export function ChipRoot() {
   const primaries = column.primary.map(primary);
   const ambients = column.ambient.map(ambient);
   const mood = column.mood;
+  // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
+  const drawn = [...(mood ? ['mood'] : []), ...primaries.map((i) => i.key), ...ambients.map((i) => i.key)];
+  const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
   const moodTip = mood ? (mood === 'busy' ? `${MOOD_WORD.busy}：${doing}` : MOOD_WORD[mood]) : '';
   const tipOf = (items: Item[]) => {
     const it = items.find((i) => i.key === hovered);

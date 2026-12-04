@@ -79,6 +79,25 @@ test('chip: her face over the marks in a column at the panel\'s centre, each mar
   await expect(root.getByRole('tooltip')).toHaveText('在处理任务：正在执行 swift test');
 });
 
+test('bubble: its hidden hover row is no region; on hover the whole row is one, flush with the card', async ({ page }) => {
+  const sent = await watchOps(page);
+  await open(page, '/bubble', { demo: 'thought' });
+  const card = page.locator('[data-bubble]');
+  await expect(card).toBeVisible();
+  await page.mouse.move(1, 1);
+  const last = async () => ((await sent('window.setInteractiveRegions')).at(-1) as Box[] | undefined) ?? [];
+  await expect.poll(async () => (await last()).length).toBeGreaterThan(0);
+  const box = (await card.boundingBox())!;
+  const bottom = box.y + box.height;
+  // Settled after the card's own entry: nothing reaches below it.
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 400)));
+  expect((await last()).filter((r) => r.y + r.height > bottom + 0.5)).toEqual([]);
+  await card.hover();
+  await expect.poll(async () => (await last()).some((r) => Math.abs(r.y - bottom) < 0.5 && r.height > 8)).toBe(true);
+  await page.mouse.move(1, 1);
+  await expect.poll(async () => (await last()).filter((r) => r.y + r.height > bottom + 0.5)).toEqual([]);
+});
+
 test('bubble: with nothing to say it shows nothing and reports no region', async ({ page }) => {
   const sent = await watchOps(page);
   await open(page, '/bubble', {});

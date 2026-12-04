@@ -1,7 +1,7 @@
 import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, StackPayload } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge, DesktopAnchor, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { CONFIRM_MS } from '../../src/features/approval/ApprovalCard';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
@@ -113,6 +113,33 @@ describe('the bubble approval card', () => {
     expect(screen.getByRole('alertdialog', { name: /^待批准：/ }).hasAttribute('data-danger')).toBe(true);
     await b.cards([plain]);
     expect(screen.getByRole('alertdialog', { name: /^待批准：/ }).hasAttribute('data-danger')).toBe(false);
+  });
+});
+
+describe('the bubble approval card docked under the menu bar', () => {
+  it('keeps its panel size while her streaming line runs in the subtitle above it', async () => {
+    const approval = demoCard('confirm');
+    const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
+    window.agenticComplex = bridge;
+    window.location.hash = '#/bubble';
+    let cards: ((p: StackPayload) => void) | null = null;
+    let anchor: ((a: DesktopAnchor) => void) | null = null;
+    const feed = new Set<(e: StreamEvent) => void>();
+    vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => ((cards = cb), () => {}));
+    vi.spyOn(bridge.window, 'onAnchor').mockImplementation((cb) => ((anchor = cb), () => {}));
+    vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feed.add(cb), () => feed.delete(cb)));
+    render(<BubbleRoot />);
+    const docked: DesktopAnchor = { panel: 'bubble', state: 'docked', side: 'menubar', docked: 'hidden', far: false, toHead: null, room: { width: 1440, height: 860 } };
+    await flush(async () => anchor?.(docked));
+    await flush(async () => cards?.({ now: Date.now(), cards: [approval], history: [] }));
+    const root = document.querySelector<HTMLElement>('[data-surface-root="bubble"]')!;
+    const size = () => [root.style.width, root.style.height];
+    const before = size();
+    expect(before).toEqual(['352px', '338px']);
+    const line = (text: string) => JSON.stringify({ line_id: 'l1', text_delta: text, final: false, cancelled: false, error: null, lane: 'character', reason: null });
+    await flush(async () => feed.forEach((cb) => cb({ event: 'line', id: 'x', data: line('我先看一下这条命令要动哪些文件，') })));
+    expect(screen.getByRole('alertdialog', { name: /^待批准：/ })).toBeTruthy();
+    expect(size()).toEqual(before);
   });
 });
 
