@@ -1,0 +1,282 @@
+"""The resident MLX v5turbo engine behind gsv_mlx_server: base models, the current voice's AR, per-reference cache,
+segment streaming as gsv_server does it, and unloading after a quiet spell."""
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+import ctypes
+import glob
+import json
+import os
+import random
+import threading
+import time
+import urllib.request
+
+import mlx.core as mx
+import numpy as np
+
+# cfm.py compiles a new closure on every call, so compiling retraces the DiT for every segment and costs more than it
+# saves; must be set before cfm.py reads it per call.
+os.environ.setdefault("GSOVITS_DIT_STEP_COMPILE", "0")
+
+from ar_fast import FastAR
+from ar_gguf import load_ar
+from audio import load_audio
+from gsvmlx.io import load_mlx_safetensors
+from gsvmlx.model_cache import clear_model_cache
+from gsvmlx.pipeline import denorm_spec, load_sovits_v3, load_vocoder_v4, norm_spec
+from gsvmlx.sovits.cfm import synthesize_v5_mel
+from gsvmlx.text.bert import BertModel
+from gsvmlx.text.hubert import HubertModel
+from gsvmlx.text.mel_frontend import mel_spectrogram, spectrogram
+
+SR = 48000
+QOS_CLASS_USER_INTERACTIVE = 0x21  # <sys/qos.h>
+PUNCT = set("。！？；：，、…—.!?;:,~\n")
+
+
+def split_text_stream(text, min_chars=4, max_chars=60):
+    """gsv_server's streaming split (svc_core.h:317): cut after punctuation, join pieces up to min_chars, hard-cut
+    any piece longer than max_chars."""
+    raw, cur = [], ""
+    for ch in text:
+        cur += ch
+        if ch in PUNCT:
+            raw.append(cur)
+            cur = ""
+    if cur:
+        raw.append(cur)
+    out, acc = [], ""
+    for s in raw:
+        if len(s) > max_chars:
+            if acc:
+                out.append(acc)
+                acc = ""
+            out += [s[i:i + max_chars] for i in range(0, len(s), max_chars)]
+            continue
+        acc += s
+        if len(acc) >= min_chars:
+            out.append(acc)
+            acc = ""
+    if acc:
+        out.append(acc)
+    return out or [text]
+
+
+class LRU(OrderedDict):
+    def __init__(self, size):
+        super().__init__()
+        self.size = size
+
+    def get_or(self, key, make):
+        if key in self:
+            self.move_to_end(key)
+            return self[key]
+        value = self[key] = make()
+        while len(self) > self.size:
+            self.popitem(last=False)
+        return value
+
+
+class Engine:
+    def __init__(self, models_dir, sidecar, idle_unload_s, log):
+        """models_dir: the gsv base directory (voices/ beside it, MLX exports under mlx/); sidecar: (host, port) of
+        text_sidecar.py; idle_unload_s: seconds without a request before the models are released (0 = never)."""
+        self.models_dir, self.sidecar, self.idle_unload_s, self.log = models_dir, sidecar, idle_unload_s, log
+        self.lock = threading.Lock()  # one request (load, voice switch or synthesis) at a time
+        # MLX streams are per thread and a lazy array only evaluates on the thread that built it, so every MLX call
+        # runs on this one thread.
+        self._mlx = ThreadPoolExecutor(1, thread_name_prefix="mlx", initializer=lambda: ctypes.CDLL(None)
+                                       .pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0))
+        self._g2p = ThreadPoolExecutor(1, thread_name_prefix="g2p")  # sidecar calls, off the MLX thread
+        self.texts = LRU(64)  # (text, lang) -> (phone ids, [1024, phones] BERT features)
+        self.voice = ""  # the current voice's name; "" before the first switch
+        self.loaded = False
+        self.last_used = time.monotonic()
+        self.run(self._unload)
+        threading.Thread(target=self._idle_loop, daemon=True).start()
+
+    def run(self, fn, *args):
+        return self._mlx.submit(fn, *args).result()
+
+    # ---- models ----
+    def _unload(self):
+        self.bert = self.sov = self.voc = self.gpt = None
+        self.voice_ar = None  # (name, ar path) of the loaded AR
+        self.refs = LRU(4)
+        self.loaded = False
+        clear_model_cache()  # the gsvmlx loaders keep their last model in a module-level cache
+        mx.clear_cache()
+
+    def ensure_loaded(self):
+        with self.lock:
+            self.run(self._load)
+
+    def _load(self):
+        if self.loaded:
+            return
+        t = time.perf_counter()
+        m = os.path.join(self.models_dir, "mlx")
+        self.bert = BertModel({k: v for k, v in load_mlx_safetensors(m + "/bert/bert.safetensors").items()
+                               if "position_ids" not in k}, json.load(open(m + "/bert/config.json")))
+        self.sov, _ = load_sovits_v3(m + "/v5turbo", "v5turbo")
+        self.voc = load_vocoder_v4(m + "/v5_vocoder", dtype=mx.float16)
+        self.loaded = True
+        self.log(f"base loaded in {time.perf_counter() - t:.2f} s")
+        t = time.perf_counter()
+        self._warm()
+        self.log(f"base warmed in {time.perf_counter() - t:.2f} s")
+
+    def _warm(self):
+        """Runs BERT, the reference path, decode_encp, the DiT and the vocoder once on synthetic input, so the first
+        request does not pay for MLX's graph tracing and Metal pipeline builds."""
+        rng = np.random.default_rng(0)
+        mx.eval(self.bert.get_bert_feature(mx.array([[101] + [100] * 8 + [102]], mx.int32), mx.ones((1, 10)), [2] * 8))
+        noise = lambda n: (rng.standard_normal(n) * 0.05).astype(np.float32)
+        ref = self._ref(noise(16000 * 5), noise(32000 * 5), [int(i) for i in rng.integers(1, 300, 30)],
+                        np.zeros((1024, 30), np.float32))
+        codes = mx.array(rng.integers(0, 1024, (1, 60)), mx.int32)
+        self._synth(ref, codes, [int(i) for i in rng.integers(1, 300, 20)], 1.0, 4, 0.0, mx.random.key(0))
+
+    def _idle_loop(self):
+        while True:
+            time.sleep(5)
+            if (self.idle_unload_s and self.loaded and time.monotonic() - self.last_used > self.idle_unload_s
+                    and self.lock.acquire(blocking=False)):
+                try:
+                    self.run(self._unload)
+                    self.log(f"models released after {self.idle_unload_s} s idle")
+                finally:
+                    self.lock.release()
+
+    def voices(self):
+        """{name: ar path} of every voices/<dir>/manifest.json."""
+        found = {}
+        for path in glob.glob(os.path.join(self.models_dir, "voices", "*", "manifest.json")):
+            doc = json.load(open(path))
+            found[doc["name"]] = os.path.join(os.path.dirname(path), doc["ar"])
+        return found
+
+    def switch_voice(self, name):
+        """Load name's AR unless it is current; KeyError when no manifest names it."""
+        ar = self.voices()[name]
+        with self.lock:
+            self.run(self._switch, name, ar)
+
+    def _switch(self, name, ar):
+        self._load()
+        if self.voice_ar != (name, ar):
+            t = time.perf_counter()
+            self.gpt = FastAR(load_ar(ar))
+            self.gpt.warm((15, 1.0, 1.0, 1.35))  # gsv_server's sampling defaults; agentd sends none
+            self.voice_ar, self.voice = (name, ar), name
+            self.refs.clear()
+            self.log(f"voice {name} loaded in {time.perf_counter() - t:.2f} s")
+
+    # ---- text and reference ----
+    def g2p(self, text, lang):
+        req = urllib.request.Request(f"http://{self.sidecar[0]}:{self.sidecar[1]}/g2p",
+                                     data=json.dumps({"text": text, "lang": lang}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read())
+
+    def sidecar_alive(self):
+        try:
+            with urllib.request.urlopen(f"http://{self.sidecar[0]}:{self.sidecar[1]}/health", timeout=1) as r:
+                return r.status == 200
+        except OSError:
+            return False
+
+    def _bert(self, g):
+        """[1024, phones] BERT features: per bert_seg scattered at its start (mixed language), else the whole text."""
+        feats = np.zeros((1024, len(g["phones"])), np.float32)
+        segs = g["bert_segs"] or ([{"ids": g["bert_ids"], "w2p": g["word2ph"], "start": 0}] if g["bert_ids"] else [])
+        for s in segs:
+            x = np.array(self.bert.get_bert_feature(mx.array([s["ids"]], mx.int32),
+                                                    mx.ones((1, len(s["ids"])), mx.float32), s["w2p"]), np.float32)
+            feats[:, s["start"]:s["start"] + x.shape[1]] = x
+        return feats
+
+    def text_prep(self, text, lang, g2p=None):
+        """g2p: a future of self.g2p(text, lang) already sent, or None to call it here."""
+        def make():
+            g = g2p.result() if g2p else self.g2p(text, lang)
+            return g["phones"], self._bert(g)
+        return self.texts.get_or((text, lang), make)
+
+    def ref_prep(self, ref_path, prompt_text, prompt_lang):
+        return self.refs.get_or((ref_path, os.path.getmtime(ref_path), prompt_text, prompt_lang), lambda: self._ref(
+            load_audio(ref_path, 16000), load_audio(ref_path, 32000), *self.text_prep(prompt_text, prompt_lang)))
+
+    def _ref(self, w16, w32, p_ids, p_bert):
+        """The reference's prompt codes, mel and features; w16, w32: its audio at 16 and 32 kHz."""
+        w16 = np.concatenate([w16, np.zeros(9600, np.float32)])  # + 0.3 s, as upstream
+        m = os.path.join(self.models_dir, "mlx", "hubert")
+        w = load_mlx_safetensors(m + "/hubert.safetensors")
+        hubert = HubertModel({k: w[k].astype(mx.float16) for k in w}, json.load(open(m + "/config.json")))
+        prompt_sem = self.sov.extract_latent(mx.transpose(hubert(mx.array(w16[None])), (0, 2, 1)))
+        refer = spectrogram(mx.array(w32[None]), 2048, 640, 2048)[:, :704, :]
+        mask = mx.ones((1, 1, refer.shape[2]), dtype=refer.dtype)
+        ge = self.sov.ref_enc(refer * mask, mask)
+        fea_ref, ge = self.sov.decode_encp(prompt_sem[None], mx.array([p_ids], mx.int32), refer=refer, ge=ge)
+        mel2 = norm_spec(mel_spectrogram(mx.array(w32[None]), 1280, 100, 32000, 320, 1280, 0, None, center=False))
+        mx.eval(prompt_sem, fea_ref, ge, mel2)
+        return dict(prompt_sem=prompt_sem, refer=refer, ge=ge, fea_ref=fea_ref, mel2=mel2, p_ids=p_ids, p_bert=p_bert)
+
+    # ---- synthesis ----
+    def segment(self, ref, text, p, timing, g2p=None):
+        t = time.perf_counter()
+        ids, bert = self.text_prep(text, p["text_lang"], g2p)
+        timing["text"] += time.perf_counter() - t
+        t = time.perf_counter()
+        seq = self.gpt.infer(mx.array([ref["p_ids"] + ids], mx.int32),
+                             mx.array(np.concatenate([ref["p_bert"], bert], axis=1)[None]), ref["prompt_sem"],
+                             top_k=p["top_k"], top_p=p["top_p"], temperature=p["temperature"],
+                             repetition_penalty=p["repetition_penalty"], early_stop_num=p["max_steps"], key=p["key"])
+        mx.eval(seq)
+        timing["ar"] += time.perf_counter() - t
+        timing["tokens"] += int(seq.shape[1])
+        t = time.perf_counter()
+        audio = self._synth(ref, seq, ids, p["speed_factor"], p["sample_steps"], p["cfg_rate"], p["key"])
+        timing["synth"] += time.perf_counter() - t
+        return audio
+
+    def _synth(self, ref, codes, ids, speed, steps, cfg, key):
+        """48 kHz float32 PCM for semantic codes [1, T] and the segment's phone ids."""
+        fea, _ = self.sov.decode_encp(codes[:, None, :], mx.array([ids], mx.int32), refer=ref["refer"], ge=ref["ge"],
+                                      speed=speed)
+        mel = synthesize_v5_mel(self.sov, ref["fea_ref"], fea, ref["mel2"], sample_steps=steps, cfg_rate=cfg, key=key)
+        audio = self.voc.infer(denorm_spec(mel))
+        mx.eval(audio)
+        return np.array(audio, np.float32)[0, 0]
+
+    def synth_stream(self, p, timing):
+        """Yields float32 48 kHz PCM: each text segment's audio, with fragment_interval of silence between them."""
+        name = p["voice"] or self.voice  # the current voice's AR is gone after an idle unload
+        voices = self.voices() if name else {}
+        with self.lock:
+            self.last_used = time.monotonic()
+
+            def begin():
+                if name:
+                    self._switch(name, voices[name])
+                self._load()
+                if self.gpt is None:
+                    raise RuntimeError("no voice loaded")
+                p["key"] = mx.random.key(p["seed"] if p["seed"] >= 0 else random.getrandbits(31))
+                return self.ref_prep(p["ref_audio_path"], p["prompt_text"], p["prompt_lang"])
+            segs = split_text_stream(p["text"])
+            timing["segments"] = len(segs)
+            lang = p["text_lang"]
+            g2ps = [None if (seg, lang) in self.texts else self._g2p.submit(self.g2p, seg, lang) for seg in segs]
+            try:
+                t = time.perf_counter()
+                ref = self.run(begin)
+                timing["ref"] = time.perf_counter() - t
+                for i, seg in enumerate(segs):
+                    yield self.run(self.segment, ref, seg, p, timing, g2ps[i])
+                    if i + 1 < len(segs) and p["fragment_interval"] > 0:
+                        yield np.zeros(int(p["fragment_interval"] * SR), np.float32)
+            finally:
+                self.run(mx.clear_cache)  # also after a client that hung up mid-stream
+                self.last_used = time.monotonic()

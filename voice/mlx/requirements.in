@@ -1,0 +1,5 @@
+mlx==0.32.2
+numpy==2.5.2
+safetensors==0.8.0
+gguf==0.19.0
+av==18.1.1
