@@ -677,21 +677,21 @@ Outcome asr_unavailable(std::string why, bool retryable = false) {
 
 enum Modifier : unsigned { kControl = 1, kAlt = 2, kShift = 4, kWin = 8 };
 
-// One key with exactly these modifiers held, or right Alt on its own.
+// One key with exactly these modifiers held, or right Alt or right Ctrl on its own.
 struct Combo {
-    bool right_alt = false;
-    unsigned key = 0;  // a virtual-key code
+    unsigned lone = 0;  // VK_MENU or VK_CONTROL: the right one of that key alone; 0 for a key with modifiers
+    unsigned key = 0;   // a virtual-key code
     unsigned modifiers = 0;
     bool operator==(const Combo& other) const {
-        return right_alt == other.right_alt && key == other.key && modifiers == other.modifiers;
+        return lone == other.lone && key == other.key && modifiers == other.modifiers;
     }
 };
 
 // Config.parseHotkey's names; empty when combo is set, else why not.
 std::string parse_combo(const std::string& text, Combo& combo) {
     std::string name = ascii_lower(text);
-    if (name == "right_option") {
-        combo.right_alt = true;
+    if (name == "right_option" || name == "right_control") {
+        combo.lone = name == "right_option" ? VK_MENU : VK_CONTROL;
         return {};
     }
     std::vector<std::string> parts;
@@ -753,22 +753,36 @@ bool hotkey_taken(const Combo& combo) {
     return GetLastError() == ERROR_HOTKEY_ALREADY_REGISTERED;
 }
 
-// The replay's switch: ptt.register of right_option then feeds ptt_key, as Raw Input reports them, an AltGr hold with Q
-// typed during it and a hold without a key, so ptt.down, ptt.typed and ptt.up come without a key pressed.
+// The replay's switch: ptt.register of right_option or right_control then feeds ptt_key, as Raw Input reports them,
+// holds of that key with a letter typed during one, so ptt.down, ptt.typed and ptt.up come without a key pressed.
 bool ptt_probe() { return GetEnvironmentVariableW(L"AC_HELPER_PTT_PROBE", nullptr, 0) > 0; }
 
-void probe_holds() {
-    // VKey, MakeCode and Flags; AltGr's synthetic left Ctrl comes before its right Alt, which repeats while held.
-    static const unsigned keys[][3] = {
+template <size_t N>
+void feed(const unsigned (&keys)[N][3]) {
+    for (const auto& key : keys) {
+        Sleep(20);
+        ptt_key(key[0], key[1], key[2]);
+    }
+}
+
+void probe_holds(unsigned lone) {
+    // VKey, MakeCode and Flags. An AltGr hold with Q typed, then one without a key; AltGr's synthetic left Ctrl comes
+    // before its right Alt, which repeats while held.
+    static const unsigned alt[][3] = {
         {VK_CONTROL, 0x1D, RI_KEY_MAKE}, {VK_MENU, 0x38, RI_KEY_E0},       {'Q', 0x10, RI_KEY_MAKE},
         {'Q', 0x10, RI_KEY_BREAK},       {VK_MENU, 0x38, RI_KEY_E0},       {VK_CONTROL, 0x1D, RI_KEY_BREAK},
         {VK_MENU, 0x38, RI_KEY_E0 | RI_KEY_BREAK},
         {VK_CONTROL, 0x1D, RI_KEY_MAKE}, {VK_MENU, 0x38, RI_KEY_E0},       {VK_CONTROL, 0x1D, RI_KEY_BREAK},
         {VK_MENU, 0x38, RI_KEY_E0 | RI_KEY_BREAK}};
-    for (const auto& key : keys) {
-        Sleep(20);
-        ptt_key(key[0], key[1], key[2]);
-    }
+    // A left Ctrl hold with C typed, which is not the combo; a right Ctrl hold with C typed, then one without a key.
+    static const unsigned control[][3] = {
+        {VK_CONTROL, 0x1D, RI_KEY_MAKE},          {'C', 0x2E, RI_KEY_MAKE},  {'C', 0x2E, RI_KEY_BREAK},
+        {VK_CONTROL, 0x1D, RI_KEY_BREAK},
+        {VK_CONTROL, 0x1D, RI_KEY_E0},            {'C', 0x2E, RI_KEY_MAKE},  {'C', 0x2E, RI_KEY_BREAK},
+        {VK_CONTROL, 0x1D, RI_KEY_E0},            {VK_CONTROL, 0x1D, RI_KEY_E0 | RI_KEY_BREAK},
+        {VK_CONTROL, 0x1D, RI_KEY_E0},            {VK_CONTROL, 0x1D, RI_KEY_E0 | RI_KEY_BREAK}};
+    if (lone == VK_MENU) feed(alt);
+    else feed(control);
 }
 
 void ptt_answered() {
@@ -778,8 +792,13 @@ void ptt_answered() {
 
 void ptt_probe_answered() {
     ptt_answered();
+    unsigned lone;
+    {
+        std::lock_guard<std::mutex> hold(g_ptt_lock);
+        lone = g_combo.lone;
+    }
     try {
-        std::thread(probe_holds).detach();
+        std::thread(probe_holds, lone).detach();
     } catch (const std::exception&) {
     }
 }
@@ -885,14 +904,14 @@ void ptt_key(unsigned vkey, unsigned make_code, unsigned flags) {
         else if (vkey == VK_RWIN) bit = 0x80;
         g_held = up ? g_held & ~bit : g_held | bit;
         if (!g_ptt_registered) return;
-        // A key typed while right Alt is held means AltGr typing, not speaking.
-        if (g_combo.right_alt && g_ptt_down && !up && !bit && !g_ptt_typed) {
+        // A key typed while right Alt or right Ctrl is held means AltGr typing or a Ctrl shortcut, not speaking.
+        if (g_combo.lone && g_ptt_down && !up && !bit && !g_ptt_typed) {
             g_ptt_typed = true;
             event = "ptt.typed";
         }
         // AltGr's synthetic left Ctrl is another key: right_option watches right Alt alone.
-        bool hit = g_combo.right_alt ? vkey == VK_MENU && extended : vkey == g_combo.key;
-        if (hit && !up && !g_ptt_down && (g_combo.right_alt || held_modifiers() == g_combo.modifiers)) {
+        bool hit = g_combo.lone ? vkey == g_combo.lone && extended : vkey == g_combo.key;
+        if (hit && !up && !g_ptt_down && (g_combo.lone || held_modifiers() == g_combo.modifiers)) {
             g_ptt_down = true;
             g_ptt_typed = false;
             event = "ptt.down";
@@ -914,14 +933,14 @@ Outcome ptt_register(const json::Value& params) {
     Outcome out = success(std::move(result));
     std::lock_guard<std::mutex> hold(g_ptt_lock);
     if (g_ptt_registered && g_combo == wanted) return out;
-    if (!wanted.right_alt && hotkey_taken(wanted)) return failure("hotkey_taken", "another program holds the combo");
+    if (!wanted.lone && hotkey_taken(wanted)) return failure("hotkey_taken", "another program holds the combo");
     // No event of the old combo follows, and none of the new one before this answer.
     *g_ptt_live = false;
     g_ptt_live = std::make_shared<std::atomic<bool>>(false);
     g_combo = wanted;
     g_ptt_registered = true;
     g_ptt_down = false;
-    out.answered = wanted.right_alt && ptt_probe() ? ptt_probe_answered : ptt_answered;
+    out.answered = wanted.lone && ptt_probe() ? ptt_probe_answered : ptt_answered;
     return out;
 }
 

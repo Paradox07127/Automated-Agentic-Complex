@@ -143,7 +143,7 @@ The shell registers these hot keys with Electron's `globalShortcut` once the des
 | `hotkey_click_through` | `control+option+p` | Temporary click-through for everything |
 | `hotkey_radial_menu` | `control+option+r` | Open or close the command ring |
 | `hotkey_selection` | `control+option+s` | Read the selected text and send it with quick input |
-| `voice_hotkey` | `right_option` | Push to talk (registered through the helper) |
+| `voice_hotkey` | macOS `right_option`, Windows `right_control` | Push to talk (registered through the helper) |
 
 An empty value registers nothing. Names that fail to register (taken by another program, or not a hot key) are marked on the settings page. With `--no-attention` none is registered.
 
@@ -151,7 +151,7 @@ An empty value registers nothing. Names that fail to register (taken by another 
 
 `src/common/push-to-talk.ts` combines the helper's ops:
 
-- While agentd runs and the helper has shaken hands, the shell registers `voice_hotkey`. `right_option` starts after being held 0.15 s; a key combo starts at once.
+- While agentd runs and the helper has shaken hands, the shell registers `voice_hotkey`. A lone key (`right_option`, and on Windows also `right_control`) starts after being held 0.15 s; a key combo starts at once.
 - Starting first interrupts her: a C3 `stop_speech`, then `POST /turn/cancel` (`reason: "barge_in"`). With the microphone granted it records; when undecided it shows the system prompt first and does not record this time.
 - On release, a hold under 0.3 s or no recognized text sends nothing; otherwise it sends `POST /say` (`source: "voice"`). Each send carries a new `Idempotency-Key`, and a dropped connection is retried once with the same key.
 

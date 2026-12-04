@@ -35,7 +35,7 @@ function window() {
   return { contents, press };
 }
 
-function setup(o: { modifiers?: HelperReply; noWindow?: boolean } = {}) {
+function setup(o: { modifiers?: HelperReply; noWindow?: boolean; platform?: 'mac' | 'windows' } = {}) {
   const w = window();
   const timers: { ms: number; fn: () => void; cancelled: boolean }[] = [];
   const asked: string[] = [];
@@ -50,6 +50,7 @@ function setup(o: { modifiers?: HelperReply; noWindow?: boolean } = {}) {
       timers.push(t);
       return () => { t.cancelled = true; };
     } },
+    ...(o.platform && { platform: o.platform }),
   });
   return { ...w, timers, asked, recorder };
 }
@@ -177,8 +178,44 @@ test('HotkeyName.rightOption: right Option pressed and released alone, with no m
   assert.equal(await notAllowed, 'control+option+s');
 });
 
+test('HotkeyName.rightControl: on Windows right Ctrl pressed and released alone is right_control, right Alt still right_option; not on macOS', { timeout: 10_000 }, async () => {
+  const s = setup({ platform: 'windows' });
+  const recorded = s.recorder.record(true);
+  assert.equal(s.press(key('ControlRight', 'c')), false);
+  assert.equal(s.press(key('ControlRight', '', 'keyUp')), false);
+  assert.equal(await recorded, 'right_control');
+  assert.deepEqual(s.asked, ['input.modifiers']);
+
+  const alt = setup({ platform: 'windows' });
+  const byAlt = alt.recorder.record(true);
+  alt.press(key('AltRight', 'a'));
+  alt.press(key('AltRight', '', 'keyUp'));
+  assert.equal(await byAlt, 'right_option');
+
+  // Right Ctrl with C is Ctrl+C, not right Ctrl alone.
+  const combo = setup({ platform: 'windows' });
+  const byCombo = combo.recorder.record(true);
+  combo.press(key('ControlRight', 'c'));
+  assert.equal(combo.press(key('KeyC', 'c')), true);
+  combo.press(key('ControlRight', '', 'keyUp'));
+  assert.equal(await byCombo, 'control+c');
+  await settle(10);
+  assert.deepEqual(combo.asked, []);
+
+  for (const [platform, allowed] of [['windows', false], ['mac', true]] as const) {
+    const no = setup({ platform });
+    const none = no.recorder.record(allowed);
+    no.press(key('ControlRight', 'c'));
+    no.press(key('ControlRight', '', 'keyUp'));
+    await settle(10);
+    assert.deepEqual(no.asked, [], platform);
+    no.recorder.cancel();
+    assert.equal(await none, null);
+  }
+});
+
 /** settingsOps over a config.json in a temporary directory; `refused` stands for the hot keys the system did not take. */
-function settings(o: { refused?: Record<string, string>; record?: OpsContext['recordHotkey'] } = {}) {
+function settings(o: { refused?: Record<string, string>; record?: OpsContext['recordHotkey']; platform?: 'mac' | 'windows' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'settings-'));
   const path = join(dir, 'config.json');
   const saved: [string, string][] = [];
@@ -188,6 +225,7 @@ function settings(o: { refused?: Record<string, string>; record?: OpsContext['re
     saved: { fps: () => {}, hotkey: (k: string, n: string) => saved.push([k, n]) }, settingsChanges: silentSource, log: () => {},
     unregisteredHotkeys: () => o.refused ?? {},
     recordHotkey: o.record === undefined ? async (rightOption: boolean) => { recordings.push(rightOption); return 'control+option+k'; } : o.record,
+    ...(o.platform && { platform: o.platform }),
   } as unknown as OpsContext;
   const ops = new Map(Object.entries(settingsOps(ctx)));
   const page = new PageSession(() => {});
@@ -207,6 +245,10 @@ test('settings.recordHotkey: the key caps of the recorded hot key, or null; righ
   try {
     assert.deepEqual(await none.call('settings.recordHotkey', 'hk_quick'), { ok: true, value: null });
   } finally { none.done(); }
+  const windows = settings({ record: async () => 'right_control', platform: 'windows' });
+  try {
+    assert.deepEqual(await windows.call('settings.recordHotkey', 'hk_ptt'), { ok: true, value: '右⌃' });
+  } finally { windows.done(); }
   const absent = settings({ record: null });
   try {
     assert.deepEqual(await absent.call('settings.recordHotkey', 'hk_quick'),

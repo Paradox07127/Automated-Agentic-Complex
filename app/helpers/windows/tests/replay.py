@@ -1004,7 +1004,7 @@ def hotkey_ok(combo):
     """Whether the Windows helper registers combo: Config.parseHotkey's names without the Windows key."""
     parts = combo.lower().split('+')
     keys = {'space', *'abcdefghijklmnopqrstuvwxyz', *'0123456789', *(f'f{n}' for n in range(1, 13))}
-    return parts == ['right_option'] or (parts[-1] in keys and
+    return parts in (['right_option'], ['right_control']) or (parts[-1] in keys and
                                          all(p in ('control', 'ctrl', 'option', 'alt', 'shift') for p in parts[:-1]))
 
 
@@ -1043,7 +1043,7 @@ def voice(exe, checks):
 
     helper.request(HELLO)
     for combo, want in (('command+space', 'bad_hotkey'), ('control+f99', 'bad_hotkey'), ('right_option', None),
-                        ('right_option', None), ('control+option+space', None)):
+                        ('right_option', None), ('right_control', None), ('control+option+space', None)):
         got = ask('ptt.register', combo=combo)
         checks.expect(code(got) == want if want else got.get('result') == {'registered': True},
                       f'voice ptt.register {combo}', f'answer {got!r:.300}')
@@ -1110,23 +1110,28 @@ def taken(ask, checks):
 
 
 def voice_typed(exe, checks):
-    """right_option with AC_HELPER_PTT_PROBE, whose helper feeds its Raw Input path an AltGr hold with Q typed during it
-    and then a hold without a key (no key is pressed on this host): ptt.down, ptt.typed, ptt.up, then ptt.down and
-    ptt.up without ptt.typed; the session passes validate.check."""
-    helper = Helper(exe, env=dict(os.environ, AC_HELPER_PTT_PROBE='1'))
-    helper.request(HELLO)
-    got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'ptt.register', 'params': {'combo': 'right_option'}}) or {}
-    checks.expect(got.get('result') == {'registered': True}, 'voice probe ptt.register right_option',
-                  f'answer {got!r:.300}')
-    helper.wait_event(lambda e: len([x for x in helper.events if x['event'].startswith('ptt.')]) >= 5, 3)
-    names = [e['event'] for e in helper.events if e['event'].startswith('ptt.')]
-    checks.expect(names == ['ptt.down', 'ptt.typed', 'ptt.up', 'ptt.down', 'ptt.up'],
-                  'voice probe: a key typed during right Alt is ptt.typed, once; a hold without one is not', f'{names}')
-    got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'ptt.unregister', 'params': {}}) or {}
-    checks.expect(got.get('result') == {'unregistered': True}, 'voice probe ptt.unregister', f'answer {got!r:.300}')
-    checks.expect(helper.exit_code() == 0, 'voice probe session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'voice probe session validate.check', problem)
+    """right_option and right_control with AC_HELPER_PTT_PROBE, whose helper feeds its Raw Input path holds of that key
+    (no key is pressed on this host): right_option's AltGr hold with Q typed during it, then a hold without a key;
+    right_control's left Ctrl hold with C typed during it, which is not the combo, then a right Ctrl hold with C and one
+    without a key. Each gives ptt.down, ptt.typed, ptt.up, then ptt.down and ptt.up without ptt.typed; the session
+    passes validate.check."""
+    for combo, held in (('right_option', 'right Alt'), ('right_control', 'right Ctrl')):
+        helper = Helper(exe, env=dict(os.environ, AC_HELPER_PTT_PROBE='1'))
+        helper.request(HELLO)
+        got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'ptt.register', 'params': {'combo': combo}}) or {}
+        checks.expect(got.get('result') == {'registered': True}, f'voice probe ptt.register {combo}',
+                      f'answer {got!r:.300}')
+        helper.wait_event(lambda e: len([x for x in helper.events if x['event'].startswith('ptt.')]) >= 5, 3)
+        names = [e['event'] for e in helper.events if e['event'].startswith('ptt.')]
+        checks.expect(names == ['ptt.down', 'ptt.typed', 'ptt.up', 'ptt.down', 'ptt.up'],
+                      f'voice probe {combo}: a key typed during {held} is ptt.typed, once; a hold without one is not',
+                      f'{names}')
+        got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'ptt.unregister', 'params': {}}) or {}
+        checks.expect(got.get('result') == {'unregistered': True}, f'voice probe {combo} ptt.unregister',
+                      f'answer {got!r:.300}')
+        checks.expect(helper.exit_code() == 0, f'voice probe {combo} session exit', '')
+        problem = validate.check(helper.transcript, SPEC)
+        checks.expect(problem is None, f'voice probe {combo} session validate.check', problem)
 
 
 def input_probe(exe, checks):

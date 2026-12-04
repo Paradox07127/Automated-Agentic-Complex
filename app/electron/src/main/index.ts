@@ -706,8 +706,9 @@ const voiceTrials = new PushSource('trial', { replay: false });
 const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? (() => {
   const client = agentdClient;
   const hotkey = readObject(configPath).voice_hotkey;
-  return new PushToTalk(typeof hotkey === 'string' ? hotkey : 'right_option', {
+  return new PushToTalk(typeof hotkey === 'string' ? hotkey : current({}, null, shellPlatform()).values.voice_hotkey as string, {
     helper,
+    platform: shellPlatform(),
     agentd: client.text.bind(client),
     ...(turnMarks && { marks: turnMarks }),
     stopSpeech: (generation) => { hostLink?.stopSpeech(generation); },
@@ -880,7 +881,7 @@ settingsChanges.subscribe(null, () => {
   attention?.refresh();
 });
 /** 录热键 for the settings page, from the main window's key events. */
-const hotkeyRecorder = new HotkeyRecorder({ contents: () => mainWindow?.webContents ?? null, helper });
+const hotkeyRecorder = new HotkeyRecorder({ contents: () => mainWindow?.webContents ?? null, helper, platform: shellPlatform() });
 /** Her visibility reason and the hide that expires after 30 minutes. */
 const visibility = new AvatarVisibility({
   after: (ms, fn) => {

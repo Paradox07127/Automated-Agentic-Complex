@@ -2,6 +2,7 @@
 // 屏幕识读, 显示 / 隐藏角色, 临时全部点穿, 快捷轮盘 and 读取选中文字.
 // 快速输入's is the desktop panels' (desktop/assembly.ts), 按住说话's the helper's (common/push-to-talk.ts).
 import { current } from '../../common/settings.ts';
+import { shellPlatform } from '../platform/index.ts';
 import { GlobalHotkeys, HOTKEY_IDS, type HotkeyPorts, type SelectionCommand, selectionCommand } from '../../common/desktop-hotkey.ts';
 import type { CmdMode } from '../../common/desktop-layout.ts';
 import type { ShellContext } from '../context/shell.ts';
@@ -35,7 +36,7 @@ export interface ShellHotkeys {
 }
 
 /** The hot keys a config.json without them gets: the settings table's defaults. */
-const DEFAULTS = current({}, null).values;
+const DEFAULTS = current({}, null, shellPlatform()).values;
 
 /** Registers the hot keys at once; null with `--no-attention`. */
 export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys | null {

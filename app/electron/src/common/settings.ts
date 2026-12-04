@@ -203,8 +203,10 @@ export interface Row { id: string; group: string; item: Item }
 export const ROWS: Row[] = [...REGISTRY_ROWS, ...CHARACTER_ROWS.map(([id, key]): [string, string, string] => [id, '@character', key])]
   .map(([id, group, key]) => ({ id, group, item: ITEMS.find((i) => i.key === key)! }));
 
-/** Defaults that differ by platform: Windows shows her in screenshots and recordings unless the user turns hiding on. */
-const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = { mac: {}, windows: { hide_on_screen_capture: false } };
+/** Defaults that differ by platform: Windows shows her in screenshots and recordings unless the user turns hiding on, and
+ *  talks on right Ctrl, as right Alt is AltGr on many layouts. */
+const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = { mac: {},
+  windows: { hide_on_screen_capture: false, voice_hotkey: 'right_control' } };
 const defaultOf = (item: Item, platform: ShellPlatform): SettingValue => PLATFORM_DEFAULTS[platform][item.key] ?? item.control.value;
 /** What 窗口背景 says on a system that draws no window glass (Windows before 11 22H2). */
 const NO_GLASS = '需要 Windows 11 22H2 或更高版本以启用磨砂效果';
@@ -212,7 +214,7 @@ const NO_GLASS = '需要 Windows 11 22H2 或更高版本以启用磨砂效果';
 export const rowById = (id: string) => ROWS.find((r) => r.id === id);
 const rowByKey = (key: string) => ROWS.find((r) => r.item.key === key);
 const isHotkey = (row: Row) => row.item.control.kind === 'hotkey';
-/** Only push-to-talk may be right Option alone. */
+/** Only push-to-talk may be right Option (or, on Windows, right Ctrl) alone. */
 export const allowsRightOption = (row: Row) => row.id === 'hk_ptt';
 
 export const DESTRUCTIVE_IDS: ReadonlySet<string> = new Set(['wintext', 'web', 'typing', 'agent_sessions']);
@@ -230,10 +232,11 @@ const APPEARANCE_KEYS = ['app_theme', 'window_background', 'window_glass_alpha',
 const HOTKEY_KEYS = new Set(['space', ...'abcdefghijklmnopqrstuvwxyz', ...'0123456789', ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`)]);
 const MODIFIER_CAPS: [string, string][] = [['⌃', 'control'], ['⌥', 'option'], ['⇧', 'shift'], ['⌘', 'command']];
 
-/** Lower case, full modifier names in a fixed order, each once; null for a name it refuses. */
-export function canonicalHotkey(hotkey: string): string | null {
+/** Lower case, full modifier names in a fixed order, each once; null for a name it refuses. `right_control` is Windows's
+ *  only: the macOS helper does not know it. */
+export function canonicalHotkey(hotkey: string, platform: ShellPlatform = 'mac'): string | null {
   const lower = hotkey.toLowerCase();
-  if (lower === 'right_option') return lower;
+  if (lower === 'right_option' || (lower === 'right_control' && platform === 'windows')) return lower;
   const parts = lower.split('+');
   const key = parts.at(-1)!;
   if (!HOTKEY_KEYS.has(key)) return null;
@@ -246,11 +249,12 @@ export function canonicalHotkey(hotkey: string): string | null {
   return [...['control', 'option', 'shift', 'command'].filter((m) => held.has(m)), key].join('+');
 }
 
-/** The page's key caps (`⌃⌥H`, `右⌥`) for a config.json name; null when `canonicalHotkey` refuses it. */
-export function webHotkey(name: string): string | null {
-  const canonical = canonicalHotkey(name);
+/** The page's key caps (`⌃⌥H`, `右⌥`, `右⌃`) for a config.json name; null when `canonicalHotkey` refuses it. */
+export function webHotkey(name: string, platform: ShellPlatform = 'mac'): string | null {
+  const canonical = canonicalHotkey(name, platform);
   if (canonical === null) return null;
   if (canonical === 'right_option') return '右⌥';
+  if (canonical === 'right_control') return '右⌃';
   const caps = canonical.split('+').map((p) => ({ control: '⌃', option: '⌥', command: '⌘', shift: '⇧', space: 'Space' } as Record<string, string>)[p] ?? p.toUpperCase());
   const mods = new Set(['⌃', '⌥', '⌘', '⇧']);
   return caps.filter((c) => mods.has(c)).join('') + caps.filter((c) => !mods.has(c)).join('');
@@ -266,16 +270,17 @@ export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPl
   const caps: Record<string, string> = {};
   for (const id of ['hk_ptt', 'hk_quick', 'hk_look', 'hk_hide', 'hk_pass', 'hk_wheel']) {
     const item = rowById(id)!.item, stored = saved[item.key];
-    const web = webHotkey(typeof stored === 'string' ? stored : String(defaultOf(item, platform)));
+    const web = webHotkey(typeof stored === 'string' ? stored : String(defaultOf(item, platform)), platform);
     if (web !== null) caps[id] = platform === 'windows' ? windowsCaps(web) : web;
   }
   return caps;
 }
 
 /** The config.json name for the page's `combo`: modifiers (each once) and Space, a letter, a digit or F1–F12, with ⌃, ⌥ or
- *  ⌘ unless the key is a function key; `右⌥` alone only with `rightOption`. */
-export function hotkeyName(combo: string, rightOption: boolean): string | null {
+ *  ⌘ unless the key is a function key; `右⌥` alone, and on Windows `右⌃`, only with `rightOption`. */
+export function hotkeyName(combo: string, rightOption: boolean, platform: ShellPlatform = 'mac'): string | null {
   if (combo === '右⌥') return rightOption ? 'right_option' : null;
+  if (combo === '右⌃') return rightOption && platform === 'windows' ? 'right_control' : null;
   const held = new Set<string>();
   let rest = [...combo];
   for (let m = MODIFIER_CAPS.find(([cap]) => cap === rest[0]); m; m = MODIFIER_CAPS.find(([cap]) => cap === rest[0])) {
@@ -291,9 +296,9 @@ export function hotkeyName(combo: string, rightOption: boolean): string | null {
   return canonicalHotkey([...MODIFIER_CAPS.map(([, n]) => n).filter((n) => held.has(n)), key].join('+'));
 }
 
-const storedHotkey = (name: string, rightOption: boolean) => {
-  const web = webHotkey(name);
-  return web === null ? null : hotkeyName(web, rightOption);
+const storedHotkey = (name: string, rightOption: boolean, platform: ShellPlatform) => {
+  const web = webHotkey(name, platform);
+  return web === null ? null : hotkeyName(web, rightOption, platform);
 };
 
 // MARK: rows
@@ -309,7 +314,8 @@ function accepts(item: Item, value: SettingValue): boolean {
   }
 }
 
-const webValue = (row: Row, value: SettingValue): SettingValue => (isHotkey(row) && typeof value === 'string' ? webHotkey(value) ?? value : value);
+const webValue = (row: Row, value: SettingValue, platform: ShellPlatform): SettingValue =>
+  (isHotkey(row) && typeof value === 'string' ? webHotkey(value, platform) ?? value : value);
 
 /** protocol.ts `SettingSchema[]`, plus `default` and `restart`; without `glass` (the system draws no window glass) 窗口背景
  *  defaults to 不透明. */
@@ -317,7 +323,7 @@ export function schema(platform: ShellPlatform = 'mac', glass = true): Record<st
   return ROWS.map((row) => {
     const c = row.item.control;
     const def = !glass && row.id === 'winBg' ? 'opaque' : defaultOf(row.item, platform);
-    const entry: Record<string, unknown> = { id: row.id, group: row.group, label: row.item.label, default: webValue(row, def) };
+    const entry: Record<string, unknown> = { id: row.id, group: row.group, label: row.item.label, default: webValue(row, def, platform) };
     if (c.kind === 'toggle') entry.kind = 'toggle';
     else if (c.kind === 'choice' || c.kind === 'dropdown') {
       entry.kind = 'select';
@@ -349,7 +355,7 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
     const key = row.item.key, fallback = defaultOf(row.item, platform);
     const stored: SettingValue | undefined = saved[key];
     if (isHotkey(row)) {
-      const name = typeof stored === 'string' ? (stored === '' ? '' : storedHotkey(stored, allowsRightOption(row))) : null;
+      const name = typeof stored === 'string' ? (stored === '' ? '' : storedHotkey(stored, allowsRightOption(row), platform)) : null;
       if (name !== null) {
         values[key] = name;
         // Saving the same name again then counts as a change, which registers it again.
@@ -375,11 +381,11 @@ export function snapshot(saved: Record<string, SettingValue>, login: boolean | n
   const state = current(saved, login, platform, refused);
   const statuses: Record<string, string> = {};
   for (const [id, raw] of Object.entries(state.broken)) statuses[id] = `配置中的「${raw}」不是有效的快捷键格式，已按默认值显示`;
-  const caps = (name: string) => (platform === 'windows' ? windowsCaps(webHotkey(name) ?? name) : webHotkey(name) ?? name);
+  const caps = (name: string) => (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name) ?? name);
   for (const [id, name] of Object.entries(state.unregistered)) statuses[id] = `快捷键「${caps(name)}」未能注册，可能已被其他应用占用，请更换`;
   if (!state.loginFromSystem) statuses.login = '非正式打包实例不修改系统开机启动项';
   if (!cameraBust) statuses['beh.framing'] = '当前版本角色暂不支持半身固定模式';
-  const values = Object.fromEntries(ROWS.map((row) => [row.id, webValue(row, state.values[row.item.key]!)]));
+  const values = Object.fromEntries(ROWS.map((row) => [row.id, webValue(row, state.values[row.item.key]!, platform)]));
   if (!glass) {
     values.winBg = 'opaque';
     statuses.winBg = NO_GLASS;
@@ -442,7 +448,7 @@ function parseValue(raw: unknown, row: Row, platform: ShellPlatform): SettingVal
     const value: SettingValue = raw;
     if (isHotkey(row)) {
       if (typeof value === 'string') {
-        const name = value === '' ? '' : hotkeyName(value, allowsRightOption(row));
+        const name = value === '' ? '' : hotkeyName(value, allowsRightOption(row), platform);
         if (name !== null) return name;
       }
     } else if (accepts(row.item, value)) {
@@ -451,7 +457,9 @@ function parseValue(raw: unknown, row: Row, platform: ShellPlatform): SettingVal
   }
   let allowed: string;
   if (c.kind === 'choice' || c.kind === 'dropdown') allowed = '可选值：' + c.options.map(([k, l]) => `${k}（${l}）`).join(' / ');
-  else if (c.kind === 'hotkey') allowed = '须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12' + (allowsRightOption(row) ? '，或右 ⌥' : '');
+  else if (c.kind === 'hotkey') {
+    allowed = '须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12' + (allowsRightOption(row) ? (platform === 'windows' ? '，或右 ⌃、右 ⌥' : '，或右 ⌥') : '');
+  }
   else if (c.kind === 'slider') allowed = `范围 ${c.min.toFixed(1)}…${c.max.toFixed(1)}`;
   else if (c.kind === 'text') allowed = '须以 http://、https://、socks5:// 或 socks5h:// 开头，仅包含主机与端口，不含凭据，或留空';
   else allowed = '可选值：true / false';
@@ -467,7 +475,7 @@ export function validateHotkey(id: string, combo: unknown, load: () => Record<st
   platform: ShellPlatform = 'mac', refused: Record<string, string> = {}):
   { ok: true } | { ok: false; conflictWith: string } | { error: 'invalid_hotkey' } {
   const row = rowById(id)!;
-  const name = typeof combo === 'string' ? hotkeyName(combo, allowsRightOption(row)) : null;
+  const name = typeof combo === 'string' ? hotkeyName(combo, allowsRightOption(row), platform) : null;
   if (name === null) return { error: 'invalid_hotkey' };
   if (name === PALETTE_HOTKEY[platform]) return { ok: false, conflictWith: '命令面板' };
   const values = current(load(), login, platform, refused).values;
@@ -541,7 +549,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     if (typeof name !== 'string' || name === '') continue;
     const other = name === PALETTE_HOTKEY[platform] ? '命令面板' : hotkeys.find((r) => r.item.key !== row.item.key && next[r.item.key] === name)?.item.label;
     if (other !== undefined) {
-      const caps = webHotkey(name) ?? name;
+      const caps = webHotkey(name, platform) ?? name;
       return { write: {}, effects: [], restart: 'none', error: `${platform === 'windows' ? windowsCaps(caps) : caps} 已被「${other}」占用` };
     }
   }
@@ -572,8 +580,8 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   const hotkeysChanged = hotkeys.map((r) => r.item.key).filter((k) => changed.includes(k) && typeof next[k] === 'string').sort();
   if (hotkeysChanged.length > 0) {
     const retries = hotkeysChanged.filter((k) => {
-      const key = canonicalHotkey(next[k] as string);
-      return key !== null && hotkeysChanged.some((o) => o !== k && typeof old[o] === 'string' && canonicalHotkey(old[o] as string) === key);
+      const key = canonicalHotkey(next[k] as string, platform);
+      return key !== null && hotkeysChanged.some((o) => o !== k && typeof old[o] === 'string' && canonicalHotkey(old[o] as string, platform) === key);
     });
     effects.push({ kind: 'hotkeys', saved: [...hotkeysChanged, ...retries].map((k) => [k, next[k] as string]) });
   }

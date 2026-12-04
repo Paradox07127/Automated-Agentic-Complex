@@ -10,7 +10,7 @@ import { handle } from '../src/common/bridge.ts';
 import { type EventFeed, FeedSource, silentSource } from '../src/common/feed.ts';
 import { type Cancel, PageSession, type StreamEvent } from '../src/common/page.ts';
 import { checkRequest, isExportPath, isWellFormed, RouteTable, swapHandles } from '../src/common/routes.ts';
-import { current, desktopHotkeys, hotkeyName, parseChanges, planSave, Rejection, schema, snapshot, webHotkey } from '../src/common/settings.ts';
+import { canonicalHotkey, current, desktopHotkeys, hotkeyName, parseChanges, planSave, Rejection, schema, snapshot, webHotkey } from '../src/common/settings.ts';
 import type { HandedItem } from '../src/common/stack-cards.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
@@ -149,6 +149,29 @@ test('hot keys convert between the page caps and config.json names', () => {
   assert.equal(hotkeyName('右⌥', true), 'right_option');
   assert.equal(webHotkey('ctrl+alt+space'), '⌃⌥Space');
   assert.equal(webHotkey('control+nope'), null);
+});
+
+test('right Ctrl alone is a hot key on Windows only, and only for 按住说话; right Option stays on both', () => {
+  assert.equal(canonicalHotkey('RIGHT_CONTROL', 'windows'), 'right_control');
+  assert.equal(canonicalHotkey('right_control'), null);
+  assert.equal(canonicalHotkey('right_option', 'windows'), 'right_option');
+  assert.equal(webHotkey('right_control', 'windows'), '右⌃');
+  assert.equal(webHotkey('right_control', 'mac'), null);
+  assert.equal(hotkeyName('右⌃', true, 'windows'), 'right_control');
+  assert.equal(hotkeyName('右⌃', false, 'windows'), null);
+  assert.equal(hotkeyName('右⌃', true, 'mac'), null);
+  assert.equal(hotkeyName('右⌥', true, 'windows'), 'right_option');
+  const ptt = (saved: Record<string, string>, platform: 'mac' | 'windows') => current(saved, null, platform);
+  assert.equal(ptt({}, 'windows').values.voice_hotkey, 'right_control');
+  assert.equal(ptt({}, 'mac').values.voice_hotkey, 'right_option');
+  assert.equal(ptt({ voice_hotkey: 'right_option' }, 'windows').values.voice_hotkey, 'right_option');
+  assert.deepEqual(ptt({ voice_hotkey: 'right_control' }, 'mac').broken, { hk_ptt: 'right_control' });
+  assert.deepEqual(ptt({ hotkey_look: 'right_control' }, 'windows').broken, { hk_look: 'right_control' });
+  const def = (platform: 'mac' | 'windows') => schema(platform).find((r) => r.id === 'hk_ptt')!.default;
+  assert.equal(def('windows'), '右⌃');
+  assert.equal(def('mac'), '右⌥');
+  assert.deepEqual(parseChanges({ hk_ptt: '右⌃' }, () => {}, 'windows'), { voice_hotkey: 'right_control' });
+  assert.equal((snapshot({ voice_hotkey: 'right_control' }, null, true, 'windows') as { saved: Record<string, unknown> }).saved.hk_ptt, '右⌃');
 });
 
 function context(dir: string): OpsContext {
@@ -1098,7 +1121,8 @@ test('desktop.onState hotkeys: each hot key row by web id as the page shows it, 
   assert.deepEqual(desktopHotkeys({ hotkey_quick_input: 'ctrl+alt+k', hotkey_look: 'bogus+' }),
     { hk_ptt: '右⌥', hk_quick: '⌃⌥K', hk_hide: '⌃⌥H', hk_pass: '⌃⌥P', hk_wheel: '⌃⌥R' });
   assert.deepEqual(desktopHotkeys({ hotkey_quick_input: 'command+shift+k', hotkey_look: 'bogus+' }, 'windows'),
-    { hk_ptt: '右Alt', hk_quick: 'Shift+Win+K', hk_hide: 'Ctrl+Alt+H', hk_pass: 'Ctrl+Alt+P', hk_wheel: 'Ctrl+Alt+R' });
+    { hk_ptt: '右Ctrl', hk_quick: 'Shift+Win+K', hk_hide: 'Ctrl+Alt+H', hk_pass: 'Ctrl+Alt+P', hk_wheel: 'Ctrl+Alt+R' });
+  assert.equal(desktopHotkeys({ voice_hotkey: 'right_option' }, 'windows').hk_ptt, '右Alt');
 });
 
 test('hot key statuses and refusals name Ctrl, Alt and Win on Windows and keep the macOS caps on macOS', () => {
@@ -1116,7 +1140,7 @@ test('hot key statuses and refusals name Ctrl, Alt and Win on Windows and keep t
     return null;
   };
   assert.equal(refusal('hk_ptt', '⇧K', 'mac'), '「按住语音输入」不可设为 ⇧K：须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12，或右 ⌥');
-  assert.equal(refusal('hk_ptt', '⇧K', 'windows'), '「按住语音输入」不可设为 Shift+K：须使用包含 Ctrl、Alt 或 Win 的组合键，或 F1–F12，或右 Alt');
+  assert.equal(refusal('hk_ptt', '⇧K', 'windows'), '「按住语音输入」不可设为 Shift+K：须使用包含 Ctrl、Alt 或 Win 的组合键，或 F1–F12，或右 Ctrl、右 Alt');
   assert.equal(refusal('hk_quick', '⌘⌘K', 'windows'), '「打开快速输入」不可设为 Win+Win+K：须使用包含 Ctrl、Alt 或 Win 的组合键，或 F1–F12');
 });
 

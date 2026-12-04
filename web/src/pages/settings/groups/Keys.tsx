@@ -10,9 +10,9 @@ import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
 import styles from '../groups.module.css';
 
-/** Rows in schema order; the combos themselves come from settings.read() and the schema defaults. */
-const HOTKEYS: Array<{ id: string; desc?: string }> = [
-  { id: 'hk_ptt', desc: '仅此项支持单独使用右 ⌥' },
+/** Rows in schema order; the combos themselves come from settings.read() and the schema defaults. `windows` is the desc there. */
+const HOTKEYS: Array<{ id: string; desc?: string; windows?: string }> = [
+  { id: 'hk_ptt', desc: '仅此项支持单独使用右 ⌥', windows: '仅此项支持单独使用右 Ctrl（或右 Alt）' },
   { id: 'hk_quick' },
   { id: 'hk_look' },
   { id: 'hk_hide' },
@@ -58,7 +58,7 @@ export function KeysGroup() {
     } catch (error) {
       const code = (error as BridgeError | null)?.code;
       const message = code === 'invalid_hotkey'
-        ? `${hotkeyText(combo)} 不能用作快捷键：${hotkeyText('须包含 ⌃、⌥ 或 ⌘')}，或使用 F1–F12`
+        ? `${hotkeyText(combo)} 不能用作快捷键：${bridge.platform === 'windows' ? '须包含 Ctrl 或 Alt' : '须包含 ⌃、⌥ 或 ⌘'}，或使用 F1–F12`
         : '无法校验快捷键，请确认配置可读后重试';
       model.notify({ message, severity: 'warning', persistent: true });
       return null;
@@ -97,6 +97,7 @@ export function KeysGroup() {
         {noHotkeys && <p className={styles.note}>当前平台不支持全局快捷键，仅在主窗口内有效</p>}
         {HOTKEYS.map((h) => {
           const label = labelOf(h.id);
+          const desc = (bridge.platform === 'windows' && h.windows) || h.desc;
           const saved = model.value(h.id);
           const combo = typeof saved === 'string' ? saved : String(native?.rows[h.id]?.default ?? '—');
           const status = native?.statuses[h.id];
@@ -108,7 +109,7 @@ export function KeysGroup() {
               key={h.id}
               id={h.id}
               title={label}
-              desc={status ? hotkeyText(status) : clash ? `和${bridge.platform === 'windows' ? '系统' : ' macOS'}「切换输入法」冲突` : h.desc && hotkeyText(h.desc)}
+              desc={status ? hotkeyText(status) : clash ? `和${bridge.platform === 'windows' ? '系统' : ' macOS'}「切换输入法」冲突` : desc && hotkeyText(desc)}
               descTone={status || clash ? 'bad' : undefined}
               control={
                 <>

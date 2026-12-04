@@ -161,7 +161,7 @@ function YourVoice() {
       <SetRow
         id="hk_ptt"
         title={label}
-        desc={`仅此项支持单独使用 ${hotkeyText('右⌥')}`}
+        desc={getBridge().platform === 'windows' ? '仅此项支持单独使用右 Ctrl（或右 Alt）' : `仅此项支持单独使用 ${hotkeyText('右⌥')}`}
         control={
           <>
             <KeyCell keys={combo ? capsOf(hotkeyText(combo)) : undefined} none={combo === ''} recording={recording} />

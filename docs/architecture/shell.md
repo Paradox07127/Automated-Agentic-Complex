@@ -143,7 +143,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 | `hotkey_click_through` | `control+option+p` | 临时全部点穿 |
 | `hotkey_radial_menu` | `control+option+r` | 打开或收起命令环 |
 | `hotkey_selection` | `control+option+s` | 读取选中文字，随快速输入发出 |
-| `voice_hotkey` | `right_option` | 按住说话（经 helper 注册） |
+| `voice_hotkey` | macOS `right_option`，Windows `right_control` | 按住说话（经 helper 注册） |
 
 空值不注册。注册失败（被别的程序占用或不是热键）的名字在设置页标出。带 `--no-attention` 时一个都不注册。
 
@@ -151,7 +151,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
 `src/common/push-to-talk.ts` 组合 helper 的 op：
 
-- agentd 在运行、helper 握过手时用 `voice_hotkey` 注册。`right_option` 按满 0.15 s 才开始；组合键立即开始。
+- agentd 在运行、helper 握过手时用 `voice_hotkey` 注册。单键（`right_option`，Windows 上还有 `right_control`）按满 0.15 s 才开始；组合键立即开始。
 - 开始时先打断她：发 C3 `stop_speech`，再 `POST /turn/cancel`（`reason: "barge_in"`）。麦克风已允许就开始录音，没决定时先弹系统框、这次不录。
 - 松开后按住不到 0.3 s 或没有识别出文字就不发，否则 `POST /say`（`source: "voice"`）。每次发送带一个新的 `Idempotency-Key`，连接断了用同一个键再发一次。
 

@@ -9,6 +9,7 @@ import {
 import { basename, dirname, join } from 'node:path';
 import { CatalogError, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
 import { asObject } from '../common/json.ts';
+import { current } from '../common/settings.ts';
 import { type Composition, prepareComponents, setComposition } from './components.ts';
 import { readCatalog } from './config.ts';
 import { writeAtomic } from './files.ts';
@@ -216,7 +217,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     config = {
       agentd_port: manifest.port, characters: [],
       // Not control+space: macOS switches the input source on it.
-      voice_hotkey: 'right_option', hotkey_quick_input: 'control+option+space', hotkey_look: 'control+option+l',
+      voice_hotkey: current({}, null, platform).values.voice_hotkey, hotkey_quick_input: 'control+option+space', hotkey_look: 'control+option+l',
       hotkey_toggle_avatar: 'control+option+h', hotkey_click_through: 'control+option+p', hotkey_radial_menu: 'control+option+r',
       hotkey_selection: 'control+option+s', viewport: 'fullscreen',
       sense_input_counts: true,

@@ -287,7 +287,7 @@ export function settingsOps(ctx: OpsContext): Ops {
       if (typeof id !== 'string' || !isHotkeyRow(id)) throw new BridgeFailure('unknown_setting', String(id));
       if (!ctx.recordHotkey) throw new BridgeFailure('not_implemented', 'settings.recordHotkey');
       const name = await ctx.recordHotkey(allowsRightOption(rowById(id)!), page);
-      return name === null ? null : webHotkey(name);
+      return name === null ? null : webHotkey(name, platform);
     },
     /** agentd's `POST /reset`, then, only when it succeeded, the local files; the settings page's confirm card is the only ask.
      *  While agentd does not run, its `--reset-local-data` in place of /reset, with agentd held stopped until the local files

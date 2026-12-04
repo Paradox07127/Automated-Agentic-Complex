@@ -314,6 +314,19 @@ describe('hot keys', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('on Windows offers right Ctrl or right Alt alone for 按住说话 and refuses an invalid combo in Windows words; macOS keeps its own', async () => {
+    const mac = render(<Harness d={d}><KeysGroup /></Harness>);
+    expect(mac.container.querySelector('[data-row="hk_ptt"]')?.textContent).toContain('仅此项支持单独使用右 ⌥');
+    cleanup();
+    window.agenticComplex = { ...window.agenticComplex!, platform: 'windows' };
+    vi.spyOn(window.agenticComplex.settings, 'recordHotkey').mockResolvedValue('⌃⌥P');
+    vi.spyOn(window.agenticComplex.settings, 'validateHotkey').mockRejectedValue({ code: 'invalid_hotkey' });
+    const { container } = render(<Harness d={d}><KeysGroup /></Harness>);
+    expect(container.querySelector('[data-row="hk_ptt"]')?.textContent).toContain('仅此项支持单独使用右 Ctrl（或右 Alt）');
+    await click(within(container.querySelector('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
+    expect(screen.getByTestId('toast').textContent).toBe('Ctrl+Alt+P 不能用作快捷键：须包含 Ctrl 或 Alt，或使用 F1–F12');
+  });
+
   it('shows an empty hot key as 未设置, and 清除 saves "" for one', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const native = { ...d.native, saved: { ...d.native.saved, hk_look: '' } };

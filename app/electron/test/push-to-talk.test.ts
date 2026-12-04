@@ -35,7 +35,7 @@ function later<T>() {
 }
 
 function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
-  marks?: TurnMarks; locale?: () => Promise<string> } = {}) {
+  marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows' } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -88,6 +88,7 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
     },
     log: (line) => logs.push(line),
     ...(o.marks && { marks: o.marks }),
+    ...(o.platform && { platform: o.platform }),
   });
   const s = {
     ptt, requests, posts, headers, stops, hints, logs, settle,
@@ -606,6 +607,33 @@ test('a key typed while right Option records drops the recording and its hint at
   await s.advance(950);
   await s.event('ptt.up');
   assert.ok(s.posts.some(([p]) => p === 'POST /say'), 'the next hold without typing is sent');
+});
+
+test('right Ctrl alone on Windows is right Option\'s like: it waits out the window, and a key typed in it is a shortcut', async () => {
+  const s = setup({ name: 'right_control', platform: 'windows' });
+  await s.up();
+  await s.event('ptt.down');
+  await s.advance(100);
+  await s.event('ptt.typed');
+  await s.advance(200);
+  await s.event('ptt.up');
+  assert.deepEqual(s.ops(), ['ptt.register', 'permissions.status'], 'nothing after registering');
+  await s.event('ptt.down');
+  await s.advance(149);
+  assert.ok(!s.ops().includes('mic.start'));
+  await s.advance(1);
+  assert.ok(s.ops().includes('mic.start'));
+  await s.event('ptt.typed');
+  await s.advance(800);
+  await s.event('ptt.up');
+  assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
+  assert.ok(s.logs.includes('VOICE discarded'));
+});
+
+test('right_control is no hot key on macOS, whose helper does not know it', () => {
+  const s = setup({ name: 'right_control' });
+  assert.equal(s.ptt.voice, 'off');
+  assert.ok(s.logs.includes('VOICE bad_hotkey right_control'));
 });
 
 test('ptt.typed counts for right Option only: a hot key with a key of its own is sent', async () => {

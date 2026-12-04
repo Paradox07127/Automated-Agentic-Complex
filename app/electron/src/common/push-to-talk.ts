@@ -4,6 +4,7 @@
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
 import { asObject } from './json.ts';
+import type { ShellPlatform } from './config.ts';
 import { canonicalHotkey } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 
@@ -71,6 +72,8 @@ export interface PushToTalkPorts {
   /** Runs `fn` after `ms`; the returned function cancels it. */
   after(ms: number, fn: () => void): () => void;
   log(line: string): void;
+  /** Absent is macOS. */
+  platform?: ShellPlatform;
 }
 
 const isChinese = (c: number) => (c >= 0x3000 && c <= 0x303f) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff)
@@ -254,7 +257,7 @@ export class PushToTalk {
   /** `name`: config.json `voice_hotkey` at launch. */
   constructor(name: string, ports: PushToTalkPorts) {
     this.ports = ports;
-    this.name = canonicalHotkey(name) === null ? null : name;
+    this.name = canonicalHotkey(name, ports.platform) === null ? null : name;
     if (this.name === null) ports.log(`VOICE bad_hotkey ${name}`);
   }
 
@@ -293,7 +296,7 @@ export class PushToTalk {
     if (name === '') {
       this.name = null;
       this.ports.log('VOICE hotkey cleared');
-    } else if (canonicalHotkey(name) === null) {
+    } else if (canonicalHotkey(name, this.ports.platform) === null) {
       return this.ports.log(`VOICE bad_hotkey ${name}`);
     } else {
       this.name = name;
@@ -379,10 +382,10 @@ export class PushToTalk {
     this.confirm();
   }
 
-  /** A key typed while right Option is held means Option typing,
+  /** A key typed while right Option or right Ctrl is held means Option typing or a Ctrl shortcut,
    *  which the helper reports as `ptt.typed`. */
   private typed(): void {
-    if (this.name === null || canonicalHotkey(this.name) !== 'right_option') return;
+    if (!this.lone()) return;
     if (this.phase === 'confirming') {
       this.phase = 'typing';
       this.cancelConfirm?.();
@@ -390,10 +393,16 @@ export class PushToTalk {
     } else if (this.phase === 'starting' || this.phase === 'recording') this.typedWhileHeld = true;
   }
 
-  /** A key of its own starts at once, right Option alone once held for the window. */
+  /** The hot key is right Option or right Ctrl on its own. */
+  private lone(): boolean {
+    const canonical = this.name === null ? null : canonicalHotkey(this.name, this.ports.platform);
+    return canonical === 'right_option' || canonical === 'right_control';
+  }
+
+  /** A key of its own starts at once, right Option or right Ctrl alone once held for the window. */
   private confirm(): void {
     const held = this.ports.now() - this.pressedAt;
-    if (this.name !== null && canonicalHotkey(this.name) === 'right_option' && held < PRESS_WINDOW_MS) {
+    if (this.lone() && held < PRESS_WINDOW_MS) {
       this.cancelConfirm = this.ports.after(PRESS_WINDOW_MS - held, () => {
         this.cancelConfirm = null;
         if (this.phase === 'confirming') this.confirm();

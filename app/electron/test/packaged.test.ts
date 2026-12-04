@@ -309,6 +309,7 @@ test('a Windows portable directory: its shell exe beside resources and bin, the 
   const saved = readJSON(launch.configPath);
   assert.equal('missing_components' in saved, false);
   assert.equal(saved.hide_on_screen_capture, false);
+  assert.equal(saved.voice_hotkey, 'right_control');
   assert.equal(saved.avatar_app, app.contents);
   assert.equal(saved.avatar_executable, join(app.contents, 'bin', 'efw.exe'));
   assert.equal(saved.python, join(app.bundle, 'runtime.python/payload/python.exe'));
