@@ -1,5 +1,6 @@
 """The TTS base model all characters share: the files of a manifest, downloaded on first use only by start(), resumed
-from <name>.partial, checked by sha256 and kept under <support dir>/voice-base/<manifest version>/."""
+from <name>.partial, checked by sha256, kept under <support dir>/voice-base/<manifest version>/ and, for a tar.gz
+with "unpack", extracted beside it."""
 from dataclasses import dataclass
 import hashlib
 import http.client
@@ -8,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import tarfile
 import threading
 import time
 import urllib.error
@@ -15,8 +17,11 @@ import urllib.request
 
 from fsutil import atomic_write_json
 
-MARKER = ".verified.json"  # {"files": [{"name", "bytes", "sha256"}, ...]} of the files whose sha256 was checked
+# {"files": [{"name", "bytes", "sha256", "unpacked"?}, ...]} of the files whose sha256 was checked; "unpacked" names
+# the directory the file's archive was extracted to.
+MARKER = ".verified.json"
 PARTIAL = ".partial"
+UNPACKING = ".unpacking"
 SPACE_MARGIN = 256 << 20
 RETRIES = 5  # failed attempts per file before the download fails
 BACKOFF_S = 1.0  # the wait after the first failed attempt, doubled after each further one
@@ -33,6 +38,7 @@ class ManifestFile:
     url: str
     sha256: str
     bytes: int
+    unpack: str | None = None  # the directory under the root that becomes the tar.gz's one top directory
 
 
 @dataclass(frozen=True)
@@ -48,9 +54,14 @@ class State:
     reason: str | None = None  # failed: "disk_space" | "sha256:<name>" | "download:<name>" | "error:<exception type>"
 
 
+def _relative(path):
+    return isinstance(path, str) and all(_NAME.fullmatch(part) for part in path.split("/"))
+
+
 def load_manifest(doc):
-    """The Manifest of a decoded JSON document {"version", "files": [{"name", "url", "sha256", "bytes"}]}; ValueError
-    when a name or the version is not a plain file name, a url not http(s), a sha256 not 64 hex or bytes not above 0."""
+    """The Manifest of a decoded JSON document {"version", "files": [{"name", "url", "sha256", "bytes", "unpack"?}]};
+    ValueError when the version is not a plain name, a name or unpack not plain names joined by "/", an unpack not on a
+    .tar.gz or overlapping another file or unpack, a url not http(s), a sha256 not 64 hex or bytes not above 0."""
     version = doc.get("version")
     if not isinstance(version, str) or not _NAME.fullmatch(version):
         raise ValueError(f"manifest version {version!r} is not a plain name")
@@ -59,18 +70,25 @@ def load_manifest(doc):
         raise ValueError("manifest has no files")
     out = []
     for entry in files:
-        name, url, sha, size = (entry.get(k) for k in ("name", "url", "sha256", "bytes"))
-        if not isinstance(name, str) or not _NAME.fullmatch(name) or name.endswith(PARTIAL):
-            raise ValueError(f"manifest file name {name!r} is not a plain file name")
+        name, url, sha, size, unpack = (entry.get(k) for k in ("name", "url", "sha256", "bytes", "unpack"))
+        if not _relative(name) or name.endswith(PARTIAL):
+            raise ValueError(f"manifest file name {name!r} is not a relative path of plain names")
+        if unpack is not None and (not _relative(unpack) or not name.endswith(".tar.gz")):
+            raise ValueError(f"{name}: unpack {unpack!r} is not a relative path of plain names on a .tar.gz")
         if not isinstance(url, str) or not url.startswith(("http://", "https://")):
             raise ValueError(f"{name}: url {url!r} is not http(s)")
         if not isinstance(sha, str) or not _SHA256.fullmatch(sha.lower()):
             raise ValueError(f"{name}: sha256 {sha!r} is not 64 hex digits")
         if type(size) is not int or size <= 0:
             raise ValueError(f"{name}: bytes {size!r} is not above 0")
-        out.append(ManifestFile(name, url, sha.lower(), size))
+        out.append(ManifestFile(name, url, sha.lower(), size, unpack))
     if len({f.name for f in out}) != len(out):
         raise ValueError("manifest names a file twice")
+    for f in out:
+        # An unpack replaces its whole directory, so nothing else may live in it.
+        others = [g.name for g in out] + [g.unpack for g in out if g.unpack and g is not f]
+        if f.unpack and any(f"{p}/".startswith(f"{f.unpack}/") or f"{f.unpack}/".startswith(f"{p}/") for p in others):
+            raise ValueError(f"{f.name}: unpack {f.unpack!r} overlaps another file or unpack")
     return Manifest(version, tuple(out))
 
 
@@ -91,6 +109,12 @@ def _size(path):
         return path.stat().st_size
     except FileNotFoundError:
         return 0
+
+
+def _plain_member(member):
+    """A regular file or directory whose name stays under the extraction directory."""
+    parts = member.name.split("/")
+    return (member.isfile() or member.isdir()) and "\\" not in member.name and not {"", ".", ".."} & set(parts)
 
 
 class BaseModel:
@@ -137,23 +161,59 @@ class BaseModel:
         if not missing:
             return None
         self.root.mkdir(parents=True, exist_ok=True)
-        short = sum(f.bytes - min(_size(self._partial(f)), f.bytes) for f in missing)
+        fetch = [f for f in missing if not self._fetched(f)]
+        short = sum(f.bytes - min(_size(self._partial(f)), f.bytes) for f in fetch)
         if self._free_space(self.root) < short + SPACE_MARGIN:
             return State("failed", reason="disk_space")
         for f in missing:
-            if not self._fetch(f):
-                return State("failed", reason=f"download:{f.name}")
-            self._set(State("verifying"))
-            partial = self._partial(f)
-            if _sha256(partial) != f.sha256:
-                partial.unlink()
-                return State("failed", reason=f"sha256:{f.name}")
-            os.replace(partial, self.root / f.name)
-            with self._lock:
-                self._verified[f.name] = (f.bytes, f.sha256)
-                marker = [{"name": n, "bytes": b, "sha256": s} for n, (b, s) in self._verified.items()]
-            atomic_write_json(self.root / MARKER, {"files": marker})
+            if f in fetch:
+                self._partial(f).parent.mkdir(parents=True, exist_ok=True)
+                if not self._fetch(f):
+                    return State("failed", reason=f"download:{f.name}")
+                self._set(State("verifying"))
+                partial = self._partial(f)
+                if _sha256(partial) != f.sha256:
+                    partial.unlink()
+                    return State("failed", reason=f"sha256:{f.name}")
+                os.replace(partial, self.root / f.name)
+                self._record(f, None)
+            if f.unpack:
+                self._set(State("verifying"))
+                try:
+                    self._unpack(f)
+                except (tarfile.TarError, ValueError):
+                    return State("failed", reason=f"unpack:{f.name}")
+                self._record(f, f.unpack)
         return None
+
+    def _record(self, f, unpacked):
+        with self._lock:
+            self._verified[f.name] = (f.bytes, f.sha256, unpacked)
+            marker = [{"name": n, "bytes": b, "sha256": s, **({"unpacked": u} if u else {})}
+                      for n, (b, s, u) in self._verified.items()]
+        atomic_write_json(self.root / MARKER, {"files": marker})
+
+    def _unpack(self, f):
+        """Extracts f's archive to a temporary directory and renames its one top directory to f.unpack, replacing what
+        an interrupted earlier unpack left there; ValueError for any member but a plain file or directory under it."""
+        dest = self.root / f.unpack
+        temp = self.root / (f.unpack + UNPACKING)
+        shutil.rmtree(temp, ignore_errors=True)
+        temp.mkdir(parents=True)
+        try:
+            with tarfile.open(self.root / f.name, "r:gz") as archive:
+                members = archive.getmembers()
+                tops = {m.name.split("/")[0] for m in members}
+                if len(tops) != 1 or not all(_plain_member(m) for m in members):
+                    raise ValueError(f"{f.name} holds a member that is not a plain file or directory under one top")
+                archive.extractall(temp, members=members, filter="data")
+            top = temp / tops.pop()
+            if not top.is_dir():
+                raise ValueError(f"{f.name} has no top directory")
+            shutil.rmtree(dest, ignore_errors=True)
+            os.replace(top, dest)
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
 
     def _fetch(self, f):
         """Brings f's partial to f.bytes; False after RETRIES failed attempts."""
@@ -200,10 +260,17 @@ class BaseModel:
         with self._lock:
             self._phase = phase
 
-    def _done(self, f):
+    def _fetched(self, f):
         with self._lock:
-            verified = self._verified.get(f.name) == (f.bytes, f.sha256)
+            verified = self._verified.get(f.name, ())[:2] == (f.bytes, f.sha256)
         return verified and _size(self.root / f.name) == f.bytes
+
+    def _done(self, f):
+        if not self._fetched(f):
+            return False
+        with self._lock:
+            unpacked = self._verified[f.name][2]
+        return f.unpack is None or unpacked == f.unpack and (self.root / f.unpack).is_dir()
 
     def _partial(self, f):
         return self.root / (f.name + PARTIAL)
@@ -211,6 +278,6 @@ class BaseModel:
     def _read_marker(self):
         try:
             files = json.loads((self.root / MARKER).read_bytes())["files"]
-            return {e["name"]: (e["bytes"], e["sha256"]) for e in files}
-        except (OSError, ValueError, KeyError, TypeError):
+            return {e["name"]: (e["bytes"], e["sha256"], e.get("unpacked")) for e in files}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return {}
