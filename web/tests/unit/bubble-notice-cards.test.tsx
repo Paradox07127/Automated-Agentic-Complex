@@ -7,7 +7,8 @@ import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
 import { stubMatchMedia } from './mediaStub';
 
-// The push-to-talk hint, the avatar loading card and the 屏幕识读 receipt native pushes on its stack, drawn in the bubble beside her head.
+// The voice hints and the avatar loading card native pushes on its stack, drawn in the notice strip beside her head; the
+// 屏幕识读 receipt draws nothing (bubble-notice-strip.test.tsx).
 
 stubMatchMedia();
 afterEach(() => {
@@ -52,17 +53,7 @@ const REMINDER: Card = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: 
 
 const bubbleCard = () => document.querySelector<HTMLElement>('[data-bubble]');
 
-describe('the bubble draws native voice and loading cards', () => {
-  it('shows the push-to-talk card while she listens', async () => {
-    const b = mountBubble();
-    expect(bubbleCard()).toBeNull();
-    await b.cards([voice({ elapsed_s: 3 })]);
-    const card = screen.getByRole('status', { name: '语音：正在录音' });
-    within(card).getByText('正在录音…');
-    within(card).getByText('00:03');
-    expect(bubbleCard()?.hasAttribute('data-region')).toBe(true);
-  });
-
+describe('the notice strip draws native voice and loading cards', () => {
   it('shows a denied microphone with the way to settings, and both buttons act', async () => {
     const b = mountBubble();
     const open = vi.spyOn(b.bridge.window, 'openMain').mockImplementation(() => {});
@@ -77,13 +68,14 @@ describe('the bubble draws native voice and loading cards', () => {
     expect(collapse).toHaveBeenCalledWith('voice-hint');
   });
 
-  it("shows the day's 80% usage notice as a 提醒 whose one button opens the cap's row", async () => {
+  it("shows the day's 80% usage notice as a 费用 strip whose one button opens the cap's row", async () => {
     const b = mountBubble();
     const open = vi.spyOn(b.bridge.window, 'openMain').mockImplementation(() => {});
     await b.cards([{ id: 'usage-1', kind: 'notice', variant: 'usage', at: NOW, title: '今日费用 $4.12 / $5.00，已到上限的 82%' }]);
-    const bubble = document.querySelector('[data-bubble][data-kind="remind"]') as HTMLElement;
-    within(bubble).getByText('今日费用 $4.12 / $5.00，已到上限的 82%');
-    fireEvent.click(within(bubble).getByRole('button', { name: '调整上限' }));
+    const strip = document.querySelector('[data-strip][data-tone="warn"]') as HTMLElement;
+    within(strip).getByText('今日费用 $4.12 / $5.00，已到上限的 82%');
+    within(strip).getByText('费用');
+    fireEvent.click(within(strip).getByRole('button', { name: '调整上限' }));
     expect(open.mock.calls[0]![0]).toMatch(/settings\?group=kernel&item=capUsd/);
   });
 
@@ -112,16 +104,16 @@ describe('the bubble draws native voice and loading cards', () => {
 
   it('a due reminder takes the place before the voice card', async () => {
     const b = mountBubble();
-    await b.cards([voice(), REMINDER]);
+    await b.cards([DENIED, REMINDER]);
     screen.getByText('c1 组会');
-    expect(screen.queryByRole('status', { name: '语音：正在录音' })).toBeNull();
+    expect(screen.queryByRole('status', { name: '语音：麦克风被拒' })).toBeNull();
   });
 
-  it('the voice card takes the place before the loading card', async () => {
+  it('the loading card takes the place before the voice card', async () => {
     const b = mountBubble();
-    await b.cards([FAILED, voice()]);
-    screen.getByRole('status', { name: '语音：正在录音' });
-    expect(screen.queryByRole('status', { name: '角色：角色进程没能启动' })).toBeNull();
+    await b.cards([DENIED, FAILED]);
+    screen.getByRole('status', { name: '角色：角色进程没能启动' });
+    expect(screen.queryByRole('status', { name: '语音：麦克风被拒' })).toBeNull();
   });
 
   it("shows the voice base model's download with its own line and no MB readout", async () => {
@@ -164,24 +156,8 @@ const look = (extra: { collapsed?: boolean } = {}): Card => ({
   ...extra,
 });
 
-describe('the bubble draws the 屏幕识读 receipt', () => {
-  it('shows which window she read', async () => {
-    const b = mountBubble();
-    await b.cards([look()]);
-    const card = screen.getByRole('status', { name: LOOK_TITLE });
-    within(card).getByText(LOOK_TITLE);
-    expect(within(card).queryByRole('button')).toBeNull();
-    expect(bubbleCard()?.hasAttribute('data-region')).toBe(true);
-  });
-
-  it('the voice card takes the place before the receipt', async () => {
-    const b = mountBubble();
-    await b.cards([look(), voice()]);
-    screen.getByRole('status', { name: '语音：正在录音' });
-    expect(screen.queryByText(LOOK_TITLE)).toBeNull();
-  });
-
-  it('a due reminder takes the place before the receipt', async () => {
+describe('the bubble leaves the 屏幕识读 receipt to the status column', () => {
+  it('a due reminder shows beside an open receipt', async () => {
     const b = mountBubble();
     await b.cards([look(), REMINDER]);
     screen.getByText('c1 组会');

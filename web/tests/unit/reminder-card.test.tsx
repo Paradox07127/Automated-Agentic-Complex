@@ -55,7 +55,7 @@ describe("reminder in the bubble", () => {
     render(<BubbleRoot />);
     await flush(async () => push?.({ now: NOW, cards: [CARD], history: [] }));
     screen.getByText(CARD.title);
-    expect(screen.getByText("提醒").closest("[data-bubble]")).not.toBeNull();
+    expect(screen.getByText("提醒").closest("[data-strip]")).not.toBeNull();
     expect(screen.queryAllByRole("button").filter((b) => /知道了|稍后/.test(b.textContent ?? ""))).toHaveLength(0);
     expect(request.mock.calls.map(([method, path]) => `${method} ${path}`)).toEqual(["POST /commitments/c-42/seen"]);
   });

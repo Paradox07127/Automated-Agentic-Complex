@@ -218,7 +218,8 @@ describe('the bubble', () => {
     await b.presence(presenceOf());
     await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' }]);
     screen.getByText('c1 组会');
-    expect(document.querySelector('[data-bubble]')?.getAttribute('data-kind')).toBe('remind');
+    expect(document.querySelector('[data-strip]')?.getAttribute('data-tone')).toBe('remind');
+    screen.getByText('提醒');
     expect(document.querySelector('[data-bubble-timer]')).not.toBeNull();
     await flush(async () => vi.advanceTimersByTime(lingerMs('c1 组会') + 100));
     expect(said('c1 组会')).toBeNull();

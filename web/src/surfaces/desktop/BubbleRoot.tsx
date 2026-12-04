@@ -6,6 +6,7 @@ import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn } from '../../ui/Btn';
+import type { IconName } from '../../ui/Icon';
 import { AvatarLoadingStackCard } from '../stack/cards/AvatarLoadingStackCard';
 import { VoiceHintStackCard } from '../stack/cards/VoiceHintStackCard';
 import { stackQuery } from '../stack/stackQuery';
@@ -17,6 +18,7 @@ import { BubbleInput } from './bubble/BubbleInput';
 import { ConfirmCard } from './bubble/ConfirmCard';
 import { bubbleCards, bubbleLine, bubblePresence } from './bubble/demo';
 import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
+import { NoticeStrip, type NoticeTone } from './bubble/NoticeStrip';
 import { Reminder } from './bubble/Reminder';
 import { Speech } from './bubble/Speech';
 import { Thought } from './bubble/Thought';
@@ -40,6 +42,8 @@ import styles from './BubbleRoot.module.css';
 const SUBTITLE: DockReason[] = ['hidden', 'fullscreen', 'offscreen', 'stale'];
 /** How long native's `notice` line and a 屏幕识读 receipt stay. */
 const NOTICE_MS = 4000;
+/** How long a result's strip stays. */
+const DONE_MS = 4000;
 /** How long the last card stays, then fades (`.leaving`), once there is nothing left to say. */
 const LEAVE_MS = 500;
 const NO_PLAYBACK: NonNullable<DesktopState['playback']> = {};
@@ -115,9 +119,9 @@ function tailOf(a: DesktopAnchor | null): 'left' | 'right' | 'top' | 'bottom' | 
 
 /**
  * `stack.html#/bubble`, the bubble beside her head, only while there is something to say: an approval on the white paper
- * card, else a due reminder, native's push-to-talk hint or a failed avatar, a failed task or a failed line, a result, a
- * receipt, her line, or a new thought, each once. One shape for them all; it goes after its time (an approval stays), and
- * 快速输入 opens in it. Native sizes and places the panel.
+ * card, else her line or a new thought in the bubble, or a system event (a due reminder, a failure, a result, usage, a
+ * voice hint) in the notice strip, one at a time by rank; each goes after its time (an approval stays), and 快速输入
+ * opens in the bubble. Native sizes and places the panel.
  */
 export function BubbleRoot() {
   const [q] = useState(stackQuery);
@@ -145,7 +149,6 @@ export function BubbleRoot() {
   const seen = useRef<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const { ref: hoverRef, hovered, handlers } = useHover<HTMLDivElement>();
-  const hint = cards.voice ?? (cards.loading?.phase === 'failed' ? cards.loading : null);
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
   const { bar, side, dispatch, preparing, heldForVoice } = useSpeech(demoLine, still, hovered, state?.playback ?? NO_PLAYBACK, voiceOn);
@@ -201,7 +204,50 @@ export function BubbleRoot() {
   const [goneThoughts, setGoneThoughts] = useState<ReadonlySet<string>>(() => new Set(shownThoughts()));
   const thought = view.thought && !goneThoughts.has(view.thought.id) ? view.thought : null;
 
+  // A 屏幕识读 receipt and the push-to-talk card while she listens draw nothing: the status column shows them.
+  const lookId = cards.look?.id ?? null;
+  useEffect(() => {
+    if (lookId == null || demoCards) return;
+    const t = setTimeout(() => void getBridge().stack.collapse(lookId).catch(() => {}), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [lookId, demoCards]);
+  const hint = cards.voice?.phase === 'listening' ? null : cards.voice;
+  const broken = cards.loading?.phase === 'failed' ? cards.loading : null;
+  // Stack cards put away here: native drops them from the next push, a demo never.
+  const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
+  const putCard = (id: string) => {
+    setPutAway((s) => new Set(s).add(`card:${id}`));
+    if (!demoCards) void getBridge().stack.collapse(id).catch(() => {});
+  };
+
+  // What may show, by rank (lower first) and in order within a rank: her line being said, a due reminder, a failure, her
+  // said line, a reopened unread or a thought, then a result, usage or a voice hint.
+  const playing = bar?.utterance != null && state?.playback?.[bar.utterance] === 'playing';
+  const barRank = bar?.phase === 'thinking' || bar?.phase === 'streaming' || playing ? 3 : bar?.phase === 'error' ? 5 : 6;
+  const ranked: [string | false | null, number][] = [
+    [due && `card:${due.id}`, 4],
+    [cards.failed && `card:${cards.failed.id}`, 5],
+    [bar && `line:${bar.id}`, barRank],
+    [broken && `card:${broken.id}`, 5],
+    [again && `again:${again.kind}:${again.id}`, 6],
+    [!bar && thought && `thought:${thought.id}`, 6],
+    [cards.done && `card:${cards.done.id}`, 7],
+    [cards.usage && `card:${cards.usage.id}`, 7],
+    [hint && `card:${hint.id}`, 7],
+  ];
+  const queue = ranked.filter((e): e is [string, number] => typeof e[0] === 'string' && !putAway.has(e[0])).sort((a, b) => a[1] - b[1]);
+  // What shows stays until it goes, unless something ranked above it arrives (or rises above the rank it waited at).
+  const showing = useRef<string | null>(null);
+  const waited = useRef(new Map<string, number>());
+  const held = queue.find(([k]) => k === showing.current);
+  const jump = held != null && queue.some(([k, r]) => r < held[1] && r < (waited.current.get(k) ?? Infinity));
+  const pick = (held && !jump ? held : queue[0])?.[0] ?? null;
+  showing.current = pick;
+  waited.current = new Map(queue.filter(([k]) => k !== pick));
+
   let kind: BubbleKind = 'speech';
+  /** A system event shows in the notice strip, with its kind's colour, icon and word. */
+  let strip: { tone: NoticeTone; icon: IconName; word: string; card?: boolean } | null = null;
   let main: ReactNode = null;
   let text = '';
   let time: string | undefined;
@@ -219,7 +265,9 @@ export function BubbleRoot() {
   let card: string | null = null;
   /** The card keeps the standard width whatever its text: it has a row of buttons, a stack card, or text still coming. */
   let wide = false;
-  if (again) {
+  if (pick == null) {
+    // Nothing to say.
+  } else if (again && pick.startsWith('again:')) {
     main = again.kind === 'thought'
       ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} composing={input.open != null} />
       : <Speech bar={{ id: again.id, kind: 'main', text: again.text, phase: 'linger', reason: null, error: null, pinned: false, held: false, left: 0, total: 0, seq: 0 }}
@@ -228,40 +276,51 @@ export function BubbleRoot() {
     replyTo = { kind: again.kind, id: again.id };
     onClose = () => setAgain(null);
     away = { key: `again:${again.kind}:${again.id}`, text: again.text, ms: lingerMs(again.text) };
-  } else if (due) {
-    kind = 'remind';
+  } else if (due && pick === `card:${due.id}`) {
+    strip = { tone: 'remind', icon: 'bell', word: '提醒' };
     main = <Reminder card={due} />;
     text = due.title;
     time = formatClock(due.at);
     card = due.id;
-    away = { key: `card:${due.id}`, text, ms: lingerMs(text) };
-  } else if (cards.usage) {
+    away = { key: pick, text, ms: lingerMs(text) };
+  } else if (cards.failed && pick === `card:${cards.failed.id}`) {
+    const f = cards.failed;
+    strip = { tone: 'error', icon: 'warn', word: '出错' };
+    main = <p className={bubble.text}>{f.title}：{f.reason}</p>;
+    text = `${f.title}：${f.reason}`;
+    card = f.id;
+    one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute({ page: 'tasks', sel: f.task_id }))}>看详情</Btn>;
+    onClose = () => putCard(f.id);
+    away = { key: pick, text, ms: ERROR_MS };
+  } else if (broken && pick === `card:${broken.id}`) {
+    strip = { tone: 'error', icon: 'warn', word: '出错', card: true };
+    main = <AvatarLoadingStackCard card={broken} act={act} />;
+    text = broken.title;
+  } else if (cards.done && pick === `card:${cards.done.id}`) {
+    const d = cards.done;
+    strip = { tone: 'done', icon: 'check', word: '已完成' };
+    main = <p className={bubble.text}>{d.title}</p>;
+    text = d.title;
+    time = '刚刚';
+    card = d.id;
+    one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute(d.task_id ? { page: 'tasks', sel: d.task_id } : { page: 'tasks' }))}>打开</Btn>;
+    onClose = () => putCard(d.id);
+    away = { key: pick, text, ms: DONE_MS };
+  } else if (cards.usage && pick === `card:${cards.usage.id}`) {
     const u = cards.usage;
-    kind = 'remind';
+    strip = { tone: 'warn', icon: 'info', word: '费用' };
     main = <p className={bubble.text}>{u.title}</p>;
     text = u.title;
     time = formatClock(u.at);
     card = u.id;
-    one = <Btn variant="text" size="sm" onClick={() => go({ page: 'settings', group: 'kernel', item: 'capUsd' })}>调整上限</Btn>;
-    wide = true;
-    away = { key: `card:${u.id}`, text, ms: lingerMs(text) };
-  } else if (hint) {
-    kind = hint.variant === 'loading' ? 'error' : 'notice';
-    main = hint.variant === 'voice'
-      ? <VoiceHintStackCard card={hint} act={act} />
-      : <AvatarLoadingStackCard card={hint} act={act} />;
+    one = <Btn variant="link" size="sm" onClick={() => go({ page: 'settings', group: 'kernel', item: 'capUsd' })}>调整上限</Btn>;
+    onClose = () => putCard(u.id);
+    away = { key: pick, text, ms: lingerMs(text) };
+  } else if (hint && pick === `card:${hint.id}`) {
+    strip = { tone: 'warn', icon: hint.phase === 'mic_denied' ? 'mic' : 'voice', word: '语音', card: true };
+    main = <VoiceHintStackCard card={hint} act={act} />;
     text = hint.title;
-    wide = true;
-  } else if (cards.failed) {
-    const f = cards.failed;
-    kind = 'error';
-    main = <p className={bubble.text}>{f.title}：{f.reason}</p>;
-    text = `${f.title}：${f.reason}`;
-    card = f.id;
-    one = <Btn variant="text" size="sm" onClick={() => bridge.window.openMain(navRoute({ page: 'tasks', sel: f.task_id }))}>看详情</Btn>;
-    wide = true;
-    away = { key: `card:${f.id}`, text, ms: ERROR_MS };
-  } else if (bar?.phase === 'error') {
+  } else if (bar && pick === `line:${bar.id}` && bar.phase === 'error') {
     const { reason, next } = failOf(bar);
     kind = 'error';
     main = <p className={bubble.text}>{reason}</p>;
@@ -275,28 +334,12 @@ export function BubbleRoot() {
     onClose = () => dispatch({ type: 'close', id: bar.id });
     line = true;
     wide = true;
-  } else if (cards.done) {
-    const d = cards.done;
-    kind = 'done';
-    main = <p className={bubble.text}>{d.title}</p>;
-    text = d.title;
-    time = '刚刚';
-    card = d.id;
-    one = <Btn variant="text" size="sm" onClick={() => bridge.window.openMain(navRoute(d.task_id ? { page: 'tasks', sel: d.task_id } : { page: 'tasks' }))}>打开</Btn>;
-    wide = true;
-    away = { key: `card:${d.id}`, text, ms: lingerMs(text) };
-  } else if (cards.look) {
-    kind = 'notice';
-    main = <p className={bubble.text} role="status" aria-label={cards.look.title}>{cards.look.title}</p>;
-    text = cards.look.title;
-    card = cards.look.id;
-    away = { key: `card:${cards.look.id}`, text, ms: NOTICE_MS };
-  } else if (bar?.phase === 'thinking') {
+  } else if (bar && pick === `line:${bar.id}` && bar.phase === 'thinking') {
     main = <Speech bar={bar} name="" onOpen={() => openChat(bar.id)} />;
     stop = stopOf(bar);
     line = true;
     wide = true;
-  } else if (bar) {
+  } else if (bar && pick === `line:${bar.id}`) {
     main = (
       <>
         <Speech bar={bar} name="" onOpen={() => openChat(bar.id)} />
@@ -315,7 +358,7 @@ export function BubbleRoot() {
     };
     if (bar.phase === 'linger') away = { key: `line:${bar.id}`, text: bar.text, ms: lingerMs(bar.text) };
     if (bar.phase === 'linger' && asksFeedback(bar.reason)) own = { kind: 'line', id: bar.id, text: bar.text };
-  } else if (!bar && thought) {
+  } else if (thought && pick === `thought:${thought.id}`) {
     main = <Thought thought={thought} composing={input.open != null} />;
     text = thought.text;
     replyTo = { kind: 'thought', id: thought.id };
@@ -350,6 +393,7 @@ export function BubbleRoot() {
     if (awayKey.startsWith('line:')) dispatch({ type: 'close', id: awayKey.slice('line:'.length) });
     if (awayKey.startsWith('again:')) setAgain(null);
     if (own && !docked && seen.current !== own.id) getBridge().desktop.unread(own);
+    if (card) setPutAway((s) => new Set(s).add(awayKey));
     if (card && !demoCards) void getBridge().stack.collapse(card).catch(() => {});
   }, [gone, awayKey, card, demoCards, dispatch, setAgain]);
 
@@ -359,7 +403,7 @@ export function BubbleRoot() {
     if (said && ownId != null && (hovered || input.open != null)) seen.current = ownId;
   }, [said, ownId, hovered, input.open]);
   // The reminder is seen only where a body below draws `main`: in the input, or when no approval covers it and she is on screen.
-  useSeenReceipt(dueIds, !demoCards && due != null && said && (input.open != null || (!confirm && !docked)));
+  useSeenReceipt(dueIds, !demoCards && due != null && pick === `card:${due.id}` && said && (input.open != null || (!confirm && !docked)));
   // A thought shown once, then replaced or put away, does not come back.
   const showingThought = said && !docked && !confirm && awayKey?.startsWith('thought:') ? awayKey.slice('thought:'.length) : null;
   const lastThought = useRef<string | null>(null);
@@ -376,7 +420,7 @@ export function BubbleRoot() {
   ) : stop ? <StopAct onStop={stop} /> : null;
   const close = onClose && <CloseAct onClose={onClose} />;
   // Her line keeps one key from thinking to its end, so the card stays as it grows.
-  const textKey = away?.key ?? (hint ? `card:${hint.id}` : line && bar ? `line:${bar.id}` : 'none');
+  const textKey = pick ?? 'none';
   // The width is taken once per text: a final text on one row of 288 px gets its own, anything else 320.
   const tier = useRef({ key: '', width: CARD_W });
   if (said && tier.current.key !== textKey) {
@@ -412,7 +456,24 @@ export function BubbleRoot() {
       }} onDetails={() => bridge.window.openMain(navRoute(resolveWorkRoute(plugins, { kind: 'item', id: confirm.id })))} />
     );
   } else if (!docked && (said || extra)) {
-    body = (
+    const notes = (
+      <>
+        {notice && (
+          <p key={notice.n} className={`${bubble.note} ${bubble.fade}`} role="status">
+            {notice.text}
+          </p>
+        )}
+        {replyTo?.id != null && feedbackError === replyTo.id && <p className={bubble.err} role="status">反馈发送失败，可以重试</p>}
+        {cards.dropError && <p className={bubble.err} role="alert">{cards.dropError}</p>}
+        {input.error && <p className={bubble.err} role="alert">{input.error}</p>}
+      </>
+    );
+    body = said && strip ? (
+      <NoticeStrip key={textKey} tone={strip.tone} icon={strip.icon} word={strip.word} time={time} text={strip.card ? undefined : text} one={one} close={close} timer={timer}>
+        {strip.card && main}
+        {notes}
+      </NoticeStrip>
+    ) : (
       <HeadBubble
         kind={said ? kind : 'notice'}
         time={said ? time : undefined}
@@ -423,17 +484,10 @@ export function BubbleRoot() {
         close={said ? close : null}
         one={said ? one : null}
         timer={said ? timer : null}
-        speaking={said && line && bar?.utterance != null && state?.playback?.[bar.utterance] === 'playing'}
+        speaking={said && line && playing}
       >
         {said && main}
-        {notice && (
-          <p key={notice.n} className={`${bubble.note} ${bubble.fade}`} role="status">
-            {notice.text}
-          </p>
-        )}
-        {replyTo?.id != null && feedbackError === replyTo.id && <p className={bubble.err} role="status">反馈发送失败，可以重试</p>}
-        {cards.dropError && <p className={bubble.err} role="alert">{cards.dropError}</p>}
-        {input.error && <p className={bubble.err} role="alert">{input.error}</p>}
+        {notes}
       </HeadBubble>
     );
   }

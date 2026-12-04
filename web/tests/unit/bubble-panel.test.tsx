@@ -1,11 +1,11 @@
 import { act as flush, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getBridge } from '../../src/bridge';
+import { getBridge, type StreamEvent } from '../../src/bridge';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
 
 // The bubble's panel on the browser preview (`#/bubble?demo=…`, no shell): one panel size per mode, whatever the card
-// says, and a card either as wide as its one-row text or 320.
+// says, a notice strip in the text card's panel, and a card either as wide as its one-row text or 320.
 
 stubMatchMedia();
 document.documentElement.dataset.surface = 'stack';
@@ -72,7 +72,7 @@ describe('the bubble panel', () => {
     expect(new Set(sizes.mock.calls.map(([s]) => JSON.stringify(s))).size).toBe(1);
   });
 
-  it.each(['speech', 'thought', 'offer', 'reminder', 'done', 'error', 'look', 'usage', 'voice', 'mic', 'loading', 'voice-base', 'voice-base-failed'])(
+  it.each(['speech', 'thought', 'offer'])(
     'demo=%s draws its card 320 wide or as wide as its one-row text',
     async (demo) => {
       window.location.hash = `#/bubble?demo=${demo}&still=1`;
@@ -85,11 +85,42 @@ describe('the bubble panel', () => {
     },
   );
 
-  it('gives a one-row reminder its own width and her long line 320', async () => {
-    window.location.hash = '#/bubble?demo=reminder&still=1';
+  it('gives a notice strip the panel of her text card', async () => {
+    const size = async (demo: string) => {
+      window.location.hash = `#/bubble?demo=${demo}&still=1`;
+      const sizes = vi.spyOn(getBridge().window, 'setContentSize');
+      render(<BubbleRoot />);
+      for (let i = 0; i < 5; i++) await flush(async () => {});
+      await relayout();
+      const strip = document.querySelector('[data-strip]') != null;
+      const last = sizes.mock.calls.at(-1)?.[0];
+      cleanup();
+      sizes.mockRestore();
+      return { strip, last };
+    };
+    const text = await size('thought');
+    expect(text.strip).toBe(false);
+    for (const demo of ['reminder', 'done', 'error', 'usage', 'mic', 'loading']) {
+      const got = await size(demo);
+      expect(got.strip, demo).toBe(true);
+      expect(got.last, demo).toEqual(text.last);
+    }
+  });
+
+  it('gives a one-row line its own width and her long line 320', async () => {
+    const ONE = '构建好了，测试也过了。';
+    const feed = new Set<(e: StreamEvent) => void>();
+    vi.spyOn(getBridge().feed, 'subscribe').mockImplementation((cb) => {
+      feed.add(cb);
+      return () => feed.delete(cb);
+    });
+    window.location.hash = '#/bubble?still=1';
     render(<BubbleRoot />);
-    for (let i = 0; i < 5; i++) await flush(async () => {});
-    expect(document.querySelector<HTMLElement>('[data-bubble]')!.style.width).toBe(`${[...'16:00 组会：带上周报'].length * 15 + 2 + 32}px`);
+    await flush(async () => {
+      const data = JSON.stringify({ line_id: 'l1', text_delta: ONE, final: true, cancelled: false, error: null, lane: 'character', reason: null });
+      feed.forEach((cb) => cb({ event: 'line', id: 'l1', data }));
+    });
+    expect(document.querySelector<HTMLElement>('[data-bubble]')!.style.width).toBe(`${[...ONE].length * 15 + 2 + 32}px`);
     cleanup();
     window.location.hash = '#/bubble?demo=speech&still=1';
     render(<BubbleRoot />);

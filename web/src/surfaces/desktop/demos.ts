@@ -21,7 +21,6 @@ export const DESKTOP_DEMOS: DesktopDemo[] = [
   { name: 'bubble-reminder', path: '/bubble', params: { demo: 'reminder' } },
   { name: 'bubble-done', path: '/bubble', params: { demo: 'done' } },
   { name: 'bubble-error', path: '/bubble', params: { demo: 'error' } },
-  { name: 'bubble-look', path: '/bubble', params: { demo: 'look' } },
   { name: 'bubble-confirm', path: '/bubble', params: { demo: 'confirm' } },
   { name: 'bubble-input', path: '/bubble', params: { mode: 'input' } },
   { name: 'bubble-input-offline', path: '/bubble', params: { mode: 'input', demo: 'chip-offline' } },

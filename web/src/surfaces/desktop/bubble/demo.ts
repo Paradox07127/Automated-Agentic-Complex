@@ -1,4 +1,4 @@
-// Browser-preview data of `stack.html#/bubble` (`demo=speech|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|voice|mic|voice-base|voice-base-failed|loading|hidden`,
+// Browser-preview data of `stack.html#/bubble` (`demo=speech|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|voice|mic|voice-base|voice-base-failed|loading|queue|hidden`,
 // `mode=input`); native never reads it.
 import type { StackPayload } from '../../../bridge';
 import type { useComm } from '../comm/useComm';
@@ -58,12 +58,14 @@ export function bubbleCards(demo: string | null): StackPayload | null {
     confirm: approval(now),
     'confirm-danger': approval(now, true),
   };
+  // `queue`: a due reminder and a result at once, while her reply streams (`bubbleLine`).
+  if (demo === 'queue') return { now, cards: [cards.reminder!, cards.done!], history: [] };
   const card = demo ? cards[demo] : undefined;
   return { now, cards: card ? [card] : [], history: [] };
 }
 
-/** The line a demo plays: her reply for `speech`, and for `hidden` as a subtitle. */
+/** The line a demo plays: her reply for `speech` and `queue`, and for `hidden` as a subtitle. */
 export function bubbleLine(demo: string | null): Parameters<typeof useComm>[0] {
   if (window.agenticComplex) return null;
-  return demo === 'speech' || demo === 'hidden' ? 'reply' : null;
+  return demo === 'speech' || demo === 'queue' || demo === 'hidden' ? 'reply' : null;
 }

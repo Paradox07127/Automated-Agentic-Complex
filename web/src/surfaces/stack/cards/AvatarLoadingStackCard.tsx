@@ -8,7 +8,7 @@ import { HudCard } from '../HudCard';
 import { priorityOf, type DesktopStackCard } from '../model';
 import styles from './DesktopNotice.module.css';
 
-/** 角色加载失败时展示原因与重启入口。 */
+/** 角色加载失败时展示原因与重启入口；在通知条里显示，不带自己的告警外观。 */
 export interface AvatarLoadingStackCardProps {
   card: Extract<DesktopStackCard, { variant: 'loading' }>;
   act: Act;
@@ -27,9 +27,7 @@ export function AvatarLoadingStackCard({ card, act }: AvatarLoadingStackCardProp
     <CardFrame cardId={card.id}>
       <HudCard
         title="角色加载失败"
-        state="failed"
         label={`角色：${card.title}`}
-        alarm
         priority={priorityOf(card)}
         footer={
           <>

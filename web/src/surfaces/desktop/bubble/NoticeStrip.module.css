@@ -1,0 +1,175 @@
+/* The game's mission toast: square, a HUD band solid on the left and a little clear to the right, the kind's 3 px colour
+   down the left edge, no tail and no shadow; 320 wide, the head row 13/18, the text 14/21 over three lines at most. */
+.strip {
+  --c: var(--ef-text-2);
+  --c-text: var(--c);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+  box-sizing: border-box;
+  width: 320px;
+  max-height: var(--card-max, none);
+  padding: var(--ef-sp-8) var(--ef-sp-12) var(--ef-sp-12);
+  border-left: 3px solid var(--c);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ef-hud-band) 96%, transparent),
+    color-mix(in srgb, var(--ef-hud-band) 90%, transparent) 70%,
+    color-mix(in srgb, var(--ef-hud-band) 80%, transparent)
+  );
+  color: var(--bubble-t1);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 21px var(--ef-font-sans);
+  transform-origin: left center;
+  animation: ns-in var(--ef-dur-g-toast-in) var(--ef-ease-g-toast) both;
+}
+
+.strip[data-tone='remind'] {
+  --c: var(--ef-mission-accent);
+}
+
+.strip[data-tone='done'] {
+  --c: var(--ef-accent);
+  --c-text: var(--ef-accent-text);
+}
+
+.strip[data-tone='error'] {
+  --c: var(--ef-danger-vivid);
+}
+
+.strip[data-tone='warn'] {
+  --c: var(--ef-g-reddot);
+}
+
+:global(html[data-theme='light']) .strip[data-tone='error'] {
+  --c: var(--ef-danger-text);
+}
+
+:global(html[data-theme='light']) .strip[data-tone='warn'] {
+  --c-text: var(--ef-warn-text);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .strip {
+    background: var(--ef-hud-solid);
+  }
+}
+
+@keyframes ns-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.head {
+  display: flex;
+  flex: none;
+  gap: var(--ef-sp-6);
+  align-items: center;
+  margin: 0;
+  color: var(--c-text);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 18px var(--ef-font-sans);
+}
+
+.head > b {
+  font-weight: 700;
+}
+
+.time {
+  margin-left: auto;
+  padding-left: var(--ef-sp-12);
+  color: var(--bubble-t2);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 18px var(--ef-font-num);
+}
+
+/* Three lines, then it scrolls: words and paths break only where they may, never cut with an ellipsis. */
+.text {
+  flex: none;
+  max-height: 63px;
+  margin: 0;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  line-break: strict;
+  scrollbar-width: thin;
+}
+
+/* A stack card shown in the strip (the voice hint, a failed avatar): its head and body, without a ground, a bar or a mark of its own. */
+.strip :global([data-card-id]) {
+  flex: 0 1 auto;
+  width: auto;
+  min-height: 0;
+  margin-left: 0;
+  overflow-y: auto;
+  animation: none;
+}
+
+.strip :global([data-card-id]) :is(section, header, section > div),
+.strip :global([data-card-id]) section::before {
+  padding-inline: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.strip :global([data-card-id]) :is(section > span, header > span[aria-hidden]) {
+  display: none;
+}
+
+.one {
+  display: flex;
+  flex: none;
+}
+
+/* ✕ inside the top right corner, on hover or focus only. */
+.close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms var(--ef-ease-g-fade);
+}
+
+.strip:hover .close,
+.strip:focus-within .close {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@keyframes ns-timer {
+  from {
+    transform: scaleX(var(--timer-from, 1));
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.timer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--c);
+  opacity: 0.5;
+  transform-origin: left;
+  animation: ns-timer var(--timer-ms) linear forwards;
+}
+
+.timer[data-paused],
+.strip:hover .timer {
+  animation-play-state: paused;
+}
+
+:global(.still) .strip,
+:global(.still) .timer {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip {
+    animation: none;
+  }
+}
