@@ -7,6 +7,7 @@
     "backend": null,
     "mood": "steady",
     "background_runs": 0,
-    "background": []
+    "background": [],
+    "body": {"activity": "relax", "mood": "normal"}
   }
 }

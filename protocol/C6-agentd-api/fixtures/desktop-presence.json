@@ -4,7 +4,8 @@
   "role": {"state": "awaiting_input", "activity": "待回答", "doing": "待回答", "intention": "我在等你的回答。", "backend": "codex", "mood": "steady",
            "run_id": "run-8d03", "conversation_id": "0123456789abcdef0123456789abcdef", "generation": 1, "phase": "waiting_user",
            "outcome": "needs_review", "additional_runs": 1, "background_runs": 1,
-           "background": [{"run_id": "bg-5e1f", "generation": 0, "title": "汇总会议纪要"}], "since": 1793503600.2},
+           "background": [{"run_id": "bg-5e1f", "generation": 0, "title": "汇总会议纪要"}], "since": 1793503600.2,
+           "body": {"activity": "wait", "mood": "normal"}},
   "sessions": [{"id": "claude:s1", "backend": "claude", "title": "orbit", "state": "awaiting_approval",
                 "updated_at": 1793503650.1, "started_at": 1793503600.2, "tool": "Read", "target": "README.md", "own_app": false, "approvals": ["5a9a22d4f80890a1"],
                 "status": "needs_you", "activity": "待批准", "doing": "待批准 README.md"},
@@ -34,5 +35,5 @@
   "thought": {"id": "th-01", "text": "测试又卡在同一处了。", "offer": "要我看看报错吗？", "reply": "好，帮我看看报错", "reason": "error",
               "at": 1793503660.0, "session_id": "claude:s1"},
   "voice": {"state": "unreachable", "muted": false},
-  "observation": {"paused": false}
+  "observation": {"paused": false, "active": true}
 }

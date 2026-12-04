@@ -991,6 +991,7 @@ export interface DesktopPresenceResponse {
     background_runs: number;
     background: Array<{ run_id: string; generation: number; title: string }>;
     since: number;
+    body: { activity: string | null; mood: string | null };
   };
   sessions: Array<{
     id: string;
@@ -1043,7 +1044,7 @@ export interface DesktopPresenceResponse {
     session_id: string | null;
   } | null;
   voice: { state: string; muted: boolean };
-  observation: { paused: boolean };
+  observation: { paused: boolean; active: boolean };
 }
 
 /** protocol/C6-agentd-api/fixtures/user-now.json */

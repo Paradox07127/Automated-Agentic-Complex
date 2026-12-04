@@ -385,14 +385,21 @@ class PendingPresenceTests(unittest.TestCase):
 
     def test_voice_and_observation_pause(self):
         value = snapshot(self.server, now=self.now)
-        self.assertEqual((value['voice'], value['observation']), ({'state': 'off', 'muted': False}, {'paused': False}))
+        self.assertEqual((value['voice'], value['observation']), ({'state': 'off', 'muted': False}, {'paused': False, 'active': False}))
+        self.server.attention = object()
+        self.assertEqual(snapshot(self.server, now=self.now)['observation'], {'paused': False, 'active': True})
         from voice.voice_provider import VoiceProvider
         self.server.voice = VoiceProvider(clock=lambda: 0.0)
         self.server.voice.on_speech('speech.failed', {'reason': 'bad_stream'})
         self.server.muted = True
         self.server.observation_paused = lambda: True
         value = snapshot(self.server, now=self.now)
-        self.assertEqual((value['voice'], value['observation']), ({'state': 'unreachable', 'muted': True}, {'paused': True}))
+        self.assertEqual((value['voice'], value['observation']), ({'state': 'unreachable', 'muted': True}, {'paused': True, 'active': False}))
+
+    def test_body_carries_the_behavior_keys(self):
+        self.assertEqual(snapshot(self.server, now=self.now)['role']['body'], {'activity': 'relax', 'mood': None})
+        self.server.registry.activity, self.server.registry.mood = 'sleep', 'sleepy'
+        self.assertEqual(snapshot(self.server, now=self.now)['role']['body'], {'activity': 'sleep', 'mood': 'sleepy'})
 
     def test_seen_is_completion_specific_and_new_work_is_not_hidden(self):
         from sessions.registry import Registry

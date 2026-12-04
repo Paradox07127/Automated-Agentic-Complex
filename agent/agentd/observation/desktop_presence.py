@@ -252,7 +252,9 @@ def snapshot(server, now=None):
     role = {'state': 'idle', 'activity': activities.get(server.registry.activity, labels['idle']),
             'doing': activities.get(server.registry.activity, labels['idle']),
             'intention': None, 'backend': None, 'mood': (character.get('labels') or {}).get('mood'), 'background_runs': 0,
-            'background': []}
+            'background': [],
+            # behavior.py's ACTIVITIES and MOODS keys, for the status face; None before the first behavior tick.
+            'body': {'activity': server.registry.activity, 'mood': getattr(server.registry, 'mood', None)}}
     controller = server.character_agent
     from character_agent.services.embodiment import project
     run = project(controller.store, character_id, now) if controller else None
@@ -343,6 +345,7 @@ def snapshot(server, now=None):
     thoughts = getattr(server, 'thoughts', None)
     voice = getattr(server, 'voice', None)
     paused = getattr(server, 'observation_paused', None)
+    observation_paused = paused() if paused is not None else False
     proactive = (getattr(getattr(server, 'interaction', None), 'proactive_speech', True)
                  and getattr(getattr(server, 'gate', None), 'enabled', True))
     return {'sampled_at': now, 'character_id': character_id, 'role': role,
@@ -352,7 +355,8 @@ def snapshot(server, now=None):
             'thought': thoughts.latest() if proactive and thoughts is not None else None,
             'voice': {'state': voice.state().state, 'muted': getattr(server, 'muted', False)} if voice is not None
             else {'state': 'off', 'muted': False},
-            'observation': {'paused': paused() if paused is not None else False}}
+            'observation': {'paused': observation_paused,
+                            'active': getattr(server, 'attention', None) is not None and not observation_paused}}
 
 
 class PresenceFeed:

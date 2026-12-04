@@ -20,7 +20,7 @@
       "character_state.activity", "character_state.labels"
     ],
     "task-understanding.json": ["reason", "hypotheses[].conversation_id", "hypotheses[].semantic_run_id"],
-    "desktop-presence-idle.json": ["role.mood"],
+    "desktop-presence-idle.json": ["role.mood", "role.body.activity", "role.body.mood"],
     "model-settings.json": ["error", "chatgpt.active", "chatgpt.error"],
     "capabilities.json": ["items.*.reason"],
     "conversations-turns.json": ["turns[].turn_id", "turns[].persona_revision", "turns[].ended_at", "turns[].raw_reply", "before"],
@@ -74,7 +74,7 @@
                             "approvals.approvals[].danger_rule", "approvals.approvals[].trace_id",
                             "approvals.approvals[].session_scope"],
     "focus.json": ["focus"],
-    "desktop-presence.json": ["character_id", "role.intention", "role.backend", "role.mood", "role.outcome", "ritual",
+    "desktop-presence.json": ["character_id", "role.intention", "role.backend", "role.mood", "role.body.activity", "role.body.mood", "role.outcome", "ritual",
                               "agent.since", "focus", "sessions[].tool", "sessions[].target", "sessions[].started_at", "thought", "thought.offer", "thought.reply",
                               "thought.session_id"],
     "state.json": ["focus.display_session", "focus.tool_name", "focus.tool_category", "focus.expires_at", "focus.outcome",
