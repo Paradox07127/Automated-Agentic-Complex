@@ -919,7 +919,7 @@ class RemoteFailureTest(unittest.TestCase):
                          character="voice_a",
                          fallback_tts_url=f"http://127.0.0.1:{other.server_port}")
         voice = make_provider(args, Namespace(voice=lambda character: ("voice_a", "zh"),
-                                              provider=lambda character: "gsv_remote"), 1, "tok-1")
+                                              provider=lambda character: "gsv_remote"), "voice_a", 1, "tok-1")
         relay, seen = voice.relay(), []
         relay.on_event = lambda kind, speech_id, attrs: (seen.append((kind, speech_id, attrs)),
                                                          voice.on_speech(kind, attrs))

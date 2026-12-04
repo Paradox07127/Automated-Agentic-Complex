@@ -225,8 +225,8 @@ class Repository:
         return self.providers.get(character, "gsv_remote")
 
 
-def args(tts_url="http://127.0.0.1:9888", host=None, script=None, character="aster"):
-    return Namespace(tts_url=tts_url, tts_ensure_host=host, tts_ensure_script=script, character=character)
+def args(tts_url="http://127.0.0.1:9888", host=None, script=None):
+    return Namespace(tts_url=tts_url, tts_ensure_host=host, tts_ensure_script=script)
 
 
 class EngineVoiceTest(unittest.TestCase):
@@ -349,12 +349,12 @@ class MakeProviderTest(unittest.TestCase):
     def test_no_tts_url_is_not_configured(self):
         for url in ("", None):
             with self.subTest(url=url):
-                voice = make_provider(args(tts_url=url), Repository({}), 7, None)
+                voice = make_provider(args(tts_url=url), Repository({}), "aster", 7, None)
                 self.assertIsInstance(voice, NoVoice)
                 self.assertEqual(voice.state().reason, "not_configured")
 
     def test_tts_url_builds_the_relay_without_ensurer(self):
-        voice = make_provider(args(), Repository({"aster": ("voice_a", "ja")}), 7, "secret")
+        voice = make_provider(args(), Repository({"aster": ("voice_a", "ja")}), "aster", 7, "secret")
         self.assertIsInstance(voice, EngineVoice)
         relay = voice.relay()
         self.assertIsInstance(relay, SpeechRelay)
@@ -363,28 +363,29 @@ class MakeProviderTest(unittest.TestCase):
         self.assertIsNone(voice.ensurer)
 
     def test_the_binding_provider_picks_the_engine(self):
-        voice = make_provider(args(), Repository({"aster": ("voice_a", "ja")}, {"aster": "gsv_remote"}), 7, None)
+        voice = make_provider(args(), Repository({"aster": ("voice_a", "ja")}, {"aster": "gsv_remote"}), "aster", 7,
+                              None)
         self.assertIsInstance(voice, EngineVoice)
         self.assertIsInstance(voice.relay().engine, GsvRemoteEngine)
 
     def test_an_unknown_provider_is_text_only(self):
         voice = make_provider(args(host="tts-host", script="ensure.sh"),
-                              Repository({"aster": ("voice_a", "ja")}, {"aster": "piper"}), 7, None)
+                              Repository({"aster": ("voice_a", "ja")}, {"aster": "piper"}), "aster", 7, None)
         self.assertIsInstance(voice, NoVoice)
         self.assertEqual((voice.relay(), voice.ensurer), (None, None))
         self.assertEqual(voice.state().wire(0.0), {"provider": "none", "state": "off",
                                                    "reason": "unknown_provider:piper", "retry_after_s": None})
 
     def test_a_character_without_a_voice_binds_none(self):
-        relay = make_provider(args(character="birch"), Repository({}), 7, None).relay()
+        relay = make_provider(args(), Repository({}), "birch", 7, None).relay()
         self.assertEqual((relay.character, relay.language), (None, None))
 
     def test_ensure_host_and_script_add_the_ensurer(self):
-        voice = make_provider(args(host="tts-host", script="ensure.sh"), Repository({}), 7, None)
+        voice = make_provider(args(host="tts-host", script="ensure.sh"), Repository({}), "aster", 7, None)
         self.assertIsInstance(voice.ensurer, ServiceEnsurer)
         self.assertEqual((voice.ensurer.host, voice.ensurer.script), ("tts-host", "ensure.sh"))
         self.assertIs(voice.relay().ensurer, voice.ensurer)
-        self.assertIsNone(make_provider(args(host="tts-host"), Repository({}), 7, None).ensurer)
+        self.assertIsNone(make_provider(args(host="tts-host"), Repository({}), "aster", 7, None).ensurer)
 
 
 class FakeBase:
@@ -477,7 +478,7 @@ class MakeLocalProviderTest(unittest.TestCase):
         bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: ("voice_a", "zh"),
                              repository=Namespace(catalog=tmp / "library" / "current.json"))
         with mock.patch.object(voice_provider.paths, "local_support_dir", lambda: tmp):
-            voice = make_provider(args, bindings, 7, None)
+            voice = make_provider(args, bindings, "aster", 7, None)
         root = voice.base.root
         self.assertEqual(voice.processes.env, {
             "GSV_G2PW_MODEL": str(root / "frontend" / "g2pw"),

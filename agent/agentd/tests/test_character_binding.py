@@ -86,7 +86,7 @@ class PackageDefaultsTest(BindingCase):
         for cid, expected in VOICES.items():
             with self.subTest(cid=cid):
                 self.assertEqual(self.voices.voice(cid), expected)
-                relay = make_provider(voice_args(cid), self.bindings(), 7, None).relay()
+                relay = make_provider(voice_args(cid), self.bindings(), cid, 7, None).relay()
                 self.assertEqual((relay.character, relay.language), expected or (None, None))
                 self.server.speech = relay
                 with self.server._mouth_lock, self.server._switch_lock:
@@ -108,7 +108,7 @@ class PackageDefaultsTest(BindingCase):
             if expected is None:
                 continue  # no voice: agentd voices none of its lines (the test above)
             with self.subTest(cid=cid):
-                relay = make_provider(voice_args(cid), self.bindings(), 7, "tts-secret").relay()
+                relay = make_provider(voice_args(cid), self.bindings(), cid, 7, "tts-secret").relay()
                 self.server.speech = relay
                 connection = mock.Mock()
 
@@ -337,7 +337,7 @@ class BindingsTest(BindingCase):
         self.path.write_text(json.dumps({"revision": 1, "characters": {
             "birch": {"voice": {"provider": "piper", "voice_id": "si", "language": "zh"}}}}), encoding="utf-8")
         loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
-        voice = make_provider(voice_args("birch"), loaded, 7, None)
+        voice = make_provider(voice_args("birch"), loaded, "birch", 7, None)
         self.assertIsInstance(voice, NoVoice)
         self.assertEqual(voice.state().reason, "unknown_provider:piper")
 
@@ -389,7 +389,7 @@ class BindingRoutesTest(BindingCase):
             json.dumps({"revision": 1, "characters": {"birch": {"voice": {"voice_id": "custom", "language": "ja"}}}}),
             encoding="utf-8")
         self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
-        relay = make_provider(voice_args("birch"), self.server.bindings, 7, None).relay()
+        relay = make_provider(voice_args("birch"), self.server.bindings, "birch", 7, None).relay()
         self.assertEqual((relay.character, relay.language), ("custom", "ja"))
         with self.server._mouth_lock, self.server._switch_lock:
             self.server._swap_held("birch", self.server.characters.load_card("birch"), None)

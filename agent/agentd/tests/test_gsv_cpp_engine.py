@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parents[2]
@@ -25,9 +26,13 @@ import support  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from character_library import Library  # noqa: E402
+from daemon import main as daemon_main  # noqa: E402
+from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.error_record import ErrorLog  # noqa: E402
 import fake_gsv_server  # noqa: E402
 from infra.platform import plain_path  # noqa: E402
 from test_c2_writer import c2, collect  # noqa: E402
+import test_server as helpers  # noqa: E402
 from test_voice_gsv_cpp_proc import DGPU_AND_IGPU, FAKE_SERVER, FAKE_SIDECAR, FakeProcesses  # noqa: E402
 from voice import voice_provider  # noqa: E402
 from voice.base_model import BaseModel, State  # noqa: E402
@@ -35,6 +40,7 @@ from voice.providers import gsv_cpp  # noqa: E402
 from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine, register, voice_model  # noqa: E402
 from voice.providers.gsv_cpp_proc import READY, STOPPED, GsvCppProcesses, GsvCppStatus  # noqa: E402
+from voice.providers.gsv_remote import GsvRemoteEngine  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY, request_fields  # noqa: E402
 from voice.voice_provider import EngineVoice, NoVoice, make_provider  # noqa: E402
@@ -419,7 +425,8 @@ class ProviderTest(Case):
         for missing in ("gsv_server", "gsv_sidecar_python", "gsv_sidecar_script"):
             for url in (None, "http://127.0.0.1:9888"):
                 with self.subTest(missing=missing, url=url):
-                    voice = make_provider(self.args(**{missing: None, "tts_url": url}), self.bindings(), 7, None)
+                    voice = make_provider(self.args(**{missing: None, "tts_url": url}), self.bindings(), "voiced", 7,
+                                          None)
                     self.assertIsInstance(voice, NoVoice)
                     self.assertEqual(voice.state().wire(0.0)["reason"], "not_configured:gsv_cpp")
 
@@ -427,7 +434,7 @@ class ProviderTest(Case):
         local = voice_provider.paths.local_support_dir
         voice_provider.paths.local_support_dir = lambda: self.dir / "support"
         self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
-        voice = make_provider(self.args(), self.bindings(), 7, None)
+        voice = make_provider(self.args(), self.bindings(), "voiced", 7, None)
         self.assertIsInstance(voice, EngineVoice)
         self.assertIsInstance(voice.relay().engine, GsvCppEngine)
         self.assertEqual((voice.relay().character, voice.relay().language), ("voiced", "zh"))
@@ -442,6 +449,103 @@ class ProviderTest(Case):
                          (voice.base.root, self.repository.catalog.parent, self.state_dir / "gsv_cpp"))
         self.assertEqual(procs.status().state, STOPPED, "started by the first voiced line, not here")
         self.assertIsNone(voice.ensurer)
+
+
+class Credential:
+    """A TtsCredential double that counts its reads."""
+
+    def __init__(self):
+        self.reads = 0
+
+    def get(self):
+        self.reads += 1
+        return "tts-secret"
+
+
+class SwitchTest(Case):
+    """main's voice wiring and the character switch: "voiced" and "another" speak through gsv_cpp, "remote" through
+    the remote engine."""
+
+    def setUp(self):
+        super().setUp()
+        for cid in ("another", "remote"):
+            def change(definition, copy, cid=cid):
+                definition["id"] = cid
+                definition["source_identity"]["character_id"] = cid
+            self.install_copy(change)
+        local = voice_provider.paths.local_support_dir
+        voice_provider.paths.local_support_dir = lambda: self.dir / "support"
+        self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
+        with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
+            self.server = AgentdServer(("127.0.0.1", 0), helpers.HOOK, support.UI, repository=self.repository,
+                                       character="voiced")
+        self.addCleanup(self.server.server_close)
+        self.server.bindings = ProviderTest.bindings(self)
+        self.server.bindings.set_voice("remote", "uploaded", "zh")
+        self.server.tts_credential = Credential()
+        self.errors = []
+        self.server.errors = ErrorLog(self.errors.append)
+        self.probed = []
+        patcher = mock.patch.object(EngineVoice, "probe", lambda voice: self.probed.append(voice))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.args = ProviderTest.args(self, tts_url="http://127.0.0.1:9")
+
+    def start(self, cid):
+        """main's startup on cid, with the rebuild a switch calls."""
+        self.server.character = cid
+        daemon_main.use_voice(self.server, self.args, cid)
+        self.server.rebuild_voice = lambda to: daemon_main.use_voice(self.server, self.args, to)
+        return self.server.voice
+
+    def assert_voice(self, local, character):
+        voice = self.server.voice
+        self.assertIsInstance(voice, EngineVoice)
+        self.assertEqual(voice.processes is not None, local)
+        self.assertIsInstance(voice.relay().engine, GsvCppEngine if local else GsvRemoteEngine)
+        self.assertIs(self.server.speech, voice.relay())
+        self.assertIs(self.server.tts_ensurer, voice.ensurer)
+        self.assertEqual((self.server.speech.character, self.server.speech.language), character)
+        self.assertIs(self.probed[-1], voice)
+
+    def test_a_gsv_cpp_character_starts_without_reading_the_tts_credential(self):
+        self.start("voiced")
+        self.assert_voice(True, ("voiced", "zh"))
+        self.assertEqual(self.server.tts_credential.reads, 0)
+        self.assertEqual([json.loads(line)["code"] for line in self.errors], [])
+
+    def test_a_remote_character_starts_with_the_tts_credential(self):
+        self.start("remote")
+        self.assert_voice(False, ("uploaded", "zh"))
+        self.assertEqual((self.server.tts_credential.reads, self.server.speech.token), (1, "tts-secret"))
+
+    def test_a_switch_from_remote_to_gsv_cpp_rebuilds_the_voice_and_closes_the_old_one(self):
+        old = self.start("remote")
+        with mock.patch.object(old, "close", wraps=old.close) as close:
+            self.assertTrue(self.server.set_character("voiced"))
+        close.assert_called_once_with()
+        self.assertIsNot(self.server.voice, old)
+        self.assert_voice(True, ("voiced", "zh"))
+
+    def test_a_switch_from_gsv_cpp_to_remote_rebuilds_the_voice_and_closes_the_old_one(self):
+        old = self.start("voiced")
+        switch_id = self.server.prepare_switch("remote")[1]["switch_id"]
+        with mock.patch.object(old, "close", wraps=old.close) as close:
+            self.assertEqual(self.server.commit_switch(switch_id)[0], 200)
+        close.assert_called_once_with()
+        self.assertIsNot(self.server.voice, old)
+        self.assert_voice(False, ("uploaded", "zh"))
+        self.assertEqual(self.server.tts_credential.reads, 1)
+
+    def test_a_switch_between_gsv_cpp_characters_keeps_the_voice(self):
+        old = self.start("voiced")
+        relay = self.server.speech
+        with mock.patch.object(old, "close") as close:
+            self.assertTrue(self.server.set_character("another"))
+        close.assert_not_called()
+        self.assertIs(self.server.voice, old)
+        self.assertIs(self.server.speech, relay)
+        self.assertEqual(self.probed, [old], "probed once, at startup")
 
 
 if __name__ == "__main__":

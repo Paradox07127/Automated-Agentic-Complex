@@ -132,7 +132,7 @@ class MakeProviderBaseTest(unittest.TestCase):
             voice_provider.paths.local_support_dir = lambda: Path(tmp)
             self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
             self.addCleanup(lambda: (voice_provider.ENGINES.clear(), voice_provider.ENGINES.update(original)))
-            voice = make_provider(args, Bindings(), 7, None)
+            voice = make_provider(args, Bindings(), "aster", 7, None)
             self.assertIsInstance(voice.base, BaseModel)
             version = voice.base.manifest.version
             self.assertEqual(voice.base.root, Path(tmp) / "voice-base" / version)
@@ -142,7 +142,7 @@ class MakeProviderBaseTest(unittest.TestCase):
     def test_the_remote_engine_needs_no_base(self):
         args = Namespace(tts_url="http://127.0.0.1:9888", tts_ensure_host=None, tts_ensure_script=None,
                          character="aster", tts_token_file=None)
-        voice = make_provider(args, Namespace(voice=lambda c: None, provider=lambda c: "gsv_remote"), 7, None)
+        voice = make_provider(args, Namespace(voice=lambda c: None, provider=lambda c: "gsv_remote"), "aster", 7, None)
         self.assertIsNone(voice.base)
 
 

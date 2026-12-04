@@ -1,6 +1,7 @@
 """Her state, the character switch (prepare, commit, abort) and avatar visibility."""
 import logging
 import secrets
+import threading
 import uuid
 
 from brain import persona
@@ -17,6 +18,10 @@ LOG = logging.getLogger(__name__)
 
 
 class CharacterSwitchMixin:
+    rebuild_voice = None  # main(): cid -> cid's voice provider made server.voice and speech; None keeps the voice
+    voice_kind = None  # the binding provider server.voice was built for
+    _voice_lock = threading.Lock()  # one voice rebuild at a time; agentd runs one server
+
     def character_state(self):
         """GET /character/state and the /diag/state block: her real values, whatever affects_behavior says."""
         state = self.state.snapshot() if self.state is not None else \
@@ -87,6 +92,7 @@ class CharacterSwitchMixin:
                 for line in tuple(self._live_lines):  # a line taken in since the cut was made for the old character
                     line.set()
                 self._swap_held(cid, card, mouth)
+        self._follow_voice()
         return True
 
     def _new_mouth(self, cid):
@@ -173,6 +179,20 @@ class CharacterSwitchMixin:
             self.switch = None
         return done
 
+    def _follow_voice(self):
+        """After a switch, outside the switch and mouth locks: a voice built for another engine than the on-screen
+        character's binding asks for is rebuilt for it and the old one closed; the same engine keeps the voice, which
+        _swap_held retargeted."""
+        if self.rebuild_voice is None:
+            return
+        with self._voice_lock:
+            if self.bindings.provider(self.character) == self.voice_kind:
+                return
+            old = self.voice
+            self.rebuild_voice(self.character)
+            # Closed once replaced, so no new line starts the old engine again; a line it speaks now ends text only.
+            old.close()
+
     def prepare_switch(self, cid):
         """POST /character/prepare:(status, body). Every check passes before anything changes; then the
         switch opens and the turn, speech and behaviors in flight end. The new mouth is built now, for commit."""
@@ -221,6 +241,7 @@ class CharacterSwitchMixin:
                     detail = exception_detail(error)
                     LOG.error("character commit to %s failed: %s", switch["to"], detail)
                     return 500, {"error": "commit_failed", "detail": detail}
+        self._follow_voice()
         return 200, dict(done)
 
     def abort_switch(self, switch_id):

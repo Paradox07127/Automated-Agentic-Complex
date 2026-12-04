@@ -276,12 +276,12 @@ def base_wire(base):
 ENGINES = {"gsv_remote": GsvRemoteEngine, "gsv_cpp": GsvCppEngine}
 
 
-def make_provider(args, bindings, epoch, token):
-    """The provider agentd's arguments and the character's voice binding ask for: a binding provider ENGINES lacks
+def make_provider(args, bindings, character, epoch, token):
+    """The provider agentd's arguments and character's voice binding ask for: a binding provider ENGINES lacks
     means NoVoice("unknown_provider:<provider>"); gsv_cpp without --gsv-server, --gsv-sidecar-python and
     --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), the remote engine without --tts-url
     NoVoice("not_configured"). gsv_cpp's processes start with its first voiced line."""
-    provider = bindings.provider(args.character)
+    provider = bindings.provider(character)
     if provider not in ENGINES:
         return NoVoice(f"unknown_provider:{provider}")
     local = ENGINES[provider] is GsvCppEngine
@@ -289,7 +289,7 @@ def make_provider(args, bindings, epoch, token):
         return NoVoice("not_configured:gsv_cpp")
     if not local and not args.tts_url:
         return NoVoice("not_configured")
-    voice, language = bindings.voice(args.character) or (None, None)  # without one agentd voices no line
+    voice, language = bindings.voice(character) or (None, None)  # without one agentd voices no line
     ensurer = None
     if not local and args.tts_ensure_host and args.tts_ensure_script:
         ensurer = ServiceEnsurer("tts", args.tts_ensure_host, args.tts_ensure_script)

@@ -54,6 +54,7 @@ from sessions.logs import SessionLogs
 from sessions import old_hooks
 from sessions.own import SessionManager
 from infra.platform import make_private_tree, watch_parent as watch_parent_process
+from infra.secrets import ModelError
 from infra.store import NewerStoreError, checkpoint, open_store
 from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
@@ -283,6 +284,36 @@ def start_optional(server, name, start):
     return True
 
 
+def use_voice(server, args, cid):
+    """Makes cid's voice provider server.voice, its relay server.speech and its ensurer server.tts_ensurer, and probes
+    an engine; server.voice_kind is the binding provider it was built for, None when the build failed. Only the
+    remote engine reads the TTS credential. A failed build leaves the lines text only and "speech" in
+    server.degraded."""
+    server.voice_kind = None
+
+    def build():
+        kind = server.bindings.provider(cid)
+        remote = args.tts_url and kind == "gsv_remote"
+        try:
+            token = server.tts_credential.get() if remote else None
+        except ModelError as error:
+            server.voice = NoVoice(str(error))
+            server.degraded.append("speech")
+            return
+        if remote and token is None:
+            server.errors.record("tts_token_missing", "no TTS token saved; set it in 设置 or run tools/tts_token.py ensure")
+        server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token)
+        server.voice_kind = kind
+        if server.voice.relay() is not None:
+            server.voice.relay().on_event = server.on_speech_event
+            server.voice.relay().tuning = lambda: request_fields(server.voice_tuning.get(server.character))
+    if not start_optional(server, "speech", build):
+        server.voice = NoVoice("start_failed")  # text-only, as without --tts-url
+    server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
+    if isinstance(server.voice, EngineVoice):
+        server.voice.probe()
+
+
 def warm_chat(agent):
     """Start agent's chat session on a thread of its own ahead of the first typed turn, now and after each settings
     change that closes it; a failure leaves that turn to start the session. The thread started now."""
@@ -360,7 +391,7 @@ def main(secret_store=None):
     state_dir = Path(args.state_dir)
     ensure_state_dir(state_dir)
     make_private_tree(state_dir)
-    from infra.secrets import ModelError, system_store
+    from infra.secrets import system_store
     from voice.credential import TtsCredential
     if secret_store is None:
         secret_store = system_store(state_dir)
@@ -552,25 +583,9 @@ def main(secret_store=None):
         server.startup_stage = "speech"
 
     server.tts_credential = TtsCredential(args.tts_token_file or paths.TTS_TOKEN_FILE, secret_store)
-
-    def start_voice():
-        try:
-            token = server.tts_credential.get() if args.tts_url else None
-        except ModelError as error:
-            server.voice = NoVoice(str(error))
-            server.degraded.append("speech")
-            return
-        if args.tts_url and token is None:
-            server.errors.record("tts_token_missing", "no TTS token saved; set it in 设置 or run tools/tts_token.py ensure")
-        server.voice = make_provider(args, server.bindings, server.registry.epoch, token)
-        if server.voice.relay() is not None:
-            server.voice.relay().on_event = server.on_speech_event
-            server.voice.relay().tuning = lambda: request_fields(server.voice_tuning.get(server.character))
-    if light and args.character is not None and not start_optional(server, "speech", start_voice):
-        server.voice = NoVoice("start_failed")  # text-only, as without --tts-url
-    server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
-    if isinstance(server.voice, EngineVoice):
-        server.voice.probe()
+    if light and args.character is not None:
+        use_voice(server, args, args.character)
+        server.rebuild_voice = lambda cid: use_voice(server, args, cid)
     server.startup_stage = "recovery"
     if server.tasks is not None:
         start_optional(server, "recover_tasks", server.recover_tasks)  # once the voice is set up, so its announcements can be spoken
