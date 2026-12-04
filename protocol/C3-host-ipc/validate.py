@@ -318,6 +318,11 @@ def check_hit_capsules(m, _):
             errors.append("hit_capsules.visual needs space 'global'")
         elif not (isinstance(r, list) and len(r) == 4 and all(is_coord(v) for v in r) and r[2] > 0 and r[3] > 0):
             errors.append(f"hit_capsules.visual must be [x, y, w, h] within {MAX_COORD}, w and h > 0")
+    # Her head capsule's centre and radius, in the capsules' own space.
+    if "head" in m:
+        h = m["head"]
+        if not (isinstance(h, list) and len(h) == 3 and all(is_coord(v) for v in h[:2]) and is_num(h[2]) and 0 < h[2] <= 10000):
+            errors.append(f"hit_capsules.head must be [x, y, r] within {MAX_COORD}, 0 < r <= 10000")
     return errors
 
 
