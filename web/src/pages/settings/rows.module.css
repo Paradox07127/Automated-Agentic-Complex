@@ -99,6 +99,23 @@
   color: var(--ef-attention-text);
 }
 
+/* The orange diamond the group's tab carries, again on the row that set it. */
+.mark[data-k='attn'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ef-attention-text);
+}
+
+.mark[data-k='attn']::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--ef-badge-dot);
+  transform: rotate(45deg);
+}
+
 .hl {
   animation: flash 1.6s var(--ef-ease-g-fade) both;
 }

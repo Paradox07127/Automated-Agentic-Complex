@@ -46,6 +46,8 @@ export interface SettingsCtxValue {
   reload: (what: Reloadable) => void;
   perms: PermRow[];
   recheckPerms: (kind?: PermissionKind) => Promise<PermissionState | null>;
+  /** Rows that need the user's attention, and why; their groups' tabs carry the orange mark. Absent outside the page. */
+  attention?: Readonly<Record<string, string>>;
   /** Jump to a row, switching group when needed. */
   goRow: (id: string, group?: GroupId) => void;
   /** Leave settings for another page. */

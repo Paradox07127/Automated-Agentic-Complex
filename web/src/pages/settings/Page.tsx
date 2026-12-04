@@ -184,11 +184,16 @@ function SettingsBody() {
     goRow(r.id, r.group);
   };
 
-  const marks: Partial<Record<GroupId, string>> = {};
-  if (data.view.voice?.state === 'unreachable') marks.speak = '语音服务未连接';
-  const missing = perms.filter((p) => p.state === 'denied' || p.state === 'notDetermined');
-  if (missing.length) marks.perm = `${missing.map((p) => p.label).join('、')}未授予`;
-  if (runtime && !runtime.ready) marks.kernel = '执行内核未就绪';
+  const attention: Record<string, string> = {};
+  if (data.view.voice?.state === 'unreachable') attention.tts = '语音服务未连接';
+  for (const p of perms) if (p.state === 'denied' || p.state === 'notDetermined') attention[p.kind] = `${p.label}未授予`;
+  if (runtime && !runtime.ready) attention.kcur = '执行内核未就绪';
+  const reasons: Partial<Record<GroupId, string[]>> = {};
+  for (const [id, why] of Object.entries(attention)) {
+    const g = groupOf(id);
+    if (g) (reasons[g] ??= []).push(why);
+  }
+  const marks = Object.fromEntries(Object.entries(reasons).map(([g, list]) => [g, `有需要注意的设置（${list.join('、')}）`])) as Partial<Record<GroupId, string>>;
   const drafts = [...new Set(Object.keys(model.draft).map((k) => SECTION_GROUP[DRAFT_SECTION[k] ?? ''] ?? null))].filter((g): g is GroupId => g != null);
 
   const ctx: SettingsCtxValue = {
@@ -212,6 +217,7 @@ function SettingsBody() {
     reload,
     perms,
     recheckPerms,
+    attention,
     goRow,
     goPage,
   };

@@ -52,7 +52,7 @@ export function SetRow(p: SetRowProps) {
 }
 
 function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, disabled, disabledReason, children }: SetRowProps) {
-  const { model, ro, hl, native } = useSettings();
+  const { model, ro, hl, native, attention } = useSettings();
   const off = disabled || ro;
   const def = native?.rows[id]?.default;
   const modified = def !== undefined && JSON.stringify(model.value(id)) !== JSON.stringify(def);
@@ -65,6 +65,11 @@ function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, dis
       tip={info}
       marks={
         <>
+          {attention?.[id] && (
+            <span className={styles.mark} data-k="attn" title={attention[id]}>
+              需要注意
+            </span>
+          )}
           {native?.rows[id]?.destructive && (
             <span className={styles.mark} data-k="del">
               关掉会删数据

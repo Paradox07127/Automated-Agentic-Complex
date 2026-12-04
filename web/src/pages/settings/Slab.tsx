@@ -20,7 +20,7 @@ export interface SlabProps {
 
 /** Full-width block for lists, tables and readouts that do not fit the label + control layout; absent when its row is not shown. */
 export function Slab({ id, title, desc, right, variant = 'row', indent, label, children }: SlabProps) {
-  const { hl } = useSettings();
+  const { hl, attention } = useSettings();
   const shown = useRowShown();
   if (!shown(id)) return null;
   return (
@@ -39,9 +39,14 @@ export function Slab({ id, title, desc, right, variant = 'row', indent, label, c
           <i className={styles.tk} data-at="b" aria-hidden="true" />
         </>
       )}
-      {(title != null || right != null) && (
+      {(title != null || right != null || attention?.[id]) && (
         <div className={styles.slabHead}>
           {title != null && <h4 className={styles.slabTitle}>{title}</h4>}
+          {attention?.[id] && (
+            <span className={styles.mark} data-k="attn" title={attention[id]}>
+              需要注意
+            </span>
+          )}
           {right != null && <span className={styles.slabRight}>{right}</span>}
         </div>
       )}

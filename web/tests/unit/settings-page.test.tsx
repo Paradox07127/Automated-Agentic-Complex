@@ -114,6 +114,14 @@ describe(' states and navigation', () => {
     expect(await screen.findByRole('region', { name: '外发总览' })).toBeTruthy();
   });
 
+  it('says a tab\'s orange mark is for settings that need attention, and marks the row that set it', async () => {
+    await mount('&group=speak');
+    const nav = await screen.findByRole('tablist', { name: '设置分组' });
+    const speak = within(nav).getByRole('tab', { name: /交流/ });
+    expect(within(speak).getByRole('img').getAttribute('aria-label')).toBe('有需要注意的设置（语音服务未连接）');
+    await waitFor(() => expect(document.querySelector('[data-row="tts"] [data-k="attn"]')?.textContent).toBe('需要注意'));
+  });
+
   it('opens an unknown group, an object key or the old 模型 group alike, on the default group', async () => {
     for (const g of ['constructor', 'toString', 'model', 'nope']) {
       await mount(`&group=${g}`);
