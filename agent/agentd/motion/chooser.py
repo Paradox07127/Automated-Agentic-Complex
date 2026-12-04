@@ -1,6 +1,7 @@
 """Second-level motion selection: which clip the character starts, when, and why, from the presentation tables of a
 character directory (`runtime/characters/<id>/`). It makes the same choices as the mac renderer's `ActorMotionController`
-and models the playhead from the manifest's clip lengths instead of sampling animation.
+and models the playhead from the manifest's clip lengths instead of sampling animation; a chain goes on from a clip where
+the renderers' chain perform does (Pack.goes_on_at).
 
     chooser = MotionChooser(character_dir)
     chooser.send({"kind": "intent", "intent": "think", "state": "thinking"})   # the scenario input kinds
@@ -110,7 +111,6 @@ class Entry:
     exit: str = None
     hold_seconds: float = None
     interruptible: bool = None
-    end_at_length: bool = None
     hold_policy: str = None
     exit_condition: str = None
     idle_variants: list = None
@@ -122,7 +122,7 @@ class Entry:
     def load(cls, row):
         return cls(intents=row.get("intents") or [], next=row.get("next"), exit=row.get("exit"),
                    hold_seconds=None if row.get("hold_seconds") is None else f32(row["hold_seconds"]),
-                   interruptible=row.get("interruptible"), end_at_length=row.get("end_at_length"),
+                   interruptible=row.get("interruptible"),
                    hold_policy=row.get("hold_policy"), exit_condition=row.get("exit_condition"),
                    idle_variants=row.get("idle_variants"), idle_interval_s=_floats(row.get("idle_interval_s")),
                    complete_on_enter=row.get("complete_on_enter"), stroke_s=row.get("stroke_s"))
@@ -434,6 +434,18 @@ class Pack:
     def primary(self, intent):
         return next((c for c in self.ordered if intent in self.entries[c].intents), None)
 
+    def goes_on_at(self, clip):
+        """Seconds into clip at which a chain goes on from it, as the renderers' chain perform plays it: a loop timed by
+        hold_seconds at its first cycle end from then, a one-shot at its exit point (auto_return_exit_normalized, else
+        its end); None for a loop without hold_seconds."""
+        length, e = self.lengths[clip], self.entries.get(clip)
+        if self.loop(clip):
+            # ActorClipPlayer.queueNext's tolerance: a whole number of cycles goes on at its last cycle end
+            return None if e is None or e.hold_seconds is None \
+                else f32(math.ceil(f32(e.hold_seconds - 1e-4) / length) * length)
+        r = self.rules.get(clip)
+        return f32(r.return_at * length) if r and r.return_at is not None else length
+
     def next_clip(self, clip):
         return self.returns.get(clip) or (self.entries[clip].next if clip in self.entries else None)
 
@@ -712,12 +724,14 @@ class MotionChooser:
         p = self._play
         p.active, p.time, p.target = clip, f32(time_s), None
 
-    def interrupt(self, clip, time_s):
+    def interrupt(self, clip, time_s, resume=False):
         """report_playhead after the renderer's base layer left what the chooser chose. When clip is none of the
         requested chain's clips (its chain, its loop's exit chain and idle variants, the detour it plays): a request
         that holds starts again from its start at the next safe exit, but an idle tier's pick is dropped, also one still
         staged behind its base, and so is a held one left again within RESTART_AGAIN_S of its restart; one that stops
-        or exits is over and what it left pending goes on."""
+        or exits is over and what it left pending goes on. resume: her body comes back from what held it a while (a
+        reaction, the give-way, a walk), which is no quick leave again: a held request starts again also within
+        RESTART_AGAIN_S."""
         r = self.requested
         inside = r is not None and (clip in self._request_clips(r) or self.detour_loop is not None
                                     and clip == self.current)
@@ -731,7 +745,7 @@ class MotionChooser:
         if r is None or inside:
             return
         tier = r.owner[0] == "activity" and r.owner[1].startswith("idle.t")
-        again = self.restarted is not None and self.restarted[0] == r.owner \
+        again = not resume and self.restarted is not None and self.restarted[0] == r.owner \
             and self.t_s - self.restarted[1] < RESTART_AGAIN_S
         pending = self.pending if r.stopping or r.exiting or tier or again else ("held", r.start, r.owner)
         if pending is not self.pending:
@@ -1183,9 +1197,8 @@ class MotionChooser:
         self._transitions.append((frm, target))
 
     def _played_out(self, clip):
-        p, a, e = self.pack, self._play, self.pack.entries.get(clip)
-        return a.active == clip and a.target is None and a.time >= f32(
-            p.lengths[clip] - (EPS if e and e.end_at_length is True else p.crossfade))
+        p, a = self.pack, self._play
+        return a.active == clip and a.target is None and a.time >= f32((p.goes_on_at(clip) or p.lengths[clip]) - EPS)
 
     def _stage_base(self, clip, f):
         if clip not in f.clips:
@@ -1349,7 +1362,7 @@ class MotionChooser:
         clip = a.active
         e, loop = p.entries.get(clip), p.loop(clip)
         if held.exiting:
-            if loop or a.time >= f32(p.lengths.get(clip, 0.0) - EPS):
+            if loop or clip not in p.lengths or a.time >= f32(p.goes_on_at(clip) - EPS):
                 if not loop and e and e.next:
                     self._transition(e.next, p.crossfade, over_gap=True)
                 else:
@@ -1382,8 +1395,8 @@ class MotionChooser:
         if e and e.held:
             self._advance_held(held, clip, e)
             return True
-        done = (e is not None and e.hold_seconds is not None and a.time >= e.hold_seconds) if loop \
-            else a.time >= f32(p.lengths.get(clip, 0.0) - EPS)
+        at = p.goes_on_at(clip) if clip in p.lengths else 0.0
+        done = at is not None and a.time >= f32(at - EPS)
         if done:
             if e and e.next:
                 self._transition(e.next, p.crossfade, over_gap=True)
@@ -2227,10 +2240,8 @@ class MotionChooser:
         if e and e.held and self._body_busy():
             return
         if e:
-            if p.loop(clip):
-                done = e.hold_seconds is not None and a.time >= e.hold_seconds
-            else:
-                done = a.time >= f32(p.lengths[clip] - (EPS if e.end_at_length is True else p.crossfade))
+            at = p.goes_on_at(clip)
+            done = at is not None and a.time >= f32(at - EPS)
             if done:
                 if e.next:
                     self._transition(e.next, p.crossfade, over_gap=True)

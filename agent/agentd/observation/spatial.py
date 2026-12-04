@@ -1497,6 +1497,11 @@ class Spatial:
             return
         if not spec.get("rest") and s["fullscreen"]:
             return  # admit refuses it until the give-way is over, at whose first step it goes out
+        r = self.chooser.requested
+        if r is not None and clip != r.start and clip in pack.chain(r.start) and clip not in pack.idle_bases:
+            # her body left her request's loop (a reaction, the give-way, a walk): it goes on from the request's start
+            self.chooser.interrupt(*self._played(), resume=True)
+            return
         self._hold_at = now + HOLD_RETRY
         if not self._held:
             spec["start"] = "sync"  # after an agentd restart the renderer still plays this loop: no restart from 0

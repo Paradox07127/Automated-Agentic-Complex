@@ -3851,9 +3851,10 @@ class HandoverTest(SpatialCase):
         self.assertEqual(self.spatial.chooser.requested.start, "think1_start")  # her session still thinks
         self.step(0, fullscreen=False)
         self.run_clock(2)
-        loop = self.performs()[-1]
-        self.assertEqual((loop["clip"], loop["layer"]), ({"id": "think1_loop"}, "base"))
-        self.assertIn(loop["behavior_id"], self.spatial.active)
+        again = self.performs()[-1]  # from its start, not into its loop
+        self.assertEqual((again["clip"]["id"], again["clip"].get("hold"), again["layer"]),
+                         ("think1_start", "think1_loop", "base"))
+        self.assertIn(again["behavior_id"], self.spatial.active)
         self.assertValid()
 
     OLD = [({"id": "base_loop"}, "hold"), ({"id": "think1_start"}, "session.thinking"),
@@ -3900,6 +3901,22 @@ class HandoverTest(SpatialCase):
         [held] = self.performs()
         self.assertEqual((held["clip"], held["layer"]), ({"id": chooser.playhead()[0]}, "base"))
         self.assertIn("blend_s", held)
+        self.assertValid()
+
+    def test_a_request_s_loop_her_local_reaction_cut_starts_again_from_its_start_once_the_reaction_ends(self):
+        start = self.think(HELD_THINK, capabilities={"perform": None})
+        self.state(start["behavior_id"], "think1_start", "started")
+        self.run_clock(1.5)
+        loop = self.performs()[-1]
+        self.assertEqual(loop["clip"]["id"], "think1_loop")
+        self.local("started", True)
+        self.receipt(loop["behavior_id"], "cancelled", "user_click")  # the reaction took the base layer
+        count = len(self.performs())
+        self.run_clock(3)
+        self.local("ended", False)
+        self.run_clock(0.5)
+        again = [m["clip"]["id"] for m in self.performs()[count:] if m["clip"]["id"].startswith("think1_")]
+        self.assertEqual(again[:1], ["think1_start"])
         self.assertValid()
 
     def test_a_chain_start_her_local_reaction_refused_goes_out_from_that_start_once_the_reaction_ends(self):
@@ -4053,7 +4070,7 @@ class HandoverTest(SpatialCase):
             self.run_clock(spatial.MOTION_WAKE)
             self.assertTrue(self.performs())
 
-    def test_an_hour_of_fullscreen_with_a_held_think_request_proposes_nothing_and_its_loop_goes_out_after(self):
+    def test_an_hour_of_fullscreen_with_a_held_think_request_proposes_nothing_and_it_starts_again_after(self):
         self.think(HELD_THINK)
         chooser = self.spatial.chooser
         self.run_clock(2)
@@ -4068,10 +4085,10 @@ class HandoverTest(SpatialCase):
         self.assertEqual(self.performs()[count:], [])
         self.assertEqual(chooser.requested.start, "think1_start")
         self.step(0, fullscreen=False)
-        self.run_clock(2)
-        loop = self.performs()[-1]
-        self.assertEqual((loop["clip"], loop["layer"]), ({"id": "think1_loop"}, "base"))
-        self.assertIn(loop["behavior_id"], self.spatial.active)
+        self.run_clock(0.5)
+        start = self.performs()[count]  # its loop goes on from its start, not cut in
+        self.assertEqual((start["clip"]["id"], start["layer"]), ("think1_start", "base"))
+        self.assertIn(start["behavior_id"], self.spatial.active)
         self.assertValid()
 
 

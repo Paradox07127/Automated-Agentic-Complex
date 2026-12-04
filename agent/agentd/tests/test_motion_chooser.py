@@ -70,7 +70,7 @@ class ChooserTest(unittest.TestCase):
         greet = {"kind": "event", "key": "user.greet"}
         choices = replay(MotionChooser(PACK), 4.5, [dict(greet, t_s=2), dict(greet, t_s=3)])
         self.assertEqual(choices, [{"t_s": 2.0, "clip": "wave", "why": "user.greet"},
-                                   {"t_s": 3.767, "clip": "base_loop", "why": "return to base"}])
+                                   {"t_s": 4.0, "clip": "base_loop", "why": "return to base"}])
 
     def test_speech_lets_a_playing_one_shot_finish_before_the_base_changes(self):
         """wave is 2 s from t 2: speech from 2.3 leaves it to its end instead of cutting it there."""
@@ -250,6 +250,21 @@ class PoseFamilyTest(unittest.TestCase):
         self.assertTrue(asked)
         self.assertLessEqual(len(asked), 30 / 5 + 1)  # once a tier interval, not once a frame
 
+    def test_a_chain_goes_on_when_the_renderer_s_chain_perform_does(self):
+        """As ActorClipPlayer.playChain: a one-shot to its end, a loop timed by hold_seconds to its first cycle end from
+        then."""
+        path = self.pack / "animation" / "intent-motion-map.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["clips"]["muse_loop"]["hold_seconds"] = 9
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        chooser = MotionChooser(self.pack)
+        self.assertEqual(chooser.set_motion_overrides({}, {"idle.t1": [{"clip": "muse_start", "weight": 1}]}, {}), [])
+        at = {}
+        for c in replay(chooser, 60):
+            at.setdefault(c["clip"], c["t_s"])
+        self.assertAlmostEqual(at["muse_loop"] - at["muse_start"], 1.0, delta=FRAME)
+        self.assertAlmostEqual(at["muse_end"] - at["muse_loop"], 10.0, delta=FRAME)
+
     def test_a_move_that_is_not_urgent_leaves_a_loop_through_its_end_clip(self):
         for item in ({"kind": "sit"}, {"kind": "event", "key": "user.greet"}):
             with self.subTest(item["kind"]):
@@ -259,9 +274,9 @@ class PoseFamilyTest(unittest.TestCase):
                 self.assertEqual([(c["clip"], c["why"]) for c in chooser.send(item)],
                                  [("muse_end", "next of muse_loop")])
                 start = chooser.t_s
-                [after] = replay(chooser, 1)
+                [after] = replay(chooser, 1.5)
                 self.assertEqual(after["clip"], "sit_enter" if item["kind"] == "sit" else "wave")
-                self.assertGreaterEqual(after["t_s"] - start, 1.0 - 0.25 - FRAME)  # muse_end plays out first
+                self.assertGreaterEqual(after["t_s"] - start, 1.0 - FRAME)  # muse_end plays out first
 
 
 class MotionSettingsTest(unittest.TestCase):
