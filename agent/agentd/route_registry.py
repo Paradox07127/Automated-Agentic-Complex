@@ -351,8 +351,6 @@ REGISTRY = (
           response="agent-interactions.json"),
     Route("POST", "/hook/claude", HOOK, "hook_only", (),
           owner=SERVER, action="_hook_post", summary="Claude Code hook event"),
-    Route("POST", "/hook/codex", HOOK, "hook_only", (),
-          owner=SERVER, action="_hook_post", summary="Codex hook event"),
     Route("POST", "/context/browser", HOOK, "hook_only", (),
           owner=SERVER, action="_browser", summary="Browser host page, selection and metrics"),
     Route("POST", "/integration/notify", INTEGRATION, "integration_only", (),

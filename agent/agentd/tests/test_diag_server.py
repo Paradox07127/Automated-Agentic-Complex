@@ -375,15 +375,20 @@ class DiagStateTest(DiagCase):
         self.server.gate.admit("comment", "P2", now=datetime.datetime.now() + datetime.timedelta(days=1))
         self.assertEqual(self.state()["gate"]["blocked_today"], 0)  # that refusal counts for tomorrow
 
-    def test_hooks_show_whether_they_are_installed_and_when_one_last_came(self):
+    def test_hooks_show_whether_the_approval_hook_is_installed_and_when_one_last_came(self):
         folder = Path(self.data.name)
         url = f"http://127.0.0.1:{self.server.server_port}"
-        ours = {"type": "command", "command": f"/usr/bin/python3 /x/codex_hook_forward.py --endpoint /hook/claude"
-                                              f" --observe --url {url}", "async": True, "onFailure": "continue"}
-        (folder / "settings.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": [ours]}]}}), encoding="utf-8")
+        approval = {"type": "command", "command": f"/usr/bin/python3 /x/codex_hook_forward.py --endpoint /hook/claude"
+                                                  f" --timeout 62 --url {url}", "onFailure": "continue", "timeout": 65}
+        old = {"type": "command", "command": f"/usr/bin/python3 /x/codex_hook_forward.py --endpoint /hook/codex"
+                                             f" --observe --url {url}", "async": True}
+        (folder / "settings.json").write_text(json.dumps({"hooks": {"PermissionRequest": [{"hooks": [approval]}]}}),
+                                              encoding="utf-8")
+        (folder / "hooks.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": [old]}]}}), encoding="utf-8")
         (folder / "bad.json").write_text("{", encoding="utf-8")
         self.server.hook_files = {"claude": folder / "settings.json", "codex": folder / "hooks.json"}
         hooks = self.state()["hooks"]
+        # an old observe-only hook is no approval hook
         self.assertEqual({k: (v["installed"], v["last_at"]) for k, v in hooks.items() if k != "updated_at"},
                          {"claude": (True, None), "codex": (False, None)})
         self.assertEqual(self.request("POST", "/hook/claude", {"hook_event_name": "Stop", "session_id": "A"},
@@ -399,7 +404,7 @@ class DiagStateTest(DiagCase):
         path = Path(self.data.name) / "settings.json"
         url = f"http://127.0.0.1:{self.server.server_port}"
         ours = {"type": "command", "command": f"/usr/bin/python3 /x/codex_hook_forward.py --endpoint /hook/claude"
-                                              f" --observe --url {url}"}
+                                              f" --timeout 62 --url {url}"}
         path.write_text(json.dumps({"hooks": {}}), encoding="utf-8")
         self.server.hook_files = {"claude": path}
         load, reads = install_hooks.load, []
@@ -408,7 +413,7 @@ class DiagStateTest(DiagCase):
             self.assertFalse(self.server.diag_state()["hooks"]["claude"]["installed"])
             self.assertEqual(reads, [path])
             stat = path.stat()
-            path.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [ours]}]}}), encoding="utf-8")
+            path.write_text(json.dumps({"hooks": {"PermissionRequest": [{"hooks": [ours]}]}}), encoding="utf-8")
             os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
             self.assertTrue(self.server.diag_state()["hooks"]["claude"]["installed"])
             self.assertEqual(reads, [path, path])

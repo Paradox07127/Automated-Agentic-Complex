@@ -1,4 +1,4 @@
-"""POST /hook/claude and /hook/codex, POST /approvals/<id>/decision, and the session scope of an approval rule."""
+"""POST /hook/claude, POST /approvals/<id>/decision, and the session scope of an approval rule."""
 import os
 from pathlib import Path
 import re
@@ -55,8 +55,6 @@ class HooksMixin:
     def _hook(self, path, event, body):
         registry, broker = self.server.registry, self.server.broker
         self.server.hook_seen[path.rsplit("/", 1)[1]] = time.time()
-        if path == "/hook/codex" and self.server.own_session(event):
-            return self._json(200, {})
         if registry.is_replay(event):
             return self._json(200, {})
         observe = self.headers.get("X-Agentd-Observe") == "1"

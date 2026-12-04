@@ -571,25 +571,6 @@ class SessionsTest(unittest.TestCase):
         external = next(s for s in sessions if not s["own"])
         self.assertEqual((external["session_id"], external["cwd"]), ("claude:ext", "/repo"))
 
-    def test_hooks_of_an_own_codex_thread_change_nothing(self):
-        own = OwnSession("codex", self.tmp.name, "看看")
-        own.native_id = "thr-own"
-        self.server.sessions.sessions[own.session_id] = own
-        before = self.request("GET", "/state")[1]["sessions"]
-        for name, extra in (("SessionStart", {}), ("UserPromptSubmit", {"prompt": "看看"}),
-                            ("PermissionRequest", {"tool_name": "Bash", "tool_input": {"command": "ls"}}),
-                            ("Stop", {})):
-            self.assertEqual(self.request("POST", "/hook/codex", {"hook_event_name": name, "session_id": "thr-own",
-                                                                  "cwd": self.tmp.name, **extra}, token=HOOK),
-                             (200, {}))
-        self.assertEqual(self.request("GET", "/state")[1]["sessions"], before)
-        self.assertEqual([s["session_id"] for s in self.request("GET", "/sessions")[1]["sessions"]],
-                         [own.session_id])
-        self.request("POST", "/hook/codex", {"hook_event_name": "UserPromptSubmit", "session_id": "thr-ext",
-                                             "cwd": self.tmp.name, "prompt": "hi"}, token=HOOK)
-        self.assertEqual(sorted(s["session_id"] for s in self.request("GET", "/sessions")[1]["sessions"]),
-                         sorted(["codex:thr-ext", own.session_id]))
-
     def test_bad_requests(self):
         self.assertEqual(self.request("POST", "/sessions", {"target": "gpt", "cwd": "/", "prompt": "x"}),
                          (400, {"error": "invalid_session", "field": "target"}))

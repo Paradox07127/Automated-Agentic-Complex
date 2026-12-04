@@ -167,10 +167,9 @@ class SessionLogIsolationTest(unittest.TestCase):
                     self.server.sync_session_logs()
                     self.discover()
                     self.append(transcript, claude_prompt("live", "while off"))
-                    for source in ("claude", "codex"):
-                        self.hook(source, "UserPromptSubmit", "live", prompt="hook prompt",
-                                  transcript_path=str(transcript))
-                        self.hook(source, "Stop", "live", transcript_path=str(transcript))
+                    self.hook("claude", "UserPromptSubmit", "live", prompt="hook prompt",
+                              transcript_path=str(transcript))
+                    self.hook("claude", "Stop", "live", transcript_path=str(transcript))
                     self.discover()
                 finally:
                     seen = stop()
@@ -216,11 +215,10 @@ class SessionLogIsolationTest(unittest.TestCase):
                     self.append(path, codex_meta("linked") + codex_prompt("u1", "OUTSIDE linked"))
                 else:
                     self.append(path, claude_prompt("linked", "OUTSIDE linked"))
-            for source in ("claude", "codex"):
-                for name, extra in (("UserPromptSubmit", {"prompt": "hook prompt"}),
-                                    ("Notification", {"notification_type": "idle_prompt"}), ("Stop", {})):
-                    self.assertEqual(self.hook(source, name, "live", transcript_path=str(transcript), **extra),
-                                     (200, {}))
+            for name, extra in (("UserPromptSubmit", {"prompt": "hook prompt"}),
+                                ("Notification", {"notification_type": "idle_prompt"}), ("Stop", {})):
+                self.assertEqual(self.hook("claude", name, "live", transcript_path=str(transcript), **extra),
+                                 (200, {}))
             self.discover()
             self.discover()
         finally:

@@ -9,6 +9,7 @@ from observation.attention import PAGE_FRESH, SELECTION_FRESH
 from observation.capture import WINDOW_TEXT_FRESH
 from daemon.constants import VIEW_FRESH
 from character.proactive import DWELL
+from sessions import old_hooks
 from tools import install_hooks
 from infra.localtime import ms_between, wall
 from api.views import _shown, _stable, _settled_at, _why
@@ -123,8 +124,8 @@ class DiagnosticsMixin:
                 "blocked_today": gate._blocked if gate._day == now.date() else 0}
 
     def _diag_hooks(self):
-        """Observe-only hooks:whether each agent's hook file holds ours for this agentd (None: no file to
-        check, or one this tool cannot read), and when the last hook came in."""
+        """Whether each agent's hook file holds our approval hook for this agentd (None: no file to check, or one this
+        tool cannot read), and when the last hook came in. Codex gets no hook, so its file never holds one."""
         url = f"http://127.0.0.1:{self.server_port}"
 
         def installed(path):
@@ -141,7 +142,7 @@ class DiagnosticsMixin:
             if cached is not None and cached[0] == key:
                 return cached[1]
             try:
-                value = bool(install_hooks.owned(install_hooks.load(path), url))
+                value = old_hooks.approval_installed(install_hooks.load(path), url)
             except (install_hooks.Refused, OSError):
                 value = None
             self._hook_installed[path] = (key, value)

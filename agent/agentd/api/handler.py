@@ -28,7 +28,7 @@ from observation.blacklist import ALLOW_FIELDS
 from personal.commitments import TRANSITIONS
 from daemon.constants import VIEW_FRESH, RECEIPTS_KEPT, SEEN
 from daemon.rituals_glue import TAP_REGION_TEXT
-from sessions.events import normalize_claude, normalize_codex
+from sessions.events import normalize_claude
 from route_registry import COMMITMENT_PATH, REGISTRY, SERVER, SESSION_PATH, reads_no_body
 from infra import plugins
 from infra.localtime import midnight, wall
@@ -38,7 +38,7 @@ from tools import install_hooks
 from api.views import _fact_text, _query_date
 from daemon.error_record import SLUG
 
-NORMALIZERS = {"/hook/claude": normalize_claude, "/hook/codex": normalize_codex}
+NORMALIZERS = {"/hook/claude": normalize_claude}
 MAX_BODY = 32 * 1024 * 1024
 DRAIN_TIMEOUT = 2  # seconds finish waits for the rest of a body no handler read
 C6_CONTRACT = "v1"  # /health and C9 --describe report it

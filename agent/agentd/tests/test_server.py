@@ -317,7 +317,7 @@ class ServerTest(unittest.TestCase):
     def test_wrong_token_is_401(self):
         self.assertEqual(self.request("POST", "/hook/claude", {"hook_event_name": "Stop", "session_id": "A"},
                                       token="bad")[0], 401)
-        self.assertEqual(self.request("POST", "/hook/codex", {"session_id": "A"}, token=None)[0], 401)
+        self.assertEqual(self.request("POST", "/hook/claude", {"session_id": "A"}, token=None)[0], 401)
         self.assertEqual(self.request("GET", "/state", token=HOOK)[0], 401)
         self.assertEqual(self.request("GET", "/approvals", token="bad")[0], 401)
         self.assertEqual(self.request("POST", "/approvals/ab/decision",
@@ -327,7 +327,7 @@ class ServerTest(unittest.TestCase):
         # A close with the body unread resets the connection; Windows then drops the reply the client has not read.
         body = json.dumps({"session_id": "A"}).encode()
         with socket.create_connection(("127.0.0.1", self.port), timeout=5) as client:
-            client.sendall(b"POST /hook/codex HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer bad\r\n"
+            client.sendall(b"POST /hook/claude HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer bad\r\n"
                            b"Content-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body))
             reply = b""
             while not reply.endswith(b'{"error": "unauthorized"}'):
@@ -468,7 +468,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(causes(), [])
         self.assertEqual(self.hook("claude", "Stop"), (200, {}))
         self.assertEqual(causes(), ["session_done"])
-        self.assertEqual(self.hook("codex", "UserPromptSubmit", session="B", prompt="hi"), (200, {}))
+        self.assertEqual(self.hook("claude", "UserPromptSubmit", session="B", prompt="hi"), (200, {}))
         self.assertEqual(causes(), ["session_done"])  # a session that starts thinking is no result
 
     def test_the_focus_session_failing_leaves_her_mood_alone(self):
@@ -488,13 +488,13 @@ class ServerTest(unittest.TestCase):
     def test_observation_events_return_immediately_and_update_state(self):
         start = time.monotonic()
         self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt="hi"), (200, {}))
-        self.assertEqual(self.hook("codex", "PreToolUse", session="B", tool_name="Bash"), (200, {}))
+        self.assertEqual(self.hook("claude", "PreToolUse", session="B", tool_name="Bash"), (200, {}))
         self.assertLess(time.monotonic() - start, WINDOW)
         status, state = self.request("GET", "/state")
         self.assertEqual(status, 200)
         states = {s["display_session"]: s["state"] for s in state["sessions"]}
-        self.assertEqual(states, {"claude:A": "thinking", "codex:B": "running_tool"})
-        self.assertEqual(state["focus"]["display_session"], "codex:B")
+        self.assertEqual(states, {"claude:A": "thinking", "claude:B": "running_tool"})
+        self.assertEqual(state["focus"]["display_session"], "claude:B")
         self.assertEqual(self.request("POST", "/hook/claude", {"hook_event_name": "Stop"}, token=HOOK)[0], 400)
 
     def test_permission_request_without_decision_returns_no_decision(self):
@@ -794,20 +794,6 @@ class ServerTest(unittest.TestCase):
         # Claude closes the hook when the user denies natively, then waits for input.
         self.assertEqual(self.request("GET", "/state")[1]["sessions"][0]["state"], "awaiting_input")
 
-    def test_codex_permission_request_is_observed_not_held(self):
-        self.server.broker.window = 5.0
-        ask = dict(session="B", tool_name="Bash", tool_input={"command": "ls"}, turn_id="T")
-        start = time.monotonic()
-        status, body = self.hook("codex", "PermissionRequest", **ask)
-        self.assertLess(time.monotonic() - start, 0.5)
-        self.assertEqual((status, body), (200, {}))
-        self.assertEqual(self.request("GET", "/approvals")[1], {"approvals": []})
-        session = self.request("GET", "/state")[1]["sessions"][0]
-        self.assertEqual((session["state"], session["pending_approvals"]), ("awaiting_approval", []))
-        self.hook("codex", "PostToolUse", **ask)
-        time.sleep(0.3)
-        self.assertEqual(self.request("GET", "/state")[1]["sessions"][0]["state"], "thinking")
-
     def test_observed_claude_permission_request_is_not_held(self):
         self.server.broker.window = 5.0
         body = json.dumps({"hook_event_name": "PermissionRequest", "session_id": "A", "cwd": "/w",
@@ -835,35 +821,39 @@ class ServerTest(unittest.TestCase):
                     "/hook/claude", "--observe"]
             payload = {"hook_event_name": "PermissionRequest", "session_id": "A", "tool_name": "Bash"}
             start = time.monotonic()
-            self.assertEqual(codex_hook_forward.main(argv, io.BytesIO(json.dumps(payload).encode())), 0)
+            self.assertEqual(codex_hook_forward.main(argv, io.BytesIO(json.dumps(payload).encode()), io.BytesIO()), 0)
             self.assertLess(time.monotonic() - start, 0.5)
         self.assertEqual(self.request("GET", "/approvals")[1], {"approvals": []})
         self.assertEqual(self.request("GET", "/state")[1]["sessions"][0]["state"], "awaiting_approval")
 
     @unittest.skipIf(sys.platform == "win32", "timing: flaky on Windows under the gate's parallel load (passes alone)")
-    def test_codex_forwarder_round_trip(self):
+    def test_forwarder_prints_the_card_decision(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
             token_file = os.path.join(tmp, "hook.token")
             write_secret(token_file, HOOK + "\n")
             self.assertEqual(read_token(token_file), HOOK)
-            argv = ["--url", f"http://127.0.0.1:{self.port}", "--token-file", token_file]
+            argv = ["--url", f"http://127.0.0.1:{self.port}", "--token-file", token_file, "--endpoint", "/hook/claude"]
 
             def run(payload):
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    code = codex_hook_forward.main(argv, io.BytesIO(json.dumps(payload).encode()))
+                out = io.BytesIO()
+                code = codex_hook_forward.main(argv, io.BytesIO(json.dumps(payload).encode()), out)
                 return code, out.getvalue()
 
-            self.assertEqual(run({"hook_event_name": "UserPromptSubmit", "session_id": "B"}), (0, ""))
-            self.server.broker.window = 5.0
-            self.assertEqual(run({"hook_event_name": "PermissionRequest", "session_id": "B",
-                                  "tool_name": "apply_patch"}), (0, ""))
-            session = self.request("GET", "/state")[1]["sessions"][0]
-            self.assertEqual((session["display_session"], session["state"]),
-                             ("codex:B", "awaiting_approval"))
-            # Wrong token or dead server: print nothing so Codex asks natively.
+            ask = {"hook_event_name": "PermissionRequest", "session_id": "A", "cwd": "/w", "tool_name": "Bash",
+                   "tool_input": {"command": "ls"}}
+            answer = {}
+            waiting = threading.Thread(target=lambda: answer.update(reply=run(ask)))
+            waiting.start()
+            card = self.wait_for_approval()
+            self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision",
+                                          {"decision": "allow", "generation": card["generation"]})[0], 200)
+            waiting.join(5)
+            code, out = answer["reply"]
+            self.assertEqual((code, json.loads(out)), (0, {"hookSpecificOutput": {
+                "hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}))
+            # Wrong token or dead server: print nothing so Claude asks natively.
             write_secret(token_file, "bad\n")
-            self.assertEqual(run({"hook_event_name": "PermissionRequest", "session_id": "B"}), (0, ""))
+            self.assertEqual(run(ask), (0, b""))
 
     def test_events_stream_performance_intents(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
@@ -3865,10 +3855,10 @@ class RawEventsServerTest(FeedServerCase):
         self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt="帮我看看"), (200, {}))
         self.assertEqual(self.rows(), [("prompt", "claude", "/w", None, None, 4)])
         self.server.share_typed_text = True
-        self.assertEqual(self.hook("codex", "UserPromptSubmit", session="B", prompt="长" * 600), (200, {}))
+        self.assertEqual(self.hook("claude", "UserPromptSubmit", session="B", prompt="长" * 600), (200, {}))
         self.assertEqual(self.hook("claude", "UserPromptSubmit", session="C", prompt=""), (200, {}))
         self.assertEqual(self.rows(), [("prompt", "claude", "/w", None, None, 4),
-                                       ("prompt", "codex", "/w", None, "长" * 500, 600)])
+                                       ("prompt", "claude", "/w", None, "长" * 500, 600)])
 
     def test_a_pause_keeps_no_prompt(self):
         self.server.share_agent_sessions = True

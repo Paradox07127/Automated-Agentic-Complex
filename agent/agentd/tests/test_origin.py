@@ -21,7 +21,6 @@ from infra.tokens import write_secret  # noqa: E402
 from support import enable_plugins, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
-EXAMPLES = Path(__file__).resolve().parents[1] / "config-examples"
 
 
 # A process on a fresh pty (the agent) runs a hook whose stdin/stdout (and maybe stderr) are not the terminal.
@@ -180,15 +179,6 @@ class OriginTest(unittest.TestCase):
                                       "wezterm_pane": None, "kitty_window_id": None, "kitty_listen_on": None})
         self.assertIsNone(normalize_claude({"hook_event_name": "Stop", "session_id": "S"}).origin)
 
-    def test_claude_example_sends_origin_from_command_hooks_without_duplicates(self):
-        hooks = json.loads((EXAMPLES / "claude-settings.agentd.json").read_text(encoding="utf-8"))["hooks"]
-        [entry] = hooks["UserPromptSubmit"][0]["hooks"]
-        self.assertEqual(entry["type"], "command")
-        self.assertIn("--endpoint /hook/claude", entry["command"])
-        self.assertLessEqual(entry["timeout"], 5)
-        for name, groups in hooks.items():
-            self.assertEqual(len([h for g in groups for h in g["hooks"]]), 1, name)
-
 
 class OriginServerTest(unittest.TestCase):
     def setUp(self):
@@ -210,7 +200,7 @@ class OriginServerTest(unittest.TestCase):
                 "--endpoint", endpoint]
         with mock.patch.dict("os.environ", env, clear=True), \
                 mock.patch.object(codex_hook_forward, "_tty", return_value="/dev/ttys009"):
-            return codex_hook_forward.main(argv, io.BytesIO(json.dumps(payload).encode()))
+            return codex_hook_forward.main(argv, io.BytesIO(json.dumps(payload).encode()), io.BytesIO())
 
     def sessions(self):
         import http.client
@@ -230,9 +220,6 @@ class OriginServerTest(unittest.TestCase):
         self.assertEqual((origin["kind"], origin["tmux_pane"], origin["tty"]), ("tmux", "%1", "/dev/ttys009"))
         self.post_http({"hook_event_name": "Stop", "session_id": "T"})
         self.assertEqual(self.sessions()["claude:T"]["origin"]["kind"], "tmux")
-        self.forward("/hook/codex", {"hook_event_name": "SessionStart", "session_id": "X"}, {})
-        self.assertEqual(self.sessions()["codex:X"]["origin"]["kind"], "terminal")
-        self.assertEqual(self.sessions()["codex:X"]["capabilities"], ["observe", "navigate"])
 
     def post_http(self, payload):
         import http.client
@@ -363,7 +350,7 @@ class FailOpenTest(unittest.TestCase):
                 "--endpoint", "/hook/claude"]
         with mock.patch.object(codex_hook_forward, "_tty", return_value=None):
             for extra in ([], ["--observe"]):
-                self.assertEqual(codex_hook_forward.main(argv + extra, io.BytesIO(self.PAYLOAD)), 0)
+                self.assertEqual(codex_hook_forward.main(argv + extra, io.BytesIO(self.PAYLOAD), io.BytesIO()), 0)
         self.assertEqual(seen, [("/hook/claude", None), ("/hook/claude", "1")])
 
 

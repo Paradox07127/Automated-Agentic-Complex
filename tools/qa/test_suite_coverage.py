@@ -28,7 +28,7 @@ class SuiteCoverageTest(unittest.TestCase):
 
     def test_a_suite_names_the_repo_files_its_tests_read_by_relative_path(self):
         # --changed and the result cache see only `paths`; a test reading '../../x' outside them goes stale silently.
-        # Files the installer under test reads for it (install_hooks.py's config-examples) are not found here.
+        # Files the installer under test reads for it (install_hooks.py's imports) are not found here.
         runs = {'electron-unit': ['app/electron/test/', 'app/electron/src/'],
                 'electron-unit-win': ['app/electron/test/', 'app/electron/src/'],
                 'electron-e2e': ['app/electron/test/e2e-headless.test.ts', 'app/electron/src/'],

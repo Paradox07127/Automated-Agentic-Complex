@@ -223,7 +223,8 @@ export class AgentdSupervisor {
       return;
     }
     if (gen !== this.generation) return;
-    const args = this.arguments();
+    // Only the shell's agentd edits the user's hook files; tests and manual runs leave them alone.
+    const args = [...this.arguments(), '--remove-old-hooks'];
     this.writeBinScripts();
     if (!(await this.launch(this.config.python, args, 'agentd'))) return;
     const launchGen = this.generation, watch = new HealthWatch(seconds());

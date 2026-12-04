@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Command hook handler for Codex and Claude: forward the hook JSON on stdin to agentd.
+"""Command hook handler for Claude Code: forward the hook JSON on stdin to agentd.
 
 It adds `agentd_origin` (where the session runs, for the jump to it) from this process's env and tty, and
-`agentd_started_at`, the time it started: hooks run in the background, so they can arrive out of order.
-It prints nothing and exits 0, so the agent goes on as without the hook.
+`agentd_started_at`, the time it started: hooks can arrive out of order.
+It prints agentd's reply, which holds the approval card's decision, and exits 0; when agentd cannot be reached
+it prints nothing, so the agent goes on as without the hook.
 """
 import argparse
 import json
@@ -129,32 +130,34 @@ def with_origin(raw, started):
     return json.dumps({**payload, "agentd_origin": origin(), "agentd_started_at": started}).encode()
 
 
-def forward(raw, url, token, timeout, endpoint="/hook/codex", observe=False):
+def forward(raw, url, token, timeout, endpoint="/hook/claude", observe=False):
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
     if observe:
         headers["X-Agentd-Observe"] = "1"
     request = urllib.request.Request(url.rstrip("/") + endpoint, data=raw, method="POST", headers=headers)
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        response.read()
+        return response.read()
 
 
-def main(argv=None, stdin=None):
+def main(argv=None, stdin=None, stdout=None):
     started = time.time()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:48800")
     parser.add_argument("--token-file", required=True)
-    parser.add_argument("--endpoint", default="/hook/codex", choices=("/hook/codex", "/hook/claude"))
+    parser.add_argument("--endpoint", default="/hook/claude", choices=("/hook/claude",))
     parser.add_argument("--timeout", type=float, default=3.0,
-                        help="HTTP wait; keep below the hooks.json timeout")
+                        help="HTTP wait; keep below the hook's timeout in the Claude settings")
     parser.add_argument("--observe", action="store_true",
                         help="agentd only records a Claude PermissionRequest and answers at once")
     args = parser.parse_args(argv)
     stdin = stdin or sys.stdin.buffer
+    stdout = stdout or sys.stdout.buffer
     try:
         raw = stdin.read()
         with open(args.token_file, encoding="utf-8") as stream:
             token = stream.read().strip()
-        forward(with_origin(raw, started), args.url, token, args.timeout, args.endpoint, args.observe)
+        stdout.write(forward(with_origin(raw, started), args.url, token, args.timeout, args.endpoint, args.observe))
+        stdout.flush()
     except urllib.error.HTTPError as error:
         error.close()
     except Exception:  # any failure leaves the agent as without the hook

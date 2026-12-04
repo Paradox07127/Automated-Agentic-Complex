@@ -2,12 +2,12 @@
 
 [English](agentd.en.md) · [文档索引](../README.md)
 
-agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1。它接收 Claude Code 和 Codex 的 hook，维护多会话登记和焦点，代理 Claude 的审批，向角色进程推行为与意图，并运行角色的对话、任务、记忆和观察。HTTP 路由登记在 `route_registry.py`，工具授权见[工具网关](tool-gateway.md)。
+agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1。它读 Claude Code 和 Codex 的会话日志、接收 Claude 的审批 hook，维护多会话登记和焦点，代理 Claude 的审批，向角色进程推行为与意图，并运行角色的对话、任务、记忆和观察。HTTP 路由登记在 `route_registry.py`，工具授权见[工具网关](tool-gateway.md)。
 
 ## 概述
 
 - 依赖在 `agent/agentd/requirements.txt`（HTTP 客户端 `httpx`、OIDC 校验 `PyJWT`）。
-- agentd 自己不安装 hook，不改 `~/.claude`、`~/.codex`。只观察的 hook 由用户运行 `tools/install_hooks.py` 安装（见「hook 安装」）。
+- agentd 读 Claude Code 和 Codex 的会话日志来看到用户自己的会话。唯一的 hook 是用户用 `tools/install_hooks.py` 自行安装的可选 Claude Code 审批 hook（见「hook 安装」）。外壳启动 agentd 时（`--remove-old-hooks`）它会删掉旧版安装器写的只观察 hook；除此之外 agentd 不改 `~/.claude`、`~/.codex`。
 - 外壳经 `app/Resources/agentd_launcher.py` 启动它；单独运行时在仓库根目录执行 `agent/.venv/bin/python3 agent/agentd/server.py --port 48820 --state-dir /tmp/agentd-state --no-exit-with-parent`（不能带 `-I`，端口别用 外壳占着的 48800）。
 
 ## 代码结构
@@ -38,7 +38,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 根目录有 13 个 `.py` 文件，每个都有包外的东西按路径或顶层模块名找它：
 
 - `server.py`：入口；`app/Resources/agentd_launcher.py` 按路径启动它。
-- `codex_hook_forward.py`：hook 转发器；`config-examples/` 的 hook 配置和 `tools/install_hooks.py` 写进用户配置的命令按路径调它。
+- `codex_hook_forward.py`：hook 转发器；`tools/install_hooks.py` 写进用户 Claude Code 设置的命令按路径调它。
 - `c1.py`：C1 消息校验；`python3 -I agent/agentd/c1.py protocol/C1-agent-events/fixtures` 校验夹具。
 - `route_registry.py`：HTTP 路由登记；`protocol/tools/gen_routes.py` 导入它，生成 `protocol/ui-bridge/routes.json` 和网页的 `agentd-routes.generated.ts`。
 - `control_panel.py`：对话与自有会话的控制面板路由（`/conversations*`、`PUT/DELETE /sessions/<id>`）。
@@ -129,38 +129,35 @@ agentd 自己开的 Claude、Codex 会话（`POST /sessions` 和派活）：
 
 ## hook 安装
 
-`tools/install_hooks.py`（只用标准库）把命令型 hook 加进用户级 Claude Code 设置和 Codex 的 `hooks.json`（默认在 `~/.codex/` 下），agentd 由此看到用户自己的会话：
+`tools/install_hooks.py`（只用标准库）往用户级 Claude Code 设置里加一个 hook：同步的 PermissionRequest hook，让 Claude 的权限请求变成桌面审批卡。用户运行它就是打开桌面审批，没有设置开关。Codex 没有 hook，审批留在它自己的界面里。agentd 通过两边的会话日志看到会话，不靠 hook。
 
 ```sh
-python3 agent/agentd/tools/install_hooks.py --dry-run     # 只打印要加的 hook，什么都不写
+python3 agent/agentd/tools/install_hooks.py --dry-run     # 只打印要改的，什么都不写
 python3 agent/agentd/tools/install_hooks.py               # 安装；再跑一次什么都不变
-python3 agent/agentd/tools/install_hooks.py --uninstall   # 只拿掉它加的
+python3 agent/agentd/tools/install_hooks.py --uninstall   # 只拿掉它加的，旧 hook 也拿掉
 python3 agent/agentd/tools/install_hooks.py --target claude --uninstall   # 只解绑 Claude Code
 ```
 
-- 事件：Claude 取 `config-examples/claude-settings.agentd.json` 里的 12 个，Codex 取 `config-examples/codex-hooks.agentd.json` 里的 10 个。每个事件追加一组。
-- 命令：`<Python> <agentd>/codex_hook_forward.py --endpoint /hook/claude（或 /hook/codex）--observe --timeout 0.8 --url http://127.0.0.1:48800 --token-file <hook.token 的绝对路径>`。Python 默认 `/usr/bin/python3`；token 默认在 macOS 的 `~/Library/Application Support/AgenticComplex/agentd/`、Windows 的 `%LOCALAPPDATA%\Agentic Complex\agentd\`。`--target both|claude|codex` 选工具；`--claude-settings`、`--codex-home`、`--url`、`--token-file`、`--python`、`--forwarder` 可以换。
+- 这一组：`{"hooks": [{"type": "command", "command": <一行命令>, "onFailure": "continue", "timeout": 65}]}`，追加到 `PermissionRequest`。Claude 等审批卡；agentd 在 60 s 审批等待内回话，hook 失败时 Claude 弹它自己的权限对话框。
+- 命令：`<Python> <agentd>/codex_hook_forward.py --endpoint /hook/claude --timeout 62 --url http://127.0.0.1:48800 --token-file <hook.token 的绝对路径>`；转发器把 agentd 的回复（审批卡的决定）打印出来。Python 默认是运行安装器的那个；token 默认在 macOS 的 `~/Library/Application Support/AgenticComplex/agentd/`、Windows 的 `%LOCALAPPDATA%\Agentic Complex\agentd\`。`--target both|claude|codex` 选文件；`--claude-settings`、`--codex-home`、`--url`、`--token-file`、`--python`、`--forwarder` 可以换。
 - 给了 `--hook-script <路径>`（文件名必须是 macOS 的 `agentic-complex-hook`、Windows 的 `agentic-complex-hook.cmd`）时，命令只有这个脚本。外壳给用户的安装命令都这样装，指向 `<支持目录>/bin/` 下的脚本，并在每次启动 agentd 前把脚本改写成调用当前 agentd 的转发器，所以 agentd 换了位置 hook 照样能用。
-- 每组是 `{"hooks": [{"type": "command", "command": <一行命令>, "async": true, "onFailure": "continue", "timeout": 2}]}`；Codex 的组没有 `onFailure`。macOS 上两边都用 `sh -c` 按 `shlex` 转义；Windows 上 Claude 的组加 `"shell": "powershell"`，Codex 用 `%COMSPEC% /C`。
-- 只认自己的组：组里只有一个命令型 hook，命令行里有转发器（或 `agentic-complex-hook` 脚本）、`--observe` 和这次的 `--url`。用户自己的键、组和 hook 都不动、不换顺序；自己的旧组原地换新。`--uninstall` 只删自己的组。
-- 写法：经同目录临时文件改名替换，保留原权限；新建的文件为 0600。JSON 读不出或形状不对时退出 2，哪个文件都不改。`--dry-run` 只打印自己的组的 diff。
-- Codex 的 hook 一律装到 `~/.codex/hooks.json`，即使设了 `CODEX_HOME`；只有 `--codex-home` 能装到别处。MCP 配置（`tools/agentic_complex.py` 的 `install-mcp`）则跟随 `CODEX_HOME`。
-- 只观察：hook 什么都不打印、从不给决定；agentd 没开或卡住时转发器约 1 s 内退出 0。
-- Codex 只运行用户信任过的 hook：装完打开一次 codex，在启动时的 “Hooks need review” 里信任，或在 TUI 里用 `/hooks`。命令变了要重新信任。安装器不改 `config.toml`，不写 hook 信任。
-- 设置页的「解绑」走 `POST /integrations/hooks/disconnect`。外壳经 `app.info` 的 `hookInstallSteps` 把安装命令交给网页设置页，命令用宿主解析出的 Python 和 agentd 组件里的 `tools/install_hooks.py`。
+- macOS 上 Claude 用 `sh -c` 跑命令，按 `shlex` 转义；Windows 上这一组加 `"shell": "powershell"`。
+- 每次运行也删掉旧版写的只观察组：Claude 设置里 12 个，Codex 的 `hooks.json`（默认在 `~/.codex/` 下）里 10 个；删空的 `hooks.json` 会被删除。
+- 只认自己的组：组里只有一个命令型 hook，用这次的 `--url` 跑转发器（或 `agentic-complex-hook` 脚本）；旧组带 `--observe`，审批组在 `PermissionRequest` 上、带 `--endpoint /hook/claude`、不带 `--observe`。用户自己的键、组和 hook 都不动、不换顺序；自己更早的审批组原地换新。`--uninstall` 两种都删。
+- 写法：经同目录临时文件改名替换，保留原权限；新建的文件为 0600。JSON 读不出或形状不对时退出 2，哪个文件都不改。`--dry-run` 打印自己的组的 diff，每加一组一行 `+ <事件>`、每删一组一行 `- <事件>`，再加上数目。
+- 带 `--remove-old-hooks` 启动时（只有外壳会传），agentd 一次性就地删掉 `~/.claude/settings.json`（或 `$CLAUDE_CONFIG_DIR` 下的那个）和 `~/.codex/hooks.json` 里同样的旧组，其余键和 hook（包括审批 hook）都保留。它不新建、不删除、不备份文件；文件不存在、不是合法 JSON 或没有我们的组时原样不动。每个文件记一行日志，失败不影响 agentd 运行。
+- 设置页的「解绑」走 `POST /integrations/hooks/disconnect`，回 `{"target", "installed": false}`；`/diag/state` 的 `hooks.<工具>.installed` 表示该文件里有没有审批 hook。外壳经 `app.info` 的 `hookInstallSteps` 把安装命令交给网页设置页，命令用宿主解析出的 Python 和 agentd 组件里的 `tools/install_hooks.py`。
 
 ### 手动接 hook 测试
 
-`config-examples/` 的示例会出审批卡，只用于一次性测试；使用前把其中的 `/ABSOLUTE/PATH` 换成实际路径。Claude 默认的 auto 模式不出审批，测审批要 `--permission-mode default`。
+把 hook 装进一次性设置文件，让一次性的 Claude 用它。Claude 默认的 auto 模式不出审批，测审批要 `--permission-mode default`。
 
 ```sh
 mkdir -p /tmp/agentd-test/claude && cd /tmp/agentd-test/claude
-AGENTD_HOOK_TOKEN="$(cat /tmp/agentd-test/state/hook.token)" \
-  claude --settings /ABSOLUTE/PATH/agent/agentd/config-examples/claude-settings.agentd.json \
-    --setting-sources '' --permission-mode default
+python3 /ABSOLUTE/PATH/agent/agentd/tools/install_hooks.py --target claude --claude-settings /tmp/agentd-test/claude/settings.json \
+  --token-file /tmp/agentd-test/state/hook.token
+claude --settings /tmp/agentd-test/claude/settings.json --setting-sources '' --permission-mode default
 ```
-
-Codex：把 `codex-hooks.agentd.json` 拷成一次性目录里的 `hooks.json`，用 `CODEX_HOME` 指向该目录（该目录要单独登录），或放到一次性测试项目的 `.codex/hooks.json`。一次性测试可加 `--dangerously-bypass-hook-trust`，只对本次调用生效。
 
 观察：
 

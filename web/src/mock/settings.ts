@@ -334,7 +334,7 @@ export const routes: MockRoute[] = [
     handler: ({ body }) => {
       const b = obj(body);
       if (Object.keys(b).length !== 1 || (b.target !== 'claude' && b.target !== 'codex')) return bad('invalid_target');
-      return ok({ target: b.target, removed: 3 });
+      return ok({ target: b.target, installed: false });
     },
   },
   { method: 'GET', path: '/agent/scopes', handler: () => ok({ scopes: SCOPES }) },

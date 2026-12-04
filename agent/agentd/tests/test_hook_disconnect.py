@@ -10,7 +10,6 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.language import ReplyLanguage
 from daemon.agentd_server import AgentdServer
-from tools import install_hooks
 from support import enable_plugins, serve_in_thread
 
 
@@ -48,13 +47,24 @@ class HookDisconnectTest(unittest.TestCase):
         other = self.server.hook_files['claude'].read_bytes()
         path = self.server.hook_files['codex']
         status, reply = self.request({'target': 'codex'})
-        self.assertEqual((status, reply), (200, {'target': 'codex', 'removed': 1}))
+        self.assertEqual((status, reply), (200, {'target': 'codex', 'installed': False}))
         self.assertEqual(json.loads(path.read_text(encoding='utf-8')), {'model': 'keep-me', 'hooks': {'Stop': [self.user]}})
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ['hooks.json', 'settings.json'])
         self.assertEqual(self.server.hook_files['claude'].read_bytes(), other)
         self.assertFalse(self.server._diag_hooks()['codex']['installed'])
         self.assertEqual(self.server.hook_seen['codex'], 1_700_000_002)  # historical events remain historical
-        self.assertEqual(self.request({'target': 'codex'})[1], {'target': 'codex', 'removed': 0})
+        self.assertEqual(self.request({'target': 'codex'})[1], {'target': 'codex', 'installed': False})
+
+    def test_claude_loses_the_approval_hook_and_the_old_ones(self):
+        path = self.server.hook_files['claude']
+        approval = {'hooks': [{'type': 'command', 'timeout': 65, 'command':
+            f'python3 /opt/Endfield/codex_hook_forward.py --endpoint /hook/claude --timeout 62 --url {self.url}'}]}
+        path.write_text(json.dumps({**self.original, 'hooks': {**self.original['hooks'], 'PermissionRequest': [approval]}}),
+                        encoding='utf-8')
+        self.assertTrue(self.server._diag_hooks()['claude']['installed'])
+        self.assertEqual(self.request({'target': 'claude'}), (200, {'target': 'claude', 'installed': False}))
+        self.assertEqual(json.loads(path.read_text(encoding='utf-8')), {'model': 'keep-me', 'hooks': {'Stop': [self.user]}})
+        self.assertFalse(self.server._diag_hooks()['claude']['installed'])
 
     def test_hook_and_events_tokens_cannot_edit_settings_or_choose_paths(self):
         for token in ('hook-only', 'bad'):
@@ -73,7 +83,7 @@ class HookDisconnectTest(unittest.TestCase):
 
     def test_missing_and_unconfigured_tool_do_not_touch_the_other_tool(self):
         self.server.hook_files['codex'].unlink()
-        self.assertEqual(self.request({'target': 'codex'})[1]['removed'], 0)
+        self.assertEqual(self.request({'target': 'codex'})[1], {'target': 'codex', 'installed': False})
         del self.server.hook_files['claude']
         self.assertEqual(self.request({'target': 'claude'})[0], 503)
         self.assertEqual(json.loads((self.root/'settings.json').read_text(encoding='utf-8')), self.original)

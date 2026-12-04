@@ -253,10 +253,9 @@ class SessionTailWiringTest(unittest.TestCase):
         self.server.session_logs = self.logs
         self.server.sync_session_logs()
         self.assertTrue(self.logs.running)
-        for source in ("claude", "codex"):
-            self.assertEqual(self.hook(source, "PreToolUse", "tailed", tool_name="Bash",
-                                       tool_input={"command": "ls"}), (200, {}))
-            self.assertIsNone(self.state(source, "tailed"))
+        self.assertEqual(self.hook("claude", "PreToolUse", "tailed", tool_name="Bash", tool_input={"command": "ls"}),
+                         (200, {}))
+        self.assertIsNone(self.state("claude", "tailed"))
         self.hook("claude", "PreToolUse", "own", tool_name="Bash", tool_input={"command": "ls"})
         self.assertEqual(self.state("claude", "own"), "running_tool")  # an own session reports through its hooks
         self.hook("claude", "Notification", "idle", notification_type="idle_prompt")

@@ -99,7 +99,6 @@
   {"method": "GET", "path": "^/agent/jobs/([a-f0-9]{32})$", "class": "read", "surfaces": ["main"], "plugin": "personal_agent"},
   {"method": "GET", "path": "/agent/interactions", "class": "read", "surfaces": ["main"], "plugin": "personal_agent"},
   {"method": "POST", "path": "/hook/claude", "class": "hook_only", "surfaces": [], "plugin": "coding_sessions"},
-  {"method": "POST", "path": "/hook/codex", "class": "hook_only", "surfaces": [], "plugin": "coding_sessions"},
   {"method": "POST", "path": "/context/browser", "class": "hook_only", "surfaces": [], "plugin": "screen_awareness"},
   {"method": "POST", "path": "/integration/notify", "class": "integration_only", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integration/reminders", "class": "integration_only", "surfaces": [], "plugin": "external_access"},

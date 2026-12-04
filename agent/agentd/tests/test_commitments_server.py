@@ -13,7 +13,7 @@ from brain.language import ReplyLanguage  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
-from sessions.events import normalize_claude  # noqa: E402
+from sessions.events import normalize_claude, normalize_codex  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 import test_server  # noqa: E402
 from support import enable_plugins, serve_in_thread, wait_for  # noqa: E402
@@ -402,7 +402,8 @@ class CommitmentServerTest(unittest.TestCase):
         enable_plugins(self, "coding_sessions")  # the session ends through /hook
         item = self.server.commitments.add("看测试结果", None, trigger={"kind": "session_done", "agent": "claude"})
         self.server.feed.publish("commitment", {"action": "added", "commitment": item})
-        self.request("POST", "/hook/codex", {"hook_event_name": "Stop", "session_id": "B"}, token=test_server.HOOK)
+        stop = {"hook_event_name": "Stop", "session_id": "B"}
+        self.server.observe_agent_event(normalize_codex(stop), stop, logged=True)  # as the Codex session log gives it
         self.request("POST", "/hook/claude", {"hook_event_name": "PreToolUse", "session_id": "A", "tool_name": "Read"},
                      token=test_server.HOOK)
         self.server._commitments_due()

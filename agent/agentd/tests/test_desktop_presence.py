@@ -37,12 +37,19 @@ class DesktopPresenceTests(unittest.TestCase):
     tearDown = test_server.ServerTest.tearDown
     request = test_server.ServerTest.request
     hook = test_server.ServerTest.hook
-    def test_private_endpoint_and_both_hook_providers(self):
+
+    def codex_log(self, name, session, **extra):
+        """A Codex event as its session log gives it: Codex has no hook."""
+        payload = {'hook_event_name': name, 'session_id': session, 'cwd': '/w', **extra}
+        self.server.observe_agent_event(normalize_codex(payload), payload, logged=True)
+        self.server.presence_feed.poke()
+
+    def test_private_endpoint_and_both_providers(self):
         for token in (None, test_server.HOOK, test_server.EVENTS):
             self.assertEqual(self.request('GET', '/desktop/presence', token=token)[0], 401)
         self.hook('claude', 'UserPromptSubmit', session='a', prompt='private prompt')
-        self.hook('codex', 'UserPromptSubmit', session='b', prompt='private prompt')
-        self.hook('codex', 'PreToolUse', session='b', tool_name='Bash', tool_input={'command': 'make SECRET_COMMAND'})
+        self.codex_log('UserPromptSubmit', 'b', prompt='private prompt')
+        self.codex_log('PreToolUse', 'b', tool_name='Bash', tool_input={'command': 'make SECRET_COMMAND'})
         status, value = self.request('GET', '/desktop/presence')
         self.assertEqual(status, 200)
         sessions = {s['id']: s for s in value['sessions']}
@@ -123,7 +130,7 @@ class DesktopPresenceTests(unittest.TestCase):
         self.server.share_typed_text = True
         self.hook('claude', 'UserPromptSubmit', session='a', prompt='  修一下\n  构建 ' + 'x' * 100)
         self.hook('claude', 'UserPromptSubmit', session='a', prompt='second prompt')
-        self.hook('codex', 'PreToolUse', session='b', cwd='/work/orbit', tool_name='Bash')
+        self.codex_log('PreToolUse', 'b', cwd='/work/orbit', tool_name='Bash')
         titles = lambda: {s['id']: s['title'] for s in snapshot(self.server)['sessions']}  # noqa: E731
         self.assertEqual(titles(), {'claude:a': ('修一下 构建 ' + 'x' * 100)[:60], 'codex:b': 'orbit'})
         self.server.share_typed_text = False  # revoked: the kept title is no longer shown
@@ -253,7 +260,7 @@ class PresenceFeedTests(unittest.TestCase):
         self.server.feed.publish('memory', {'action': 'added', 'fact_id': 'f'})
         time.sleep(0.5)
         self.assertEqual(self.presence_items(seq), [], 'a feed item that leaves the snapshot as it was')
-        self.hook('codex', 'UserPromptSubmit', session='b', prompt='test')
+        self.hook('claude', 'UserPromptSubmit', session='b', prompt='test')
         deadline = time.time() + 5
         while not self.presence_items(seq) and time.time() < deadline: time.sleep(0.02)
         self.assertEqual(len(self.presence_items(seq)), 1)
