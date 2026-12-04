@@ -140,9 +140,18 @@ test('复位浮窗 drops every offset and pin; a panel the user is dragging is n
   assert.equal(b.moves.length, moves);
 });
 
-/** A BrowserWindow with the calls DesktopPanel makes, and its contents' `before-mouse-event`. */
+/** A BrowserWindow with the calls DesktopPanel makes, and its contents' `before-mouse-event`; `sent`, the input events
+ *  sent to the page, each with whether its own `before-mouse-event` was prevented. */
 function fakeWindow() {
-  const contents = Object.assign(new EventEmitter(), { id: 7, send() {}, isDestroyed: () => false });
+  const emitter = new EventEmitter();
+  const sent: Record<string, unknown>[] = [];
+  const contents = Object.assign(emitter, { id: 7, send() {}, isDestroyed: () => false,
+    // Electron emits `before-mouse-event` for a sent mouse event before sendInputEvent returns.
+    sendInputEvent(input: Record<string, unknown>) {
+      let prevented = false;
+      emitter.emit('before-mouse-event', { preventDefault: () => { prevented = true; } }, input);
+      sent.push({ ...input, prevented });
+    } });
   let bounds = { x: 0, y: 0, width: 100, height: 100 };
   const setBounds: { x: number; y: number; width: number; height: number }[] = [];
   const animated: boolean[] = [];
@@ -151,7 +160,7 @@ function fakeWindow() {
     isFocused: () => false, showInactive() {}, hide() {}, setIgnoreMouseEvents(_ignore: boolean) {}, setOpacity() {}, focus() {}, destroy() {},
     setBounds(b: typeof bounds, animate?: boolean) { bounds = b; setBounds.push(b); animated.push(animate === true); },
   });
-  return { win, contents, setBounds, animated };
+  return { win, contents, setBounds, animated, sent };
 }
 
 test('the panel window: an animated move glides there from the timer, never through the blocking native animation', (t) => {
@@ -195,9 +204,9 @@ test('the panel window: while it glides, a hit test and a drag go by where it sh
   assert.equal(p.contains({ x: 850, y: 50 }), false);
   const event = (type: string) => contents.emit('before-mouse-event', { preventDefault() {} }, { type, button: 'left', x: 10, y: 10, clickCount: 1 });
   event('mouseDown');
-  mouse = { x: 51, y: 50 };
+  mouse = { x: 60, y: 50 };
   event('mouseMove');
-  assert.deepEqual(setBounds.at(-1), { ...shown, x: shown.x + 1 });
+  assert.deepEqual(setBounds.at(-1), { ...shown, x: shown.x + 10 });
   event('mouseUp');
   p.stop();
 });
@@ -302,7 +311,7 @@ test('the panel window: a mouse down in a drag region moves it with the pointer,
   assert.equal(p.isDragging, false);
   event('mouseUp', 50, 60);
   assert.equal(event('mouseDown', 50, 20), true);
-  assert.equal(p.isDragging, true);
+  assert.equal(p.isDragging, false, 'a press drags only once the pointer travels');
   mouse = { x: 530, y: 480 };
   assert.equal(event('mouseMove', 50, 20), true);
   assert.deepEqual(setBounds.at(-1), { x: 430, y: 220, width: 380, height: 200 });
@@ -316,6 +325,50 @@ test('the panel window: a mouse down in a drag region moves it with the pointer,
   assert.equal(event('mouseDown', 50, 20, 2), true);
   assert.equal(resets, 1);
   assert.equal(p.isDragging, false);
+});
+
+test('the panel window: a press in a drag region that travels 4 pt or less reaches the page as a click there; past that it drags', () => {
+  const { win, contents, setBounds, sent } = fakeWindow();
+  let mouse = { x: 500, y: 500 };
+  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    cursor: () => ({ x: 0, y: 0 }), mouse: () => mouse, passAll: () => false, register() {}, unregister() {}, log() {} });
+  const moved: Rect[] = [];
+  let resets = 0;
+  p.onUserMoved = (f) => moved.push(f);
+  p.onResetOffset = () => { resets += 1; };
+  p.start();
+  p.setInteractiveRegions([{ x: 0, y: 0, width: 300, height: 200, drag: true }], []);
+  p.move(r(400, 600, 300, 200), false);
+  const placed = setBounds.length;
+  const event = (type: string, x: number, y: number, clickCount = 1) => {
+    let prevented = false;
+    contents.emit('before-mouse-event', { preventDefault: () => { prevented = true; } }, { type, button: 'left', x, y, clickCount });
+    return prevented;
+  };
+  assert.equal(event('mouseDown', 120, 40), true);
+  assert.notEqual(p.lastRegionClick, null);
+  mouse = { x: 503, y: 500 };
+  event('mouseMove', 123, 40);
+  assert.equal(p.isDragging, false);
+  assert.equal(event('mouseUp', 123, 40), true);
+  assert.deepEqual(sent, [{ type: 'mouseDown', x: 120, y: 40, button: 'left', clickCount: 1, prevented: false },
+    { type: 'mouseUp', x: 120, y: 40, button: 'left', clickCount: 1, prevented: false }]);
+  assert.equal(setBounds.length, placed);
+  assert.deepEqual(moved, []);
+  mouse = { x: 500, y: 500 };
+  event('mouseDown', 120, 40);
+  mouse = { x: 510, y: 500 };
+  assert.equal(event('mouseMove', 130, 40), true);
+  assert.equal(p.isDragging, true);
+  assert.deepEqual(setBounds.at(-1), { x: 410, y: 600, width: 300, height: 200 });
+  assert.equal(event('mouseUp', 130, 40), true);
+  assert.deepEqual(moved, [r(410, 600, 300, 200)]);
+  assert.equal(sent.length, 2, 'a drag is no click');
+  assert.equal(event('mouseDown', 130, 40, 2), true);
+  assert.equal(resets, 1);
+  assert.equal(sent.length, 2);
+  p.stop();
 });
 
 test('the panel window: while click-through-all is on the pointer over a region clicks through too', () => {

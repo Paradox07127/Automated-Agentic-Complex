@@ -41,6 +41,8 @@ const HIDE_DELAY_MS = 1000;
 const IDLE_WINDOW_MS = 12_000;
 const THAW_DELAY_MS = 400;
 const SIZE_STEP = 2;
+/** Pointer travel (pt) past which a press in a drag region drags; a shorter one is a click on the page. */
+const DRAG_SLOP = 4;
 /** `releaseKey` hides these routes' panels instead of ordering them front again. */
 const COMMAND_ROUTES = new Set(['/cmd', '/console']);
 /** A hidden command panel's window size, the size it was made at. */
@@ -92,6 +94,10 @@ export class DesktopPanel implements FollowPanel {
   private frame: Rect | null = null;
   /** The pointer and the frame as the running drag by a drag region began; null while none runs. */
   private drag: { pointer: { x: number; y: number }; from: Rect } | null = null;
+  /** A left press in a drag region that is no drag yet: where it was in the page, and the pointer then. */
+  private press: { x: number; y: number; pointer: { x: number; y: number } } | null = null;
+  /** The panel is sending a press that did not travel to the page. */
+  private replaying = false;
   private lastPollKey: string | null = null;
   private glideTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -148,7 +154,7 @@ export class DesktopPanel implements FollowPanel {
       page.end();
       this.alive = false;
       this.clearRegions();
-      this.drag = null;
+      this.drag = this.press = null;
       this.lastRegionClick = null;
       this.lastKeyActivation = null;
       this.keyOnShow = false;
@@ -156,25 +162,39 @@ export class DesktopPanel implements FollowPanel {
       this.hide('page gone');
       if (!win.isDestroyed()) void win.loadURL(this.o.url);
     });
-    // A left mouse down in a drag region drags the panel instead of reaching the page, until the mouse up.
+    // A left mouse down in a drag region does not reach the page: once the pointer travels past DRAG_SLOP it drags the panel
+    // until the mouse up; released before, it reaches the page as a click where it was pressed.
     contents.on('before-mouse-event', (e, mouse) => {
+      if (this.replaying) return;
       if (mouse.type === 'mouseDown' && mouse.button === 'left') {
         this.mouseDown(mouse.x, mouse.y);
         if (this.regions.some((r) => r.drag && within(r, mouse.x, mouse.y))) {
           e.preventDefault();
           if (mouse.clickCount === 2) this.onResetOffset();
-          else this.dragBegan();
+          else this.press = { x: mouse.x, y: mouse.y, pointer: this.o.mouse() };
         }
       }
-      if (mouse.type === 'mouseMove' && this.drag) {
-        e.preventDefault();
-        this.dragMoved();
+      if (mouse.type === 'mouseMove') {
+        const press = this.press, p = this.o.mouse();
+        if (press && Math.hypot(p.x - press.pointer.x, p.y - press.pointer.y) > DRAG_SLOP) {
+          this.press = null;
+          this.dragBegan(press.pointer);
+        }
+        if (this.drag) {
+          e.preventDefault();
+          this.dragMoved();
+        }
       }
       if (mouse.type === 'mouseUp') {
         this.pressedInRegion = false;
+        const press = this.press;
+        this.press = null;
         if (this.drag) {
           e.preventDefault();
           this.dragEnded();
+        } else if (press) {
+          e.preventDefault();
+          this.click(contents, press);
         }
       }
     });
@@ -395,9 +415,20 @@ export class DesktopPanel implements FollowPanel {
     }
   }
 
-  private dragBegan(): void {
+  /** `pointer`: where the pointer was at the press. */
+  private dragBegan(pointer: { x: number; y: number }): void {
     this.endGlide();
-    this.drag = this.frame && { pointer: this.o.mouse(), from: this.frame };
+    this.drag = this.frame && { pointer, from: this.frame };
+  }
+
+  /** A left click at `at` (the page's CSS px); Electron emits `before-mouse-event` for each before `sendInputEvent` returns. */
+  private click(contents: WebContents, at: { x: number; y: number }): void {
+    this.replaying = true;
+    try {
+      for (const type of ['mouseDown', 'mouseUp'] as const) contents.sendInputEvent({ type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+    } finally {
+      this.replaying = false;
+    }
   }
 
   /** The panel moved by the pointer's travel since the drag began. */
@@ -453,7 +484,7 @@ export class DesktopPanel implements FollowPanel {
     if (!this.ignoring) this.win?.setIgnoreMouseEvents(true, { forward: true });
     this.ignoring = true;
     this.pressedInRegion = false;
-    this.drag = null;
+    this.drag = this.press = null;
     this.frozen = false;
     this.thawFrom = null;
     this.visibility.send(false);

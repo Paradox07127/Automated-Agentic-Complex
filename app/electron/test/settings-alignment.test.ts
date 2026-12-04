@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { noteContent } from '../src/common/notify.ts';
-import { current, parseChanges, planSave, Rejection, rowById, ROWS, type SettingValue, snapshot, validProxyUrl } from '../src/common/settings.ts';
+import {
+  current, desktopBubble, parseChanges, planSave, Rejection, rowById, ROWS, type SettingValue, snapshot, validProxyUrl,
+} from '../src/common/settings.ts';
 import type { AnnounceKind } from '../src/common/stack-source.ts';
 
 test('every web row has an item, each web id and each config key once', () => {
@@ -117,4 +119,18 @@ test('主光 yaw, pitch and strength are slider rows: yaw ±180° and pitch ±60
   // The old dropdown strings are not kept: they read as the default.
   const old = current({ render_light_yaw: '15', render_light_strength: '1.25' }, null).values;
   assert.deepEqual([old.render_light_yaw, old.render_light_strength], [0, 1]);
+});
+
+test('桌面浮层: 状态图标, then 对话气泡 on and 气泡透明度 60–100 % by 5, 90 % by default; desktop.onState carries the bubble\'s', () => {
+  const row = (id: string) => [rowById(id)?.group, rowById(id)?.item.key, rowById(id)?.item.label, rowById(id)?.item.control];
+  assert.deepEqual(['beh.rail', 'beh.bubble', 'beh.bubbleOpacity'].map(row), [
+    ['@character', 'desktop_presence', '状态图标', { kind: 'toggle', value: true }],
+    ['@character', 'desktop_bubble', '对话气泡', { kind: 'toggle', value: true }],
+    ['@character', 'desktop_bubble_opacity', '气泡透明度', { kind: 'slider', min: 0.6, max: 1, step: 0.05, format: 'percent', value: 0.9 }]]);
+  const ids = ROWS.map((r) => r.id), at = ids.indexOf('beh.rail');
+  assert.deepEqual(ids.slice(at, at + 3), ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity']);
+  assert.deepEqual(desktopBubble({}), { showBubble: true, bubbleOpacity: 0.9 });
+  assert.deepEqual(desktopBubble({ desktop_bubble: false, desktop_bubble_opacity: 0.6 }), { showBubble: false, bubbleOpacity: 0.6 });
+  // A stored value out of range reads as the default.
+  assert.deepEqual(desktopBubble({ desktop_bubble_opacity: 0.3 }), { showBubble: true, bubbleOpacity: 0.9 });
 });

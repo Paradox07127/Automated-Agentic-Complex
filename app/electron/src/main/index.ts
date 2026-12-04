@@ -39,7 +39,7 @@ import { startupWindow } from '../common/startup.ts';
 import { trayTitle } from '../common/tray-title.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, RuntimeCoordinator, runtimeJson } from '../common/runtime.ts';
-import { current, desktopHotkeys, settingValues } from '../common/settings.ts';
+import { current, desktopBubble, desktopHotkeys, settingValues } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AvatarVisibility } from '../common/visibility-reason.ts';
@@ -879,6 +879,8 @@ const settingsChanges = new SettingsChanges();
 settingsChanges.subscribe(null, () => {
   syncAmbient();
   attention?.refresh();
+  // The desktop panels' rows (状态图标, 对话气泡 and others) take effect now, not at the next presence poll.
+  desktop?.pushState();
 });
 /** 录热键 for the settings page, from the main window's key events. */
 const hotkeyRecorder = new HotkeyRecorder({ contents: () => mainWindow?.webContents ?? null, helper, platform: shellPlatform() });
@@ -1255,7 +1257,7 @@ function desktopState(): Record<string, unknown> {
     hidden: hostLink?.hidden ?? false, clickThroughAll: hostLink?.clickThroughAll ?? false, freeRoam: s.stay_mode !== 'stay' && s.framing !== 'bust',
     framing: s.framing === 'bust' ? 'bust' : 'full',
     quietUntil: observation?.quietUntil() ?? null, hiddenUntil: hostLink?.hidden ? visibility.hiddenUntil : null,
-    showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false,
+    showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, ...desktopBubble(s),
     character: id && { id, name: name(id) }, characters: (config?.characters ?? []).map((c) => ({ id: c.id, name: c.name })),
     screens: desktopScreens(placer?.currentScreen() ?? null, screen.getAllDisplays()), hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { agentd: processState(agentdState, supervisor?.pid), avatar: processState(rendererState, renderer?.pid),

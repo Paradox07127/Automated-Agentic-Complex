@@ -59,6 +59,8 @@
         "beh.mood": false,
         "beh.face": false,
         "beh.rail": false,
+        "beh.bubble": false,
+        "beh.bubbleOpacity": 0.9,
         "beh.hint": false,
         "rnd.aa": false,
         "rnd.idle": false,

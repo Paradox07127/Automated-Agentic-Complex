@@ -33,6 +33,7 @@ describe('sections', () => {
     expect(CHAR_SECTIONS.find((s) => s.title === '常用')?.rows).toEqual(['beh.stay', 'beh.framing', 'beh.range', 'avatar_click']);
     expect(CHAR_SECTIONS.find((s) => s.title === '窗口互动')?.rows).toEqual(['beh.depth', 'beh.sit', 'beh.lean', 'beh.push', 'beh.inertia']);
     expect(CHAR_SECTIONS.find((s) => s.title === '表现')?.rows).toEqual(['beh.watch', 'beh.physics', 'beh.face', 'beh.mood']);
+    expect(CHAR_SECTIONS.find((s) => s.title === '桌面浮层')?.rows).toEqual(['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint']);
     expect(titles('render')).toEqual(['画质与性能', '主光与轮廓', '阴影与景深', '环境光', '镜头', '天气', '场景']);
     expect(CHAR_SECTIONS.find((s) => s.title === '画质与性能')?.rows).toEqual(['rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.size']);
   });
@@ -180,6 +181,15 @@ describe('SettingRows', () => {
     expect(shown('允许坐在窗口顶部')).toBe(true);
     expect(shown('点击角色')).toBe(true);
     expect(shown('语音合成来源')).toBe(false);
+  });
+
+  it('draws 桌面浮层 as 状态图标, 对话气泡 and its 气泡透明度 slider of 60–100 % by 5', async () => {
+    const n = await demoNative(null);
+    draw(n, 'behavior');
+    for (const label of ['状态图标', '对话气泡']) expect(screen.getByRole('switch', { name: label }).getAttribute('aria-checked')).toBe('true');
+    expect(shown('角色状态气泡')).toBe(false);
+    const opacity = screen.getByRole('slider', { name: '气泡透明度' }) as HTMLInputElement;
+    expect([opacity.min, opacity.max, opacity.step, opacity.value]).toEqual(['60', '100', '5', '90']);
   });
 
   it('draws slider rows in their format and sends at most one change per 1/30 s', async () => {

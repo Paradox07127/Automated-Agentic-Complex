@@ -121,7 +121,9 @@ const ITEMS: Item[] = [
   hotkey('hotkey_quick_input', '打开快速输入', 'control+option+space'),
   hotkey('hotkey_radial_menu', '打开快捷轮盘', 'control+option+r'),
   hotkey('hotkey_selection', '读取当前选中文本', 'control+option+s'),
-  toggle('desktop_presence', '角色状态气泡', true),
+  toggle('desktop_presence', '状态图标', true),
+  toggle('desktop_bubble', '对话气泡', true),
+  slider('desktop_bubble_opacity', '气泡透明度', 0.6, 1, 0.05, 'percent', 0.9),
   toggle('desktop_hover_hints', '悬浮快捷键提示', true),
   hotkey('voice_hotkey', '按住语音输入', 'right_option'),
   toggle('mute', '静音（仅文字回复）', false),
@@ -183,7 +185,8 @@ const CHARACTER_ROWS: [string, string][] = [
   ['beh.sit', 'sit_on_windows'], ['beh.lean', 'lean_on_edges'], ['beh.depth', 'desktop_window_depth'], ['beh.push', 'allow_window_push'], ['beh.mouse', 'look_at_cursor'],
   ['beh.touch', 'touch_regions'], ['beh.pat', 'head_pat'], ['beh.pinch', 'cheek_pinch'], ['beh.greet', 'greet_on_resume'],
   ['beh.inertia', 'drag_inertia'], ['beh.mood', 'state_affects_behavior'], ['beh.face', 'speech_expressions'], ['beh.watch', 'render_facing_mode'],
-  ['beh.rail', 'desktop_presence'], ['beh.hint', 'desktop_hover_hints'],
+  ['beh.rail', 'desktop_presence'], ['beh.bubble', 'desktop_bubble'], ['beh.bubbleOpacity', 'desktop_bubble_opacity'],
+  ['beh.hint', 'desktop_hover_hints'],
   ['rnd.yaw', 'render_camera_yaw'], ['rnd.pitch', 'render_camera_pitch'], ['rnd.aa', 'render_ssaa'],
   ['rnd.size', 'render_resolution'], ['rnd.shadow', 'render_shadow'], ['rnd.idle', 'idle_low_fps'],
   ['rnd.batt', 'battery_low_fps'], ['rnd.outline', 'render_outline'], ['rnd.lightYaw', 'render_light_yaw'],
@@ -274,6 +277,12 @@ export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPl
     if (web !== null) caps[id] = platform === 'windows' ? windowsCaps(web) : web;
   }
   return caps;
+}
+
+/** `desktop.onState`'s 对话气泡 and 气泡透明度 (0.6–1) from config.json. */
+export function desktopBubble(saved: Record<string, unknown>): { showBubble: boolean; bubbleOpacity: number } {
+  return { showBubble: saved.desktop_bubble !== false,
+    bubbleOpacity: current(settingValues(saved), null).values.desktop_bubble_opacity as number };
 }
 
 /** The config.json name for the page's `combo`: modifiers (each once) and Space, a letter, a digit or F1–F12, with ⌃, ⌥ or
