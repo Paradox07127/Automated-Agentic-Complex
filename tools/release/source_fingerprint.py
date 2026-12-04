@@ -35,7 +35,7 @@ BROWSER_HOST_FILES = ('agent/browser/native_host.py', 'agent/browser/extension-o
 # The directories whose every file ships, but those under UNSHIPPED_PARTS and ELECTRON_TESTS.
 SCOPES = ['app/electron', 'app/helpers/mac', 'app/Resources', 'app/packaging', 'agent/agentd', 'characters/sample-library',
     *(package.rstrip('/') for package in CONTENT_PACKAGES), f'{RENDERER}/host/Sources', f'{RENDERER}/runtime/Sources',
-    f'{RENDERER}/preview/Sources', f'{RENDERER}/character-assets/Sources', *RENDERER_LIBRARIES, 'web', 'protocol/ui-bridge']
+    f'{RENDERER}/preview/Sources', f'{RENDERER}/character-assets/Sources', *RENDERER_LIBRARIES, 'web', 'protocol/ui-bridge', 'voice/gsv']
 # The Electron shell's own tests stay out.
 ELECTRON_TESTS = ('app', 'electron', 'test')
 # Build outputs and caches.
