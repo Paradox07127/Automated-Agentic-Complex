@@ -427,7 +427,7 @@ class TurnTest(test_server.FeedServerCase):
                               "project": "/repo", "session_id": None, "detail": None})
         self.assertTrue(wait_for(lambda: len(tts.bodies) == 3))
         self.assertEqual([(b["text"], b["interrupt_policy"]) for _, b in tts.bodies],
-                         [("好。", "immediate"), ("好。", "clause_end"), ("codex 的任务完成了", "clause_end")])
+                         [("好。", "immediate"), ("好。", "clause_end"), ("扣德克斯 的任务完成了", "clause_end")])
         self.assertEqual(tts.bodies[2][1]["turn_generation"], self.server.turn_generation)
         self.assertGreater(self.server.turn_generation, 0)
 

@@ -1,0 +1,54 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from voice.spoken import spoken_zh  # noqa: E402
+
+
+class SpokenZhTest(unittest.TestCase):
+    def test_lexicon_words_become_chinese(self):
+        self.assertEqual(spoken_zh("我帮你打开了Chrome，GitHub上有3个新的PR。"),
+                         "我帮你打开了谷歌浏览器，代码仓库上有3个新的合并请求。")
+        self.assertEqual(spoken_zh("OK，没问题~"), "好的，没问题~")
+        self.assertEqual(spoken_zh("codex 的任务完成了，Claude 在等你"), "扣德克斯 的任务完成了，克劳德 在等你")
+
+    def test_a_number_with_a_unit_letter_gets_the_chinese_unit(self):
+        self.assertEqual(spoken_zh("这个API的QPS大概是1.2k左右。"), "这个接口的每秒请求数大概是1点二千左右。")
+        self.assertEqual(spoken_zh("大约5km远"), "大约5公里远")
+
+    def test_digits_beside_letters_are_read_one_by_one(self):
+        self.assertEqual(spoken_zh("下午3:30开会，地点在B2-301。"), "下午3点半开会，地点在必二杠三零一。")
+
+    def test_a_word_outside_the_lexicon_goes_and_an_acronym_is_spelled(self):
+        self.assertEqual(spoken_zh("版本v5turbo比v2快3倍。"), "版本维五比维二快3倍。")
+        self.assertEqual(spoken_zh("你可以试试Cursor，挺好用的。"), "你可以试试，挺好用的。")
+        self.assertEqual(spoken_zh("看看PPT"), "看看披披提")
+
+    def test_a_clause_with_nothing_left_to_say_stays_as_written(self):
+        self.assertEqual(spoken_zh("Nice!"), "Nice!")
+
+    def test_markdown_and_file_names(self):
+        self.assertEqual(spoken_zh("**注意**：请检查`config.json`文件。"), "注意：请检查配置文件。")
+
+    def test_currency_symbols(self):
+        self.assertEqual(spoken_zh("价格是$19.99，大约¥140元。"), "价格是19点九九美元，大约140元。")
+        self.assertEqual(spoken_zh("€5和£3"), "5欧元和3英镑")
+
+    def test_emoji_go(self):
+        self.assertEqual(spoken_zh("太棒了😊！👍🏻"), "太棒了！")
+
+    def test_a_colon_or_point_between_digits_is_spelled_out_as_the_tts_server_cuts_there(self):
+        self.assertEqual(spoken_zh("气温-3.5℃，湿度80%"), "气温零下3点五度，湿度80%")
+        self.assertEqual(spoken_zh("涨了12.5%"), "涨了百分之12点五")
+        self.assertEqual(spoken_zh("从1.5-2.05倍"), "从1点五-2点零五倍")
+        self.assertEqual(spoken_zh("3:05和10:00"), "3点零五分和10点")
+
+    def test_chinese_the_frontend_reads_is_left_alone(self):
+        for text in ("今天是2026年12月4日，湿度80%。", "第1、2、3步都完成了（共3步）。", "气温-3℃"):
+            self.assertEqual(spoken_zh(text), text)
+
+
+if __name__ == "__main__":
+    unittest.main()

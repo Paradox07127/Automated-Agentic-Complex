@@ -15,6 +15,7 @@ from character.feed import Feed
 from infra.platform import connect_tcp
 from traces.trace_store import new_trace_id
 from voice.providers.base import ClauseRequest, EngineError
+from voice.spoken import spoken_zh
 
 # How long the renderer may keep applying a speech's lines; covers synthesis plus playback of one line.
 EXPIRES_MS = 120_000
@@ -485,7 +486,8 @@ class SpeechRelay:
     def _run(self, speech, text):
         from voice.providers.c2_writer import c2_items  # c2_writer imports this module
         ids ={"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
-        request = ClauseRequest(text, self.character, self.language, ids, speech.v2,
+        spoken = spoken_zh(text) if (self.language or "").startswith("zh") else text
+        request = ClauseRequest(spoken, self.character, self.language, ids, speech.v2,
                                 int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {})
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, "empty_stream"
         stream = self.engine.synthesize_clause(request)

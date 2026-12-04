@@ -560,6 +560,13 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual(self.states(relay, utterance_id, 3), ["ready"] * 3)
         self.assertEqual([c["text"] for c in relay.utterance(utterance_id)], texts)
 
+    def test_a_chinese_voice_is_sent_the_spoken_text_and_keeps_the_written_one(self):
+        tts, relay = self.relay()
+        utterance_id, _ = self.spoken(relay, ["打开了Chrome，", "有3个新的PR。"])
+        self.assertEqual(self.states(relay, utterance_id, 2), ["ready"] * 2)
+        self.assertEqual([b["text"] for _, b in tts.bodies], ["打开了谷歌浏览器，", "有3个新的合并请求。"])
+        self.assertEqual([c["text"] for c in relay.utterance(utterance_id)], ["打开了Chrome，", "有3个新的PR。"])
+
     def test_a_bad_stream_line_ends_the_utterance_and_the_next_one_still_synthesizes(self):
         tts, relay = self.relay(fail={0: lambda lines: [lines[0], []]})
         first, _ = self.spoken(relay, ["甲乙丙丁，"])
