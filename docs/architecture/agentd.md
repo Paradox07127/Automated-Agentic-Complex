@@ -24,6 +24,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、点按仪式、工作记忆 |
 | `character/` | 她自己的状态（`character_state`）、行为 tick（`behavior`）、主动说话的闸门与判断（`gate`、`judge`、`proactive`）、想法（`thoughts`）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
+| `components/` | 可下载组件：签名目录（`index`）、已装组件的存放处与安装任务（`store`）、C11 树哈希（`tree`）、信任的目录公钥（`keys`）；路由在 `api/components.py` |
 | `models/` | ChatGPT 登录（`model_auth`）、模型设置（`model_backends`）、用量与费用（`usage`）、能力快照（`capabilities`） |
 | `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置和 `/motion*` 路由 |
 | `traces/` | T1 trace 格式校验（`trace_format`）和存储（`trace_store`） |
@@ -121,6 +122,16 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - 每个角色的声线注册为 `<底模目录>/voices/<角色>-<语言>/manifest.json`：AR 用包里文件的绝对路径，其余模型用底模里的文件。
 - 共用底模按 `voice/gsv_base_manifest.json`（钉在 gsv.cpp 作者 Hugging Face 仓库的一个提交上）下载到 `<支持目录>/voice-base/<清单版本>/`。支持目录是默认 agentd 状态目录的上一级，Windows 上在 `%LOCALAPPDATA%` 下。第一次要朗读时才开始下载：断点续传，逐个文件校验 sha256，`tar.gz` 解到同一目录。下载完成前回复只出文字，桌面卡片显示进度。
 - `GET /voice/base` 返回 `{state, fraction, bytes_done, bytes_total, reason}`；`POST /voice/base/retry` 重新下载缺失或失败的文件。当前声音不用底模时两者都回 404 `no_base`。
+
+## 组件
+
+可选的引擎、运行时和权重可以在 agentd 运行时按目录下载和删除。agentd 只装和删，不启动它们；外壳在 agentd 下次启动时才看到变化。
+
+- 目录是 `--component-index <url>` 处的 `components-index.json`：`{"schema": "endfield-component-index/v1", "generated_at", "components": [条目...]}`。条目有 `id`、`version`、`platform`（`macos-arm64` 或 `windows-x64`）、`kind`（`engine`、`runtime` 或 `weights`）、`title`、`description`、`bytes`（压缩包大小）、`url`（https 的 `.tar.gz`）、`sha256`（压缩包的）、`tree_sha256`（组件 `payload/` 的 C11 树哈希）、`requires`（`{接口: 版本}`）、`publisher`，可选 `revoked`（撤下的原因）。
+- `<url>.sig` 是对索引原始字节的 Ed25519 签名，base64 编码。信任的公钥是 `components/keys.py` 的 `TRUSTED_KEYS` 加上每个 `--component-key <64 位十六进制>`（只给开发控制台和测试用）。没有信任的公钥时目录失败，原因 `no_trusted_key`；签名缺失或不对是 `signature`（`.sig` 下载不到是 `fetch`），条目格式不对是 `entry:<id 或序号>`。agentd 只在 `POST /components/refresh` 时拉取目录（超时 30 秒），上一份有效目录只留在内存里，刷新失败时保留它。
+- 条目的平台是本机平台且没有撤下时才能安装。
+- 存放处是 `--component-store`，默认是本地支持目录下的 `components`。`<存放处>/<id>/<version>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`<存放处>/installed.json` 记每个已装 id 的版本。安装时用底模下载器（断点续传、重试、sha256、磁盘空间检查）把压缩包下到 `<存放处>/.staging/<id>-<version>/` 并解开，检查 `component.json` 的 schema、id、version、platform、`tree_sha256` 与条目一致，payload 的树哈希、文件数和字节数与 `component.json` 一致，再改名到位、写进 `installed.json`，删掉这个 id 的其他版本。失败原因：`disk_space`、`download`、`sha256`、`archive`、`manifest:<字段>`、`tree`、`io`。删除时先从 `installed.json` 去掉 id，再删目录。启动时删掉 `.staging/` 和 `installed.json` 没记的目录。每次改 `installed.json` 都持有 `<存放处>/.lock` 的文件锁。
+- `GET /components` 返回 `{"store": {"installed": [{id, version, bytes, files, platform, broken}]}, "index": {state, reason, at, url_set}, "available": [条目 + {installable, installed_version}], "jobs": [{id, version, op, state, fraction, reason}]}`。`broken` 为 null，或是目录里没有记下的那个组件的原因（`missing`、`manifest`、`manifest:<字段>`），这样的条目不会自动删掉。任务状态是 `downloading`、`verifying`、`installing`、`done` 或 `failed`，一直列着，直到这个 id 下次安装。`POST /components/refresh` 重新拉取目录；`POST /components/install` `{id, version}` 回 202、404 `unknown_component`、409 `not_installable` 或 409 `busy`（这个 id 正在安装）；`POST /components/remove` `{id}` 回 200 或 404 `not_installed`。都返回 `GET` 的内容。
 
 ## 会话与焦点
 

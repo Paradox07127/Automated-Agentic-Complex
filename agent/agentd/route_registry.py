@@ -71,6 +71,7 @@ CHARACTER_MOTION_GRAPH = "character.motion_graph_routes"
 CHARACTER_MOD_SETTINGS = "character.mod_settings_routes"
 CHARACTER_LOOKS = "character.looks"
 INTEGRATION_HTTP = "api.integration"
+COMPONENTS = "api.components"
 
 
 PLUGIN_PREFIXES = {}
@@ -137,6 +138,8 @@ REGISTRY = (
           owner=SERVER, action="_voice_reference", summary="One TTS reference clip of a character's voice as s16le PCM"),
     Route("GET", "/voice/base", UI, "read", ("main", "stack"),
           owner=SERVER, action="_voice_base", summary="The shared TTS base model's download state, share and bytes on disk"),
+    Route("GET", "/components", UI, "read", ("main",),
+          owner=COMPONENTS, summary="Installed components, the signed component index and install jobs"),
     Route("GET", CHARACTER_MOTION_GRAPH_PATH, UI, "read", ("main",), templates=("/characters/:character_id/motion-graph",),
           owner=CHARACTER_MOTION_GRAPH, summary="The installed pack's motion graph of one character"),
     Route("GET", CHARACTER_MOTION_GROUPS_PATH, UI, "read", ("main",), templates=("/characters/:character_id/motion-groups",),
@@ -385,6 +388,13 @@ REGISTRY = (
     Route("POST", "/voice/base/retry", UI, "write", ("main", "stack"),
           owner=SERVER, action="_voice_base_retry", summary="Download an absent or failed TTS base model again",
           no_body=("/voice/base/retry",)),
+    Route("POST", "/components/refresh", UI, "write", ("main",),
+          owner=COMPONENTS, summary="Fetch the component index again and check its signature",
+          no_body=("/components/refresh",)),
+    Route("POST", "/components/install", UI, "write", ("main",),
+          owner=COMPONENTS, summary="Download, check and install one component of the index"),
+    Route("POST", "/components/remove", UI, "write", ("main",),
+          owner=COMPONENTS, summary="Remove one installed component"),
     Route("POST", "/voice/test", UI, "write", ("main", "onboarding"),
           owner=SERVER, action="_voice_test", summary="Synthesize one test clause on a TTS service and check its C2 stream"),
     Route("POST", "/voice/preview", UI, "write", ("main",),

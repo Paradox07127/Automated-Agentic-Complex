@@ -33,6 +33,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice$', templates: ['/characters/:character_id/voice'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '/voice/reference', templates: ['/voice/reference'], class: 'read', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'GET', path: '/voice/base', templates: ['/voice/base'], class: 'read', surfaces: ['main', 'stack'], plugin: 'light_ai' },
+  { method: 'GET', path: '/components', templates: ['/components'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-graph$', templates: ['/characters/:character_id/motion-graph'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-groups$', templates: ['/characters/:character_id/motion-groups'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/mod-settings$', templates: ['/characters/:character_id/mod-settings'], class: 'read', surfaces: ['main'] },
@@ -138,6 +139,9 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/speech/playback', templates: ['/speech/playback'], class: 'host_only', surfaces: [], plugin: 'light_ai' },
   { method: 'POST', path: '/voice/reset', templates: ['/voice/reset'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', noBody: ['/voice/reset'] },
   { method: 'POST', path: '/voice/base/retry', templates: ['/voice/base/retry'], class: 'write', surfaces: ['main', 'stack'], plugin: 'light_ai', noBody: ['/voice/base/retry'] },
+  { method: 'POST', path: '/components/refresh', templates: ['/components/refresh'], class: 'write', surfaces: ['main'], noBody: ['/components/refresh'] },
+  { method: 'POST', path: '/components/install', templates: ['/components/install'], class: 'write', surfaces: ['main'] },
+  { method: 'POST', path: '/components/remove', templates: ['/components/remove'], class: 'write', surfaces: ['main'] },
   { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'POST', path: '/voice/preview', templates: ['/voice/preview'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'POST', path: '/voice/packs', templates: ['/voice/packs'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
@@ -248,7 +252,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
 export type AgentdRouteKey =
   | 'GET /health' | 'GET /context/browser/policy' | 'GET /state' | 'GET /events' | 'GET /speech'
   | 'GET /character/state' | 'GET /character/state/history' | `GET /characters/${string}/binding`
-  | `GET /characters/${string}/voice` | 'GET /voice/reference' | 'GET /voice/base'
+  | `GET /characters/${string}/voice` | 'GET /voice/reference' | 'GET /voice/base' | 'GET /components'
   | `GET /characters/${string}/motion-graph` | `GET /characters/${string}/motion-groups`
   | `GET /characters/${string}/mod-settings` | 'GET /approvals' | 'GET /feed' | 'GET /agent/snapshot'
   | 'GET /attention/summary' | 'GET /attention/browser' | 'GET /sessions' | 'GET /history' | 'GET /memory'
@@ -280,17 +284,18 @@ export type AgentdRouteKey =
   | 'POST /integration/reminders' | `GET /integration/reminders/${string}` | 'GET /integration/memory'
   | 'POST /integration/memory' | 'GET /integration/timeline' | 'POST /integrations/hooks/disconnect'
   | 'POST /context/privacy/sync' | 'POST /chat/prewarm' | 'POST /say' | 'POST /speech/cancel' | 'POST /speech/playback'
-  | 'POST /voice/reset' | 'POST /voice/base/retry' | 'POST /voice/test' | 'POST /voice/preview' | 'POST /voice/packs'
-  | 'POST /voice/token' | 'POST /turn/cancel' | 'POST /character' | 'POST /user/coarse' | 'POST /context/attention'
-  | 'POST /context/events' | 'POST /context/timeline' | 'GET /context/timeline/summaries' | 'POST /sessions'
-  | 'POST /context/text' | 'POST /context/image' | 'POST /look' | 'POST /trace/events' | 'POST /memory/facts'
-  | 'POST /feedback' | 'POST /blacklist' | 'POST /blacklist/defaults' | 'POST /blacklist/mode' | 'POST /reset'
-  | 'POST /behavior/receipts' | 'POST /behavior/motion_state' | 'POST /behavior/window_scene'
-  | 'POST /behavior/user_play' | 'POST /avatar/looks/receipts' | 'POST /motions/generate' | 'POST /motions/try'
-  | 'POST /motion/test' | 'POST /focus' | 'POST /interaction/tap' | 'POST /interaction/gift'
-  | 'POST /interaction/record' | 'POST /character/greeting' | 'POST /model/settings' | 'POST /model/catalog'
-  | 'POST /model/test' | 'POST /model/chatgpt/start' | 'POST /model/chatgpt/cancel' | 'POST /model/chatgpt/select'
-  | 'POST /model/chatgpt/logout' | 'POST /character/prepare' | 'POST /character/commit' | 'POST /character/abort'
+  | 'POST /voice/reset' | 'POST /voice/base/retry' | 'POST /components/refresh' | 'POST /components/install'
+  | 'POST /components/remove' | 'POST /voice/test' | 'POST /voice/preview' | 'POST /voice/packs' | 'POST /voice/token'
+  | 'POST /turn/cancel' | 'POST /character' | 'POST /user/coarse' | 'POST /context/attention' | 'POST /context/events'
+  | 'POST /context/timeline' | 'GET /context/timeline/summaries' | 'POST /sessions' | 'POST /context/text'
+  | 'POST /context/image' | 'POST /look' | 'POST /trace/events' | 'POST /memory/facts' | 'POST /feedback'
+  | 'POST /blacklist' | 'POST /blacklist/defaults' | 'POST /blacklist/mode' | 'POST /reset' | 'POST /behavior/receipts'
+  | 'POST /behavior/motion_state' | 'POST /behavior/window_scene' | 'POST /behavior/user_play'
+  | 'POST /avatar/looks/receipts' | 'POST /motions/generate' | 'POST /motions/try' | 'POST /motion/test' | 'POST /focus'
+  | 'POST /interaction/tap' | 'POST /interaction/gift' | 'POST /interaction/record' | 'POST /character/greeting'
+  | 'POST /model/settings' | 'POST /model/catalog' | 'POST /model/test' | 'POST /model/chatgpt/start'
+  | 'POST /model/chatgpt/cancel' | 'POST /model/chatgpt/select' | 'POST /model/chatgpt/logout'
+  | 'POST /character/prepare' | 'POST /character/commit' | 'POST /character/abort'
   | `POST /approvals/${string}/decision` | `POST /sessions/${string}/messages` | `POST /sessions/${string}/interrupt`
   | `POST /memory/facts/${string}/confirm` | `POST /memory/facts/${string}/reject` | `POST /tasks/${string}/accept`
   | `POST /tasks/${string}/reject` | `POST /commitments/${string}/cancel` | `POST /commitments/${string}/snooze`

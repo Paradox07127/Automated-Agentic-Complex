@@ -32,6 +32,9 @@ from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
 from daemon.lifecycle import reset_local_data
 from traces.trace_store import TURN_TRACE
 from personal.episodes import Episodes
+from components.index import Index as ComponentIndex
+from components.keys import TRUSTED_KEYS
+from components.store import Store as ComponentStore
 from character.focus import Focus
 from character.gate import Gate
 from personal.history import History
@@ -53,7 +56,7 @@ from personal.rituals import Rituals
 from sessions.logs import SessionLogs
 from sessions import old_hooks
 from sessions.own import SessionManager
-from infra.platform import make_private_tree, watch_parent as watch_parent_process
+from infra.platform import COMPONENT_PLATFORM, make_private_tree, watch_parent as watch_parent_process
 from infra.secrets import ModelError
 from infra.store import NewerStoreError, checkpoint, open_store
 from sessions.tasks import TaskLedger
@@ -82,6 +85,17 @@ def build_capture(feed, attention, semantic, state_dir, share_window_text, share
                           judge_log=paths.capture_judge_log(state_dir), budget_db=budget_db, budget_lock=budget_lock,
                           spawn=lambda fn: threading.Thread(target=fn, daemon=True).start(), share_text=share_window_text,
                           app_category=attention.app_category if attention is not None else None)
+
+
+def component_key(text):
+    """--component-key: the raw 32-byte Ed25519 public key of 64 hex digits."""
+    try:
+        key = bytes.fromhex(text)
+    except ValueError:
+        key = b""
+    if len(key) != 32:
+        raise argparse.ArgumentTypeError("expected 64 hex digits")
+    return key
 
 
 def parse_args(argv=None):
@@ -164,6 +178,14 @@ def parse_args(argv=None):
     parser.add_argument("--remove-old-hooks", action="store_true",
                         help="once at start, remove the observe-only hooks earlier versions of tools/install_hooks.py "
                         "wrote into the user's Claude Code settings and Codex hooks.json; only the shell passes it")
+    parser.add_argument("--component-index", help="URL of the signed components-index.json; no component catalog "
+                        "without it")
+    parser.add_argument("--component-key", dest="component_keys", action="append", default=[], metavar="HEX",
+                        type=component_key,
+                        help="64 hex digits of one more trusted Ed25519 key for the component index; for the dev console "
+                        "and tests only")
+    parser.add_argument("--component-store", type=Path,
+                        help="where downloaded components are installed; default: components in the local support dir")
     parser.add_argument("--describe", action="store_true",
                         help="print one JSON line with the contract versions and exit, touching no port or state dir")
     parser.add_argument("--reset-local-data", action="store_true",
@@ -198,6 +220,8 @@ def parse_args(argv=None):
         if flag == "llm_url" and problem == "insecure":
             parser.error("--llm-url: http:// only to localhost; use https://")  # a model API key travels in the clear
         setattr(args, flag, getattr(args, flag).rstrip("/"))
+    if args.component_index is not None and api_url_problem(args.component_index) == "malformed":
+        parser.error("--component-index: expected an http:// or https:// URL without user information")
     for service in ("tts", "motion", "mocap", "llm"):
         host = getattr(args, f"{service}_ssh_host")
         if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):
@@ -512,6 +536,10 @@ def main(secret_store=None):
         if plugins.on("motion_capture") else None
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend)
     server.voice_tuning = VoiceTuning(state_dir)
+    server.component_index = ComponentIndex(args.component_index, TRUSTED_KEYS + tuple(args.component_keys),
+                                            COMPONENT_PLATFORM)
+    server.component_store = ComponentStore(args.component_store or paths.local_support_dir() / "components")
+    start_optional(server, "components", server.component_store.clean)
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
     if generation:
         server.motion.prewarm(server.motion.settings.backend if args.character is None else effective(server)["motion"]["driver"])

@@ -43,6 +43,7 @@ THIS_MACHINE, USER_MACHINE         how prompts name the machine she runs on: 这
                                    这台电脑 / the user's computer on Windows.
 DECODES_MUSIC                      the motion importer can decode imported music: macOS afconvert; Windows ships none.
 CLONES_FILES                       resource_store.clone_or_copy clones a file (APFS) instead of copying its bytes: macOS only.
+COMPONENT_PLATFORM                 the C11 platform of components this machine runs: macos-arm64, windows-x64, or None.
 long_path(path)                    the str to open path's files by: on Windows windows_long_path(path), which opens
                                    past MAX_PATH without the system's long-path switch; elsewhere path unchanged.
 plain_path(path)                   the str of path without that prefix, for what leaves agentd (another process's
@@ -53,12 +54,15 @@ command_line(cmd)                  what Popen starts for a stored command line: 
 """
 import ntpath
 import os
+import platform
 import shlex
 import sys
 
 THIS_MACHINE, USER_MACHINE = ("这台电脑", "the user's computer") if sys.platform == "win32" else ("这台 Mac", "the user's Mac")
 DECODES_MUSIC = sys.platform != "win32"
 CLONES_FILES = sys.platform == "darwin"
+COMPONENT_PLATFORM = {("darwin", "arm64"): "macos-arm64", ("win32", "amd64"): "windows-x64",
+                      ("win32", "x86_64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))
 
 
 def windows_long_path(path):
