@@ -1,30 +1,37 @@
-/* IconHolder (98 round, white .10) and the StateNode capsule at half size, on a see-through dark (light) disc. */
+/* IconHolder (98 round, white .10) and the StateNode capsule: a see-through dark (light) disc with a white .75 ring, 40 px in a
+   48 px hit, or 30 px for a state; no shadow. */
 .mark {
-  --sm-bg: color-mix(in srgb, var(--ef-g-watch-map) 82%, transparent);
+  --sm-bg: color-mix(in srgb, var(--ef-g-watch-map) 78%, transparent);
   --sm-ring: color-mix(in srgb, #fff 75%, transparent);
+  --sm-cut: var(--ef-g-watch-map);
   --sm-ink: var(--ef-g-watch-ink);
-  --sm-ok: color-mix(in srgb, var(--ef-g-mission-green) 55%, var(--ef-g-watch-cyan));
+  --sm-done: var(--ef-accent);
 
+  position: relative;
   display: inline-flex;
   align-items: center;
-  height: 26px;
+  height: 48px;
   padding: 0;
   border: 0;
   background: none;
   color: var(--sm-ink);
+}
+
+button.mark {
   cursor: pointer;
 }
 
 :global([data-theme='light']) .mark {
   --sm-bg: color-mix(in srgb, #fcfcfa 95%, transparent);
   --sm-ring: color-mix(in srgb, #1e1e1e 70%, transparent);
+  --sm-cut: #fcfcfa;
   --sm-ink: var(--ef-text-1);
-  --sm-ok: color-mix(in srgb, var(--ef-g-mission-green) 40%, var(--ef-text-1));
+  --sm-done: var(--ef-accent-text);
 }
 
 .mark:focus-visible {
   outline: 2px solid var(--ef-accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .disc {
@@ -32,75 +39,146 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 40px;
+  height: 40px;
+  margin: var(--ef-sp-4);
   border-radius: 50%;
   background: var(--sm-bg);
-  box-shadow:
-    inset 0 0 0 1.5px var(--sm-ring),
-    var(--ef-shadow-btn);
+  box-shadow: inset 0 0 0 1.5px var(--sm-ring);
   transition: color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+}
+
+.mark[data-small] {
+  height: 30px;
+}
+
+.mark[data-small] .disc {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+}
+
+/* The count: a 16 px red-dot orange disc on the disc's outer top corner. */
+.badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--ef-sp-4);
+  border-radius: 8px;
+  background: var(--ef-g-reddot);
+  color: #fff;
+  font: 700 11px / 16px var(--ef-font-num);
+}
+
+/* A state's number, small, on its lower outer corner. */
+.note {
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: var(--sm-cut);
+  color: var(--sm-ink);
+  font: var(--ef-fw-semibold) 10px / 13px var(--ef-font-num);
 }
 
 .cap {
   display: flex;
-  gap: var(--ef-sp-6);
   align-items: center;
-  height: 22px;
-  margin-left: -6px;
-  padding: 0 9px 0 11px;
-  border-radius: 0 11px 11px 0;
+  max-width: 88px;
+  height: 24px;
+  margin-left: -10px;
+  padding: 0 10px 0 var(--ef-sp-12);
+  overflow: hidden;
+  border-radius: 0 12px 12px 0;
   background: var(--sm-bg);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 22px var(--ef-font-sans);
-  box-shadow: var(--ef-shadow-btn);
+  box-shadow: inset 0 1.5px 0 0 var(--sm-ring), inset 0 -1.5px 0 0 var(--sm-ring), inset -1.5px 0 0 0 var(--sm-ring);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 24px var(--ef-font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-/* Mirrored: the capsule on the disc's left, its round end outward; the plug's cord turns to it. */
+/* Mirrored: the capsule and the count on the disc's left, the capsule's round end outward; the plug's cord turns to it. */
 .mark[data-mirror] {
   flex-direction: row-reverse;
 }
 
 .mark[data-mirror] .cap {
-  margin-right: -6px;
+  margin-right: -10px;
   margin-left: 0;
-  padding: 0 11px 0 9px;
-  border-radius: 11px 0 0 11px;
+  padding: 0 var(--ef-sp-12) 0 10px;
+  border-radius: 12px 0 0 12px;
+  box-shadow: inset 0 1.5px 0 0 var(--sm-ring), inset 0 -1.5px 0 0 var(--sm-ring), inset 1.5px 0 0 0 var(--sm-ring);
 }
 
-.mark[data-mirror] .plug {
+.mark[data-mirror] .badge {
+  right: auto;
+  left: -3px;
+}
+
+.mark[data-mirror] .note {
+  right: auto;
+  left: -5px;
+}
+
+.mark[data-mirror] [data-plug] {
   scale: -1 1;
+  transform-origin: 12px 12px;
 }
 
-.cap b {
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-num);
+.mark [data-cut] {
+  fill: var(--sm-cut);
+  stroke: var(--sm-cut);
 }
 
-.mark[data-tone='running'] .disc {
-  color: var(--ef-mission-accent);
+.mark [data-dot] {
+  fill: var(--ef-danger-vivid);
 }
 
-.mark[data-tone='waiting'] .disc {
-  color: var(--ef-badge-dot);
+.mark[data-shape='waiting'] .disc {
+  color: var(--ef-g-reddot);
 }
 
-.mark[data-tone='failed'] .disc {
+.mark[data-shape='error'] .disc {
   color: var(--ef-danger-vivid);
 }
 
-:global([data-theme='light']) .mark[data-tone='failed'] .disc {
+:global([data-theme='light']) .mark[data-shape='error'] .disc {
   color: var(--ef-danger-strong);
 }
 
-.mark[data-tone='ok'] .disc {
-  color: var(--sm-ok);
+.mark[data-shape='reminder'] .disc,
+.mark[data-shape='working'] .disc {
+  color: var(--ef-mission-accent);
 }
 
-.mark[data-tone='warning'] .disc {
-  color: var(--ef-g-complete-line);
+.mark[data-shape='plug'] .disc {
+  color: var(--ef-text-3);
+}
+
+.mark[data-shape='done'] .disc {
+  color: var(--sm-done);
+}
+
+/* Just read the screen: the ring lights twice in the task blue. */
+.mark[data-flash] .disc {
+  animation: sm-flash var(--ef-dur-g-pulse) var(--ef-ease-g-fade) 2;
+}
+
+@keyframes sm-flash {
+  50% {
+    color: var(--ef-mission-accent);
+    box-shadow: inset 0 0 0 2.5px var(--ef-mission-accent);
+  }
 }
 
 .mark [data-spin] {
-  transform-origin: 6px 6px;
+  transform-origin: 12px 12px;
   animation: sm-spin var(--ef-dur-g-spin) linear infinite;
 }
 
@@ -111,7 +189,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mark [data-spin] {
+  .mark [data-spin],
+  .mark[data-flash] .disc {
     animation: none;
   }
 }

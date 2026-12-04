@@ -206,27 +206,27 @@ test('the column side outlasts ten minutes hidden', () => {
   assert.equal(p.bubble?.side, 'right');
 });
 
-const chip: PanelRequest = { kind: 'chip', size: { w: 528, h: 36 }, cardInsets: fallbackInsets('chip'), visible: true };
+const chip: PanelRequest = { kind: 'chip', size: { w: 708, h: 246 }, cardInsets: fallbackInsets('chip'), visible: true };
 
-test('the chip\'s circle beside her face on the side away from the bubble, its top at her head', () => {
+test('the chip\'s status column beside her face on the side away from the bubble, its top at her head', () => {
   // Head top (700, 500), face 640…760.
   const body = r(600, 100, 200, 400);
-  assert.deepEqual(fallbackInsets('chip'), { left: 246, right: 246, top: 0, bottom: 0 });
+  assert.deepEqual(fallbackInsets('chip'), { left: 330, right: 330, top: 0, bottom: 8 });
   const withBubble = { ...bubble, cardInsets: fallbackInsets('bubble') };
   let { placements: p, memory: mem } = layout(body, { requests: [withBubble, chip] });
   assert.equal(p.bubble?.side, 'right');
-  assert.deepEqual(p.chip, { frame: r(350, 464, 528, 36), side: 'left', docked: null, far: false });
-  assert.deepEqual(cardIn(chip.cardInsets, p.chip!.frame), r(596, 464, 36, 36));
+  assert.deepEqual(p.chip, { frame: r(254, 254, 708, 246), side: 'left', docked: null, far: false });
+  assert.deepEqual(cardIn(chip.cardInsets, p.chip!.frame), r(584, 262, 48, 238));
   assert.equal(overlaps(cardIn(chip.cardInsets, p.chip!.frame), cardIn(withBubble.cardInsets, p.bubble!.frame)), false);
   assert.equal(mem.bubble?.side, 'right', 'the chip leaves the column\'s side to the bubble');
   // Alone it takes the column's remembered side, and keeps the column from going stale.
   mem = { bubble: { side: 'left', candidate: null, since: 0, hiddenAt: null } };
   ({ placements: p, memory: mem } = layout(body, { requests: [chip], memory: mem, now: 100 }));
-  assert.deepEqual(p.chip, { frame: r(350, 464, 528, 36), side: 'left', docked: null, far: false });
+  assert.deepEqual(p.chip, { frame: r(254, 254, 708, 246), side: 'left', docked: null, far: false });
   assert.equal(mem.bubble?.hiddenAt, null);
   for (const reason of ['hidden', 'fullscreen', 'offscreen', 'stale'] as const) {
     ({ placements: p } = layout(body, { docked: reason, requests: [chip] }));
-    assert.deepEqual(p.chip, { frame: r(492, 913, 528, 36), side: 'menubar', docked: reason, far: false });
+    assert.deepEqual(p.chip, { frame: r(402, 703, 708, 246), side: 'menubar', docked: reason, far: false });
   }
 });
 

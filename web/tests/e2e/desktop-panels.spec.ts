@@ -60,6 +60,25 @@ for (const [path, params] of [['/bubble', { demo: 'thought' }], ['/dock', {}], [
   });
 }
 
+test('chip: her face over the marks in a column at the panel\'s centre, each mark a region, tips away from her', async ({ page }) => {
+  const sent = await watchOps(page);
+  await open(page, '/chip', { demo: 'busy' });
+  const root = page.locator('[data-surface-root="chip"]');
+  const face = root.locator('[data-item="mood"]');
+  await expect(face).toBeVisible();
+  await expect(root.locator('[data-item]')).toHaveCount(2);
+  await expect(root.locator('[data-item="working"]')).toBeVisible();
+  const panel = (await root.boundingBox())!;
+  const box = (await face.boundingBox())!;
+  expect(Math.abs(box.x + box.width / 2 - (panel.x + panel.width / 2))).toBeLessThan(1);
+  await expect.poll(async () => ((await sent('window.setInteractiveRegions')).at(-1) as Box[] | undefined)?.length ?? 0).toBe(2);
+  // She stands to the panel's right in the fake, so the tip opens on the left.
+  await face.hover();
+  const tip = (await root.getByRole('tooltip').boundingBox())!;
+  expect(tip.x + tip.width).toBeLessThanOrEqual(box.x);
+  await expect(root.getByRole('tooltip')).toHaveText('在处理任务：正在执行 swift test');
+});
+
 test('bubble: with nothing to say it shows nothing and reports no region', async ({ page }) => {
   const sent = await watchOps(page);
   await open(page, '/bubble', {});

@@ -1,5 +1,5 @@
-/* The fixed-size chip panel: transparent, clicks pass through all but the status mark, whose 26 px disc sits at the
-   panel's centre with its capsule running on from it. */
+/* The fixed-size chip panel: transparent, clicks pass through all but the marks. Her face, the primary marks and the state
+   row stack in a 48 px column at the panel's centre, aligned to her side; capsules, the row and the tips run away from her. */
 .root {
   position: relative;
   overflow: hidden;
@@ -14,12 +14,19 @@
   }
 }
 
-.hit {
+.col {
   position: absolute;
-  top: 5px;
-  left: calc(50% - 13px);
+  top: 0;
+  left: calc(50% - 24px);
   display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+  align-items: flex-start;
   animation: chip-in var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
+}
+
+.root[data-tip='left'] .col {
+  align-items: flex-end;
 }
 
 @keyframes chip-in {
@@ -28,36 +35,65 @@
   }
 }
 
-/* One line on a toast plate, on the side away from her. */
+.slot,
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.row {
+  gap: var(--ef-sp-4);
+}
+
+.root[data-tip='left'] .row {
+  flex-direction: row-reverse;
+}
+
+.face {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+}
+
+.hit {
+  display: flex;
+}
+
+/* Up to two lines on a toast plate, on the side away from her. */
 .tip {
   position: absolute;
-  top: 6px;
+  top: 50%;
+  display: -webkit-box;
   box-sizing: border-box;
+  width: max-content;
   max-width: 240px;
   padding: 2px 10px;
   overflow: hidden;
   background: var(--ef-hud-plate);
   font-size: var(--ef-fs-caption);
-  line-height: 20px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  line-height: 18px;
+  translate: 0 -50%;
   pointer-events: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .root[data-tip='right'] .tip {
-  left: calc(50% + 20px);
+  left: calc(100% + 6px);
 }
 
 .root[data-tip='left'] .tip {
-  right: calc(50% + 20px);
+  right: calc(100% + 6px);
 }
 
-:global(.still) .hit {
+:global(.still) .col {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hit {
+  .col {
     animation: none;
   }
 }

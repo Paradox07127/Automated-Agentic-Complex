@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
-import type { VisualStateKey } from '../../domain/states';
 import { useSystemTheme } from '../../shell/useSystemTheme';
-import { StatusMark } from '../../ui/game/StatusMark';
+import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
+import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { stackQuery } from '../stack/stackQuery';
 import { isStackApproval } from '../stack/model';
-import { useHover } from '../stack/useHover';
 import { doingOf } from './bubble/doing';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
@@ -14,25 +13,31 @@ import { useDesktopState } from './hooks/useDesktopState';
 import { logInfo } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
-import { chipOf, readPresence, type ChipKind } from './tags/presence';
+import { columnOf, readPresence, type AmbientMark, type PrimaryMark } from './tags/presence';
+import { useRitual, type Ritual } from './tags/useRitual';
 import styles from './ChipRoot.module.css';
 
-/** The hit circle; the icon inside it is 28 px. */
-export const CHIP_HIT = 36;
-/** The tip's widest line and its gap from the circle. */
+/** A primary mark's hit (its disc is 40 px) and her face's slot. */
+const HIT = 48;
+/** A state mark, up to four to the row. */
+const SMALL = 30;
+const GAP = 4;
+/** How far the state row reaches past the column's far edge; a capsule reaches less. */
+const REACH = 4 * SMALL + 3 * GAP - HIT;
+/** The tip's widest line and its gap from what it tells. */
 const TIP_W = 240;
 const TIP_GAP = 6;
-/** The circle sits at the panel's centre, with room for the tip on either side. */
-export const CHIP_PANEL = { width: CHIP_HIT + 2 * (TIP_GAP + TIP_W), height: CHIP_HIT };
+/** Her face, three primary marks and the state row, top down. */
+export const CHIP_COLUMN = { width: HIT, height: 4 * HIT + SMALL + 4 * GAP };
+/** The column at the panel's centre, with room for the row, the capsules and the tips on either side, and for a two-line tip below the row. */
+export const CHIP_PANEL = { width: HIT + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 8 };
+/** A screen read lights the eye this long. */
+const LOOK_MS = 2000;
 
-/** How each kind shows on the mark: its state word, the capsule's text, and the line its tip says. */
-const MARK: Record<ChipKind, { state: VisualStateKey; label: string; cap?: string }> = {
-  waiting: { state: 'awaiting_approval', label: '待批准', cap: '待批准' },
-  error: { state: 'error', label: '出错', cap: '出错' },
-  running: { state: 'running', label: '执行中' },
-  done: { state: 'done', label: '已完成' },
-  offline: { state: 'unreachable', label: '未接入：无法连接后台服务，点击重启', cap: '未接入' },
-  unread: { state: 'idle', label: '未读' },
+const RITUAL: Readonly<Record<string, { shape: MarkShape; label: string }>> = {
+  report: { shape: 'report', label: '今日汇报' },
+  morning: { shape: 'morning', label: '早安' },
+  birthday: { shape: 'birthday', label: '生日' },
 };
 
 /** Up to the first 。！？!? or the line's end: the tip of 未读. */
@@ -52,12 +57,22 @@ function useLine(still: boolean): Bar | null {
   return failed;
 }
 
+interface Item {
+  key: string;
+  shape: MarkShape;
+  label: string;
+  tip: string;
+  cap?: string;
+  count?: number;
+  flash?: boolean;
+  onClick?: () => void;
+}
+
 /**
- * `stack.html#/chip`, the status mark beside her head for what has no bubble of its own, one at a time: waiting (with
- * 待批准 n), failed, unread (with n), busy, done or unplugged, the panel's only region. Hovered it shows the 正在做 line, or
- * the newest unread one's first sentence; clicked, what waits on the user or failed unfolds in the bubble, unread opens the
- * newest again in the bubble, busy and done open 任务, unplugged restarts agentd. Hidden while she is docked or her hover
- * buttons are open.
+ * `stack.html#/chip`, the status column beside her head, its marks the panel's regions: her face on top, then up to three
+ * marks for what waits on the user or is unseen (待批准, 出错, 提醒, 未读, a ritual), then a row of up to four for what she is
+ * doing (录音, 思考或执行, 观察桌面, 专注, 后台任务, 完成). Unplugged it is the plug alone, which restarts agentd. Each mark's tip
+ * goes away from her; the column aligns to her side. Hidden while she is docked or her hover buttons are open.
  */
 export function ChipRoot() {
   const [q] = useState(stackQuery);
@@ -70,15 +85,43 @@ export function ChipRoot() {
   const anchor = useAnchor();
   const state = useDesktopState();
   const presence = usePresence();
+  const view = readPresence(presence);
   const bar = useLine(still);
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const ritual = useRitual(null, view.ritual);
+  const [claimed, setClaimed] = useState<Ritual | null>(null);
+
+  // An approval the bubble shows on its paper card is not marked again; a listening voice card and a screen read are.
+  const [asking, setAsking] = useState(0);
+  const [listening, setListening] = useState(false);
+  const [looked, setLooked] = useState<{ id: string; title: string } | null>(null);
+  const lookIds = useRef(new Set<string>());
+  useEffect(
+    () =>
+      getBridge().stack.onCards((p) => {
+        setAsking(p.cards.filter((c) => isStackApproval(c) && !c.collapsed && !c.outcome).length);
+        setListening(p.cards.some((c) => c.kind === 'notice' && c.variant === 'voice' && c.phase === 'listening'));
+        const look = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' && !lookIds.current.has(c.id) ? [{ id: c.id, title: c.title }] : []))[0];
+        if (look) {
+          lookIds.current.add(look.id);
+          setLooked(look);
+        }
+      }, () => {}),
+    [],
+  );
+  useEffect(() => {
+    if (!looked) return;
+    const t = setTimeout(() => setLooked(null), LOOK_MS);
+    return () => clearTimeout(t);
+  }, [looked]);
+
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
   const received = useMemo(() => Date.now(), [presence]);
-  const sampledAt = readPresence(presence).sampledAt;
   const [, tick] = useReducer((n: number) => n + 1, 0);
-  const now = sampledAt != null ? sampledAt * 1000 + Date.now() - received : Date.now();
-  const chip = chipOf(presence, bar, now, seen, state?.unread?.count ?? 0);
-  const until = chip?.until ?? null;
+  const now = view.sampledAt != null ? view.sampledAt * 1000 + Date.now() - received : Date.now();
+  const unclaimed = ritual && !(claimed?.kind === ritual.kind && claimed.since === ritual.since) ? ritual : null;
+  const column = columnOf(presence, bar, now, { seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed });
+  const until = column.until;
   useEffect(() => {
     if (until == null || still) return;
     const t = setTimeout(tick, Math.max(0, until - now));
@@ -89,48 +132,124 @@ export function ChipRoot() {
   useRegions(rootRef);
   useEffect(() => logInfo(`mounted chip ${window.location.hash || '#/'}`), []);
   useEffect(() => getBridge().window.setContentSize(CHIP_PANEL), []);
-  const { ref: hitRef, hovered, handlers } = useHover<HTMLSpanElement>();
 
-  // An approval the bubble shows on its paper card is not marked again.
-  const [asking, setAsking] = useState(0);
+  // A non-key panel gets no mouse events, so native's pointer is hit-tested on the marks too.
+  const [mouse, setMouse] = useState<string | null>(null);
+  const [pointer, setPointer] = useState<string | null>(null);
   useEffect(
-    () => getBridge().stack.onCards((p) => setAsking(p.cards.filter((c) => isStackApproval(c) && !c.collapsed && !c.outcome).length), () => {}),
+    () =>
+      getBridge().window.onPointer((p) => {
+        const marks = [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-item]') ?? [])];
+        const hit = p.inside
+          ? marks.find((el) => {
+              const r = el.getBoundingClientRect();
+              return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+            })
+          : undefined;
+        setPointer(hit?.dataset.item ?? null);
+      }),
     [],
   );
-  const shown = chip && !anchor?.docked && !state?.dock.open && !(chip.kind === 'waiting' && asking > 0) ? chip : null;
-  // The tip goes away from her.
-  const tipSide = (anchor?.toHead?.dx ?? 0) > 0 ? 'left' : 'right';
-  const open = () => {
-    if (!shown) return;
-    const bridge = getBridge();
-    if (shown.kind === 'error') setSeen((s) => new Set([...s, ...shown.errors]));
-    if (shown.kind === 'waiting' || shown.kind === 'error') void bridge.desktop.action('openStack').catch(() => {});
-    else if (shown.kind === 'unread') void bridge.desktop.action('openUnread').catch(() => {});
-    else if (shown.kind === 'offline') void bridge.supervisor.restart('agentd').catch(() => {});
-    else bridge.window.openMain('/tasks');
+  const hovered = mouse ?? pointer;
+  const hover = (key: string) => ({ 'data-item': key, onMouseEnter: () => setMouse(key), onMouseLeave: () => setMouse((m) => (m === key ? null : m)) });
+
+  const bridge = getBridge();
+  const doing = doingOf(presence).text;
+  const primary = (m: PrimaryMark): Item => {
+    const openStack = () => void bridge.desktop.action('openStack').catch(() => {});
+    switch (m.kind) {
+      case 'offline':
+        return { key: m.kind, shape: 'plug', label: '未接入', cap: '未接入', tip: '未接入：无法连接后台服务，点击重启', onClick: () => void bridge.supervisor.restart('agentd').catch(() => {}) };
+      case 'waiting':
+        return { key: m.kind, shape: 'waiting', label: `待批准 ${m.count} 项`, tip: `待批准 ${m.count} 项`, cap: `待批准 ${m.count}`, onClick: openStack };
+      case 'error':
+        return {
+          key: m.kind, shape: 'error', label: '出错', tip: '出错', cap: '出错',
+          onClick: () => {
+            setSeen((s) => new Set([...s, ...m.errors]));
+            openStack();
+          },
+        };
+      case 'reminder':
+        return { key: m.kind, shape: 'reminder', label: `提醒 ${m.count} 条`, tip: `提醒 ${m.count} 条`, count: m.count, onClick: openStack };
+      case 'unread':
+        return {
+          key: m.kind, shape: 'unread', label: `未读 ${m.count} 条`, tip: state?.unread ? firstSentence(state.unread.text) : `未读 ${m.count} 条`,
+          count: m.count, onClick: () => void bridge.desktop.action('openUnread').catch(() => {}),
+        };
+      case 'ritual': {
+        const r = RITUAL[m.ritual ?? ''] ?? { shape: 'report', label: '提示' };
+        const at = unclaimed;
+        return { key: m.kind, shape: r.shape, label: r.label, tip: r.label, onClick: () => void bridge.desktop.action('claimRitual').then(() => setClaimed(at), () => {}) };
+      }
+    }
   };
-  const mark = shown ? MARK[shown.kind] : null;
-  const tip = shown?.kind === 'running' ? doingOf(presence).text : shown?.kind === 'unread' && state?.unread ? firstSentence(state.unread.text) : null;
-  const counted = shown?.kind === 'waiting' || shown?.kind === 'unread';
+  const ambient = (m: AmbientMark): Item => {
+    const tasks = () => bridge.window.openMain('/tasks');
+    switch (m.kind) {
+      case 'listening':
+        return { key: m.kind, shape: 'listening', label: '录音中', tip: '录音中' };
+      case 'working': {
+        const label = bar?.phase === 'thinking' || view.role?.state === 'thinking' ? '思考中' : '执行中';
+        return { key: m.kind, shape: 'working', label, tip: doing, onClick: tasks };
+      }
+      case 'watching':
+        return { key: m.kind, shape: 'watching', label: '观察桌面', tip: looked?.title ?? '观察桌面', flash: looked != null };
+      case 'focus':
+        return { key: m.kind, shape: 'focus', label: `专注 还剩 ${m.count} 分钟`, tip: `专注 还剩 ${m.count} 分钟`, count: m.count };
+      case 'background':
+        return { key: m.kind, shape: 'background', label: `后台任务 ${m.count} 个`, tip: `后台任务 ${m.count} 个`, count: m.count };
+      case 'done':
+        return { key: m.kind, shape: 'done', label: '已完成', tip: '已完成', onClick: tasks };
+    }
+  };
+
+  const shown = !anchor?.docked && !state?.dock.open;
+  // The tips go away from her; the column keeps to her side.
+  const tipSide = (anchor?.toHead?.dx ?? 0) > 0 ? 'left' : 'right';
+  const mirror = tipSide === 'left';
+  const primaries = column.primary.map(primary);
+  const ambients = column.ambient.map(ambient);
+  const mood = column.mood;
+  const moodTip = mood ? (mood === 'busy' ? `${MOOD_WORD.busy}：${doing}` : MOOD_WORD[mood]) : '';
+  const tipOf = (items: Item[]) => {
+    const it = items.find((i) => i.key === hovered);
+    return it ? <div className={styles.tip} data-chip-tip="" role="tooltip">{it.tip}</div> : null;
+  };
+  const mark = (it: Item, small: boolean) => (
+    <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} small={small} />
+  );
 
   return (
-    <div
-      ref={rootRef}
-      className={styles.root}
-      data-surface-root="chip"
-      data-tip={tipSide}
-      style={{ width: CHIP_PANEL.width, height: CHIP_PANEL.height }}
-    >
-      {shown && mark && (
-        <span ref={hitRef} key={shown.kind} className={styles.hit} data-region="" data-chip={shown.kind} {...handlers}>
-          <StatusMark state={mark.state} cap={mark.cap} count={counted ? shown.count : undefined}
-            label={counted ? `${mark.label} ${shown.count} ${shown.kind === 'unread' ? '条' : '项'}` : mark.label} plug={shown.kind === 'offline'}
-            message={shown.kind === 'unread'} mirror={tipSide === 'left'} onClick={open} />
-        </span>
-      )}
-      {shown && hovered && tip && (
-        <div className={styles.tip} data-chip-tip="" role="tooltip">
-          {tip}
+    <div ref={rootRef} className={styles.root} data-surface-root="chip" data-tip={tipSide} style={{ width: CHIP_PANEL.width, height: CHIP_PANEL.height }}>
+      {shown && (
+        <div className={styles.col} style={{ width: CHIP_COLUMN.width, height: CHIP_COLUMN.height }}>
+          {mood && (
+            <div className={styles.slot}>
+              <span className={styles.face} data-region="" {...hover('mood')}>
+                <MoodMark mood={mood} label={moodTip} />
+              </span>
+              {hovered === 'mood' && <div className={styles.tip} data-chip-tip="" role="tooltip">{moodTip}</div>}
+            </div>
+          )}
+          {primaries.map((it) => (
+            <div key={it.key} className={styles.slot}>
+              <span className={styles.hit} data-region="" {...hover(it.key)}>
+                {mark(it, false)}
+              </span>
+              {tipOf([it])}
+            </div>
+          ))}
+          {ambients.length > 0 && (
+            <div className={styles.row}>
+              {ambients.map((it) => (
+                <span key={it.key} className={styles.hit} data-region="" {...hover(it.key)}>
+                  {mark(it, true)}
+                </span>
+              ))}
+              {tipOf(ambients)}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -1,0 +1,134 @@
+import type { ReactNode } from 'react';
+import type { MoodKey } from '../../surfaces/desktop/tags/presence';
+import styles from './MoodMark.module.css';
+
+export type { MoodKey };
+
+/** 每种表情的一个词：悬停提示和读屏名称 */
+export const MOOD_WORD: Record<MoodKey, string> = {
+  troubled: '烦恼',
+  asking: '等待回应',
+  thinking: '思考中',
+  busy: '在处理任务',
+  asleep: '睡着了',
+  normal: '平静',
+  happy: '开心',
+  sad: '难过',
+  surprised: '惊讶',
+  sleepy: '困了',
+  low: '低落',
+};
+
+// Features on a 32 grid: eyes at x 11 and 21, mouth around y 21; the accent marks sit top right.
+const dots = (
+  <>
+    <circle cx="11" cy="14.5" r="1.6" fill="currentColor" stroke="none" />
+    <circle cx="21" cy="14.5" r="1.6" fill="currentColor" stroke="none" />
+  </>
+);
+
+const FACE: Record<MoodKey, ReactNode> = {
+  troubled: (
+    <>
+      <path d="M8 10.5l4.5 2M23 11l-4 1.6" />
+      {dots}
+      <path d="M11 22.5q1.25-1.6 2.5 0t2.5 0 2.5 0 2.5 0" />
+      <path data-tint="red" d="M22.4 5.7q1.3 0 1.3-1.3M26.3 4.4q0 1.3 1.3 1.3M27.6 8.3q-1.3 0-1.3 1.3M23.7 9.6q0-1.3-1.3-1.3" strokeWidth="1.6" />
+    </>
+  ),
+  asking: (
+    <>
+      <path d="M8.5 11l4-.8" />
+      {dots}
+      <path d="M13 21.5h5" />
+      <path data-tint="orange" d="M23 6.3a2.4 2.4 0 1 1 3.1 2.3c-.7.3-1 .8-1 1.5v.6" strokeWidth="1.8" />
+      <circle data-tint="orange" cx="25.1" cy="13.6" r="1.1" stroke="none" />
+    </>
+  ),
+  thinking: (
+    <>
+      <circle cx="12" cy="12.5" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="22" cy="12.5" r="1.6" fill="currentColor" stroke="none" />
+      <path d="M13.5 21.5h5" />
+      <circle data-tint="blue" cx="20" cy="7" r="1.2" stroke="none" />
+      <circle data-tint="blue" cx="23.5" cy="7" r="1.2" stroke="none" />
+      <circle data-tint="blue" cx="27" cy="7" r="1.2" stroke="none" />
+    </>
+  ),
+  busy: (
+    <>
+      <path d="M8.5 11.5l4 1M23.5 11.5l-4 1" />
+      <path d="M9.5 15h3M19.5 15h3" />
+      <path d="M12.5 21.5h7" />
+      <path data-tint="blue" d="M26.5 8q2.4 3.5 0 5-2.4-1.5 0-5z" strokeWidth="1.5" />
+    </>
+  ),
+  asleep: (
+    <>
+      <path d="M8.5 14.5q2.5 2.4 5 0M18.5 14.5q2.5 2.4 5 0" />
+      <path d="M14.5 21.5q1.5 1 3 0" />
+      <path data-tint="blue" d="M20 7h3.5L20 11h3.5M24.5 5h2.3l-2.3 2.6h2.3" strokeWidth="1.5" />
+    </>
+  ),
+  normal: (
+    <>
+      {dots}
+      <path d="M12 21q4 1.8 8 0" />
+    </>
+  ),
+  happy: (
+    <>
+      <path d="M8.5 15.5q2.5-3.6 5 0M18.5 15.5q2.5-3.6 5 0" />
+      <path d="M10.5 19.5q5.5 6 11 0" />
+    </>
+  ),
+  sad: (
+    <>
+      <path d="M8.5 11.5l4-1.6M23.5 11.5l-4-1.6" />
+      {dots}
+      <path d="M12 23.5q4-3.6 8 0" />
+    </>
+  ),
+  surprised: (
+    <>
+      <path d="M8.5 9.5q2.5-2 5 0M18.5 9.5q2.5-2 5 0" />
+      <circle cx="11" cy="14.5" r="2.1" />
+      <circle cx="21" cy="14.5" r="2.1" />
+      <circle cx="16" cy="22" r="2.2" />
+    </>
+  ),
+  sleepy: (
+    <>
+      <path d="M8.5 14h5M18.5 14h5" />
+      <path d="M9.5 14q1.5 2 3 0M19.5 14q1.5 2 3 0" />
+      <path d="M13 21.5q3 1.2 6 0" />
+    </>
+  ),
+  low: (
+    <>
+      <path d="M8.5 11l4 1M23.5 11l-4 1" />
+      <path d="M9.5 16q1.5 1 3 0M19.5 16q1.5 1 3 0" />
+      <path d="M12.5 22.5q1.75-1 3.5 0t3.5 0" />
+    </>
+  ),
+};
+
+/** 状态表情：44 圆底（同状态圆标的底和白描边），里面自画线描小脸，白线 2 px，重点色只用游戏色。她头旁状态列最上面一格。换表情时脸淡入，外圈不动。 */
+export interface MoodMarkProps {
+  mood: MoodKey;
+  /** 读屏名称；不给用表情词 */
+  label?: string;
+}
+
+export function MoodMark({ mood, label }: MoodMarkProps) {
+  return (
+    <span className={styles.mood} data-stub="MoodMark" role="img" aria-label={label ?? MOOD_WORD[mood]}>
+      <svg key={mood} className={styles.face} width="40" height="40" viewBox="0 0 32 32" aria-hidden="true" focusable="false" data-mood={mood}
+        fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        {FACE[mood]}
+      </svg>
+    </span>
+  );
+}
+
+export const MoodMarkDemos: Array<{ name: string; props: MoodMarkProps }> = (Object.keys(MOOD_WORD) as MoodKey[]).map((mood) => ({ name: mood, props: { mood } }));

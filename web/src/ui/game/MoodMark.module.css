@@ -1,0 +1,61 @@
+/* The status marks' disc at 44 px with her face drawn in it; no shadow. */
+.mood {
+  --mm-bg: color-mix(in srgb, var(--ef-g-watch-map) 78%, transparent);
+  --mm-ring: color-mix(in srgb, #fff 75%, transparent);
+
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--mm-bg);
+  color: var(--ef-g-watch-ink);
+  box-shadow: inset 0 0 0 1.5px var(--mm-ring);
+}
+
+:global([data-theme='light']) .mood {
+  --mm-bg: color-mix(in srgb, #fcfcfa 95%, transparent);
+  --mm-ring: color-mix(in srgb, #1e1e1e 70%, transparent);
+
+  color: var(--ef-text-1);
+}
+
+.face {
+  animation: mm-in 150ms var(--ef-ease-g-fade) both;
+}
+
+@keyframes mm-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.face [data-tint] {
+  stroke: currentColor;
+}
+
+.face circle[data-tint] {
+  fill: currentColor;
+}
+
+.face [data-tint='red'] {
+  color: var(--ef-danger-vivid);
+}
+
+.face [data-tint='orange'] {
+  color: var(--ef-g-reddot);
+}
+
+.face [data-tint='blue'] {
+  color: var(--ef-mission-accent);
+}
+
+:global(.still) .face {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face {
+    animation: none;
+  }
+}

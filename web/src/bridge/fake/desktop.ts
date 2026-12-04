@@ -83,7 +83,8 @@ export function createFakeDesktop(
       quietUntil: demo() === 'quiet' ? Date.now() + 45 * 60_000 : PAUSE.quiet_until,
       hiddenUntil: demo() === 'hidden' ? Date.now() + 30 * 60_000 : null,
       dock: {
-        open: query().get('dock') !== 'closed',
+        // The status column's shots show it beside her, so her hover buttons are closed.
+        open: query().get('dock') !== 'closed' && !['busy', 'troubled', 'ritual', 'many'].includes(demo() ?? ''),
         side: (['left', 'above'] as const).find((s) => s === query().get('dock')) ?? 'right',
         compact: query().get('dock') === 'compact',
       },
@@ -95,7 +96,7 @@ export function createFakeDesktop(
       computerUseActive: computerUseActive(),
       plugins: PLUGINS.filter((p) => pluginState(demoPlugins(query().get('plugins')))[p.id]).map((p) => p.id),
       capture: true,
-      unread: demo() === 'chip-unread' ? { count: 2, text: '构建又红了！我看了下日志，是同一个超时。' } : null,
+      unread: demo() === 'chip-unread' || demo() === 'many' ? { count: demo() === 'many' ? 3 : 2, text: '构建又红了！我看了下日志，是同一个超时。' } : null,
     };
   };
   // The shape of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, at most 3 rows per list.
@@ -103,7 +104,9 @@ export function createFakeDesktop(
     // `demo=chip-run|chip-done|chip-failed|chip-offline|chip-unread`: the status chip's states (`#/chip`), with nothing pending.
     const chip = demo()?.match(/^chip-(run|done|failed|offline|unread)$/)?.[1] ?? null;
     if (chip === 'offline') return { offline: true };
-    const empty = demo() === 'empty' || chip != null;
+    // `demo=busy|troubled|ritual|many`: the status column's shots; many has 2 approvals, 3 unread, a reminder, her thinking, observation and focus.
+    const col = (['busy', 'troubled', 'ritual', 'many'] as const).find((d) => d === demo()) ?? null;
+    const empty = demo() === 'empty' || chip != null || col != null;
     const sessions = empty ? [] : SESSIONS;
     const of = <K extends PendingItem['kind']>(kind: K) =>
       (empty ? [] : PENDING.filter((p): p is Extract<PendingItem, { kind: K }> => p.kind === kind)).sort((a, b) => b.since - a.since);
@@ -115,10 +118,10 @@ export function createFakeDesktop(
     const results = of('review');
     const pending: DesktopPresenceResponse['pending'] = {
       questions: questions.slice(0, 3).map(row),
-      approvals: approvals.slice(0, 3).map(row),
+      approvals: col === 'many' ? [1, 2].map((n) => ({ id: `a-many-${n}`, generation: 1, title: `改动 ${n}`, since: NOW / 1000 - n * 60 })) : approvals.slice(0, 3).map(row),
       tasks: jobs.slice(0, 3).map((t) => ({ id: t.job_id ?? '', generation: t.generation, title: t.title, since: t.created_at, state: t.state })),
       results: results.slice(0, 3).map((p) => ({ ...row(p), id: p.delivery_id, revision: p.revision, state: 'presented', canonical_task_id: p.task_id })),
-      reminders: [],
+      reminders: col === 'many' ? [{ id: 'r-many', text: '16:00 组会', due_at: NOW / 1000, state: 'due' }] : [],
       questions_more: Math.max(0, questions.length - 3),
       approvals_more: Math.max(0, approvals.length - 3),
       tasks_more: Math.max(0, jobs.length - 3),
@@ -150,10 +153,15 @@ export function createFakeDesktop(
     return {
       sampled_at: NOW / 1000,
       character_id: CHARACTERS.find((c) => c.active)?.id ?? null,
-      role: empty && chip !== 'run' ? { state: 'idle', activity: '空闲', doing: '空闲', intention: null, backend: null, mood: null, background_runs: 0, background: [] } : {
-        ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, activity: ACTIVITY[PRESENCE_ROLE.state], doing: ACTIVITY[PRESENCE_ROLE.state],
+      role: empty && chip !== 'run' && col !== 'busy' && col !== 'many' ? {
+        state: 'idle', activity: '空闲', doing: '空闲', intention: null, backend: null, mood: null, background_runs: 0, background: [],
+        body: { activity: 'idle', mood: col === 'ritual' ? 'happy' : col === 'troubled' ? 'sad' : 'normal' },
+      } : {
+        ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, activity: ACTIVITY[PRESENCE_ROLE.state], doing: col === 'busy' ? '正在执行 swift test' : ACTIVITY[PRESENCE_ROLE.state],
         intention: '我在处理任务所需的资料和操作。', backend: 'codex', mood: null,
         conversation_id: C1, generation: 1, outcome: null, additional_runs: 0, background_runs: 0, background: [],
+        ...(col === 'many' ? { state: 'thinking', activity: ACTIVITY.thinking, doing: ACTIVITY.thinking } : {}),
+        body: { activity: 'think', mood: 'normal' },
       },
       sessions: rows.map((s) => {
         const target = s.target == null ? null : s.target.trim().split(/\s+/).join(' ');
@@ -161,13 +169,15 @@ export function createFakeDesktop(
       }),
       additional_sessions: stackRows?.additional_sessions ?? Math.max(0, sessions.length - 3),
       pending,
-      ritual: null,
-      agent: chip === 'done' || chip === 'failed' ? { state: chip, since: NOW / 1000, count: 1 } : { state: 'working', since: PRESENCE_ROLE.since / 1000, count: 1 },
-      focus: null,
+      ritual: col === 'ritual' ? { kind: 'report', since: NOW / 1000 } : null,
+      agent: chip === 'done' || chip === 'failed' || col === 'troubled'
+        ? { state: col === 'troubled' ? 'failed' : chip, since: NOW / 1000, count: 1 }
+        : { state: 'working', since: PRESENCE_ROLE.since / 1000, count: 1 },
+      focus: col === 'many' ? { until: NOW / 1000 + 18 * 60, minutes: 25 } : null,
       proactive_speech: true,
       thought: null,
       voice: { state: 'off', muted: false },
-      observation: { paused: false },
+      observation: { paused: false, active: col === 'many' },
     };
   };
   const commands = new Set<(c: DesktopCommand) => void>();

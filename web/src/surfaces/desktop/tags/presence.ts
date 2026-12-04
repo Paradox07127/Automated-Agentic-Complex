@@ -37,6 +37,8 @@ export interface PresenceRole {
   background: { runId: string; generation: number; title: string }[];
   /** Epoch seconds the run started. */
   since: number | null;
+  /** What her body does and how she feels (`role.body`); null from an agentd that does not send it. */
+  body: { activity: string | null; mood: string | null } | null;
 }
 
 export interface PresenceSession {
@@ -88,7 +90,8 @@ export interface PresenceView {
   offline: boolean;
   /** The voice service; null from an agentd that does not send it. */
   voice: { state: string; muted: boolean } | null;
-  observation: { paused: boolean };
+  /** `active`: observation is on and not paused. */
+  observation: { paused: boolean; active: boolean };
 }
 
 type Obj = Record<string, unknown>;
@@ -118,6 +121,8 @@ export function readPresence(raw: unknown): PresenceView {
   const thoughtText = str(thought?.text);
   const voice = obj(p?.voice);
   const voiceState = str(voice?.state);
+  const body = obj(r?.body);
+  const observation = obj(p?.observation);
   return {
     sampledAt: num(p?.sampled_at),
     role: r && {
@@ -135,6 +140,7 @@ export function readPresence(raw: unknown): PresenceView {
         return runId && generation != null ? [{ runId, generation, title: str(row?.title) ?? '后台任务' }] : [];
       }),
       since: num(r.since),
+      body: body && { activity: str(body.activity), mood: str(body.mood) },
     },
     pending: { approvals: count(pending, 'approvals'), questions: count(pending, 'questions'), reviews: count(pending, 'results') },
     observedWaiting: Math.max(0, num(pending?.observed_waiting) ?? 0),
@@ -154,7 +160,7 @@ export function readPresence(raw: unknown): PresenceView {
     reminders: count(pending, 'reminders'),
     offline: p?.offline === true,
     voice: voiceState ? { state: voiceState, muted: voice?.muted === true } : null,
-    observation: { paused: obj(p?.observation)?.paused === true },
+    observation: { paused: observation?.paused === true, active: observation?.active === true },
   };
 }
 
@@ -163,53 +169,128 @@ export function nextPresence(last: unknown, raw: unknown): unknown {
   return obj(raw)?.offline === true ? { ...obj(last), offline: true } : raw;
 }
 
-/** The status mark's states, highest first: amber diamond, red cross, blue spinner (her run, or a line on its way), tick, unplugged;
- *  a message with its count for her lines and thoughts put away unread. */
-export type ChipKind = 'running' | 'offline' | 'waiting' | 'done' | 'error' | 'unread';
+/** Her face at the top of the status column (MoodMark): her state first, else her body's activity and mood. */
+export type MoodKey = 'troubled' | 'asking' | 'thinking' | 'busy' | 'asleep' | 'normal' | 'happy' | 'sad' | 'surprised' | 'sleepy' | 'low';
 
-export interface StatusChip {
-  kind: ChipKind;
-  /** waiting: the approvals, questions and own-app waits; unread: her lines and thoughts put away unseen; else 0. */
+/** `role.body.mood` values that have a face of their own. */
+const BODY_MOODS: ReadonlySet<string> = new Set(['normal', 'happy', 'sad', 'surprised', 'sleepy', 'low']);
+
+/** What waits on the user or is unseen, in the order the column takes them; offline stands alone. */
+export type PrimaryKind = 'offline' | 'waiting' | 'error' | 'reminder' | 'unread' | 'ritual';
+
+export interface PrimaryMark {
+  kind: PrimaryKind;
+  /** waiting: approvals, questions and own-app waits; reminder: due ones; unread: her lines put away unseen; else 0. */
   count: number;
   /** error: the errors it stands for, which stay until seen. */
   errors: string[];
-  /** Epoch ms it goes by itself (done); null otherwise. */
+  /** ritual: its kind (birthday, morning, report). */
+  ritual: string | null;
+}
+
+/** What she is doing, state only, in the column's order. */
+export type AmbientKind = 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'done';
+
+export interface AmbientMark {
+  kind: AmbientKind;
+  /** focus: whole minutes left; background: runs; else 0. */
+  count: number;
+}
+
+export interface StatusColumn {
+  /** Null while offline. */
+  mood: MoodKey | null;
+  /** At most `PRIMARY_MAX`. */
+  primary: PrimaryMark[];
+  /** At most `AMBIENT_MAX`. */
+  ambient: AmbientMark[];
+  /** Epoch ms the column next changes by itself (done goes, a focus minute passes); null otherwise. */
   until: number | null;
 }
 
-/** Role states the chip shows as the cyan spinner. */
+export interface ColumnInput {
+  /** Errors the user has opened. */
+  seen?: ReadonlySet<string>;
+  /** Her lines and thoughts the bubble put away unseen. */
+  unread?: number;
+  /** Approval cards the bubble shows open: no waiting mark then. */
+  asking?: number;
+  /** A voice card is listening. */
+  listening?: boolean;
+  /** A screen read just came back: the eye shows. */
+  looked?: boolean;
+  /** The ritual a tap would claim; undefined takes presence's. */
+  ritual?: Ritual | null;
+}
+
+export const PRIMARY_MAX = 3;
+export const AMBIENT_MAX = 4;
+/** Role states that count as her working. */
 const RUNNING: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'subagent', 'compacting', 'background']);
 /** A done session or run shows its tick this long. */
 export const CHIP_DONE_MS = 8000;
 
 /**
- * The status chip beside her for the states that carry no message of their own: null for idle, activity and
- * stale. `bar` is her main line, `now` agentd's clock in epoch ms, `seen` the errors the user has opened, `unread` her lines
- * and thoughts the bubble put away unseen.
+ * The status column beside her: her face, what waits on the user (`primary`) and what she is doing (`ambient`). `bar` is her
+ * main line, `now` agentd's clock in epoch ms.
  */
-export function chipOf(raw: unknown, bar: Bar | null, now: number, seen: ReadonlySet<string> = new Set(), unread = 0): StatusChip | null {
+export function columnOf(raw: unknown, bar: Bar | null, now: number, input: ColumnInput = {}): StatusColumn {
   const p = readPresence(raw);
-  const chip = (kind: ChipKind, rest: Partial<StatusChip> = {}): StatusChip => ({ kind, count: 0, errors: [], until: null, ...rest });
-  if (p.offline) return chip('offline');
+  const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ritual: null, ...rest });
+  if (p.offline) return { mood: null, primary: [mark('offline')], ambient: [], until: null };
+  const { seen = new Set<string>(), unread = 0, asking = 0, listening = false, looked = false } = input;
   const role = p.role?.state ?? 'idle';
   const own = Math.max(p.observedWaiting, p.sessions.filter((s) => s.ownApp).length);
   const asks = Math.max(p.pending.approvals + p.pending.questions, p.sessions.filter((s) => s.status === 'needs_you' && !s.ownApp).length);
-  if (asks + own > 0 || role === 'awaiting_approval' || role === 'awaiting_input') return chip('waiting', { count: Math.max(1, asks + own) });
+  const waiting = asks + own > 0 || role === 'awaiting_approval' || role === 'awaiting_input';
   const errors = [
     bar?.phase === 'error' ? `line:${bar.id}` : null,
     ...p.sessions.filter((s) => s.status === 'error').map((s) => `session:${s.id}`),
     p.agent.state === 'failed' ? `agent:${p.agent.since ?? ''}` : null,
     role === 'error' ? `role:${p.role?.runId ?? p.role?.since ?? ''}` : null,
   ].filter((k): k is string => k != null && !seen.has(k));
-  if (errors.length > 0) return chip('error', { errors });
-  if (unread > 0) return chip('unread', { count: unread });
-  if (bar?.phase === 'thinking' || RUNNING.has(role)) return chip('running');
+  const ritual = input.ritual === undefined ? p.ritual : input.ritual;
+  const primary = [
+    waiting && asking === 0 ? mark('waiting', { count: Math.max(1, asks + own) }) : null,
+    errors.length > 0 ? mark('error', { errors }) : null,
+    p.reminders > 0 ? mark('reminder', { count: p.reminders }) : null,
+    unread > 0 ? mark('unread', { count: unread }) : null,
+    ritual ? mark('ritual', { ritual: ritual.kind }) : null,
+  ].filter((m): m is PrimaryMark => m != null);
+
+  const thinking = bar?.phase === 'thinking' || role === 'thinking';
+  const working = thinking || RUNNING.has(role);
+  const focusLeft = p.focus ? p.focus.until * 1000 - now : 0;
   const finished = [
     ...presenceSessions(raw).rows.filter((r) => r.status === 'done').map((r) => r.updatedAt),
     p.agent.state === 'done' && p.agent.since != null ? p.agent.since * 1000 : 0,
   ];
-  const until = Math.max(0, ...finished) + CHIP_DONE_MS;
-  return now < until ? chip('done', { until }) : null;
+  const doneUntil = Math.max(0, ...finished) + CHIP_DONE_MS;
+  const ambient = [
+    listening && 'listening',
+    working && 'working',
+    (p.observation.active || looked) && 'watching',
+    focusLeft > 0 && 'focus',
+    (p.role?.backgroundRuns ?? 0) > 0 && 'background',
+    now < doneUntil && 'done',
+  ]
+    .filter((k): k is AmbientKind => k !== false)
+    .slice(0, AMBIENT_MAX)
+    .map((kind) => ({ kind, count: kind === 'focus' ? Math.ceil(focusLeft / 60_000) : kind === 'background' ? (p.role?.backgroundRuns ?? 0) : 0 }));
+  // The next whole minute of focus left goes at `focusLeft % 60 s` from now.
+  const changes = [now < doneUntil ? doneUntil : null, focusLeft > 0 ? now + (focusLeft % 60_000 || 60_000) : null].filter((t): t is number => t != null);
+
+  const activity = p.role?.body?.activity;
+  const bodyMood = p.role?.body?.mood ?? 'normal';
+  const mood: MoodKey =
+    errors.length > 0 ? 'troubled'
+    : waiting ? 'asking'
+    : thinking ? 'thinking'
+    : working ? 'busy'
+    : activity === 'sleep' ? 'asleep'
+    : BODY_MOODS.has(bodyMood) ? (bodyMood as MoodKey)
+    : 'normal';
+  return { mood, primary: primary.slice(0, PRIMARY_MAX), ambient, until: changes.length > 0 ? Math.min(...changes) : null };
 }
 
 /** `demo=` of a desktop page on the fake bridge; null under the shell. */

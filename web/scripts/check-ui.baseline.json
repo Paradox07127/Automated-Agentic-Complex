@@ -1081,6 +1081,9 @@
     "color": 1,
     "space": 1
   },
+  "src/ui/game/MoodMark.module.css": {
+    "color": 3
+  },
   "src/ui/game/NewsBanner.module.css": {
     "space": 2
   },
@@ -1134,12 +1137,10 @@
     "space": 8
   },
   "src/ui/game/StatusMark.module.css": {
-    "color": 3,
-    "space": 6,
-    "radius": 4
-  },
-  "src/ui/game/StatusMark.tsx": {
-    "btn": 1
+    "fontPx": 2,
+    "color": 5,
+    "space": 5,
+    "radius": 6
   },
   "src/ui/game/StatusRow.module.css": {
     "space": 1

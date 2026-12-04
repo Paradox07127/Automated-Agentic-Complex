@@ -128,7 +128,7 @@ describe('the status chip offline', () => {
       onAnchor?.({ panel: 'hud', state: 'settled', side: 'right', docked: null, far: false, toHead: { dx: -40, dy: 0 }, room: { width: 400, height: 400 } });
       presence?.({ offline: true });
     });
-    const mark = document.querySelector('[data-chip="offline"] button')!;
+    const mark = document.querySelector('[data-item="offline"] button')!;
     expect(mark.textContent).toBe('未接入');
     expect(mark.querySelector('svg')?.getAttribute('data-shape')).toBe('plug');
     fireEvent.click(mark);

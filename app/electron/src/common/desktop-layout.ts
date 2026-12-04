@@ -15,8 +15,8 @@ export const ZERO_INSETS: CardInsets = { left: 0, right: 0, top: 0, bottom: 0 };
 
 /** Until the page reports its card: the pages' paddings (the `.root` padding for cmd and console). */
 export function fallbackInsets(kind: PanelKind): CardInsets {
-  // ChipRoot's `CHIP_PANEL`: its 36 px circle centred in 528 × 36, the tip's room either side.
-  if (kind === 'chip') return { left: 246, right: 246, top: 0, bottom: 0 };
+  // ChipRoot's `CHIP_PANEL`: its 48 × 238 status column centred in 708 × 246, the state row's, capsules' and tips' room either side.
+  if (kind === 'chip') return { left: 330, right: 330, top: 0, bottom: 8 };
   if (kind === 'cmd' || kind === 'console') return { left: 16, right: 16, top: 16, bottom: 28 };
   return kind === 'bubble' ? { left: 16, right: 16, top: 22, bottom: 16 } : { left: 16, right: 16, top: 16, bottom: 16 };
 }

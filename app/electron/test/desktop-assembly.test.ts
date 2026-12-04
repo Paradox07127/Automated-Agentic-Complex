@@ -291,11 +291,11 @@ test('the chip panel loads #/chip, shows with its circle\'s region beside her he
   assert.equal(loaded.at(-1), 'app://x/stack.html#/chip');
   const anchors = h.watch('/chip', 'window.onAnchor');
   const states = h.watch('/chip', 'desktop.onState');
-  h.call('/chip', 'window.setContentSize', [{ width: 528, height: 36 }]);
-  h.call('/chip', 'window.setInteractiveRegions', [[{ x: 246, y: 0, width: 36, height: 36 }]]);
+  h.call('/chip', 'window.setContentSize', [{ width: 708, height: 246 }]);
+  h.call('/chip', 'window.setInteractiveRegions', [[{ x: 330, y: 0, width: 48, height: 48 }]]);
   assert.ok(h.calls.includes('show /chip'));
-  // Her head top (700, 500): the circle's top there, its left 8 out from her face's right edge at 760.
-  assert.deepEqual(h.bounds.get('/chip'), { x: 522, y: 500, width: 528, height: 36 });
+  // Her head top (700, 500): the column's top there, its left 8 out from her face's right edge at 760.
+  assert.deepEqual(h.bounds.get('/chip'), { x: 438, y: 500, width: 708, height: 246 });
   assert.deepEqual(anchors.map((a) => { const { panel, side, docked } = a as Record<string, unknown>; return { panel, side, docked }; }),
     [{ panel: 'chip', side: 'right', docked: null }]);
   const received = states.length;

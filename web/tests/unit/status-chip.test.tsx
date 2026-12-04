@@ -5,11 +5,10 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopAnchor, DesktopCommand, DesktopState, AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
-import type { Bar, Phase } from '../../src/surfaces/desktop/comm/commReducer';
-import { CHIP_DONE_MS, chipOf, type ChipKind } from '../../src/surfaces/desktop/tags/presence';
+import { stackScenario } from '../../src/mock/stack';
 import { stubMatchMedia } from './mediaStub';
 
-// The status mark beside her for states with no message (`#/chip`), and the bubble drawing no card for them.
+// The status column beside her (`#/chip`, its pure part in status-column.test.ts), and the bubble drawing no card for what it marks.
 
 stubMatchMedia();
 afterEach(() => {
@@ -26,77 +25,6 @@ const NOW = SAMPLED * 1000;
 const THOUGHT = { id: 't1', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看', reason: 'error', at: SAMPLED, session_id: null };
 const role = (state: string, extra: Record<string, unknown> = {}) => ({ state, run_id: 'r1', since: SAMPLED - 300, doing: `正在 ${state}`, ...extra });
 const presenceOf = (extra: Record<string, unknown> = {}) => ({ sampled_at: SAMPLED, proactive_speech: true, thought: null, role: role('idle'), ...extra });
-const barOf = (phase: Phase, extra: Partial<Bar> = {}): Bar => ({
-  id: 'l1', kind: 'main', text: phase === 'thinking' ? '' : '好的。', phase, reason: null, error: null, pinned: false, held: false, left: 4000, total: 4000, seq: 1, ...extra,
-});
-const kind = (raw: unknown, bar: Bar | null = null, now = NOW): ChipKind | null => chipOf(raw, bar, now)?.kind ?? null;
-
-describe('chipOf', () => {
-  it('spins for every role state at work', () => {
-    for (const state of ['thinking', 'running_tool', 'subagent', 'compacting', 'background']) expect(kind(presenceOf({ role: role(state) })), state).toBe('running');
-  });
-
-  it('spins for a new turn before her first word too', () => {
-    expect(kind(presenceOf(), barOf('thinking'))).toBe('running');
-    expect(kind(presenceOf({ role: role('thinking') }), barOf('thinking'))).toBe('running');
-  });
-
-  it('shows nothing while she is idle, keeping you company, or stale', () => {
-    expect(kind(presenceOf())).toBeNull();
-    expect(kind(presenceOf({ role: role('idle', { activity: '陪着你' }) }))).toBeNull();
-    expect(kind(presenceOf({ role: role('stale') }))).toBeNull();
-    expect(kind(null)).toBeNull();
-    expect(kind(presenceOf(), barOf('streaming'))).toBeNull();
-  });
-
-  it('greys out offline, over everything else', () => {
-    expect(kind({ ...presenceOf({ role: role('awaiting_approval') }), offline: true })).toBe('offline');
-  });
-
-  it('pulses amber with the count for approvals, questions and own-app waits', () => {
-    expect(chipOf(presenceOf({ role: role('awaiting_approval') }), null, NOW)).toMatchObject({ kind: 'waiting', count: 1 });
-    expect(chipOf(presenceOf({ role: role('awaiting_input') }), null, NOW)).toMatchObject({ kind: 'waiting', count: 1 });
-    const pending = { approvals: [{ id: 'a1' }, { id: 'a2' }], questions: [{ id: 'q1' }], approvals_more: 2 };
-    expect(chipOf(presenceOf({ role: role('running_tool'), pending }), null, NOW)).toMatchObject({ kind: 'waiting', count: 5 });
-    const sessions = [{ id: 's1', title: 'Claude', state: 'awaiting_approval', status: 'needs_you', own_app: true }];
-    expect(chipOf(presenceOf({ sessions }), null, NOW)).toMatchObject({ kind: 'waiting', count: 1 });
-  });
-
-  it('ticks for 8 s after a run or a session is done', () => {
-    const agent = { state: 'done', since: SAMPLED, count: 1 };
-    expect(chipOf(presenceOf({ agent }), null, NOW + 1000)).toMatchObject({ kind: 'done', until: NOW + CHIP_DONE_MS });
-    expect(kind(presenceOf({ agent }), null, NOW + CHIP_DONE_MS)).toBeNull();
-    const sessions = [{ id: 's1', title: 'Codex', state: 'done', status: 'done', updated_at: SAMPLED - 2 }];
-    expect(kind(presenceOf({ sessions }), null, NOW)).toBe('done');
-    expect(kind(presenceOf({ sessions }), null, NOW + CHIP_DONE_MS)).toBeNull();
-  });
-
-  it('crosses red for an error until it is seen', () => {
-    const line = chipOf(presenceOf({ role: role('running_tool') }), barOf('error'), NOW);
-    expect(line).toMatchObject({ kind: 'error', errors: ['line:l1'] });
-    expect(kind(presenceOf({ role: role('running_tool') }), barOf('error'))).toBe('error');
-    expect(chipOf(presenceOf({ role: role('running_tool') }), barOf('error'), NOW, new Set(line!.errors))?.kind).toBe('running');
-    const sessions = [{ id: 's1', title: 'Codex', state: 'error', status: 'error' }];
-    expect(chipOf(presenceOf({ sessions }), null, NOW)).toMatchObject({ kind: 'error', errors: ['session:s1'] });
-    expect(kind(presenceOf({ agent: { state: 'failed', since: SAMPLED, count: 1 } }))).toBe('error');
-    expect(chipOf(presenceOf({ sessions }), null, NOW, new Set(['session:s1']))).toBeNull();
-  });
-
-  it('shows nothing for an interrupted line', () => {
-    expect(kind(presenceOf(), barOf('interrupted', { left: 3800 }))).toBeNull();
-  });
-
-  it('counts her lines and thoughts put away unread, below offline, waiting and error and above running and done', () => {
-    const none = new Set<string>();
-    expect(chipOf(presenceOf(), null, NOW, none, 2)).toMatchObject({ kind: 'unread', count: 2 });
-    expect(chipOf(presenceOf({ role: role('running_tool') }), barOf('thinking'), NOW, none, 1)).toMatchObject({ kind: 'unread', count: 1 });
-    expect(chipOf(presenceOf({ agent: { state: 'done', since: SAMPLED, count: 1 } }), null, NOW, none, 1)?.kind).toBe('unread');
-    expect(chipOf(presenceOf({ sessions: [{ id: 's1', title: 'Codex', state: 'error', status: 'error' }] }), null, NOW, none, 3)?.kind).toBe('error');
-    expect(chipOf(presenceOf({ role: role('awaiting_approval') }), null, NOW, none, 3)?.kind).toBe('waiting');
-    expect(chipOf({ offline: true }, null, NOW, none, 3)?.kind).toBe('offline');
-    expect(chipOf(presenceOf({ role: role('running_tool') }), null, NOW, none, 0)?.kind).toBe('running');
-  });
-});
 
 /** BubbleRoot on the fake bridge, with presence, cards, `/feed` and commands pushed by the test. */
 function mountBubble() {
@@ -233,14 +161,16 @@ function mountChip() {
   vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => ((presence = cb), () => {}));
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((onState = cb), () => {}));
   vi.spyOn(bridge.window, 'onAnchor').mockImplementation((cb) => ((onAnchor = cb), () => {}));
+  let cards: ((p: StackPayload) => void) | null = null;
   vi.spyOn(bridge.feed, 'subscribe').mockImplementation(() => () => {});
-  vi.spyOn(bridge.stack, 'onCards').mockImplementation(() => () => {});
+  vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => ((cards = cb), () => {}));
   const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue(undefined);
   const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
   render(<ChipRoot />);
   return {
     action,
     openMain,
+    cards: (list: StackPayload['cards']) => flush(async () => cards?.({ now: NOW, cards: list, history: [] })),
     push: (raw: unknown, s: Partial<DesktopState> = {}, a: DesktopAnchor = ANCHOR) =>
       flush(async () => {
         onAnchor?.(a);
@@ -250,84 +180,147 @@ function mountChip() {
   };
 }
 
-const chip = () => document.querySelector<HTMLElement>('[data-surface-root="chip"] [data-chip]');
-const press = () => fireEvent.click(chip()!.querySelector('button')!);
+const item = (key: string) => document.querySelector<HTMLElement>(`[data-surface-root="chip"] [data-item="${key}"]`);
+const items = () => [...document.querySelectorAll<HTMLElement>('[data-surface-root="chip"] [data-item]')].map((el) => el.dataset.item);
+const press = (key: string) => fireEvent.click(item(key)!.querySelector('button')!);
+const tip = (key: string) => {
+  fireEvent.mouseEnter(item(key)!);
+  const text = screen.getByRole('tooltip').textContent;
+  fireEvent.mouseLeave(item(key)!);
+  return text;
+};
 
-describe('the status chip page', () => {
-  it('is one status mark, the only region, with the 正在做 line as its tip', async () => {
+describe('the status column page', () => {
+  it('stacks her face over the marks, each a region; the 正在做 line is the spinner\'s tip and her busy face\'s', async () => {
     const c = mountChip();
     await c.push(presenceOf({ role: role('running_tool', { doing: '在跑 swift test' }) }));
-    expect(chip()?.dataset.chip).toBe('running');
-    expect(chip()?.querySelector('[data-stub="StatusMark"]')).not.toBeNull();
-    expect(document.querySelectorAll('[data-region]')).toEqual(document.querySelectorAll('[data-chip]'));
-    fireEvent.mouseEnter(chip()!);
-    expect(screen.getByRole('tooltip').textContent).toBe('在跑 swift test');
+    expect(items()).toEqual(['mood', 'working']);
+    expect(document.querySelectorAll('[data-region]')).toHaveLength(2);
+    expect(item('mood')?.querySelector('[data-mood]')?.getAttribute('data-mood')).toBe('busy');
+    expect(tip('working')).toBe('在跑 swift test');
+    expect(tip('mood')).toBe('在处理任务：在跑 swift test');
+    expect(item('working')?.querySelector('button')?.getAttribute('aria-label')).toBe('执行中');
   });
 
-  it('unfolds the bubble for a wait or an error; busy opens 任务, unplugged restarts agentd', async () => {
+  it('shows her calm face alone while she idles', async () => {
+    const c = mountChip();
+    await c.push(presenceOf());
+    expect(items()).toEqual(['mood']);
+    expect(tip('mood')).toBe('平静');
+    await c.push(presenceOf({ role: role('idle', { body: { activity: 'sleep', mood: 'normal' } }) }));
+    expect(screen.getByRole('img', { name: '睡着了' })).not.toBeNull();
+  });
+
+  it('orders the marks, counts them in their names, and opens what each stands for', async () => {
+    const c = mountChip();
+    const raw = presenceOf({ role: role('thinking'), pending: { approvals: [{ id: 'a1' }, { id: 'a2' }], reminders: [{ id: 'r1' }] } });
+    await c.push(raw, { unread: { count: 3, text: '构建又红了！我看了下日志，是同一个超时。' } });
+    expect(items()).toEqual(['mood', 'waiting', 'reminder', 'unread', 'working']);
+    expect(item('waiting')?.textContent).toBe('待批准 2');
+    expect(screen.getByRole('button', { name: '待批准 2 项' })).not.toBeNull();
+    expect(screen.getByRole('button', { name: '提醒 1 条' }).textContent).toBe('1');
+    expect(screen.getByRole('button', { name: '未读 3 条' }).querySelector('svg')?.getAttribute('data-shape')).toBe('unread');
+    expect(tip('unread')).toBe('构建又红了！');
+    press('waiting');
+    expect(c.action).toHaveBeenLastCalledWith('openStack');
+    press('reminder');
+    expect(c.action).toHaveBeenLastCalledWith('openStack');
+    press('unread');
+    expect(c.action).toHaveBeenLastCalledWith('openUnread');
+    press('working');
+    expect(c.openMain).toHaveBeenLastCalledWith('/tasks');
+  });
+
+  it('marks no wait the bubble shows on an approval card', async () => {
+    const c = mountChip();
+    await c.push(presenceOf({ pending: { approvals: [{ id: 'a1' }] } }));
+    expect(items()).toEqual(['mood', 'waiting']);
+    await c.cards(stackScenario('session-approval').cards);
+    expect(items()).toEqual(['mood']);
+    expect(screen.getByRole('img', { name: '等待回应' })).not.toBeNull();
+  });
+
+  it('unplugged is the plug alone, which restarts agentd; on her left the capsule side turns outward', async () => {
     const c = mountChip();
     const restart = vi.spyOn(getBridge().supervisor, 'restart').mockResolvedValue();
-    await c.push(presenceOf({ role: role('awaiting_approval') }));
-    expect(chip()?.textContent).toBe('待批准1');
-    press();
-    expect(c.action).toHaveBeenLastCalledWith('openStack');
-    await c.push(presenceOf({ role: role('running_tool') }));
-    press();
-    expect(c.openMain).toHaveBeenLastCalledWith('/tasks');
     await c.push({ offline: true });
-    expect(chip()?.dataset.chip).toBe('offline');
-    press();
-    expect(restart).toHaveBeenCalledWith('agentd');
-    expect(c.openMain).toHaveBeenCalledTimes(1);
-  });
-
-  it('unplugged draws the plug; on her left the capsule turns outward', async () => {
-    const c = mountChip();
-    await c.push({ offline: true });
-    const mark = () => chip()?.querySelector('[data-stub="StatusMark"]');
+    expect(items()).toEqual(['offline']);
+    const mark = () => item('offline')?.querySelector('[data-stub="StatusMark"]');
     expect(mark()?.querySelector('svg')?.getAttribute('data-shape')).toBe('plug');
     expect(mark()?.hasAttribute('data-mirror')).toBe(false);
+    press('offline');
+    expect(restart).toHaveBeenCalledWith('agentd');
     await c.push({ offline: true }, {}, { ...ANCHOR, toHead: { dx: 220, dy: -36 } });
     expect(mark()?.hasAttribute('data-mirror')).toBe(true);
-    await c.push(presenceOf({ role: role('running_tool') }));
-    expect(mark()?.querySelector('svg')?.getAttribute('data-shape')).not.toBe('plug');
+    expect(document.querySelector('[data-surface-root="chip"]')?.getAttribute('data-tip')).toBe('left');
   });
 
-  it('drops an error once it is opened', async () => {
+  it('drops an error once it is opened, and her troubled face with it', async () => {
     const c = mountChip();
     await c.push(presenceOf({ sessions: [{ id: 's1', title: 'Codex', state: 'error', status: 'error' }] }));
-    expect(chip()?.dataset.chip).toBe('error');
-    await flush(async () => press());
+    expect(items()).toEqual(['mood', 'error']);
+    expect(item('error')?.textContent).toBe('出错');
+    expect(screen.getByRole('img', { name: '烦恼' })).not.toBeNull();
+    await flush(async () => press('error'));
     expect(c.action).toHaveBeenLastCalledWith('openStack');
-    expect(chip()).toBeNull();
+    expect(items()).toEqual(['mood']);
+    expect(screen.getByRole('img', { name: '平静' })).not.toBeNull();
   });
 
-  it('unread shows the message mark with its count, the newest one\'s first sentence as its tip, and a click reopens it', async () => {
+  it('claims a ritual on a click, and has no mark for it until the next one', async () => {
     const c = mountChip();
-    await c.push(presenceOf({ role: role('running_tool') }), { unread: { count: 2, text: '构建又红了！我看了下日志，是同一个超时。' } });
-    expect(chip()?.dataset.chip).toBe('unread');
-    expect(chip()?.textContent).toBe('2');
-    const mark = chip()!.querySelector('button')!;
-    expect(mark.getAttribute('aria-label')).toBe('未读 2 条');
-    expect(mark.querySelector('svg')?.getAttribute('data-shape')).toBe('message');
-    fireEvent.mouseEnter(chip()!);
-    expect(screen.getByRole('tooltip').textContent).toBe('构建又红了！');
-    press();
-    expect(c.action).toHaveBeenLastCalledWith('openUnread');
-    expect(c.openMain).not.toHaveBeenCalled();
-    await c.push(presenceOf({ role: role('running_tool') }), { unread: null });
-    expect(chip()?.dataset.chip).toBe('running');
+    await c.push(presenceOf({ ritual: { kind: 'report', since: SAMPLED } }));
+    expect(screen.getByRole('button', { name: '今日汇报' }).querySelector('svg')?.getAttribute('data-shape')).toBe('report');
+    await flush(async () => press('ritual'));
+    expect(c.action).toHaveBeenLastCalledWith('claimRitual');
+    expect(item('ritual')).toBeNull();
+    await c.push(presenceOf({ ritual: { kind: 'morning', since: SAMPLED + 60 } }));
+    expect(screen.getByRole('button', { name: '早安' }).querySelector('svg')?.getAttribute('data-shape')).toBe('morning');
   });
 
-  it('hides while her hover buttons are open, or while she is docked, and shows nothing while she idles', async () => {
+  it('keeps a ritual whose claim failed', async () => {
+    const c = mountChip();
+    c.action.mockRejectedValue(new Error('busy'));
+    await c.push(presenceOf({ ritual: { kind: 'birthday', since: SAMPLED } }));
+    await flush(async () => press('ritual'));
+    expect(item('ritual')).not.toBeNull();
+  });
+
+  it('marks a listening voice card, and lights the eye with a screen read\'s title for 2 s', async () => {
+    vi.useFakeTimers();
+    const c = mountChip();
+    await c.push(presenceOf({ observation: { paused: false, active: true } }));
+    expect(items()).toEqual(['mood', 'watching']);
+    expect(tip('watching')).toBe('观察桌面');
+    const look = { id: 'look-1', kind: 'notice', variant: 'look', at: NOW, title: '已识读：Xcode — AppDelegate.swift' } as const;
+    const voice = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: NOW, phase: 'listening', title: '正在录音' } as const;
+    await c.cards([look, voice]);
+    expect(items()).toEqual(['mood', 'listening', 'watching']);
+    expect(screen.getByRole('img', { name: '录音中' })).not.toBeNull();
+    expect(item('watching')?.querySelector('[data-flash]')).not.toBeNull();
+    expect(tip('watching')).toBe('已识读：Xcode — AppDelegate.swift');
+    await flush(async () => vi.advanceTimersByTime(2000));
+    expect(item('watching')?.querySelector('[data-flash]')).toBeNull();
+    expect(tip('watching')).toBe('观察桌面');
+  });
+
+  it('shows focus with its minutes left and background runs with their count', async () => {
+    const c = mountChip();
+    await c.push(presenceOf({ role: role('idle', { background_runs: 2 }), focus: { until: SAMPLED + 18 * 60, minutes: 25 } }));
+    expect(items()).toEqual(['mood', 'focus', 'background']);
+    expect(screen.getByRole('img', { name: '专注 还剩 18 分钟' }).textContent).toBe('18');
+    expect(screen.getByRole('img', { name: '后台任务 2 个' }).textContent).toBe('2');
+  });
+
+  it('hides while her hover buttons are open, or while she is docked', async () => {
     const c = mountChip();
     await c.push(presenceOf({ role: role('running_tool') }), { dock: { open: true, side: 'right', compact: false } });
-    expect(chip()).toBeNull();
+    expect(items()).toEqual([]);
     await c.push(presenceOf({ role: role('running_tool') }), { dock: { open: false, side: 'right', compact: false } }, { ...ANCHOR, state: 'docked', docked: 'noroom' });
-    expect(chip()).toBeNull();
-    await c.push(presenceOf({ role: role('running_tool') }));
-    expect(chip()).not.toBeNull();
-    await c.push(presenceOf());
+    expect(items()).toEqual([]);
     expect(document.querySelectorAll('[data-region]')).toHaveLength(0);
+    await c.push(presenceOf({ role: role('running_tool') }));
+    expect(items()).toEqual(['mood', 'working']);
   });
 });
+

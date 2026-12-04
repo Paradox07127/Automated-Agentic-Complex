@@ -22,6 +22,7 @@ export const STACK_PRESETS: Record<string, StackUiPreset> = {
   history: { scenario: 'history' },
   collapsed: { scenario: 'collapsed' },
   empty: { scenario: 'empty' },
+  many: { scenario: 'empty' },
   'session-one': { scenario: 'empty', sessions: 'one' },
   'session-between': { scenario: 'empty', sessions: 'between' },
   sessions: { scenario: 'empty', sessions: 'three' },
