@@ -196,20 +196,13 @@ describe('the head strip', () => {
 });
 
 describe('the stage while a package installs', () => {
-  it('lays the running package and its progress over the stage, gone once the import ends', async () => {
+  it('stays clear: the head strip\'s import card shows the progress', async () => {
     let push: (s: ImportState) => void = noop;
     vi.spyOn(bridge.character, 'onImport').mockImplementation((cb) => ((push = cb), noop));
     render(<Stage name="示例乙" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} />);
-    expect(document.querySelector('[data-package-import]')).toBeNull();
     await act(async () => push({ running: true, kind: 'package', title: '第 2/3 个：示例乙', stage: 'validate', fraction: 0.5 }));
-    const veil = screen.getByRole('status', { name: '正在导入角色包' });
-    expect(veil.textContent).toContain('第 2/3 个：示例乙');
-    expect(veil.textContent).toContain('校验');
-    expect(within(veil).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50');
-    await act(async () => push({ running: true, kind: 'motion', title: '动作', stage: 'read', fraction: 0 }));
-    expect(document.querySelector('[data-package-import]')).toBeNull();
-    await act(async () => push({ running: false, kind: null, title: null, stage: null, fraction: 0 }));
-    expect(document.querySelector('[data-package-import]')).toBeNull();
+    expect(screen.queryByRole('status', { name: '正在导入角色包' })).toBeNull();
+    expect(document.body.textContent).not.toContain('第 2/3 个：示例乙');
   });
 });
 

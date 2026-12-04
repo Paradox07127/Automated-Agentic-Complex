@@ -27,7 +27,7 @@ import { HOST, SCHEME } from '../../common/ui.ts';
 import { type AgentdClient, NotSentError } from '../agentd/client.ts';
 import type { LivePosePayload } from '../renderer/link.ts';
 import { saveLastAppearance } from '../placement/store.ts';
-import { filesOrFolderProperties } from '../platform/index.ts';
+import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import {
   type CatalogEntry, containedPackagePath, containedRealPath, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readJsonObject,
@@ -75,7 +75,7 @@ export interface ImportPicker {
 async function openPanel(title: string, message: string, properties: ('openFile' | 'openDirectory' | 'multiSelections')[],
   extensions?: string[]): Promise<string[]> {
   const { BrowserWindow, dialog } = await import('electron');
-  const options = { title, message, properties, filters: extensions && [{ name: title, extensions }] };
+  const options = { title, message, properties, filters: extensions && [fileFilter(title, extensions)] };
   const window = BrowserWindow.getFocusedWindow();
   const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
   return result.canceled ? [] : result.filePaths;

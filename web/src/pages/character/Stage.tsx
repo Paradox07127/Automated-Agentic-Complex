@@ -1,7 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { NodeChain, type ChainNode } from '../../charts';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
-import { importStageLabel, useImportState } from '../../features/character/useImportState';
 import { Btn, ErrorNotice, IconBtn } from '../../ui';
 import { useExitFade } from '../../ui/overlay';
 import { Diamond, LoadBar, PowerState, WhiteCapsule } from '../../ui/game';
@@ -82,7 +81,6 @@ export function Stage(p: StageProps) {
   });
   const inspect = useInspect(p.characterId ? grip : null, el, p.characterId ?? '');
   const load = useHeldLoad(preview.progress, preview.phase === 'failed');
-  const importing = useImportState();
   const mode = p.mode ?? 'detail';
   const overview = mode === 'overview';
   const previewFailed = preview.phase === 'failed' && <ErrorNotice inline failure={preview.failure} component="preview" onRetry={preview.retry} />;
@@ -131,12 +129,6 @@ export function Stage(p: StageProps) {
           </div>
         )}
         {!overview && p.sw.phase !== 'idle' && <SwitchOverlay sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
-        {importing.running && importing.kind === 'package' && (
-          <div className={styles.importing} data-theme="dark" role="status" aria-label="正在导入角色包" data-package-import="">
-            <LoadBar fraction={importing.fraction} name={importing.title ?? undefined} tone="dark" />
-            <span className={styles.cap}>{importStageLabel(importing.stage)}</span>
-          </div>
-        )}
         {p.cube && p.characterId && !blocked && <ViewCube inspect={inspect} />}
         {p.characterId && inspect.moved && <ResetKey onClick={inspect.reset} />}
       </div>

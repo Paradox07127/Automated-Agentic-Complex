@@ -235,25 +235,6 @@
 }
 
 
-/* A package import over the stage: the running package and its stage on a dim veil. */
-.importing {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ef-sp-8);
-  background: var(--ef-scrim);
-  color: var(--ef-text-1);
-  pointer-events: auto;
-}
-
-.importing > [data-stub='LoadBar'] {
-  width: min(78%, 760px);
-}
-
 /* 未接入 over the stage: the board in the middle, the stage's own frame around it. */
 .power {
   position: absolute;

@@ -106,7 +106,7 @@ import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
-  chromiumSwitches, insertPageChrome, packagePickerProperties, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
+  chromiumSwitches, fileFilter, insertPageChrome, packagePickerProperties, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
 } from './platform/index.ts';
 import type { PlacementSpace } from './platform/screens.ts';
 import { PreviewController, previewFailureRecord } from './preview/controller.ts';
@@ -1135,7 +1135,7 @@ function opsContext(surface: Surface): OpsContext {
           : pick(['openFile'], '选择角色运行时的可执行文件'),
       pickFolder: (purpose) => pick(['openDirectory'], FOLDER_PROMPTS[purpose] ?? '选择文件夹'),
       pickPackage: () => pick(packagePickerProperties(), '选择 .endfield-character 角色包、包含 character.json 的目录，或角色目录里的 character.json',
-        [{ name: '角色包', extensions: ['endfield-character', 'json'] }]),
+        [fileFilter('角色包', ['endfield-character', 'json'])]),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };
         const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);

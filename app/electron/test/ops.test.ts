@@ -20,7 +20,7 @@ import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { reloadAvatar } from '../src/main/ops/holding.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { writeObject } from '../src/main/ops/settings.ts';
-import { localPath, packagePickerProperties } from '../src/main/platform/index.ts';
+import { fileFilter, localPath, packagePickerProperties } from '../src/main/platform/index.ts';
 
 const page0 = { mainFrame: true, origin: ORIGIN };
 
@@ -705,6 +705,11 @@ test('a main-window message agentd took gets its T1 marks from the reply, timed 
 test('a single package import picks a file or a folder on macOS and only a file on Windows, where a folder is picked by its character.json', () => {
   assert.deepEqual(packagePickerProperties('darwin'), ['openFile', 'openDirectory']);
   assert.deepEqual(packagePickerProperties('win32'), ['openFile']);
+});
+
+test('a file filter names its extensions, which the Windows open panel shows only in the name', () => {
+  assert.deepEqual(fileFilter('导入角色', ['endfield-character', 'json']),
+    { name: '导入角色 (*.endfield-character;*.json)', extensions: ['endfield-character', 'json'] });
 });
 
 test('open.* takes a POSIX absolute path on macOS and drive or UNC paths on Windows', () => {

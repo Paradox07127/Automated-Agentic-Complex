@@ -133,6 +133,11 @@ export function filesOrFolderProperties(folder: boolean, platform: NodeJS.Platfo
   return folder ? ['openDirectory'] : ['openFile', 'multiSelections'];
 }
 
+/** An open panel's file filter; the Windows panel shows only its name, so the name lists the extensions. */
+export function fileFilter(name: string, extensions: string[]): { name: string; extensions: string[] } {
+  return { name: `${name} (${extensions.map((e) => `*.${e}`).join(';')})`, extensions };
+}
+
 /** The panel of a single package import: macOS's takes a package file or folder; Windows's takes files or a folder, not both,
  *  so there a package folder is picked by its character.json. */
 export function packagePickerProperties(platform: NodeJS.Platform = process.platform): ('openFile' | 'openDirectory')[] {
