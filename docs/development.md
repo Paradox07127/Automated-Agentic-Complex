@@ -203,6 +203,14 @@ agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache
 agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual --check
 ```
 
+准备前先编语音文本前端的两个 wheel（要联网和 C 编译器；Windows 上在 MSVC x64 环境里跑），它们写到 `.local/cache/voice-frontend-wheels/<平台>/`：
+
+```sh
+agent/.venv/bin/python -I tools/release/build_voice_wheels.py
+```
+
+发行入口读 `.local/cache/personal-agent-runtime/<键>`，键是各锁文件哈希的 sha256 前 16 位，所以改了任何一个锁都要按新键重新准备。
+
 Windows 上用 `--python` 传一个 CPython 3.12 的 `python.exe`；默认是 macOS 的 `agent/.venv/bin/python`。内容见[发行组件 · 内核运行时](components.md#内核运行时)。
 
 ### 升级 Electron

@@ -203,6 +203,14 @@ agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache
 agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual --check
 ```
 
+Build the voice text frontend's two wheels first (this needs the network and a C compiler; on Windows run it in an MSVC x64 environment). They go to `.local/cache/voice-frontend-wheels/<platform>/`:
+
+```sh
+agent/.venv/bin/python -I tools/release/build_voice_wheels.py
+```
+
+The release entry reads `.local/cache/personal-agent-runtime/<key>`, where the key is the first 16 hex digits of the sha256 of the lock files' hashes, so a change to any lock needs a runtime prepared under the new key.
+
 On Windows pass `--python` with a CPython 3.12 `python.exe`; the default is macOS's `agent/.venv/bin/python`. See [release components · harness runtime](components.en.md#harness-runtime) for its contents.
 
 ### Upgrading Electron

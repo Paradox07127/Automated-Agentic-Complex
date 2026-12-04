@@ -114,6 +114,14 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - TTS 地址收 `http` 和 `https`。HTTPS 默认 443 端口，初次连接和重连都校验证书和主机名；URL 里的用户信息和其他协议拒收。明文 HTTP 对任何主机都收，令牌和文本不加密。
 - agentd 把 TTS 回的每行转发到 `GET /speech`；它截断的流或上游断开的流补一行 `cancelled`；TTS 在发出任何行之前失败时，在 `/feed` 发 `speech_failed`。
 
+### 本机 gsv.cpp 引擎
+
+- 角色包的声音组件带 GGUF 模型（`components.voice.model`，见 `protocol/character-library/README.md`）时，这个角色用本机的 gsv.cpp 引擎（`voice/providers/gsv_cpp.py`），不经 `--tts-url`。三个启动参数 `--gsv-server`（gsv.cpp 的 `gsv_server`）、`--gsv-sidecar-python` 和 `--gsv-sidecar-script`（gsv.cpp 的 `tools/text_sidecar.py`）都给了才有本机语音，否则这些角色只出文字。外壳现在不传这三个参数。
+- `voice/providers/gsv_cpp_proc.py` 在空闲的回环端口上先起文本 sidecar，等它的 `/health` 就绪，再起指向它的 `gsv_server`。任一进程退出，两个一起退避后重启；连续崩溃太多次、`/health` 一直不就绪或程序起不来时停在失败，直到下次启动。设备取 `gsv_server --list-devices` 里显存最大的独显，没有独显用第一块集显，都没有用 CPU。两个进程都带 agentd 的 `--parent-pid`，agentd 退出时它们也退出。
+- 每个角色的声线注册为 `<底模目录>/voices/<角色>-<语言>/manifest.json`：AR 用包里文件的绝对路径，其余模型用底模里的文件。
+- 共用底模按 `voice/gsv_base_manifest.json`（钉在 gsv.cpp 作者 Hugging Face 仓库的一个提交上）下载到 `<支持目录>/voice-base/<清单版本>/`。支持目录是默认 agentd 状态目录的上一级，Windows 上在 `%LOCALAPPDATA%` 下。第一次要朗读时才开始下载：断点续传，逐个文件校验 sha256，`tar.gz` 解到同一目录。下载完成前回复只出文字，桌面卡片显示进度。
+- `GET /voice/base` 返回 `{state, fraction, bytes_done, bytes_total, reason}`；`POST /voice/base/retry` 重新下载缺失或失败的文件。当前声音不用底模时两者都回 404 `no_base`。
+
 ## 会话与焦点
 
 焦点优先级：error > awaiting_approval > awaiting_input > running_tool > thinking > compacting > subagent > done > stale > idle；同优先级保持当前焦点。

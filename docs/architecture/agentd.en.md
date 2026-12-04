@@ -114,6 +114,14 @@ The amounts estimate what agentd can verify; they are not provider bills. Extern
 - TTS URLs may be `http` or `https`. HTTPS uses port 443 by default and verifies the certificate and host name on the first connection and on reconnects; user information in the URL and other schemes are rejected. Plain HTTP is accepted for any host and sends the token and text unencrypted.
 - agentd relays every line from TTS to `GET /speech`; a stream it truncates or that the upstream drops gets a `cancelled` line; when TTS fails before sending any line, agentd sends `speech_failed` on `/feed`.
 
+### Local gsv.cpp engine
+
+- A character whose package voice component carries a GGUF model (`components.voice.model`, see `protocol/character-library/README.md`) speaks through the local gsv.cpp engine (`voice/providers/gsv_cpp.py`), not through `--tts-url`. Local voice needs all three start arguments: `--gsv-server` (gsv.cpp's `gsv_server`), `--gsv-sidecar-python` and `--gsv-sidecar-script` (gsv.cpp's `tools/text_sidecar.py`). Without them these characters are text only. The shell does not pass these arguments yet.
+- `voice/providers/gsv_cpp_proc.py` starts the text sidecar on a free loopback port and waits until its `/health` is ready, then starts `gsv_server` pointed at it. When either process exits, both restart after a backoff. Too many crashes in a row, a `/health` that never turns ready or a program that cannot start leaves the engine failed until the next start. The device is the discrete GPU with the most memory in `gsv_server --list-devices`, else the first integrated GPU, else the CPU. Both processes get agentd's `--parent-pid` and exit when agentd exits.
+- Each character's voice is registered as `<base dir>/voices/<character>-<language>/manifest.json`: the AR by the absolute path of the package's file, the other models from the base model.
+- The shared base model is downloaded by `voice/gsv_base_manifest.json` (pinned to one commit of the gsv.cpp author's Hugging Face repository) to `<support dir>/voice-base/<manifest version>/`. The support dir is the parent of the default agentd state directory; on Windows it is under `%LOCALAPPDATA%`. The download starts only when a line is first to be spoken. It resumes, checks each file's sha256 and unpacks each `tar.gz` beside it. Until it is done, replies are text only and a desktop card shows the progress.
+- `GET /voice/base` returns `{state, fraction, bytes_done, bytes_total, reason}`; `POST /voice/base/retry` downloads the missing or failed files again. Both answer 404 `no_base` when the current voice does not use the base model.
+
 ## Sessions and focus
 
 Focus priority: error > awaiting_approval > awaiting_input > running_tool > thinking > compacting > subagent > done > stale > idle; on a tie the current focus stays.
