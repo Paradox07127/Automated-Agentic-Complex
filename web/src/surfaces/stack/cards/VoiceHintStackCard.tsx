@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { retryVoiceBase } from '../../../bridge/agentd';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game/LoadBar';
 import type { Act } from '../actions';
@@ -7,7 +9,7 @@ import { priorityOf, type DesktopStackCard } from '../model';
 import body from './NoticeBody.module.css';
 import styles from './DesktopNotice.module.css';
 
-/** 语音提示卡（P3，stk）：按住说话的录音、结果（2.5 秒后自己走）和模型下载；麦克风被拒时一直留着，等你关掉或去设置。 */
+/** 语音提示卡（P3，stk）：按住说话的录音、结果（2.5 秒后自己走）和模型下载；麦克风被拒、语音合成模型下载失败时一直留着，等你关掉、去设置或重试。 */
 export interface VoiceHintStackCardProps {
   card: Extract<DesktopStackCard, { variant: 'voice' }>;
   act: Act;
@@ -16,7 +18,9 @@ export interface VoiceHintStackCardProps {
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
+  const [retry, setRetry] = useState<{ state: 'idle' | 'busy' } | { state: 'failed'; text: string }>({ state: 'idle' });
   const denied = card.phase === 'mic_denied';
+  const failed = card.phase === 'download_failed';
   const fraction = Math.max(0, Math.min(1, card.fraction ?? 0));
   const meta =
     card.phase === 'listening' && card.elapsed_s != null
@@ -24,32 +28,46 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
       : card.phase === 'downloading' && card.total_mb != null
         ? `${Math.round(card.received_mb ?? 0)} / ${Math.round(card.total_mb)} MB`
         : undefined;
+  const onRetry = () => {
+    setRetry({ state: 'busy' });
+    retryVoiceBase().then(
+      () => setRetry({ state: 'idle' }),
+      (e: unknown) => setRetry({ state: 'failed', text: e instanceof Error ? e.message : String(e) }),
+    );
+  };
   return (
     <CardFrame cardId={card.id}>
       <HudCard
         title={card.title}
-        state={denied ? 'failed' : card.phase === 'discarded' ? 'warning' : card.phase === 'sent' ? 'done' : 'running'}
+        state={denied || failed ? 'failed' : card.phase === 'discarded' ? 'warning' : card.phase === 'sent' ? 'done' : 'running'}
         label={`语音：${card.title}`}
         eyebrow="Voice"
         priority={priorityOf(card)}
         meta={meta && <span className={styles.meta}>{meta}</span>}
-        onClose={denied ? () => act({ type: 'archive', id: card.id }) : undefined}
+        onClose={denied || failed ? () => act({ type: 'archive', id: card.id }) : undefined}
         footer={
-          denied && (
+          denied ? (
             <Btn variant="secondary" size="sm" onClick={() => act({ type: 'open', to: { page: 'settings', group: 'perm', item: 'perms' }, message: '已在主窗口打开：设置 › 能力 › 系统权限' })}>
               前往系统权限
             </Btn>
+          ) : (
+            failed && (
+              <Btn variant="secondary" size="sm" icon="refresh" loading={retry.state === 'busy'} onClick={onRetry}>
+                重试
+              </Btn>
+            )
           )
         }
       >
         {card.phase === 'downloading' ? (
           <>
-            <p className={body.line}>下载将在后台继续，可松开按键 │ {Math.round(fraction * 100)}%</p>
+            <p className={body.line}>{card.text ?? '下载将在后台继续，可松开按键'} │ {Math.round(fraction * 100)}%</p>
             <LoadBar fraction={fraction} variant="port" label="下载进度" tone="dark" />
           </>
         ) : (
           <p className={body.t}>{card.text || '正在录音…'}</p>
         )}
+        {retry.state === 'failed' && <p className={styles.err}>重试失败：{retry.text}</p>}
       </HudCard>
     </CardFrame>
   );

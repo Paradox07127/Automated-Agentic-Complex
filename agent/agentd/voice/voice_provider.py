@@ -2,9 +2,13 @@
 
 `step` and `observe` are pure; a VoiceProvider holds the current VoiceState and applies them."""
 from dataclasses import dataclass, replace
+import json
+from pathlib import Path
 import threading
 import time
 
+from infra import paths
+from voice.base_model import BaseModel, load_manifest, root_for
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.speech import SpeechRelay
 from infra.service_ensure import ServiceEnsurer
@@ -12,24 +16,32 @@ from infra.service_ensure import ServiceEnsurer
 STATES = ("unknown", "probing", "ready", "cold", "unreachable", "off")
 IDLE = 3600.0  # seconds; ws stops the TTS after TTS_IDLE_S (local tool `tts_ondemand.sh`, not in the public repo), so an older success predicts `cold`
 _READY = ("ensure_ready", "speech_complete", "speech_cancelled", "probe_ready")
+BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
+BASE_POLL_S = 0.5  # seconds between reads of a running base model download
 
 
 @dataclass(frozen=True)
 class VoiceState:
     provider: str  # "remote-ws" | "none"
     state: str  # one of STATES
-    reason: str | None  # "not_configured" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>"
+    reason: str | None  # "not_configured" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>" | "base_downloading" | "base_failed:<BaseModel reason>"
     since: float  # monotonic time of the last state change
     last_ok: float | None  # monotonic time of the last success
     retry_after: float | None  # monotonic end of the ensurer's negative cache, as the ensurer reported it
+    fraction: float | None = None  # the base model's share on disk while it downloads
 
     def wire(self, now):
+        """Carries "fraction" only while the reason is base_downloading."""
         left = None if self.retry_after is None or self.retry_after <= now else round(self.retry_after - now, 1)
-        return {"provider": self.provider, "state": self.state, "reason": self.reason, "retry_after_s": left}
+        out = {"provider": self.provider, "state": self.state, "reason": self.reason, "retry_after_s": left}
+        if self.reason == "base_downloading":
+            out["fraction"] = self.fraction
+        return out
 
 
-def step(s, event, now, reason=None, retry_after=None):
-    """The state after `event` at `now`; `reason` is the failure code or ensure line, `retry_after` the ensurer's."""
+def step(s, event, now, reason=None, retry_after=None, fraction=None):
+    """The state after `event` at `now`; `reason` is the failure code or ensure line, `retry_after` the ensurer's,
+    `fraction` the base model's share on disk (None keeps the last one)."""
     if s.state == "off":
         return s
     if event == "ensure_started":
@@ -49,6 +61,12 @@ def step(s, event, now, reason=None, retry_after=None):
         return _to(s, "cold", now, reason=f"probe:{reason}")
     if event == "probe_unreachable":
         return _to(s, "unreachable", now, reason=f"probe:{reason}")
+    if event == "base_downloading":
+        return _to(s, "cold", now, reason="base_downloading", fraction=s.fraction if fraction is None else fraction)
+    if event == "base_failed":
+        return _to(s, "unreachable", now, reason=f"base_failed:{reason}", fraction=None)
+    if event == "base_ready":
+        return _to(s, "unknown", now, reason=None, fraction=None)
     return s
 
 
@@ -67,7 +85,7 @@ def _to(s, state, now, **changes):
 
 
 def _shown(s):
-    return s.provider, s.state, s.reason, s.retry_after
+    return s.provider, s.state, s.reason, s.retry_after, s.fraction
 
 
 class VoiceProvider:
@@ -75,6 +93,7 @@ class VoiceProvider:
     name = ""
     idle = IDLE
     ensurer = None
+    base = None  # the BaseModel its engine runs from; None when it needs none
     on_change = None  # callable(VoiceState), called once per change of what wire() shows
 
     def __init__(self, clock=time.monotonic):
@@ -90,6 +109,10 @@ class VoiceProvider:
 
     def relay(self):
         return None
+
+    def voiced(self):
+        """Whether a line may be voiced now."""
+        return True
 
     def on_speech(self, kind, attrs):
         """SpeechRelay events as server.on_speech_event receives them."""
@@ -128,9 +151,13 @@ class EngineVoice(VoiceProvider):
     """A TTS engine behind a SpeechRelay, plus the ServiceEnsurer that starts it on demand when one is given."""
     name = "remote-ws"
 
-    def __init__(self, speech, ensurer=None, clock=time.monotonic):
+    base_poll = BASE_POLL_S
+
+    def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None):
         super().__init__(clock)
-        self.speech, self.ensurer = speech, ensurer
+        self.speech, self.ensurer, self.base = speech, ensurer, base
+        self._base_lock = threading.Lock()
+        self._base_watch = None
         if ensurer is not None:
             ensurer.on_change = self._on_ensure
 
@@ -158,8 +185,57 @@ class EngineVoice(VoiceProvider):
     def _on_ensure(self, event, why, retry_after):
         self._apply(lambda s, now: step(s, event, now, reason=why, retry_after=retry_after))
 
+    def voiced(self):
+        """Until the base model is ready a line is text only; the first such line starts its download."""
+        if self.base is None:
+            return True
+        name = self.base.state().name
+        if name == "absent":
+            self._fetch_base()
+        return name == "ready"
 
-ENGINES = {"gsv_remote": GsvRemoteEngine}  # a voice binding's provider -> its Engine
+    def retry_base(self):
+        """Starts the base model's download again when it is absent or failed."""
+        if self.base.state().name in ("absent", "failed"):
+            self._fetch_base()
+
+    def _fetch_base(self):
+        with self._base_lock:
+            if self._base_watch is not None and self._base_watch.is_alive():
+                return
+            self.base.start()
+            self._base_watch = threading.Thread(target=self._watch_base, name="voice-base-watch", daemon=True)
+            self._base_watch.start()
+
+    def _watch_base(self):
+        """Folds the running download into the state until it ends."""
+        while True:
+            base = self.base.state()
+            if base.name == "downloading":
+                fraction = round(base.fraction, 2)
+                self._apply(lambda s, now: step(s, "base_downloading", now, fraction=fraction))
+            elif base.name == "verifying":
+                self._apply(lambda s, now: step(s, "base_downloading", now))
+            elif base.name == "failed":
+                self._apply(lambda s, now: step(s, "base_failed", now, reason=base.reason))
+            elif base.name == "ready":
+                self._apply(lambda s, now: step(s, "base_ready", now))
+            if base.name not in ("downloading", "verifying"):
+                return
+            time.sleep(self.base_poll)
+
+
+def base_wire(base):
+    """GET /voice/base body: the base model's state, its share and bytes on disk while downloading or once ready, and
+    why it failed."""
+    state = base.state()
+    total = sum(f.bytes for f in base.manifest.files)
+    fraction = 1.0 if state.name == "ready" else state.fraction
+    return {"state": state.name, "fraction": fraction, "bytes_done": None if fraction is None else round(fraction * total),
+            "bytes_total": total, "reason": state.reason}
+
+
+ENGINES = {"gsv_remote": GsvRemoteEngine}  # a voice binding's provider -> its Engine; one with needs_base = True runs from the base model
 
 
 def make_provider(args, bindings, epoch, token):
@@ -176,4 +252,8 @@ def make_provider(args, bindings, epoch, token):
         ensurer = ServiceEnsurer("tts", args.tts_ensure_host, args.tts_ensure_script)
     speech = SpeechRelay(args.tts_url, epoch, character=voice, language=language, token=token, ensurer=ensurer,
                          engine=ENGINES[provider])
-    return EngineVoice(speech, ensurer)
+    base = None
+    if getattr(ENGINES[provider], "needs_base", False):
+        manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()))
+        base = BaseModel(root_for(paths.local_support_dir(), manifest), manifest)
+    return EngineVoice(speech, ensurer, base=base)

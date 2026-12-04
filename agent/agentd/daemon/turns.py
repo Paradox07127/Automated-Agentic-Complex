@@ -248,7 +248,8 @@ class TurnsMixin:
                 return
         if material:
             self._line_material[cancel] = material
-        if source in ("ritual", "tap") and self.tts_ensurer is not None and not self._text_only(source):
+        if source in ("ritual", "tap") and self.tts_ensurer is not None and not self._text_only(source) \
+                and self.voice.voiced():
             self.tts_ensurer.request()  # the character agent's turn runs before _run_line's own request
         threading.Thread(target=self._run_character_line,
             args=(line_id, text, cancel, generation, None, None, source, trace),
@@ -497,7 +498,7 @@ class TurnsMixin:
                     start, end = end, clause.end  # marks are offsets in the shown text, code and all
                     if last and n == len(clauses) - 1:
                         end = float("inf")  # a marker after the last character belongs to the last clause
-                    if self.speech is None or self._text_only(source) or self._stale(cancel, generation):
+                    if self.speech is None or trace.get("held") or self._text_only(source) or self._stale(cancel, generation):
                         return
                     if self._facts_changed(line_id):
                         changed = True
@@ -536,7 +537,7 @@ class TurnsMixin:
                 """A line shown only as text: text_line started at its first visible text, then its shown_cue as its
                 clause_intent, so the host's body talks with the words."""
                 nonlocal shown, shown_intent
-                if utterance is not None or not (self.speech is None or self._text_only(source)) \
+                if utterance is not None or not (self.speech is None or trace.get("held") or self._text_only(source)) \
                         or self._stale(cancel, generation):
                     return
                 if shown is None and text.strip():
@@ -561,7 +562,9 @@ class TurnsMixin:
                     for key in [key for key in tuple(self._line_context) if key not in self._side_lines]:
                         self._line_context.pop(key, None)
                 self._line_context[cancel] = (line_id, prepared_kinds if prepared_line == line_id else set())
-            if self.tts_ensurer is not None and not self._text_only(source):
+            # Until the voice's engine can run (its base model is downloading) the line is shown only.
+            trace["held"] = self.speech is not None and not self._text_only(source) and not self.voice.voiced()
+            if self.tts_ensurer is not None and not self._text_only(source) and not trace["held"]:
                 self.tts_ensurer.request()  # a cold TTS starts while the model writes the line
             if scripted is None:
                 from character_agent.presentation import StreamedReply
@@ -774,7 +777,7 @@ class TurnsMixin:
                 run_id = trace.get("run_id")
                 self.feed.publish("line", {"line_id": trace["turn_id"], "text_delta": text, "intents": intents,
                                            "points": points, "final": final,
-                                           "speak": self.speech is not None and not self._text_only(source),
+                                           "speak": self.speech is not None and not trace.get("held") and not self._text_only(source),
                                            "utterance_id": trace.get("utterance_id"),
                                            "cancelled": stale or cancel.is_set() or self.turn_generation != generation, "error": error,
                                            "generation": generation, "reason": reason,

@@ -28,10 +28,14 @@ def models(provider="anthropic", has_key=True, error=None, chatgpt=None, llm_url
 
 def server(**overrides):
     fields = dict(models=models(), mouth=object(),
-                  speech=object(), muted=False, _speech_failed=None, _tts_last=None,
+                  speech=object(), muted=False, _speech_failed=None, _tts_last=None, voice=voice(None),
                   consent=consent({"window_text": True, "page_text": False, "screenshots": False}))
     fields.update(overrides)
     return NS(**fields)
+
+
+def voice(reason):
+    return NS(state=lambda: NS(reason=reason))
 
 
 def consent(saved, started=None):
@@ -88,6 +92,8 @@ class CollectTest(unittest.TestCase):
                 ("muted", dict(muted=True, _speech_failed=failed, _tts_last={"result": "tts_failed", "at": "t1"}), ("configured", "muted")),
                 ("failed", dict(_speech_failed=failed, _tts_last={"result": "tts_failed", "at": "t1"}), ("degraded", "tts_failed")),
                 ("failed then spoke", dict(_speech_failed=failed, _tts_last={"result": "complete", "at": "t2"}), ("ready", None)),
+                ("base downloading", dict(voice=voice("base_downloading")), ("unavailable", "base_downloading")),
+                ("base failed", dict(muted=True, voice=voice("base_failed:disk_space")), ("unavailable", "base_failed:disk_space")),
                 ("ready", {}, ("ready", None))):
             with self.subTest(name):
                 self.assertEqual(item(collect(server(**fields)), "voice"), expected)

@@ -34,6 +34,9 @@ def generation(models):
 def voice(server):
     if server.speech is None:
         return _item("unavailable", "no_tts")
+    reason = server.voice.state().reason
+    if reason is not None and reason.startswith(("base_downloading", "base_failed:")):
+        return _item("unavailable", reason)  # her engine's base model is not on disk yet
     if server.muted:
         return _item("configured", "muted")
     failed, last = server._speech_failed, server._tts_last
@@ -51,7 +54,7 @@ def collect(server):
     items = {
         "generation": unknown if models is None else generation(models),
         "mouth": unknown if mouth is MISSING else _item("unavailable", "no_llm") if mouth is None else _item("ready"),
-        "voice": voice(server) if all(hasattr(server, name) for name in ("speech", "muted", "_speech_failed", "_tts_last"))
+        "voice": voice(server) if all(hasattr(server, name) for name in ("speech", "muted", "_speech_failed", "_tts_last", "voice"))
         else unknown,
     }
     personal = getattr(server, "character_agent", None)

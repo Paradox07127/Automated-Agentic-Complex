@@ -11,8 +11,8 @@ import type { VoiceHint } from './push-to-talk.ts';
 import { agentdError } from './routes.ts';
 import {
   AGENT_NAMES, type CodingTask, codingCard, type Commitment, type Delivery, deliveryCard, deliveryTitle, dropItems,
-  type HandedItem, type Interaction, isDecidable, isDecided, isHidden, mainRoute, ms, questionCard, questionsOf, reviewCard, type TaskRow, VOICE_HINT_ID,
-  voiceCard,
+  type HandedItem, type Interaction, isDecidable, isDecided, isHidden, mainRoute, ms, questionCard, questionsOf, reviewCard, type TaskRow, VOICE_BASE_ID,
+  VOICE_HINT_ID, voiceBaseCard, voiceCard,
 } from './stack-cards.ts';
 
 type Json = Record<string, unknown>;
@@ -801,6 +801,18 @@ export class StackSource implements EventSource {
     const card = voiceCard(hint);
     this.put(id, { kind: 'voiceHint', hint }, card, card.title as string,
       hint.kind === 'sent' || hint.kind === 'discarded' ? VOICE_RESULT_LIFE_MS : null);
+  }
+
+  /** P3 base model card from agentd's voice state (`voice_state`, `/diag/state` connections.tts): its download, or its
+   *  failure, which stays until 重试 or 关闭. Any other state takes it away without history. */
+  setVoiceBase(wire: unknown): void {
+    const id = VOICE_BASE_ID, card = voiceBaseCard(wire);
+    if (card === null) {
+      if (this.entries.has(id)) this.drop(id);
+      return;
+    }
+    if (JSON.stringify(this.entries.get(id)?.card) === JSON.stringify(card)) return;
+    this.put(id, { kind: 'notice' }, card, card.title as string);
   }
 
   /** P3 屏幕识读 receipt naming the window read; it lasts `LOOK_LIFE_MS`. */

@@ -30,8 +30,9 @@ export type DesktopStackCard =
     })
   | (DesktopCardBase & {
       variant: 'voice';
-      phase: 'listening' | 'sent' | 'discarded' | 'downloading' | 'mic_denied';
-      /** Transcript, sent text, why it was not sent, or the 麦克风 notice. */
+      /** `downloading` is the push-to-talk model's or, as `voice-base`, the TTS base model's; `download_failed` only the latter's. */
+      phase: 'listening' | 'sent' | 'discarded' | 'downloading' | 'download_failed' | 'mic_denied';
+      /** Transcript, sent text, why it was not sent, the 麦克风 notice, the base model download's line or why it failed. */
       text?: string;
       elapsed_s?: number;
       fraction?: number;

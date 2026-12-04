@@ -860,6 +860,35 @@ test('StackDecisionsTests.testCodingReviewsUseTheLedgerRoutes', async () => {
 
 // MARK: Native cards
 
+test('StackSourceTests.testTheVoiceBaseCardFollowsTheVoiceState', () => {
+  const h = new Harness();
+  h.listen();
+  const wire = (reason: string | null, fraction?: number) => ({ provider: 'remote-ws', state: 'cold', reason, retry_after_s: null,
+    ...(fraction !== undefined && { fraction }) });
+  h.source.setVoiceBase(wire('base_downloading', 0.4));
+  assert.deepEqual(h.card('voice-base'), { id: 'voice-base', kind: 'notice', variant: 'voice', phase: 'downloading',
+    title: '首次使用需下载语音合成模型', text: '下载完成前以文字回复', fraction: 0.4, at: h.now });
+  // Ready: it leaves without history.
+  h.source.setVoiceBase(wire(null));
+  assert.equal(h.card('voice-base'), undefined);
+  assert.equal(h.history.length, 0);
+  h.source.setVoiceBase(wire('base_failed:download:gsv-ar-q8.gguf'));
+  assert.deepEqual(h.card('voice-base'), { id: 'voice-base', kind: 'notice', variant: 'voice', phase: 'download_failed',
+    title: '语音合成模型下载失败', text: '网络下载失败', at: h.now });
+  h.source.setVoiceBase(wire('base_failed:error:OSError'));
+  assert.equal(h.card('voice-base')!.text, '下载出错');
+  // A failure stays until closed, then goes to history.
+  h.now += 600_000;
+  h.source.sweep();
+  assert.ok(h.source.collapse('voice-base'));
+  assert.equal(h.card('voice-base'), undefined);
+  assert.equal(h.history[0]!.title, '语音合成模型下载失败');
+  // The push-to-talk hint is its own card.
+  h.source.setVoiceBase(wire('base_downloading', 0.5));
+  h.source.setVoiceHint({ kind: 'micDenied' });
+  assert.equal(h.card('voice-base')!.phase, 'downloading');
+});
+
 test('StackSourceTests.testAVoiceResultStaysTwoAndAHalfSecondsAndMicDeniedStaysUntilClosed', () => {
   const h = new Harness();
   h.listen();

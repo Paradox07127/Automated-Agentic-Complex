@@ -167,6 +167,29 @@ export function voiceCard(hint: VoiceHint): Json {
   return card;
 }
 
+export const VOICE_BASE_ID = 'voice-base';
+
+/** What failed, by the first part of agentd's base model failure reason (voice/base_model.py State.reason). */
+const BASE_FAILURES: Record<string, string> = {
+  disk_space: '磁盘空间不足', download: '网络下载失败', sha256: '文件校验未通过', unpack: '解压失败',
+};
+
+/** agentd's voice state wire as the card of the base model her voice engine runs from: its download, or why it failed;
+ *  null for any other state. */
+export function voiceBaseCard(wire: unknown): Json | null {
+  const v = typeof wire === 'object' && wire !== null ? wire as { reason?: unknown; fraction?: unknown } : {};
+  if (v.reason === 'base_downloading') {
+    return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'downloading', title: '首次使用需下载语音合成模型',
+      text: '下载完成前以文字回复', fraction: typeof v.fraction === 'number' ? v.fraction : 0 };
+  }
+  if (typeof v.reason === 'string' && v.reason.startsWith('base_failed:')) {
+    const why = v.reason.slice('base_failed:'.length).split(':')[0]!;
+    return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_failed', title: '语音合成模型下载失败',
+      text: BASE_FAILURES[why] ?? '下载出错' };
+  }
+  return null;
+}
+
 export function dropItems(items: HandedItem[]): Record<string, string>[] {
   return items.map((i): Record<string, string> => (i.kind === 'file' ? { kind: 'file', path: i.path, name: i.path.split(/[\\/]/).filter((s) => s !== '').at(-1) ?? i.path,
     handle: i.handle }

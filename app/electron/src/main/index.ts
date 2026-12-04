@@ -636,6 +636,7 @@ store?.subscribe((e) => {
   if (!tts) return;
   voiceStates += 1;
   runtime.send({ kind: 'tts', view: tts });
+  desktop?.source.setVoiceBase(JSON.parse(e.data));
 });
 /** agentd sends voice_state only on a change: the voice it starts with is read once per run. */
 async function seedTts(run: ChildState): Promise<void> {
@@ -643,8 +644,12 @@ async function seedTts(run: ChildState): Promise<void> {
   const seen = voiceStates;
   try {
     const reply = await agentdClient.text('GET', '/diag/state');
-    const tts = reply.status === 200 ? diagTts(JSON.parse(reply.body)) : null;
-    if (tts && agentdState === run && voiceStates === seen) runtime.send({ kind: 'tts', view: tts });
+    const body: unknown = reply.status === 200 ? JSON.parse(reply.body) : null;
+    const tts = diagTts(body);
+    if (tts && agentdState === run && voiceStates === seen) {
+      runtime.send({ kind: 'tts', view: tts });
+      desktop?.source.setVoiceBase((body as { connections: { tts: unknown } }).connections.tts);
+    }
   } catch (e) {
     appendLog(config!.supportDir, 'companion', `tts state: /diag/state failed: ${e instanceof Error ? e.message : String(e)}`);
   }

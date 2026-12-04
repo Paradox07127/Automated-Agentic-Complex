@@ -124,6 +124,28 @@ describe('the bubble draws native voice and loading cards', () => {
     expect(screen.queryByRole('status', { name: '角色：角色进程没能启动' })).toBeNull();
   });
 
+  it("shows the voice base model's download with its own line and no MB readout", async () => {
+    const b = mountBubble();
+    await b.cards([voice({ id: 'voice-base', phase: 'downloading', title: '首次使用需下载语音合成模型', text: '下载完成前以文字回复', fraction: 0.4 })]);
+    const card = screen.getByRole('status', { name: '语音：首次使用需下载语音合成模型' });
+    within(card).getByText('下载完成前以文字回复 │ 40%');
+    within(card).getByRole('meter', { name: '下载进度' });
+    expect(card.textContent).not.toContain('MB');
+  });
+
+  it("shows the voice base model's failure; 重试 asks agentd to download it again and 关闭 puts it away", async () => {
+    const b = mountBubble();
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'downloading' } });
+    const collapse = vi.spyOn(b.bridge.stack, 'collapse').mockResolvedValue(undefined);
+    await b.cards([voice({ id: 'voice-base', phase: 'download_failed', title: '语音合成模型下载失败', text: '网络下载失败' })]);
+    const card = screen.getByRole('status', { name: '语音：语音合成模型下载失败' });
+    within(card).getByText('网络下载失败');
+    await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '重试' })));
+    expect(request.mock.calls.map((c) => [c[0], c[1]])).toEqual([['POST', '/voice/base/retry']]);
+    fireEvent.click(within(card).getByRole('button', { name: '关闭' }));
+    expect(collapse).toHaveBeenCalledWith('voice-base');
+  });
+
   it('does not draw a collapsed voice card', async () => {
     const b = mountBubble();
     await b.cards([voice({ collapsed: true })]);
@@ -178,6 +200,8 @@ describe('bubbleCards gives the browser preview one card per demo', () => {
   it.each([
     ['voice', 'voice'],
     ['mic', 'voice'],
+    ['voice-base', 'voice'],
+    ['voice-base-failed', 'voice'],
     ['loading', 'loading'],
     ['look', 'look'],
   ] as const)('demo=%s gives one %s card', (demo, variant) => {

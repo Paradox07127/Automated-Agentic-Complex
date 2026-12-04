@@ -1,0 +1,210 @@
+"""An engine that runs from the shared TTS base model: until the base is ready her lines are text only, the first one
+starts its download, the voice state reports its progress or failure, and GET /voice/base and POST /voice/base/retry
+read and restart it."""
+from argparse import Namespace
+import http.client
+import json
+from pathlib import Path
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import support  # noqa: E402
+from test_server import UI, FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
+from voice import voice_provider  # noqa: E402
+from voice.base_model import BaseModel, Manifest, ManifestFile, State  # noqa: E402
+from voice.voice_provider import EngineVoice, NoVoice, make_provider  # noqa: E402
+
+MANIFEST = Manifest("v1", (ManifestFile("a.bin", "https://example.invalid/a", "0" * 64, 600),
+                           ManifestFile("b.bin", "https://example.invalid/b", "0" * 64, 400)))
+
+
+class FakeBase:
+    """A BaseModel double whose state the test sets; start() counts and begins a download at 0."""
+    manifest = MANIFEST
+
+    def __init__(self, name="absent"):
+        self.now, self.starts = State(name), 0
+
+    def state(self):
+        return self.now
+
+    def start(self):
+        self.starts += 1
+        self.now = State("downloading", fraction=0.0)
+
+
+def base_voice(base, relay=None):
+    voice = EngineVoice(relay or object(), base=base)
+    voice.base_poll = 0.01
+    return voice
+
+
+class BaseGateTest(unittest.TestCase):
+    def test_an_engine_without_a_base_voices_at_once(self):
+        voice = EngineVoice(object())
+        self.assertIsNone(voice.base)
+        self.assertTrue(voice.voiced())
+        self.assertNotIn("fraction", voice.state().wire(voice.clock()))
+
+    def test_a_missing_base_holds_lines_and_starts_its_download_once(self):
+        base = FakeBase()
+        voice = base_voice(base)
+        self.assertFalse(voice.voiced())
+        self.assertFalse(voice.voiced())  # downloading now
+        self.assertEqual(base.starts, 1)
+        base.now = State("failed", reason="download:a.bin")
+        support.until(self, lambda: voice.state().reason == "base_failed:download:a.bin")
+        self.assertFalse(voice.voiced())
+        self.assertEqual(base.starts, 1, "only the retry starts a failed download again")
+
+    def test_the_state_reports_progress_then_ready(self):
+        base = FakeBase()
+        voice, changes = base_voice(base), []
+        voice.on_change = changes.append
+        voice.voiced()
+        base.now = State("downloading", fraction=0.4)
+        wire = support.until(self, lambda: (w := voice.state().wire(voice.clock())).get("fraction") == 0.4 and w)
+        self.assertEqual((wire["state"], wire["reason"]), ("cold", "base_downloading"))
+        base.now = State("verifying")
+        time.sleep(0.05)
+        self.assertEqual(voice.state().wire(voice.clock())["fraction"], 0.4, "verifying keeps the share on disk")
+        base.now = State("ready")
+        support.until(self, lambda: voice.state().reason is None)
+        self.assertTrue(voice.voiced())
+        self.assertNotIn("fraction", voice.state().wire(voice.clock()))
+        self.assertEqual([c.reason for c in changes][-1], None)
+        self.assertIn("base_downloading", [c.reason for c in changes])
+
+    def test_a_failure_reports_its_reason_and_retry_starts_again(self):
+        base = FakeBase("failed")
+        base.now = State("failed", reason="disk_space")
+        voice = base_voice(base)
+        self.assertFalse(voice.voiced())
+        self.assertEqual(base.starts, 0)
+        voice.retry_base()
+        self.assertEqual(base.starts, 1)
+        base.now = State("failed", reason="sha256:b.bin")
+        wire = support.until(self, lambda: (w := voice.state().wire(voice.clock()))["reason"] != "base_downloading" and w)
+        self.assertEqual((wire["state"], wire["reason"]), ("unreachable", "base_failed:sha256:b.bin"))
+
+    def test_the_base_wire(self):
+        base = FakeBase()
+        self.assertEqual(voice_provider.base_wire(base), {"state": "absent", "fraction": None, "bytes_done": None,
+                                                          "bytes_total": 1000, "reason": None})
+        base.now = State("downloading", fraction=0.4)
+        self.assertEqual(voice_provider.base_wire(base), {"state": "downloading", "fraction": 0.4, "bytes_done": 400,
+                                                          "bytes_total": 1000, "reason": None})
+        base.now = State("failed", reason="disk_space")
+        self.assertEqual(voice_provider.base_wire(base)["reason"], "disk_space")
+        base.now = State("ready")
+        self.assertEqual((voice_provider.base_wire(base)["fraction"], voice_provider.base_wire(base)["bytes_done"]),
+                         (1.0, 1000))
+
+
+class NeedsBase:
+    """An engine that declares it runs from the base model."""
+    needs_base = True
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+
+class Bindings:
+    def voice(self, character):
+        return ("voice_a", "zh")
+
+    def provider(self, character):
+        return "fake_local"
+
+
+class MakeProviderBaseTest(unittest.TestCase):
+    def test_an_engine_that_needs_the_base_gets_it_under_the_local_support_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = Namespace(tts_url="http://127.0.0.1:9888", tts_ensure_host=None, tts_ensure_script=None,
+                             character="aster", tts_token_file=str(Path(tmp) / "tts-token"))
+            original = dict(voice_provider.ENGINES)
+            voice_provider.ENGINES["fake_local"] = NeedsBase
+            local = voice_provider.paths.local_support_dir
+            voice_provider.paths.local_support_dir = lambda: Path(tmp)
+            self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
+            self.addCleanup(lambda: (voice_provider.ENGINES.clear(), voice_provider.ENGINES.update(original)))
+            voice = make_provider(args, Bindings(), 7, None)
+            self.assertIsInstance(voice.base, BaseModel)
+            version = voice.base.manifest.version
+            self.assertEqual(voice.base.root, Path(tmp) / "voice-base" / version)
+            self.assertEqual(voice.base.state().name, "absent")
+            self.assertFalse((Path(tmp) / "voice-base").exists(), "nothing is downloaded before a line asks")
+
+    def test_the_remote_engine_needs_no_base(self):
+        args = Namespace(tts_url="http://127.0.0.1:9888", tts_ensure_host=None, tts_ensure_script=None,
+                         character="aster", tts_token_file=None)
+        voice = make_provider(args, Namespace(voice=lambda c: None, provider=lambda c: "gsv_remote"), 7, None)
+        self.assertIsNone(voice.base)
+
+
+class ServerBaseGateTest(FeedServerCase):
+    def setUp(self):
+        super().setUp()
+        self.server.mouth = FakeMouth(["你来了", "，管理员。"])
+        self.base = FakeBase()
+        self.server.voice = base_voice(self.base, FakeRelay())
+        self.server.speech = self.server.voice.relay()
+
+    def say(self, text):
+        return self.request("POST", "/say", {"text": text, "source": "text"})
+
+    def request(self, method, path, body=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        conn.request(method, path, body=None if body is None else json.dumps(body).encode(),
+                     headers={"Authorization": f"Bearer {UI}", "Content-Type": "application/json"})
+        response = conn.getresponse()
+        data = json.loads(response.read() or b"null")
+        conn.close()
+        return response.status, data
+
+    def said(self, text):
+        """The /feed line events of one /say once its final one is out."""
+        line_id = self.say(text)[1]["line_id"]
+        lines = lambda: [i["data"] for i in self.server.feed.since(0)  # noqa: E731
+                         if i["event"] == "line" and i["data"]["line_id"] == line_id]
+        support.until(self, lambda: any(line["final"] for line in lines()) and not self.server._live_lines)
+        return line_id, lines()
+
+    def spoken(self):
+        return [c for c in self.server.speech.calls if c[0] == "speak"]
+
+    def test_lines_are_text_only_until_the_base_is_ready(self):
+        _, first = self.said("你好")
+        self.assertEqual(self.base.starts, 1)
+        self.assertEqual({line["speak"] for line in first}, {False})
+        self.base.now = State("downloading", fraction=0.4)
+        self.said("还在吗")
+        self.assertEqual((self.base.starts, self.spoken()), (1, []))
+        self.base.now = State("ready")
+        line_id, _ = self.said("现在呢")
+        support.until(self, self.spoken)
+        self.assertEqual(self.spoken(), [("speak", line_id, "你来了，管理员。")])
+
+    def test_routes_read_and_retry_the_base(self):
+        self.assertEqual(self.request("GET", "/voice/base"),
+                         (200, {"state": "absent", "fraction": None, "bytes_done": None, "bytes_total": 1000,
+                                "reason": None}))
+        self.base.now = State("failed", reason="download:a.bin")
+        self.assertEqual(self.request("GET", "/voice/base")[1]["reason"], "download:a.bin")
+        status, body = self.request("POST", "/voice/base/retry")
+        self.assertEqual((status, body["state"], self.base.starts), (200, "downloading", 1))
+
+    def test_routes_without_a_base_are_404(self):
+        for voice in (NoVoice(), EngineVoice(FakeRelay())):
+            self.server.voice = voice
+            with self.subTest(voice=type(voice).__name__):
+                self.assertEqual(self.request("GET", "/voice/base"), (404, {"error": "no_base"}))
+                self.assertEqual(self.request("POST", "/voice/base/retry"), (404, {"error": "no_base"}))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -245,6 +245,17 @@ export interface WireVoice {
   state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
   reason: string | null;
   retry_after_s: number | null;
+  /** The base model's share on disk; only while reason is `base_downloading`. */
+  fraction?: number | null;
+}
+
+/** voice_provider.py base_wire: GET /voice/base and POST /voice/base/retry. */
+export interface WireVoiceBase {
+  state: 'absent' | 'downloading' | 'verifying' | 'ready' | 'failed';
+  fraction: number | null;
+  bytes_done: number | null;
+  bytes_total: number;
+  reason: string | null;
 }
 
 /** POST /voice/test: times from the POST to the first audio and to complete; reason null on success. */

@@ -64,6 +64,12 @@ def runner(state_dir): return character_agent(state_dir) / RUNNER
 def character_files(state_dir): return character_agent(state_dir) / FILES
 
 
+def local_support_dir():
+    """Where large downloads live: the folder of the default agentd state dir, which on Windows is under %LOCALAPPDATA%;
+    %APPDATA% roams with the user's profile."""
+    return app_state_dir().parent
+
+
 def app_state_dir():
     """The shell's default agentd state dir: APP_STATE_DIR on macOS, %LOCALAPPDATA%\\Agentic Complex\\agentd on Windows."""
     if os.name != "nt":

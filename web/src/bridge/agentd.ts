@@ -2,7 +2,7 @@
 import { AGENTD_ROUTES } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod } from './protocol';
-import type { WireCharacterVoice, WireVoice, WireVoicePreview, WireVoiceReference, WireVoiceTest, WireVoiceTuning } from '../domain/wire';
+import type { WireCharacterVoice, WireVoice, WireVoiceBase, WireVoicePreview, WireVoiceReference, WireVoiceTest, WireVoiceTuning } from '../domain/wire';
 
 /** 409 codes meaning someone else changed the row first; reload and show CONFLICT_TEXT. agentd's other 409 codes are refusals. */
 const CONFLICT_CODES: ReadonlySet<string> = new Set([
@@ -100,6 +100,9 @@ export const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, 
 
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
+
+/** Downloads the TTS base model again after a failure (main and stack). */
+export const retryVoiceBase = () => post<WireVoiceBase>('/voice/base/retry');
 
 /** Synthesizes a short line on `url` (or the running address) without playing it (main surface only). */
 export const testVoice = (body: { url?: string; token?: string }) => post<WireVoiceTest>('/voice/test', body);
