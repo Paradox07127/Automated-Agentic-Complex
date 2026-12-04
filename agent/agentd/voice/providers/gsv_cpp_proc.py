@@ -1,0 +1,307 @@
+"""The local gsv.cpp engine's two processes: text_sidecar.py (G2P over HTTP) and gsv_server (synthesis over HTTP), both
+on free loopback ports, started, watched, restarted and stopped from one supervisor thread.
+
+Order: gsv_server --list-devices once per GsvCppProcesses, then the sidecar until its /health says ready, then
+gsv_server pointed at it until its /health says the engine is ready. Either one exiting restarts both after a backoff;
+too many crashes in a row, a /health that never turns ready or a program that cannot be started is final (failed)
+until the next start(). Both get agentd's pid as --parent-pid and exit when agentd does."""
+from collections import namedtuple
+import http.client
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import secrets
+import socket
+import subprocess
+import threading
+import time
+
+from infra.platform import (child_environment, make_private_dir, new_group_options, open_private_file, plain_path,
+                            release_group, signal_group, track_group)
+from voice.speech import connect
+
+STARTING, READY, FAILED, STOPPED = "starting", "ready", "failed", "stopped"
+HOST = "127.0.0.1"
+
+# state: one of the four above; reason: why it failed, or what the restart under way follows; url and token: the
+# running gsv_server's, None until ready.
+GsvCppStatus = namedtuple("GsvCppStatus", "state reason url token device server_pid sidecar_pid")
+
+# One line per GPU in `gsv_server --list-devices` (gsv_server.cpp:563-566): its ordinal, GPU or iGPU, and memory.
+_DEVICE_LINE = re.compile(r"^\s*#(\d+)\s+(GPU|iGPU)\s+.*\(([\d.]+)/([\d.]+) GiB free\)\s*$")
+
+
+def choose_device(listing):
+    """The --device for gsv_server from its --list-devices output: the discrete GPU with the most memory, else the
+    first integrated one, else cpu. A plain --device vulkan takes GPU #0, which can be the iGPU next to a dGPU."""
+    gpus = []
+    for line in listing.splitlines():
+        match = _DEVICE_LINE.match(line)
+        if match:
+            gpus.append((match.group(2) == "GPU", float(match.group(4)), -int(match.group(1))))
+    if not gpus:
+        return "cpu"
+    # "gpu:N" names GPU #N on any ggml backend (gsv_device.h:7-10).
+    return f"gpu:{-max(gpus)[2]}"
+
+
+class _Ended(Exception):
+    """The run is over: final says whether to fail instead of restarting."""
+
+    def __init__(self, reason, final=False):
+        super().__init__(reason)
+        self.reason = reason
+        self.final = final
+
+
+class _Stopped(Exception):
+    pass
+
+
+class GsvCppProcesses:
+    POLL_S = 0.5
+    HEALTH_S = 1.0  # seconds for one GET /health
+    LIST_S = 30.0  # seconds for gsv_server --list-devices
+    SIDECAR_READY_S = 180.0  # the sidecar's own /g2p waits as long for its warm-up (text_sidecar.py:163)
+    SERVER_READY_S = 300.0  # gsv_server loads the default voice before it listens (gsv_server.cpp:602-611)
+    BACKOFF_S = 1.0  # the wait before the first restart, doubled for each further crash in a row
+    BACKOFF_MAX_S = 30.0
+    MAX_CRASHES = 5  # crashes in a row that make the engine failed
+    STABLE_S = 60.0  # seconds ready after which a crash no longer counts as in a row
+    TERM_S = 2.0  # seconds a stopped process gets before it is killed
+    OUT_CAP = 1 << 20  # a process's stdout log is emptied at a start once it is larger
+
+    def __init__(self, server_bin, sidecar_python, sidecar_script, *, models_dir, library_dir, state_dir, env=None):
+        """models_dir: the base model directory (--models); library_dir: the character library root, where voices'
+        reference audio lives. Both are --allow-path. state_dir: agentd's; logs, the working directory and the
+        temporary directory go under its gsv_cpp/. env: variables added to both processes' environment (the
+        sidecar's GSV_G2PW_MODEL, GSV_BERT_DIR, NLTK_DATA and the like)."""
+        self.server_bin = Path(server_bin)
+        self.sidecar_python = Path(sidecar_python)
+        self.sidecar_script = Path(sidecar_script)
+        self.models_dir = Path(models_dir)
+        self.library_dir = Path(library_dir)
+        self.root = Path(state_dir) / "gsv_cpp"
+        self.env = dict(env or {})
+        self._cond = threading.Condition()
+        self._status = GsvCppStatus(STOPPED, None, None, None, None, None, None)
+        self._thread = None
+        self._stop = None
+        self._device = None
+
+    def status(self):
+        with self._cond:
+            return self._status
+
+    def wait_for(self, predicate, timeout):
+        """The first status for which predicate(status) is true, or None after timeout seconds."""
+        with self._cond:
+            if self._cond.wait_for(lambda: predicate(self._status), timeout):
+                return self._status
+            return None
+
+    def start(self):
+        """Starts the supervisor unless it runs; returns at once."""
+        with self._cond:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._stop = threading.Event()
+            self._set(state=STARTING, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
+            self._thread = threading.Thread(target=self._supervise, args=(self._stop,), name="gsv-cpp-supervisor",
+                                            daemon=True)
+            self._thread.start()
+
+    def stop(self):
+        """Stops both processes and waits until they have exited."""
+        with self._cond:
+            thread, self._thread = self._thread, None
+            if self._stop is not None:
+                self._stop.set()
+        if thread is not None:
+            thread.join()
+        with self._cond:
+            self._set(state=STOPPED, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
+
+    def _set(self, **fields):
+        with self._cond:
+            self._status = self._status._replace(**fields)
+            self._cond.notify_all()
+
+    def _supervise(self, stop):
+        crashes = 0
+        try:
+            for directory in (self.root, self.root / "logs", self.root / "work", self.root / "tmp"):
+                make_private_dir(directory)
+            if self._device is None:
+                self._device = choose_device(self._list_devices())
+                self._set(device=self._device)
+            while True:
+                procs, ready_at = {}, []
+                try:
+                    self._run(stop, procs, ready_at)
+                except _Ended as ended:
+                    if ended.final:
+                        raise
+                    reason = ended.reason
+                finally:
+                    for name in ("server", "sidecar"):
+                        if name in procs:
+                            _terminate(procs[name], self.TERM_S)
+                    self._set(url=None, token=None, server_pid=None, sidecar_pid=None)
+                if ready_at and time.monotonic() - ready_at[0] >= self.STABLE_S:
+                    crashes = 0
+                crashes += 1
+                if crashes >= self.MAX_CRASHES:
+                    raise _Ended(f"crash_loop: {reason}", final=True)
+                logging.getLogger(__name__).warning("gsv.cpp restarts after %s", reason)
+                self._set(state=STARTING, reason=reason)
+                if stop.wait(min(self.BACKOFF_S * 2 ** (crashes - 1), self.BACKOFF_MAX_S)):
+                    raise _Stopped
+        except _Stopped:
+            pass
+        except _Ended as ended:
+            logging.getLogger(__name__).warning("gsv.cpp failed: %s", ended.reason)
+            self._set(state=FAILED, reason=ended.reason)
+        except Exception as error:
+            logging.getLogger(__name__).exception("gsv.cpp supervisor failed")
+            self._set(state=FAILED, reason=f"internal: {type(error).__name__}")
+
+    def _run(self, stop, procs, ready_at):
+        """One run of both processes until one exits (_Ended) or stop (_Stopped); procs gets each process as it
+        starts, ready_at the monotonic time both were ready."""
+        sidecar_port = _free_port()
+        procs["sidecar"] = self._spawn("sidecar", [
+            plain_path(self.sidecar_python), "-I", "-B", "-X", "utf8", plain_path(self.sidecar_script),
+            "--host", HOST, "--port", str(sidecar_port), "--parent-pid", str(os.getpid())])
+        self._set(sidecar_pid=procs["sidecar"].pid)
+        self._await(stop, procs, sidecar_port, lambda body: body.get("ok") is True and body.get("ready") is True,
+                    self.SIDECAR_READY_S, "sidecar")
+        port, token = _free_port(), secrets.token_urlsafe(32)
+        procs["server"] = self._spawn("server", self._server_argv(
+            "--models", plain_path(self.models_dir), "--device", self._device, "--host", HOST, "--port", str(port),
+            "--sidecar", f"{HOST}:{sidecar_port}", "--token", token,
+            "--allow-path", plain_path(self.models_dir), "--allow-path", plain_path(self.library_dir),
+            "--log-dir", plain_path(self.root / "logs"), "--parent-pid", str(os.getpid())))
+        self._set(server_pid=procs["server"].pid)
+        self._await(stop, procs, port, lambda body: body.get("ok") is True and body.get("engine") == "ready"
+                    and body.get("sidecar") is True, self.SERVER_READY_S, "server")
+        ready_at.append(time.monotonic())
+        self._set(state=READY, reason=None, url=f"http://{HOST}:{port}", token=token)
+        while not stop.wait(self.POLL_S):
+            self._check_exits(procs)
+        raise _Stopped
+
+    def _server_argv(self, *args):
+        return [plain_path(self.server_bin), *args]
+
+    def _list_devices(self):
+        try:
+            done = subprocess.run(self._server_argv("--list-devices"), stdin=subprocess.DEVNULL,
+                                  capture_output=True, timeout=self.LIST_S, env=self._environment(),
+                                  cwd=self.root / "work", **new_group_options())
+        except subprocess.TimeoutExpired:
+            logging.getLogger(__name__).warning("gsv_server --list-devices timed out; using the cpu")
+            return ""
+        except OSError as error:
+            raise _Ended(f"server_unavailable: {type(error).__name__}", final=True) from error
+        return done.stdout.decode("utf-8", "replace")
+
+    def _environment(self):
+        return {**child_environment(self.root / "tmp"), **self.env}
+
+    def _spawn(self, name, argv):
+        out = self.root / "logs" / f"{name}.out"
+        fd = open_private_file(out, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+        try:
+            if os.fstat(fd).st_size > self.OUT_CAP:
+                os.ftruncate(fd, 0)
+            try:
+                proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=fd, stderr=subprocess.STDOUT,
+                                        env=self._environment(), cwd=self.root / "work", close_fds=True,
+                                        **new_group_options())
+            except OSError as error:
+                raise _Ended(f"{name}_unavailable: {type(error).__name__}", final=True) from error
+        finally:
+            os.close(fd)
+        proc.out_path = out
+        try:
+            track_group(proc)
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+        return proc
+
+    def _await(self, stop, procs, port, ready, limit, name):
+        deadline = time.monotonic() + limit
+        while True:
+            self._check_exits(procs)
+            body = self._health(port)
+            if body is not None and ready(body):
+                return
+            if time.monotonic() >= deadline:
+                raise _Ended(f"{name}_not_ready{_tail(procs[name].out_path)}", final=True)
+            if stop.wait(self.POLL_S):
+                raise _Stopped
+
+    def _check_exits(self, procs):
+        for name, proc in procs.items():
+            code = proc.poll()
+            if code is not None:
+                raise _Ended(f"{name}_exited: {code}{_tail(proc.out_path)}")
+
+    def _health(self, port):
+        """The JSON body of GET /health, or None when it does not answer 200 with an object."""
+        conn = connect("http", HOST, port, self.HEALTH_S)
+        try:
+            conn.request("GET", "/health")
+            response = conn.getresponse()
+            if response.status != 200:
+                return None
+            body = json.loads(response.read())
+            return body if isinstance(body, dict) else None
+        except (OSError, http.client.HTTPException, ValueError):
+            return None
+        finally:
+            conn.close()
+
+
+def _free_port():
+    with socket.socket() as sock:
+        sock.bind((HOST, 0))
+        return sock.getsockname()[1]
+
+
+def _tail(path):
+    """': <the last line the process wrote>', or '' when it wrote none."""
+    try:
+        with open(path, "rb") as file:
+            file.seek(max(0, file.seek(0, os.SEEK_END) - 4096))
+            lines = file.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    last = next((line.strip() for line in reversed(lines) if line.strip()), "")
+    return f": {last[:200]}" if last else ""
+
+
+def _terminate(proc, wait_s):
+    try:
+        try:
+            signal_group(proc)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            proc.wait(timeout=wait_s)
+        except subprocess.TimeoutExpired:
+            try:
+                signal_group(proc, force=True)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                proc.wait(timeout=wait_s)
+            except subprocess.TimeoutExpired:
+                logging.getLogger(__name__).warning("gsv.cpp process %s outlived SIGKILL", proc.pid)
+    finally:
+        release_group(proc)
