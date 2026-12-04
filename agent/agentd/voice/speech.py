@@ -130,14 +130,19 @@ def request_stream(conn, base, token, body):
 class SpeechRelay:
     def __init__(self, tts_url, epoch, character, language, buffer=512, clock=time.monotonic, token=None,
                  ensurer=None, engine=None):
-        """character, language: the TTS voice of the character on screen (its card's tts block).
+        """tts_url: the remote TTS service's address; None for an engine that runs here, which has none.
+        character, language: the TTS voice of the character on screen (its card's tts block).
         token: the TTS service's bearer token; None sends no Authorization header.
         ensurer: a ServiceEnsurer that starts the TTS when it is unreachable; None reports unreachable at once.
         engine: callable(relay) -> the Engine that synthesizes each clause; GsvRemoteEngine when None."""
         from voice.providers.gsv_remote import GsvRemoteEngine  # gsv_remote imports this module
-        parts = endpoint(tts_url)
-        self.scheme = parts.scheme
-        self.host, self.port, self.base = parts.hostname, port(parts), parts.path.rstrip("/")
+        if tts_url is None:
+            self.scheme = self.host = self.port = None
+            self.base = ""
+        else:
+            parts = endpoint(tts_url)
+            self.scheme = parts.scheme
+            self.host, self.port, self.base = parts.hostname, port(parts), parts.path.rstrip("/")
         self.epoch = str(epoch)
         self.character, self.language = character, language
         self.token = token

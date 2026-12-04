@@ -111,6 +111,10 @@ def parse_args(argv=None):
                         help="ssh host that runs --tts-ensure-script to start the remote TTS host's service on demand")
     parser.add_argument("--tts-ensure-script", default=None,
                         help="script on the remote TTS host whose `ensure` starts the TTS and answers ready or fail")
+    parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; characters whose package voice carries a "
+                        "model are text only without it, --gsv-sidecar-python and --gsv-sidecar-script")
+    parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
+    parser.add_argument("--gsv-sidecar-script", help="gsv.cpp's tools/text_sidecar.py")
     parser.add_argument("--motion-url", help="External motion generation service base URL; no generated motion without it")
     parser.add_argument("--motion-ssh-host",
                         help="ssh host of the motion service whenever --motion-url is its tunnel; part of its endpoint")
@@ -690,6 +694,7 @@ def main(secret_store=None):
         if models is not None:
             models.auth.cancel()
         server.shutdown_cleanly()
+        server.voice.close()
         server.server_close()
         server.errors.flush(everything=True)
     print("agentd: shut down cleanly", file=sys.stderr, flush=True)

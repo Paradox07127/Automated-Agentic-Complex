@@ -10,6 +10,7 @@ from fsutil import atomic_write_json
 from infra import plugins
 
 DEFAULT_PROVIDER = "gsv_remote"  # the provider of a voice binding that names none
+MODEL_PROVIDER = "gsv_cpp"  # the provider of a package voice whose component carries a model
 
 
 def effective(server, cid=None):
@@ -59,8 +60,10 @@ class Bindings:
                 voice = {"provider": DEFAULT_PROVIDER, **voice, "source": "user"}
             else:
                 package = self.repository.voice(cid)
-                voice = None if package is None else {"provider": DEFAULT_PROVIDER, "voice_id": package[0],
-                                                      "language": package[1], "source": "package"}
+                if package is not None:
+                    model = "model" in self.repository.package(cid).components["voice"]
+                    voice = {"provider": MODEL_PROVIDER if model else DEFAULT_PROVIDER, "voice_id": package[0],
+                             "language": package[1], "source": "package"}
             motion = record.get("motion")
             persona = record.get("persona")
             return {"character_id": cid, "revision": self.revision, "voice": voice,

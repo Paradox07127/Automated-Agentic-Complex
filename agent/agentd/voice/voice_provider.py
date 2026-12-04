@@ -9,6 +9,8 @@ import time
 
 from infra import paths
 from voice.base_model import BaseModel, load_manifest, root_for
+from voice.providers.gsv_cpp import GsvCppEngine
+from voice.providers.gsv_cpp_proc import GsvCppProcesses
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.speech import SpeechRelay
 from infra.service_ensure import ServiceEnsurer
@@ -24,7 +26,7 @@ BASE_POLL_S = 0.5  # seconds between reads of a running base model download
 class VoiceState:
     provider: str  # "remote-ws" | "none"
     state: str  # one of STATES
-    reason: str | None  # "not_configured" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>" | "base_downloading" | "base_failed:<BaseModel reason>"
+    reason: str | None  # "not_configured" | "not_configured:gsv_cpp" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>" | "base_downloading" | "base_failed:<BaseModel reason>"
     since: float  # monotonic time of the last state change
     last_ok: float | None  # monotonic time of the last success
     retry_after: float | None  # monotonic end of the ensurer's negative cache, as the ensurer reported it
@@ -125,6 +127,9 @@ class VoiceProvider:
     def reset(self, why):
         self._apply(lambda s, now: step(s, "reset", now))
 
+    def close(self):
+        """Stops what the provider runs, at agentd's shutdown; nothing by default."""
+
     def _apply(self, change):
         with self._lock:
             now = self.clock()
@@ -136,7 +141,8 @@ class VoiceProvider:
 
 
 class NoVoice(VoiceProvider):
-    """No TTS: always off and text only; `reason` is "not_configured", "start_failed" or "unknown_provider:<provider>"."""
+    """No TTS: always off and text only; `reason` is "not_configured", "not_configured:gsv_cpp", "start_failed" or
+    "unknown_provider:<provider>"."""
     name = "none"
 
     def __init__(self, reason="not_configured", clock=time.monotonic):
@@ -153,9 +159,10 @@ class EngineVoice(VoiceProvider):
 
     base_poll = BASE_POLL_S
 
-    def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None):
+    def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None, processes=None):
+        """processes: the GsvCppProcesses a local engine runs on; None for a remote one."""
         super().__init__(clock)
-        self.speech, self.ensurer, self.base = speech, ensurer, base
+        self.speech, self.ensurer, self.base, self.processes = speech, ensurer, base, processes
         self._base_lock = threading.Lock()
         self._base_watch = None
         if ensurer is not None:
@@ -163,6 +170,10 @@ class EngineVoice(VoiceProvider):
 
     def relay(self):
         return self.speech
+
+    def close(self):
+        if self.processes is not None:
+            self.processes.stop()
 
     def reset(self, why):
         if self.ensurer is not None:
@@ -235,25 +246,38 @@ def base_wire(base):
             "bytes_total": total, "reason": state.reason}
 
 
-ENGINES = {"gsv_remote": GsvRemoteEngine}  # a voice binding's provider -> its Engine; one with needs_base = True runs from the base model
+# A voice binding's provider -> its Engine; one with needs_base = True runs from the base model.
+ENGINES = {"gsv_remote": GsvRemoteEngine, "gsv_cpp": GsvCppEngine}
 
 
 def make_provider(args, bindings, epoch, token):
-    """The provider agentd's arguments and the character's voice binding ask for: no --tts-url means
-    NoVoice("not_configured"), a binding provider ENGINES lacks NoVoice("unknown_provider:<provider>")."""
-    if not args.tts_url:
-        return NoVoice("not_configured")
+    """The provider agentd's arguments and the character's voice binding ask for: a binding provider ENGINES lacks
+    means NoVoice("unknown_provider:<provider>"); gsv_cpp without --gsv-server, --gsv-sidecar-python and
+    --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), the remote engine without --tts-url
+    NoVoice("not_configured"). gsv_cpp's processes start with its first voiced line."""
     provider = bindings.provider(args.character)
     if provider not in ENGINES:
         return NoVoice(f"unknown_provider:{provider}")
+    local = ENGINES[provider] is GsvCppEngine
+    if local and not (args.gsv_server and args.gsv_sidecar_python and args.gsv_sidecar_script):
+        return NoVoice("not_configured:gsv_cpp")
+    if not local and not args.tts_url:
+        return NoVoice("not_configured")
     voice, language = bindings.voice(args.character) or (None, None)  # without one agentd voices no line
     ensurer = None
-    if args.tts_ensure_host and args.tts_ensure_script:
+    if not local and args.tts_ensure_host and args.tts_ensure_script:
         ensurer = ServiceEnsurer("tts", args.tts_ensure_host, args.tts_ensure_script)
-    speech = SpeechRelay(args.tts_url, epoch, character=voice, language=language, token=token, ensurer=ensurer,
-                         engine=ENGINES[provider])
     base = None
     if getattr(ENGINES[provider], "needs_base", False):
         manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()))
         base = BaseModel(root_for(paths.local_support_dir(), manifest), manifest)
-    return EngineVoice(speech, ensurer, base=base)
+    engine, processes = ENGINES[provider], None
+    if local:
+        repository = bindings.repository
+        processes = GsvCppProcesses(args.gsv_server, args.gsv_sidecar_python, args.gsv_sidecar_script,
+                                    models_dir=base.root, library_dir=repository.catalog.parent,
+                                    state_dir=args.state_dir)
+        engine = lambda relay: GsvCppEngine(base, processes, repository)  # noqa: E731
+    speech = SpeechRelay(None if local else args.tts_url, epoch, character=voice, language=language, token=token,
+                         ensurer=ensurer, engine=engine)
+    return EngineVoice(speech, ensurer, base=base, processes=processes)
