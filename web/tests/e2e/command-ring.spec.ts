@@ -28,7 +28,7 @@ test('wheel: 免打扰 follows the desktop state', async ({ page }) => {
   await expect(page.getByRole('menuitem', { name: /^3 结束免打扰/ })).toBeVisible();
 });
 
-test('快速输入: ⏎ while composing does not send; a sent line echoes 2 s and the input folds', async ({ page }) => {
+test('快速输入: ⏎ while composing does not send; a sent line goes into the 通讯窗 log and the box starts afresh', async ({ page }) => {
   const errors = collectErrors(page);
   await openInput(page);
   const box = page.getByRole('textbox');
@@ -42,12 +42,8 @@ test('快速输入: ⏎ while composing does not send; a sent line echoes 2 s an
   await box.dispatchEvent('compositionend', { data: '' });
   await page.waitForTimeout(100);
   await box.press('Enter');
-  const echo = page.getByRole('status');
-  await expect(echo).toHaveText('你：你好');
-  const shown = Date.now();
-  await expect(echo).toHaveCount(0, { timeout: 5000 });
-  expect(Date.now() - shown).toBeGreaterThanOrEqual(1700);
-  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await expect(page.locator('[data-comm-log]')).toContainText('你好');
+  await expect(page.getByRole('textbox')).toHaveValue('');
   expect(errors).toEqual([]);
 });
 
