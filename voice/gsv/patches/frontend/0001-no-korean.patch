@@ -1,0 +1,49 @@
+The app ships no Korean frontend (no g2pk2): drop frontend.py's g2pk2 shim and the cleaner's ko route.
+A ko segment then cleans as an empty English one (a pause), like any language the cleaner does not know.
+
+--- a/frontend/GPT_SoVITS/text/cleaner.py
++++ b/frontend/GPT_SoVITS/text/cleaner.py
+@@ -26,7 +26,7 @@
+         language_module_map = {"zh": "chinese", "ja": "japanese", "en": "english"}
+     else:
+         symbols = symbols_v2.symbols
+-        language_module_map = {"zh": "chinese2", "ja": "japanese", "en": "english", "ko": "korean", "yue": "cantonese"}
++        language_module_map = {"zh": "chinese2", "ja": "japanese", "en": "english", "yue": "cantonese"}
+ 
+     if language not in language_module_map:
+         language = "en"
+@@ -63,7 +63,7 @@
+         language_module_map = {"zh": "chinese", "ja": "japanese", "en": "english"}
+     else:
+         symbols = symbols_v2.symbols
+-        language_module_map = {"zh": "chinese2", "ja": "japanese", "en": "english", "ko": "korean", "yue": "cantonese"}
++        language_module_map = {"zh": "chinese2", "ja": "japanese", "en": "english", "yue": "cantonese"}
+ 
+     """
+     特殊静音段sp符号处理
+--- a/frontend/frontend.py
++++ b/frontend/frontend.py
+@@ -72,23 +72,6 @@
+         # chinese2.py 在 **import 时** 就构造 G2PWPinyin(模型路径相对 cwd), 所以必须在
+         # cwd = repo 根 的前提下把语言模块全部 import 完; 之后 clean_text 用的是已导入的模块。
+         os.chdir(_REPO_ROOT)
+-        # Windows 上 g2pk2 依赖 eunjeon（老包，py3.10 无轮子）；repo 的 korean.py 在
+-        # eunjeon 缺失时会让 g2pk2.get_mecab() 执行 `raise print(...)` → TypeError。
+-        # 用 python-mecab-ko（`mecab` 模块）顶上，并跳过 eunjeon 检查。
+-        try:
+-            import g2pk2 as _g2pk2
+-
+-            def _check_mecab(self):
+-                return None
+-
+-            def _get_mecab(self):
+-                import mecab
+-                return mecab.MeCab()
+-
+-            _g2pk2.G2p.check_mecab = _check_mecab
+-            _g2pk2.G2p.get_mecab = _get_mecab
+-        except Exception:
+-            pass
+         import text
+         from text import cleaned_text_to_sequence
+         from text.cleaner import clean_text

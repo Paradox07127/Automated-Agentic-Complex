@@ -1,0 +1,76 @@
+Nothing is written into the read-only app: the Japanese user dictionary is loaded as shipped (user.dict is what
+userdict.csv builds to; upstream's stale userdict.md5 made it rebuild), on Windows copied to the work directory as
+upstream copied the csv (with shutil imported for that branch), and polyphonic.md5 holds the md5 of the .rep files
+the shipped polyphonic.pickle was built from, so g2pw does not rebuild it.
+
+--- a/frontend/GPT_SoVITS/text/g2pw/polyphonic.md5
++++ b/frontend/GPT_SoVITS/text/g2pw/polyphonic.md5
+@@ -1 +1 @@
+-13b2211c317c75794123ffdf7c2aea021c75b0c606ad61d7c8b05bb00b64fa21
+\ No newline at end of file
++e5112f5800e8b41a4a94be20c5c18bf1bda17950d87be0788f712e0bf1b9ed36
+\ No newline at end of file
+--- a/frontend/GPT_SoVITS/text/japanese.py
++++ b/frontend/GPT_SoVITS/text/japanese.py
+@@ -14,14 +14,14 @@
+ 
+     # 防止win下无法读取模型
+     if os.name == "nt":
++        import shutil
++
+         python_dir = os.getcwd()
+         OPEN_JTALK_DICT_DIR = pyopenjtalk.OPEN_JTALK_DICT_DIR.decode("utf-8")
+         if not (re.match(r"^[A-Za-z0-9_/\\:.\-]*$", OPEN_JTALK_DICT_DIR)):
+             if OPEN_JTALK_DICT_DIR[: len(python_dir)].upper() == python_dir.upper():
+                 OPEN_JTALK_DICT_DIR = os.path.join(os.path.relpath(OPEN_JTALK_DICT_DIR, python_dir))
+             else:
+-                import shutil
+-
+                 if not os.path.exists("TEMP"):
+                     os.mkdir("TEMP")
+                 if not os.path.exists(os.path.join("TEMP", "ja")):
+@@ -39,38 +39,15 @@
+             if current_file_path[: len(python_dir)].upper() == python_dir.upper():
+                 current_file_path = os.path.join(os.path.relpath(current_file_path, python_dir))
+             else:
+-                if not os.path.exists("TEMP"):
+-                    os.mkdir("TEMP")
+-                if not os.path.exists(os.path.join("TEMP", "ja")):
+-                    os.mkdir(os.path.join("TEMP", "ja"))
+-                if not os.path.exists(os.path.join("TEMP", "ja", "ja_userdic")):
+-                    os.mkdir(os.path.join("TEMP", "ja", "ja_userdic"))
+-                    shutil.copyfile(
+-                        os.path.join(current_file_path, "ja_userdic", "userdict.csv"),
+-                        os.path.join("TEMP", "ja", "ja_userdic", "userdict.csv"),
+-                    )
++                os.makedirs(os.path.join("TEMP", "ja", "ja_userdic"), exist_ok=True)
++                shutil.copyfile(
++                    os.path.join(current_file_path, "ja_userdic", "user.dict"),
++                    os.path.join("TEMP", "ja", "ja_userdic", "user.dict"),
++                )
+                 current_file_path = os.path.join("TEMP", "ja")
+ 
+-    def get_hash(fp: str) -> str:
+-        hash_md5 = hashlib.md5()
+-        with open(fp, "rb") as f:
+-            for chunk in iter(lambda: f.read(4096), b""):
+-                hash_md5.update(chunk)
+-        return hash_md5.hexdigest()
+-
+-    USERDIC_CSV_PATH = os.path.join(current_file_path, "ja_userdic", "userdict.csv")
++    # The user dictionary ships built from upstream's userdict.csv; it is never rebuilt into the read-only app.
+     USERDIC_BIN_PATH = os.path.join(current_file_path, "ja_userdic", "user.dict")
+-    USERDIC_HASH_PATH = os.path.join(current_file_path, "ja_userdic", "userdict.md5")
+-    # 如果没有用户词典，就生成一个；如果有，就检查md5，如果不一样，就重新生成
+-    if os.path.exists(USERDIC_CSV_PATH):
+-        if (
+-            not os.path.exists(USERDIC_BIN_PATH)
+-            or get_hash(USERDIC_CSV_PATH) != open(USERDIC_HASH_PATH, "r", encoding="utf-8").read()
+-        ):
+-            pyopenjtalk.mecab_dict_index(USERDIC_CSV_PATH, USERDIC_BIN_PATH)
+-            with open(USERDIC_HASH_PATH, "w", encoding="utf-8") as f:
+-                f.write(get_hash(USERDIC_CSV_PATH))
+-
+     if os.path.exists(USERDIC_BIN_PATH):
+         pyopenjtalk.update_global_jtalk_with_user_dict(USERDIC_BIN_PATH)
+ except Exception:

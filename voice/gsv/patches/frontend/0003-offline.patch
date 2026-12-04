@@ -1,0 +1,100 @@
+No download at import or at run time: G2PW fails without GSV_G2PW_MODEL instead of fetching from modelscope,
+fast_langdetect loads lid.176.bin as a custom model (never downloaded), nltk finds the zips g2p_en checks for in
+<root>/nltk_data after NLTK_DATA, and japanese.py fails without OPEN_JTALK_DICT_DIR instead of letting pyopenjtalk fetch it.
+
+--- a/frontend/GPT_SoVITS/text/LangSegmenter/langsegmenter.py
++++ b/frontend/GPT_SoVITS/text/LangSegmenter/langsegmenter.py
+@@ -11,7 +11,8 @@
+ import os as _gsv_os
+ _gsv_fl = _gsv_os.environ.get("GSV_FAST_LANGDETECT", "")
+ _gsv_fl_dir = Path(_gsv_fl) if _gsv_fl else (Path(__file__).parent.parent.parent / "pretrained_models" / "fast_langdetect")
+-fast_langdetect.infer._default_detector = fast_langdetect.infer.LangDetector(fast_langdetect.infer.LangDetectConfig(cache_dir=_gsv_fl_dir))
++# A custom model path is loaded as it is; fast_langdetect never downloads it.
++fast_langdetect.infer._default_detector = fast_langdetect.infer.LangDetector(fast_langdetect.infer.LangDetectConfig(cache_dir=_gsv_fl_dir, custom_model_path=str(_gsv_fl_dir / "lid.176.bin")))
+ 
+ 
+ from split_lang import LangSplitter
+--- a/frontend/GPT_SoVITS/text/g2pw/onnx_api.py
++++ b/frontend/GPT_SoVITS/text/g2pw/onnx_api.py
+@@ -9,7 +9,6 @@
+ 
+ import numpy as np
+ import onnxruntime
+-import requests
+ from opencc import OpenCC
+ from pypinyin import Style, pinyin
+ try:  # gsv.cpp: tokenizer without transformers/torch (frontend/gsv_bert_tokenizer.py)
+@@ -79,26 +78,9 @@
+ 
+ 
+ def download_and_decompress(model_dir: str = "G2PWModel/"):
++    # The app never downloads: the G2PW model comes with the voice base model (GSV_G2PW_MODEL).
+     if not os.path.exists(model_dir):
+-        parent_directory = os.path.dirname(model_dir)
+-        zip_dir = os.path.join(parent_directory, "G2PWModel_1.1.zip")
+-        extract_dir = os.path.join(parent_directory, "G2PWModel_1.1")
+-        extract_dir_new = os.path.join(parent_directory, "G2PWModel")
+-        print("Downloading g2pw model...")
+-        modelscope_url = "https://www.modelscope.cn/models/kamiorinn/g2pw/resolve/master/G2PWModel_1.1.zip"
+-        with requests.get(modelscope_url, stream=True) as r:
+-            r.raise_for_status()
+-            with open(zip_dir, "wb") as f:
+-                for chunk in r.iter_content(chunk_size=8192):
+-                    if chunk:
+-                        f.write(chunk)
+-
+-        print("Extracting g2pw model...")
+-        with zipfile.ZipFile(zip_dir, "r") as zip_ref:
+-            zip_ref.extractall(parent_directory)
+-
+-        os.rename(extract_dir, extract_dir_new)
+-
++        raise FileNotFoundError(f"G2PW model directory not found: {model_dir} (set GSV_G2PW_MODEL)")
+     return model_dir
+ 
+ 
+--- a/frontend/GPT_SoVITS/text/japanese.py
++++ b/frontend/GPT_SoVITS/text/japanese.py
+@@ -2,6 +2,10 @@
+ import re
+ import os
+ import hashlib
++
++# pyopenjtalk downloads its dictionary when OPEN_JTALK_DICT_DIR names none; it comes with the voice base model.
++if not os.path.isdir(os.environ.get("OPEN_JTALK_DICT_DIR", "")):
++    raise RuntimeError("OPEN_JTALK_DICT_DIR does not name the open_jtalk dictionary directory")
+ 
+ try:
+     import pyopenjtalk
+--- a/frontend/frontend.py
++++ b/frontend/frontend.py
+@@ -30,13 +30,13 @@
+ # Han + kana + hangul: anything the per-language cleaners would drop as "foreign"
+ _CJK_RE = _re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufafa\uac00-\ud7af]")
+ 
+-# NLTK 数据 (英文 G2P 的 g2p_en 需要 cmudict + averaged_perceptron_tagger_eng)。
+-# 本机 nltk_data 里只有旧的 tagger 名, 而 nltk 3.10 要 `_eng`; 网络又下不动,
+-# 所以仓库里放一份本地副本 (scripts/fetch-nltk-data.bat 生成), 有就优先用它。
+-_LOCAL_NLTK = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+-    os.path.abspath(__file__)))), ".nltk_data")
+-if os.path.isdir(_LOCAL_NLTK):
+-    os.environ["NLTK_DATA"] = _LOCAL_NLTK
++# NLTK data: NLTK_DATA (the base model's cmudict and averaged_perceptron_tagger_eng), then
++# <root>/nltk_data, whose cmudict.zip and averaged_perceptron_tagger.zip g2p_en checks for at
++# import and would otherwise nltk.download. Absolute, as cwd changes below.
++_LOCAL_NLTK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "nltk_data")
++os.environ["NLTK_DATA"] = os.pathsep.join(
++    [os.path.abspath(p) for p in os.environ.get("NLTK_DATA", "").split(os.pathsep) if p]
++    + ([_LOCAL_NLTK] if os.path.isdir(_LOCAL_NLTK) else []))
+ 
+ 
+ def _ensure_repo():
+@@ -46,7 +46,7 @@
+     # The text layer imports chinese2 while cwd is temporarily switched to the frontend package
+     # directory, so a relative data path would resolve against the wrong directory (G2PW would
+     # then try to download its model and crash). Pin them to absolute paths before that.
+-    for _k in ("GSV_G2PW_MODEL", "GSV_BERT_DIR", "NLTK_DATA"):
++    for _k in ("GSV_G2PW_MODEL", "GSV_BERT_DIR"):
+         if os.environ.get(_k):
+             os.environ[_k] = os.path.abspath(os.environ[_k])
+     if not os.path.isdir(_GSV_DIR):

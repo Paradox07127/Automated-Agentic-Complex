@@ -1,0 +1,23 @@
+{
+  "upstream": {
+    "repo": "https://github.com/KakaruHayate/gsv.cpp",
+    "tag": "v0.1.3",
+    "commit": "5737e83f38be3342c72e111f094b4f923871ca8f",
+    "archive": "https://codeload.github.com/KakaruHayate/gsv.cpp/tar.gz/5737e83f38be3342c72e111f094b4f923871ca8f",
+    "files_sha256": "2511711dfab8dfcdcbb9220efb362b542e9864171c030aedbd76d806c9682f8a"
+  },
+  "patches": {
+    "0001-no-korean.patch": "842b263448ebe428aefe8b3baaefb24da6bef63a96d6b9664e07f082fe014bfe",
+    "0002-jieba.patch": "6c6e29d41e56ac93a38e0fd4ed0f15ea128e5dee836a4291616c5bd09b31f790",
+    "0003-offline.patch": "74a5fa0c4a634d70fdb751e00c69843465d71f9964ce3db49906548337f9fbf6",
+    "0004-read-only.patch": "32873e195f6557331fdcf9ef7db378754df90ac8d97e0820743fc94da1979191"
+  },
+  "nltk_data": [
+    {"path": "taggers/averaged_perceptron_tagger.zip", "bytes": 2526731,
+     "url": "https://raw.githubusercontent.com/nltk/nltk_data/550b6625bcef1f2abff2ff770a5a0d272c9c6b2a/packages/taggers/averaged_perceptron_tagger.zip",
+     "sha256": "e1f13cf2532daadfd6f3bc481a49859f0b8ea6432ccdcd83e6a49a5f19008de9"},
+    {"path": "corpora/cmudict.zip", "bytes": 896069,
+     "url": "https://raw.githubusercontent.com/nltk/nltk_data/550b6625bcef1f2abff2ff770a5a0d272c9c6b2a/packages/corpora/cmudict.zip",
+     "sha256": "d07cca47fd72ad32ea9d8ad1219f85301eeaf4568f8b6b73747506a71fb5afd6"}
+  ]
+}

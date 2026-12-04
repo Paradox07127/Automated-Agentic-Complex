@@ -1,0 +1,47 @@
+jieba_fast has no wheel for the app's platforms; jieba (requirements-voice-frontend.lock) has the same API and segments the same.
+
+--- a/frontend/GPT_SoVITS/text/chinese.py
++++ b/frontend/GPT_SoVITS/text/chinese.py
+@@ -16,11 +16,11 @@
+     for line in open(os.path.join(current_file_path, "opencpop-strict.txt")).readlines()
+ }
+ 
+-import jieba_fast
++import jieba
+ import logging
+ 
+-jieba_fast.setLogLevel(logging.CRITICAL)
+-import jieba_fast.posseg as psg
++jieba.setLogLevel(logging.CRITICAL)
++import jieba.posseg as psg
+ 
+ 
+ rep_map = {
+--- a/frontend/GPT_SoVITS/text/chinese2.py
++++ b/frontend/GPT_SoVITS/text/chinese2.py
+@@ -17,11 +17,11 @@
+     for line in open(os.path.join(current_file_path, "opencpop-strict.txt")).readlines()
+ }
+ 
+-import jieba_fast
++import jieba
+ import logging
+ 
+-jieba_fast.setLogLevel(logging.CRITICAL)
+-import jieba_fast.posseg as psg
++jieba.setLogLevel(logging.CRITICAL)
++import jieba.posseg as psg
+ 
+ # is_g2pw_str = os.environ.get("is_g2pw", "True")##默认开启
+ # is_g2pw = False#True if is_g2pw_str.lower() == 'true' else False
+--- a/frontend/GPT_SoVITS/text/tone_sandhi.py
++++ b/frontend/GPT_SoVITS/text/tone_sandhi.py
+@@ -14,7 +14,7 @@
+ from typing import List
+ from typing import Tuple
+ 
+-import jieba_fast as jieba
++import jieba
+ from pypinyin import lazy_pinyin
+ from pypinyin import Style
+ 
