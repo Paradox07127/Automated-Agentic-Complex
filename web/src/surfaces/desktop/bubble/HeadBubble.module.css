@@ -1,20 +1,21 @@
-/* The game's headlabel bubble (#2E2E2E .75, round, padding 16/10, tail 22 × 20) at about half size: dark rgba(40,40,40,.9)
-   with a 10 px blur, light rgba(250,250,248,.94); radius 18, padding 9/16/11, 300 px at most, body 14/21. */
+/* The game's headlabel bubble (#2E2E2E .75, round, padding 16/10, tail 22 × 20) at about two thirds: one path draws the
+   card and its tail, fill and 1 px inner rim, with no shadow; radius 16, padding 13/16/15, body 15/24. */
 .bubble {
+  --hb-fill: var(--ef-hud-bubble);
+  --hb-rim: var(--ef-hud-bubble-rim);
   position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
-  width: max-content;
-  min-width: 132px;
-  max-width: var(--bubble-w, 300px);
-  padding: 9px 16px 11px;
-  border-radius: 18px;
-  background: var(--ef-hud-bubble);
+  width: 320px;
+  min-width: 120px;
+  min-height: 52px;
+  max-height: var(--card-max, none);
+  padding: 13px 16px 15px;
   color: var(--ef-hud-bubble-text);
-  font: var(--ef-fw-regular) 14px / 21px var(--ef-font-sans);
-  backdrop-filter: blur(10px) saturate(1.1);
-  box-shadow:
-    inset 0 0 0 1px var(--ef-hud-bubble-rim),
-    var(--ef-shadow-card);
+  font: var(--ef-fw-regular) 15px / 24px var(--ef-font-sans);
+  transition: width 160ms var(--ef-ease-g-fade);
   animation: hb-in 250ms var(--ef-ease-g-enter, cubic-bezier(0.333, 0, 0, 1)) both;
 
   /* The inner parts' ink. */
@@ -24,8 +25,7 @@
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .bubble {
-    --ef-hud-bubble: var(--ef-hud-solid);
-    backdrop-filter: none;
+    --hb-fill: var(--ef-hud-solid);
   }
 }
 
@@ -36,20 +36,36 @@
   }
 }
 
+/* Covers the card and draws the tail past its edge. */
+.shape {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: var(--hb-fill);
+  stroke: var(--hb-rim);
+  stroke-width: 1px;
+}
+
 /* The top padding moves the panel; a double click puts it back. */
 .drag {
   position: absolute;
   top: 0;
-  right: 24px;
+  right: 36px;
   left: 24px;
-  height: 9px;
+  height: 11px;
 }
 
 .kind {
   display: flex;
+  flex: none;
   gap: var(--ef-sp-6);
   align-items: center;
-  margin: 0 0 3px;
+  margin: 0 0 4px;
   color: var(--ef-hud-bubble-text-2);
   font: var(--ef-fw-semibold) 13px / 18px var(--ef-font-sans);
 }
@@ -76,38 +92,84 @@
   font: var(--ef-fw-medium) 13px / 18px var(--ef-font-num);
 }
 
+/* A new text fades in; the card it sits in does not move. */
 .body {
+  flex: 0 1 auto;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  animation: hb-text 120ms var(--ef-ease-g-fade) both;
 }
 
-.bubble[data-kind='notice'] {
-  min-width: 0;
-  padding: 7px 14px;
-  font-size: 13px;
-  line-height: 19px;
+@keyframes hb-text {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A stack card shown in the bubble (the voice hint, a failed avatar): no ground of its own, within the card's width. */
+.body :global([data-card-id]) {
+  width: auto;
+  max-width: 100%;
+  margin-left: 0;
+}
+
+.body :global([data-card-id]) :is(section, header, section > div),
+.body :global([data-card-id]) section::before {
+  background: none;
+  box-shadow: none;
 }
 
 .one {
   display: flex;
+  flex: none;
   margin-top: 8px;
 }
 
-/* Hover shows the actions; keyboard focus inside does too. */
-.acts {
-  height: 0;
-  overflow: hidden;
-  opacity: 0;
-  transition:
-    height 150ms var(--ef-ease-g-fade),
-    opacity 150ms var(--ef-ease-g-fade);
+/* ✕ inside the top right corner; it shows with the actions. */
+.close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
 }
 
-.bubble:hover .acts,
-.bubble:focus-within .acts {
-  height: auto;
-  margin-top: 6px;
-  overflow: visible;
+/* Under the card, so hovering does not change its size; keyboard focus inside shows them too. */
+.acts {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  padding-top: 8px;
+  white-space: nowrap;
+}
+
+.bubble[data-tail='right'] .acts {
+  right: 0;
+  left: auto;
+}
+
+.bubble:is([data-tail='top'], [data-tail='bottom']) .acts {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Above her, the tail takes the bottom edge: the actions go over the card. */
+.bubble[data-tail='bottom'] .acts {
+  top: auto;
+  bottom: 100%;
+  padding: 0 0 8px;
+}
+
+.acts,
+.close {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms var(--ef-ease-g-fade);
+}
+
+.bubble:hover :is(.acts, .close),
+.bubble:focus-within :is(.acts, .close) {
   opacity: 1;
+  pointer-events: auto;
 }
 
 @keyframes hb-timer {
@@ -122,7 +184,7 @@
 .timer {
   position: absolute;
   right: 16px;
-  bottom: 4px;
+  bottom: 5px;
   left: 16px;
   height: 2px;
   border-radius: 1px;
@@ -137,36 +199,63 @@
   animation-play-state: paused;
 }
 
-/* From the bottom corner nearer her head. */
-.tail {
+/* Her voice in the time line's place: four 2 px bars up to 12 px, out of step. */
+.wave {
   position: absolute;
-  bottom: -9px;
-  width: 12px;
-  height: 10px;
-  overflow: visible;
-  fill: var(--ef-hud-bubble);
+  bottom: 2px;
+  left: 16px;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  height: 12px;
 }
 
-.bubble[data-tail='right'] .tail {
-  right: 14px;
-  transform: scaleX(-1);
+.wave > i {
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: currentcolor;
+  opacity: 0.6;
+  transform: scaleY(0.5);
+  animation: hb-wave 900ms var(--ef-ease-g-fade) infinite alternate;
 }
 
-.bubble[data-tail='left'] .tail {
-  left: 14px;
+.wave > i:nth-child(2) {
+  animation-delay: -300ms;
 }
 
-.bubble[data-tail='bottom'] .tail {
-  left: calc(50% - 6px);
+.wave > i:nth-child(3) {
+  animation-delay: -600ms;
+}
+
+.wave > i:nth-child(4) {
+  animation-delay: -150ms;
+}
+
+@keyframes hb-wave {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
 }
 
 :global(.still) .bubble,
-:global(.still) .timer {
+:global(.still) .body,
+:global(.still) .timer,
+:global(.still) .wave > i {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bubble {
+  .bubble,
+  .body,
+  .wave > i {
     animation: none;
+  }
+
+  .bubble {
+    transition: none;
   }
 }

@@ -56,11 +56,3 @@
   -webkit-mask: url('/art/common/desk-deco-readio-line.png') 0 0 / 2px 2px repeat;
   mask: url('/art/common/desk-deco-readio-line.png') 0 0 / 2px 2px repeat;
 }
-
-/* Cursor streak 240x28 g: the comet streak with its scanlines ending at the caret, kept faint over the words. */
-:global(html[data-art]) .cursor::before {
-  background: currentcolor;
-  opacity: 0.25;
-  -webkit-mask: url('/art/common/desk-deco-dialogsubtitle-cursor.png') center / 120px 14px no-repeat;
-  mask: url('/art/common/desk-deco-dialogsubtitle-cursor.png') center / 120px 14px no-repeat;
-}

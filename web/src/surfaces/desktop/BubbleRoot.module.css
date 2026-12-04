@@ -1,4 +1,4 @@
-/* The native panel follows the size of this root. Its padding leaves room for the tail and the card's shadow. */
+/* The native panel follows the size of this root, fixed per mode by BubbleRoot. Its padding leaves room for the tail. */
 .root {
   /* On the desktop, shared components inside the panel read at 13 px with text-2 as the faintest text. */
   --ef-fs-caption: var(--ef-fs-body);
@@ -22,18 +22,31 @@
     color-mix(in srgb, var(--ef-hud-band) calc(var(--band-a) * 0.09), transparent) 84%,
     transparent
   );
-  --bubble-w: 300px;
-  /* DesktopLayout's fallback insets for the bubble: the top holds the drag strip, the bottom the tail. */
+  /* DesktopLayout's fallback insets for the bubble (BubbleRoot's PAD_*): the top holds the drag strip, the sides and bottom the tail. */
   --pad-x: 16px;
   --pad-bottom: 16px;
   --pad-top: 22px;
   position: relative;
+  box-sizing: border-box;
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--ef-sp-8);
   padding: var(--pad-top) var(--pad-x) var(--pad-bottom);
   background: transparent;
+}
+
+/* The card keeps to the edge that faces her, so the insets native places the panel by stay put while the card grows. */
+.root[data-side='left'] {
+  align-items: flex-end;
+}
+
+.root:is([data-side='above'], [data-side='below']) {
+  align-items: center;
+}
+
+.root[data-side='above'] {
+  justify-content: flex-end;
 }
 
 /* Light: the band turns white under dark text. */
@@ -56,7 +69,7 @@
 
 /* The docked subtitle draws its own bands per line. */
 .sub {
-  width: var(--bubble-w);
+  width: 300px;
 }
 
 /* 快速输入 under what she said, in the same bubble. */

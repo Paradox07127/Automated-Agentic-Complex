@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-6);
-  font: var(--ef-fw-regular) var(--ef-fs-title-2) / 22px var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-title-2) / 24px var(--ef-font-sans);
 }
 
 .row {
@@ -18,7 +18,7 @@
   flex: none;
   width: 18px;
   height: 18px;
-  margin-top: 2px;
+  margin-top: var(--ef-sp-2);
   color: var(--bubble-t2);
 }
 
@@ -54,15 +54,17 @@
   background: var(--ef-hud-ink-rule);
 }
 
-/* Long replies, thoughts and reminders remain readable within the panel; her line grows to half the screen, then scrolls. */
+/* Five 24 px lines at most, then it scrolls; words and paths break only where they may. */
 .text,
 .say {
   min-width: 0;
-  max-height: 198px;
+  max-height: 120px;
   margin: 0;
   overflow: auto;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+  line-break: strict;
   scrollbar-width: thin;
 }
 
@@ -72,8 +74,13 @@
 
 .say {
   isolation: isolate;
-  max-height: var(--bubble-say-h, none);
   color: var(--bubble-t1);
+}
+
+/* Streaming past five lines, the view keeps to the newest words and the top line fades out. */
+.say[data-fade] {
+  -webkit-mask: linear-gradient(transparent, currentcolor 24px);
+  mask: linear-gradient(transparent, currentcolor 24px);
 }
 
 .say :is(ul, ol) { margin: 0; padding-inline-start: 1.55em; }
@@ -88,54 +95,46 @@
   background: var(--ef-overlay-hover);
 }
 
-/* A new line or thought fades in once; the text it streams in after that does not animate. */
-.say,
-.main[data-kind='thought'] .text {
-  animation: text-in 150ms var(--ef-ease-g-fade) both;
+/* While she thinks or streams: three 4 px squares right after the last word, lighting up in turn once a second. */
+.dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+  vertical-align: middle;
 }
 
-@keyframes text-in {
-  from {
-    opacity: 0;
+.dots > i {
+  width: 4px;
+  height: 4px;
+  background: currentcolor;
+  animation: dot 1000ms linear infinite;
+}
+
+.dots > i:nth-child(2) {
+  animation-delay: -667ms;
+}
+
+.dots > i:nth-child(3) {
+  animation-delay: -333ms;
+}
+
+@keyframes dot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  33% {
+    opacity: 1;
   }
 }
 
-/* The caret turned flat (40x13 at .7, soft ends), with the cursor streak ending at it. */
-.cursor {
-  position: relative;
-  display: inline-block;
-  width: 40px;
-  height: 13px;
-  margin-left: 2px;
-  vertical-align: -0.1em;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, currentcolor 43%, transparent) 36%,
-    currentcolor 45% 55%,
-    color-mix(in srgb, currentcolor 43%, transparent) 64%,
-    transparent
-  );
-  opacity: 0.7;
-  animation: carelight 1000ms var(--ef-ease-g-fade) infinite;
-}
-
-/* The streak runs under the text, kept faint so the last words still read. */
-.cursor::before {
-  content: '';
+.sr {
   position: absolute;
-  top: -0.5px;
-  right: 50%;
-  z-index: -1;
-  width: 120px;
-  height: 14px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, currentcolor 10%, transparent) 82%, color-mix(in srgb, currentcolor 25%, transparent));
-}
-
-@keyframes carelight {
-  50% {
-    opacity: 0.2;
-  }
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .btns {
@@ -160,7 +159,7 @@
 
 .btns > button > span {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .note,
@@ -255,11 +254,8 @@
   align-self: flex-start;
 }
 
-/* 关闭 sits on the card's top right corner (the card is the containing block; .acts does not clip it). */
+/* 关闭 inside the card's top right corner, on the card's fill over the text it covers. */
 .x {
-  position: absolute;
-  top: -8px;
-  right: -8px;
   display: grid;
   place-items: center;
   width: 22px;
@@ -267,7 +263,7 @@
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--bubble-t1) 28%, transparent);
   border-radius: 50%;
-  background: var(--ef-hud-bubble);
+  background: var(--hb-fill, var(--ef-hud-bubble));
   color: var(--bubble-t1);
   cursor: pointer;
 }
@@ -287,7 +283,7 @@
 }
 
 .x:hover {
-  background: color-mix(in srgb, var(--bubble-t1) 18%, var(--ef-hud-bubble));
+  background: color-mix(in srgb, var(--bubble-t1) 18%, var(--hb-fill, var(--ef-hud-bubble)));
 }
 
 .act:disabled {
@@ -380,18 +376,14 @@
   }
 }
 
-:global(.still) .say,
-:global(.still) .text,
-:global(.still) .cursor,
+:global(.still) .dots > i,
 :global(.still) .headCard {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fade,
-  .say,
-  .text,
-  .cursor,
+  .dots > i,
   .headCard {
     animation: none;
   }

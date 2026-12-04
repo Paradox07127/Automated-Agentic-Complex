@@ -778,7 +778,7 @@
     "btn": 1
   },
   "src/surfaces/desktop/bubble/HeadBubble.module.css": {
-    "fontPx": 4,
+    "fontPx": 3,
     "space": 9,
     "radius": 2
   },

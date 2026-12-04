@@ -136,6 +136,22 @@ describe('her voiced line', () => {
     expect(said(TEXT)).toBeNull();
   });
 
+  it('draws a voice wave in the time line\'s place while her voice plays, and the time line again once it ended', async () => {
+    const b = await mountBubble();
+    const wave = () => document.querySelector('[data-bubble] [data-voice-wave]');
+    const timer = () => document.querySelector('[data-bubble] [data-bubble-timer]');
+    await b.line('l1', TEXT, { speak: true, utterance_id: 'u1' });
+    await b.line('l1', '', { speak: true, utterance_id: 'u1', final: true });
+    expect(timer()).not.toBeNull();
+    expect(wave()).toBeNull();
+    await b.playback({ u1: 'playing' });
+    expect(wave()?.children).toHaveLength(4);
+    expect(timer()).toBeNull();
+    await b.playback({ u1: 'ended' });
+    expect(wave()).toBeNull();
+    expect(timer()).not.toBeNull();
+  });
+
   it('goes by its words alone while the voice is unreachable', async () => {
     vi.useFakeTimers();
     const b = await mountBubble('unreachable');

@@ -21,7 +21,13 @@ export function Subtitle({ bar, name, onOpen, go, onStop = null }: { bar: Bar; n
           <p className={styles.lines}>
             <span key={bar.id} className={styles.line}>
               {bar.phase === 'thinking' ? '思考中' : fail ? fail.reason : bar.text}
-              {bar.phase === 'streaming' && <span className={bubble.cursor} aria-hidden="true" />}
+              {bar.phase === 'streaming' && (
+                <span className={bubble.dots} aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              )}
             </span>
             {bar.phase === 'interrupted' && (
               <>

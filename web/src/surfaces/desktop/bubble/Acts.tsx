@@ -12,8 +12,6 @@ const VOTES: { value: Vote; label: string; icon: IconName }[] = [
 export interface ActsProps {
   replyLabel?: string;
   onReply: () => void;
-  /** 关闭, only the line or thought shown now; null hides it. */
-  onClose: (() => void) | null;
   /** 有用 and 少说点, for a thought or a line she said on her own: the vote already sent for it; null hides them. */
   vote: { sent: Vote | null; send: (value: Vote) => void } | null;
   /** 停止, while her foreground turn thinks or streams; null hides it. */
@@ -29,7 +27,16 @@ export function StopAct({ onStop }: { onStop: () => void }) {
   );
 }
 
-export function Acts({ replyLabel = '回复', onReply, onClose, vote, onStop = null }: ActsProps) {
+/** 关闭, only the line or thought shown now. */
+export function CloseAct({ onClose }: { onClose: () => void }) {
+  return (
+    <button type="button" className={styles.x} data-region="" title="关闭" aria-label="关闭" onClick={onClose}>
+      <Icon name="close" size={12} />
+    </button>
+  );
+}
+
+export function Acts({ replyLabel = '回复', onReply, vote, onStop = null }: ActsProps) {
   return (
     <div className={styles.acts} data-bubble-acts="">
       <button type="button" className={styles.act} data-region="" onClick={onReply}>
@@ -52,11 +59,6 @@ export function Acts({ replyLabel = '回复', onReply, onClose, vote, onStop = n
             <Icon name={icon} size={14} />
           </button>
         ))}
-      {onClose && (
-        <button type="button" className={styles.x} data-region="" title="关闭" aria-label="关闭" onClick={onClose}>
-          <Icon name="close" size={12} />
-        </button>
-      )}
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { stackQuery } from '../stack/stackQuery';
 import { useHover } from '../stack/useHover';
 import { useSeenReceipt } from '../stack/useSeenReceipt';
 import { useStackActions } from '../stack/useStackActions';
-import { Acts, type ActsProps, StopAct, type Vote } from './bubble/Acts';
+import { Acts, type ActsProps, CloseAct, StopAct, type Vote } from './bubble/Acts';
 import { BubbleInput } from './bubble/BubbleInput';
 import { ConfirmCard } from './bubble/ConfirmCard';
 import { bubbleCards, bubbleLine, bubblePresence } from './bubble/demo';
@@ -33,7 +33,6 @@ import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { fakeDemo, readPresence } from './tags/presence';
-import { useRitual } from './tags/useRitual';
 import bubble from './bubble/Bubble.module.css';
 import styles from './BubbleRoot.module.css';
 
@@ -47,6 +46,25 @@ const NO_PLAYBACK: NonNullable<DesktopState['playback']> = {};
 /** The ids of the thoughts already shown, newest last: the page is made anew each time native wakes the bubble. */
 const SHOWN_THOUGHTS = 'ef.bubble.shownThoughts';
 const KEEP_THOUGHTS = 32;
+
+/** The card's standard width, and its side padding: a final text that fits one row of 288 px gets its own width, 120 at least. */
+const CARD_W = 320;
+const CARD_PAD_X = 16;
+const CARD_MIN_W = 120;
+/** With a time in the kind row, its word and time need this much. */
+const CARD_MIN_W_TIMED = 160;
+const BODY_FONT = '15px "HarmonyOS Sans SC", "PingFang SC", system-ui, sans-serif';
+/** `.root`'s padding: the tail's room, and the drag strip over the card. */
+const PAD_X = 16;
+const PAD_TOP = 22;
+const PAD_BOTTOM = 16;
+/** The tallest card per mode: the text card is padding 13 + kind row 22 + five 24 px lines + one action row 32 + padding 15;
+ *  the approval holds a four-line command, a wrapped title and a note; 快速输入 a five-line text over the box and its error. */
+const CARD_MAX_H = { text: 202, confirm: 300, input: 360 };
+type Mode = keyof typeof CARD_MAX_H;
+/** The hover actions' room under the text card. */
+const ACTS_H = 40;
+const PANEL_W = CARD_W + 2 * PAD_X;
 
 function shownThoughts(): string[] {
   try {
@@ -85,12 +103,14 @@ function useCommands(): { notice: { n: number; text: string } | null; unfold: nu
   return { notice, unfold, again, setAgain };
 }
 
-/** The bottom corner the tail leaves from, toward her head: the side her head is on, else the middle when she is below. */
-function tailOf(a: DesktopAnchor | null): 'left' | 'right' | 'bottom' | null {
+/** The card edge the tail leaves from, toward her: the edge facing her side of the panel, else the side her head is on. */
+function tailOf(a: DesktopAnchor | null): 'left' | 'right' | 'top' | 'bottom' | null {
   const to = a?.toHead;
-  if (!to || (to.dx === 0 && to.dy === 0)) return null;
+  if (!a || !to || (to.dx === 0 && to.dy === 0)) return null;
+  if (a.side === 'left' || a.side === 'right') return a.side === 'left' ? 'right' : 'left';
+  if (a.side === 'above' || a.side === 'below') return a.side === 'above' ? 'bottom' : 'top';
   if (Math.abs(to.dx) >= 40) return to.dx > 0 ? 'right' : 'left';
-  return to.dy > 0 ? 'bottom' : null;
+  return to.dy > 0 ? 'bottom' : 'top';
 }
 
 /**
@@ -117,7 +137,6 @@ export function BubbleRoot() {
   const presence = useMemo(() => bubblePresence(pushed, demo), [pushed, demo]);
   const view = useMemo(() => readPresence(presence), [presence]);
   const cards = useBubbleCards(demoCards);
-  const ritual = useRitual(null, view.ritual);
   const input = useQuickInput();
   const { notice, unfold, again, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
@@ -198,9 +217,11 @@ export function BubbleRoot() {
   let line = false;
   /** A stack card the bubble shows: once put away it moves to native's history. */
   let card: string | null = null;
+  /** The card keeps the standard width whatever its text: it has a row of buttons, a stack card, or text still coming. */
+  let wide = false;
   if (again) {
     main = again.kind === 'thought'
-      ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} ritual={null} composing={input.open != null} />
+      ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} composing={input.open != null} />
       : <Speech bar={{ id: again.id, kind: 'main', text: again.text, phase: 'linger', reason: null, error: null, pinned: false, held: false, left: 0, total: 0, seq: 0 }}
           name="" onOpen={() => openChat(again.id)} />;
     text = again.text;
@@ -222,6 +243,7 @@ export function BubbleRoot() {
     time = formatClock(u.at);
     card = u.id;
     one = <Btn variant="text" size="sm" onClick={() => go({ page: 'settings', group: 'kernel', item: 'capUsd' })}>调整上限</Btn>;
+    wide = true;
     away = { key: `card:${u.id}`, text, ms: lingerMs(text) };
   } else if (hint) {
     kind = hint.variant === 'loading' ? 'error' : 'notice';
@@ -229,6 +251,7 @@ export function BubbleRoot() {
       ? <VoiceHintStackCard card={hint} act={act} />
       : <AvatarLoadingStackCard card={hint} act={act} />;
     text = hint.title;
+    wide = true;
   } else if (cards.failed) {
     const f = cards.failed;
     kind = 'error';
@@ -236,6 +259,7 @@ export function BubbleRoot() {
     text = `${f.title}：${f.reason}`;
     card = f.id;
     one = <Btn variant="text" size="sm" onClick={() => bridge.window.openMain(navRoute({ page: 'tasks', sel: f.task_id }))}>看详情</Btn>;
+    wide = true;
     away = { key: `card:${f.id}`, text, ms: ERROR_MS };
   } else if (bar?.phase === 'error') {
     const { reason, next } = failOf(bar);
@@ -250,6 +274,7 @@ export function BubbleRoot() {
     );
     onClose = () => dispatch({ type: 'close', id: bar.id });
     line = true;
+    wide = true;
   } else if (cards.done) {
     const d = cards.done;
     kind = 'done';
@@ -258,6 +283,7 @@ export function BubbleRoot() {
     time = '刚刚';
     card = d.id;
     one = <Btn variant="text" size="sm" onClick={() => bridge.window.openMain(navRoute(d.task_id ? { page: 'tasks', sel: d.task_id } : { page: 'tasks' }))}>打开</Btn>;
+    wide = true;
     away = { key: `card:${d.id}`, text, ms: lingerMs(text) };
   } else if (cards.look) {
     kind = 'notice';
@@ -269,6 +295,7 @@ export function BubbleRoot() {
     main = <Speech bar={bar} name="" onOpen={() => openChat(bar.id)} />;
     stop = stopOf(bar);
     line = true;
+    wide = true;
   } else if (bar) {
     main = (
       <>
@@ -278,6 +305,7 @@ export function BubbleRoot() {
     );
     stop = stopOf(bar);
     line = true;
+    wide = bar.phase !== 'linger';
     text = bar.text;
     replyTo = { kind: 'line', id: bar.id };
     if (asksFeedback(bar.reason)) vote = voteOn(bar.id);
@@ -287,22 +315,22 @@ export function BubbleRoot() {
     };
     if (bar.phase === 'linger') away = { key: `line:${bar.id}`, text: bar.text, ms: lingerMs(bar.text) };
     if (bar.phase === 'linger' && asksFeedback(bar.reason)) own = { kind: 'line', id: bar.id, text: bar.text };
-  } else if (!bar && (thought || ritual)) {
-    main = <Thought thought={thought} ritual={ritual} composing={input.open != null} />;
-    if (thought) {
-      text = thought.text;
-      replyTo = { kind: 'thought', id: thought.id };
-      vote = voteOn(thought.id);
-      onClose = () => {
-        void feedback(thought.id, 'dismissed');
-        setGoneThoughts((s) => new Set(s).add(thought.id));
-      };
-      away = { key: `thought:${thought.id}`, text: thought.text, ms: lingerMs(thought.text) };
-      own = { kind: 'thought', id: thought.id, text: thought.text };
-    }
+  } else if (!bar && thought) {
+    main = <Thought thought={thought} composing={input.open != null} />;
+    text = thought.text;
+    replyTo = { kind: 'thought', id: thought.id };
+    vote = voteOn(thought.id);
+    onClose = () => {
+      void feedback(thought.id, 'dismissed');
+      setGoneThoughts((s) => new Set(s).add(thought.id));
+    };
+    away = { key: `thought:${thought.id}`, text: thought.text, ms: lingerMs(thought.text) };
+    own = { kind: 'thought', id: thought.id, text: thought.text };
+    wide = Boolean(thought.offer && thought.reply);
   }
   // A side session's answer shows under her line.
   if (line && side) {
+    wide = true;
     main = (
       <div className={bubble.main}>
         {main}
@@ -343,34 +371,60 @@ export function BubbleRoot() {
   }, [showingThought]);
   const extra = notice != null || cards.dropError != null || input.error != null || (replyTo?.id != null && feedbackError === replyTo.id);
   const tail = docked ? null : tailOf(anchor);
-  const room = anchor?.room.width ?? 0;
-  const sizing = room > 0
-    ? ({ '--bubble-w': `${Math.max(160, Math.min(300, Math.floor(room) - 40))}px`, '--bubble-say-h': `${Math.floor(anchor!.room.height / 2)}px` } as CSSProperties)
-    : undefined;
   const acts = replyTo || onClose ? (
-    <Acts key={replyTo?.id ?? 'idle'} replyLabel="回复" onReply={() => input.reply(text, replyTo)} onClose={onClose} vote={vote} onStop={stop} />
+    <Acts key={replyTo?.id ?? 'idle'} replyLabel="回复" onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
   ) : stop ? <StopAct onStop={stop} /> : null;
+  const close = onClose && <CloseAct onClose={onClose} />;
+  // Her line keeps one key from thinking to its end, so the card stays as it grows.
+  const textKey = away?.key ?? (hint ? `card:${hint.id}` : line && bar ? `line:${bar.id}` : 'none');
+  // The width is taken once per text: a final text on one row of 288 px gets its own, anything else 320.
+  const tier = useRef({ key: '', width: CARD_W });
+  if (said && tier.current.key !== textKey) {
+    let width = CARD_W;
+    const ctx = wide || text.includes('\n') ? null : document.createElement('canvas').getContext('2d');
+    if (ctx) {
+      ctx.font = BODY_FONT;
+      // 2 px over: the page draws a run a fraction wider than canvas measures it, and a 1 px short box wraps the last word.
+      const w = Math.ceil(ctx.measureText(text).width) + 2;
+      if (w <= CARD_W - 2 * CARD_PAD_X) width = Math.max(time ? CARD_MIN_W_TIMED : CARD_MIN_W, w + 2 * CARD_PAD_X);
+    }
+    tier.current = { key: textKey, width };
+  }
 
   let body: ReactNode = null;
+  let mode: Mode = 'text';
   if (input.open) {
+    mode = 'input';
     body = (
-      <HeadBubble kind="speech" tail={tail}>
+      <HeadBubble kind="speech" tail={tail} textKey={textKey}>
         {said && main}
         {input.error && <p className={bubble.err} role="alert">{input.error}</p>}
         <BubbleInput open={input.open} state={state} attachment={input.attachment} onDrop={input.drop} onClose={input.close} />
       </HeadBubble>
     );
   } else if (confirm) {
+    mode = 'confirm';
     // Docked, it shows under the subtitle bar.
     body = (
-      <ConfirmCard key={confirm.id} card={confirm} more={waiting} tail={tail} note={decideNote?.text ?? null} act={(a) => {
+      <ConfirmCard key={confirm.id} card={confirm} more={waiting} tail={tail === 'top' ? null : tail} note={decideNote?.text ?? null} act={(a) => {
         if (a.type === 'collapse') setUnfolded(0);
         act(a);
       }} onDetails={() => bridge.window.openMain(navRoute(resolveWorkRoute(plugins, { kind: 'item', id: confirm.id })))} />
     );
   } else if (!docked && (said || extra)) {
     body = (
-      <HeadBubble kind={said ? kind : 'notice'} time={said ? time : undefined} tail={tail} acts={said ? acts : null} one={said ? one : null} timer={said ? timer : null}>
+      <HeadBubble
+        kind={said ? kind : 'notice'}
+        time={said ? time : undefined}
+        tail={tail}
+        width={said ? tier.current.width : CARD_W}
+        textKey={textKey}
+        acts={said ? acts : null}
+        close={said ? close : null}
+        one={said ? one : null}
+        timer={said ? timer : null}
+        speaking={said && line && bar?.utterance != null && state?.playback?.[bar.utterance] === 'playing'}
+      >
         {said && main}
         {notice && (
           <p key={notice.n} className={`${bubble.note} ${bubble.fade}`} role="status">
@@ -386,8 +440,12 @@ export function BubbleRoot() {
 
   // A gap between two things to say (a line closed, the next not yet in) keeps the last card instead of unmounting it.
   const last = useRef<ReactNode>(null);
+  const lastMode = useRef<Mode>('text');
   const [, setLeft] = useState(0);
-  if (body) last.current = body;
+  if (body) {
+    last.current = body;
+    lastMode.current = mode;
+  }
   const leaving = !body && last.current != null;
   useEffect(() => {
     if (!leaving) return;
@@ -398,9 +456,18 @@ export function BubbleRoot() {
     return () => clearTimeout(t);
   }, [leaving]);
   const shown = body ?? last.current;
+  // A fixed size per mode, the card at its top (at its bottom above her): native resizes the panel only when the mode changes.
+  const sized = shown && !(docked && bar) ? lastMode.current : null;
+  const sizing = sized
+    ? ({
+        width: PANEL_W,
+        height: PAD_TOP + CARD_MAX_H[sized] + (sized === 'text' ? ACTS_H : 0) + PAD_BOTTOM,
+        '--card-max': `${CARD_MAX_H[sized]}px`,
+      } as CSSProperties)
+    : undefined;
 
   return (
-    <div ref={rootRef} className={styles.root} style={sizing} data-surface-root="bubble" data-side={anchor?.side} data-docked={anchor?.docked ?? undefined}>
+    <div ref={rootRef} className={styles.root} style={sizing} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor?.side} data-docked={anchor?.docked ?? undefined}>
       {docked && bar && (
         <div className={styles.sub} data-glass="">
           <Subtitle bar={bar} name={state?.character?.name ?? ''} onOpen={() => openChat(bar.id)} go={go} onStop={stopOf(bar)} />

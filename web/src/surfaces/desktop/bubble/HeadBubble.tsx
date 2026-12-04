@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon, type IconName } from '../../../ui/Icon';
 import styles from './HeadBubble.module.css';
 
@@ -12,30 +12,86 @@ const HEAD: Partial<Record<BubbleKind, { icon: IconName; word: string }>> = {
   error: { icon: 'warn', word: '出错' },
 };
 
+/** The card's corner radius and its tail: 16 wide at the base, 12 out; beside her it leaves 20 below the card's top. */
+const R = 16;
+const TAIL_W = 16;
+const TAIL_H = 12;
+const TAIL_TOP = 20;
+
 export interface HeadBubbleProps {
   kind: BubbleKind;
   /** After the kind's word in its row: the time of a reminder, 刚刚 for a result. */
   time?: string | undefined;
-  /** The bottom corner the tail leaves from, toward her head; none while she is not there to point at. */
-  tail?: 'left' | 'right' | 'bottom' | null;
-  /** Shown on hover only: 回复 · 在对话里看全文 · ✕. */
+  /** The edge the tail leaves from, toward her head; none while she is not there to point at. */
+  tail?: 'left' | 'right' | 'top' | 'bottom' | null;
+  /** The card's width: a one-row text's own, else 320. */
+  width?: number;
+  /** What the text is: a new key fades the text in while the card stays. */
+  textKey?: string;
+  /** Shown on hover only, under the card: 回复 · 停止 · the votes. */
   acts?: ReactNode;
+  /** ✕, inside the card's top right corner, on hover only. */
+  close?: ReactNode;
   /** The one action a result or an error always shows (打开, 看详情). */
   one?: ReactNode;
   /** The time line along the bottom: ms left of `total`; it pauses with `paused`. */
   timer?: { key: string; ms: number; total: number; paused: boolean } | null;
+  /** Her voice plays: a wave takes the time line's place. */
+  speaking?: boolean;
   children: ReactNode;
 }
 
 /**
- * The bubble beside her head (the game's headlabel): a dark (light) rounded card, 300 px at most, a 12 × 10 tail from its
- * bottom corner toward her head, the kind's row for a reminder, a result or an error, the actions on hover and a 2 px
- * time line along the bottom. Its top padding drags the panel.
+ * The bubble beside her head (the game's headlabel): one path draws the rounded card and its tail toward her head, fill and
+ * inner rim together; the kind's row for a reminder, a result or an error, the actions on hover under it and a 2 px time
+ * line along the bottom. Its top padding drags the panel.
  */
-export function HeadBubble({ kind, time, tail = null, acts, one, timer, children }: HeadBubbleProps) {
+export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, children }: HeadBubbleProps) {
   const head = HEAD[kind];
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const measure = () => setSize((s) => (s.w === el.offsetWidth && s.h === el.offsetHeight ? s : { w: el.offsetWidth, h: el.offsetHeight }));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Inset half a pixel so the 1 px stroke falls inside the card.
+  const l = 0.5, t = 0.5, r = size.w - 0.5, b = size.h - 0.5, cx = size.w / 2, k = R - 0.5;
+  const ty = TAIL_TOP + TAIL_W / 2;
+  const d = [
+    `M${l + k} ${t}`,
+    tail === 'top' && `L${cx - TAIL_W / 2} ${t}L${cx} ${t - TAIL_H}L${cx + TAIL_W / 2} ${t}`,
+    `L${r - k} ${t}A${k} ${k} 0 0 1 ${r} ${t + k}`,
+    tail === 'right' && `L${r} ${TAIL_TOP}L${r + TAIL_H} ${ty}L${r} ${TAIL_TOP + TAIL_W}`,
+    `L${r} ${b - k}A${k} ${k} 0 0 1 ${r - k} ${b}`,
+    tail === 'bottom' && `L${cx + TAIL_W / 2} ${b}L${cx} ${b + TAIL_H}L${cx - TAIL_W / 2} ${b}`,
+    `L${l + k} ${b}A${k} ${k} 0 0 1 ${l} ${b - k}`,
+    tail === 'left' && `L${l} ${TAIL_TOP + TAIL_W}L${l - TAIL_H} ${ty}L${l} ${TAIL_TOP}`,
+    `L${l} ${t + k}A${k} ${k} 0 0 1 ${l + k} ${t}Z`,
+  ].filter(Boolean).join('');
+
   return (
-    <div className={styles.bubble} data-region="" data-glass="" data-bubble="" data-kind={kind} data-tail={tail ?? undefined}>
+    <div
+      ref={ref}
+      className={styles.bubble}
+      style={width ? { width } : undefined}
+      data-region=""
+      data-glass=""
+      data-bubble=""
+      data-kind={kind}
+      data-tail={tail ?? undefined}
+      data-speaking={speaking ? '' : undefined}
+    >
+      {size.w > 0 && (
+        <svg className={styles.shape} aria-hidden="true">
+          <path d={d} />
+        </svg>
+      )}
       <span className={styles.drag} data-drag="" aria-hidden="true" />
       {head && (
         <p className={styles.kind} data-k={kind}>
@@ -44,24 +100,29 @@ export function HeadBubble({ kind, time, tail = null, acts, one, timer, children
           {time && <span className={styles.time}>{time}</span>}
         </p>
       )}
-      <div className={styles.body}>{children}</div>
+      <div key={textKey} className={styles.body}>{children}</div>
       {one && <div className={styles.one}>{one}</div>}
+      {close && <div className={styles.close}>{close}</div>}
+      {speaking ? (
+        <span className={styles.wave} data-voice-wave="" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+      ) : (
+        timer && (
+          <span
+            key={timer.key}
+            className={styles.timer}
+            data-bubble-timer=""
+            data-paused={timer.paused ? '' : undefined}
+            aria-hidden="true"
+            style={{ '--timer-ms': `${timer.ms}ms`, '--timer-from': String(timer.total > 0 ? timer.ms / timer.total : 1) } as CSSProperties}
+          />
+        )
+      )}
       {acts && <div className={styles.acts}>{acts}</div>}
-      {timer && (
-        <span
-          key={timer.key}
-          className={styles.timer}
-          data-bubble-timer=""
-          data-paused={timer.paused ? '' : undefined}
-          aria-hidden="true"
-          style={{ '--timer-ms': `${timer.ms}ms`, '--timer-from': String(timer.total > 0 ? timer.ms / timer.total : 1) } as CSSProperties}
-        />
-      )}
-      {tail && (
-        <svg className={styles.tail} viewBox="0 0 12 10" aria-hidden="true">
-          <path d="M0 0h12L2 10z" />
-        </svg>
-      )}
     </div>
   );
 }

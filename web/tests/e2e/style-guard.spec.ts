@@ -56,4 +56,23 @@ for (const scheme of ['dark', 'light'] as const) {
     expect(hits).toEqual([]);
     expect(errors).toEqual([]);
   });
+
+  // Shadows are for buttons and frames that show what lies in front; the bubble card and its tail cast none.
+  test(`style guard ${scheme}: the bubble card casts no shadow`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const demo of PANEL_DEMOS.filter((d) => d.path === '/bubble')) {
+      const qs = new URLSearchParams({ ...demo.params, still: '1' }).toString();
+      await page.goto('about:blank');
+      await page.goto(`stack.html#/bubble?${qs}`);
+      await expect(page.locator('[data-surface-root="bubble"]')).toBeAttached();
+      await settle(page);
+      const shadows = await page.locator('[data-bubble], [data-bubble] svg, [data-bubble] svg *').evaluateAll((els) =>
+        els.flatMap((el) => {
+          const s = getComputedStyle(el);
+          return [s.boxShadow, s.filter, s.backdropFilter].filter((v) => v !== 'none').map((v) => `${el.tagName.toLowerCase()}: ${v}`);
+        }),
+      );
+      expect(shadows, demo.name).toEqual([]);
+    }
+  });
 }

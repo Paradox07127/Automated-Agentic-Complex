@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The ritual a tap on her may claim shows in the bubble as her thought's suggested action.
+// The ritual a tap on her may claim no longer shows in the bubble: a pending ritual alone draws no bubble, and a thought
+// shows with her own offer only.
 
 type Call = { op: string; args: unknown[] };
 
@@ -22,7 +23,7 @@ const STATE = {
 const NO_PENDING = { questions: [], questions_more: 0, approvals: [], approvals_more: 0, results: [], results_more: 0, tasks: [], tasks_more: 0, reminders: [], reminders_more: 0 };
 const IDLE = { state: 'idle', activity: '空闲', doing: '空闲', intention: null, backend: null, mood: null };
 
-function presence(over: { ritual?: unknown } = {}) {
+function presence(over: { ritual?: unknown; thought?: unknown } = {}) {
   return { sampled_at: Date.now() / 1000, character_id: 'voice_a', role: IDLE, sessions: [], additional_sessions: 0, pending: NO_PENDING, proactive_speech: true, thought: null, ...over };
 }
 
@@ -31,7 +32,7 @@ function presence(over: { ritual?: unknown } = {}) {
  * desktop.onPresence get the seed at once), every other op resolves; `__calls` records them and `__push` feeds a
  * subscription.
  */
-async function openNative(page: Page, seed: { state: unknown; presence: unknown; claimError?: string }) {
+async function openNative(page: Page, seed: { state: unknown; presence: unknown }) {
   await page.addInitScript((s) => {
     const w = window as unknown as Record<string, unknown>;
     const calls: Call[] = [];
@@ -64,9 +65,6 @@ async function openNative(page: Page, seed: { state: unknown; presence: unknown;
                   subs[op] = (subs[op] ?? []).filter((c) => c !== cb);
                 };
               }
-              if (op === 'desktop.action' && args[0] === 'claimRitual') {
-                return s.claimError ? Promise.reject(Object.assign(new Error(`failed: ${s.claimError}`), { code: 'failed', detail: s.claimError })) : Promise.resolve();
-              }
               return settled();
             };
           },
@@ -86,29 +84,25 @@ const push = (page: Page, op: string, v: unknown) => page.evaluate(([o, x]) => (
 const feed = (page: Page, event: string, data: unknown) => push(page, 'feed.subscribe', { event, id: null, data: JSON.stringify(data) });
 const calls = (page: Page, op: string) =>
   page.evaluate((o) => (window as unknown as { __calls: Call[] }).__calls.filter((c) => c.op === o).map((c) => c.args), op);
-const ritual = (page: Page, name: string) => page.locator('[data-bubble]').getByRole('button', { name, exact: true });
+const RITUAL = { kind: 'report', since: Date.now() / 1000 - 1800 };
+const THOUGHT = { id: 'r-thought', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看报错', reason: 'error', at: 0, session_id: null };
+const ritualButtons = (page: Page) => page.getByRole('button', { name: /^(今日汇报|早安|生日)$/ });
 
-test('a refused ritual shows its reason and remains available to retry', async ({ page }) => {
-  await openNative(page, {
-    state: STATE,
-    presence: presence({ ritual: { kind: 'report', since: Date.now() / 1000 - 1800 } }),
-    claimError: '角色在忙，等这一轮做完',
-  });
-  const button = ritual(page, '今日汇报');
-  await button.click();
-  await expect(page.getByRole('alert')).toHaveText('角色在忙，等这一轮做完');
-  await expect(button).toBeEnabled();
-  await button.click();
-  await expect.poll(() => calls(page, 'desktop.action')).toEqual([['claimRitual'], ['claimRitual']]);
+test('a pending ritual alone draws no bubble, from presence or from the feed', async ({ page }) => {
+  await openNative(page, { state: STATE, presence: presence({ ritual: RITUAL }) });
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+  await expect(page.locator('[data-bubble]')).toHaveCount(0);
+  await feed(page, 'pending', { kinds: ['birthday'], since: new Date().toISOString() });
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+  await expect(page.locator('[data-bubble]')).toHaveCount(0);
+  await expect(ritualButtons(page)).toHaveCount(0);
+  expect(await calls(page, 'desktop.action')).toEqual([]);
 });
 
-test('a ritual presence names shows before the feed says anything; the feed rules after', async ({ page }) => {
-  await openNative(page, { state: STATE, presence: presence({ ritual: { kind: 'report', since: Date.now() / 1000 - 1800 } }) });
-  await expect(ritual(page, '今日汇报')).toBeVisible();
-  await feed(page, 'pending', { kinds: ['birthday'], since: new Date().toISOString() });
-  await expect(ritual(page, '生日')).toBeVisible();
-  await push(page, 'desktop.onPresence', presence({ ritual: { kind: 'report', since: Date.now() / 1000 } }));
-  await expect(ritual(page, '生日')).toBeVisible();
-  await feed(page, 'pending', { kinds: [], since: new Date().toISOString() });
-  await expect(page.locator('[data-bubble]').getByRole('button', { name: /^(今日汇报|生日)$/ })).toHaveCount(0);
+test('a thought with a ritual pending shows her offer and no ritual button', async ({ page }) => {
+  await openNative(page, { state: STATE, presence: presence({ ritual: RITUAL, thought: THOUGHT }) });
+  const card = page.locator('[data-bubble]');
+  await expect(card).toContainText(THOUGHT.text);
+  await expect(card.getByRole('button', { name: THOUGHT.offer, exact: true })).toBeVisible();
+  await expect(ritualButtons(page)).toHaveCount(0);
 });
