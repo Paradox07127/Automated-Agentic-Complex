@@ -10,7 +10,7 @@ export type DockReason = 'hidden' | 'fullscreen' | 'offscreen' | 'stale' | 'noro
 export interface DesktopAnchor {
   panel: DesktopPanel;
   state: AnchorState;
-  side: 'left' | 'right' | 'above' | 'below' | 'corner' | 'menubar' | 'status' | 'mouse';
+  side: 'left' | 'right' | 'above' | 'below' | 'corner' | 'menubar' | 'status' | 'mouse' | 'split';
   docked: DockReason | null;
   /** More than 240pt from her head: the page draws an edge caret toward her. */
   far: boolean;
@@ -137,7 +137,8 @@ export interface DesktopPoses {
 
 export interface DesktopDock {
   open: boolean;
-  side: 'left' | 'right' | 'above';
+  /** `split`: the panel spans her, a column of buttons at each end. */
+  side: 'left' | 'right' | 'above' | 'split';
   compact: boolean;
 }
 

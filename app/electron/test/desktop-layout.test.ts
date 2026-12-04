@@ -15,7 +15,7 @@ const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibl
 const side: ScreenInfo = { id: 2, frame: { x: 1512, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1512, y: 0, w: 1920, h: 1055 } };
 const portrait: ScreenInfo = { id: 3, frame: { x: 0, y: 0, w: 1080, h: 1920 }, visibleFrame: { x: 0, y: 0, w: 1080, h: 1895 } };
 const bubble: PanelRequest = { kind: 'bubble', size: { w: 380, h: 200 }, cardInsets: ZERO_INSETS, visible: true };
-/** DockRoot's card, 180 × 156, in its 16 px padding. */
+/** DockRoot's column, 180 × 156, in its 16 px padding. */
 const dock: PanelRequest = { kind: 'dock', size: { w: 212, h: 188 }, cardInsets: fallbackInsets('dock'), visible: true };
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
@@ -84,33 +84,48 @@ test('docked: the dock\'s corner avoids her; hidden, fullscreen, offscreen or st
   }
 });
 
-test('the dock\'s card beside her torso, GAP out from her torso and face, on her roomier side, else the other, else above her', () => {
+/** A placed dock's column cards, left to right: the two ends of a split card, else its one card. */
+function dockColumns(p: { frame: Rect; side: string }, request = dock): Rect[] {
+  const i = request.cardInsets, card = cardIn(i, p.frame), w = request.size.w - i.left - i.right;
+  return p.side === 'split' ? [{ ...card, w }, { ...card, x: card.x + card.w - w, w }] : [card];
+}
+
+test('the dock splits, a column GAP out each side of her torso and face; one side short of a column, all in one on the other; else above her', () => {
   const at = (body: Rect, screens = [main]) => place({ body, screens, requests: [dock] });
   const k = (body: Rect) => keepOutOf('dock', body, r(body.x + body.w / 2, body.y + body.h, 0, 0), 1);
   let body = r(600, 100, 200, 400);
   assert.deepEqual(k(body), r(644, 272, 112, 236), 'her torso 0.45–0.86 of 400 up and 48 a side, her face to her head top, grown by 8');
   let out = at(body);
-  assert.deepEqual(out.placements.dock, { frame: r(748, 268, 212, 188), side: 'right', docked: null, far: false });
-  const card = cardIn(dock.cardInsets, out.placements.dock!.frame);
-  assert.equal(card.x, k(body).x + k(body).w + 8);
-  assert.equal(card.y + card.h / 2, body.y + 0.655 * body.h);
+  // One column's page each side, the frame spanning her keep-out between them.
+  assert.deepEqual(out.placements.dock, { frame: r(440, 268, 520, 188), side: 'split', docked: null, far: false });
+  const [left, right] = dockColumns(out.placements.dock!) as [Rect, Rect];
+  assert.equal(left.x + left.w, k(body).x - 8);
+  assert.equal(right.x, k(body).x + k(body).w + 8);
+  assert.equal(left.y + left.h / 2, body.y + 0.655 * body.h);
   body = r(1272, 100, 200, 400);
   out = at(body);
   assert.equal(out.placements.dock?.side, 'left');
   assert.equal(cardIn(dock.cardInsets, out.placements.dock!.frame).x + 180, k(body).x - 8);
+  body = r(100, 100, 200, 400);
+  out = at(body);
+  assert.deepEqual(out.placements.dock, { frame: r(248, 268, 212, 188), side: 'right', docked: null, far: false });
   const narrow: ScreenInfo = { id: 5, frame: r(0, 0, 400, 982), visibleFrame: r(0, 0, 400, 957) };
   out = at(r(100, 100, 200, 400), [narrow]);
   assert.deepEqual(out.placements.dock, { frame: r(94, 500, 212, 188), side: 'above', docked: null, far: false });
 });
 
-test('the dock keeps the side it had while that side has room, through a hide', () => {
+test('the dock keeps no side: one column by a screen edge splits again once she has room both sides', () => {
   let { placements: p, memory: mem } = place({ body: r(1272, 100, 200, 400), screens: [main], requests: [dock] });
   assert.equal(p.dock?.side, 'left');
   ({ memory: mem } = place({ body: r(1272, 100, 200, 400), screens: [main], requests: [], memory: mem }));
-  ({ placements: p, memory: mem } = place({ body: r(600, 100, 200, 400), screens: [main], requests: [dock], memory: mem }));
-  assert.deepEqual(p.dock?.frame, r(440, 268, 212, 188), 'left, though her right has more room');
-  ({ placements: p } = place({ body: r(100, 100, 200, 400), screens: [main], requests: [dock], memory: mem }));
-  assert.equal(p.dock?.side, 'right', 'no room left of her');
+  ({ placements: p } = place({ body: r(600, 100, 200, 400), screens: [main], requests: [dock], memory: mem }));
+  assert.equal(p.dock?.side, 'split');
+  // 212 short of either side on a 700 wide screen: room for one column on her right only.
+  const mid: ScreenInfo = { id: 6, frame: r(0, 0, 700, 982), visibleFrame: r(0, 0, 700, 957) };
+  ({ placements: p } = place({ body: r(150, 100, 200, 400), screens: [mid], requests: [dock] }));
+  assert.equal(p.dock?.side, 'right');
+  ({ placements: p } = place({ body: r(250, 100, 200, 400), screens: [mid], requests: [dock] }));
+  assert.equal(p.dock?.side, 'split');
 });
 
 /** A bust whose face runs from 0.7 to 0.95 of her box's height; its widths go by a full figure 0.25 / 0.16 boxes high. */
@@ -156,24 +171,28 @@ test('in a bust the dock\'s card covers neither her face nor her torso', () => {
   for (const b of [body, r(1272, 100, 200, 400)]) {
     const dx = b.x - body.x, at = { ...head, x: head.x + dx };
     const p = place({ body: b, head: at, screens: [main], requests: [dock], bust: BUST }).placements.dock!;
-    const card = cardIn(dock.cardInsets, p.frame);
     assert.equal(p.docked, null);
-    assert.equal(overlaps(card, { ...face, x: face.x + dx }), false, `${p.side}: face`);
-    assert.equal(overlaps(card, { ...torso, x: torso.x + dx }), false, `${p.side}: torso`);
-    close(card.y + card.h / 2, midY(torsoAndFace(b, at, BUST).torso), 'beside her torso\'s middle');
+    for (const card of dockColumns(p)) {
+      assert.equal(overlaps(card, { ...face, x: face.x + dx }), false, `${p.side}: face`);
+      assert.equal(overlaps(card, { ...torso, x: torso.x + dx }), false, `${p.side}: torso`);
+      close(card.y + card.h / 2, midY(torsoAndFace(b, at, BUST).torso), 'beside her torso\'s middle');
+    }
   }
 });
 
-test('a bubble meeting the dock on its side moves up clear of it; one on her other side stays', () => {
-  let { placements: p } = layout(r(600, 100, 200, 400), { requests: [bubble, dock] });
-  assert.deepEqual(p.dock?.frame, r(748, 268, 212, 188));
-  assert.deepEqual(p.bubble?.frame, r(768, 448, 380, 200));
-  assert.equal(overlaps(p.bubble!.frame, cardIn(dock.cardInsets, p.dock!.frame)), false);
-  const memory: LayoutMemory = { bubble: { side: 'left', candidate: null, since: 0, hiddenAt: null },
-    dock: { side: 'right', candidate: null, since: 0, hiddenAt: null } };
-  ({ placements: p } = layout(r(600, 100, 200, 400), { requests: [bubble, dock], memory }));
+test('a bubble meeting the dock\'s column on its side moves up clear of it, on either side of a split dock; one on her other side stays', () => {
+  const left: LayoutMemory = { bubble: { side: 'left', candidate: null, since: 0, hiddenAt: null } };
+  for (const [memory, side, x] of [[undefined, 'right', 768], [left, 'left', 252]] as const) {
+    const { placements: p } = layout(r(600, 100, 200, 400), { requests: [bubble, dock], memory });
+    assert.deepEqual([p.bubble?.side, p.dock?.side], [side, 'split']);
+    assert.deepEqual(p.bubble?.frame, r(x, 448, 380, 200));
+    for (const column of dockColumns(p.dock!)) assert.equal(overlaps(p.bubble!.frame, column), false);
+  }
+  // By the screen's left edge the dock is one column on her right; a narrow bubble on her left stays at her head.
+  const narrow = { ...bubble, size: { w: 120, h: 200 } };
+  const { placements: p } = layout(r(150, 100, 200, 400), { requests: [narrow, dock], memory: left });
   assert.deepEqual([p.bubble?.side, p.dock?.side], ['left', 'right']);
-  assert.deepEqual(p.bubble?.frame, r(252, 300, 380, 200));
+  assert.deepEqual(p.bubble?.frame, r(62, 300, 120, 200));
 });
 
 test('rule 6: the column keeps its side while it fits, and switches only after half a second', () => {
@@ -304,10 +323,10 @@ test('the follower places a shown panel at once, holds inside the dead zone and 
   const b = new Panel({ w: 380, h: 200 }), d = new Panel({ w: 212, h: 188 });
   const f = new DesktopFollow({ bubble: b, dock: d });
   f.tick(sample(r(600, 100, 200, 400), 0), { x: 0, y: 0 });
-  // The bubble's card lifted clear of the dock's on her right.
+  // The bubble's card lifted clear of the split dock's right column.
   assert.deepEqual(b.moves, [{ frame: r(752, 432, 380, 200), animated: false }]);
-  assert.deepEqual(d.moves, [{ frame: r(748, 268, 212, 188), animated: false }]);
-  assert.deepEqual(f.placedCard('dock'), { card: r(764, 284, 180, 156), side: 'right' });
+  assert.deepEqual(d.moves, [{ frame: r(440, 268, 520, 188), animated: false }]);
+  assert.deepEqual(f.placedCard('dock'), { card: r(456, 284, 488, 156), side: 'split' });
   assert.equal(b.anchors.at(-1)?.state, 'settled');
   assert.equal(b.anchors.at(-1)?.side, 'right');
   // A small sway stays inside the dead zone.
@@ -426,6 +445,21 @@ test('while she walks in steps the bubble stays shown and goes along with her', 
   assert.ok(b.moves.length - walked >= 2, `the bubble moved ${b.moves.length - walked} times on the second walk`);
 });
 
+test('while she walks in steps with only the split dock shown, it goes along with her before she stops', () => {
+  const d = new Panel({ w: 212, h: 120 });
+  const f = new DesktopFollow({ dock: d });
+  let t = 0;
+  const at = (x: number, o: { placement?: Rect } = {}) => {
+    f.tick(sample(r(x, 100, 200, 400), t, o), { x: 0, y: 0 });
+    t += 0.1;
+  };
+  at(600, { placement: placementBox(700, 100, 1) });
+  assert.equal(f.placedCard('dock')?.side, 'split');
+  const before = d.moves.length;
+  for (let x = 630; x <= 900; x += 30) at(x);
+  assert.ok(d.moves.length - before >= 1, `the dock moved ${d.moves.length - before} times on the walk`);
+});
+
 // Her body column from `placementBox`, `column` and the visual sample less its padding.
 test('her body column: her visual rect less 24 a side around her anchor, or her capsules with each side at least 60', () => {
   const tracker = new AnchorTracker();
@@ -446,16 +480,16 @@ test('her body column: her visual rect less 24 a side around her anchor, or her 
   assert.equal(narrow.column?.source, 'capsules');
 });
 
-test('on that column the dock goes on her roomier left beside her torso', () => {
+test('on that column the dock splits beside her torso', () => {
   const display: ScreenInfo = { id: 4, frame: r(0, 0, 1920, 1080), visibleFrame: r(0, 0, 1920, 1055) };
   const d = new Panel({ w: 212, h: 188 });
   const lines: string[] = [];
   const f = new DesktopFollow({ dock: d }, (l) => lines.push(l));
   f.tick({ body: r(860, 40, 470, 700), bodyAt: 0, hidden: false, frontFullscreen: false, dragging: false, now: 0, screens: [display],
     placement: placementBox(1100, 33, 1), figure: 'si/default', visual: r(787, 9, 672, 773) }, { x: 0, y: 0 });
-  assert.equal(f.placedCard('dock')?.side, 'left');
+  assert.equal(f.placedCard('dock')?.side, 'split');
   assert.ok(lines.includes('desk: column anchor 1100,33 rect 811,33 624x725 source visual posture standing'));
-  assert.ok(lines.includes('desk: dock frame 801,414 212x188'));
+  assert.ok(lines.includes('desk: dock frame 801,414 598x188'));
 });
 
 test('a panel that follows her logs its frame at most once a minute, the latest one', () => {
@@ -470,9 +504,9 @@ test('a panel that follows her logs its frame at most once a minute, the latest 
   for (let t = 10; t < 60; t += 1) at(500, t);
   const frames = () => lines.filter((l) => l.startsWith('desk: dock frame'));
   assert.equal(d.moves.length, 4);
-  assert.deepEqual(frames(), ['desk: dock frame 801,414 212x188']);
+  assert.deepEqual(frames(), ['desk: dock frame 801,414 598x188']);
   at(500, 61);
-  assert.deepEqual(frames(), ['desk: dock frame 801,414 212x188', 'desk: dock frame 201,414 212x188']);
+  assert.deepEqual(frames(), ['desk: dock frame 801,414 598x188', 'desk: dock frame 201,414 598x188']);
 });
 
 // The wheel: its panel centred where it opened, kept on the screen it opened on.
@@ -504,7 +538,7 @@ test('input below her, then beside her', () => {
 
 test('the command panel keeps clear of the bubble and the dock', () => {
   const { placements: p } = layout(r(600, 300, 200, 400), { requests: [bubble, dock, input] });
-  assert.deepEqual([p.bubble?.side, p.dock?.side, p.cmd?.side], ['right', 'right', 'below']);
+  assert.deepEqual([p.bubble?.side, p.dock?.side, p.cmd?.side], ['right', 'split', 'below']);
   assert.equal(overlaps(p.cmd!.frame, p.bubble!.frame), false);
   assert.equal(overlaps(p.cmd!.frame, p.dock!.frame), false);
 });

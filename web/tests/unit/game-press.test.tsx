@@ -1,5 +1,5 @@
 // ui/game press feedback: the game never moves or shadows a control on press, but for the close and exit keys, which sink
-// onto their shadow; selection out clips run on the cell or tab that loses it.
+// onto their shadow, and the F option rows, which sink 3 px; selection out clips run on the cell or tab that loses it.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameTabs, OptionStack, RailCell } from '../../src/ui/game';

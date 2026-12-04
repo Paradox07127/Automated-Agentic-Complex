@@ -6,7 +6,8 @@ import { boxContains, type Point, type Rect, type ScreenInfo, union } from './pl
 export type PanelKind = 'bubble' | 'chip' | 'dock' | 'cmd' | 'console';
 export type CmdMode = 'ring' | 'input';
 export type DockReason = 'hidden' | 'fullscreen' | 'offscreen' | 'stale' | 'noroom';
-export type PanelSide = 'left' | 'right' | 'above' | 'below' | 'corner' | 'menubar' | 'status' | 'mouse';
+/** `split`, the dock's only: its frame spans her, one column of buttons at each end. */
+export type PanelSide = 'left' | 'right' | 'above' | 'below' | 'corner' | 'menubar' | 'status' | 'mouse' | 'split';
 
 /** Where a panel's visible card sits in its window: the transparent margin on each side. */
 export interface CardInsets { left: number; right: number; top: number; bottom: number }
@@ -383,20 +384,19 @@ class Pass {
     return this.noRoom(r);
   }
 
-  /** The dock's card `GAP` out from her keep-out `k`, its middle at her torso's: on the side it had while that side has the
-   *  room, else on her roomier side, else the other, else above her. */
+  /** The dock's card `GAP` out from her keep-out `k`, its middle at her torso's. `r.size` is one column's page: split, a
+   *  column each side of her while both sides have its room, the frame spanning from the left one to the right one; else
+   *  all in one column on the side that has the room, else above her. */
   dock(r: PanelRequest, k: Rect, body: Rect, head: Rect): PanelPlacement {
     const v = this.v, i = r.cardInsets;
     const top = midY(torsoAndFace(body, head, this.input.bust ?? null).torso) + (r.size.h - i.top - i.bottom) / 2;
-    const last = this.memory.dock?.side;
-    const first: PanelSide = last === 'left' || last === 'right' ? last : maxX(v) - maxX(k) >= k.x - v.x ? 'right' : 'left';
-    for (const side of [first, first === 'left' ? 'right' : 'left', 'above'] as PanelSide[]) {
-      const f = Pass.beside(side, r.size, i, k, v, top, midX(body), 0);
-      if (!f) continue;
-      this.memory.dock = { side, candidate: null, since: 0, hiddenAt: null };
-      return this.placed(f, side, r);
-    }
-    return this.noRoom(r);
+    const at = (s: PanelSide) => Pass.beside(s, r.size, i, k, v, top, midX(body), 0);
+    const left = at('left'), right = at('right');
+    const side: PanelSide = left && right ? 'split' : left ? 'left' : right ? 'right' : 'above';
+    const f = left && right ? { ...left, w: maxX(right) - left.x } : left ?? right ?? at('above');
+    if (!f) return this.noRoom(r);
+    this.memory.dock = { side, candidate: null, since: 0, hiddenAt: null };
+    return this.placed(f, side, r);
   }
 
   /** The chip on the bubble's side of her with its card `GAP` under the bubble's, else above her head; with no bubble shown,
@@ -428,13 +428,18 @@ class Pass {
     return this.placed(f, 'above', r);
   }
 
-  /** The card of a bubble beside her on the dock's side meeting the dock's moves up to `GAP` above it, kept on screen; a
-   *  pinned bubble stays. */
+  /** The card of a bubble beside her on the dock's side meeting the dock's (a split dock's column on its side) moves up to
+   *  `GAP` above it, kept on screen; a pinned bubble stays. */
   liftBubble(): void {
     const b = this.out.bubble, d = this.out.dock;
-    const r = this.input.requests.find((x) => x.kind === 'bubble');
-    if (!b || (b.side !== 'left' && b.side !== 'right') || !d || d.docked !== null || d.side !== b.side || !r || r.pin) return;
-    const dock = cardIn(this.input.requests.find((x) => x.kind === 'dock')?.cardInsets ?? ZERO_INSETS, d.frame);
+    const r = this.input.requests.find((x) => x.kind === 'bubble'), dr = this.input.requests.find((x) => x.kind === 'dock');
+    if (!b || (b.side !== 'left' && b.side !== 'right') || !d || d.docked !== null || (d.side !== b.side && d.side !== 'split')
+      || !r || r.pin || !dr) return;
+    let dock = cardIn(dr.cardInsets, d.frame);
+    if (d.side === 'split') {
+      const w = dr.size.w - dr.cardInsets.left - dr.cardInsets.right;
+      dock = b.side === 'left' ? { ...dock, w } : { ...dock, x: maxX(dock) - w, w };
+    }
     if (!overlaps(cardIn(r.cardInsets, b.frame), dock)) return;
     const y = Math.min(maxY(dock) + GAP - r.cardInsets.bottom, maxY(this.v) - b.frame.h);
     this.out.bubble = this.placed({ ...b.frame, y }, b.side, r);

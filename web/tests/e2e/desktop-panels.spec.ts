@@ -117,7 +117,7 @@ test('dock: closed by native, it shows nothing and reports no region', async ({ 
 });
 
 for (const side of ['right', 'left'] as const)
-  test(`dock (${side}): the rows share one width that ends just past the longest name`, async ({ page }) => {
+  test(`dock (${side}): the rows share one width, at least 204, and the longest name ends before the fade`, async ({ page }) => {
     await open(page, '/dock', { dock: side });
     const rows = page.locator('[data-stub="OptionStack"] button');
     await expect(rows).toHaveCount(4);
@@ -130,9 +130,23 @@ for (const side of ['right', 'left'] as const)
       return { widths: els.map((el) => Math.round(el.getBoundingClientRect().width)), longest: Math.max(...els.map(reach)) };
     }, side === 'left');
     expect(new Set(widths).size).toBe(1);
-    // The fade after the longest name: at most 32 px.
-    expect(widths[0]! - longest).toBeLessThanOrEqual(32);
+    expect(widths[0]).toBeGreaterThanOrEqual(204);
+    // The plate's last 72 px fade out.
+    expect(widths[0]! - longest).toBeGreaterThanOrEqual(72);
   });
+
+test('dock (split): a column at each end of the panel, each a region, the middle none', async ({ page }) => {
+  const sent = await watchOps(page);
+  await page.setViewportSize({ width: 600, height: 200 });
+  await open(page, '/dock', { dock: 'split' });
+  const cols = page.locator('[data-surface-root="dock"] [data-region]');
+  await expect(cols).toHaveCount(2);
+  const [left, right] = [(await cols.nth(0).boundingBox())!, (await cols.nth(1).boundingBox())!];
+  expect(left.x).toBeLessThan(right.x);
+  // Each column 16 px in from its end of the window.
+  expect(Math.abs(right.x + right.width - (600 - 16))).toBeLessThan(1);
+  await expect.poll(async () => ((await sent('window.setInteractiveRegions')).at(-1) as Box[] | undefined)?.length ?? 0).toBe(2);
+});
 
 test('console reports a new content size when it opens', async ({ page }) => {
   const sent = await watchOps(page);

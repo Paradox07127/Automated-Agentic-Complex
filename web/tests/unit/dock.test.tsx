@@ -58,7 +58,7 @@ describe('her hover buttons', () => {
     await flush(async () => {});
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await d.state({ ...STATE, dock: { open: false, side: 'right', compact: false } });
-    expect(group().hasAttribute('data-leaving')).toBe(true);
+    expect(document.querySelector('[data-stub="OptionStack"]')?.hasAttribute('data-leaving')).toBe(true);
     expect(within(group()).getAllByRole('button').map((b) => (b as HTMLElement).style.getPropertyValue('--o'))).toEqual(['3', '2', '1', '0']);
     await flush(async () => vi.advanceTimersByTime(1));
     expect(screen.queryByRole('group', { name: '角色的按钮' })).not.toBeNull();
@@ -74,7 +74,7 @@ describe('her hover buttons', () => {
     await d.state({ ...STATE, dock: { open: false, side: 'right', compact: false } });
     await d.state(STATE);
     await flush(async () => vi.advanceTimersByTime(1000));
-    expect(group().hasAttribute('data-leaving')).toBe(false);
+    expect(document.querySelector('[data-stub="OptionStack"]')?.hasAttribute('data-leaving')).toBe(false);
   });
 
   it('with reduced motion, closed goes at once', async () => {
@@ -95,6 +95,48 @@ describe('her hover buttons', () => {
     expect(document.querySelector('[data-stub="OptionStack"]')?.getAttribute('data-side')).toBe('left');
     await d.state({ ...STATE, dock: { open: true, side: 'right', compact: true } });
     expect(document.querySelector('[data-stub="OptionStack"]')?.hasAttribute('data-compact')).toBe(true);
+  });
+
+  const columns = () => [...document.querySelectorAll('[data-surface-root="dock"] [data-region]')].map((c) => ({
+    col: c.getAttribute('data-col'),
+    side: c.querySelector('[data-stub="OptionStack"]')?.getAttribute('data-side'),
+    rows: [...c.querySelectorAll('button')].map((b) => b.getAttribute('aria-label')),
+    note: c.textContent?.includes('免打扰到') ?? false,
+  }));
+
+  it('split, flank her: 对话 and 语音输入 on her left with their caps toward her, the others and the quiet note on her right', async () => {
+    mount({ ...STATE, quietUntil: Date.now() + 60 * 60_000, dock: { open: true, side: 'split', compact: false } });
+    await flush(async () => {});
+    expect(columns()).toEqual([
+      { col: 'left', side: 'left', rows: ['对话', '语音输入'], note: false },
+      { col: 'right', side: 'right', rows: ['屏幕识读', '隐藏'], note: true },
+    ]);
+    // Only the columns take clicks: the panel's middle, over her, is no region.
+    expect(document.querySelector('[data-surface-root="dock"] [role="group"]')?.hasAttribute('data-region')).toBe(false);
+    expect(within(group()).getAllByRole('button')).toHaveLength(4);
+  });
+
+  it('beside her on one side, all four rows in one column', async () => {
+    mount({ ...STATE, dock: { open: true, side: 'left', compact: false } });
+    await flush(async () => {});
+    expect(columns()).toEqual([{ col: 'left', side: 'left', rows: ['对话', '语音输入', '屏幕识读', '隐藏'], note: false }]);
+  });
+
+  it('split and recording, only 语音输入 stays, in its own column', async () => {
+    mount({ ...STATE, dock: { open: true, side: 'split', compact: false } });
+    await flush(async () => {});
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    await flush(async () => fireEvent.pointerDown(row(/^语音输入$/), { button: 0, pointerId: 1 }));
+    expect(columns()).toEqual([{ col: 'left', side: 'left', rows: ['录音中…松开发送'], note: false }]);
+    expect(row(/^录音中/).hasAttribute('data-live')).toBe(true);
+  });
+
+  it('draws no bracket: each column holds its rows and nothing else', async () => {
+    mount({ ...STATE, dock: { open: true, side: 'split', compact: false } });
+    await flush(async () => {});
+    for (const stack of document.querySelectorAll('[data-stub="OptionStack"]')) {
+      expect([...stack.children].map((c) => c.tagName)).toEqual(['BUTTON', 'BUTTON']);
+    }
   });
 
   it('对话, 给角色看 and 隐藏 go through desktop.action', async () => {

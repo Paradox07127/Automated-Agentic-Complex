@@ -112,8 +112,9 @@ const OFFSETS_FILE = 'desktop-offsets.json';
 /** Her box shorter than this (placement units) keeps only the buttons' keys. */
 const COMPACT_HEIGHT = 200;
 
-/** `desktop.onState`'s `dock`: her hover buttons are open, the side of her they are on, keys only. */
-export interface DockView { open: boolean; side: 'left' | 'right' | 'above'; compact: boolean }
+/** `desktop.onState`'s `dock`: her hover buttons are open, the side of her they are on (`split`: a column each side, at the
+ *  panel's two ends), keys only. */
+export interface DockView { open: boolean; side: 'left' | 'right' | 'above' | 'split'; compact: boolean }
 
 export class DesktopAssembly {
   readonly source: StackSource;
@@ -540,7 +541,7 @@ export class DesktopAssembly {
 
   private dockView(): DockView {
     const side = this.follow.placedCard('dock')?.side, body = this.o.sample().body;
-    return { open: dockOpen(this.dock), side: side === 'left' || side === 'above' ? side : 'right', compact: !!body && body.h < COMPACT_HEIGHT };
+    return { open: dockOpen(this.dock), side: side === 'left' || side === 'above' || side === 'split' ? side : 'right', compact: !!body && body.h < COMPACT_HEIGHT };
   }
 
   private syncPresenceDemand(): void {

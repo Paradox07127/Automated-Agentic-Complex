@@ -1,25 +1,29 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { fxCalm, tokenMs } from '../fx/motion';
+import { fxCalm } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
 import styles from './OptionStack.module.css';
+
+/** A row's leave and the stagger between rows, as OptionStack.module.css plays them. */
+const OUT_MS = 90;
+const STAGGER_MS = 40;
 
 /** 选项列的一行。 */
 export interface OptionStackItem {
   id: string;
   label: string;
   icon: IconName;
-  /** 做不了的原因：键块变禁用色，原因进悬停提示，点了不触发 */
+  /** 做不了的原因：整行变暗，原因进悬停提示，点了不触发 */
   off?: string;
-  /** 正在进行（在录音）：键块变红、图标闪 */
+  /** 正在进行（在录音）：图标落在红色圆底上、闪 */
   live?: boolean;
 }
 
-/** 交互选项列（游戏 F 交互选项）：竖排的行，每行一个深色键块（图标）+ 名字，右端渐隐；悬停描边、整行外移 3 px；一侧带括线。side=left 时镜像。紧凑款只留键块，名字进悬停提示。 */
+/** 交互选项列（游戏 F 交互选项）：竖排的行，每行一块深色底板，朝她的一端是半圆、图标在半圆里，另一端渐隐；悬停加白描边，按下变暗、整行下沉。side=left 时镜像。紧凑款是只留图标的圆键，名字进悬停提示。 */
 export interface OptionStackProps {
   items: readonly OptionStackItem[];
-  /** 列在身体哪一侧：right（默认）从左往右排，left 镜像 */
+  /** 列在她哪一侧：right（默认）半圆在左、往右渐隐，left 镜像 */
   side?: 'left' | 'right';
-  /** 紧凑款：只留键块 */
+  /** 紧凑款：只留图标的圆键 */
   compact?: boolean;
   /** 键盘落在哪一行（同悬停的样子） */
   hot?: string;
@@ -41,17 +45,15 @@ export interface OptionStackProps {
 
 export function OptionStack({ items, side = 'right', compact, hot, note, label, onPick, onPickOff, onPressStart, onPressEnd, leaving, onLeft }: OptionStackProps) {
   const pressed = useRef<string | null>(null);
-  const stackRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef(onLeft);
   leftRef.current = onLeft;
   useEffect(() => {
-    const el = stackRef.current;
-    if (!leaving || !el) return;
+    if (!leaving) return;
     if (fxCalm()) {
       leftRef.current?.();
       return;
     }
-    const t = setTimeout(() => leftRef.current?.(), tokenMs(el, 'dur-g-sns-out', 133) + (items.length - 1) * 33);
+    const t = setTimeout(() => leftRef.current?.(), OUT_MS + (items.length - 1) * STAGGER_MS);
     return () => clearTimeout(t);
     // The row count is fixed once the column starts to leave.
   }, [leaving]);
@@ -67,9 +69,8 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
     if (id != null) onPressEnd?.(id, how);
   };
   return (
-    <div ref={stackRef} className={styles.stack} data-stub="OptionStack" data-side={side} data-compact={compact || undefined} data-leaving={leaving || undefined} role="group" aria-label={label}
+    <div className={styles.stack} data-stub="OptionStack" data-side={side} data-compact={compact || undefined} data-leaving={leaving || undefined} role="group" aria-label={label}
       style={{ '--n': items.length } as CSSProperties}>
-      <i className={styles.rail} aria-hidden="true" />
       {items.map((it, i) => (
         <button
           key={it.id}
@@ -88,8 +89,9 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
           onPointerCancel={end('cancel')}
           onLostPointerCapture={end('cancel')}
         >
-          <span className={styles.key} aria-hidden="true">
-            <Icon name={it.icon} size={16} />
+          <span className={styles.plate} aria-hidden="true" />
+          <span className={styles.ico} aria-hidden="true">
+            <Icon name={it.icon} size={24} />
           </span>
           {!compact && <span className={styles.name}>{it.label}</span>}
         </button>
@@ -105,17 +107,20 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
 }
 
 const ITEMS: OptionStackItem[] = [
-  { id: 'chat', label: '对话', icon: 'send' },
-  { id: 'voice', label: '说话', icon: 'mic' },
-  { id: 'look', label: '给角色看', icon: 'look' },
+  { id: 'chat', label: '对话', icon: 'g-chat' },
+  { id: 'talk', label: '语音输入', icon: 'mic' },
+  { id: 'look', label: '屏幕识读', icon: 'look' },
   { id: 'hide', label: '隐藏', icon: 'eye' },
 ];
 const noop = () => undefined;
 
 export const OptionStackDemos: Array<{ name: string; props: OptionStackProps }> = [
-  { name: 'right', props: { items: ITEMS, hot: 'chat', label: '角色的按钮', onPick: noop } },
-  { name: 'left', props: { items: ITEMS, side: 'left', note: '免打扰到 15:30', onPick: noop } },
-  { name: 'off', props: { items: [ITEMS[0]!, { ...ITEMS[1]!, label: '在听…松开发送', live: true }, { ...ITEMS[2]!, off: '观察已暂停' }], onPick: noop } },
-  { name: 'compact', props: { items: ITEMS, compact: true, onPick: noop } },
-  { name: 'off-pickable', props: { items: [ITEMS[0]!, { ...ITEMS[1]!, off: '没有麦克风权限，点按前往设置' }], onPick: noop, onPickOff: noop } },
+  { name: 'right', props: { items: ITEMS.slice(2), note: '免打扰到 15:30', label: '角色的按钮', onPick: noop } },
+  { name: 'left', props: { items: ITEMS.slice(0, 2), side: 'left', onPick: noop } },
+  { name: 'single', props: { items: ITEMS, onPick: noop } },
+  { name: 'hot', props: { items: ITEMS, hot: 'talk', onPick: noop } },
+  { name: 'recording', props: { items: [{ ...ITEMS[1]!, label: '录音中…松开发送', live: true }], onPick: noop } },
+  { name: 'off', props: { items: [ITEMS[0]!, { ...ITEMS[1]!, off: '没有麦克风权限，点按前往设置' }, { ...ITEMS[2]!, off: '已关闭' }], onPick: noop, onPickOff: noop } },
+  { name: 'compact', props: { items: ITEMS.slice(2), compact: true, onPick: noop } },
+  { name: 'compact-left', props: { items: ITEMS.slice(0, 2), side: 'left', compact: true, hot: 'chat', onPick: noop } },
 ];

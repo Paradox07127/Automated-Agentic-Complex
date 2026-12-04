@@ -48,10 +48,15 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk)
   ];
 }
 
+/** The rows of the left column when the buttons flank her (`dock.side` `split`); the others go right. */
+const LEFT_ROWS = new Set(['chat', 'talk']);
+
 /**
  * `stack.html#/dock`, her hover buttons beside her chest: 对话, 说话, 给她看, 隐藏.
  * Native opens and closes them (`desktop.onState` `dock`) and places the panel; a pick closes them, but 说话, which holds
  * them while it records: held down it records until the release, a short press records until the next click.
+ * Split, the panel spans her: the page reports one column's size, draws 对话 and 说话 at its left end and the others at its
+ * right end, and leaves the middle, over her, without a region.
  */
 export function DockRoot() {
   const [q] = useState(stackQuery);
@@ -126,23 +131,33 @@ export function DockRoot() {
   const [up, setUp] = useState(open);
   if (open && !up) setUp(true);
   const quietUntil = state?.quietUntil != null && state.quietUntil > Date.now() ? state.quietUntil : null;
+  const items = dockItems(state, presence, talk);
+  const note = quietUntil != null && !talk ? `免打扰到 ${formatClock(quietUntil)}` : undefined;
+  const split = dock?.side === 'split';
+  const column = (rows: OptionStackItem[], side: 'left' | 'right', withNote: boolean) =>
+    rows.length > 0 && (
+      <div key={side} className={styles.column} data-region="" data-col={side}>
+        <OptionStack
+          items={rows}
+          side={side}
+          compact={dock?.compact}
+          note={withNote ? note : undefined}
+          onPick={pick}
+          onPickOff={pickOff}
+          onPressStart={onPressStart}
+          onPressEnd={onPressEnd}
+          leaving={!open}
+          onLeft={() => setUp(false)}
+        />
+      </div>
+    );
   return (
     <div ref={rootRef} className={styles.root} data-surface-root="dock" data-side={dock?.side}>
       {up && (
-        <div className={styles.stack} data-region="">
-          <OptionStack
-            items={dockItems(state, presence, talk)}
-            side={dock?.side === 'left' ? 'left' : 'right'}
-            compact={dock?.compact}
-            note={quietUntil != null && !talk ? `免打扰到 ${formatClock(quietUntil)}` : undefined}
-            label="角色的按钮"
-            onPick={pick}
-            onPickOff={pickOff}
-            onPressStart={onPressStart}
-            onPressEnd={onPressEnd}
-            leaving={!open}
-            onLeft={() => setUp(false)}
-          />
+        <div className={styles.cols} role="group" aria-label="角色的按钮" data-split={split || undefined}>
+          {split
+            ? [column(items.filter((it) => LEFT_ROWS.has(it.id)), 'left', false), column(items.filter((it) => !LEFT_ROWS.has(it.id)), 'right', true)]
+            : column(items, dock?.side === 'left' ? 'left' : 'right', true)}
         </div>
       )}
     </div>

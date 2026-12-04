@@ -1,5 +1,5 @@
-/* Shrink-wrapped: the panel takes this box's size; the 16 px padding is DesktopLayout's fallback inset for the dock and
-   holds the bracket and the rows' 3 px nudge. Empty while the buttons are closed. */
+/* Shrink-wrapped to one column: the panel takes this box's size; the 16 px padding is DesktopLayout's fallback inset for
+   the dock and holds the pressed rows' 3 px sink. Empty while the buttons are closed. */
 .root {
   position: relative;
   display: inline-flex;
@@ -10,6 +10,24 @@
   padding: var(--ef-sp-16);
 }
 
-.stack {
+/* Split, both columns share one cell, so the box is the larger of the two; their rows line up from the top. */
+.cols {
+  display: grid;
+}
+
+.column {
   display: flex;
+  grid-area: 1 / 1;
+  align-self: start;
+}
+
+.cols[data-split] .column[data-col='left'] {
+  justify-self: end;
+}
+
+/* The right column at the panel's right end, which native puts as far right of her as the left column is left of her. */
+.cols[data-split] .column[data-col='right'] {
+  position: relative;
+  left: calc(100vw - 100% - 2 * var(--ef-sp-16));
+  justify-self: start;
 }

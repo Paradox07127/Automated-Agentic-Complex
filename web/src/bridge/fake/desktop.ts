@@ -65,8 +65,8 @@ export function fakeAnchor(panel: DesktopPanel, demo: string | null): DesktopAnc
  * `window.onAnchor` and `desktop.*` over demo data; `mode=` picks what the cmd page opens (`at=x,y` its wheel's centre),
  * and the console page opens itself. Besides the anchor demos,
  * `demo=hidden` and `demo=passthrough` set the desktop state, `plugins=` its plug-ins as for settings, `demo=empty` leaves
- * presence with no sessions or pending items; `dock=left|right|above|compact|closed` sets her hover buttons, open on
- * the right by default; `demo=quiet` turns quiet on.
+ * presence with no sessions or pending items; `dock=left|right|above|split|compact|split-compact|closed` sets her hover
+ * buttons, open on the right by default; `demo=quiet` turns quiet on.
  */
 export function createFakeDesktop(
   query: () => URLSearchParams,
@@ -85,8 +85,8 @@ export function createFakeDesktop(
       dock: {
         // The status column's shots show it beside her, so her hover buttons are closed.
         open: query().get('dock') !== 'closed' && !['busy', 'troubled', 'ritual', 'many'].includes(demo() ?? ''),
-        side: (['left', 'above'] as const).find((s) => s === query().get('dock')) ?? 'right',
-        compact: query().get('dock') === 'compact',
+        side: (['left', 'above', 'split'] as const).find((s) => s === query().get('dock') || `${s}-compact` === query().get('dock')) ?? 'right',
+        compact: query().get('dock')?.endsWith('compact') === true,
       },
       character: active ? { id: active.id, name: active.name } : null,
       characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name })),

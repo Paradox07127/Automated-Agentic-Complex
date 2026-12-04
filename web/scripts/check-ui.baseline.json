@@ -1097,9 +1097,8 @@
     "btn": 4
   },
   "src/ui/game/OptionStack.module.css": {
-    "color": 10,
-    "space": 9,
-    "radius": 5
+    "color": 9,
+    "space": 2
   },
   "src/ui/game/OptionStack.tsx": {
     "btn": 1

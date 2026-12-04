@@ -117,6 +117,8 @@ function attachEdge(f: Rect, side: PanelSide): Rect {
     case 'right': return { x: f.x, y: f.y, w: 0, h: f.h };
     case 'left': return { x: maxX(f), y: f.y, w: 0, h: f.h };
     case 'above': return { x: f.x, y: f.y, w: f.w, h: 0 };
+    // A split dock spans her: its columns face her from both ends, so the card's middle line stands for both.
+    case 'split': return { x: f.x + f.w / 2, y: f.y, w: 0, h: f.h };
     default: return { x: f.x, y: maxY(f), w: f.w, h: 0 };
   }
 }
@@ -695,7 +697,7 @@ export class DesktopFollow {
   private attached(shown: PanelKind[]): { kind: PanelKind; frame: Rect; card: Rect; side: PanelSide }[] {
     return shown.flatMap((kind) => {
       const f = this.applied[kind], s = this.sides[kind];
-      if (this.pins[kind] || !f || !s || !['left', 'right', 'above', 'below'].includes(s)) return [];
+      if (this.pins[kind] || !f || !s || !['left', 'right', 'above', 'below', 'split'].includes(s)) return [];
       return [{ kind, frame: f, card: cardIn(this.insets(kind), f), side: s }];
     });
   }

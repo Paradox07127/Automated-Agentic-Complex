@@ -32,6 +32,9 @@ export const DESKTOP_DEMOS: DesktopDemo[] = [
   { name: 'chip-offline', path: '/chip', params: { demo: 'chip-offline', dock: 'closed' } },
   { name: 'dock-right', path: '/dock', params: { dock: 'right' } },
   { name: 'dock-left', path: '/dock', params: { dock: 'left' } },
+  { name: 'dock-split', path: '/dock', params: { dock: 'split', demo: 'quiet' } },
+  { name: 'dock-compact', path: '/dock', params: { dock: 'compact' } },
+  { name: 'dock-split-compact', path: '/dock', params: { dock: 'split-compact' } },
   { name: 'dock-offline', path: '/dock', params: { dock: 'right', demo: 'chip-offline' } },
   { name: 'dock-look-off', path: '/dock', params: { dock: 'right', plugins: 'light_ai' } },
 ];
