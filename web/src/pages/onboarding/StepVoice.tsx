@@ -30,6 +30,7 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
   if (her && !her.voice)
     return <SetRow id="tts" title={`${her.name}念出回答`} desc="没有声线的角色不出声，也不换成系统朗读" control={<Dis>{`${her.name}没有声线，只显示文字`}</Dis>} />;
   const remote = !diag.voiceNone;
+  const local = diag.voiceSource?.provider === 'local-gsv';
   const voice = diag.voice;
   const saveToken = () =>
     void saveVoiceToken(token.trim()).then(
@@ -68,18 +69,22 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
         desc={
           remote ? (
             <>
-              {voice && <StatusLamp size="sm" state={VOICE_TONE[voice.state]} label={voiceText(voice.state, null)} />} <span>自己部署的语音服务，app 只连接</span>
+              {voice && <StatusLamp size="sm" state={VOICE_TONE[voice.state]} label={voiceText(voice.state, null, voice.reason)} />} <span>{local ? '角色包自带声音模型，在本机合成' : '自己部署的语音服务，app 只连接'}</span>
             </>
           ) : (
             '未接语音服务，只显示文字'
           )
         }
-        info="把台词合成语音。要你自己部署的语音服务，地址在设置的「服务」里；app 不打包模型，只用你的服务。"
+        info={
+          local
+            ? '把台词合成语音。角色包自带声音模型，app 在本机合成，不要外部服务；第一次说话前会下载约 2.6 GB 的底模。'
+            : '把台词合成语音。角色包没带声音模型时，要你自己部署的语音服务，地址在设置的「服务」里。'
+        }
         control={null}
       />
       {remote && (
         <>
-          <SetRow
+          {!local && <SetRow
             id="ttsToken"
             title="令牌"
             desc={diag.voiceTokenSet ? '已保存，粘贴新令牌可以替换' : '还没有保存'}
@@ -93,7 +98,7 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
                 </Btn>
               </>
             }
-          />
+          />}
           <VoiceTestRow token={token} indent />
         </>
       )}

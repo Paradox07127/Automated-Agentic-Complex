@@ -28,7 +28,7 @@ export interface ServicesGroupProps {
 
 /** Each service and what uses it. */
 const SERVICES: Array<[ServiceId, string]> = [
-  ['tts', '用于语音播报'],
+  ['tts', '供没有自带声音模型的角色播报'],
   ['motion', '用于生成角色动作'],
   ['mocap', '用于视频动作捕捉'],
   ['llm', 'Pi 选择「兼容 API」时使用'],
@@ -99,7 +99,13 @@ function Service({ id, use, record, runtime, disabled, onStart, onStop, onRestar
   else if (managed) {
     const [tone, text]: [VisualStateKey, string] = kind ? (STATE[kind] ?? ['idle', kind]) : ['idle', '未读取'];
     lamp = <StatusLamp size="sm" state={tone} label={text} />;
-  } else if (id === 'tts') lamp = diag.voice ? <StatusLamp size="sm" state={VOICE_TONE[diag.voice.state]} label={voiceText(diag.voice.state, null, diag.voice.reason)} /> : <StatusLamp size="sm" state="idle" label="未读取" />;
+  } else if (id === 'tts') {
+    // diag.voice is the current character's voice: this card's only while that goes through the external service.
+    const external = diag.voiceSource?.provider === 'remote-ws';
+    lamp = !diag.voice ? <StatusLamp size="sm" state="idle" label="未读取" />
+      : external ? <StatusLamp size="sm" state={VOICE_TONE[diag.voice.state]} label={voiceText(diag.voice.state, null, diag.voice.reason)} />
+      : <StatusLamp size="sm" state="idle" label="当前角色未使用" />;
+  }
   const note = managed ? [rt?.state?.reason, rt?.detail].filter(Boolean).join(' │ ') : '';
 
   const field = (key: 'url' | 'ssh_host' | 'start_script' | 'cwd' | 'command', title: string, placeholder?: string, hint?: string) => (

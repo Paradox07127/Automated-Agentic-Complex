@@ -30,14 +30,15 @@ const TTS_RESULT: Readonly<Record<string, string>> = {
   http_503: '服务暂不可用或模型未就绪',
   start_failed: '语音模块启动出错',
   secret_store_unavailable: '系统凭据存储无法访问',
+  base_failed: '底模下载失败',
 };
 /** speech.py also reports `http_<status>` when the TTS answers with an error; the startup probe's reason is `probe:<code>`. */
 export const ttsText = (code: string): string => {
-  const c = code.startsWith('probe:') ? code.slice(6) : code;
+  const c = code.startsWith('probe:') ? code.slice(6) : code.startsWith('base_failed:') ? 'base_failed' : code;
   return TTS_RESULT[c] ?? (/^http_\d+$/.test(c) ? `服务返回错误 ${c.slice(5)}` : '其他原因');
 };
 
-const SOURCE: Partial<Record<WireVoice['provider'], string>> = { 'remote-ws': '外部服务' };
+const SOURCE: Partial<Record<WireVoice['provider'], string>> = { 'remote-ws': '外部服务', 'local-gsv': '本机引擎' };
 
 /** The label of agentd's voice `provider`; null for none. */
 export function voiceSource(provider: WireVoice['provider']): string | null {
@@ -48,6 +49,7 @@ export function voiceSource(provider: WireVoice['provider']): string | null {
  *  failed and the whole seconds left until a retry. */
 export function voiceText(state: VoiceState, retryLeft: number | null, reason?: string | null): string {
   if (state === 'off') return reason && reason !== 'not_configured' ? `启动失败：${ttsText(reason)}` : TEXT.off;
+  if (state === 'cold' && reason === 'base_downloading') return '底模下载中';
   if (state !== 'unreachable') return TEXT[state];
   const text = reason ? `${TEXT.unreachable}：${ttsText(reason)}` : TEXT.unreachable;
   return retryLeft != null && retryLeft > 0 ? `${text} │ ${Math.ceil(retryLeft)} 秒后可重试` : text;
@@ -57,5 +59,6 @@ const SHORT: Record<VoiceState, string> = { unknown: '检测中', probing: '检�
 
 /** The state in a word or two for a one-line status cell; an off voice that was configured is 启动失败. */
 export function voiceShort(state: VoiceState, reason?: string | null): string {
+  if (state === 'cold' && reason === 'base_downloading') return '下载底模';
   return state === 'off' && reason && reason !== 'not_configured' ? '启动失败' : SHORT[state];
 }

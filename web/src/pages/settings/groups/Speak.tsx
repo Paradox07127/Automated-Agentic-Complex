@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { getBridge } from '../../../bridge';
-import { resetVoice } from '../../../bridge/agentd';
+import { resetVoice, retryVoiceBase } from '../../../bridge/agentd';
 import type { VisualStateKey } from '../../../domain/states';
 import { voiceSource, voiceState, voiceText, type Voice, type VoiceState } from '../../../domain/voiceState';
 import { useCountdown } from '../../../features/approval/useCountdown';
@@ -32,7 +32,7 @@ export const VOICE_TONE: Record<VoiceState, VisualStateKey> = { ready: 'ok', unk
 
 /** 说话: voice and its self-hosted service, when she speaks up, how things reach you. */
 export function SpeakGroup() {
-  const { model, ro: groupRo, agentdOff, diag, native, goRow, perms, recheckPerms } = useSettings();
+  const { model, ro: groupRo, agentdOff, diag, native, goRow, perms, recheckPerms, reload } = useSettings();
   const shown = useRowShown();
   // The proactive rows write to agentd.
   const ro = groupRo || agentdOff;
@@ -59,16 +59,29 @@ export function SpeakGroup() {
     );
   };
   const down = voice?.state === 'unreachable';
+  // A character whose package carries a voice model speaks through the bundled engine, not the 服务 card.
+  const local = source?.provider === 'local-gsv';
   const levels = optionsOf(native?.rows.proactive).filter((o) => o.value !== SILENT_LEVEL);
   const notifyLevels = optionsOf(native?.rows.n_done);
   // agentd updates mute live when saved; diag.muted reflects runtime temporary mute vs saved setting.
   const muteNote = diag.muted == null || diag.muted === (model.value('mute') === true) ? null : '当前运行时静音状态与此处配置不一致，切换上方开关即可即时同步';
   const mute = model.value('mute');
   const toService = { label: '前往配置', onClick: () => goRow('svc_tts', 'services') };
+  // A failed base model download retries the download; any other local failure restarts the engine.
+  const retryLocal = {
+    label: '重试',
+    onClick: () =>
+      voice?.reason?.startsWith('base_failed')
+        ? void retryVoiceBase().then(
+            () => reload('diag'),
+            (e) => model.notify({ message: `重新下载底模失败：${failure(e).text}`, severity: 'danger', persistent: true }),
+          )
+        : reconnect(),
+  };
 
   const voiceDesc = (
     <>
-      {voice && <StatusLamp size="sm" state={VOICE_TONE[voice.state]} label={voiceText(voice.state, retryLeft, voice.reason)} />} <span>{down ? '当前仅使用文字回复' : `${sourceLabel ? `${sourceLabel} │ ` : ''}需自行部署外部语音服务，本应用仅连接使用`}</span>
+      {voice && <StatusLamp size="sm" state={VOICE_TONE[voice.state]} label={voiceText(voice.state, retryLeft, voice.reason)} />} <span>{down ? '当前仅使用文字回复' : local ? `${sourceLabel} │ 角色包自带声音模型，在本机合成` : `${sourceLabel ? `${sourceLabel} │ ` : ''}需自行部署外部语音服务，本应用仅连接使用`}</span>
     </>
   );
 
@@ -80,7 +93,7 @@ export function SpeakGroup() {
           title={labelOf('mute')}
           desc={muteNote ?? '仅文字模式下仍正常生成回复，不播放语音'}
           descTone={muteNote ? 'attention' : undefined}
-          info="使用语音播放角色回复与主动发言，需确保下方外部语音服务处于在线状态。"
+          info="使用语音播放角色回复与主动发言，需确保下方语音处于就绪状态。"
           control={
             <>
               {diag.muted && <StatusLamp size="sm" state="waiting" label="当前已静音" />}
@@ -98,17 +111,21 @@ export function SpeakGroup() {
           }
         />
         {diag.voiceNone ? (
-          <PowerState state="unlinked" mode="block" title="语音服务" reason="后台启动时未配置语音服务，回复仅以文字呈现" action={toService}>
+          <PowerState state="unlinked" mode="block" title="语音服务" reason="当前角色没有自带声音模型，也未配置外部语音服务，回复仅以文字呈现" action={toService}>
             <SetRow id="tts" title={labelOf('tts')} desc="当前仅文字回复" control={null} />
           </PowerState>
         ) : (
-          <Linked down={down} action={toService}>
+          <Linked down={down} local={local} action={local ? retryLocal : toService}>
             <SetRow
               id="tts"
               title={labelOf('tts')}
               desc={voiceDesc}
               descTone={down ? 'bad' : undefined}
-              info="用于将文本合成为语音。需自行部署外部语音服务并在「服务」中配置地址；本应用不内置语音合成模型。"
+              info={
+                local
+                  ? '角色包自带声音模型时，由本应用内置的引擎在本机合成，不需要外部服务；首次说话前会下载约 2.6 GB 的底模。'
+                  : '用于将文本合成为语音。角色包没有自带声音模型时，需自行部署外部语音服务并在「服务」中配置地址。'
+              }
               control={
                 (voice?.state === 'unreachable' || voice?.state === 'cold') && (
                   <Btn disabled={agentdOff} disabledReason="后台服务未运行" onClick={reconnect}>
@@ -117,7 +134,7 @@ export function SpeakGroup() {
                 )
               }
             />
-            <SetRow
+            {!local && <SetRow
               id="ttsJump"
               title="令牌与连接测试"
               desc="位于「设置 › 服务 › 语音服务」"
@@ -127,7 +144,7 @@ export function SpeakGroup() {
                   前往服务
                 </Btn>
               }
-            />
+            />}
           </Linked>
         )}
       </SetSection>
@@ -222,10 +239,10 @@ export function SpeakGroup() {
 }
 
 /** The voice rows; while the service is unreachable they stay, under a 未接入 strip that leads to its address in 服务. */
-function Linked({ down, action, children }: { down: boolean; action: { label: string; onClick: () => void }; children: ReactNode }) {
+function Linked({ down, local, action, children }: { down: boolean; local: boolean; action: { label: string; onClick: () => void }; children: ReactNode }) {
   if (!down) return <>{children}</>;
   return (
-    <PowerState state="unlinked" mode="block" title="语音服务" reason="无法连接外部语音服务，当前仅使用文字回复" action={action}>
+    <PowerState state="unlinked" mode="block" title="语音服务" reason={local ? '本机语音引擎不可用，当前仅使用文字回复' : '无法连接外部语音服务，当前仅使用文字回复'} action={action}>
       {children}
     </PowerState>
   );
