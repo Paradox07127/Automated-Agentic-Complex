@@ -59,10 +59,14 @@ class HooksMixin:
                 self.server.observe_agent_event(event, body)
                 self.server.presence_feed.poke()
             return self._json(200, {})
+        own = self.server.sessions.native_ids().get(event.session_id) if self.server.sessions else None
+        if own and "agentd_origin" in body:
+            # The user's approval hook (the forwarder adds agentd_origin) fires beside the session's own http hook,
+            # which brings this request too; no decision here leaves it to that one card.
+            return self._json(200, {})
         self.server.record_agent_event(event, body)
         if self.server.closing:
             return self._json(503, {"error": "shutting_down"})
-        own = self.server.sessions.native_ids().get(event.session_id) if self.server.sessions else None
         with registry.cv:
             if registry.superseded(event):
                 return self._json(200, {})

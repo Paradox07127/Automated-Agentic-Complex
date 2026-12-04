@@ -180,6 +180,26 @@ process.exit(1);`);
   }
 });
 
+test('an agentd that ends on its own time-and-pid-stamped error: line fails with that code instead of backing off', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'refuse-')), support = join(dir, 's');
+  mkdirSync(support);
+  const script = join(dir, 'agentd.cjs'), configPath = join(dir, 'config.json');
+  writeFileSync(script, String.raw`console.error('2026-12-03T22:00:00.000-05:00 pid=4242 error: local_data_newer_version: agentd.sqlite is from a newer version');
+process.exit(2);`);
+  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir, python: process.execPath,
+    agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
+  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '' });
+  try {
+    supervisor.start();
+    assert.ok(await until(20, () => supervisor.state.kind === 'failed' || supervisor.state.kind === 'backoff'), JSON.stringify(supervisor.state));
+    assert.equal(supervisor.state.kind, 'failed', JSON.stringify(supervisor.state));
+    assert.equal((supervisor.state as { code?: string }).code, 'local_data_newer_version');
+  } finally {
+    await supervisor.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a stop while a restart is stopping agentd wins: agentd stays stopped', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'quit-')), support = join(dir, 's');
   mkdirSync(support);

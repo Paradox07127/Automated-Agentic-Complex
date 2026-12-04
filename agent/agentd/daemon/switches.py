@@ -47,6 +47,8 @@ class SwitchesMixin:
                     self.attention.clear_typed_text()
                 if "agent_sessions" in revoked and self.attention is not None:
                     self.attention.clear_agent_sessions()
+                if {"agent_sessions", "typed_text"} & set(revoked):
+                    self.registry.forget_titles()
                 if "typed_text" in revoked and self.timeline is not None:
                     self.timeline.clear_typed_text()
                 if "window_text" in revoked and self.timeline is not None:

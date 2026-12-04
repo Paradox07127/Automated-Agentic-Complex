@@ -167,6 +167,8 @@ class SessionTailWiringTest(unittest.TestCase):
         self.append(path, lines(claude("user", "s", message={"content": "first"})))
         self.discover()
         self.assertTrue(wait_for(lambda: self.state("claude", "s") == "thinking"))
+        self.server.registry.set_title(("claude", "s"), "first")  # as _log_title keeps it with typed_text
+        self.assertEqual(list(self.server.registry.titles().values()), ["first"])
         at_clear = []
         clear = self.attention.clear_agent_sessions
         with mock.patch.object(self.attention, "clear_agent_sessions",
@@ -174,6 +176,7 @@ class SessionTailWiringTest(unittest.TestCase):
             self.server.share_agent_sessions = False
             self.server.sync_privacy()
         self.assertEqual(at_clear, [False])
+        self.assertEqual(self.server.registry.titles(), {})  # a log-given title can be the first prompt
         self.assertFalse(self.logs.running)
         self.assertTrue(wait_for(lambda: not self.logs._threaded, timeout=tail.TICK_S + 1.0))
         self.append(path, lines(claude("assistant", "s", requestId="r", message={

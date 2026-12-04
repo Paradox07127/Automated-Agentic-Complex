@@ -120,6 +120,8 @@ class WebSearchSettings:
             raise ValueError("invalid_search_key")
         with self._lock:
             saved = {"provider": body.get("provider", self.provider), "url": body.get("url", self.url)}
+            if key is None and saved["provider"] != self.provider:
+                key = ""  # a key is for the provider that issued it
             with setting_secret(self.secrets, self.key_ref, "websearch-", None if key is None else key.strip().encode()) as ref:
                 if ref:
                     saved["key_ref"] = ref

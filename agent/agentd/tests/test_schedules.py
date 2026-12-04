@@ -427,6 +427,15 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-2'})[0], 201)
         self.assertEqual(len(self.store().list()), 2)
 
+    def test_a_create_that_failed_runs_again_on_a_resend_with_its_key(self):
+        body = {'title': '日报', 'instruction': '总结', 'trigger': DAILY, 'enabled': True}
+        ready = self.server.schedules_store
+        with patch.object(self.server, 'schedules_store', return_value=None):
+            self.assertEqual(self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-1'})[0], 503)
+        self.assertEqual(self.server.schedules_store, ready)
+        self.assertEqual(self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-1'})[0], 201)
+        self.assertEqual(len(self.store().list()), 1)
+
     def test_invalid_trigger_and_payload_leave_no_rows(self):
         for trigger in ({**DAILY, 'at': '24:00'}, {**DAILY, 'weekdays': []}, {**DAILY, 'weekdays': [True]},
                         {'kind': 'weekly', 'at': '17:00', 'weekday': 0},

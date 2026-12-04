@@ -229,7 +229,9 @@ export function exitCause(path: string, from: number): string | null {
     const text = chunk.subarray(0, readSync(fd, chunk, 0, chunk.length, start)).toString('utf8').replace(/\r\n/g, '\n').trim();
     if (text === '') return null;
     const traceback = text.lastIndexOf('Traceback (most recent call last):');
-    const cause = traceback !== -1 ? text.slice(traceback) : text.split('\n').findLast((l) => l.startsWith('error:')) ?? text;
+    // agentd stamps each stderr line `<time> pid=<n> ` (daemon/main.py TimestampedStderr).
+    const cause = traceback !== -1 ? text.slice(traceback)
+      : text.split('\n').map((l) => l.replace(/^\S+ pid=\d+ /, '')).findLast((l) => l.startsWith('error:')) ?? text;
     return [...cause].slice(-MAX_DETAIL).join('');
   } catch {
     return null;

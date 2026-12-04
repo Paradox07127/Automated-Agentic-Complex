@@ -739,6 +739,20 @@ class ServerTest(unittest.TestCase):
                 hook.join(5)
                 self.assertEqual(result["body"]["hookSpecificOutput"]["decision"], {"behavior": "allow"})
 
+    def test_an_owned_claude_session_asks_once_when_the_users_approval_hook_also_fires(self):
+        # Its own --settings http hook and the user-level forwarder (which adds agentd_origin) both deliver the request.
+        self.server.sessions = SimpleNamespace(sessions={}, native_ids=lambda: {"A": SimpleNamespace(session_id="own:ab", mode="workspace_write")},
+                                               reap=lambda: None, close=lambda timeout: None)
+        self.server.broker.window = 5.0
+        result = {}
+        hook = threading.Thread(target=lambda: result.update(zip(("status", "body"), self.hook(
+            "claude", "PermissionRequest", tool_name="Bash", tool_input={"command": "npm test"}, agentd_origin={"terminal": "x"}))))
+        hook.start()
+        hook.join(1)
+        self.assertEqual(self.request("GET", "/approvals"), (200, {"approvals": []}))
+        hook.join(6)
+        self.assertEqual(result, {"status": 200, "body": {}})
+
     def test_bypass_suggestion_offers_no_session_choice(self):
         bypass = {"type": "setMode", "mode": "bypassPermissions", "destination": "session"}
         hook, result, card = self.ask_in_background("npm test", [bypass])

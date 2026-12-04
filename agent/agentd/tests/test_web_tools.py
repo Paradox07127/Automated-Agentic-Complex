@@ -334,6 +334,16 @@ class SearchSettingsTests(unittest.TestCase):
         self.assertIsNone(reloaded.backend())
         self.assertEqual(self.secrets._values, {})
 
+    def test_a_new_provider_does_not_get_the_old_providers_key(self):
+        self.settings.update({'provider': 'brave', 'key': 'secret-brave-key'})
+        self.settings.update({'provider': 'tavily'})
+        self.assertIsNone(self.settings.backend())
+        self.assertEqual(self.settings.public(), {'provider': 'tavily', 'url': None, 'key_set': False})
+        self.assertEqual(self.secrets._values, {})
+        self.settings.update({'provider': 'tavily', 'key': 'secret-tavily-key'})
+        self.settings.update({'provider': 'tavily'})
+        self.assertEqual(self.settings.backend(), web.SearchBackend('tavily', None, 'secret-tavily-key'))
+
     def test_searxng_needs_its_address_and_no_key(self):
         self.settings.update({'provider': 'searxng'})
         self.assertIsNone(self.settings.backend())

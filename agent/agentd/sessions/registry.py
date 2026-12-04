@@ -186,6 +186,11 @@ class Registry:
             if session is not None and (named or session.title is None):
                 session.title = title
 
+    def forget_titles(self):
+        with self.cv:
+            for session in self.sessions.values():
+                session.title = None
+
     def titles(self):
         """display_session -> title of the sessions that have one."""
         with self.cv:
