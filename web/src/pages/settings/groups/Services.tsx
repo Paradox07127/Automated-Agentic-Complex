@@ -105,6 +105,10 @@ function Service({ id, use, record, runtime, disabled, onStart, onStop, onRestar
     lamp = !diag.voice ? <StatusLamp size="sm" state="idle" label="未读取" />
       : external ? <StatusLamp size="sm" state={VOICE_TONE[diag.voice.state]} label={voiceText(diag.voice.state, null, diag.voice.reason)} />
       : <StatusLamp size="sm" state="idle" label="当前角色未使用" />;
+  } else {
+    const reachable = rt?.reachable ?? null;
+    lamp = reachable === null ? <StatusLamp size="sm" state="waiting" label="检测中" />
+      : <StatusLamp size="sm" state={reachable ? 'ok' : 'broken'} label={reachable ? '可连接' : '连不上'} />;
   }
   const note = managed ? [rt?.state?.reason, rt?.detail].filter(Boolean).join(' │ ') : '';
 

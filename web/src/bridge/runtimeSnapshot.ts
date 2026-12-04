@@ -36,6 +36,8 @@ export interface RuntimeService {
   pid: number | null;
   /** The last failure's text. */
   detail: string | null;
+  /** Under `url`: whether its port took a connection at the last check; null before one and in other modes. */
+  reachable: boolean | null;
 }
 
 /** Ids only; names come from `character.list`. */

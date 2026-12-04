@@ -36,24 +36,28 @@
       "detail": null,
       "mode": "off",
       "pid": null,
+      "reachable": null,
       "state": null
     },
     "mocap": {
       "detail": null,
       "mode": "off",
       "pid": null,
+      "reachable": null,
       "state": null
     },
     "motion": {
       "detail": null,
       "mode": "off",
       "pid": null,
+      "reachable": null,
       "state": null
     },
     "tts": {
       "detail": null,
       "mode": "off",
       "pid": null,
+      "reachable": null,
       "state": null
     }
   },

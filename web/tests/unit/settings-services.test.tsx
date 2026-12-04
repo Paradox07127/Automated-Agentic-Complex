@@ -70,10 +70,10 @@ const MIXED: Record<ServiceId, ServiceRecord> = {
   llm: { ...OFF, mode: 'url', url: 'http://10.0.0.5:8000/v1' },
 };
 const MIXED_RT: Record<ServiceId, RuntimeService | null> = {
-  tts: { mode: 'ssh', state: { kind: 'running' }, pid: 4321, detail: null },
-  motion: { mode: 'local', state: { kind: 'failed', reason: '进程退出，代码 1' }, pid: null, detail: null },
+  tts: { mode: 'ssh', state: { kind: 'running' }, pid: 4321, detail: null, reachable: null },
+  motion: { mode: 'local', state: { kind: 'failed', reason: '进程退出，代码 1' }, pid: null, detail: null, reachable: null },
   mocap: null,
-  llm: { mode: 'url', state: null, pid: null, detail: null },
+  llm: { mode: 'url', state: null, pid: null, detail: null, reachable: null },
 };
 const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, motion: null, mocap: null, llm: null };
 const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts: OFF, motion: OFF, mocap: OFF, llm: OFF };
@@ -131,6 +131,15 @@ describe('settings › 服务 cards', () => {
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.unreachable } } as WireDiagSlice;
     draw({ ...ALL_OFF, tts: { ...OFF, mode: 'url', url: 'http://10.0.0.5:9880' } }, NONE);
     expect(lamp('语音服务')).toBe('无法连接：连接断开');
+  });
+
+  it('light another service on 地址 by whether its port took a connection at the last check', () => {
+    const url = (reachable: boolean | null): RuntimeService => ({ mode: 'url', state: null, pid: null, detail: null, reachable });
+    draw({ ...ALL_OFF, motion: { ...OFF, mode: 'url', url: 'http://10.0.0.5:7860' }, mocap: { ...OFF, mode: 'url', url: 'http://10.0.0.5:7870' },
+      llm: { ...OFF, mode: 'url', url: 'http://10.0.0.5:8000/v1' } }, { tts: null, motion: url(true), mocap: url(false), llm: url(null) });
+    expect(lamp('动作服务')).toBe('可连接');
+    expect(lamp('动捕服务')).toBe('连不上');
+    expect(lamp(LLM)).toBe('检测中');
   });
 
   it('give start, stop, restart and logs a name and a tooltip, only where the shell runs the service', () => {
@@ -333,7 +342,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     const runtime = bridge().app.runtime.bind(bridge().app);
     vi.spyOn(bridge().app, 'runtime').mockImplementation(async () => {
       const r = await runtime();
-      return { ...r, services: { ...r.services, motion: { mode: 'local', state: { kind: 'failed', reason: '进程退出，代码 1' }, pid: null, detail: null } } };
+      return { ...r, services: { ...r.services, motion: { mode: 'local', state: { kind: 'failed', reason: '进程退出，代码 1' }, pid: null, detail: null, reachable: null } } };
     });
     const ops = bridge().services;
     const stop = vi.spyOn(ops, 'stop').mockResolvedValue({ ok: false, error: 'stop_failed', line: 'ssh: connect to host gpu-box port 22: Connection refused' });

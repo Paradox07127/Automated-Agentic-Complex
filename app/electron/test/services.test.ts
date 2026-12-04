@@ -619,11 +619,11 @@ test('the runtime carries a service\'s external state as `external`, which is no
   const view = (state: SlotState) => ({ mode: 'ssh' as const, state, pid: null, detail: state.kind === 'failed' ? state.reason : null, reachable: null });
   const s = reduced(initialRuntime(0), { kind: 'service', id: 'tts', view: view({ kind: 'external' }) }, 5);
   assert.equal(s.revision, 1);
-  assert.deepEqual(runtimeJson(s).services.tts, { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null });
+  assert.deepEqual(runtimeJson(s).services.tts, { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null, reachable: null });
   assert.equal(reduced(s, { kind: 'service', id: 'tts', view: view({ kind: 'external' }) }, 9), s);
   const failed = reduced(s, { kind: 'service', id: 'tts', view: view({ kind: 'failed', reason: '端口 9880 被占用' }) }, 9);
   assert.deepEqual(runtimeJson(failed).services.tts, { mode: 'ssh', state: { kind: 'failed', reason: '端口 9880 被占用' }, pid: null,
-    detail: '端口 9880 被占用' });
+    detail: '端口 9880 被占用', reachable: null });
   assert.deepEqual(failed.degraded, [{ source: 'service', code: 'service_failed', detail: 'tts' }]);
   assert.notEqual(runtimePhase(s), 'degraded');
   const backoff = reduced(failed, { kind: 'service', id: 'tts', view: view({ kind: 'backoff', seconds: 4 }) }, 9);

@@ -43,10 +43,10 @@ function snapshot(current: string | null, agentd: RuntimeProcess, avatar: Runtim
     visibility: { hidden: false, reason: null, fullscreen_hidden: false, click_through_all: false },
     tts: { provider: 'none', state: 'off', reason: null, retry_after_s: null },
     services: {
-      tts: { mode: 'off', state: null, pid: null, detail: null },
-      motion: { mode: 'off', state: null, pid: null, detail: null },
-      mocap: { mode: 'off', state: null, pid: null, detail: null },
-      llm: { mode: 'off', state: null, pid: null, detail: null },
+      tts: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
+      motion: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
+      mocap: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
+      llm: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
     },
     degraded: [],
   };

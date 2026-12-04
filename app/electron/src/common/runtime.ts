@@ -243,8 +243,8 @@ export function runtimeJson(s: Runtime) {
     tts: { provider: t.provider, state: t.phase, reason: t.reason, retry_after_s: t.retryAfterS },
     services: Object.fromEntries(SERVICE_IDS.map((id) => {
       const v = s.services[id];
-      return [id, { mode: v.mode, state: v.state && wireState(v.state), pid: v.pid, detail: v.detail }];
-    })) as Record<ServiceId, { mode: ServiceMode; state: ReturnType<typeof wireState> | null; pid: number | null; detail: string | null }>,
+      return [id, { mode: v.mode, state: v.state && wireState(v.state), pid: v.pid, detail: v.detail, reachable: v.reachable }];
+    })) as Record<ServiceId, { mode: ServiceMode; state: ReturnType<typeof wireState> | null; pid: number | null; detail: string | null; reachable: boolean | null }>,
     degraded: s.degraded.map((d) => ({ source: d.source, code: d.code, detail: d.detail })),
   };
 }

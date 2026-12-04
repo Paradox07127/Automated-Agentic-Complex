@@ -30,6 +30,6 @@ export function fakeServices(): { ops: ServicesOps; runtime: () => RuntimeSnapsh
       restart: act,
     },
     runtime: () => Object.fromEntries((Object.keys(records) as ServiceId[]).map((id) =>
-      [id, { mode: records[id].mode, state: supervised(id) ? { kind: 'running' as const } : null, pid: null, detail: null }])) as RuntimeSnapshot['services'],
+      [id, { mode: records[id].mode, state: supervised(id) ? { kind: 'running' as const } : null, pid: null, detail: null, reachable: records[id].mode === 'url' ? true : null }])) as RuntimeSnapshot['services'],
   };
 }

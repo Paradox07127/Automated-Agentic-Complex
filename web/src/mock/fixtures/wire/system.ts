@@ -192,8 +192,8 @@ export const WIRE_TTS: Record<WireVoice['state'], WireTts> = {
 
 /** `/diag/state` connections.tts while a character whose package carries a voice model speaks through the bundled engine. */
 export const WIRE_TTS_LOCAL: Record<'ready' | 'base_downloading', WireTts> = {
-  ready: { configured: false, result: 'complete', at: isoAt(14, 20), token_set: false, provider: 'local-gsv', state: 'ready', reason: null, retry_after_s: null },
-  base_downloading: { configured: false, result: null, at: null, token_set: false, provider: 'local-gsv', state: 'cold', reason: 'base_downloading', retry_after_s: null, fraction: 0.42 },
+  ready: { configured: false, result: 'complete', at: isoAt(14, 20), token_set: false, provider: 'local-gsv', state: 'ready', reason: null, retry_after_s: null, processes: { server: 4545, sidecar: 4544 } },
+  base_downloading: { configured: false, result: null, at: null, token_set: false, provider: 'local-gsv', state: 'cold', reason: 'base_downloading', retry_after_s: null, fraction: 0.42, processes: { server: null, sidecar: null } },
 };
 
 /** `/diag/state` connections block. */

@@ -101,25 +101,29 @@
           "mode": "off",
           "state": null,
           "pid": null,
-          "detail": null
+          "detail": null,
+          "reachable": null
         },
         "motion": {
           "mode": "off",
           "state": null,
           "pid": null,
-          "detail": null
+          "detail": null,
+          "reachable": null
         },
         "mocap": {
           "mode": "off",
           "state": null,
           "pid": null,
-          "detail": null
+          "detail": null,
+          "reachable": null
         },
         "llm": {
           "mode": "off",
           "state": null,
           "pid": null,
-          "detail": null
+          "detail": null,
+          "reachable": null
         }
       },
       "degraded": []
