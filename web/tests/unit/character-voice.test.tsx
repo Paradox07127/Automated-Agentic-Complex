@@ -287,6 +287,8 @@ describe('声线包', () => {
     const importPack = vi.spyOn(window.agenticComplex!.voice, 'importPack');
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '导入声线包' })));
     expect(importPack).toHaveBeenCalledWith({ character: 'voice_a' });
+    // The fake import ends on timers; one still pending when the file ends sets state after jsdom is gone.
+    await act(async () => void (await importPack.mock.results[0]!.value));
     cleanup();
     await open({}, [voiceOf([])]);
     await screen.findByText('语音服务上没有这个声线');
