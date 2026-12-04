@@ -2,6 +2,7 @@
 from <name>.partial, checked by sha256, kept under <support dir>/voice-base/<manifest version>/ and, for a tar.gz
 with "unpack", extracted beside it."""
 from dataclasses import dataclass
+import errno
 import hashlib
 import http.client
 import json
@@ -9,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import tarfile
 import threading
 import time
@@ -16,10 +18,12 @@ import urllib.error
 import urllib.request
 
 from fsutil import atomic_write_json
+from infra.platform import lock_file, open_private_file
 
 # {"files": [{"name", "bytes", "sha256", "unpacked"?}, ...]} of the files whose sha256 was checked; "unpacked" names
 # the directory the file's archive was extracted to.
 MARKER = ".verified.json"
+LOCK = ".lock"  # held for a whole download: agentd processes of one user share the root
 PARTIAL = ".partial"
 UNPACKING = ".unpacking"
 SPACE_MARGIN = 256 << 20
@@ -105,10 +109,53 @@ def _sha256(path):
 
 
 def _size(path):
+    """The size of the regular file at path, 0 when there is none; a symlink or reparse point is not followed."""
     try:
-        return path.stat().st_size
+        info = path.lstat()
     except FileNotFoundError:
         return 0
+    return info.st_size if stat.S_ISREG(info.st_mode) and not _linked(info) else 0
+
+
+def _linked(info):
+    """An lstat result is a symlink or, on Windows, another reparse point such as a junction."""
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _real_dir(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISDIR(info.st_mode) and not _linked(info)
+
+
+def _make_parents(root, name):
+    """Creates the directories of name (a path under root) that are missing; OSError when one is a link or no directory."""
+    path = root
+    for part in name.split("/")[:-1]:
+        path = path / part
+        path.mkdir(exist_ok=True)
+        if not _real_dir(path):
+            raise OSError(errno.ELOOP, "not a plain directory", str(path))
+
+
+def _remove_tree(path):
+    """Removes what is at path; a link is removed itself, never what it points to."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if _linked(info) or not stat.S_ISDIR(info.st_mode):
+        path.unlink()
+    else:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def _range_start(content_range):
+    """The first byte of a Content-Range "bytes <first>-<last>/<total>"; None when it is not one."""
+    match = re.fullmatch(r"bytes (\d+)-\d+/(\d+|\*)", content_range or "")
+    return int(match[1]) if match else None
 
 
 def _plain_member(member):
@@ -157,17 +204,30 @@ class BaseModel:
             self._phase = phase
 
     def _download_all(self):
+        if all(self._done(f) for f in self.manifest.files):
+            return None
+        self.root.mkdir(parents=True, exist_ok=True)
+        lock = open_private_file(self.root / LOCK, os.O_RDWR | os.O_CREAT)
+        try:
+            lock_file(lock)
+            verified = self._read_marker()  # what another process finished while this one waited
+            with self._lock:
+                self._verified = verified
+            return self._download_missing()
+        finally:
+            os.close(lock)
+
+    def _download_missing(self):
         missing = [f for f in self.manifest.files if not self._done(f)]
         if not missing:
             return None
-        self.root.mkdir(parents=True, exist_ok=True)
         fetch = [f for f in missing if not self._fetched(f)]
         short = sum(f.bytes - min(_size(self._partial(f)), f.bytes) for f in fetch)
         if self._free_space(self.root) < short + SPACE_MARGIN:
             return State("failed", reason="disk_space")
         for f in missing:
             if f in fetch:
-                self._partial(f).parent.mkdir(parents=True, exist_ok=True)
+                _make_parents(self.root, f.name)
                 if not self._fetch(f):
                     return State("failed", reason=f"download:{f.name}")
                 self._set(State("verifying"))
@@ -198,8 +258,9 @@ class BaseModel:
         an interrupted earlier unpack left there; ValueError for any member but a plain file or directory under it."""
         dest = self.root / f.unpack
         temp = self.root / (f.unpack + UNPACKING)
-        shutil.rmtree(temp, ignore_errors=True)
-        temp.mkdir(parents=True)
+        _make_parents(self.root, f.unpack)
+        _remove_tree(temp)
+        temp.mkdir()
         try:
             with tarfile.open(self.root / f.name, "r:gz") as archive:
                 members = archive.getmembers()
@@ -210,10 +271,10 @@ class BaseModel:
             top = temp / tops.pop()
             if not top.is_dir():
                 raise ValueError(f"{f.name} has no top directory")
-            shutil.rmtree(dest, ignore_errors=True)
+            _remove_tree(dest)
             os.replace(top, dest)
         finally:
-            shutil.rmtree(temp, ignore_errors=True)
+            _remove_tree(temp)
 
     def _fetch(self, f):
         """Brings f's partial to f.bytes; False after RETRIES failed attempts."""
@@ -230,14 +291,21 @@ class BaseModel:
             request = urllib.request.Request(f.url, headers={"Range": f"bytes={have}-"} if have else {})
             try:
                 with self._opener.open(request, timeout=TIMEOUT_S) as response:
-                    # A server that ignores Range answers 200 with the whole file.
+                    # A server that ignores Range answers 200 with the whole file; a 206 that does not start at the
+                    # partial's end cannot be appended, so the partial starts over.
                     resumed = response.status == 206
-                    with open(partial, "ab" if resumed else "wb") as out:
-                        done = have if resumed else 0
-                        while block := response.read(CHUNK):
-                            out.write(block)
-                            done += len(block)
-                            self._progress(f, done)
+                    if resumed and _range_start(response.headers.get("Content-Range")) != have:
+                        partial.unlink(missing_ok=True)
+                    else:
+                        if not resumed:
+                            partial.unlink(missing_ok=True)
+                        flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if resumed else os.O_EXCL)
+                        with os.fdopen(open_private_file(partial, flags), "ab" if resumed else "wb") as out:
+                            done = have if resumed else 0
+                            while done < f.bytes and (block := response.read(min(CHUNK, f.bytes - done))):
+                                out.write(block)
+                                done += len(block)
+                                self._progress(f, done)
             except urllib.error.HTTPError as e:
                 e.close()
                 if e.code == 416:
@@ -270,7 +338,7 @@ class BaseModel:
             return False
         with self._lock:
             unpacked = self._verified[f.name][2]
-        return f.unpack is None or unpacked == f.unpack and (self.root / f.unpack).is_dir()
+        return f.unpack is None or unpacked == f.unpack and _real_dir(self.root / f.unpack)
 
     def _partial(self, f):
         return self.root / (f.name + PARTIAL)

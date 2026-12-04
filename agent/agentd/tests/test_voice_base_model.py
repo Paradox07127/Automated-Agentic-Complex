@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice import base_model  # noqa: E402
 from voice.base_model import BaseModel, load_manifest  # noqa: E402
-from support import serve_in_thread, until  # noqa: E402
+from support import serve_in_thread, until, wait_for  # noqa: E402
 
 SHA_A = hashlib.sha256(b"a").hexdigest()
 
@@ -61,14 +61,17 @@ def tar_gz(*members):
 class FileServer:
     """Serves the files of a directory; records each request's path and Range header.
 
-    range_mode: "on" answers Range with 206, "ignore" answers it with the whole file (200), "416" refuses it.
-    cut: {name: n} sends only the first n bytes of the next full answer for name, then closes the connection."""
+    range_mode: "on" answers Range with 206, "ignore" answers it with the whole file (200), "416" refuses it, "zero"
+    answers it with 206 and the whole file from byte 0.
+    cut: {name: n} sends only the first n bytes of the next full answer for name, then closes the connection.
+    gate: an Event each request waits for before its answer, or None."""
 
     def __init__(self, directory):
         self.directory = Path(directory)
         self.range_mode = "on"
         self.cut = {}
         self.requests = []
+        self.gate = None
         lock = threading.Lock()
         outer = self
 
@@ -82,6 +85,8 @@ class FileServer:
                 with lock:
                     outer.requests.append((name, wanted))
                     cut = outer.cut.pop(name, None)
+                if outer.gate:
+                    outer.gate.wait(10)
                 data = (outer.directory / name).read_bytes()
                 start = 0
                 if wanted and outer.range_mode == "416":
@@ -89,8 +94,8 @@ class FileServer:
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
-                if wanted and outer.range_mode == "on":
-                    start = int(wanted.removeprefix("bytes=").split("-")[0])
+                if wanted and outer.range_mode in ("on", "zero"):
+                    start = int(wanted.removeprefix("bytes=").split("-")[0]) if outer.range_mode == "on" else 0
                     self.send_response(206)
                     self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
                 else:
@@ -287,7 +292,7 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual((model.root / "nltk_data/corpora/cmudict").read_bytes(), b"AH0\n")
         self.assertEqual((model.root / "nltk_data/README").read_bytes(), b"r")
         self.assertEqual(sorted(p.name for p in model.root.iterdir()),
-                         [".verified.json", "config.json", "frontend", "model.bin", "nltk_data"])
+                         [".lock", ".verified.json", "config.json", "frontend", "model.bin", "nltk_data"])
         self.assertEqual(self.model(self.manifest(unpack={"frontend/data.tar.gz": "nltk_data"})).state().name, "ready")
 
     def test_unsafe_archive_fails_and_writes_nothing_outside(self):
@@ -313,7 +318,7 @@ class BaseModelTest(unittest.TestCase):
                 self.assertFalse(outside.exists())
                 self.assertFalse((model.root / "unpacked").exists())
                 self.assertEqual(sorted(p.name for p in model.root.iterdir()),
-                                 [".verified.json", "bad.tar.gz", "config.json", "model.bin"])
+                                 [".lock", ".verified.json", "bad.tar.gz", "config.json", "model.bin"])
                 self.assertEqual(self.model(manifest).state().name, "absent")
                 (model.root / "bad.tar.gz").unlink()
 
@@ -340,6 +345,102 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in unpacked.iterdir()), ["sys.dic", "unk.dic"])
         self.assertEqual((unpacked / "sys.dic").read_bytes(), b"dic")
         self.assertEqual(sorted(p.name for p in (model.root / "frontend").iterdir()), ["dic.tar.gz", "open_jtalk_dic"])
+
+    def test_longer_answer_writes_only_the_manifest_bytes(self):
+        (self.served / "model.bin").write_bytes(self.blobs["model.bin"] + b"\xee" * 5000)
+        progress = []
+        model = self.model(on_progress=lambda done, total: progress.append(done))
+
+        model.start()
+
+        self.assertEqual(self.finish(model).name, "ready")
+        self.assert_files(model)
+        self.assertLessEqual(max(progress), sum(len(d) for d in self.blobs.values()))
+
+    def test_resume_answered_from_another_offset_restarts_the_partial(self):
+        self.server.range_mode = "zero"
+        progress = []
+        model = self.model(on_progress=lambda done, total: progress.append(done))
+        model.root.mkdir(parents=True)
+        (model.root / "model.bin.partial").write_bytes(self.blobs["model.bin"][:5000])
+
+        model.start()
+
+        self.assertEqual(self.finish(model).name, "ready")
+        self.assert_files(model)
+        self.assertLessEqual(max(progress), sum(len(d) for d in self.blobs.values()))
+        self.assertEqual([r for n, r in self.server.requests if n == "model.bin"], ["bytes=5000-", None])
+
+    def test_second_instance_on_the_root_waits_and_downloads_nothing(self):
+        self.server.gate = threading.Event()
+        self.addCleanup(self.server.gate.set)
+        first, second = self.model(), self.model()
+        first.start()
+        until(self, lambda: self.server.requests)
+
+        second.start()
+
+        self.assertFalse(wait_for(lambda: len(self.server.requests) > 1, timeout=0.3))
+        self.server.gate.set()
+        self.assertEqual(self.finish(first).name, "ready")
+        self.assertEqual(self.finish(second).name, "ready")
+        self.assert_files(second)
+        self.assertEqual([n for n, _ in self.server.requests], ["model.bin", "config.json"])
+
+    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
+    def test_symlink_at_the_partial_name_is_replaced_not_written_through(self):
+        outside = self.support.parent / "outside.bin"
+        outside.write_bytes(b"keep")
+        model = self.model()
+        model.root.mkdir(parents=True)
+        (model.root / "model.bin.partial").symlink_to(outside)
+
+        model.start()
+
+        self.assertEqual(self.finish(model).name, "ready")
+        self.assert_files(model)
+        self.assertEqual(outside.read_bytes(), b"keep")
+
+    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
+    def test_symlinked_final_file_or_unpack_directory_is_not_trusted(self):
+        self.serve("frontend/data.tar.gz", tar_gz(({"name": "top/README"}, b"r"),))
+        manifest = self.manifest(unpack={"frontend/data.tar.gz": "nltk_data"})
+        model = self.model(manifest)
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        outside = self.support.parent / "outside"
+        outside.mkdir()
+        (model.root / "model.bin").rename(outside / "model.bin")
+        (model.root / "model.bin").symlink_to(outside / "model.bin")
+        (model.root / "nltk_data").rename(outside / "nltk_data")
+        (model.root / "nltk_data").symlink_to(outside / "nltk_data")
+
+        again = self.model(manifest)
+        self.assertEqual(again.state().name, "absent")
+        again.start()
+
+        self.assertEqual(self.finish(again).name, "ready")
+        self.assert_files(again)
+        self.assertFalse((again.root / "model.bin").is_symlink())
+        self.assertFalse((again.root / "nltk_data").is_symlink())
+        self.assertEqual((again.root / "nltk_data/README").read_bytes(), b"r")
+        self.assertEqual((outside / "model.bin").read_bytes(), self.blobs["model.bin"])
+        self.assertEqual([p.name for p in (outside / "nltk_data").iterdir()], ["README"])
+
+    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
+    def test_symlinked_parent_directory_fails_without_writing_outside(self):
+        self.serve("frontend/g2pw/config.py", b"x = 1\n")
+        outside = self.support.parent / "outside"
+        outside.mkdir()
+        model = self.model()
+        model.root.mkdir(parents=True)
+        (model.root / "frontend").symlink_to(outside)
+
+        model.start()
+
+        state = self.finish(model)
+        self.assertEqual((state.name, state.reason), ("failed", "error:OSError"))
+        self.assertEqual(list(outside.iterdir()), [])
 
 
 class GsvManifestTest(unittest.TestCase):
