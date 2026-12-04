@@ -159,6 +159,7 @@ SCHEMA = (
     "CREATE INDEX IF NOT EXISTS trace_events_kind ON trace_events (kind, stored_at)",
     "CREATE INDEX IF NOT EXISTS trace_events_stored ON trace_events (stored_at)",
     "CREATE INDEX IF NOT EXISTS trace_events_day ON trace_events (day)",
+    "CREATE INDEX IF NOT EXISTS trace_events_day_kind ON trace_events (day, kind)",
     "CREATE INDEX IF NOT EXISTS trace_events_inputs ON trace_events (kind, julianday(t_wall) DESC, id) WHERE kind='input.received'",
     "CREATE INDEX IF NOT EXISTS trace_events_input_turn ON trace_events (turn_id, id) WHERE kind='input.received'",
     "CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY, fact_id TEXT NOT NULL, version INTEGER NOT NULL,"

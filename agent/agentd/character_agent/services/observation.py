@@ -52,7 +52,7 @@ AGENT_KINDS = ('live_hook','agent','prompt')
 SETTLE = 15
 # Runs on captured frames start at least this far apart.
 MIN_GAP = 60
-# With no changed pending frame a run still comes this often.
+# With no changed pending frame the queue is looked at again this often, without a model call.
 IDLE = 600
 # A pending text waits at most this long after it first arrived, so a window that never settles is still read.
 MAX_WAIT = 120
@@ -81,7 +81,7 @@ TEXT_EXPIRY = "UPDATE observation_content SET text='' WHERE rowid IN (SELECT c.r
 STORE_CONTENT = "INSERT INTO observation_content VALUES(?,?,?,?) ON CONFLICT(hash) DO UPDATE SET text=excluded.text,image=excluded.image WHERE text!=excluded.text OR image IS NOT excluded.image"
 # Pending ids come from the covering ready queue first, so table rows (content_hash
 # sits after the large metadata) are read only for pending frames.
-CHANGED_PENDING = "WITH pending AS MATERIALIZED (SELECT f.id FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE f.character_id=? AND p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0) SELECT 1 FROM pending CROSS JOIN observation_frames f ON f.id=pending.id WHERE COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') AND (f.origin NOT IN ('native_ax','local_ocr') OR f.content_hash IS NOT (SELECT old.content_hash FROM observation_frames old JOIN observation_processed done ON done.id=old.id WHERE old.character_id=f.character_id AND old.source_key=f.source_key ORDER BY old.at DESC,old.id DESC LIMIT 1)) LIMIT 1"
+CHANGED_PENDING = "WITH pending AS MATERIALIZED (SELECT f.id FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE f.character_id=? AND p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0) SELECT 1 FROM pending CROSS JOIN observation_frames f ON f.id=pending.id WHERE COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') AND NOT EXISTS (SELECT 1 FROM observation_frames old JOIN observation_processed done ON done.id=old.id WHERE old.character_id=f.character_id AND old.source_key=f.source_key AND old.content_hash=f.content_hash AND done.analysis_id!='expired:fresh') LIMIT 1"
 
 
 # The frame metadata as the window the blacklist judges: an input event's window title is under 'window'.
@@ -1033,6 +1033,10 @@ class ObservationService:
             if not rows: return {'state':'empty'}
             signature=digest([r['id'] for r in rows])
             if not self.pending(1) and self.last_signature: return {'state':'cached'}
+            with self.lock: changed=self.db.execute(CHANGED_PENDING,(character,)).fetchone()
+            if changed is None:
+                # The frames wait, unread, until a change rides with them or they expire; the next look comes IDLE later.
+                self.last_attempt=self.clock();return {'state':'unchanged'}
             self.phase,self.error='analyzing',None
             self.last_attempt=self.clock()
             started=time.monotonic()

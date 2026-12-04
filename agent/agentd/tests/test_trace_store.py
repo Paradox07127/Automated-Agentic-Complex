@@ -171,8 +171,8 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual(self.kinds(), ["model.started"] * 5 + ["gate.decided", "model.started", "playback.ended"])
         self.assertEqual(self.trace.export()[6]["status"], "failed")
 
-        motion = sample()[10]
-        self.assertEqual(self.trace.ingest([motion]), {"accepted": 1, "rejected": []})
+        playback = sample()[9]
+        self.assertEqual(self.trace.ingest([playback]), {"accepted": 1, "rejected": []})
         started()
         dropped = self.trace.export()[-1]
         self.assertEqual(dropped["kind"], "trace.dropped")
@@ -189,6 +189,15 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual(self.trace.export()[-2]["attrs"]["count"], 1)
         self.assertEqual(validate_stream(self.trace.export(with_text=True)), [])
 
+    def test_motion_events_have_their_own_daily_cap(self):
+        self.trace = self.make(daily_cap=2, dropped_every=1000)
+        trace_id = new_trace_id()
+        state = {"origin": "local", "phase": "started", "clip": "c", "behavior_id": None}
+        for _ in range(3):
+            self.trace.emit("motion.state", trace_id, attrs=state)
+        self.trace.emit("model.started", trace_id, attrs={"model": "m", "call": "character_agent"})
+        self.assertEqual(self.kinds(), ["motion.state", "motion.state", "model.started"])
+
     def test_past_the_cap_the_motion_lane_keeps_its_inputs_and_only_agentd_writes_it(self):
         self.trace = self.make(daily_cap=1, dropped_every=1000)
         trace_id = new_trace_id()
@@ -202,7 +211,7 @@ class TraceStoreTest(unittest.TestCase):
         self.trace.emit("behavior.refused", trace_id, attrs={
             "behavior_type": "perform", "trigger_source": "tick", "trigger_event": "idle.t1", "priority": 0,
             "channels": ["full_body"], "reason": "busy"})
-        self.assertEqual(self.kinds(), ["signal.changed", "stage.changed"])
+        self.assertEqual(self.kinds(), ["signal.changed", "stage.changed", "motion.chosen"])
         state = {**sample()[10], "event_id": "d0d0d0d0-0000-4000-8000-000000000003", "kind": "motion.state",
                  "attrs": {"origin": "local", "phase": "started", "clip": "c", "behavior_id": None}}
         self.assertEqual(self.trace.ingest([state]), {"accepted": 0, "rejected": [{"index": 0,

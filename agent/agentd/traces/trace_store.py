@@ -187,7 +187,10 @@ class TraceStore:
                 self.db.execute("DELETE FROM trace_events WHERE stored_at < ?", (now - keep,))
             self.purged_at = now
         if not _kept(event):
-            stored = self.db.execute("SELECT COUNT(*) FROM trace_events WHERE day = ?", (day,)).fetchone()[0]
+            # motion.* comes about once a second all day; its own daily_cap keeps it from crowding out every other kind.
+            motion = event["kind"].startswith("motion.")
+            stored = self.db.execute("SELECT COUNT(*) FROM trace_events WHERE day = ? AND (kind >= 'motion.' AND kind < 'motion/') = ?",
+                                     (day, motion)).fetchone()[0]
             if stored >= self.daily_cap:
                 if not self.dropped:
                     self.dropped_since, self.dropped_day = wall(now), day

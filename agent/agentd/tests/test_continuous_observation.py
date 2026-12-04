@@ -1129,6 +1129,30 @@ class ObservationTests(unittest.TestCase):
         self.source(self.LOG+'tiny',key='xcode')
         self.o.clock=lambda:now+116;self.assertTrue(due())
 
+    def test_a_text_already_read_from_its_window_makes_no_model_call(self):
+        # A window going back to what it showed before (Claude's bare focused prompt between its full views) is not new.
+        now=time.time();due=self.interpreted(now)
+        self.o.clock=lambda:now+70;built=self.source(self.BUILT)
+        self.reply=self.finding(built,'Build succeeded',state='result_observed');self.o.run_once()
+        self.assertEqual(self.attempts(),2)
+        self.o.clock=lambda:now+200;self.source(self.LOG)
+        self.assertEqual(self.o.backlog_count(),1)
+        self.o.clock=lambda:now+1000;self.tick()
+        self.assertEqual(self.attempts(),2)
+        self.o.clock=lambda:now+1010;self.source(self.LOG+'new failure: linker error in Renderer.swift\n'*5)
+        self.o.clock=lambda:now+1100;self.assertTrue(due())
+
+    def test_an_input_value_already_read_makes_no_model_call(self):
+        now=time.time();self.ready();self.o.clock=lambda:now
+        typed=lambda text,n:self.o.ingest('input_event',text,source_key='prompt',
+            metadata={'app':'Xcode','bundle_id':'fixture.editor','window_id':7,'kind':'value','label':'Prompt','id':n})
+        ident=self.source(self.LOG);typed('fix the build',1);self.reply=self.finding(ident);self.o.run_once()
+        self.o.clock=lambda:now+70;typed('',2);self.reply=self.finding(ident);self.o.run_once()
+        self.assertEqual(self.attempts(),2)
+        self.o.clock=lambda:now+140;typed('fix the build',3)
+        self.o.clock=lambda:now+1000;self.tick()
+        self.assertEqual(self.attempts(),2)
+
     def test_a_control_tree_change_runs_but_a_changed_value_waits(self):
         now=time.time();due=self.interpreted(now,nodes=[{'role':'AXStaticText','value':'a'}])
         self.o.clock=lambda:now+5;self.source(self.LOG+'tiny',nodes=[{'role':'AXStaticText','value':'b'}])

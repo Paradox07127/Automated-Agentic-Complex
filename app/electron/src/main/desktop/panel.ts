@@ -325,17 +325,20 @@ export class DesktopPanel implements FollowPanel {
     if (this.isShown) this.poll();
   }
 
-  /** Eases the window from `from` to `to`, one setBounds per step; `frame` is where it shows, and a frozen panel waits. */
+  /** Eases the window from `from` to `to`, one setBounds per step; `frame` is where it shows, and a frozen panel waits
+   *  unless its top-left stays put. */
   private glide(win: BrowserWindow, from: Rect, to: Rect): void {
     const a = this.o.toDip(from), b = this.o.toDip(to);
+    // A key panel stays frozen while it is open: a resize that moves nothing under the pointer must not wait for a thaw.
+    const waits = a.x !== b.x || a.y !== b.y;
     let start = performance.now(), last = start;
     const ms = GLIDE_MS_PER_DIP * Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), Math.abs(b.width - a.width), Math.abs(b.height - a.height));
     this.glideTimer = setInterval(() => {
       if (win.isDestroyed()) return this.endGlide();
-      const now = performance.now();
-      if (this.frozen) start += now - last;
+      const now = performance.now(), held = waits && this.frozen;
+      if (held) start += now - last;
       last = now;
-      if (this.frozen) return;
+      if (held) return;
       const t = ms > 0 ? Math.min(1, (now - start) / ms) : 1, k = t * t * (3 - 2 * t);
       const at = (p: number, q: number) => Math.round(p + (q - p) * k);
       this.frame = t === 1 ? to : { x: at(from.x, to.x), y: at(from.y, to.y), w: at(from.w, to.w), h: at(from.h, to.h) };

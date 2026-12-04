@@ -121,7 +121,7 @@ def _focus(server, enabled, sites_allowed, since, start, end, add):
     return focus
 
 
-def _agent_tools(agent, enabled, since, start, stop, end, add, failed):
+def _agent_tools(agent, enabled, since, start, stop, end, failed):
     """failed: gets run_id -> its `errors` row for each run that failed before stop."""
     tools = {'enabled': enabled, 'by_name': [], 'files_changed': 0, 'run_minutes': 0, 'asked': 0}
     if not enabled or agent is None:
@@ -131,9 +131,7 @@ def _agent_tools(agent, enabled, since, start, stop, end, add, failed):
         for run_id, task_id, error, began, ended, state in store.db.execute(
                 "SELECT run_id,task_id,json_extract(result,'$.error'),started_at,ended_at,state FROM character_runs"
                 ' WHERE started_at<? AND (ended_at>=? OR ended_at IS NULL) AND NOT run_is_retiring(run_id)', (stop, since)):
-            if ended is not None and ended < stop and state == 'completed':
-                add('done', ended)
-            elif ended is not None and ended < stop and state == 'failed':
+            if ended is not None and ended < stop and state == 'failed':
                 failed[run_id] = _error('run', run_id, ended, reason=error, task_id=task_id, run_id=run_id)
             tools['run_minutes'] += max(0, min(ended if ended is not None else end, end) - max(began, start)) / 60
         names = Counter(dict(store.db.execute(
@@ -215,24 +213,17 @@ def _coding_sessions(server, rows, since, stop, add, errors):
                 if kind in ('expired', 'replay_dropped') or not since <= at < stop:
                     continue
                 activity(source, ident, at)
-                if kind in ('done', 'subagent_done', 'error', 'tool_failure'):
+                if kind in ('error', 'tool_failure'):
                     # A tool failure that puts the session in error has two outcomes at the same instant.
-                    state = 'err' if kind in ('error', 'tool_failure') else 'done'
-                    terminals.add((source, ident, at, state, outcome.get('agent_id')))
-    seen_ends = {(source, ident, date.fromtimestamp(at), state) for source, ident, at, state, _ in terminals}
-    for source, ident, at, state, _ in terminals:
-        if state == 'err':
-            errors.append(_error('session', f'{source}:{ident}', at, reason='error', session_id=f'{source}:{ident}'))
-        else:
-            add(state, at)
+                    terminals.add((source, ident, at))
+    failed = {(source, ident, date.fromtimestamp(at)) for source, ident, at in terminals}
+    for source, ident, at in terminals:
+        errors.append(_error('session', f'{source}:{ident}', at, reason='error', session_id=f'{source}:{ident}'))
     for source, ident, at, kind, title in own_ends:
-        state = 'err' if kind == 'error' else 'done'
-        if (source, ident, date.fromtimestamp(at), state) in seen_ends:
-            continue
-        if state == 'err':
+        if kind != 'error':
+            add('done', at)
+        elif (source, ident, date.fromtimestamp(at)) not in failed:
             errors.append(_error('session', f'{source}:{ident}', at, title, 'error', session_id=f'{source}:{ident}'))
-        else:
-            add(state, at)
     for at in first.values():
         add('code', at)
 
@@ -409,7 +400,7 @@ def brief_day(server, day: date, now: float):
                 add('done', at)
             else:
                 errors.append(_error('task', task_id, at, title, reason, task_id=task_id, run_id=run_id))
-    tools = _agent_tools(server.character_agent, switches['agent'], since, start, stop, end, add, runs)
+    tools = _agent_tools(server.character_agent, switches['agent'], since, start, stop, end, runs)
     if switches['code']:
         _coding_sessions(server, rows, since, stop, add, errors)
     _failed_turns(rows, since, stop, runs, errors)

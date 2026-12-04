@@ -163,6 +163,14 @@ class SemanticTests(unittest.TestCase):
         self.c.semantic.run('proactive_decide', '<task>Return JSON.</task>', {})
         self.assertNotIn('Japanese', self.sessions[-1].calls[0]['system_prompt'])
 
+    def test_the_ten_minute_summary_is_written_in_the_reply_language(self):
+        from observation.summary import INSTRUCTIONS
+        self.c.settings.save({'reply_language': 'ja'})
+        self.c.semantic.run('observation_summary', INSTRUCTIONS, {})
+        system = self.sessions[-1].calls[0]['system_prompt']
+        self.assertIn('Write the free-text values in Japanese', system)
+        self.assertNotIn('English', system)
+
     def test_only_memory_extract_gets_the_profile_and_no_purpose_gets_goals(self):
         for purpose, profile in (('memory_extract', True), ('observation_brief', False), ('thought', False)):
             with self.subTest(purpose=purpose):

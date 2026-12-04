@@ -27,7 +27,7 @@ State what the record does not show (a reply or result not shown, a send not see
 </keep>
 <output>
 A JSON object: {"title": "at most 80 characters", "description": "one sentence to the user, in the second person", "apps": ["app names"], "summary": "one or two short paragraphs: where each thread stands at the end of the ten minutes", "prior": "what from evidence.previous goes on here, one sentence, or empty", "threads": [{"name": "the thread", "points": ["2 to 6 concrete points"]}], "not_seen": ["what the record could not show that a reader might assume: images and video, windows not read or with a password field, a section cut short (\\"… more actions\\"), results that had not come yet"]}.
-English, at most 2500 characters in all; fewer threads and points when the record holds less.
+At most 2500 characters in all; fewer threads and points when the record holds less.
 </output>"""
 
 

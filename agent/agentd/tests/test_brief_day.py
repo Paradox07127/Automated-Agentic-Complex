@@ -270,6 +270,25 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual([items[k]['today'] for k in ('mem', 'rem')], [1, 1])
         self.assertEqual([items[k]['today'] for k in ('voice', 'mask', 'shot', 'cost')], [2, 3, 1, 0.5])
 
+    def test_done_counts_only_what_the_tasks_page_lists(self):
+        from character_agent.services.store import RunStore
+        from sessions.events import normalize_claude
+        self.permissions['agent_sessions'] = True
+        plugins.resolved.update(coding_sessions=True, personal_agent=True)
+        store = RunStore(Path(self.tmp_root) / 'runs.sqlite')
+        self.addCleanup(store.close)
+        self.server.character_agent = SimpleNamespace(store=store, workspace=None)
+        # Not tasks: a background run of hers and a session the app did not start.
+        store.db.execute("INSERT INTO character_runs(run_id,conversation_id,character_id,generation,state,started_at,ended_at,result)"
+                         " VALUES('semantic-1','c','aster',0,'completed',?,?,'{\"purpose\":\"observation_interpret\"}')",
+                         (self.now - 10, self.now))
+        self.server.registry.ingest(normalize_claude({'session_id': 'ext', 'hook_event_name': 'Stop', 'cwd': '/w'}, now=self.now))
+        self.assertEqual(self.brief()['items']['done']['today'], 0)
+        self.db.execute("INSERT INTO task_events VALUES('t',1,'succeeded',?,NULL)", (self.now,))
+        self.db.execute("INSERT INTO own_sessions (session_id,target,cwd,title,state,started_at,updated_at)"
+                        " VALUES ('own:a','codex','/w','a','done',?,?)", (self.now - 60, self.now))
+        self.assertEqual(self.brief()['items']['done']['today'], 2)
+
     def test_agent_and_coding_sources_are_independent(self):
         from character_agent.services.interactions import InteractionService
         from character_agent.services.store import RunStore
@@ -299,7 +318,7 @@ class BriefDayTest(unittest.TestCase):
         store.db.execute("INSERT INTO character_run_events VALUES('r',1,'tool_started',?,?)",
                          (json.dumps({'tool': 'artifact_read', 'tool_call_id': 'c1'}), self.now))
         result = self.brief()
-        self.assertEqual([result['items'][k]['today'] for k in ('done', 'err', 'code')], [2, 0, 0])
+        self.assertEqual([result['items'][k]['today'] for k in ('done', 'err', 'code')], [1, 0, 0])
         self.assertEqual(result['her']['tools']['run_minutes'], 2)
         self.assertEqual(result['her']['tools']['files_changed'], 1)
         self.assertEqual(result['her']['tools']['asked'], 1)
