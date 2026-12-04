@@ -3,7 +3,7 @@ import re
 import unicodedata
 
 TITLE_MAX = 60  # graphemes of a session's title
-# api/hooks.py's MACHINE_BLOCK widened to every paired tag: CLI-injected context, command echoes and the user's own.
+# Every paired tag: CLI-injected context, command echoes and the user's own.
 MACHINE_BLOCK = re.compile(r"<(?P<tag>[A-Za-z][\w:.-]*)(?:\s[^<>]*)?>.*?</(?P=tag)\s*>", re.DOTALL)
 TAG = re.compile(r"</?[A-Za-z][\w:.-]*(?:\s[^<>]*)?/?>")
 ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)?", re.DOTALL)  # terminal sequences

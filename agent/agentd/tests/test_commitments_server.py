@@ -399,16 +399,17 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual(len(self.feed("announce")), 1)
 
     def test_waiting_for_claude_is_said_when_a_claude_session_is_done(self):
-        enable_plugins(self, "coding_sessions")  # the session ends through /hook
+        enable_plugins(self, "coding_sessions")  # the sessions end through their logs
         item = self.server.commitments.add("看测试结果", None, trigger={"kind": "session_done", "agent": "claude"})
         self.server.feed.publish("commitment", {"action": "added", "commitment": item})
         stop = {"hook_event_name": "Stop", "session_id": "B"}
         self.server.observe_agent_event(normalize_codex(stop), stop, logged=True)  # as the Codex session log gives it
-        self.request("POST", "/hook/claude", {"hook_event_name": "PreToolUse", "session_id": "A", "tool_name": "Read"},
-                     token=test_server.HOOK)
+        tool = {"hook_event_name": "PreToolUse", "session_id": "A", "tool_name": "Read"}
+        self.server.observe_agent_event(normalize_claude(tool), tool, logged=True)
         self.server._commitments_due()
         self.assertEqual(self.feed("announce"), [])
-        self.request("POST", "/hook/claude", {"hook_event_name": "Stop", "session_id": "A"}, token=test_server.HOOK)
+        stop = {"hook_event_name": "Stop", "session_id": "A"}
+        self.server.observe_agent_event(normalize_claude(stop), stop, logged=True)
         self.server._commitments_due()
         self.assertEqual([(a["kind"], a["headline"]) for a in self.feed("announce")],
                          [("reminder_due", "日程提醒：看测试结果")])

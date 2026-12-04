@@ -130,10 +130,8 @@ def with_origin(raw, started):
     return json.dumps({**payload, "agentd_origin": origin(), "agentd_started_at": started}).encode()
 
 
-def forward(raw, url, token, timeout, endpoint="/hook/claude", observe=False):
+def forward(raw, url, token, timeout, endpoint="/hook/claude"):
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
-    if observe:
-        headers["X-Agentd-Observe"] = "1"
     request = urllib.request.Request(url.rstrip("/") + endpoint, data=raw, method="POST", headers=headers)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.read()
@@ -147,8 +145,6 @@ def main(argv=None, stdin=None, stdout=None):
     parser.add_argument("--endpoint", default="/hook/claude", choices=("/hook/claude",))
     parser.add_argument("--timeout", type=float, default=3.0,
                         help="HTTP wait; keep below the hook's timeout in the Claude settings")
-    parser.add_argument("--observe", action="store_true",
-                        help="agentd only records a Claude PermissionRequest and answers at once")
     args = parser.parse_args(argv)
     stdin = stdin or sys.stdin.buffer
     stdout = stdout or sys.stdout.buffer
@@ -156,7 +152,7 @@ def main(argv=None, stdin=None, stdout=None):
         raw = stdin.read()
         with open(args.token_file, encoding="utf-8") as stream:
             token = stream.read().strip()
-        stdout.write(forward(with_origin(raw, started), args.url, token, args.timeout, args.endpoint, args.observe))
+        stdout.write(forward(with_origin(raw, started), args.url, token, args.timeout, args.endpoint))
         stdout.flush()
     except urllib.error.HTTPError as error:
         error.close()

@@ -15,10 +15,6 @@ DENY_MESSAGE = "Denied on the desktop character approval card."
 BAD_DECISIONS = {"invalid_decision", "invalid_mode", "unsupported_mode", "scope_unavailable"}
 MESSAGE_MAX = 500  # characters of the reason a deny may carry
 DECISION_KEYS = {"decision", "generation", "mode", "message"}  # what a decision body may hold
-TITLE_MAX = 60  # characters of a session's first prompt shown as its title
-MACHINE_BLOCK = re.compile(
-    r"<(?P<tag>task-notification|system-reminder|local-command-[\w-]+|command-[\w-]+|"
-    r"ide_opened_file|ide_selection|user-prompt-submit-hook)\b[^>]*>.*?</(?P=tag)\s*>", re.DOTALL)
 
 
 def _broad_rule(content):
@@ -57,17 +53,11 @@ class HooksMixin:
         self.server.hook_seen[path.rsplit("/", 1)[1]] = time.time()
         if registry.is_replay(event):
             return self._json(200, {})
-        observe = self.headers.get("X-Agentd-Observe") == "1"
-        if POLICY.hook(event.source, event.kind, observe=observe).method == 'observe_only':
-            logs = getattr(self.server, "session_logs", None)
-            # The session log gives this event too; an own session's log is not read.
-            tailed = logs is not None and logs.provides(event.source, body.get("hook_event_name")) \
-                and not self.server.own_session(event)
-            if not tailed:
+        if POLICY.hook(event.kind).method != 'card':
+            # The session logs give the user's own sessions; only a session this app runs reports through its hooks.
+            if self.server.own_session(event):
                 self.server.observe_agent_event(event, body)
-            if event.kind == "prompt_submit" and not event.agent_id:
-                self._title(event, body)
-            self.server.presence_feed.poke()
+                self.server.presence_feed.poke()
             return self._json(200, {})
         self.server.record_agent_event(event, body)
         if self.server.closing:
@@ -110,26 +100,6 @@ class HooksMixin:
             verdict["message"] = message
         self._json(200, {"hookSpecificOutput": {"hookEventName": "PermissionRequest",
                                                 "decision": verdict}})
-
-    def _title(self, event, body):
-        """The session's title from its first human prompt, one line of TITLE_MAX characters; kept only with typed_text,
-        outside a pause, without secure input and when the blacklist does not hide the session."""
-        prompt = body.get("prompt")
-        if not isinstance(prompt, str):
-            return
-        prompt = MACHINE_BLOCK.sub(" ", prompt).strip()
-        if not prompt:
-            return
-        server = self.server
-        attention = server.attention
-        if attention is not None:  # the window record_agent_event's prompt row is judged under
-            meta = server.agent_meta and server.agent_meta.session(event.source, event.session_id,
-                                                                   body.get("transcript_path"), body.get("session_title"))
-            window = {"app": event.source, "bundle_id": None, "url_host": None, "title": meta and meta["title"]}
-            if attention.secure_input() or attention.blacklist.hides(window):
-                return
-        if server.consent.snapshot()[0]["typed_text"] and not server.observation_paused():
-            server.registry.set_title(event.key, " ".join(prompt.split())[:TITLE_MAX])
 
     def _peer_closed(self):
         try:

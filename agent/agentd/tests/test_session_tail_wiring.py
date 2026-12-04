@@ -244,34 +244,25 @@ class SessionTailWiringTest(unittest.TestCase):
         self.tick()
         self.assertEqual(self.state("claude", "done"), "done")
 
-    def test_while_tailing_observe_only_hooks_the_logs_give_are_dropped(self):
+    def test_only_an_own_sessions_hooks_besides_permission_requests_are_recorded(self):
         self.server.sessions = SimpleNamespace(native_ids=lambda: {"own": object()}, sessions={})
-        self.server.session_logs = None  # a request may sync the tailer on: none runs here
-        self.assertEqual(self.hook("claude", "PreToolUse", "before", tool_name="Bash", tool_input={"command": "ls"}),
+        # a late call of an old observe hook: answered, not recorded
+        self.assertEqual(self.hook("claude", "PreToolUse", "user", tool_name="Bash", tool_input={"command": "ls"}),
                          (200, {}))
-        self.assertEqual(self.state("claude", "before"), "running_tool")
-        self.server.session_logs = self.logs
-        self.server.sync_session_logs()
-        self.assertTrue(self.logs.running)
-        self.assertEqual(self.hook("claude", "PreToolUse", "tailed", tool_name="Bash", tool_input={"command": "ls"}),
+        self.assertEqual(self.hook("claude", "Notification", "user", notification_type="idle_prompt"), (200, {}))
+        self.assertIsNone(self.state("claude", "user"))
+        self.assertEqual(self.hook("claude", "PreToolUse", "own", tool_name="Bash", tool_input={"command": "ls"}),
                          (200, {}))
-        self.assertIsNone(self.state("claude", "tailed"))
-        self.hook("claude", "PreToolUse", "own", tool_name="Bash", tool_input={"command": "ls"})
         self.assertEqual(self.state("claude", "own"), "running_tool")  # an own session reports through its hooks
-        self.hook("claude", "Notification", "idle", notification_type="idle_prompt")
-        self.assertEqual(self.state("claude", "idle"), "awaiting_input")
-        waiting = threading.Thread(target=self.hook, args=("claude", "PermissionRequest", "tailed"),
+        self.hook("claude", "Notification", "own", notification_type="idle_prompt")
+        self.assertEqual(self.state("claude", "own"), "awaiting_input")
+        waiting = threading.Thread(target=self.hook, args=("claude", "PermissionRequest", "user"),
                                    kwargs={"tool_name": "Bash", "tool_input": {"command": "ls"}})
         waiting.start()
         self.assertTrue(wait_for(lambda: self.request("GET", "/approvals")[1]["approvals"]))
         card, = self.server.broker.pending()
         self.server.broker.decide(card["request_id"], card["generation"], "deny")
         waiting.join(3)
-
-    def test_codex_interrupt_hook_is_dropped_while_tailing(self):
-        logs = SessionLogs(lambda *a: None, spawn=lambda target: None)
-        logs.start()
-        self.assertTrue(logs.provides("codex", "Interrupt"))  # the rollout's turn_aborted gives it
 
     def test_a_clipped_text_is_not_clipped_again(self):
         long = "x" * (HOOK_CHARS * 3)

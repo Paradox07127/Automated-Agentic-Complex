@@ -19,7 +19,7 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 
 | Path | Caller | Policy call | Method | Presenter | Records |
 |---|---|---|---|---|---|
-| Claude PermissionRequest (HTTP hook for an app-owned session, or user hook without `X-Agentd-Observe: 1`) | `api/hooks.py` `/hook/claude` → `broker.open` | `POLICY.card` | `card` | Broker card | `approval.*` |
+| Claude PermissionRequest (HTTP hook for an app-owned session, or the approval hook the user installed) | `api/hooks.py` `/hook/claude` → `broker.open` | `POLICY.card` | `card` | Broker card | `approval.*` |
 | Codex command and file change approvals | `own.py` `ask` → `broker.open` | `POLICY.card` | `card` | Broker card | `approval.*`, `tool.verdict` |
 | Dispatch | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | `POLICY.window("dispatch")`. Prompts bypass danger classification. | `card` | Broker card | `dispatch.*` |
 | Codex `desktop_act` approval form (app-owned session) | `mcpServer/elicitation/request` in `own.py` | `POLICY.desktop_elicitation` | `native_panel`, `card` | With an existing window grant, Companion's native panel governs the action. Otherwise the broker presents a card. | `tool.verdict` |
@@ -31,7 +31,6 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | Other built-in character tools | `runtime.py` → `tools.registry.offer(mode, ...)` | Availability determined by mode | `none`, `run_actions`, `scope` | — | — |
 | Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `interactions.approved` | `POLICY.web`. Search shows no card; fetch shows one card per new host in a run (`single_only`) and does not follow a redirect to another host. | `none`, `card` | Individual approval inbox | `tool.verdict`, inbox entry |
 | Task verification commands | `check_verify` in `sessions/tasks.py` | `POLICY.verify_command` | `none` | — | — |
-| Codex hook or user hook with `X-Agentd-Observe: 1` | Hook branch in `api/hooks.py` returns directly | — | `observe_only` | CLI approval | — |
 
 `tool.verdict` carries `tool, method, dangerous, rule, reason`. `ApprovalBroker.report` writes it to the decision trace (see [trace_format.py](../../agent/agentd/traces/trace_format.py)). Character paths use the run ID and app-owned sessions use the session ID.
 
@@ -45,7 +44,6 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | `card` | Broker card. Dangerous calls use `single_only` and offer a one-time grant. | Hook card `hook_timeout - margin` (55 s by default), or `dispatch` for dispatch | Current call or a user-selected session scope |
 | `native_panel` | Companion's desktop prompt grants access for a session, process generation, window, and geometry. agentd names the method. | `native_wait` | `native_grant_ttl`, with separate controls below |
 | `exact_call` | One individual approval card per kernel tool call. | `exact_call` | Current call |
-| `observe_only` | agentd displays the event and the CLI handles approval. | — | CLI decides |
 
 ## Time limits
 

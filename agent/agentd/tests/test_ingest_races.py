@@ -16,7 +16,7 @@ import test_server  # noqa: E402  (its classes by name here would run their test
 class IngestRacesTest(test_server.FeedServerCase):
     """Events and prompts that arrive after a delete, a pause or a revocation they predate."""
     request = test_server.SayTest.request
-    hook = test_server.ServerTest.hook
+    log = test_server.ServerTest.log
 
     def setUp(self):
         super().setUp()
@@ -83,25 +83,25 @@ class IngestRacesTest(test_server.FeedServerCase):
             return answer
 
         self.server.consent.snapshot = revoked_after
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt="帮我看看"), (200, {}))
+        self.assertTrue(self.log("UserPromptSubmit", prompt="帮我看看"))
         self.assertEqual(self.server.attention.db.execute("SELECT kind, value, value_len FROM events_raw").fetchall(),
                          [("prompt", None, 4)])
 
-    def test_hook_rows_without_coding_session_sharing_keep_nothing(self):
+    def test_session_rows_without_coding_session_sharing_keep_nothing(self):
         titles = []
         self.server.agent_meta = type("Meta", (), {"session": lambda _, *args: titles.append(args) or {"title": "t"}})()
-        self.hook("claude", "PostToolUse", tool_name="Bash", tool_input={"command": "rm secret"})
-        self.hook("claude", "Stop", last_assistant_message="the secret plan")
-        self.hook("claude", "SubagentStop", last_assistant_message="the secret plan")
+        self.log("PostToolUse", tool_name="Bash", tool_input={"command": "rm secret"})
+        self.log("Stop", last_assistant_message="the secret plan")
+        self.log("SubagentStop", last_assistant_message="the secret plan")
         self.assertEqual(self.server.attention.db.execute("SELECT * FROM events_raw").fetchall(), [])
         self.assertEqual(titles, [])
 
-    def test_a_hook_from_a_blacklisted_bundle_keeps_no_row(self):
+    def test_an_event_from_a_blacklisted_bundle_keeps_no_row(self):
         self.server.share_agent_sessions = True
         self.server.attention.blacklist.add("bundle_ids", "x.Term")
-        self.hook("claude", "Stop", last_assistant_message="done", agentd_origin={"kind": "terminal", "bundle_id": "x.Term"})
+        self.log("Stop", last_assistant_message="done", agentd_origin={"kind": "terminal", "bundle_id": "x.Term"})
         self.assertEqual(self.server.attention.db.execute("SELECT * FROM events_raw").fetchall(), [])
-        self.hook("claude", "Stop", last_assistant_message="done")
+        self.log("Stop", last_assistant_message="done")
         self.assertEqual(self.server.attention.db.execute("SELECT kind, role FROM events_raw").fetchall(),
                          [("agent", "stop")])
 

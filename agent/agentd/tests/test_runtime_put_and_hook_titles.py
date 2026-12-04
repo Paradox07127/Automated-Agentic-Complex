@@ -1,4 +1,4 @@
-"""Runtime partial updates and human session titles through in-process HTTP requests."""
+"""Runtime partial updates through in-process HTTP requests."""
 import io
 import json
 from pathlib import Path
@@ -51,10 +51,6 @@ class CharacterRuntimeAndTitleTests(unittest.TestCase):
         headers, response = handler.wfile.getvalue().split(b'\r\n\r\n', 1)
         return int(headers.split()[1]), json.loads(response)
 
-    def hook(self, source, name, session='A', **extra):
-        return self.request('POST', f'/hook/{source}',
-                            {'hook_event_name': name, 'session_id': session, 'cwd': '/w', **extra}, token='hook-token')
-
     @staticmethod
     def found(backend, source, authenticated):
         return {'backend': backend, 'runtime_source': source, 'path': '/synthetic/' + source + '/' + backend,
@@ -84,31 +80,3 @@ class CharacterRuntimeAndTitleTests(unittest.TestCase):
                 self.assertEqual({key: updated[key] for key in expected}, expected)
                 self.assertEqual({key: after[key] for key in expected}, expected)
                 self.assertEqual(RuntimeSettings(self.root).snapshot(), {**expected, 'routes': {}})
-
-    def test_hook_session_title_waits_for_a_human_prompt_after_task_notification(self):
-        self.server.share_typed_text = True
-        notification = ('<task-notification>\n<task-id>b123</task-id>\n'
-                        '<tool-use-id>toolu_123</tool-use-id>\n<status>completed</status>\n'
-                        '<summary>Background command completed</summary>\n</task-notification>')
-        payload = {'transcript_path': '/unavailable/session.jsonl', 'prompt_id': 'notification-1'}
-        self.assertEqual(self.hook('claude', 'UserPromptSubmit', prompt=notification, **payload), (200, {}))
-        self.assertEqual(self.hook('claude', 'UserPromptSubmit', prompt='Please fix the failing build',
-                                   prompt_id='human-1', transcript_path=payload['transcript_path']), (200, {}))
-        self.assertEqual(self.server.registry.titles(), {'claude:A': 'Please fix the failing build'})
-
-    def test_hook_session_with_only_machine_prompts_has_no_title(self):
-        self.server.share_typed_text = True
-        for prompt in ('  <system-reminder>Tool output is ready.</system-reminder>\n',
-                       '<local-command-caveat>Local command output follows.</local-command-caveat>\n'
-                       '<command-name>/clear</command-name><command-message>clear</command-message>'
-                       '<command-args></command-args>\n<local-command-stdout></local-command-stdout>',
-                       '<task-notification><task-id>b123</task-id><status>completed</status></task-notification>'):
-            self.assertEqual(self.hook('claude', 'UserPromptSubmit', prompt=prompt), (200, {}))
-        self.assertEqual(self.server.registry.titles(), {})
-
-    def test_hook_session_title_uses_human_text_beside_machine_blocks(self):
-        self.server.share_typed_text = True
-        self.hook('claude', 'UserPromptSubmit', prompt='<system-reminder>Editor context</system-reminder>\n'
-                  'Explain <widget> markup\n<system-reminder>More context</system-reminder>')
-        self.assertEqual(self.server.registry.titles(), {'claude:A': 'Explain <widget> markup'})
-

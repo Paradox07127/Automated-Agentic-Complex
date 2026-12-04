@@ -37,6 +37,7 @@ class DesktopPresenceTests(unittest.TestCase):
     tearDown = test_server.ServerTest.tearDown
     request = test_server.ServerTest.request
     hook = test_server.ServerTest.hook
+    log = test_server.ServerTest.log
 
     def codex_log(self, name, session, **extra):
         """A Codex event as its session log gives it: Codex has no hook."""
@@ -47,7 +48,7 @@ class DesktopPresenceTests(unittest.TestCase):
     def test_private_endpoint_and_both_providers(self):
         for token in (None, test_server.HOOK, test_server.EVENTS):
             self.assertEqual(self.request('GET', '/desktop/presence', token=token)[0], 401)
-        self.hook('claude', 'UserPromptSubmit', session='a', prompt='private prompt')
+        self.log('UserPromptSubmit', session='a', prompt='private prompt')
         self.codex_log('UserPromptSubmit', 'b', prompt='private prompt')
         self.codex_log('PreToolUse', 'b', tool_name='Bash', tool_input={'command': 'make SECRET_COMMAND'})
         status, value = self.request('GET', '/desktop/presence')
@@ -61,7 +62,7 @@ class DesktopPresenceTests(unittest.TestCase):
             self.assertNotIn(private, encoded)
 
     def test_stale_idle_and_parallel_session_limit(self):
-        for i in range(10): self.hook('claude', 'UserPromptSubmit', session=str(i), prompt='test')
+        for i in range(10): self.log('UserPromptSubmit', session=str(i), prompt='test')
         value = snapshot(self.server)
         self.assertEqual(len(value['sessions']), 8)
         self.assertEqual(value['additional_sessions'], 2)
@@ -126,30 +127,30 @@ class DesktopPresenceTests(unittest.TestCase):
                 self.server.character_agent = None
                 store.close()
 
-    def test_hook_session_title_is_its_first_prompt_kept_only_with_typed_text(self):
+    def test_session_title_is_its_first_prompt_kept_only_with_typed_text(self):
         self.server.share_typed_text = True
-        self.hook('claude', 'UserPromptSubmit', session='a', prompt='  修一下\n  构建 ' + 'x' * 100)
-        self.hook('claude', 'UserPromptSubmit', session='a', prompt='second prompt')
+        self.log('UserPromptSubmit', session='a', prompt='  修一下\n  构建 ' + 'x' * 100)
+        self.log('UserPromptSubmit', session='a', prompt='second prompt')
         self.codex_log('PreToolUse', 'b', cwd='/work/orbit', tool_name='Bash')
         titles = lambda: {s['id']: s['title'] for s in snapshot(self.server)['sessions']}  # noqa: E731
         self.assertEqual(titles(), {'claude:a': ('修一下 构建 ' + 'x' * 100)[:60], 'codex:b': 'orbit'})
         self.server.share_typed_text = False  # revoked: the kept title is no longer shown
         self.assertEqual(titles(), {'claude:a': 'w', 'codex:b': 'orbit'})
-        self.hook('claude', 'UserPromptSubmit', session='c', prompt='not kept')
+        self.log('UserPromptSubmit', session='c', prompt='not kept')
         self.server.share_typed_text = True
         self.assertEqual(titles()['claude:c'], 'w')
 
     def test_untitled_worktree_session_is_its_repository_subtask(self):
-        self.hook('claude', 'UserPromptSubmit', session='a', cwd='/Users/me/Endfield/.claude/worktrees/agent-a4d525f1')
-        self.hook('claude', 'UserPromptSubmit', session='b', cwd='/Users/me/Endfield/.claude/worktrees/g2/web')
-        self.hook('claude', 'UserPromptSubmit', session='c', cwd='/Users/me/Endfield')
+        self.log('UserPromptSubmit', session='a', cwd='/Users/me/Endfield/.claude/worktrees/agent-a4d525f1')
+        self.log('UserPromptSubmit', session='b', cwd='/Users/me/Endfield/.claude/worktrees/g2/web')
+        self.log('UserPromptSubmit', session='c', cwd='/Users/me/Endfield')
         self.assertEqual({s['id']: s['title'] for s in snapshot(self.server)['sessions']},
                          {'claude:a': 'Endfield │ 子任务', 'claude:b': 'Endfield │ 子任务', 'claude:c': 'Endfield'})
 
-    def test_hook_session_title_is_not_kept_during_a_pause(self):
+    def test_session_title_is_not_kept_during_a_pause(self):
         self.server.share_typed_text = True
         self.server.paused_until = time.time() + 60
-        self.hook('claude', 'UserPromptSubmit', session='a', prompt='paused prompt')
+        self.log('UserPromptSubmit', session='a', prompt='paused prompt')
         self.server.paused_until = None
         self.assertEqual(snapshot(self.server)['sessions'][0]['title'], 'w')
 
@@ -164,7 +165,7 @@ class DesktopPresenceTests(unittest.TestCase):
         own.native_id = 'native-one'
         own.state = 'thinking'
         manager = SimpleNamespace(sessions={own.session_id: own}, native_ids=lambda: {'native-one': own})
-        self.hook('claude', 'UserPromptSubmit', session='native-one', prompt='not shown')
+        self.log('UserPromptSubmit', session='native-one', prompt='not shown')
         self.hook('claude', 'PermissionRequest', session='native-one', tool_name='Bash', tool_input={'command': 'pwd'})
         self.server.sessions = manager
         try:
@@ -219,7 +220,7 @@ class PresenceFeedTests(unittest.TestCase):
     setUp = test_server.ServerTest.setUp
     tearDown = test_server.ServerTest.tearDown
     request = test_server.ServerTest.request
-    hook = test_server.ServerTest.hook
+    log = test_server.ServerTest.log
 
     def presence_items(self, after=0):
         return [i for i in self.server.feed.since(after) if i['event'] == 'presence']
@@ -230,7 +231,7 @@ class PresenceFeedTests(unittest.TestCase):
         self.assertIsNotNone(feed.check(now=start))
         self.assertIsNone(feed.check(now=start + 1), 'only sampled_at moved')
         self.assertEqual(len(self.presence_items()), 1)
-        self.hook('claude', 'UserPromptSubmit', session='a', prompt='test')
+        self.log('UserPromptSubmit', session='a', prompt='test')
         item = feed.check()
         self.assertEqual(item['event'], 'presence')
         self.assertIsNone(feed.check())
@@ -244,7 +245,7 @@ class PresenceFeedTests(unittest.TestCase):
             finally: setattr(self.server, field, False)
         self.assertEqual(self.presence_items(), [])
 
-    def test_a_hook_wakes_the_loop_without_waiting_for_the_interval(self):
+    def test_a_session_event_wakes_the_loop_without_waiting_for_the_interval(self):
         presence = self.server.presence_feed
         presence.interval = 60
         stopped = threading.Event()
@@ -260,7 +261,7 @@ class PresenceFeedTests(unittest.TestCase):
         self.server.feed.publish('memory', {'action': 'added', 'fact_id': 'f'})
         time.sleep(0.5)
         self.assertEqual(self.presence_items(seq), [], 'a feed item that leaves the snapshot as it was')
-        self.hook('claude', 'UserPromptSubmit', session='b', prompt='test')
+        self.log('UserPromptSubmit', session='b', prompt='test')
         deadline = time.time() + 5
         while not self.presence_items(seq) and time.time() < deadline: time.sleep(0.02)
         self.assertEqual(len(self.presence_items(seq)), 1)

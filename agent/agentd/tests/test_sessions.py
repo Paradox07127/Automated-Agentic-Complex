@@ -14,6 +14,7 @@ import unittest.mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
+from sessions.events import normalize_claude  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from sessions.own import LINES_KEPT, CodexProcess, OwnSession, SessionManager, child_env, real_argv  # noqa: E402
@@ -252,6 +253,11 @@ class SessionsTest(unittest.TestCase):
     def announcements(self):
         return [i["data"] for i in self.server.feed.since(0) if i["event"] == "announce"]
 
+    def external(self):
+        """A prompt of the user's own Claude session "ext", as its session log gives it."""
+        payload = {"hook_event_name": "UserPromptSubmit", "session_id": "ext", "cwd": "/repo", "prompt": "hi"}
+        self.assertTrue(self.server.observe_agent_event(normalize_claude(payload), payload, logged=True))
+
     def own(self, session_id):
         return next(s for s in self.request("GET", "/sessions")[1]["sessions"] if s["session_id"] == session_id)
 
@@ -357,8 +363,7 @@ class SessionsTest(unittest.TestCase):
                 self.assertEqual(self.announcements()[start:], [])
 
     def test_external_title_is_null(self):
-        self.request("POST", "/hook/claude", {"hook_event_name": "UserPromptSubmit", "session_id": "ext",
-                                              "cwd": "/repo", "prompt": "hi"}, token=HOOK)
+        self.external()
         [external] = self.request("GET", "/sessions")[1]["sessions"]
         self.assertIsNone(external["title"])
 
@@ -561,8 +566,7 @@ class SessionsTest(unittest.TestCase):
         self.assertIsNone(announced["origin"])
 
     def test_external_sessions_are_listed_and_own_claude_is_not_doubled(self):
-        self.request("POST", "/hook/claude", {"hook_event_name": "UserPromptSubmit", "session_id": "ext",
-                                              "cwd": "/repo", "prompt": "hi"}, token=HOOK)
+        self.external()
         sid = self.create("claude", "写文件")
         self.wait(lambda: self.request("GET", "/approvals")[1]["approvals"])
         sessions = self.request("GET", "/sessions")[1]["sessions"]
@@ -578,8 +582,7 @@ class SessionsTest(unittest.TestCase):
                          (400, {"error": "invalid_session", "field": "prompt"}))
         self.assertEqual(self.request("POST", "/sessions", {"target": "codex", "cwd": "/no/such/dir", "prompt": "x"}),
                          (400, {"error": "invalid_session", "field": "cwd"}))
-        self.request("POST", "/hook/claude", {"hook_event_name": "UserPromptSubmit", "session_id": "ext",
-                                              "cwd": "/repo", "prompt": "hi"}, token=HOOK)
+        self.external()
         self.assertEqual(self.request("POST", "/sessions/claude:ext/messages", {"text": "x"}), (409, {"error": "not_own"}))
         self.assertEqual(self.request("POST", "/sessions/claude:ext/interrupt"), (409, {"error": "not_own"}))
         self.assertEqual(self.request("POST", "/sessions/claude:nope/interrupt"), (404, {"error": "unknown_session"}))

@@ -66,8 +66,8 @@ class FocusTest(unittest.TestCase):
                              {"until": body["focus"]["until"], "minutes": 25})
             self.assertTrue(server.server.situation()["focus"])
             for session in ("a", "b"):
-                server.hook("claude", "UserPromptSubmit", session=session, prompt="x")
-                server.hook("claude", "Stop", session=session)
+                server.log("UserPromptSubmit", session=session, prompt="x")
+                server.log("Stop", session=session)
             card = server.server.broker.open("claude", "a", tool_name="Read", tool_summary="file")
             self.assertEqual(server.server.broker.decide(card.request_id, card.generation, "allow"), (True, None))
             server.server.focus.count("reminders")

@@ -428,9 +428,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(hook('Stop')[0], 200)
         self.assertEqual(self.request('GET', '/sessions')[1]['sessions'], [])
         self.assertEqual(hook('UserPromptSubmit')[0], 200)
-        rows = self.request('GET', '/sessions')[1]['sessions']
-        self.assertEqual(len(rows), 1)
-        self.assertFalse(rows[0]['own'])
+        self.assertEqual(self.request('GET', '/sessions')[1]['sessions'], [])  # no longer its own: its hooks go
 
 
 from test_history_server import HistoryServerCase

@@ -42,8 +42,7 @@ class DaemonBoundariesTest(unittest.TestCase):
             with self.subTest(sharing=sharing, plugin=plugin), patch.dict('infra.plugins.resolved', coding_sessions=plugin):
                 s.share_agent_sessions = sharing
                 marker = f'coding prompt marker {sharing}'
-                self.handler('/hook/claude')._hook('/hook/claude', claude('UserPromptSubmit', time.time()),
-                                                  {'prompt': marker})
+                s.observe_agent_event(claude('UserPromptSubmit', time.time()), {'prompt': marker}, logged=True)
                 before = sum(len(session.calls) for session in self.sessions)
                 status, reply = s.say('How are things going?')
                 self.assertEqual(status, 202, reply)
@@ -149,7 +148,7 @@ class DaemonBoundariesTest(unittest.TestCase):
         s.registry.ingest(claude('UserPromptSubmit', now))
         request = s.broker.open('claude', 'A', 'Read')
         for kind in ('Stop', 'SessionEnd'):
-            self.handler('/hook/claude')._hook('/hook/claude', claude(kind, now - 1), {})
+            s.observe_agent_event(claude(kind, now - 1), {}, logged=True)
         s.registry.ingest(claude('SessionEnd', now - 2))
         self.assertEqual((request.status, ('claude', 'A') in s.registry.sessions), ('pending', True))
 

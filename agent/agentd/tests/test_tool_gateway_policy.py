@@ -11,14 +11,11 @@ from tool_gateway.policy import POLICY  # noqa: E402
 
 class PolicyTest(unittest.TestCase):
     def test_external_hook_policy(self):
-        for source in ('claude', 'codex'):
-            for kind in ('permission_request', 'tool_end', 'stop', 'prompt_submit'):
-                for observe in (False, True):
-                    with self.subTest(source=source, kind=kind, observe=observe):
-                        verdict = POLICY.hook(source, kind, observe=observe)
-                        expected = 'card' if source == 'claude' and kind == 'permission_request' and not observe else 'observe_only'
-                        self.assertEqual(verdict.method, expected)
-                        self.assertFalse(verdict.dangerous)
+        for kind in ('permission_request', 'tool_end', 'stop', 'prompt_submit'):
+            with self.subTest(kind=kind):
+                verdict = POLICY.hook(kind)
+                self.assertEqual(verdict.method, 'card' if kind == 'permission_request' else 'none')
+                self.assertFalse(verdict.dangerous)
 
     def test_policy_matches_danger_rules(self):
         dangerous = {"rm -rf build": "rm_recursive", "sudo make install": "sudo",

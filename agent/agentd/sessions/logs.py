@@ -21,10 +21,6 @@ log = logging.getLogger(__name__)
 ACTIVE_S = 300.0  # a file unchanged this long is stat'ed only by the directory scan again
 META_MAX = 1 << 20  # bytes of a rollout's first line read for its session_meta
 INDEX = "session_index.jsonl"  # Codex's thread names, in its home
-# The hook events the logs give; while the tailer runs, an observe-only hook of one of these is dropped.
-LOGGED = {"claude": frozenset({"UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop",
-                               "SubagentStop", "PostCompact"}),
-          "codex": frozenset({"UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "PostCompact", "Interrupt"})}
 
 
 def roots():
@@ -74,10 +70,6 @@ class SessionLogs:
     @property
     def running(self):
         return bool(self._tailers)
-
-    def provides(self, source, hook_event_name):
-        """True when the running tailer gives source's hook event of that name."""
-        return self.running and hook_event_name in LOGGED.get(source, ())
 
     def title(self, source, session_id):
         """The name /rename gave source's session, as its log wrote it; None without one."""

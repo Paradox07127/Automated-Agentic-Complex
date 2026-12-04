@@ -359,8 +359,8 @@ class ClaudeInstallTest(InstallerCase):
         class Recorder(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                seen.append((self.path, self.headers["Authorization"], self.headers.get("X-Agentd-Observe"),
-                             body["session_id"], type(body["agentd_started_at"])))
+                seen.append((self.path, self.headers["Authorization"], body["session_id"],
+                             type(body["agentd_started_at"])))
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(decision)))
                 self.end_headers()
@@ -388,7 +388,7 @@ class ClaudeInstallTest(InstallerCase):
         done = subprocess.run(["/bin/sh", "-c", hook["command"]], input=b'{"session_id": "S"}', capture_output=True,
                               timeout=10)
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, decision, b""))
-        self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", None, "S", float)])
+        self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", "S", float)])
 
 
 class ClaudeConfigDirTest(unittest.TestCase):
@@ -648,8 +648,7 @@ class WindowsHookRunTest(InstallerCase):
         class Recorder(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                seen.append((self.path, self.headers["Authorization"], self.headers.get("X-Agentd-Observe"),
-                             body["session_id"]))
+                seen.append((self.path, self.headers["Authorization"], body["session_id"]))
                 self.send_response(200)
                 self.send_header("Content-Length", "2")
                 self.end_headers()
@@ -689,7 +688,7 @@ class WindowsHookRunTest(InstallerCase):
                       file=sys.stderr)
                 # PowerShell passes the forwarder's reply on as a line.
                 self.assertEqual((done.returncode, done.stdout.strip(), done.stderr), (0, b"{}", b""))
-                self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", None, "S")])
+                self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", "S")])
 
 
 if __name__ == "__main__":

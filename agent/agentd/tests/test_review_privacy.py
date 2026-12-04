@@ -1,6 +1,5 @@
-"""Review findings: a hook title obeys the blacklist and secure input, revoking agent_sessions forgets its
+"""Review findings: a session title obeys the blacklist and secure input, revoking agent_sessions forgets its
 summaries, and POST /reset forgets her thoughts."""
-import io
 import json
 from pathlib import Path
 import sys
@@ -14,12 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import test_character_agent_semantic as semantic  # noqa: E402
 import test_reset  # noqa: E402
-from api.handler import Handler  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.thoughts import Thoughts  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from sessions.events import normalize_claude  # noqa: E402
 from support import deny_blacklist, enable_plugins  # noqa: E402
 from test_thoughts import FakeSemantic, session  # noqa: E402
 
@@ -39,15 +38,9 @@ class HookTitleTest(unittest.TestCase):
         self.addCleanup(self.attention.close)
 
     def hook(self, prompt, session_id='A'):
-        payload = json.dumps({'hook_event_name': 'UserPromptSubmit', 'session_id': session_id, 'cwd': '/w',
-                              'prompt': prompt}).encode()
-        raw = (f'POST /hook/claude HTTP/1.1\r\nHost: 127.0.0.1:48810\r\nAuthorization: Bearer hook-token\r\n'
-               f'Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n').encode() + payload
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-        handler.handle_one_request()
-        self.assertIn(b' 200 ', handler.wfile.getvalue().split(b'\r\n', 1)[0] + b' ')
+        """The prompt as the session log gives it."""
+        payload = {'hook_event_name': 'UserPromptSubmit', 'session_id': session_id, 'cwd': '/w', 'prompt': prompt}
+        self.assertTrue(self.server.observe_agent_event(normalize_claude(payload), payload, logged=True))
 
     def prompts(self):
         return self.attention.db.execute("SELECT value FROM events_raw WHERE kind = 'prompt'").fetchall()

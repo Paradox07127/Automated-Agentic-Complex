@@ -137,12 +137,12 @@ test('the generated Windows hook script posts the hook to a fake agentd from a d
     writeFileSync(token, 'hook-token\n');
     const { name, text } = hookScript(python, ['-I', '-B'], agentd, 'windows');
     writeFileSync(join(bin, name), text);
-    const posts: { url: string; auth: string; observe: string; body: Record<string, unknown> }[] = [];
+    const posts: { url: string; auth: string; body: Record<string, unknown> }[] = [];
     const server = createServer((req, res) => {
       const chunks: Buffer[] = [];
       req.on('data', (b: Buffer) => chunks.push(b));
       req.on('end', () => {
-        posts.push({ url: req.url ?? '', auth: String(req.headers.authorization), observe: String(req.headers['x-agentd-observe']),
+        posts.push({ url: req.url ?? '', auth: String(req.headers.authorization),
           body: JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown> });
         res.end('{}');
       });
@@ -150,7 +150,7 @@ test('the generated Windows hook script posts the hook to a fake agentd from a d
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     try {
       const port = (server.address() as AddressInfo).port;
-      const command = `"${join(bin, name)}" --endpoint /hook/claude --observe --timeout 5 --url http://127.0.0.1:${port} --token-file "${token}"`;
+      const command = `"${join(bin, name)}" --endpoint /hook/claude --timeout 5 --url http://127.0.0.1:${port} --token-file "${token}"`;
       const child = spawn(command, { shell: true, cwd: root, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
       let output = '';
       child.stdout.on('data', (b: Buffer) => { output += b.toString('utf8'); });
@@ -158,10 +158,10 @@ test('the generated Windows hook script posts the hook to a fake agentd from a d
       child.stdin.end(JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'hook-session' }));
       const code = await new Promise<number | null>((r) => child.once('close', r));
       const p = posts[0];
-      console.log(`hook run: cwd="${root}" exit=${code} posts=${posts.length} url=${p?.url} auth=${p?.auth} observe=${p?.observe}`
+      console.log(`hook run: cwd="${root}" exit=${code} posts=${posts.length} url=${p?.url} auth=${p?.auth}`
         + ` session=${String(p?.body.session_id)} origin=${typeof p?.body.agentd_origin === 'object'} output=${JSON.stringify(output)}`);
-      assert.deepEqual([code, posts.length, p?.url, p?.auth, p?.observe, p?.body.session_id, output],
-        [0, 1, '/hook/claude', 'Bearer hook-token', '1', 'hook-session', '']);
+      assert.deepEqual([code, posts.length, p?.url, p?.auth, p?.body.session_id, output],
+        [0, 1, '/hook/claude', 'Bearer hook-token', 'hook-session', '{}']);
       assert.equal(typeof p?.body.agentd_origin, 'object');
     } finally {
       server.close();

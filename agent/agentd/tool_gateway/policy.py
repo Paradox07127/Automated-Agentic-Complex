@@ -18,7 +18,7 @@ READ_ONLY_PRESETS = {"git diff --stat": ("diff", "--no-ext-diff", "--stat"), "gi
 
 @dataclass(frozen=True)
 class Verdict:
-    method: str  # none, card, native_panel or observe_only
+    method: str  # none, card or native_panel
     dangerous: bool = False
     rule: str | None = None  # the danger.classify rule that matched
     single_only: bool = False  # True refuses allow_session
@@ -27,10 +27,10 @@ class Verdict:
 
 
 class ApprovalPolicy:
-    def hook(self, source, kind, *, observe=False):
-        """Codex asks natively; observe-only hooks never hold the source tool for an approval card."""
-        if kind != 'permission_request' or source == 'codex' or observe:
-            return Verdict('observe_only', reason='external_observation')
+    def hook(self, kind):
+        """Only a Claude permission request holds the tool for an approval card."""
+        if kind != 'permission_request':
+            return Verdict('none', reason='not_permission_request')
         return Verdict('card', reason='permission_request')
 
     def danger(self, tool, targets, cwd=None):

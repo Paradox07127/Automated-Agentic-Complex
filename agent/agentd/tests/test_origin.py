@@ -1,4 +1,3 @@
-import http.server
 import io
 import json
 import os
@@ -18,7 +17,7 @@ import codex_hook_forward  # noqa: E402
 from sessions.events import normalize_claude, normalize_codex  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.tokens import write_secret  # noqa: E402
-from support import enable_plugins, serve_in_thread  # noqa: E402
+from support import enable_plugins, serve_in_thread, wait_for  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -210,34 +209,41 @@ class OriginServerTest(unittest.TestCase):
         conn.close()
         return {s["session_id"]: s for s in data["sessions"]}
 
+    def ask(self, session, env):
+        """Forwards a PermissionRequest with env's origin and denies its card; the forwarder's exit code."""
+        payload = {"hook_event_name": "PermissionRequest", "session_id": session, "cwd": "/repo", "tool_name": "Bash",
+                   "tool_input": {"command": "ls"}}
+        result = {}
+        thread = threading.Thread(target=lambda: result.update(code=self.forward("/hook/claude", payload, env)))
+        thread.start()
+        cards = wait_for(self.server.broker.pending)
+        self.assertTrue(cards)
+        self.server.broker.decide(cards[0]["request_id"], cards[0]["generation"], "deny")
+        thread.join(5)
+        return result["code"]
+
+    def log(self, payload):
+        """payload as the session log gives it: without an origin."""
+        self.server.observe_agent_event(normalize_claude(payload), payload, logged=True)
+
     def test_forwarded_origin_is_listed_and_the_last_one_wins(self):
-        self.assertEqual(self.forward("/hook/claude", {"hook_event_name": "SessionStart", "session_id": "T",
-                                                       "cwd": "/repo"}, {"TERM_PROGRAM": "Apple_Terminal"}), 0)
+        self.assertEqual(self.ask("T", {"TERM_PROGRAM": "Apple_Terminal"}), 0)
         self.assertEqual(self.sessions()["claude:T"]["origin"]["kind"], "terminal")
-        self.forward("/hook/claude", {"hook_event_name": "UserPromptSubmit", "session_id": "T", "prompt": "hi"},
-                     {"TMUX": "/tmp/tmux-501/default,1,0", "TMUX_PANE": "%1"})
+        self.ask("T", {"TMUX": "/tmp/tmux-501/default,1,0", "TMUX_PANE": "%1"})
         origin = self.sessions()["claude:T"]["origin"]
         self.assertEqual((origin["kind"], origin["tmux_pane"], origin["tty"]), ("tmux", "%1", "/dev/ttys009"))
-        self.post_http({"hook_event_name": "Stop", "session_id": "T"})
+        self.log({"hook_event_name": "Stop", "session_id": "T"})
         self.assertEqual(self.sessions()["claude:T"]["origin"]["kind"], "tmux")
 
-    def post_http(self, payload):
-        import http.client
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        conn.request("POST", "/hook/claude", json.dumps(payload).encode(),
-                     {"Authorization": f"Bearer {HOOK}", "Content-Type": "application/json"})
-        conn.getresponse().read()
-        conn.close()
-
-    def test_external_session_carries_its_last_hook_time(self):
+    def test_external_session_carries_its_last_event_time(self):
         before = time.time()
-        self.post_http({"hook_event_name": "Stop", "session_id": "O"})
+        self.log({"hook_event_name": "Stop", "session_id": "O"})
         observed = self.sessions()["claude:O"]["observed_at"]
         self.assertIsInstance(observed, float)
         self.assertGreaterEqual(observed, before - 1)
 
     def test_session_without_origin_is_unknown(self):
-        self.post_http({"hook_event_name": "Stop", "session_id": "H"})
+        self.log({"hook_event_name": "Stop", "session_id": "H"})
         self.assertEqual(self.sessions()["claude:H"]["capabilities"], ["observe"])
         self.assertEqual(self.sessions()["claude:H"]["origin"],
                          {"kind": "unknown", "term_program": None, "tty": None, "tmux_pane": None,
@@ -326,33 +332,6 @@ class FailOpenTest(unittest.TestCase):
                 mock.patch.object(codex_hook_forward.os, "isatty", return_value=False):
             self.assertIsNone(codex_hook_forward.origin({})["tty"])
         self.assertLess(time.monotonic() - start, 0.4)
-
-    def test_observe_flag_sends_the_header(self):
-        seen = []
-
-        class Recorder(http.server.BaseHTTPRequestHandler):
-            def do_POST(self):
-                self.rfile.read(int(self.headers["Content-Length"]))
-                seen.append((self.path, self.headers.get("X-Agentd-Observe")))
-                self.send_response(200)
-                self.send_header("Content-Length", "2")
-                self.end_headers()
-                self.wfile.write(b"{}")
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
-        serve_in_thread(server)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        argv = ["--url", f"http://127.0.0.1:{server.server_port}", "--token-file", str(self.token),
-                "--endpoint", "/hook/claude"]
-        with mock.patch.object(codex_hook_forward, "_tty", return_value=None):
-            for extra in ([], ["--observe"]):
-                self.assertEqual(codex_hook_forward.main(argv + extra, io.BytesIO(self.PAYLOAD), io.BytesIO()), 0)
-        self.assertEqual(seen, [("/hook/claude", None), ("/hook/claude", "1")])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,6 +20,7 @@ import test_route_registry
 
 from sessions.registry import AgentMeta  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
+from sessions.events import normalize_claude  # noqa: E402
 from api.hooks import DENY_MESSAGE  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
@@ -306,6 +307,13 @@ class ServerTest(unittest.TestCase):
         payload = {"hook_event_name": name, "session_id": session, "cwd": "/w", **extra}
         return self.request("POST", f"/hook/{source}", payload, token=HOOK)
 
+    def log(self, name, session="A", **extra):
+        """A Claude event as its session log gives it: a user's session sends a hook only for a permission request."""
+        payload = {"hook_event_name": name, "session_id": session, "cwd": "/w", **extra}
+        went = self.server.observe_agent_event(normalize_claude(payload), payload, logged=True)
+        self.server.presence_feed.poke()
+        return went
+
     def wait_for_approval(self):
         for _ in range(100):
             _, data = self.request("GET", "/approvals")
@@ -464,37 +472,40 @@ class ServerTest(unittest.TestCase):
     def test_the_focus_session_finishing_is_a_session_done_for_her(self):
         state = self.server.state = SayTest.her_state(self, 12)
         causes = lambda: [c["cause"] for c in state.snapshot()["causes"]]  # noqa: E731
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt="hi"), (200, {}))
+        self.assertTrue(self.log("UserPromptSubmit", prompt="hi"))
         self.assertEqual(causes(), [])
-        self.assertEqual(self.hook("claude", "Stop"), (200, {}))
+        self.assertTrue(self.log("Stop"))
         self.assertEqual(causes(), ["session_done"])
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", session="B", prompt="hi"), (200, {}))
+        self.assertTrue(self.log("UserPromptSubmit", session="B", prompt="hi"))
         self.assertEqual(causes(), ["session_done"])  # a session that starts thinking is no result
 
     def test_the_focus_session_failing_leaves_her_mood_alone(self):
         state = self.server.state = SayTest.her_state(self, 12)
         valence = state.snapshot()["valence"]
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt="hi"), (200, {}))
-        self.assertEqual(self.hook("claude", "StopFailure"), (200, {}))
+        self.assertTrue(self.log("UserPromptSubmit", prompt="hi"))
+        self.assertTrue(self.log("StopFailure"))
         self.assertEqual((state.snapshot()["causes"], state.snapshot()["valence"]), ([], valence))
 
     def test_the_focus_session_ending_reaches_her_react(self):
         events = []
         self.server.behavior = type("B", (), {"event": lambda _, kind: events.append(kind)})()
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt="hi"), (200, {}))
-        self.assertEqual(self.hook("claude", "StopFailure"), (200, {}))
+        self.assertTrue(self.log("UserPromptSubmit", prompt="hi"))
+        self.assertTrue(self.log("StopFailure"))
         self.assertEqual(events, ["session_error"])
 
-    def test_observation_events_return_immediately_and_update_state(self):
-        start = time.monotonic()
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt="hi"), (200, {}))
-        self.assertEqual(self.hook("claude", "PreToolUse", session="B", tool_name="Bash"), (200, {}))
-        self.assertLess(time.monotonic() - start, WINDOW)
+    def test_logged_events_update_state_and_a_hook_other_than_a_permission_request_is_dropped(self):
+        self.assertTrue(self.log("UserPromptSubmit", prompt="hi"))
+        self.assertTrue(self.log("PreToolUse", session="B", tool_name="Bash"))
         status, state = self.request("GET", "/state")
         self.assertEqual(status, 200)
         states = {s["display_session"]: s["state"] for s in state["sessions"]}
         self.assertEqual(states, {"claude:A": "thinking", "claude:B": "running_tool"})
         self.assertEqual(state["focus"]["display_session"], "claude:B")
+        # an old observe hook's late call: answered at once, nothing recorded
+        self.assertEqual(self.hook("claude", "Stop", session="B"), (200, {}))
+        self.assertEqual(self.hook("claude", "UserPromptSubmit", session="C", prompt="hi"), (200, {}))
+        self.assertEqual({s["display_session"]: s["state"] for s in self.request("GET", "/state")[1]["sessions"]},
+                         states)
         self.assertEqual(self.request("POST", "/hook/claude", {"hook_event_name": "Stop"}, token=HOOK)[0], 400)
 
     def test_permission_request_without_decision_returns_no_decision(self):
@@ -768,8 +779,8 @@ class ServerTest(unittest.TestCase):
             "claude", "PermissionRequest", tool_name="Bash", tool_input=command, prompt_id="P"))))
         hook.start()
         self.wait_for_approval()
-        self.assertEqual(self.hook("claude", "PostToolUse", tool_name="Bash", tool_input=command,
-                                   tool_use_id="t1", prompt_id="P", tool_response={}), (200, {}))
+        self.assertTrue(self.log("PostToolUse", tool_name="Bash", tool_input=command,
+                                 tool_use_id="t1", prompt_id="P", tool_response={}))
         hook.join(5)
         self.assertLess(time.monotonic() - start, 2.0)
         self.assertEqual(result, {"status": 200, "body": {}})
@@ -793,38 +804,6 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/approvals")[1], {"approvals": []})
         # Claude closes the hook when the user denies natively, then waits for input.
         self.assertEqual(self.request("GET", "/state")[1]["sessions"][0]["state"], "awaiting_input")
-
-    def test_observed_claude_permission_request_is_not_held(self):
-        self.server.broker.window = 5.0
-        body = json.dumps({"hook_event_name": "PermissionRequest", "session_id": "A", "cwd": "/w",
-                           "tool_name": "Bash", "tool_input": {"command": "ls"}}).encode()
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        start = time.monotonic()
-        conn.request("POST", "/hook/claude", body, {"Authorization": f"Bearer {HOOK}", "X-Agentd-Observe": "1",
-                                                    "Content-Type": "application/json"})
-        response = conn.getresponse()
-        self.assertEqual((response.status, json.loads(response.read())), (200, {}))
-        conn.close()
-        self.assertLess(time.monotonic() - start, 0.5)
-        self.assertEqual(self.request("GET", "/approvals")[1], {"approvals": []})
-        session = self.request("GET", "/state")[1]["sessions"][0]
-        self.assertEqual((session["display_session"], session["state"], session["pending_approvals"]),
-                         ("claude:A", "awaiting_approval", []))
-
-    @unittest.skipIf(sys.platform == "win32", "timing: flaky on Windows under the gate's parallel load (passes alone)")
-    def test_forwarder_observe_flag_reaches_agentd(self):
-        self.server.broker.window = 5.0
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
-            token_file = os.path.join(tmp, "hook.token")
-            write_secret(token_file, HOOK + "\n")
-            argv = ["--url", f"http://127.0.0.1:{self.port}", "--token-file", token_file, "--endpoint",
-                    "/hook/claude", "--observe"]
-            payload = {"hook_event_name": "PermissionRequest", "session_id": "A", "tool_name": "Bash"}
-            start = time.monotonic()
-            self.assertEqual(codex_hook_forward.main(argv, io.BytesIO(json.dumps(payload).encode()), io.BytesIO()), 0)
-            self.assertLess(time.monotonic() - start, 0.5)
-        self.assertEqual(self.request("GET", "/approvals")[1], {"approvals": []})
-        self.assertEqual(self.request("GET", "/state")[1]["sessions"][0]["state"], "awaiting_approval")
 
     @unittest.skipIf(sys.platform == "win32", "timing: flaky on Windows under the gate's parallel load (passes alone)")
     def test_forwarder_prints_the_card_decision(self):
@@ -860,7 +839,7 @@ class ServerTest(unittest.TestCase):
         conn.request("GET", "/events", headers={"Authorization": f"Bearer {UI}"})
         response = conn.getresponse()
         self.assertEqual(response.status, 200)
-        self.hook("claude", "UserPromptSubmit")
+        self.log("UserPromptSubmit")
         intents, event = [], None
         while not intents:
             line = response.fp.readline().decode()
@@ -877,7 +856,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/events", token="bad")[0], 401)
 
     def test_events_snapshot_is_the_current_intent_with_the_turn_generation(self):
-        self.hook("claude", "UserPromptSubmit")
+        self.log("UserPromptSubmit")
         self.server.turn_generation = 4
         self.server.registry.publish_event("speech_cancelled", {"speech_id": None})
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
@@ -892,7 +871,7 @@ class ServerTest(unittest.TestCase):
                          ("claude:A", "thinking", 4))
 
     def test_a_live_events_snapshot_carries_the_first_snapshots_epoch(self):
-        self.hook("claude", "UserPromptSubmit")
+        self.log("UserPromptSubmit")
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request("GET", "/events", headers={"Authorization": f"Bearer {UI}"})
         response = conn.getresponse()
@@ -910,7 +889,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(snapshots[1]["epoch"], snapshots[0]["epoch"])
 
     def test_events_resume_with_numeric_ids_and_no_stream_frame(self):
-        self.hook("claude", "UserPromptSubmit")
+        self.log("UserPromptSubmit")
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request("GET", "/events?after=0", headers={"Authorization": f"Bearer {UI}"})
         response = conn.getresponse()
@@ -3754,9 +3733,9 @@ class AttentionServerTest(FeedServerCase):
 
 
 class RawEventsServerTest(FeedServerCase):
-    """POST /context/events and hook prompts into events_raw, on one injected clock."""
+    """POST /context/events and session prompts into events_raw, on one injected clock."""
     request = SayTest.request
-    hook = ServerTest.hook
+    log = ServerTest.log
 
     def setUp(self):
         super().setUp()
@@ -3852,11 +3831,11 @@ class RawEventsServerTest(FeedServerCase):
 
     def test_a_shared_session_prompt_is_kept_only_with_typed_text(self):
         self.server.share_agent_sessions = True
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt="帮我看看"), (200, {}))
+        self.assertTrue(self.log("UserPromptSubmit", prompt="帮我看看"))
         self.assertEqual(self.rows(), [("prompt", "claude", "/w", None, None, 4)])
         self.server.share_typed_text = True
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", session="B", prompt="长" * 600), (200, {}))
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", session="C", prompt=""), (200, {}))
+        self.assertTrue(self.log("UserPromptSubmit", session="B", prompt="长" * 600))
+        self.assertTrue(self.log("UserPromptSubmit", session="C", prompt=""))
         self.assertEqual(self.rows(), [("prompt", "claude", "/w", None, None, 4),
                                        ("prompt", "claude", "/w", None, "长" * 500, 600)])
 
@@ -3864,7 +3843,7 @@ class RawEventsServerTest(FeedServerCase):
         self.server.share_agent_sessions = True
         self.server.share_typed_text = True
         self.server.paused_until = self.now + 60
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt="帮我看看"), (200, {}))
+        self.assertTrue(self.log("UserPromptSubmit", prompt="帮我看看"))
         self.assertEqual(self.rows(), [])
 
     def agent_rows(self, n=1):
@@ -3880,22 +3859,20 @@ class RawEventsServerTest(FeedServerCase):
     def test_a_prompt_in_angle_brackets_is_not_the_users_without_a_transcript(self):
         self.server.share_agent_sessions = True
         self.server.share_typed_text = True
-        self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt=" <task-notification>完成</task-notification>"),
-                         (200, {}))
+        self.assertTrue(self.log("UserPromptSubmit", prompt=" <task-notification>完成</task-notification>"))
         self.assertEqual(self.agent_rows(), [("agent", "notification", "system", None, "A", None, None)])
 
     def test_a_finished_tool_is_an_agent_row_with_its_summary(self):
         self.server.share_agent_sessions = True
-        self.assertEqual(self.hook("claude", "PostToolUse", tool_name="Bash", tool_input={"command": "x" * 300}),
-                         (200, {}))
+        self.assertTrue(self.log("PostToolUse", tool_name="Bash", tool_input={"command": "x" * 300}))
         self.assertEqual(self.agent_rows(), [("agent", "tool", "Bash", None, "A", "x" * 200, None)])
 
     def test_no_metadata_leaves_the_window_empty(self):
         self.server.share_agent_sessions = True
         missing = str(Path(self.tmp.name) / "none")
         self.server.agent_meta = AgentMeta()
-        self.assertEqual(self.hook("claude", "Notification", notification_type="idle_prompt",
-                                   transcript_path=missing + ".jsonl"), (200, {}))
+        self.assertTrue(self.log("Notification", notification_type="idle_prompt",
+                                 transcript_path=missing + ".jsonl"))
         self.assertEqual(self.agent_rows(), [("agent", "waiting", None, None, "A", None, None)])
 
     def test_attention_context_names_the_users_state_within_consent(self):
