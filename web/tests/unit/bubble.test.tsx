@@ -536,13 +536,13 @@ describe('the bubble’s thought and acts', () => {
     });
   });
 
-  it('drags by the strip along its top, reported as a drag region without hovering', async () => {
+  it('drags by the whole card, reported as a drag region without hovering', async () => {
     const b = mountBubble();
     const report = vi.spyOn(b.bridge.window, 'setInteractiveRegions');
     await b.presence(presenceOf());
     const drags = document.querySelectorAll<HTMLElement>('[data-drag]');
     expect(drags).toHaveLength(1);
-    expect(drags[0]!.parentElement?.hasAttribute('data-bubble')).toBe(true);
+    expect(drags[0]!.hasAttribute('data-bubble')).toBe(true);
     await flush(async () => {});
     expect(report.mock.calls.at(-1)?.[0].some((r) => r.drag === true)).toBe(true);
   });

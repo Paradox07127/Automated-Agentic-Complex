@@ -1,7 +1,9 @@
 /* The game's headlabel bubble (#2E2E2E .75, round, padding 16/10, tail 22 × 20) at about two thirds: one path draws the
-   card and its tail, fill and 1 px inner rim, with no shadow; radius 16, padding 13/16/15, body 15/24. */
+   card and its tail, fill and 1 px inner rim, with no shadow; radius 16, padding 13/16/15, body 15/24. The bottom padding
+   is the time line's room. Paint order, low to high: shape, text, the one action, time line or wave, ✕, the hover row. */
 .bubble {
-  --hb-fill: var(--ef-hud-bubble);
+  /* The fill's alpha is 气泡透明度 (BubbleRoot's --bubble-a). */
+  --hb-fill: rgb(from var(--ef-hud-bubble) r g b / var(--bubble-a, 0.9));
   --hb-rim: var(--ef-hud-bubble-rim);
   position: relative;
   isolation: isolate;
@@ -16,7 +18,7 @@
   color: var(--ef-hud-bubble-text);
   font: var(--ef-fw-regular) 15px / 24px var(--ef-font-sans);
   transition: width 160ms var(--ef-ease-g-fade);
-  animation: hb-in 250ms var(--ef-ease-g-enter, cubic-bezier(0.333, 0, 0, 1)) both;
+  animation: hb-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
 
   /* The inner parts' ink. */
   --bubble-t1: var(--ef-hud-bubble-text);
@@ -29,11 +31,23 @@
   }
 }
 
+/* A spring: it grows from 0.96 a little past its size and settles. */
 @keyframes hb-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.97);
+    transform: scale(0.96);
   }
+}
+
+/* A soft light along the top, gone by 40 % of the height; the tail has none. */
+.bubble::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 16px;
+  background: linear-gradient(color-mix(in srgb, #fff 6%, transparent), transparent 40%);
+  pointer-events: none;
 }
 
 /* Covers the card and draws the tail past its edge. */
@@ -49,15 +63,6 @@
   fill: var(--hb-fill);
   stroke: var(--hb-rim);
   stroke-width: 1px;
-}
-
-/* The top padding moves the panel; a double click puts it back. */
-.drag {
-  position: absolute;
-  top: 0;
-  right: 36px;
-  left: 24px;
-  height: 11px;
 }
 
 .kind {
@@ -92,8 +97,10 @@
   font: var(--ef-fw-medium) 13px / 18px var(--ef-font-num);
 }
 
-/* A new text fades in; the card it sits in does not move. */
+/* A new text fades in; the card it sits in does not move. Past the card's height it scrolls here. */
 .body {
+  position: relative;
+  z-index: 1;
   flex: 0 1 auto;
   min-width: 0;
   min-height: 0;
@@ -121,21 +128,23 @@
 }
 
 .one {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex: none;
   margin-top: 8px;
 }
 
-/* ✕ inside the top right corner; it shows with the actions. */
+/* ✕ on the top right corner (HeadBubble places it), over the time line; it shows with the actions. */
 .close {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  z-index: 4;
 }
 
-/* Under the card, so hovering does not change its size; keyboard focus inside shows them too. */
+/* Under the card, so hovering does not change its size; keyboard focus inside shows them too. Over everything else. */
 .acts {
   position: absolute;
+  z-index: 5;
   top: 100%;
   left: 0;
   padding-top: 8px;
@@ -159,16 +168,12 @@
   padding: 0 0 8px;
 }
 
+/* Hidden, the row and ✕ are no region (useRegions skips what is not visible): they go once faded, and come at once. */
 .acts,
 .close {
   opacity: 0;
-  pointer-events: none;
-  transition: opacity 150ms var(--ef-ease-g-fade);
-}
-
-/* Hidden, the row is no region (useRegions skips what is not visible): it goes once it has faded, and comes at once. */
-.acts {
   visibility: hidden;
+  pointer-events: none;
   transition: opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
 }
 
@@ -188,10 +193,12 @@
   }
 }
 
+/* On the bottom edge between the corners' arcs, in the bottom padding under the text. */
 .timer {
   position: absolute;
+  z-index: 3;
   right: 16px;
-  bottom: 5px;
+  bottom: 0;
   left: 16px;
   height: 2px;
   border-radius: 1px;
@@ -206,9 +213,10 @@
   animation-play-state: paused;
 }
 
-/* Her voice in the time line's place: four 2 px bars up to 12 px, out of step. */
+/* Her voice in the time line's place: four 2 px bars up to 12 px, out of step, inside the bottom padding. */
 .wave {
   position: absolute;
+  z-index: 3;
   bottom: 2px;
   left: 16px;
   display: flex;

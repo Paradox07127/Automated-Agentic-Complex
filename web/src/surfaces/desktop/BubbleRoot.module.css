@@ -22,7 +22,7 @@
     color-mix(in srgb, var(--ef-hud-band) calc(var(--band-a) * 0.09), transparent) 84%,
     transparent
   );
-  /* DesktopLayout's fallback insets for the bubble (BubbleRoot's PAD_*): the top holds the drag strip, the sides and bottom the tail. */
+  /* DesktopLayout's fallback insets for the bubble (BubbleRoot's PAD_*): the top holds the ✕ that overhangs the card's corner, the sides and bottom the tail. */
   --pad-x: 16px;
   --pad-bottom: 16px;
   --pad-top: 22px;

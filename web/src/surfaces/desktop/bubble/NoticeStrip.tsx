@@ -17,7 +17,7 @@ export interface NoticeStripProps {
   text?: string;
   /** Its one action (打开, 看详情). */
   one?: ReactNode;
-  /** ✕, inside the top right corner, on hover only. */
+  /** ✕, on the top right corner, on hover only. */
   close?: ReactNode;
   /** The time line along the bottom. */
   timer?: CollapseTimer | null;
@@ -40,7 +40,6 @@ export function NoticeStrip({ tone, icon, word, time, text, one, close, timer, c
       {text && <p className={styles.text}>{text}</p>}
       {children}
       {one && <div className={styles.one}>{one}</div>}
-      {close && <div className={styles.close}>{close}</div>}
       {timer && (
         <span
           key={timer.key}
@@ -51,6 +50,7 @@ export function NoticeStrip({ tone, icon, word, time, text, one, close, timer, c
           style={{ '--timer-ms': `${timer.ms}ms`, '--timer-from': String(timer.total > 0 ? timer.ms / timer.total : 1) } as CSSProperties}
         />
       )}
+      {close && <div className={styles.close}>{close}</div>}
     </div>
   );
 }

@@ -121,20 +121,24 @@
   flex: none;
 }
 
-/* ✕ inside the top right corner, on hover or focus only. */
+/* ✕ centred on the top right corner, over the time line, on hover or focus only; hidden, it is no region. */
 .close {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 0;
+  right: 0;
+  translate: 50% -50%;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 150ms var(--ef-ease-g-fade);
+  transition: opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
 }
 
 .strip:hover .close,
 .strip:focus-within .close {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition-delay: 0s;
 }
 
 @keyframes ns-timer {

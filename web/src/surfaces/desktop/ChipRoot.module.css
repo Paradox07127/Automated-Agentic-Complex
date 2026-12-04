@@ -1,6 +1,9 @@
 /* The fixed-size chip panel: transparent, clicks pass through all but the marks. Her face, the primary marks and the state
    row stack in a 48 px column at the panel's centre, aligned to her side; capsules, the row and the tips run away from her. */
 .root {
+  /* The bubble's fill, its alpha 气泡透明度 (ChipRoot's --bubble-a), and its soft top light: the marks' plates and the tips. */
+  --chip-fill: rgb(from var(--ef-hud-bubble) r g b / var(--bubble-a, 0.9));
+  --chip-light: linear-gradient(color-mix(in srgb, #fff 6%, transparent), transparent 40%);
   position: relative;
   overflow: hidden;
   background: transparent;
@@ -10,7 +13,7 @@
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .root {
-    --ef-hud-plate: var(--ef-hud-solid);
+    --chip-fill: var(--ef-hud-solid);
   }
 }
 
@@ -22,16 +25,18 @@
   flex-direction: column;
   gap: var(--ef-sp-4);
   align-items: flex-start;
-  animation: chip-in var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
+  animation: chip-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
 }
 
 .root[data-tip='left'] .col {
   align-items: flex-end;
 }
 
+/* A spring, as the bubble's: from 0.96 a little past its size, then settled. */
 @keyframes chip-in {
   from {
     opacity: 0;
+    transform: scale(0.96);
   }
 }
 
@@ -61,23 +66,69 @@
   display: flex;
 }
 
-/* Up to two lines on a toast plate, on the side away from her. */
+/* The marks' and her face's plates in the bubble's fill (over StatusMark's and MoodMark's own, by a longer selector). */
+.root .col :is(.hit, .face) > * {
+  --sm-bg: var(--chip-light), var(--chip-fill);
+  --mm-bg: var(--chip-light), var(--chip-fill);
+}
+
+/* At rest the marks breathe (±3 % over 3.6 s, each a little out of step); under the pointer one rises 1 px. */
+.hit > *,
+.face > * {
+  transition: translate 150ms var(--ef-ease-g-fade);
+  animation: chip-breathe 3600ms ease-in-out infinite;
+}
+
+.slot:nth-child(2n) :is(.hit, .face) > *,
+.row > .hit:nth-child(2n) > * {
+  animation-delay: -1200ms;
+}
+
+.hit:hover > *,
+.face:hover > * {
+  translate: 0 -1px;
+}
+
+@keyframes chip-breathe {
+  0%,
+  100% {
+    scale: 0.97;
+  }
+  50% {
+    scale: 1.03;
+  }
+}
+
+/* Up to two lines on the bubble's plate (radius 10, its fill and 1 px inner rim), on the side away from her; it fades in
+   over 120 ms, sliding 4 px out from her side. */
 .tip {
+  --tip-from: -4px;
   position: absolute;
   top: 50%;
   display: -webkit-box;
   box-sizing: border-box;
   width: max-content;
   max-width: 240px;
-  padding: 2px 10px;
+  padding: var(--ef-sp-6) 10px;
   overflow: hidden;
-  background: var(--ef-hud-plate);
+  border-radius: 10px;
+  background: var(--chip-light), var(--chip-fill);
+  box-shadow: inset 0 0 0 1px var(--ef-hud-bubble-rim);
+  color: var(--ef-hud-bubble-text);
   font-size: var(--ef-fs-caption);
   line-height: 18px;
   translate: 0 -50%;
   pointer-events: none;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  animation: chip-tip 120ms var(--ef-ease-g-fade) both;
+}
+
+/* The state row's tip keeps to the row's bottom, so a second line grows up and stays in the panel. */
+.row > .tip {
+  top: auto;
+  bottom: 0;
+  translate: none;
 }
 
 .root[data-tip='right'] .tip {
@@ -85,15 +136,27 @@
 }
 
 .root[data-tip='left'] .tip {
+  --tip-from: 4px;
   right: calc(100% + 6px);
 }
 
-:global(.still) .col {
+@keyframes chip-tip {
+  from {
+    opacity: 0;
+    transform: translateX(var(--tip-from));
+  }
+}
+
+:global(.still) :is(.col, .tip),
+:global(.still) :is(.hit, .face) > * {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .col {
+  .col,
+  .tip,
+  .hit > *,
+  .face > * {
     animation: none;
   }
 }

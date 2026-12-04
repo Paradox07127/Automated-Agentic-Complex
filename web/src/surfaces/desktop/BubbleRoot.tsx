@@ -52,6 +52,8 @@ const NO_PLAYBACK: NonNullable<DesktopState['playback']> = {};
 /** The ids of the thoughts already shown, newest last: the page is made anew each time native wakes the bubble. */
 const SHOWN_THOUGHTS = 'ef.bubble.shownThoughts';
 const KEEP_THOUGHTS = 32;
+/** 气泡透明度 without a setting. */
+const BUBBLE_ALPHA = 0.9;
 
 /** The card's standard width, and its side padding: a final text that fits one row of 288 px gets its own width, 120 at least. */
 const CARD_W = 320;
@@ -60,7 +62,7 @@ const CARD_MIN_W = 120;
 /** With a time in the kind row, its word and time need this much. */
 const CARD_MIN_W_TIMED = 160;
 const BODY_FONT = '15px "HarmonyOS Sans SC", "PingFang SC", system-ui, sans-serif';
-/** `.root`'s padding: the tail's room, and the drag strip over the card. */
+/** `.root`'s padding: room for the tail, ✕ on the card's corner (6 px out) and a notice strip's (11 px out). */
 const PAD_X = 16;
 const PAD_TOP = 22;
 const PAD_BOTTOM = 16;
@@ -69,7 +71,7 @@ const PAD_BOTTOM = 16;
  *  command, a wrapped title and a note; the 通讯窗 is as tall as it is wide. */
 const CARD_MAX_H = { text: 202, stack: 332, confirm: 300, comm: 420 };
 type Mode = keyof typeof CARD_MAX_H;
-/** The hover actions' room under the text card. */
+/** The hover actions' room under the text card, or over it while the tail is at its bottom; ✕ reaches 6 px into it. */
 const ACTS_H = 40;
 const PANEL_W = CARD_W + 2 * PAD_X;
 /** The 通讯窗's width; its panel has PAD_X all round. */
@@ -159,6 +161,8 @@ export function BubbleRoot() {
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
   const { bar, side, dispatch, preparing, heldForVoice } = useSpeech(demoLine, still, hovered, state?.playback ?? NO_PLAYBACK, voiceOn);
   const commOpen = input.open != null;
+  // 对话气泡 off: her lines and thoughts draw nothing here, and her own go unread once finished.
+  const quiet = state?.showBubble === false;
   const all = cards.all;
   // A decision that did not go out (a declined native confirm, busy, offline) shows on the approval card for NOTICE_MS.
   const [decideNote, setDecideNote] = useState<{ text: string } | null>(null);
@@ -234,10 +238,10 @@ export function BubbleRoot() {
   const ranked: [string | false | null, number][] = [
     [due && `card:${due.id}`, 4],
     [cards.failed && `card:${cards.failed.id}`, 5],
-    [bar && `line:${bar.id}`, barRank],
+    [bar && (!quiet || bar.phase === 'error') && `line:${bar.id}`, barRank],
     [broken && `card:${broken.id}`, 5],
     [again && `again:${again.kind}:${again.id}`, 6],
-    [!bar && thought && `thought:${thought.id}`, 6],
+    [!quiet && !bar && thought && `thought:${thought.id}`, 6],
     [cards.done && `card:${cards.done.id}`, 7],
     [cards.usage && `card:${cards.usage.id}`, 7],
     [hint && `card:${hint.id}`, 7],
@@ -445,6 +449,21 @@ export function BubbleRoot() {
     if (card && !demoCards) void getBridge().stack.collapse(card).catch(() => {});
   }, [gone, awayKey, card, demoCards, dispatch, setAgain]);
 
+  // With 对话气泡 off, a finished line of hers and a new thought leave at once; one of her own goes unread.
+  const quietLine = quiet && !commOpen && bar?.phase === 'linger' ? bar : null;
+  useEffect(() => {
+    if (!quietLine) return;
+    if (asksFeedback(quietLine.reason)) getBridge().desktop.unread({ kind: 'line', id: quietLine.id, text: quietLine.text });
+    dispatch({ type: 'close', id: quietLine.id });
+  }, [quietLine?.id, dispatch]);
+  const quietThought = quiet && !commOpen ? thought : null;
+  useEffect(() => {
+    if (!quietThought) return;
+    getBridge().desktop.unread({ kind: 'thought', id: quietThought.id, text: quietThought.text });
+    keepShownThought(quietThought.id);
+    setGoneThoughts((g) => new Set(g).add(quietThought.id));
+  }, [quietThought?.id]);
+
   const said = main != null && !gone;
   const ownId = own?.id ?? null;
   useEffect(() => {
@@ -575,7 +594,7 @@ export function BubbleRoot() {
   }, [leaving]);
   const shown = body ?? last.current;
   // A fixed size per mode, the card at its top (at its bottom above her): native resizes the panel only when the mode changes.
-  const subtitled = docked && bar && !commOpen;
+  const subtitled = docked && bar && !commOpen && !quiet;
   // Only her line alone runs free in the subtitle; an approval under it keeps its size.
   const sized = shown && !(subtitled && lastMode.current === 'text') ? lastMode.current : null;
   const sizing = sized
@@ -585,9 +604,10 @@ export function BubbleRoot() {
         '--card-max': `${CARD_MAX_H[sized]}px`,
       } as CSSProperties)
     : undefined;
+  const alpha = { '--bubble-a': String(state?.bubbleOpacity ?? BUBBLE_ALPHA) } as CSSProperties;
 
   return (
-    <div ref={rootRef} className={styles.root} style={sizing} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor?.side} data-docked={anchor?.docked ?? undefined}>
+    <div ref={rootRef} className={styles.root} style={{ ...sizing, ...alpha }} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor?.side} data-docked={anchor?.docked ?? undefined}>
       {subtitled && (
         <div className={styles.sub} data-glass="">
           <Subtitle bar={bar} name={state?.character?.name ?? ''} onOpen={() => openChat(bar.id)} go={go} onStop={stopOf(bar)} />

@@ -17,6 +17,9 @@ const R = 16;
 const TAIL_W = 16;
 const TAIL_H = 12;
 const TAIL_TOP = 20;
+/** ✕'s size; its centre sits on the corner's arc at 45°, so half of it reaches out past the corner. */
+const X = 22;
+const X_AT = R * (1 - Math.SQRT1_2) - X / 2;
 
 export interface HeadBubbleProps {
   kind: BubbleKind;
@@ -30,7 +33,7 @@ export interface HeadBubbleProps {
   textKey?: string;
   /** Shown on hover only, under the card: 回复 · 停止 · the votes. */
   acts?: ReactNode;
-  /** ✕, inside the card's top right corner, on hover only. */
+  /** ✕, on the card's top right corner, on hover only. */
   close?: ReactNode;
   /** The one action a result or an error always shows (打开, 看详情). */
   one?: ReactNode;
@@ -46,7 +49,7 @@ export interface HeadBubbleProps {
 /**
  * The bubble beside her head (the game's headlabel): one path draws the rounded card and its tail toward her head, fill and
  * inner rim together; the kind's row for a reminder, a result or an error, the actions on hover under it and a 2 px time
- * line along the bottom. Its top padding drags the panel.
+ * line along the bottom edge, below the text. The whole card drags the panel; native lets a press without travel click.
  */
 export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, hovered = false, children }: HeadBubbleProps) {
   const head = HEAD[kind];
@@ -86,6 +89,7 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
       className={styles.bubble}
       style={width ? { width } : undefined}
       data-region=""
+      data-drag=""
       data-glass=""
       data-bubble=""
       data-kind={kind}
@@ -100,7 +104,6 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
           <path d={d} />
         </svg>
       )}
-      <span className={styles.drag} data-drag="" aria-hidden="true" />
       {head && (
         <p className={styles.kind} data-k={kind}>
           <Icon name={head.icon} size={14} />
@@ -110,7 +113,6 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
       )}
       <div key={textKey} className={styles.body}>{children}</div>
       {one && <div className={styles.one}>{one}</div>}
-      {close && <div className={styles.close}>{close}</div>}
       {speaking ? (
         <span className={styles.wave} data-voice-wave="" aria-hidden="true">
           <i />
@@ -130,6 +132,7 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
           />
         )
       )}
+      {close && <div className={styles.close} style={{ top: X_AT, right: X_AT }}>{close}</div>}
       {/* Shown, the row with its gap to the card is one region, so the pointer crosses into it without leaving the panel. */}
       {acts && <div className={styles.acts} data-region={open ? '' : undefined}>{acts}</div>}
     </div>

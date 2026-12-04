@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { getBridge } from '../../bridge';
 import { useSystemTheme } from '../../shell/useSystemTheme';
 import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
@@ -33,6 +33,8 @@ export const CHIP_COLUMN = { width: HIT, height: 4 * HIT + SMALL + 4 * GAP };
 export const CHIP_PANEL = { width: HIT + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 8 };
 /** A screen read lights the eye this long. */
 const LOOK_MS = 2000;
+/** 气泡透明度 without a setting. */
+const BUBBLE_ALPHA = 0.9;
 
 const RITUAL: Readonly<Record<string, { shape: MarkShape; label: string }>> = {
   report: { shape: 'report', label: '今日汇报' },
@@ -72,7 +74,8 @@ interface Item {
  * `stack.html#/chip`, the status column beside her head, its marks the panel's regions: her face on top, then up to three
  * marks for what waits on the user or is unseen (待批准, 出错, 提醒, 未读, a ritual), then a row of up to four for what she is
  * doing (录音, 思考或执行, 观察桌面, 专注, 后台任务, 完成). Unplugged it is the plug alone, which restarts agentd. Each mark's tip
- * goes away from her; the column aligns to her side. Hidden while she is docked or her hover buttons are open.
+ * goes away from her; the column aligns to her side, and drags the panel (native lets a press without travel click a mark).
+ * Hidden while she is docked or her hover buttons are open.
  */
 export function ChipRoot() {
   const [q] = useState(stackQuery);
@@ -223,9 +226,16 @@ export function ChipRoot() {
   );
 
   return (
-    <div ref={rootRef} className={styles.root} data-surface-root="chip" data-tip={tipSide} style={{ width: CHIP_PANEL.width, height: CHIP_PANEL.height }}>
+    <div
+      ref={rootRef}
+      className={styles.root}
+      data-surface-root="chip"
+      data-tip={tipSide}
+      style={{ width: CHIP_PANEL.width, height: CHIP_PANEL.height, '--bubble-a': String(state?.bubbleOpacity ?? BUBBLE_ALPHA) } as CSSProperties}
+    >
       {shown && (
-        <div className={styles.col} style={{ width: CHIP_COLUMN.width, height: CHIP_COLUMN.height }}>
+        // As tall as its marks: the drag region takes no clicks below them.
+        <div className={styles.col} style={{ width: CHIP_COLUMN.width }} data-drag="">
           {mood && (
             <div className={styles.slot}>
               <span className={styles.face} data-region="" {...hover('mood')}>
