@@ -8,10 +8,11 @@ import type { NavTarget } from '../overview/nav';
 import type { WireDiagState } from '../../domain/wire';
 import type { WireCapabilities } from './wire';
 
-/** supervisor.state reports a service only under `ssh` or `local`; supervisor.restart takes none. */
-export type ProcessKey = 'agentd' | 'avatar' | 'voice' | ServiceId;
+/** supervisor.state reports a service only under `ssh` or `local`, `voice` (gsv_server) and `voiceText` (its text sidecar)
+ *  only while agentd runs them; supervisor.restart takes none of them. */
+export type ProcessKey = 'agentd' | 'avatar' | 'voice' | 'voiceText' | ServiceId;
 /** The processes supervisor.state reports. */
-export type ProcKey = SupervisorTarget | ServiceId;
+export type ProcKey = SupervisorTarget | ServiceId | 'voice' | 'voiceText';
 type Supervised = Partial<Record<ProcKey, ProcessState>>;
 
 /** The services' rows: name and what the shell's process is for. */
@@ -20,6 +21,12 @@ export const SERVICE_ROWS: readonly [ServiceId, string, string][] = [
   ['motion', '动作服务', '连接动作生成服务'],
   ['mocap', '动捕服务', '连接视频动捕服务'],
   ['llm', '模型服务', '连接兼容模型服务'],
+];
+
+/** agentd's local voice engine's rows: name and program. */
+const VOICE_ROWS: readonly ['voice' | 'voiceText', string, string][] = [
+  ['voice', '本机语音引擎', 'gsv_server'],
+  ['voiceText', '语音文本前端', 'text_sidecar.py'],
 ];
 
 /** One supervised child. */
@@ -83,7 +90,8 @@ function causeOf(s: ProcessState | undefined, c: Child): Failure | undefined {
   return c.kind === 'failed' && failureEntry(c.reason) ? { code: c.reason!, ...(s?.detail ? { detail: s.detail } : {}) } : undefined;
 }
 
-/** 后台服务, 角色 and the `ssh` and `local` services from supervisor.state; agentd also from the bridge connection. */
+/** 后台服务, 角色, the `ssh` and `local` services and the voice engine's processes from supervisor.state; agentd also from the
+ *  bridge connection. */
 export function processesOf(sup: Supervised | null, connection: AgentdConnection | null): DiagProcess[] {
   const row = (key: ProcKey, name: string, sub: string): DiagProcess => {
     const c = parseChild(sup?.[key]?.state);
@@ -110,7 +118,8 @@ export function processesOf(sup: Supervised | null, connection: AgentdConnection
     };
   };
   const services = SERVICE_ROWS.filter(([k]) => sup?.[k]).map(([k, name, sub]) => row(k, name, sub));
-  return [row('agentd', '后台服务', 'agentd'), row('avatar', '角色', '渲染宿主'), ...services];
+  const voice = VOICE_ROWS.filter(([k]) => sup?.[k]).map(([k, name, sub]) => row(k, name, sub));
+  return [row('agentd', '后台服务', 'agentd'), row('avatar', '角色', '渲染宿主'), ...services, ...voice];
 }
 
 /** Attention and too-high lines per process: CPU as a share of one core in percent, memory in MB. */
@@ -121,6 +130,8 @@ export const LIMITS: Readonly<Record<ProcKey, { cpu: [number, number]; mem: [num
   motion: { cpu: [20, 50], mem: [64, 128] },
   mocap: { cpu: [20, 50], mem: [64, 128] },
   llm: { cpu: [20, 50], mem: [64, 128] },
+  voice: { cpu: [150, 400], mem: [1536, 3072] },
+  voiceText: { cpu: [50, 100], mem: [384, 768] },
 };
 
 /** Past the attention line → warn, past the too-high line → bad. */

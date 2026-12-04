@@ -170,6 +170,38 @@
             "memoryMB": 1
           }
         ]
+      },
+      "voice": {
+        "state": "running",
+        "pid": 1,
+        "backoff": null,
+        "code": null,
+        "detail": null,
+        "cpuPercent": 1,
+        "memoryMB": 1,
+        "history": [
+          {
+            "at": 1,
+            "cpuPercent": 1,
+            "memoryMB": 1
+          }
+        ]
+      },
+      "voiceText": {
+        "state": "running",
+        "pid": 1,
+        "backoff": null,
+        "code": null,
+        "detail": null,
+        "cpuPercent": 1,
+        "memoryMB": 1,
+        "history": [
+          {
+            "at": 1,
+            "cpuPercent": 1,
+            "memoryMB": 1
+          }
+        ]
       }
     }
   },

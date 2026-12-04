@@ -1,4 +1,4 @@
-// The fake bridge's `logs.*`: the seven sources with demo lines in each format's words, written around the mock turns
+// The fake bridge's `logs.*`: the nine sources with demo lines in each format's words, written around the mock turns
 // of the last two hours; a new line every 1.1 s unless the page is still. `state=error` answers as an old shell
 // (not_implemented), `state=loading` never answers. `logs.errors` lists demo error records of both files.
 import { isoToMs } from '../../domain';
@@ -8,7 +8,8 @@ import type { ErrorRecordRow, LogLevel, LogLine, LogsOps, LogSourceId, LogSource
 
 const SIZES: Record<LogSourceId, [string, number]> = {
   agentd: ['agentd.log', 1_240_000], companion: ['companion.log', 78_300], avatar: ['avatar.log', 529_400], helper: ['helper.log', 0],
-  services: ['services.log', 3_100], ui: ['ui.log', 5_000], motion: ['motion.jsonl', 214_400],
+  services: ['services.log', 3_100], voice: ['gsv_cpp/logs/server.out', 130_000], voiceText: ['gsv_cpp/logs/sidecar.out', 9_000],
+  ui: ['ui.log', 5_000], motion: ['motion.jsonl', 214_400],
 };
 const ORDER = Object.keys(SIZES) as LogSourceId[];
 
@@ -24,6 +25,11 @@ function seed(): Row[] {
     L('services', ago(4161), 'err', 'tts: ssh: connect to host tts-box port 22: Connection refused'),
     L('companion', ago(4160), 'err', 'supervisor: STATUS tts=backoff(5)'),
     L('services', ago(4155), 'info', 'tts: ssh: tunnel up 127.0.0.1:50021 -> tts-box:50021'),
+    L('voiceText', ago(4120), 'info', '[sidecar] listening on http://127.0.0.1:56174 (warming zh frontend in background)'),
+    L('voiceText', ago(4117), 'info', '[sidecar] zh frontend warm in 2.2s (import 0.0s)'),
+    L('voice', ago(4116), 'info', '[gsv_server] loading default voice from voice-base/gsv-v5turbo (device=gpu:0)...'),
+    L('voice', ago(4114), 'info', '[gsv_server] engine ready (default, 1754 ms)'),
+    L('voice', ago(4114), 'info', '[gsv_server] listening on http://127.0.0.1:56182'),
     L('motion', ago(4090), 'dbg', 'think · relax_loop → idle · 0.72 s'),
     L('avatar', ago(3600), 'dbg', 'AAC_HOSTLINK fps=60 p95=15.6ms gpu=6.1ms'),
     L('companion', ago(3118), 'warn', 'permissions: automation not granted; browser url and terminal jump disabled'),
@@ -34,6 +40,8 @@ function seed(): Row[] {
     L('ui', ago(1078), 'err', "#/memory · TypeError: Cannot read properties of undefined (reading 'facts')", ['at FactList (memory/FactList.tsx:58:21)',
       'at renderWithHooks (react-dom.js:15486:18)', 'at mountIndeterminateComponent (react-dom.js:20103:13)', 'at beginWork (react-dom.js:21626:16)']),
     L('motion', ago(1020), 'dbg', 'idle · idle → sit_window_top · 1.10 s'),
+    L('voice', ago(600), 'info', '[tts-stream 392ad9bf-19] voice=default segs=2 phones=40 | g2p 973 prep 0 bert 400 ar 1343 synth 762 | total 3493 ms'),
+    L('voice', ago(420), 'err', '[tts-stream 392ae791-20] error: out of memory while streaming (after 812 ms)'),
     L('companion', ago(370), 'warn', 'helper: hello timed out after 5s; retrying'),
     L('companion', ago(365), 'info', 'helper: ready version=0.9.4'),
     L('avatar', ago(190), 'warn', 'AAC_HOSTLINK frame budget exceeded p95=24.1ms (window resize)'),

@@ -700,8 +700,8 @@ test('复制诊断 lists the renderer\'s real state beside agentd\'s', async () 
     assert.ok((await call(ops, 'app.action', ['copy_diagnostics'], undefined, 'main')).ok);
     assert.deepEqual(copied.split('\n').slice(3, 7), ['子进程', 'agentd: running', 'avatar: failed(?)', '']);
     assert.equal(copied.split('\n')[0], 'Agentic Complex 0 (?)');
-    const view = (id: string): ServiceView => (id === 'tts' ? { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null }
-      : { mode: 'url', state: null, pid: null, detail: null });
+    const view = (id: string): ServiceView => (id === 'tts' ? { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null, reachable: null }
+      : { mode: 'url', state: null, pid: null, detail: null, reachable: null });
     const tunneled = registry(context(dir, {
       surface: 'main', clipboard: { writeText: (text) => { copied = text; } },
       supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }) },

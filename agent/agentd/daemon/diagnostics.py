@@ -193,10 +193,15 @@ class DiagnosticsMixin:
                 "redactions": dict(self.egress.redactions) if self.egress is not None else None}
 
     def _diag_connections(self):
+        # The local engine's GsvCppProcesses; a pid is null while that process does not run.
+        processes = getattr(self.voice, "processes", None)
+        status = processes.status() if processes is not None else None
         return {"agentd": {"started_at": wall(self._started_at), "epoch": self.registry.epoch},
                 "tts": {"configured": self.speech is not None, **(self._tts_last or {"result": None, "at": None}),
                         **self.voice.state().wire(self.voice.clock()),
-                        "token_set": self.tts_credential is not None and self.tts_credential.saved()},
+                        "token_set": self.tts_credential is not None and self.tts_credential.saved(),
+                        "processes": {"server": status and status.server_pid,
+                                      "sidecar": status and status.sidecar_pid}},
                 "browser": {"last_message_at": wall(self._browser_at) if self._browser_at else None},
                 "avatar": {"speech_readers": self.speech_readers, "heartbeat_at": None}}
 

@@ -9,7 +9,7 @@
       "proactive.factor", "observation.policy_epoch", "observation.paused_until", "observation.quiet_until",
       "observation.pending[].reason", "observation.recent[].reason", "body.activity", "body.mood",
       "budget.screenshots", "budget.model", "budget.redactions", "connections.tts.result", "connections.tts.at",
-      "connections.tts.reason", "connections.tts.retry_after_s", "connections.browser.last_message_at",
+      "connections.tts.reason", "connections.tts.retry_after_s", "connections.tts.processes.*", "connections.browser.last_message_at",
       "connections.avatar.heartbeat_at", "context.window", "context.window.app", "context.window.title",
       "context.page", "context.page.title", "context.page.text", "context.selection", "context.selection.title",
       "context.selection.text", "context.activity", "context.activity.until", "context.rejected",

@@ -53,12 +53,20 @@ export function logsOps(ctx: OpsContext): Ops {
     if (support === null) throw new BridgeFailure('failed', '没有数据目录（配置出错）');
     return support;
   };
+  // An `agentd` source has no file without agentd's state dir.
+  const pathOf = (support: string, id: LogSourceId): string | null => {
+    const source = LOG_SOURCES.find((s) => s.id === id)!;
+    if (source.dir !== 'agentd') return logPath(support, id);
+    const state = ctx.config.agentdStateDir;
+    return state ? join(state, source.file) : null;
+  };
+  const statOf = (path: string | null) => (path === null ? undefined : statSync(path, { throwIfNoEntry: false }));
   return {
     'logs.sources': () => {
       const support = supportDir();
       return {
         dirs: { support: join(support, 'logs'), web: webLogs(support) },
-        sources: LOG_SOURCES.map((s) => logInfo(s, statSync(logPath(support, s.id), { throwIfNoEntry: false }))),
+        sources: LOG_SOURCES.map((s) => logInfo(s, statOf(pathOf(support, s.id)))),
       };
     },
     // `after` holds the cursor a source's last read returned: lines written since; without one, the file's last lines.
@@ -74,10 +82,10 @@ export function logsOps(ctx: OpsContext): Ops {
       const lines: LogLine[] = [], read: { id: LogSourceId; lines: LogLine[]; next: number }[] = [];
       const sources = r.includeSources === true ? [] as ReturnType<typeof logInfo>[] : null;
       for (const id of ids) {
-        const path = logPath(support, id);
-        const st = statSync(path, { throwIfNoEntry: false });
+        const path = pathOf(support, id);
+        const st = statOf(path);
         if (sources) sources.push(logInfo(LOG_SOURCES.find((source) => source.id === id)!, st));
-        if (!st?.isFile()) {
+        if (path === null || !st?.isFile()) {
           cursor[id] = 0;
           continue;
         }

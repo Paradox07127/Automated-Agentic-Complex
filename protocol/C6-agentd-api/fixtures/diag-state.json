@@ -260,7 +260,11 @@
       "state": "off",
       "reason": "not_configured",
       "retry_after_s": null,
-      "token_set": false
+      "token_set": false,
+      "processes": {
+        "server": null,
+        "sidecar": null
+      }
     },
     "browser": {
       "last_message_at": "2026-11-03T04:32:36.372-05:00"

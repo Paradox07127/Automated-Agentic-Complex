@@ -63,6 +63,37 @@ describe('diag page', () => {
     expect(client.getQueryState(DIAG_STATE_KEY)!.dataUpdatedAt).toBe(read);
   });
 
+  it('进程 lists the voice engine\'s gsv_server and text sidecar with their pids and curves when the shell reports them', async () => {
+    mount('tab=proc');
+    const proc = (k: string) => document.querySelector<HTMLElement>(`[data-nav-target="proc-${k}"]`);
+    await waitFor(() => expect(proc('voice')).not.toBeNull());
+    expect(proc('voice')!.textContent).toContain('本机语音引擎');
+    expect(proc('voice')!.textContent).toMatch(/pid \d+/);
+    expect(proc('voiceText')!.textContent).toContain('语音文本前端');
+    expect(within(proc('voiceText')!).queryByRole('button', { name: '重启' })).toBeNull();
+    cleanup();
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    const state = bridge.supervisor.state;
+    bridge.supervisor.state = async () => {
+      const { voice: _v, voiceText: _t, ...rest } = (await state()) as Record<string, ProcessState>;
+      return rest as Awaited<ReturnType<typeof state>>;
+    };
+    window.agenticComplex = bridge;
+    mount('tab=proc');
+    await waitFor(() => expect(proc('agentd')).not.toBeNull());
+    expect([proc('voice'), proc('voiceText')]).toEqual([null, null]);
+  });
+
+  it('日志 lists the voice engine and its text frontend after 外部服务', async () => {
+    mount('tab=logs');
+    const rail = await screen.findByRole('complementary', { name: '来源' });
+    await waitFor(() => expect(rail.textContent).toContain('语音文本前端'));
+    const text = rail.textContent!;
+    expect(text.indexOf('外部服务')).toBeLessThan(text.indexOf('语音引擎'));
+    expect(text.indexOf('语音引擎')).toBeLessThan(text.indexOf('语音文本前端'));
+    expect(text.indexOf('语音文本前端')).toBeLessThan(text.indexOf('界面'));
+  });
+
   it('a row\'s › opens its tab', async () => {
     mount('');
     await waitFor(() => expect(row('flow')).not.toBeNull());

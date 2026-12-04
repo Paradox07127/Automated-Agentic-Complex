@@ -907,6 +907,7 @@ export interface DiagStateResponse {
       reason: string | null;
       retry_after_s: unknown;
       token_set: boolean;
+      processes: { server: unknown; sidecar: unknown };
     };
     browser: { last_message_at: string | null };
     avatar: { speech_readers: number; heartbeat_at: unknown };

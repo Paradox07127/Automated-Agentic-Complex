@@ -1,5 +1,5 @@
 // `supervisor.*`: the supervised processes' states and restarts: agentd and the avatar renderer; the states also of the
-// `ssh` and `local` services.
+// `ssh` and `local` services and of agentd's local voice engine.
 import { execFileSync } from 'node:child_process';
 import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -32,24 +32,30 @@ export function psResidentMB(pid: number): number | null {
   return /^\d+$/.test(out) ? Number(out) / 1024 : null;
 }
 
-export type ProcessChild = 'agentd' | 'avatar' | ServiceId;
+/** `voice` is agentd's gsv_server, `voiceText` its text sidecar. */
+export type ProcessChild = 'agentd' | 'avatar' | ServiceId | 'voice' | 'voiceText';
 /** What ProcessHistory and supervisor.state read: OpsContext's processes, CPU reader and platform. */
 interface UsagePorts {
   supervisor?: Pick<NonNullable<OpsContext['supervisor']>, 'state' | 'pid' | 'avatar' | 'avatarPid'> | null;
   services?: Pick<NonNullable<OpsContext['services']>, 'view'> | null;
+  voicePids?: OpsContext['voicePids'];
   cpuSeconds?: OpsContext['cpuSeconds'];
   residentMB?: OpsContext['residentMB'];
   platform?: OpsContext['platform'];
 }
 
-/** agentd, the renderer and the services that have a state, in supervisor.state's order. */
+/** agentd, the renderer, the services that have a state and the voice engine's processes agentd names, in supervisor.state's
+ *  order. */
 function supervised(ctx: UsagePorts): [ProcessChild, SlotState, number | undefined][] {
   const services = SERVICE_IDS.flatMap((id): [ProcessChild, SlotState, number | undefined][] => {
     const v = ctx.services?.view(id);
     return !v || v.state === null ? [] : [[id, v.state, v.pid ?? undefined]];
   });
+  const pids = ctx.voicePids?.() ?? null;
+  const voice = ([['voice', pids?.server], ['voiceText', pids?.sidecar]] as const).flatMap(
+    ([child, pid]): [ProcessChild, SlotState, number | undefined][] => (pid == null ? [] : [[child, { kind: 'running' }, pid]]));
   return [['agentd', ctx.supervisor?.state() ?? { kind: 'stopped' }, ctx.supervisor?.pid()],
-    ['avatar', ctx.supervisor?.avatar() ?? { kind: 'stopped' }, ctx.supervisor?.avatarPid?.()], ...services];
+    ['avatar', ctx.supervisor?.avatar() ?? { kind: 'stopped' }, ctx.supervisor?.avatarPid?.()], ...services, ...voice];
 }
 
 /** CPU (percent of one core since the sampler's last read) and memory of `pid`; helper first, else macOS `ps`. */
@@ -116,7 +122,8 @@ export class ProcessHistory {
 
 export function supervisorOps(ctx: OpsContext): Ops {
   // One sampler per process across this surface's reads.
-  const samplers = { agentd: new CpuSampler(), avatar: new CpuSampler(), tts: new CpuSampler(), motion: new CpuSampler(), mocap: new CpuSampler(), llm: new CpuSampler() };
+  const samplers = { agentd: new CpuSampler(), avatar: new CpuSampler(), tts: new CpuSampler(), motion: new CpuSampler(), mocap: new CpuSampler(), llm: new CpuSampler(),
+    voice: new CpuSampler(), voiceText: new CpuSampler() };
   return {
     'supervisor.state': () => {
       ctx.processHistory?.sampleIfDue?.();

@@ -6,7 +6,7 @@ import type { EventSource, PageSession } from '../../common/page.ts';
 import type { ImportProgress } from '../../common/import-state.ts';
 import type { MmdSync } from '../../common/mmd-sync.ts';
 import type { Route } from '../../common/routes.ts';
-import type { ServiceView } from '../../common/runtime.ts';
+import type { ServiceView, VoicePids } from '../../common/runtime.ts';
 import type { LookResult } from '../../common/screen-context.ts';
 import type { AgentdClient } from '../agentd/client.ts';
 import type { AgentStore } from '../agentd/store.ts';
@@ -39,6 +39,8 @@ export interface OpsContext {
     /** null when config.json did not load. */
     supportDir: string | null;
     devResources: string | null;
+    /** agentd's `--state-dir` (config.ts `agentdStateDir`); null or absent when config.json did not load. */
+    agentdStateDir?: string | null;
   };
   /** null when config.json did not load. */
   agentd: AgentdClient | null;
@@ -68,6 +70,8 @@ export interface OpsContext {
   cpuSeconds?: ((pid: number) => number | null) | null;
   /** A process's resident memory in MB, null when unreadable; absent falls back to macOS `ps`. */
   residentMB?: ((pid: number) => number | null) | null;
+  /** agentd's local voice engine's pids, from the shell's last `/diag/state` read in this agentd run; null or absent when unknown. */
+  voicePids?: (() => VoicePids | null) | null;
   /** The shell's ProcessHistory, one for every surface; null or absent leaves supervisor.state's `history` empty. */
   processHistory?: { of(child: ProcessChild): ProcessReading[]; sampleIfDue?(): void } | null;
   /** Her appearance, layers, action switches and mod settings; null or absent without a renderer link. */

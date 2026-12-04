@@ -2,16 +2,20 @@
 // level, text and continuation lines. The page names a source by id, never by path.
 import { isAgentdError, isCompanionError } from './diagnostics.ts';
 
-export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'ui' | 'motion';
+export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'voice' | 'voiceText' | 'ui' | 'motion';
 export type LogLevel = 'err' | 'warn' | 'info' | 'dbg';
 
-/** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (config.ts `webLogsDir`). */
-export const LOG_SOURCES: ReadonlyArray<{ id: LogSourceId; file: string; dir: 'support' | 'web' }> = [
+/** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (config.ts `webLogsDir`), `agentd` agentd's state dir
+ *  (config.ts `agentdStateDir`). `voice` and `voiceText` are the stdout and stderr of agentd's gsv_server and text sidecar
+ *  (gsv_cpp_proc.py). */
+export const LOG_SOURCES: ReadonlyArray<{ id: LogSourceId; file: string; dir: 'support' | 'web' | 'agentd' }> = [
   { id: 'agentd', file: 'agentd.log', dir: 'support' },
   { id: 'companion', file: 'companion.log', dir: 'support' },
   { id: 'avatar', file: 'avatar.log', dir: 'support' },
   { id: 'helper', file: 'helper.log', dir: 'support' },
   { id: 'services', file: 'services.log', dir: 'support' },
+  { id: 'voice', file: 'gsv_cpp/logs/server.out', dir: 'agentd' },
+  { id: 'voiceText', file: 'gsv_cpp/logs/sidecar.out', dir: 'agentd' },
   { id: 'ui', file: 'ui.log', dir: 'web' },
   { id: 'motion', file: 'motion.jsonl', dir: 'support' },
 ];
@@ -66,6 +70,11 @@ function avatarLevel(text: string): LogLevel {
   // The renderer's frame-rate samples come every few seconds.
   if (/\bfps(_caps)?\b|\bp95=/.test(text)) return 'dbg';
   return 'info';
+}
+
+// gsv_server and text_sidecar.py print no time and no level; gsv_server's failures also read CRASH, exception, std::terminate.
+function voiceLevel(text: string): LogLevel {
+  return /\bCRASH\b|exception|std::terminate/i.test(text) ? 'err' : childLevel(text);
 }
 
 function motionText(raw: string): { at: number | null; text: string } {
@@ -145,7 +154,7 @@ export function parseLog(source: LogSourceId, rows: readonly RawLine[], fallback
       continue;
     }
     traceback = bare.startsWith('Traceback');
-    push(off, own, source === 'companion' ? companionLevel(bare) : childLevel(bare), bare);
+    push(off, own, source === 'companion' ? companionLevel(bare) : source === 'voice' || source === 'voiceText' ? voiceLevel(bare) : childLevel(bare), bare);
   }
   return out;
 }

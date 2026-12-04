@@ -83,6 +83,53 @@ test('ui.log rows: fragment and message, the stack as continuation lines, info r
   assert.equal(got[0]!.at, Date.parse('2026-11-22T06:02:31.880Z'));
 });
 
+test('gsv_server and text sidecar lines carry no time or level: info, error and failure markers err, warnings warn', () => {
+  const server = parseLog('voice', rows(
+    '[gsv_server] loading default voice from /x/voice-base (device=gpu:0)...',
+    'ggml_metal_library_init: using embedded metal library',
+    '[tts-stream 3909e9a1-13] voice=v segs=1 phones=9 | g2p 16 prep 0 bert 5 ar 165 synth 297 | total 500 ms',
+    '[http] POST /tts -> 200',
+    '[tts-stream 3909e9a1-14] error: out of memory while streaming (after 12 ms)',
+    '[gsv_server] warning: text sidecar not reachable at 127.0.0.1:9882',
+    '             start it with: python tools/text_sidecar.py --port 9882',
+    '[gsv_server] listen failed on 127.0.0.1:9880 (port in use?)',
+    '[gsv_server] CRASH code=0xc0000005 addr=0000 -> logs\\crash.dmp',
+    '[gsv_server] worker exception: bad_alloc',
+  ), null);
+  assert.deepEqual(brief(server), [
+    ['info', '[gsv_server] loading default voice from /x/voice-base (device=gpu:0)...', 0],
+    ['info', 'ggml_metal_library_init: using embedded metal library', 0],
+    ['info', '[tts-stream 3909e9a1-13] voice=v segs=1 phones=9 | g2p 16 prep 0 bert 5 ar 165 synth 297 | total 500 ms', 0],
+    ['info', '[http] POST /tts -> 200', 0],
+    ['err', '[tts-stream 3909e9a1-14] error: out of memory while streaming (after 12 ms)', 0],
+    ['warn', '[gsv_server] warning: text sidecar not reachable at 127.0.0.1:9882', 1],
+    ['err', '[gsv_server] listen failed on 127.0.0.1:9880 (port in use?)', 0],
+    ['err', '[gsv_server] CRASH code=0xc0000005 addr=0000 -> logs\\crash.dmp', 0],
+    ['err', '[gsv_server] worker exception: bad_alloc', 0],
+  ]);
+  assert.ok(server.every((l) => l.at === null), 'no line has a time of its own');
+  const sidecar = parseLog('voiceText', rows(
+    '[sidecar] listening on http://127.0.0.1:56174 (warming zh frontend in background)',
+    '/x/site-packages/jieba/__init__.py:44: SyntaxWarning: invalid escape sequence \'\\.\'',
+    '  re_han_default = re.compile("([\\u4E00-\\u9FD5a-zA-Z0-9+#&\\._%\\-]+)", re.U)',
+    '[sidecar] "POST /g2p HTTP/1.1" 200 -',
+    '[sidecar] WARNING: GSV_G2PW_MODEL is not set; looking for the default G2PWModel directory',
+    '[sidecar] ERROR: /x/g2pw does not contain g2pW.onnx',
+    'Traceback (most recent call last):',
+    '  File "text_sidecar.py", line 90, in warm',
+    'OSError: g2pW.onnx',
+  ), 1000);
+  assert.deepEqual(brief(sidecar), [
+    ['info', '[sidecar] listening on http://127.0.0.1:56174 (warming zh frontend in background)', 0],
+    ['info', '/x/site-packages/jieba/__init__.py:44: SyntaxWarning: invalid escape sequence \'\\.\'', 1],
+    ['info', '[sidecar] "POST /g2p HTTP/1.1" 200 -', 0],
+    ['warn', '[sidecar] WARNING: GSV_G2PW_MODEL is not set; looking for the default G2PWModel directory', 0],
+    ['err', '[sidecar] ERROR: /x/g2pw does not contain g2pW.onnx', 0],
+    ['err', 'Traceback (most recent call last):', 2],
+  ]);
+  assert.ok(sidecar.every((l) => l.at === 1000), 'an increment\'s lines take the read\'s time');
+});
+
 test('motion.jsonl rows are debug lines at their at_ms; a line naming a turn carries it', () => {
   const got = parseLog('motion', rows('{"activity":"think","at_ms":1795276206919,"duration":0.25,"from":"a","to":"b"}', 'not json'), 5);
   assert.deepEqual(got.map((l) => [l.level, l.text, l.at]), [['dbg', 'think · a → b · 0.25 s', 1795276206919], ['dbg', 'not json', 1795276206919]]);
@@ -97,18 +144,20 @@ const dir = mkdtempSync(join(tmpdir(), 'logs-ops-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 const logs = join(dir, 'logs');
 mkdirSync(logs, { recursive: true });
-const ctx = { config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null } } as OpsContext;
+const agentdState = join(dir, 'agentd');
+const ctx = { config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null, agentdStateDir: agentdState } } as OpsContext;
 const ops = logsOps(ctx);
 type Read = { lines: LogLine[]; cursor: Record<string, number>; truncated: string[];
   sources?: Array<{ id: string; file: string; bytes: number; exists: boolean }> };
 const read = (req: unknown) => ops['logs.read']!([req], null as never) as Read;
 const iso = (s: number) => new Date(Date.UTC(2026, 10, 22, 6, 0, s)).toISOString();
 
-test('logs.sources lists the seven fixed files, ui.log in a test support dir’s logs', () => {
+test('logs.sources lists the nine fixed files, ui.log in a test support dir’s logs', () => {
   writeFileSync(join(logs, 'agentd.log'), '');
   writeFileSync(join(logs, 'ui.log'), `${iso(0)}\tmain\t#/x\tboom\t\n`);
   const got = ops['logs.sources']!([], null as never) as { dirs: { support: string; web: string }; sources: Array<{ id: string; file: string; bytes: number; exists: boolean }> };
-  assert.deepEqual(got.sources.map((s) => s.file), ['agentd.log', 'companion.log', 'avatar.log', 'helper.log', 'services.log', 'ui.log', 'motion.jsonl']);
+  assert.deepEqual(got.sources.map((s) => s.file), ['agentd.log', 'companion.log', 'avatar.log', 'helper.log', 'services.log',
+    'gsv_cpp/logs/server.out', 'gsv_cpp/logs/sidecar.out', 'ui.log', 'motion.jsonl']);
   assert.equal(got.dirs.web, `${dir}/logs`);
   assert.deepEqual(got.sources.filter((s) => s.exists).map((s) => s.id), ['agentd', 'ui']);
   assert.ok(got.sources.find((s) => s.id === 'ui')!.bytes > 0);
@@ -179,6 +228,23 @@ test('logs.read takes source ids only: a path, an unknown id or a bad cursor is 
   }
   const none = logsOps({ config: { path: join(dir, 'config.json'), supportDir: null, devResources: null } } as OpsContext);
   assert.throws(() => none['logs.read']!([{ sources: ['agentd'] }], null as never), (e: unknown) => e instanceof BridgeFailure && e.code === 'failed');
+});
+
+test('logs.read reads the voice engine\'s two outputs from agentd\'s state dir; without one they read as missing', () => {
+  const out = join(agentdState, 'gsv_cpp', 'logs');
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, 'server.out'), '[gsv_server] engine ready (default, 1754 ms)\n[tts-stream a-1] error: boom (after 3 ms)\n');
+  writeFileSync(join(out, 'sidecar.out'), '[sidecar] zh frontend warm in 2.2s (import 0.0s)\n');
+  const got = read({ sources: ['voice', 'voiceText'], includeSources: true });
+  assert.deepEqual(got.lines.map((l) => [l.source, l.level, l.text]), [
+    ['voice', 'info', '[gsv_server] engine ready (default, 1754 ms)'], ['voice', 'err', '[tts-stream a-1] error: boom (after 3 ms)'],
+    ['voiceText', 'info', '[sidecar] zh frontend warm in 2.2s (import 0.0s)']]);
+  assert.deepEqual(got.sources?.map(({ id, exists }) => [id, exists]), [['voice', true], ['voiceText', true]]);
+  appendFileSync(join(out, 'server.out'), '[http] POST /tts -> 200\n');
+  assert.deepEqual(read({ sources: ['voice'], after: got.cursor }).lines.map((l) => l.text), ['[http] POST /tts -> 200']);
+  const stateless = logsOps({ config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null, agentdStateDir: null } } as OpsContext);
+  const none = stateless['logs.read']!([{ sources: ['voice'], includeSources: true }], null as never) as Read;
+  assert.deepEqual([none.lines, none.cursor, none.sources?.map((s) => s.exists)], [[], { voice: 0 }, [false]]);
 });
 
 type ErrorRow = { source: string; at: number; component: string; code: string; message: string; detail: string | null; turn_id: string | null;

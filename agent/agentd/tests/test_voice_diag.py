@@ -21,6 +21,7 @@ from api.handler import Handler  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
 from voice.voice_provider import IDLE, NoVoice, EngineVoice  # noqa: E402
+from voice.providers.gsv_cpp_proc import READY, STARTING, GsvCppStatus  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
@@ -92,7 +93,7 @@ class DiagTtsTest(unittest.TestCase):
         self.assertIsInstance(self.server.voice, NoVoice)
         self.assertEqual(self.tts(), {"configured": False, "result": None, "at": None, "provider": "none",
                                       "state": "off", "reason": "not_configured", "retry_after_s": None,
-                                      "token_set": False})
+                                      "token_set": False, "processes": {"server": None, "sidecar": None}})
 
     def test_token_set_follows_the_saved_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -108,13 +109,28 @@ class DiagTtsTest(unittest.TestCase):
         relay = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
         self.server.voice, self.server.speech = EngineVoice(relay), relay
         self.assertEqual(self.tts(), {"configured": True, "result": None, "at": None, "provider": "remote-ws",
-                                      "state": "unknown", "reason": None, "retry_after_s": None, "token_set": False})
+                                      "state": "unknown", "reason": None, "retry_after_s": None, "token_set": False,
+                                      "processes": {"server": None, "sidecar": None}})
         self.server.on_speech_event("speech.failed", "s1", {"reason": "unreachable"})
         tts = self.tts()
         self.assertEqual((tts["result"], tts["state"], tts["reason"]), ("unreachable", "unreachable", "unreachable"))
         self.server.on_speech_event("speech.finished", "s2", {"total_samples": 10})
         tts = self.tts()
         self.assertEqual((tts["result"], tts["state"], tts["reason"]), ("complete", "ready", None))
+
+    def test_processes_are_the_local_engines_running_pids(self):
+        class Processes:
+            status = None
+
+            def stop(self):
+                pass
+        processes = Processes()
+        relay = SpeechRelay(None, epoch=1, character="voice_a", language="zh")
+        self.server.voice, self.server.speech = EngineVoice(relay, processes=processes), relay
+        processes.status = lambda: GsvCppStatus(READY, None, "http://127.0.0.1:9", "t", "cpu", 41, 42)
+        self.assertEqual(self.tts()["processes"], {"server": 41, "sidecar": 42})
+        processes.status = lambda: GsvCppStatus(STARTING, None, None, None, "cpu", None, 42)
+        self.assertEqual(self.tts()["processes"], {"server": None, "sidecar": 42})
 
     def test_retry_after_counts_down_the_ensurers_negative_cache(self):
         clock = Clock()

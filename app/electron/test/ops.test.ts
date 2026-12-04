@@ -285,7 +285,7 @@ test('services.save refuses an id or record that does not hold, with its code an
   try {
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ mute: true }));
     const saved: string[] = [];
-    const ops = registry({ ...context(dir), services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null }),
+    const ops = registry({ ...context(dir), services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null, reachable: null }),
       start: async () => ({ ok: true, line: null }), stop: async () => ({ ok: true, line: null }), restart: async () => ({ ok: true, line: null }),
       saved: (id) => { saved.push(id); } } });
     const page = new PageSession(() => {});
@@ -325,7 +325,7 @@ test('services.save writes the record whole, keeps the other keys and services, 
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ mute: true, voice_service: 'remote',
       services: { motion: { mode: 'url', url: 'http://gpu:48830' } } }));
     const saved: string[] = [];
-    const ops = registry({ ...context(dir), services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null }),
+    const ops = registry({ ...context(dir), services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null, reachable: null }),
       start: async () => ({ ok: true, line: null }), stop: async () => ({ ok: true, line: null }), restart: async () => ({ ok: true, line: null }),
       saved: (id) => { saved.push(id); } } });
     const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, new PageSession(() => {}));
@@ -997,7 +997,7 @@ test('services.save asks before a new local command or cwd, and a no writes noth
     const asked: string[] = [], saved: string[] = [];
     let answer = false;
     const ops = registry({ ...context(dir), confirm: async (text: string) => { asked.push(text); return answer; },
-      services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null }), start: async () => ({ ok: true, line: null }),
+      services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null, reachable: null }), start: async () => ({ ok: true, line: null }),
         stop: async () => ({ ok: true, line: null }), restart: async () => ({ ok: true, line: null }), saved: (id) => { saved.push(id); } } });
     const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, new PageSession(() => {}));
     const local = { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['/bin/sh', '-c', 'x'], cwd: '/srv' };

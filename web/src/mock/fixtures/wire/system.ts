@@ -176,7 +176,8 @@ export const WIRE_DIAG_HOOKS: WireDiagHooks = {
 };
 
 type WireTts = WireDiagConnections['tts'];
-const remote = (state: WireVoice['state'], reason: string | null, retry_after_s: number | null = null): Pick<WireTts, keyof WireVoice> => ({ provider: 'remote-ws', state, reason, retry_after_s });
+const remote = (state: WireVoice['state'], reason: string | null, retry_after_s: number | null = null): Pick<WireTts, keyof WireVoice | 'processes'> =>
+  ({ provider: 'remote-ws', state, reason, retry_after_s, processes: { server: null, sidecar: null } });
 
 /** `/diag/state` connections.tts in each voice state; off is the packaged build, which has no tts_url. */
 export const WIRE_TTS: Record<WireVoice['state'], WireTts> = {
@@ -185,7 +186,8 @@ export const WIRE_TTS: Record<WireVoice['state'], WireTts> = {
   ready: { configured: true, result: 'complete', at: isoAt(14, 20), token_set: true, ...remote('ready', null) },
   cold: { configured: true, result: 'complete', at: isoAt(13, 40), token_set: true, ...remote('cold', 'probe:ConnectionRefusedError') },
   unreachable: { configured: true, result: 'connection_lost', at: isoAt(14, 20), token_set: true, ...remote('unreachable', 'connection_lost') },
-  off: { configured: false, result: null, at: null, token_set: false, provider: 'none', state: 'off', reason: 'not_configured', retry_after_s: null },
+  off: { configured: false, result: null, at: null, token_set: false, provider: 'none', state: 'off', reason: 'not_configured', retry_after_s: null,
+    processes: { server: null, sidecar: null } },
 };
 
 /** `/diag/state` connections.tts while a character whose package carries a voice model speaks through the bundled engine. */

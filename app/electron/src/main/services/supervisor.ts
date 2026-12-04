@@ -1,7 +1,7 @@
 // One external service of config.json's `services` (tts, motion, mocap, llm). Under `ssh`, parent_watch.py runs `ssh -N -L` and
 // ends it when this process is gone; a port already served by this user's ssh is used as it is. Under `local`,
 // parent_watch.py runs the record's command, which counts as running once its port listens. A crash restarts either with
-// the backoff; quit or restart stops it. `url` and `off` run nothing here.
+// the backoff; quit or restart stops it. `url` and `off` run nothing here; under `url` the address is checked for a listener.
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -31,6 +31,8 @@ export const SERVICE_TIMING = {
   ensure: 200,
   /** A remote `stop` or `status`. */
   remote: 30,
+  /** Between checks whether a `url` service's address listens. */
+  urlRecheck: 60,
 } as const;
 
 
@@ -171,6 +173,7 @@ export class ServiceSupervisor {
   private readonly backoff = new Backoff(seconds);
   private slot: SlotState = { kind: 'stopped' };
   private lastFailure: string | null = null;
+  private reachable: boolean | null = null;
   private child: ChildProcess | null = null;
   // Bumped whenever the current process is abandoned; stale exit handlers, checks and timers compare against it.
   private generation = 0;
@@ -214,7 +217,8 @@ export class ServiceSupervisor {
   }
 
   get view(): ServiceView {
-    return { mode: this.record.mode, state: this.supervised ? this.slot : null, pid: this.pid ?? null, detail: this.lastFailure };
+    return { mode: this.record.mode, state: this.supervised ? this.slot : null, pid: this.pid ?? null, detail: this.lastFailure,
+      reachable: this.record.mode === 'url' ? this.reachable : null };
   }
 
   start(): void {
@@ -299,12 +303,26 @@ export class ServiceSupervisor {
     this.changed();
   }
 
-  private after(secs: number, fn: () => void): void {
+  private after(secs: number, fn: () => void): ReturnType<typeof setTimeout> {
     const timer = setTimeout(() => {
       this.timers.delete(timer);
       fn();
     }, secs * 1000 * this.scale);
     this.timers.add(timer);
+    return timer;
+  }
+
+  /** Under `url`: whether the address listens now, then again every SERVICE_TIMING.urlRecheck until a stop or restart. */
+  private async checkReach(gen: number): Promise<void> {
+    const url = this.record.url;
+    const ok = await urlListens(url, servicePort(url) ?? (URL.parse(url)?.protocol === 'https:' ? 443 : 80));
+    if (gen !== this.generation) return;
+    if (ok !== this.reachable) {
+      this.reachable = ok;
+      this.changed();
+    }
+    // The checks alone do not keep the shell running.
+    this.after(SERVICE_TIMING.urlRecheck, () => void this.checkReach(gen)).unref();
   }
 
   private async startService(): Promise<void> {
@@ -313,6 +331,7 @@ export class ServiceSupervisor {
     if (!this.supervised || owner !== undefined && !this.current.plugins[owner]) {
       // A start still waiting on a port check is abandoned.
       this.generation += 1;
+      if (this.record.mode === 'url') void this.checkReach(this.generation);
       return;
     }
     const r = this.record, port = servicePort(r.url)!;
@@ -435,6 +454,7 @@ export class ServiceSupervisor {
       quit.logged = true;
     }
     this.child = null;
+    this.reachable = null;
     this.setState({ kind: 'stopped' });
   }
 }

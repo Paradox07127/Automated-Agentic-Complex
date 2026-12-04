@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ChildState } from '../src/common/agentd.ts';
 import {
-  agentdTts, diagTts, initialRuntime, reduced, type Runtime, RuntimeCoordinator, type RuntimeEvent, runtimeJson, runtimePhase, type SlotState,
+  agentdTts, diagTts, diagVoicePids, initialRuntime, reduced, type Runtime, RuntimeCoordinator, type RuntimeEvent, runtimeJson, runtimePhase, type SlotState,
 } from '../src/common/runtime.ts';
 
 const t0 = 1_000_000, t1 = 2_000_000;
@@ -23,7 +23,7 @@ function snapshot(o: { agentd?: ChildState; avatar?: ChildState; tts?: SlotState
   s.character.shown = o.shown === undefined ? 'aster' : o.shown;
   s.degraded = o.degraded ?? [];
   s.configError = o.configError ?? null;
-  return o.tts ? reduced(s, { kind: 'service', id: 'tts', view: { mode: 'ssh', state: o.tts, pid: null, detail: null } }, t0) : s;
+  return o.tts ? reduced(s, { kind: 'service', id: 'tts', view: { mode: 'ssh', state: o.tts, pid: null, detail: null, reachable: null } }, t0) : s;
 }
 
 test('the child states\' wire names', () => {
@@ -69,7 +69,7 @@ test('the revision bumps only on a change', () => {
   const visibility = { hidden: true, reason: 'user', fullscreenHidden: false, clickThroughAll: false };
   const character = { current: null, shown: null, agentd: null, pending: null, switching: false, failure: null };
   const tts = { provider: 'none', phase: 'unknown' as const, reason: null, retryAfterS: null };
-  const service = { mode: 'ssh' as const, state: { kind: 'running' } as SlotState, pid: 3, detail: null };
+  const service = { mode: 'ssh' as const, state: { kind: 'running' } as SlotState, pid: 3, detail: null, reachable: null };
   const events: [RuntimeEvent, number][] = [
     [{ kind: 'child', name: 'agentd', state: { kind: 'starting' }, pid: 7 }, 1],
     [{ kind: 'child', name: 'agentd', state: { kind: 'starting' }, pid: 7 }, 1],
@@ -161,6 +161,16 @@ test('a run without a voice (NoVoice never changes) reads its state from /diag/s
   assert.equal(runtimeJson(ready).tts.state, 'off');
   assert.equal(diagTts({ connections: {} }), null);
   assert.equal(diagTts(null), null);
+});
+
+test('/diag/state names the local voice engine\'s running pids; none, a bad pid or no block reads null', () => {
+  const body = (processes: unknown) => ({ connections: { tts: { provider: 'local-gsv', state: 'ready', processes } } });
+  assert.deepEqual(diagVoicePids(body({ server: 41, sidecar: 42 })), { server: 41, sidecar: 42 });
+  assert.deepEqual(diagVoicePids(body({ server: null, sidecar: 42 })), { server: null, sidecar: 42 });
+  assert.deepEqual(diagVoicePids(body({ server: '41', sidecar: -1 })), { server: null, sidecar: null });
+  assert.equal(diagVoicePids(body(undefined)), null);
+  assert.equal(diagVoicePids({ connections: {} }), null);
+  assert.equal(diagVoicePids(null), null);
 });
 
 test('observe hands the current snapshot at once', () => {

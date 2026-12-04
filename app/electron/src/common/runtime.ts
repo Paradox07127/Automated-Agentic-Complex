@@ -56,6 +56,8 @@ export interface ServiceView {
   pid: number | null;
   /** The last failure's text. */
   detail: string | null;
+  /** Under `url`, whether the address took a TCP connection at the last check; null before the first and in other modes. */
+  reachable: boolean | null;
 }
 
 export interface DegradedReason {
@@ -98,7 +100,7 @@ export function initialRuntime(since: number): Runtime {
     character: { current: null, shown: null, agentd: null, pending: null, switching: false, failure: null },
     visibility: { hidden: false, reason: null, fullscreenHidden: false, clickThroughAll: false },
     tts: NO_TTS,
-    services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { mode: 'off', state: null, pid: null, detail: null }])) as Record<ServiceId, ServiceView>,
+    services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { mode: 'off', state: null, pid: null, detail: null, reachable: null }])) as Record<ServiceId, ServiceView>,
     degraded: [], agentdReady: false,
   };
 }
@@ -197,6 +199,17 @@ export function agentdTts(data: string): TtsView | null {
  *  first state is read there. */
 export function diagTts(body: unknown): TtsView | null {
   return isObject(body) && isObject(body.connections) ? ttsView(body.connections.tts) : null;
+}
+
+/** agentd's local voice engine: gsv_server's and the text sidecar's pids, null while that process does not run. */
+export interface VoicePids { server: number | null; sidecar: number | null }
+
+/** `connections.tts.processes` in a `GET /diag/state` body; null when the body has none. */
+export function diagVoicePids(body: unknown): VoicePids | null {
+  const processes = isObject(body) && isObject(body.connections) && isObject(body.connections.tts) ? body.connections.tts.processes : null;
+  if (!isObject(processes)) return null;
+  const pid = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? v as number : null);
+  return { server: pid(processes.server), sidecar: pid(processes.sidecar) };
 }
 
 const WIRE_STATE: Record<SlotState['kind'], string> = {

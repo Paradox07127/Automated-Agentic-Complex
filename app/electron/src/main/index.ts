@@ -38,7 +38,7 @@ import { PushToTalk, replyLocale } from '../common/push-to-talk.ts';
 import { startupWindow } from '../common/startup.ts';
 import { trayTitle } from '../common/tray-title.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
-import { agentdTts, diagTts, RuntimeCoordinator, runtimeJson } from '../common/runtime.ts';
+import { agentdTts, diagTts, diagVoicePids, RuntimeCoordinator, runtimeJson, type VoicePids } from '../common/runtime.ts';
 import { current, desktopBubble, desktopHotkeys, settingValues } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
@@ -269,6 +269,8 @@ try {
   runtime.send({ kind: 'configError', error: e instanceof Error ? e.message : String(e) });
 }
 let agentdState: ChildState = { kind: 'stopped' };
+/** connections.tts.processes of the current agentd run's latest /diag/state read; null before one. */
+let voicePids: VoicePids | null = null;
 let helperState: ChildState = { kind: 'stopped' };
 let rendererState: ChildState = (config && rendererPreflight(config)) ?? { kind: 'stopped' };
 const launched = config ? childCharacter(config) : '';
@@ -458,6 +460,8 @@ const supervisor = config && new AgentdSupervisor({
   character: (c) => activatingAgentdRole ?? childCharacter(c),
   privacyConfigPath: configPath, onStatus: (state) => {
     agentdState = state;
+    // Another run or none: its voice engine's pids are no longer known.
+    voicePids = null;
     runtimeChanged();
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
@@ -637,16 +641,21 @@ store?.subscribe((e) => {
   voiceStates += 1;
   runtime.send({ kind: 'tts', view: tts });
   desktop?.source.setVoiceBase(JSON.parse(e.data));
+  // The local engine's processes start and end with the voice's state changes; their pids are only in /diag/state.
+  void seedTts(agentdState, false);
 });
-/** agentd sends voice_state only on a change: the voice it starts with is read once per run. */
-async function seedTts(run: ChildState): Promise<void> {
+/** agentd sends voice_state only on a change: the voice it starts with is read once per run (`seed`); every read also
+ *  keeps the local engine's pids. */
+async function seedTts(run: ChildState, seed = true): Promise<void> {
   if (agentdClient === null) return;
   const seen = voiceStates;
   try {
     const reply = await agentdClient.text('GET', '/diag/state');
     const body: unknown = reply.status === 200 ? JSON.parse(reply.body) : null;
+    if (agentdState !== run || voiceStates !== seen) return;
+    voicePids = diagVoicePids(body);
     const tts = diagTts(body);
-    if (tts && agentdState === run && voiceStates === seen) {
+    if (seed && tts) {
       runtime.send({ kind: 'tts', view: tts });
       desktop?.source.setVoiceBase((body as { connections: { tts: unknown } }).connections.tts);
     }
@@ -695,6 +704,7 @@ const residentMB = processUsage?.residentMB ?? null;
 /** supervisor.state samples on demand and shares the history across surfaces. */
 const processHistory = new ProcessHistory({
   platform: shellPlatform(), cpuSeconds, residentMB, services: services && { view: (id) => services.get(id)!.view },
+  voicePids: () => voicePids,
   supervisor: supervisor && { state: () => supervisor.state, pid: () => supervisor.pid, avatar: () => rendererState, avatarPid: () => renderer?.pid },
 });
 
@@ -1050,7 +1060,8 @@ function opsContext(surface: Surface): OpsContext {
   });
   return {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
-    config: { path: configPath, supportDir: config?.supportDir ?? null, devResources: config?.devResources ?? null },
+    config: { path: configPath, supportDir: config?.supportDir ?? null, devResources: config?.devResources ?? null,
+      agentdStateDir: config?.agentdStateDir ?? null },
     agentd: agentdClient, store, feedSource,
     diag: diagSource,
     supervisor: supervisor && {
@@ -1070,7 +1081,7 @@ function opsContext(surface: Surface): OpsContext {
       captureDir: CAPTURE_DIR,
       captureSaved: notifyCaptureSaved,
     }),
-    cpuSeconds, residentMB, processHistory,
+    cpuSeconds, residentMB, processHistory, voicePids: () => voicePids,
     looks, switcher, mmdSync,
     placement: placer,
     preview,

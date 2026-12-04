@@ -13,7 +13,7 @@ import { flushLogs } from '../src/main/log.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { supervisorOps } from '../src/main/ops/supervisor.ts';
 import { until } from './wait.ts';
-import { lsofListeners, ownSshListeners, remoteArguments, type ServiceOptions, ServiceSupervisor, tasklistImage, tunnelArguments,
+import { lsofListeners, ownSshListeners, remoteArguments, SERVICE_TIMING, type ServiceOptions, ServiceSupervisor, tasklistImage, tunnelArguments,
   watcherArguments } from '../src/main/services/supervisor.ts';
 
 /** Appends its arguments and working directory as one JSON line to ARGS, then stays until SIGTERM; exits 255 at once with
@@ -179,13 +179,64 @@ test('under url and off start launches nothing, the view has no state, and start
     try {
       service.start();
       await new Promise((r) => setTimeout(r, 100));
-      assert.deepEqual([service.view, s.seen, s.launches()], [{ mode, state: null, pid: null, detail: null }, [], []]);
+      const { reachable, ...view } = service.view;
+      assert.deepEqual([view, s.seen, s.launches()], [{ mode, state: null, pid: null, detail: null }, [], []]);
+      assert.equal(mode === 'url' ? typeof reachable : reachable, mode === 'url' ? 'boolean' : null);
       assert.deepEqual(await service.begin(), { ok: false, error: 'not_supervised', line: null });
       assert.deepEqual(await service.again(), { ok: false, error: 'not_supervised', line: null });
     } finally {
       await service.stop();
       await s.cleanup();
     }
+  }
+});
+
+test('under url the address is checked at start and every period: true while it listens, false once it does not', async () => {
+  const { server, port } = await hold();
+  const s = setup({ tts: { mode: 'url', url: `http://127.0.0.1:${port}` } });
+  const seen: (boolean | null)[] = [];
+  // A period of 60 s scaled to 120 ms.
+  const service = supervisor({ config: s.config, watcherScript: s.watcher, timeScale: 0.002, onStatus: (v) => seen.push(v.reachable) });
+  try {
+    assert.equal(service.view.reachable, null, 'null before the first check');
+    service.start();
+    assert.ok(await until(5, () => service.view.reachable === true), JSON.stringify(seen));
+    await new Promise<void>((r) => server.close(() => r()));
+    assert.ok(await until(5, () => service.view.reachable === false), JSON.stringify(seen));
+    assert.deepEqual(seen, [true, false], 'a check that changes nothing says nothing');
+  } finally {
+    server.close();
+    await service.stop();
+    await s.cleanup();
+  }
+});
+
+test('a mode change or stop ends the url checks and the view reads null again', async () => {
+  const { server, port } = await hold();
+  let checks = 0;
+  server.on('connection', (socket) => { checks += 1; socket.destroy(); });
+  const s = setup({ tts: { mode: 'url', url: `http://127.0.0.1:${port}` } });
+  const service = supervisor({ config: s.config, watcherScript: s.watcher, timeScale: 0.002 });
+  const period = SERVICE_TIMING.urlRecheck * 1000 * 0.002;
+  try {
+    service.start();
+    assert.ok(await until(5, () => checks >= 2), `checks ${checks}`);
+    await service.restart(s.write({ mode: 'off', url: `http://127.0.0.1:${port}` }));
+    assert.equal(service.view.reachable, null);
+    const atOff = checks;
+    await new Promise((r) => setTimeout(r, period * 4));
+    assert.equal(checks, atOff, 'off checks nothing');
+    await service.restart(s.write({ mode: 'url', url: `http://127.0.0.1:${port}` }));
+    assert.ok(await until(5, () => service.view.reachable === true));
+    await service.stop();
+    assert.equal(service.view.reachable, null);
+    const atStop = checks;
+    await new Promise((r) => setTimeout(r, period * 4));
+    assert.equal(checks, atStop, 'a stopped service checks nothing');
+  } finally {
+    server.close();
+    await service.stop();
+    await s.cleanup();
   }
 });
 
@@ -213,7 +264,7 @@ test('ssh runs parent_watch.py with this pid around ssh, logs to services.log by
     assert.ok(await until(10, () => tunnel.state.kind === 'running' && s.launches().length === 1), s.seen.join('\n'));
     assert.deepEqual(s.launches()[0], ['--parent-pid', String(process.pid), '--', ...tunnelArguments('gpu-box', [port], 'mac')]);
     assert.equal(typeof tunnel.pid, 'number');
-    assert.deepEqual(tunnel.view, { mode: 'ssh', state: { kind: 'running' }, pid: tunnel.pid, detail: null });
+    assert.deepEqual(tunnel.view, { mode: 'ssh', state: { kind: 'running' }, pid: tunnel.pid, detail: null, reachable: null });
     assert.ok(await until(5, () => /tts: watcher up\n/.test(s.servicesLog()) && /tts: watcher err\n/.test(s.servicesLog())), s.servicesLog());
     if (process.platform !== 'win32') assert.equal(statSync(join(s.support, 'logs/services.log')).mode & 0o777, 0o600);
     await tunnel.stop();
@@ -405,7 +456,7 @@ test('a restart into off or url says so at once: the view has the new mode and n
     assert.ok(await until(5, () => tunnel.state.kind === 'failed'), JSON.stringify(views));
     for (const mode of ['off', 'url'] as const) {
       await tunnel.restart(s.write({ url: `http://127.0.0.1:${port}`, mode }));
-      assert.deepEqual(views.at(-1), { mode, state: null, pid: null, detail: null }, mode);
+      assert.deepEqual(views.at(-1), { mode, state: null, pid: null, detail: null, reachable: null }, mode);
     }
   } finally {
     server.close();
@@ -505,7 +556,7 @@ test('local runs the command under parent_watch.py in its cwd, starting until it
     assert.deepEqual(s.launches()[0], ['--parent-pid', String(process.pid), '--', 'tts-server', '--port', String(port)]);
     assert.equal(realpathSync(s.cwds()[0]!), realpathSync(cwd));
     assert.deepEqual(s.seen, ['starting', 'running']);
-    assert.deepEqual(service.view, { mode: 'local', state: { kind: 'running' }, pid: service.pid, detail: null });
+    assert.deepEqual(service.view, { mode: 'local', state: { kind: 'running' }, pid: service.pid, detail: null, reachable: null });
     await service.stop();
     assert.deepEqual(s.seen, ['starting', 'running', 'stopped']);
   } finally {
@@ -565,7 +616,7 @@ test('supervisor.state carries each ssh or local service\'s state; an adopted fo
 });
 
 test('the runtime carries a service\'s external state as `external`, which is not degraded; a failed one is', () => {
-  const view = (state: SlotState) => ({ mode: 'ssh' as const, state, pid: null, detail: state.kind === 'failed' ? state.reason : null });
+  const view = (state: SlotState) => ({ mode: 'ssh' as const, state, pid: null, detail: state.kind === 'failed' ? state.reason : null, reachable: null });
   const s = reduced(initialRuntime(0), { kind: 'service', id: 'tts', view: view({ kind: 'external' }) }, 5);
   assert.equal(s.revision, 1);
   assert.deepEqual(runtimeJson(s).services.tts, { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null });

@@ -220,6 +220,8 @@ function context(surface: Surface): OpsContext {
   return {
     surface, routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null },
     agentd: new AgentdClient(runtime), store, diag: silentSource,
+    // supervisor.state lists the voice engine's two processes only while agentd names their pids.
+    voicePids: () => ({ server: process.pid, sidecar: process.pid }),
     supervisor: { state: () => ({ kind: 'running' }), pid: () => process.pid, restart: () => { calls.push('restart'); },
       avatar: () => ({ kind: 'stopped' }),
       restartAvatar: () => {

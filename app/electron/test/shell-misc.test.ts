@@ -109,10 +109,10 @@ test('the helper CPU reader forgets a pid the helper no longer lists or fails fo
 test('supervisor.state lists the ssh and local services by id, external as external', () => {
   assert.deepEqual(Object.keys(state({})()), ['agentd', 'avatar']);
   const views: Record<string, ServiceView> = {
-    tts: { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null },
-    motion: { mode: 'url', state: null, pid: null, detail: null },
-    mocap: { mode: 'off', state: null, pid: null, detail: null },
-    llm: { mode: 'local', state: { kind: 'backoff', seconds: 4 }, pid: null, detail: 'exit 1' },
+    tts: { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null, reachable: null },
+    motion: { mode: 'url', state: null, pid: null, detail: null, reachable: true },
+    mocap: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
+    llm: { mode: 'local', state: { kind: 'backoff', seconds: 4 }, pid: null, detail: 'exit 1', reachable: null },
   };
   const services = { view: (id: string) => views[id]!, start: async () => ({ ok: true, line: null }) as const,
     stop: async () => ({ ok: true, line: null }) as const, restart: async () => ({ ok: true, line: null }) as const, saved() {} };
@@ -146,6 +146,32 @@ test('ProcessHistory keeps the last readings of each process, oldest first, and 
   assert.deepEqual(onDemand.slice(0, -1), agentd.slice(1));
   assert.ok(onDemand.at(-1)!.at > agentd.at(-1)!.at);
   assert.deepEqual([s.agentd!.history, s.avatar!.history], [onDemand, history.of('avatar')]);
+});
+
+test('the voice engine\'s gsv_server and text sidecar are sampled while agentd names their pids, and dropped once it does not', () => {
+  let pids: { server: number | null; sidecar: number | null } | null = null;
+  const ports = { platform: 'windows' as const, cpuSeconds: () => 1, voicePids: () => pids,
+    supervisor: { state: () => ({ kind: 'running' as const }), pid: () => process.pid, avatar: () => ({ kind: 'stopped' as const }) } };
+  const history = new ProcessHistory(ports, 10);
+  const ops = supervisorOps({ ...ports, supervisor: { ...ports.supervisor, restart() {} }, processHistory: history } as unknown as OpsContext);
+  const state = () => ops['supervisor.state']!([], undefined as never) as Record<string, Record<string, unknown>>;
+  history.sample(1000);
+  assert.deepEqual(Object.keys(state()), ['agentd', 'avatar']);
+  assert.deepEqual(history.of('voice'), []);
+  pids = { server: process.pid, sidecar: null };
+  history.sample(2000);
+  assert.deepEqual(Object.keys(state()), ['agentd', 'avatar', 'voice'], 'the sidecar is listed only with its pid');
+  pids = { server: process.pid, sidecar: process.pid };
+  history.sample(3000);
+  const both = state();
+  assert.deepEqual(Object.keys(both), ['agentd', 'avatar', 'voice', 'voiceText']);
+  assert.deepEqual([both.voice!.state, both.voice!.pid, both.voiceText!.pid], ['running', process.pid, process.pid]);
+  // supervisor.state's own on-demand readings come at the clock's time, after these.
+  assert.deepEqual(history.of('voice').map((r) => r.at).filter((at) => at <= 3000), [2000, 3000]);
+  assert.deepEqual(both.voiceText!.history, history.of('voiceText'));
+  // agentd restarted: the shell forgets the pids until /diag/state names them again.
+  pids = null;
+  assert.deepEqual(Object.keys(state()), ['agentd', 'avatar']);
 });
 
 test('psResidentMB reads a process\'s resident memory in MB; a gone process is null', { skip: PS }, () => {
