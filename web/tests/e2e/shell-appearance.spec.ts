@@ -75,7 +75,7 @@ test('focus follows the picked tab, so no tab that is not selected draws a ring 
 test('tabs that do not fit show an arrow at that end, the arrow scrolls them into view, and a picked tab scrolls in', async ({ page }) => {
   // A 700 wide window leaves some of the nine settings tabs out.
   await page.setViewportSize({ width: 700, height: 600 });
-  await page.goto('main.html#/settings?group=speak&still=1');
+  await page.goto('main.html#/settings?still=1');
   const nav = page.getByRole('navigation', { name: '主导航' });
   const prev = nav.getByRole('button', { name: '向左滚动页签' });
   const next = nav.getByRole('button', { name: '向右滚动页签' });
@@ -96,12 +96,12 @@ test('tabs that do not fit show an arrow at that end, the arrow scrolls them int
   await expect.poll(() => shown('关于')).toBe(true);
   await expect(next).toBeHidden();
   await expect(prev).toBeVisible();
-  for (let i = 0; i < 3 && !(await shown('交流')); i++) {
+  for (let i = 0; i < 3 && !(await shown('通用')); i++) {
     await prev.click();
     await page.waitForTimeout(400);
   }
   await expect(next).toBeVisible();
-  await expect.poll(() => shown('交流')).toBe(true);
+  await expect.poll(() => shown('通用')).toBe(true);
   await expect(prev).toBeHidden();
   // Q from the first group wraps to the last, which scrolls into view; its name is written in the cell.
   await page.keyboard.press('q');
