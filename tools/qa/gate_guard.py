@@ -42,6 +42,32 @@ QUEUED = [
     re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'),
 ]
 MOVES_MAIN = re.compile(r'\bgit\b[^;&|\n]*\s(?:merge|update-ref)(?=\s|$)')
+FF_MERGE = re.compile(r'\bgit((?:\s+-C\s+\S+)?)[^;&|\n]*?\smerge\s[^;&|\n]*--ff-only[^;&|\n]*?\s([^\s;&|)-][^\s;&|)]*)\s*(?=$|[;&|)\n])')
+
+
+def unpassed_merge(command, cwd):
+    """The block message for a fast-forward of main to a commit without a dev receipt that is PASS in any worktree of
+    the repository; None for any other command."""
+    for match in FF_MERGE.finditer(command):
+        where = match[1].split()[-1] if match[1] else cwd
+        git = lambda *a: subprocess.run(['git', '-C', where, *a], capture_output=True, text=True)
+        tip = git('rev-parse', '--verify', '-q', f'{match[2]}^{{commit}}').stdout.strip()
+        if git('branch', '--show-current').stdout.strip() != 'main' or not tip:
+            continue
+        trees = [line[9:] for line in git('worktree', 'list', '--porcelain').stdout.splitlines()
+                 if line.startswith('worktree ')]
+        for tree in trees:
+            for path in Path(tree, '.local/gate-receipts/dev').glob('*.json'):
+                receipt = json.loads(path.read_text())
+                if receipt.get('head') == tip and receipt.get('result') == 'PASS':
+                    break
+            else:
+                continue
+            break
+        else:
+            return (f'{tip[:12]} 还没有 dev 档 GATE PASS 回执（各工作树的 .local/gate-receipts/dev/）：'
+                    f'先在后台跑 dev 档到 GATE PASS，单独确认后再快进 main')
+    return None
 # Seconds within which this session's newest record in landed.jsonl is this command's move of main.
 LANDED_S = 60
 
@@ -80,6 +106,10 @@ def main():
         return 2
     if tool_input.get('run_in_background') is not True and any(runs.search(command) for runs in QUEUED):
         print(QUEUE_MESSAGE, file=sys.stderr)
+        return 2
+    message = unpassed_merge(command, hook.get('cwd') or '.')
+    if message is not None:
+        print(message, file=sys.stderr)
         return 2
     return 0
 

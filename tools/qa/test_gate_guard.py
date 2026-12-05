@@ -159,5 +159,51 @@ class LandedTest(unittest.TestCase):
         self.assertEqual(self.hook('git merge --ff-only work').stdout, '')
 
 
+class MergeNeedsPassTest(unittest.TestCase):
+    """A fast-forward of main needs a dev receipt that is PASS for the commit it moves main to."""
+
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix='gate-guard-merge.')).resolve()
+        self.addCleanup(shutil.rmtree, self.repo)
+        git = lambda *a: subprocess.run(['git', '-C', str(self.repo), *a], check=True, capture_output=True, text=True)
+        git('init', '-q', '-b', 'main')
+        git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'base')
+        git('checkout', '-q', '-b', 'work')
+        git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'tip')
+        self.tip = git('rev-parse', 'HEAD').stdout.strip()
+        git('checkout', '-q', 'main')
+        self.git = git
+        self.receipts = self.repo / '.local/gate-receipts/dev'
+        self.receipts.mkdir(parents=True)
+
+    def receipt(self, name, head, result):
+        (self.receipts / f'{name}.json').write_text(json.dumps(dict(profile='dev', head=head, result=result)))
+
+    def hook(self, command):
+        return subprocess.run([sys.executable, '-I', str(GUARD)], capture_output=True, text=True, input=json.dumps(dict(
+            hook_event_name='PreToolUse', cwd=str(self.repo), tool_input=dict(command=command))))
+
+    def test_without_a_pass_for_the_tip_the_merge_is_blocked(self):
+        for receipts in ([], [('a', self.tip, 'FAIL')], [('a', 'f' * 40, 'PASS')]):
+            with self.subTest(receipts=receipts):
+                for path in self.receipts.iterdir():
+                    path.unlink()
+                for receipt in receipts:
+                    self.receipt(*receipt)
+                for command in ('git merge --ff-only work', f'cd /x && git -C {self.repo} merge --ff-only work'):
+                    result = self.hook(command)
+                    self.assertEqual(result.returncode, 2, command)
+                    self.assertIn('GATE PASS', result.stderr)
+                    self.assertIn(self.tip[:12], result.stderr)
+
+    def test_a_pass_for_the_tip_or_a_branch_other_than_main_lets_it_through(self):
+        self.receipt('a', self.tip, 'FAIL')
+        self.receipt('b', self.tip, 'PASS')
+        self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
+        (self.receipts / 'b.json').unlink()
+        self.git('checkout', '-q', '-b', 'side')
+        self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
+
+
 if __name__ == '__main__':
     unittest.main()
