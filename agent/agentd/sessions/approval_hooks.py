@@ -1,5 +1,4 @@
-"""Our approval hook group in the Claude Code settings and Codex hooks.json: the one tools/install_hooks.py writes on
-PermissionRequest.
+"""Our approval hook group in the Claude Code settings: the one tools/install_hooks.py writes on PermissionRequest.
 
 Standard library only: tools/install_hooks.py runs it with the user's Python.
 """

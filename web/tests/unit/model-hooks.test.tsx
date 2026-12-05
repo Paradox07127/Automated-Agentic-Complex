@@ -14,7 +14,7 @@ import { pluginsOn, pluginsReset } from './plugins';
 beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
 
-const HOOKS = { claude: { installed: false, last_at: null }, codex: { installed: false, last_at: null } };
+const HOOKS = { claude: { installed: false, last_at: null } };
 const DIAG = diagView({ gate: WIRE_DIAG_GATE, budget: WIRE_DIAG_BUDGET, hooks: HOOKS, connections: WIRE_DIAG_CONNECTIONS, observation: WIRE_OBSERVATION });
 
 function Harness() {
@@ -63,7 +63,7 @@ afterEach(() => {
 const steps = () => screen.getByRole('list', { name: 'Claude Code 审批 hook 安装步骤' });
 
 describe('approval hook install steps', () => {
-  it('runs the dry run the app gave, aimed at Claude Code, and shows no Codex row', async () => {
+  it('runs the dry run the app gave as it is, and shows no Codex row', async () => {
     expect(info.hookInstallSteps).toHaveLength(2);
     const run = vi.spyOn(bridge.open, 'runInTerminal');
     render(<Harness />);
@@ -74,7 +74,7 @@ describe('approval hook install steps', () => {
     });
     expect(within(steps()).getAllByRole('listitem')[0]!.textContent).toContain(info.hookInstallSteps[0]!.label);
     await act(async () => void fireEvent.click(first));
-    expect(run).toHaveBeenCalledWith(`${info.hookInstallSteps[0]!.command} --target claude`);
+    expect(run).toHaveBeenCalledWith(info.hookInstallSteps[0]!.command);
     expect(document.body.textContent).not.toContain('Codex');
   });
 

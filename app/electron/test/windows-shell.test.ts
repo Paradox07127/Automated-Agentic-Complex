@@ -35,7 +35,7 @@ test('the hook install command writes hooks /diag/state counts as installed: thi
     try {
       mkdirSync(join(dir, 'claude'));
       const command = `${hookCommand('/usr/bin/python3', join(REPO, 'agent/agentd'), join(dir, 'support dir'),
-        { port: 48790, stateDir: join(dir, 'agentd state') }, 'mac', ['-I'])} --target claude --claude-settings '${settings}'`;
+        { port: 48790, stateDir: join(dir, 'agentd state') }, 'mac', ['-I'])} --claude-settings '${settings}'`;
       const code = await new Promise((done) => spawn('/bin/sh', ['-c', command], { stdio: 'ignore' }).on('exit', done));
       assert.equal(code, 0, command);
       const check = ['-I', '-c', 'import json,sys; sys.path.insert(0, sys.argv[1]); from tools import install_hooks as h; '
@@ -62,7 +62,7 @@ test('pasted into PowerShell, the Windows hook install command writes the hook i
       mkdirSync(join(dir, 'claude'));
       const support = join(dir, 'support dir');
       const command = `${hookCommand(python, join(REPO, 'agent', 'agentd'), support, { port: 48790, stateDir: join(dir, 'agentd state') },
-        'windows', ['-I'])} --target claude --claude-settings '${settings.replaceAll("'", "''")}'`;
+        'windows', ['-I'])} --claude-settings '${settings.replaceAll("'", "''")}'`;
       const code = await new Promise((done) => spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command],
         { windowsHide: true, stdio: 'ignore' }).on('exit', done));
       assert.equal(code, 0, command);

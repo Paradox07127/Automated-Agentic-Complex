@@ -423,8 +423,8 @@ class C6FixtureTest(unittest.TestCase):
         server.speech = SpeechRelay("http://127.0.0.1:1", epoch=1, character=server.character, language="zh")
         server.gate.commit("comment")
         server.registry.activity, server.registry.mood = "relax", "neutral"
-        server.hook_files = {"claude": state / "claude-hooks.json", "codex": state / "codex-hooks.json"}
-        server.hook_seen = {"claude": now, "codex": now}
+        server.hook_files = {"claude": state / "claude-hooks.json"}
+        server.hook_seen = {"claude": now}
         server.usage = UsageMeter(self.db)
         server.usage.record("fixture", "mouth", SimpleNamespace(input_tokens=100, cache_creation_input_tokens=0,
                             cache_read_input_tokens=20, output_tokens=10), provider="anthropic")

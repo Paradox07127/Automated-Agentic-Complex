@@ -39,8 +39,6 @@ TTS_TOKEN_FILE = (Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roami
 
 LEDGER_ROOT = os.path.expanduser("~/.claude/harness/events")
 CLAUDE_SETTINGS = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "settings.json")
-CODEX_HOME = "~/.codex"
-CODEX_HOOKS = "hooks.json"  # in CODEX_HOME
 
 
 def hook_token(state_dir): return Path(state_dir) / HOOK_TOKEN

@@ -17,9 +17,9 @@ const NO_INSTALLER: Step[] = [
   { label: '确认并执行安装', command: '', terminal: true },
 ];
 
-/** The app's installer steps aimed at Claude Code. */
+/** The app's installer steps, or the disabled stand-ins. */
 function installSteps(installer: Step[]): Step[] {
-  return installer.length ? installer.map((s) => (s.terminal ? { ...s, command: `${s.command} --target claude` } : s)) : NO_INSTALLER;
+  return installer.length ? installer : NO_INSTALLER;
 }
 
 function tag(h: Hook) {

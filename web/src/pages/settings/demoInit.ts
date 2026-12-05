@@ -15,7 +15,7 @@ export function demoInit(demo: string | null): ModelInit {
 /** `/diag/state` per `?demo=` in the browser preview: `hooks-off` has no approval hook installed, so the install steps show. */
 export function demoDiag(demo: string | null, d: WireDiagSlice | null): WireDiagSlice | null {
   if (!d) return d;
-  if (demo === 'hooks-off') return { ...d, hooks: { claude: { installed: false, last_at: null }, codex: { installed: false, last_at: null } } };
+  if (demo === 'hooks-off') return { ...d, hooks: { claude: { installed: false, last_at: null } } };
   // `usage`: 82% of the $5 cap spent, 35% of the 2M tokens.
   if (demo === 'usage' && d.budget?.model)
     return { ...d, budget: { ...d.budget, model: { ...d.budget.model, cost_usd: 4.12, estimated_usd: 0, input_tokens: 610_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 90_000 } } };

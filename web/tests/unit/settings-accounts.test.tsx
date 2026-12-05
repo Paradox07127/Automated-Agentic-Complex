@@ -251,7 +251,7 @@ describe('恢复默认 wording', () => {
 describe('approval hook', () => {
   it('shows the install steps while the approval hook is not installed and runs them in a terminal', async () => {
     const run = vi.spyOn(window.agenticComplex!.open, 'runInTerminal');
-    const hooks = { claude: { installed: false, last_at: null }, codex: { installed: false, last_at: null } };
+    const hooks = { claude: { installed: false, last_at: null } };
     render(<Harness d={{ ...d, diag: { ...DIAG, hooks } }}><SeeGroup /></Harness>);
     const row = document.querySelector('[data-row="hooks"]') as HTMLElement;
     expect(row.textContent).toContain('未安装');
@@ -263,12 +263,12 @@ describe('approval hook', () => {
     // The capsule is disabled by aria-disabled until the app's installer steps are read.
     await waitFor(() => expect(within(steps).getAllByRole('button', { name: '在终端运行' })[0]!.getAttribute('aria-disabled')).toBeNull());
     await click(within(steps).getAllByRole('button', { name: '在终端运行' })[0]!);
-    expect(run).toHaveBeenCalledWith(expect.stringMatching(/install_hooks\.py' --hook-script '\/path\/to\/support\/bin\/agentic-complex-hook' .* --dry-run --target claude$/));
+    expect(run).toHaveBeenCalledWith(expect.stringMatching(/install_hooks\.py' --hook-script '\/path\/to\/support\/bin\/agentic-complex-hook' .* --dry-run$/));
     expect(document.querySelector('[data-row="hooks2"]')).toBeNull();
   });
 
   it('shows 已安装 with the uninstall button and no steps while the approval hook is installed', () => {
-    const hooks = { claude: { installed: true, last_at: null }, codex: { installed: false, last_at: null } };
+    const hooks = { claude: { installed: true, last_at: null } };
     render(<Harness d={{ ...d, diag: { ...DIAG, hooks } }}><SeeGroup /></Harness>);
     const row = document.querySelector('[data-row="hooks"]') as HTMLElement;
     expect(row.textContent).toContain('已安装');

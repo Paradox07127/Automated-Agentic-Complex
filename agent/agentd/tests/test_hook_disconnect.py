@@ -27,11 +27,10 @@ class HookDisconnectTest(unittest.TestCase):
         self.ours = {'hooks': [{'type': 'command', 'timeout': 65, 'command':
             f'python3 /opt/Endfield/codex_hook_forward.py --endpoint /hook/claude --timeout 62 --url {self.url}'}]}
         self.original = {'model': 'keep-me', 'hooks': {'Stop': [self.user], 'PermissionRequest': [self.ours]}}
-        self.server.hook_files = {'claude': self.root / 'settings.json', 'codex': self.root / 'hooks.json'}
-        for path in self.server.hook_files.values():
-            path.write_text(json.dumps(self.original), encoding='utf-8')
+        self.server.hook_files = {'claude': self.root / 'settings.json'}
+        self.server.hook_files['claude'].write_text(json.dumps(self.original), encoding='utf-8')
         # Windows' localtime refuses times this close to the epoch.
-        self.server.hook_seen = {'claude': 1_700_000_001, 'codex': 1_700_000_002}
+        self.server.hook_seen = {'claude': 1_700_000_001}
 
     def close(self):
         self.server.shutdown(); self.server.server_close(); self.worker.join(2)
@@ -43,33 +42,24 @@ class HookDisconnectTest(unittest.TestCase):
         reply = conn.getresponse(); data = json.load(reply); status = reply.status; conn.close()
         return status, data
 
-    def test_selected_tool_only_preserves_other_hooks_and_leaves_no_copy(self):
-        other = self.server.hook_files['claude'].read_bytes()
-        path = self.server.hook_files['codex']
-        status, reply = self.request({'target': 'codex'})
-        self.assertEqual((status, reply), (200, {'target': 'codex', 'installed': False}))
-        self.assertEqual(json.loads(path.read_text(encoding='utf-8')), {'model': 'keep-me', 'hooks': {'Stop': [self.user]}})
-        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ['hooks.json', 'settings.json'])
-        self.assertEqual(self.server.hook_files['claude'].read_bytes(), other)
-        self.assertFalse(self.server._diag_hooks()['codex']['installed'])
-        self.assertEqual(self.server.hook_seen['codex'], 1_700_000_002)  # historical events remain historical
-        self.assertEqual(self.request({'target': 'codex'})[1], {'target': 'codex', 'installed': False})
-
-    def test_claude_loses_the_approval_hook(self):
+    def test_claude_loses_the_approval_hook_and_keeps_the_rest_without_a_copy(self):
         path = self.server.hook_files['claude']
         self.assertTrue(self.server._diag_hooks()['claude']['installed'])
         self.assertEqual(self.request({'target': 'claude'}), (200, {'target': 'claude', 'installed': False}))
         self.assertEqual(json.loads(path.read_text(encoding='utf-8')), {'model': 'keep-me', 'hooks': {'Stop': [self.user]}})
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ['settings.json'])
         self.assertFalse(self.server._diag_hooks()['claude']['installed'])
+        self.assertEqual(self.server.hook_seen['claude'], 1_700_000_001)  # historical events remain historical
+        self.assertEqual(self.request({'target': 'claude'})[1], {'target': 'claude', 'installed': False})
 
     def test_hook_and_events_tokens_cannot_edit_settings_or_choose_paths(self):
         for token in ('hook-only', 'bad'):
-            self.assertEqual(self.request({'target': 'codex'}, token)[0], 401)
-        for body in ({'target': 'both'}, {'target': '../settings'}, {'target': 'codex', 'path': '/tmp/anything'}, []):
+            self.assertEqual(self.request({'target': 'claude'}, token)[0], 401)
+        for body in ({'target': 'codex'}, {'target': 'both'}, {'target': '../settings'},
+                     {'target': 'claude', 'path': '/tmp/anything'}, []):
             self.assertEqual(self.request(body)[0], 400)
         self.assertEqual(list(self.root.glob('*.bak')), [])
-        for path in self.server.hook_files.values():
-            self.assertEqual(json.loads(path.read_text(encoding='utf-8')), self.original)
+        self.assertEqual(json.loads(self.server.hook_files['claude'].read_text(encoding='utf-8')), self.original)
 
     def test_invalid_json_settings_are_not_overwritten(self):
         path = self.server.hook_files['claude']; path.write_text('{bad json', encoding='utf-8')
@@ -77,9 +67,12 @@ class HookDisconnectTest(unittest.TestCase):
         self.assertEqual(path.read_text(encoding='utf-8'), '{bad json')
         self.assertEqual(list(self.root.glob('*.bak')), [])
 
-    def test_missing_and_unconfigured_tool_do_not_touch_the_other_tool(self):
-        self.server.hook_files['codex'].unlink()
-        self.assertEqual(self.request({'target': 'codex'})[1], {'target': 'codex', 'installed': False})
+    def test_missing_and_unconfigured_settings(self):
+        path = self.server.hook_files['claude']
+        path.unlink()
+        self.assertEqual(self.request({'target': 'claude'})[1], {'target': 'claude', 'installed': False})
+        self.assertFalse(path.exists())
+        path.write_text(json.dumps(self.original), encoding='utf-8')
         del self.server.hook_files['claude']
         self.assertEqual(self.request({'target': 'claude'})[0], 503)
         self.assertEqual(json.loads((self.root/'settings.json').read_text(encoding='utf-8')), self.original)

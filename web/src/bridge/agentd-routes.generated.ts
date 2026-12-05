@@ -772,11 +772,7 @@ export interface MemoryVersionsResponse { versions: Array<{ version: number; tex
 
 /** protocol/C6-agentd-api/fixtures/diag-state.json */
 export interface DiagStateResponse {
-  hooks: {
-    claude: { installed: boolean | null; last_at: string | null };
-    codex: { installed: boolean | null; last_at: string | null };
-    updated_at: string;
-  };
+  hooks: { claude: { installed: boolean | null; last_at: string | null }; updated_at: string };
   turn: {
     turn_id: string | null;
     trace_id: string | null;

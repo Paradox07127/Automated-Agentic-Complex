@@ -22,9 +22,8 @@ class HookStartupTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(os.path.realpath(tmp.name))
-        self.claude, self.codex = self.home / ".claude/settings.json", self.home / ".codex/hooks.json"
+        self.claude = self.home / ".claude/settings.json"
         self.claude.parent.mkdir()
-        self.codex.parent.mkdir()
         self.state = self.home / "state"
 
     def start(self):
@@ -64,10 +63,11 @@ class HookStartupTest(unittest.TestCase):
         self.assertTrue(self.get(info, "/model/settings")["mouth_ready"], "fresh state must have a Mouth")
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(install_hooks.main([
-                "--claude-settings", str(self.claude), "--codex-home", str(self.codex.parent),
+                "--claude-settings", str(self.claude),
                 "--url", info["base_url"], "--token-file", str(self.state / "hook.token")]), 0)
         status = self.get(info, "/diag/state")["hooks"]
-        self.assertEqual((status["claude"]["installed"], status["codex"]["installed"]), (True, False))
+        self.assertEqual(set(status) - {"updated_at"}, {"claude"})
+        self.assertTrue(status["claude"]["installed"])
         self.assertIsNone(status["claude"]["last_at"], "no synthetic hook event may mask installation")
         self.claude.unlink()
         self.assertFalse(self.get(info, "/diag/state")["hooks"]["claude"]["installed"])

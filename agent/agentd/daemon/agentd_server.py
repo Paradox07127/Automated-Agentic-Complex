@@ -224,10 +224,10 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.diag = Feed(DIAG_ITEMS)  # /diag/stream items: state, trace, decision
         self._diag_lock = threading.Lock()
         self._diag_seen = {}  # block -> (its data without DIAG_VOLATILE, updated_at)
-        self.hook_files = {}  # "claude" / "codex" -> the hook settings file /diag/state checks; main sets both
+        self.hook_files = {}  # "claude" -> the hook settings file /diag/state checks; main sets it
         self._hook_installed = {}  # hook file -> ((mtime_ns, size), or None while missing; its installed value)
         self._hook_edit_lock = threading.Lock()
-        self.hook_seen = {}  # "claude" / "codex" -> time.time() of the last hook request
+        self.hook_seen = {}  # "claude" -> time.time() of the last hook request
         self._diag_sent = None  # the updated_at values of the last state item
         self._diag_clients = 0
         self.speech_readers = 0  # open GET /speech streams, i.e. renderers

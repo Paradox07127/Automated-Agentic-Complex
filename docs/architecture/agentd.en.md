@@ -157,16 +157,16 @@ Claude and Codex sessions that agentd opens itself (`POST /sessions` and dispatc
 python3 agent/agentd/tools/install_hooks.py --dry-run     # print what it would change, write nothing
 python3 agent/agentd/tools/install_hooks.py               # install; a second run changes nothing
 python3 agent/agentd/tools/install_hooks.py --uninstall   # remove only what it added, old hooks too
-python3 agent/agentd/tools/install_hooks.py --target claude --uninstall   # unlink Claude Code only
 ```
 
 - The group: `{"hooks": [{"type": "command", "command": <one-line command>, "onFailure": "continue", "timeout": 65}]}` appended to `PermissionRequest`. Claude waits for the card; agentd answers within its 60 s approval wait, and when the hook fails Claude shows its own permission dialog.
 - `/hook/claude` turns only a PermissionRequest into an approval card. The other hooks of a session agentd runs itself go into the session registry; any other session's non-approval hook gets `{}` and is not recorded.
-- Command: `<Python> <agentd>/codex_hook_forward.py --endpoint /hook/claude --timeout 62 --url http://127.0.0.1:48800 --token-file <absolute path of hook.token>`; the forwarder prints agentd's reply, the card's decision. Python defaults to the one running the installer; the token defaults to `~/Library/Application Support/AgenticComplex/agentd/` on macOS and `%LOCALAPPDATA%\Agentic Complex\agentd\` on Windows. `--target both|claude|codex` picks the files; `--claude-settings`, `--codex-home`, `--url`, `--token-file`, `--python`, and `--forwarder` override the defaults.
+- Command: `<Python> <agentd>/codex_hook_forward.py --endpoint /hook/claude --timeout 62 --url http://127.0.0.1:48800 --token-file <absolute path of hook.token>`; the forwarder prints agentd's reply, the card's decision. Python defaults to the one running the installer; the token defaults to `~/Library/Application Support/AgenticComplex/agentd/` on macOS and `%LOCALAPPDATA%\Agentic Complex\agentd\` on Windows. `--claude-settings`, `--url`, `--token-file`, `--python`, and `--forwarder` override the defaults.
 - With `--hook-script <path>` (the file name must be `agentic-complex-hook` on macOS, `agentic-complex-hook.cmd` on Windows) the command is that script alone. The install command the shell gives the user does this, pointing at the script in `<support dir>/bin/`, and the shell rewrites that script before each agentd start to call the current agentd's forwarder, so the hook keeps working when agentd moves.
 - On macOS Claude runs the command with `sh -c`, quoted with `shlex`; on Windows the group adds `"shell": "powershell"`.
 - It recognizes only its own group: on `PermissionRequest`, with a single command hook that runs the forwarder (or the `agentic-complex-hook` script) with this run's `--url` and `--endpoint /hook/claude`. The user's own keys, groups, and hooks are never touched or reordered; its own older approval group is replaced in place. `--uninstall` removes that group.
-- Writes go through a temporary file in the same directory and a rename, keeping the original mode; a new file is 0600. If the JSON cannot be read or has the wrong shape, it exits with 2 and changes no file. `--dry-run` prints the diff of its own groups, a `+ <event>` or `- <event>` line per group added or removed, and their counts.- The settings page's 解绑 (Unlink) uses `POST /integrations/hooks/disconnect`, which answers `{"target", "installed": false}`; `/diag/state`'s `hooks.<tool>.installed` says whether that file holds the approval hook. The shell hands the install command to the web settings page through `hookInstallSteps` in `app.info`; the command uses the Python the host resolved and `tools/install_hooks.py` in the agentd component.
+- Writes go through a temporary file in the same directory and a rename, keeping the original mode; a new file is 0600. If the JSON cannot be read or has the wrong shape, it exits with 2 and changes no file. `--dry-run` prints the diff of its own groups, a `+ <event>` or `- <event>` line per group added or removed, and their counts.
+- The settings page's 解绑 (Unlink) uses `POST /integrations/hooks/disconnect`, which takes only `"claude"` as `target` and answers `{"target", "installed": false}`; `/diag/state`'s `hooks.claude.installed` says whether the Claude Code settings hold the approval hook. The shell hands the install command to the web settings page through `hookInstallSteps` in `app.info`; the command uses the Python the host resolved and `tools/install_hooks.py` in the agentd component.
 
 ### Manual hook test
 
@@ -174,7 +174,7 @@ Install the hook into a one-off settings file and point a one-off Claude at it. 
 
 ```sh
 mkdir -p /tmp/agentd-test/claude && cd /tmp/agentd-test/claude
-python3 /ABSOLUTE/PATH/agent/agentd/tools/install_hooks.py --target claude --claude-settings /tmp/agentd-test/claude/settings.json \
+python3 /ABSOLUTE/PATH/agent/agentd/tools/install_hooks.py --claude-settings /tmp/agentd-test/claude/settings.json \
   --token-file /tmp/agentd-test/state/hook.token
 claude --settings /tmp/agentd-test/claude/settings.json --setting-sources '' --permission-mode default
 ```

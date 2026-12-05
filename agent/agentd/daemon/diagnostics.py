@@ -124,8 +124,8 @@ class DiagnosticsMixin:
                 "blocked_today": gate._blocked if gate._day == now.date() else 0}
 
     def _diag_hooks(self):
-        """Whether each agent's hook file holds our approval hook for this agentd (None: no file to check, or one this
-        tool cannot read), and when the last hook came in. Codex gets no hook, so its file never holds one."""
+        """Whether the Claude Code settings hold our approval hook for this agentd (None: no file to check, or one this
+        tool cannot read), and when the last hook came in."""
         url = f"http://127.0.0.1:{self.server_port}"
 
         def installed(path):
@@ -147,9 +147,8 @@ class DiagnosticsMixin:
                 value = None
             self._hook_installed[path] = (key, value)
             return value
-        return {target: {"installed": installed(self.hook_files.get(target)),
-                         "last_at": None if self.hook_seen.get(target) is None else wall(self.hook_seen[target])}
-                for target in ("claude", "codex")}
+        return {"claude": {"installed": installed(self.hook_files.get("claude")),
+                           "last_at": None if self.hook_seen.get("claude") is None else wall(self.hook_seen["claude"])}}
 
     def _diag_proactive(self):
         run = self.attention.dwell() if self.attention is not None else None

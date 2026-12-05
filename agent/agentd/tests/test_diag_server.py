@@ -380,25 +380,20 @@ class DiagStateTest(DiagCase):
         url = f"http://127.0.0.1:{self.server.server_port}"
         approval = {"type": "command", "command": f"/usr/bin/python3 /x/codex_hook_forward.py --endpoint /hook/claude"
                                                   f" --timeout 62 --url {url}", "onFailure": "continue", "timeout": 65}
-        old = {"type": "command", "command": f"/usr/bin/python3 /x/codex_hook_forward.py --endpoint /hook/codex"
-                                             f" --observe --url {url}", "async": True}
         (folder / "settings.json").write_text(json.dumps({"hooks": {"PermissionRequest": [{"hooks": [approval]}]}}),
                                               encoding="utf-8")
-        (folder / "hooks.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": [old]}]}}), encoding="utf-8")
         (folder / "bad.json").write_text("{", encoding="utf-8")
-        self.server.hook_files = {"claude": folder / "settings.json", "codex": folder / "hooks.json"}
+        self.server.hook_files = {"claude": folder / "settings.json"}
         hooks = self.state()["hooks"]
-        # an old observe-only hook is no approval hook
         self.assertEqual({k: (v["installed"], v["last_at"]) for k, v in hooks.items() if k != "updated_at"},
-                         {"claude": (True, None), "codex": (False, None)})
+                         {"claude": (True, None)})
         self.assertEqual(self.request("POST", "/hook/claude", {"hook_event_name": "Stop", "session_id": "A"},
                                       token=HOOK)[0], 200)
         hooks = self.state()["hooks"]
         datetime.datetime.fromisoformat(hooks["claude"]["last_at"])
-        self.assertIsNone(hooks["codex"]["last_at"])
         self.server.hook_files = {"claude": folder / "bad.json"}
         hooks = self.state()["hooks"]
-        self.assertEqual((hooks["claude"]["installed"], hooks["codex"]["installed"]), (None, None))
+        self.assertIsNone(hooks["claude"]["installed"])
 
     def test_an_unchanged_hook_file_is_not_read_again(self):
         path = Path(self.data.name) / "settings.json"

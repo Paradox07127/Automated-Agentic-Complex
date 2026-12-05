@@ -13,7 +13,7 @@ export interface Hook {
 export interface DiagView {
   screenshots: { used: number; reserved: number; released: number; limit: number } | null;
   redactions: Array<{ label: string; count: number }> | null;
-  hooks: Record<'claude' | 'codex', Hook> | null;
+  hooks: { claude: Hook } | null;
   voice: Voice | null;
   /** The voice's provider and reason; null when agentd sends no provider. */
   voiceSource: Pick<WireVoice, 'provider' | 'reason'> | null;
@@ -46,7 +46,7 @@ export function diagView(d: WireDiagSlice | null): DiagView {
       { label: '邮箱', count: red.email },
       { label: '电话', count: red.phone },
     ] : null,
-    hooks: d?.hooks && 'claude' in d.hooks ? { claude: hook(d.hooks.claude), codex: hook(d.hooks.codex) } : null,
+    hooks: d?.hooks && 'claude' in d.hooks ? { claude: hook(d.hooks.claude) } : null,
     voice,
     voiceSource: tts?.provider ? { provider: tts.provider, reason: tts.reason ?? null } : null,
     voiceNone: tts?.provider === 'none' && tts.reason === 'not_configured',

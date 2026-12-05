@@ -160,8 +160,8 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     failRows.push({ id: t.id, turn_id: t.turn_id, at: t.started_at, src: USER.has(t.source) ? '对话' : '主动发言', code: String(code), node: at ?? 'model' });
   });
   const hooks = d?.hooks;
-  const hookLast = Math.max(0, ...[hooks?.claude.last_at, hooks?.codex.last_at].map((x) => isoToMsOrNull(x) ?? 0));
-  const hookSub = !hooks ? '读取失败' : hooks.claude.installed || hooks.codex.installed ? (hookLast ? formatAgo(now - hookLast) : '已安装') : '未安装';
+  const hookLast = isoToMsOrNull(hooks?.claude.last_at) ?? 0;
+  const hookSub = !hooks ? '读取失败' : hooks.claude.installed ? (hookLast ? formatAgo(now - hookLast) : '已安装') : '未安装';
   const { nodes, edges } = flowOf({
     turns: allTurns,
     decisions: decisions.data ?? [],

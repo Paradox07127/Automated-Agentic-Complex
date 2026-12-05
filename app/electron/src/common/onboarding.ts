@@ -14,7 +14,7 @@ export const GUIDE_SETTINGS: ReadonlySet<string> = new Set(['plugins.light_ai', 
 
 const WINDOWS_HOOK = 'agentic-complex-hook.cmd';
 
-/** The hook installer's command, without `--target`, with `flags` before the script; on Windows a PowerShell call
+/** The hook installer's command, with `flags` before the script; on Windows a PowerShell call
  *  (the terminal's default shell) of single-quoted literals. The hooks post to this launch's agentd (its port and
  *  hook.token), which /diag/state counts as installed. */
 export function hookCommand(python: string, agentdDir: string, supportDir: string, agentd: { port: number; stateDir: string },

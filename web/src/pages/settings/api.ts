@@ -140,7 +140,7 @@ export type Range = '15m' | '1h' | 'today';
 export const forgetRecent = (range: Range) => del<Record<string, number>>(`/observation?range=${range}`);
 export const clearAttention = () => del<{ deleted: number; trace_deleted: number }>('/attention');
 
-export const disconnectHooks = (target: 'claude' | 'codex') => post<{ target: string; installed: false }>('/integrations/hooks/disconnect', { target });
+export const disconnectHooks = (target: 'claude') => post<{ target: string; installed: false }>('/integrations/hooks/disconnect', { target });
 
 export const readScopes = () => get<{ scopes: WireScope[] }>('/agent/scopes');
 /** The bridge swaps each picked handle for its path; a path string is refused. */

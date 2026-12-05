@@ -237,7 +237,7 @@ export interface WireDiagTurn {
 }
 
 /** server.py:2764-2789 /diag/state hooks block. */
-export type WireDiagHooks = Record<'claude' | 'codex', { installed: boolean | null; last_at: string | null }> & { updated_at?: string };
+export type WireDiagHooks = { claude: { installed: boolean | null; last_at: string | null }; updated_at?: string };
 
 /** voice_provider.py VoiceState.wire; POST /voice/reset answers `{tts: WireVoice}`. retry_after_s: seconds left of the TTS negative cache, null when none. */
 export interface WireVoice {

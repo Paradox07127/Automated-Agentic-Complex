@@ -115,7 +115,7 @@ export interface OpsContext {
     launched: string;
     /** The configured character's name, for the onboarding guide. */
     characterName: string;
-    /** The command that installs session hooks, without `--target`. */
+    /** The command that installs session hooks. */
     hookCommand: string;
     /** Runs `<python> <agentd_dir>/<script> <args>` in the agentd directory; `progress` gets each progress line as it comes. */
     runTool(script: string, args: string[], progress?: (p: ImportProgress) => void): Promise<ToolResult>;

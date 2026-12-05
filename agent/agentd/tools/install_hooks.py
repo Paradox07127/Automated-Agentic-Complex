@@ -3,7 +3,7 @@
 
 The one hook is a synchronous Claude Code PermissionRequest hook: Claude waits for the desktop approval card.
 Codex gets no hook; it asks for approvals in its own UI. Only the hook groups this tool owns are added, replaced or
-removed; everything else in the files stays.
+removed; everything else in the file stays.
 """
 import argparse
 import copy
@@ -19,7 +19,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fsutil import atomic_write_json  # noqa: E402
-from infra.paths import AGENTD_PORT, CLAUDE_SETTINGS, CODEX_HOME, CODEX_HOOKS, app_state_dir, hook_token  # noqa: E402
+from infra.paths import AGENTD_PORT, CLAUDE_SETTINGS, app_state_dir, hook_token  # noqa: E402
 from sessions import approval_hooks  # noqa: E402
 
 FORWARDER = str(Path(__file__).resolve().parents[1] / "codex_hook_forward.py")
@@ -130,24 +130,19 @@ def disconnect(path, url):
     # Refuse to overwrite settings another application edited during preparation.
     if path.read_bytes() != original:
         raise Refused("hook settings changed; retry after refreshing")
-    if not after and path.name == "hooks.json":
-        path.unlink()
-    else:
-        write(path, after)
+    write(path, after)
     return {"installed": False}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--claude-settings", default=CLAUDE_SETTINGS)
-    parser.add_argument("--codex-home", default=CODEX_HOME)
     parser.add_argument("--url", default=f"http://127.0.0.1:{AGENTD_PORT}")
     parser.add_argument("--token-file", default=str(hook_token(app_state_dir())))
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--forwarder", default=FORWARDER)
     parser.add_argument("--hook-script", help="the hook runs this agentic-complex-hook (.cmd on Windows) in place of "
                                               "--python and --forwarder")
-    parser.add_argument("--target", choices=("both", "claude", "codex"), default="both")
     parser.add_argument("--dry-run", action="store_true", help="print what would change, write nothing")
     parser.add_argument("--uninstall", action="store_true", help="remove the hook this tool added")
     args = parser.parse_args(argv)
@@ -162,38 +157,26 @@ def main(argv=None):
         if (name.casefold() if approval_hooks.WINDOWS else name) != approval_hooks.hook_script_name():
             parser.error(f"--hook-script must be an {approval_hooks.hook_script_name()}; ownership is recognised by that name")
 
-    targets = (("claude", args.claude_settings), ("codex", os.path.join(args.codex_home, CODEX_HOOKS)))
-    plans = []
+    # A symlinked file (dotfiles) is written where it points, so the link stays.
+    path = Path(os.path.realpath(os.path.expanduser(args.claude_settings)))
+    if not path.parent.is_dir():
+        print(f"{path}: {path.parent} does not exist, skipped")
+        return 0
     try:
-        for name, path in targets:
-            if args.target not in ("both", name):
-                continue
-            # A symlinked file (dotfiles) is written where it points, so the link stays.
-            path = Path(os.path.realpath(os.path.expanduser(path)))
-            if not path.parent.is_dir():
-                print(f"{path}: {path.parent} does not exist, skipped")
-                continue
-            before = load(path)
-            after = copy.deepcopy(before or {})
-            if args.uninstall or name == "codex":
-                uninstall(after, args.url)
-            else:
-                install(after, hook_entry(args), args.url, path)
-            plans.append((name, path, before, after))
+        before = load(path)
+        after = copy.deepcopy(before or {})
+        if args.uninstall:
+            uninstall(after, args.url)
+        else:
+            install(after, hook_entry(args), args.url, path)
     except Refused as e:
         print(f"{e}; nothing changed", file=sys.stderr)
         return 2
 
-    for name, path, before, after in plans:
-        report(path, before, after, args.url)
-        if args.dry_run or after == (before or {}):
-            continue
-        if name == "codex" and not after:
-            path.unlink()
-            print(f"removed {path}")
-        else:
-            write(path, after)
-            print(f"wrote {path}")
+    report(path, before, after, args.url)
+    if not args.dry_run and after != (before or {}):
+        write(path, after)
+        print(f"wrote {path}")
     if args.dry_run:
         print("dry run: nothing written")
     return 0

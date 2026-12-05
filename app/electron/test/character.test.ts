@@ -48,7 +48,7 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
     const reply = (status: number, body: unknown) => ({ status, body: Buffer.from(JSON.stringify(body)) });
     if (path === '/state') return reply(200, { character: fake.character });
     if (path === '/memory') return reply(200, { facts: fake.facts });
-    if (path === '/diag/state') return reply(200, { hooks: { codex: { installed: false } } });
+    if (path === '/diag/state') return reply(200, { hooks: { claude: { installed: false } } });
     return reply(fake.writeStatus, {});
   };
   const agentd = {

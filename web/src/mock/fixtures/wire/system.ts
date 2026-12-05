@@ -172,7 +172,6 @@ export const WIRE_DIAG_TURN: WireDiagTurn = {
 /** `/diag/state` hooks block. */
 export const WIRE_DIAG_HOOKS: WireDiagHooks = {
   claude: { installed: true, last_at: isoAt(14, 29) },
-  codex: { installed: true, last_at: null },
 };
 
 type WireTts = WireDiagConnections['tts'];

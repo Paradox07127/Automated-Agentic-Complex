@@ -336,7 +336,7 @@ export const routes: MockRoute[] = [
     path: '/integrations/hooks/disconnect',
     handler: ({ body }) => {
       const b = obj(body);
-      if (Object.keys(b).length !== 1 || (b.target !== 'claude' && b.target !== 'codex')) return bad('invalid_target');
+      if (Object.keys(b).length !== 1 || b.target !== 'claude') return bad('invalid_target');
       return ok({ target: b.target, installed: false });
     },
   },

@@ -517,7 +517,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             body = self._body()
         except ValueError:
             return self._json(400, {"error": "invalid_payload"})
-        if not isinstance(body, dict) or set(body) != {"target"} or body.get("target") not in ("claude", "codex"):
+        if not isinstance(body, dict) or set(body) != {"target"} or body.get("target") != "claude":
             return self._json(400, {"error": "invalid_target"})
         target = body["target"]
         hook_file = self.server.hook_files.get(target)

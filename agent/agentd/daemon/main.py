@@ -613,8 +613,7 @@ def main(secret_store=None):
         start_optional(server, "worklog", server.character_agent.worklog.start)
     server.startup_stage = "behavior"
     if plugins.on("coding_sessions"):
-        server.hook_files = {"claude": Path(paths.CLAUDE_SETTINGS).expanduser(),
-                             "codex": (Path(paths.CODEX_HOME) / paths.CODEX_HOOKS).expanduser()}  # tools/install_hooks.py defaults
+        server.hook_files = {"claude": Path(paths.CLAUDE_SETTINGS).expanduser()}  # tools/install_hooks.py default
 
         def logged(event, body):
             if server.observe_agent_event(event, body, logged=True):
