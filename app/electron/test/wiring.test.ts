@@ -239,17 +239,14 @@ test("desktop.onState's and the preview's character is the switch's current one,
   assert.equal(currentCharacterOf(null, null, ''), null);
 });
 
-test('notify_* left out take their defaults: card for done and brief, sound for approval, error and reminder', () => {
+test('notify_* left out take their defaults; while quiet an approval card comes without its sound', () => {
   assert.deepEqual(notifySettings({}, false), { modes: { done: 'card', waiting: 'sound', error: 'sound', brief: 'card', reminder: 'sound' },
     systemNotifications: true });
   assert.deepEqual(notifySettings({ notify_reminder: 'silent', notify_done: 'loud', system_notifications: false }, false).modes.reminder, 'silent');
   assert.equal(notifySettings({ system_notifications: false }, false).systemNotifications, false);
-});
-
-test('while quiet an approval card still comes but does not sound; the other kinds keep their modes', () => {
+  // While quiet an approval card still comes but does not sound; the other kinds keep their modes.
   assert.deepEqual(notifySettings({}, true).modes, { done: 'card', waiting: 'card', error: 'sound', brief: 'card', reminder: 'sound' });
   assert.equal(notifySettings({ notify_approval: 'silent' }, true).modes.waiting, 'silent');
-  assert.equal(notifySettings({}, false).modes.waiting, 'sound');
 });
 
 test('the first character imported into an empty library is the one the renderer and agentd then launch', () => {

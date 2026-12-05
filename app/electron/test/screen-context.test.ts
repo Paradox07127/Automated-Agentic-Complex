@@ -5,7 +5,7 @@ import { type AttentionSample, type AttentionWindow, parseBlacklist } from '../s
 import { type CaptureWindow, captureBlockReason } from '../src/common/capture-rules.ts';
 import {
   allowsAutomaticText, allowsOCR, allowsRequest, axObservation, captureFailure, captureTargetChange,
-  CaptureTriggers, ContextConsent, contextImageBody, contextPolicy, contextTextBodies, DEFAULT_CONTEXT_POLICY, decideSelection,
+  CaptureTriggers, ContextConsent, contextImageBody, type ContextPolicy, contextPolicy, contextTextBodies, decideSelection,
   decodeWindows, feedRequest, firstClipItem, imageFailureBody, imageResult, lookResult, lookTitle, type Observation, ocrObservation,
   OwnCapture, revokedKinds, selectionBlockReason, textPages, textResult, windowNow, windowReadPlan,
 } from '../src/common/screen-context.ts';
@@ -19,7 +19,7 @@ const win = (over: Partial<AttentionWindow> = {}): AttentionWindow => ({
 const cw = (over: Partial<AttentionWindow> = {}, incognito: boolean | null = false, secureInput = false): CaptureWindow =>
   ({ window: win(over), incognito, secureInput });
 const rules = parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'], app_names: ['Vault'], domains: ['bank.com'], title_patterns: ['^Private'] });
-const policy = (over: Partial<typeof DEFAULT_CONTEXT_POLICY> = {}) => ({ ...DEFAULT_CONTEXT_POLICY, ...over });
+const policy = (over: Partial<ContextPolicy> = {}) => ({ ...contextPolicy({}), ...over });
 
 function sample(over: Partial<AttentionSample> = {}): AttentionSample {
   return {

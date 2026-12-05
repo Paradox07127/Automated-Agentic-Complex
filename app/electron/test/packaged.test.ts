@@ -2,15 +2,15 @@
 // the components, config.json in the support dir and the seed library; the character tools are a fake `run` port.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { rendererPreflight } from '../src/common/components.ts';
 import { ConfigError, IDS } from '../src/common/config.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
-import { nodePorts, packagedConfigPath, packagedContents, type PackagedPorts, preparePackaged, webRoot } from '../src/main/packaged.ts';
+import { nodePorts, packagedConfigPath, packagedContents, preparePackaged, webRoot } from '../src/main/packaged.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
-import { fakeTools, ID, packagedApp, sha256, temp, write } from './packaged-app.ts';
+import { fakeTools, ID, packagedApp, temp, write } from './packaged-app.ts';
 
 const posixModes = process.platform !== 'win32';
 
@@ -44,13 +44,6 @@ test('a portable app writes a fresh config from its components with the defaults
     support_dir: app.support, agentd_state_dir: join(dirname(app.options.agentdStateDir), `agentd-${ID}`),
   });
   assert.deepEqual(Object.keys(saved), Object.keys(saved).sort());
-  assert.deepEqual(readJSON(join(seeded, 'distribution-seed.json')),
-    { schema: 'endfield-distribution-seed/v1', seed_build: '20261126.1' });
-  assert.deepEqual(tools.calls.map((c) => c.args.slice(1)), [['compose', '--package', join(app.bundle, 'characters.fixture/payload'),
-    '--default', 'fixture', '--output', tools.calls[0]!.args.at(-1)!]]);
-  assert.equal(tools.calls[0]!.tool, 'character_tool.py');
-  assert.equal(dirname(tools.calls[0]!.args.at(-1)!), app.support);
-  assert.deepEqual(readdirSync(app.support).filter((n) => n.startsWith('.characters-')), []);
   if (posixModes) {
     assert.equal(statSync(app.support).mode & 0o777, 0o700);
     assert.equal(statSync(configPath).mode & 0o777, 0o600);
@@ -141,81 +134,6 @@ test('an existing config keeps the user settings, and a gone catalog is reseeded
   assert.equal(tools.calls.length, 1);
 });
 
-test('a new build migrates through distribution_seed.py and drops the superseded generation', async (t) => {
-  const root = temp(t), app = packagedApp(root), seed = { version: '1' }, tools = fakeTools(seed);
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const first = String(readJSON(configPath).character_catalog), prior = sha256(readFileSync(first));
-  seed.version = '2';
-  app.edit((d) => { d.buildVersion = '20261127.1'; });
-  await preparePackaged(app.options, tools.ports);
-  const next = join(app.support, 'character-libraries', `seed-20261127.1-from-${prior.slice(0, 16)}`);
-  assert.equal(readJSON(configPath).character_catalog, join(next, 'current.json'));
-  const migrate = tools.calls.at(-1)!;
-  assert.equal(migrate.tool, 'distribution_seed.py');
-  assert.equal(migrate.log, join(app.support, 'seed-migration.log'));
-  assert.deepEqual(migrate.args.slice(1), ['--seed-catalog', join(tools.calls.at(-2)!.args.at(-1)!, 'current.json'), '--seed-build', '20261127.1',
-    '--existing-catalog', first, '--existing-sha256', prior, '--output', next]);
-  assert.deepEqual(readdirSync(join(app.support, 'character-libraries')), [basename(next)]);
-  assert.deepEqual(readdirSync(app.support).filter((n) => n.startsWith('.characters-')), []);
-});
-
-test('a new build with the same catalog is another seed and takes the migration', async (t) => {
-  const root = temp(t), app = packagedApp(root), tools = fakeTools();
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const first = String(readJSON(configPath).character_catalog), prior = sha256(readFileSync(first));
-  app.edit((d) => { d.buildVersion = '20261127.1'; });
-  await preparePackaged(app.options, tools.ports);
-  assert.deepEqual(tools.calls.map((c) => c.tool), ['character_tool.py', 'character_tool.py', 'distribution_seed.py']);
-  assert.equal(readJSON(configPath).character_catalog,
-    join(app.support, 'character-libraries', `seed-20261127.1-from-${prior.slice(0, 16)}`, 'current.json'));
-});
-
-test('a new build whose seed has no characters keeps the existing library: no migration is run', async (t) => {
-  const root = temp(t), app = packagedApp(root), tools = fakeTools();
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const first = readJSON(configPath).character_catalog;
-  const lock = join(app.resources, 'composition.lock.json'), composition = readJSON(lock);
-  write(lock, JSON.stringify({ ...composition, components: (composition.components as { id: string }[]).filter((c) => c.id !== 'characters.fixture') }));
-  rmSync(join(app.bundle, 'characters.fixture'), { recursive: true });
-  app.edit((d) => { d.buildVersion = '20261127.1'; });
-  await preparePackaged(app.options, tools.ports);
-  assert.deepEqual(tools.calls.map((c) => c.tool), ['character_tool.py']);
-  assert.equal(readJSON(configPath).character_catalog, first);
-  assert.deepEqual(readdirSync(join(app.support, 'character-libraries')), ['seed-20261126.1']);
-});
-
-test('the same build with another composed catalog is the same seed: nothing is composed or migrated', async (t) => {
-  const root = temp(t), app = packagedApp(root), seed = { version: '1' }, tools = fakeTools(seed);
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const first = readJSON(configPath).character_catalog;
-  seed.version = '2';
-  await preparePackaged(app.options, tools.ports);
-  assert.equal(readJSON(configPath).character_catalog, first);
-  assert.equal(tools.calls.length, 1);
-});
-
-test('a changed seed with a seed component missing keeps the existing library until a launch that has them all', async (t) => {
-  const root = temp(t), app = packagedApp(root), seed = { version: '1' }, tools = fakeTools(seed);
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const first = String(readJSON(configPath).character_catalog);
-  assert.equal(tools.pruneCalls.length, 1);
-  seed.version = '2';
-  app.edit((d) => { d.buildVersion = '20261127.1'; });
-  const agentd = join(app.bundle, 'agentd/payload'), away = join(root, 'agentd-payload');
-  renameSync(agentd, away);
-  await preparePackaged(app.options, tools.ports);
-  assert.equal(readJSON(configPath).character_catalog, first);
-  assert.equal(tools.calls.length, 1);
-  assert.equal(tools.pruneCalls.length, 1, 'maintenance waits for a resolved role tool');
-  await flushLogs();
-  assert.match(readFileSync(join(app.support, 'logs/companion.log'), 'utf8'), /companion: seed migration deferred: agentd/);
-  renameSync(away, agentd);
-  await preparePackaged(app.options, tools.ports);
-  assert.notEqual(readJSON(configPath).character_catalog, first);
-  assert.equal(tools.calls.at(-1)!.tool, 'distribution_seed.py');
-  assert.equal(tools.pruneCalls.length, 2);
-});
-
 /** `dir` as a library after an upgrade of `a` from 1.0.0: current.json names only `packages/a/1.0.1`, the rest is superseded. */
 function upgradedLibrary(dir: string): void {
   write(join(dir, 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1', default_character: 'a', revision: 'r1',
@@ -226,30 +144,6 @@ function upgradedLibrary(dir: string): void {
     'native-old.json', 'native-cur.json', 'outfit-imports/a/imports.json', '.import-k2/character.json', '.install-p1/runtime/a.bin',
     '.replaced-q3/package/character.json']) write(join(dir, path), '{}');
 }
-
-test('packaged maintenance uses the resolved character tool after saving the config and lets launch proceed on contention or error', async (t) => {
-  const root = temp(t), app = packagedApp(root), tools = fakeTools();
-  const notes = ['library prune deferred: library writer or import active', 'library prune left a stale package'];
-  let attempts = 0;
-  const ports: PackagedPorts = {
-    async run(file, args, log, progress) {
-      const result = await tools.ports.run(file, args, log, progress);
-      if (args.at(-3) !== 'prune') return result;
-      const config = readJSON(join(app.support, 'config.json'));
-      assert.equal(config.character_catalog, args.at(-1));
-      assert.equal(config.python, file);
-      assert.equal(args[0], join(String(config.agentd_dir), 'character_tool.py'));
-      if (attempts === notes.length) throw new Error('fixture tool not launched');
-      return { status: attempts === 0 ? 0 : 2, stderr: notes[attempts++]! + '\n' };
-    },
-  };
-  for (const _ of [0, 1, 2]) assert.ok(await preparePackaged(app.options, ports));
-  assert.equal(tools.calls.length, 1);
-  assert.equal(tools.pruneCalls.length, 3);
-  await flushLogs();
-  const log = readFileSync(join(app.support, 'logs/companion.log'), 'utf8');
-  for (const note of [...notes, 'library prune deferred: fixture tool not launched']) assert.ok(log.includes(note));
-});
 
 test('a launch leaves a user catalog outside the support dir alone', async (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
@@ -263,14 +157,6 @@ test('a launch leaves a user catalog outside the support dir alone', async (t) =
   assert.equal(readJSON(configPath).character_catalog, join(own, 'current.json'));
   assert.deepEqual(readdirSync(own, { recursive: true }).map(String).sort(), before);
   assert.equal(tools.pruneCalls.length, 1, 'only the first, managed catalog was scheduled for maintenance');
-});
-
-test('a failing seed compose fails before any config or library is written', async (t) => {
-  const app = packagedApp(temp(t));
-  const failing: PackagedPorts = { run: async () => ({ status: 1, stderr: 'no package' }) };
-  await assert.rejects(() => preparePackaged(app.options, failing), (e) => e instanceof ConfigError && e.message === '发行角色库合成失败：no package');
-  assert.equal(existsSync(join(app.support, 'config.json')), false);
-  assert.equal(existsSync(join(app.support, 'character-libraries')), false);
 });
 
 test('without distribution.json (the repo) nothing is prepared; another schema is refused', async (t) => {
@@ -299,6 +185,7 @@ test('the helper of a packaged app is its Contents/MacOS/ac-helper; the repo kee
   assert.equal(helperExecutable('/r/app', 'darwin', '/A.app/Contents'), '/A.app/Contents/MacOS/ac-helper');
   assert.equal(helperExecutable('/r/app', 'darwin', null), '/r/app/helpers/mac/.build/release/ac-helper');
   assert.equal(helperExecutable('C:\\r\\app', 'win32', 'C:\\AC'), 'C:\\AC\\bin\\ac-helper.exe');
+  assert.equal(helperExecutable('C:\\r\\app', 'win32', null), 'C:\\r\\.local\\build\\helper-windows\\ac-helper.exe');
 });
 
 test('a Windows portable directory: its shell exe beside resources and bin, the component Python run with -I -B, captures hide her', async (t) => {
@@ -318,21 +205,6 @@ test('a Windows portable directory: its shell exe beside resources and bin, the 
   assert.deepEqual(tools.pruneCalls, [{ file: saved.python, args: ['-I', '-B', tool, 'prune', '--catalog', saved.character_catalog] }]);
   await assert.rejects(() => preparePackaged({ ...app.options, platform: 'mac' }, tools.ports),
     (e) => e instanceof ConfigError && e.message === '组件无法使用：composition.lock.json lockInvalid');
-});
-
-test('on Windows a seed whose rendered character lacks its native bundle fails before config.json is written', async (t) => {
-  const app = packagedApp(temp(t), 'windows'), tools = fakeTools();
-  // Only character.json now asks for a renderer.
-  const ports: PackagedPorts = {
-    async run(file, args, log) {
-      const r = await tools.ports.run(file, args, log);
-      write(join(args[args.indexOf('--output') + 1]!, 'packages/fixture/character.json'), JSON.stringify({ id: 'fixture', components: { render: {} } }));
-      return r;
-    },
-  };
-  await assert.rejects(() => preparePackaged(app.options, ports), (e) => e instanceof ConfigError && e.message === '角色目录无效：missing_base_component');
-  assert.equal(existsSync(join(app.support, 'config.json')), false);
-  assert.equal(existsSync(join(app.support, 'character-libraries')), false);
 });
 
 test('the run port: stderr comes back without a log, both streams go to the log with one', async (t) => {

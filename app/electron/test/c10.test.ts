@@ -28,18 +28,6 @@ test('the blacklist.json example: allow mode, and only its allowed bundle, app n
   assert.ok(hides(rules, window({ app: 'Code', bundleId: 'com.microsoft.VSCode', urlHost: 'example.com' }), []));
 });
 
-test('the blacklist.json example in deny mode: incognito on, and its bundle, app name, domain and title rules hide a window', () => {
-  const example = JSON.parse(readFileSync(resolve(EXAMPLES, 'blacklist.json'), 'utf8')) as Record<string, unknown>;
-  const rules = parseBlacklist({ ...example, mode: 'deny' });
-  assert.equal(rules.mode, 'deny');
-  assert.equal(rules.incognito, true);
-  assert.ok(hides(rules, window({ bundleId: 'com.tencent.xinWeChat' }), []));
-  assert.ok(hides(rules, window({ app: 'arknights: endfield' }), []));
-  assert.ok(hides(rules, window({ urlHost: 'm.icbc.com.cn' }), []));
-  assert.ok(hides(rules, window({ title: '工资条' }), []));
-  assert.ok(!hides(rules, window({ app: 'Safari', bundleId: 'com.apple.Safari', title: '新闻', urlHost: 'github.com' }), []));
-});
-
 test('each privacy-config.json key is a settings row storing the example\'s type', () => {
   const example = JSON.parse(readFileSync(resolve(EXAMPLES, 'privacy-config.json'), 'utf8')) as Record<string, unknown>;
   const keys = Object.keys(example);

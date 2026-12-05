@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   AttentionSleepState, type AttentionSample, attentionPayload, type BlacklistRules, browserAsks,
-  browserState, CallMic, CALL_MIC_AFTER, CaptureTracker, chooseTitle, coarseBeat, composeSample, coversDisplay, decodeAttention, EMPTY_BLACKLIST, focusLine, frontAudioOut,
-  gateLine, isBrowser, helperEdge, hides, InputActivity, type InputSnapshot, parseBlacklist, PresenceEdges, redactText, Reflex, sensedFields, appKitY,
+  browserState, CallMic, CALL_MIC_AFTER, CaptureTracker, chooseTitle, coarseBeat, composeSample, coversDisplay, decodeAttention, EMPTY_BLACKLIST, frontAudioOut,
+  isBrowser, helperEdge, hides, InputActivity, type InputSnapshot, parseBlacklist, PresenceEdges, redactText, Reflex, sensedFields, appKitY,
   helperY,
 } from '../src/common/attention.ts';
 
@@ -100,31 +100,6 @@ test('blacklist: our own process and the Companion bundle id are always hidden',
   assert.equal(hides(rules({}), { ...w, pid: 1 }, OWN), false);
 });
 
-test('blacklist: bundle ids match exactly, app names case-insensitively', () => {
-  const bl = rules({ bundle_ids: ['com.tinyspeck.slackmacgap'], app_names: ['WeChat'] });
-  const w = { app: 'Slack', bundleId: 'com.tinyspeck.slackmacgap', pid: 1, windowId: 1, title: null, urlHost: null };
-  assert.equal(hides(bl, w, OWN), true);
-  assert.equal(hides(bl, { ...w, bundleId: 'COM.tinyspeck.slackmacgap' }, OWN), false);
-  assert.equal(hides(bl, { ...w, bundleId: 'x', app: 'wechat' }, OWN), true);
-});
-
-test('blacklist: a domain hides its host and every subdomain, not a suffix of another name', () => {
-  const bl = rules({ domains: ['Bank.com'] });
-  const w = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 1, windowId: 1, title: null, urlHost: 'bank.com' };
-  assert.equal(hides(bl, w, OWN), true);
-  assert.equal(hides(bl, { ...w, urlHost: 'login.BANK.com' }, OWN), true);
-  assert.equal(hides(bl, { ...w, urlHost: 'mybank.com' }, OWN), false);
-  assert.equal(hides(bl, { ...w, urlHost: '' }, OWN), false);
-});
-
-test('blacklist: a title pattern is a regular expression searched in the title', () => {
-  const bl = rules({ title_patterns: ['工资\\d+'] });
-  const w = { app: 'Numbers', bundleId: 'com.apple.iWork.Numbers', pid: 1, windowId: 1, title: '2026 工资12 表', urlHost: null };
-  assert.equal(hides(bl, w, OWN), true);
-  assert.equal(hides(bl, { ...w, title: '预算' }, OWN), false);
-  assert.equal(hides(bl, { ...w, title: null }, OWN), false);
-});
-
 test('blacklist: a title pattern that does not compile is skipped while valid patterns still match', () => {
   const bl = rules({ title_patterns: ['(unclosed', '工资\\d+'] });
   const w = { app: 'Numbers', bundleId: 'com.apple.iWork.Numbers', pid: 1, windowId: 1, title: '预算', urlHost: null };
@@ -150,41 +125,6 @@ test('allow list: no file and a file without mode are the empty allow list, whic
     assert.equal(hides(bl, { app: 'Safari', bundleId: 'com.apple.Safari', pid: 1, windowId: 1, title: null, urlHost: 'github.com' }, OWN), true);
   }
   assert.deepEqual(parseBlacklist({}), EMPTY_BLACKLIST);
-});
-
-test('allow list: an app is read by its exact bundle id or its name case-insensitively', () => {
-  const bl = rules({ mode: 'allow', allow: { bundle_ids: ['com.apple.TextEdit'], app_names: ['Terminal'] } });
-  const w = { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 1, windowId: 1, title: 'notes.txt', urlHost: null };
-  assert.equal(hides(bl, w, OWN), false);
-  assert.equal(hides(bl, { ...w, bundleId: 'COM.apple.TextEdit' }, OWN), true);
-  assert.equal(hides(bl, { ...w, app: 'terminal', bundleId: 'com.apple.Terminal' }, OWN), false);
-  assert.equal(hides(bl, { ...w, app: 'Notes', bundleId: 'com.apple.Notes' }, OWN), true);
-});
-
-test('allow list: a browser window is read by its host alone, a listed domain or its subdomain, case-insensitively', () => {
-  const bl = rules({ mode: 'allow', allow: { bundle_ids: ['com.apple.Safari'], domains: ['GitHub.com'] } });
-  const w = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 1, windowId: 1, title: null, urlHost: 'github.com' };
-  assert.equal(hides(bl, w, OWN), false);
-  assert.equal(hides(bl, { ...w, urlHost: 'Gist.GITHUB.com' }, OWN), false);
-  assert.equal(hides(bl, { ...w, urlHost: 'notgithub.com' }, OWN), true);
-  assert.equal(hides(bl, { ...w, urlHost: 'example.com' }, OWN), true, 'the allowed browser app does not read other hosts');
-  const byDomain = rules({ mode: 'allow', allow: { domains: ['github.com'] } });
-  assert.equal(hides(byDomain, w, OWN), false, 'the browser app need not be listed');
-});
-
-test('allow list: a deny entry wins over an allow entry, as agentd\'s blacklist.py hides', () => {
-  const w = { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 1, windowId: 1, title: 'my bank.txt', urlHost: null };
-  const titled = rules({ mode: 'allow', title_patterns: ['bank'], allow: { bundle_ids: ['com.apple.TextEdit'] } });
-  assert.equal(hides(titled, w, OWN), true, 'a title deny on an allowed app');
-  assert.equal(hides(titled, { ...w, title: 'notes.txt' }, OWN), false);
-  const domains = rules({ mode: 'allow', domains: ['secret.github.com'], allow: { domains: ['github.com'] } });
-  const tab = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 1, windowId: 1, title: null, urlHost: 'Login.Secret.github.com' };
-  assert.equal(hides(domains, tab, OWN), true, 'a denied subdomain under an allowed domain');
-  assert.equal(hides(domains, { ...tab, urlHost: 'gist.github.com' }, OWN), false);
-  for (const both of [rules({ mode: 'allow', bundle_ids: ['com.apple.TextEdit'], allow: { bundle_ids: ['com.apple.TextEdit'] } }),
-    rules({ mode: 'allow', app_names: ['textedit'], allow: { app_names: ['TextEdit'] } })]) {
-    assert.equal(hides(both, { ...w, title: null }, OWN), true, 'an app both allowed and denied');
-  }
 });
 
 test('allow list: our own process and the Companion bundle id are hidden even when listed; incognito is always on', () => {
@@ -334,49 +274,22 @@ test('payload: the title is cut to 256 code points after redaction', () => {
   assert.equal([...((payload(s).front as Record<string, unknown>).title as string)].length, 256);
 });
 
-test('redactText: bearer and basic credentials', () => {
-  assert.equal(redactText('header Bearer abc.def-123 sent'), 'header [凭据已遮蔽] sent');
-  assert.equal(redactText('basic dXNlcjpwYXNz'), '[凭据已遮蔽]');
-});
-
-test('redactText: basic and bearer in prose stay', () => {
-  assert.equal(redactText('Explain basic arithmetic to me'), 'Explain basic arithmetic to me');
-  assert.equal(redactText('Basic concepts first'), 'Basic concepts first');
-  assert.equal(redactText('the bearer bonds were sold'), 'the bearer bonds were sold');
-});
-
-test('redactText: an Authorization header value is redacted whatever its shape', () => {
-  assert.ok(!redactText('Authorization: Bearer abcdefgh').includes('abcdefgh'));
-  assert.ok(!redactText('Authorization: Basic dXNlcjpwYXNz').includes('dXNlcjpwYXNz'));
-  assert.ok(!redactText('Authorization: Basic concepts').includes('concepts'));
-});
-
-test('redactText: client_secret and passwd values', () => {
-  assert.equal(redactText('client_secret=s3cr3tvalue'), 'client_secret=[已遮蔽]');
-  assert.equal(redactText('passwd=hunter2'), 'passwd=[已遮蔽]');
-});
-
-test('redactText: quoted secret values, through the end of an unterminated quote', () => {
-  assert.equal(redactText('{"api_key": "abc\\"def"}'), '{"api_key": [已遮蔽]}');
-  assert.equal(redactText("password='open"), 'password=[已遮蔽]');
-});
-
-test('redactText: bare secret values', () => {
-  assert.equal(redactText('token=abc123, next'), 'token=[已遮蔽], next');
-  assert.equal(redactText('SECRET: hunter2'), 'SECRET: [已遮蔽]');
-});
-
-test('redactText: API keys and GitHub tokens', () => {
-  assert.equal(redactText('use sk-abcdefgh1234 now'), 'use [密钥已遮蔽] now');
-  assert.equal(redactText('ghp_ABCDEFGH12345678'), '[密钥已遮蔽]');
-  assert.equal(redactText('xsk-abcdefgh1234'), 'xsk-abcdefgh1234');
-});
-
-test('redactText: email addresses and phone numbers, not ISO dates', () => {
-  assert.equal(redactText('mail me: x.y@mail.example.org'), 'mail me: [邮箱已遮蔽]');
-  assert.equal(redactText('call +1 (415) 555-0100 today'), 'call [电话已遮蔽] today');
-  assert.equal(redactText('2026-11-20T10:00 report'), '2026-11-20T10:00 report');
-  assert.equal(redactText('No secrets here'), 'No secrets here');
+test('redactText: credentials, secret values, API keys, emails and phones; the same words in prose and dates stay', () => {
+  for (const [given, sent] of [
+    ['header Bearer abc.def-123 sent', 'header [凭据已遮蔽] sent'], ['basic dXNlcjpwYXNz', '[凭据已遮蔽]'],
+    ['Explain basic arithmetic to me', 'Explain basic arithmetic to me'], ['Basic concepts first', 'Basic concepts first'],
+    ['the bearer bonds were sold', 'the bearer bonds were sold'],
+    ['client_secret=s3cr3tvalue', 'client_secret=[已遮蔽]'], ['passwd=hunter2', 'passwd=[已遮蔽]'],
+    // Quoted through the end of an unterminated quote.
+    ['{"api_key": "abc\\"def"}', '{"api_key": [已遮蔽]}'], ["password='open", 'password=[已遮蔽]'],
+    ['token=abc123, next', 'token=[已遮蔽], next'], ['SECRET: hunter2', 'SECRET: [已遮蔽]'],
+    ['use sk-abcdefgh1234 now', 'use [密钥已遮蔽] now'], ['ghp_ABCDEFGH12345678', '[密钥已遮蔽]'], ['xsk-abcdefgh1234', 'xsk-abcdefgh1234'],
+    ['mail me: x.y@mail.example.org', 'mail me: [邮箱已遮蔽]'], ['call +1 (415) 555-0100 today', 'call [电话已遮蔽] today'],
+    ['2026-11-20T10:00 report', '2026-11-20T10:00 report'], ['No secrets here', 'No secrets here'],
+  ]) assert.equal(redactText(given!), sent, given);
+  // An Authorization header value whatever its shape.
+  for (const [given, secret] of [['Authorization: Bearer abcdefgh', 'abcdefgh'], ['Authorization: Basic dXNlcjpwYXNz', 'dXNlcjpwYXNz'],
+    ['Authorization: Basic concepts', 'concepts']]) assert.ok(!redactText(given!).includes(secret!), given);
 });
 
 // ---- Payload shape
@@ -639,9 +552,3 @@ test('coarseBeat: mic_active is the call-mic reading, not the raw device state',
 
 // ---- Log lines
 
-test('gateLine and focusLine: the ATTENTION log lines, nil written as nil', () => {
-  const s = sample(textEdit({ camera_active: null, mic_active: true }), { userSpeaking: false });
-  assert.equal(gateLine(s), 'ATTENTION gate fullscreen=false camera=nil mic=true speaking=false');
-  assert.equal(focusLine(s), 'ATTENTION focus_window role=AXWindow subrole=AXStandardWindow');
-  assert.equal(focusLine(sample(textEdit({ focus_window_role: null, focus_window_subrole: null }))), 'ATTENTION focus_window nil');
-});

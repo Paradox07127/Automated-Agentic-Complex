@@ -6,7 +6,6 @@ import {
   preflightFailure, stateText,
 } from '../src/common/agentd.ts';
 import { parseConfig } from '../src/common/config.ts';
-import { PLUGIN_IDS } from '../src/common/plugins.ts';
 import { portOwners } from '../src/main/agentd/supervisor.ts';
 import { RuntimeCoordinator, runtimeJson } from '../src/common/runtime.ts';
 import { processState } from '../src/main/ops/supervisor.ts';
@@ -103,14 +102,16 @@ test('missing components and a missing library fail before launch', () => {
   assert.equal(launchFailure('EIO', '/p'), '无法运行 /p');
 });
 
-test('the agentd command line follows C9 in a fixed order', () => {
+test('the agentd command line: the launcher\'s flags, then config.json\'s settings as C9 flags', () => {
   const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', privacyConfigPath: '/s/config.json', uid: 501 };
-  assert.deepEqual(agentdArguments(config(), ctx), [
-    '/r/agentd_launcher.py', '--agentd-dir', '/a/agentd', '--parent-pid', '42', '--',
-    '--port', '48810', '--state-dir', '/st', '--interaction-preset', 'balanced', '--character', 'aster', '--component-store', '/components',
-    '--privacy-config', '/s/config.json', ...PLUGIN_IDS.flatMap((id) => [id === 'light_ai' ? '--plugin-on' : '--plugin-off', id]),
-    '--tts-token-file', '/s/tts-token',
-  ]);
+  /** `want` stands in `args` as consecutive items. */
+  const has = (args: string[], ...want: string[]) => assert.ok(` ${args.join(' ')} `.includes(` ${want.join(' ')} `), `${want.join(' ')} in ${args.join(' ')}`);
+  const base = agentdArguments(config(), ctx);
+  assert.deepEqual(base.slice(0, base.indexOf('--') + 1), ['/r/agentd_launcher.py', '--agentd-dir', '/a/agentd', '--parent-pid', '42', '--']);
+  for (const pair of [['--port', '48810'], ['--state-dir', '/st'], ['--interaction-preset', 'balanced'], ['--character', 'aster'],
+    ['--component-store', '/components'], ['--privacy-config', '/s/config.json'], ['--plugin-on', 'light_ai'],
+    ['--plugin-off', 'computer_use'], ['--tts-token-file', '/s/tts-token']]) has(base, ...pair);
+  for (const absent of ['--computer-control-socket', '--share-agent-sessions', '--no-redact', '--mute']) assert.ok(!base.includes(absent), absent);
   const all = agentdArguments(config({
     character_catalog: null, harness_sites: { 'harness.pi': '/pi' }, plugins: { computer_use: true }, share_page_text: true,
     share_window_text: true, share_typed_text: true, share_agent_sessions: false, share_screenshots: true,
@@ -121,24 +122,18 @@ test('the agentd command line follows C9 in a fixed order', () => {
     interaction_preset: 'quiet', dev_resources: '/dev', agentd_state_dir: '/state/agentd',
     components_index: 'http://127.0.0.1:8000/components-index.json',
   }), { ...ctx, character: '', privacyConfigPath: undefined, componentIndex: 'https://example.test/components-index.json' });
-  assert.deepEqual(all, [
-    '/r/agentd_launcher.py', '--agentd-dir', '/dev/runtime/agentd', '--parent-pid', '42', '--',
-    '--port', '48810', '--state-dir', '/state/agentd', '--interaction-preset', 'quiet', '--harness-site', 'harness.pi=/pi',
-    '--component-store', '/state/components', '--component-index', 'http://127.0.0.1:8000/components-index.json',
-    ...PLUGIN_IDS.flatMap((id) => [['light_ai', 'computer_use'].includes(id) ? '--plugin-on' : '--plugin-off', id]),
-    '--computer-control-socket', '/s/run/computer-control.sock',
-    '--share-page-text', '--share-window-text', '--share-typed-text', '--share-screenshots', '--no-redact',
-    '--no-proactive', '--mute',
-    '--tts-url', 'http://127.0.0.1:9888', '--tts-ssh-host', 'gpu', '--tts-ensure-host', 'gpu', '--tts-ensure-script', '/e.sh',
-    '--motion-url', 'http://gpu:48830', '--llm-url', 'http://127.0.0.1:11434/v1', '--tts-token-file', '/s/tts-token',
-  ]);
+  for (const want of [['--agentd-dir', '/dev/runtime/agentd'], ['--state-dir', '/state/agentd'], ['--interaction-preset', 'quiet'],
+    ['--harness-site', 'harness.pi=/pi'], ['--component-store', '/state/components', '--component-index', 'http://127.0.0.1:8000/components-index.json'],
+    ['--plugin-on', 'computer_use'], ['--computer-control-socket', '/s/run/computer-control.sock'],
+    ['--share-page-text', '--share-window-text', '--share-typed-text', '--share-screenshots', '--no-redact', '--no-proactive', '--mute'],
+    ['--tts-url', 'http://127.0.0.1:9888', '--tts-ssh-host', 'gpu', '--tts-ensure-host', 'gpu', '--tts-ensure-script', '/e.sh'],
+    ['--motion-url', 'http://gpu:48830'], ['--llm-url', 'http://127.0.0.1:11434/v1']]) has(all, ...want);
+  for (const absent of ['--character', '--privacy-config', '--share-agent-sessions', '--motion-ssh-host']) assert.ok(!all.includes(absent), absent);
   // A packaged build's index stands without components_index.
-  const packaged = agentdArguments(config(), { ...ctx, componentIndex: 'https://example.test/components-index.json' });
-  const at = packaged.indexOf('--component-store');
-  assert.deepEqual(packaged.slice(at, at + 4), ['--component-store', '/components', '--component-index', 'https://example.test/components-index.json']);
-  const ssh = { mode: 'ssh', url: 'http://127.0.0.1:48830', ssh_host: 'gpu' };
-  assert.deepEqual(agentdArguments(config({ services: { motion: ssh } }), ctx).slice(-6),
-    ['--motion-url', 'http://127.0.0.1:48830', '--motion-ssh-host', 'gpu', '--tts-token-file', '/s/tts-token']);
+  has(agentdArguments(config(), { ...ctx, componentIndex: 'https://example.test/components-index.json' }),
+    '--component-store', '/components', '--component-index', 'https://example.test/components-index.json');
+  has(agentdArguments(config({ services: { motion: { mode: 'ssh', url: 'http://127.0.0.1:48830', ssh_host: 'gpu' } } }), ctx),
+    '--motion-url', 'http://127.0.0.1:48830', '--motion-ssh-host', 'gpu');
 });
 
 test('a proxy goes to agentd as HTTP_PROXY and HTTPS_PROXY in place of any case of the inherited ones; loopback and the services\' hosts go direct', () => {

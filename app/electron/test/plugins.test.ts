@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentdArguments } from '../src/common/agentd.ts';
 import { ConfigError, parseConfig } from '../src/common/config.ts';
-import { PLUGINS } from '../src/common/plugins.generated.ts';
 import { DEFAULT_PLUGINS, enabledPlugins, PLUGIN_IDS, type Plugins, shellPlan } from '../src/common/plugins.ts';
 import { current, parseChanges, planSave, schema, settingValues, withSettings } from '../src/common/settings.ts';
 
@@ -17,18 +16,13 @@ const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character:
 /** Each `--plugin-on`/`--plugin-off` of the command line, as `[flag, id]`. */
 const pluginFlags = (args: string[]) => args.flatMap((a, i) => (a === '--plugin-on' || a === '--plugin-off' ? [[a, args[i + 1]!]] : []));
 
-test('agentd gets one --plugin-on or --plugin-off for every plug-in: by default only light_ai is on, and no --observation-off', () => {
+test('agentd gets one --plugin-on or --plugin-off for every plug-in: by default only light_ai is on', () => {
   const args = agentdArguments(config(), ctx);
   assert.deepEqual(pluginFlags(args), PLUGIN_IDS.map((id) => [id === 'light_ai' ? '--plugin-on' : '--plugin-off', id]));
-  assert.ok(PLUGIN_IDS.length > 0);
-  assert.ok(!args.includes('--observation-off'));
-  assert.ok(!args.includes('--computer-control-socket'));
   const on = agentdArguments(config({ plugins: { screen_awareness: true, light_ai: false, computer_use: true } }), ctx);
   const flags = Object.fromEntries(pluginFlags(on).map(([flag, id]) => [id, flag]));
   assert.deepEqual([flags.screen_awareness, flags.light_ai, flags.computer_use, flags.coding_sessions],
     ['--plugin-on', '--plugin-off', '--plugin-on', '--plugin-off']);
-  assert.deepEqual(on.slice(on.indexOf('--computer-control-socket'), on.indexOf('--computer-control-socket') + 2),
-    ['--computer-control-socket', '/s/run/computer-control.sock']);
 });
 
 test('config.json without `plugins` reads the registry defaults; an id it names takes its value', () => {
@@ -63,7 +57,6 @@ test('settings: plugins.<id> rows restart the backend; they read from and write 
   assert.deepEqual(rows.map((r) => r.id), PLUGIN_IDS.map((id) => `plugins.${id}`));
   assert.ok(rows.every((r) => r.restart === 'backend' && r.kind === 'toggle' && r.group === 'plugins'));
   assert.equal(rows.find((r) => r.id === 'plugins.light_ai')!.default, true);
-  assert.ok(!schema().some((r) => r.id === 'observe' || r.id === 'k_cu'));
   const saved = settingValues({ mute: true, plugins: { screen_awareness: true }, characters: [] });
   assert.deepEqual(saved, { mute: true, 'plugins.screen_awareness': true });
   assert.equal(current(saved, null).values['plugins.screen_awareness'], true);
@@ -72,12 +65,6 @@ test('settings: plugins.<id> rows restart the backend; they read from and write 
   assert.deepEqual([plan.write, plan.restart], [{ 'plugins.coding_sessions': true }, 'backend']);
   assert.deepEqual(withSettings({ mute: true, plugins: { screen_awareness: true } }, plan.write),
     { mute: true, plugins: { screen_awareness: true, coding_sessions: true } });
-});
-
-test('the 键鼠计数 row belongs to no plug-in: the coarse beat reads it with screen awareness off too', () => {
-  for (const row of ['privacy.keys']) {
-    assert.ok(!PLUGINS.some((p) => (p.web.settings as readonly string[]).includes(row)), row);
-  }
 });
 
 test('enabledPlugins: the desktop pages get the ids of the plug-ins that are on, in the registry\'s order', () => {

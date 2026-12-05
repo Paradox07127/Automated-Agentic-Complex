@@ -1,6 +1,5 @@
 // The packaged app fixture of packaged.test.ts and packaged-progress.test.ts: an app as package_app.py lays it out, and
 // the agentd seed tools as a fake `run` port.
-import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -9,7 +8,6 @@ import type { PackagedPorts } from '../src/main/packaged.ts';
 
 export const ID = 'local.agenticcomplex.distribution-test';
 export const ZERO = '0'.repeat(64);
-export const sha256 = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
 export function write(path: string, text: string, mode = 0o644): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);

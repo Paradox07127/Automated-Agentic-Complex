@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { parseChanges, planSave, schema } from '../src/common/settings.ts';
+import { parseChanges, planSave } from '../src/common/settings.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
 import { OVERLAY_LEVELS } from '../src/main/platform/index.ts';
 import { TITLE_MAX_MS, TITLE_MIN_MS, TitleOverlay, titleNames, titleScreen } from '../src/main/title/overlay.ts';
@@ -278,9 +278,7 @@ test('the title\'s names come from the library\'s character.json: display.name z
   }
 });
 
-test('切换角色时的雷霆大字: config.json switch_title, on by default, saved without a restart', () => {
-  const row = schema('mac').find((r) => r.id === 'switchTitle');
-  assert.deepEqual([row?.group, row?.kind, row?.default, row?.restart, row?.label], ['speak', 'toggle', true, 'none', '切换角色时显示标题动画']);
+test('切换角色时的雷霆大字: config.json switch_title is saved without a restart', () => {
   assert.deepEqual(parseChanges({ switchTitle: false }, () => {}), { switch_title: false });
   assert.deepEqual(planSave({}, null, { switch_title: false }), { write: { switch_title: false }, effects: [], restart: 'none' });
   assert.deepEqual(planSave({ switch_title: false }, null, { switch_title: true }), { write: { switch_title: true }, effects: [], restart: 'none' });

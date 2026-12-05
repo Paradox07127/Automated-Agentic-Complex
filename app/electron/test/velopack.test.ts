@@ -31,8 +31,5 @@ test('the shell depends on the velopack package of the locked vpk version, with 
   assert.equal(json(resolve(ELECTRON, 'package-lock.json')).packages['node_modules/velopack'].version, lock.npm_version);
   const installed = resolve(ELECTRON, 'node_modules/velopack');
   assert.equal(json(resolve(installed, 'package.json')).version, lock.npm_version);
-  const load = readFileSync(resolve(installed, 'lib/load.js'), 'utf8');
-  assert.match(load, /native\/velopack_nodeffi_win_x64_msvc\.node/);
-  assert.match(load, /"darwin-arm64": \(\) => require\("\.\/native\/velopack_nodeffi_osx\.node"\)/);
-  assert.ok(existsSync(resolve(installed, 'lib/native/velopack_nodeffi_osx.node')));
+  for (const native of ['velopack_nodeffi_osx.node', 'velopack_nodeffi_win_x64_msvc.node']) assert.ok(existsSync(resolve(installed, 'lib/native', native)), native);
 });

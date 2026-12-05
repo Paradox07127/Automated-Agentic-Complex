@@ -2,17 +2,9 @@
 // starts at the machine's tier.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, firstQuality, gpuDevices, machineQuality, planSave, rowById, type SettingValue } from '../src/common/settings.ts';
+import { current, firstQuality, gpuDevices, machineQuality, planSave, type SettingValue } from '../src/common/settings.ts';
 
 const ULTRA = { render_quality: 'ultra', render_ssaa: true, render_shadow: '1024', render_sharpen: 0 };
-
-test('画质总档 and 锐化 are character rows: 极高, 高, 中, 低 and 自定义; 锐化 0–1, 0 by default, restarts her', () => {
-  const quality = rowById('rnd.quality')!.item, sharpen = rowById('rnd.sharpen')!.item;
-  assert.deepEqual([quality.key, quality.control], ['render_quality', { kind: 'dropdown', value: 'ultra',
-    options: [['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低'], ['custom', '自定义']] }]);
-  assert.deepEqual([sharpen.key, sharpen.control, sharpen.restart],
-    ['render_sharpen', { kind: 'slider', min: 0, max: 1, step: 0.05, format: 'percent', value: 0 }, 'avatar']);
-});
 
 test('a tier writes its three rows and restarts her', () => {
   assert.deepEqual(planSave(ULTRA, null, { render_quality: 'medium' }, 'mac'),

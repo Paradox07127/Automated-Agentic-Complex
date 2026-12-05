@@ -21,9 +21,6 @@ export type ScreenContextLevel = 'status' | 'focused' | 'window';
  *  its image never leaves the machine, so it needs the text consent, not the image one. */
 export interface ContextPolicy { allowText: boolean; allowImages: boolean; level: ScreenContextLevel; redact: boolean }
 
-/** The policy used when config.json can't be read. */
-export const DEFAULT_CONTEXT_POLICY: ContextPolicy = { allowText: false, allowImages: false, level: 'focused', redact: true };
-
 /** config.json's `share_window_text`, `share_screenshots`, `screen_context_level` (unknown is `focused`), `redact_sensitive`. */
 export function contextPolicy(s: Record<string, unknown>): ContextPolicy {
   const level = s.screen_context_level;

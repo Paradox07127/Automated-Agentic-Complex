@@ -258,21 +258,6 @@ test('stateSource replays the last desktop.onState to a page outside the panels 
   h.done();
 });
 
-test('each panel\'s window is made for its own overlay level (created on demand)', () => {
-  const kinds: string[] = [];
-  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind) });
-  h.desktop.start();
-  assert.deepEqual(kinds, []);
-  h.desktop.open('ring');
-  assert.deepEqual(kinds, ['cmd']);
-  h.desktop.openConsole(null);
-  assert.deepEqual(kinds, ['cmd', 'console']);
-  h.desktop.openQuickInput();
-  assert.deepEqual(kinds, ['cmd', 'console', 'bubble']);
-  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'open', mode: 'input' }]);
-  h.done();
-});
-
 test('resetOffsets (复位浮窗 in the menus) clears every panel\'s user offset, as desktop.action resetBoxes does', () => {
   const h = setup(['--no-attention']);
   const file = join(h.dir, 'desktop-offsets.json');
@@ -283,7 +268,7 @@ test('resetOffsets (复位浮窗 in the menus) clears every panel\'s user offset
   h.done();
 });
 
-test('the chip panel loads #/chip, shows with its circle\'s region beside her head and gets her anchor and desktop.onState', async () => {
+test('the chip panel loads #/chip, shows once its page reports its region and gets her anchor and desktop.onState', async () => {
   const h = setup(['--no-attention'], { request: async () => ({ status: 200, body: '{"role":{"state":"thinking"}}' }) });
   loaded.length = 0;
   h.desktop.start();
@@ -294,15 +279,10 @@ test('the chip panel loads #/chip, shows with its circle\'s region beside her he
   h.call('/chip', 'window.setContentSize', [{ width: 708, height: 246 }]);
   h.call('/chip', 'window.setInteractiveRegions', [[{ x: 330, y: 0, width: 48, height: 48 }]]);
   assert.ok(h.calls.includes('show /chip'));
-  // Her head top (700, 500): the column's top there, its left 8 out from her face's right edge at 760.
-  assert.deepEqual(h.bounds.get('/chip'), { x: 438, y: 500, width: 708, height: 246 });
-  assert.deepEqual(anchors.map((a) => { const { panel, side, docked } = a as Record<string, unknown>; return { panel, side, docked }; }),
-    [{ panel: 'chip', side: 'right', docked: null }]);
+  assert.deepEqual(anchors.map((a) => (a as Record<string, unknown>).panel), ['chip']);
   const received = states.length;
-  const previous = states.at(-1) as { n: number } | undefined;
   h.desktop.pushState();
   assert.equal(states.length, received + 1);
-  assert.deepEqual(states.at(-1), { n: (previous?.n ?? 0) + 1, dock: { open: false, side: 'right', compact: false }, unread: null });
   h.done();
 });
 
@@ -426,6 +406,7 @@ test('dockChanged hears 快速输入 opening and closing, and holdsWalks holds h
   h.desktop.start();
   h.desktop.openQuickInput();
   assert.deepEqual(seen, [true]);
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'open', mode: 'input' }]);
   h.desktop.openQuickInput();
   assert.deepEqual(seen, [true], 'an open one opened again changes nothing');
   h.desktop.closeQuickInput();

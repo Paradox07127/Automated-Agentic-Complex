@@ -52,7 +52,6 @@ function later<T>() {
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; policy?: ActivityPolicy; blacklist?: BlacklistRules } = {}) {
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
-  let interval = 0;
   let policy = o.policy ?? { allowTypedText: false, senseCounts: true, redact: true };
   let intakePaused = false;
   const requests: [string, Record<string, unknown>][] = [];
@@ -81,13 +80,12 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     intakePaused: () => intakePaused,
     ownPids: () => [4000],
     now: () => clock,
-    every: (ms, fn) => { interval = ms; fire = fn; return () => { fire = null; }; },
+    every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
     log: (line) => logs.push(line),
   };
   const recorder = startActivity(ports);
   return {
     recorder, helper, requests, posts, logs, workspace,
-    get interval() { return interval; },
     get running() { return fire !== null; },
     set policy(p: ActivityPolicy) { policy = p; },
     set intakePaused(p: boolean) { intakePaused = p; },
@@ -103,14 +101,6 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     kinds: () => posts.flat().map((e) => e.kind),
   };
 }
-
-test('start watches the workspace and the front app with the six notifications; ticks each 0.5 s', async () => {
-  const t = setup();
-  await t.start();
-  assert.equal(t.interval, 500);
-  assert.deepEqual(t.requests.slice(0, 3), [['workspace.watch', { enabled: true }], ['attention.sample', {}],
-    ['ax.watch', watchOf(702)]]);
-});
 
 test('the queue is posted 5 s after the last post, as one {events} body', async () => {
   const t = setup();

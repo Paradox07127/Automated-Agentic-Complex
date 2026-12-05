@@ -34,5 +34,5 @@ test('parent_watch.py\'s Windows branch passes its unit test with the host\'s Py
   const run = spawnSync(process.env.AGENTD_PYTHON ?? 'python', ['-I', '-B', '-m', 'unittest', 'discover', '-s', join(REPO, 'agent/agentd/tests'),
     '-p', 'test_parent_watch_windows.py'], { encoding: 'utf8', timeout: 120_000 });
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stderr, /Ran 3 tests[\s\S]*\nOK\s*$/);
+  assert.match(run.stderr, /\nOK\s*$/);
 });

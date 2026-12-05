@@ -137,13 +137,16 @@ test('icon: the pending count from StackSource.onCount shows as the badge, redra
   assert.deepEqual(h.icons, [icon('pendingApproval', 2), icon('normal')]);
 });
 
-test('icon: redrawn when recording starts and when it ends', () => {
+test('icon: redrawn when recording or a character switch starts and when it ends', () => {
   const h = setup();
   h.pushToTalk.held = true;
   h.menus.refreshIcon();
   h.pushToTalk.held = false;
+  h.switcher.busy = true;
   h.menus.refreshIcon();
-  assert.deepEqual(h.icons, [icon('recording'), icon('normal')]);
+  h.switcher.busy = false;
+  h.menus.refreshIcon();
+  assert.deepEqual(h.icons, [icon('recording'), icon('switching'), icon('normal')]);
 });
 
 test('icon: redrawn when quiet starts and ends from the menu, after agentd answers', async () => {
@@ -165,15 +168,6 @@ test('icon: a menu opened while agentd runs reads /state again and redraws (refr
   off.menus.state();
   await settle();
   assert.deepEqual([off.loads.n, off.icons.length], [0, 0]);
-});
-
-test('icon: redrawn when a character switch starts and when it ends', () => {
-  const h = setup();
-  h.switcher.busy = true;
-  h.menus.refreshIcon();
-  h.switcher.busy = false;
-  h.menus.refreshIcon();
-  assert.deepEqual(h.icons, [icon('switching'), icon('normal')]);
 });
 
 test('menuState keeps what index.ts filled: roster, 自由活动, and the config error without a roster', () => {

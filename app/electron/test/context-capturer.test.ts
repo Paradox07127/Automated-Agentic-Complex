@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionSample, type AttentionWindow, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
-import { type AgentdReply, type ContextPolicy, DEFAULT_CONTEXT_POLICY } from '../src/common/screen-context.ts';
+import { type AgentdReply, type ContextPolicy, contextPolicy } from '../src/common/screen-context.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { type ContextPorts, startContext } from '../src/main/context/capturer.ts';
@@ -48,7 +48,7 @@ const axText = (text: string, over: Record<string, unknown> = {}) => ok({
 });
 
 
-const TEXT_ON: ContextPolicy = { ...DEFAULT_CONTEXT_POLICY, allowText: true };
+const TEXT_ON: ContextPolicy = { ...contextPolicy({}), allowText: true };
 const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, level: 'window', redact: true };
 const WINDOW_TEXT: ContextPolicy = { ...TEXT_ON, level: 'window' };
 
@@ -265,7 +265,7 @@ test('text request: stop while the read waits for its beat drops the text', asyn
 test('text request: consent revoked during the read drops the text; the settings save owns the revocation', async () => {
   const s = await running();
   s.helper['ax.window_text'] = async () => {
-    s.state.policy = DEFAULT_CONTEXT_POLICY;
+    s.state.policy = contextPolicy({});
     return axText('hello');
   };
   await s.request('text');
@@ -460,7 +460,7 @@ test('look_window: a window listed without its title is refused while a title ru
 test('look_window: every refusal is reported so agentd can ask for an image', async () => {
   const cases: [Parameters<typeof setup>[0], string][] = [
     [{ helper: { 'windows.list': list(TEXTEDIT) } }, 'window_gone'],
-    [{ policy: DEFAULT_CONTEXT_POLICY }, 'permission_denied'],
+    [{ policy: contextPolicy({}) }, 'permission_denied'],
     [{ blacklist: parseBlacklist({ mode: 'deny', app_names: ['notes'] }) }, 'permission_denied'],
     [{ helper: { 'permissions.status': ok({ accessibility: 'denied' }) } }, 'ax_unavailable'],
     [{ helper: { 'ax.window_text': axText('', { matched: false }) } }, 'ax_unavailable'],
@@ -579,7 +579,7 @@ test('automatic: a scheduled read does not fire and a read in flight is not post
 
 test('automatic: nothing without window text consent, locked, or for a blocked front window', async () => {
   for (const [o, s0] of [
-    [{ policy: DEFAULT_CONTEXT_POLICY }, sample()],
+    [{ policy: contextPolicy({}) }, sample()],
     [{ policy: { ...TEXT_ON, level: 'status' as const } }, sample()],
     [{}, sample({ locked: true })],
     [{}, sample({ secureInput: true })],

@@ -52,14 +52,9 @@ test('splitMotion: only .vmd/.bvh/.vrma are routed to motion import; .zip goes t
   assert.deepEqual(splitMotion([file('/a/archive.zip')]), { source: null, extras: [], bgm: null, rest: [file('/a/archive.zip')] });
   const plain = [file('/a/song.mp3'), file('/a/.vmd'), file('/a/notes.txt')];
   assert.deepEqual(splitMotion(plain), { source: null, extras: [], bgm: null, rest: plain });
-});
-
-test('splitMotion: motion_tool sorts extras as MMD companions, so a BVH or VRMA goes alone and another one stays on the stack', () => {
+  // motion_tool sorts extras as MMD companions, so a BVH or VRMA goes alone; it takes no OGG as music.
   assert.deepEqual(splitMotion([file('/a/walk.bvh'), file('/a/wave.vrma')]),
     { source: '/a/walk.bvh', extras: [], bgm: null, rest: [file('/a/wave.vrma')] });
-});
-
-test('splitMotion: an OGG, which motion_tool does not take as music, stays on the stack', () => {
   assert.deepEqual(splitMotion([file('/a/dance.vmd'), file('/a/song.ogg')]),
     { source: '/a/dance.vmd', extras: [], bgm: null, rest: [file('/a/song.ogg')] });
 });

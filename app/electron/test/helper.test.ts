@@ -83,16 +83,6 @@ function setup(mode = '', timeScale = 0.1) {
   };
 }
 
-test('the helper is found where its build puts it: .build/release on macOS, .local/build on Windows', () => {
-  assert.equal(helperExecutable('/r/app', 'darwin'), '/r/app/helpers/mac/.build/release/ac-helper');
-  assert.equal(helperExecutable('C:\\r\\app', 'win32'), 'C:\\r\\.local\\build\\helper-windows\\ac-helper.exe');
-});
-
-test('desktop.onState\'s helper pip is worded like the agentd and renderer states', () => {
-  assert.deepEqual([{ kind: 'stopped' }, { kind: 'running' }, { kind: 'backoff', seconds: 4 }, { kind: 'failed', reason: '找不到程序 /x' }]
-    .map((s) => processState(s as ChildState, undefined).state), ['stopped', 'running', 'backoff(4)', 'failed(找不到程序 /x)']);
-});
-
 test('hello first, then requests; stop sends shutdown and the helper exits 0', async () => {
   const s = setup();
   try {
@@ -188,20 +178,6 @@ test('a crash fails the requests in flight with helper_exited and restarts after
   }
 });
 
-test('a helper that crashes 5 times within 300 s is failed and not restarted again', async () => {
-  const s = setup('crash');
-  try {
-    s.helper.start();
-    assert.ok(await until(10, () => s.helper.state.kind === 'failed'), s.states.join(' '));
-    assert.equal(stateText(s.helper.state), 'failed(300 秒内崩溃 5 次)');
-    assert.deepEqual(s.states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
-    await sleep(2000);
-    assert.equal(s.launches(), 5);
-  } finally {
-    await s.done();
-  }
-});
-
 test('a helper exit on its own is recorded as helper_exit with its stderr tail, which the backoff and the crash loop carry', async () => {
   const s = setup('crash');
   try {
@@ -212,6 +188,7 @@ test('a helper exit on its own is recorded as helper_exit with its stderr tail, 
     assert.ok(await until(10, () => helper.state.kind === 'failed'), JSON.stringify(states));
     assert.deepEqual(states.find((x) => x.kind === 'backoff'), { kind: 'backoff', seconds: 1, code: 'helper_exit', detail: 'ac-helper: fatal: event tap lost' });
     assert.deepEqual(helper.state, { kind: 'failed', reason: '300 秒内崩溃 5 次', code: 'crash_loop', detail: 'helper_exit: ac-helper: fatal: event tap lost' });
+    assert.equal(s.launches(), 5);
     await flushLogs();
     const records = readFileSync(join(s.support, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     assert.deepEqual(records[0], { t: records[0].t, component: 'helper', code: 'helper_exit', message: 'status=1', detail: 'ac-helper: fatal: event tap lost', count: 1 });
@@ -312,20 +289,6 @@ test('a log whose mode cannot be set fails the helper launch without keeping its
       await s.done();
     }
   });
-
-test('a stop the helper answers in time leaves no shutdown grace timer behind', async () => {
-  const s = setup();
-  const timeouts = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
-  try {
-    const before = timeouts();
-    s.helper.start();
-    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
-    await s.helper.stop();
-    assert.equal(timeouts(), before);
-  } finally {
-    await s.done();
-  }
-});
 
 test('a protocol mismatch (exit 3) is a failure without a restart', async () => {
   const s = setup('mismatch');

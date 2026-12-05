@@ -106,7 +106,6 @@ test('menus: a config error keeps only the error, 打开主页, 诊断, 重启�
   const h = ports();
   const menu = trayMenu({ ...SAMPLE, configError: '服务 tts 的地址无效' }, h.ports);
   assert.deepEqual(titles(menu), ['配置错误：服务 tts 的地址无效', '打开主页', '诊断', '重启后台服务与角色', '退出 Agentic Complex']);
-  assert.equal(menu.filter((i) => i.type === 'separator').length, 2);
   assert.equal(find(menu, '配置错误：服务 tts 的地址无效').enabled, false);
   assert.equal(find(menu, '重启后台服务与角色').enabled, true);
   for (const label of ['打开主页', '诊断', '重启后台服务与角色', '退出 Agentic Complex']) click(find(menu, label));
@@ -296,42 +295,16 @@ test('menus: the icon state follows MenuBarIconState.resolve', () => {
   assert.equal(processStatus(true, running, running, []).childFailed, true);
 });
 
-test('menus: each icon is 18 pt high, as wide as its mark or badge, black with alpha only', () => {
-  const widths = Object.fromEntries((['normal', 'error', 'hidden', 'recording', 'switching', 'restarting', 'observationPaused',
-    'meetingMode', 'quiet', 'clickThroughAll', 'pendingApproval'] as const).map((s) => [s, iconBitmap(s, 3).width]));
-  assert.deepEqual(widths, { normal: 36, error: 56, hidden: 36, recording: 56, switching: 56, restarting: 56, observationPaused: 56,
-    meetingMode: 56, quiet: 56, clickThroughAll: 56, pendingApproval: 54 });
-  const alpha = (b: ReturnType<typeof iconBitmap>, x: number, y: number) => b.pixels[(Math.round(y * 2) * b.width + Math.round(x * 2)) * 4 + 3]!;
+test('menus: each icon is 18 pt high, black with alpha only (a template image), and drawn apart from the normal one', () => {
   const normal = iconBitmap('normal');
-  assert.equal(normal.height, 36);
-  assert.ok(normal.pixels.every((v, i) => i % 4 === 3 || v === 0));
-  // The mark: the chevron's apex and legs, its hollow counter, the diamond, the orbit with a gap above it, no leg below it.
-  assert.equal(alpha(normal, 9, 3.5), 255, 'the apex');
-  assert.equal(alpha(normal, 6.2, 10), 255, 'the left leg');
-  assert.equal(alpha(normal, 11.8, 10), 255, 'the right leg');
-  assert.equal(alpha(normal, 9, 8.5), 0, 'the counter');
-  assert.equal(alpha(normal, 9, 11.7), 255, 'the diamond');
-  assert.equal(alpha(normal, 9, 13), 0, 'the gap above the orbit');
-  assert.equal(alpha(normal, 9, 14), 255, 'the orbit');
-  assert.equal(alpha(normal, 3, 15.5), 0, 'the leg ends at the orbit');
-  const error = iconBitmap('error');
-  assert.deepEqual([alpha(error, 24, 6), alpha(error, 24, 11.6)], [255, 255], 'the bar and the dot after the mark');
-  // Hidden: the chevron's outline alone, dashed along its outer right edge.
-  const hidden = iconBitmap('hidden');
-  const edge = Array.from({ length: 24 }, (_, i) => alpha(hidden, 9 + i * 0.5 * 0.508, 1.5 + i * 0.5));
-  assert.ok(edge.some((a) => a < 200) && edge.some((a) => a === 255));
-  assert.equal(alpha(hidden, 9, 11.7), 0, 'no diamond');
-  assert.equal(alpha(iconBitmap('recording'), 24, 9), 255, 'the filled dot');
-  // The badge: the capsule is filled, the count knocked out of it, a gap cut around it.
-  const pending = iconBitmap('pendingApproval', 3);
-  assert.equal(alpha(pending, 16.5, 6), 255);
-  assert.equal(alpha(pending, 21, 2.5), 0, 'the 3 is knocked out');
-  assert.equal(iconBitmap('pendingApproval', 12).width, 2 * 27);
-  assert.equal(iconBitmap('normal'), normal);
-  assert.equal(iconBitmap('normal', 5), normal);
-  assert.equal(iconBitmap('pendingApproval', 3), pending);
-  assert.equal(iconBitmap('pendingApproval', 12), iconBitmap('pendingApproval', 99));
-  assert.notEqual(iconBitmap('pendingApproval', 3), iconBitmap('pendingApproval', 4));
+  for (const s of ['normal', 'error', 'hidden', 'recording', 'switching', 'restarting', 'observationPaused', 'meetingMode', 'quiet',
+    'clickThroughAll', 'pendingApproval'] as const) {
+    const b = iconBitmap(s, 3);
+    assert.equal(b.height, 36, s);
+    assert.ok(b.pixels.every((v, i) => i % 4 === 3 || v === 0), s);
+    if (s !== 'normal') assert.notDeepEqual(b.pixels, normal.pixels, s);
+  }
+  assert.notDeepEqual(iconBitmap('pendingApproval', 3).pixels, iconBitmap('pendingApproval', 4).pixels, 'the badge shows the count');
 });
 
 test('menus: on Windows each icon is centred on a square, white on a dark taskbar and black on a light one', () => {

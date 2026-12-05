@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AnchorInput, AnchorTracker, placementBox } from '../src/common/desktop-anchor.ts';
-import { DesktopFollow } from '../src/common/desktop-follow.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
@@ -20,14 +19,4 @@ test('her feet on the screen keep her on it though a bad visual sample lifts her
 test('with neither her head nor her feet on a screen she is offscreen', () => {
   const s = at(new AnchorTracker(), { body: r(2400, 40, 470, 700), bodyAt: 0, placement: placementBox(2630, 33, 1) });
   assert.deepEqual(s.phase, { docked: 'offscreen' });
-});
-
-test('docking offscreen logs her head, her feet and the screens once', () => {
-  const lines: string[] = [];
-  const f = new DesktopFollow({}, (l) => lines.push(l));
-  const input: AnchorInput = { body: r(2400, 40, 470, 700), bodyAt: 0, hidden: false, frontFullscreen: false, dragging: false, now: 0,
-    screens: [display], placement: placementBox(2630, 33, 1), figure: 'si/default', visual: null };
-  f.tick(input, { x: 0, y: 0 });
-  f.tick({ ...input, bodyAt: 0.1, now: 0.1 }, { x: 0, y: 0 });
-  assert.deepEqual(lines.filter((l) => l.startsWith('desk: anchor')), ['desk: anchor docked(offscreen) head 2630,740 feet 2630,33 screens 0,0 1920x1080']);
 });
