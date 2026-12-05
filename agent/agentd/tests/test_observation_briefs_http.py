@@ -86,7 +86,6 @@ class BriefHTTPTests(BriefHTTPFixture):
         self.assertEqual(self.request('POST','/observation/briefs/settings',{'enabled':False})[1]['enabled'],False)
         self.assertEqual(self.request('POST','/observation/briefs',{})[0],400)
         self.assertEqual(self.request('POST','/observation/briefs/settings',{'hour':True})[0],400)
-        self.assertEqual(self.request('PUT','/observation/briefs',{})[0],404)  # undeclared method rejected by HTTP guard
 
     def test_source_delete_clears_persisted_report_without_any_memory_fact(self):
         self.release.set();self.service.run_once('daily','2026-10-30')

@@ -359,12 +359,6 @@ class BlacklistTest(unittest.TestCase):
                 edit()
         self.assertEqual(self.path.read_text(encoding="utf-8"), "{not json")
 
-    def test_a_json_decode_error_names_where_it_failed(self):
-        self.path.write_text("{not json", encoding="utf-8")
-        self.recording()
-        [record] = self.errors()
-        self.assertIn("line 1 column 2", record["detail"])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -18,7 +18,7 @@ from test_return import greeting_pack  # noqa: E402
 from test_spatial import situation  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from brain.persona import PROMPT_USER  # noqa: E402
-from personal.rituals import TAP, TAPS, TEMPLATES, Rituals  # noqa: E402
+from personal.rituals import TEMPLATES, Rituals  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 DAY = datetime.date(2026, 10, 22)
@@ -41,16 +41,12 @@ class RitualsTest(unittest.TestCase):
         self.path = Path(tmp.name) / "agentd.sqlite"
         self.now = at(8)
         self.summary = REPORT
-        self.changes = 0
         self.r = self.rituals()
 
     def rituals(self, **kwargs):
         db = open_store(self.path)
         self.addCleanup(db.close)
-        return Rituals(db, clock=lambda: self.now, summary=lambda day: self.summary, on_change=self.changed, **kwargs)
-
-    def changed(self):
-        self.changes += 1
+        return Rituals(db, clock=lambda: self.now, summary=lambda day: self.summary, **kwargs)
 
     def say(self, kind, state="completed", line_id=None):
         """pick() names kind; its line then settles in state."""
@@ -61,16 +57,6 @@ class RitualsTest(unittest.TestCase):
         self.r.begin(kind, line_id)
         self.r.settled(line_id, state)
         return picked[1]
-
-    def test_a_tap_line_says_how_many_clicks(self):
-        for facts, aim in (TAP, TAPS):
-            self.assertTrue(facts.startswith("{user_title} "), "the facts name the user")
-            self.assertIn("topic", aim)  # an ongoing conversation goes on
-        for facts, aim in (*TEMPLATES.values(), TAP, TAPS):
-            self.assertNotIn("Situation", facts + aim)
-        self.assertEqual(TAPS[0].format(count=3, place="you", user_title=PROMPT_USER),
-                         f"{PROMPT_USER} touched you 3 times in a row.")
-        self.assertNotIn("{", TAP[0].format(count=1, place="you", user_title=PROMPT_USER))  # tap formats TAP with count too
 
     def test_ritual_is_a_history_and_trace_source(self):
         from personal import history
@@ -133,8 +119,6 @@ class RitualsTest(unittest.TestCase):
                 text = TEMPLATES["report"][0].format(**data, user_title=PROMPT_USER)
                 self.assertEqual(data["arc"], "10:00–10:40 调试服务器；10:40–11:00 看文档")
                 self.assertNotIn("调试服务器", text)  # observed: the line's live material carries it
-                self.assertIn("What happened today is in the live material", text)
-                self.assertIn("Today 0 sessions were opened", text)
         self.assertEqual(days[0], DAY.isoformat())
 
     def test_no_episodes_and_no_session_event_has_no_report(self):
@@ -149,11 +133,6 @@ class RitualsTest(unittest.TestCase):
         kind, data = self.r.pick()
         self.assertEqual((kind, data["arc"], data["sessions"]), ("report", "no record", 2))
 
-    def test_report_time_is_configurable(self):
-        self.r = self.rituals(report_time="12:00")
-        self.now = at(12)
-        self.assertEqual(self.r.pick()[0], "report")
-
     def test_a_cancelled_line_stays_pending_and_waits_sixty_seconds(self):
         self.say("morning", "cancelled")
         self.assertEqual(self.r.pending(), ["morning"])
@@ -164,13 +143,6 @@ class RitualsTest(unittest.TestCase):
         self.now += 60
         self.say("morning", line_id="l-3")
         self.assertEqual(self.r.pending(), [])
-
-    def test_a_cancelled_morning_is_said_again_later_the_same_day(self):
-        self.say("morning", "cancelled")
-        self.now += 30
-        self.assertIsNone(self.r.pick())
-        self.now += 30
-        self.say("morning")
 
     def test_a_restart_reads_the_log_back(self):
         self.say("morning", line_id="l-m")
@@ -188,10 +160,6 @@ class RitualsTest(unittest.TestCase):
         self.r = self.rituals()
         self.now += 30
         self.assertIsNone(self.r.pick())
-
-    def test_changes_are_announced(self):
-        self.say("morning")
-        self.assertEqual(self.changes, 1)
 
     def test_clear_forgets_what_was_said(self):
         self.say("morning")

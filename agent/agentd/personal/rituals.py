@@ -80,15 +80,14 @@ def _month_day(text):
 
 
 class Rituals:
-    def __init__(self, db, clock=time.time, report_time="17:30", memory=None, summary=None, on_change=None, arc=None,
+    def __init__(self, db, clock=time.time, memory=None, summary=None, on_change=None, arc=None,
                  greeted=None, lock=None):
-        """db: the shared store; report_time: local "HH:MM"; memory: Memory, for a confirmed birthday;
+        """db: the shared store; memory: Memory, for a confirmed birthday;
         summary(day) -> day_summary.summarize's result for local date day, or None; on_change() runs after
         something that may change pending(); arc(day) -> what was worked on local date day, or None;
         greeted(date) -> whether her return performance already welcomed the user on that local date, so the
         morning greeting is not due."""
-        hour, minute = report_time.split(":")
-        self.report_time = (int(hour), int(minute))
+        self.report_time = (17, 30)  # local time of day the report is due
         self.db, self.clock, self.memory, self.summary, self.on_change = db, clock, memory, summary, on_change
         self.arc, self.greeted = arc, greeted or (lambda day: False)
         self._lock = threading.RLock() if lock is None else lock

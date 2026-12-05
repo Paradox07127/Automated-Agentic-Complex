@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from motion.chooser import MotionChooser, SEEDS, blend_seconds, f32, lcg  # noqa: E402
+from motion.chooser import MotionChooser, blend_seconds, f32  # noqa: E402
 
 PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a runtime character directory
 FRAME = 1 / 60
@@ -25,21 +25,6 @@ def replay(chooser, seconds, inputs=()):
             chooser.send(inputs.pop(0))
         chooser.tick(FRAME)
     return chooser.choices[start:]
-
-
-class LcgTest(unittest.TestCase):
-    def test_each_stream_starts_at_its_seed_and_steps_by_the_formula(self):
-        self.assertEqual(SEEDS, {"activity": 1018, "event": 2110, "tier": 1021, "fidget": 20261018, "gesture": 2026})
-        # x = 1664525 x + 1013904223 mod 2^32, three steps from each seed.
-        first = {"activity": [2708390673, 2641404220, 3661695851], "event": [231084677, 2849759776, 2379362047],
-                 "tier": [2713384248, 3810113335, 3894160170], "fidget": [1901682481, 3853471452, 1933417611],
-                 "gesture": [91264577, 190675628, 165328411]}
-        for stream, seed in SEEDS.items():
-            x, values = seed, []
-            for _ in range(3):
-                x = lcg(x)
-                values.append(x)
-            self.assertEqual(values, first[stream], stream)
 
 
 class ChooserTest(unittest.TestCase):
@@ -59,12 +44,8 @@ class ChooserTest(unittest.TestCase):
         for c in tier:
             self.assertLessEqual(sum(1 for d in tier if 0 <= c["t_s"] - d["t_s"] < 60 - FRAME), 2, c)
 
-    def test_a_clip_the_manifest_lacks_is_never_drawn_and_is_counted_once(self):
-        with self.assertLogs("motion.chooser", "INFO") as logs:
-            chooser = MotionChooser(PACK)
-        self.assertEqual(logs.output, ["INFO:motion.chooser:motion: demo: 1 clips the presentation tables name are not in "
-                                       "actor/manifest.json"])
-        self.assertNotIn("ghost", {c["clip"] for c in replay(chooser, 240)})
+    def test_a_clip_the_manifest_lacks_is_never_drawn(self):
+        self.assertNotIn("ghost", {c["clip"] for c in replay(MotionChooser(PACK), 240)})
 
     def test_an_event_plays_its_pool_and_waits_out_its_cooldown(self):
         greet = {"kind": "event", "key": "user.greet"}

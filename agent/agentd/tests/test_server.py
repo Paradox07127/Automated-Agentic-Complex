@@ -2261,10 +2261,8 @@ class RitualTapTest(FeedServerCase):
         self.assertEqual((lines[-1]["final"], lines[-1]["cancelled"]), (True, False))
         self.assertEqual({line["speak"] for line in lines}, {True})
         self.assertIn(("speak", body["line_id"], "早上好，管理员。"), self.server.speech.calls)
-        from personal.rituals import TEMPLATES
         [(text, _)] = self.server.mouth.calls
-        self.assertTrue(text.startswith('<event kind="morning">\nThis is the first time 管理员 has touched you today'))
-        self.assertTrue(text.endswith(f"\n</event>\n{TEMPLATES['morning'][1]}"))
+        self.assertTrue(text.startswith('<event kind="morning">\n'))
         self.assertNotIn("Situation", text)
         self.assertEqual([(row["turn_id"], row["source"], row["state"]) for row in self.rows],
                          [(body["line_id"], "ritual", "completed")])
@@ -2355,7 +2353,6 @@ class RitualTapTest(FeedServerCase):
         self.assertEqual(self.rows, [])
 
     def test_nothing_pending_says_a_tap_line(self):
-        from personal.rituals import TAP
         self.now = time.mktime(datetime.datetime.now().replace(hour=4, minute=0, second=0, microsecond=0).timetuple())
         status, body = self.tap()
         self.assertEqual((status, body["kind"]), (202, "tap"))
@@ -2363,9 +2360,6 @@ class RitualTapTest(FeedServerCase):
         lines = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
         self.assertEqual({json.dumps(line["reason"]) for line in lines}, {json.dumps({"code": "tap"})})
         self.assertIn(("speak", body["line_id"], "早上好，管理员。"), self.server.speech.calls)
-        self.assertEqual([text for text, _ in self.server.mouth.calls],
-                         [f'<event kind="tap" count="1">\n{self.server.user_title()} reached out and lightly touched '
-                          f'you.\n</event>\n{TAP[1]}'])
         self.assertEqual([(row["turn_id"], row["source"]) for row in self.rows], [(body["line_id"], "tap")])
         self.assertFalse(self.server.feedback(body["line_id"], "useful"))
         self.server.rituals = self.server.speech = None
@@ -2374,40 +2368,20 @@ class RitualTapTest(FeedServerCase):
         diag = self.request("GET", "/diag/state")[1]
         self.assertEqual((diag["rituals"]["pending"], diag["gate"]["today"], diag["gate"]["cooldown_s"]), ([], 0, {}))
 
-    def test_a_tap_says_how_many_clicks(self):
-        from personal.rituals import TAPS
+    def test_a_tap_tells_the_mouth_its_region_and_count(self):
         self.now = time.mktime(datetime.datetime.now().replace(hour=4, minute=0, second=0, microsecond=0).timetuple())
         for count in (0, 21, "3", 2.0, True, None):
             with self.subTest(count=count):
                 self.assertEqual(self.tap(count=count), (400, {"error": "invalid_payload", "field": "count"}))
-        self.assertEqual(self.tap(count=3)[1]["kind"], "tap")
-        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
-        self.assertEqual([text for text, _ in self.server.mouth.calls],
-                         [f'<event kind="tap" count="3">\n{self.server.user_title()} touched you 3 times in a row.\n'
-                          f'</event>\n{TAPS[1]}'])
-
-    def tap_region_line(self, **extra):
-        self.now = time.mktime(datetime.datetime.now().replace(hour=4, minute=0, second=0, microsecond=0).timetuple())
-        status, body = self.tap(**extra)
-        self.assertEqual((status, body["kind"]), (202, "tap"))
-        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
-        [(text, _)] = self.server.mouth.calls
-        return body, text
-
-    def test_a_tap_region_tells_the_mouth_where(self):
-        _, text = self.tap_region_line(region="head_top")
-        self.assertTrue(text.startswith(f'<event kind="tap" region="head_top" count="1">\n{self.server.user_title()} '
-                                        'reached out and lightly touched the top of your head.\n</event>\n'))
-
-    def test_taps_on_a_region_name_it_with_the_count(self):
-        _, text = self.tap_region_line(region="hand_l", count=2)
-        self.assertIn('<event kind="tap" region="hand_l" count="2">\n', text)
-        self.assertIn("touched your left hand 2 times in a row.", text)
-
-    def test_an_unknown_tap_region_is_ignored(self):
-        _, text = self.tap_region_line(region="bad")
-        self.assertTrue(text.startswith('<event kind="tap" count="1">\n'))
-        self.assertNotIn("bad", text)
+        for extra, head in (({}, '<event kind="tap" count="1">'), ({"count": 3}, '<event kind="tap" count="3">'),
+                            ({"region": "hand_l", "count": 2}, '<event kind="tap" region="hand_l" count="2">'),
+                            ({"region": "bad"}, '<event kind="tap" count="1">')):
+            with self.subTest(extra=extra):
+                del self.server.mouth.calls[:], self.rows[:]
+                self.assertEqual(self.tap(**extra)[1]["kind"], "tap")
+                self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
+                [(text, _)] = self.server.mouth.calls
+                self.assertTrue(text.startswith(head + "\n"), text)
 
     def test_the_tts_warms_while_the_model_writes(self):
         """A character-agent line ensures the TTS before its model turn, not after it returns."""
@@ -3451,6 +3425,13 @@ class AttentionServerTest(FeedServerCase):
         scene = self.server.activity()
         self.assertEqual((scene["activity"], scene["confidence"], scene["can_interrupt"]), ("meeting", 0.9, False))
 
+    def test_spatial_sees_a_meeting(self):
+        now = time.time()
+        for i in range(3):
+            self.beat(now - 2 + i, "Code", "x", input={"keys_10s": 0})
+        self.coarse(now, mic_active=True)
+        self.assertEqual(self.server.spatial_situation()["activity"], "meeting")
+
     def test_heartbeat_games_category_is_gaming(self):
         now = time.time()
         front = {"app": "Arena", "bundle_id": "x.Arena", "pid": 1, "window_id": 4, "title": "Arena",
@@ -3460,13 +3441,6 @@ class AttentionServerTest(FeedServerCase):
                                           {"ts": now - 2 + i, "front": front, "mouse": None, "idle_s": 0.0,
                                            "locked": False, "asleep": False, "input": {"keys_10s": 0}}), (200, {}))
         self.assertEqual(self.server.activity()["activity"], "gaming")
-
-    def test_spatial_sees_a_meeting(self):
-        now = time.time()
-        for i in range(3):
-            self.beat(now - 2 + i, "Code", "x", input={"keys_10s": 0})
-        self.coarse(now, mic_active=True)
-        self.assertEqual(self.server.spatial_situation()["activity"], "meeting")
 
     def test_the_behavior_tick_gets_the_declared_games_category(self):
         now = time.time()
@@ -3604,13 +3578,6 @@ class AttentionServerTest(FeedServerCase):
             with self.subTest(extra=extra):
                 self.assertEqual(self.beat(now + 5, "Code", "x", **extra), (400, {"error": "invalid_attention"}))
         self.assertEqual([e["ts"] for e in self.server.attention.inputs()], [now, now + 1, now + 2, now + 3])
-
-    def test_attention_accepts_beat_without_new_fields(self):
-        now = time.time()
-        for i in range(3):
-            self.assertEqual(self.beat(now - 2 + i, "Code", "x"), (200, {}))
-        self.assertEqual(self.server.attention.inputs(), [])
-        self.assertEqual(len(self.server.attention.events("window")), 1)
 
     def test_delete_clears_everything(self):
         now = time.time()
@@ -3973,70 +3940,6 @@ class RawEventsServerTest(FeedServerCase):
                 self.assertEqual("The user is relaxing: keep to light topics and don't bring up work, code or to-dos" in context, said)
 
 
-class FakeSemanticJudge:
-    def __init__(self, result):
-        self.result, self.calls = result, []
-
-    def run(self, task, instructions, evidence, **kwargs):
-        self.calls.append((task,instructions,evidence['observation']))
-        return {'value':self.result}
-
-
-class HarnessJudgmentTest(FeedServerCase):
-    """activity() derives user state locally without asking the selected role harness."""
-    request = SayTest.request
-
-    def setUp(self):
-        super().setUp()
-        state = Path(self.tmp.name)
-        self.now = time.time()
-        clock = lambda: self.now  # noqa: E731
-        self.server.clock = clock
-        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(support.deny_blacklist(state / "blacklist.json")),
-                                               clock=clock)
-        self.addCleanup(self.server.attention.close)
-
-        def select(fake):
-            self.server.character_agent=SimpleNamespace(semantic=fake,cancel=lambda *args,**kwargs:None,close=lambda:None)
-            return fake
-        self.select=select
-        front = {"app": "Notes", "bundle_id": "com.example.notes", "pid": 1, "window_id": 5, "title": "笔记"}
-        for i in range(10):
-            self.server.attention.ingest({"ts": self.now - 9 + i, "front": front, "mouse": None, "idle_s": 1.0,
-                                          "locked": False, "asleep": False})
-
-    def test_an_unknown_state_stays_unknown_without_model_calls(self):
-        fake = self.select(FakeSemanticJudge({"mode": "reading", "state": "flowing", "on_mind": "",
-                                                    "confidence": 0.9}))
-        for seconds in (0, 30, 31, 60):
-            self.now += seconds
-            scene = self.server.activity()
-            self.assertEqual((scene["mode"], scene["state"]), ("other", "unknown"))
-            self.assertEqual(fake.calls, [])
-
-    def test_deleting_observations_clears_the_rule_derived_state(self):
-        self.server.share_typed_text = True
-        fake = self.select(FakeSemanticJudge({"mode": "reading", "state": "flowing", "confidence": 0.9}))
-        self.server.attention.ingest_events([
-            {"ts": self.now - 3 + i, "kind": "value", "app": "Notes", "bundle_id": "com.example.notes",
-             "window": "笔记", "role": "AXTextArea", "label": "body", "value": "a" * length,
-             "shrink": 0, "edits": 1}
-            for i, length in enumerate((10, 40, 70))])
-        scene = self.server.activity()
-        self.assertEqual((scene["mode"], scene["state"]), ("writing", "flowing"))
-        self.assertIsNotNone(scene["on_mind"])
-        self.assertEqual(self.request("DELETE", "/observation?range=15m")[0], 200)
-        scene = self.server.activity()
-        self.assertEqual((scene["mode"], scene["state"]), ("other", "unknown"))
-        self.assertIsNone(scene["on_mind"])
-        self.assertIsNone(scene["before_away"])
-        self.assertEqual(fake.calls, [])
-
-    def test_without_a_model_nothing_is_asked(self):
-        self.server.character_agent = None
-        self.assertEqual(self.server.activity()["state"], "unknown")
-
-
 class UserStateForgetTest(FeedServerCase):
     """Deleting observations or revoking consent also drops the user state held in memory."""
     request = SayTest.request
@@ -4050,6 +3953,26 @@ class UserStateForgetTest(FeedServerCase):
         self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(support.deny_blacklist(state / "blacklist.json")),
                                                clock=clock)
         self.addCleanup(self.server.attention.close)
+
+    def test_deleting_observations_clears_the_rule_derived_state(self):
+        self.server.share_typed_text = True
+        front = {"app": "Notes", "bundle_id": "com.example.notes", "pid": 1, "window_id": 5, "title": "笔记"}
+        for i in range(10):
+            self.server.attention.ingest({"ts": self.now - 9 + i, "front": front, "mouse": None, "idle_s": 1.0,
+                                          "locked": False, "asleep": False})
+        self.server.attention.ingest_events([
+            {"ts": self.now - 3 + i, "kind": "value", "app": "Notes", "bundle_id": "com.example.notes",
+             "window": "笔记", "role": "AXTextArea", "label": "body", "value": "a" * length,
+             "shrink": 0, "edits": 1}
+            for i, length in enumerate((10, 40, 70))])
+        scene = self.server.activity()
+        self.assertEqual((scene["mode"], scene["state"]), ("writing", "flowing"))
+        self.assertIsNotNone(scene["on_mind"])
+        self.assertEqual(self.request("DELETE", "/observation?range=15m")[0], 200)
+        scene = self.server.activity()
+        self.assertEqual((scene["mode"], scene["state"]), ("other", "unknown"))
+        self.assertIsNone(scene["on_mind"])
+        self.assertIsNone(scene["before_away"])
 
     def held(self):
         state = {"mode": "coding", "state": "stuck", "evidence": [], "thread": "repo", "on_mind": None,

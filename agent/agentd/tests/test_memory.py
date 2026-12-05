@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-import uuid
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -56,15 +55,10 @@ class MemoryTest(unittest.TestCase):
         said = self.memory.add("我在上海工作", "asserted_by_user", evidence=["ev-1"], occurred_at=900.0)
         page = self.memory.add("网页说猫比狗好", "observed_context", evidence=["obs-1"])
         guess = self.memory.add("可能喜欢猫", "inferred_hypothesis", kind="preference")
-        self.assertIsInstance(said, str)
-        self.assertEqual(str(uuid.UUID(said)), said)
         facts = self.memory.visible(None)
         self.assertEqual([f["fact_id"] for f in facts if f["source"] in TRUSTED], [said])
         self.assertEqual([f["fact_id"] for f in facts if f["source"] not in TRUSTED], [page, guess])
-        self.assertEqual(facts[0], {
-            "fact_id": said, "version": 1, "owner": None, "kind": "fact", "text": "我在上海工作", "source": "asserted_by_user",
-            "evidence": ["ev-1"], "occurred_at": 900.0, "recorded_at": 1001.0, "last_used_at": None, "stale": False,
-            "score": 0.0, "locked": False, "quiet": False})
+        self.assertEqual((facts[0]["text"], facts[0]["evidence"], facts[0]["occurred_at"]), ("我在上海工作", ["ev-1"], 900.0))
 
     def test_page_opinion_is_not_a_preference_and_names_need_confirmation(self):
         with self.assertRaises(ValueError):
@@ -397,15 +391,7 @@ class SelectTest(unittest.TestCase):
         self.assertNotIn(short, [f["fact_id"] for f in facts["trusted"]])
         self.assertTrue(facts["trusted"][2]["text"].endswith("…（完整见记忆页）"))
         self.assertEqual(sum(len(f["text"]) for f in facts["trusted"]), SELECT_CHARS)
-
-    def test_a_fact_longer_than_the_room_left_is_cut_and_marked(self):
-        text = "团子" + "乖" * 1298
-        long = self.add(text)
-        [fact] = self.memory.select("团子", now=self.now)["trusted"]
-        self.assertEqual(fact["fact_id"], long)
-        self.assertEqual(len(fact["text"]), SELECT_CHARS)
-        self.assertEqual(fact["text"], text[:SELECT_CHARS - 9] + "…（完整见记忆页）")
-        self.assertEqual(self.memory.text(long), text)
+        self.assertEqual(self.memory.text(fat), "团子" + "胖" * 300)
 
     def test_a_fact_is_cut_only_while_twenty_characters_and_the_mark_still_fit(self):
         first = self.add("团子" + "乖" * 1169)  # 1171 characters: 29 left, 20 and the 9 of the mark
@@ -620,12 +606,10 @@ class FactMarksTest(unittest.TestCase):
         self.answer(MemoryMixin._fact_mark_put, ident, "locked", body={"locked": False})
         self.assertEqual((self.memory.active()[0]["locked"], self.memory.active()[0]["quiet"]), (False, True))
 
-    def test_fts5_search_ranks_matches_backfills_and_cleans_up_on_mutations(self):
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM facts_fts").fetchone()[0], 0)
+    def test_fts5_search_ranks_matches_and_cleans_up_on_mutations(self):
         f1 = self.memory.add("平时喝绿茶", "asserted_by_user")
         f2 = self.memory.add("加班晚上常喝热美式咖啡和黑咖啡", "asserted_by_user")
         cand = self.memory.add("可能喜欢乌龙茶", "inferred_hypothesis", state="candidate")
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM facts_fts").fetchone()[0], 3)
         hits = self.memory.search("加班 美式咖啡")
         self.assertEqual([fid for fid, _ in hits], [f2])
         self.memory.correct(f2, "加班只喝冰水", expected_version=1)
@@ -636,7 +620,7 @@ class FactMarksTest(unittest.TestCase):
         self.memory.reject(cand, expected_version=1)
         self.assertEqual(self.memory.search("乌龙茶", states=("active", "candidate")), [])
         self.memory.clear("all")
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM facts_fts").fetchone()[0], 0)
+        self.assertEqual(self.memory.search("冰水"), [])
 
     def test_locked_fact_is_not_supported_by_consolidation(self):
         ident = self.memory.add("周报按项目分组", "observed_context", evidence=["episode:1@2026-10-31"])

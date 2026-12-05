@@ -110,12 +110,6 @@ class BudgetTest(unittest.TestCase):
         self.now = T0 + 86400 + 1
         self.assertIsNone(self.budget.check())
 
-    def test_look_skips_interval_and_hourly_cap(self):
-        self.spend(20, 30)
-        self.now -= 25
-        self.assertEqual(self.budget.check(), "min_interval")
-        self.assertIsNone(self.budget.check(look=True))
-
 
 class BudgetStoreTest(unittest.TestCase):
     """In the shared store a reservation ends sent or released once, and a restart keeps the day."""

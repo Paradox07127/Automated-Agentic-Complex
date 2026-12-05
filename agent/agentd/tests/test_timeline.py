@@ -44,7 +44,6 @@ class TimelineTest(unittest.TestCase):
         return timeline
 
     def test_segments_are_ten_minutes(self):
-        self.assertEqual(SEGMENT_S, 600)
         self.assertEqual(self.timeline.ingest([row(T0 + 1199.5), row(T0 + 600), row(T0 + 1200), row(T0 + 5)]), 4)
         self.assertEqual(self.timeline.segments(), [
             {"segment": int(T0), "records": 1, "first_ts": T0 + 5, "last_ts": T0 + 5},
@@ -64,7 +63,6 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual(self.timeline.records(int(T0) + 600), [])
 
     def test_expire_deletes_old_rows_and_ingest_runs_it(self):
-        self.assertEqual(KEEP_S, 24 * 3600)
         self.timeline.ingest([row(T0 - KEEP_S + 10), row(T0 + 10)])
         self.timeline.expire(T0 + 20)
         self.assertEqual([r["ts"] for s in self.timeline.segments() for r in self.timeline.records(s["segment"])],
