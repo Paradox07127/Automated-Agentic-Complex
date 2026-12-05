@@ -30,7 +30,7 @@ def main():
         return 0
     if git(top, 'check-ignore', '-q', '--no-index', str(target)).returncode == 0:
         return 0
-    print(f'{target} 在共用的主检出里。先用 EnterWorktree 进自己的工作树再改；合入 main 用快进合并（见 /ship）。', file=sys.stderr)
+    print(f'{target} 在共用的主检出里。先用 EnterWorktree 进自己的工作树再改；合入 main 用快进合并（见 /land）。', file=sys.stderr)
     return 2
 
 
