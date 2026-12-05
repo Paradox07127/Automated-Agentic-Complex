@@ -3,7 +3,7 @@
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
-import { componentStoreDir, type Config, firstMissingComponent, launchAgentdDir, SERVICE_IDS, type ShellPlatform } from './config.ts';
+import { componentStoreDir, type Config, firstMissingComponent, launchAgentdDir, SERVICE_IDS, serviceInUse, type ShellPlatform } from './config.ts';
 import { PLUGIN_IDS } from './plugins.ts';
 
 /** `code` and `detail` (protocol/errors/README.md) say why it crashed or failed, where known. */
@@ -186,6 +186,8 @@ export interface LaunchContext {
 
 /** The basename of the TTS credential reference shared with agentd (C10). */
 export const ttsTokenFile = (supportDir: string) => `${supportDir}/tts-token`;
+/** The credential reference basename of voice service `id`: tts's is ttsTokenFile. */
+export const serviceTokenFile = (supportDir: string, id: 'tts' | 'tts_api' | 'tts_openai') => `${supportDir}/${id}-token`;
 
 /** sockaddr_un's 104 bytes less the NUL; the helper's ControlListen.maxPathBytes. */
 export const MAX_SOCKET_PATH = 103;
@@ -243,13 +245,14 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   if (config.mute) args.push('--mute');
   for (const id of SERVICE_IDS) {
     const s = config.services[id];
-    if (s.mode === 'off') continue;
+    if (s.mode === 'off' || !serviceInUse(id, config.voiceProvider)) continue;
     args.push(`--${id}-url`, s.url);
     if (s.mode === 'ssh') args.push(`--${id}-ssh-host`, s.ssh_host);
     if (s.mode === 'ssh' && s.start_script !== '') args.push(`--${id}-ensure-host`, s.ssh_host, `--${id}-ensure-script`, s.start_script);
   }
   // Pass the reference basename even before a credential is configured (C10).
-  args.push('--tts-token-file', ttsTokenFile(config.supportDir));
+  args.push('--tts-token-file', ttsTokenFile(config.supportDir), '--tts_api-token-file', serviceTokenFile(config.supportDir, 'tts_api'),
+    '--tts_openai-token-file', serviceTokenFile(config.supportDir, 'tts_openai'));
   return args;
 }
 

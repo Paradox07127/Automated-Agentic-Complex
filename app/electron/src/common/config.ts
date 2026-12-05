@@ -13,7 +13,7 @@ export const IDS = {
 } as const;
 
 /** The external services config.json's `services` connects. */
-export const SERVICE_IDS = ['tts', 'motion', 'mocap', 'llm'] as const;
+export const SERVICE_IDS = ['tts', 'tts_api', 'tts_openai', 'motion', 'mocap', 'llm'] as const;
 export type ServiceId = typeof SERVICE_IDS[number];
 export const SERVICE_MODES = ['off', 'url', 'ssh', 'local'] as const;
 export type ServiceMode = typeof SERVICE_MODES[number];
@@ -34,12 +34,19 @@ export interface ServiceRecord {
 const service = (url: string): ServiceRecord => ({ mode: 'off', url, ssh_host: '', start_script: '', command: [], cwd: '' });
 export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
   tts: service('http://127.0.0.1:9888'),
+  tts_api: service('http://127.0.0.1:9880'),
+  tts_openai: service('http://127.0.0.1:8880'),
   motion: service('http://127.0.0.1:48830'),
   mocap: service('http://127.0.0.1:48840'),
   llm: service('http://127.0.0.1:11434/v1'),
 };
 
 export const isServiceId = (v: unknown): v is ServiceId => SERVICE_IDS.includes(v as ServiceId);
+
+const VOICE_SERVICES: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai'];
+const VOICE_SERVICE: Readonly<Record<VoiceProvider, ServiceId | null>> = { gsv_cpp: null, gsv_api: 'tts_api', openai_speech: 'tts_openai', gsv_remote: 'tts' };
+/** Whether service `id` is in use: of the voice records only the one `provider` speaks through is. */
+export const serviceInUse = (id: ServiceId, provider: VoiceProvider): boolean => !VOICE_SERVICES.includes(id) || VOICE_SERVICE[provider] === id;
 
 /** The port written in `url`; null when there is none or it does not parse. */
 export function servicePort(url: string): number | null {
@@ -242,10 +249,12 @@ const indexUrl: Check<string> = (v, path) => {
   if (url.protocol === 'http:' && !loopbackURL(url.href)) throw new ConfigError(`字段 ${path} 不是 https 地址，或本机的 http 地址`);
   return v as string;
 };
-const VOICE_PROVIDERS = ['gsv_cpp', 'gsv_remote'] as const;
+const VOICE_PROVIDERS = ['gsv_cpp', 'gsv_api', 'openai_speech', 'gsv_remote'] as const;
 export type VoiceProvider = typeof VOICE_PROVIDERS[number];
 const voiceProvider: Check<VoiceProvider> = (v, path) => {
-  if (!VOICE_PROVIDERS.includes(str(v, path) as VoiceProvider)) throw new ConfigError(`字段 ${path} 不是 gsv_cpp 或 gsv_remote`);
+  if (!VOICE_PROVIDERS.includes(str(v, path) as VoiceProvider)) {
+    throw new ConfigError(`字段 ${path} 不是 gsv_cpp、gsv_api、openai_speech 或 gsv_remote`);
+  }
   return v as VoiceProvider;
 };
 const plugins: Check<Plugins> = (v, path) => {

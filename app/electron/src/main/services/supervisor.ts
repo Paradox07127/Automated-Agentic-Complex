@@ -1,4 +1,4 @@
-// One external service of config.json's `services` (tts, motion, mocap, llm). Under `ssh`, parent_watch.py runs `ssh -N -L` and
+// One external service of config.json's `services` (tts, tts_api, tts_openai, motion, mocap, llm). Under `ssh`, parent_watch.py runs `ssh -N -L` and
 // ends it when this process is gone; a port already served by this user's ssh is used as it is. Under `local`,
 // parent_watch.py runs the record's command, which counts as running once its port listens. A crash restarts either with
 // the backoff; quit or restart stops it. `url` and `off` run nothing here; under `url` the address is checked for a listener.
@@ -8,7 +8,7 @@ import { connect } from 'node:net';
 import { constants } from 'node:os';
 import { win32 } from 'node:path';
 import { Backoff, crashState, launchFailure, stateText } from '../../common/agentd.ts';
-import { type Config, firstMissingComponent, type ServiceId, type ServiceRecord, servicePort, type ShellPlatform } from '../../common/config.ts';
+import { type Config, firstMissingComponent, type ServiceId, type ServiceRecord, serviceInUse, servicePort, type ShellPlatform } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import type { ServiceView, SlotState } from '../../common/runtime.ts';
 import { portAvailable } from '../agentd/supervisor.ts';
@@ -197,9 +197,14 @@ export class ServiceSupervisor {
     return this.current.services[this.id];
   }
 
-  /** Whether this shell runs a process for the record: `ssh` and `local`. */
+  /** Whether this shell runs a process for the record: `ssh` and `local`, and for a voice record only the one in use. */
   get supervised(): boolean {
-    return this.record.mode === 'ssh' || this.record.mode === 'local';
+    return (this.record.mode === 'ssh' || this.record.mode === 'local') && this.inUse;
+  }
+
+  /** A voice record `voice_provider` does not speak through is neither run nor checked. */
+  private get inUse(): boolean {
+    return serviceInUse(this.id, this.current.voiceProvider);
   }
 
   get state(): SlotState {
@@ -338,7 +343,7 @@ export class ServiceSupervisor {
     if (!this.supervised || this.pluginOff) {
       // A start still waiting on a port check is abandoned.
       this.generation += 1;
-      if (this.record.mode === 'url' && !this.pluginOff) void this.checkReach(this.generation);
+      if (this.record.mode === 'url' && !this.pluginOff && this.inUse) void this.checkReach(this.generation);
       return;
     }
     const r = this.record, port = servicePort(r.url)!;

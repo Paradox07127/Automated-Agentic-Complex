@@ -28,7 +28,8 @@ test('语音合成 picks the provider every character speaks through and restart
   const rows = schema();
   assert.deepEqual(rows.find((r) => r.id === 'voiceProvider'), {
     id: 'voiceProvider', group: 'services', label: '语音合成', default: 'gsv_cpp', kind: 'select',
-    options: [{ value: 'gsv_cpp', label: 'GPT-SoVITS 引擎' }, { value: 'gsv_remote', label: 'GPT-SoVITS 服务' }], restart: 'backend' });
+    options: [{ value: 'gsv_cpp', label: 'GPT-SoVITS 接口 │ 应用内置' }, { value: 'gsv_api', label: 'GPT-SoVITS 接口' },
+      { value: 'openai_speech', label: 'OpenAI 兼容接口' }, { value: 'gsv_remote', label: '口型同步接口' }], restart: 'backend' });
   for (const id of ['n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind', 'sysnotify']) {
     assert.equal(rows.find((r) => r.id === id)!.group, 'general', id);
   }

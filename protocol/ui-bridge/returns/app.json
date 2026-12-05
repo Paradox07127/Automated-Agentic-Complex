@@ -104,6 +104,20 @@
           "detail": null,
           "reachable": null
         },
+        "tts_api": {
+          "mode": "off",
+          "state": null,
+          "pid": null,
+          "detail": null,
+          "reachable": null
+        },
+        "tts_openai": {
+          "mode": "off",
+          "state": null,
+          "pid": null,
+          "detail": null,
+          "reachable": null
+        },
         "motion": {
           "mode": "off",
           "state": null,

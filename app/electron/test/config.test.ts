@@ -226,10 +226,11 @@ test('defaults of Config', () => {
   assert.equal(parse({ ...ASTER, proxy_url: 'http://Proxy:8080/' }).proxyUrl, 'http://proxy:8080');
 });
 
-test('voice_provider is gsv_cpp or gsv_remote; absent is gsv_cpp, another value gsv_cpp with a warning', () => {
+test('voice_provider is gsv_cpp, gsv_api, openai_speech or gsv_remote; absent is gsv_cpp, another value gsv_cpp with a warning', () => {
   assert.deepEqual([parse(ASTER).voiceProvider, parse(ASTER).warnings], ['gsv_cpp', []]);
-  assert.equal(parse({ ...ASTER, voice_provider: 'gsv_remote' }).voiceProvider, 'gsv_remote');
-  for (const [given, warning] of [['piper', '字段 voice_provider 不是 gsv_cpp 或 gsv_remote，用默认值'],
+  for (const given of ['gsv_api', 'openai_speech', 'gsv_remote']) assert.equal(parse({ ...ASTER, voice_provider: given }).voiceProvider, given);
+  for (const [given, warning] of [['piper', '字段 voice_provider 不是 gsv_cpp、gsv_api、openai_speech 或 gsv_remote，用默认值'],
+    ['gsv-api', '字段 voice_provider 不是 gsv_cpp、gsv_api、openai_speech 或 gsv_remote，用默认值'],
     [1, '字段 voice_provider 类型错误，用默认值']] as const) {
     const c = parse({ ...ASTER, voice_provider: given });
     assert.deepEqual([c.voiceProvider, c.warnings], ['gsv_cpp', [warning]], String(given));
@@ -267,6 +268,20 @@ test('services: an absent id or field is its default, unknown service ids are to
   const ssh = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'me@gpu-box', start_script: '/opt/tts/ensure.sh', command: [], cwd: '' };
   const local = { mode: 'local', url: 'http://localhost:11434/v1', ssh_host: '', start_script: '', command: ['ollama', 'serve'], cwd: '/srv' };
   assert.deepEqual(parse({ ...ASTER, services: { tts: ssh, llm: local } }).services, { ...SERVICE_DEFAULTS, tts: ssh, llm: local });
+});
+
+test('services: tts_api and tts_openai are off by default on 9880 and 8880, and are checked as every other record', () => {
+  const off = { mode: 'off', ssh_host: '', start_script: '', command: [], cwd: '' };
+  assert.deepEqual([SERVICE_DEFAULTS.tts_api, SERVICE_DEFAULTS.tts_openai],
+    [{ ...off, url: 'http://127.0.0.1:9880' }, { ...off, url: 'http://127.0.0.1:8880' }]);
+  const ssh = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box', start_script: '/opt/gsv/ensure.sh', command: [], cwd: '' };
+  const local = { mode: 'local', url: 'http://127.0.0.1:8880', ssh_host: '', start_script: '', command: ['kokoro', 'serve'], cwd: '' };
+  assert.deepEqual(parse({ ...ASTER, services: { tts_api: ssh, tts_openai: local } }).services, { ...SERVICE_DEFAULTS, tts_api: ssh, tts_openai: local });
+  for (const [services, message] of [[{ tts_api: { mode: 'ssh', url: 'http://gpu:9880', ssh_host: 'gpu' } }, '服务 tts_api 的地址要是本机地址并写端口'],
+    [{ tts_openai: { mode: 'local', url: 'http://127.0.0.1:8880' } }, '服务 tts_openai 没有命令']] as const) {
+    const c = parse({ ...ASTER, services });
+    assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, `${message}，用默认值`], JSON.stringify(services));
+  }
 });
 
 test('services: a record that does not hold is its default, with its text as a warning', () => {
@@ -369,7 +384,7 @@ test('a model service over http is allowed for loopback, RFC1918, Tailscale and 
 test('a service address agentd would refuse is refused: not http or https, with user information, a query or a fragment, or blank around it', () => {
   const urls = ['ws://127.0.0.1:9888', 'wss://127.0.0.1:9888', 'http://me:pw@127.0.0.1:9888', 'http://me@127.0.0.1:9888',
     'http://127.0.0.1:9888/?a=1', 'http://127.0.0.1:9888/#x', ' http://127.0.0.1:9888', 'http://127.0.0.1:9888\n'];
-  for (const id of ['tts', 'motion', 'mocap', 'llm'] as const) {
+  for (const id of ['tts', 'tts_api', 'tts_openai', 'motion', 'mocap', 'llm'] as const) {
     for (const url of urls) {
       assert.throws(() => serviceRecord(id, { ...SERVICE_DEFAULTS[id], mode: 'url', url }), (e) => e instanceof ServiceRecordError && e.field === 'url', `${id} ${url}`);
     }

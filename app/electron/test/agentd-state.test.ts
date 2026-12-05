@@ -116,7 +116,7 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
   const all = agentdArguments(config({
     character_catalog: null, harness_sites: { 'harness.pi': '/pi' }, plugins: { computer_use: true }, share_page_text: true,
     share_window_text: true, share_typed_text: true, share_agent_sessions: false, share_screenshots: true,
-    redact_sensitive: false, proactive_speech: false, mute: true,
+    redact_sensitive: false, proactive_speech: false, mute: true, voice_provider: 'gsv_remote',
     services: { tts: { mode: 'ssh', url: 'http://127.0.0.1:9888', ssh_host: 'gpu', start_script: '/e.sh' },
       motion: { mode: 'url', url: 'http://gpu:48830', ssh_host: 'gpu', start_script: '/m.sh' },
       llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 'serve'], start_script: '/l.sh' } },
@@ -135,6 +135,25 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
     '--component-store', '/components', '--component-index', 'https://example.test/components-index.json');
   has(agentdArguments(config({ services: { motion: { mode: 'ssh', url: 'http://127.0.0.1:48830', ssh_host: 'gpu' } } }), ctx),
     '--motion-url', 'http://127.0.0.1:48830', '--motion-ssh-host', 'gpu');
+});
+
+test('of the three voice records agentd gets only the one voice_provider speaks through, and every token file', () => {
+  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', uid: 501 };
+  const services = { tts: { mode: 'url', url: 'http://gpu:9888' },
+    tts_api: { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu', start_script: '/g.sh' },
+    tts_openai: { mode: 'url', url: 'https://speech.example.com/v1' }, motion: { mode: 'url', url: 'http://gpu:48830' } };
+  const urls = (voice_provider: string) => agentdArguments(config({ voice_provider, services }), ctx).filter((a) => /^--[a-z_]+-url$/.test(a));
+  assert.deepEqual(urls('gsv_cpp'), ['--motion-url']);
+  assert.deepEqual(urls('gsv_api'), ['--tts_api-url', '--motion-url']);
+  assert.deepEqual(urls('openai_speech'), ['--tts_openai-url', '--motion-url']);
+  assert.deepEqual(urls('gsv_remote'), ['--tts-url', '--motion-url']);
+  const api = agentdArguments(config({ voice_provider: 'gsv_api', services }), ctx);
+  const has = (args: string[], ...want: string[]) => assert.ok(` ${args.join(' ')} `.includes(` ${want.join(' ')} `), `${want.join(' ')} in ${args.join(' ')}`);
+  has(api, '--tts_api-url', 'http://127.0.0.1:9880', '--tts_api-ssh-host', 'gpu', '--tts_api-ensure-host', 'gpu', '--tts_api-ensure-script', '/g.sh');
+  for (const provider of ['gsv_cpp', 'gsv_api', 'openai_speech', 'gsv_remote']) {
+    has(agentdArguments(config({ voice_provider: provider }), ctx),
+      '--tts-token-file', '/s/tts-token', '--tts_api-token-file', '/s/tts_api-token', '--tts_openai-token-file', '/s/tts_openai-token');
+  }
 });
 
 test('a proxy goes to agentd as HTTP_PROXY and HTTPS_PROXY in place of any case of the inherited ones; loopback and the services\' hosts go direct', () => {

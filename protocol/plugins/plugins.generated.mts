@@ -38,7 +38,9 @@ export const PLUGINS = [
       "microphone"
     ],
     "required_services": [
-      "tts"
+      "tts",
+      "tts_api",
+      "tts_openai"
     ],
     "agentd": {
       "routes": [

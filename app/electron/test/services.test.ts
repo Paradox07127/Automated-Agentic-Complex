@@ -63,7 +63,7 @@ function setup(o: { tts?: Record_; mode?: string } = {}) {
   const configPath = join(dir, 'config.json');
   const write = (tts: Record_, services: Record_ = {}) => {
     writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir, python: process.execPath, agentd_port: 48810,
-      support_dir: support, agentd_state_dir: join(dir, 'state'),
+      support_dir: support, agentd_state_dir: join(dir, 'state'), voice_provider: 'gsv_remote',
       services: { tts: { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box', ...tts }, ...services } }));
     return loadConfig(configPath);
   };
@@ -475,6 +475,38 @@ test('with its plug-in off, a url service\'s address is not checked at start or 
   } finally {
     server.close();
     await service.stop();
+    await s.cleanup();
+  }
+});
+
+test('of the voice records only the one voice_provider speaks through runs; another is not started, checked or begun', async () => {
+  const { server, port: urlPort } = await hold();
+  let checks = 0;
+  server.on('connection', (socket) => { checks += 1; socket.destroy(); });
+  const s = setup();
+  const apiPort = await freePort();
+  const c = s.write({ mode: 'off' }, { tts_api: { mode: 'ssh', url: `http://127.0.0.1:${apiPort}`, ssh_host: 'api-box' },
+    tts_openai: { mode: 'url', url: `http://127.0.0.1:${urlPort}` } });
+  const using = (voiceProvider: Config['voiceProvider']): Config => ({ ...c, voiceProvider });
+  const api = supervisor({ id: 'tts_api', config: using('gsv_remote'), watcherScript: s.watcher, timeScale: 0.002 });
+  const openai = supervisor({ id: 'tts_openai', config: using('gsv_api'), watcherScript: s.watcher, timeScale: 0.002 });
+  const period = SERVICE_TIMING.urlRecheck * 1000 * 0.002;
+  try {
+    api.start();
+    openai.start();
+    await new Promise((r) => setTimeout(r, period * 4));
+    assert.deepEqual([api.supervised, api.view.state, s.launches(), checks, openai.view.reachable], [false, null, [], 0, null]);
+    assert.deepEqual(await api.begin(), { ok: false, error: 'not_supervised', line: null });
+    await api.restart(using('gsv_api'));
+    assert.ok(await until(10, () => api.state.kind === 'running' && s.launches().some((a) => a.at(-1) === 'api-box')), s.seen.join('\n'));
+    await openai.restart(using('openai_speech'));
+    assert.ok(await until(10, () => openai.view.reachable === true));
+    await api.restart(using('openai_speech'));
+    assert.deepEqual([api.state.kind, api.view.state, s.launches().length], ['stopped', null, 1]);
+  } finally {
+    server.close();
+    await api.stop();
+    await openai.stop();
     await s.cleanup();
   }
 });

@@ -1,7 +1,7 @@
 // `services.*`: config.json's `services` records, and starting and stopping the processes the shell runs for them. A save
 // writes the record whole and restarts the service and agentd, whose arguments carry it.
 import { existsSync, renameSync } from 'node:fs';
-import { ttsTokenFile } from '../../common/agentd.ts';
+import { serviceTokenFile } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { isServiceId, SERVICE_DEFAULTS, SERVICE_IDS, type ServiceId, serviceRecord, ServiceRecordError, type ServiceRecord } from '../../common/config.ts';
 import { asObject, isObject } from '../../common/json.ts';
@@ -56,11 +56,12 @@ export function servicesOps(ctx: OpsContext): Ops {
     } catch (e) {
       return { ok: false, error: 'write_failed', message: e instanceof Error ? e.message : String(e) };
     }
-    // The token installed for the old TTS service is not sent to another one; the old record goes back when it stays.
-    const ttsTokenCleared = id === 'tts' && old.mode !== 'off' && (record.mode === 'off' || endpoint(old) !== endpoint(record));
+    // The token installed for the old voice service is not sent to another one; the old record goes back when it stays.
+    const ttsTokenCleared = (id === 'tts' || id === 'tts_api' || id === 'tts_openai') && old.mode !== 'off'
+      && (record.mode === 'off' || endpoint(old) !== endpoint(record));
     if (ttsTokenCleared && ctx.config.supportDir !== null) {
       try {
-        const token = ttsTokenFile(ctx.config.supportDir);
+        const token = serviceTokenFile(ctx.config.supportDir, id);
         if (existsSync(token + '.ref')) renameSync(token + '.ref', token + '.revoked');
       } catch (e) {
         try {
