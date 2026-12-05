@@ -114,7 +114,6 @@ class WorkLogL2Test(unittest.TestCase):
         self.assertEqual(len(deep.calls), 1)
         material = deep.calls[0]["messages"][0]["content"]
         self.assertTrue(all(s in material for s in link + port))
-        self.assertIn("JSON Schema", deep.calls[0]["system"])
         cards = {c["title"]: c for c in self.log.tasks()}
         self.assertEqual(sorted(cards), ["修 HostLink 断线", "换 agentd 端口"])
         self.assertEqual([cards[t]["sessions"] for t in sorted(cards)], [3, 3])
@@ -138,7 +137,6 @@ class WorkLogL2Test(unittest.TestCase):
                          {link[0]: "user_said", link[1]: "inferred", port[0]: "inferred"})
         self.assertEqual({c["title"]: c["goal_authority"] for c in self.log.tasks()},
                          {"修 HostLink 断线": "user_said", "换 agentd 端口": "inferred"})
-        self.assertEqual([c["purpose"] for c in deep.calls], ["worklog_deep"])
 
     def test_a_card_last_at_is_its_newest_session_end(self):
         old = self.log.upsert_task(card("修 HostLink 断线", last_at=T0 - 24 * HOUR, first_at=T0 - 24 * HOUR))

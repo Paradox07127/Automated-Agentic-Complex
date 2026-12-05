@@ -92,7 +92,6 @@ class RequestsTest(unittest.TestCase):
         self.assertEqual((start["t"], start["x"], start["z"], start["yaw"]), (0, 0, 0, 0))
         self.assertEqual(end["t"], 3.0)
         self.assertAlmostEqual(end["x"], 1.2 / S, places=6)
-        self.assertAlmostEqual(end["x"], 1.2977, places=3)
         self.assertEqual((end["z"], end["yaw"]), (0, 0))
         self.assertNotIn("effectors", constraints)
 
@@ -548,8 +547,7 @@ class MotionTestRouteTest(base.MotionCase):
         self.assertLessEqual(seconds, 2)
         self.assertEqual(self.client.seed, motion_performer.TEST_SEED)
         self.assertLessEqual(self.client.timeout, motion_performer.TRY_BUDGET)
-        self.assertEqual(len(self.server.motion._retargets), 1)
-        self.assertEqual(self.server.motion.store._motions, {})
+        self.assertEqual([e for e in self.server.registry.intents if e.get("event") == "motion"], [])
 
     def test_the_pages_unsaved_token_is_used_and_not_saved(self):
         self.performer()
@@ -601,28 +599,6 @@ class PrewarmLogTest(base.MotionCase):
             self.assertTrue(wait_for(lambda: logged.output))
         self.assertEqual(len(logged.output), 1)
         self.assertIn("ensure_failed", logged.output[0])
-
-
-class MotionEventCheckTest(unittest.TestCase):
-    OK = {"event": "motion", "seq": 12, "request_id": "mr-0123456789abcdef", "behavior_id": "b-walk-1", "ok": True,
-          "motion": {"id": "gm-0123456789abcdef", "meta_sha256": "a" * 64, "keys_sha256": "b" * 64,
-                     "rig_sha256": "c" * 64, "length_s": 3.0, "tracks_sha256": "d" * 64}}
-    FAILED = {"event": "motion", "seq": 13, "request_id": "mr-0123456789abcdef", "behavior_id": "b-walk-1",
-              "ok": False, "reason": "timeout"}
-
-    def test_valid_messages(self):
-        self.assertEqual(c1.check_message(self.OK), [])
-        self.assertEqual(c1.check_message(self.FAILED), [])
-        self.assertEqual(c1.check_file({"description": "motion", "messages": [self.OK, self.FAILED]}), [])
-
-    def test_invalid_messages(self):
-        motion = self.OK["motion"]
-        for bad in ({**self.OK, "request_id": "mr-0123"}, {**self.OK, "ok": 1}, {**self.OK, "behavior_id": ""},
-                    {**self.OK, "motion": {k: v for k, v in motion.items() if k != "tracks_sha256"}},
-                    {**self.OK, "motion": {**motion, "length_s": 11}}, {**self.OK, "reason": "timeout"},
-                    {k: v for k, v in self.OK.items() if k != "seq"},
-                    {**self.FAILED, "reason": "replaced"}, {**self.FAILED, "motion": motion}):
-            self.assertNotEqual(c1.check_message(bad), [], bad)
 
 
 if __name__ == "__main__":

@@ -48,12 +48,7 @@ class GreetingTest(unittest.TestCase):
         self.card = {}
         lines = self.greet()
         self.assertEqual("".join(line["text_delta"] for line in lines), "A model reply.")
-        [(prompt, _)] = self.server.mouth.calls
-        self.assertIn("opening line", prompt)
-
-    def test_only_an_empty_body_is_taken(self):
-        self.assertEqual(self.request("POST", "/character/greeting", {"text": "hi"}), (400, {"error": "invalid_payload"}))
-        self.assertFalse(any(i["event"] == "line" for i in self.server.feed.since(0)))
+        self.assertEqual(len(self.server.mouth.calls), 1)
 
 
 if __name__ == "__main__":

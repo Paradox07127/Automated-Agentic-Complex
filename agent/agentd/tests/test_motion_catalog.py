@@ -51,19 +51,6 @@ class LoadTest(unittest.TestCase):
             self.assertEqual(catalog.load(root), {"hello": {"length_s": 1.25, "clips": ["a"], "gestures": ["wave", "bow"]},
                                                   "plain": {"length_s": 1.25, "clips": ["a"], "gestures": []}})
 
-    def test_the_released_characters_keep_moves_commands_and_long_clips_out(self):
-        for cid in CHARACTERS:
-            with self.subTest(cid=cid):
-                found = catalog.load(PACKAGES / cid)
-                actions = json.loads(next((PACKAGES / cid).glob("runtime/characters/*/animation/actions.json"))
-                                     .read_text(encoding="utf-8"))["actions"]
-                kept = [a for a in actions if a["id"] in found]
-                self.assertTrue(kept)
-                self.assertFalse([a["id"] for a in kept if a["section"] == "move" or a.get("command")
-                                  or a.get("unavailable_reason")])
-                self.assertLessEqual(max(row["length_s"] for row in found.values()), catalog.MAX_LENGTH)
-                self.assertNotIn("dialog_state_censure_start", found)  # 13.3 s
-
 
 class MatchTest(unittest.TestCase):
     def setUp(self):

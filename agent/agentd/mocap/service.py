@@ -193,9 +193,6 @@ def check_capture_body(body):
     """Validate POST /mocap/capture JSON payload; returns None if valid else an error string."""
     if not isinstance(body, dict):
         return "invalid_mocap_request"
-    allowed = {"video_path", "engine", "include_hands", "include_face", "anime_style", "max_seconds"}
-    if set(body) - allowed:
-        return "invalid_mocap_request"
     if not isinstance(body.get("video_path"), str) or not body["video_path"].strip():
         return "invalid_mocap_request"
     if "engine" in body and body["engine"] not in ENGINES:

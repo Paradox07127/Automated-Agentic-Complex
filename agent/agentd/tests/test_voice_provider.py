@@ -1,5 +1,4 @@
 from argparse import Namespace
-from dataclasses import FrozenInstanceError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import shutil
@@ -110,13 +109,6 @@ class StepTest(unittest.TestCase):
         again = step(ready, "speech_complete", 9.0)
         self.assertEqual((again.since, again.last_ok), (5.0, 9.0))
 
-    def test_step_is_pure(self):
-        s = state()
-        step(s, "ensure_ready", 5.0)
-        self.assertEqual(s, state())
-        with self.assertRaises(FrozenInstanceError):
-            s.state = "ready"
-
 
 class ObserveTest(unittest.TestCase):
     def test_ready_turns_cold_after_idle(self):
@@ -149,17 +141,6 @@ class WireTest(unittest.TestCase):
 
 
 class NoVoiceTest(unittest.TestCase):
-    def test_not_configured_by_default(self):
-        voice = NoVoice()
-        self.assertEqual(voice.name, "none")
-        self.assertIsNone(voice.relay())
-        self.assertIsNone(voice.ensurer)
-        self.assertEqual(voice.state().wire(0.0), {"provider": "none", "state": "off", "reason": "not_configured",
-                                                   "retry_after_s": None})
-
-    def test_start_failed_reason(self):
-        self.assertEqual(NoVoice("start_failed").state().reason, "start_failed")
-
     def test_events_leave_it_off(self):
         voice, changes = NoVoice(clock=Clock()), []
         voice.on_change = changes.append

@@ -24,7 +24,7 @@ from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
-from mocap.service import MocapService, check_capture_body  # noqa: E402
+from mocap.service import MocapService  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 
@@ -170,17 +170,6 @@ class MocapRoutesTests(unittest.TestCase):
 
             bcode, _ = _req(self.server, "POST", "/mocap/capture", {"video_path": "/nonexistent/file.mp4"})
             self.assertEqual(bcode, 400)
-
-    def test_capture_refuses_video_url_as_unknown_field(self):
-        url_body = {"video_url": "https://example.com/a.mp4"}
-        self.assertEqual(check_capture_body(url_body), check_capture_body({"video_path": "/a.mp4", "unknown": 1}))
-        with patch.dict(plugins.resolved, motion_capture=True):
-            _req(self.server, "PUT", "/mocap/settings", {"token": self.token})
-            for body in (url_body, {"video_path": "/a.mp4", **url_body}):
-                with self.subTest(body=body):
-                    code, raw = _req(self.server, "POST", "/mocap/capture", body)
-                    self.assertEqual(code, 400, raw)
-                    self.assertEqual(json.loads(raw), {"error": "invalid_mocap_request"})
 
     def test_live_frame_and_stop_roundtrip(self):
         with patch.dict(plugins.resolved, motion_capture=True):

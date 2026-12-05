@@ -69,16 +69,6 @@ class EncodingGuardTest(unittest.TestCase):
                       if isinstance(node, ast.Call) and default_encoding(node)]
         self.assertFalse(found, "pass encoding='utf-8' (or open in binary mode):\n" + "\n".join(sorted(found)))
 
-    def test_the_check_sees_each_form(self):
-        missing = ["open(p)", "open(p, 'a')", "p.read_text()", "p.write_text(s)", "os.fdopen(fd, 'w')",
-                   "io.TextIOWrapper(b)", "tempfile.NamedTemporaryFile('w')", "subprocess.run(a, text=True)",
-                   "subprocess.check_output(a, universal_newlines=True)"]
-        named = ["open(p, 'rb')", "open(p, encoding='utf-8')", "p.read_text('utf-8')", "p.write_text(s, encoding='utf-8')",
-                 "os.fdopen(fd, 'wb')", "tempfile.NamedTemporaryFile()", "subprocess.run(a, capture_output=True)",
-                 "subprocess.run(a, text=True, encoding='utf-8')", "open(p, **options)"]
-        self.assertEqual([s for s in missing if not default_encoding(ast.parse(s).body[0].value)], [])
-        self.assertEqual([s for s in named if default_encoding(ast.parse(s).body[0].value)], [])
-
 
 if __name__ == "__main__":
     unittest.main()

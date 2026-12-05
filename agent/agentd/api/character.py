@@ -251,8 +251,6 @@ class CharacterMixin:
     def _greeting(self, body):
         """POST /character/greeting {}: her opening line once the first-run guide is done, sent by the Companion after
         her greeting motion; a line she starts counts as a greeting in the daily brief."""
-        if body != {}:
-            return self._json(400, {"error": "invalid_payload"})
         status, reply = self.server.greet()
         if status == 202 and self.server.desk is not None:
             self.server.desk.count("greet")

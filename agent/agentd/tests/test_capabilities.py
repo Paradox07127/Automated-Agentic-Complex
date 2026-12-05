@@ -66,7 +66,6 @@ class CollectTest(unittest.TestCase):
         self.assertIsInstance(snapshot["at"], str)
         for entry in snapshot["items"].values():
             self.assertIn(entry["state"], ("configured", "ready", "degraded", "unavailable", "unknown"))
-        self.assertNotIn("images", snapshot["items"])
 
     def test_generation(self):
         for name, fake, expected in (

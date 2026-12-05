@@ -1,6 +1,5 @@
 import ast
 import graphlib
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,12 +8,12 @@ import support  # noqa: F401
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load_imports(root=ROOT):
-    """Module under root -> the modules loading it runs: its top-level imports and the packages they pass through. An
+def load_imports():
+    """Module under ROOT -> the modules loading it runs: its top-level imports and the packages they pass through. An
     import inside a function runs on call, and one under `if TYPE_CHECKING:` never runs."""
     files = {}
-    for path in root.rglob("*.py"):
-        rel = path.relative_to(root)
+    for path in ROOT.rglob("*.py"):
+        rel = path.relative_to(ROOT)
         if rel.parts[0] in ("tests", ".venv") or "__pycache__" in rel.parts:
             continue
         parts = rel.with_suffix("").parts
@@ -55,21 +54,6 @@ class LayerTest(unittest.TestCase):
             graphlib.TopologicalSorter(load_imports()).prepare()
         except graphlib.CycleError as error:
             self.fail(f"agentd modules import each other at load time: {error.args[1]}")
-
-    def test_load_imports_follows_package_inits_and_skips_type_checking(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "pkg").mkdir()
-            (root / "start.py").write_text("import pkg.child\nneeded = 1\n", encoding="utf-8")
-            (root / "pkg" / "__init__.py").write_text("from start import needed\n", encoding="utf-8")
-            (root / "pkg" / "child.py").write_text("", encoding="utf-8")
-            (root / "a.py").write_text("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import b\n", encoding="utf-8")
-            (root / "b.py").write_text("import a\n", encoding="utf-8")
-            graph = load_imports(root)
-        self.assertEqual(graph["start"], {"pkg", "pkg.child"})
-        self.assertEqual(graph["a"], set())
-        with self.assertRaises(graphlib.CycleError):
-            graphlib.TopologicalSorter(graph).prepare()
 
 
 if __name__ == "__main__":

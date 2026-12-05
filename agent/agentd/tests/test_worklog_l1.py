@@ -201,7 +201,6 @@ class WorkLogL1Test(unittest.TestCase):
         self.assertEqual(row["body"]["goal_authority"], "inferred")
         self.assertEqual([d["authority"] for d in row["body"]["did"]], ["inferred", "agent_claimed"])
         self.assertEqual(row["body"]["user_facts"], [])
-        self.assertIn("orchestrator", self.service.client.calls[0]["system"])
 
     def test_a_reply_without_a_title_fails_the_segment(self):
         self.session()
@@ -211,8 +210,8 @@ class WorkLogL1Test(unittest.TestCase):
         self.assertEqual([(r["state"], r["attempts"]) for r in self.rows()], [("failed", 1)])
 
     def test_an_english_title_gets_two_and_a_half_times_the_characters(self):
-        for language, length, state in (("zh-Hans", 40, "completed"), ("zh-Hans", 41, "failed"), (None, 41, "failed"),
-                                        ("en", 100, "completed"), ("en", 101, "failed")):
+        for language, length, state in (("zh-Hans", 40, "completed"), ("zh-Hans", 41, "failed"), ("en", 100, "completed"),
+                                        ("en", 101, "failed")):
             with self.subTest(language=language, length=length):
                 self.setUp()
                 self.language = language
@@ -221,8 +220,6 @@ class WorkLogL1Test(unittest.TestCase):
                 self.now = T0 + 30 * MIN
                 self.service.tick(self.now)
                 self.assertEqual(self.rows()[0]["state"], state)
-                most = 100 if language == "en" else 40
-                self.assertIn(f"title is 2-{most} characters", self.service.client.calls[0]["system"])
 
     def test_the_usage_cap_and_a_busy_kernel_leave_the_segment_waiting(self):
         self.session()

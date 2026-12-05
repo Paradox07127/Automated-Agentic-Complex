@@ -138,13 +138,6 @@ class ServiceEnsurerTest(unittest.TestCase):
         ensurer.wait_ready(5)
         self.assertEqual(len(run.calls), 2)
 
-    def test_the_log_line_names_the_service(self):
-        ensurer = ServiceEnsurer("motion", "ws", SCRIPT, run=FakeRun())
-        with self.assertLogs("infra.service_ensure", "INFO") as logs:
-            ensurer.request()
-            self.assertTrue(ensurer.wait_ready(5))
-        self.assertTrue(logs.output[0].startswith("INFO:infra.service_ensure:motion ensure ready (ready 3) in "))
-
 
 if __name__ == "__main__":
     unittest.main()

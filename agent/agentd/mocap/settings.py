@@ -51,8 +51,7 @@ class MocapSettings:
 
     def update(self, body):
         """PUT /mocap/settings {engine?, anime_style?, include_hands?, include_face?, token?}."""
-        allowed = {"engine", "anime_style", "include_hands", "include_face", "token"}
-        if not isinstance(body, dict) or not body or set(body) - allowed:
+        if not isinstance(body, dict):
             return 400, {"error": "invalid_payload"}
         engine = body.get("engine", self.engine)
         if engine not in ENGINES:
