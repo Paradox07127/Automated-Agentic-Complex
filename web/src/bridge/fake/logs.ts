@@ -27,7 +27,7 @@ function seed(): Row[] {
     L('services', ago(4155), 'info', 'tts: ssh: tunnel up 127.0.0.1:50021 -> tts-box:50021'),
     L('voiceText', ago(4120), 'info', '[sidecar] listening on http://127.0.0.1:56174 (warming zh frontend in background)'),
     L('voiceText', ago(4117), 'info', '[sidecar] zh frontend warm in 2.2s (import 0.0s)'),
-    L('voice', ago(4116), 'info', '[gsv_server] loading default voice from voice-base/gsv-v5turbo (device=gpu:0)...'),
+    L('voice', ago(4116), 'info', '[gsv_server] loading default voice from voice-base/gsv-v5-9bee803 (device=gpu:0)...'),
     L('voice', ago(4114), 'info', '[gsv_server] engine ready (default, 1754 ms)'),
     L('voice', ago(4114), 'info', '[gsv_server] listening on http://127.0.0.1:56182'),
     L('motion', ago(4090), 'dbg', 'think · relax_loop → idle · 0.72 s'),

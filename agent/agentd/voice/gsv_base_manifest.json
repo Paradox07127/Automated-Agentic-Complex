@@ -1,5 +1,5 @@
 {
-  "version": "gsv-v5turbo-9bee803",
+  "version": "gsv-v5-9bee803",
   "files": [
     {"name": "gsv-ar-q8.gguf", "url": "https://huggingface.co/KakaruHayate/GSV.CPP/resolve/9bee803acb002e609a20128c94b03c78ca38ad54/gsv-ar-q8.gguf", "bytes": 87128256, "sha256": "dc6b6837b110b8fce15b52b33c9e3672c2b2e425c01b59d75d30af261db026e3"},
     {"name": "gsv-cond-f16.gguf", "url": "https://huggingface.co/KakaruHayate/GSV.CPP/resolve/9bee803acb002e609a20128c94b03c78ca38ad54/gsv-cond-f16.gguf", "bytes": 95563712, "sha256": "988deae376951c6c42baeb5edccebaef9b26cb8d130124a1fc8d9880b0a3ac50"},
