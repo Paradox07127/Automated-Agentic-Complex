@@ -192,7 +192,6 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual((lock['platform'], lock['edition'], lock['host']['id']), ('windows-x64', 'portable', 'host'))
         ids = {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'web-ui', 'characters.fixture', 'renderer'}
         self.assertEqual({ref['id'] for ref in lock['components']}, ids)
-        self.assertEqual({ref['placement'] for ref in lock['components']}, {'bundle'})
         manifests = {path.parent.name: json.loads(path.read_text()) for path in (resources / 'components').glob('*/component.json')}
         self.assertEqual(set(manifests), ids | {'host'})
         self.assertEqual({doc['platform'] for doc in manifests.values()}, {'windows-x64'})

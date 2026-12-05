@@ -110,7 +110,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
         manifest = component_manifest.write_component(payload, id, '1', entrypoints, {}, {}, placed=placed)
         ref = {key: manifest[key] for key in ('id', 'version', 'tree_sha256')}
         if id == 'host': host = ref
-        else: refs.append(dict(ref, placement='bundle'))
+        else: refs.append(ref)
         if placed:
             for source, destination in placed.items(): shutil.move(payload / source, contents / destination)
             shutil.rmtree(payload)

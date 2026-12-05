@@ -182,7 +182,7 @@ def stage(args):
                 if path.is_dir() and not path.is_symlink(): shutil.copytree(path, destination, symlinks=True)
                 else: shutil.copy2(path, destination, follow_symlinks=False)
         host_ref = next(ref for ref in references if ref['id'] == 'host')
-        refs = [dict(ref, placement='bundle') for ref in references if ref['id'] != 'host']
+        refs = [ref for ref in references if ref['id'] != 'host']
         component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref, refs)
         write_json(out / 'staging-manifest.json', dict(schema='endfield-character-distribution-stage/v1',
             baseline=baseline, app=app.name, distribution_id=identity, layout='portable', port=port, single_app=True,

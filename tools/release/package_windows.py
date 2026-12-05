@@ -261,7 +261,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
             port or build_components.DEFAULT_PORT, build_version, catalog))
         host_ref = next(ref for ref in references if ref['id'] == 'host')
         build_components.component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref,
-            [dict(ref, placement='bundle') for ref in references if ref['id'] != 'host'], platform=PLATFORM)
+            [ref for ref in references if ref['id'] != 'host'], platform=PLATFORM)
     finally:
         shutil.rmtree(component_stage)
     check_runtime_python(resources / 'components/runtime.python/payload/python.exe')

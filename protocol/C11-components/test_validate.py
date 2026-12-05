@@ -265,7 +265,7 @@ class ValidationTest(unittest.TestCase):
 
     def test_host_id_uniqueness(self):
         original = read("ok-portable.composition.lock.json")
-        original["components"].append(dict(original["host"], placement="bundle"))
+        original["components"].append(dict(original["host"]))
         self.assertEqual(check_lock(original), "lock: duplicate id host")
 
 

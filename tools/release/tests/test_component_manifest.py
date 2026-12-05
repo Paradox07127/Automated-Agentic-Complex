@@ -159,7 +159,7 @@ class TreeHashTest(unittest.TestCase):
 
     def test_write_lock_pins_the_tree_in_a_portable_lock(self):
         host = {"id": "host", "version": "1.0.0", "tree_sha256": "a" * 64}
-        components = [{"id": "agentd", "version": "1.0.0", "tree_sha256": "b" * 64, "placement": "bundle"}]
+        components = [{"id": "agentd", "version": "1.0.0", "tree_sha256": "b" * 64}]
         path = self.directory / "portable.composition.lock.json"
         write_lock(path, "portable", host, components)
         doc = json.loads(path.read_text(encoding="utf-8"))

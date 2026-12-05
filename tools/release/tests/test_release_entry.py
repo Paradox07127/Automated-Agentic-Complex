@@ -310,7 +310,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             if argv[0]=='bash':return subprocess.CompletedProcess(argv,0)
             if 'package_app.py' in argv[2]:
                 host=dict(id='host',version='1',tree_sha256='a'*64)
-                components=[dict(id=id,version='1',tree_sha256=hashlib.sha256(id.encode()).hexdigest(),placement='bundle')
+                components=[dict(id=id,version='1',tree_sha256=hashlib.sha256(id.encode()).hexdigest())
                     for id in ['renderer','web-ui','agentd','characters.fixture']]
                 fuses=dict(file='f',version='1',fuses={'RunAsNode':'disabled'}) if '--electron-app' in argv else None
                 output.mkdir(parents=True);(output/'Agentic Complex.app/Contents').mkdir(parents=True)

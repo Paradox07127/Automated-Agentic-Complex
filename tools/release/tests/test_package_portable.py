@@ -197,7 +197,6 @@ class PortableComponentStageTests(unittest.TestCase):
         self.assertEqual(lock['edition'], 'portable')
         self.assertEqual(lock['host']['id'], 'host')
         self.assertEqual({ref['id'] for ref in lock['components']}, self.payload_ids | {'renderer'})
-        self.assertTrue(all(ref['placement'] == 'bundle' for ref in lock['components']))
         receipt = json.loads((self.args.output / 'staging-manifest.json').read_text())
         self.assertEqual(receipt['layout'], 'portable')
         self.assertEqual(receipt['host'], lock['host'])
