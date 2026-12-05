@@ -22,9 +22,6 @@ const ACT_REASON: Record<Extract<ServiceActionResult, { ok: false }>['error'], s
 
 const NO_REPLY = '客户端无响应';
 
-/** A voice interface's record the shell does not send reads as off with no address. */
-const NO_RECORD: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '', command: [], cwd: '' };
-
 /** app.runtime's `services`, kept current, and a read again after an op; null until read. */
 function useServiceRuntimes(): [RuntimeSnapshot['services'] | null, () => void] {
   const [services, setServices] = useState<RuntimeSnapshot['services'] | null>(null);
@@ -57,7 +54,7 @@ export function ServicesData() {
   const read = useCallback(
     () =>
       readServices().then(
-        (data) => setRecords({ status: 'success', data: { ...data, tts_api: data.tts_api ?? NO_RECORD, tts_openai: data.tts_openai ?? NO_RECORD }, dataUpdatedAt: Date.now() }),
+        (data) => setRecords({ status: 'success', data, dataUpdatedAt: Date.now() }),
         (error: unknown) => setRecords((q) => ({ ...q, status: 'error', error })),
       ),
     [],

@@ -20,11 +20,6 @@ const DEMO_ON: Readonly<Record<string, ServiceId>> = { 'voice-api': 'tts_api', '
 
 export function fakeServices(demo: string | null = null): { ops: ServicesOps; runtime: () => RuntimeSnapshot['services'] } {
   const records = copy(DEFAULTS);
-  // The shell's contract (protocol/ui-bridge) has no GPT-SoVITS or OpenAI voice service yet; only the voice demos carry them.
-  if (!demo?.startsWith('voice-')) {
-    delete (records as Partial<typeof records>).tts_api;
-    delete (records as Partial<typeof records>).tts_openai;
-  }
   const on = DEMO_ON[demo ?? ''];
   if (on) records[on].mode = 'url';
   const supervised = (id: ServiceId) => records[id].mode === 'ssh' || records[id].mode === 'local';

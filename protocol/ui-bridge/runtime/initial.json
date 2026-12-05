@@ -59,6 +59,20 @@
       "pid": null,
       "reachable": null,
       "state": null
+    },
+    "tts_api": {
+      "detail": null,
+      "mode": "off",
+      "pid": null,
+      "reachable": null,
+      "state": null
+    },
+    "tts_openai": {
+      "detail": null,
+      "mode": "off",
+      "pid": null,
+      "reachable": null,
+      "state": null
     }
   },
   "tts": {
