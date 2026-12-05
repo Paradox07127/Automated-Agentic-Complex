@@ -19,7 +19,7 @@ from character.character_state import CharacterState  # noqa: E402
 from character.routine import ACTS, FILLER_ACT, Routine  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from motion.chooser import MotionChooser  # noqa: E402
+from motion.chooser import MotionChooser, blend_seconds, f32  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -2136,6 +2136,41 @@ class ChooserTest(SpatialCase):
         self.assertEqual(chooser.playhead()[0], "base_loop")
         self.assertValid()
 
+    def tier_performs(self):
+        return [m for m in self.performs() if m["trigger"]["event"] == "idle.t1"]
+
+    def assertSentAsUntouched(self, sent):
+        """sent, tier performs, are the first tier picks of a chooser that never drew anything else, at their gaps: the
+        same draws and the same budget."""
+        untouched = [c for c in (c for _ in range(240 * 60) for c in self.reference.tick(1 / 60)) if c["why"] == "idle.t1"]
+        self.assertEqual([m["clip"]["id"] for m in sent[:4]], [c["clip"] for c in untouched[:4]])
+        for (a, b), (c, d) in zip(zip(sent, sent[1:4]), zip(untouched, untouched[1:4])):
+            self.assertAlmostEqual(self.at[b["behavior_id"]] - self.at[a["behavior_id"]], d["t_s"] - c["t_s"],
+                                   delta=spatial.MOTION_WAKE + 1e-3)
+
+    def test_a_pick_admit_refused_leaves_the_chooser_as_if_it_never_drew_it(self):
+        self.reference = MotionChooser(PACK)
+        self.stage = "offstage"
+        self.run_clock(12)
+        self.assertTrue([c for c in self.spatial.chooser.choices if c["why"] == "idle.t1"])
+        self.assertEqual(self.tier_performs(), [])
+        self.stage = "normal"
+        self.run_clock(240)
+        self.assertSentAsUntouched(self.tier_performs())
+        self.assertValid()
+
+    def test_a_pick_the_renderer_rejected_leaves_the_chooser_as_if_it_never_drew_it(self):
+        self.reference, probe = MotionChooser(PACK), MotionChooser(PACK)
+        self.busy = {next(c for _ in range(60 * 60) for c in probe.tick(1 / 60))["clip"]}  # her first pick
+        while not self.tier_performs():
+            self.run_clock(spatial.MOTION_WAKE)
+        [rejected] = self.tier_performs()
+        self.assertEqual(self.receipts(rejected["behavior_id"]), [("rejected", "busy")])
+        self.busy = set()
+        self.run_clock(240)
+        self.assertSentAsUntouched(self.tier_performs()[1:])
+        self.assertValid()
+
     USER = {"behavior_id": None, "origin": "user", "resting": False, "busy": True, "clip": "wave"}
 
     def user_play(self, phase, busy=None):
@@ -3067,6 +3102,64 @@ class LocalMotionsTest(SpatialCase):
         self.assertEqual(self.sit(), (False, "lifted"))
         self.assertValid()
 
+    def activity(self, name):
+        self.spatial.motion({"kind": "intent", "intent": "idle", "state": None, "activity": name, "mood": None,
+                             "display_session": None})
+
+    def test_an_air_activity_without_a_way_down_keeps_her_in_the_air_and_says_so(self):
+        written = traced(self.spatial)
+        self.start(enter=False)
+        self.activity("fly")
+        self.run_clock(4)
+        self.assertEqual(self.spatial.chooser.posture, "air")
+        count = len(self.performs())
+        self.activity(None)
+        self.run_clock(4)
+        self.assertEqual(self.spatial.chooser.posture, "air")
+        self.assertNotIn("base_loop", [m["clip"]["id"] for m in self.performs()[count:]])  # no blend down
+        [blend] = [e["attrs"] for e in written if e["kind"] == "motion.blend"]
+        self.assertEqual(blend, {"from": "air", "to": "stand", "from_clip": "fly_loop", "to_clip": "base_loop",
+                                 "gap_cm": None, "blend_s": None, "skipped": True})
+        self.assertValid()
+
+    def test_an_air_activity_lands_on_the_graph_s_authored_edge_down_with_its_blend_and_says_so(self):
+        """The pack's graph authors a 54 cm blend from her air loop down to her base: that edge is her way down."""
+        (self.pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": [
+            {"from": "fly_loop", "to": "base_loop", "kind": "end", "blend_s": 0.9, "runtime_gap_cm": 54.0}]}),
+            encoding="utf-8")
+        path = self.pack / "presentation.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["animation"]["data"].append({"file": "motion-graph.json"})
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        written = traced(self.spatial)
+        self.start(enter=False)
+        self.activity("fly")
+        self.run_clock(4)
+        self.assertEqual(self.spatial.chooser.posture, "air")
+        count = len(self.performs())
+        self.activity(None)
+        self.run_clock(4)
+        self.assertEqual(self.spatial.chooser.posture, "stand")
+        [down] = [m for m in self.performs()[count:] if m["clip"] == {"id": "base_loop"}][:1]
+        self.assertEqual(down["blend_s"], 0.9)
+        [blend] = [e["attrs"] for e in written if e["kind"] == "motion.blend"]
+        self.assertEqual(blend, {"from": "air", "to": "stand", "from_clip": "fly_loop", "to_clip": "base_loop",
+                                 "gap_cm": 54.0, "blend_s": 0.9, "skipped": False})
+        self.assertValid()
+
+    def test_a_move_to_another_pose_family_without_a_path_blends_and_says_so(self):
+        written = traced(self.spatial)
+        self.start(families_pack(self.root), enter=False)
+        self.spatial.motion({"kind": "intent", "intent": "think", "state": None, "activity": None, "mood": None,
+                             "display_session": None})
+        self.run_clock(spatial.MOTION_WAKE)
+        relax = self.performs()[-1]
+        self.assertEqual((relax["clip"], relax["blend_s"]), ({"id": "relax_loop"}, round(blend_seconds(f32(10)), 3)))
+        [blend] = [e["attrs"] for e in written if e["kind"] == "motion.blend"]
+        self.assertEqual(blend, {"from": "dialog", "to": "relax", "from_clip": "base_loop", "to_clip": "relax_loop",
+                                 "gap_cm": 10.0, "blend_s": relax["blend_s"], "skipped": False})
+        self.assertValid()
+
     def test_the_quiet_stage_keeps_her_seated_activity_on_its_loop(self):
         self.assertNotIn("lounge_end", self.lounge_through_quiet("idle"))
         self.assertValid()
@@ -3382,11 +3475,13 @@ class HandoverTest(SpatialCase):
                                                                               "exit": "think1_end", **row})})
                 self.assertEqual((start["clip"]["hold"], start["clip"]["release"]), ("think1_loop", release))
 
-    def choose(self, clip, why):
-        """The chooser's choice of clip, proposed at the next wake."""
+    def choose(self, clip, why, kind="pick", **fields):
+        """The chooser's choice of clip, proposed at the next wake: a pick from the pool why names, else of kind with
+        fields."""
+        choice = {"clip": clip, "why": why, "t_s": self.spatial.chooser.t_s, "id": None, "kind": kind, "plan": None,
+                  **({"pool": why} if kind == "pick" else {}), **fields}
         with self.spatial._lock:
-            self.spatial._chosen.append(({"clip": clip, "why": why, "t_s": self.spatial.chooser.t_s}, None, "event",
-                                         None, (self.spatial.trace_id(), None)))
+            self.spatial._chosen.append((choice, None, "event", None, (self.spatial.trace_id(), None)))
 
     def test_a_restart_of_the_running_chain_that_may_not_start_leaves_the_chain_running(self):
         for hold in ("user_play", "fullscreen"):
@@ -3527,10 +3622,10 @@ class HandoverTest(SpatialCase):
         chain, chooser = start["behavior_id"], self.spatial.chooser
         self.run_clock(2)
         chooser.report_playhead("to_relax", 0.0)  # the chooser, ahead of the renderer, starts a chain
-        self.choose("to_relax", "toward relax_loop")
+        self.choose("to_relax", "toward relax_loop", "bridge", toward="relax_loop")
         self.run_clock(spatial.MOTION_WAKE)
         chooser.report_playhead("relax_loop", 0.0)  # and plays it on to its next before the renderer's chain ends
-        self.choose("relax_loop", "next of to_relax")
+        self.choose("relax_loop", "next of to_relax", "chain", step="next", after="to_relax")
         self.run_clock(spatial.MOTION_WAKE)
         self.assertEqual(self.after(start), [])
         self.state(chain, "think1_end", "ended", busy=False)
@@ -4002,6 +4097,70 @@ class HandoverTest(SpatialCase):
         self.assertEqual((start["clip"]["id"], start["layer"]), ("think1_start", "base"))
         self.assertIn(start["behavior_id"], self.spatial.active)
         self.assertValid()
+
+
+def blank(x):
+    """x but its trace ids and its triggers' events."""
+    if isinstance(x, list):
+        return [blank(v) for v in x]
+    if isinstance(x, dict):
+        return {k: {"source": v["source"]} if k == "trigger" else blank(v) for k, v in x.items() if k != "trace_id"}
+    return x
+
+
+class WhyTest(SpatialCase):
+    """Spatial decides by a choice's kind and fields, never by the text of its why."""
+    run_clock = ChooserTest.run_clock
+
+    def sends(self, scramble):
+        """What the fake renderer gets, but each perform's trigger event (the why it carries), while the families pack
+        draws a pick staged at another base, a timed chain played as a chain perform, a clause's overlay, her seat's own
+        clips and detours, and a session's loop and its done; scramble: each choice's why is other text."""
+        self.setUp()
+        self.spatial._next_tick = self.now + 10 ** 6  # no random tick
+        self.spatial.stage = lambda: "normal"
+        self.registry.on_intent = self.spatial.motion_intent
+        self.spatial.set_capabilities("families", {"perform": None, "perform/chain": None, "sit": None})
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = families_pack(root)
+        path = pack / "animation" / "pose-families.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["clips"]["stretch"] = {"start": "relax", "end": "relax", "start_cm": 0, "end_cm": 0}
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        chooser = MotionChooser(pack)
+        if scramble:
+            for name in ("send", "tick"):
+                setattr(chooser, name, lambda *args, _call=getattr(chooser, name): [
+                    c.update(why="other text %s" % c["id"]) or c for c in _call(*args)])
+        self.spatial.use_motion(chooser)
+        self.spatial.set_motion_prefs({}, {**NO_OVERRIDES, "pools": {"idle.t1": [
+            {"clip": c, "weight": 1} for c in ("stretch", "muse_start", "nod")]}})
+        self.flush()
+        self.run_clock(60)
+        self.spatial.motion({"kind": "voice", "on": True})
+        self.spatial.motion({"kind": "clause", "intent": "explain"})
+        self.spatial.motion({"kind": "voice", "on": False})
+        self.run_clock(5)
+        self.spatial.offer(spatial._spec("sit", None, "tick", "routine:test", 0, spatial.POSTURE, ("user_drag",), 0.3,
+                                         600.0))
+        self.flush()
+        self.run_clock(90)  # past the minute of the seated budget
+        self.receipt(next(m for m in self.sent if m["type"] == "sit")["behavior_id"], "completed")
+        self.run_clock(5)
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(10)
+        self.registry.set_role_focus(role("done"), generation=self.generation)
+        self.run_clock(5)
+        return blank(self.log)
+
+    def test_she_sends_the_same_whatever_the_whys_say(self):
+        sent = self.sends(False)
+        kinds = {(m["type"], m.get("layer"), "chain" in m.get("clip", {}), "within" in m) for m in sent
+                 if m["event"] == "behavior"}
+        self.assertTrue({("perform", "base", True, False), ("perform", "overlay", False, False), ("sit", None, False, False),
+                         ("perform", "base", False, True)} <= kinds, kinds)
+        self.assertEqual(self.sends(True), sent)
 
 
 class WalkRoutine(ObserveRoutine):

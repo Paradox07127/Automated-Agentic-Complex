@@ -16,7 +16,7 @@ from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
 from character.interactions import preset
 from character.routine import Routine
-from motion.chooser import REGION_KEYS
+from motion.chooser import CHAINED_STEPS, REGION_KEYS
 from observation.session_focus import ACCOMPANY, ATTEND
 from observation.window_scene import WindowScene
 
@@ -29,6 +29,9 @@ BLOCKED_FOR = 60.0  # seconds a target that got `blocked` is not chosen again
 # seconds a type, for a perform its clip, action or motion, that got `rejected` / `unsupported` is not sent again
 UNSUPPORTED_FOR = 1800.0
 BUSY_FOR = 10.0  # seconds at most a proposal of hers that got `rejected` / `busy` waits for a sign her body came free
+# refusals that would refuse the same clip again later: the chooser moves on past a choice refused so (interrupt)
+# rather than undoing it, which would draw it again
+LASTING = ("unsupported", "switch_off")
 EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the renderer's terminal receipt
 LOCAL_BUSY_MAX = 15.0  # seconds her local reaction holds the chosen performs after its last busy motion_state
 RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready before it is over with not_ready
@@ -92,8 +95,6 @@ LOOP_TTL = 30.0  # ttl_s of a chosen base loop
 LOOP_RENEW = 10.0  # seconds before its ttl_s a chosen base loop that still holds is renewed
 HOLD_RETRY = 1.0  # seconds before the chooser's loop that does not run is proposed again
 ONE_SHOT_WAIT = 6.0  # seconds past a one-shot clip's length agentd still counts its perform as running
-GESTURES = ("speech.gesture", "speech_gestures")  # whys of the chooser's speech gestures
-CHAINED = ("next of ", "exit of ", "source return of ")  # why prefixes of a clip its chain plays after another
 # C1 snapshot `reactions` trigger -> the pack event whose pool the renderer draws from
 REACTION_EVENTS = {"click": "click.single", "pat": "pat.head", "pinch": "pinch.cheek", "drag_lift": "drag.lift",
                    "attention_left": "look.left", "attention_right": "look.right", "present": "present.snap",
@@ -101,7 +102,6 @@ REACTION_EVENTS = {"click": "click.single", "pat": "pat.head", "pinch": "pinch.c
                    "drop": "drag.land"}
 REGION_TRIGGERS = {"click_head": "head_top", "click_cheek": "cheek_l", "click_hand": "hand_l"}  # -> chooser region
 BASE_REACTIONS = ("drag_lift", "drop")  # reactions on the base layer while she sits, walks or holds an edge too
-SEAT_MOVES = ("enter ", "loop ")  # why prefixes of the chooser's own seat clips, which the sit plays itself
 # the least fade_s of a loop within a sit that the chooser leaves for the sit's own loop: HostSeat's offLoopReturnBlend
 WITHIN_FADE = 0.8
 RETURN_PRIORITY = 1  # the return performance's clips: above the chooser's own, so an idle tier does not cut them
@@ -139,6 +139,11 @@ def _key(spec):
     return (spec["type"], json.dumps(spec["target"], sort_keys=True), spec["trigger"]["source"],
             spec["trigger"]["event"], spec["display_session"], spec["turn_id"], spec.get('facing_yaw'),
             spec.get("layer"), json.dumps(spec.get("clip"), sort_keys=True))
+
+
+def _chained(choice, after=None):
+    """A chooser choice its chain plays after another clip, the clip `after` when given."""
+    return choice["kind"] == "chain" and choice["step"] in CHAINED_STEPS and after in (None, choice["after"])
 
 
 def _speech(s):
@@ -714,7 +719,7 @@ class Spatial:
             if phase == "rejected" and record["ended"] is None:
                 self._restore(record["behavior"]["replaces"], now)
                 if body["behavior_id"] == self._base_id and not record["spec"].get("loop"):
-                    self._unchoose(record)
+                    self._unchoose(record, phase, body.get("reason"))
             # what another character's renderer could not run says nothing of the one loaded now
             if phase == "rejected" and body.get("reason") == "unsupported" \
                     and record["character"] == self.capability_character:
@@ -740,7 +745,7 @@ class Spatial:
             if phase in ("cancelled", "rejected", "expired") and record["ended"] is None \
                     and body["behavior_id"] == self._base_id and record["spec"].get("loop") \
                     and self.chooser.pack.posture(record["spec"]["clip"]["id"]) != "stand":
-                self._unchoose(record)
+                self._unchoose(record, phase, body.get("reason"))
             if phase == "cancelled" and body.get("reason") == "user_play":
                 self._user_play = True  # its started may come after this receipt
             if body.get("reason") == "connection_lost":
@@ -770,15 +775,19 @@ class Spatial:
         for key in sorted(self.active, key=lambda i: self.active[i]["behavior"]["seq"]):
             self.active.move_to_end(key)
 
-    def _unchoose(self, record):
-        """The renderer rejected the chosen one-shot on the base layer: the chooser goes on from what that layer plays,
-        so a chain whose start it was is drawn again from its start rather than followed to its next clip. A rejected
-        standing loop stays the chooser's, which _hold proposes again."""
+    def _unchoose(self, record, phase, reason):
+        """The renderer rejected the chosen one-shot on the base layer, or ended a sitting loop: the chooser goes on from
+        what that layer plays, so a chain whose start it was is drawn again from its start rather than followed to its
+        next clip; a rejected one's plan is undone unless the chooser committed a later one or the reason lasts. A
+        rejected standing loop stays the chooser's, which _hold proposes again."""
         replaced = self.active.get(record["behavior"]["replaces"])
         if replaced is not None and replaced["spec"].get("chosen") and replaced["spec"]["layer"] == "base":
             self._base_id = replaced["behavior"]["behavior_id"]
         self._trace_clock()
-        self.chooser.interrupt(*self._played())
+        if phase == "rejected" and reason not in LASTING:
+            self.chooser.refused(record.get("plan"), reason or phase, *self._played())
+        else:
+            self.chooser.interrupt(*self._played())
 
     def receipt_trace(self, behavior_id):
         with self._lock:
@@ -1152,8 +1161,8 @@ class Spatial:
             choices = self.chooser.send(item)
             if item["kind"] == "clause":
                 ret["intent"] = item["intent"]
+            self._take(choices, "user", "return")
             if choices:
-                self._take(choices, "user", "return")
                 return True
         return False
 
@@ -1350,10 +1359,17 @@ class Spatial:
         self._take(self.chooser.send(item), source, item["kind"])
 
     def _take(self, choices, source, kind):
+        """The chooser's choices of one input or tick, to propose, and its moves without a path as motion.blend."""
+        blends = self.chooser.blends
+        if not (choices or blends):
+            return
+        # a tick of her own starts its own trace; the choices any other input made follow the newest input
+        cause = (self.trace_id(), None) if kind == "tick" else self.lane.newest or (self.trace_id(), None)
+        for attrs in blends:
+            self.lane.write("motion.blend", *cause, attrs)
+        blends.clear()
         if choices:
             clip, _, blend = self.chooser.playhead()
-            # a tick of her own starts its own trace; the choices any other input made follow the newest input
-            cause = (self.trace_id(), None) if kind == "tick" else self.lane.newest or (self.trace_id(), None)
             self._chosen += [(c, source, kind, blend if c["clip"] == clip else None, cause) for c in choices]
 
     def _propose(self, s, now):
@@ -1366,13 +1382,14 @@ class Spatial:
         does the chain after one; every other clip on the base layer. A refused one leaves the chooser's playhead on
         what the base layer plays. A chain the chooser starts on the base layer goes out as one chain perform when the
         renderer plays them (_chains): its steps go out with it, and a choice past its end waits for the renderer's.
-        cause: (trace_id, causation_id) of its motion.chosen."""
+        cause: (trace_id, causation_id) of its motion.chosen. The chooser commits the choice's plan once it is sent or
+        played, and undoes it when admit refuses it (but for her local reaction and the give-way)."""
         clip, why = choice["clip"], choice["why"]
-        chosen = {"clip": clip, "why": why, "t_s": choice["t_s"], "cause": cause}
+        chosen = {"clip": clip, "why": why, "t_s": choice["t_s"], "cause": cause, "plan": choice["plan"]}
         if self._seated:
-            self._choose_within(clip, why, source, blend, s, now, chosen)
+            self._choose_within(choice, source, blend, s, now, chosen)
             return
-        if why.startswith(SEAT_MOVES):  # chosen before the chooser heard she stood: only a sit plays these
+        if choice["kind"] == "seat":  # chosen before the chooser heard she stood: only a sit plays these
             self._trace_chosen(chosen, None, None)
             return
         ret = self._return
@@ -1382,20 +1399,21 @@ class Spatial:
                 return  # the chooser left the step's clip: the next step's clips play instead of this one
             self._return_over()
             ret = None
-        elif ret is not None and ret["clip"] is None and not why.startswith(("base before ", "toward ")):
+        elif ret is not None and ret["clip"] is None and not (choice.get("stage") or choice.get("toward")):
             ret["clip"] = clip
-        if kind == "clause" and why.startswith("base before "):
-            self._staged = why.removeprefix("base before ")  # the overlay needs no base to start from
+        if kind == "clause" and choice.get("stage"):
+            self._staged = choice["stage"]  # the overlay needs no base to start from
             self._trace_chosen(chosen, None, None)
             return
-        overlay = kind == "clause" or why in GESTURES or clip == self._staged \
-            or self._overlay is not None and why in tuple(prefix + self._overlay for prefix in CHAINED)
+        overlay = kind == "clause" or choice["kind"] == "gesture" or clip == self._staged \
+            or self._overlay is not None and _chained(choice, self._overlay)
         base = self.active.get(self._base_id)
         steps = self._steps(base)
         if not overlay:
             self._overlay = None
-            if steps is not None and clip in steps[1:] and why.startswith(CHAINED):
+            if steps is not None and clip in steps[1:] and _chained(choice):
                 self._chain_step(base, steps, clip)
+                self.chooser.commit(choice["plan"])
                 self._trace_chosen(chosen, "base", base["behavior"]["behavior_id"])
                 return  # a step the chain perform plays
             if steps is not None and base.get("ending"):
@@ -1405,18 +1423,19 @@ class Spatial:
                 self._trace_chosen(chosen, None, None)
                 return  # it goes out once the renderer has played the chain to its end
             if steps is None and base is not None and base["spec"]["clip"]["id"] == clip:
+                self.chooser.commit(choice["plan"])
                 self._trace_chosen(chosen, "base", base["behavior"]["behavior_id"])
                 return  # back on what the base layer plays
         spec = self._chosen_spec(clip, "overlay" if overlay else "base",
-                                 "user" if ret is not None else source or self._source(why), why, blend)
-        chain = None if overlay or ret is not None or why.startswith(CHAINED) or not self._chains() \
+                                 "user" if ret is not None else source or self._source(choice), why, blend)
+        chain = None if overlay or ret is not None or _chained(choice) or not self._chains() \
             else self._chain_clip(clip)
         if chain is not None:
             self._chain_spec(spec, chain)
         restart = chain is not None and steps is not None and steps[0] == clip
         if ret is not None:
             spec["priority"] = RETURN_PRIORITY
-        left = self._return_left(base) if not overlay and why.startswith("exit of ") else 0.0
+        left = self._return_left(base) if not overlay and _chained(choice) and choice["step"] == "exit" else 0.0
         if left > 0:  # the renderer plays the return's clip out first, and the chooser's clock waits with it
             spec.update(start="after_exit", lifetime=spec["lifetime"] + left)
         if self._user_play and not overlay:
@@ -1446,8 +1465,10 @@ class Spatial:
             # her local reaction plays on top, the give-way plays the rest loop: the chooser goes on as if it played
             if refused == "local" and not overlay:
                 self._refused_local.append((choice, source, kind, blend, cause))
-            elif refused not in ("local", "fullscreen"):
+            elif refused in LASTING:
                 self.chooser.interrupt(*self._played())
+            elif refused not in ("local", "fullscreen"):
+                self.chooser.refused(choice["plan"], refused, *self._played())
         elif overlay:
             self._overlay, self._staged = clip, None
         else:
@@ -1457,30 +1478,37 @@ class Spatial:
             if left > 0:
                 self.chooser.report_playhead(clip, -left)
 
-    def _choose_within(self, clip, why, source, blend, s, now, chosen):
+    def _choose_within(self, choice, source, blend, s, now, chosen):
         """A seated choice: her sit plays its own enter and loop, and a loop within it that the chooser leaves for that
         loop fades out; any other clip is a base perform within the sit. Before the chooser sits on the seat's loop its
-        clips are the standing ones it plays out and the enter, and after the sit ended there is nothing to play within."""
+        clips are the standing ones it plays out and the enter, and after the sit ended there is nothing to play within.
+        A refused one is undone in the chooser, whose seat plays on."""
+        clip, why = choice["clip"], choice["why"]
         sit = next((r for r in self.active.values() if r["behavior"]["type"] in SEATED), None)
         if self._user_play:
-            self._trace_chosen(chosen, "base", None, self._chosen_spec(clip, "base", source or self._source(why), why,
+            self._trace_chosen(chosen, "base", None, self._chosen_spec(clip, "base", source or self._source(choice), why,
                                                                        blend), "user_play")
+            self.chooser.refused(choice["plan"], "user_play")
             return
         if sit is None or not self.chooser.seated:
             self._trace_chosen(chosen, None, None)
             return
         within = self.active.get(self._within)
-        if why.startswith(SEAT_MOVES):
-            if why.startswith("loop ") and within is not None and within["spec"].get("loop"):
+        if choice["kind"] == "seat":
+            if choice["move"] == "loop" and within is not None and within["spec"].get("loop"):
                 self._end(within, "expired")
                 fade = round(min(max(WITHIN_FADE, blend or 0.0), c1.FADE_S[1]), 3)
                 self._cancel(within, "expired", "_choose_within", mode="fade_out", fade_s=fade)
+            self.chooser.commit(choice["plan"])
             self._trace_chosen(chosen, "base", sit["behavior"]["behavior_id"])  # the sit plays it
             return
-        spec = self._chosen_spec(clip, "base", source or self._source(why), why, blend)
+        spec = self._chosen_spec(clip, "base", source or self._source(choice), why, blend)
         spec["within"] = sit["behavior"]["behavior_id"]
-        if self._send(spec, s, now, chosen=chosen)[0]:
+        admitted, refused = self._send(spec, s, now, chosen=chosen)
+        if admitted:
             self._within = next(reversed(self.active))
+        elif refused not in LASTING:
+            self.chooser.refused(choice["plan"], refused)
 
     def _new_base(self, now):
         """The chosen perform just sent holds the base layer; a loop is kept for the next agentd until the renderer
@@ -1535,7 +1563,7 @@ class Spatial:
             return
         if blend is None:  # the chooser has blended into it: the renderer blends as a move to it does
             blend = pack.blend_in.get(clip, pack.crossfade)
-        spec = self._chosen_spec(clip, "base", self._source("hold"), "hold", blend)
+        spec = self._chosen_spec(clip, "base", self._source(), "hold", blend)
         if self._waits_busy(spec, now):  # it goes out at the first step after its wait is over
             return
         if not spec.get("rest") and s["fullscreen"]:
@@ -1553,13 +1581,15 @@ class Spatial:
             self._base_since = self.chooser.t_s
             self._held = True
 
-    def _source(self, why):
+    def _source(self, choice=None):
         """A chain's next, exit or source return clip after the chosen base perform that runs keeps that perform's
-        source."""
+        source; a pick from a session event's pool is the session's. choice: None for the chooser's loop held again."""
         base = self.active.get(self._base_id)
-        if base is not None and why in tuple(prefix + base["spec"]["clip"]["id"] for prefix in CHAINED):
+        if choice is not None and base is not None and _chained(choice, base["spec"]["clip"]["id"]):
             return base["spec"]["trigger"]["source"]
-        return "session" if why.startswith("session.") else "speech" if self.chooser.speaking else "tick"
+        if choice is not None and (choice.get("pool") or "").startswith("session."):
+            return "session"
+        return "speech" if self.chooser.speaking else "tick"
 
     def _chosen_spec(self, clip, layer, source, why, blend):
         """A perform of a chosen clip; a base loop is a rest loop when it is one of the pack's idle bases."""
@@ -2032,8 +2062,8 @@ class Spatial:
 
     def _send(self, spec, s, now, lapsed=(), chosen=None, renews=None):
         """Sends spec once admit lets it; a refused one is dropped, counted in diag(), logged and traced, and cancels
-        nothing. chosen: the chooser's choice it performs, traced as motion.chosen before what became of it; renews:
-        the record of the behavior it renews. Returns admit's answer."""
+        nothing. chosen: the chooser's choice it performs, traced as motion.chosen before what became of it, whose plan
+        the chooser commits once it is sent; renews: the record of the behavior it renews. Returns admit's answer."""
         admitted, reason = self.admit(spec, s, now, lapsed)
         if not admitted:
             self._refused[reason] = self._refused.get(reason, 0) + 1
@@ -2099,6 +2129,9 @@ class Spatial:
                   "session": (spec["display_session"], (spec["trigger"]["event"] or "").removeprefix("session_state:"))}
         if renewal and "running_at" in named:  # a renewed sit is still the same sit down
             record["running_at"] = named["running_at"]
+        if chosen is not None:
+            record["plan"] = chosen["plan"]
+            self.chooser.commit(chosen["plan"])
         self.active[behavior_id] = self.records[behavior_id] = record
         while len(self.records) > KEPT + len(self.active):  # the one that ended first goes
             del self.records[next(i for i in self.records if i not in self.active)]

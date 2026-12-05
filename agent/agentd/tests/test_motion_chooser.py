@@ -27,6 +27,11 @@ def replay(chooser, seconds, inputs=()):
     return chooser.choices[start:]
 
 
+def named(choices):
+    """Each choice as {t_s, clip, why}."""
+    return [{k: c[k] for k in ("t_s", "clip", "why")} for c in choices]
+
+
 class ChooserTest(unittest.TestCase):
     def test_idle_tier_starts_after_its_enter_time_and_returns_to_the_base(self):
         choices = replay(MotionChooser(PACK), 20)
@@ -68,7 +73,7 @@ class ChooserTest(unittest.TestCase):
     def test_an_event_plays_its_pool_and_waits_out_its_cooldown(self):
         greet = {"kind": "event", "key": "user.greet"}
         choices = replay(MotionChooser(PACK), 4.5, [dict(greet, t_s=2), dict(greet, t_s=3)])
-        self.assertEqual(choices, [{"t_s": 2.0, "clip": "wave", "why": "user.greet"},
+        self.assertEqual(named(choices), [{"t_s": 2.0, "clip": "wave", "why": "user.greet"},
                                    {"t_s": 4.0, "clip": "base_loop", "why": "return to base"}])
 
     def test_speech_lets_a_playing_one_shot_finish_before_the_base_changes(self):
@@ -76,14 +81,14 @@ class ChooserTest(unittest.TestCase):
         choices = replay(MotionChooser(PACK), 6, [{"kind": "event", "key": "user.greet", "t_s": 2},
                                                   {"kind": "text_line", "on": True, "t_s": 2.3},
                                                   {"kind": "text_line", "on": False, "t_s": 5}])
-        self.assertEqual(choices[0], {"t_s": 2.0, "clip": "wave", "why": "user.greet"})
+        self.assertEqual(named(choices)[0], {"t_s": 2.0, "clip": "wave", "why": "user.greet"})
         self.assertGreaterEqual(choices[1]["t_s"], 2.0 + 2.0 - 0.25 - FRAME, choices)
 
     def test_an_event_waits_for_a_playing_one_shot_and_then_plays(self):
         """wave is 2 s from t 2: session.done at 2.3 plays cheer once wave has played out, not over it."""
         choices = replay(MotionChooser(PACK), 7, [{"kind": "event", "key": "user.greet", "t_s": 2},
                                                   {"kind": "event", "key": "session.done", "t_s": 2.3}])
-        self.assertEqual(choices[0], {"t_s": 2.0, "clip": "wave", "why": "user.greet"})
+        self.assertEqual(named(choices)[0], {"t_s": 2.0, "clip": "wave", "why": "user.greet"})
         cheer = next(c for c in choices if c["clip"] == "cheer")
         self.assertGreaterEqual(cheer["t_s"], 2.0 + 2.0 - 0.25 - FRAME, choices)
 
@@ -122,8 +127,8 @@ CHAINS = ("nod", "shrug", "stretch", "wave", "think_loop", "to_relax", "sit_ente
 
 
 def prefs_pack(root, rows=ROWS):
-    """The demo pack in root with action rows, a motion graph, `crouch` (it starts on the floor) in the idle tier and a
-    `user.hover` pool of `glance`."""
+    """The demo pack in root with action rows, a motion graph, `crouch` (it starts on the floor, which `kneel` on the
+    graph's edges from the idle bases reaches) in the idle tier and a `user.hover` pool of `glance`."""
     pack = Path(root) / "prefs"
     shutil.copytree(PACK, pack)
 
@@ -137,18 +142,20 @@ def prefs_pack(root, rows=ROWS):
         m["clips"].update(crouch={"interruptible": True}, glance={"interruptible": True})
         m["idle_tiers"][0]["pool"].append({"clip": "crouch"})
         m["events"]["user.hover"] = {"pool": [{"clip": "glance"}], "interrupt": "user"}
-    added = [{"name": "crouch", "length": 1.0, "loop": False}, {"name": "glance", "length": 1.0, "loop": False}]
+    added = [{"name": c, "length": 1.0, "loop": False} for c in ("crouch", "glance", "kneel")]
     edit("actor/manifest.json", lambda d: d["clips"].extend(added))
     edit("animation/palette-contract.json",
          lambda d: d["clips"].extend({"name": c["name"], "loop": False} for c in added))
     edit("animation/intent-motion-map.json", motion_map)
     edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
-        crouch={"stance_start": "floor", "stance_end": "stand"}, glance={"stance_start": "stand", "stance_end": "stand"}))
+        crouch={"stance_start": "floor", "stance_end": "stand"}, glance={"stance_start": "stand", "stance_end": "stand"},
+        kneel={"stance_start": "stand", "stance_end": "floor"}))
     for section, section_rows in rows.items():
         edit(f"{section}/actions.json", lambda d, r=section_rows: d.update(actions=r))
     edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "motion-graph.json"}))
+    edges = [{"from": b, "to": "kneel", "kind": "start", "blend_s": 0.25} for b in ("base_loop", "relax_loop")]
     (pack / "animation" / "motion-graph.json").write_text(json.dumps(
-        {"schema": "endfield-motion-graph/v1", "chains": {c: {} for c in CHAINS}}), encoding="utf-8")
+        {"schema": "endfield-motion-graph/v1", "chains": {c: {} for c in CHAINS}, "edges": edges}), encoding="utf-8")
     return pack
 
 
@@ -268,6 +275,137 @@ class PoseFamilyTest(unittest.TestCase):
                 [after] = replay(chooser, 1.5)
                 self.assertEqual(after["clip"], "sit_enter" if item["kind"] == "sit" else "wave")
                 self.assertGreaterEqual(after["t_s"] - start, 1.0 - FRAME)  # muse_end plays out first
+
+
+TRANSITIONS = {  # name -> (length, loop, pose family row): a third base family and clips that move between families
+    "far_loop": (2.0, True, ("far", "far", 0, 0)),
+    "lean_in": (1.0, False, ("dialog", "relax", 0, 0)),
+    "lean_out": (1.0, False, ("relax", "dialog", 0, 0)),
+    "far_in": (1.0, False, ("dialog", "far", 0, 0)),
+}
+
+
+def transitions_pack(root):
+    """families_pack with the base family `far` (far_loop) and a motion graph whose edges carry her between families:
+    base_loop -> lean_in (to relax), relax_loop -> lean_out (to the dialog hub), base_loop -> far_in (to far), and
+    relax_loop -> base_loop, a blend over their 10 cm gap; nothing leaves far."""
+    pack = families_pack(root)
+
+    def edit(name, change):
+        path = pack / name
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        change(doc)
+        path.write_text(json.dumps(doc), encoding="utf-8")
+
+    def families(doc):
+        doc["bases"]["far"] = "far_loop"
+        doc["family_gaps_cm"] = {"dialog": {"relax": 10.0, "far": 30.0}, "relax": {"dialog": 10.0, "far": 30.0},
+                                 "far": {"dialog": 30.0, "relax": 30.0}}
+        doc["clips"].update({n: dict(zip(("start", "end", "start_cm", "end_cm"), r[2])) for n, r in TRANSITIONS.items()})
+    edit("actor/manifest.json", lambda d: d["clips"].extend(
+        {"name": n, "length": r[0], "loop": r[1]} for n, r in TRANSITIONS.items()))
+    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
+        {"name": n, "loop": r[1]} for n, r in TRANSITIONS.items()))
+    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
+        {n: {"stance_start": "stand", "stance_end": "stand"} for n in TRANSITIONS}))
+    edit("animation/pose-families.json", families)
+    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "motion-graph.json"}))
+    edges = [("base_loop", "lean_in", "base", 0.4, 0.0), ("relax_loop", "lean_out", "end", 0.3, 0.0),
+             ("base_loop", "far_in", "start", 0.2, 0.0), ("relax_loop", "base_loop", "base", 0.6, 10.0)]
+    (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": [
+        {"from": a, "to": b, "kind": kind, "blend_s": blend, "runtime_gap_cm": gap} for a, b, kind, blend, gap in edges]}),
+        encoding="utf-8")
+    return pack
+
+
+class TransitionTest(unittest.TestCase):
+    """Moves between pose families: a graph edge's clip, two over the hub, else a blend she notes."""
+
+    def setUp(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.pack = transitions_pack(root)
+
+    def test_a_path_takes_an_edge_else_two_over_the_hub_else_none(self):
+        chooser = MotionChooser(self.pack)
+        self.assertEqual(chooser.path("base_loop", "relax"), ["lean_in"])
+        self.assertEqual(chooser.path("relax_loop", "dialog"), ["lean_out"])  # not the edge that blends over the gap
+        self.assertEqual(chooser.path("relax_loop", "far"), ["lean_out", "far_in"])
+        self.assertIsNone(chooser.path("far_loop", "relax"))
+        self.assertEqual(chooser.path("lean_in", "relax"), [])
+
+    def think(self, chooser, at=None):
+        """Her base for a task from `at`, with the clips and blends that move her there."""
+        replay(chooser, 1)
+        if at is not None:
+            chooser.report_playhead(at, 0.0)
+        moves = []
+
+        def take(choices):
+            clip, _, blend = chooser.playhead()
+            moves.extend((c["clip"], c["kind"], blend if c["clip"] == clip else None) for c in choices)
+        take(chooser.send({"kind": "intent", "intent": "think"}))
+        for _ in range(round(3 * 60)):
+            take(chooser.tick(FRAME))
+        return moves
+
+    def test_a_move_to_another_family_plays_its_path_with_the_edge_s_blend_and_the_user_s_wins(self):
+        self.assertEqual(self.think(MotionChooser(self.pack))[:2],
+                         [("lean_in", "bridge", f32(0.4)), ("relax_loop", "base", f32(0.25))])
+        chooser = MotionChooser(self.pack)
+        chooser.set_motion_overrides({}, {}, {"lean_in": 1.5})
+        self.assertEqual(self.think(chooser)[0], ("lean_in", "bridge", f32(1.5)))
+        self.assertEqual(chooser.blends, [])
+
+    def test_a_move_without_a_path_blends_over_the_gap_and_notes_it(self):
+        chooser = MotionChooser(self.pack)
+        self.assertEqual(self.think(chooser, at="far_loop")[0], ("relax_loop", "blend", blend_seconds(f32(30))))
+        self.assertEqual(chooser.blends, [{"from": "far", "to": "relax", "from_clip": "far_loop", "to_clip": "relax_loop",
+                                           "gap_cm": 30.0, "blend_s": round(blend_seconds(f32(30)), 3),
+                                           "skipped": False}])
+
+
+class RefusalTest(unittest.TestCase):
+    """A choice admit or the renderer refused leaves the chooser as if it had never drawn it."""
+
+    def tier(self, chooser, seconds):
+        return [c for c in replay(chooser, seconds) if c["why"] == "idle.t1"]
+
+    def first_pick(self, chooser):
+        while True:
+            pick = next((c for c in chooser.tick(FRAME) if c["why"] == "idle.t1"), None)
+            if pick is not None:
+                return pick
+
+    def assertDrawsAsUntouched(self, chooser):
+        """Its next tier picks are those of an untouched chooser, at the same gaps: the same draws and budget."""
+        untouched, after = self.tier(MotionChooser(PACK), 240), self.tier(chooser, 240)
+        gaps = lambda picks: [round(b["t_s"] - a["t_s"], 2) for a, b in zip(picks, picks[1:5])]  # noqa: E731
+        self.assertEqual([c["clip"] for c in after[:5]], [c["clip"] for c in untouched[:5]])
+        self.assertEqual(gaps(after), gaps(untouched))
+
+    def test_a_pick_admit_refused_is_undone(self):
+        chooser = MotionChooser(PACK)
+        pick = self.first_pick(chooser)
+        chooser.refused(pick["plan"], "stage", "base_loop", 0.0)
+        self.assertDrawsAsUntouched(chooser)
+
+    def test_a_pick_the_renderer_rejected_after_it_was_sent_is_undone(self):
+        chooser = MotionChooser(PACK)
+        pick = self.first_pick(chooser)
+        chooser.commit(pick["plan"])
+        replay(chooser, 0.5)
+        chooser.refused(pick["plan"], "busy", "base_loop", 0.0)
+        self.assertDrawsAsUntouched(chooser)
+
+    def test_a_pick_refused_after_a_later_choice_was_committed_stays_drawn(self):
+        chooser = MotionChooser(PACK)
+        pick = self.first_pick(chooser)
+        chooser.commit(pick["plan"])
+        back = next(c for _ in range(600) for c in chooser.tick(FRAME))
+        chooser.commit(back["plan"])
+        chooser.refused(pick["plan"], "busy", "base_loop", 0.0)
+        self.assertNotEqual(self.tier(chooser, 60)[0]["clip"], pick["clip"])  # no-repeat moves on from it
 
 
 class MotionSettingsTest(unittest.TestCase):
@@ -391,7 +529,7 @@ class MotionSettingsTest(unittest.TestCase):
 
     def test_bust_framing_still_plays_a_required_row_s_clips(self):
         rows = {**ROWS, "animation": ROWS["animation"] + [
-            {"id": "idle_crouch", "section": "idle", "clips": ["crouch"], "required_reason": "rest"}]}
+            {"id": "idle_crouch", "section": "idle", "clips": ["kneel", "crouch"], "required_reason": "rest"}]}
         chooser = MotionChooser(prefs_pack(self.root / "required", rows))
         chooser.set_framing("bust")
         self.assertIn("crouch", self.clips(chooser))

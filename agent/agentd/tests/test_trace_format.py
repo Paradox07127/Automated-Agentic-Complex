@@ -186,6 +186,13 @@ class TraceFormatTest(unittest.TestCase):
                          [])
         self.assertIn("motion.state needs attrs.behavior_id",
                       validate_event({**state, "attrs": {k: v for k, v in state["attrs"].items() if k != "behavior_id"}}))
+        blend = {**chosen, "kind": "motion.blend", "attrs": {"from": "dialog", "to": "relax", "from_clip": "base_loop",
+                                                             "to_clip": "relax_loop", "gap_cm": 28.6, "blend_s": 0.672,
+                                                             "skipped": False}}
+        self.assertEqual(validate_event(blend), [])
+        self.assertEqual(validate_event({**blend, "attrs": {**blend["attrs"], "from": "air", "to": "stand",
+                                                            "gap_cm": None, "blend_s": None, "skipped": True}}), [])
+        self.assertIn("bad attrs.skipped: None", validate_event({**blend, "attrs": {**blend["attrs"], "skipped": None}}))
 
     def test_the_motion_lane_s_replay_inputs(self):
         base = {k: v for k, v in sample()[16].items() if k != "text"}
