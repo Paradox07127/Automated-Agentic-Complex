@@ -102,11 +102,11 @@ describe('控制台 offline', () => {
     expect(screen.getByRole('group', { name: '组件状态' }).querySelector('[data-stub="PowerMark"]')?.closest('span[data-failed]')?.textContent).toContain('后台');
   });
 
-  it('greys 快速输入 and 免打扰 as 未接入', () => {
+  it('greys 快速输入 as 未接入', () => {
     open();
-    const quick = screen.getByRole('button', { name: '快速输入' });
-    expect(quick.getAttribute('aria-disabled') ?? (quick as HTMLButtonElement).disabled.toString()).toBeTruthy();
-    expect(quick.closest('[data-stub="WatchKey"]')?.textContent).toContain('未接入');
+    const quick = screen.getByRole('button', { name: '快速输入' }) as HTMLButtonElement;
+    expect(quick.disabled).toBe(true);
+    expect(quick.title).toContain('未接入');
   });
 });
 

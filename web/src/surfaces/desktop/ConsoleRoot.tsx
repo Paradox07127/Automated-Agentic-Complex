@@ -24,8 +24,9 @@ export function ConsoleRoot() {
   // The native host waits for this subscription even while the menu is closed.
   const anchor = useAnchor();
   const room = anchor?.room.height ?? 0;
-  const shadowRoom = 12; // The root's 4 pt top and 8 pt bottom padding.
-  const maxHeight = room > shadowRoom ? Math.floor(room) - shadowRoom : undefined;
+  // desktop-layout.ts's CONSOLE_LIFT, the larger of its gaps from the menu bar or taskbar, and as much at the far edge.
+  const clear = 24;
+  const maxHeight = room > clear ? Math.floor(room) - clear : undefined;
   const state = useDesktopState();
   const presence = usePresence();
   const command = useCommand();

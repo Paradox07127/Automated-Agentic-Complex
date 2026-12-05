@@ -748,9 +748,6 @@
   "src/surfaces/desktop/ComputerUseRoot.module.css": {
     "space": 10
   },
-  "src/surfaces/desktop/ConsoleRoot.module.css": {
-    "space": 4
-  },
   "src/surfaces/desktop/PhotoRoot.module.css": {
     "fontPx": 7,
     "space": 16
@@ -796,7 +793,8 @@
   },
   "src/surfaces/desktop/cmd/console/ConsoleSlot.module.css": {
     "fontPx": 4,
-    "space": 18
+    "space": 15,
+    "radius": 1
   },
   "src/surfaces/desktop/cmd/input/QuickInput.module.css": {
     "space": 1
@@ -1023,14 +1021,6 @@
     "space": 7
   },
   "src/ui/game/DeviceRow.tsx": {
-    "btn": 1
-  },
-  "src/ui/game/ExitKey.module.css": {
-    "fontPx": 1,
-    "space": 2,
-    "radius": 1
-  },
-  "src/ui/game/ExitKey.tsx": {
     "btn": 1
   },
   "src/ui/game/ExpandRow.module.css": {

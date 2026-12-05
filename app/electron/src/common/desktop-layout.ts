@@ -121,11 +121,10 @@ export const TORSO = { from: 0.45, to: 0.86, half: 0.12 } as const;
 export const FACE = { from: 0.84, to: 1, half: 0.06 } as const;
 /** The wheel's page is this many CSS px a side (GameWheel's box). */
 export const WHEEL_PANEL = 520;
-/** The console page's transparent padding around its card (ConsoleRoot.module.css `.root`): `lead` on the left and top,
- *  `trail` on the right and bottom, where the card's shadow falls. */
-export const CONSOLE_INSET = { lead: 4, trail: 8 } as const;
-/** The console card's top below the menu bar. */
+/** The console card's top below the menu bar, as macOS hangs its menu bar panels; its foot above a taskbar at the bottom,
+ *  where Windows 11 stands its tray flyouts. */
 export const CONSOLE_DROP = 4;
+export const CONSOLE_LIFT = 12;
 
 const maxX = (r: Rect) => r.x + r.w;
 const maxY = (r: Rect) => r.y + r.h;
@@ -470,8 +469,8 @@ class Pass {
     return f.y >= maxY(k) - 0.001 ? 'above' : 'below';
   }
 
-  /** Rule 5: on the menu bar button's screen, the card inside the page's inset hangs `CONSOLE_DROP` below the menu bar with
-   *  its right edge on the button's, kept on screen; it stays there even over her. */
+  /** Rule 5: on the menu bar button's screen, the card hangs `CONSOLE_DROP` below the menu bar (stands `CONSOLE_LIFT` above
+   *  a taskbar) with its right edge on the button's, kept on screen; it stays there even over her. */
   console(r: PanelRequest): PanelPlacement {
     this.memory.console = { side: 'status', candidate: null, since: 0, hiddenAt: null };
     return this.placed(this.consoleFrame(r), 'status', r);
@@ -481,15 +480,11 @@ class Pass {
     const item = r.statusItem ?? null;
     const s = (item && this.input.screens.find((x) => boxContains(x.frame, { x: midX(item), y: midY(item) }))) || this.screen;
     const v = inset(s.visibleFrame, EDGE);
-    const { lead, trail } = CONSOLE_INSET;
-    const { w, h } = r.size, cardWidth = w - lead - trail;
-    const cardX = Math.max(Math.min(item ? maxX(item) : maxX(v), maxX(v)) - cardWidth, v.x);
+    const { w, h } = r.size;
+    const x = Math.max(Math.min(item ? maxX(item) : maxX(v), maxX(v)) - w, v.x);
     // A button in a taskbar at the bottom (Windows) has the card stand on the taskbar instead.
-    if (item && midY(item) < midY(s.frame)) {
-      return { x: cardX - lead, y: Math.max(maxY(item), s.visibleFrame.y) + CONSOLE_DROP - trail, w, h };
-    }
-    const top = (item ? item.y : maxY(s.visibleFrame)) - CONSOLE_DROP;
-    return { x: cardX - lead, y: top + lead - h, w, h };
+    if (item && midY(item) < midY(s.frame)) return { x, y: Math.max(maxY(item), s.visibleFrame.y) + CONSOLE_LIFT, w, h };
+    return { x, y: (item ? item.y : maxY(s.visibleFrame)) - CONSOLE_DROP - h, w, h };
   }
 
   /** Rules 3–5 when docked: the bubble becomes the subtitle bar under the menu bar when she is hidden, fullscreen, offscreen

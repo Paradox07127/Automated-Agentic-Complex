@@ -55,7 +55,7 @@ describe('控制台 panel', () => {
       far: false, toHead: null, room: { width: 900, height: 300 } }));
     flush(() => send({ kind: 'openConsole' }));
     const menu = screen.getByRole('dialog', { name: 'Agentic Complex 菜单' });
-    expect(menu.style.maxHeight).toBe('288px');
+    expect(menu.style.maxHeight).toBe('276px');
     fireEvent.click(screen.getByRole('button', { name: '关闭菜单' }));
     expect(screen.queryByRole('dialog', { name: 'Agentic Complex 菜单' })).toBeNull();
     expect(unsubscribe).not.toHaveBeenCalled();
@@ -199,13 +199,13 @@ describe('控制台 page links', () => {
     });
     mount();
     flush(() => send({ kind: 'openConsole' }));
-    fireEvent.click(await screen.findByRole('button', { name: '退出' }));
+    fireEvent.click(await screen.findByRole('button', { name: '退出 Agentic Complex' }));
     expect(action).not.toHaveBeenCalled();
     expect(screen.getByRole('alertdialog', { name: '退出确认' })).toBeTruthy();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('alertdialog', { name: '退出确认' })).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Agentic Complex 菜单' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '退出' }));
+    fireEvent.click(screen.getByRole('button', { name: '退出 Agentic Complex' }));
     fireEvent.click(within(screen.getByRole('alertdialog', { name: '退出确认' })).getByRole('button', { name: '退出' }));
     expect(action).toHaveBeenCalledExactlyOnceWith('quit');
   });

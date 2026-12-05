@@ -1,13 +1,8 @@
-/* Shrink-wrapped: the panel takes this box's size; empty while the console is closed. desktop-layout.ts CONSOLE_INSET:
-   4 on the left and top, 8 on the right and bottom, where the card's shadow falls. */
+/* Shrink-wrapped: the panel takes the card's size; empty while the console is closed. */
 .root {
   position: relative;
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
   background: transparent;
-}
-
-.root:not(:empty) {
-  padding: 4px 8px 8px 4px;
 }

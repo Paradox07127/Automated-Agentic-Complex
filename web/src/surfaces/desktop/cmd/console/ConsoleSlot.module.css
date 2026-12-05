@@ -1,5 +1,5 @@
-/* The menu bar popover: the watch panel in miniature on a glass plate with the map's dot grid, its cards and keys
-   rounded; the head stays put while the middle scrolls. */
+/* The menu bar popover: the watch panel in miniature on a plate with the map's dot grid, radius 12 like the system's own
+   menu bar and taskbar panels, no shadow; the head stays put while the middle scrolls. */
 .card {
   position: relative;
   display: flex;
@@ -7,16 +7,17 @@
   width: 344px;
   min-height: 0;
   border: 1.5px solid color-mix(in srgb, var(--ef-text-1) 30%, transparent);
+  border-radius: 12px;
+  overflow: hidden;
   background:
     radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ef-text-1) 7%, transparent) 1px, transparent 1.5px) 0 0 / 16px 16px,
     linear-gradient(180deg, color-mix(in srgb, var(--ef-text-1) 7%, var(--ef-bg-base)), var(--ef-bg-base) 55%, color-mix(in srgb, var(--ef-hud-shade) 6%, var(--ef-bg-base)));
-  box-shadow: var(--ef-shadow-card);
   color: var(--ef-text-1);
   font: var(--ef-fs-body) / var(--ef-lh-body) var(--ef-font-sans);
   animation: console-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter);
 }
 
-/* Head: the name, 退出, 设置 and the close key. */
+/* Head: the name, 设置, 退出 and the close key. */
 .head {
   position: relative;
   display: flex;
@@ -107,13 +108,22 @@
   overflow: hidden;
 }
 
-/* 打开主窗口 as a capsule, its icon block a disc at the round end. */
-.body [data-stub='YellowKey'] > span {
-  clip-path: inset(0 round 999px);
+/* Her card and 打开主窗口 on one row, the key as tall as the card. */
+.hero {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: stretch;
 }
 
-.body [data-stub='YellowKey'] > span > span:first-child {
-  clip-path: circle(50%);
+.hero > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.hero [data-stub='YellowKey'] {
+  --yk-w: 84px;
+  --yk-h: 66px;
+  flex: none;
 }
 
 .more {
@@ -124,16 +134,11 @@
   white-space: nowrap;
 }
 
-/* The four keys; the right edge leaves room for the last key's plate. */
+/* The four keys; the edges leave room for the keys' plates. */
 .keys {
   display: flex;
   justify-content: space-between;
-  padding: 2px 4px 4px 0;
-}
-
-/* An on key's yellow band follows the rounded foot. */
-.keys [aria-pressed='true'] [data-tone] > span > span:first-child {
-  border-radius: 0 0 var(--console-r) var(--console-r);
+  padding: var(--ef-sp-2) var(--ef-sp-4) var(--ef-sp-4);
 }
 
 .note {
