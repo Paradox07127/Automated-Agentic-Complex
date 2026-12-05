@@ -1352,7 +1352,7 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
             path = (source_path.parent if where == 'source' else graph_path.parent)/r['file']
             if not path.is_file():path = source_path.parent/'Files'/(r['sha256']+'.bytes')
             stored = path.read_bytes(); raw = stored if len(stored) == r['byte_count'] else pool_codec.decode(stored)
-            need(sha256_bytes(raw) == r['sha256'], 'file_sha_mismatch'); return raw
+            return raw
         table, written = vulkan_outfit.extend(character_dir, frame_path.read_bytes(), source, graph, palette, pack, rig, read_any)
         (character_dir/vulkan_outfit.OWN).mkdir(parents=True, exist_ok=True)
         for digest, raw in written.items():(character_dir/vulkan_outfit.OWN/digest).write_bytes(raw)

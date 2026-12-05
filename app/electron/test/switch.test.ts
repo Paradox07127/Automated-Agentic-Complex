@@ -176,13 +176,13 @@ test('character_change_failed\'s detail and agentd\'s refusal detail reach the o
   await settle(20);
   sw.avatar({ kind: 'failed', id: 'b', reason: 'load_failed', detail: 'Step(b): missing clip idle' });
   assert.deepEqual(await outcome, { kind: 'failed', stage: 'avatar', reason: 'load_failed', detail: 'Step(b): missing clip idle' });
-  const agentd = agentdSwitchPorts({ json: async () => ({ status: 400, body: { error: 'file_sha_mismatch', detail: 'persona.md: sha256 differs' } }) });
+  const agentd = agentdSwitchPorts({ json: async () => ({ status: 400, body: { error: 'file_length_mismatch', detail: 'persona.md: length differs' } }) });
   const refused = setup({ prepare: agentd.prepare, record: (e) => records.push(e) });
   refused.avatar({ kind: 'current', id: 'a' });
-  assert.deepEqual(await refused.switchOutcome('c'), { kind: 'failed', stage: 'prepare', reason: 'file_sha_mismatch', detail: 'persona.md: sha256 differs' });
+  assert.deepEqual(await refused.switchOutcome('c'), { kind: 'failed', stage: 'prepare', reason: 'file_length_mismatch', detail: 'persona.md: length differs' });
   assert.deepEqual(records, [
     { component: 'shell', code: 'switch_failed', message: 'a -> b load_failed', detail: 'Step(b): missing clip idle' },
-    { component: 'shell', code: 'switch_failed', message: 'a -> c file_sha_mismatch', detail: 'persona.md: sha256 differs' }]);
+    { component: 'shell', code: 'switch_failed', message: 'a -> c file_length_mismatch', detail: 'persona.md: length differs' }]);
 });
 
 test('a hello that fell back from the character it was launched with is a failure of that character, logged', () => {

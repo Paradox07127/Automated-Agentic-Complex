@@ -32,7 +32,6 @@ export type FailureCode =
   | 'host_exit'
   | 'startup_timeout'
   | 'unknown_character'
-  | 'file_sha_mismatch'
   | 'file_length_mismatch'
   | 'catalog_character_identity_mismatch'
   | 'missing_or_escaping_file'

@@ -114,14 +114,14 @@ describe('P7 live preview', () => {
 
 describe('P10 package import', () => {
   it('shows a check failure inline: the table reason and next step, the code and the tool detail under 详情', () => {
-    const candidates: PackageCandidate[] = [{ index: 0, source: '/p/x', file: 'x', error: 'file_sha_mismatch: runtime/frame.bin sha256 differs' }];
+    const candidates: PackageCandidate[] = [{ index: 0, source: '/p/x', file: 'x', error: 'file_length_mismatch: runtime/frame.bin length differs' }];
     render(<PackageDialog candidates={candidates} onInstall={noop} onCancel={noop} />);
     const item = document.querySelector('[data-package="0"]') as HTMLElement;
-    expect(item.textContent).toContain(row('file_sha_mismatch').user_reason);
-    expect(item.textContent).toContain(row('file_sha_mismatch').user_next);
-    expect(item.textContent).toContain('代码 file_sha_mismatch');
+    expect(item.textContent).toContain(row('file_length_mismatch').user_reason);
+    expect(item.textContent).toContain(row('file_length_mismatch').user_next);
+    expect(item.textContent).toContain('代码 file_length_mismatch');
     fireEvent.click(within(item).getByRole('button', { name: /详情/ }));
-    expect(item.querySelector('[data-part="raw"]')?.textContent).toBe('runtime/frame.bin sha256 differs');
+    expect(item.querySelector('[data-part="raw"]')?.textContent).toBe('runtime/frame.bin length differs');
   });
 
   it('says each install failure from the table, and an unknown code as the import not finishing with its code', async () => {
