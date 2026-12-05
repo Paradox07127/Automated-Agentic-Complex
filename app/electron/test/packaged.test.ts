@@ -8,7 +8,7 @@ import { rendererPreflight } from '../src/common/components.ts';
 import { ConfigError, IDS } from '../src/common/config.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
-import { nodePorts, packagedConfigPath, packagedContents, preparePackaged, webRoot } from '../src/main/packaged.ts';
+import { nodePorts, packagedConfigPath, packagedContents, type PackagedPorts, preparePackaged, webRoot } from '../src/main/packaged.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
 import { fakeTools, ID, packagedApp, temp, write } from './packaged-app.ts';
 
