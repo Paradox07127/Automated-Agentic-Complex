@@ -123,7 +123,7 @@ def main():
             else: export_package(args.source, args.output)
             result = dict(file=str(args.output), stripped_appearances=stripped)
         else:
-            package = Package(args.source); result = dict(id=package.id, sha256=package.sha256, capabilities=package.document["capabilities"])
+            package = Package(args.source); result = dict(id=package.id, sha256=package.sha256, capabilities=package.capabilities)
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except BAD_PACKAGE as error:

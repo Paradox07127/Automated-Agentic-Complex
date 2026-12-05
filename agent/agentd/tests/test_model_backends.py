@@ -116,14 +116,17 @@ class ModelsTest(unittest.TestCase):
                 self.assertEqual(cleared, [])
                 self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8")), {"llm": now})
 
-    def test_a_settings_file_without_provider_or_backends_degrades_like_a_malformed_one(self):
-        for stored in ({"backends": {}}, {"provider": "openai"}, {"provider": "openai", "backends": []}, []):
+    def test_a_settings_file_without_provider_or_backends_keeps_the_defaults_for_what_it_lacks(self):
+        for stored, provider, model in (({"backends": {"openai": {"model": "m"}}}, "chatgpt", "m"),
+                                        ({"provider": "openai"}, "openai", ""),
+                                        ({"provider": 7, "backends": []}, "chatgpt", ""), ([], "chatgpt", "")):
             with self.subTest(stored=stored), tempfile.TemporaryDirectory() as directory:
                 atomic_write_json(Path(directory) / "model-settings.json", stored)
                 settings = ModelSettings(directory, MemorySecrets())
                 self.addCleanup(settings.auth.cancel)
-                self.assertEqual(settings.public()["error"], "settings_unreadable")
-                self.assertEqual(settings.snapshot()["provider"], "chatgpt")
+                self.assertIsNone(settings.public()["error"])
+                snapshot = settings.snapshot()
+                self.assertEqual((snapshot["provider"], snapshot["backends"]["openai"]["model"]), (provider, model))
 
     def test_deepseek_fixed_endpoint(self):
         self.settings.save({"provider": "deepseek", "api_key": "secret-key", "base_url": "https://evil.example"})

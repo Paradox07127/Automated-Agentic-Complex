@@ -176,6 +176,15 @@ class CharacterLibraryTests(unittest.TestCase):
                 with self.assertRaisesRegex(PackageError, code): repository.package("two")
                 definition.chmod(0o644); definition.write_bytes(good)
 
+    def test_installing_a_character_carries_forward_another_that_fails_to_load(self):
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        definition = library.package("one").root / "character.json"
+        escaping = json.loads(definition.read_bytes()); escaping["components"]["persona"]["card"]["file"] = "../../outside.json"
+        write_json(definition, escaping)
+        src2 = self.root / "two"; fixture(src2, "two")
+        self.assertEqual(sorted(e["id"] for e in library.install(src2)["characters"]), ["one", "two"])
+
     def test_snapshot_skips_bad_and_repeated_entries_and_an_unknown_default(self):
         library = Library(self.root / "library")
         one = dict(id="one", definition=dict(file="packages/one/1.0.0/character.json"))

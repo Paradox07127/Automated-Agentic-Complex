@@ -125,8 +125,7 @@ class Repository:
             paths.append(path)
             stamps += _stamps([path])
             manifest = read_json(path)
-            if not isinstance(manifest, dict) or manifest.get("schema") != "metal-native-character-bundle/v1" or not isinstance(
-                    manifest.get("characters"), list):
+            if not isinstance(manifest, dict) or not isinstance(manifest.get("characters"), list):
                 raise PackageError("invalid_native_catalog")
         checks, packages, unavailable = {}, {}, {}
         for entry in snapshot["characters"]:

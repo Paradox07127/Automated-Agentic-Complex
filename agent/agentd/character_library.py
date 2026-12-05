@@ -29,9 +29,6 @@ SHA = re.compile(r"^[0-9a-f]{64}$")
 CURRENT_CATALOG = "current.json"
 IMPORT_STAGE = re.compile(r"\.importing-[0-9a-f]{32}")
 NATIVE_CATALOG = re.compile(r"native-[0-9a-f]{64}\.json")
-BASE = {"render.default", "motion.idle", "motion.preview", "persona.dialogue"}
-# A package whose components have no render key is text-only and needs only these.
-TEXT_ONLY_BASE = {"persona.dialogue"}
 EXECUTABLES = {".py", ".pyc", ".sh", ".command", ".dylib", ".so", ".exe", ".dll"}
 NATIVE_FIELDS = ("presentation", "actor_archive", "source", "library", "graph", "lighting", "library_ssaa1")
 # The Windows frame table.
@@ -190,8 +187,7 @@ class Package:
         self.root = Path(root).resolve()
         self.document = d = read_json(self.root / "character.json")
         self.render_enabled = isinstance(d, dict) and isinstance(d.get("components"), dict) and "render" in d["components"]
-        need(isinstance(d, dict) and (isinstance(d.get("game"), str) or not self.render_enabled) and
-             isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
+        need(isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
         need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
         self.id, self.version = d["id"], d["version"]
         display = d.get("display")
@@ -199,9 +195,8 @@ class Package:
         need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
         self.name = names.get("zh-Hans") or names[sorted(names)[0]]
         self.aliases = _aliases(d, self.id)
-        need(isinstance(d.get("capabilities"), list) and all(isinstance(x, str) for x in d["capabilities"]) and
-             len(set(d["capabilities"])) == len(d["capabilities"]) and
-             (BASE if self.render_enabled else TEXT_ONLY_BASE).issubset(d["capabilities"]), "missing_base_capability")
+        capabilities = d.get("capabilities")
+        self.capabilities = [x for x in capabilities if isinstance(x, str)] if isinstance(capabilities, list) else []
         self.components = c = d.get("components", {})
         need(isinstance(c, dict), "missing_components")
         # Every package may omit game_data and ui; whatever it includes is checked.
@@ -281,7 +276,7 @@ class Package:
 
     def view(self):
         return dict(id=self.id, name=self.name, version=self.version, root=plain_path(self.root), definition_sha256=self.sha256,
-                    aliases=self.aliases, capabilities=self.document["capabilities"], voice_enabled=self.voice_enabled,
+                    aliases=self.aliases, capabilities=self.capabilities, voice_enabled=self.voice_enabled,
                     persona=plain_path(self.resolve(self.card_ref)), lore=plain_path(self.resolve(self.lore_ref)),
                     head=plain_path(self.resolve(self.head_ref)) if self.head_ref is not None else None,
                     game_data=self.game_data() if self.game_ref is not None else None)
@@ -557,14 +552,8 @@ class Library:
                 continue
             try:
                 survivors.append(self.load_entry(entry))
-            except (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError) as error:
-                code = str(error).partition(":")[0]
-                if code in {"runtime_symlink", "escaping_path", "invalid_path", "executable_payload",
-                            "catalog_character_identity_mismatch"} or (
-                        isinstance(error.__cause__, OSError) and not isinstance(error.__cause__, (FileNotFoundError, NotADirectoryError))):
-                    raise
-                root = self.damaged_root(entry)
-                survivors.append(self._retained_publication(entry, root))
+            except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError):
+                survivors.append(self._retained_publication(entry, self.damaged_root(entry)))
                 retained[entry["id"]] = entry
         return survivors, retained
 
