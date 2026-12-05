@@ -1143,6 +1143,9 @@
   "src/ui/game/StatusRow.module.css": {
     "space": 1
   },
+  "src/ui/game/StatusRow.tsx": {
+    "btn": 1
+  },
   "src/ui/game/Stepper.module.css": {
     "fontPx": 7,
     "color": 22,

@@ -23,6 +23,24 @@
   background: color-mix(in srgb, var(--ef-g-watch-map) 75%, transparent);
 }
 
+button.item {
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.item:hover {
+  background: color-mix(in srgb, var(--ef-g-btn-hover) 75%, transparent);
+}
+
+button.item:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
 .item[data-failed] {
   border-left-color: var(--ef-g-yellow);
 }

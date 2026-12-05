@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { getBridge, type ProcessState, type RecentAnnouncement } from '../../../../bridge';
 import type { RuntimeChildState, RuntimeSnapshot } from '../../../../bridge/runtimeSnapshot';
 import { voiceText } from '../../../../domain/voiceState';
+import type { NavTarget } from '../../../../shell/nav';
 import { pendingCount } from '../actions';
 
 type Obj = Record<string, unknown>;
@@ -85,18 +86,20 @@ export interface StatusCell {
   name: string;
   tone: Tone;
   label: string;
+  /** Where a click on it goes: the component's 诊断 row, or 语音's settings. */
+  to: NavTarget;
 }
 
 /** 后台, 角色 and 语音, as the home page's row; 助手 only while the platform helper is in trouble. `agentdDown` stands the
  *  service in as unanswering. */
 export function statusCells(rt: RuntimeSnapshot | null, helper: ProcessState | null | undefined, agentdDown: boolean): StatusCell[] {
   if (!rt) return [];
-  const cell = (name: string, [tone, label]: [Tone, string]): StatusCell => ({ name, tone, label });
+  const cell = (name: string, [tone, label]: [Tone, string], to: NavTarget): StatusCell => ({ name, tone, label, to });
   const helperState = helper && (HELPER[helper.state] ?? (helper.state.startsWith('backoff') ? (['paused', '重连中'] as [Tone, string]) : null));
   return [
-    cell('后台', agentdDown ? PROCESS.failed : PROCESS[rt.processes.agentd.state]),
-    cell('角色', PROCESS[rt.processes.avatar.state]),
-    cell('语音', [TTS_TONE[rt.tts.state], voiceText(rt.tts.state, rt.tts.retry_after_s, rt.tts.reason)]),
-    ...(helperState ? [cell('助手', helperState)] : []),
+    cell('后台', agentdDown ? PROCESS.failed : PROCESS[rt.processes.agentd.state], { page: 'diag', item: 'agentd' }),
+    cell('角色', PROCESS[rt.processes.avatar.state], { page: 'diag', item: 'avatar' }),
+    cell('语音', [TTS_TONE[rt.tts.state], voiceText(rt.tts.state, rt.tts.retry_after_s, rt.tts.reason)], { page: 'settings', group: 'speak', item: 'tts' }),
+    ...(helperState ? [cell('助手', helperState, { page: 'diag' })] : []),
   ];
 }

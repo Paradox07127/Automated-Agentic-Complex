@@ -6,7 +6,7 @@ import { usePlugins } from '../../../../shell/plugins';
 import { resolveWorkRoute } from '../../../../shell/resolveWorkRoute';
 import { ErrBar } from '../../../../ui/ErrBar';
 import { Icon } from '../../../../ui/Icon';
-import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, PowerState, StatusLamp, StatusRow, WhiteCapsule, YellowKey } from '../../../../ui/game';
+import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, WhiteCapsule, YellowKey } from '../../../../ui/game';
 import { consoleDemo } from './demos';
 import { doingOf, statusCells, useRecent, useRuntime, waitingOf } from './model';
 import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
@@ -36,7 +36,7 @@ const TIGHT_BELOW = 540;
 export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotProps) {
   const bridge = getBridge();
   const [note, setNote] = useState<string | null>(null);
-  const [working, setWorking] = useState<'input' | 'restart' | null>(null);
+  const [working, setWorking] = useState<'input' | null>(null);
   const [asking, setAsking] = useState(false);
   const cancelQuit = useCallback(() => setAsking(false), []);
   const [demo] = useState(consoleDemo);
@@ -80,19 +80,6 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
       close();
     } catch {
       setNote('未能打开快速输入，请重试。');
-    } finally {
-      setWorking(null);
-    }
-  };
-  const restart = async () => {
-    if (working === 'restart') return;
-    setNote(null);
-    setWorking('restart');
-    try {
-      await bridge.supervisor.restart('agentd');
-      setNote('已请求重启后台');
-    } catch {
-      setNote('未能重启后台，请在诊断中查看详情。');
     } finally {
       setWorking(null);
     }
@@ -146,16 +133,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
               </div>
             )}
             <div className={styles.hero}>
-              {offline && !starting ? (
-                <div data-fix="后台" role="group" aria-label="后台服务无响应">
-                  <PowerState hud state="unlinked" mode="block" title="后台服务无响应" reason="角色当前无法接收或回复消息"
-                    action={{ label: '重启后台服务', onClick: () => void restart() }}>
-                    {card}
-                  </PowerState>
-                </div>
-              ) : (
-                card
-              )}
+              {card}
               <YellowKey label="打开主窗口" icon="side" micro={keyText('⌘0')} vertical autoFocus onClick={() => go({ page: 'home' })} />
             </div>
             {waiting && (
@@ -175,8 +153,8 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
         {note && <p className={styles.note} role="status">{note}</p>}
         {cells.length > 0 && (
           <div className={styles.status}>
-            {/* A failed cell is a link that is down: the same plug and 未接入 as the panels, its own word as the tip. */}
-            <StatusRow items={cells.map((c) => ({ name: c.name, failed: c.tone === 'failed',
+            {/* A failed cell is a link that is down: the same plug and 未接入 as the panels, its own word as the tip. Each opens its page. */}
+            <StatusRow items={cells.map((c) => ({ name: c.name, failed: c.tone === 'failed', onClick: () => go(c.to),
               state: c.tone === 'failed' ? <PowerMark state="unlinked" reason={c.label} /> : <StatusLamp size="sm" state={c.tone} label={c.label} /> }))} />
           </div>
         )}

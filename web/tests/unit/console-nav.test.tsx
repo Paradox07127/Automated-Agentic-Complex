@@ -129,12 +129,7 @@ describe('控制台 card parts', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /打开主窗口/ }));
   });
 
-  it('the error bars carry their buttons and the second line themselves', () => {
-    open(820, 'console-offline');
-    const down = screen.getByRole('status', { name: '后台服务无响应' });
-    expect(down.textContent).toContain('未接入');
-    expect(within(down).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([expect.stringMatching(/^重启后台/)]);
-    cleanup();
+  it('the config error bar carries its buttons and its second line', () => {
     open(820, 'console-config');
     const config = screen.getByRole('alert');
     expect(config.querySelector('[data-part="detail"]')?.textContent).toBe('配置文件第 12 行不是有效的 JSON');

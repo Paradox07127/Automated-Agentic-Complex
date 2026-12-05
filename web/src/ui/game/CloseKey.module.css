@@ -56,16 +56,17 @@
   outline-offset: 2px;
 }
 
-/* 退出: the face in danger red, the glyph in its ink. */
+/* 退出: the whole key in danger red, rim and face, the glyph in its ink; hovered, the face lightens. */
 .close[data-danger] {
+  border-color: var(--ef-danger-vivid);
+  background: var(--ef-danger-vivid);
   color: var(--ef-on-danger-vivid);
 }
 
-.close[data-danger]::before,
-.close[data-danger]:hover::before {
-  background: var(--ef-danger-vivid);
+.close[data-danger]::before {
+  background: transparent;
 }
 
-.close[data-danger]:hover {
-  color: var(--ef-g-btn-face);
+.close[data-danger]:hover::before {
+  background: color-mix(in srgb, var(--ef-on-danger-vivid) 18%, transparent);
 }

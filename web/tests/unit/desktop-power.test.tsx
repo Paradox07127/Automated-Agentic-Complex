@@ -92,14 +92,16 @@ describe('控制台 offline', () => {
     return restart;
   }
 
-  it('shows 未接入 over her card with 重启后台, and the 后台 cell as the plug mark', async () => {
+  it('puts nothing over her card; the 后台 cell shows the plug mark and opens its 诊断 row', async () => {
     const restart = open();
-    const status = screen.getByRole('status', { name: '后台服务无响应' });
-    expect(status.textContent).toContain('未接入');
-    await flush(async () => fireEvent.click(within(status).getByRole('button', { name: /重启后台/ })));
-    expect(restart).toHaveBeenCalledWith('agentd');
+    const openMain = vi.spyOn(window.agenticComplex!.window, 'openMain').mockImplementation(() => {});
+    expect(screen.queryByRole('status', { name: '后台服务无响应' })).toBeNull();
     await waitFor(() => expect(screen.getByRole('group', { name: '组件状态' }).querySelector('[data-stub="PowerMark"]')).not.toBeNull());
-    expect(screen.getByRole('group', { name: '组件状态' }).querySelector('[data-stub="PowerMark"]')?.closest('span[data-failed]')?.textContent).toContain('后台');
+    const cell = screen.getByRole('group', { name: '组件状态' }).querySelector('[data-stub="PowerMark"]')!.closest('button[data-failed]') as HTMLButtonElement;
+    expect(cell.textContent).toContain('后台');
+    fireEvent.click(cell);
+    expect(openMain).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\/diag\?item=agentd/));
+    expect(restart).not.toHaveBeenCalled();
   });
 
   it('greys 快速输入 as 未接入', () => {
