@@ -70,7 +70,7 @@ If switching the character or appearance from the menu bar fails, the desktop sh
 
 Photos of the character (transparent-background captures) are on the desktop character's quick wheel: pick 拍照 (Photo), set aperture and focus in the bar under her, then press the shutter.
 
-Renderable character packages supply models and assets; text-only packages (such as the public sample `aide`) can still be used for conversations. The persona and setting come with the package. See [motion import](guides/motion-import.en.md) for supported formats and limits.
+Renderable character packages supply models and assets; text-only packages can still be used for conversations. The persona and setting come with the package. See [motion import](guides/motion-import.en.md) for supported formats and limits.
 
 ## Voice
 

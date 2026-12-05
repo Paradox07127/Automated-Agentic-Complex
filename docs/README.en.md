@@ -19,7 +19,7 @@
 - [Development and releases](development.en.md) lists prerequisites, the dev console, build and test commands, Windows builds, and release steps.
 - [agentd](architecture/agentd.en.md) describes the Python packages, conventions, the main character conversation, and swappable kernels.
 - [Web UI](architecture/web-ui.en.md) covers the frontend layout, design rules, mocks, and verification.
-- [Character package tools and motion generation](architecture/characters.en.md) covers the build tools, the sample character library, native bundle packing, and the motion generation service.
+- [Character package tools and motion generation](architecture/characters.en.md) covers the build tools, the character library, native bundle packing, and the motion generation service.
 
 ## Runtime integration
 

@@ -1666,17 +1666,5 @@ class CharacterLibraryTests(unittest.TestCase):
         view = package.view()
         self.assertEqual((view["head"], view["game_data"]), (None, None))
 
-    def test_committed_sample_library_is_consistent(self):
-        sample = Path(__file__).resolve().parents[3] / "characters/sample-library"
-        library = Library(sample)
-        self.assertEqual(library.snapshot()["default_character"], "aide")
-        packages = library.packages()
-        self.assertEqual([p.id for p in packages], ["aide"])
-        package = Package(packages[0].root)
-        self.assertFalse(package.render_enabled)
-        self.assertEqual(package.document["display"]["name"], {"zh-Hans": "助手", "en": "Aide"})
-        native = json.loads((sample / library.snapshot()["native_bundle"]["file"]).read_text(encoding="utf-8"))
-        self.assertEqual(native["characters"], [])
-
 
 if __name__ == "__main__": unittest.main()

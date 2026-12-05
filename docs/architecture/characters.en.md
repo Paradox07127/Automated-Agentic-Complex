@@ -8,23 +8,9 @@
 
 `characters/build.py` is the single entry point for the character package build tools: `python3 -I characters/build.py <tool> [args...]` runs `characters/agentic_complex_build/<tool>.py`. For external motion import (`import_motion`, `import_vmd`), see [Importing external motion](../guides/motion-import.en.md).
 
-## Sample character library
+## Character library
 
-`characters/sample-library/` is the sample library made of the public text-only character `aide` (助手, Aide). agentd started without `--character-catalog` and without `AGENTD_DEV_CATALOG` reads its `current.json`. `packages/aide/<sha256>/` is a sample character package you can import in the app.
-
-The source files are in `characters/sample-character/` (`character.json`, `persona/card.json`, `persona/lore.json`). Every file in `characters/sample-library/` is output of `agent/agentd/character_tool.py compose`; do not edit them by hand.
-
-After changing the persona card or setting, first refresh the SHA-256 and byte counts in `character.json` from the repository root:
-
-```sh
-python3 -I -c 'import hashlib,json,pathlib;r=pathlib.Path("characters/sample-character");p=r/"character.json";d=json.loads(p.read_text());[x.update(sha256=hashlib.sha256((r/x["file"]).read_bytes()).hexdigest(),byte_count=(r/x["file"]).stat().st_size) for x in d["inventory"]+list(d["components"]["persona"].values())];p.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n")'
-```
-
-Then regenerate the sample library:
-
-```sh
-out=$(mktemp -d)/lib && agent/.venv/bin/python3 -I agent/agentd/character_tool.py compose --package characters/sample-character --default aide --output "$out" && find characters/sample-library -mindepth 1 -delete && cp -R "$out"/ characters/sample-library/
-```
+The repository has no characters and no character library. Character packages are imported into the local library at run time. agentd started without `--character-catalog` and without `AGENTD_DEV_CATALOG` has no library and starts without a character, as with an empty library.
 
 ## Native bundle packing
 

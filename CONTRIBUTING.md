@@ -11,14 +11,14 @@ This is an experimental, unofficial fan project in early development. Issues and
 - 游戏角色的角色包、人设和声线。
 - 密钥、token、证书和个人信息。
 
-带这些内容的 issue 和 PR 会被关闭，内容会被删除。示例和测试请用仓库里的纯文字示例角色「助手」（`aide`，在 `characters/sample-library/`）或自己合成的数据。
+带这些内容的 issue 和 PR 会被关闭，内容会被删除。仓库里没有示例角色，示例和测试请用自己合成的数据。
 
 - Game assets: models, textures, animations, audio, fonts, interface images and text, and files converted or captured from them.
 - Tools that extract, unpack or decrypt game resources, and keys, resource path tables and object dumps.
 - Character packages, personas and voices of game characters.
 - Keys, tokens, certificates and personal information.
 
-Issues and pull requests that contain these are closed and the content is removed. For examples and tests, use the text-only example character `aide` in `characters/sample-library/`, or data you made yourself.
+Issues and pull requests that contain these are closed and the content is removed. The repository has no sample character; for examples and tests, use data you made yourself.
 
 ## 渲染器 / The renderer
 

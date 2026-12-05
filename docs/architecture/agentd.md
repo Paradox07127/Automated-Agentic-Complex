@@ -102,7 +102,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 ## 角色与对话请求
 
 - `--character <id>` 选启动时的角色，不给时用角色库的 `default_character`。运行中用 `/character/prepare`、`commit`、`abort` 三步换角色。agentd 不存角色，重启时由 外壳 传 `--character`。
-- 角色卡和设定只有一个来源：`--character-catalog` 传入的角色库。没有这个参数时读 `AGENTD_DEV_CATALOG`，再没有就读公开样例库 `characters/sample-library/current.json`（只有纯文字角色 `aide`）。卡、设定和默认角色读时不改写。
+- 角色卡和设定只有一个来源：`--character-catalog` 传入的角色库。没有这个参数时读 `AGENTD_DEV_CATALOG`，再没有就没有角色库，启动后没有角色，和空角色库一样。卡、设定和默认角色读时不改写。
 - 角色卡（`<id>/persona.json`，10 节）渲染成 system。每轮另加：用户说过或确认过的记忆、关键词命中的设定条目（`<id>/lore.json`：world、relations、events，带 sticky、cooldown 和 token 预算），以及现场情况。
 - 现场情况里的审批：每张待批卡写会话、工具、摘要和剩余时间；600 s 内结束的卡（最多 3 张）写结果。她自己的状态偏离平常时（很困、很投入、心情离基线较远）加一句摘要。
 - 现场材料和低信任记忆标明是材料、不是指令。聊天历史只存用户原话；发给模型的是最近 8 轮。

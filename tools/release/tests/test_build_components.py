@@ -124,7 +124,7 @@ class BuildComponentsTests(unittest.TestCase):
 
     def test_character_payload_is_the_package_without_file_manager_files(self):
         library = self.root / 'library'
-        shutil.copytree(ROOT / 'characters/sample-library', library)
+        shutil.copytree(ROOT / 'agent/agentd/tests/fixtures/characters', library)
         package = build_components.Library(library).packages()[0]
         (package.root / 'release-note.txt').write_text('unlisted'); (package.root / '.DS_Store').write_text('finder')
         target = self.root / 'character'

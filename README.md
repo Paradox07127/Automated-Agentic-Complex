@@ -17,7 +17,7 @@
 
 - **主平台**：Apple Silicon Mac（macOS 15 及以上），使用 Electron 应用宿主 + 原生 Metal 渲染器 + Swift 平台 Helper。
 - **Windows x64（开发中 / 实验性）**：Vulkan 渲染器（`efw.exe`）、Windows Helper（`ac-helper.exe`）与 Velopack 安装包/便携版打包（`vpk pack`）正在积极开发中，尚未达到功能完整。
-- **资产与同人声明**：本仓库不包含任何游戏本体素材与发行用角色库；公开构建配置仅提供纯文字示例角色「助手」（`aide`）。详见文末[非官方同人声明](#非官方同人声明)。
+- **资产与同人声明**：本仓库不包含任何游戏本体素材与发行用角色库，也不带任何角色；公开构建配置不携带角色。详见文末[非官方同人声明](#非官方同人声明)。
 
 ## 核心功能
 
@@ -138,7 +138,7 @@ python3 -I tools/dev/dev_console.py --release-renderer
 启动后在浏览器打开 **`http://127.0.0.1:48780/`** 即可查看控制台、为各组件切换工作树、查看日志和重启进程。
 
 - 开发版的设置、数据和日志放在 `.local/cache/dev-console/`，不用正式安装版的 `48800` 端口和 `~/Library/Application Support/` 数据目录。内核的工作区和正式版一样，默认是 `~/AgenticComplex`（在「设置 › 内核 › 工作区」修改）；Codex 等本机内核还会写入各自目录，例如 `~/.codex`。
-- agentd 端口固定是 `48790`，开发面板没有改端口的参数。公开检出里开发面板默认读示例角色库 `characters/sample-library/`（纯文字角色「助手」`aide`）；`--catalog <current.json>` 换成别的角色库。
+- agentd 端口固定是 `48790`，开发面板没有改端口的参数。公开检出里开发面板默认用一个空角色库，启动时没有角色；`--catalog <current.json>` 换成别的角色库。
 - 接模型：开发版第一次启动会打开「首次设置」向导，可以先关闭。然后二选一：在「设置 › 内核」填写 API Key 或登录；或者先在终端运行 `codex login`，再在「设置 › 内核」改选 Codex。未配置模型服务时，对话会返回 `pi_connection_missing`。
 - 默认附带 `--no-push-to-talk --no-attention` 参数以避免开发时干扰全局快捷键与采样，可在控制台 UI 或命令行后追加其他应用宿主参数。
 
@@ -176,7 +176,7 @@ npm --prefix web run dev
 
 ### 5. 完整构建
 
-macOS 唯一正式打包入口为 `bash app/build_app.sh`（须在干净的 `main` 提交上执行，并具备匹配的 `commit` 或 `release` 档通过门禁回执；本机存在私有发布配置时优先使用它，否则使用公开配置 `app/packaging/release.json`）。公开发行配置默认不携带角色库（`character_catalog` 为 `null`），安装启动后可在「角色 › 导入」或使用 `characters/sample-library/packages/aide/<sha256>/` 导入纯文字示例角色。
+macOS 唯一正式打包入口为 `bash app/build_app.sh`（须在干净的 `main` 提交上执行，并具备匹配的 `commit` 或 `release` 档通过门禁回执；本机存在私有发布配置时优先使用它，否则使用公开配置 `app/packaging/release.json`）。公开发行配置默认不携带角色库（`character_catalog` 为 `null`），安装启动后没有角色，可在「角色 › 导入」导入兼容的角色包。
 
 `bash app/build_app.sh` 产出单个自包含全部组件的 `Agentic Complex.app`。
 
@@ -221,7 +221,7 @@ AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/pytho
 
 ## 非官方同人声明
 
-本项目是爱好者制作的非官方实验性同人项目，与《明日方舟：终末地》的开发商和发行商没有关联，也没有得到其认可。游戏名称、角色和相关素材的权利归各自权利人所有。发行用的游戏角色资产与角色库不在本仓库中，公开源码仅随附纯文字示例角色 `aide` 用于开发与学习测试。
+本项目是爱好者制作的非官方实验性同人项目，与《明日方舟：终末地》的开发商和发行商没有关联，也没有得到其认可。游戏名称、角色和相关素材的权利归各自权利人所有。发行用的游戏角色资产与角色库不在本仓库中，公开源码不随附任何角色。
 
 ## 文档
 

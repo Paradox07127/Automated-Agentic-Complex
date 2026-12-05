@@ -88,11 +88,9 @@ class ShellConfigTest(Paths):
 
 
 class ReleaseCatalogTest(unittest.TestCase):
-    def test_public_profile_names_the_sample_library(self):
+    def test_public_profile_names_no_library(self):
         with mock.patch.object(dc, 'default_profile', return_value=dc.ROOT / 'app/packaging/release.json'):
-            catalog = dc.release_catalog()
-        self.assertEqual(catalog, str(dc.ROOT / 'characters/sample-library/current.json'))
-        self.assertTrue(Path(catalog).is_file())
+            self.assertIsNone(dc.release_catalog())
 
 
 class DevCatalogTest(Paths):
@@ -122,6 +120,17 @@ class DevCatalogTest(Paths):
     def test_none_without_a_release_library(self):
         self.assertIsNone(dc.dev_catalog())
         self.assertFalse(dc.DEV_LIBRARY.exists())
+
+    def test_an_empty_library_when_the_profile_names_none(self):
+        dc.DEV_LIBRARY.mkdir()
+        (dc.DEV_LIBRARY / '.release-sha256').write_text('0' * 64)
+        with mock.patch.object(dc, 'release_catalog', lambda: None), mock.patch.object(dc, 'PYTHON', sys.executable):
+            catalog = Path(dc.dev_catalog())
+            self.assertEqual(json.loads(catalog.read_text())['characters'], [])
+            # The console's imports stay in it.
+            (dc.DEV_LIBRARY / 'mmd-library').mkdir()
+            self.assertEqual(Path(dc.dev_catalog()), catalog)
+        self.assertTrue((dc.DEV_LIBRARY / 'mmd-library').is_dir())
 
 
 class CommandTest(Paths):

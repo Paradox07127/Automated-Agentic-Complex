@@ -17,19 +17,8 @@ from personal.rituals import Rituals
 from test_character_library import text_fixture
 from test_rituals import at
 
-ROOT = Path(__file__).resolve().parents[3]
-
 
 class CardLinesTest(unittest.TestCase):
-    def test_sample_includes_localized_choices_for_each_event(self):
-        card = Repository(ROOT / "characters/sample-library/current.json").load_card("aide")
-        source = json.loads((ROOT / "characters/sample-character/persona/card.json").read_text(encoding="utf-8"))
-        self.assertEqual(card, source)
-        for event in ("tap", "head_pat", "gift", "greeting_morning", "greeting_back", "idle", "dragged"):
-            with self.subTest(event=event):
-                for lang in ("en", "zh-Hans", "ja"):
-                    self.assertGreaterEqual(len({line[lang] for line in card.get("lines", {}).get(event, [])}), 2)
-
     def test_malformed_lines_are_rejected_at_load(self):
         for lines in ([], {"tap": [{}]}, {"tap": "Hi"}, {"tap": [{"en": 1}]}):
             with self.subTest(lines=lines), tempfile.TemporaryDirectory() as tmp:

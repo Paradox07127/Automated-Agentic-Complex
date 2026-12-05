@@ -5,8 +5,8 @@ Arguments are passed on to the shell after the default ones (SHELL_ARGS), except
   --release-renderer  the release renderer build (macOS; Windows has one build, so it changes nothing there)
   --python PATH       the Python agentd runs with (default: on macOS the main checkout's agent/.venv; on Windows
                       $AGENTD_PYTHON, else the main checkout's agent\\.venv\\Scripts\\python.exe)
-  --catalog PATH      the character library (default: the console's own copy of the release profile's library, or of
-                      the sample library when it names none, in .local/dev-library of the main checkout)
+  --catalog PATH      the character library (default: the console's own copy of the release profile's library, or an
+                      empty library when it names none, in .local/dev-library of the main checkout)
   --check             starts everything with a temporary support dir, waits for vite, the builds, agentd's health and
                       the renderer's hello (none without the renderer's sources), prints one DEV-CONSOLE-CHECK line and
                       stops everything
@@ -126,29 +126,33 @@ def check_isolated(support, state, port, args, home=None, platform=sys.platform,
 
 
 def release_catalog():
-    """The release character library the release profile names, its `.local` path in the main checkout; the sample
-    library when it names none (the public profile)."""
+    """The release character library the release profile names, its `.local` path in the main checkout; None when it
+    names none (the public profile)."""
     relative = json.loads(default_profile(ROOT).read_text(encoding='utf-8'))['character_catalog']
-    return str(MAIN / relative) if relative is not None else str(ROOT / 'characters/sample-library/current.json')
+    return str(MAIN / relative) if relative is not None else None
 
 
 def dev_catalog(platform=sys.platform):
     """current.json of the console's own copy of the release library in DEV_LIBRARY, which takes the console's imports so
     the release library stays at the profile's pin; copied again, its imports dropped, when the release current.json
-    changes. None when there is no release library."""
-    release = Path(release_catalog())
-    if not release.is_file():
+    changes. An empty library when the profile names none; None when the library it names is missing."""
+    named = release_catalog()
+    release = Path(named) if named is not None else None
+    if release is not None and not release.is_file():
         return None
-    pin = hashlib.sha256(release.read_bytes()).hexdigest()
+    pin = hashlib.sha256(release.read_bytes()).hexdigest() if release is not None else 'empty'
     stamp = DEV_LIBRARY / '.release-sha256'
     if not (stamp.is_file() and stamp.read_text(encoding='utf-8') == pin):
         shutil.rmtree(DEV_LIBRARY, ignore_errors=True)
-        if platform == 'darwin':
+        if release is None:
+            subprocess.run([agentd_python(platform), '-I', str(ROOT / 'agent/agentd/character_tool.py'), 'compose',
+                            '--output', str(DEV_LIBRARY)], check=True, capture_output=True)
+        elif platform == 'darwin':
             subprocess.run(['cp', '-c', '-R', release.parent, DEV_LIBRARY], check=True)
         else:
             shutil.copytree(release.parent, DEV_LIBRARY)
         stamp.write_text(pin, encoding='utf-8')
-    return str(DEV_LIBRARY / release.name)
+    return str(DEV_LIBRARY / 'current.json')
 
 
 def worktrees():

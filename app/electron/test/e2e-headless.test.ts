@@ -351,14 +351,14 @@ e2e('a port held by another process is checked again and agentd starts once it i
   assert.equal(stack.agentdLaunches, 1);
 });
 
-e2e('with a library of only the text-only sample character agentd comes up as it and no renderer is needed', 120, async (stack) => {
+e2e('with a library of only text-only characters agentd comes up as its default and no renderer is needed', 120, async (stack) => {
   stack.start();
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
   assert.equal((await health(stack.port)).kind, 'ready');
-  assert.equal(await stack.character(), 'aide');
+  assert.equal(await stack.character(), 'birch');
   assert.equal(stack.processes().avatar!.state, 'stopped');
   assert.equal(stack.hostLaunches, 0);
-}, { library: 'characters/sample-library' });
+}, { library: 'agent/agentd/tests/fixtures/characters' });
 
 e2e('with an empty library agentd comes up without a character; after an import a restart brings it up as it', 180, async (stack) => {
   stack.start();
@@ -369,13 +369,13 @@ e2e('with an empty library agentd comes up without a character; after an import 
   assert.equal((await client.request('GET', '/character/state')).status, 409);
   assert.equal(stack.processes().avatar!.state, 'stopped');
 
-  const packages = join(REPO, 'characters/sample-library/packages/aide');
+  const packages = join(REPO, 'agent/agentd/tests/fixtures/characters/packages/cedar');
   const library = join(stack.dir, 'library');
   execFileSync(stack.python, ['-I', join(REPO, 'agent/agentd/character_tool.py'), 'install', join(packages, readdirSync(packages)[0]!),
     '--library', library], { stdio: 'ignore' });
   await stack.supervisor.restart();
   let character: string | null | undefined;
-  assert.ok(await until(START_TIMEOUT, async () => (character = await stack.character()) === 'aide'),
+  assert.ok(await until(START_TIMEOUT, async () => (character = await stack.character()) === 'cedar'),
     `agentd says ${character}: ${stack.states}`);
   assert.equal(stack.hostLaunches, 0);
 }, { library: 'protocol/character-library/fixtures/empty-library',
@@ -385,7 +385,7 @@ e2e('character.importPackage runs character_tool with its stages on character.on
   stack.start();
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
   assert.equal(await stack.character(), null);
-  const packages = join(REPO, 'characters/sample-library/packages/aide');
+  const packages = join(REPO, 'agent/agentd/tests/fixtures/characters/packages/cedar');
   const source = join(packages, readdirSync(packages)[0]!);
   const pushed: { kind: string | null; title: string | null; stage: string | null; running: boolean }[] = [];
   const ctx = { surface: 'main', routes, config: { path: stack.configPath, supportDir: stack.support, devResources: null }, agentd: null,
@@ -406,7 +406,7 @@ e2e('character.importPackage runs character_tool with its stages on character.on
     [null, 'write', 'publish', 'reload', null]);
   assert.ok(pushed.slice(0, -1).every((s) => s.running && s.kind === 'package' && s.title === basename(source)));
   let character: string | null | undefined;
-  assert.ok(await until(START_TIMEOUT, async () => (character = await stack.character()) === 'aide'),
+  assert.ok(await until(START_TIMEOUT, async () => (character = await stack.character()) === 'cedar'),
     `agentd says ${character}: ${stack.states}`);
 }, { library: 'protocol/character-library/fixtures/empty-library',
   windows: 'the import validates with mock_host.py through a #!/bin/sh wrapper, which Windows cannot start' });

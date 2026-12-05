@@ -306,7 +306,7 @@ def make_provider(args, bindings, character, epoch, token):
                "NLTK_DATA": base.root / "nltk_data", "GSV_FAST_LANGDETECT": frontend / "fast_langdetect",
                "OPEN_JTALK_DICT_DIR": frontend / "open_jtalk_dic_utf_8-1.11"}
         processes = GsvCppProcesses(args.gsv_server, args.gsv_sidecar_python, args.gsv_sidecar_script,
-                                    models_dir=base.root, library_dir=repository.catalog.parent,
+                                    models_dir=base.root, library_dir=repository.catalog.parent if repository.catalog else base.root,
                                     state_dir=args.state_dir, env={k: plain_path(v) for k, v in env.items()})
         engine = lambda relay: GsvCppEngine(base, processes, repository)  # noqa: E731
     speech = SpeechRelay(None if local else args.tts_url, epoch, character=voice, language=language, token=token,

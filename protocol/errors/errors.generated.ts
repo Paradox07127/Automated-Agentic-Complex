@@ -70,6 +70,7 @@ export type FailureCode =
   | 'link_start_failed'
   | 'crash_loop'
   | 'no_state'
+  | 'no_library'
   | 'character_changed'
   | 'unknown_switch'
   | 'commit_failed'

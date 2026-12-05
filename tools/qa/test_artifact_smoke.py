@@ -21,8 +21,8 @@ import component_manifest
 F = 'F' * 64
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = ROOT / 'protocol/character-library/fixtures/library'
-# Its default character is text-only: the app starts no renderer for it.
-TEXT_LIBRARY = ROOT / 'characters/sample-library'
+# A text-only character: the app starts no renderer for it.
+TEXT_PACKAGE = ROOT / 'agent/agentd/tests/fixtures/characters/packages/cedar/1.0.0'
 # Stands in for Companion: logs as Companion does, starts the bundle's agentd and handles SIGTERM.
 STUB = r'''#!/bin/bash
 cfg=$2
@@ -182,7 +182,10 @@ class ArtifactSmokeTests(unittest.TestCase):
         self.assertIn('HOSTLINK hello', result['error'])
 
     def test_text_only_default_character_passes_without_hello(self):
-        result = self.smoke(stub_app(self.root, hello=False, library=TEXT_LIBRARY), hello_s=3)
+        library = self.root / 'text'
+        subprocess.run([sys.executable, '-I', '-B', str(ROOT / 'agent/agentd/character_tool.py'), 'compose', '--package',
+                        str(TEXT_PACKAGE), '--default', 'cedar', '--output', str(library)], check=True, capture_output=True)
+        result = self.smoke(stub_app(self.root, hello=False, library=library), hello_s=3)
         self.assertEqual(result['result'], 'PASS', result)
 
     def test_empty_library_passes_without_a_renderer(self):

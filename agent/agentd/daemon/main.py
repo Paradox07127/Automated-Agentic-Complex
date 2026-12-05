@@ -102,7 +102,7 @@ def parse_args(argv=None):
     parser.add_argument("--interaction-preset", choices=tuple(PRESETS), default="balanced",
                         help="background interaction cadence: quiet, balanced (default), active")
     parser.add_argument("--character-catalog", type=Path,
-                        help="verified CharacterLibrary/current.json; AGENTD_DEV_CATALOG or characters/sample-library/current.json when absent")
+                        help="verified CharacterLibrary/current.json; AGENTD_DEV_CATALOG when absent, else no library and no character")
     parser.add_argument("--character",
                         help="character id: card, lore, TTS voice; default: the catalog's default_character, "
                         "none for a library without characters")

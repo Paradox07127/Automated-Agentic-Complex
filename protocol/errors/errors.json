@@ -59,6 +59,7 @@
     {"code": "crash_loop", "component": "shell", "user_reason": "这个进程在 300 秒内崩溃了 5 次，已停止自动重启", "user_next": "查看日志后重新打开 app", "severity": "error"},
 
     {"code": "no_state", "component": "agentd", "user_reason": "后台服务尚未就绪", "user_next": "稍后重试", "severity": "error"},
+    {"code": "no_library", "component": "agentd", "user_reason": "后台服务没有角色库", "user_next": "导入一个角色包", "severity": "error"},
     {"code": "character_changed", "component": "agentd", "user_reason": "角色状态已变更", "user_next": "刷新后重试", "severity": "warning"},
     {"code": "unknown_switch", "component": "agentd", "user_reason": "后台服务找不到这次切换的记录", "user_next": "重新发起切换", "severity": "error"},
     {"code": "commit_failed", "component": "agentd", "user_reason": "后台服务没能完成角色切换", "user_next": "查看日志后重试", "severity": "error"},

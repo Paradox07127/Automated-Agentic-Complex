@@ -19,7 +19,7 @@
 - [开发与发行](development.md)列出环境要求、开发面板、构建与测试命令、Windows 构建和发行步骤。
 - [agentd](architecture/agentd.md)说明 Python 包结构、开发约定、角色主会话与可替换内核。
 - [网页 UI](architecture/web-ui.md)说明前端结构、界面规则、mock 与校验。
-- [角色包工具与动作生成](architecture/characters.md)说明构建工具、样例角色库、原生包打包和动作生成服务。
+- [角色包工具与动作生成](architecture/characters.md)说明构建工具、角色库、原生包打包和动作生成服务。
 
 ## 运行时接入
 

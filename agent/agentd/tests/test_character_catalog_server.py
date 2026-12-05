@@ -3,9 +3,11 @@ from pathlib import Path
 from contextlib import closing
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from test_character_library import fixture
 from character_library import Library, PackageError, write_json
+from brain import characters
 from brain.characters import Repository
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
@@ -119,11 +121,10 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         with self.assertRaisesRegex(PackageError, "invalid_json"):
             Repository(self.server.characters.catalog, isolate_damage=True).startup("")
 
-    def test_runtime_starts_the_public_content_addressed_sample(self):
-        sample = Path(__file__).resolve().parents[3] / "characters/sample-library/current.json"
-        repository = Repository(sample, isolate_damage=True)
-        self.assertEqual(repository.startup(), "aide")
-        self.assertFalse(repository.package("aide").render_enabled)
+    def test_runtime_without_a_catalog_starts_without_a_character(self):
+        with patch.object(characters, "DEV_CATALOG", None):
+            repository = Repository(None, isolate_damage=True)
+        self.assertEqual((repository.startup(), repository.default(), repository.ids(), repository.names()), (None, None, [], []))
 
     def test_runtime_reads_legacy_layout_without_authorizing_damage_recovery(self):
         library = Library(self.server.characters.catalog.parent)

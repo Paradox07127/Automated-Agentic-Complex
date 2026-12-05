@@ -196,6 +196,8 @@ class MemoryMixin:
             return self._json(503, {"error": "no_state"})
         state_dir = os.path.normcase(str(Path(self.server.state_dir).resolve()))
         catalog = self.server.characters.catalog
+        if catalog is None:
+            return self._json(503, {"error": "no_library"})
         library = Library(catalog.parent, catalog_name=catalog.name)
         if character is not None:
             status, result = self._finish_uninstall(library, state_dir, character, intent)

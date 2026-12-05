@@ -1,5 +1,5 @@
 """Character data by id.The app passes a character library (Repository with a catalog); without one,
-development and tests read $AGENTD_DEV_CATALOG, else the public sample library characters/sample-library/current.json.
+development and tests read $AGENTD_DEV_CATALOG, else there is no library and no character.
 The id is also the TTS service's character unless the card's tts block says otherwise."""
 import copy
 import hashlib
@@ -13,9 +13,7 @@ from brain.language import SUPPORTED
 from brain.persona import validate_i18n
 from infra.platform import long_path
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]  # the repository; the app passes its own library, so only development reads this one
-DEV_CATALOG = Path(os.environ.get("AGENTD_DEV_CATALOG") or ROOT / "characters/sample-library/current.json")
+DEV_CATALOG = os.environ.get("AGENTD_DEV_CATALOG") or None
 LOG = logging.getLogger(__name__)
 
 
@@ -61,10 +59,11 @@ def _stamps(paths):
 
 
 class Repository:
-    """A server-scoped character library; without a catalog, the development sample library."""
+    """A server-scoped character library; without a catalog, DEV_CATALOG's, and without that none: no characters."""
     def __init__(self, catalog=None, *, isolate_damage=False):
         # The one conversion: every library and package path below derives from it.
-        self.catalog = Path(long_path(Path(catalog or DEV_CATALOG).resolve()))
+        catalog = catalog or DEV_CATALOG
+        self.catalog = None if catalog is None else Path(long_path(Path(catalog).resolve()))
         self._refresh_lock = threading.Lock()
         self._revision = None
         self._packages = {}
@@ -73,8 +72,11 @@ class Repository:
         self._isolate_damage = isolate_damage
         self._verified = None  # (paths, stamps): the catalog, native bundle and definitions the last refresh read
         self._cards = {}  # card path -> (identity, parsed card, original bytes)
+        self._default = None
 
     def _refresh(self):
+        if self.catalog is None:
+            return
         verified = self._verified
         if verified is not None and _stamps(verified[0]) == verified[1]:
             return

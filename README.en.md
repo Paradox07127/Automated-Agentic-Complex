@@ -17,7 +17,7 @@
 
 - **Primary platform**: Apple Silicon Mac (macOS 15 or later), built with an Electron host, a native Swift Metal renderer, and a Swift platform helper.
 - **Windows x64 (WIP / Experimental)**: A Vulkan renderer (`efw.exe`), Windows helper (`ac-helper.exe`), and Velopack installer/portable packaging (`vpk pack`) are under active development and not yet feature-complete.
-- **Assets & fan notice**: This repository ships no game assets or release character library; the public profile ships no characters and provides only a text-only example character, `aide`, under `characters/sample-library/` for testing and learning. See the [unofficial fan project notice](#unofficial-fan-project-notice) below.
+- **Assets & fan notice**: This repository ships no game assets or release character library; the repository and the public profile ship no characters. See the [unofficial fan project notice](#unofficial-fan-project-notice) below.
 
 ## Features
 
@@ -138,7 +138,7 @@ The public repository has no renderer source: the dev console then starts no `me
 Open **`http://127.0.0.1:48780/`** in your browser to switch component worktrees, inspect process logs, and restart parts independently.
 
 - The dev build keeps its settings, data and logs in `.local/cache/dev-console/` and does not use the installed app's port `48800` or `~/Library/Application Support/`. The kernels' workspace is `~/AgenticComplex` by default, as in the installed app (change it under Settings › 内核 › 工作区 (Workspace)); local kernels such as Codex also write their own directories, for example `~/.codex`.
-- The agentd port is fixed at `48790`; the dev console has no option to change it. In a public checkout the dev console reads the sample library `characters/sample-library/` (the text-only character `aide`) by default; `--catalog <current.json>` picks another library.
+- The agentd port is fixed at `48790`; the dev console has no option to change it. In a public checkout the dev console uses an empty library by default and starts without a character; `--catalog <current.json>` picks another library.
 - Connect a model: the first start of the dev build opens the 首次设置 (first-run setup) assistant; you can close it. Then do one of these: enter an API key or sign in under Settings › 内核 (Kernel); or run `codex login` in a terminal first and then choose Codex under Settings › 内核 (Kernel). Without a model, a chat replies `pi_connection_missing`.
 - Passes `--no-push-to-talk --no-attention` by default, so global shortcuts for push-to-talk and observation samplers stay off; additional host arguments can be appended or edited in the console UI.
 
@@ -176,7 +176,7 @@ Open `/main.html#/overview`; the frontend automatically falls back to its built-
 
 ### 5. Full release build
 
-The canonical macOS release entry point is `bash app/build_app.sh` (must be run from a clean `main` commit with a matching passing `commit` or `release` gate receipt; reads a private local release profile if present, else the public `app/packaging/release.json`). The public profile ships no characters (`character_catalog` is `null`); after launch, you can import `characters/sample-library/packages/aide/<sha256>/` on 角色 › 导入 (Import) or compatible character packages inside the app.
+The canonical macOS release entry point is `bash app/build_app.sh` (must be run from a clean `main` commit with a matching passing `commit` or `release` gate receipt; reads a private local release profile if present, else the public `app/packaging/release.json`). The public profile ships no characters (`character_catalog` is `null`); it starts without a character, and you can import compatible character packages on 角色 › 导入 (Import) inside the app.
 
 `bash app/build_app.sh` builds one self-contained `Agentic Complex.app` with all components.
 
@@ -221,7 +221,7 @@ Join the QQ group "终末地集成智能体系统" to discuss usage and developm
 
 ## Unofficial fan project notice
 
-This is an unofficial, experimental fan project created for development and learning. It is not affiliated with or endorsed by the developer or publisher of *Arknights: Endfield*. All game names, characters, and related assets belong to their respective owners. Release character assets and libraries are not included in this repository; only the text-only sample character `aide` is included in public source.
+This is an unofficial, experimental fan project created for development and learning. It is not affiliated with or endorsed by the developer or publisher of *Arknights: Endfield*. All game names, characters, and related assets belong to their respective owners. Release character assets and libraries are not included in this repository; public source includes no characters.
 
 ## Documentation
 

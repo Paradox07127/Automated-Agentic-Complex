@@ -100,8 +100,8 @@ class GateDaemonTest(unittest.TestCase):
         for name in ('release.py', 'gate_receipt.py', 'source_fingerprint.py'):
             self.write('tools/release/' + name, (RELEASE / name).read_text())
         self.write('app/packaging/release.json', json.dumps(dict(
-            character_catalog='characters/sample-library/current.json', ui_art=None)))
-        self.write('characters/sample-library/current.json', '{}')
+            character_catalog='characters/library/current.json', ui_art=None)))
+        self.write('characters/library/current.json', '{}')
         self.write('private/release/release.json', json.dumps(dict(character_catalog='.local/output/rel-1/library/current.json',
             ui_art='.local/output/ui-art-1/art')))
         self.write('agent/.venv/bin/python', 'stub')
@@ -197,7 +197,7 @@ class GateDaemonTest(unittest.TestCase):
         for profile in ('commit', 'release'):
             with self.subTest(profile=profile):
                 def gate(logs, **kw):
-                    tracked, extra, cache = gr / 'characters/sample-library/current.json', gr / 'suite.tmp', gr / '.local/build'
+                    tracked, extra, cache = gr / 'characters/library/current.json', gr / 'suite.tmp', gr / '.local/build'
                     if not logs.endswith('-rerun'):
                         tracked.write_text('suite edit')
                         extra.touch()
@@ -407,7 +407,7 @@ class GateDaemonTest(unittest.TestCase):
         path.start()
         self.addCleanup(path.stop)
         profile = self.tmp / 'electron.json'
-        profile.write_text(json.dumps(dict(character_catalog='characters/sample-library/current.json', ui_art=None)))
+        profile.write_text(json.dumps(dict(character_catalog='characters/library/current.json', ui_art=None)))
         return sha, profile
 
     def built(self):
@@ -706,7 +706,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertFalse((wt / 'private').exists())
         self.assertTrue((wt / '.local/gate-receipts').is_symlink())
         self.assertFalse((wt / '.local/output').exists())
-        self.assertFalse((wt / 'characters/sample-library/current.json').is_symlink())
+        self.assertFalse((wt / 'characters/library/current.json').is_symlink())
 
     def test_second_serve_exits_immediately_while_the_first_holds_the_lock(self):
         self.daemon.update(verified=self.c0)

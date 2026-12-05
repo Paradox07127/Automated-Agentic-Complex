@@ -33,7 +33,7 @@ CONTENT_PACKAGES = ('characters/agentic_complex_build/mmd/', 'characters/agentic
 # What agent/browser/native_host.py reads at run time; main/index.ts looks for it in browser/ beside agentd/.
 BROWSER_HOST_FILES = ('agent/browser/native_host.py', 'agent/browser/extension-origin')
 # The directories whose every file ships, but those under UNSHIPPED_PARTS and ELECTRON_TESTS.
-SCOPES = ['app/electron', 'app/helpers/mac', 'app/Resources', 'app/packaging', 'agent/agentd', 'characters/sample-library',
+SCOPES = ['app/electron', 'app/helpers/mac', 'app/Resources', 'app/packaging', 'agent/agentd',
     *(package.rstrip('/') for package in CONTENT_PACKAGES), f'{RENDERER}/host/Sources', f'{RENDERER}/runtime/Sources',
     f'{RENDERER}/preview/Sources', f'{RENDERER}/character-assets/Sources', *RENDERER_LIBRARIES, 'web', 'protocol/ui-bridge', 'voice/gsv']
 # The Electron shell's own tests stay out.

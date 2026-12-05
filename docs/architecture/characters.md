@@ -8,23 +8,9 @@
 
 `characters/build.py` 是角色包构建工具的统一入口：`python3 -I characters/build.py <tool> [args...]` 运行 `characters/agentic_complex_build/<tool>.py`。外部动作导入（`import_motion`、`import_vmd`）见[导入外部动作](../guides/motion-import.md)。
 
-## 样例角色库
+## 角色库
 
-`characters/sample-library/` 是公开版的纯文字角色 `aide`（助手）组成的样例库。不带 `--character-catalog` 启动、也没设 `AGENTD_DEV_CATALOG` 的 agentd 读它的 `current.json`。`packages/aide/<sha256>/` 是可以在 app 里导入的样例角色包。
-
-源文件在 `characters/sample-character/`（`character.json`、`persona/card.json`、`persona/lore.json`）。`characters/sample-library/` 里的文件都是 `agent/agentd/character_tool.py compose` 的产物，不要手改。
-
-改了人设卡或设定后，在仓库根先刷新 `character.json` 里的 SHA-256 和字节数：
-
-```sh
-python3 -I -c 'import hashlib,json,pathlib;r=pathlib.Path("characters/sample-character");p=r/"character.json";d=json.loads(p.read_text());[x.update(sha256=hashlib.sha256((r/x["file"]).read_bytes()).hexdigest(),byte_count=(r/x["file"]).stat().st_size) for x in d["inventory"]+list(d["components"]["persona"].values())];p.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n")'
-```
-
-再重新生成样例库：
-
-```sh
-out=$(mktemp -d)/lib && agent/.venv/bin/python3 -I agent/agentd/character_tool.py compose --package characters/sample-character --default aide --output "$out" && find characters/sample-library -mindepth 1 -delete && cp -R "$out"/ characters/sample-library/
-```
+仓库里没有角色，也没有角色库。角色包在运行时导入本机的角色库。不带 `--character-catalog` 启动、也没设 `AGENTD_DEV_CATALOG` 的 agentd 没有角色库，启动后没有角色，和空角色库一样。
 
 ## 原生包打包
 

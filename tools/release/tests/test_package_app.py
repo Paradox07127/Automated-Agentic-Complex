@@ -367,12 +367,12 @@ class PortableComponentStageTests(unittest.TestCase):
         self.assertFalse((self.resources / 'characters').exists())
         self.assertFalse((self.args.output / 'resource-materialization.json').exists())
 
-    def test_staging_receipt_accepts_text_only_sample_without_ui_component(self):
-        self.args.library = package_app.ROOT / 'characters/sample-library'
+    def test_staging_receipt_accepts_text_only_characters_without_ui_component(self):
+        self.args.library = package_app.ROOT / 'agent/agentd/tests/fixtures/characters'
         stage(self.args)
         receipt = json.loads((self.args.output / 'staging-manifest.json').read_text())
-        self.assertEqual([character['id'] for character in receipt['characters']], ['aide'])
-        self.assertFalse(receipt['characters'][0]['portrait'])
+        self.assertEqual([character['id'] for character in receipt['characters']], ['aster', 'birch', 'cedar', 'dahlia', 'elder'])
+        self.assertFalse(any(character['portrait'] for character in receipt['characters']))
 
     def test_an_empty_library_stages_no_character_and_an_empty_seed(self):
         (self.args.python / 'bin/python3.12').write_text('#!/bin/sh\nexec "' + sys.executable + '" "$@"\n')
