@@ -17,9 +17,7 @@ const JOB_REASON: Readonly<Record<string, string>> = {
   disk_space: '磁盘空间不足', download: '下载失败', sha256: '校验不符', archive: '压缩包损坏', tree: '文件不符', io: '读写失败',
 };
 const BROKEN_REASON: Readonly<Record<string, string>> = { missing: '文件缺失', manifest: '清单无法读取' };
-const INDEX_REASON: Readonly<Record<string, string>> = {
-  fetch: '无法连接', signature: '签名不符', no_trusted_key: '没有信任的公钥', document: '格式不符',
-};
+const INDEX_REASON: Readonly<Record<string, string>> = { fetch: '无法连接', document: '格式不符' };
 const reasonText = (table: Readonly<Record<string, string>>, reason: string) =>
   table[reason] ?? (reason.startsWith('manifest:') ? `清单不符（${reason.slice(9)}）` : reason.startsWith('entry:') ? `条目不符（${reason.slice(6)}）` : reason);
 

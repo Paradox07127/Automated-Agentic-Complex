@@ -1,16 +1,11 @@
-"""The component catalog: components-index.json and its detached Ed25519 signature <url>.sig, fetched on refresh();
-the last good index is kept in memory only."""
-import base64
-import binascii
+"""The component catalog: components-index.json, fetched over HTTPS on refresh(); the last good index is kept in
+memory only."""
 from datetime import datetime, timezone
 import http.client
 import json
 import re
 import threading
 import urllib.request
-
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 SCHEMA = "endfield-component-index/v1"
 TIMEOUT_S = 30
@@ -24,7 +19,7 @@ TEXT_FIELDS = ("title", "description", "publisher")
 
 
 class BadIndex(ValueError):
-    """reason: "no_trusted_key" | "signature" | "document" | "entry:<id, or its position when it has none>"."""
+    """reason: "document" | "entry:<id, or its position when it has none>"."""
 
 
 def _entry(doc, at):
@@ -41,34 +36,18 @@ def _entry(doc, at):
             and type(doc.get("bytes")) is int and doc["bytes"] > 0
             and isinstance(url, str) and url.startswith("https://") and url.endswith(".tar.gz")
             and text("sha256") and SHA256.fullmatch(doc["sha256"])
-            and text("tree_sha256") and SHA256.fullmatch(doc["tree_sha256"])
             and isinstance(requires, dict)
             and all(isinstance(k, str) and (INTERFACE.fullmatch(k) or ID.fullmatch(k))
                     and isinstance(v, str) and VERSION.fullmatch(v) for k, v in requires.items())
             and (doc.get("revoked") is None or isinstance(doc["revoked"], str) and doc["revoked"])):
         raise bad
-    fields = ("id", "version", "platform", "kind", "title", "description", "bytes", "url", "sha256", "tree_sha256",
-              "requires", "publisher")
+    fields = ("id", "version", "platform", "kind", "title", "description", "bytes", "url", "sha256", "requires",
+              "publisher")
     return {**{key: doc[key] for key in fields}, "revoked": doc.get("revoked")}
 
 
-def parse(raw, signature, keys):
-    """The entries of the index bytes raw whose base64 detached signature one of keys (raw Ed25519 public keys) made;
-    BadIndex otherwise."""
-    if not keys:
-        raise BadIndex("no_trusted_key")
-    try:
-        sig = base64.b64decode(signature.strip(), validate=True)
-    except (binascii.Error, ValueError):
-        raise BadIndex("signature") from None
-    for key in keys:
-        try:
-            Ed25519PublicKey.from_public_bytes(key).verify(sig, raw)
-            break
-        except InvalidSignature:
-            continue
-    else:
-        raise BadIndex("signature")
+def parse(raw):
+    """The entries of the index bytes raw; BadIndex when the document or an entry is malformed."""
     try:
         doc = json.loads(raw)
     except ValueError:
@@ -91,12 +70,11 @@ def _now():
 
 
 class Index:
-    """url: --component-index, None when absent; keys: the trusted raw Ed25519 public keys; platform: this machine's
-    C11 platform (None: nothing is installable); opener: a urllib opener."""
+    """url: --component-index, None when absent; platform: this machine's C11 platform (None: nothing is installable);
+    opener: a urllib opener."""
 
-    def __init__(self, url, keys, platform=None, opener=None):
+    def __init__(self, url, platform=None, opener=None):
         self.url = url
-        self.keys = tuple(keys)
         self.platform = platform
         self._opener = opener or urllib.request.build_opener()
         self._lock = threading.Lock()  # one fetch at a time
@@ -122,17 +100,17 @@ class Index:
         return entry["platform"] == self.platform and entry["revoked"] is None
 
     def refresh(self):
-        """Fetches and checks the index and its signature; a failure keeps the last good entries."""
+        """Fetches and checks the index; a failure keeps the last good entries."""
         if self.url is None:
             return
         with self._lock:
             self._set("loading", None)
             try:
-                raw, signature = self._get(self.url), self._get(self.url + ".sig")
+                raw = self._get(self.url)
             except (OSError, http.client.HTTPException):  # urllib.error.URLError and HTTPError are OSErrors
                 return self._set("failed", "fetch")
             try:
-                entries = parse(raw, signature, self.keys)
+                entries = parse(raw)
             except BadIndex as error:
                 return self._set("failed", str(error))
             with self._state_lock:

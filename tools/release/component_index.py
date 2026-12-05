@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Pack C11 component directories into archives agentd's component store installs, and write the signed
-components-index.json that lists them. Needs cryptography: run it with agentd's python.
+"""Pack C11 component directories into archives agentd's component store installs, and write the
+components-index.json that lists them.
 
-  keygen --out <path>                   an Ed25519 key pair: the private key as PKCS#8 PEM, the public key on stdout
   pack <component dir> --out <dir>      <id>-<version>-<platform>.tar.gz; its index entry without url on stdout
-  index --entry <json> ... --base-url <https url> --key <pem> --out <dir>
-                                        components-index.json and components-index.json.sig
+  index --entry <json> ... --base-url <https url> --out <dir>
+                                        components-index.json
 """
 import argparse
-import base64
 from datetime import datetime, timezone
 import gzip
 import hashlib
@@ -19,9 +17,6 @@ import re
 import stat
 import sys
 import tarfile
-
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from component_manifest import EXCLUDED, _tree, c11
@@ -40,28 +35,6 @@ INDEX = "components-index.json"
 
 def archive_name(doc):
     return f"{doc['id']}-{doc['version']}-{doc['platform']}.tar.gz"
-
-
-def keygen(out):
-    """Writes a new private key to out (0600, never over an existing file); returns the raw public key as hex."""
-    key = Ed25519PrivateKey.generate()
-    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                            serialization.NoEncryption())
-    try:
-        fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        raise ValueError(f"{out} exists; keygen never overwrites a key") from None
-    with os.fdopen(fd, "wb") as stream:
-        os.fchmod(stream.fileno(), 0o600)
-        stream.write(pem)
-    return key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
-
-
-def load_key(path):
-    key = serialization.load_pem_private_key(Path(path).read_bytes(), password=None)
-    if not isinstance(key, Ed25519PrivateKey):
-        raise ValueError(f"{path} is not an Ed25519 private key")
-    return key
 
 
 def _members(component):
@@ -132,8 +105,7 @@ def pack(component, out, kind=None, title=None, description=None, publisher=None
     for key, value in (("kind", kind), ("title", title), ("description", description), ("publisher", publisher)):
         if value is not None:
             entry[key] = value
-    return {**entry, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-            "tree_sha256": doc["tree_sha256"], "requires": doc["requires"]}
+    return {**entry, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "requires": doc["requires"]}
 
 
 def _check(doc):
@@ -149,7 +121,6 @@ def _check(doc):
         ("bytes", type(doc.get("bytes")) is int and doc["bytes"] > 0),
         ("url", isinstance(url, str) and url.startswith("https://") and url.endswith(".tar.gz")),
         ("sha256", text("sha256") and SHA256.fullmatch(doc["sha256"])),
-        ("tree_sha256", text("tree_sha256") and SHA256.fullmatch(doc["tree_sha256"])),
         ("requires", isinstance(requires, dict)
          and all(isinstance(k, str) and (INTERFACE.fullmatch(k) or ID.fullmatch(k))
                  and isinstance(v, str) and VERSION.fullmatch(v) for k, v in requires.items())),
@@ -158,9 +129,8 @@ def _check(doc):
     return next((key for key, ok in checks if not ok), None)
 
 
-def index(entries, base_url, key, out):
-    """Writes out/components-index.json listing the entry files' entries, each at base_url + its archive name, and its
-    signature out/components-index.json.sig by the private key file key."""
+def index(entries, base_url, out):
+    """Writes out/components-index.json listing the entry files' entries, each at base_url + its archive name."""
     if not base_url.startswith("https://"):
         raise ValueError(f"--base-url {base_url!r} is not https")
     base_url = base_url if base_url.endswith("/") else base_url + "/"
@@ -181,39 +151,32 @@ def index(entries, base_url, key, out):
     components.sort(key=lambda doc: (doc["id"], doc["version"]))
     raw = (json.dumps({"schema": SCHEMA, "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                        "components": components}, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    signature = base64.b64encode(load_key(key).sign(raw)).decode("ascii") + "\n"
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     (out / INDEX).write_bytes(raw)
-    (out / (INDEX + ".sig")).write_text(signature, encoding="ascii")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    command = commands.add_parser("keygen", help="write a new Ed25519 private key and print its raw public key")
-    command.add_argument("--out", type=Path, required=True, help="the private key file to create")
     command = commands.add_parser("pack", help="archive a C11 component directory and print its index entry")
     command.add_argument("component", type=Path, help="a directory holding component.json and payload/")
     command.add_argument("--out", type=Path, required=True, help="where the archive is written")
     command.add_argument("--kind", choices=KINDS)
     for name in TEXT_FIELDS:
         command.add_argument(f"--{name}")
-    command = commands.add_parser("index", help="write and sign components-index.json")
+    command = commands.add_parser("index", help="write components-index.json")
     command.add_argument("--entry", type=Path, action="extend", nargs="+", required=True,
                          help="a JSON file holding one entry pack printed")
     command.add_argument("--base-url", required=True, help="the https URL the archives are published under")
-    command.add_argument("--key", type=Path, required=True, help="the private key file keygen wrote")
     command.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command == "keygen":
-            print(keygen(args.out))
-        elif args.command == "pack":
+        if args.command == "pack":
             print(json.dumps(pack(args.component, args.out, args.kind, args.title, args.description, args.publisher),
                              ensure_ascii=False))
         else:
-            index(args.entry, args.base_url, args.key, args.out)
+            index(args.entry, args.base_url, args.out)
     except (OSError, ValueError) as error:
         sys.exit(f"{args.command}: {error}")
 

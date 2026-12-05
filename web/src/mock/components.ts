@@ -10,7 +10,7 @@ export const COMPONENTS_IN_USE: readonly ComponentInUse[] = [
 
 const entry = (e: Pick<WireComponentEntry, 'id' | 'version' | 'kind' | 'title' | 'bytes'> & Partial<WireComponentEntry>): WireComponentEntry => ({
   platform: 'macos-arm64', description: '', url: `https://example.invalid/${e.id}-${e.version}.tar.gz`, sha256: '0'.repeat(64),
-  tree_sha256: '1'.repeat(64), requires: {}, publisher: 'Agentic Complex', revoked: null, installable: true, installed_version: null, ...e,
+  requires: {}, publisher: 'Agentic Complex', revoked: null, installable: true, installed_version: null, ...e,
 });
 
 const AVAILABLE: readonly WireComponentEntry[] = [

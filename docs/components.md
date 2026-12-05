@@ -215,12 +215,11 @@ Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agen
 
 agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi` 和 `voice.gsv` 有一份合格的已装版本（清单的 id、版本、平台对得上，入口在，依赖满足）就用它代替 app 里随包的那份，否则用随包的，并在 `companion.log` 记一行原因。在「设置 › 服务 › 组件」里装好或删除一个组件后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
 
-目录是 `--component-index <url>` 处的 `components-index.json`，`<url>.sig` 是对它原样字节的 Ed25519 签名（base64，一行）。agentd 只认 `agent/agentd/components/keys.py` 的 `TRUSTED_KEYS` 和 `--component-key` 给的公钥；`TRUSTED_KEYS` 现在是空的，不带 `--component-key` 时目录报 `no_trusted_key`。
+目录是 `--component-index <url>` 处的 `components-index.json`，经 HTTPS 下载；每个组件压缩包靠目录里的 `sha256` 校验。
 
-`tools/release/component_index.py` 产出压缩包、目录和签名，不上传任何东西。它要 `cryptography`，用 agentd 的 Python 运行（检出里是 `agent/.venv/bin/python3 -I`）：
+`tools/release/component_index.py` 产出压缩包和目录，不上传任何东西：
 
 | 子命令 | 做什么 |
 |---|---|
-| `keygen --out <文件>` | 生成 Ed25519 密钥对：私钥写成 PKCS#8 PEM（权限 0600，文件已存在就拒绝），公钥的 64 位十六进制打到标准输出，即 `--component-key` 或 `TRUSTED_KEYS` 要的值 |
 | `pack <组件目录> --out <目录>`，可加 `--kind`、`--title`、`--description`、`--publisher` | 用 C11 检查 `component.json`，核对 `payload/` 的树哈希、文件数和字节数，遇到链接或特殊文件就拒绝；写出 `<id>-<版本>-<平台>.tar.gz`（一个顶层目录，成员顺序、时间和属主固定，同样输入得到同样字节），标准输出一行不含 `url` 的目录条目 JSON |
-| `index --entry <JSON 文件>... --base-url <https URL> --key <私钥> --out <目录>` | 每个条目的 `url` 是 base URL 加压缩包名；按 agentd 的规则逐条检查，按 id、再按版本排序，写出 `components-index.json` 和 `components-index.json.sig` |
+| `index --entry <JSON 文件>... --base-url <https URL> --out <目录>` | 每个条目的 `url` 是 base URL 加压缩包名；按 agentd 的规则逐条检查，按 id、再按版本排序，写出 `components-index.json` |

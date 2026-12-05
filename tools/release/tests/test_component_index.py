@@ -11,8 +11,6 @@ import tempfile
 import time
 import unittest
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
@@ -61,13 +59,10 @@ class FileOpener:
 
 
 class RoundTripTest(unittest.TestCase):
-    def test_keygen_pack_index_then_agentd_verifies_and_installs(self):
+    def test_pack_index_then_agentd_reads_the_index_and_installs(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
             component = fixture(directory)
-            key = directory / "keys/index.pem"
-            key.parent.mkdir()
-            public = bytes.fromhex(run("keygen", "--out", key).stdout.strip())
             out = directory / "out"
             line = run("pack", component, "--out", out, *OPTIONS).stdout
             entry = json.loads(line)
@@ -77,19 +72,17 @@ class RoundTripTest(unittest.TestCase):
                                      "kind": "engine", "title": "Fixture engine",
                                      "description": "A tiny engine for tests", "publisher": "Fixture",
                                      "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-                                     "tree_sha256": json.loads((component / "component.json").read_text())["tree_sha256"],
                                      "requires": {"runtime.python": "3.12"}})
             entry_file = directory / "entry.json"
             entry_file.write_text(line, encoding="utf-8")
-            run("index", "--entry", entry_file, "--base-url", BASE_URL, "--key", key, "--out", out)
-            raw = (out / "components-index.json").read_bytes()
-            signature = (out / "components-index.json.sig").read_text(encoding="ascii")
-            self.assertEqual(signature.count("\n"), 1)
+            run("index", "--entry", entry_file, "--base-url", BASE_URL, "--out", out)
+            self.assertEqual(sorted(p.name for p in out.iterdir()), ["components-index.json", archive.name])
 
-            entries = agentd_index.parse(raw, signature, [public])
+            catalog = agentd_index.Index(BASE_URL + "components-index.json", "macos-arm64", FileOpener(out))
+            catalog.refresh()
+            self.assertEqual(catalog.status()["state"], "ready", catalog.status())
+            entries = catalog.entries()
             self.assertEqual([e["url"] for e in entries], [BASE_URL + archive.name])
-            with self.assertRaises(agentd_index.BadIndex):
-                agentd_index.parse(raw + b" ", signature, [public])
 
             store_root = directory / "store"
             store = Store(store_root, opener=FileOpener(out), free_space=lambda path: 1 << 40)
@@ -105,8 +98,6 @@ class RoundTripTest(unittest.TestCase):
     def test_index_sorts_by_id_then_version_and_names_each_archive(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
-            key = directory / "index.pem"
-            component_index.keygen(key)
             out = directory / "out"
             files = []
             for id, version in (("weights.b", "1.0"), ("engine.a", "2.0"), ("engine.a", "10.0")):
@@ -114,7 +105,7 @@ class RoundTripTest(unittest.TestCase):
                                              title="t", description="d", publisher="p")
                 files.append(directory / f"{id}-{version}.json")
                 files[-1].write_text(json.dumps(entry), encoding="utf-8")
-            component_index.index(files, "https://example.invalid/c", key, out)
+            component_index.index(files, "https://example.invalid/c", out)
             doc = json.loads((out / "components-index.json").read_bytes())
             self.assertEqual(doc["schema"], "endfield-component-index/v1")
             self.assertRegex(doc["generated_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
@@ -125,8 +116,6 @@ class RoundTripTest(unittest.TestCase):
     def test_index_refuses_what_agentd_would_reject(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
-            key = directory / "index.pem"
-            component_index.keygen(key)
             entry = component_index.pack(fixture(directory), directory / "out", kind="engine", title="t",
                                          description="d", publisher="p")
             for label, change in (("no kind", {"kind": None}), ("bad version", {"version": "1.x"}),
@@ -135,14 +124,14 @@ class RoundTripTest(unittest.TestCase):
                     path = directory / "entry.json"
                     path.write_text(json.dumps({k: v for k, v in {**entry, **change}.items() if v is not None}))
                     with self.assertRaisesRegex(ValueError, "engine.fixture"):
-                        component_index.index([path], BASE_URL, key, directory / "index")
+                        component_index.index([path], BASE_URL, directory / "index")
                     self.assertFalse((directory / "index/components-index.json").exists())
             path = directory / "entry.json"
             path.write_text(json.dumps(entry))
             with self.assertRaisesRegex(ValueError, "twice"):
-                component_index.index([path, path], BASE_URL, key, directory / "index")
+                component_index.index([path, path], BASE_URL, directory / "index")
             with self.assertRaisesRegex(ValueError, "https"):
-                component_index.index([path], "http://example.invalid/", key, directory / "index")
+                component_index.index([path], "http://example.invalid/", directory / "index")
 
     def test_rules_equal_agentds(self):
         for name in ("ID", "INTERFACE", "VERSION", "SHA256"):
@@ -218,29 +207,6 @@ class PackTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("symlink", result.stderr)
         self.assertEqual(result.stdout, "")
-
-
-class KeygenTest(unittest.TestCase):
-    def test_writes_a_private_pem_with_mode_0600_and_prints_the_public_key(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "index.pem"
-            public = run("keygen", "--out", path).stdout
-            self.assertRegex(public, r"^[0-9a-f]{64}\n$")
-            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-            self.assertTrue(path.read_text().startswith("-----BEGIN PRIVATE KEY-----"))
-            raw = b"signed"
-            signature = component_index.load_key(path).sign(raw)
-            Ed25519PublicKey.from_public_bytes(bytes.fromhex(public)).verify(signature, raw)
-
-    def test_refuses_to_overwrite(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "index.pem"
-            path.write_text("keep")
-            result = subprocess.run([sys.executable, "-I", str(TOOL), "keygen", "--out", str(path)],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("exists", result.stderr)
-            self.assertEqual(path.read_text(), "keep")
 
 
 if __name__ == "__main__":

@@ -204,19 +204,14 @@ test('defaults of Config', () => {
   assert.equal(parse({ ...ASTER, proxy_url: 'http://Proxy:8080/' }).proxyUrl, 'http://proxy:8080');
 });
 
-test('components_index is an http(s) address agentd takes; dev_component_keys holds keys of 64 hex digits', () => {
-  const c = parse(ASTER);
-  assert.deepEqual([c.componentsIndex, c.devComponentKeys], [null, []]);
-  const key = 'Ab'.repeat(32);
-  const set = parse({ ...ASTER, components_index: 'http://127.0.0.1:8000/components-index.json', dev_component_keys: [key] });
-  assert.deepEqual([set.componentsIndex, set.devComponentKeys], ['http://127.0.0.1:8000/components-index.json', [key]]);
+test('components_index is an http(s) address agentd takes', () => {
+  assert.equal(parse(ASTER).componentsIndex, null);
+  assert.equal(parse({ ...ASTER, components_index: 'http://127.0.0.1:8000/components-index.json' }).componentsIndex,
+    'http://127.0.0.1:8000/components-index.json');
   fails({ ...ASTER, components_index: 1 }, '字段 components_index 类型错误');
   for (const url of ['ftp://host/i.json', 'https://u:p@host/i.json', 'https://host/i.json?x=1', 'https://host/i.json#a', 'i.json']) {
     fails({ ...ASTER, components_index: url }, '字段 components_index 不是 http(s) 地址');
   }
-  fails({ ...ASTER, dev_component_keys: key }, '字段 dev_component_keys 类型错误');
-  fails({ ...ASTER, dev_component_keys: [key, 'ab'.repeat(31)] }, '字段 dev_component_keys.Index 1 不是 64 位十六进制');
-  fails({ ...ASTER, dev_component_keys: ['g'.repeat(64)] }, '字段 dev_component_keys.Index 0 不是 64 位十六进制');
 });
 
 test("the component store is components beside agentd's state dir: agentd's own default for the installed app's", () => {

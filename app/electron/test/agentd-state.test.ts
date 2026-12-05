@@ -103,8 +103,6 @@ test('missing components and a missing library fail before launch', () => {
   assert.equal(launchFailure('EIO', '/p'), '无法运行 /p');
 });
 
-const KEY_A = 'a'.repeat(64), KEY_B = '0f'.repeat(32);
-
 test('the agentd command line follows C9 in a fixed order', () => {
   const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', privacyConfigPath: '/s/config.json', uid: 501 };
   assert.deepEqual(agentdArguments(config(), ctx), [
@@ -121,13 +119,12 @@ test('the agentd command line follows C9 in a fixed order', () => {
       motion: { mode: 'url', url: 'http://gpu:48830', ssh_host: 'gpu', start_script: '/m.sh' },
       llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 'serve'], start_script: '/l.sh' } },
     interaction_preset: 'quiet', dev_resources: '/dev', agentd_state_dir: '/state/agentd',
-    components_index: 'http://127.0.0.1:8000/components-index.json', dev_component_keys: [KEY_A, KEY_B],
+    components_index: 'http://127.0.0.1:8000/components-index.json',
   }), { ...ctx, character: '', privacyConfigPath: undefined, componentIndex: 'https://example.test/components-index.json' });
   assert.deepEqual(all, [
     '/r/agentd_launcher.py', '--agentd-dir', '/dev/runtime/agentd', '--parent-pid', '42', '--',
     '--port', '48810', '--state-dir', '/state/agentd', '--interaction-preset', 'quiet', '--harness-site', 'harness.pi=/pi',
     '--component-store', '/state/components', '--component-index', 'http://127.0.0.1:8000/components-index.json',
-    '--component-key', KEY_A, '--component-key', KEY_B,
     ...PLUGIN_IDS.flatMap((id) => [['light_ai', 'computer_use'].includes(id) ? '--plugin-on' : '--plugin-off', id]),
     '--computer-control-socket', '/s/run/computer-control.sock', '--computer-control-token-file', '/s/run/computer-control.token',
     '--share-page-text', '--share-window-text', '--share-typed-text', '--share-screenshots', '--no-redact',
@@ -135,11 +132,10 @@ test('the agentd command line follows C9 in a fixed order', () => {
     '--tts-url', 'http://127.0.0.1:9888', '--tts-ssh-host', 'gpu', '--tts-ensure-host', 'gpu', '--tts-ensure-script', '/e.sh',
     '--motion-url', 'http://gpu:48830', '--llm-url', 'http://127.0.0.1:11434/v1', '--tts-token-file', '/s/tts-token',
   ]);
-  // A packaged build's index stands without components_index; dev_component_keys are the only keys.
+  // A packaged build's index stands without components_index.
   const packaged = agentdArguments(config(), { ...ctx, componentIndex: 'https://example.test/components-index.json' });
   const at = packaged.indexOf('--component-store');
   assert.deepEqual(packaged.slice(at, at + 4), ['--component-store', '/components', '--component-index', 'https://example.test/components-index.json']);
-  assert.equal(packaged.includes('--component-key'), false);
   const ssh = { mode: 'ssh', url: 'http://127.0.0.1:48830', ssh_host: 'gpu' };
   assert.deepEqual(agentdArguments(config({ services: { motion: ssh } }), ctx).slice(-6),
     ['--motion-url', 'http://127.0.0.1:48830', '--motion-ssh-host', 'gpu', '--tts-token-file', '/s/tts-token']);

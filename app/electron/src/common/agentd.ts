@@ -232,7 +232,6 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   args.push('--component-store', componentStoreDir(config.agentdStateDir, ctx.platform ?? 'mac'));
   const index = config.componentsIndex ?? ctx.componentIndex;
   if (index !== undefined) args.push('--component-index', index);
-  for (const key of config.devComponentKeys) args.push('--component-key', key);
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);
   for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
   if (config.plugins.computer_use) {

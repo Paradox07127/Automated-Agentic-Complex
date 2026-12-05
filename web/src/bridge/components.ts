@@ -44,7 +44,6 @@ export interface WireComponentEntry {
   bytes: number;
   url: string;
   sha256: string;
-  tree_sha256: string;
   requires: Record<string, string>;
   publisher: string;
   revoked: string | null;

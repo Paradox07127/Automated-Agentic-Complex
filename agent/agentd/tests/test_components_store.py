@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import tarfile
 import tempfile
 import threading
@@ -11,11 +12,8 @@ from unittest import mock
 
 import support
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
 from components.index import Index
 from components.store import Store
-from components.tree import tree
 from daemon.agentd_server import AgentdServer
 import test_components_index as catalog
 
@@ -24,9 +22,8 @@ HERE = catalog.HERE
 PLENTY = lambda path: 1 << 40  # noqa: E731
 
 
-def archive(id="engine.gsv", version="1.0.0", platform=HERE, manifest=None, after=None):
-    """(tar.gz bytes, index entry) of a C11 component; manifest: fields that replace component.json's, after(payload):
-    changes the payload once component.json is written."""
+def archive(id="engine.gsv", version="1.0.0", platform=HERE, drop=None):
+    """(tar.gz bytes, index entry) of a C11 component; drop: "component.json" or "payload", left out."""
     with tempfile.TemporaryDirectory() as directory:
         top = Path(directory) / "pkg"
         payload = top / "payload"
@@ -34,19 +31,19 @@ def archive(id="engine.gsv", version="1.0.0", platform=HERE, manifest=None, afte
         (payload / "bin" / "run").write_bytes(b"#!/bin/sh\necho run\n")
         os.chmod(payload / "bin" / "run", 0o755)
         (payload / "weights.bin").write_bytes(os.urandom(4096))
-        digest, files, size = tree(payload)
-        doc = {"schema": "endfield-component/v1", "id": id, "version": version, "tree_sha256": digest, "files": files,
-               "bytes": size, "entrypoints": {"executable": "bin/run"}, "provides": {}, "requires": {},
-               "platform": platform, **(manifest or {})}
+        doc = {"schema": "endfield-component/v1", "id": id, "version": version, "tree_sha256": "b" * 64, "files": 2,
+               "bytes": 4096 + 19, "entrypoints": {"executable": "bin/run"}, "provides": {}, "requires": {},
+               "platform": platform}
         (top / "component.json").write_text(json.dumps(doc), encoding="utf-8")
-        if after is not None:
-            after(payload)
+        if drop == "payload":
+            shutil.rmtree(payload)
+        elif drop is not None:
+            (top / drop).unlink()
         stream = io.BytesIO()
         with tarfile.open(fileobj=stream, mode="w:gz") as tar:
             tar.add(top, arcname="pkg")
     data = stream.getvalue()
-    return data, catalog.entry(id, version, platform, bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
-                               tree_sha256=digest)
+    return data, catalog.entry(id, version, platform, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
 
 
 class StoreTest(unittest.TestCase):
@@ -75,7 +72,7 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(job, {"id": "engine.gsv", "version": "1.0.0", "op": "install", "state": "done",
                                "fraction": 1.0, "reason": None})
         directory = self.root / "engine.gsv" / "1.0.0"
-        self.assertEqual(tree(directory / "payload")[0], entry["tree_sha256"])
+        self.assertEqual((directory / "payload" / "bin" / "run").read_bytes(), b"#!/bin/sh\necho run\n")
         self.assertEqual(json.loads((self.root / "installed.json").read_text(encoding="utf-8")), {"engine.gsv": "1.0.0"})
         self.assertFalse((self.root / ".staging" / "engine.gsv-1.0.0").exists())
         self.assertEqual(store.installed(), [{"id": "engine.gsv", "version": "1.0.0", "bytes": 4096 + 19, "files": 2,
@@ -94,30 +91,12 @@ class StoreTest(unittest.TestCase):
         self.assertEqual((job["state"], job["reason"]), ("failed", "sha256"))
         self.assertNothingInstalled()
 
-    def test_tree_mismatch_in_the_index_fails(self):
-        entry = self.add(*archive())
-        _, job = self.install({**entry, "tree_sha256": "0" * 64})
-        self.assertEqual((job["state"], job["reason"]), ("failed", "tree"))
-        self.assertNothingInstalled()
-
-    def test_payload_that_differs_from_its_manifest_fails(self):
-        entry = self.add(*archive(after=lambda payload: (payload / "weights.bin").write_bytes(b"changed")))
-        _, job = self.install(entry)
-        self.assertEqual((job["state"], job["reason"]), ("failed", "tree"))
-        self.assertNothingInstalled()
-
-    def test_manifest_id_mismatch_fails(self):
-        entry = self.add(*archive(manifest={"id": "engine.other"}))
-        _, job = self.install(entry)
-        self.assertEqual((job["state"], job["reason"]), ("failed", "manifest:id"))
-        self.assertNothingInstalled()
-
-    def test_manifest_platform_and_version_mismatch_fail(self):
-        for field, value in (("platform", "windows-x64"), ("version", "2.0.0"), ("schema", "other")):
-            with self.subTest(field=field):
-                entry = self.add(*archive(manifest={field: value}))
+    def test_archive_without_a_manifest_or_payload_fails(self):
+        for drop, reason in (("component.json", "manifest:missing"), ("payload", "tree")):
+            with self.subTest(drop=drop):
+                entry = self.add(*archive(drop=drop))
                 _, job = self.install(entry)
-                self.assertEqual((job["state"], job["reason"]), ("failed", f"manifest:{field}"))
+                self.assertEqual((job["state"], job["reason"]), ("failed", reason))
                 self.assertNothingInstalled()
 
     def test_download_and_disk_failures(self):
@@ -141,8 +120,8 @@ class StoreTest(unittest.TestCase):
     def test_missing_or_bad_directory_is_reported_broken_and_kept(self):
         store, _ = self.install(self.add(*archive()))
         manifest = self.root / "engine.gsv" / "1.0.0" / "component.json"
-        manifest.write_text(json.dumps({**json.loads(manifest.read_text(encoding="utf-8")), "id": "other"}), encoding="utf-8")
-        self.assertEqual(store.installed()[0]["broken"], "manifest:id")
+        manifest.write_text(json.dumps({**json.loads(manifest.read_text(encoding="utf-8")), "files": -1}), encoding="utf-8")
+        self.assertEqual(store.installed()[0]["broken"], "manifest:files")
         manifest.write_text("{", encoding="utf-8")
         self.assertEqual(store.installed()[0]["broken"], "manifest")
         manifest.unlink()
@@ -178,16 +157,15 @@ class RoutesTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name) / "components"
-        private = Ed25519PrivateKey.generate()
         data, self.entry = archive()
         revoked = catalog.entry("engine.old", revoked="unsafe")
         other = catalog.entry("runtime.win", platform="windows-x64")
-        self.files = {**catalog.signed([self.entry, revoked, other], private), self.entry["url"]: data}
+        self.files = {**catalog.listing([self.entry, revoked, other]), self.entry["url"]: data}
         self.gate = threading.Event()
         self.addCleanup(self.gate.set)
         opener = catalog.FakeOpener(self.files, held={self.entry["url"]}, gate=self.gate)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
-        self.server.component_index = Index(catalog.INDEX_URL, [catalog.raw_key(private)], HERE, opener)
+        self.server.component_index = Index(catalog.INDEX_URL, HERE, opener)
         self.server.component_store = Store(self.root, opener=opener, free_space=PLENTY)
         self.thread = support.serve_in_thread(self.server)
         self.addCleanup(self.thread.join, 2)

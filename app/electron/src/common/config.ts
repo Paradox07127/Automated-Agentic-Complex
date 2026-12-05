@@ -222,8 +222,6 @@ export interface Config {
   devResources: string | null;
   /** agentd's `--component-index`; null leaves the launch's default. */
   componentsIndex: string | null;
-  /** Each one more `--component-key`: the dev console's own index signers. */
-  devComponentKeys: string[];
 }
 
 type Check<T> = (v: unknown, path: string) => T;
@@ -249,11 +247,6 @@ const indexUrl: Check<string> = (v, path) => {
     || url.search !== '' || url.hash !== '') throw new ConfigError(`字段 ${path} 不是 http(s) 地址`);
   return v as string;
 };
-/** Raw Ed25519 public keys, as agentd's `--component-key` takes them. */
-const hexKeys: Check<string[]> = (v, path) => strings(v, path).map((key, i) => {
-  if (!/^[0-9a-fA-F]{64}$/.test(key)) throw new ConfigError(`字段 ${path}.Index ${i} 不是 64 位十六进制`);
-  return key;
-});
 const plugins: Check<Plugins> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
   return {
@@ -386,14 +379,13 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const servicesOn = optional(o, 'services', services) ?? SERVICE_DEFAULTS;
   const devResources = optional(o, 'dev_resources', str) ?? null;
   const componentsIndex = optional(o, 'components_index', indexUrl) ?? null;
-  const devComponentKeys = optional(o, 'dev_component_keys', hexKeys) ?? [];
   return {
     characters, characterCatalog, character, avatarApp, avatarExecutable, agentdDir, python, agentdLauncher, harnessSites, gsvServer, gsvSidecarScript,
     ...(damagedCharacters !== undefined && { damagedCharacters }),
     ...(damagedStartup !== undefined && { damagedStartup }),
     missingComponents, characterLibraryMissing, agentdPort, supportDir, interactionPreset, plugins: pluginsOn,
     sharePageText, shareWindowText, shareTypedText, shareActions, shareAgentSessions, shareScreenshots, redactSensitive, proactiveSpeech,
-    proxyUrl, mute, agentdStateDir, services: servicesOn, devResources, componentsIndex, devComponentKeys,
+    proxyUrl, mute, agentdStateDir, services: servicesOn, devResources, componentsIndex,
   };
 }
 

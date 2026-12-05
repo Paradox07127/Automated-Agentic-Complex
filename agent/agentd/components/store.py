@@ -13,7 +13,6 @@ import threading
 import time
 
 from components.index import PLATFORMS
-from components.tree import tree
 from fsutil import atomic_write_json
 from infra.platform import lock_file, open_private_file, sync_directory
 from voice.base_model import BaseModel, load_manifest
@@ -119,7 +118,7 @@ class Store:
             except (OSError, ValueError):
                 item["broken"] = "manifest"
             else:
-                problem = _manifest_problem(doc, id, version, PLATFORMS)
+                problem = _manifest_problem(doc)
                 if problem is not None:
                     item["broken"] = problem
                 else:
@@ -192,21 +191,15 @@ class Store:
         return _download_reason(state.reason) if state.name == "failed" else None
 
     def _place(self, job, entry, unpacked):
-        """Checks the unpacked component against entry and moves it to <store>/<id>/<version>; None, or why not."""
+        """Checks the unpacked component is one and moves it to <store>/<id>/<version>; None, or why not."""
         self._set(job, "verifying")
         try:
-            doc = json.loads((unpacked / "component.json").read_bytes())
+            json.loads((unpacked / "component.json").read_bytes())
         except FileNotFoundError:
             return "manifest:missing"
         except ValueError:
             return "manifest:json"
-        problem = _manifest_problem(doc, entry["id"], entry["version"], (entry["platform"],))
-        if problem is not None:
-            return problem
-        payload = unpacked / "payload"
-        # C11 hashes the payload directory; the manifest's count and size must match it too.
-        if doc["tree_sha256"] != entry["tree_sha256"] or not payload.is_dir() \
-                or tree(payload) != (doc["tree_sha256"], doc["files"], doc["bytes"]):
+        if not (unpacked / "payload").is_dir():
             return "tree"
         self._set(job, "installing")
         id, version = entry["id"], entry["version"]
@@ -227,19 +220,16 @@ class Store:
         return None
 
 
-def _manifest_problem(doc, id, version, platforms):
-    """None when doc is a component.json of id and version for one of platforms, else "manifest" or
+def _manifest_problem(doc):
+    """None when doc is a component.json whose platform, files and bytes installed() can list, else "manifest" or
     "manifest:<field>"."""
     if not isinstance(doc, dict):
         return "manifest"
-    for key, expected in (("schema", SCHEMA), ("id", id), ("version", version)):
-        if doc.get(key) != expected:
-            return f"manifest:{key}"
-    if doc.get("platform") not in platforms:
+    if doc.get("schema") != SCHEMA:
+        return "manifest:schema"
+    if doc.get("platform") not in PLATFORMS:
         return "manifest:platform"
     for key in ("files", "bytes"):
         if type(doc.get(key)) is not int or doc[key] < 0:
             return f"manifest:{key}"
-    if not isinstance(doc.get("tree_sha256"), str):
-        return "manifest:tree_sha256"
     return None
