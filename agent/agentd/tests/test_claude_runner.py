@@ -381,7 +381,7 @@ class ClaudePrewarmTest(unittest.TestCase):
         deadline = time.monotonic() + 10
         while not (os.path.exists(log) and cli_log(log, "argv")) and time.monotonic() < deadline:
             time.sleep(.02)
-        children = subprocess.run(["pgrep", "-P", str(session.pid)], capture_output=True, text=True).stdout.split()
+        children = subprocess.run(["pgrep", "-P", str(session.pid)], capture_output=True, encoding="utf-8").stdout.split()
         self.assertEqual(len(children), 1)
         os.kill(int(children[0]), signal.SIGKILL)
         deadline = time.monotonic() + 10
