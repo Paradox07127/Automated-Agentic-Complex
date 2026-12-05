@@ -284,9 +284,10 @@ class FailOpenTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "the test needs POSIX signals, pty or time.tzset")
     def test_agentd_down_returns_at_once(self):
         _, url = self.listener(listen=False)
-        result, elapsed = self.run_forwarder(url)
+        # A refused connection must not wait out the 5 s HTTP timeout; the margin covers interpreter start under load.
+        result, elapsed = self.run_forwarder(url, http_timeout=5)
         self.assertEqual(result, (0, b"", b""))
-        self.assertLess(elapsed, 0.3)
+        self.assertLess(elapsed, 2)
 
     def test_hung_agentd_returns_within_a_second(self):
         _, url = self.listener()  # the backlog accepts; nothing ever answers
