@@ -229,7 +229,6 @@ class Replay:
         self.spatial = spatial.Spatial(
             lambda: dict(self.situation), self.publish, lambda: GENERATION, a["epoch"], clock=lambda: self.now,
             rng=rng, routine=Routine(rng=rng), lane=self.lane, stage=lambda: self.stage, interaction_preset=a["preset"],
-            session_settle=a["session_settle"], session_min_hold=a["session_min_hold"],
             recovery_delay=a["recovery_delay"])
         self.spatial.begin()
 

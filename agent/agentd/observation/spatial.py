@@ -17,6 +17,7 @@ from traces.trace_store import new_trace_id
 from character.interactions import preset
 from character.routine import Routine
 from motion.chooser import REGION_KEYS
+from observation.session_focus import ACCOMPANY, ATTEND
 from observation.window_scene import WindowScene
 
 LOG = logging.getLogger(__name__)
@@ -32,16 +33,12 @@ EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the rend
 LOCAL_BUSY_MAX = 15.0  # seconds her local reaction holds the chosen performs after its last busy motion_state
 RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready before it is over with not_ready
 WANDER = (180.0, 600.0)  # seconds from a short walk sent to the earliest next random one, uniform
-SESSION_SETTLE = 1.5  # inferred session poses wait for a stable state; direct user signals do not
-SESSION_MIN_HOLD = 3.0  # seconds before another inferred pose may replace one on the same session
 RECOVERY_DELAY = 3.0  # seconds after a body behavior ends before another random body attempt
 FOCUS_SETTLE = 10.0  # seconds the focus stays on another window before a walk toward it may be drawn
 FOCUS_WALK_GAP = 60.0  # seconds from the last short walk sent to a focus walk
 STILL = ("typing", "meeting", "gaming", "switching")  # ActivityContext activities with no focus walk
 KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
 DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
-ATTEND = ("awaiting_approval", "awaiting_input", "error", "done")
-ACCOMPANY = ("thinking", "running_tool", "compacting", "subagent", "background")
 TICK_TYPES = ("idle", "observe", "short_walk", "sit", "hold_window_edge", "climb_window_top")
 EYES = ("eyes", "head")
 # random tick type -> (channels, exit); hold_window_edge also takes the hand of its side
@@ -265,15 +262,15 @@ class Consumed:
 
 class Spatial:
     def __init__(self, observe, publish, generation, epoch, clock=time.time, rng=None, trace_id=new_trace_id,
-                 state=None, session_settle=SESSION_SETTLE, session_min_hold=SESSION_MIN_HOLD,
-                 recovery_delay=RECOVERY_DELAY, interaction_preset="balanced", trace_epoch=lambda: None, routine=None,
+                 state=None, recovery_delay=RECOVERY_DELAY, interaction_preset="balanced", trace_epoch=lambda: None, routine=None,
                  stage=lambda: "normal", lane=None, monotonic=time.monotonic):
         """observe() -> {fullscreen, user_speaking, speaking, voicing, line_id, typing, absence, session, state, related,
-        window_id, activity, idle_s}: the gate flags, whether the mouth generates or speaks (and its line), whether the
-        relay has audio in flight, user_now's typing and absence ({id, since} or None; may be absent), the focus
-        session and its state, the ActivityContext related_session_ids, the focus window id (or None, also when
-        blacklisted), the ActivityContext activity (may be absent) and the seconds since the last key or mouse input
-        (absent or None when unknown).
+        window_id, activity, idle_s, face_user}: the gate flags, whether the mouth generates or speaks (and its line),
+        whether the relay has audio in flight, user_now's typing and absence ({id, since} or None; may be absent), the
+        session her body follows and the state it shows (the registry's session_focus), the ActivityContext
+        related_session_ids, the focus window id (or None, also when blacklisted), the ActivityContext activity (may be
+        absent), the seconds since the last key or mouse input (absent or None when unknown) and FacingDecisions' face
+        toward the user that is due (absent or None for none), which poll() sends.
         publish(event, data) -> seq; generation() -> the current turn_generation; epoch names the behavior ids.
         routine: her Routine, which picks the random tick's behavior and how long it lasts; None gives her one that
         draws from rng, so a replay from the recorded seed draws the same.
@@ -296,8 +293,7 @@ class Spatial:
         self.routine = routine if routine is not None else Routine(rng=self.rng)
         self.trace_epoch = trace_epoch
         self.interaction = preset(interaction_preset)
-        self.session_settle, self.session_min_hold, self.recovery_delay = session_settle, session_min_hold, recovery_delay
-        self._stable_session = self._pending_session = None
+        self.recovery_delay = recovery_delay
         self._recovery_at = 0.0
         self.state = state
         self.switches = dict(DEFAULT_SWITCHES)
@@ -321,7 +317,6 @@ class Spatial:
         self._walked_at = None  # clock time the last short_walk was sent
         self._focus = None  # {window_id, since, moved}: the focus run; moved None until it stays FOCUS_SETTLE
         self._settled = None  # window id of the last focus run that stayed FOCUS_SETTLE
-        self._work = None  # {session, since}: the stabilized focus session's run in ACCOMPANY
         self._posture_key = None  # key of the rest that holds now, once sent; None when none holds
         self._activity_run = None  # {activity, since, sent, tries}: the activity's run and the last answer sent to it
         self.consumed = Consumed(lambda: self.stage())
@@ -401,7 +396,6 @@ class Spatial:
             self._began, self._observed = True, None
             self._trace_input("spatial.began", {
                 "seed": self.seed, "epoch": self.epoch, "preset": self.interaction.name, "stage": self.stage(),
-                "session_settle": self.session_settle, "session_min_hold": self.session_min_hold,
                 "recovery_delay": self.recovery_delay})
             self._trace_chooser(None if self._held else self._kept_base)
             self._trace_input("behavior.switches", {"switches": dict(self.switches)})
@@ -477,10 +471,14 @@ class Spatial:
         with self._lock:
             self._trace_observed(s, "poll")
             now = self.clock()
+            face = s.get("face_user")
+            if face is not None:
+                face["taken"]()
+                if face["valid"]():
+                    self._face(s, face["yaw"], face["reason"], face["hold_seconds"], "decision", "facing_decision", {})
             if self.chooser is not None and s["voicing"] != self._voice:
                 # the relay's estimate ends a voice without any receipt, so its end is also read here
                 self._motion({"kind": "voice", "on": s["voicing"]})
-            s = self._stabilize_session(s, now)
             self._track(s, now)
             if s["typing"]:
                 self._typing_off = None
@@ -678,7 +676,6 @@ class Spatial:
             if reason == "character_switch":
                 self.capabilities = None
                 self.capability_character = None
-            self._stable_session = self._pending_session = None
 
     def receipt(self, body):
         """POST /behavior/receipts (body checked by c1): (applied, why); why is None, unknown_behavior,
@@ -1024,7 +1021,8 @@ class Spatial:
             return self._reactions
 
     def motion_intent(self, intent, withheld):
-        """registry.on_intent: the intent goes to the chooser at its time; a withheld terminal goes without its state,
+        """registry.on_intent, which carries the session her body follows (session_focus): the intent goes to the
+        chooser at its time; a withheld terminal goes without its state,
         so no terminal clip is chosen. It runs under registry.cv, so it only queues and wakes the motion clock."""
         if self.chooser is None:
             return
@@ -1733,44 +1731,8 @@ class Spatial:
     def _slow(self):
         return QUIET_SLOW if self.stage() == "quiet" else 1.0
 
-    def _stabilize_session(self, s, now):
-        """Coalesce hook chatter into a held pose, without delaying user speech, typing, fullscreen or stops.
-
-        A different/finished session drops the old pose immediately. Only entering another active pose waits;
-        thinking/tool/compacting/subagent are one accompany pose, not four animations.
-        """
-        session, state = s["session"], s["state"]
-        if session is not None and session.startswith('role:'):
-            # Product state is authoritative, unlike noisy external hook observations.
-            self._stable_session = self._pending_session = None
-            return s
-        family = "accompany" if state in ACCOMPANY else "attend_session" if state in ATTEND else None
-        if session is None or family is None:
-            self._stable_session = self._pending_session = None
-            return s
-        key = (session, family)
-        stable = self._stable_session
-        if stable is not None and stable["key"][0] != session:
-            stable = self._stable_session = None
-        if stable is not None and stable["key"] == key:
-            self._pending_session = None
-        else:
-            if self._pending_session is None or self._pending_session["key"] != key:
-                self._pending_session = {"key": key, "state": state, "since": now}
-            pending = self._pending_session
-            if now - pending["since"] >= self.session_settle and \
-                    (stable is None or now - stable["since"] >= self.session_min_hold):
-                stable = self._stable_session = {"key": key, "state": pending["state"], "since": now}
-                self._pending_session = None
-        return {**s, "state": stable["state"] if stable is not None else "idle"}
-
     def _track(self, s, now):
-        """How long the stabilized focus session has been at work."""
-        session = s["session"] if s["state"] in ACCOMPANY else None
-        if session is None:
-            self._work = None
-        elif self._work is None or self._work["session"] != session:
-            self._work = {"session": session, "since": now}
+        """How long the user's activity has held."""
         if self._activity_run is None or self._activity_run["activity"] != s.get("activity"):
             self._activity_run = {"activity": s.get("activity"), "since": now, "sent": None, "tries": 0}
 
@@ -2014,7 +1976,8 @@ class Spatial:
             self.state.advance(now)
         choices = self._choices(s, now, "tick")
         picked = self.routine.choose(now, [kind for kind in TICK_TYPES if choices[kind]],
-                                     {"activity": s.get("activity"), "working": self._work is not None})
+                                     {"activity": s.get("activity"),
+                                      "working": s["session"] is not None and s["state"] in ACCOMPANY})
         if picked is None:
             self._next_tick = now + ROUTINE_RETRY
             return

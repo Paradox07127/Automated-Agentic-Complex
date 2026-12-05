@@ -255,8 +255,8 @@ class ChainAnswerTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root)
         self.replay = run = motion_replay.Replay([{"kind": "spatial.began", "producer_epoch": 7, "attrs": {}}], None, root)
         self.addCleanup(run.store.db.close)
-        run.begin({"seed": 1, "epoch": 7, "preset": "balanced", "stage": "normal", "session_settle": 0,
-                   "session_min_hold": 0, "recovery_delay": 0})
+        run.begin({"seed": 1, "epoch": 7, "preset": "balanced", "stage": "normal",
+                   "recovery_delay": 0})
         self.sp, self.registry, self.answers = run.spatial, Registry(epoch=7), []
         self.sp.set_capabilities("think", {"perform": None, "perform/chain": None})
         self.sp.use_motion(MotionChooser(think_pack(root, clips)))

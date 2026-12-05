@@ -181,7 +181,7 @@ class DayTest(unittest.TestCase):
         self.registry, self.now = Registry(epoch=7), local(9)
         self.s = situation()
         made = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
-                       rng=rng, session_settle=0, session_min_hold=0, recovery_delay=0,
+                       rng=rng, recovery_delay=0,
                        routine=Routine(rng=rng))
         made.begin()
         return made

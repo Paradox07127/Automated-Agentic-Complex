@@ -120,7 +120,7 @@ class UserNowTest(unittest.TestCase):
         self.beat(1, front_gpu=.6, fullscreen=True)  # 3 busy of the last 5: the enter hold starts
         self.assertEqual(self.beats(2, front_gpu=.6, fullscreen=True)["doing"], "idle")
         game = self.beat(1, front_gpu=.6, fullscreen=True)
-        self.assertEqual((game["doing"], game["stage"]), ("gaming", "offstage"))
+        self.assertEqual(game["doing"], "gaming")
         self.assertEqual(self.beats(5, front_gpu=.6)["doing"], "gaming")  # not fullscreen: leaves after 5 s
         self.assertEqual(self.beat(1, front_gpu=.6)["doing"], "idle")
         self.assertEqual(self.beats(10, front_gpu=.1, fullscreen=True)["doing"], "idle")
@@ -150,21 +150,18 @@ class UserNowTest(unittest.TestCase):
         self.assertEqual(self.beats(user_now.TYPED_FRESH - 1)["doing"], "typing")
         self.assertEqual(self.beats(10)["doing"], "idle")
 
-    def test_typing_needs_key_counts(self):
-        state = self.beat()
-        self.assertIsNone(state["typing"])
-        typing = self.beat(1, input=COUNTS)
-        self.assertTrue(typing["typing"])
-        self.assertEqual(typing["stage"], "quiet")
+    def test_typing_with_key_counts(self):
+        self.assertFalse(self.beat()["typing"])
+        self.assertTrue(self.beat(1, input=COUNTS)["typing"])
         self.assertTrue(self.beat(1, input={**COUNTS, "keys_10s": 2, "key_idle_s": 4})["typing"])
         self.assertFalse(self.beat(1, input={**COUNTS, "keys_10s": 0, "key_idle_s": 5})["typing"])
-        self.assertIsNone(self.beat(1)["typing"])
+        self.assertFalse(self.beat(1)["typing"])
 
     def test_sustained_input_without_counts_ends_after_the_typing_rest(self):
-        self.assertEqual(self.beats(61, idle_s=1)["stage"], "quiet")
+        self.assertTrue(self.beats(61, idle_s=1)["typing"])
         for idle in (2.5, 3.5, 4.5, 1, 4.9):  # pauses shorter than TYPING_REST, as typing with key counts
-            self.assertEqual(self.beat(1, idle_s=idle)["stage"], "quiet", idle)
-        self.assertEqual(self.beat(1, idle_s=5.5)["stage"], "normal")
+            self.assertTrue(self.beat(1, idle_s=idle)["typing"], idle)
+        self.assertFalse(self.beat(1, idle_s=5.5)["typing"])
 
     def test_input_active_uses_idle_seconds(self):
         self.assertTrue(self.beat(idle_s=2)["input_active"])
@@ -176,7 +173,7 @@ class UserNowTest(unittest.TestCase):
         self.assertFalse(self.beats(600, step=5, input=calm)["flags"]["focused"])
         focused = self.beat(5, input=calm)  # 600 s after the first calm beat
         self.assertTrue(focused["flags"]["focused"])
-        self.assertEqual(focused["stage"], "quiet")
+        self.assertEqual(self.beat(5, input=calm)["stage"], "quiet")
         self.assertTrue(self.beats(60, step=5, input={**calm, "switches_60s": 3})["flags"]["focused"])
         self.assertFalse(self.beat(5, input={**calm, "switches_60s": 3})["flags"]["focused"])
         self.assertIsNone(self.beat(5)["flags"]["focused"])
@@ -237,15 +234,14 @@ class UserNowTest(unittest.TestCase):
             ("away", away, "offstage"),
             ("locked", lambda: self.beat(1, edge="lock"), "offstage"),
             ("asleep", lambda: self.beat(1, edge="sleep"), "offstage"),
-            ("fullscreen video", lambda: self.beats(4, front_video=True, fullscreen=True), "offstage"),
+            ("fullscreen video", lambda: self.beats(7, front_video=True, fullscreen=True), "quiet"),
             ("meeting", lambda: self.beat(mic_active=True), "quiet"),
             ("manual meeting", manual_meeting, "quiet"),
             ("dnd", dnd, "quiet"),
-            ("typing", lambda: self.beat(1, input=COUNTS), "quiet"),
-            ("sustained input without counts", lambda: sustained(60), "quiet"),
-            ("short input without counts", lambda: sustained(50), "normal"),
-            ("windowed video", lambda: self.beats(4, front_video=True), "quiet"),
-            ("returned while typing", returned_while_typing, "quiet"),
+            ("typing", lambda: self.beat(1, input=COUNTS), "normal"),
+            ("sustained input without counts", lambda: sustained(70), "normal"),
+            ("windowed video", lambda: self.beats(7, front_video=True), "quiet"),
+            ("returned while typing", returned_while_typing, "engaged"),
             ("returned", returned, "engaged"),
             ("unknown", lambda: self.tick(7), "normal"),
             ("reading", lambda: content("reading"), "normal"),
@@ -258,11 +254,56 @@ class UserNowTest(unittest.TestCase):
                 fresh()
                 self.assertEqual(steps()["stage"], stage)
 
+    def test_a_two_second_flicker_into_quiet_keeps_the_stage_and_three_seconds_change_it(self):
+        def game(seconds, **fields):
+            for _ in range(seconds):
+                self.now.content(self.ts, "game")
+                state = self.beat(1, **fields)
+            return state
+
+        self.assertEqual(game(5)["doing"], "gaming")
+        self.assertEqual(game(3, fullscreen=True)["stage"], "normal")  # its first beat to its last: 2 s
+        self.assertEqual(game(5)["stage"], "normal")
+        self.assertEqual(game(3, fullscreen=True)["stage"], "normal")
+        self.assertEqual(game(1, fullscreen=True)["stage"], "quiet")
+        self.assertEqual(game(5)["stage"], "quiet")  # leaving quiet holds 5 s
+        self.assertEqual(game(1)["stage"], "normal")
+
+    def test_meeting_and_dnd_change_the_stage_at_once_both_ways(self):
+        self.beat()
+        self.assertEqual(self.beat(1, mic_active=True)["stage"], "quiet")
+        self.assertEqual(self.beat(1)["stage"], "normal")
+        self.now.set_overrides(dnd_until=self.ts + 60)
+        self.assertEqual(self.now.snapshot()["stage"], "quiet")
+        self.now.set_overrides(dnd_until=None)
+        self.assertEqual(self.now.snapshot()["stage"], "normal")
+
+    def test_typing_alone_never_makes_the_stage_quiet(self):
+        self.assertEqual(self.beats(120, input=COUNTS)["stage"], "normal")
+        self.setUp()
+        state = self.beats(120, idle_s=1)
+        self.assertEqual((state["typing"], state["stage"]), (True, "normal"))
+
+    def test_typing_without_key_counts_is_a_minute_of_input_and_ends_after_five_idle_seconds(self):
+        self.assertFalse(self.beats(60, idle_s=1)["typing"])
+        self.assertTrue(self.beat(1, idle_s=1)["typing"])
+        self.assertTrue(self.beat(1, idle_s=4.9)["typing"])
+        self.assertFalse(self.beat(1, idle_s=5)["typing"])
+        self.assertFalse(self.beats(59, idle_s=1)["typing"])  # a new run counts its minute from the start
+
+    def test_fullscreen_video_and_game_are_quiet_not_offstage(self):
+        self.beat()
+        self.assertEqual(self.beats(7, front_video=True, fullscreen=True)["stage"], "quiet")
+        self.setUp()
+        self.beat()
+        self.assertEqual(self.beats(10, front_gpu=.6, fullscreen=True)["stage"], "quiet")
+        self.assertNotIn("stage.offstage", self.names("stage."))
+
     def test_a_return_expires_after_a_minute(self):
         self.beat()
         self.beat(edge="lock")
         self.assertEqual(self.beat(1, edge="unlock")["stage"], "engaged")
-        self.assertEqual(self.beats(60, idle_s=3)["stage"], "engaged")
+        self.assertEqual(self.beats(63, idle_s=3)["stage"], "engaged")  # a minute, then the 3 s hold
         self.assertEqual(self.beat(1, idle_s=3)["stage"], "normal")
 
     def test_manual_meeting_is_an_override_not_a_pause(self):

@@ -412,7 +412,7 @@ class Signals:
         moment = datetime.datetime.fromtimestamp(now)
         away = self.absent()
         typing = not away and _typing(self.gate)
-        # The stage an absence (offstage) or typing (quiet) puts the gate in holds the signal; its release rechecks.
+        # An absence's offstage, or a quiet stage while the user types, holds the signal; its release rechecks.
         held = ('offstage',) if away else ('quiet',) if typing else ()
         if any(self.gate.check(kind, moment, 'P2') not in OWN_BUDGET + held for kind in (category, 'thought')):
             return False

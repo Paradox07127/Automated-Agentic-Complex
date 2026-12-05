@@ -36,8 +36,10 @@ def validate(value):
 
 
 class FacingDecisions:
-    def __init__(self, execute, min_interval_s=180, clock=time.monotonic):
-        self.execute, self.clock = execute, clock
+    """Whether she should face the user now, as a fact her Spatial poll acts on; it sends nothing itself."""
+
+    def __init__(self, min_interval_s=180, clock=time.monotonic):
+        self.clock = clock
         self.interval = max(5, min(30, min_interval_s))
         self.lock = threading.RLock()
         self.last = -math.inf
@@ -53,18 +55,23 @@ class FacingDecisions:
             self.deferred = self.clock() + seconds
 
     def apply(self, context, *, allowed, valid=lambda: True):
+        """A face toward the user that is due now, {yaw, reason, hold_seconds, valid, taken}, else None; taken() tells
+        that it was acted on, which starts the next interval."""
         with self.lock:
             # presence and doing are user_now's
             if not allowed or not valid() or context.get('presence') in ABSENT \
                     or context.get('doing') in ('meeting', 'sharing') or context.get('giving_way'):
-                return
+                return None
             attend = context.get('state') in ('listen', 'attend', 'attend_session') \
                 or context.get('session') is not None and context.get('state') in ATTEND \
                 or context.get('attending', False)
             if not any(context.get(k) for k in ('user_speaking', 'speaking', 'voicing')) and not attend:
                 self.last = -math.inf
-                return
+                return None
             if self.clock() < self.deferred or self.clock() - self.last < self.interval:
-                return
+                return None
+            return {'yaw': 0, 'reason': 'speech_or_attend', 'hold_seconds': 60, 'valid': valid, 'taken': self._taken}
+
+    def _taken(self):
+        with self.lock:
             self.last = self.clock()
-            self.execute(0, 'speech_or_attend', 60, valid)

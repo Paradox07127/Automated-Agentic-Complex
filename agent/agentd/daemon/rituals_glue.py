@@ -253,9 +253,10 @@ class RitualsGlueMixin:
             return True
 
     def polls_paused(self):
-        """skip of the behavior tick and Spatial loops: True during quiet, a reset or a switch."""
+        """skip of the behavior tick and Spatial loops: True during a reset or a switch. Quiet mutes only her speech, so
+        her body goes on by the quiet stage's rules; it settles here once it is over."""
         self._quiet_due()
-        return self.resetting or self.switch is not None or self.quiet_until is not None
+        return self.resetting or self.switch is not None
 
     def behavior_paused(self):
         """skip of the behavior tick: polls_paused, or she is hidden (Spatial skips that itself)."""

@@ -83,7 +83,7 @@ class UserRoutesTest(unittest.TestCase):
         with unittest.mock.patch.dict("infra.plugins.resolved", screen_awareness=False):
             self.assertEqual(self.request("POST", "/user/coarse", {"ts": time.time(), "idle_s": 0, "mic_active": True}),
                              (200, {"presence": "present", "stage": "quiet", "doing": "meeting", "absence": None, "revision": 1,
-                                    "typing": True, "paused": False}))
+                                    "typing": False, "paused": False}))
             body = self.now()
         self.assertEqual((body["snapshot"]["revision"], body["snapshot"]["presence"], body["snapshot"]["doing"]),
                          (1, "present", "meeting"))
@@ -122,7 +122,7 @@ class UserRoutesTest(unittest.TestCase):
             policy.write_text('{"sense_input_counts": false}', encoding="utf-8")
             self.assertEqual(self.request("POST", "/user/coarse", {**base, "input": {"keys_10s": 12, "key_idle_s": 0}})[0],
                              200)
-            self.assertIsNone(self.now()["snapshot"]["typing"])
+            self.assertFalse(self.now()["snapshot"]["typing"])
             policy.write_text('{}', encoding="utf-8")  # never saved: on, as the shell's Settings default is
             self.assertEqual(self.request("POST", "/user/coarse", {**base, "input": {}})[0], 200)
 
@@ -184,7 +184,7 @@ class UserNowReadersTest(unittest.TestCase):
 
     def test_the_answer_is_the_snapshots_presence_stage_absence_revision_and_typing(self):
         self.assertEqual(self.beat(), (200, {"presence": "present", "stage": "normal", "doing": "idle", "absence": None, "revision": 1,
-                                             "typing": True, "paused": False}))
+                                             "typing": False, "paused": False}))
         status, body = self.beat(edge="lock")
         self.assertEqual((status, body["presence"], body["stage"], body["revision"], body["typing"]),
                          (200, "locked", "offstage", 2, False))
@@ -209,7 +209,7 @@ class UserNowReadersTest(unittest.TestCase):
         for fields, flag, reason in (({"mic_active": True}, "meeting", "meeting"),
                                      ({"fullscreen": True}, "fullscreen", "fullscreen"),
                                      ({"user_speaking": True}, "user_speaking", "user_speaking"),
-                                     ({"input": {"keys_10s": 12, "key_idle_s": 0}}, "typing", "quiet")):
+                                     ({"input": {"keys_10s": 12, "key_idle_s": 0}}, "typing", None)):
             with self.subTest(fields=fields):
                 self.setUp()
                 self.counts()
@@ -221,10 +221,13 @@ class UserNowReadersTest(unittest.TestCase):
         self.beat(idle_s=4)
         self.assertEqual((gate.typing, gate.stage, gate.check("announce", noon)), (False, "normal", None))
 
-    def test_typing_without_key_counts_is_input_active(self):
+    def test_typing_without_key_counts_is_a_minute_of_input(self):
+        for _ in range(60):
+            self.beat(idle_s=1)
+        self.assertFalse(self.server.gate.typing)
         self.beat(idle_s=1)
         self.assertTrue(self.server.gate.typing)
-        self.beat(idle_s=3)
+        self.beat(idle_s=5)
         self.assertFalse(self.server.gate.typing)
 
     def test_one_return_reaches_the_spoken_report_and_the_held_signals_once(self):
@@ -260,12 +263,13 @@ class UserNowReadersTest(unittest.TestCase):
         self.assertFalse(registry.quiet)
 
     def test_spatial_and_behavior_read_typing_meeting_and_the_absence(self):
-        self.beat(idle_s=1)
+        for _ in range(61):
+            self.beat(idle_s=1)
         situation = self.server.spatial_situation()
         self.assertEqual((situation["typing"], situation["absence"]), (True, None))
         self.server.focus = SimpleNamespace(running=lambda: False)
         self.assertEqual({k: self.server.situation()[k] for k in ("meeting", "typing")}, {"meeting": False, "typing": True})
-        self.beat(idle_s=3, camera_active=True)
+        self.beat(idle_s=5, camera_active=True)
         self.assertEqual({k: self.server.situation()[k] for k in ("meeting", "typing")}, {"meeting": True, "typing": False})
         self.beat(edge="lock")
         self.assertEqual(self.server.spatial_situation()["absence"], self.server.user_now.snapshot()["absence"])
@@ -3406,7 +3410,7 @@ class SituationCategoryTest(unittest.TestCase):
             server = AgentdServer.__new__(AgentdServer)
             server.attention = AttentionStore(Path(tmp) / "attention.sqlite", Blacklist(support.deny_blacklist(Path(tmp) / "blacklist.json")))
             self.addCleanup(server.attention.close)
-            server.registry = SimpleNamespace(snapshot=lambda: {"focus": {"state": "idle"}})
+            server.registry = SimpleNamespace(body_focus=lambda: {"current": "idle", "busy_since": None})
             server.broker = SimpleNamespace(pending=lambda: [])
             server.focus = Focus()
             server.user_now = UserNow()
@@ -4148,7 +4152,6 @@ class ObservationControlTest(FeedServerCase):
                           "meeting": True, "off": False})
         self.assertTrue(self.server.gate.meeting_manual)
         self.assertTrue(self.server.observation_paused())
-        self.assertTrue(self.server.polls_paused())
         self.now = until
         self.assertFalse(self.server.observation_paused())
         self.assertFalse(self.server.gate.meeting_manual)
@@ -4156,6 +4159,24 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.server.observation_state(),
                          {"paused_until": None, "quiet_until": None, "meeting": False, "off": False})
         self.assertFalse(self.server.paused_at(until + 1))
+
+    def test_quiet_mutes_her_while_her_body_polls_on_and_the_screen_stays_unwatched(self):
+        gate = self.server.gate
+        gate.enabled, gate.same_cooldown, gate.cross_cooldown = True, 0, 0
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"until": self.now + 1800})[0], 200)
+        self.assertEqual(gate.check("comment", level="P2"), "meeting")
+        self.assertTrue(self.server.screen_paused())
+        self.assertFalse(self.server.behavior_paused())
+        self.server.spatial.observe = lambda: {**CharacterSwitchTest.QUIET, "session": "claude:A", "state": "thinking"}
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+        with unittest.mock.patch.object(spatial, "POLL", 0.01):
+            loop = threading.Thread(target=self.server.spatial.run, args=(stop, self.server.polls_paused), daemon=True)
+            loop.start()
+            self.assertTrue(support.wait_for(lambda: [i for i in self.server.registry.intents_since(0)
+                                                      if i.get("event") == "behavior"], timeout=2.0))
+            stop.set()
+            loop.join(2)
 
     def test_ending_quiet_early_restores_the_previous_meeting_switch(self):
         for meeting in (False, True):

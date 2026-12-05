@@ -20,10 +20,13 @@ AWAY_AFTER = 180.0  # HID idle seconds
 GAP = 5.0  # beats further apart than this leave presence unknown, unless a lock or sleep edge came first
 GPU_BUSY, GPU_MIN, GPU_BEATS = 0.2, 3, 5  # gaming: fullscreen and front_gpu >= GPU_BUSY in GPU_MIN of GPU_BEATS beats (a saturating Metal loop reads ~0.4)
 # Typing with key counts: TYPING_KEYS keys in 10 s with the keyboard idle at most TYPING_IDLE start it; the keyboard
-# idle TYPING_REST seconds ends it, and HID idle as long ends sustained input without them. input_active is HID idle at
+# idle TYPING_REST seconds ends it, and HID idle as long ends a run of input without them. input_active is HID idle at
 # most TYPING_IDLE.
 TYPING_KEYS, TYPING_IDLE, TYPING_REST = 8, 2.0, 5.0
-SUSTAINED = 60.0  # without key counts, input_active after this long present stands in for typing
+SUSTAINED = 60.0  # without key counts, a run of input this long is typing
+# Seconds a new stage between quiet, normal and engaged holds before it takes effect, and out of quiet; a row of
+# IMMEDIATE, or leaving one, takes effect at once.
+STAGE_ENTER, QUIET_LEAVE = 3.0, 5.0
 TYPED_FRESH = 30.0  # seconds a typed_text value keeps doing at typing
 FOCUS_SWITCHES = 1  # focused: fewer app switches than this in switches_60s
 ENGAGED = 60.0  # seconds a return keeps her engaged
@@ -36,8 +39,8 @@ SET = ("meeting_manual", "dnd", "focus_timer", "hidden")  # signal.changed keys 
 
 
 def typing(snapshot):
-    """Whether the user types: typing, or input_active while there are no key counts (typing null)."""
-    return snapshot["input_active"] if snapshot["typing"] is None else snapshot["typing"]
+    """Whether the user types, as user_now judged it."""
+    return snapshot["typing"]
 
 
 def _freeze(state):
@@ -71,14 +74,14 @@ class UserNow:
         self._content = None  # (ts, kind) of the last content hint
         self._typed_at = None  # ts of the newest typed_text value
         self._pending = {}  # name -> (the value it moves to, since)
-        self._present_since = None
+        self._input_since = None  # start of the run of input that typing without key counts measures
         self._typing = False
-        self._sustained = False
+        self._stage_hard = False  # the stage in effect came from an immediate row
         self._focus_doing = None
         self._returned_at = None
         self._paused_until = self._dnd_until = None
         self._meeting_manual = self._focus_timer = self._hidden = False
-        self._state = {"revision": 0, "presence": "unknown", "doing": "idle", "input_active": False, "typing": None,
+        self._state = {"revision": 0, "presence": "unknown", "doing": "idle", "input_active": False, "typing": False,
                        "flags": {"fullscreen": False, "music": False, "late_night": False, "user_speaking": False,
                                  "focused": None},
                        "overrides": {"meeting_manual": False, "dnd_until": None, "focus_timer": False, "hidden": False},
@@ -188,10 +191,10 @@ class UserNow:
         self._beat = None
         self._gpu.clear()
         self._pending.clear()
-        self._present_since, self._typing, self._sustained, self._focus_doing = None, False, False, None
+        self._input_since, self._typing, self._focus_doing = None, False, None
         if not (state["presence"] in ("locked", "asleep") and (self._lock_edge or self._sleep_edge)):
             state["presence"] = "unknown"
-        state.update(doing="idle", input_active=False, typing=None)
+        state.update(doing="idle", input_active=False, typing=False)
         state["flags"].update(fullscreen=False, music=False, user_speaking=False, focused=None)
 
     def _hold(self, name, current, target, ts, delay):
@@ -225,7 +228,7 @@ class UserNow:
         hour = time.localtime(ts).tm_hour
         state["flags"]["late_night"] = hour >= LATE_NIGHT[0] or hour < LATE_NIGHT[1]
         state["paused"] = self._paused(self.clock())
-        state["stage"] = self._stage(state, ts)
+        state["stage"] = self._settle(state["stage"], *self._stage(state, ts), ts)
         return self._commit(state, ts, source)
 
     def _observe(self, state, ts):
@@ -245,16 +248,15 @@ class UserNow:
                 state["absence"] = {"id": f"{self._boot}-{self._absences}", "since": beat["ts"] - idle}
             elif presence == "present" and state["absence"] is not None:
                 state["absence"], self._returned_at = None, ts
-            if presence != "present":
-                self._present_since = None
-            elif self._present_since is None:
-                self._present_since = ts
             state["input_active"] = presence == "present" and idle <= TYPING_IDLE
-            self._sustained = presence == "present" and ts - self._present_since >= SUSTAINED and (
-                state["input_active"] or self._sustained and idle < TYPING_REST)
+            if presence != "present" or idle >= TYPING_REST:
+                self._input_since = None
+            elif self._input_since is None and state["input_active"]:
+                self._input_since = ts
             counts = beat.get("input")
             if counts is None:
-                self._typing, state["typing"] = False, None
+                self._typing = False
+                state["typing"] = self._input_since is not None and ts - self._input_since >= SUSTAINED
             else:
                 key_idle = counts.get("key_idle_s", idle)
                 self._typing = state["typing"] = presence == "present" and key_idle < TYPING_REST and (
@@ -285,22 +287,30 @@ class UserNow:
         state["flags"]["focused"] = self._hold("focused", held, signal, ts, HOLD["focused"][0 if signal else 1])
 
     def _stage(self, state, ts):
-        """Design table: the first row that holds wins."""
+        """Design table: (stage, immediate) of the first row that holds. Fullscreen work is offstage only through
+        hidden, as the shell hides her there and not over a video or game; typing leaves the stage alone."""
         flags, doing, overrides = state["flags"], state["doing"], state["overrides"]
-        if overrides["hidden"]:
-            return "offstage"
-        if doing == "sharing" or state["presence"] in ABSENT:
-            return "offstage"
-        if flags["fullscreen"] and doing in ("gaming", "watching"):
-            return "offstage"
+        if overrides["hidden"] or doing == "sharing" or state["presence"] in ABSENT:
+            return "offstage", True
         if doing == "meeting" or overrides["meeting_manual"] or overrides["dnd_until"] is not None:
-            return "quiet"
-        typing = self._sustained if state["typing"] is None else state["typing"]
-        if flags["focused"] or typing or doing == "watching":
-            return "quiet"
+            return "quiet", True
+        if flags["focused"] or doing == "watching" or flags["fullscreen"] and doing == "gaming":
+            return "quiet", False
         if self._returned_at is not None and ts - self._returned_at <= ENGAGED:
-            return "engaged"
-        return "normal"  # unknown presence, and everything else
+            return "engaged", False
+        return "normal", False  # unknown presence, and everything else
+
+    def _settle(self, current, stage, immediate, ts):
+        """The stage in effect: stage at once when its row or the current one is immediate, else once it held
+        STAGE_ENTER, or QUIET_LEAVE out of quiet."""
+        if immediate or self._stage_hard:
+            self._pending.pop("stage", None)
+            settled = stage
+        else:
+            settled = self._hold("stage", current, stage, ts, QUIET_LEAVE if current == "quiet" else STAGE_ENTER)
+        if settled == stage:
+            self._stage_hard = immediate
+        return settled
 
     def _commit(self, state, ts, source):
         before = self._state

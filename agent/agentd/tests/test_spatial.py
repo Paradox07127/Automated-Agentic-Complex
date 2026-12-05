@@ -96,7 +96,7 @@ class SpatialCase(unittest.TestCase):
         self.rng = random.Random(1)
         self.routine = Quiet()
         self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, 7,
-                               clock=lambda: self.now, rng=self.rng, session_settle=0, session_min_hold=0, recovery_delay=0,
+                               clock=lambda: self.now, rng=self.rng, recovery_delay=0,
                                routine=self.routine)
         self.log, self.seen, self.unity, self.sent = [], 0, {}, []
         # types (or "type@target kind") or perform clips the fake renderer answers with rejected / unsupported
@@ -211,57 +211,13 @@ def window(window_id, side=None):
 
 
 class StableInteractionTest(SpatialCase):
-    """Production timing, fake clock: rapid hooks cannot restart poses; direct input stays immediate."""
+    """Production timing, fake clock: direct input stays immediate."""
 
     def setUp(self):
         super().setUp()
         self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, 7,
                                clock=lambda: self.now, rng=self.rng, routine=self.routine)
         self.spatial._next_tick = T0 + 10_000
-
-    def test_rapid_session_flapping_emits_only_the_final_stable_pose(self):
-        self.step(.1, session="codex:A", state="thinking")
-        self.step(.3, state="error", related=["codex:A"])
-        self.step(.3, state="running_tool")
-        self.step(.3, state="awaiting_approval")
-        self.assertEqual(self.sent, [])
-        self.step(spatial.SESSION_SETTLE)
-        self.assertEqual([b["type"] for b in self.sent], ["attend_session"])
-        self.step(.1)
-        self.assertEqual(len(self.sent), 1)
-        self.assertValid()
-
-    def test_tool_hook_chatter_keeps_the_same_accompany_pose(self):
-        self.step(.1, session="codex:A", state="thinking")
-        self.step(spatial.SESSION_SETTLE)
-        first = self.ids()[0]
-        for state in ("running_tool", "compacting", "subagent", "thinking"):
-            self.step(.2, state=state)
-        self.assertEqual(self.ids(), [first])
-        self.assertEqual(self.cancels(), [])
-        self.assertEqual(self.spatial.running()[0]["behavior_id"], first)
-
-    def test_inferred_pose_has_minimum_hold_but_idle_stops_immediately(self):
-        self.step(.1, session="codex:A", state="thinking")
-        self.step(spatial.SESSION_SETTLE)
-        first = self.ids()[0]
-        self.step(.1, state="error", related=["codex:A"])
-        self.step(spatial.SESSION_SETTLE)
-        self.assertEqual(self.ids(), [first], "settled but the previous pose still has its minimum hold")
-        self.step(spatial.SESSION_MIN_HOLD)
-        self.assertEqual([b["type"] for b in self.sent], ["accompany", "attend_session"])
-        self.step(0, state="idle")
-        self.assertEqual(self.spatial.running(), [], "a task stop never waits for minimum hold")
-
-    def test_new_focus_session_drops_old_pose_and_does_not_reuse_pending_time(self):
-        self.step(.1, session="codex:A", state="thinking")
-        self.step(spatial.SESSION_SETTLE)
-        self.step(.1, session="codex:B", state="thinking")
-        self.assertEqual(self.spatial.running(), [])
-        self.step(spatial.SESSION_SETTLE - .1)
-        self.assertEqual(len(self.sent), 1)
-        self.step(.2)
-        self.assertEqual(self.sent[-1]["display_session"], "codex:B")
 
     def test_user_listen_typing_and_fullscreen_are_not_debounced(self):
         self.step(.1, session="codex:A", state="thinking", user_speaking=True)
@@ -401,14 +357,13 @@ class ScenarioTest(SpatialCase):
         self.step(session="codex:B", state="awaiting_approval", related=["codex:B"], window_id=3101)
         self.step(session="claude:A", state="error", related=["claude:A"], window_id=3202)
         self.step(state="error")
-        self.step(state="done")
         b1, b2 = self.ids()
         self.assertEqual(self.shape(), [
             ("attend_session", {"kind": "session", "display_session": "codex:B", "window_id": 3101},
              ("session", "session_state:awaiting_approval"), None),
             ("attend_session", {"kind": "session", "display_session": "claude:A", "window_id": 3202},
              ("session", "session_state:error"), b1)])
-        self.assertEqual(self.ids(), [b1, b2], "error and done keep the same attend pose")
+        self.assertEqual(self.ids(), [b1, b2], "the same state keeps the same attend pose")
         self.assertEqual([(m["display_session"], m["priority"], m["intensity"]) for m in self.sent],
                          [("codex:B", 1, 0.5), ("claude:A", 1, 0.5)])
         self.assertValid()
@@ -2450,7 +2405,7 @@ class RestartTest(SpatialCase):
         """An agentd's Spatial on the demo pack and the file."""
         self.registry, self.seen, self.sent, self.log = Registry(epoch=epoch), 0, [], []
         self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, epoch,
-                               clock=lambda: self.now, rng=self.rng, session_settle=0, session_min_hold=0,
+                               clock=lambda: self.now, rng=self.rng,
                                recovery_delay=0, routine=Quiet())
         self.spatial._next_tick = self.now + 10 ** 6  # no random tick
         self.spatial.stage = lambda: self.stage

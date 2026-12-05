@@ -190,8 +190,8 @@ class TraceFormatTest(unittest.TestCase):
     def test_the_motion_lane_s_replay_inputs(self):
         base = {k: v for k, v in sample()[16].items() if k != "text"}
         good = {
-            "spatial.began": {"seed": 7, "epoch": 3, "preset": "balanced", "stage": "normal", "session_settle": 1.5,
-                              "session_min_hold": 3.0, "recovery_delay": 3.0},
+            "spatial.began": {"seed": 7, "epoch": 3, "preset": "balanced", "stage": "normal",
+                              "recovery_delay": 3.0},
             "situation.observed": {"by": "poll", "fullscreen": False, "user_speaking": False, "speaking": True,
                                    "voicing": False, "typing": False, "line_id": "l1", "absence_since": None,
                                    "session": "claude:s1", "state": "thinking", "related": ["claude:s1"],

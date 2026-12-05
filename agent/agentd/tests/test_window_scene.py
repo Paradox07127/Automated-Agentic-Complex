@@ -50,7 +50,7 @@ class WindowSceneCase(unittest.TestCase):
         self.registry = Registry(epoch=7)
         rng = random.Random(3)
         self.sp = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
-                          monotonic=lambda: self.now, rng=rng, session_settle=0, session_min_hold=0,
+                          monotonic=lambda: self.now, rng=rng,
                           recovery_delay=0, routine=Routine(rng=rng))
         self.sp.begin()
         self.seq = 0

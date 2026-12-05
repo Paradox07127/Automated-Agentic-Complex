@@ -5,6 +5,8 @@ import json
 import threading
 import time
 
+from observation.session_focus import SessionFocus
+
 STATES = ("awaiting_approval", "awaiting_input", "error", "running_tool", "thinking",
           "compacting", "subagent", "done", "background", "stale", "idle")
 PRIORITY = {state: index for index, state in enumerate(STATES)}
@@ -135,7 +137,11 @@ class Registry:
         self.role_focus = None  # Product-owned work; never masquerades as a coding session.
         self.quiet = False
         self.consumed = None  # Spatial's Consumed; None consumes nothing
-        self.on_intent = None  # callable(intent, withheld) under cv after each intent; None calls nothing
+        # callable(intent, withheld) under cv after each intent, and each change of the session her body follows: the
+        # intent with session_focus's session and state in place of the focus's; None calls nothing
+        self.on_intent = None
+        self.session_focus = SessionFocus()
+        self._fed = None  # (display_session, state) of the last intent on_intent got
         self.on_session = None  # callable({session_id, kind: 'state', state}) under cv when a hook session's state changes
         self.turn_generation = 0
         self._focus_key = None
@@ -232,6 +238,12 @@ class Registry:
         self.tick(now)
         with self.cv:
             return self._focus_dict()
+
+    def body_focus(self, now=None):
+        """session_focus's view as of now."""
+        self.tick(now)
+        with self.cv:
+            return dict(self.session_focus.view)
 
     def snapshot(self, now=None):
         self.tick(now)
@@ -467,12 +479,17 @@ class Registry:
         else:
             self._focus_key = None
         focus = self._focus_dict()
+        role = focus if (focus["display_session"] or "").startswith("role:") else None
+        body = self.session_focus.update({s.display_id: (s.effective_state, PRIORITY[s.effective_state], s.since)
+                                          for s in self.sessions.values()}, role, now)
         signature = (focus["display_session"], focus["state"], focus["tool_category"],
                      focus["tool_name"], focus.get('run_generation'), focus.get('phase'),
                      focus.get('outcome'), self._occurrence(focus), self.turn_generation, self.quiet)
         if signature != self._signature:
             self._signature = signature
             self._emit(focus)
+        elif (body["session"], body["state"]) != self._fed and self.current_intent is not None:
+            self._feed(self.current_intent, False)
 
     def _focus_dict(self):
         external = self._external_focus_dict()
@@ -526,9 +543,23 @@ class Registry:
         if occurrence is not None:
             self.intents[-1]["occurrence_id"] = occurrence
         self.current_intent = self.intents[-1]
-        if self.on_intent is not None:
-            self.on_intent(self.current_intent, withheld)
+        self._feed(self.current_intent, withheld)
         self.cv.notify_all()
+
+    def _feed(self, intent, withheld):
+        """on_intent with the session her body follows: an intent of another session or state goes with that one's,
+        withheld as a terminal of its own would be."""
+        body = self.session_focus.view
+        self._fed = (body["session"], body["state"])
+        if (intent["display_session"], intent["state"]) != self._fed:
+            session = next((s for s in self.sessions.values()
+                            if s.display_id == body["session"] and s.state == body["state"]), None)
+            occurrence = self.occurrence_of(session) if session is not None and body["state"] in TERMINAL else None
+            withheld = occurrence is not None and self.withheld(occurrence)
+            intent = {**{k: v for k, v in intent.items() if k != "occurrence_id"}, "display_session": body["session"],
+                      "state": body["state"], "intent": INTENTS[body["state"]]}
+        if self.on_intent is not None:
+            self.on_intent(intent, withheld)
 
 
 # One agent state for her body and the status tag, from session states, counts and times only, never titles.

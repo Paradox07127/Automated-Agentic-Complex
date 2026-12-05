@@ -5,7 +5,7 @@ import re
 import time
 
 from observation import activity
-from character.behavior import BUSY, category
+from character.behavior import category
 from infra.localtime import local_time, midnight
 from daemon.constants import VIEW_FRESH, RAW_KINDS
 from observation import user_state
@@ -31,7 +31,6 @@ TASK_STATES = {"proposed": "awaiting approval", "approved": "running", "running"
 SOURCES = {"prompt": "a prompt to an AI", "search": "a search box", "field": "an input field"}  # where on_mind was typed
 class ContextMixin:
     _scene = None  # the scene spatial_situation() last read, for the behavior tick
-    _busy_since = None  # clock time the focus session went busy, as the behavior tick saw it; None while not busy
     _presence = None  # (presence, clock time) of user_now's presence as the behavior tick first saw it
 
     def situation(self):
@@ -40,8 +39,7 @@ class ContextMixin:
         declared = self.attention.app_category(window) if window is not None else None
         if declared is not None:
             window = {**window, "category": declared}
-        state = self.registry.snapshot()["focus"]["state"]
-        self._busy_since = (self._busy_since or self.clock()) if state in BUSY else None
+        focus = self.registry.body_focus()
         scene, user, now = self._scene, self.user_now.snapshot(), self.clock()
         presence = {"present": "active", "unknown": "unknown"}.get(user["presence"], "afk")
         if self._presence is None or self._presence[0] != presence:
@@ -50,10 +48,10 @@ class ContextMixin:
         since = user["absence"]["since"] if presence == "afk" else self._presence[1]
         holds = scene["holds"] if scene is not None else []
         jobs = getattr(getattr(self, "character_agent", None), "jobs", None)  # none without a character agent or its jobs
-        return {"hour": datetime.datetime.now().hour, "focus_state": state,
+        return {"hour": datetime.datetime.now().hour, "focus_state": focus["current"],
                 "pending": len(self.broker.pending()), "presence": presence,
                 "presence_s": now - since, "category": category(window),
-                "focus": self.focus.running(), "busy_since": self._busy_since,
+                "focus": self.focus.running(), "busy_since": focus["busy_since"],
                 "own_job": bool(jobs and jobs.store.list(states=("queued", "running"), limit=1)),
                 "scene": scene and scene["activity"], "meeting": user["doing"] in ("meeting", "sharing"),
                 "fullscreen": "fullscreen" in holds, "typing": typing(user)}
@@ -65,13 +63,13 @@ class ContextMixin:
             self.thoughts.observe(scene)
         run = self.attention.dwell() if self.attention is not None else None
         window_id = run[2].get("window_id") if run is not None else None
-        focus = self.registry.snapshot()["focus"]
+        focus = self.registry.body_focus()
         trace, user = self._turn_trace, self.user_now.snapshot()
         situation = {"fullscreen": self.gate.fullscreen, "user_speaking": self.gate.user_speaking,
                 "speaking": self.busy() or bool(self._live_lines),
                 "voicing": self.speech is not None and self.speech.busy(), "line_id": trace and trace["turn_id"],
                 "typing": typing(user), "absence": user["absence"] and dict(user["absence"]),
-                "session": focus["display_session"],
+                "session": focus["session"],
                 "state": focus["state"], "related": scene["related_session_ids"] if scene is not None else [],
                 "window_id": window_id if _window_id(window_id) else None, "activity": scene and scene["activity"],
                 "idle_s": self.attention.idle_s() if self.attention is not None else None}
@@ -92,7 +90,9 @@ class ContextMixin:
                            character_id=cid,turn_generation=generation,focus_seconds=run[1] if run else 0,
                            role={k:v for k,v in self.character_state().items() if k in ('energy','engagement','labels')},
                            facing_execution=self.spatial.facing_status())
-            self.facing_decisions.apply(context,allowed=self.quiet_until is None and self.spatial.facing_available() and facing_mode == 'auto',valid=valid)
+            situation["face_user"] = self.facing_decisions.apply(
+                context, allowed=self.quiet_until is None and self.spatial.facing_available() and facing_mode == 'auto',
+                valid=valid)
         return situation
 
     def context(self, said=None, look=None, refused=None, used=None, now=None, window=True, directives=None):

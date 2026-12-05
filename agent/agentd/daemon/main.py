@@ -571,9 +571,7 @@ def main(secret_store=None):
     if awareness:
         server.activity_decisions = ActivityDecisions(server.character_agent.semantic, interaction.model_every)
         from observation.facing_decisions import FacingDecisions
-        server.facing_decisions = FacingDecisions(
-            lambda yaw,reason,hold,valid: server.spatial.request_facing(yaw,reason,hold,source='decision',valid=valid),
-            interaction.model_every)
+        server.facing_decisions = FacingDecisions(interaction.model_every)
     if args.share_screenshots and server.capture is not None:
         from character_agent.services.semantic import SemanticVision
         server.capture.vision=SemanticVision(server.character_agent.semantic)

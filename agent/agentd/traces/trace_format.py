@@ -170,7 +170,7 @@ KINDS = {
                      "phase": _enum("started", "cycle_end", "ended", "expired", "rejected"), "clip": _str,
                      "behavior_id": _opt_str},
     "spatial.began": {"seed": lambda v: v is None or _int(v), "epoch": _int, "preset": _str, "stage": _enum(*STAGES),
-                      "session_settle": _opt_number, "session_min_hold": _opt_number, "recovery_delay": _opt_number},
+                      "recovery_delay": _opt_number},
     "situation.observed": {"by": _enum(*OBSERVED_BY), "fullscreen": _bool, "user_speaking": _bool, "speaking": _bool,
                            "voicing": _bool, "typing": _bool, "line_id": _opt_str, "absence_since": _opt_number,
                            "session": _opt_str, "state": _str, "related": lambda v: _list(v) and all(map(_str, v)),

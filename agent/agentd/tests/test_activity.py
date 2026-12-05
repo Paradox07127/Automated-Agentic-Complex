@@ -269,7 +269,7 @@ class SnapshotTest(unittest.TestCase):
 
     def test_user_nows_typing_in_an_editor_is_typing(self):
         user = UserNow(clock=lambda: self.now)
-        for step in range(3):
+        for step in range(61):  # without key counts a minute of input is typing
             self.now = T0 + step
             self.attention.ingest({"ts": self.now, "front": self.editor, "mouse": None, "idle_s": 1.0,
                                    "locked": False, "asleep": False, "secure_input": False})
@@ -396,12 +396,12 @@ class TypingFromKeysTest(unittest.TestCase):
         self.beats(1, input={"keys_10s": 3, "keys_60s": 15, "key_idle_s": 5.0})
         self.assertEqual(self.scene()["activity"], "editing_code")
 
-    def test_without_key_counts_input_active_is_typing(self):
+    def test_without_key_counts_a_minute_of_input_is_typing(self):
+        self.beats(60, idle_s=1.0)
+        self.assertEqual(self.scene()["activity"], "editing_code")
         self.beats(1, idle_s=1.0)
-        result = self.scene()
-        self.assertEqual(result["activity"], "typing")
-        self.assertIn("Keyboard and mouse input keeps going", [f["text"] for f in result["facts"]])
-        self.beats(1, idle_s=3.0)
+        self.assertEqual(self.scene()["activity"], "typing")
+        self.beats(1, idle_s=5.0)
         self.assertEqual(self.scene()["activity"], "editing_code")
 
     def test_user_nows_meeting_is_meeting(self):
