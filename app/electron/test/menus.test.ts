@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
 import { iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuState, processStatus, quietUntil } from '../src/common/menus.ts';
 import { PLUGIN_IDS, type Plugins } from '../src/common/plugins.ts';
-import { appMenu, pageShortcut } from '../src/main/menus/app.ts';
+import { appMenu, closeShortcut, pageShortcut } from '../src/main/menus/app.ts';
 import { makeOverlay } from '../src/main/platform/index.ts';
 import { iconBitmap, squareIcon } from '../src/main/menus/icon.ts';
 import { type MenuItem, type MenuPorts, SettingsChanges } from '../src/main/menus/items.ts';
@@ -251,6 +251,20 @@ test('menus: on Windows Ctrl+0–4 and Ctrl+, open the app menu\'s pages, gated 
   }
   assert.equal(pageShortcut('windows', key('2', { control: true }, 'keyUp'), on), null);
   assert.equal(pageShortcut('mac', key('2'), on), null);
+});
+
+test('menus: on Windows Ctrl+W closes the main window as the Mac menu\'s ⌘W does; the Mac\'s menu has its own', () => {
+  const key = (k: string, mods: Partial<Record<'control' | 'alt' | 'shift' | 'meta', boolean>> = { control: true }, type = 'keyDown') =>
+    ({ type, key: k, control: false, alt: false, shift: false, meta: false, ...mods });
+  assert.equal(closeShortcut('windows', key('w')), true);
+  assert.equal(closeShortcut('windows', key('W')), true, 'with Caps Lock on');
+  for (const mods of [{}, { control: true, shift: true }, { control: true, alt: true }, { meta: true }]) {
+    assert.equal(closeShortcut('windows', key('w', mods)), false, JSON.stringify(mods));
+  }
+  assert.equal(closeShortcut('windows', key('w', { control: true }, 'keyUp')), false);
+  assert.equal(closeShortcut('windows', key('q')), false);
+  assert.equal(closeShortcut('mac', key('w')), false);
+  assert.equal(pageShortcut('windows', key('w'), Object.fromEntries(PLUGIN_IDS.map((id) => [id, true])) as Plugins), null);
 });
 
 const status = (s: Partial<MenuBarStatus> = {}): MenuBarStatus => ({ agentdConnected: true, childFailed: false, restarting: false,

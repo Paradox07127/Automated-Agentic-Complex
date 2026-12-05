@@ -158,6 +158,33 @@ export function localPath(path: string, platform: NodeJS.Platform = process.plat
     && !path.split(/[\\/]/).includes('..');
 }
 
+/** Where `wt.exe`, Windows Terminal's App Execution Alias, may be: each `PATH` directory, then the aliases' own folder. */
+export function windowsTerminalPaths(env: Readonly<Record<string, string | undefined>>): string[] {
+  const dirs = (env.PATH ?? '').split(';').map((d) => d.replaceAll('"', '')).filter((d) => d !== '');
+  return [...dirs, win32.join(windowsFolders(env).localAppData, 'Microsoft', 'WindowsApps')].map((d) => win32.join(d, 'wt.exe'));
+}
+
+/**
+ * How Windows runs `command` the user confirmed, in `cwd`, in a console left open after it: cmd.exe `/s /k " command"`,
+ * whose /s takes the text between the first and the last quote as typed. In a new tab of the last used Windows Terminal
+ * window at `wt`, which quotes an argument with a space and starts a new command at each `;` without a backslash before it;
+ * without one, in a window of its own that Windows PowerShell starts, every string a literal of its encoded script.
+ */
+export function windowsTerminalLaunch(command: string, cwd: string, wt: string | null,
+  env: Readonly<Record<string, string | undefined>> = process.env): { file: string; args: string[] } {
+  const system32 = win32.join(windowsFolders(env).systemRoot, 'System32'), cmd = win32.join(system32, 'cmd.exe');
+  if (wt !== null) {
+    const escaped = (s: string) => s.replaceAll(';', '\\;');
+    return { file: wt, args: ['-w', '0', 'new-tab', '-d', escaped(cwd), cmd, '/s', '/k', escaped(` ${command}`)] };
+  }
+  // PowerShell's single quotes include ‘ ’ ‚ ‛; a literal doubles each.
+  const literal = (s: string) => `'${s.replace(/['\u2018-\u201b]/g, '$&$&')}'`;
+  const script = [`$i = New-Object System.Diagnostics.ProcessStartInfo ${literal(cmd)}, ${literal(`/s /k " ${command}"`)}`,
+    `$i.WorkingDirectory = ${literal(cwd)}`, '$i.UseShellExecute = $true', '[void][System.Diagnostics.Process]::Start($i)'].join('\n');
+  return { file: win32.join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] };
+}
+
 /** The placement space and C3's coordinates over Electron's `screen` (screens.ts). */
 export function c3Space(screen: ElectronScreen): PlacementSpace {
   return placementSpace(screen, shellPlatform());

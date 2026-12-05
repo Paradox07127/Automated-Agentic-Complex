@@ -246,6 +246,8 @@ const RAW: Raw[] = [
   ['rnd.aa', '@character', '角色 › 画面', '2× SSAA', '抗锯齿 超采样 ssaa 画质'],
   ['rnd.size', '@character', '角色 › 画面', '渲染尺寸', '分辨率 渲染分辨率 尺寸 显示像素 画质'],
   ['rnd.shadow', '@character', '角色 › 画面', '自阴影精度', '阴影 精度 画质'],
+  ['rnd.quality', '@character', '角色 › 画面', '画质总档', '画质 档位 极高 高 中 低 自定义 预设'],
+  ['rnd.sharpen', '@character', '角色 › 画面', '锐化', '锐化 清晰度 锐度 画质'],
   ['beh.physics', '@character', '角色 › 行为', '头发与衣物物理模拟', '物理 头发 衣物 裙摆 摆动'],
   ['rnd.zoom', '@character', '角色 › 画面', '镜头缩放', '镜头 缩放 放大 近景 取景'],
   ['rnd.sway', '@character', '角色 › 画面', '呼吸微动', '镜头 晃动 呼吸 微动 手持'],

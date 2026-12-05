@@ -127,6 +127,24 @@ test('on macOS the page draws up to the top edge, its top bar holding the traffi
   assert.deepEqual(windowOptions(area, 'windows'), base);
 });
 
+test('Ctrl+W closes the guide on Windows, which shows no menu bar; on the Mac the app menu\'s Command+W closes it', () => {
+  const real = process.platform;
+  for (const platform of ['win32', 'darwin'] as const) {
+    Object.defineProperty(process, 'platform', { value: platform });
+    try {
+      const { guide, made } = guideSetup();
+      guide.begin();
+      const { win, calls } = made[0]!.fake;
+      let prevented = false;
+      win.webContents.emit('before-input-event', { preventDefault: () => { prevented = true; } },
+        { type: 'keyDown', key: 'w', control: true, alt: false, shift: false, meta: false });
+      assert.deepEqual([calls.includes('close'), prevented], platform === 'win32' ? [true, true] : [false, false], platform);
+    } finally {
+      Object.defineProperty(process, 'platform', { value: real });
+    }
+  }
+});
+
 test('on a 1280×800 screen the whole window, frame and title bar included, fits the work area; the page scrolls the rest', () => {
   for (const [area, size] of [[{ width: 1280, height: 775 }, [1080, 727]], [{ width: 1280, height: 705 }, [1080, 657]],
     [{ width: 1024, height: 640 }, [976, 592]]] as const) {

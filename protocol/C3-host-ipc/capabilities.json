@@ -68,7 +68,8 @@
     "--agentic-complex-capture-dir": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-camera-framing": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-camera-distance": {"mac": "applied", "windows": "applied"},
-    "--agentic-complex-camera-fov": {"mac": "applied", "windows": "applied"}
+    "--agentic-complex-camera-fov": {"mac": "applied", "windows": "applied"},
+    "--agentic-complex-sharpen": {"mac": "applied", "windows": "applied"}
   },
   "services": {
     "preview": {"mac": "yes", "windows": "yes"}

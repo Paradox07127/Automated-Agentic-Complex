@@ -57,8 +57,8 @@ const choice = (key: string, label: string, options: [string, string][], value: 
   ({ key, label, control: { kind: 'choice', options, value }, restart });
 const dropdown = (key: string, label: string, options: [string, string][], value: string, restart: Restart = 'none'): Item =>
   ({ key, label, control: { kind: 'dropdown', options, value }, restart });
-const slider = (key: string, label: string, min: number, max: number, step: number, format: Exclude<SliderFormat, 'days'>, value: number): Item =>
-  ({ key, label, control: { kind: 'slider', min, max, step, format, value }, restart: 'none' });
+const slider = (key: string, label: string, min: number, max: number, step: number, format: Exclude<SliderFormat, 'days'>, value: number,
+  restart: Restart = 'none'): Item => ({ key, label, control: { kind: 'slider', min, max, step, format, value }, restart });
 const hotkey = (key: string, label: string, value: string): Item => ({ key, label, control: { kind: 'hotkey', value }, restart: 'none' });
 const text = (key: string, label: string, value: string): Item => ({ key, label, control: { kind: 'text', value }, restart: 'backend' });
 
@@ -88,10 +88,12 @@ const ITEMS: Item[] = [
   toggle('hide_on_screen_capture', '屏幕录制或共享时隐藏', true),
   toggle('switch_title', '切换角色时显示标题动画', true),
   dropdown('interaction_preset', '主动交互频率', [['quiet', '静默'], ['balanced', '均衡'], ['active', '高频']], 'balanced'),
+  dropdown('render_quality', '画质总档', [['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低'], ['custom', '自定义']], 'ultra'),
   toggle('render_ssaa', '2× SSAA', true, 'avatar'),
+  slider('render_sharpen', '锐化', 0, 1, 0.05, 'percent', 0, 'avatar'),
   dropdown('render_resolution', '渲染尺寸', [['authored', '原始分辨率'], ['display', '匹配显示器像素（实验性）']], 'authored', 'avatar'),
-  dropdown('render_shadow', '自阴影精度', [['1024', '高（1024）'], ['512', '中（512）'], ['256', '低（256）']], '1024', 'avatar'),
-  dropdown('render_fps', '帧率上限', [['60', '60 fps'], ['45', '45 fps'], ['30', '30 fps']], '60'),
+  dropdown('render_shadow', '自阴影精度', [['2048', '极高（2048）'], ['1024', '高（1024）'], ['512', '中（512）'], ['256', '低（256）']], '1024', 'avatar'),
+  dropdown('render_fps', '帧率上限', [['120', '120 fps'], ['60', '60 fps'], ['45', '45 fps'], ['30', '30 fps']], '60'),
   dropdown('render_outline', '角色描边', [['original', '原作'], ['subtle', '柔和外轮廓'], ['contrast', '增强外轮廓']], 'original'),
   dropdown('render_ground_shadow', '地面阴影', [['off', '关闭'], ['contact', '接触阴影'], ['cast', '实时投影']], 'cast'),
   dropdown('render_ambient', '环境光照取色', [['off', '关闭'], ['wallpaper', '跟随壁纸'], ['screen', '跟随屏幕内容']], 'off'),
@@ -197,7 +199,7 @@ const CHARACTER_ROWS: [string, string][] = [
   ['scn.mode', 'scene_mode'], ['scn.parallax', 'scene_parallax'],
   ['rnd.zoom', 'render_camera_zoom'], ['rnd.sway', 'render_camera_sway'], ['rnd.closeup', 'render_camera_auto_closeup'],
   ['rnd.bustYaw', 'bust_camera_yaw'], ['rnd.bustPitch', 'bust_camera_pitch'], ['rnd.bustDistance', 'bust_camera_distance'],
-  ['rnd.bustFov', 'bust_camera_fov'],
+  ['rnd.bustFov', 'bust_camera_fov'], ['rnd.quality', 'render_quality'], ['rnd.sharpen', 'render_sharpen'],
 ];
 
 export interface Row { id: string; group: string; item: Item }
@@ -206,11 +208,47 @@ export interface Row { id: string; group: string; item: Item }
 export const ROWS: Row[] = [...REGISTRY_ROWS, ...CHARACTER_ROWS.map(([id, key]): [string, string, string] => [id, '@character', key])]
   .map(([id, group, key]) => ({ id, group, item: ITEMS.find((i) => i.key === key)! }));
 
-/** Defaults that differ by platform: Windows shows her in screenshots and recordings unless the user turns hiding on, and
- *  talks on right Ctrl, as right Alt is AltGr on many layouts. */
-const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = { mac: {},
-  windows: { hide_on_screen_capture: false, voice_hotkey: 'right_control' } };
+/** Defaults that differ by platform: Windows talks on right Ctrl, as right Alt is AltGr on many layouts. */
+const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = { mac: {}, windows: { voice_hotkey: 'right_control' } };
 const defaultOf = (item: Item, platform: ShellPlatform): SettingValue => PLATFORM_DEFAULTS[platform][item.key] ?? item.control.value;
+export type QualityTier = 'ultra' | 'high' | 'medium' | 'low';
+/** 画质总档: the 2× SSAA, 自阴影精度 and 锐化 each tier writes. The game keeps 锐化 at 0 on every tier; 极高 is the rows'
+ *  defaults. */
+const QUALITY_TIERS: Readonly<Record<QualityTier, Record<string, SettingValue>>> = {
+  ultra: { render_ssaa: true, render_shadow: '1024', render_sharpen: 0 },
+  high: { render_ssaa: true, render_shadow: '512', render_sharpen: 0 },
+  medium: { render_ssaa: false, render_shadow: '512', render_sharpen: 0 },
+  low: { render_ssaa: false, render_shadow: '256', render_sharpen: 0 },
+};
+const QUALITY_KEYS = Object.keys(QUALITY_TIERS.ultra);
+const tierOf = (values: Record<string, SettingValue>): string =>
+  Object.entries(QUALITY_TIERS).find(([, rows]) => QUALITY_KEYS.every((k) => rows[k] === values[k]))?.[0] ?? 'custom';
+
+/** What a first launch knows of the machine: the CPU's model name and the GPUs' PCI ids. */
+export interface Machine { cpu: string; gpus: { vendorId: number; deviceId: number }[] }
+
+/** `app.getGPUInfo`'s devices with integer ids, read unsigned. */
+export function gpuDevices(info: unknown): Machine['gpus'] {
+  const devices = isObject(info) && Array.isArray(info.gpuDevice) ? info.gpuDevice : [];
+  return devices.filter((d: unknown): d is Record<string, number> => isObject(d) && Number.isInteger(d.vendorId) && Number.isInteger(d.deviceId))
+    .map((d) => ({ vendorId: d.vendorId! >>> 0, deviceId: d.deviceId! >>> 0 }));
+}
+
+/** The tier a machine starts at: Apple M1 高, a later Apple chip 极高; on Windows 极高 with a discrete GPU (NVIDIA; AMD Polaris
+ *  to RDNA, 0x6600–0x7fff; Intel Arc A and B, 0x56xx and 0xe20x–0xe21x), else 高. No default drops below 2× SSAA, which
+ *  only battery, low power and heat take to 1×. */
+export function machineQuality(platform: ShellPlatform, machine: Machine): QualityTier {
+  if (platform === 'mac') return /^Apple M1\b/.test(machine.cpu) ? 'high' : /^Apple M\d/.test(machine.cpu) ? 'ultra' : 'high';
+  const discrete = ({ vendorId: v, deviceId: d }: Machine['gpus'][number]) => v === 0x10de || (v === 0x1002 && d >= 0x6600 && d < 0x8000)
+    || (v === 0x8086 && ((d & 0xff00) === 0x5600 || (d & 0xffe0) === 0xe200));
+  return machine.gpus.some(discrete) ? 'ultra' : 'high';
+}
+
+/** What a first launch writes: `tier` and its rows, or nothing once config.json holds 画质总档 or one of its rows. */
+export function firstQuality(saved: Record<string, unknown>, tier: QualityTier): Record<string, SettingValue> {
+  return ['render_quality', ...QUALITY_KEYS].some((k) => k in saved) ? {} : { render_quality: tier, ...QUALITY_TIERS[tier] };
+}
+
 /** What 窗口背景 says on a system that draws no window glass (Windows before 11 22H2). */
 const NO_GLASS = '需要 Windows 11 22H2 或更高版本以启用磨砂效果';
 
@@ -380,6 +418,8 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
       values[key] = stored !== undefined && accepts(row.item, stored) ? stored : fallback;
     }
   }
+  // 画质总档 never saved reads as the tier its rows match.
+  if (saved.render_quality === undefined || !accepts(rowByKey('render_quality')!.item, saved.render_quality)) values.render_quality = tierOf(values);
   if (login !== null) values.launch_at_login = login;
   return { values, broken, unregistered, loginFromSystem: login !== null };
 }
@@ -551,6 +591,11 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   const old = { ...state.values };
   for (const row of ROWS) if (state.broken[row.id] !== undefined) old[row.item.key] = saved[row.item.key]!;
   const next = { ...old, ...changes };
+  // A tier writes its rows; one of them changed alone makes 画质总档 自定义.
+  const tier = typeof changes.render_quality === 'string' && Object.hasOwn(QUALITY_TIERS, changes.render_quality)
+    ? QUALITY_TIERS[changes.render_quality as QualityTier] : null;
+  if (tier) Object.assign(next, tier);
+  else if (QUALITY_KEYS.some((k) => changes[k] !== undefined && changes[k] !== old[k])) next.render_quality = 'custom';
   const hotkeys = ROWS.filter(isHotkey);
   for (const row of hotkeys) {
     if (changes[row.item.key] === undefined) continue;

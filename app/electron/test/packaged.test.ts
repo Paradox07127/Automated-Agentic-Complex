@@ -302,13 +302,13 @@ test('the helper of a packaged app is its Contents/MacOS/ac-helper; the repo kee
   assert.equal(helperExecutable('C:\\r\\app', 'win32', 'C:\\AC'), 'C:\\AC\\bin\\ac-helper.exe');
 });
 
-test('a Windows portable directory: its shell exe beside resources and bin, the component Python run with -I -B, captures show her', async (t) => {
+test('a Windows portable directory: its shell exe beside resources and bin, the component Python run with -I -B, captures hide her', async (t) => {
   const app = packagedApp(temp(t), 'windows'), tools = fakeTools();
   assert.equal(packagedContents(app.resources), app.contents);
   const launch = (await preparePackaged(app.options, tools.ports))!;
   const saved = readJSON(launch.configPath);
   assert.equal('missing_components' in saved, false);
-  assert.equal(saved.hide_on_screen_capture, false);
+  assert.equal(saved.hide_on_screen_capture, true);
   assert.equal(saved.voice_hotkey, 'right_control');
   assert.equal(saved.avatar_app, app.contents);
   assert.equal(saved.avatar_executable, join(app.contents, 'bin', 'efw.exe'));

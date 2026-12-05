@@ -42,13 +42,25 @@ export function appMenu(ports: Pick<MenuPorts, 'openMain' | 'quit'> & Pick<TrayP
   ];
 }
 
+type KeyInput = Pick<Input, 'type' | 'key' | 'control' | 'alt' | 'shift' | 'meta'>;
+
+/** The key `input` presses with Ctrl alone on Windows; null for any other press and on the Mac, whose menu has its keys. */
+function ctrlKey(platform: ShellPlatform, input: KeyInput): string | null {
+  if (platform === 'mac' || input.type !== 'keyDown' || !input.control || input.alt || input.shift || input.meta) return null;
+  return input.key;
+}
+
 /**
  * Windows shows no menu bar, so the main window's `before-input-event` asks this: the route of the `appMenu` page whose
  * Command+ key `input` presses with Ctrl alone (Ctrl+0–4, Ctrl+,), gated by `plugins` alike; null for any other key and on
  * the Mac, whose menu has them.
  */
-export function pageShortcut(platform: ShellPlatform, input: Pick<Input, 'type' | 'key' | 'control' | 'alt' | 'shift' | 'meta'>,
-  plugins: Plugins): string | null {
-  if (platform === 'mac' || input.type !== 'keyDown' || !input.control || input.alt || input.shift || input.meta) return null;
-  return pages(plugins).find(([, , key]) => key === input.key)?.[3] ?? null;
+export function pageShortcut(platform: ShellPlatform, input: KeyInput, plugins: Plugins): string | null {
+  const pressed = ctrlKey(platform, input);
+  return pages(plugins).find(([, , key]) => key === pressed)?.[3] ?? null;
+}
+
+/** Whether `input` is Windows's Ctrl+W, which closes the main window as `appMenu`'s 关闭窗口 (Command+W) does. */
+export function closeShortcut(platform: ShellPlatform, input: KeyInput): boolean {
+  return ctrlKey(platform, input)?.toLowerCase() === 'w';
 }

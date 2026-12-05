@@ -7,7 +7,7 @@ import {
 } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir, release } from 'node:os';
+import { cpus, homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
@@ -41,7 +41,7 @@ import { startupWindow } from '../common/startup.ts';
 import { trayTitle } from '../common/tray-title.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeCoordinator, runtimeJson, type VoicePids } from '../common/runtime.ts';
-import { current, desktopBubble, desktopHotkeys, settingValues } from '../common/settings.ts';
+import { current, desktopBubble, desktopHotkeys, firstQuality, gpuDevices, machineQuality, settingValues } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AvatarVisibility } from '../common/visibility-reason.ts';
@@ -78,7 +78,7 @@ import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
-import { appMenu, pageShortcut } from './menus/app.ts';
+import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
 import { openAnnouncement, shellMenus } from './menus/shell.ts';
@@ -368,7 +368,7 @@ const hostLink = config && new HostLink({
   onPresentationState: (s) => weather?.state(s),
   fps: () => {
     const s = readObject(configPath);
-    return { idleLowFps: s.idle_low_fps === true, userFps: [30, 45, 60].includes(Number(s.render_fps)) ? Number(s.render_fps) : 60,
+    return { idleLowFps: s.idle_low_fps === true, userFps: [30, 45, 60, 120].includes(Number(s.render_fps)) ? Number(s.render_fps) : 60,
       batteryLow: s.battery_low_fps !== false };
   },
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
@@ -1006,8 +1006,13 @@ function openMain(activate = true): void {
   insertPageChrome(contents);
   // Each document gets the 外观 rows again (its root attributes), and the window its zoom.
   contents.on('dom-ready', () => applyAppearanceNow());
-  // Windows shows no menu bar to hold the app menu's page keys.
+  // Windows shows no menu bar to hold the app menu's page and close keys.
   contents.on('before-input-event', (e, input) => {
+    if (closeShortcut(shellPlatform(), input)) {
+      e.preventDefault();
+      win.close();
+      return;
+    }
     const route = pageShortcut(shellPlatform(), input, supervisor?.plugins ?? DEFAULT_PLUGINS);
     if (route === null) return;
     e.preventDefault();
@@ -1441,7 +1446,7 @@ function startDesktop(): void {
     notify: () => notifySettings(readObject(configPath), (observation?.quietUntil() ?? null) !== null),
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
       notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent,
-      granted: () => notificationsGranted(shellPlatform(), () => helperStatus({ helper, log })) }),
+      granted: () => notificationsGranted(() => helperStatus({ helper, log })) }),
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink?.hidden ?? false,
     frontFullscreen: () => watchers?.frontFullscreen ?? false,
@@ -1731,6 +1736,16 @@ void app.whenReady().then(async () => {
     screen.on('display-metrics-changed', () => p.screensChanged());
   }
   await hostLink?.start();
+  // A first launch: 画质总档 by the machine, before her launch reads config.json; without GPU info in 3 s, the next launch tries.
+  if (config) {
+    const gpus = shellPlatform() === 'windows'
+      ? await Promise.race([app.getGPUInfo('basic').then(gpuDevices, () => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))]) : [];
+    const values = gpus === null ? {} : firstQuality(readObject(configPath), machineQuality(shellPlatform(), { cpu: cpus()[0]?.model ?? '', gpus }));
+    if (Object.keys(values).length > 0) {
+      saveSettings(configPath, values);
+      log(`first launch quality ${String(values.render_quality)}`);
+    }
+  }
   renderer?.start();
   serve = makeServe();
   if (DEV_WEB !== null) log(`DEV_WEB pages from ${DEV_WEB}`);

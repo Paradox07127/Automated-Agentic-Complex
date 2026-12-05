@@ -9,6 +9,7 @@ import type { ShellPlatform } from '../../common/config.ts';
 import { PageSession, pageSessionFor } from '../../common/page.ts';
 import { segment } from '../../common/stack-source.ts';
 import { ORIGIN } from '../../common/ui.ts';
+import { closeShortcut } from '../menus/app.ts';
 import { readObject } from '../ops/settings.ts';
 import { type CommandResult, LINK_TIMING, type LinkEvent } from '../renderer/link.ts';
 import { insertPageChrome, pageWindowOptions, shellPlatform } from '../platform/index.ts';
@@ -161,6 +162,11 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
       // Subscriptions end with the document that made them.
       contents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) page.end(); });
       contents.on('render-process-gone', () => page.end());
+      contents.on('before-input-event', (e, input) => {
+        if (!closeShortcut(platform, input)) return;
+        e.preventDefault();
+        w.close();
+      });
       // The window keeps its own title; the page's <title> does not replace it.
       w.on('page-title-updated', (e) => e.preventDefault());
       w.on('closed', () => {

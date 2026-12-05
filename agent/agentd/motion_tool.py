@@ -24,7 +24,7 @@ AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character_library import Library, Package, PackageError, read_json, validate_pack, write_json
 from resource_store import digest
-from infra.platform import DECODES_MUSIC, lock_file
+from infra.platform import MUSIC_TOOL, lock_file
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
 # The host refuses a character with more action rows or motion media tracks than this.
@@ -33,6 +33,7 @@ HOST_ROWS = 128
 SOURCE_REASONS = ("unsupported_format", "bad_source", "bad_vmd", "no_animation", "unmapped_skeleton", "too_long")
 # Hashed in this order.
 FBX_SOURCES = ("build.sh", "fbx_motion.c", "ufbx.c", "ufbx.h")
+MUSIC_SOURCES = ("build_music.bat", "music_decode.cpp")
 # Each stage's share of the progress bar, in order: roughly its share of a timed dance import.
 VMD_STAGES = (("read", .05), ("sample", .05), ("retarget", .35), ("write", .3), ("validate", .1), ("publish", .15))
 TAKE_STAGES = (("read", .05), ("retarget", .45), ("write", .3), ("validate", .1), ("publish", .1))
@@ -71,16 +72,27 @@ def dev_fbx_tool(characters):
     return characters / ".build/fbx-motion" / sha.hexdigest()[:16] / "fbx-motion"
 
 
+def dev_music_tool(characters):
+    """The dev checkout's music-decode for Windows: .build/music-decode/<first 16 hex of the sha256 over MUSIC_SOURCES' bytes>/
+    music-decode.exe, which build_music.bat builds."""
+    sha = hashlib.sha256()
+    for name in MUSIC_SOURCES: sha.update((characters / "agentic_complex_build/motion_import/native" / name).read_bytes())
+    return characters / ".build/music-decode" / sha.hexdigest()[:16] / "music-decode.exe"
+
+
 def importer():
     """The importer package: the app's runtime/content when it is there, else the dev checkout's agentic_complex_build.
-    Also names the fbx-motion tool the FBX importer runs, unless AAC_FBX_TOOL already does."""
+    Also names the fbx-motion tool the FBX importer runs, unless AAC_FBX_TOOL already does, and on Windows the music-decode
+    tool prepare_music runs, unless AAC_MUSIC_TOOL already does."""
     content = AGENTD.parent / "content"
     if (content / "import_vmd.py").is_file():
         os.environ.setdefault("AAC_FBX_TOOL", str(AGENTD.parent / ("tools/fbx-motion.exe" if sys.platform == "win32" else "tools/fbx-motion")))
+        if MUSIC_TOOL: os.environ.setdefault("AAC_MUSIC_TOOL", str(AGENTD.parent / "tools" / MUSIC_TOOL))
         sys.path[:0] = [str(AGENTD.parent), str(content)]
         return "content"
     characters = AGENTD.parents[1] / "characters"
     os.environ.setdefault("AAC_FBX_TOOL", str(dev_fbx_tool(characters)))
+    if MUSIC_TOOL: os.environ.setdefault("AAC_MUSIC_TOOL", str(dev_music_tool(characters)))
     sys.path.insert(0, str(characters))
     return "agentic_complex_build"
 
@@ -153,9 +165,8 @@ def keep(path, folder):
 
 def music(path):
     """path, the music a user named, or None for None; bad_source unless it is a regular file, no link, of an audio suffix and
-    within prepare_music's size limit, and on Windows, where prepare_music has no decoder program."""
+    within prepare_music's size limit."""
     if path is None: return None
-    if not DECODES_MUSIC: fail("bad_source", "bgm_unsupported_on_windows: " + str(path))
     if path.is_symlink() or not path.is_file(): fail("bad_source", "the music is no regular file: " + str(path))
     if path.suffix.lower() not in AUDIO: fail("bad_source", "the music is no audio file: " + str(path))
     limit = importlib.import_module(importer() + ".import_vmd").MAX_MUSIC_BYTES

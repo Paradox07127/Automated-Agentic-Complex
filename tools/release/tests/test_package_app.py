@@ -272,6 +272,13 @@ class SingleAppStageTests(unittest.TestCase):
             self.assertTrue(shipping_path(relative), relative)
             self.assertIn(relative, files)
 
+    def test_music_tool_sources_ship_and_enter_the_fingerprint(self):
+        files = source_fingerprint.source_files(package_app.ROOT)
+        for name in ('build_music.bat', 'music_decode.cpp'):
+            relative = 'characters/agentic_complex_build/motion_import/native/' + name
+            self.assertTrue(shipping_path(relative), relative)
+            self.assertIn(relative, files)
+
     def test_stage_fbx_tool_copies_an_executable_and_the_ufbx_license(self):
         with tempfile.TemporaryDirectory() as tmp:
             service = Path(tmp) / 'payload'; service.mkdir()

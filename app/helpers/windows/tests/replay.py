@@ -67,7 +67,7 @@ input.activity need a session lock or real input, which the replay never makes: 
 test window in front and its edit focused, ax.focused is
 an AXTextField with a caret inside the window, ax.selected_text is the edit's selection, ax.window_text holds its text,
 ax.hit_chain at its centre starts with it, ax.dialog_buttons is empty, attention.sample's focus roles are the edit's
-and its window's; ax.watch answers the edit with its value and selection and sends a focus ax.notification when the
+and its window's and its secure_input (also with signals_only) false, true with the password edit focused; ax.watch answers the edit with its value and selection and sends a focus ax.notification when the
 focus moves to the password edit (no value, label or selection) and back; ax.window_tree holds the window and both
 edits, secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
 the test window's thread asleep ax.overlays leaves it out and answers at once and ax.focused answers ax_timeout at
@@ -911,8 +911,10 @@ def check_answer(checks, name, request, got, hello, helper, target, window):
         checks.expect(len(mine) == 1 and mine[0].get('regular') is True, f'{name} lists the replay as regular',
                       f'entries {mine}')
     elif op == 'permissions.status':
-        others = {k: v for k, v in result.items() if k != 'microphone'}
+        others = {k: v for k, v in result.items() if k not in ('microphone', 'notifications')}
         checks.expect(set(others.values()) == {'notApplicable'}, f'{name} on Windows', f'result {result}')
+        checks.expect(result.get('notifications') in ('granted', 'denied', 'notDetermined', 'notApplicable'),
+                      f'{name} notifications is a protocol state', f'result {result}')
     elif op == 'permissions.request':
         checks.expect(result == {'state': 'notApplicable'}, f'{name} {params["kind"]} on Windows', f'result {result}')
 
@@ -974,8 +976,9 @@ def check_control(checks, name, request, got, target):
 def check_sample(checks, name, params, result):
     """The fields that do not depend on the desktop; validate.check has checked the types."""
     fixed = {key: result.get(key, 'absent') for key in NULL_ON_WINDOWS}
-    checks.expect(set(fixed.values()) == {None} and result.get('secure_input') is False,
-                  f'{name} answers the Windows constants', f'fields {fixed}, secure_input {result.get("secure_input")}')
+    checks.expect(set(fixed.values()) == {None} and type(result.get('secure_input')) is bool,
+                  f'{name} answers the Windows constants and a bool secure_input',
+                  f'fields {fixed}, secure_input {result.get("secure_input", "absent")!r}')
     role, native, window, window_native, subrole = (result.get(key) for key in FOCUS_FIELDS)
     checks.expect((role is None) == (native is None) and (window is None) == (window_native is None)
                   and (role is not None or window is None) and (window is not None or subrole is None)
@@ -1439,6 +1442,9 @@ def desktop(exe, checks, window, target):
                   and isinstance(result.get('input_idles'), dict), 'desktop attention.sample audio and input readings',
                   f'audio_clients {result.get("audio_clients")!r:.100}, input_counters {result.get("input_counters")!r}, '
                   f'input_idles {result.get("input_idles")!r}')
+    got = ask('permissions.status')
+    print(f'note: desktop permissions.status notifications reads {(got.get("result") or {}).get("notifications")!r}',
+          flush=True)
     for op in ('presence.watch', 'input.watch'):
         got = ask(op, enabled=True)
         checks.expect(got.get('result') == {'watching': True}, f'desktop {op} turns on', f'answer {got!r:.300}')
@@ -1574,6 +1580,7 @@ def desktop_ax(exe, checks, window, target):
     checks.expect(roles == {'focus_role': 'AXTextField', 'focus_native_role': 'Edit', 'focus_window_role': 'AXWindow',
                             'focus_window_native_role': 'Window', 'focus_window_subrole': None},
                   'desktop attention.sample focus roles are the edit\'s and its window\'s', f'roles {roles}')
+    secure_input(ask, checks, False, 'the edit')
     got = ask('ax.selected_text', pid=me)
     checks.expect(got.get('result') == {'text': SELECTED}, 'desktop ax.selected_text reads the edit\'s selection',
                   f'answer {got!r:.300}')
@@ -1617,6 +1624,7 @@ def desktop_ax(exe, checks, window, target):
     focus = (got.get('result') or {}).get('focus') or {}
     checks.expect(focus.get('subrole') == 'AXSecureTextField' and focus.get('caret', 'absent') is None,
                   'desktop ax.focused of the password edit has no caret', f'answer {got!r:.300}')
+    secure_input(ask, checks, True, 'the password edit')
     got = ask('ax.selected_text', pid=me)
     checks.expect(got.get('result') == {'text': None}, 'desktop ax.selected_text of the password edit is null',
                   f'answer {got!r:.300}')
@@ -1642,6 +1650,15 @@ def desktop_ax(exe, checks, window, target):
                   f'{len(leaked)} lines')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'desktop ax session validate.check', problem)
+
+
+def secure_input(ask, checks, want, focused):
+    """attention.sample's secure_input, with and without signals_only, while focused has the keyboard focus."""
+    for params in ({}, {'signals_only': True, 'include_media': False}):
+        got = ask('attention.sample', **params)
+        checks.expect((got.get('result') or {}).get('secure_input', 'absent') is want,
+                      f'desktop attention.sample {params} secure_input is {want} with {focused} focused',
+                      f'answer {got!r:.300}')
 
 
 def cancel_watch(helper, checks, ids, window, me):

@@ -78,6 +78,8 @@ const ROWS: Row[] = [
   ['rnd.yaw', '@character', '水平旋转', 0, 'none', DEG(180)], ['rnd.pitch', '@character', '俯仰角度', 0, 'none', DEG(20)], ['rnd.aa', '@character', '2× SSAA', true, 'avatar'],
   ['rnd.size', '@character', '渲染尺寸', 'authored', 'avatar', [['authored', '原始分辨率'], ['display', '匹配显示器像素（实验性）']]],
   ['rnd.shadow', '@character', '自阴影精度', '1024', 'avatar', [['1024', '高（1024）'], ['512', '中（512）'], ['256', '低（256）']]],
+  ['rnd.quality', '@character', '画质总档', 'ultra', 'none', [['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低'], ['custom', '自定义']]],
+  ['rnd.sharpen', '@character', '锐化', 0, 'avatar', { min: 0, max: 1, step: 0.05, format: 'percent' }],
   ['rnd.idle', '@character', '空闲时降至 30 fps', false, 'none'], ['rnd.batt', '@character', '使用电池供电时降低帧率', true, 'none'],
   ['rnd.outline', '@character', '角色描边', 'original', 'none', [['original', '原作'], ['subtle', '柔和外轮廓'], ['contrast', '增强外轮廓']]],
   ['rnd.lightYaw', '@character', '主光源水平角度', 0, 'none', { min: -180, max: 180, step: 1, format: 'degrees' }],

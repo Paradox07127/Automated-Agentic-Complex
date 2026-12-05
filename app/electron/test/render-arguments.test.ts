@@ -9,7 +9,7 @@ const LOOK_BASE = ['--agentic-complex-ssaa', '2', '--agentic-complex-shadow-reso
   '--agentic-complex-light-yaw', '0', '--agentic-complex-light-pitch', '0', '--agentic-complex-light-strength', '1',
   '--agentic-complex-secondary-motion', '1', '--agentic-complex-ground-shadow', 'cast', '--agentic-complex-dof', 'off'];
 const RENDER_BASE = [...LOOK_BASE, '--agentic-complex-display-resolution', 'false', '--agentic-complex-render-fps', '60',
-  '--agentic-complex-camera-yaw', '0', '--agentic-complex-camera-pitch', '0',
+  '--agentic-complex-sharpen', '0', '--agentic-complex-camera-yaw', '0', '--agentic-complex-camera-pitch', '0',
   '--agentic-complex-facing-mode', 'auto', '--agentic-complex-ambient', 'off', '--agentic-complex-light-wrap', '0',
   '--agentic-complex-speech-expressions', 'on', '--agentic-complex-camera-zoom', '1', '--agentic-complex-camera-sway', '0',
   '--agentic-complex-camera-track', 'stage', '--agentic-complex-capture-dir', '/p'];
@@ -36,6 +36,8 @@ const CASES: [Record<string, unknown>, Record<string, string>, Record<string, st
   [{ render_resolution: 'display' }, {}, { 'display-resolution': 'true' }],
   [{ render_fps: '45' }, {}, { 'render-fps': '45' }],
   [{ render_fps: '30' }, {}, { 'render-fps': '30' }],
+  [{ render_sharpen: 0.5 }, {}, { 'sharpen': '0.5' }],
+  [{ render_sharpen: 1.5 }, {}, {}],
   [{ render_camera_yaw: -180 }, {}, { 'camera-yaw': '-180' }],
   [{ render_camera_yaw: -90.5 }, {}, { 'camera-yaw': '-90.5' }],
   [{ render_camera_yaw: 12.3 }, {}, { 'camera-yaw': '12.5' }],

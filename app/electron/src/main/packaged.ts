@@ -191,7 +191,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
       share_page_text: false, share_window_text: false, share_typed_text: false, share_actions: false, share_agent_sessions: false,
       share_screenshots: false,
       proactive_speech: true, mute: false,
-      system_notifications: true, hide_on_screen_capture: platform !== 'windows',
+      system_notifications: true, hide_on_screen_capture: true,
     };
   }
   const logDir = () => (typeof config.support_dir === 'string' ? config.support_dir : support);

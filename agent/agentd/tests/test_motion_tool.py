@@ -482,7 +482,7 @@ class MotionToolTests(unittest.TestCase):
         return path
 
     @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "Windows refuses a bgm import: test_a_bgm_import_on_windows_is_refused_before_the_package_is_copied")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_zip_with_vmd_and_wav_imports_with_bgm(self):
         from test_vmd_import import authored_rig
         from agentic_complex_build.motion_import.take import check_mmd_index, check_result
@@ -558,7 +558,7 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(self.mmd_index()["entries"], [entry])
 
     @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "Windows refuses a bgm import: test_a_bgm_import_on_windows_is_refused_before_the_package_is_copied")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_mmd_sync_bakes_once_and_lists_both_characters(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
@@ -625,7 +625,7 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(self.mmd_index()["entries"][0]["failures"], {})
 
     @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "Windows refuses a bgm import: test_a_bgm_import_on_windows_is_refused_before_the_package_is_copied")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_mmd_sync_uses_shared_sources_without_an_existing_bake(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
@@ -827,7 +827,7 @@ class MotionToolTests(unittest.TestCase):
         return mock.patch.object(adapter, "import_motion", side_effect=recorded), calls
 
     @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "Windows refuses a bgm import: test_a_bgm_import_on_windows_is_refused_before_the_package_is_copied")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_import_passes_the_face_camera_and_a_negative_offset_and_records_a_v2_entry(self):
         from test_vmd_import import authored_rig
         from agentic_complex_build.motion_import.take import check_mmd_index
@@ -846,7 +846,7 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual((sources / entry["morph"]["file"]).read_bytes(), face.read_bytes())
 
     @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "Windows refuses a bgm import: test_a_bgm_import_on_windows_is_refused_before_the_package_is_copied")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_mmd_media_swaps_the_music_of_the_entry_and_its_row_without_a_new_bake(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
@@ -889,17 +889,14 @@ class MotionToolTests(unittest.TestCase):
         return songs
 
     def refused_music(self, run, songs):
-        """Each song refused by run(song) as bad_source, with the library untouched; also a wav over the size limit and any wav on
-        Windows."""
+        """Each song refused by run(song) as bad_source, with the library untouched; also a wav over the size limit."""
         from unittest import mock
-        import motion_tool
         from agentic_complex_build import import_vmd
         before = self.files()
         failed = lambda: json.loads(run(song)[2].strip().splitlines()[-1])["reason"]
         for song in songs: self.assertEqual(failed(), "bad_source", song)
         song = self.wav("song.wav")
         with mock.patch.object(import_vmd, "MAX_MUSIC_BYTES", song.stat().st_size - 1): self.assertEqual(failed(), "bad_source")
-        with mock.patch.object(motion_tool, "DECODES_MUSIC", False): self.assertEqual(failed(), "bad_source")
         self.assertEqual({p: b for p, b in self.files().items() if p.parts[0] != ".vmd-stage"},
                          {p: b for p, b in before.items() if p.parts[0] != ".vmd-stage"})
 
@@ -927,7 +924,7 @@ class MotionToolTests(unittest.TestCase):
         return (next(p for p in self.library.packages() if p.id == cid).root / "runtime/animation/music" / (action[len("mmd_"):] + ".wav")).read_bytes()
 
     @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "Windows refuses a bgm import: test_a_bgm_import_on_windows_is_refused_before_the_package_is_copied")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_mmd_sync_swaps_only_the_music_of_a_dance_another_character_gave_new_music(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
@@ -950,7 +947,7 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual((again["music"], again["version"]), ([], "1.0.2"))
 
     @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "Windows refuses a bgm import: test_a_bgm_import_on_windows_is_refused_before_the_package_is_copied")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_mmd_sync_bakes_a_dance_given_new_music_before_its_bake_under_the_same_id(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
@@ -1246,21 +1243,49 @@ class MotionToolTests(unittest.TestCase):
         Package(self.root / "regraphed")
         self.assertEqual([p.id for p in Library(self.root / "graphed-library/library").packages()], ["fixture"])
 
-    @needs_numpy
-    def test_a_bgm_import_on_windows_is_refused_before_the_package_is_copied(self):
-        """Windows ships no audio decoder program as macOS ships afconvert."""
+    def test_windows_decodes_music_with_the_music_tool_and_an_aiff_as_a_wav(self):
+        """prepare_music on Windows runs music-decode (Media Foundation), which reads no AIFF, as AAC_MUSIC_TOOL names it."""
+        import os
         from unittest import mock
         from character_library import PackageError
-        from test_vmd_import import authored_rig
         from agentic_complex_build import import_vmd
-        from agentic_complex_build.mmd import io, native_rig, reference, retarget, rig_math, skeleton  # imported before sys.platform changes
-        package = self.install(rig=authored_rig()); song = self.wav("song.wav"); before = sorted(self.root.iterdir())
-        with mock.patch.object(sys, "platform", "win32"), \
-                mock.patch("subprocess.run", side_effect=FileNotFoundError(2, "The system cannot find the file specified")), \
-                self.assertRaisesRegex(PackageError, "^bgm_unsupported_on_windows$"):
-            import_vmd.import_motion(package.root, self.vmd(), self.root / "imported", bgm=song)
-        self.assertEqual(sorted(self.root.iterdir()), sorted(before + [self.root / "dance.vmd"]))
+        from test_music_decode import aiff
+        tool = self.root / "music-decode.exe"; tool.write_bytes(b"")
+        calls = []
+        def run(argv, **options):
+            with wave.open(argv[1], "rb") as source: calls.append((argv, source.getparams()[:3]))
+            shutil.copyfile(self.wav("decoded.wav"), argv[2])
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        song, sound = self.wav("song.wav"), aiff(self.root / "song.aiff", [0, 0], 2, 44100)
+        with mock.patch.object(sys, "platform", "win32"), mock.patch("subprocess.run", side_effect=run):
+            with mock.patch.dict(os.environ, AAC_MUSIC_TOOL=str(tool)):
+                for source in (song, sound): import_vmd.prepare_music(source, self.root / "music.wav", 0, .5)
+            with mock.patch.dict(os.environ, AAC_MUSIC_TOOL=str(self.root / "absent.exe")), \
+                    self.assertRaisesRegex(PackageError, "^bgm_decoder_missing$"):
+                import_vmd.prepare_music(song, self.root / "music.wav", 0, .5)
+        [(first, wav_params), (second, aiff_params)] = calls
+        self.assertEqual((first[:2], wav_params), ([str(tool), str(song)], (2, 2, 48000)))
+        self.assertEqual((second[0], Path(second[1]).name, aiff_params), (str(tool), "aiff.wav", (2, 2, 44100)))
+        with wave.open(str(self.root / "music.wav"), "rb") as audio: self.assertEqual((audio.getnframes(), audio.getframerate()), (24000, 48000))
 
+    @needs_numpy
+    @unittest.skipUnless(sys.platform == "win32", "macOS decodes with afconvert: test_zip_with_vmd_and_wav_imports_with_bgm")
+    def test_zip_with_vmd_and_mp3_imports_with_bgm_on_windows(self):
+        """music-decode decodes the song; a .cmd file that exits 0 stands in for the renderer that validates the package."""
+        from test_music_decode import FIXTURES, music_tool
+        from test_vmd_import import authored_rig
+        music_tool()
+        self.install(rig=authored_rig())
+        host = self.root / "host.cmd"; host.write_text("@exit /b 0\r\n", encoding="utf-8")
+        archive = self.root / "set.zip"
+        with zipfile.ZipFile(archive, "w") as z: z.write(self.vmd(), "set/dance.vmd"); z.write(FIXTURES / "tone-44k1-stereo.mp3", "set/song.mp3")
+        doc = self.success(self.run_import(archive, host))
+        self.assertIs(doc["action"]["has_bgm"], True); self.assertIsNotNone(doc["tracks"]["audio"])
+        [entry] = self.mmd_index()["entries"]
+        self.assertEqual(entry["bgm"]["name"], "song.mp3")
+        music = self.root / "music.wav"; music.write_bytes(self.music_of("fixture", doc["action"]["id"]))
+        with wave.open(str(music), "rb") as audio:
+            self.assertEqual((audio.getnchannels(), audio.getframerate(), audio.getsampwidth(), audio.getnframes()), (2, 48000, 2, 48000))
 
 
 class PackagedFbxToolTest(unittest.TestCase):
@@ -1278,6 +1303,26 @@ class PackagedFbxToolTest(unittest.TestCase):
                     os.environ.pop("AAC_FBX_TOOL", None)
                     self.assertEqual(motion_tool.importer(), "content")
                     self.assertEqual(Path(os.environ["AAC_FBX_TOOL"]).name, name)
+
+    def test_the_packaged_or_the_dev_music_tool_is_named_where_one_decodes_music(self):
+        import os
+        from unittest import mock
+        import motion_tool
+        with tempfile.TemporaryDirectory() as root:
+            agentd = Path(root) / "agentd"
+            (Path(root) / "content").mkdir()
+            (Path(root) / "content/import_vmd.py").write_text("", encoding="utf-8")
+            for tool, expected in (("music-decode.exe", Path(root) / "tools/music-decode.exe"), (None, None)):
+                with mock.patch.object(motion_tool, "AGENTD", agentd), mock.patch.object(motion_tool, "MUSIC_TOOL", tool), \
+                        mock.patch.dict(os.environ), mock.patch.object(sys, "path", list(sys.path)):
+                    os.environ.pop("AAC_MUSIC_TOOL", None)
+                    motion_tool.importer()
+                    self.assertEqual(os.environ.get("AAC_MUSIC_TOOL"), expected and str(expected))
+            with mock.patch.object(motion_tool, "MUSIC_TOOL", "music-decode.exe"), mock.patch.dict(os.environ), \
+                    mock.patch.object(sys, "path", list(sys.path)):
+                os.environ.pop("AAC_MUSIC_TOOL", None)
+                motion_tool.importer()
+                self.assertEqual(os.environ["AAC_MUSIC_TOOL"], str(motion_tool.dev_music_tool(motion_tool.AGENTD.parents[1] / "characters")))
 
     @needs_numpy
     def test_the_fbx_tool_output_is_read_as_utf8_whatever_the_code_page(self):

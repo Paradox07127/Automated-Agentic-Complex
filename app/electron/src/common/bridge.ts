@@ -31,8 +31,8 @@ const HELPER_BIT_OPS: Readonly<Record<string, readonly string[]>> = {
   helperActionTimeline: ['input.actions', 'ax.window_tree'], helperSelectedText: ['ax.selected_text'],
 };
 
-/** On Windows `open.runInTerminal` fails: it starts Terminal through osascript. `helperOps` is the running helper's
- *  `hello.ops`; a `host:helper` bit is on when it holds the bit's ops, and while no list is known (null).
+/** `helperOps` is the running helper's `hello.ops`; a `host:helper` bit is on when it holds the bit's ops, and while no list
+ *  is known (null).
  *  `avatarCapabilities` is the avatar's C3 `hello.capabilities`, null before its hello: `host:actionLoop` is on when it lists
  *  `action_loop`, and while not known (a page loads before her hello; a loop she cannot play fails at the call).
  *  `avatarHost` is whether this launch has an avatar host (a renderer is configured): `host:avatar` follows it. */
@@ -44,7 +44,6 @@ export function boot(surface: Surface, platform: ShellPlatform = 'mac', helperOp
     .map(([name, v]) => [name, v === true || (v === 'host:helper' && helperBit(name)) || (v === 'host:actionLoop' && loopBit)
       || (v === 'host:avatar' && avatarHost)]));
   if (platform === 'windows') {
-    bits.runInTerminal = false;
     // Windows's open panel takes files or a folder, not both (platform/index.ts filesOrFolderProperties).
     bits.filesOrFolderPicker = false;
   }

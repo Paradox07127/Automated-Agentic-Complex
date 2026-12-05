@@ -577,6 +577,19 @@ json::Value input_idles() {
     return v;
 }
 
+// secure_input: the focused element is a password control (UIA's IsPassword), as macOS's secure event input is on
+// while one has the focus; false when UIA does not answer in time.
+bool focus_password(DWORD front) {
+    auto password = std::make_shared<bool>(false);
+    auto work = [password, front](IUIAutomation* automation) {
+        uia::Reads reads;
+        reads.pid = front;
+        uia::ComPtr<IUIAutomationElement> element = uia::focused(automation, 0, reads);
+        *password = element && uia::info(element.Get()).password;
+    };
+    return uia::available() && !(front && uia::skipped(front)) && uia::call(uia::kSampleMs, 0, work) && *password;
+}
+
 }  // namespace
 
 bool keyboard_watched() { return g_counting; }
@@ -616,7 +629,7 @@ Outcome attention_sample(const json::Value& params) {
     result.set("mouse_window", signals_only ? json::null() : mouse_window(windows, titles, apps));
     result.set("idle_s", json::number(idle_seconds()));
     result.set("locked", json::boolean(session_locked()));
-    result.set("secure_input", json::boolean(false));
+    result.set("secure_input", json::boolean(focus_password(pid)));
     if (signals_only) {
         for (const char* key : {"focus_role", "focus_native_role", "focus_window_role",
                                 "focus_window_native_role", "focus_window_subrole"}) result.set(key, json::null());

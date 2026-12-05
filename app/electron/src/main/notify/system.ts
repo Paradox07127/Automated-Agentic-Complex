@@ -1,5 +1,4 @@
 // StackSource's `notifier` over Electron's `Notification`, and what a click on one opens.
-import type { ShellPlatform } from '../../common/config.ts';
 import { clickRoute, type NoteContent, noteContent } from '../../common/notify.ts';
 import { mainRoute } from '../../common/stack-cards.ts';
 import type { SystemNote } from '../../common/stack-source.ts';
@@ -29,11 +28,9 @@ export interface NotifierPorts {
   granted(): Promise<boolean>;
 }
 
-/** macOS: the helper's `permissions.status` notifications state (the app's grant), granted only. Windows: neither Electron nor
- *  the helper reads the app's toast setting, and Electron reports a toast shown even when the system drops it, so never. */
-export async function notificationsGranted(platform: ShellPlatform,
-  status: () => Promise<Record<string, unknown> | null>): Promise<boolean> {
-  if (platform !== 'mac') return false;
+/** The helper's `permissions.status` notifications state, granted only: macOS's grant of the app, Windows' toast setting of
+ *  its AppUserModelID; Electron reports a toast shown even when the system drops it. */
+export async function notificationsGranted(status: () => Promise<Record<string, unknown> | null>): Promise<boolean> {
   return (await status())?.notifications === 'granted';
 }
 
@@ -47,8 +44,8 @@ export class SystemNotifier {
   }
 
   /** True once the system showed it and its notifications read as allowed; false when it has none, refused this one, or
-   *  they are not known to be allowed: macOS fires `show` for one it then does not present and Windows has no reading,
-   *  so such a note is still posted but a reminder stays due for its card. */
+   *  they are not known to be allowed: the system fires `show` for one it then does not present, so such a note is still
+   *  posted but a reminder stays due for its card. */
   async post(note: SystemNote): Promise<boolean> {
     if (!this.ports.supported()) return false;
     const granted = this.ports.granted();

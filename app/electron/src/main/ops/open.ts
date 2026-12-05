@@ -1,12 +1,13 @@
 // `open.*`: URLs, artifacts and Finder; jumping to a session
-// through the platform helper; running a confirmed command in Terminal.
+// through the platform helper; running a confirmed command in Terminal (Windows: Windows Terminal or cmd.exe).
 import { realpath, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
 import {
   appleScriptError, jumpPlan, parseSessions, runInTerminalScript, type SessionInfo,
 } from '../../common/session-jump.ts';
-import { localPath } from '../platform/index.ts';
+import { localPath, windowsTerminalLaunch, windowsTerminalPaths } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { jump, JUMPED, systemCommands } from './jump.ts';
 
@@ -97,16 +98,23 @@ export function openOps(ctx: OpsContext): Ops {
       if (text !== JUMPED) throw new Error(text);
       return null;
     },
-    /** The checks, the confirmation, then Terminal through osascript. */
+    /** The checks, the confirmation, then Terminal through osascript; on Windows a console in the home folder, where
+     *  Terminal's new window opens too. */
     'open.runInTerminal': async ([command]) => {
       // Bidi and line-separator marks would make the confirmation show another command than the one run.
       if (typeof command !== 'string' || command === '' || Buffer.byteLength(command) > 4096 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(command)) {
         throw new BridgeFailure('invalid_args', 'a one-line command');
       }
-      if ((ctx.platform ?? 'mac') !== 'mac') throw new Error('当前系统暂不支持在终端中执行命令');
       if (!(await ctx.confirm(`确认在终端运行以下命令？\n\n${command}`))) throw new BridgeFailure('declined', 'open.runInTerminal');
+      const commands = ctx.commands ?? systemCommands;
+      if (ctx.platform === 'windows') {
+        const launch = windowsTerminalLaunch(command, homedir(), commands.executable(windowsTerminalPaths(process.env)));
+        const result = await commands.run(launch.file, launch.args, null);
+        if (result.ok) return null;
+        throw new Error(`终端出错：${result.message}`);
+      }
       // It may wait on the Automation prompt or on Terminal starting.
-      const result = await (ctx.commands ?? systemCommands).run('/usr/bin/osascript', ['-e', runInTerminalScript(command)], null);
+      const result = await commands.run('/usr/bin/osascript', ['-e', runInTerminalScript(command)], null);
       if (result.ok) return null;
       const number = appleScriptError(result.message);
       if (number === -1743) throw new Error('请在系统设置中允许 Agentic Complex 控制终端');

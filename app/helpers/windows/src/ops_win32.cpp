@@ -8,10 +8,14 @@
 #include <mmdeviceapi.h>
 #include <objbase.h>
 #include <psapi.h>
+#include <roapi.h>
 #include <shellapi.h>
 #include <shellscalingapi.h>
 #include <tlhelp32.h>
+#include <windows.ui.notifications.h>
 #include <winver.h>
+#include <wrl/client.h>
+#include <wrl/wrappers/corewrappers.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -456,6 +460,31 @@ bool microphone_denied() {
            registry_denies(HKEY_CURRENT_USER, desktop_apps);
 }
 
+// The toast setting of the shell's AppUserModelID (config.ts IDS.appId): denied when the user, a group policy or the
+// manifest turned its toasts off; notDetermined when Windows has no setting for it.
+std::string notifications_state() {
+    namespace notifications = ABI::Windows::UI::Notifications;
+    using Microsoft::WRL::ComPtr;
+    using Microsoft::WRL::Wrappers::HStringReference;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    std::string state = "notDetermined";
+    {
+        ComPtr<notifications::IToastNotificationManagerStatics> manager;
+        ComPtr<notifications::IToastNotifier> notifier;
+        notifications::NotificationSetting setting = notifications::NotificationSetting_Enabled;
+        if (SUCCEEDED(RoGetActivationFactory(
+                HStringReference(RuntimeClass_Windows_UI_Notifications_ToastNotificationManager).Get(),
+                IID_PPV_ARGS(&manager))) &&
+            SUCCEEDED(manager->CreateToastNotifierWithId(HStringReference(L"local.agenticcomplex.companion").Get(),
+                                                         &notifier)) &&
+            SUCCEEDED(notifier->get_Setting(&setting))) {
+            state = setting == notifications::NotificationSetting_Enabled ? "granted" : "denied";
+        }
+    }
+    if (SUCCEEDED(com)) CoUninitialize();
+    return state;
+}
+
 // Windows has no switch for the other four.
 Outcome permissions_status(const json::Value&) {
     json::Value result = json::object();
@@ -464,6 +493,7 @@ Outcome permissions_status(const json::Value&) {
     result.set("microphone", json::str(microphone_denied() ? "denied" : "granted"));
     result.set("automation", json::str("notApplicable"));
     result.set("inputMonitoring", json::str("notApplicable"));
+    result.set("notifications", json::str(notifications_state()));
     return success(std::move(result));
 }
 

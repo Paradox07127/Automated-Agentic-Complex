@@ -132,7 +132,7 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 
 ### 音乐同步
 
-- `--bgm` 经系统的 `/usr/bin/afconvert` 解码为双声道 48 kHz PCM。默认从动作的 `--start` 位置截取音乐；`--bgm-start` 单独指定音轨起点（动作第 0 帧对应源音频的这一秒；负数时音乐先补这么多秒静音）。音轨截到动作长度，不够的部分补静音，补齐的帧数记进报告。
+- `--bgm` 解码为双声道 48 kHz 16 位 PCM：macOS 用系统的 `/usr/bin/afconvert`；Windows 用 `AAC_MUSIC_TOOL` 指的 `music-decode.exe`（系统的 Media Foundation），App 自带它，离线用时可用 `characters/agentic_complex_build/motion_import/native/build_music.bat <输出 exe>` 编出来。Media Foundation 不读 AIFF，Windows 上 `.aif`/`.aiff`（PCM，或未压缩的 AIFF-C `NONE`/`sowt`）先在 Python 里转成 WAV；Windows N 版要先装 Media Feature Pack。默认从动作的 `--start` 位置截取音乐；`--bgm-start` 单独指定音轨起点（动作第 0 帧对应源音频的这一秒；负数时音乐先补这么多秒静音）。音轨截到动作长度，不够的部分补静音，补齐的帧数记进报告。
 - 音乐在这次动作的第一个真实 Metal 提交帧确认后开始。动画时间跟随 `AVAudioPlayerNode` 消费的源采样位置；渲染器隐藏或暂停时两者一起冻结，恢复后继续。循环播放时音轨从零开始；动作被替换或停止时旧音轨停下。
 - 这个时钟表示源音频的渲染进度；显示器呈现、音频设备和扬声器各有延迟。回执里的 `max_animation_clock_drift_s` 不是声学或端到端的同步精度。
 

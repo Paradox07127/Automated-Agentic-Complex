@@ -3,7 +3,7 @@
 Velopack release of it.
 
 Takes the official Electron win32-x64 root, app/electron after `npm run build`, ac-helper.exe, private\\renderer\\windows\\build
-(efw.exe and its product .spv), fbx-motion.exe, the web build, the prepared harness runtime, a CPython 3.12 base prefix,
+(efw.exe and its product .spv), fbx-motion.exe, music-decode.exe, the web build, the prepared harness runtime, a CPython 3.12 base prefix,
 a character library, vpk, the release profile whose content_overrides apply and, optionally, the UI art (as release.py's ui_art: the pages' art and the
 exe's icon). `vpk pack` turns the directory into <output>/releases/ (Setup.exe, .nupkg, portable zip, feed files); no
 signing. Prints one JSON line, the receipt, also written to <output>/pack-receipt.json.
@@ -203,7 +203,7 @@ def check_runtime_python(python):
 
 
 def stage(*, library, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
-          fbx_tool, output, build_version, vpk, profile, port=None, id=None, product_name=None, app_version=None,
+          fbx_tool, music_tool, output, build_version, vpk, profile, port=None, id=None, product_name=None, app_version=None,
           ui_art=None):
     """Write output/Agentic Complex/ with the release profile's content overrides, vpk pack it into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
@@ -227,7 +227,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     try:
         components = build_components.stage_components(component_stage, python=python,
             harness_runtime=harness_runtime, web_dist=web_dist, ui_art=ui_art, library=library, build_version=build_version,
-            fbx_tool=fbx_tool, platform=PLATFORM)
+            fbx_tool=fbx_tool, music_tool=music_tool, platform=PLATFORM)
         build_components.stage_release_content({component['id']: component_stage / component['id'] / 'payload' for component in components},
                                                overrides, library)
         host = component_stage / 'host/payload'
@@ -297,6 +297,7 @@ if __name__ == '__main__':
                       ('electron-dir', 'app/electron after npm run build'), ('helper', 'ac-helper.exe, the DLLs of HELPER_DLLS beside it'),
                       ('renderer', 'private\\renderer\\windows\\build: efw.exe and its .spv'),
                       ('fbx-tool', 'fbx-motion.exe'),
+                      ('music-tool', 'music-decode.exe, which characters\\agentic_complex_build\\motion_import\\native\\build_music.bat builds'),
                       ('vpk', "vpk.exe, Velopack's packer, at app/packaging/velopack.lock.json's version"),
                       ('output', 'A new directory; Agentic Complex\\ is written in it'),
                       ('profile', "The release config whose content_overrides apply, as release.py's --profile")]:

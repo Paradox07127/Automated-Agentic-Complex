@@ -3,7 +3,7 @@
 // from a table. Nothing here asks the real system: no prompt, no app activation, no terminal.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -16,6 +16,7 @@ import type { AgentdClient } from '../src/main/agentd/client.ts';
 import { type HelperReply, localError } from '../src/main/helper/client.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { desktopLocalId, type RunResult, systemCommands, windowsApp } from '../src/main/ops/jump.ts';
+import { windowsTerminalLaunch, windowsTerminalPaths } from '../src/main/platform/index.ts';
 
 const ok = (result: Record<string, unknown>): HelperReply => ({ ok: true, result });
 const err = (code: string): HelperReply => ({ ok: false, error: { code, message: code } });
@@ -121,14 +122,14 @@ test('permissions.status reads the helper and answers in the web page\'s values,
   assert.deepEqual(helper.requests, [['permissions.status', {}]], 'never permissions.request');
 });
 
-test('permissions.status: macOS has the notification grant the helper reads, unsupported outside an app; Windows has only the microphone', async () => {
+test('permissions.status: the notification grant the helper reads, unsupported outside an app; Windows has the microphone and notifications', async () => {
   const notifications = async (reading: string) => (value(await setup({ helper: new FakeHelper({ 'permissions.status':
     ok({ ...READINGS, notifications: reading }) }) }).call('permissions.status')) as Record<string, unknown>).notifications;
   for (const reading of ['granted', 'denied', 'notDetermined']) assert.equal(await notifications(reading), reading);
   assert.equal(await notifications('notApplicable'), 'unsupported');
   const helper = new FakeHelper({ 'permissions.status': STATUS });
-  assert.deepEqual(value(await setup({ helper, platform: 'windows' }).call('permissions.status')), { microphone: 'notDetermined' });
-  assert.deepEqual(value(await setup({ helper: null, platform: 'windows' }).call('permissions.status')), { microphone: 'unsupported' });
+  assert.deepEqual(value(await setup({ helper, platform: 'windows' }).call('permissions.status')), { microphone: 'notDetermined', notifications: 'denied' });
+  assert.deepEqual(value(await setup({ helper: null, platform: 'windows' }).call('permissions.status')), { microphone: 'unsupported', notifications: 'unsupported' });
 });
 
 test('permissions.status without an answer from the helper reads every helper permission as unsupported', async () => {
@@ -177,10 +178,11 @@ test('permissions.openSettings opens its System Settings pane; screen recording 
   assert.deepEqual(failure(await call('permissions.openSettings', ['camera'])), { code: 'invalid_args', detail: 'settings pane' });
 });
 
-test('permissions.openSettings on Windows opens the microphone page; other panes and a failed open fail', async () => {
+test('permissions.openSettings on Windows opens the microphone and notifications pages; other panes and a failed open fail', async () => {
   const win = setup({ platform: 'windows' });
   assert.equal(value(await win.call('permissions.openSettings', ['microphone'])), null);
-  assert.deepEqual(win.calls, ['openExternal ms-settings:privacy-microphone']);
+  assert.equal(value(await win.call('permissions.openSettings', ['notifications'])), null);
+  assert.deepEqual(win.calls, ['openExternal ms-settings:privacy-microphone', 'openExternal ms-settings:notifications']);
   assert.deepEqual(failure(await win.call('permissions.openSettings', ['accessibility'])), { code: 'failed', detail: '无法打开系统设置' });
   const broken = setup({ openExternal: async () => { throw new Error('no handler'); } });
   assert.deepEqual(failure(await broken.call('permissions.openSettings', ['microphone'])), { code: 'failed', detail: '无法打开系统设置' });
@@ -379,7 +381,7 @@ test('systemCommands.run kills at its limit, and with none waits', { skip: proce
   assert.deepEqual(await systemCommands.run('/bin/sh', ['-c', 'sleep 0.2; echo up'], null), { ok: true, stdout: 'up\n' });
 });
 
-test('open.runInTerminal says what Terminal refused; on Windows it fails before asking', async () => {
+test('open.runInTerminal says what Terminal refused', async () => {
   const refused = setup({ run: async () => ({ ok: false, message: '0:50: execution error: Not authorized to send Apple events to Terminal. (-1743)' }) });
   assert.deepEqual(failure(await refused.call('open.runInTerminal', ['ls'])),
     { code: 'failed', detail: '请在系统设置中允许 Agentic Complex 控制终端' });
@@ -387,10 +389,45 @@ test('open.runInTerminal says what Terminal refused; on Windows it fails before 
   assert.deepEqual(failure(await other.call('open.runInTerminal', ['ls'])), { code: 'failed', detail: 'Terminal 出错：-1728' });
   const odd = setup({ run: async () => ({ ok: false, message: '无法启动 /usr/bin/osascript' }) });
   assert.deepEqual(failure(await odd.call('open.runInTerminal', ['ls'])), { code: 'failed', detail: 'Terminal 出错：unknown' });
-  const win = setup({ platform: 'windows' });
-  const e = failure(await win.call('open.runInTerminal', ['dir']));
-  assert.equal(e.code, 'failed');
-  assert.deepEqual(win.calls, []);
+});
+
+test('open.runInTerminal on Windows asks first, then opens a Windows Terminal tab in the home folder, else a cmd.exe window', async () => {
+  const wt = windowsTerminalPaths(process.env).at(-1)!;
+  const tab = setup({ platform: 'windows', executables: [wt] });
+  assert.equal(value(await tab.call('open.runInTerminal', ['dir "C:\\a b"'])), null);
+  const launch = windowsTerminalLaunch('dir "C:\\a b"', homedir(), wt);
+  assert.deepEqual(tab.calls, ['confirm 确认在终端运行以下命令？\n\ndir "C:\\a b"', `run ${wt} ${launch.args.join(' ')}`]);
+  assert.equal(launch.file, wt);
+  const window = setup({ platform: 'windows' });
+  assert.equal(value(await window.call('open.runInTerminal', ['dir'])), null);
+  assert.ok(window.calls[1]!.startsWith(`run ${windowsTerminalLaunch('dir', homedir(), null).file} `), window.calls[1]);
+  assert.deepEqual(failure(await setup({ platform: 'windows', confirm: false }).call('open.runInTerminal', ['dir'])),
+    { code: 'declined', detail: 'open.runInTerminal' });
+  const broken = setup({ platform: 'windows', run: async () => ({ ok: false, message: '无法启动 powershell.exe' }) });
+  assert.deepEqual(failure(await broken.call('open.runInTerminal', ['dir'])), { code: 'failed', detail: '终端出错：无法启动 powershell.exe' });
+});
+
+test('Windows Terminal is looked for as wt.exe in each PATH directory, then among the App Execution Aliases', () => {
+  assert.deepEqual(windowsTerminalPaths({ PATH: 'C:\\Tools;;"D:\\My Apps"', LOCALAPPDATA: 'C:\\Users\\张 三\\AppData\\Local' }),
+    ['C:\\Tools\\wt.exe', 'D:\\My Apps\\wt.exe', 'C:\\Users\\张 三\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe']);
+});
+
+test('a Windows Terminal tab gets the command as one argument cmd.exe /s /k runs as typed; wt\'s own ; is escaped', () => {
+  const env = { SystemRoot: 'C:\\Windows' }, cwd = 'C:\\Users\\张 三\\项目;x';
+  const command = 'cd "C:\\Program Files\\工具\\" && echo "a b" & echo 1;2 \\; it\'s 100% \\';
+  assert.deepEqual(windowsTerminalLaunch(command, cwd, 'C:\\WindowsApps\\wt.exe', env), { file: 'C:\\WindowsApps\\wt.exe',
+    args: ['-w', '0', 'new-tab', '-d', 'C:\\Users\\张 三\\项目\\;x', 'C:\\Windows\\System32\\cmd.exe', '/s', '/k',
+      ' cd "C:\\Program Files\\工具\\" && echo "a b" & echo 1\\;2 \\\\; it\'s 100% \\'] });
+});
+
+test('without Windows Terminal, Windows PowerShell starts cmd.exe /s /k in a window of its own, each string a quoted literal', () => {
+  const env = { SystemRoot: 'D:\\Win' }, cwd = 'C:\\Users\\O\'Brien\\项目';
+  const launch = windowsTerminalLaunch('echo "it\'s" ‘ok’ & dir', cwd, null, env);
+  assert.equal(launch.file, 'D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+  assert.deepEqual(launch.args.slice(0, -1), ['-NoProfile', '-NonInteractive', '-EncodedCommand']);
+  assert.equal(Buffer.from(launch.args.at(-1)!, 'base64').toString('utf16le'),
+    "$i = New-Object System.Diagnostics.ProcessStartInfo 'D:\\Win\\System32\\cmd.exe', '/s /k \" echo \"it''s\" ‘‘ok’’ & dir\"'\n"
+    + "$i.WorkingDirectory = 'C:\\Users\\O''Brien\\项目'\n$i.UseShellExecute = $true\n[void][System.Diagnostics.Process]::Start($i)");
 });
 
 test('jumpPlan picks the most precise way', () => {

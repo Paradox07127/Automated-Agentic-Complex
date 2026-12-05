@@ -116,19 +116,17 @@ test('post: with notifications not allowed or not known to be, the note is still
   assert.equal(h.notes.length, 2);
 });
 
-test('granted: macOS takes the helper\'s notifications state, granted only; Windows has none to read and is never granted', async () => {
+test('granted: the helper\'s notifications state, granted only', async () => {
   const asked: string[] = [];
   const status = (reading: Record<string, unknown> | null) => async () => {
     asked.push('status');
     return reading;
   };
-  assert.equal(await notificationsGranted('mac', status({ notifications: 'granted' })), true);
+  assert.equal(await notificationsGranted(status({ notifications: 'granted' })), true);
   for (const reading of [{ notifications: 'denied' }, { notifications: 'notDetermined' }, { notifications: 'notApplicable' }, {}, null]) {
-    assert.equal(await notificationsGranted('mac', status(reading)), false, JSON.stringify(reading));
+    assert.equal(await notificationsGranted(status(reading)), false, JSON.stringify(reading));
   }
   assert.equal(asked.length, 6);
-  assert.equal(await notificationsGranted('windows', status({ notifications: 'granted' })), false);
-  assert.equal(asked.length, 6, 'Windows does not ask the helper');
 });
 
 test('click: opens the route the source names for the id, read at the click, else by the note\'s trace and session', async () => {

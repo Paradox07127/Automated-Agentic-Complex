@@ -35,7 +35,7 @@ describe('sections', () => {
     expect(CHAR_SECTIONS.find((s) => s.title === '表现')?.rows).toEqual(['beh.watch', 'beh.physics', 'beh.face', 'beh.mood']);
     expect(CHAR_SECTIONS.find((s) => s.title === '桌面浮层')?.rows).toEqual(['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint']);
     expect(titles('render')).toEqual(['画质与性能', '主光与轮廓', '阴影与景深', '环境光', '镜头', '天气', '场景']);
-    expect(CHAR_SECTIONS.find((s) => s.title === '画质与性能')?.rows).toEqual(['rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.size']);
+    expect(CHAR_SECTIONS.find((s) => s.title === '画质与性能')?.rows).toEqual(['rnd.quality', 'rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.sharpen', 'rnd.size']);
   });
 
   it('falls back on the id prefix', () => {

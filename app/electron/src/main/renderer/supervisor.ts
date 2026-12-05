@@ -86,6 +86,7 @@ export function renderArguments(s: Record<string, unknown>, captureDir: string):
     ...lookArguments(s),
     '--agentic-complex-display-resolution', String(option('render_resolution') === 'display'),
     '--agentic-complex-render-fps', option('render_fps'),
+    '--agentic-complex-sharpen', option('render_sharpen'),
     '--agentic-complex-camera-yaw', camera('yaw'),
     '--agentic-complex-camera-pitch', camera('pitch'),
     '--agentic-complex-facing-mode', option('render_facing_mode'),

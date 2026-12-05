@@ -345,19 +345,19 @@ test('services.save writes the record whole, keeps the other keys and services, 
   }
 });
 
-test('录屏时隐藏角色 is on by default on macOS and off on Windows, where saving a change restarts the renderer', async () => {
+test('录屏时隐藏角色 is on by default on macOS and Windows, where saving a change restarts the renderer', async () => {
   assert.equal(current({}, null, 'mac').values.hide_on_screen_capture, true);
-  assert.equal(current({}, null, 'windows').values.hide_on_screen_capture, false);
-  assert.equal(current({ hide_on_screen_capture: true }, null, 'windows').values.hide_on_screen_capture, true);
+  assert.equal(current({}, null, 'windows').values.hide_on_screen_capture, true);
+  assert.equal(current({ hide_on_screen_capture: false }, null, 'windows').values.hide_on_screen_capture, false);
   assert.equal(schema('mac').find((r) => r.id === 'capHide')?.default, true);
-  assert.equal(schema('windows').find((r) => r.id === 'capHide')?.default, false);
+  assert.equal(schema('windows').find((r) => r.id === 'capHide')?.default, true);
   assert.deepEqual(planSave({}, null, { hide_on_screen_capture: false }, 'mac'),
     { write: { hide_on_screen_capture: false }, effects: [], restart: 'none' });
-  assert.deepEqual(planSave({}, null, { hide_on_screen_capture: false }, 'windows'), { write: {}, effects: [], restart: 'none' });
-  assert.deepEqual(planSave({}, null, { hide_on_screen_capture: true }, 'windows'),
-    { write: { hide_on_screen_capture: true }, effects: [{ kind: 'restartAvatar' }], restart: 'avatar' });
+  assert.deepEqual(planSave({}, null, { hide_on_screen_capture: true }, 'windows'), { write: {}, effects: [], restart: 'none' });
+  assert.deepEqual(planSave({}, null, { hide_on_screen_capture: false }, 'windows'),
+    { write: { hide_on_screen_capture: false }, effects: [{ kind: 'restartAvatar' }], restart: 'avatar' });
   // With a backend restart in the same save the renderer still restarts.
-  assert.deepEqual(planSave({}, null, { hide_on_screen_capture: true, 'plugins.daily_brief': true }, 'windows').effects, [{ kind: 'restartAvatar' }]);
+  assert.deepEqual(planSave({}, null, { hide_on_screen_capture: false, 'plugins.daily_brief': true }, 'windows').effects, [{ kind: 'restartAvatar' }]);
   const dir = mkdtempSync(join(tmpdir(), 'settings-'));
   try {
     writeFileSync(join(dir, 'config.json'), '{}');
@@ -369,12 +369,12 @@ test('录屏时隐藏角色 is on by default on macOS and off on Windows, where 
     const windows = registry({ ...context(dir), supervisor, platform: 'windows' });
     const read = await call(windows, 'settings.read');
     assert.ok(read.ok);
-    assert.equal((read.value as { saved: Record<string, unknown> }).saved.capHide, false);
-    assert.deepEqual(await call(windows, 'settings.save', { capHide: true }), { ok: true, value: { restart: 'avatar', notApplied: [] } });
+    assert.equal((read.value as { saved: Record<string, unknown> }).saved.capHide, true);
+    assert.deepEqual(await call(windows, 'settings.save', { capHide: false }), { ok: true, value: { restart: 'avatar', notApplied: [] } });
     assert.equal(restarts, 1);
-    assert.equal(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).hide_on_screen_capture, true);
+    assert.equal(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).hide_on_screen_capture, false);
     const mac = registry({ ...context(dir), supervisor });
-    assert.deepEqual(await call(mac, 'settings.save', { capHide: false }), { ok: true, value: { restart: 'none', notApplied: [] } });
+    assert.deepEqual(await call(mac, 'settings.save', { capHide: true }), { ok: true, value: { restart: 'none', notApplied: [] } });
     assert.equal(restarts, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -759,7 +759,7 @@ test('isWellFormed applies .., // and ; checks only to pathname, allowing them i
 
 test('a save that needs a new renderer restarts it on macOS too; frame-rate caps and hot keys reach the running shell', async () => {
   assert.deepEqual(planSave({}, null, { render_ssaa: false }, 'mac'),
-    { write: { render_ssaa: false }, effects: [{ kind: 'restartAvatar' }], restart: 'avatar' });
+    { write: { render_ssaa: false, render_quality: 'custom' }, effects: [{ kind: 'restartAvatar' }], restart: 'avatar' });
   // The renderer reads 说话时有表情 only from its launch arguments.
   assert.deepEqual(planSave({}, null, { speech_expressions: false }, 'mac'),
     { write: { speech_expressions: false }, effects: [{ kind: 'restartAvatar' }], restart: 'avatar' });

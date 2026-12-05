@@ -10,6 +10,7 @@ from pathlib import Path
 import argparse
 import json
 import math
+import os
 import shutil
 import struct
 import subprocess
@@ -225,6 +226,128 @@ def append_clip(root, manifest_path, rig_doc, name, q, t, sample_rate, provenanc
     return metadata
 
 
+def extended_float(raw):
+    """The value of an 80-bit big-endian IEEE 754 extended float, AIFF's sample rate."""
+    exponent, mantissa = struct.unpack('>HQ', raw)
+    need(not exponent >> 15, 'bgm_unsupported_format: AIFF sample rate')
+    return math.ldexp(mantissa, exponent - 16383 - 63)
+
+
+def aiff_to_wav(source, target):
+    """target, a WAV of the PCM samples of the AIFF source (AIFF-C only uncompressed: NONE or little-endian sowt), for
+    Windows' decoder, which reads no AIFF."""
+    data = Path(source).read_bytes()
+    need(len(data) >= 12 and data[:4] == b'FORM' and data[8:12] in (b'AIFF', b'AIFC'), 'bgm_unsupported_format: no AIFF header')
+    chunks, at = {}, 12
+    while at + 8 <= len(data):
+        name, size = data[at:at+4], struct.unpack('>I', data[at+4:at+8])[0]
+        chunks.setdefault(name, data[at+8:at+8+size]); at += 8 + size + (size & 1)
+    comm, ssnd = chunks.get(b'COMM', b''), chunks.get(b'SSND', b'')
+    need(len(comm) >= 18 and len(ssnd) >= 8, 'bgm_unsupported_format: AIFF without COMM or SSND')
+    channels, frames, bits = struct.unpack('>hIh', comm[:8])
+    rate = round(extended_float(comm[8:18]))
+    compression = comm[18:22] if data[8:12] == b'AIFC' else b'NONE'
+    need(compression in (b'NONE', b'sowt'), 'bgm_unsupported_format: compressed AIFF-C ' + compression.decode('latin-1'))
+    need(channels > 0 and 1 <= bits <= 32 and rate > 0, 'bgm_unsupported_format: AIFF channels, sample size or rate')
+    # Samples are left-justified in whole bytes, so a WAV of that width holds them unchanged.
+    width = (bits + 7) // 8
+    offset = struct.unpack('>I', ssnd[:4])[0]
+    sound = ssnd[8+offset:8+offset+frames*channels*width]
+    need(len(sound) == frames*channels*width, 'bgm_unsupported_format: AIFF sound data shorter than COMM says')
+    if width == 1: pcm = sound.translate(bytes((b + 128) & 255 for b in range(256)))  # WAV's 8-bit samples are unsigned
+    elif compression == b'sowt': pcm = sound
+    else:
+        pcm = bytearray(len(sound))
+        for byte in range(width): pcm[byte::width] = sound[width-1-byte::width]
+    with wave.open(str(target), 'wb') as audio:
+        audio.setnchannels(channels); audio.setsampwidth(width); audio.setframerate(rate); audio.writeframes(pcm)
+    return target
+
+
+def mp3_trim(f):
+    """codec_trim of an MP3 (f at its start) with a Xing/Info frame. Media Foundation decodes that frame as silence and takes
+    its own 529-frame decoder delay off; afconvert skips the frame and, when the LAME tag says (read as FFmpeg's mp3dec.c
+    mp3_parse_info_tag reads it), the encoder delay and padding."""
+    head = f.read(10)
+    if head[:3] == b'ID3' and len(head) == 10:
+        f.seek(10 + (head[6]<<21 | head[7]<<14 | head[8]<<7 | head[9]) + (10 if head[5] & 0x10 else 0))
+    else: f.seek(0)
+    frame = f.read(192)  # header, side information, Xing fields and LAME tag
+    if len(frame) < 4 or frame[0] != 0xFF or frame[1] & 0xE0 != 0xE0 or (frame[1]>>1) & 3 != 1 or (frame[1]>>3) & 3 == 1: return None
+    mpeg1, mono = (frame[1]>>3) & 3 == 3, frame[3]>>6 == 3
+    per_frame, at = (1152, 4 + (17 if mono else 32)) if mpeg1 else (576, 4 + (9 if mono else 17))
+    if frame[at:at+4] not in (b'Xing', b'Info') or len(frame) < at + 8: return None
+    flags = struct.unpack('>I', frame[at+4:at+8])[0]; at += 8
+    frames = struct.unpack('>I', frame[at:at+4])[0] if flags & 1 else None
+    at += 4*bool(flags & 1) + 4*bool(flags & 2) + 100*bool(flags & 4) + 4*bool(flags & 8)
+    tag, delay, padding = frame[at:at+36], 0, 0
+    if len(tag) == 36 and tag[:4] in (b'LAME', b'Lavf', b'Lavc'): delay, padding = tag[21]<<4 | tag[22]>>4, (tag[22] & 15)<<8 | tag[23]
+    return per_frame + delay, None if frames is None else frames*per_frame - delay - padding
+
+
+def boxes(f, start, end):
+    """(type, payload start, payload end) of each MP4 box in f from start to end."""
+    while start + 8 <= end:
+        f.seek(start); size, kind = struct.unpack('>I4s', f.read(8)); head = 8
+        if size == 1: size, head = struct.unpack('>Q', f.read(8))[0], 16
+        elif size == 0: size = end - start
+        if size < head: return
+        yield kind, start + head, min(start + size, end)
+        start += size
+
+
+def mp4_trim(f, size):
+    """codec_trim of an MP4 (f at its start), which Media Foundation decodes whole: the priming and length of the sound
+    track's iTunSMPB (Apple's gapless tag), else of its first edit (ISO/IEC 14496-12 8.6.6), else AAC's 2112 priming as
+    afconvert takes it."""
+    def child(box, *kinds):
+        for kind in kinds:
+            box = box and next(((a, b) for k, a, b in boxes(f, *box) if k == kind), None)
+        return box
+    def read(box, at, length): f.seek(box[0] + at); return f.read(length)
+    def timescale(box): return struct.unpack('>I', read(box, 20 if read(box, 0, 1) == b'\1' else 12, 4))[0]
+    moov = child((0, size), b'moov')
+    if not moov: return None
+    for kind, a, b in boxes(f, *moov):
+        if kind == b'trak' and (hdlr := child((a, b), b'mdia', b'hdlr')) and read(hdlr, 8, 4) == b'soun': track = (a, b); break
+    else: return None
+    ilst = child(moov, b'udta', b'meta')
+    ilst = ilst and child((ilst[0] + 4, ilst[1]), b'ilst')
+    for kind, a, b in boxes(f, *ilst) if ilst else ():
+        name, data = child((a, b), b'name'), child((a, b), b'data')
+        if kind == b'----' and name and data and read(name, 4, 8) == b'iTunSMPB':
+            fields = read(data, 8, data[1] - data[0] - 8).split()
+            if len(fields) >= 4: return int(fields[1], 16), int(fields[3], 16) or None
+    if elst := child(track, b'edts', b'elst'):
+        wide, count = read(elst, 0, 1) == b'\1', struct.unpack('>I', read(elst, 4, 4))[0]
+        for at in range(8, 8 + count*(20 if wide else 12), 20 if wide else 12):
+            duration, media = struct.unpack('>Qq' if wide else '>Ii', read(elst, at, 16 if wide else 8))
+            if media >= 0:
+                return media, round(duration * timescale(child(track, b'mdia', b'mdhd')) / timescale(child(moov, b'mvhd'))) or None
+    stsd = child(track, b'mdia', b'minf', b'stbl', b'stsd')
+    return (2112, None) if stsd and read(stsd, 12, 4) == b'mp4a' else None
+
+
+def codec_trim(source):
+    """(frames to skip, frames to keep or None for all the rest) of source as Media Foundation decodes it, at the source's
+    rate, for music-decode to give what afconvert gives; None when they already match (ADTS AAC, which afconvert decodes
+    with its priming, MP3 without a Xing/Info frame, lossless sources)."""
+    with open(source, 'rb') as f:
+        if f.read(8)[4:] == b'ftyp': return mp4_trim(f, os.fstat(f.fileno()).st_size)
+        f.seek(0); return mp3_trim(f)
+
+
+def decoder(source, decoded, tmp):
+    """The OS decoder's argv for source to 48 kHz 16-bit stereo: macOS afconvert; on Windows the music-decode tool
+    AAC_MUSIC_TOOL names (Media Foundation), an AIFF first made a WAV, with codec_trim's frames."""
+    if sys.platform != 'win32': return ['/usr/bin/afconvert','-f','WAVE','-d','LEI16@48000','-c','2',str(source),str(decoded)]
+    tool = os.environ.get('AAC_MUSIC_TOOL')
+    need(tool and Path(tool).is_file(), 'bgm_decoder_missing')
+    if source.suffix.lower() in ('.aif', '.aiff'): source = aiff_to_wav(source, Path(tmp)/'aiff.wav')
+    trim = codec_trim(source)
+    return [tool, str(source), str(decoded)] + ([str(n) for n in trim if n is not None] if trim else [])
+
+
 def prepare_music(source, output, start, duration):
     """Use the OS decoder, then trim/pad to the motion's exact 48k stereo clock; a negative start leads with -start
     seconds of silence."""
@@ -232,7 +355,7 @@ def prepare_music(source, output, start, duration):
     source = Path(source); need(source.is_file() and source.stat().st_size <= MAX_MUSIC_BYTES, 'bgm_file_limit')
     with tempfile.TemporaryDirectory(prefix='endfield-bgm-') as tmp:
         decoded = Path(tmp)/'decoded.wav'
-        result = subprocess.run(['/usr/bin/afconvert','-f','WAVE','-d','LEI16@48000','-c','2',str(source),str(decoded)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
+        result = subprocess.run(decoder(source, decoded, tmp), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
         need(result.returncode == 0, 'bgm_decode_failed: '+result.stderr[-800:])
         with wave.open(str(decoded),'rb') as audio:
             need(audio.getnchannels()==2 and audio.getframerate()==48000 and audio.getsampwidth()==2, 'unexpected_bgm_format')
@@ -432,8 +555,6 @@ def install_clips(package,output,clips,report_name,report):
     bgm (None or source/start/file), and optionally face (its facial-animation document and mapping summary) and camera (its camera document). report(installed, rig_unchanged) returns the provenance/<report_name>.json
     document, installed being each clip's (metadata, music info)."""
     from .mmd.native_rig import package_humanoid
-    # prepare_music decodes with macOS afconvert; Windows ships no audio decoder program.
-    need(sys.platform!='win32' or not any(clip['bgm'] for clip in clips),'bgm_unsupported_on_windows')
     output=new_output(package,output)
     humanoid=package_humanoid(package)
     with staged(package,output,'.vmd-') as stage:

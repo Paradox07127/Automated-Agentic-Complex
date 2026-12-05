@@ -94,6 +94,8 @@
         "rnd.pitch": 0,
         "rnd.size": "value",
         "rnd.shadow": "value",
+        "rnd.quality": "value",
+        "rnd.sharpen": 0,
         "rnd.outline": "value",
         "rnd.lightYaw": 0,
         "rnd.lightPitch": 0,

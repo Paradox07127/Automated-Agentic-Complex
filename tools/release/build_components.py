@@ -318,6 +318,12 @@ def stage_fbx_tool(fbx_tool, service, name='fbx-motion'):
     (service / 'licenses').mkdir(); shutil.copy2(UFBX_LICENSE, service / 'licenses/ufbx')
 
 
+def stage_music_tool(music_tool, service, name='music-decode.exe'):
+    """Copy the Windows music-decode executable to service/tools/<name>, beside fbx-motion; it uses only Windows' own Media
+    Foundation, so no license comes with it."""
+    shutil.copy2(music_tool, service / 'tools' / name)
+
+
 def gsv_server_macos():
     """gsv_server as voice/gsv/build_mac.sh builds it, kept in GSV_CACHE under the sha256 of lock.json (which pins every
     patch) and of the build script: it is built again only when one of them changes."""
@@ -410,17 +416,18 @@ def stage_gsv(payload, platform, python_version):
                 provides={}, requires={'runtime.python': python_version})
 
 
-# Per C11 platform: the harness runtime's platform, runtime.python's staging and the fbx-motion file name.
-PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion'),
-             'windows-x64': ('win32-x64', stage_runtime_python_windows, 'fbx-motion.exe')}
+# Per C11 platform: the harness runtime's platform, runtime.python's staging, the fbx-motion file name and the music-decode
+# file name (macOS decodes music with its own afconvert).
+PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion', None),
+             'windows-x64': ('win32-x64', stage_runtime_python_windows, 'fbx-motion.exe', 'music-decode.exe')}
 
 
 def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, library,
-                     build_version, fbx_tool, platform='macos-arm64'):
-    """Fill a new empty stage with payloads and return the arguments for write_component."""
+                     build_version, fbx_tool, music_tool=None, platform='macos-arm64'):
+    """Fill a new empty stage with payloads and return the arguments for write_component; music_tool is Windows' music-decode."""
     stage, python, prepared, library = map(Path, (stage, python, harness_runtime, library))
     prepared = prepared.resolve(); library = library.resolve()
-    harness_platform, stage_python, fbx_name = PLATFORMS[platform]
+    harness_platform, stage_python, fbx_name, music_name = PLATFORMS[platform]
     manifest = validate_runtime(prepared, platform=harness_platform)
     pins = python_pins()
     packages = Library(library).packages()
@@ -442,12 +449,13 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, librar
     for relative in BROWSER_HOST_FILES: shutil.copy2(ROOT / relative, service / 'browser' / Path(relative).name)
     stage_content(service / 'content')
     stage_fbx_tool(fbx_tool, service, fbx_name)
+    if music_name: stage_music_tool(music_tool, service, music_name)
     shutil.copy2(ROOT / 'app/Resources/agentd_launcher.py', service / 'agentd_launcher.py')
     components.append(dict(id='agentd', version=build_version,
         entrypoints={'launcher': 'agentd_launcher.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',
                      'character_tool': 'agentd/character_tool.py', 'motion_tool': 'agentd/motion_tool.py',
                      'install_hooks': 'agentd/tools/install_hooks.py', 'distribution_seed': 'agentd/distribution_seed.py',
-                     'fbx_tool': 'tools/' + fbx_name},
+                     'fbx_tool': 'tools/' + fbx_name, **({'music_tool': 'tools/' + music_name} if music_name else {})},
         provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
     components.append(stage_gsv(stage / 'voice.gsv/payload', platform, python_version))
     stage_ui(web_dist, ui_art, stage / 'web-ui/payload', WINDOWS_UI_ART_SKIPPED if platform == 'windows-x64' else ())

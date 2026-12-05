@@ -23,7 +23,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   { tab: 'behavior', id: 'behavior/show', title: '表现', rows: ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood'] },
   { tab: 'behavior', id: 'behavior/overlay', title: '桌面浮层', rows: ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint'] },
   // The preview takes rnd.aa and rnd.shadow but not the frame rate rows or rnd.size: no 「仅桌面」 on the mixed section.
-  { tab: 'render', id: 'render/quality', title: '画质与性能', rows: ['rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.size'] },
+  { tab: 'render', id: 'render/quality', title: '画质与性能', rows: ['rnd.quality', 'rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.sharpen', 'rnd.size'] },
   { tab: 'render', id: 'render/light', title: '主光与轮廓', rows: ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline'] },
   { tab: 'render', id: 'render/ground', title: '阴影与景深', rows: ['rnd.ground', 'rnd.dof'] },
   { tab: 'render', id: 'render/ambient', title: '环境光', rows: ['rnd.ambient', 'rnd.wrap'], desktopOnly: true },
@@ -91,6 +91,8 @@ export const ROW_DESC: Readonly<Record<string, string>> = {
   avatar_click: '角色互动：触发摸头、问候等交互；快速输入：点击角色即可输入文本',
   'rnd.dof': '半身、近景或镜头放大到脚部出画时，虚化焦点外区域',
   'rnd.sway': '镜头放大到脚部出画后，画面缓慢轻微浮动',
+  'rnd.quality': '一次设定 2× SSAA、自阴影精度与锐化；单独改其中一项即为自定义',
+  'rnd.sharpen': '最终合成前加强边缘清晰度，0 与游戏默认一致',
 };
 
 export const OTHER_TITLE = '其他';

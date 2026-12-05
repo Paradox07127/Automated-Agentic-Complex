@@ -197,6 +197,8 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual({p.name for p in service.iterdir()}, {'agentd', 'browser', 'content', 'agentd_launcher.py', 'tools', 'licenses'})
         self.assertEqual((service / 'tools/fbx-motion').read_bytes(), self.fbx_tool.read_bytes())
         self.assertTrue((service / 'tools/fbx-motion').stat().st_mode & 0o111)
+        # macOS decodes imported music with its own afconvert: no music-decode.
+        self.assertEqual([p.name for p in (service / 'tools').iterdir()], ['fbx-motion'])
         self.assertEqual((service / 'licenses/ufbx').read_bytes(), build_components.UFBX_LICENSE.read_bytes())
         self.assertEqual((service / 'agentd_launcher.py').read_bytes(), (ROOT / 'app/Resources/agentd_launcher.py').read_bytes())
         self.assertTrue((service / 'content/mmd/rotation.py').is_file())

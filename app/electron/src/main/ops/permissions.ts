@@ -1,6 +1,6 @@
 // `permissions.*`: the system grants the platform helper reads and asks for,
 // and the system settings page of each. macOS's notification grant is the app's, which Electron can neither read nor ask
-// for: the helper does both. Windows has no notification grant.
+// for: the helper does both. Windows' is the toast setting of the app, which the helper reads and the user changes in Settings.
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import type { PluginId } from '../../common/plugins.ts';
@@ -70,7 +70,7 @@ const PANES: Record<ShellPlatform, Record<string, string>> = {
     loginItems: 'x-apple.systempreferences:com.apple.LoginItems-Settings.extension', inputMonitoring: `${SECURITY}Privacy_ListenEvent`,
     notifications: 'x-apple.systempreferences:com.apple.Notifications-Settings.extension',
   },
-  windows: { microphone: 'ms-settings:privacy-microphone' },
+  windows: { microphone: 'ms-settings:privacy-microphone', notifications: 'ms-settings:notifications' },
 };
 
 /** Opens a protocol.ts `SystemSettingsPane`; throws when there is none or it did not open. */
@@ -89,8 +89,8 @@ export async function openSettings(ctx: OpsContext, pane: string): Promise<void>
 
 export function permissionsOps(ctx: OpsContext): Ops {
   const mac = (ctx.platform ?? 'mac') === 'mac';
-  // Windows has a grant for the microphone only, so the page lists no other.
-  const kinds = mac ? PERMISSION_KINDS : ['microphone'];
+  // Windows has a grant for the microphone and the toast setting only, so the page lists no other.
+  const kinds = mac ? PERMISSION_KINDS : ['microphone', 'notifications'];
   return {
     'permissions.status': async () => {
       const status = await helperStatus(ctx);

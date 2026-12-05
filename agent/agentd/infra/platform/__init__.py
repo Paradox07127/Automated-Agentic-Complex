@@ -41,7 +41,9 @@ store_app_folders(prefix)          the install folders of the current user's Mic
                                    with prefix, from the registry; [] on POSIX.
 THIS_MACHINE, USER_MACHINE         how prompts name the machine she runs on: 这台 Mac / the user's Mac on macOS,
                                    这台电脑 / the user's computer on Windows.
-DECODES_MUSIC                      the motion importer can decode imported music: macOS afconvert; Windows ships none.
+MUSIC_TOOL                         the file name of the program the motion importer decodes imported music with, shipped
+                                   beside fbx-motion: music-decode.exe (Media Foundation) on Windows; None on macOS,
+                                   where it runs the system's afconvert.
 CLONES_FILES                       resource_store.clone_or_copy clones a file (APFS) instead of copying its bytes: macOS only.
 COMPONENT_PLATFORM                 the C11 platform of components this machine runs: macos-arm64, windows-x64, or None.
 long_path(path)                    the str to open path's files by: on Windows windows_long_path(path), which opens
@@ -59,7 +61,7 @@ import shlex
 import sys
 
 THIS_MACHINE, USER_MACHINE = ("这台电脑", "the user's computer") if sys.platform == "win32" else ("这台 Mac", "the user's Mac")
-DECODES_MUSIC = sys.platform != "win32"
+MUSIC_TOOL = "music-decode.exe" if sys.platform == "win32" else None
 CLONES_FILES = sys.platform == "darwin"
 COMPONENT_PLATFORM = {("darwin", "arm64"): "macos-arm64", ("win32", "amd64"): "windows-x64",
                       ("win32", "x86_64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))

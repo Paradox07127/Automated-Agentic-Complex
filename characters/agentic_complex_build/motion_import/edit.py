@@ -2,7 +2,6 @@
 import json
 from functools import partial
 from pathlib import Path
-import sys
 
 from character import pack_rows
 from character_library import Package, PackageError, need, read_json, relative, write_json
@@ -49,8 +48,6 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
     op = 'remove' if remove else 'music' if music is not None else 'rename'
     if op == 'music':
         need(read_json(report_path)['schema'] == VMD_SCHEMA, 'not_imported')
-        # prepare_music decodes with macOS afconvert; Windows ships no audio decoder program.
-        need(sys.platform != 'win32' or music['source'] is None, 'bgm_unsupported_on_windows')
     if op == 'rename':
         title = (title or '').strip(); need(1 <= len(title) <= 64, 'bad_title')
     with staged(package, output, '.edit-') as stage:
