@@ -141,17 +141,19 @@
 }
 
 .chip {
+  --chip-h: 26px;
+
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px;
+  height: var(--chip-h);
+  padding: 0 var(--ef-sp-12);
   border: 0;
+  border-radius: calc(var(--chip-h) / 2);
   background: rgb(255 255 255 / 55%);
   color: #3a3a3a;
   font: 700 12px / 1 var(--ef-font-sans);
   cursor: pointer;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
 }
 
 .chip b {

@@ -3,7 +3,7 @@ import { Icon, type IconName } from '../Icon';
 import { MicroLabel } from './Marks';
 import styles from './YellowKey.module.css';
 
-/** 黄色斜切主键：右上小切角、左下大切角，图标在深色斜切块里，右段细斜纹，外圈黄光；一屏只放一个。竖向款（动作条的方键）左上、右下切角，图标和微型英文在上、字在下。白色款同形（「停止」）；忙时斜纹滚动、不接点击。 */
+/** 黄色主键：游戏黄色确认胶囊（黄外圈、深色细线、带等高线纹的黄面、右下投影），图标在深色圆里；一屏只放一个。竖向款（动作条的方键）是同样做法的圆角矩形，图标和微型英文在上、字在下。白色款同形（「停止」）；忙时斜纹滚动、不接点击。 */
 export interface YellowKeyProps {
   /** 字 */
   label: string;

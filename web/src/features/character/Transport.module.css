@@ -11,7 +11,7 @@
   color: var(--tr-ink);
 }
 
-/* Pause / resume: a 28 px square cut at the top right and bottom left, the action bar's key corners. */
+/* Pause / resume: a 28 px round key, the game's round function button. */
 .key {
   display: grid;
   flex: none;
@@ -19,9 +19,9 @@
   width: 28px;
   height: 28px;
   border: 0;
+  border-radius: 50%;
   background: color-mix(in srgb, var(--ef-hud-ink) 12%, transparent);
   color: var(--ef-hud-ink);
-  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
   cursor: pointer;
 }
 

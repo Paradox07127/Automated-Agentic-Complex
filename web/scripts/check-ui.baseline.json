@@ -119,12 +119,12 @@
   "src/pages/character/ModCard.module.css": {
     "fontPx": 11,
     "color": 20,
-    "space": 20
+    "space": 19
   },
   "src/pages/character/ModSettings.module.css": {
     "fontPx": 4,
     "color": 4,
-    "space": 15
+    "space": 13
   },
   "src/pages/character/ModSettings.tsx": {
     "btn": 2
@@ -875,8 +875,7 @@
     "space": 4
   },
   "src/ui/Menu.module.css": {
-    "color": 1,
-    "space": 12
+    "space": 10
   },
   "src/ui/Menu.tsx": {
     "btn": 3
@@ -1183,7 +1182,7 @@
   },
   "src/ui/game/YellowKey.module.css": {
     "fontPx": 1,
-    "color": 23,
-    "space": 10
+    "color": 16,
+    "space": 6
   }
 }

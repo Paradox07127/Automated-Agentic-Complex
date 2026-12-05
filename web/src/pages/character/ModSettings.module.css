@@ -59,19 +59,21 @@
 
 /* ⇄ 对比: back to the row's value before its last change, and again for A / B. */
 .flip {
+  --flip-h: 26px;
+
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 9px 0 6px;
+  height: var(--flip-h);
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-8);
   border: 0;
+  border-radius: calc(var(--flip-h) / 2);
   background: color-mix(in srgb, var(--ef-text-1) 8%, transparent);
   color: var(--ef-text-1);
   font: 700 12px / 1 var(--ef-font-sans);
   white-space: nowrap;
   cursor: pointer;
   box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
 }
 
 .flip > :first-child {

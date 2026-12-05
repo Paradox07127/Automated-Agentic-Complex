@@ -1,4 +1,6 @@
-/* Yellow chamfered primary key: the face is cut (small top-right, large bottom-left); the button itself carries the glow. */
+/* Yellow primary key, drawn after the game's yellow confirm capsule: a yellow outer ring, a dark hairline, the bevelled
+   yellow face with contour lines at its right end, and the button shadow. The vertical key is the same build as a
+   rounded rectangle. */
 /* The face colour's multiplier (f_white_commom_btn on BG): 1 at rest, .6 hovered, .478 pressed. */
 @property --yk-mul {
   syntax: '<number>';
@@ -20,14 +22,15 @@
   --yk-face-top: rgb(255 246 90);
   --yk-face-low: rgb(240 222 0);
   --yk-ink: #1a1a1a;
-  --yk-hatch: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(0 0 0 / 14%) 4px 5.5px);
-  --yk-drop: color-mix(in srgb, var(--ef-popup-text) 44%, transparent);
   --yk-rim: color-mix(in srgb, var(--ef-g-btn-hover) 60%, transparent);
   --yk-seam: color-mix(in srgb, var(--ef-popup-text) 28%, transparent);
+  --yk-gap: color-mix(in srgb, var(--yk-ink) 85%, transparent);
+  --yk-cast: var(--ef-shadow-btn);
   --yk-mul: 1;
   --yk-top: color-mix(in srgb, var(--yk-face-top) calc(var(--yk-mul) * 100%), #000);
   --yk-mid: color-mix(in srgb, var(--ef-accent) calc(var(--yk-mul) * 100%), #000);
   --yk-low: color-mix(in srgb, var(--yk-face-low) calc(var(--yk-mul) * 100%), #000);
+  --yk-ring: var(--yk-mid);
 
   display: inline-flex;
   flex: none;
@@ -36,71 +39,66 @@
   background: none;
   color: var(--yk-ink);
   cursor: pointer;
-  /* The shadow falls down and to the right, as --ef-shadow-btn's; drop-shadow follows the cut face. */
-  filter: drop-shadow(0 0 10px rgb(255 241 0 / 35%)) drop-shadow(2px 6px 4px var(--yk-drop));
   transition: --yk-mul var(--ef-dur-g-btn) linear;
 }
 
-.face {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 42px;
-  padding: 0 24px 0 5px;
-  background: linear-gradient(180deg, var(--yk-top), var(--yk-mid) 60%, var(--yk-low));
-  font: 600 15px / 1 var(--ef-font-sans);
-  box-shadow:
-    inset 0 2px 0 var(--yk-rim),
-    inset 0 -2px 0 var(--yk-seam);
-  white-space: nowrap;
-  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
-}
-
-/* Hatch over the right third of the face. */
-.face::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--yk-hatch);
-  opacity: 0.4;
-  mask: linear-gradient(90deg, transparent 60%, #000);
-  pointer-events: none;
-}
-
-/* Thin inner rule along the top edge. */
-.face::before {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 44px;
-  right: 14px;
-  height: 1px;
-  background: rgb(26 26 26 / 22%);
-}
-
-/* Vertical key (the action bar's square key): cut at the top left and bottom right, icon and micro on top, the label under them. */
+/* Ring 2, hairline 1.5, then a light line under the top of the hairline and a dark one above its bottom. */
+.face,
 .tall {
   position: relative;
+  box-shadow:
+    inset 0 0 0 2px var(--yk-ring),
+    inset 0 0 0 3.5px var(--yk-gap),
+    inset 0 2px 0 -3.5px var(--yk-rim),
+    inset 0 -2px 0 -3.5px var(--yk-seam),
+    var(--yk-cast);
+}
+
+.face {
+  --yk-row: 42px;
+
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  height: var(--yk-row);
+  padding: 0 var(--ef-sp-24) 0 var(--ef-sp-6);
+  border-radius: calc(var(--yk-row) / 2);
+  background: linear-gradient(180deg, var(--yk-top), var(--yk-mid) 60%, var(--yk-low));
+  font: 600 15px / 1 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+/* Vertical key (the action bar's square key): icon and micro on top, the label under them. */
+.tall {
+  --yk-th: var(--yk-h, 76px);
+
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   width: var(--yk-w, 96px);
-  height: var(--yk-h, 76px);
-  padding: calc(var(--yk-h, 76px) * 0.12) 11px;
+  height: var(--yk-th);
+  padding: calc(var(--yk-th) * 0.12) 11px;
+  border-radius: calc(var(--yk-th) * 0.22);
   background: linear-gradient(165deg, var(--yk-top), var(--yk-mid) 50%, var(--yk-low));
-  box-shadow:
-    inset 0 2px 0 var(--yk-rim),
-    inset 0 -3px 0 rgb(0 0 0 / 12%);
-  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
 }
 
-.tall::before {
+/* Contour lines inside the hairline (the art is drawn by us, shown only where the app has it). */
+:is(.face, .tall)::after {
   content: '';
   position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / 5%) 7px 8px);
+  inset: 3.5px;
+  border-radius: inherit;
   pointer-events: none;
+}
+
+:global(html[data-art]) .face::after {
+  background-color: color-mix(in srgb, var(--yk-ink) 25%, transparent);
+  mask: url('/art/common/btn-contour.png') right 12px center / auto 100% no-repeat;
+}
+
+:global(html[data-art]) .tall::after {
+  background-color: color-mix(in srgb, var(--yk-ink) 18%, transparent);
+  mask: url('/art/common/btn-contour-short.png') right 4px center / auto 100% no-repeat;
 }
 
 .top {
@@ -115,34 +113,36 @@
   opacity: 0.6;
 }
 
-/* The icon block and the label shrink with the key's height, the label not under 13 px. */
+/* The icon disc and the label shrink with the key's height, the label not under 13 px. */
 .tall .ki {
-  width: min(28px, calc(var(--yk-h, 76px) * 0.37));
-  height: min(28px, calc(var(--yk-h, 76px) * 0.37));
-  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%, 0 6px);
+  width: min(28px, calc(var(--yk-th) * 0.37));
+  height: min(28px, calc(var(--yk-th) * 0.37));
 }
 
 .lbl {
   position: relative;
-  font: 700 clamp(13px, calc(var(--yk-h, 76px) * 0.21), 16px) / 1 var(--ef-font-sans);
+  font: 700 clamp(13px, calc(var(--yk-th) * 0.21), 16px) / 1 var(--ef-font-sans);
   text-align: left;
   white-space: nowrap;
 }
 
 .ki {
   position: relative;
+  z-index: 1;
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
   background: var(--yk-ink);
   color: var(--ef-accent);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ef-accent) 30%, transparent);
 }
 
 .txt {
   position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -159,9 +159,10 @@
 }
 
 .key[data-block] .face {
+  --yk-row: 44px;
+
   width: 100%;
-  height: 44px;
-  padding-right: 14px;
+  padding-right: var(--ef-sp-12);
 }
 
 .key[data-block] .txt {
@@ -171,17 +172,17 @@
 
 .hint {
   position: relative;
+  z-index: 1;
   padding: 3px 6px;
   background: rgb(26 26 26 / 12%);
   font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
 }
 
-/* White key (停止): the same cuts, a white face and a white glow. */
+/* White key (停止): the same build in white. */
 .key[data-tone='white'] {
   --yk-face-top: #fff;
   --yk-face-low: #e4e4e4;
-
-  filter: drop-shadow(0 0 10px rgb(255 255 255 / 25%)) drop-shadow(2px 6px 4px var(--yk-drop));
+  --yk-ring: var(--yk-top);
 }
 
 .key[data-tone='white'] :is(.face, .tall) {
@@ -198,14 +199,9 @@
 }
 
 .key[aria-busy='true'] :is(.face, .tall)::after {
-  content: '';
-  position: absolute;
-  inset: 0;
   background: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(0 0 0 / 22%) 4px 6px);
   background-size: 8.5px 8.5px;
-  opacity: 1;
   mask: none;
-  pointer-events: none;
   animation: yk-run 600ms linear infinite;
 }
 
@@ -227,29 +223,34 @@
 }
 
 .key:focus-visible {
+  outline: none;
+}
+
+.key:focus-visible :is(.face, .tall) {
   outline: 2px solid var(--yk-ink);
   outline-offset: 2px;
 }
 
 .key:disabled {
+  --yk-ring: color-mix(in srgb, currentColor 30%, transparent);
+  --yk-cast: 0 0 transparent;
+
   color: rgb(255 255 255 / 55%);
   cursor: default;
-  filter: none;
 }
 
 .key:disabled :is(.face, .tall) {
   background: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(255 255 255 / 8%) 4px 5px), #4a4a4a;
-  box-shadow: none;
 }
 
-.key:disabled .face::after,
-.key:disabled :is(.face, .tall)::before {
+.key:disabled :is(.face, .tall)::after {
   display: none;
 }
 
 .key:disabled .ki {
   background: #333;
   color: rgb(255 255 255 / 40%);
+  box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

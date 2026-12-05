@@ -1,4 +1,4 @@
-/* .ef-chip: small chip-filled block with the bottom-right corner cut and a count; selected = yellow fill. */
+/* .ef-chip: small chip-filled capsule with a count; selected = yellow fill. */
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -11,10 +11,10 @@
   align-items: center;
   gap: var(--ef-sp-6);
   height: var(--ef-h-sm);
-  padding: 0 calc(var(--ef-sp-8) + var(--ef-cut)) 0 var(--ef-sp-12);
+  padding: 0 var(--ef-sp-12);
   border: 0;
-  border-radius: 0;
-  background: linear-gradient(-45deg, transparent calc(var(--ef-cut) - 0.5px), var(--chip-fill) var(--ef-cut));
+  border-radius: calc(var(--ef-h-sm) / 2);
+  background: var(--chip-fill);
   color: var(--ef-text-1);
   font-family: var(--ef-font-ui);
   font-size: var(--ef-fs-caption);

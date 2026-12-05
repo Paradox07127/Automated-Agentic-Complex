@@ -64,7 +64,7 @@
   color: var(--ef-text-1);
 }
 
-/* A small icon button in the chart's top-right corner; pressable, so its bottom-right corner is cut. */
+/* A small round icon button in the chart's top-right corner. */
 .tableIcon {
   position: absolute;
   top: -1px;
@@ -77,6 +77,7 @@
   height: 18px;
   padding: 0;
   border: 0;
+  border-radius: 50%;
   background: transparent;
   color: var(--ef-text-3);
   opacity: 0.5;
@@ -89,7 +90,7 @@
 }
 
 .tableIcon:hover {
-  background: linear-gradient(-45deg, transparent calc(var(--ef-cut) - 0.5px), var(--ef-chip) var(--ef-cut));
+  background: var(--ef-chip);
   color: var(--ef-text-1);
 }
 
