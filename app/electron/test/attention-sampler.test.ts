@@ -249,7 +249,9 @@ test('a lock seen by both the event and the beat\'s own read goes out once (Pres
   assert.deepEqual(t.posts.map((p) => p.edge), [undefined, 'lock']);
 });
 
-test('display sleep and wake are sent as sleep and wake with asleep set', async () => {
+test('display sleep and wake are sent as sleep and wake with asleep set', async (c) => {
+  // The window-event debounce must not fire a beat while a loaded machine runs the settle turns.
+  c.mock.timers.enable({ apis: ['setTimeout'] });
   const t = setup();
   t.sampler.agentd(true);
   await t.second();
