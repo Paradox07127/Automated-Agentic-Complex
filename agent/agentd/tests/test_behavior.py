@@ -4,10 +4,12 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character import behavior  # noqa: E402
+from daemon.agentd_server import AgentdServer  # noqa: E402
 from character.behavior import ACTIVITIES, MOODS, Behavior, category, prompt  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
@@ -533,6 +535,34 @@ class RegistryActivityTest(unittest.TestCase):
         self.assertEqual([(i["activity"], i["mood"]) for i in reg.intents_since(0)],
                          [("relax", "normal"), ("think", "happy")])
         self.assertIsNone(Registry(epoch=1).snapshot()["focus"].get("activity"))
+
+
+class HiddenBehaviorTest(unittest.TestCase):
+    def test_hidden_she_takes_no_step_and_shown_she_takes_one(self):
+        with patch("socketserver.TCPServer.server_bind"), patch("socketserver.TCPServer.server_activate"), \
+                patch.object(AgentdServer, "_tick_loop"):
+            server = AgentdServer(("127.0.0.1", 0), "hook", "ui")
+        self.addCleanup(server.server_close)
+        now, model, ticks, polls = [T0], FakeModel(), [], [0]
+        b = Behavior(lambda: sit(), lambda a, m: None, backend=model, clock=lambda: now[0])
+        tick = b.tick
+        b.tick = lambda situation=None: (ticks.append(now[0]), tick(situation))
+        hidden = int(3 * 3600 / behavior.POLL)
+
+        class Stop:
+            @staticmethod
+            def wait(_):
+                polls[0] += 1
+                now[0] += behavior.POLL
+                if polls[0] == 2:
+                    server.set_avatar(False, "user")
+                elif polls[0] == 2 + hidden:
+                    server.set_avatar(True, "user")
+                return polls[0] > 2 + hidden + 10  # ten polls shown, under one TICK
+
+        b.run(Stop, server.behavior_paused)
+        self.assertEqual(ticks, [T0 + behavior.POLL, T0 + (2 + hidden) * behavior.POLL])
+        self.assertEqual(len(model.prompts), 2)
 
 
 if __name__ == "__main__":

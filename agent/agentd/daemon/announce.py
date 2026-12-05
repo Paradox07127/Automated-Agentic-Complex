@@ -94,7 +94,7 @@ class AnnounceMixin:
             self.registry.tick()
             if self.sessions is not None:
                 self.sessions.reap()
-            if summaries and self.capture is not None and not self.observation_paused() and not self.resetting:
+            if summaries and self.capture is not None and not self.screen_paused() and not self.resetting:
                 self.capture.tick()
             if self._diag_clients and now_mono - checked >= DIAG_EVERY:
                 checked = now_mono

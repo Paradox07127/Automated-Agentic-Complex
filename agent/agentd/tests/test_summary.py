@@ -110,6 +110,7 @@ class Server:
     def __init__(self, timeline, config, now, store):
         self.timeline, self.privacy_config, self.now = timeline, config, now
         self.resetting = self.closing = self.paused = False
+        self.visible = True
         self.usage = UsageMeter(store, clock=self.clock)
         self.character_agent = SimpleNamespace(semantic=SimpleNamespace(run=self.run, usage=None))
         self.asked, self.during = [], None
@@ -119,6 +120,9 @@ class Server:
 
     def observation_paused(self):
         return self.paused
+
+    def screen_paused(self):
+        return not self.visible or self.paused
 
     def run(self, purpose, instructions, evidence, *, validate_output):
         self.asked.append(purpose)
@@ -182,6 +186,14 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.drained(), 0)
         self.server.paused = False
         self.assertEqual(self.drained(), 1)  # control; segment 15 is still open
+        self.assertEqual(self.timeline.summarized(), {T0})
+
+    def test_nothing_is_asked_while_she_is_hidden_and_the_due_segment_waits(self):
+        self.segments(T0)
+        self.server.visible = False
+        self.assertEqual(self.drained(), 0)
+        self.server.visible = True
+        self.assertEqual(self.drained(), 1)
         self.assertEqual(self.timeline.summarized(), {T0})
 
     def test_a_summary_made_from_records_revoked_during_the_call_is_not_stored(self):

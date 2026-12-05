@@ -131,6 +131,29 @@ class ObservationTests(unittest.TestCase):
             self.assertEqual(self.o._task_context()['hypotheses'][0]['source_refs'],[])
         finally: self.o.worker=None
 
+    def test_hidden_the_loop_interprets_nothing_and_shown_it_reads_the_waiting_frame(self):
+        self.ready();self.reply=self.finding(self.source())
+        with patch('character_agent.services.observation.threading.Thread') as thread: self.o.start()
+        loop=thread.call_args.kwargs['target'];self.addCleanup(setattr,self.o,'worker',None)
+        def once():
+            with patch.object(self.o.stopped,'wait',side_effect=[False,True]),patch.object(self.o,'interval',return_value=0): loop()
+            return self.db.execute('SELECT count(*) FROM observation_analyses').fetchone()[0]
+        self.server.set_avatar(False,'user')
+        self.assertEqual(once(),0)
+        self.server.set_avatar(True,'user')
+        self.assertEqual(once(),1)
+
+    def test_hidden_a_coding_session_frame_still_reaches_the_worklog(self):
+        self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        self.addCleanup(setattr,self.server,'attention',None);self.addCleanup(attention.db.close)
+        self.server.set_avatar(False,'user')
+        body={'session_id':'live-hidden','cwd':str(self.root),'tool_name':'exec_command',
+            'tool_input':{'command':'make test'},'tool_response':'BUILD SUCCEEDED'}
+        self.server.record_agent_event(normalize_codex({**body,'hook_event_name':'PostToolUse'}),body)
+        self.assertTrue(self.o.allowed(('agent_sessions',)))
+        worklog=WorkLogService.__new__(WorkLogService)
+        self.assertEqual(len(worklog._frames(self.o,time.time()-3600)),1)
+
     def test_task_continuity_new_source_during_analysis_and_corrections(self):
         self.ready();one=self.source();self.reply=self.finding(one)
         newer=[]

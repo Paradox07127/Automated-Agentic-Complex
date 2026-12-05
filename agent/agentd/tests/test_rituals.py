@@ -5,6 +5,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -228,6 +229,32 @@ class RitualsTest(unittest.TestCase):
         memory.set_mark(memory.add("管理员的生日是 10 月 22 日", "confirmed_by_user", kind="birthday"), "quiet", True)
         self.r = self.rituals(memory=memory)
         self.assertEqual(self.r.pending(), ["morning"])
+
+class HiddenRitualCheckTest(unittest.TestCase):
+    def test_hidden_no_report_is_built_and_shown_the_cue_goes_out_again(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with patch("socketserver.TCPServer.server_bind"), patch("socketserver.TCPServer.server_activate"), \
+                patch.object(AgentdServer, "_tick_loop"):
+            server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        self.addCleanup(server.server_close)
+        db = open_store(Path(tmp.name) / "agentd.sqlite")
+        self.addCleanup(db.close)
+        built = []
+        server.rituals = Rituals(db, clock=lambda: at(21), summary=lambda day: built.append(day) or REPORT)
+
+        def cues():
+            return [item["data"]["kinds"] for item in server.feed.since(0) if item["event"] == "pending"]
+
+        server.ritual_check()
+        self.assertEqual((cues(), len(built)), ([["report"]], 1))
+        server.set_avatar(False, "user")
+        server.ritual_check()
+        self.assertEqual((cues(), len(built)), ([["report"]], 1))
+        server.set_avatar(True, "user")
+        server.ritual_check()
+        self.assertEqual((cues(), len(built)), ([["report"], ["report"]], 2))
+
 
 class ReturnWelcomeTapTest(unittest.TestCase):
     """The first tap of a day on which her return performance welcomed the user: no morning greeting."""

@@ -1110,6 +1110,7 @@ class ObservationService:
             while not self.stopped.wait(1):
                 now=self.clock()
                 if now-last_prune>=60: self.prune();self.expire();self.reclaim();last_prune=now
+                if self.server.screen_paused(): continue
                 scope=self.next_scope(cycle)
                 # interval() is never below MIN_GAP, so its queries wait until then.
                 if scope is None or now-scope.last_attempt<MIN_GAP or now-scope.last_attempt<scope.interval(): continue

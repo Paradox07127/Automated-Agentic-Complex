@@ -55,7 +55,8 @@ def check(value):
 
 
 class Summarizer:
-    """Summarizes each closed segment once, oldest first, one model call at a time, while activity is observed."""
+    """Summarizes each closed segment once, oldest first, one model call at a time, while activity is observed and
+    she is shown."""
 
     def __init__(self, server):
         self.server = server
@@ -68,7 +69,7 @@ class Summarizer:
         if time.monotonic() - self.checked < CHECK_EVERY or self.thread is not None and self.thread.is_alive():
             return
         self.checked = time.monotonic()
-        if s.timeline is None or s.character_agent is None or s.observation_paused() or s.resetting or s.closing:
+        if s.timeline is None or s.character_agent is None or s.screen_paused() or s.resetting or s.closing:
             return
         meter = s.usage or s.character_agent.semantic.usage  # the one semantic.run admits by
         if meter is not None and not meter.admit("observation_summary"):

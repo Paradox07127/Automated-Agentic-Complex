@@ -163,7 +163,7 @@ class Behavior:
             self.interaction = preset(interaction_preset)
 
     def run(self, stop, skip=lambda: False):
-        """skip() -> True leaves this poll out (agentd's reset or an open character switch)."""
+        """skip() -> True leaves this poll out (agentd's reset, an open character switch, or she is hidden)."""
         failures = LoopFailures(LOG)
         while not stop.wait(POLL):
             if skip():

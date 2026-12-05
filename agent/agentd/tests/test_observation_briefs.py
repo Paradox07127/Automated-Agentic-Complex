@@ -332,6 +332,16 @@ class BriefTests(unittest.TestCase):
         for bad in ({'minute': 1440}, {'minute': -1}, {'minute': True}, {'minute': 8.5}, {'hour': 9}):
             with self.subTest(bad=bad), self.assertRaises(ValueError): self.service.configure(bad)
 
+    def test_hidden_no_brief_starts_and_shown_it_catches_up(self):
+        self.ready(); self.segment(); self.service.configure({'minute': 8*60+45})
+        self.now = dt.datetime(2026,10,31,8,45,tzinfo=ZoneInfo('America/New_York')).timestamp()
+        self.server.set_avatar(False, 'user')
+        with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
+            self.service.tick(); thread.assert_not_called()
+        self.server.set_avatar(True, 'user'); self.now += 60
+        with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
+            self.service.tick(); thread.assert_called_once()
+
     def test_stored_whole_hour_brief_time_reads_as_invalid(self):
         self.ready()
         self.service.memory.set_setting('observation_brief_settings', dump({'enabled': True, 'daily': True, 'weekly': True, 'hour': 9, 'timezone': None}))

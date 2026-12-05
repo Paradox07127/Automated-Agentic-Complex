@@ -151,10 +151,14 @@ class RitualsGlueMixin:
                         self._gift_pending = None
 
     def ritual_check(self):
-        """A /feed pending item when the kinds a tap may say changed: a line settled, or the clock passed a window."""
+        """A /feed pending item when the kinds a tap may say changed: a line settled, or the clock passed a window.
+        Hidden, none and no report is built; the first check after she is shown sends one whatever the kinds."""
         if self.rituals is None:
             return
         with self._ritual_lock:
+            if not self.avatar["visible"]:
+                self._ritual_kinds = None  # None: the shell may hold any cue, so the next check sends one
+                return
             kinds = self.rituals.pending()
             if kinds == self._ritual_kinds:
                 return
@@ -252,6 +256,10 @@ class RitualsGlueMixin:
         """skip of the behavior tick and Spatial loops: True during quiet, a reset or a switch."""
         self._quiet_due()
         return self.resetting or self.switch is not None or self.quiet_until is not None
+
+    def behavior_paused(self):
+        """skip of the behavior tick: polls_paused, or she is hidden (Spatial skips that itself)."""
+        return self.polls_paused() or not self.avatar["visible"]
 
     def _user_started(self, turn_id):
         """Whether the line voiced under turn_id came from /say, not from start_line or announce."""

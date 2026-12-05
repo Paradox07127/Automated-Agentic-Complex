@@ -468,7 +468,7 @@ class ObservationBriefs:
         self.last_tick = now
         self.prune()
         config = self.settings()
-        if not self.allowed() or self.memory.paused() or not config['enabled'] or self.controller.busy() \
+        if not self.allowed() or self.server.screen_paused() or self.memory.paused() or not config['enabled'] or self.controller.busy() \
                 or self.server.character is None: return
         local = dt.datetime.fromtimestamp(now,ZoneInfo(config['timezone']))
         character, epoch = self.server.character, self.epoch

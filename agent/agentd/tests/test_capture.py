@@ -1066,6 +1066,23 @@ class CaptureTest(unittest.TestCase):
 HOOK, UI = "hook-token", "ui-token"
 
 
+class HiddenCaptureTickTest(unittest.TestCase):
+    def test_hidden_the_tick_settles_no_capture_decision_until_she_is_shown(self):
+        from support import enable_plugins
+        enable_plugins(self, "screen_awareness")
+        with patch("socketserver.TCPServer.server_bind"), patch("socketserver.TCPServer.server_activate"):
+            server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=0.01)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server._stopped.set)
+        ticks = []
+        server.set_avatar(False, "user")
+        server.capture = SimpleNamespace(share_text=True, vision=None, tick=lambda: ticks.append(1))
+        server._stopped.wait(0.3)
+        self.assertEqual(ticks, [])
+        server.set_avatar(True, "user")
+        until(self, lambda: ticks)
+
+
 class RecordedMouth(ScriptedMouth):
     """Plays fake's chunks and records each stream in fake's bodies, after the capture requests before it."""
 
