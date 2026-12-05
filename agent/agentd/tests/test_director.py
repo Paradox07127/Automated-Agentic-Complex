@@ -538,6 +538,19 @@ class TransitionWaitTest(SpatialCase):
         self.assertEqual(self.spatial.chooser.last_input[1], "awaiting_approval", "then the session change goes in")
         self.assertValid()
 
+    def test_a_session_change_during_a_bridge_waits_for_the_clip_it_hands_over_to_to_blend_in(self):
+        self.run_clock(1)
+        self.spatial.motion_intent({"intent": "think", "state": None, "display_session": "codex:A"}, False)
+        self.run_clock(0.5)
+        self.spatial.motion_intent({"intent": "idle", "state": "awaiting_approval", "display_session": "codex:A"},
+                                   False)
+        chooser, at = self.spatial.chooser, []
+        send = chooser.send
+        chooser.send = lambda item: at.append(chooser.playhead()) or send(item)
+        self.run_clock(2)
+        self.assertEqual(chooser.last_input[1], "awaiting_approval")
+        self.assertEqual((at[0][0], at[0][2]), ("relax_loop", None), "relax_loop had blended in when it went in")
+
 
 if __name__ == "__main__":
     unittest.main()

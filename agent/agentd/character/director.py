@@ -169,6 +169,9 @@ class BodyPort(Protocol):
         """Whether a proposal of kind on target, of _key key or of any trigger when None, was refused busy and still
         waits for her body to come free."""
 
+    def trace_refused(self, spec, reason):
+        """Writes behavior.refused for spec, which the Director held back for reason without proposing it."""
+
     def running_key(self, key):
         """Whether a behavior with that _key runs."""
 
@@ -567,24 +570,38 @@ class Director:
         return admitted
 
     def _edge_walk(self, s, now):
-        """The quiet stage's one walk to the edge once typing has been off EDGE_PAUSE. Seated, holding a window
-        edge, kept in place or unsupported she does not walk and is parked at once; busy, it waits."""
+        """The quiet stage's one walk to the edge once typing has been off EDGE_PAUSE; hold_free_walks does not hold
+        it. Seated, holding a window edge, kept in place or unsupported she does not walk and is parked at once; busy,
+        it waits. Each reason it is not sent goes to the trace once per quiet segment."""
         edge = self._edge
         if edge is None or not edge["pending"] or self.port.stage() != "quiet" \
-                or self._typing_off is None or now - self._typing_off < EDGE_PAUSE \
-                or self.port.switches.get("hold_free_walks", False):
-            return
-        if any(r["behavior"]["type"] in SEATED + ("hold_window_edge",) for r in self.port.active.values()) \
-                or not self.port.capable("short_walk", EDGE) or self.port.forbidden("short_walk", EDGE, False) \
-                or self.port.unsupported_until("short_walk", EDGE) > now:
-            edge.update(pending=False, parked=True)
-            self.parked(True)
+                or self._typing_off is None or now - self._typing_off < EDGE_PAUSE:
             return
         spec = _spec("short_walk", dict(EDGE), "decision", "stage_quiet", 0, ("full_body",), ("user_drag",), 0.5,
                      60.0)
+        types = {r["behavior"]["type"] for r in self.port.active.values()}
+        parked = "seated" if types & set(SEATED) else "holding_edge" if "hold_window_edge" in types \
+            else "unsupported" if not self.port.capable("short_walk", EDGE) \
+            or self.port.unsupported_until("short_walk", EDGE) > now \
+            else "switch_off" if self.port.forbidden("short_walk", EDGE, False) else None
+        if parked is not None:
+            edge.update(pending=False, parked=True)
+            self.parked(True)
+            self._untaken(edge, spec, parked)
+            return
+        held = self._held(spec, s, now)
+        if held is not None:  # admit traces its own refusals, but not what holds the walk back before it
+            self._untaken(edge, spec, held)
+            return
         admitted, _, behavior_id = self._offer(spec, s, now)
         if admitted:
             edge.update(pending=False, walk=behavior_id)
+
+    def _untaken(self, edge, spec, why):
+        """The edge walk was not sent for why: traced once per quiet segment and reason."""
+        if why not in edge.setdefault("told", set()):
+            edge["told"].add(why)
+            self.port.trace_refused(spec, why)
 
     def _slow(self):
         return QUIET_SLOW if self.port.stage() == "quiet" else 1.0

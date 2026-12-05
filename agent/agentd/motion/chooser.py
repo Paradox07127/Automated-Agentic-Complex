@@ -721,6 +721,10 @@ class MotionChooser:
             if self._seat:
                 self._seat.rest = item.get("variant") == "rest"
         elif kind == "stand":
+            # her seat goes before the plan opens: a refused choice of it does not stage the seat's enter again
+            if self._seat is not None and self.deferred is not None and self.deferred.clip == self._seat.enter:
+                self.deferred = None
+            self._open_plan()
             self._call(("input", item), self._stand)
         else:
             self._call(("input", item), lambda: self._perform(item))
@@ -909,6 +913,7 @@ class MotionChooser:
         self.semantic, self.clock, self.last_event_start, self.waiting_event = "idle", 0.0, None, None
         self.clause_gestures = False
         self.deferred, self.bridging = None, None
+        self.handover = None  # the clip a bridge handed over to, while the chooser may still blend into it
         self.intent_held = self.playback_speech = self.speech = self.speech_held = False
         self.last_feedback = None
         self.activity, self.activity_start, self.last_intent_key, self.last_intent_start = "idle", None, None, None
@@ -1054,6 +1059,10 @@ class MotionChooser:
                         "why": ("source return of " if source else "next of ") + c}
             if c in p.entries and p.entries[c].exit == clip:
                 return {"kind": "chain", "step": "exit", "after": c, "why": "exit of " + c}
+        use = p.seat_use
+        if use is not None and clip in (use["enter"], use["loop"]):  # a seat move a later frame started
+            move = "enter" if clip == use["enter"] else "loop"
+            return {"kind": "seat", "move": move, "why": move + " " + use["id"]}
         if kind[0] == "input" and kind[1]["kind"] in ("intent", "clause") and self.last_intent_start == clip \
                 and self.last_intent_key:
             return {"kind": "pick", "pool": "intent." + self.last_intent_key,
@@ -1137,6 +1146,11 @@ class MotionChooser:
     def seated(self):
         """Her sit's enter has played and she sits on its loop."""
         return self._seat is not None and self._seat.seated
+
+    @property
+    def moving(self):
+        """A path's bridge plays, or the clip it handed over to still blends in: a change now would cut that move."""
+        return self.bridging is not None or self.handover is not None and self._play.target == self.handover
 
     @property
     def speaking(self):
@@ -1313,9 +1327,19 @@ class MotionChooser:
             gap = f.gap_cm(frm, clip)
             if gap is not None and gap > SEAMLESS_CM:
                 blend = max(blend, blend_seconds(gap))
+        elif not crosses and f:
+            # a detour, a seat's pick or its way back, a source return: within her stance, to another family without a
+            # leg to the clip itself, it blends over the gap and is noted
+            fa, fb = f.family(frm), f.start_family(clip)
+            gap = f.gap_cm(frm, clip) if fa and fb and fa != fb and self.path(frm, fb) != [clip] else None
+            if gap is not None and gap > SEAMLESS_CM:
+                blend = max(blend, blend_seconds(gap))
+                self._note_blend(frm, clip, fa, fb, gap, blend)
+                self._blended.add(clip)
         d = self.deferred
         if not (keep_staged and d and d.entry and d.base == clip):
             self.deferred = None
+        self.handover = None
         a.transition(target, blend, start_time)
         if frm in p.idle_bases and staged_at is None:
             self.departed_base = frm
@@ -1446,6 +1470,7 @@ class MotionChooser:
                              keep_staged=True)
         else:
             self._transition(b[1], p.crossfade, keep_staged=True)
+        self.handover = a.target
 
     def _builtin(self, duration=0.25, verbatim=False):
         p, a = self.pack, self._play
@@ -2235,12 +2260,12 @@ class MotionChooser:
         dt = a.advance(dt)
         self.clock = f32(self.clock + dt)
         self.since_user = f32(self.since_user + dt)
+        self._advance_bridge()  # also on the way to an exact owner's clip, which waits at the bridge's base
         if self.exact_owned:
             self.exact_tier = self._due_tier(dt)
             return
         if self.requested:
             self.lifted_tier = self._due_tier(dt) if self.posture in LIFTED else None
-        self._advance_bridge()
         if self._recheck:
             self._recheck = False
             self._leave_disabled()

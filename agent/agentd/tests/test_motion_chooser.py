@@ -232,6 +232,29 @@ class PoseFamilyTest(unittest.TestCase):
                 self.assertAlmostEqual(blends[detour][2], into, places=5, msg="blend into %s" % clip)
                 self.assertAlmostEqual(blends[detour + 1][2], back, places=5, msg="blend back from %s" % clip)
 
+    def test_a_seated_detour_to_another_family_and_back_is_noted_as_a_blend_in_her_seated_stance(self):
+        """sit_read is family other but stance sit, as the seat's loop: no path, so a blend each way, not skipped."""
+        chooser = MotionChooser(self.pack)
+        chooser.set_motion_overrides({}, {"idle.t2": [{"clip": "sit_read", "weight": 1}]}, {})
+        replay(chooser, 1)
+        chooser.send({"kind": "sit"})
+        moves = [(c["clip"], c["why"]) for c in replay(chooser, 20)]
+        detour = moves.index(("sit_read", "idle.t2 seat tierPick"))
+        self.assertEqual(moves[detour + 1], ("sit_loop", "loop sit.seat"))
+        self.assertEqual([(b["from"], b["to"], b["from_clip"], b["to_clip"], b["gap_cm"], b["skipped"])
+                          for b in chooser.blends][:2],
+                         [("sit", "other", "sit_loop", "sit_read", 63.8, False),
+                          ("other", "sit", "sit_read", "sit_loop", 63.8, False)])
+
+    def test_a_seat_s_enter_that_waits_for_a_one_shot_and_then_for_its_base_is_named_the_seat_s_enter(self):
+        chooser = MotionChooser(self.pack)
+        replay(chooser, 1)
+        chooser.report_playhead("muse_start", 0.2)  # it ends in family other, away from the enter's dialog
+        self.assertEqual(chooser.send({"kind": "sit"}), [])
+        self.assertEqual([(c["clip"], c["why"], c["kind"]) for c in replay(chooser, 3)][:3],
+                         [("base_loop", "base before sit_enter", "blend"), ("sit_enter", "enter sit.seat", "seat"),
+                          ("sit_loop", "loop sit.seat", "seat")])
+
     def test_a_tier_pick_refused_on_its_way_to_another_base_is_not_asked_again(self):
         path = self.pack / "animation" / "pose-families.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
@@ -356,6 +379,32 @@ class TransitionTest(unittest.TestCase):
         chooser.set_motion_overrides({}, {}, {"lean_in": 1.5})
         self.assertEqual(self.think(chooser)[0], ("lean_in", "bridge", f32(1.5)))
         self.assertEqual(chooser.blends, [])
+
+    def test_a_seat_s_enter_behind_a_bridge_starts_once_the_bridge_has_played(self):
+        chooser = MotionChooser(self.pack)
+        replay(chooser, 1)
+        chooser.report_playhead("relax_loop", 0.0)
+        self.assertEqual([c["clip"] for c in chooser.send({"kind": "sit"})], ["lean_out"])
+        self.assertEqual([(c["clip"], c["why"]) for c in replay(chooser, 3)],
+                         [("base_loop", "base before sit_enter"), ("sit_enter", "enter sit.seat"),
+                          ("sit_loop", "loop sit.seat")])
+
+    def test_standing_up_while_her_seat_s_enter_waits_drops_that_enter_also_when_the_stand_s_move_is_refused(self):
+        chooser = MotionChooser(self.pack)
+        replay(chooser, 1)
+        chooser.report_playhead("relax_loop", 0.0)
+        chooser.send({"kind": "sit"})
+        replay(chooser, 0.5)
+        [stand] = chooser.send({"kind": "stand"})
+        chooser.refused(stand["plan"], "busy", "relax_loop", 0.0)
+        later = []
+        for _ in range(round(10 * 60)):
+            for c in chooser.tick(FRAME):
+                later.append((c["clip"], c["why"]))
+                if c["clip"] == "sit_enter":
+                    chooser.refused(c["plan"], "busy", "base_loop", 0.0)  # she stands: the renderer refuses it
+        self.assertNotIn("sit_enter", [clip for clip, _ in later])
+        self.assertNotIn("unclassified", [why for _, why in later])
 
     def test_a_move_without_a_path_blends_over_the_gap_and_notes_it(self):
         chooser = MotionChooser(self.pack)

@@ -1160,14 +1160,15 @@ class Spatial:
 
     def _advance(self, now):
         """The chooser's frames up to now; each registry intent goes in before the first frame past its time, or once
-        the bridge clip the chooser plays has handed over, as cutting it would leave a blend in its place."""
+        the bridge clip the chooser plays has handed over and the clip it handed over to has blended in, as cutting it
+        would leave a blend in its place."""
         self._motion_at = now if self._motion_at is None else max(self._motion_at, now - CATCH_UP)
         for _ in range(int((now - self._motion_at) / FRAME + 1e-6)):
             self._motion_at += FRAME
-            while self._intents and self._intents[0][0] <= self._motion_at and self.chooser.bridging is None:
+            while self._intents and self._intents[0][0] <= self._motion_at and not self.chooser.moving:
                 self._input(self._intents.popleft()[1], None)
             self._take(self.chooser.tick(FRAME), None, "tick")
-        while self._intents and self._intents[0][0] <= now and self.chooser.bridging is None:
+        while self._intents and self._intents[0][0] <= now and not self.chooser.moving:
             self._input(self._intents.popleft()[1], None)
 
     def _input(self, item, source):
@@ -1260,6 +1261,8 @@ class Spatial:
         if self._user_play and not overlay:
             admitted, refused = False, "user_play"
             self._trace_chosen(chosen, "base", None, spec, refused)
+        elif self.busy_on(spec["type"], spec["target"], now, _key(spec)):
+            admitted, refused = False, "busy"  # refused busy before and still waiting for her body: not proposed again
         elif restart:  # the same clip object would renew the one that plays: that one ends once this one may start
             self._end(base, "replaced")
             admitted, refused = self.admit(spec, s, now, self._lapsed())
@@ -1268,6 +1271,8 @@ class Spatial:
                 admitted, refused, behavior_id = self._send(spec, s, now, self._lapsed(), chosen)
             else:
                 self._restore(base["behavior"]["behavior_id"], now)
+                if refused == "busy":
+                    self._latch_busy(spec, now)
                 self._refused[refused] = self._refused.get(refused, 0) + 1
                 self._trace_chosen(chosen, "base", None, spec, refused)
         else:
@@ -1323,6 +1328,9 @@ class Spatial:
             return
         spec = self._chosen_spec(clip, "base", source or self._source(choice), why, blend)
         spec["within"] = sit["behavior"]["behavior_id"]
+        if self.busy_on(spec["type"], spec["target"], now, _key(spec)):  # still waits since its busy refusal
+            self.chooser.refused(choice["plan"], "busy")
+            return
         admitted, refused, behavior_id = self._send(spec, s, now, chosen=chosen)
         if admitted:
             self._within = behavior_id
@@ -1658,9 +1666,18 @@ class Spatial:
     def submit(self, spec, s, now, lapsed=(), renews=None):
         """The Director's proposal, sent as _send sends it; one refused busy waits as one the renderer rejected busy."""
         admitted, reason, behavior_id = self._send(spec, s, now, lapsed, renews=renews)
-        if reason == "busy" and renews is None and not self.busy_on(spec["type"], spec["target"], now, _key(spec)):
-            self._wait_busy(spec, now)
+        if reason == "busy" and renews is None:
+            self._latch_busy(spec, now)
         return admitted, reason, behavior_id
+
+    def _latch_busy(self, spec, now):
+        """spec was refused busy here: it waits as one the renderer rejected busy, unless it already waits."""
+        if not self.busy_on(spec["type"], spec["target"], now, _key(spec)):
+            self._wait_busy(spec, now)
+
+    def trace_refused(self, spec, reason):
+        """behavior.refused of a proposal the Director held back for reason without sending it."""
+        self._trace_refused(spec, reason, *self._cause(spec))
 
     def cancel(self, record, reason, source):
         """record's behavior ends and gets behavior_cancel / reason; source names the method in the trace."""
@@ -1670,10 +1687,13 @@ class Spatial:
     def _send(self, spec, s, now, lapsed=(), chosen=None, renews=None):
         """Sends spec once admit lets it; a refused one is dropped, counted in diag(), logged and traced, and cancels
         nothing. chosen: the chooser's choice it performs, traced as motion.chosen before what became of it, whose plan
-        the chooser commits once it is sent; renews: the record of the behavior it renews. Returns admit's answer and
-        the behavior id it went out as, None when refused."""
+        the chooser commits once it is sent; renews: the record of the behavior it renews. A chosen perform refused busy
+        waits as one the renderer rejected busy. Returns admit's answer and the behavior id it went out as, None when
+        refused."""
         admitted, reason = self.admit(spec, s, now, lapsed)
         if not admitted:
+            if reason == "busy" and spec.get("chosen") and renews is None:
+                self._latch_busy(spec, now)
             self._refused[reason] = self._refused.get(reason, 0) + 1
             LOG.debug("behavior %s from %s refused: %s", spec["type"], spec["trigger"]["source"], reason)
             if chosen is not None:

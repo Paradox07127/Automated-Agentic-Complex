@@ -1502,17 +1502,36 @@ class QuietEdgeTest(SpatialCase):
         self.assertEqual(self.sent, [])
         self.assertTrue(self.spatial.diag()["parked"])
 
-    def test_hold_free_walks_keeps_the_edge_walk_pending_until_it_is_off(self):
+    def test_hold_free_walks_does_not_hold_the_edge_walk(self):
         self.spatial.set_switches({**SWITCHES, "hold_free_walks": True})
         self.enter()
         for _ in range(3):
             self.step()
-        self.assertEqual(self.sent, [])
-        self.assertEqual((self.spatial.diag()["parked"], self.spatial.diag()["edge_pending"]), (False, True))
-        self.spatial.set_switches(SWITCHES)
-        self.step()
         self.assertEqual(len(self.edge_walks()), 1)
+        self.assertEqual(self.spatial.diag()["edge_pending"], False)
         self.assertValid()
+
+    def test_each_reason_the_edge_walk_is_not_sent_is_traced_once_per_quiet_segment(self):
+        written = []
+        self.spatial.lane = MotionLane(lambda kind, trace_id, causation_id=None, attrs=None: written.append(
+            (kind, attrs)) or f"e-{len(written)}")
+
+        def untaken():
+            return [a["reason"] for k, a in written if k == "behavior.refused" and a["behavior_type"] == "short_walk"
+                    and a["trigger_event"] == "stage_quiet"]
+        self.do("quiet_sit")
+        self.enter()
+        for _ in range(3):
+            self.step()
+        self.assertEqual(untaken(), ["seated"])
+        self.enter("normal")
+        self.receipt(self.sent[0]["behavior_id"], "cancelled", "user_drag")
+        self.spatial.set_switches({**SWITCHES, "stay_in_place": True})
+        self.enter()
+        for _ in range(3):
+            self.step()
+        self.assertEqual(untaken(), ["seated", "switch_off"])
+        self.assertEqual(self.edge_walks(), [])
 
     def test_an_unsupported_edge_parks_her_and_the_next_entry_sends_nothing(self):
         self.unsupported.add("short_walk@edge")
@@ -2303,18 +2322,26 @@ class MotionLaneTest(SpatialCase):
                          [("behavior.refused", "busy"), ("behavior.refused_repeats", "busy"), ("signal.changed", None),
                           ("behavior.refused", "busy"), ("behavior.refused", "stage")])
 
-    def test_a_run_s_merged_refusals_are_counted_once_it_ends(self):
+    def test_a_refusal_s_repeats_between_other_events_are_counted_before_the_next_input(self):
         refused = {"behavior_type": "perform", "trigger_source": "tick", "trigger_event": "idle", "priority": 0,
                    "channels": ["full_body"], "reason": "busy"}
-        for _ in range(4):
+        for _ in range(2):
             self.lane.write("behavior.refused", "t-1", None, refused)
-        self.lane.write("behavior.refused", "t-2", None, {**refused, "reason": "stage"})
-        first, repeats, other = self.written
-        self.assertEqual((repeats["kind"], repeats["attrs"], repeats["trace_id"], repeats["causation_id"]),
-                         ("behavior.refused_repeats",
-                          {"behavior_type": "perform", "trigger_event": "idle", "reason": "busy", "count": 3},
+            self.lane.write("behavior.refused", "t-2", None, {**refused, "reason": "stage"})
+            self.lane.write("motion.chosen", "t-3", None, {"clip": "wave", "why": "idle.t1", "layer": "base",
+                                                          "behavior_id": None, "t_s": 1.0})
+        self.lane.write("behavior.refused", "t-1", None, refused)
+        self.lane.write("signal.changed", "t-4", None, {"source": "coarse", "key": "typing", "value": True,
+                                                         "revision": 1}, input=True)
+        first, other, _, _, busy, stage, signal = self.written
+        self.assertEqual([e["kind"] for e in self.written],
+                         ["behavior.refused", "behavior.refused", "motion.chosen", "motion.chosen",
+                          "behavior.refused_repeats", "behavior.refused_repeats", "signal.changed"])
+        self.assertEqual((busy["attrs"], busy["trace_id"], busy["causation_id"]),
+                         ({"behavior_type": "perform", "trigger_event": "idle", "reason": "busy", "count": 2},
                           "t-1", first["event_id"]))
-        self.assertEqual(other["attrs"]["reason"], "stage")
+        self.assertEqual((stage["attrs"]["reason"], stage["attrs"]["count"], stage["causation_id"]),
+                         ("stage", 1, other["event_id"]))
 
     def test_an_input_s_choice_its_perform_and_the_renderer_s_answer_are_one_chain(self):
         self.run_clock(1)
@@ -4023,6 +4050,20 @@ class HandoverTest(SpatialCase):
         self.assertEqual(len(self.holds()), 3)  # no signal: once BUSY_FOR is over
         self.assertValid()
 
+    def test_a_loop_refused_busy_here_while_a_walk_holds_her_body_waits_as_one_the_renderer_rejected(self):
+        self.run_clock(1)
+        self.assertEqual(len(self.holds()), 1)
+        walk = spatial._spec("short_walk", None, "user", "test", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(walk), (True, None))  # it replaces the loop
+        self.flush()
+        [walk_id] = [m["behavior_id"] for m in self.sent if m["type"] == "short_walk"]
+        self.run_clock(5)
+        self.assertEqual(self.spatial.diag()["refused"], {"busy": 1}, "not proposed again each HOLD_RETRY")
+        self.receipt(walk_id, "completed")
+        self.run_clock(spatial.HOLD_RETRY + spatial.MOTION_WAKE)
+        self.assertEqual(len(self.holds()), 2)  # the walk's end freed her body
+        self.assertValid()
+
     def test_the_end_of_her_local_reaction_ends_the_wait_of_a_loop_rejected_busy(self):
         self.busy = {"base_loop"}
         self.run_clock(spatial.MOTION_WAKE)
@@ -4037,7 +4078,7 @@ class HandoverTest(SpatialCase):
         self.assertIn(self.holds()[-1]["behavior_id"], self.spatial.active)
         self.assertValid()
 
-    def test_a_choice_the_renderer_rejected_busy_is_refused_here_when_it_is_proposed_again_at_once(self):
+    def test_a_choice_the_renderer_rejected_busy_is_not_proposed_again_while_it_waits(self):
         self.run_clock(1)
         self.busy = {"wave"}
         self.choose("wave", "user.greet")
@@ -4046,7 +4087,7 @@ class HandoverTest(SpatialCase):
         self.run_clock(spatial.MOTION_WAKE)
         waves = [m for m in self.performs() if m["clip"] == {"id": "wave"}]
         self.assertEqual(len(waves), 1)
-        self.assertEqual(self.spatial.diag()["refused"].get("busy"), 1)
+        self.assertEqual(self.spatial.diag()["refused"], {})
         self.assertValid()
 
     def test_a_character_switch_ends_the_wait_of_a_loop_rejected_busy(self):
