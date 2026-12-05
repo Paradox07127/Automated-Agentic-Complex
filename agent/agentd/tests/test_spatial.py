@@ -154,6 +154,18 @@ class SpatialCase(unittest.TestCase):
         self.assertEqual(c1_files.check_file({"description": self.id(), "messages": self.log}), [])
 
 
+def traced(sp):
+    """The motion lane's events spatial writes from now on, in a list."""
+    written = []
+
+    def emit(kind, trace_id, causation_id=None, attrs=None):
+        written.append({"event_id": f"e-{len(written) + 1}", "kind": kind, "trace_id": trace_id,
+                        "causation_id": causation_id, "attrs": attrs})
+        return written[-1]["event_id"]
+    sp.lane = MotionLane(emit)
+    return written
+
+
 def window(window_id, side=None):
     return {"kind": "window", "window_id": window_id, "side": side}
 
@@ -327,6 +339,19 @@ class ScenarioTest(SpatialCase):
         self.assertEqual(renewed["expires_at_ms"], int((self.now + 600) * 1000))
         self.step(spatial.RENEW + 5)  # the old one's expiry passes: nothing more
         self.assertEqual(len(self.sent), 2)
+
+    def test_a_renewal_s_dispatch_names_what_it_renews(self):
+        written = traced(self.spatial)
+        self.s.update(window_id=None, session="claude:A", state="thinking")
+        self.spatial._next_tick = T0 + 10_000
+        self.spatial.set_capabilities("aster", {"sit": "no seat"})
+        self.step()
+        first = self.sent[0]
+        self.step(first["expires_at_ms"] / 1000 - self.now - spatial.RENEW + 1)
+        self.assertEqual([e["attrs"] for e in written if e["kind"] == "behavior.dispatched"],
+                         [{"behavior_id": first["behavior_id"], "behavior_type": "accompany"},
+                          {"behavior_id": self.sent[1]["behavior_id"], "behavior_type": "accompany",
+                           "renews": first["behavior_id"]}])
         self.assertValid()
 
     def test_her_own_background_run_gets_the_thinking_accompany(self):
@@ -496,6 +521,22 @@ class ExitTest(SpatialCase):
         self.assertEqual(len(self.cancels()), 1)  # a behavior ends once
         self.assertEqual(self.ids(), [listen])  # and nothing replaces it
         self.assertValid()
+
+    def test_each_cancel_is_traced_with_its_reason_and_the_method_that_sent_it(self):
+        written = traced(self.spatial)
+        self.step(user_speaking=True)
+        [listen] = self.sent
+        self.step(spatial.POLL, user_speaking=False)
+        dispatched, cancelled = written
+        self.assertEqual((cancelled["kind"], cancelled["attrs"], cancelled["trace_id"], cancelled["causation_id"]),
+                         ("behavior.cancelled", {"behavior_id": listen["behavior_id"], "behavior_type": listen["type"],
+                                                 "reason": "exit", "condition": "speech_end", "source": "_exit"},
+                          dispatched["trace_id"], dispatched["event_id"]))
+        self.step(user_speaking=True)
+        self.spatial.cancel_all("character_switch")
+        self.assertEqual(written[-1]["attrs"], {"behavior_id": self.sent[-1]["behavior_id"],
+                                                "behavior_type": self.sent[-1]["type"], "reason": "character_switch",
+                                                "source": "cancel_all"})
 
     def test_the_characters_voice_starts_speech_too(self):
         self.use(Prefer("idle"))
@@ -2444,8 +2485,22 @@ class MotionLaneTest(SpatialCase):
                                                          "revision": 1}, input=True)
         self.lane.write("behavior.refused", "t-1", None, refused)
         self.lane.write("behavior.refused", "t-1", None, {**refused, "reason": "stage"})
-        self.assertEqual([e["attrs"].get("reason") for e in self.written],
-                         ["busy", None, "busy", "stage"])
+        self.assertEqual([(e["kind"], e["attrs"].get("reason")) for e in self.written],
+                         [("behavior.refused", "busy"), ("behavior.refused_repeats", "busy"), ("signal.changed", None),
+                          ("behavior.refused", "busy"), ("behavior.refused", "stage")])
+
+    def test_a_run_s_merged_refusals_are_counted_once_it_ends(self):
+        refused = {"behavior_type": "perform", "trigger_source": "tick", "trigger_event": "idle", "priority": 0,
+                   "channels": ["full_body"], "reason": "busy"}
+        for _ in range(4):
+            self.lane.write("behavior.refused", "t-1", None, refused)
+        self.lane.write("behavior.refused", "t-2", None, {**refused, "reason": "stage"})
+        first, repeats, other = self.written
+        self.assertEqual((repeats["kind"], repeats["attrs"], repeats["trace_id"], repeats["causation_id"]),
+                         ("behavior.refused_repeats",
+                          {"behavior_type": "perform", "trigger_event": "idle", "reason": "busy", "count": 3},
+                          "t-1", first["event_id"]))
+        self.assertEqual(other["attrs"]["reason"], "stage")
 
     def test_an_input_s_choice_its_perform_and_the_renderer_s_answer_are_one_chain(self):
         self.run_clock(1)

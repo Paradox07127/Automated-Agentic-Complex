@@ -20,7 +20,7 @@ REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.choose
                            "motion.clock", "motion.prefs", "motion.return", "behavior.switches",
                            "behavior.capabilities", "behavior.cancel_all", "interaction.preset"})
 DAEMON_EVENTS = frozenset({"tool.started", "tool.settled", "turn.settled", "behavior.dispatched", "behavior.receipt",
-                           "behavior.refused", "signal.changed", "stage.changed", "motion.chosen", "motion.state",
+                           "behavior.refused", "behavior.refused_repeats", "behavior.cancelled", "signal.changed", "stage.changed", "motion.chosen", "motion.state",
                            "steer.settled", *REPLAY_INPUTS})
 LOCAL_PRODUCERS = ("agentd", "tts")  # tts: the speech relay's lines, written by agentd
 PURGE_EVERY = 3600
@@ -188,8 +188,9 @@ class TraceStore:
             self.purged_at = now
         if not _kept(event):
             # motion.* comes about once a second all day; its own daily_cap keeps it from crowding out every other kind.
+            # motion.clock, kept past any cap, takes none of it.
             motion = event["kind"].startswith("motion.")
-            stored = self.db.execute("SELECT COUNT(*) FROM trace_events WHERE day = ? AND (kind >= 'motion.' AND kind < 'motion/') = ?",
+            stored = self.db.execute("SELECT COUNT(*) FROM trace_events WHERE day = ? AND (kind >= 'motion.' AND kind < 'motion/') = ? AND kind != 'motion.clock'",
                                      (day, motion)).fetchone()[0]
             if stored >= self.daily_cap:
                 if not self.dropped:

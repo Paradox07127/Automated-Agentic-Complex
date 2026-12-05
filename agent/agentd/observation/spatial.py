@@ -437,8 +437,7 @@ class Spatial:
                 if behavior["type"] in SEATED and (behavior["target"] or {}).get("kind") == "window" \
                         and not record.get("exiting"):
                     self._end(record, "covered")
-                    self.publish("behavior_cancel", {"behavior_id": behavior["behavior_id"], "reason": SEAT_COVERED,
-                                                     "turn_generation": self.generation()})
+                    self._cancel(record, SEAT_COVERED, "end_window_seat")
 
     def _climb_from_cover(self, s, now):
         hint = self._window_climb
@@ -538,8 +537,7 @@ class Spatial:
                  and not r["spec"].get("rest") and "within" not in r["spec"]]
         for record in ended:
             self._end(record, "fullscreen")
-            self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"], "reason": "fullscreen",
-                                             "turn_generation": self.generation()})
+            self._cancel(record, "fullscreen", "_give_way")
         if ended and self.chooser is not None and not self._seated:
             self._advance(now)  # its frames up to now, as the poll reads its playhead outside a motion step
             self.chooser.interrupt(*self._played())
@@ -621,8 +619,7 @@ class Spatial:
                      or chains and self._steps(r) is not None]
             for record in ended:
                 self._end(record, "switch_off")
-                self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"],
-                                                 "reason": "switch_off", "turn_generation": self.generation()})
+                self._cancel(record, "switch_off", "set_capabilities")
             if self.chooser is not None and any(r["behavior"]["behavior_id"] == self._base_id
                                                 and self._steps(r) is not None for r in ended):
                 self._trace_clock()
@@ -665,8 +662,7 @@ class Spatial:
                 behavior = record["behavior"]
                 if not record.get("exiting") and self._forbidden(behavior["type"], behavior["target"], False):
                     self._end(record, "switch_off")
-                    self.publish("behavior_cancel", {"behavior_id": behavior["behavior_id"], "reason": "switch_off",
-                                                     "turn_generation": self.generation()})
+                    self._cancel(record, "switch_off", "set_switches")
             return dict(self.switches)
 
     def cancel_all(self, reason):
@@ -675,8 +671,7 @@ class Spatial:
             self._trace_input("behavior.cancel_all", {"reason": reason})
             for record in list(self.active.values()):
                 self._end(record, reason)
-                self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"], "reason": reason,
-                                                 "turn_generation": self.generation()})
+                self._cancel(record, reason, "cancel_all")
             self._event_key = self._posture_key = None  # a row that still holds is sent again at the next poll
             self._unsupported.clear()  # the next character may run other types
             self._busy.clear()
@@ -1214,8 +1209,7 @@ class Spatial:
             for record in list(self.active.values()):
                 if _holds_body(record["behavior"]):
                     self._end(record, "replaced")
-                    self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"],
-                                                     "reason": "replaced", "turn_generation": self.generation()})
+                    self._cancel(record, "replaced", "user_play")
 
     def _user_play_over(self):
         """The user's play gave the body back: the chooser goes on from what the base layer plays, her rest loop, and a
@@ -1248,8 +1242,7 @@ class Spatial:
                 for record in [r for r in self.active.values() if r["behavior"]["type"] in SEATED
                                and not r.get("exiting")]:
                     self._end(record, "expired")
-                    self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"],
-                                                     "reason": "expired", "turn_generation": self.generation()})
+                    self._cancel(record, "expired", "motion_step")
             sit = next((r["behavior"] for r in self.active.values() if r["behavior"]["type"] in SEATED), None)
             if (sit is not None) != self._seated:
                 self._seated = sit is not None
@@ -1392,8 +1385,7 @@ class Spatial:
             self._end(base, "replaced")
             admitted, refused = self.admit(spec, s, now, self._lapsed())
             if admitted:
-                self.publish("behavior_cancel", {"behavior_id": base["behavior"]["behavior_id"], "reason": "replaced",
-                                                 "turn_generation": self.generation()})
+                self._cancel(base, "replaced", "_choose")
                 admitted, refused = self._send(spec, s, now, self._lapsed(), chosen)
             else:
                 self._restore(base["behavior"]["behavior_id"], now)
@@ -1441,8 +1433,7 @@ class Spatial:
             if why.startswith("loop ") and within is not None and within["spec"].get("loop"):
                 self._end(within, "expired")
                 fade = round(min(max(WITHIN_FADE, blend or 0.0), c1.FADE_S[1]), 3)
-                self.publish("behavior_cancel", {"behavior_id": self._within, "reason": "expired", "mode": "fade_out",
-                                                 "fade_s": fade, "turn_generation": self.generation()})
+                self._cancel(within, "expired", "_choose_within", mode="fade_out", fade_s=fade)
             self._trace_chosen(chosen, "base", sit["behavior"]["behavior_id"])  # the sit plays it
             return
         spec = self._chosen_spec(clip, "base", source or self._source(why), why, blend)
@@ -1605,8 +1596,7 @@ class Spatial:
         at = steps.index(clip)
         if hold is not None and at > steps.index(hold) or hold is None and at == len(steps) - 1:
             if hold is not None and not record.get("ending"):
-                self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"], "reason": "exit",
-                                                 "condition": "request_end", "turn_generation": self.generation()})
+                self._cancel(record, "exit", "_chain_step", condition="request_end")
             record["ending"] = True
 
     def _chain_state(self, record, steps, body):
@@ -1878,8 +1868,7 @@ class Spatial:
             condition = next((c for c in behavior["exit"] if holds.get(c)), None)
             if condition is not None:
                 self._end(record, "exit")
-                self.publish("behavior_cancel", {"behavior_id": behavior["behavior_id"], "reason": "exit",
-                                                 "condition": condition, "turn_generation": self.generation()})
+                self._cancel(record, "exit", "_exit", condition=condition)
 
     def _renew(self, s, now, rows):
         """rows: the event row and the posture that hold now, each may be None."""
@@ -1998,8 +1987,7 @@ class Spatial:
                 return
             for record in live:  # her time for it is up or it gave way, e.g. a guard to a user who needs her
                 self._end(record, "expired")
-                self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"],
-                                                 "reason": "expired", "turn_generation": self.generation()})
+                self._cancel(record, "expired", "_follow_routine")
             self.routine.end(now, plan["name"])
             self._plan = None
         if paused or self._next_tick is not None and now < self._next_tick or now < self._recovery_at \
@@ -2118,8 +2106,7 @@ class Spatial:
         behavior.update({key: spec[key] for key in c1.PAYLOADS + c1.PLAY_FIELDS if key in spec})
         for record in gone:
             if record is not named:
-                self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"],
-                                                 "reason": "replaced", "turn_generation": self.generation()})
+                self._cancel(record, "replaced", "_send")
             self._end(record, "replaced")
         seq = self.publish("behavior", behavior)
         if self.state is not None and not spec.get("chosen"):
@@ -2147,9 +2134,21 @@ class Spatial:
         if chosen is not None:
             cause = self._trace_chosen(chosen, spec["layer"], behavior_id)
         if "trace_turn_id" not in spec:  # a turn's own trace takes only the turn's steps and its receipts
-            record["dispatched"] = self.lane.write("behavior.dispatched", trace_id, cause,
-                                                   {"behavior_id": behavior_id, "behavior_type": spec["type"]})
+            renewed = renews if renews is not None else named if renewal else None
+            record["dispatched"] = self.lane.write("behavior.dispatched", trace_id, cause, {
+                "behavior_id": behavior_id, "behavior_type": spec["type"],
+                **({"renews": renewed["behavior"]["behavior_id"]} if renewed is not None else {})})
         return True, None
+
+    def _cancel(self, record, reason, source, **fields):
+        """behavior_cancel of record's behavior, traced as behavior.cancelled; source: the method that cancels it."""
+        behavior = record["behavior"]
+        self.publish("behavior_cancel", {"behavior_id": behavior["behavior_id"], "reason": reason, **fields,
+                                         "turn_generation": self.generation()})
+        if "trace_turn_id" not in record["spec"]:
+            self.lane.write("behavior.cancelled", behavior["trace_id"], record.get("dispatched"), {
+                "behavior_id": behavior["behavior_id"], "behavior_type": behavior["type"], "reason": reason,
+                **({"condition": fields["condition"]} if "condition" in fields else {}), "source": source})
 
     def _cause(self, spec, renews=None):
         """(trace_id, causation_id) of a proposal's events: a renewal goes on in the trace of what it renews and a

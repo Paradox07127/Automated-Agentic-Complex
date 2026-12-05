@@ -198,6 +198,15 @@ class TraceStoreTest(unittest.TestCase):
         self.trace.emit("model.started", trace_id, attrs={"model": "m", "call": "character_agent"})
         self.assertEqual(self.kinds(), ["motion.state", "motion.state", "model.started"])
 
+    def test_motion_clock_takes_no_room_in_the_motion_cap(self):
+        self.trace = self.make(daily_cap=2, dropped_every=1000)
+        trace_id = new_trace_id()
+        for _ in range(3):
+            self.trace.emit("motion.clock", trace_id, attrs={"frames": 1})
+        self.trace.emit("motion.chosen", trace_id, attrs={"clip": "c", "why": "idle.t1", "layer": "base",
+                                                          "behavior_id": None, "t_s": 1.5})
+        self.assertEqual(self.kinds(), ["motion.clock"] * 3 + ["motion.chosen"])
+
     def test_past_the_cap_the_motion_lane_keeps_its_inputs_and_only_agentd_writes_it(self):
         self.trace = self.make(daily_cap=1, dropped_every=1000)
         trace_id = new_trace_id()
