@@ -143,6 +143,8 @@
   {"method": "POST", "path": "/reset", "class": "confirm_native", "surfaces": ["main"]},
   {"method": "POST", "path": "/behavior/receipts", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/behavior/motion_state", "class": "host_only", "surfaces": []},
+  {"method": "POST", "path": "/behavior/body_state", "class": "host_only", "surfaces": []},
+  {"method": "POST", "path": "/behavior/body_action", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/behavior/window_scene", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/behavior/user_play", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/avatar/looks/receipts", "class": "host_only", "surfaces": []},

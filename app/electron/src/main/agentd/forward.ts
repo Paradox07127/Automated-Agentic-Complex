@@ -1,9 +1,10 @@
 // What the renderer link hands agentd: `trace` events batched for `POST /trace/events`, behavior receipts to
-// `POST /behavior/receipts` and motion states to `POST /behavior/motion_state` in the order she sent them, with the
-// user's plays to `POST /behavior/user_play`, motion requests to `POST /motions/generate`, her reactions and drags to
+// `POST /behavior/receipts`, motion states to `POST /behavior/motion_state`, body states to `POST /behavior/body_state`
+// and body actions to `POST /behavior/body_action` in the order she sent them, with the user's plays to
+// `POST /behavior/user_play`, motion requests to `POST /motions/generate`, her reactions and drags to
 // `POST /interaction/record`.
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { ReactionTrigger } from '../../common/c3.ts';
+import type { BodyAction, BodyState, ReactionTrigger } from '../../common/c3.ts';
 import type { Mark } from '../../common/turn-marks.ts';
 
 /** `flushAfter` in seconds. */
@@ -135,7 +136,8 @@ export interface ForwardPorts {
   log(line: string): void;
 }
 
-/** HostLink's `onTrace`, `onBehaviorReceipt`, `onMotionState`, `onMotionRequest`, `onReaction` and `onDragBegin`. */
+/** HostLink's `onTrace`, `onBehaviorReceipt`, `onMotionState`, `onBodyState`, `onBodyAction`, `onMotionRequest`, `onReaction`
+ *  and `onDragBegin`. */
 export function agentdForwarding(o: ForwardPorts) {
   const trace = new TraceForwarder(o.epoch, async (events) => {
     const { status, body } = await o.post('/trace/events', { events });
@@ -166,6 +168,18 @@ export function agentdForwarding(o: ForwardPorts) {
       tail = tail.then(async () => {
         const { status } = await o.post('/behavior/motion_state', body);
         if (status !== 204) o.log(`motion_state forward behavior_id=${String(body.behavior_id)} phase=${String(body.phase)} status=${status}`);
+      });
+    },
+    onBodyState: (body: BodyState) => {
+      tail = tail.then(async () => {
+        const { status } = await o.post('/behavior/body_state', body);
+        if (status !== 204) o.log(`body_state forward rev=${body.rev} status=${status}`);
+      });
+    },
+    onBodyAction: (body: BodyAction) => {
+      tail = tail.then(async () => {
+        const { status } = await o.post('/behavior/body_action', body);
+        if (status !== 204) o.log(`body_action forward kind=${body.kind} phase=${body.phase} status=${status}`);
       });
     },
     /** HostLink's `onUserPlay`, in the same queue: agentd's stand-down starts before her user `started` and ends after it. */

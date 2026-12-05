@@ -422,10 +422,15 @@ export interface WireDiagStages {
 export interface WireDiagBehavior {
   running: Array<{ behavior_id: string; type: string; target: unknown; since: string }>;
   switches: { stay_in_place: boolean; sit_window_top: boolean; hold_window_edge: boolean; bust_framing?: boolean; hold_free_walks?: boolean };
-  last_receipt: { behavior_id: string; phase: string; reason: string | null; at: string } | null;
+  last_receipt: { behavior_id: string; phase: string; reason: string | null; detail: string | null; at: string } | null;
   capability_character: string | null;
   capabilities: Record<string, string | null> | null;
   unsupported: Record<string, number>;
+  /** body_state.py `diag()`: the renderer's latest body_state, null while unknown. */
+  body_state: {
+    rev: number; holder: string | null; blocks: string[]; floor_seat: boolean;
+    window_tops: { usable: number; total: number }; edges: { usable: number; total: number };
+  } | null;
 }
 
 /** GET /diag/state and each `state` item of the diag stream (server.py `diag_state`): 16 blocks, each with updated_at. */

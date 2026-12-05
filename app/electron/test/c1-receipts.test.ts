@@ -6,6 +6,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { mock, test } from 'node:test';
+import type { BehaviorReceipt } from '../src/common/c3.ts';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
@@ -68,4 +69,33 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
     }
   }
   assert.ok(total > 0);
+});
+
+test('a receipt\'s detail and the new cancel reasons reach agentd unchanged', { skip: UNIX_LINK }, async () => {
+  const example = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/avatar-to-companion-v29.ndjson');
+  const receipts: BehaviorReceipt[] = readFileSync(example, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l))
+    .filter((m) => m.type === 'behavior_receipt').map(({ v: _v, type: _type, ...r }) => r);
+  assert.ok(receipts.some((r) => r.detail !== undefined) && receipts.some((r) => r.reason === 'give_way'));
+  const posted: unknown[] = [];
+  const forwarding = agentdForwarding({ epoch: 1, log: () => {}, post: async (path, body) => {
+    if (path === '/behavior/receipts') posted.push(body);
+    return { status: 200, body: null };
+  } });
+  const dir = mkdtempSync(join(tmpdir(), 'c1-d-')), log: string[] = [];
+  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => log.push(l), onBehaviorReceipt: forwarding.onBehaviorReceipt });
+  await link.start();
+  const a = new FakeAvatar(link.path);
+  try {
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['behavior_receipt'] });
+    assert.ok(await until(2, () => link.hello?.pid === 99));
+    for (const receipt of receipts) a.send({ ...receipt, type: 'behavior_receipt' });
+    assert.ok(await until(2, () => posted.length === receipts.length), log.join(' | '));
+    assert.deepEqual(posted, receipts);
+  } finally {
+    a.socket.destroy();
+    link.stop();
+    forwarding.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

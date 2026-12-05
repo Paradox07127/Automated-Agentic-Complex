@@ -31,6 +31,7 @@ from character.proactive import WANT_COMMENT
 from character.returning import Return
 from character.routine import Routine
 from sessions.day_summary import DEFAULT_ROOT
+from observation.body_state import BodyState
 from observation.desktop_presence import PresenceFeed
 from observation.privacy import ConsentPolicy, saved_switch
 from sessions.registry import Registry
@@ -249,6 +250,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                                self.registry.epoch, interaction_preset=self.interaction.name,
                                trace_epoch=self._trace_epoch, routine=Routine(state=self.state_view),
                                lane=self.motion_lane)
+        self.body_state = BodyState()  # the renderer's latest body_state; no decision reads it yet
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent
         self.spatial.use_motion(self.motion_chooser(self.character))

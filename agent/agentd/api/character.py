@@ -1,4 +1,4 @@
-"""POST /character and the switch, GET /character/state/history, PUT /avatar/visibility, /character/state/switch and /behavior/motion_prefs, POST /behavior/receipts, /behavior/motion_state, /behavior/user_play, /behavior/window_scene, /interaction/record and /character/greeting."""
+"""POST /character and the switch, GET /character/state/history, PUT /avatar/visibility, /character/state/switch and /behavior/motion_prefs, POST /behavior/receipts, /behavior/motion_state, /behavior/body_state, /behavior/body_action, /behavior/user_play, /behavior/window_scene, /interaction/record and /character/greeting."""
 import math
 
 import c1
@@ -17,6 +17,54 @@ def _motion_state_ok(body):
         and body["phase"] in (c1.USER_PHASES if body["origin"] == "user" else c1.MOTION_STATE_PHASES) \
         and isinstance(body["resting"], bool) \
         and isinstance(body["busy"], bool) and _id64(body["clip"])
+
+
+def _int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _word_or_none(value):
+    return value is None or isinstance(value, str) and value != ""
+
+
+def _place_ok(place, flags, sided):
+    """One of a body_state's window_tops (flags sit and climb) or edges (flag reach, sided)."""
+    keys = {"window_id", "generation", "why", *flags} | ({"side"} if sided else set())
+    return isinstance(place, dict) and set(place) == keys \
+        and _int(place["window_id"]) and _int(place["generation"]) and _word_or_none(place["why"]) \
+        and all(isinstance(place[k], bool) for k in flags) and (not sided or place["side"] in ("left", "right"))
+
+
+def _body_state_ok(body):
+    """A C3 body_state without v and type."""
+    if not (isinstance(body, dict) and set(body) == {"rev", "at_ms", "holder", "blocks", "places"}
+            and _int(body["rev"]) and body["rev"] >= 0 and _int(body["at_ms"]) and body["at_ms"] >= 0
+            and (body["holder"] is None or body["holder"] in c1.BODY_HOLDERS)
+            and isinstance(body["blocks"], list) and all(b in c1.BODY_BLOCKS for b in body["blocks"])):
+        return False
+    places = body["places"]
+    walk = isinstance(places, dict) and places.get("walk")
+    return isinstance(places, dict) and set(places) == {"floor_seat", "window_tops", "edges", "walk"} \
+        and isinstance(places["floor_seat"], bool) \
+        and isinstance(places["window_tops"], list) and all(_place_ok(p, ("sit", "climb"), False) for p in places["window_tops"]) \
+        and isinstance(places["edges"], list) and all(_place_ok(p, ("reach",), True) for p in places["edges"]) \
+        and isinstance(walk, dict) and set(walk) == {"left_pt", "right_pt", "free_left", "free_right"} \
+        and all(map(_number, walk.values()))
+
+
+def _body_action_ok(body):
+    """A C3 body_action without v and type."""
+    return isinstance(body, dict) \
+        and set(body) == {"at_ms", "kind", "phase", "behavior_id", "window_id", "reason", "from_x", "to_x"} \
+        and _int(body["at_ms"]) and body["at_ms"] >= 0 and body["kind"] in c1.BODY_ACTION_KINDS \
+        and body["phase"] in c1.BODY_ACTION_PHASES \
+        and (body["behavior_id"] is None or _id64(body["behavior_id"])) \
+        and (body["window_id"] is None or _int(body["window_id"])) and _word_or_none(body["reason"]) \
+        and all(body[k] is None or _number(body[k]) for k in ("from_x", "to_x"))
 
 
 def _key(value):
@@ -162,6 +210,8 @@ class CharacterMixin:
         """POST /behavior/receipts: the avatar host's execution receipt, forwarded by the Companion."""
         if not isinstance(body, dict) or c1.check_message({**body, "event": "receipt"}):
             return self._json(400, {"error": "invalid_receipt"})
+        if body.get("reason") == "connection_lost":
+            self.server.body_state.lost()
         applied, why = self.server.spatial.receipt(body)
         linkage = self.server.spatial.receipt_trace(body["behavior_id"]) if applied else None
         if linkage is not None:
@@ -175,8 +225,41 @@ class CharacterMixin:
                     self.server._trace("behavior.receipt", trace_id, turn_id=turn_id, causation_id=dispatched,
                         turn_generation=None if turn_id is None else body["turn_generation"],
                         attrs={"behavior_id": body["behavior_id"], "behavior_type": behavior_type, "phase": body["phase"],
-                               "reason": trace_error(body.get("reason"))})
+                               "reason": trace_error(body.get("reason")),
+                               **({"detail": body["detail"] if body["detail"] in c1.BODY_BLOCKS + c1.NO_ROOM_DETAILS
+                                   else trace_error(body["detail"])} if "detail" in body else {})})
         self._json(200, {"applied": applied, "why": why})
+
+    def _body_state(self, body):
+        """POST /behavior/body_state: who holds her body and where she can go, forwarded by the Companion; one that
+        says something new is a motion-lane input."""
+        if not _body_state_ok(body):
+            return self._json(400, {"error": "invalid_body_state"})
+        if self.server.body_state.update(body):
+            from traces.trace_store import new_trace_id
+            with self.server._write_lock:
+                if not self.server.resetting:
+                    with self.server.spatial._lock:
+                        self.server.motion_lane.write("body.state", new_trace_id(), None, dict(body), input=True)
+        self._no_content()
+
+    def _body_action(self, body):
+        """POST /behavior/body_action: an action the renderer core started, ended or refused on its own, traced as
+        received in its behavior's trace when it names one agentd sent."""
+        if not _body_action_ok(body):
+            return self._json(400, {"error": "invalid_body_action"})
+        from traces.trace_store import new_trace_id
+        spatial = self.server.spatial
+        linkage = spatial.receipt_trace(body["behavior_id"]) if body["behavior_id"] is not None else None
+        with self.server._write_lock:
+            if not self.server.resetting:
+                with spatial._lock:
+                    trace_id, cause = new_trace_id(), None
+                    if linkage is not None and linkage[3] == self.server._trace_epoch():
+                        record = spatial.records.get(body["behavior_id"])
+                        trace_id, cause = linkage[0], record.get("dispatched") if record is not None else None
+                    self.server.motion_lane.write("motion.core", trace_id, cause, dict(body))
+        self._no_content()
 
     def _motion_state(self, body):
         """POST /behavior/motion_state: the renderer's clip boundary, forwarded by the Companion."""

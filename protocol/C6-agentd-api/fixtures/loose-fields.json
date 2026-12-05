@@ -14,8 +14,9 @@
       "context.page", "context.page.title", "context.page.text", "context.selection", "context.selection.title",
       "context.selection.text", "context.activity", "context.activity.until", "context.rejected",
       "context.items[].observation_id", "context.items[].expires_at", "behavior.running[].target",
-      "behavior.last_receipt", "behavior.last_receipt.reason", "behavior.capability_character",
-      "behavior.capabilities", "behavior.capabilities.*", "character_state.character_id",
+      "behavior.last_receipt", "behavior.last_receipt.reason", "behavior.last_receipt.detail", "behavior.capability_character",
+      "behavior.capabilities", "behavior.capabilities.*", "behavior.body_state", "behavior.body_state.holder",
+      "character_state.character_id",
       "character_state.energy", "character_state.valence", "character_state.engagement",
       "character_state.activity", "character_state.labels"
     ],

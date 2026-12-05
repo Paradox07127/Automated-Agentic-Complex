@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { decodeLine } from '../src/common/c3.ts';
+import { type BodyAction, type BodyState, decodeLine } from '../src/common/c3.ts';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import type { ErrorInput } from '../src/common/error-record.ts';
 import { HostLink, LINK_LIMITS, type LinkOptions } from '../src/main/renderer/link.ts';
@@ -23,12 +23,13 @@ async function linked(capabilities: string[], run: (a: FakeAvatar, posted: [stri
   const posted: [string, unknown][] = [], log: string[] = [];
   const forwarding = agentdForwarding({ epoch: 1, log: (l) => log.push(l), post: async (path, body) => {
     posted.push([path, body]);
-    return { status: path === '/behavior/motion_state' ? 204 : 200, body: null };
+    return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
   const dir = mkdtempSync(join(tmpdir(), 'c3-ms-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
     fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => log.push(l),
-    onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, ...extra });
+    onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onBodyState: forwarding.onBodyState,
+    onBodyAction: forwarding.onBodyAction, ...extra });
   await link.start();
   const a = new FakeAvatar(link.path);
   try {
@@ -53,6 +54,38 @@ test('motion_state lines reach POST /behavior/motion_state unchanged and in orde
     assert.ok(await until(2, () => posted.length >= expected.length), log.join(' | '));
     await sleep(100);
     assert.deepEqual(posted, expected);
+  });
+});
+
+test('body_state and body_action lines reach their routes unchanged and in order with receipts', { skip: UNIX_LINK }, async () => {
+  const sent = readFileSync(join(PENDING, '../avatar-to-companion-v29.ndjson'), 'utf8').split('\n').filter((l) => l.trim() !== '')
+    .map((l) => decodeLine(l)!).filter((m) => m.type !== 'hello');
+  const route: Record<string, string> = { behavior_receipt: '/behavior/receipts', body_state: '/behavior/body_state', body_action: '/behavior/body_action' };
+  assert.deepEqual(new Set(sent.map((m) => m.type)), new Set(Object.keys(route)));
+  await linked(['behavior_receipt'], async (a, posted, log) => {
+    // In two halves a second apart: the example has more lines than the per-second limit.
+    const half = Math.ceil(sent.length / 2);
+    for (const m of sent.slice(0, half)) a.send(m);
+    assert.ok(await until(2, () => posted.length >= half), log.join(' | '));
+    await sleep(1050);
+    for (const m of sent.slice(half)) a.send(m);
+    assert.ok(await until(2, () => posted.length >= sent.length), log.join(' | '));
+    await sleep(100);
+    assert.deepEqual(posted, sent.map((m) => [route[m.type], strip(m)]));
+    assert.deepEqual(log.filter((l) => l.includes('forward')), []);
+  });
+});
+
+test('body_state and body_action are not forwarded when her hello does not list behavior_receipt', { skip: UNIX_LINK }, async () => {
+  const state: BodyState = { rev: 1, at_ms: 1, holder: null, blocks: [],
+    places: { floor_seat: true, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } };
+  const action: BodyAction = { at_ms: 1, kind: 'turn', phase: 'started', behavior_id: null, window_id: null, reason: null, from_x: null, to_x: null };
+  await linked([], async (a, posted, log) => {
+    a.send({ type: 'body_state', ...state });
+    a.send({ type: 'body_action', ...action });
+    assert.ok(await until(2, () => log.includes('rejected type=body_action why=capability')), log.join(' | '));
+    assert.ok(log.includes('rejected type=body_state why=capability'), log.join(' | '));
+    assert.deepEqual(posted, []);
   });
 });
 
@@ -109,6 +142,31 @@ test('forwarding keeps a receipt and a motion_state in one queue', async () => {
     release!();
     assert.ok(await until(1, () => posts.length === 2));
     assert.deepEqual(posts, ['/behavior/receipts b1', '/behavior/motion_state b1']);
+  } finally {
+    fw.stop();
+  }
+});
+
+test('forwarding keeps body_state and body_action in the receipts\' queue and logs a refused one', async () => {
+  const posts: string[] = [], logged: string[] = [];
+  let release: (() => void) | null = null;
+  const fw = agentdForwarding({ epoch: 1, log: (l) => logged.push(l), post: async (path) => {
+    posts.push(path);
+    if (path === '/behavior/receipts') await new Promise<void>((r) => { release = r; });
+    return { status: path === '/behavior/body_action' ? 400 : path === '/behavior/receipts' ? 200 : 204, body: null };
+  } });
+  try {
+    fw.onBehaviorReceipt({ behavior_id: 'b1', phase: 'running' });
+    fw.onBodyState({ rev: 4, at_ms: 1, holder: 'walk', blocks: [],
+      places: { floor_seat: false, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } });
+    fw.onBodyAction({ at_ms: 2, kind: 'walk', phase: 'ended', behavior_id: 'b1', window_id: null, reason: null, from_x: 1, to_x: 2 });
+    await sleep(20);
+    assert.deepEqual(posts, ['/behavior/receipts']);
+    release!();
+    assert.ok(await until(1, () => posts.length === 3));
+    assert.deepEqual(posts, ['/behavior/receipts', '/behavior/body_state', '/behavior/body_action']);
+    assert.ok(await until(1, () => logged.length === 1));
+    assert.deepEqual(logged, ['body_action forward kind=walk phase=ended status=400']);
   } finally {
     fw.stop();
   }

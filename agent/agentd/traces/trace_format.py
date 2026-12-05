@@ -140,6 +140,12 @@ KINDS = {
     "playback.degraded": {**SPEECH, "reason": _str},
     "motion.started": {"behavior_id": _opt_str, "clip": _str},
     "motion.ended": {"behavior_id": _opt_str, "clip": _str},
+    # the renderer's C3 body_state and body_action as received, without v and type
+    "body.state": {"rev": _int, "at_ms": _int, "holder": _opt_str, "blocks": lambda v: _list(v) and all(map(_str, v)),
+                   "places": lambda v: isinstance(v, dict)},
+    "motion.core": {"at_ms": _int, "kind": _str, "phase": _str, "behavior_id": _opt_str,
+                    "window_id": lambda v: v is None or _int(v), "reason": _opt_str, "from_x": _opt_number,
+                    "to_x": _opt_number},
     "cancel.requested": {"by": _enum("ptt", "text", "stop_command", "supersede", "character_switch", "system"),
                          "target": _enum("turn", "speech", "observation", "dispatch")},
     "cancel.acked": {"target": _enum("turn", "speech", "observation", "dispatch")},

@@ -357,6 +357,7 @@
       "behavior_id": "b-1793698356-1",
       "phase": "running",
       "reason": null,
+      "detail": null,
       "at": "2026-11-03T04:32:36.388-05:00"
     },
     "capability_character": "birch",
@@ -366,6 +367,22 @@
     },
     "unsupported": {
       "climb_window_top": 1799.975487947464
+    },
+    "body_state": {
+      "rev": 3,
+      "holder": "local",
+      "blocks": [
+        "local_holds"
+      ],
+      "floor_seat": true,
+      "window_tops": {
+        "usable": 1,
+        "total": 2
+      },
+      "edges": {
+        "usable": 0,
+        "total": 1
+      }
     },
     "updated_at": "2026-11-03T04:32:36.399-05:00"
   },

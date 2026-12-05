@@ -441,6 +441,9 @@ class C6FixtureTest(unittest.TestCase):
         behavior_id = next(iter(spatial.active))
         spatial.receipt({"behavior_id": behavior_id, "turn_generation": server.turn_generation, "phase": "running"})
         spatial._unsupported["climb_window_top"] = now + 1800
+        server.body_state.update({"rev": 3, "at_ms": 1, "holder": "local", "blocks": ["local_holds"], "places": {
+            "floor_seat": True, "window_tops": [], "edges": [],
+            "walk": {"left_pt": 0, "right_pt": 100, "free_left": 0, "free_right": 0}}})
 
     @unittest.skipIf(sys.platform == "win32", "the test keeps an SQLite file open while deleting or replacing it, which Windows refuses (WinError 32)")
     def test_diag_state_matches_fixture(self):

@@ -28,6 +28,12 @@ BEHAVIOR_PHASES = {"prepared", "rejected", "running", "completed", "blocked", "c
 MOTION_STATE_PHASES = {"started", "cycle_end", "ended", "expired", "rejected"}
 MOTION_STATE_ORIGINS = {"agent", "local", "user"}
 USER_MOTION_PHASES = MOTION_STATE_PHASES - {"cycle_end"}
+BODY_HOLDERS = {None, "agent", "local", "user", "drag", "pose", "give_way", "seat", "window_seat", "edge", "walk", "turn"}
+BODY_BLOCKS = {"local_holds", "body_locked:pose", "body_locked:give_way", "user_plays", "framing_fixed", "framing_locked",
+               "dragging"}
+BODY_ACTION_KINDS = {"seat", "window_seat", "climb", "edge_hold", "walk", "walk_back", "give_way", "give_way_stand", "peek",
+                     "turn", "auto_facing"}
+BODY_ACTION_PHASES = {"started", "ended", "refused"}
 MAX_TRACE_EVENTS = 50
 MAX_ACTIONS = 128
 ACTION_SECTIONS = {"talk", "react", "idle", "move", "touch", "battle"}
@@ -506,6 +512,74 @@ def check_behavior_receipt(m, _):
     for key in ("at_ms", "turn_generation"):
         if not (is_int(m.get(key)) and m[key] >= 0):
             errors.append(f"behavior_receipt.{key} must be an integer >= 0")
+    if "detail" in m and not is_str(m["detail"]):
+        errors.append("behavior_receipt.detail must be a non-empty string when present")
+    return errors
+
+
+def unknown_keys(d, keys, label):
+    extra = sorted(set(d) - set(keys))
+    return [f"{label} has unknown keys {extra}"] if extra else []
+
+
+def check_body_place(p, label, flags, extra):
+    """One of body_state.places' window_tops or edges."""
+    if not isinstance(p, dict):
+        return [f"{label} must be an object"]
+    errors = unknown_keys(p, ("window_id", "generation", "why", *flags, *extra), label)
+    if not (is_int(p.get("window_id")) and is_int(p.get("generation"))):
+        errors.append(f"{label}.window_id and generation must be integers")
+    if not all(isinstance(p.get(k), bool) for k in flags):
+        errors.append(f"{label}.{' and '.join(flags)} must be booleans")
+    if not ("why" in p and (p["why"] is None or is_str(p["why"]))):
+        errors.append(f"{label}.why must be a non-empty string or null")
+    return errors
+
+
+def check_body_state(m, _):
+    """Who holds her body and where she can go now."""
+    errors = unknown_keys(m, ("v", "type", "rev", "at_ms", "holder", "blocks", "places"), "body_state")
+    for key in ("rev", "at_ms"):
+        if not (is_int(m.get(key)) and m[key] >= 0):
+            errors.append(f"body_state.{key} must be an integer >= 0")
+    if not ("holder" in m and (m["holder"] is None or isinstance(m["holder"], str) and m["holder"] in BODY_HOLDERS)):
+        errors.append(f"body_state.holder must be null or one of {sorted(BODY_HOLDERS - {None})}")
+    if not (isinstance(m.get("blocks"), list) and all(isinstance(b, str) and b in BODY_BLOCKS for b in m["blocks"])):
+        errors.append(f"body_state.blocks must be a list of {sorted(BODY_BLOCKS)}")
+    places = m.get("places")
+    if not isinstance(places, dict):
+        return errors + ["body_state.places must be an object with floor_seat, window_tops, edges and walk"]
+    errors += unknown_keys(places, ("floor_seat", "window_tops", "edges", "walk"), "body_state.places")
+    if not isinstance(places.get("floor_seat"), bool):
+        errors.append("body_state.places.floor_seat must be a boolean")
+    for key, flags, extra in (("window_tops", ("sit", "climb"), ()), ("edges", ("reach",), ("side",))):
+        items = places.get(key)
+        if not isinstance(items, list):
+            errors.append(f"body_state.places.{key} must be a list")
+            continue
+        for i, p in enumerate(items):
+            errors += check_body_place(p, f"body_state.places.{key}[{i}]", flags, extra)
+            if extra and isinstance(p, dict) and p.get("side") not in SIDES:
+                errors.append(f"body_state.places.{key}[{i}].side must be one of {list(SIDES)}")
+    walk, walk_keys = places.get("walk"), ("left_pt", "right_pt", "free_left", "free_right")
+    if not (isinstance(walk, dict) and set(walk) == set(walk_keys) and all(is_num(walk[k]) for k in walk_keys)):
+        errors.append(f"body_state.places.walk must have exactly the numbers {', '.join(walk_keys)}")
+    return errors
+
+
+def check_body_action(m, _):
+    """An action the renderer core starts, ends or refuses on its own."""
+    errors = unknown_keys(m, ("v", "type", "at_ms", "kind", "phase", "behavior_id", "window_id", "reason", "from_x", "to_x"),
+                          "body_action")
+    if not (is_int(m.get("at_ms")) and m["at_ms"] >= 0):
+        errors.append("body_action.at_ms must be an integer >= 0")
+    for key, values in (("kind", BODY_ACTION_KINDS), ("phase", BODY_ACTION_PHASES)):
+        if not (isinstance(m.get(key), str) and m[key] in values):
+            errors.append(f"body_action.{key} must be one of {sorted(values)}")
+    for key, ok, what in (("behavior_id", is_str, "a non-empty string"), ("reason", is_str, "a non-empty string"),
+                          ("window_id", is_int, "an integer"), ("from_x", is_num, "a number"), ("to_x", is_num, "a number")):
+        if key not in m or not (m[key] is None or ok(m[key])):
+            errors.append(f"body_action.{key} must be null or {what}")
     return errors
 
 
@@ -1412,7 +1486,8 @@ CHECKS = {
             "appearance_changed": check_appearance_changed, "appearance_change_failed": check_appearance_change_failed,
             "heartbeat": check_heartbeat, "ack": check_ack, "placement": check_placement,
             "trace": check_trace, "playback": check_playback, "behavior_receipt": check_behavior_receipt,
-            "motion_state": check_motion_state, "actions": check_actions, "action_switches": check_action_switches, "action_played": check_action_played,
+            "motion_state": check_motion_state, "body_state": check_body_state, "body_action": check_body_action,
+            "actions": check_actions, "action_switches": check_action_switches, "action_played": check_action_played,
             "track_surface": check_track_surface, "untrack_surface": check_untrack_surface, "attach": check_attach,
             "pipeline": check_pipeline, "presentation_state": check_presentation_state, "drop": check_drop,
             "motion.stroke": check_motion_stroke, "motion_request": check_motion_request,

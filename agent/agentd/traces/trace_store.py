@@ -18,10 +18,10 @@ REMOTE_PRODUCERS = ("companion", "avatar")
 # the motion lane's inputs a replay rebuilds Spatial from (see tools/motion_replay.py)
 REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.chooser", "motion.intent", "motion.input",
                            "motion.clock", "motion.prefs", "motion.return", "behavior.switches",
-                           "behavior.capabilities", "behavior.cancel_all", "interaction.preset"})
+                           "behavior.capabilities", "behavior.cancel_all", "interaction.preset", "body.state"})
 DAEMON_EVENTS = frozenset({"tool.started", "tool.settled", "turn.settled", "behavior.dispatched", "behavior.receipt",
                            "behavior.refused", "behavior.refused_repeats", "behavior.cancelled", "signal.changed", "stage.changed", "motion.chosen", "motion.state",
-                           "motion.returned", "steer.settled", *REPLAY_INPUTS})
+                           "motion.core", "motion.returned", "steer.settled", *REPLAY_INPUTS})
 LOCAL_PRODUCERS = ("agentd", "tts")  # tts: the speech relay's lines, written by agentd
 PURGE_EVERY = 3600
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit

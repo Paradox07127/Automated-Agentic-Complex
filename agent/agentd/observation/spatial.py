@@ -699,7 +699,7 @@ class Spatial:
             if phase == "running":
                 record.setdefault("running_at", now)
             self.last_receipt = {"behavior_id": body["behavior_id"], "phase": phase, "reason": body.get("reason"),
-                                 "at": now}
+                                 "detail": body.get("detail"), "at": now}
             if phase in c1.ENDED:
                 # only `completed` makes an arrival or a release a fact; a lost Avatar is neither done nor cut.
                 record["outcome"] = "lost" if body.get("reason") == "connection_lost" else OUTCOMES[phase]

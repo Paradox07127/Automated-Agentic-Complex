@@ -166,6 +166,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/reset', templates: ['/reset'], class: 'confirm_native', surfaces: ['main'] },
   { method: 'POST', path: '/behavior/receipts', templates: ['/behavior/receipts'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/motion_state', templates: ['/behavior/motion_state'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/behavior/body_state', templates: ['/behavior/body_state'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/behavior/body_action', templates: ['/behavior/body_action'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/window_scene', templates: ['/behavior/window_scene'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/user_play', templates: ['/behavior/user_play'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/avatar/looks/receipts', templates: ['/avatar/looks/receipts'], class: 'host_only', surfaces: [] },
@@ -290,34 +292,34 @@ export type AgentdRouteKey =
   | 'POST /context/timeline' | 'GET /context/timeline/summaries' | 'POST /sessions' | 'POST /context/text'
   | 'POST /context/image' | 'POST /look' | 'POST /trace/events' | 'POST /memory/facts' | 'POST /feedback'
   | 'POST /blacklist' | 'POST /blacklist/defaults' | 'POST /blacklist/mode' | 'POST /reset' | 'POST /behavior/receipts'
-  | 'POST /behavior/motion_state' | 'POST /behavior/window_scene' | 'POST /behavior/user_play'
-  | 'POST /avatar/looks/receipts' | 'POST /motions/generate' | 'POST /motions/try' | 'POST /motion/test' | 'POST /focus'
-  | 'POST /interaction/tap' | 'POST /interaction/gift' | 'POST /interaction/record' | 'POST /character/greeting'
-  | 'POST /model/settings' | 'POST /model/catalog' | 'POST /model/test' | 'POST /model/chatgpt/start'
-  | 'POST /model/chatgpt/cancel' | 'POST /model/chatgpt/select' | 'POST /model/chatgpt/logout'
-  | 'POST /character/prepare' | 'POST /character/commit' | 'POST /character/abort'
-  | `POST /approvals/${string}/decision` | `POST /sessions/${string}/messages` | `POST /sessions/${string}/interrupt`
-  | `POST /memory/facts/${string}/confirm` | `POST /memory/facts/${string}/reject` | `POST /tasks/${string}/accept`
-  | `POST /tasks/${string}/reject` | `POST /commitments/${string}/cancel` | `POST /commitments/${string}/snooze`
-  | `POST /commitments/${string}/complete` | `POST /commitments/${string}/seen` | 'POST /conversations'
-  | `POST /conversations/${string}/activate` | `POST /conversations/${string}/messages`
-  | `POST /conversations/${string}/cancel` | 'POST /agent/scopes' | `POST /agent/scopes/${string}/revoke`
-  | 'POST /agent/artifacts/revert' | `POST /tasks/${string}/continue` | `POST /tasks/${string}/cancel`
-  | `POST /agent/runs/${string}/cancel` | 'POST /character/acp/install' | 'POST /character/login/start'
-  | 'POST /character/login/cancel' | 'POST /character/login/logout' | `POST /agent/interactions/${string}/answer`
-  | `POST /agent/interactions/${string}/dismiss` | `POST /agent/interactions/${string}/continue` | 'POST /agent/goals'
-  | `POST /agent/goals/${string}` | 'POST /agent/jobs' | `POST /agent/jobs/${string}/cancel`
-  | `POST /agent/jobs/${string}/resume` | 'POST /mocap/capture' | 'POST /mocap/live/frame' | 'POST /mocap/live/stop'
-  | 'PUT /observation/paused' | 'PUT /observation/meeting' | 'PUT /observation/quiet' | 'PUT /proactive/settings'
-  | 'PUT /motion/settings' | 'PUT /mocap/settings' | 'PUT /context/activity' | 'PUT /behavior/capabilities'
-  | 'PUT /behavior/motion_prefs' | 'PUT /behavior/switches' | 'PUT /settings/live' | 'PUT /avatar/visibility'
-  | 'PUT /character/state/switch' | 'PUT /memory/paused' | `PUT /memory/facts/${string}/locked`
-  | `PUT /memory/facts/${string}/quiet` | `PUT /conversations/${string}` | `PUT /sessions/${string}`
-  | 'PUT /character/runtime' | 'PUT /agent/web-search' | `PUT /characters/${string}/voice`
-  | `PATCH /memory/facts/${string}` | 'DELETE /attention' | 'DELETE /focus' | 'DELETE /memory' | 'DELETE /observation'
-  | 'DELETE /blacklist' | `DELETE /characters/${string}/state` | 'DELETE /character/state'
-  | `DELETE /memory/facts/${string}` | `DELETE /context/items/${string}` | `DELETE /episodes/${string}`
-  | `DELETE /conversations/${string}` | `DELETE /sessions/${string}`;
+  | 'POST /behavior/motion_state' | 'POST /behavior/body_state' | 'POST /behavior/body_action'
+  | 'POST /behavior/window_scene' | 'POST /behavior/user_play' | 'POST /avatar/looks/receipts'
+  | 'POST /motions/generate' | 'POST /motions/try' | 'POST /motion/test' | 'POST /focus' | 'POST /interaction/tap'
+  | 'POST /interaction/gift' | 'POST /interaction/record' | 'POST /character/greeting' | 'POST /model/settings'
+  | 'POST /model/catalog' | 'POST /model/test' | 'POST /model/chatgpt/start' | 'POST /model/chatgpt/cancel'
+  | 'POST /model/chatgpt/select' | 'POST /model/chatgpt/logout' | 'POST /character/prepare' | 'POST /character/commit'
+  | 'POST /character/abort' | `POST /approvals/${string}/decision` | `POST /sessions/${string}/messages`
+  | `POST /sessions/${string}/interrupt` | `POST /memory/facts/${string}/confirm`
+  | `POST /memory/facts/${string}/reject` | `POST /tasks/${string}/accept` | `POST /tasks/${string}/reject`
+  | `POST /commitments/${string}/cancel` | `POST /commitments/${string}/snooze` | `POST /commitments/${string}/complete`
+  | `POST /commitments/${string}/seen` | 'POST /conversations' | `POST /conversations/${string}/activate`
+  | `POST /conversations/${string}/messages` | `POST /conversations/${string}/cancel` | 'POST /agent/scopes'
+  | `POST /agent/scopes/${string}/revoke` | 'POST /agent/artifacts/revert' | `POST /tasks/${string}/continue`
+  | `POST /tasks/${string}/cancel` | `POST /agent/runs/${string}/cancel` | 'POST /character/acp/install'
+  | 'POST /character/login/start' | 'POST /character/login/cancel' | 'POST /character/login/logout'
+  | `POST /agent/interactions/${string}/answer` | `POST /agent/interactions/${string}/dismiss`
+  | `POST /agent/interactions/${string}/continue` | 'POST /agent/goals' | `POST /agent/goals/${string}`
+  | 'POST /agent/jobs' | `POST /agent/jobs/${string}/cancel` | `POST /agent/jobs/${string}/resume`
+  | 'POST /mocap/capture' | 'POST /mocap/live/frame' | 'POST /mocap/live/stop' | 'PUT /observation/paused'
+  | 'PUT /observation/meeting' | 'PUT /observation/quiet' | 'PUT /proactive/settings' | 'PUT /motion/settings'
+  | 'PUT /mocap/settings' | 'PUT /context/activity' | 'PUT /behavior/capabilities' | 'PUT /behavior/motion_prefs'
+  | 'PUT /behavior/switches' | 'PUT /settings/live' | 'PUT /avatar/visibility' | 'PUT /character/state/switch'
+  | 'PUT /memory/paused' | `PUT /memory/facts/${string}/locked` | `PUT /memory/facts/${string}/quiet`
+  | `PUT /conversations/${string}` | `PUT /sessions/${string}` | 'PUT /character/runtime' | 'PUT /agent/web-search'
+  | `PUT /characters/${string}/voice` | `PATCH /memory/facts/${string}` | 'DELETE /attention' | 'DELETE /focus'
+  | 'DELETE /memory' | 'DELETE /observation' | 'DELETE /blacklist' | `DELETE /characters/${string}/state`
+  | 'DELETE /character/state' | `DELETE /memory/facts/${string}` | `DELETE /context/items/${string}`
+  | `DELETE /episodes/${string}` | `DELETE /conversations/${string}` | `DELETE /sessions/${string}`;
 
 /** protocol/C6-agentd-api/fixtures/health.json */
 export interface HealthResponse { status: string; degraded: string[]; c6_contract: string }
@@ -942,10 +944,18 @@ export interface DiagStateResponse {
   behavior: {
     running: Array<{ behavior_id: string; type: string; target: unknown; since: string }>;
     switches: { stay_in_place: boolean; sit_window_top: boolean; hold_window_edge: boolean };
-    last_receipt: { behavior_id: string; phase: string; reason: unknown; at: string } | null;
+    last_receipt: { behavior_id: string; phase: string; reason: unknown; detail: unknown; at: string } | null;
     capability_character: string | null;
     capabilities: Record<string, string | null> | null;
     unsupported: Record<string, number>;
+    body_state: {
+      rev: number;
+      holder: string | null;
+      blocks: string[];
+      floor_seat: boolean;
+      window_tops: { usable: number; total: number };
+      edges: { usable: number; total: number };
+    } | null;
     updated_at: string;
   };
   character_state: {

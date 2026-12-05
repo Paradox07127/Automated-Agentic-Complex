@@ -210,7 +210,7 @@ class DiagnosticsMixin:
         return {"running": [{**r, "since": wall(r["since"])} for r in running], "switches": state["switches"],
                 "last_receipt": last and {**last, "at": wall(last["at"])},
                 "capability_character": state["capability_character"], "capabilities": state["capabilities"],
-                "unsupported": state["unsupported"]}
+                "unsupported": state["unsupported"], "body_state": self.body_state.diag()}
 
     def _diag_context(self, with_text):
         """What the mouth was given last and until when, what she can see now, the latest refusal and why."""

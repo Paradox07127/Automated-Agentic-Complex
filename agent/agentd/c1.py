@@ -75,6 +75,16 @@ MOTION_STATE_PHASES = ("started", "cycle_end", "ended", "expired", "rejected")
 ORIGINS = ("agent", "local", "user")
 USER_PHASES = ("started", "ended", "expired", "rejected")  # a user play or pose scene sends no cycle_end
 MOTION_STATE_KEYS = {"behavior_id", "origin", "phase", "resting", "busy"}  # C3 motion_state without its clip
+# C3 body_state and body_action (POST /behavior/body_state, /behavior/body_action)
+BODY_HOLDERS = ("agent", "local", "user", "drag", "pose", "give_way", "seat", "window_seat", "edge", "walk", "turn")
+BODY_BLOCKS = ("local_holds", "body_locked:pose", "body_locked:give_way", "user_plays", "framing_fixed", "framing_locked",
+               "dragging")
+BODY_ACTION_KINDS = ("seat", "window_seat", "climb", "edge_hold", "walk", "walk_back", "give_way", "give_way_stand", "peek",
+                     "turn", "auto_facing")
+BODY_ACTION_PHASES = ("started", "ended", "refused")
+# a receipt's detail: a BODY_BLOCKS key for rejected busy, one of these for blocked no_room
+NO_ROOM_DETAILS = ("out_of_reach", "edge_closed", "not_fullscreen", "cooldown", "tip_refused", "no_headroom",
+                   "title_buttons", "seat_phase", "no_side_room")
 
 
 def _int(value):
@@ -356,6 +366,8 @@ def _receipt(m):
         problems.append(f"{phase} reason must be one of {PHASE_REASONS[phase]}")
     if phase not in PHASE_REASONS and not _str_or_none(m.get("reason")):
         problems.append("reason is a string or null")
+    if "detail" in m and not (isinstance(m["detail"], str) and m["detail"]):
+        problems.append("detail is a non-empty string when present")
     for reason in ("connection_lost", "user_play"):
         if m.get("reason") == reason and phase != "cancelled":
             problems.append(f"{reason} is a reason of cancelled only")

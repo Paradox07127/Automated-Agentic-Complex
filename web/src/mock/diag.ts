@@ -86,10 +86,11 @@ export const DIAG_STATE: WireDiagState = {
   behavior: stamp({
     running: [{ behavior_id: 'bh-1', type: 'sit', target: null, since: isoAt(14, 2) }],
     switches: { stay_in_place: false, sit_window_top: true, hold_window_edge: true },
-    last_receipt: { behavior_id: 'bh-1', phase: 'running', reason: null, at: isoAt(14, 2) },
+    last_receipt: { behavior_id: 'bh-1', phase: 'running', reason: null, detail: null, at: isoAt(14, 2) },
     capability_character: CHARACTER,
     capabilities: { sit: null, idle: null, observe: null, climb_window_top: 'motion_missing' },
     unsupported: { climb_window_top: 840 },
+    body_state: { rev: 12, holder: 'agent', blocks: [], floor_seat: true, window_tops: { usable: 1, total: 2 }, edges: { usable: 2, total: 2 } },
   }, isoAt(14, 2)),
   character_state: stamp(WIRE_CHARACTER_STATE, isoAt(14, 22)),
   interaction: stamp({ name: 'balanced', model_every: 180, proactive_speech: true, same_cooldown: 600, random_tick_scale: 1, wander_scale: 1, focus_walk_probability: 0.5 }, isoAt(13, 20)),

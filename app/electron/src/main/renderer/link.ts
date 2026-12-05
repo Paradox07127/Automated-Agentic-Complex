@@ -7,7 +7,7 @@ import { createServer, connect, type Server, type Socket } from 'node:net';
 import { dirname } from 'node:path';
 import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
-  type ActionPlayed, type Actions, type AvatarHello, avatarHello, type Box, boxContains, type C3Message,
+  type ActionPlayed, type Actions, type AvatarHello, avatarHello, type BodyAction, type BodyState, type Box, boxContains, type C3Message,
   type Capsule, capsuleHit, capsulesBox, COMPANION_CAPABILITIES, companionHello, CURSOR,
   CursorKinematics, decodeLine, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
   type PointerState, readCapsules, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
@@ -130,7 +130,8 @@ export interface LivePosePayload {
   bones?: [number, number, number, number, number][];
   face?: [string, number][];
 }
-/** Queued output past this closes the connection; `trace` and `behavior_receipt` with `motion_state` lines a second. */
+/** Queued output past this closes the connection; `trace` and `behavior_receipt` with `motion_state`, `body_state` and
+ *  `body_action` lines a second. */
 export const LINK_LIMITS = { outputBytes: 256 * 1024, traceRate: 20, receiptRate: 20, traceEvents: 50 } as const;
 
 export interface LinkOptions {
@@ -163,6 +164,9 @@ export interface LinkOptions {
   onBehaviorReceipt?(receipt: Record<string, unknown>): void;
   /** Each `motion_state` without `v` and `type`, when both hellos list `behavior_receipt`. */
   onMotionState?(state: Record<string, unknown>): void;
+  /** Each `body_state` and `body_action` without `v` and `type`, under the same rules as `motion_state`. */
+  onBodyState?(state: BodyState): void;
+  onBodyAction?(action: BodyAction): void;
   /** True before the user's `play_action`: agentd gives her body up; false once no user play is asked for or plays. */
   onUserPlay?(playing: boolean): void;
   onMotionRequest?(request: Record<string, unknown>): void;
@@ -233,7 +237,8 @@ class Connection {
   cameraLiveAt = -Infinity;
   cameraLivePending: C3Message | null = null;
   traceEpoch = 0;
-  /** Receive times of the last LINK_LIMITS.traceRate `trace` and receiptRate forwarded receipts and `motion_state`. */
+  /** Receive times of the last LINK_LIMITS.traceRate `trace` and receiptRate forwarded receipts, `motion_state`, `body_state`
+   *  and `body_action`. */
   traceTimes: number[] = [];
   receiptTimes: number[] = [];
   /** `turn_generation` of each behavior whose last receipt was not terminal. */
@@ -567,7 +572,10 @@ export class HostLink {
         break;
       case 'trace': if (!this.handleTrace(m, c)) return; break;
       case 'behavior_receipt': if (!this.handleReceipt(m, c)) return; break;
-      case 'motion_state': if (!this.handleMotionState(m, c)) return; break;
+      case 'motion_state': if (!this.handleReport(m, c, (b) => this.options.onMotionState?.(b))) return; break;
+      // agentd checks their fields.
+      case 'body_state': if (!this.handleReport(m, c, (b) => this.options.onBodyState?.(b as unknown as BodyState))) return; break;
+      case 'body_action': if (!this.handleReport(m, c, (b) => this.options.onBodyAction?.(b as unknown as BodyAction))) return; break;
       case 'motion_request': if (!this.handleMotionRequest(m, c)) return; break;
       case 'placement': {
         const p = readPlacement(m);
@@ -848,14 +856,14 @@ export class HostLink {
     return true;
   }
 
-  /** Shares the receipt rate limit. Excess reports are dropped. */
-  private handleMotionState(m: C3Message, c: Connection): boolean {
+  /** `motion_state`, `body_state` and `body_action` share the receipt rate limit. Excess reports are dropped. */
+  private handleReport(m: C3Message, c: Connection, deliver: (body: Record<string, unknown>) => void): boolean {
     if (!this.accepted(m, this.both(c, 'behavior_receipt') ? null : 'capability')) return false;
     const t = now();
     if (c.receiptTimes.length >= LINK_LIMITS.receiptRate && t - c.receiptTimes[0]! < 1) return this.accepted(m, 'rate');
     c.receiptTimes = [...c.receiptTimes, t].slice(-LINK_LIMITS.receiptRate);
     const { v: _v, type: _type, ...body } = m;
-    this.options.onMotionState?.(body);
+    deliver(body);
     return true;
   }
 

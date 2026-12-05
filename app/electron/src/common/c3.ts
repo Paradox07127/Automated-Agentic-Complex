@@ -332,6 +332,40 @@ export class CursorKinematics {
 
 export const TERMINAL_BEHAVIOR_PHASES = ['rejected', 'completed', 'blocked', 'cancelled', 'expired'];
 
+/** A `behavior_receipt` without `v` and `type`; `detail` narrows a rejected `busy` (a BodyBlock) or a blocked `no_room`. */
+export interface BehaviorReceipt {
+  behavior_id: string; phase: string; reason: string | null; detail?: string; at_ms: number; turn_generation: number;
+}
+
+export type BodyHolder = 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn';
+export type BodyBlock = 'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging';
+
+/** A `body_state` without `v` and `type`: who holds her body and where she can go now. */
+export interface BodyState {
+  rev: number;
+  at_ms: number;
+  holder: BodyHolder | null;
+  blocks: BodyBlock[];
+  places: {
+    floor_seat: boolean;
+    window_tops: { window_id: number; generation: number; sit: boolean; climb: boolean; why: string | null }[];
+    edges: { window_id: number; generation: number; side: 'left' | 'right'; reach: boolean; why: string | null }[];
+    walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
+  };
+}
+
+/** A `body_action` without `v` and `type`: an action the renderer core started, ended or refused on its own. */
+export interface BodyAction {
+  at_ms: number;
+  kind: 'seat' | 'window_seat' | 'climb' | 'edge_hold' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing';
+  phase: 'started' | 'ended' | 'refused';
+  behavior_id: string | null;
+  window_id: number | null;
+  reason: string | null;
+  from_x: number | null;
+  to_x: number | null;
+}
+
 /** The largest coordinate either side accepts. */
 export const MAX_COORDINATE = 100000;
 type Fields = Record<string, unknown>;

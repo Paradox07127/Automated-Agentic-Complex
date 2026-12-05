@@ -357,6 +357,7 @@ const hostLink = config && new HostLink({
   recordError: (e) => recordError(config!.supportDir, e),
   onAvatarShown: raiseOverlays,
   ...(forwarding && { onTrace: forwarding.onTrace, onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState,
+    onBodyState: forwarding.onBodyState, onBodyAction: forwarding.onBodyAction,
     onUserPlay: forwarding.onUserPlay, onMotionRequest: forwarding.onMotionRequest, onReaction: forwarding.onReaction, onDragBegin: forwarding.onDragBegin }),
   ...reports?.options,
   onClick: (e) => interaction?.click(e),
