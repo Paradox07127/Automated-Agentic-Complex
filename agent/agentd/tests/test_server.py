@@ -965,6 +965,15 @@ class ArgsTest(unittest.TestCase):
         self.assertEqual((motion.service, motion.host, motion.script), ("motion", "ws", "/srv/motion.sh"))
         self.assertIsNone(agentd_main.ensurer("llm", "ws", None))
 
+    def test_the_component_index_is_https_or_http_to_this_machine(self):
+        self.assertEqual(parse_args(["--component-index", "https://cdn.example/index.json"]).component_index,
+                         "https://cdn.example/index.json")
+        self.assertEqual(parse_args(["--component-index", "http://127.0.0.1:8000/index.json"]).component_index,
+                         "http://127.0.0.1:8000/index.json")
+        for url in ("http://example.com/index.json", "ftp://host/index.json", "https://u:p@host/index.json"):
+            with self.subTest(url=url), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                parse_args(["--component-index", url])
+
     def test_an_ssh_host_comes_with_its_url_and_joins_the_endpoint(self):
         import daemon.main as agentd_main
         args = parse_args(["--tts-url", "http://127.0.0.1:19888", "--tts-ssh-host", "tts",

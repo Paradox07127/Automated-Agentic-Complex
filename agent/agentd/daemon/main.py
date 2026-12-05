@@ -203,8 +203,12 @@ def parse_args(argv=None):
         if flag == "llm_url" and problem == "insecure":
             parser.error("--llm-url: http:// only to a local address; use https://")  # a model API key travels in the clear
         setattr(args, flag, getattr(args, flag).rstrip("/"))
-    if args.component_index is not None and api_url_problem(args.component_index) == "malformed":
-        parser.error("--component-index: expected an http:// or https:// URL without user information")
+    if args.component_index is not None:
+        problem = api_url_problem(args.component_index)
+        if problem == "malformed":
+            parser.error("--component-index: expected an http:// or https:// URL without user information")
+        if problem == "insecure":
+            parser.error("--component-index: http:// only to localhost; use https://")  # the index pins the sha256 of every download
     for service in ("tts", "motion", "mocap", "llm"):
         host = getattr(args, f"{service}_ssh_host")
         if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):

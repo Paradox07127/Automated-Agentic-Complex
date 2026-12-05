@@ -283,6 +283,11 @@ test('components_index is an http(s) address agentd takes', () => {
   assert.equal(parse({ ...ASTER, components_index: 'http://127.0.0.1:8000/components-index.json' }).componentsIndex,
     'http://127.0.0.1:8000/components-index.json');
   assert.deepEqual(parse({ ...ASTER, components_index: 1 }).warnings, ['字段 components_index 类型错误，用默认值']);
+  for (const url of ['https://cdn.example/i.json', 'http://localhost:8000/i.json', 'http://[::1]:8000/i.json']) {
+    assert.equal(parse({ ...ASTER, components_index: url }).componentsIndex, url);
+  }
+  const remote = parse({ ...ASTER, components_index: 'http://example.com/i.json' });
+  assert.deepEqual([remote.componentsIndex, remote.warnings], [null, ['字段 components_index 不是 https 地址，或本机的 http 地址，用默认值']]);
   for (const url of ['ftp://host/i.json', 'https://u:p@host/i.json', 'https://host/i.json?x=1', 'https://host/i.json#a', 'i.json']) {
     const c = parse({ ...ASTER, components_index: url });
     assert.deepEqual([c.componentsIndex, c.warnings], [null, ['字段 components_index 不是 http(s) 地址，用默认值']], url);

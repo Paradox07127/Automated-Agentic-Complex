@@ -232,11 +232,12 @@ const stringMap: Check<Record<string, string>> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, str(x, `${path}.${k}`)]));
 };
-/** As agentd's `--component-index`: http or https with a host, and no user information, query or fragment. */
+/** As agentd's `--component-index`: https, or http to this machine; a host, and no user information, query or fragment. */
 const indexUrl: Check<string> = (v, path) => {
   const url = URL.parse(str(v, path));
   if (url === null || !['http:', 'https:'].includes(url.protocol) || url.hostname === '' || url.username !== '' || url.password !== ''
     || url.search !== '' || url.hash !== '') throw new ConfigError(`字段 ${path} 不是 http(s) 地址`);
+  if (url.protocol === 'http:' && !loopbackURL(url.href)) throw new ConfigError(`字段 ${path} 不是 https 地址，或本机的 http 地址`);
   return v as string;
 };
 const plugins: Check<Plugins> = (v, path) => {
