@@ -106,12 +106,13 @@ class BertModel:
 
     def get_bert_feature(self, input_ids: mx.array, attention_mask: mx.array,
                          word2ph: list[int]) -> mx.array:
-        """TextPreprocessor.get_bert_feature: hidden_states[-3] (skip CLS/SEP), repeat by word2ph.
+        """TextPreprocessor.get_bert_feature: the last hidden state (skip CLS/SEP), repeat by word2ph.
 
         Returns (1024, sum(word2ph)) phone-level feature.
         """
         states = self.hidden_states(input_ids, attention_mask)
-        res = states[-3][0][1:-1]  # drop [CLS], [SEP]
+        # base_gguf.load_bert keeps only the layers up to the one GPT-SoVITS reads (its hidden_states[-3] of 24)
+        res = states[-1][0][1:-1]  # drop [CLS], [SEP]
         feats = []
         for i, n in enumerate(word2ph):
             if n > 0:

@@ -23,9 +23,8 @@ os.environ.setdefault("GSOVITS_DIT_STEP_COMPILE", "0")
 from ar_fast import FastAR
 from ar_gguf import load_ar
 from audio import load_audio
-from gsvmlx.io import load_mlx_safetensors
-from gsvmlx.model_cache import clear_model_cache
-from gsvmlx.pipeline import denorm_spec, load_sovits_v3, load_vocoder_v4, norm_spec
+import base_gguf
+from gsvmlx.pipeline import build_sovits_v3, build_vocoder_v4, denorm_spec, norm_spec
 from gsvmlx.sovits.cfm import synthesize_v5_mel
 from gsvmlx.text.bert import BertModel
 from gsvmlx.text.hubert import HubertModel
@@ -35,6 +34,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import postprocess  # noqa: E402  the ws service's `fix`, numpy only
 
 SR = 48000
+# The base model's files, as agentd's gsv_base_manifest.json names them (gsv_cpp.py BASE_FILES).
+BASE_FILES = {"bert": "gsv-bert-f16.gguf", "hubert": "gsv-hubert-f16.gguf", "cond": "gsv-cond-f16.gguf",
+              "dit": "gsv-dit-f16all.gguf", "refcode": "gsv-refcode.gguf", "vocoder": "gsv-vocoder-f32.gguf"}
 QOS_CLASS_USER_INTERACTIVE = 0x21  # <sys/qos.h>
 PUNCT = set("。！？；：，、…—.!?;:,~\n")
 UP_SPLITS = "，。？！,.?!~:：—…"  # upstream TextPreprocessor's splits: sentence ends it checks for
@@ -100,7 +102,7 @@ class LRU(OrderedDict):
 
 class Engine:
     def __init__(self, models_dir, sidecar, idle_unload_s, log, fix=True):
-        """models_dir: the gsv base directory (voices/ beside it, MLX exports under mlx/); sidecar: (host, port) of
+        """models_dir: the gsv base directory (its GGUFs, voices/ beside them); sidecar: (host, port) of
         text_sidecar.py; idle_unload_s: seconds without a request before the models are released (0 = never);
         fix: run the ws service's `fix` on each segment (5-12 kHz line suppression; tail trim on the last)."""
         self.models_dir, self.sidecar, self.idle_unload_s, self.log, self.fix = models_dir, sidecar, idle_unload_s, log, fix
@@ -126,8 +128,10 @@ class Engine:
         self.voice_ar = None  # (name, ar path) of the loaded AR
         self.refs = LRU(4)
         self.loaded = False
-        clear_model_cache()  # the gsvmlx loaders keep their last model in a module-level cache
         mx.clear_cache()
+
+    def _base(self, part):
+        return os.path.join(self.models_dir, BASE_FILES[part])
 
     def ensure_loaded(self):
         with self.lock:
@@ -137,11 +141,10 @@ class Engine:
         if self.loaded:
             return
         t = time.perf_counter()
-        m = os.path.join(self.models_dir, "mlx")
-        self.bert = BertModel({k: v for k, v in load_mlx_safetensors(m + "/bert/bert.safetensors").items()
-                               if "position_ids" not in k}, json.load(open(m + "/bert/config.json")))
-        self.sov, _ = load_sovits_v3(m + "/v5turbo", "v5turbo")
-        self.voc = load_vocoder_v4(m + "/v5_vocoder", dtype=mx.float16)
+        self.bert = BertModel(*base_gguf.load_bert(self._base("bert")))
+        self.sov = build_sovits_v3(*base_gguf.load_sovits(self._base("cond"), self._base("dit"), self._base("refcode")),
+                                   "v5turbo")
+        self.voc = build_vocoder_v4(*base_gguf.load_vocoder(self._base("vocoder")))
         self.loaded = True
         self.log(f"base loaded in {time.perf_counter() - t:.2f} s")
         t = time.perf_counter()
@@ -234,9 +237,7 @@ class Engine:
     def _ref(self, w16, w32, p_ids, p_bert):
         """The reference's prompt codes, mel and features; w16, w32: its audio at 16 and 32 kHz."""
         w16 = np.concatenate([w16, np.zeros(9600, np.float32)])  # + 0.3 s, as upstream
-        m = os.path.join(self.models_dir, "mlx", "hubert")
-        w = load_mlx_safetensors(m + "/hubert.safetensors")
-        hubert = HubertModel({k: w[k].astype(mx.float16) for k in w}, json.load(open(m + "/config.json")))
+        hubert = HubertModel(*base_gguf.load_hubert(self._base("hubert")))
         prompt_sem = self.sov.extract_latent(mx.transpose(hubert(mx.array(w16[None])), (0, 2, 1)))
         refer = spectrogram(mx.array(w32[None]), 2048, 640, 2048)[:, :704, :]
         mask = mx.ones((1, 1, refer.shape[2]), dtype=refer.dtype)

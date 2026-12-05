@@ -98,7 +98,7 @@ def main():
     ap.add_argument("--url", help="a running gsv_mlx_server; otherwise one is started")
     ap.add_argument("--token", default="demo")
     ap.add_argument("--base", help="gsv base directory (frontend/, nltk_data/) for the sidecar")
-    ap.add_argument("--models", help="the server's --models: base with mlx/ exports and voices/")
+    ap.add_argument("--models", help="the server's --models: the gsv base directory with voices/")
     ap.add_argument("--sidecar-python")
     ap.add_argument("--sidecar-script", help="gsv.cpp tools/text_sidecar.py")
     ap.add_argument("--voice", required=True)

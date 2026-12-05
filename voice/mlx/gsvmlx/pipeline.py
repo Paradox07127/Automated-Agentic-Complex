@@ -237,11 +237,8 @@ def _load_ref_enc(re_, g):
     re_.fc.weight, re_.fc.bias = g("ref_enc.fc"), g("ref_enc.fc.b")
 
 
-@resident_model("sovits")
-def load_sovits_v3(path: str, version: str = "v3"):
-    """Converted SynthesizerTrnV3 (v3/v4/v5 family) from sovits.safetensors + sovits.json."""
-    arrays = load_mlx_safetensors(os.path.join(path, "sovits.safetensors"))
-    meta = json.load(open(os.path.join(path, "sovits.json")))
+def build_sovits_v3(arrays, meta, version: str = "v3"):
+    """SynthesizerTrnV3 (v3/v4/v5 family) from converted arrays and their sovits.json-shaped meta."""
     hps = meta["model_hps"]
     g = arrays.get
     # v1/v2-only constructor fields are unused by SynthesizerTrnV3
@@ -274,21 +271,13 @@ def load_sovits_v3(path: str, version: str = "v3"):
     load_dit_params(m.cfm.estimator, arrays, meta["dit"]["depth"],
                     meta["dit"]["text_blocks"], has_d_embed=version not in {"v5", "v5dev", "v5turbo"})
     eval_tree(m)
-    release(arrays)
-    return m, meta
+    return m
 
 
-@resident_model("vocoder")
-def load_vocoder_v4(path: str, dtype=None):
-    """Converted v4/v5 Generator; optionally cast parameters at load time."""
+def build_vocoder_v4(arrays, h):
+    """v4/v5 Generator from converted arrays and its vocoder.json-shaped config."""
     from .sovits.models_v1v2 import Generator
-    arrays = load_mlx_safetensors(os.path.join(path, "vocoder.safetensors"))
-    h = json.load(open(os.path.join(path, "vocoder.json")))
-
-    def g(key):
-        value = arrays.get(key)
-        return value.astype(dtype) if dtype is not None and value is not None else value
-
+    g = arrays.get
     voc = Generator(h["initial_channel"], h["resblock"], h["resblock_kernel_sizes"],
                     h["resblock_dilation_sizes"], h["upsample_rates"],
                     h["upsample_initial_channel"], h["upsample_kernel_sizes"],
@@ -306,7 +295,6 @@ def load_vocoder_v4(path: str, dtype=None):
     voc.conv_post.weight = g("conv_post.weight")
     voc.conv_post.bias = g("conv_post.bias")
     eval_tree(voc)
-    release(arrays)
     return voc
 
 
