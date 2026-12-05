@@ -136,12 +136,13 @@ describe('settings › 隐私', () => {
   });
 });
 
-describe('settings › 声音 › 通知方式', () => {
+describe('settings › 通用 › 通知方式', () => {
   it('routes 提醒 like 完成: 出声 / 只出卡 / 不提示, saved under n_remind', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(
       <Harness>
         <SpeakGroup />
+        <GeneralGroup />
       </Harness>,
     );
     const row = screen.getByRole('radiogroup', { name: '提醒' });

@@ -25,7 +25,7 @@ export const SERVICE_ROWS: readonly [ServiceId, string, string][] = [
 
 /** agentd's local voice engine's rows: name and program. */
 const VOICE_ROWS: readonly ['voice' | 'voiceText', string, string][] = [
-  ['voice', '本机语音引擎', 'gsv_server'],
+  ['voice', 'GPT-SoVITS 引擎', 'gsv_server'],
   ['voiceText', '语音文本前端', 'text_sidecar.py'],
 ];
 

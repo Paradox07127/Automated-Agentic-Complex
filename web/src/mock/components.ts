@@ -14,7 +14,7 @@ const entry = (e: Pick<WireComponentEntry, 'id' | 'version' | 'kind' | 'title' |
 });
 
 const AVAILABLE: readonly WireComponentEntry[] = [
-  entry({ id: 'voice.gsv', version: '1.1.0', kind: 'engine', title: '本机语音引擎', bytes: 398_458_880 }),
+  entry({ id: 'voice.gsv', version: '1.1.0', kind: 'engine', title: 'GPT-SoVITS 引擎', bytes: 398_458_880 }),
   entry({ id: 'weights.si-voice', version: '20261130.1', kind: 'weights', title: '声线权重 · Si', bytes: 734_003_200 }),
   entry({ id: 'engine.mocap', version: '2.0.0', kind: 'engine', title: '视频动捕引擎', bytes: 1_288_490_188 }),
   entry({ id: 'runtime.cuda', version: '12.4', kind: 'runtime', title: 'CUDA 运行时', bytes: 2_147_483_648, revoked: '签名密钥已轮换', installable: false }),

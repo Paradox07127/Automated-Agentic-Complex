@@ -3,7 +3,7 @@ import { getBridge, type CharacterEntry } from '../../bridge';
 import { saveVoiceToken } from '../../bridge/agentd';
 import { hotkeyText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
-import { voiceText, type VoiceState } from '../../domain/voiceState';
+import { voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
 import { failure } from '../settings/api';
 import { useSettings } from '../settings/ctx';
 import { capsOf } from '../settings/groups/Keys';
@@ -19,18 +19,16 @@ import band from '../settings/band.module.css';
 import { GUIDE_PERMS, type GuideSettings } from './useGuideSettings';
 import { Frame } from './Steps';
 
-const VOICE_TONE: Record<VoiceState, VisualStateKey> = { ready: 'ok', unknown: 'idle', probing: 'waiting', cold: 'waiting', unreachable: 'broken', off: 'stopped' };
-
-/** 她的声音: 出声 and the self-hosted service's state, token and test; a character without a voice says so instead. Its address is
- *  in the settings' 服务. */
+/** 角色的声音: 语音输出 with whether it is read out, the provider in use and its state, and the service's token and test; a character
+ *  without a voice says so instead. The provider is picked in the settings' 服务. */
 function HerVoice({ her }: { her: CharacterEntry | null }) {
   const { model, agentdOff, diag, reload } = useSettings();
   // The token is sent to agentd and never read back; /diag/state says whether one is saved.
   const [token, setToken] = useState('');
   if (her && !her.voice)
     return <SetRow id="tts" title={`${her.name}念出回答`} desc="没有声线的角色不出声，也不换成系统朗读" control={<Dis>{`${her.name}没有声线，只显示文字`}</Dis>} />;
-  const remote = !diag.voiceNone;
-  const local = diag.voiceSource?.provider === 'local-gsv';
+  const provider = diag.voiceSource?.provider ?? 'none';
+  const service = provider === 'remote-ws';
   const voice = diag.voice;
   const saveToken = () =>
     void saveVoiceToken(token.trim()).then(
@@ -42,15 +40,18 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
       (e: unknown) => model.notify({ message: `没能保存令牌：${failure(e).text}`, severity: 'danger', persistent: true }),
     );
   const mute = model.value('mute');
+  const verdict = voice && mute === false ? voiceVerdict(voice, provider, null) : null;
+  const lamp = voice ? voiceLamp(voice, null) : null;
+  const name = voiceSource(provider);
   return (
     <>
-      {/* Without a voice service nothing is read out, so there is no 念出来 to pick; the guide cannot open the settings' 服务, the ⓘ names it. */}
-      {remote && (
-        <SetRow
-          id="mute"
-          title={labelOf('mute')}
-          desc="只显示文字时照样回答，只是不念"
-          control={
+      <SetRow
+        id="mute"
+        title={labelOf('mute')}
+        desc="只显示文字时照样回答，只是不念"
+        control={
+          <>
+            {verdict && <StatusLamp size="sm" state={verdict[0]} label={verdict[1]} />}
             <GameSeg variant="setting"
               label={labelOf('mute')}
               value={typeof mute === 'boolean' ? String(mute) : ''}
@@ -60,48 +61,39 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
               ]}
               onChange={(v) => model.set('mute', v === 'true')}
             />
-          }
-        />
-      )}
+          </>
+        }
+      />
       <SetRow
         id="tts"
         title={labelOf('tts')}
         desc={
-          remote ? (
-            <>
-              {voice && <StatusLamp size="sm" state={VOICE_TONE[voice.state]} label={voiceText(voice.state, null, voice.reason)} />} <span>{local ? '角色包自带声音模型，在本机合成' : '自己部署的语音服务，app 只连接'}</span>
-            </>
-          ) : (
-            '未接语音服务，只显示文字'
-          )
+          <>
+            {name && <span>{name}</span>} {lamp && <StatusLamp size="sm" state={lamp[0]} label={lamp[1]} />}
+          </>
         }
-        info={
-          local
-            ? '把台词合成语音。角色包自带声音模型，app 在本机合成，不要外部服务；第一次说话前会下载约 2.6 GB 的底模。'
-            : '把台词合成语音。角色包没带声音模型时，要你自己部署的语音服务，地址在设置的「服务」里。'
-        }
+        descTone={lamp?.[0] === 'broken' ? 'bad' : undefined}
+        info="所有角色共用一个提供方，在设置的「服务 › 语音合成」里选。"
         control={null}
       />
-      {remote && (
-        <>
-          {!local && <SetRow
-            id="ttsToken"
-            title="令牌"
-            desc={diag.voiceTokenSet ? '已保存，粘贴新令牌可以替换' : '还没有保存'}
-            info="令牌只送给后台，不回显；换服务地址会删掉旧令牌。"
-            indent
-            control={
-              <>
-                <Field type="password" label="令牌" placeholder="粘贴令牌" value={token} disabled={agentdOff} onChange={setToken} />
-                <Btn disabled={agentdOff || !token.trim()} onClick={saveToken}>
-                  保存
-                </Btn>
-              </>
-            }
-          />}
-          <VoiceTestRow token={token} indent />
-        </>
+      {service && (
+        <SetRow
+          id="ttsToken"
+          title="令牌"
+          desc={diag.voiceTokenSet ? '已保存，粘贴新令牌可以替换' : '还没有保存'}
+          info="令牌只送给后台，不回显；换服务地址会删掉旧令牌。"
+          indent
+          control={
+            <>
+              <Field type="password" label="令牌" placeholder="粘贴令牌" value={token} disabled={agentdOff} onChange={setToken} />
+              <Btn disabled={agentdOff || !token.trim()} onClick={saveToken}>
+                保存
+              </Btn>
+            </>
+          }
+        />
       )}
+      {provider !== 'none' && <VoiceTestRow token={token} indent />}
     </>
   );
 }

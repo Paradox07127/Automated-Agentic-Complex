@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { OnboardingDestination, OnboardingStep, PermissionKind } from '../../bridge';
+import { voiceSource } from '../../domain/voiceState';
 import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
@@ -85,12 +86,13 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const complete = (destination?: OnboardingDestination) =>
     void run('complete', (ops) => ops.complete(destination ? { destination } : undefined)).then((r) => r?.done && leave());
   const askSkip = () => {
-    const voiceEnabled = g.ctx.diag.voice != null && !g.ctx.diag.voiceNone && o.current?.voice;
+    const { voice, voiceSource: source } = g.ctx.diag;
+    const voiceName = o.current?.voice && (voice?.state === 'ready' || voice?.state === 'cold') ? voiceSource(source?.provider ?? 'none') : null;
     g.ctx.model.ask({
       title: '跳过首次设置？',
       list: [
         `保留当前配置：角色「${o.current?.name ?? '未选择'}」、对话${g.talks ? '已启用' : '未启用'}`,
-        `其余项目沿用当前或默认状态：${g.test.state === 'ok' ? '账号已测试连接' : g.configured ? '账号已配置' : '账号未连接'}、${voiceEnabled ? '语音服务已连接' : '仅文字回复'}、${missing.length === 0 && g.talks ? '按住语音输入权限已就绪' : '按住语音输入暂未启用'}`,
+        `其余项目沿用当前或默认状态：${g.test.state === 'ok' ? '账号已测试连接' : g.configured ? '账号已配置' : '账号未连接'}、${voiceName ? `${voiceName}已就绪` : '仅文字回复'}、${missing.length === 0 && g.talks ? '按住语音输入权限已就绪' : '按住语音输入暂未启用'}`,
       ],
       note: '以上配置均可在「设置」中随时调整；也可在「设置 › 关于 › 重新运行首次设置」再次打开本向导。',
       cancelLabel: '继续设置',

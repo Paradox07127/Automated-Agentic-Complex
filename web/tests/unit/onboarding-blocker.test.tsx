@@ -87,7 +87,7 @@ describe('onboarding jumps', () => {
     install();
     mount();
     await toStep(2);
-    await screen.findByRole('switch', { name: '轻量 AI（对话、语音、记忆）' });
+    await screen.findByRole('switch', { name: '轻量 AI（对话、记忆）' });
     expect(guide().querySelector('[data-miss]')).toBeNull();
   });
 
@@ -104,13 +104,13 @@ describe('onboarding jumps', () => {
 });
 
 describe('onboarding voice without a service', () => {
-  it('drops the 念出来/只显示文字 switch and says text only', async () => {
+  it('says why replies are not read out, beside 语音合成 and 语音输出', async () => {
     install({ voiceNone: true });
     mount();
     await toStep(3);
     const tts = await waitFor(() => document.querySelector('[data-row="tts"]') as HTMLElement);
-    await waitFor(() => expect(tts.textContent).toContain('未接语音服务，只显示文字'));
-    expect(screen.queryByRole('radio', { name: '念出来' })).toBeNull();
-    expect(document.querySelector('[data-row="mute"]')).toBeNull();
+    await waitFor(() => expect(tts.textContent).toContain('不支持：GPT-SoVITS 服务未填写地址'));
+    expect(document.querySelector('[data-row="mute"]')?.textContent).toContain('不支持：GPT-SoVITS 服务未填写地址');
+    expect(document.querySelector('[data-row="ttsToken"]')).toBeNull();
   });
 });

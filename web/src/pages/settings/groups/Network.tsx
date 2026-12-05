@@ -26,7 +26,7 @@ export function NetworkSection() {
         title={labelOf('proxy')}
         desc={bad ?? (saved ? '后台服务及 Pi、Codex、Claude Code 内核通过此代理连接外网' : '留空时不配置额外代理')}
         descTone={bad ? 'bad' : undefined}
-        info="后台服务及其启动的 Pi、Codex、Claude Code 连接模型服务时将使用此 HTTP(S) 代理；本机回环地址与上方自建服务主机保持直连。仅支持填写主机与端口（不支持携带用户名或密码）。"
+        info="后台服务及其启动的 Pi、Codex、Claude Code 连接模型服务时将使用此 HTTP(S) 代理；本机回环地址与上方服务主机保持直连。仅支持填写主机与端口（不支持携带用户名或密码）。"
         control={
           <Field
             key={saved}

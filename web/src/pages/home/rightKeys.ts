@@ -26,7 +26,7 @@ export const RIGHT: readonly RightSpec[] = [
   { id: 'search', icon: 'search', title: '搜索', hotkey: '⌘K', act: 'search' },
   { id: 'quickInput', icon: 'bolt', title: '快速输入', act: 'quickInput' },
   { id: 'look', icon: 'look', title: '屏幕识读', plugin: 'screen_reading', act: 'look' },
-  { id: 'stopSpeech', icon: 'stop', title: '停止语音播报', act: 'stopSpeech' },
+  { id: 'stopSpeech', icon: 'stop', title: '停止语音输出', act: 'stopSpeech' },
   { id: 'sched', icon: 'clock', title: '定时', plugin: 'personal_agent', to: { page: 'tasks', tab: 'sched' } },
   { id: 'facts', icon: 'file', title: '档案', to: { page: 'memory', view: 'about' } },
   { id: 'activity', icon: 'history', title: '回顾', plugin: 'screen_awareness', to: { page: 'memory', view: 'activity' } },

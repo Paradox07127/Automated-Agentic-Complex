@@ -62,7 +62,7 @@ export function SpeakWhenRow({ ps, disabled, children, asked }: { ps: ProactiveS
         id="speakWhen"
         title={TITLE}
         desc={chosen?.value === 'active' ? '检测到可辅助的场景或关联思考时主动提示' : '仅在您发起对话时回复；任务结果与已设提醒仍正常送达'}
-        info="自动触发：检测到可辅助的场景或关联思考时将主动提示，需开启「设置 › 感知 › 屏幕感知」。如需完全静音，请将上方「语音播报」设为「仅文字」。"
+        info="自动触发：检测到可辅助的场景或关联思考时将主动提示，需开启「设置 › 感知 › 屏幕感知」。如需完全静音，请将上方「语音输出」设为「仅文字」。"
         disabled={disabled}
         disabledReason="后台服务当前不可写"
         control={<GameSeg variant="setting" label={TITLE} value={chosen?.value ?? ''} options={SPEAK_WHEN} disabled={disabled} onChange={(v) => void pick(v)} />}

@@ -95,7 +95,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     }
   };
   const openAnnouncement = (id: string) => {
-    void bridge.desktop.openAnnouncement(id).then(close, () => setNote('未能打开这条播报，请重试。'));
+    void bridge.desktop.openAnnouncement(id).then(close, () => setNote('未能打开这条消息，请重试。'));
   };
   const markAllRead = () => {
     void bridge.desktop.markAllRead().catch(() => setNote('未能标为已读，请重试。'));
@@ -168,7 +168,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             )}
             {unread.length > 0 && (
               <NewsBanner box={{ width: INNER, height: newsHeight }} still={document.documentElement.classList.contains('still')}
-                items={unread.map((r) => ({ kind: '播报', title: r.text, at: r.time, go: () => openAnnouncement(r.id) }))}
+                items={unread.map((r) => ({ kind: '消息', title: r.text, at: r.time, go: () => openAnnouncement(r.id) }))}
                 count={unread.length} onReadAll={markAllRead} />
             )}
             <Keys state={state} offline={offline} noAvatar={noAvatar} tight={tight} quickInput={() => void quickInput()} quickBusy={working === 'input'}

@@ -121,7 +121,7 @@ export function paletteItems(
       run: { kind: 'stop' as const, task: t },
     })),
     // After the task stops, so 「停止」 still lands on a task first.
-    { key: 'stop-speech', group: '动作' as const, label: '停止语音播报', words: 'stop speech mute 停止语音 停止播报', ...desktop('stopSpeech', '中止当前语音播报', off) },
+    { key: 'stop-speech', group: '动作' as const, label: '停止语音输出', words: 'stop speech mute 停止语音 停止播报', ...desktop('stopSpeech', '中止当前语音输出', off) },
   ]
     .filter((a) => has(`${a.label} ${a.words}`))
     .map(({ words: _words, ...a }) => a);

@@ -38,7 +38,7 @@ describe('设置 › 通用', () => {
     expect(screen.getByRole('switch', { name: '切换角色时显示标题动画' })).toBeTruthy();
     cleanup();
     await mount('&group=speak');
-    await screen.findByRole('region', { name: '通知送达' });
+    await screen.findByRole('region', { name: '主动交互' });
     expect(row('capHide')).toBeNull();
     expect(row('switchTitle')).toBeNull();
   });

@@ -62,7 +62,7 @@ describe('settings on the Windows shell', () => {
 
   /** Each group with a text that shows once its reads are in. */
   const LOADED: Array<[group: string, id: string, text: string]> = [
-    ['speak', 'sysnotify', '通知'],
+    ['general', 'sysnotify', '通知'],
     ['keys', 'hk_quick', '系统「切换输入法」'],
     ['perm', 'perms', '全部已授予'],
     ['about', 'ver', 'Windows 10.0.26100'],
@@ -74,7 +74,7 @@ describe('settings on the Windows shell', () => {
   });
 
   it('calls the system notification switch a Windows one and the Ctrl+Space clash the system\'s', async () => {
-    await mount('&group=speak');
+    await mount('&group=general');
     expect(await screen.findByRole('switch', { name: '使用系统通知' })).toBeTruthy();
     cleanup();
     await mount('&group=keys');
@@ -135,7 +135,7 @@ describe('settings on the macOS shell', () => {
     expect((await screen.findAllByText('屏幕录制')).length).toBeGreaterThan(0);
     for (const id of [...MAC_ONLY, 'microphone', 'notifications']) expect(row(id), id).not.toBeNull();
     cleanup();
-    await mount('&group=speak');
+    await mount('&group=general');
     expect(await screen.findByRole('switch', { name: '使用系统通知' })).toBeTruthy();
     cleanup();
     await mount('&group=general');

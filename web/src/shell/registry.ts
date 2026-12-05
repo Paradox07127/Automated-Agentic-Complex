@@ -25,6 +25,7 @@ export function visibleRoutes(devMode: boolean): Array<PageRoute & { demos: Demo
 /** The name of a plug-in's switch in 设置, for the 已关闭 reasons. */
 export const SWITCH_NAME: Record<PluginId, string> = {
   light_ai: 'AI 对话',
+  voice: '语音',
   screen_awareness: '屏幕感知',
   screen_reading: '屏幕识读',
   daily_brief: '每日简报',
@@ -41,8 +42,9 @@ export const SWITCH_NAME: Record<PluginId, string> = {
 export const offReason = (id: PluginId) => `已关闭：请在设置中开启「${SWITCH_NAME[id]}」`;
 
 /** The 设置 group holding each plug-in's switch. */
-const SWITCH_GROUP: Record<PluginId, 'perm' | 'privacy' | 'kernel'> = {
+const SWITCH_GROUP: Record<PluginId, 'speak' | 'perm' | 'privacy' | 'kernel'> = {
   light_ai: 'kernel',
+  voice: 'speak',
   harness_bridge: 'kernel',
   screen_awareness: 'privacy',
   screen_reading: 'privacy',

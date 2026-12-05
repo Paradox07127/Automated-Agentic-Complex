@@ -12,7 +12,9 @@ import styles from './rows.module.css';
 /** `desc`, the line under the name, says in one sentence what switching it on gives; `tip`, the ⓘ, says what it reads and sends, what it needs and costs, and that it waits for a restart. */
 export const BAND: Record<PluginId, { desc: string; tip: string; perms?: PermissionKind[] }> = {
   light_ai: { desc: '让角色能和你对话、记住你说过的事，并在合适的时候主动搭话。',
-    tip: '日常对话、语音播报、记忆与主动交互均依赖此开关（不限所选执行内核）。对话内容将发送至当前所选内核与模型，按模型实际用量计费，需先配置模型账号；关闭后角色无法对话。修改后需重启后台服务生效。' },
+    tip: '日常对话、记忆与主动交互均依赖此开关（不限所选执行内核）。对话内容将发送至当前所选内核与模型，按模型实际用量计费，需先配置模型账号；关闭后角色无法对话。修改后需重启后台服务生效。' },
+  voice: { desc: '让角色念出回答，按住快捷键对角色说话。', perms: ['microphone'],
+    tip: '回答由「设置 › 服务 › 语音合成」选的提供方念出，所有角色共用；按住语音输入需要麦克风权限。关闭后只显示文字。修改后需重启后台服务生效。' },
   screen_awareness: { desc: '让角色了解你正在用哪个窗口、在做什么，用来主动搭话和生成每日简报。', perms: ['accessibility', 'screenRecording'],
     tip: '开启后将在本机持续读取前台窗口与活动摘要，只占用少量本机 CPU；仅下方开启的项会发送至模型。需要辅助功能与屏幕录制权限。关闭后将减少主动交互触发时机，且每日简报无活动素材可用。修改后需重启后台服务生效。' },
   screen_reading: { desc: '按快捷键时，让角色读一次当前屏幕、选中的文字或剪贴板。', perms: ['screenRecording'],

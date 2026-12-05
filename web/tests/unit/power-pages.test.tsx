@@ -45,14 +45,12 @@ const power = (el: Element | null) => el?.closest('[data-stub="PowerState"]') as
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 describe('设置 · 未接入', () => {
-  it('puts the voice row under 未接入 while the voice service is unreachable, and leads to 服务 › 语音服务', async () => {
+  it('says on 语音合成 that the service is unreachable, with no 未接入 strip, and leads to 服务 › 语音合成', async () => {
     install();
     await settings('&group=speak');
     await waitFor(() => expect(row('tts')?.textContent).toContain('无法连接：连接断开'));
-    const block = power(row('tts'));
-    expect(block?.dataset.state).toBe('unlinked');
-    expect(block?.dataset.mode).toBe('block');
-    await click(within(block!).getByRole('button', { name: '前往配置' }));
+    expect(power(row('tts'))).toBeNull();
+    await click(within(row('tts') as HTMLElement).getByRole('button', { name: '前往服务' }));
     await waitFor(() => expect(row('svc_tts')).not.toBeNull());
   });
 

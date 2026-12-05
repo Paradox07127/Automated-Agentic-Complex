@@ -48,7 +48,7 @@ describe('brief her tab', () => {
   it('shows how often you touched her in the side column when voice is off', async () => {
     draw(<HerTab {...props(await read('scr,read'))} />);
     const side = screen.getByRole('region', { name: '角色动态' });
-    expect(side.textContent).not.toContain('语音播报');
+    expect(side.textContent).not.toContain('语音输出');
     expect(side.textContent).toContain('互动触碰');
   });
 
@@ -57,7 +57,7 @@ describe('brief her tab', () => {
     expect(panel('工具执行')).toBeNull();
     expect(panel('桌面行为')).not.toBeNull();
     const side = screen.getByRole('region', { name: '角色动态' });
-    expect(side.textContent).toContain('语音播报');
+    expect(side.textContent).toContain('语音输出');
   });
 
   it('names why she spoke by agentd’s label', async () => {

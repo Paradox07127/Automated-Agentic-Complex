@@ -56,7 +56,7 @@ export function useRuntime(): RuntimeSnapshot | null {
   return runtime;
 }
 
-/** 最近播报's rows as native keeps them; empty until pushed. */
+/** 最近消息's rows as native keeps them; empty until pushed. */
 export function useRecent(): RecentAnnouncement[] {
   const [rows, setRows] = useState<RecentAnnouncement[]>([]);
   useEffect(() => getBridge().desktop.onRecent(setRows), []);

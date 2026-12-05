@@ -4,7 +4,7 @@ import type { CanonicalTaskId, Message, Question, Task } from '../../domain';
 export const TURN_STATE: Readonly<Record<string, string>> = { cancelled: '已取消', interrupted: '已中断', failed: '失败' };
 
 /** Turn sources other than typed text (history.py SOURCES). */
-export const TURN_SOURCE: Readonly<Record<string, string>> = { voice: '语音', proactive: '主动', announce: '播报', ritual: '例行', gift: '礼物', tap: '点击' };
+export const TURN_SOURCE: Readonly<Record<string, string>> = { voice: '语音', proactive: '主动', announce: '消息', ritual: '例行', gift: '礼物', tap: '点击' };
 
 const RUN_END: Readonly<Record<string, string>> = { failed: '失败', cancelled: '已取消', interrupted: '已中断' };
 const OUTCOME: Readonly<Record<string, string>> = { succeeded: '通过', failed: '未通过', needs_review: '待复核' };

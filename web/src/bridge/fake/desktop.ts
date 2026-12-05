@@ -24,7 +24,7 @@ function once<T>(value: () => T, cb: (v: T) => void): Unsubscribe {
   return () => void (live = false);
 }
 
-/** 最近播报 as native keeps it, newest first. */
+/** 最近消息 as native keeps it, newest first. */
 const RECENT: RecentAnnouncement[] = [
   { id: 'announce-41', text: '「周报草稿」已交付，在任务里看', time: '14:01', unread: true },
   { id: 'announce-40', text: '智能体会话 fix-login 已完成 │ 3 项测试未通过', time: '13:47', unread: true },

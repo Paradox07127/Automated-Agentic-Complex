@@ -7,6 +7,7 @@ import { demoNative } from '../../src/mock/settings';
 import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import type { Native } from '../../src/pages/settings/native';
+import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
 import { useSettingsModel } from '../../src/pages/settings/model';
 
@@ -66,7 +67,7 @@ describe('settings › 声音 › muted kinds', () => {
   });
 });
 
-describe('settings › 声音 › 通知送达', () => {
+describe('settings › 通用 › 通知送达', () => {
   beforeEach(async () => {
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
     native = await demoNative(null);
@@ -76,7 +77,7 @@ describe('settings › 声音 › 通知送达', () => {
   it('makes each kind one radio group: one Tab stop on its level, → picks the next level', async () => {
     render(
       <Harness>
-        <SpeakGroup />
+        <GeneralGroup />
       </Harness>,
     );
     const done = await screen.findByRole('radiogroup', { name: '完成' });

@@ -248,7 +248,7 @@ export const WaterfallDemos: Array<{ name: string; props: WaterfallProps }> = [
         { id: 'in', label: '接收输入', stages: [stage('接收输入', 0, 80, 'done')] },
         { id: 'ctx', label: '读取上下文', stages: [stage('读取上下文', 80, 300, 'done')] },
         { id: 'model', label: '模型调用', stages: [stage('模型调用', 380, 2400, 'done')] },
-        { id: 'tts', label: '播报', stages: [stage('播报', 2780, 320, 'interrupted')] },
+        { id: 'tts', label: '语音输出', stages: [stage('语音输出', 2780, 320, 'interrupted')] },
       ],
       marks: [{ atMs: 1240, label: '首字 1.24 s（模型后 0.86 s）' }, { atMs: 3100, label: '打断 │ ptt' }],
       selected: { row: 'model', index: 0 },

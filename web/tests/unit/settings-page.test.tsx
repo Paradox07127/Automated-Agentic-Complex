@@ -118,7 +118,7 @@ describe(' states and navigation', () => {
     await mount('&group=speak');
     const nav = await screen.findByRole('tablist', { name: '设置分组' });
     const speak = within(nav).getByRole('tab', { name: /交流/ });
-    expect(within(speak).getByRole('img').getAttribute('aria-label')).toBe('有需要注意的设置（语音服务未连接）');
+    expect(within(speak).getByRole('img').getAttribute('aria-label')).toBe('有需要注意的设置（语音合成未连接）');
     await waitFor(() => expect(document.querySelector('[data-row="tts"] [data-k="attn"]')?.textContent).toBe('需要注意'));
   });
 

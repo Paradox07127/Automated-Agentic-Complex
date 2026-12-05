@@ -1,4 +1,5 @@
 // `/diag/state` connections.tts → the voice state every surface shows.
+import type { VisualStateKey } from './states';
 import type { Health } from './system';
 import type { WireVoice } from './wire';
 
@@ -31,6 +32,17 @@ const TTS_RESULT: Readonly<Record<string, string>> = {
   start_failed: '语音模块启动出错',
   secret_store_unavailable: '系统凭据存储无法访问',
   base_failed: '底模下载失败',
+  'unsupported:no_model': '当前角色没带声音模型',
+  'unsupported:no_voice': '当前角色没有声线',
+  plugin_off: '语音已关闭',
+};
+
+/** Why agentd runs text only though the voice plug-in is on: said as 不支持：<why>. */
+const UNSUPPORTED: Readonly<Record<string, string>> = {
+  'unsupported:no_model': TTS_RESULT['unsupported:no_model']!,
+  'unsupported:no_voice': TTS_RESULT['unsupported:no_voice']!,
+  not_configured: 'GPT-SoVITS 服务未填写地址',
+  'not_configured:gsv_cpp': 'GPT-SoVITS 引擎未安装',
 };
 /** speech.py also reports `http_<status>` when the TTS answers with an error; the startup probe's reason is `probe:<code>`. */
 export const ttsText = (code: string): string => {
@@ -38,17 +50,46 @@ export const ttsText = (code: string): string => {
   return TTS_RESULT[c] ?? (/^http_\d+$/.test(c) ? `服务返回错误 ${c.slice(5)}` : '其他原因');
 };
 
-const SOURCE: Partial<Record<WireVoice['provider'], string>> = { 'remote-ws': '外部服务', 'local-gsv': '本机引擎' };
+const SOURCE: Partial<Record<WireVoice['provider'], string>> = { 'remote-ws': 'GPT-SoVITS 服务', 'local-gsv': 'GPT-SoVITS 引擎' };
 
 /** The label of agentd's voice `provider`; null for none. */
 export function voiceSource(provider: WireVoice['provider']): string | null {
   return SOURCE[provider] ?? null;
 }
 
-/** The state's label with agentd's reason: an off voice that was configured failed to start, an unreachable one says what
- *  failed and the whole seconds left until a retry. */
+/** The `voice_provider` setting's values and their names. */
+export const VOICE_PROVIDERS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'gsv_cpp', label: 'GPT-SoVITS 引擎' },
+  { value: 'gsv_remote', label: 'GPT-SoVITS 服务' },
+];
+
+/** The synthesis' lamp: ready or cold is ok, a probe or the base model download waits, anything that keeps it silent is broken. */
+export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, string] {
+  if (v.state === 'cold' && v.reason === 'base_downloading') return ['waiting', '底模下载中'];
+  if (v.state === 'ready' || v.state === 'cold') return ['ok', TEXT[v.state]];
+  if (v.state === 'unknown' || v.state === 'probing') return ['waiting', TEXT.probing];
+  if (v.state === 'off' && v.reason === 'plugin_off') return ['stopped', TTS_RESULT.plugin_off!];
+  // A voice off without a reason was never set up: no service address.
+  const why = v.state === 'off' ? UNSUPPORTED[v.reason ?? 'not_configured'] : undefined;
+  return ['broken', why ? `不支持：${why}` : voiceText(v.state, retryLeft, v.reason)];
+}
+
+/** Whether a reply is read out: 会出声 │ <provider> when it is, else the synthesis' own lamp. */
+export function voiceVerdict(v: Voice, provider: WireVoice['provider'] | null, retryLeft: number | null): [VisualStateKey, string] {
+  const [tone, text] = voiceLamp(v, retryLeft);
+  if (tone !== 'ok') return [tone, text];
+  const name = provider && voiceSource(provider);
+  return ['ok', name ? `会出声 │ ${name}` : '会出声'];
+}
+
+/** The state's label with agentd's reason: an off voice that was configured failed to start, one the character or the plug-in
+ *  rules out says so, an unreachable one says what failed and the whole seconds left until a retry. */
 export function voiceText(state: VoiceState, retryLeft: number | null, reason?: string | null): string {
-  if (state === 'off') return reason && reason !== 'not_configured' ? `启动失败：${ttsText(reason)}` : TEXT.off;
+  if (state === 'off') {
+    if (reason === 'plugin_off') return TTS_RESULT.plugin_off!;
+    if (!reason || reason === 'not_configured') return TEXT.off;
+    return UNSUPPORTED[reason] ? `不支持：${UNSUPPORTED[reason]}` : `启动失败：${ttsText(reason)}`;
+  }
   if (state === 'cold' && reason === 'base_downloading') return '底模下载中';
   if (state !== 'unreachable') return TEXT[state];
   const text = reason ? `${TEXT.unreachable}：${ttsText(reason)}` : TEXT.unreachable;
@@ -57,8 +98,10 @@ export function voiceText(state: VoiceState, retryLeft: number | null, reason?: 
 
 const SHORT: Record<VoiceState, string> = { unknown: '检测中', probing: '检测中', ready: '就绪', cold: '待唤醒', unreachable: '无法连接', off: '未配置' };
 
-/** The state in a word or two for a one-line status cell; an off voice that was configured is 启动失败. */
+/** The state in a word or two for a one-line status cell; an off voice that was configured is 启动失败, one ruled out 不支持. */
 export function voiceShort(state: VoiceState, reason?: string | null): string {
   if (state === 'cold' && reason === 'base_downloading') return '下载底模';
+  if (state === 'off' && reason === 'plugin_off') return '已关闭';
+  if (state === 'off' && reason && UNSUPPORTED[reason] && reason !== 'not_configured') return '不支持';
   return state === 'off' && reason && reason !== 'not_configured' ? '启动失败' : SHORT[state];
 }

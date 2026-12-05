@@ -30,7 +30,7 @@ export function turnsView(rows: readonly WireTraceTurn[], start: number, end: nu
 }
 
 /** input.received sources (trace_format.py). */
-const SOURCE_LABEL: Readonly<Record<string, string>> = { text: '对话', voice: '语音', proactive: '主动发言', announce: '播报', ritual: '仪式', gift: '礼物', background: '后台任务' };
+const SOURCE_LABEL: Readonly<Record<string, string>> = { text: '对话', voice: '语音', proactive: '主动发言', announce: '消息', ritual: '仪式', gift: '礼物', background: '后台任务' };
 export const sourceLabel = (source: string): string => SOURCE_LABEL[source] ?? source;
 
 /** judge.decided `backend` (trace_format.py). */

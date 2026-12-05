@@ -47,7 +47,7 @@ describe('plug-in switches', () => {
   it('fill every plug-in from saved settings, a missing or odd value taking the manifest default', () => {
     expect(pluginState({})).toEqual(DEFAULT_PLUGINS);
     expect(DEFAULT_PLUGINS.light_ai).toBe(true);
-    expect(Object.entries(DEFAULT_PLUGINS).filter(([, on]) => on).map(([id]) => id)).toEqual(['light_ai']);
+    expect(Object.entries(DEFAULT_PLUGINS).filter(([, on]) => on).map(([id]) => id)).toEqual(['light_ai', 'voice']);
     expect(pluginState({ 'plugins.daily_brief': true, 'plugins.screen_reading': 'yes' })).toEqual({ ...DEFAULT_PLUGINS, daily_brief: true });
   });
 });
@@ -193,16 +193,17 @@ describe('core pages with the plug-ins at their defaults', () => {
 describe('settings › the plug-in bands', () => {
   const band = (id: string) => document.querySelector(`[data-row="plugins.${id}"]`) as HTMLElement;
 
-  it('give eight plug-ins a band with a switch each in the group they affect; AI has its one 「AI 对话」 switch instead', async () => {
+  it('give nine plug-ins a band with a switch each in the group they affect; AI has its one 「AI 对话」 switch instead', async () => {
     const bands: Record<string, string[]> = {
       perm: ['电脑操作', '派发任务与定时任务', '外部接入', '动作生成', '视频动捕'],
       privacy: ['屏幕感知', '屏幕识读', '智能体会话', '每日简报功能'],
-      kernel: ['轻量 AI（对话、语音、记忆）'],
+      kernel: ['轻量 AI（对话、记忆）'],
+      speak: ['语音'],
     };
     for (const [group, names] of Object.entries(bands)) {
       await mount(`&group=${group}`);
       await screen.findAllByRole('switch');
-      if (group === 'kernel') await screen.findByRole('switch', { name: '轻量 AI（对话、语音、记忆）' });
+      if (group === 'kernel') await screen.findByRole('switch', { name: '轻量 AI（对话、记忆）' });
       const shown = [...document.querySelectorAll('[data-row^="plugins."]')];
       expect(shown.map((b) => within(b as HTMLElement).getByRole('switch').getAttribute('aria-label')), group).toEqual(names);
       cleanup();

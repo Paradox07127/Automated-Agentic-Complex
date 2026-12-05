@@ -15,7 +15,7 @@ function voiceTestFailure(reason: string | null): string {
   return text[reason ?? ''] ?? '测试未通过';
 }
 
-/** 测试连接 of the voice service in use (settings and the guide), with `token` when one is on screen. `pending`: the card has a
+/** 测试连接 of the voice provider in use (settings and the guide), with `token` when one is on screen. `pending`: the card has a
  *  draft, so the running address is not the one shown. */
 export function VoiceTestRow({ token, pending = false, indent }: { token: string; pending?: boolean; indent?: boolean }) {
   const { agentdOff } = useSettings();
@@ -28,7 +28,7 @@ export function VoiceTestRow({ token, pending = false, indent }: { token: string
       const r = await testVoice(t ? { token: t } : {});
       setTest({ ok: r.ok, text: r.ok ? `通过 │ 首包延迟 ${r.first_audio_ms} ms` : voiceTestFailure(r.reason) });
     } catch (e) {
-      setTest({ ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? '语音服务未启用' : failure(e).text });
+      setTest({ ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? '语音合成未启用' : failure(e).text });
     }
     setTesting(false);
   };
@@ -73,7 +73,7 @@ export function TtsSecretRows({ pending }: { pending: boolean }) {
         id="ttsToken"
         title="令牌"
         desc={diag.voiceTokenSet ? '令牌已保存' : '令牌仅保存于后台服务，不予回显'}
-        info="令牌仅保存于后台服务；更改语音服务地址后将自动清除旧令牌。"
+        info="令牌仅保存于后台服务；更改 GPT-SoVITS 服务地址后将自动清除旧令牌。"
         control={
           <>
             <Field type="password" label="令牌" placeholder="粘贴令牌" value={token} disabled={agentdOff} onChange={setToken} />

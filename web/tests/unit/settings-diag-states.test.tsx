@@ -85,7 +85,7 @@ describe('settings error state', () => {
 describe('浮层背景 row', () => {
   it('is gone: the overlays draw their own background', async () => {
     mount(SettingsPage, '&group=speak');
-    await screen.findByRole('region', { name: '通知送达' });
+    await screen.findByRole('region', { name: '主动交互' });
     expect(screen.queryByRole('radiogroup', { name: '浮层背景' })).toBeNull();
     expect(document.getElementById('set-overlay_background')).toBeNull();
     expect(searchSettings('浮层背景')).toEqual([]);

@@ -202,7 +202,7 @@ describe('onboarding recovery contract', () => {
     await waitFor(() => expect(lamp()).toBe(ok));
     await act(async () => focus());
     await waitFor(() => expect(h.count('GET', '/diag/state')).toBe(2));
-    fireEvent.click(screen.getByRole('switch', { name: '轻量 AI（对话、语音、记忆）' }));
+    fireEvent.click(screen.getByRole('switch', { name: '轻量 AI（对话、记忆）' }));
     await waitFor(() => expect(lamp()).toBe(restarting));
     await waitFor(() => expect(h.count('GET', '/diag/state')).toBe(3), { timeout: 1700 });
     expect(lamp()).toBe(restarting);
@@ -224,7 +224,7 @@ describe('onboarding recovery contract', () => {
     } });
     await openChat();
     await waitFor(() => expect(lamp()).toBe(ok));
-    fireEvent.click(screen.getByRole('switch', { name: '轻量 AI（对话、语音、记忆）' }));
+    fireEvent.click(screen.getByRole('switch', { name: '轻量 AI（对话、记忆）' }));
     await waitFor(() => expect(lamp()).toBe(restarting));
     now += 61_000;
     await waitFor(() => expect(lamp()).toBe('后台服务尚未完成重启'), { timeout: 2400 });

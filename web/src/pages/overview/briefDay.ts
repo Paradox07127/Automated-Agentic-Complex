@@ -93,7 +93,7 @@ export const ITEMS: Record<BriefItemId, ItemMeta> = {
   say: { name: '主动发言', src: '角色主动发起交互的次数', unit: '次', need: [] },
   motion: { name: '动作播放', src: '角色在桌面上播放的动作次数', unit: '次', need: [] },
   touch: { name: '互动触碰', src: '摸头、脸颊交互、拖动与右键轮盘', unit: '次', need: [] },
-  voice: { name: '语音播报', src: '语音合成播放总时长', unit: '', kind: 'sec', need: ['voice'] },
+  voice: { name: '语音输出', src: '语音合成播放总时长', unit: '', kind: 'sec', need: ['voice'] },
   mem: { name: '新增记忆', src: '写入记忆库的事实条目', unit: '条', need: [] },
   cost: { name: '模型用量费用（按记账日）', src: '对话、执行内核与记忆整理消耗', unit: '', kind: 'usd', need: [] },
   code: { name: '智能体会话', src: 'Claude Code、Codex 会话数', unit: '个', need: ['code'] },
@@ -110,7 +110,7 @@ export const SWITCH_LABEL: Record<BriefSwitch, string> = {
   shot: '屏幕识读附带截图',
   code: '读取智能体会话',
   agent: '派发任务与定时任务',
-  voice: '语音播报',
+  voice: '语音输出',
 };
 
 export const DEFAULT_PINS: BriefItemId[] = ['done', 'err', 'turn', 'fg', 'say', 'cost'];

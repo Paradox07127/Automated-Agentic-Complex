@@ -51,7 +51,7 @@
 ### Voice
 
 - **Voice input / Push-to-talk (macOS)**: Hold the right `Option` key to speak and release to send; speech recognition runs locally via macOS speech frameworks.
-- **Voice output (TTS)**: Replies can be read aloud when an external TTS service is configured in Settings › 服务 (Services). **Without an external TTS service configured, replies are shown as text only (no voice output).**
+- **Voice output (TTS)**: Replies are read aloud by the provider picked in Settings › 服务 › 语音合成 (Services › Speech synthesis), shared by all characters and switched to each character's voice: 「GPT-SoVITS 引擎」 synthesizes on this computer from the voice model in the character package (downloading a base model of about 2.4 GB before first use), 「GPT-SoVITS 服务」 connects to a GPT-SoVITS you deploy. **When nothing can read a reply, it is shown as text only, with the reason under Settings › 交流 › 语音输出 (no system text-to-speech fallback).**
 
 ### Awareness, privacy and computer use
 
@@ -203,7 +203,7 @@ AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/pytho
 
 These services run separately and are deployed by the user; the app stores only their URLs and tokens and contains no model weights or images:
 
-- **Speech synthesis service**: HTTP service based on GPT-SoVITS providing character voices. Configure in Settings › 服务 › TTS 语音合成服务; see [deploying the voice service](docs/guides/tts-deploy.en.md).
+- **GPT-SoVITS service**: HTTP service based on GPT-SoVITS providing character voices, shared by all characters. Pick 「GPT-SoVITS 服务」 under Settings › 服务 › 语音合成, then enter its URL or SSH/local-command setup; see [deploying the voice service](docs/guides/tts-deploy.en.md).
 - **Motion generation service**: HTTP service in `motion/` generating motion clips from text prompts (currently backed by NVIDIA Kimodo). Configure under Settings › 服务 › 动作生成服务 (no full deployment guide yet).
 
 ## Community

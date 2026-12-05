@@ -7,7 +7,7 @@ import styles from './NewsBanner.module.css';
 
 /** 横幅里的一条。 */
 export interface NewsItem {
-  /** 种类：提醒、交付、播报 */
+  /** 种类：提醒、交付、消息 */
   kind: string;
   title: string;
   /** 时间，照来源页的写法 */
@@ -15,7 +15,7 @@ export interface NewsItem {
   go: () => void;
 }
 
-/** 消息横幅（游戏 BannerNode）：深色卡、左缘黄光，种类黄块和时间在上、标题在下，一次一条，6 秒自动翻，两侧箭头和页点手动翻。给了 `count` 是未读播报：写「第几 / 共几 未读」，右上「全部已读」。 */
+/** 消息横幅（游戏 BannerNode）：深色卡、左缘黄光，种类黄块和时间在上、标题在下，一次一条，6 秒自动翻，两侧箭头和页点手动翻。给了 `count` 是未读消息：写「第几 / 共几 未读」，右上「全部已读」。 */
 export interface NewsBannerProps {
   /** 在舞台上的位置和大小 */
   box: Box;
@@ -131,6 +131,6 @@ export const NewsBannerDemos: Array<{ name: string; props: NewsBannerProps }> = 
   { name: 'empty', props: { box: { width: 236, height: 60 }, items: [], still: true } },
   {
     name: 'unread',
-    props: { box: { width: 320, height: 70 }, items: [{ kind: '播报', title: '构建跑完了，3 个测试没过', at: '14:21', go: noop }, ...NEWS], still: true, count: 3, onReadAll: noop },
+    props: { box: { width: 320, height: 70 }, items: [{ kind: '消息', title: '构建跑完了，3 个测试没过', at: '14:21', go: noop }, ...NEWS], still: true, count: 3, onReadAll: noop },
   },
 ];

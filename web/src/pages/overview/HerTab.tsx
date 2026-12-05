@@ -127,7 +127,7 @@ export function HerTab({ day }: BriefTabProps) {
                   <small>m</small>
                 </>
               }
-              k="语音播报"
+              k="语音输出"
             />
           ) : (
             <Big

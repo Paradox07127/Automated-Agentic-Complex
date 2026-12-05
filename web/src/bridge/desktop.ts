@@ -198,14 +198,14 @@ export interface DesktopOps {
   notice(text: string): void;
   /** Her line or thought the bubble's timer put away before the user looked at it; the status chip counts it. */
   unread(item: UnreadItem): void;
-  /** 最近播报: the last 20 announcements, newest first. */
+  /** 最近消息: the last 20 announcements, newest first. */
   onRecent(cb: (rows: RecentAnnouncement[]) => void): Unsubscribe;
   /** Marks one read and opens its session in the main window when it has one. */
   openAnnouncement(id: string): Promise<void>;
   markAllRead(): Promise<void>;
 }
 
-/** A 最近播报 row; `time` is the local `HH:mm` it came at. */
+/** A 最近消息 row; `time` is the local `HH:mm` it came at. */
 export interface RecentAnnouncement {
   id: string;
   text: string;

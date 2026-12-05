@@ -70,6 +70,11 @@
   padding: 6px 0 0 16px;
 }
 
+/* The voice providers' rows: one radio group, laid out as rows. */
+.providers {
+  display: block;
+}
+
 @container setp (max-width: 1040px) {
   .head {
     grid-template-columns: minmax(0, 1fr);

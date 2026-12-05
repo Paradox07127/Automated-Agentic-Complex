@@ -21,6 +21,7 @@ import {
   WIRE_DIAG_HOOKS,
   WIRE_DIAG_TURN,
   WIRE_OBSERVATION,
+  WIRE_TTS,
   WIRE_TTS_LOCAL,
 } from './fixtures';
 import { BY_CHANNEL, demoParam, SPARSE_BY_CALL, SPARSE_BY_CHANNEL, SPARSE_TURNS, use } from './diagDemo';
@@ -327,9 +328,14 @@ export const SUMMARY_RUNS: WireSummaryRun[] = [
 ];
 
 const ok = (body: unknown) => ({ status: 200, body });
-/** `demo=voice-local` / `demo=voice-local-base`: the current character speaks through the bundled engine, ready or with its base model downloading. */
+/** `demo=voice-local` / `demo=voice-local-base`: the current character speaks through GPT-SoVITS 引擎, ready or with its base model downloading;
+ *  `demo=voice-unsupported`: the engine is picked but the current package carries no voice model. */
 const localVoice = (): WireDiagState | null => {
-  const tts = { 'voice-local': WIRE_TTS_LOCAL.ready, 'voice-local-base': WIRE_TTS_LOCAL.base_downloading }[demoParam() ?? ''];
+  const tts = {
+    'voice-local': WIRE_TTS_LOCAL.ready,
+    'voice-local-base': WIRE_TTS_LOCAL.base_downloading,
+    'voice-unsupported': { ...WIRE_TTS.off, reason: 'unsupported:no_model' },
+  }[demoParam() ?? ''];
   return tts ? { ...DIAG_STATE, connections: { ...DIAG_STATE.connections, tts } } : null;
 };
 /** `state=` of the page URL (`#/diag?state=…`); real agentd never sees it. */

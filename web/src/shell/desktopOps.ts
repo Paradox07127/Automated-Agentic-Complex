@@ -60,4 +60,4 @@ export const look = () => runOp('look', () => getBridge().app.look(), '正在识
 export const openQuickInput = () => runOp('quickInput', () => getBridge().app.openQuickInput(), '已打开快速输入', () => '无法打开快速输入');
 
 export const stopSpeech = () =>
-  runOp('stopSpeech', () => getBridge().avatar.stopSpeech(), '已停止语音播报', (e) => `未能停止语音播报：${codeOf(e) === 'failed' ? '角色渲染进程未连接' : '角色渲染进程无响应'}`);
+  runOp('stopSpeech', () => getBridge().avatar.stopSpeech(), '已停止语音输出', (e) => `未能停止语音输出：${codeOf(e) === 'failed' ? '角色渲染进程未连接' : '角色渲染进程无响应'}`);

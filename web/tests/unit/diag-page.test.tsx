@@ -67,7 +67,7 @@ describe('diag page', () => {
     mount('tab=proc');
     const proc = (k: string) => document.querySelector<HTMLElement>(`[data-nav-target="proc-${k}"]`);
     await waitFor(() => expect(proc('voice')).not.toBeNull());
-    expect(proc('voice')!.textContent).toContain('本机语音引擎');
+    expect(proc('voice')!.textContent).toContain('GPT-SoVITS 引擎');
     expect(proc('voice')!.textContent).toMatch(/pid \d+/);
     expect(proc('voiceText')!.textContent).toContain('语音文本前端');
     expect(within(proc('voiceText')!).queryByRole('button', { name: '重启' })).toBeNull();

@@ -45,7 +45,7 @@ export function joinCommand(argv: string[]): string {
   return argv.map(quoteArg).join(' ');
 }
 
-export const SERVICE_NAME: Record<ServiceId, string> = { tts: '语音服务', motion: '动作服务', mocap: '动捕服务', llm: '自建模型接口（兼容 API）' };
+export const SERVICE_NAME: Record<ServiceId, string> = { tts: '语音合成', motion: '动作服务', mocap: '动捕服务', llm: '自建模型接口（兼容 API）' };
 
 /** The card's row id, which is also its draft key. */
 export const serviceRow = (id: ServiceId) => `svc_${id}`;
@@ -92,7 +92,7 @@ const SAVE_REASON: Record<SaveError, string> = {
   unknown_service: '应用未识别该服务',
 };
 
-export const TOKEN_CLEARED = '语音服务地址已更改，原有令牌已清除，请在「设置 › 服务 › 语音服务」中重新保存令牌';
+export const TOKEN_CLEARED = 'GPT-SoVITS 服务地址已更改，原有令牌已清除，请在「设置 › 服务 › 语音合成」中重新保存令牌';
 
 /** A field the check or the shell refused, with its reason. */
 export interface ServiceRejected { field: string; message: string }

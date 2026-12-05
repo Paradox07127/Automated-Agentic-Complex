@@ -185,7 +185,7 @@ function SettingsBody() {
   };
 
   const attention: Record<string, string> = {};
-  if (data.view.voice?.state === 'unreachable') attention.tts = '语音服务未连接';
+  if (data.view.voice?.state === 'unreachable') attention.tts = '语音合成未连接';
   for (const p of perms) if (p.state === 'denied' || p.state === 'notDetermined') attention[p.kind] = `${p.label}未授予`;
   if (runtime && !runtime.ready) attention.kcur = '执行内核未就绪';
   const reasons: Partial<Record<GroupId, string[]>> = {};

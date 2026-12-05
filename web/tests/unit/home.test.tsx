@@ -50,7 +50,7 @@ const TODAY_READS = ['/agent/snapshot', '/sessions', '/agent/runs', '/trace/turn
 const names = (group: HTMLElement) => within(group).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
 /** The left keys. */
 const LEFT = (...ids: string[]) => ids.map(title);
-const ACTIONS = ['派发任务', '搜索', '快速输入', '屏幕识读', '停止语音播报'];
+const ACTIONS = ['派发任务', '搜索', '快速输入', '屏幕识读', '停止语音输出'];
 /** The right-hand list with every plug-in on, outside 开发者模式; 时间 goes with 屏幕感知. */
 const RIGHT = [...ACTIONS, '定时', '档案', '回顾', '外观', '动作表', 'MMD', '角色当日动态', '时间', '能力', '感知'];
 /** Appended in 开发者模式. */

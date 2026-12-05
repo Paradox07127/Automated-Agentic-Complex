@@ -72,9 +72,9 @@ describe('settings › 服务 › 组件', () => {
     expect(row('Pi 运行时').textContent).toContain('182 MB');
     expect(within(row('Pi 运行时')).queryByRole('button')).toBeNull();
     // A newer version downloading: its progress in place of 更新.
-    expect(within(row('本机语音引擎')).getByRole('meter', { name: '本机语音引擎 下载进度' }).getAttribute('aria-valuenow')).toBe('42');
-    expect(row('本机语音引擎').textContent).toContain('42%');
-    expect(within(row('本机语音引擎')).queryByRole('button')).toBeNull();
+    expect(within(row('GPT-SoVITS 引擎')).getByRole('meter', { name: 'GPT-SoVITS 引擎 下载进度' }).getAttribute('aria-valuenow')).toBe('42');
+    expect(row('GPT-SoVITS 引擎').textContent).toContain('42%');
+    expect(within(row('GPT-SoVITS 引擎')).queryByRole('button')).toBeNull();
     // Installable and not installed.
     expect(within(row('声线权重 · Si')).getByRole('button', { name: '安装声线权重 · Si' })).toBeTruthy();
     // A failed install says why and can be tried again.
@@ -134,7 +134,7 @@ describe('settings › 服务 › 组件', () => {
     const removed: MockRoute = { method: 'POST', path: '/components/remove', handler: () => ({ status: 200, body: { ...installed, store: { installed: [] } } }) };
     const used: ComponentInUse[] = [{ id: 'voice.gsv', version: '1.1.0', bytes: 4096, source: 'store' }];
     const { restart, request } = await draw([sequence([installed]), removed], used);
-    await act(async () => void fireEvent.click(within(row('本机语音引擎')).getByRole('button', { name: '移除本机语音引擎' })));
+    await act(async () => void fireEvent.click(within(row('GPT-SoVITS 引擎')).getByRole('button', { name: '移除GPT-SoVITS 引擎' })));
     expect(request).toHaveBeenCalledWith('POST', '/components/remove', { id: 'voice.gsv' });
     expect(restart).toHaveBeenCalledTimes(1);
     expect(restart).toHaveBeenCalledWith('agentd');

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import type { VisualStateKey } from '../../src/domain/states';
+import { stateVisual } from '../../src/domain/status';
 import type { WireBlacklist, WireDiagConnections, WireRuntimePublic } from '../../src/domain/wire';
 import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION, WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
@@ -143,7 +145,7 @@ describe('native rows (settings.schema / read / save)', () => {
   });
 
   it('marks a restart from the schema flag only (backend yes, notification routing no)', async () => {
-    render(<Harness d={d}><SpeakGroup /><ActGroup /><ApplyBar /></Harness>);
+    render(<Harness d={d}><GeneralGroup /><ActGroup /><ApplyBar /></Harness>);
     await click(screen.getByRole('radio', { name: '完成：不提示' }));
     expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
     await click(screen.getByRole('switch', { name: '外部接入' }));
@@ -252,7 +254,7 @@ describe('native rows (settings.schema / read / save)', () => {
 
   it('marks a restart by each row\'s schema even when the shell answers restart=backend', async () => {
     vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'backend', notApplied: [] });
-    render(<Harness d={d}><SpeakGroup /><ApplyBar /></Harness>);
+    render(<Harness d={d}><GeneralGroup /><ApplyBar /></Harness>);
     await click(screen.getByRole('radio', { name: '完成：不提示' }));
     expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
   });
@@ -275,9 +277,9 @@ describe('native app actions', () => {
     caps.revealInFinder = false;
     try {
       const action = vi.spyOn(window.agenticComplex!.app, 'action');
-      render(<Harness d={d}><SpeakGroup /><DataGroup /><AboutGroup /></Harness>);
+      render(<Harness d={d}><GeneralGroup /><DataGroup /><AboutGroup /></Harness>);
       await click(screen.getByRole('button', { name: '测试审批卡' }));
-      await click(screen.getByRole('button', { name: '测试播报' }));
+      await click(screen.getByRole('button', { name: '测试消息' }));
       await click(within(document.getElementById('set-datadir')!).getByRole('button', { name: /打开/ }));
       await click(within(document.getElementById('set-logdir')!).getByRole('button', { name: /打开/ }));
       expect(action.mock.calls.map((c) => c[0])).toEqual(['test_approval_card', 'test_announcement', 'open_data_folder', 'reveal_logs']);
@@ -512,11 +514,11 @@ describe('隐私 and 数据 through agentd', () => {
     expect(document.querySelector('[data-row="tts"]')?.textContent).toContain('无法连接：连接断开');
   });
 
-  it('shows the voice as 未检测 before any speech has ended', () => {
+  it('shows the voice as 检测中 before any speech has ended', () => {
     const diag: WireDiagSlice = { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_DIAG_CONNECTIONS.tts, state: 'unknown' } } };
     expect(diagView(diag).voice?.state).toBe('unknown');
     render(<Harness d={{ ...d, diag }}><SpeakGroup /></Harness>);
-    expect(document.querySelector('[data-row="tts"]')?.textContent).toContain('未检测');
+    expect(document.querySelector('[data-row="tts"]')?.textContent).toContain('检测中');
   });
 });
 
@@ -526,15 +528,13 @@ describe('语音状态', () => {
     return { ...d, native, diag: { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, tts } } };
   };
   const row = () => document.querySelector('[data-row="tts"]');
-  const sourceSeg = () => screen.queryByRole('radiogroup', { name: '语音服务' });
 
-  it('puts the voice row under 未接入 without the token row for a build with no TTS', () => {
-    const { tts: _unset, ...saved } = d.native.saved;
-    render(<Harness d={{ ...withTts(WIRE_TTS.off), native: { ...d.native, saved } }}><SpeakGroup /></Harness>);
-    expect(row()?.closest('[data-stub="PowerState"]')?.getAttribute('data-state')).toBe('unlinked');
-    expect(row()?.textContent).toContain('当前仅文字回复');
+  it('says on 语音合成 why a build with no TTS reads nothing out, without a 未接入 strip or the token row', () => {
+    render(<Harness d={withTts(WIRE_TTS.off, { voiceProvider: 'gsv_remote' })}><SpeakGroup /></Harness>);
+    expect(row()?.closest('[data-stub="PowerState"]')).toBeNull();
+    expect(row()?.textContent).toContain('GPT-SoVITS 服务');
+    expect(row()?.textContent).toContain('不支持：GPT-SoVITS 服务未填写地址');
     expect(document.querySelector('[data-row="ttsToken"]')).toBeNull();
-    expect(sourceSeg()).toBeNull();
   });
 
   it.each([
@@ -545,20 +545,21 @@ describe('语音状态', () => {
     expect(row()?.textContent).toContain(text);
   });
 
-  it('says the text-only fallback on an unreachable voice, and keeps the usual line when ready', () => {
-    const { unmount } = render(<Harness d={withTts(WIRE_TTS.unreachable)}><SpeakGroup /></Harness>);
-    expect(row()?.textContent).toContain('当前仅使用文字回复');
+  it('names the provider in use on 语音合成 with its state, and leads to 服务', async () => {
+    const goRow = vi.fn();
+    const { unmount } = render(<Harness d={withTts(WIRE_TTS.ready)} goRow={goRow}><SpeakGroup /></Harness>);
+    expect(row()?.textContent).toContain('GPT-SoVITS 服务');
+    expect(row()?.textContent).toContain('就绪');
+    await click(within(row() as HTMLElement).getByRole('button', { name: '前往服务' }));
+    expect(goRow).toHaveBeenCalledWith('svc_tts', 'services');
     unmount();
-    render(<Harness d={withTts(WIRE_TTS.ready)}><SpeakGroup /></Harness>);
-    expect(row()?.textContent).toContain('角色包没有自带声音模型时，需自行部署外部语音服务并在「服务」中配置地址');
-    expect(row()?.textContent).not.toContain('只显示文字');
+    render(<Harness d={withTts(WIRE_TTS.unreachable)}><SpeakGroup /></Harness>);
+    expect(row()?.textContent).toContain('无法连接：连接断开');
   });
 
-  it('names the bundled engine for a character with its own voice model, without the external service row', () => {
+  it('names GPT-SoVITS 引擎 for a character that speaks through it', () => {
     const { unmount } = render(<Harness d={withTts(WIRE_TTS_LOCAL.ready)}><SpeakGroup /></Harness>);
-    expect(row()?.textContent).toContain('本机引擎');
-    expect(row()?.textContent).toContain('角色包自带声音模型，在本机合成');
-    expect(document.querySelector('[data-row="ttsJump"]')).toBeNull();
+    expect(row()?.textContent).toContain('GPT-SoVITS 引擎');
     unmount();
     render(<Harness d={withTts(WIRE_TTS_LOCAL.base_downloading)}><SpeakGroup /></Harness>);
     expect(row()?.textContent).toContain('底模下载中');
@@ -585,8 +586,40 @@ describe('语音状态', () => {
     render(<Harness d={withTts(WIRE_TTS.cold)}><SpeakGroup /></Harness>);
     request.mockResolvedValueOnce({ status: 0, body: null, error: { code: 'offline' } } as never);
     await click(within(row() as HTMLElement).getByRole('button', { name: '重新连接' }));
-    expect(screen.getByTestId('toast').textContent).toBe('重新连接语音服务失败：后台已断开');
+    expect(screen.getByTestId('toast').textContent).toBe('重新连接语音合成失败：后台已断开');
     expect(row()?.textContent).toContain('冷启动（第一句会慢）');
+  });
+});
+
+describe('语音输出状态灯', () => {
+  const withTts = (tts: WireDiagConnections['tts'], saved?: Native['saved']): Loaded => {
+    const native = saved ? { ...d.native, saved: { ...d.native.saved, ...saved } } : d.native;
+    return { ...d, native, diag: { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, tts } } };
+  };
+  const off = (reason: string): WireDiagConnections['tts'] => ({ ...WIRE_TTS.off, reason });
+  const lamps = () => [...document.querySelectorAll('[data-row="mute"] [data-stub="StatusLamp"]')].map((l) => [l.getAttribute('data-tone'), l.textContent]);
+  const tone = (k: VisualStateKey) => stateVisual(k).tone;
+
+  it.each([
+    ['a ready service', WIRE_TTS.ready, 'ok', '会出声 │ GPT-SoVITS 服务'],
+    ['a cold service', WIRE_TTS.cold, 'ok', '会出声 │ GPT-SoVITS 服务'],
+    ['a ready engine', WIRE_TTS_LOCAL.ready, 'ok', '会出声 │ GPT-SoVITS 引擎'],
+    ['a probe', WIRE_TTS.probing, 'waiting', '检测中'],
+    ['the base model downloading', WIRE_TTS_LOCAL.base_downloading, 'waiting', '底模下载中'],
+    ['a package without a voice model', off('unsupported:no_model'), 'broken', '不支持：当前角色没带声音模型'],
+    ['a character without a voice', off('unsupported:no_voice'), 'broken', '不支持：当前角色没有声线'],
+    ['a service without an address', WIRE_TTS.off, 'broken', '不支持：GPT-SoVITS 服务未填写地址'],
+    ['an engine not installed', off('not_configured:gsv_cpp'), 'broken', '不支持：GPT-SoVITS 引擎未安装'],
+    ['an unreachable service', WIRE_TTS.unreachable, 'broken', '无法连接：连接断开'],
+  ] as const)('says %s beside 语音输出', (_what, tts, state, text) => {
+    render(<Harness d={withTts(tts)}><SpeakGroup /></Harness>);
+    expect(document.querySelector('[data-row="mute"]')?.textContent).toContain('语音输出');
+    expect(lamps()).toEqual([[tone(state), text]]);
+  });
+
+  it('puts no lamp beside 仅文字', () => {
+    render(<Harness d={withTts(WIRE_TTS.ready, { mute: true })}><SpeakGroup /></Harness>);
+    expect(lamps()).toEqual([]);
   });
 });
 
@@ -662,7 +695,7 @@ describe('外部语音服务', () => {
     render(<Harness d={d}><TtsSecretRows pending={false} /></Harness>);
     request.mockResolvedValueOnce({ status: 503, body: { error: 'no_tts' }, error: { code: 'no_tts' } } as never);
     await click(screen.getByRole('button', { name: '测试' }));
-    expect(testRow()?.textContent).toContain('语音服务未启用');
+    expect(testRow()?.textContent).toContain('语音合成未启用');
   });
 
   it('saves the token through POST /voice/token and never reads it back', async () => {
@@ -681,7 +714,7 @@ describe('外部语音服务', () => {
 describe('AI 对话 over the AI tab', () => {
   it('holds the account and model rows under the switch and folds them into one line while it is off', async () => {
     const { unmount } = render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
-    expect(screen.getByRole('switch', { name: '轻量 AI（对话、语音、记忆）' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: '轻量 AI（对话、记忆）' })).toBeTruthy();
     expect(document.querySelector('[data-row="svc"]')).not.toBeNull();
     expect(screen.getByRole('region', { name: '模型' })).toBeTruthy();
     unmount();

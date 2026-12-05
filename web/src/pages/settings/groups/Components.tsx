@@ -47,7 +47,7 @@ export interface ComponentRow {
 }
 
 /** The components the shell can take from the store, named when the index does not name them. */
-const NAMES: Readonly<Record<string, string>> = { 'harness.pi': 'Pi 运行时', 'voice.gsv': '本机语音引擎' };
+const NAMES: Readonly<Record<string, string>> = { 'harness.pi': 'Pi 运行时', 'voice.gsv': 'GPT-SoVITS 引擎' };
 
 /** One row per id of `components.list`, the index and the store, in that order. */
 export function componentRows(used: readonly ComponentInUse[], body: WireComponents | null): ComponentRow[] {

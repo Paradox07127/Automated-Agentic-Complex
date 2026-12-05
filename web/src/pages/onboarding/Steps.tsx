@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { getBridge, type OnboardingStep } from '../../bridge';
 import { hotkeyText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
+import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
 import { Btn, CharacterArt, ErrBar, Field, Select } from '../../ui';
@@ -124,7 +125,7 @@ export function StepChar({ o }: { o: Onboarding }) {
         <SetRow
           id="onDesk"
           title={`已选择 ${c.name}`}
-          desc={c.voice ? '包含角色声线：连接语音服务后可进行语音播报' : '无配套声线：将以文字形式回复'}
+          desc={c.voice ? '包含角色声线：可用语音输出念出回答' : '无配套声线：将以文字形式回复'}
           control={<StatusLamp size="sm" state={DESK[o.desk][0]} label={DESK[o.desk][1]} />}
         />
       )}
@@ -292,6 +293,8 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
   const ready = g.talks && (g.configured || g.test.state === 'ok');
   const copy = doneCopy(her?.name ?? null, ready);
   const quick = o.hotkeys.hk_quick ?? String(model.value('hk_quick') ?? '');
+  const { voice, voiceSource: source } = g.ctx.diag;
+  const [voiceTone, voiceLabel]: [VisualStateKey, string] = voice ? voiceLamp(voice, null) : ['idle', '仅文字回复'];
   const lines: Array<[string, ReactNode, ReactNode]> = [
     ['角色', her ? <StatusLamp size="sm" state={DESK[o.desk][0]} label={o.desk === 'here' ? `${her.name} 已在桌面运行` : `${her.name} │ ${DESK[o.desk][1]}`} /> : <StatusLamp size="sm" state="idle" label="未选择角色" />, !her && <Btn variant="link" onClick={() => goto(1)}>导入</Btn>],
     [
@@ -300,8 +303,10 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
       g.talks && !ready && <Btn variant="link" onClick={() => goto(2)}>前往配置</Btn>,
     ],
     [
-      '语音播报',
-      her && !her.voice ? <StatusLamp size="sm" state="idle" label="无配套声线（仅文字）" /> : g.talks && g.ctx.diag.voice != null && !g.ctx.diag.voiceNone && g.ctx.diag.voice?.state === 'ready' ? <StatusLamp size="sm" state="ok" label="外部语音服务已连接" /> : <StatusLamp size="sm" state="idle" label="仅文字回复" />,
+      labelOf('mute'),
+      her && !her.voice ? <StatusLamp size="sm" state="idle" label="无配套声线（仅文字）" />
+        : !g.talks ? <StatusLamp size="sm" state="idle" label="仅文字回复" />
+        : <StatusLamp size="sm" state={voiceTone} label={voiceTone === 'ok' ? `${voiceSource(source?.provider ?? 'none') ?? labelOf('tts')}已就绪` : voiceLabel} />,
       null,
     ],
     [

@@ -1,18 +1,33 @@
 import { getBridge } from '../../../bridge';
 import { hotkeyText } from '../../../bridge/platformText';
+import { Btn, RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { REPLY_LANGUAGE } from '../fields';
 import { optionsOf } from '../native';
-import { labelOf } from '../registry';
+import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
+import { Slab } from '../Slab';
+import styles from '../groups.module.css';
 
-/** 通用: how the app's own windows look (外观), the reply language, how the character shows on the desktop, and the login item. */
+const NOTIFY: Array<[id: string, label: string, note: string]> = [
+  ['n_done', '完成', '任务已完成'],
+  ['n_appr', '待批准', '仅作用于审批卡'],
+  ['n_err', '出错', '任务执行出错'],
+  ['n_brief', '简短消息', '进度摘要消息'],
+  ['n_remind', '提醒', '已设定的提醒事项'],
+];
+
+/** 通用: how the app's own windows look (外观), the reply language, how the character shows on the desktop, the login item, and how
+ *  notices reach you. */
 export function GeneralGroup() {
-  const { model, native } = useSettings();
+  const { model, ro, native, perms, recheckPerms } = useSettings();
   const c = useControls();
-  const windows = getBridge().platform === 'windows';
+  const shown = useRowShown();
+  const bridge = getBridge();
+  const windows = bridge.platform === 'windows';
+  const notifyLevels = optionsOf(native?.rows.n_done);
   // The shell's reason when this system draws no window glass: the row then offers 不透明 only.
   const noGlass = native?.statuses.winBg;
   const opaque = optionsOf(native?.rows.winBg).filter((o) => o.value === 'opaque');
@@ -88,6 +103,75 @@ export function GeneralGroup() {
         />
       </SetSection>
 
+      <SetSection title="通知送达">
+        <Slab id="n_done" label="各类通知">
+          {/* One radio group per kind; each dot's name carries its column's level, so the head is not read out. */}
+          <div className={styles.mx} role="group" aria-label="各类通知">
+            <span className={styles.mxHead} aria-hidden="true">
+              <span />
+              {notifyLevels.map((o) => (
+                <span key={o.value}>{o.label}</span>
+              ))}
+            </span>
+            {NOTIFY.filter(([id]) => shown(id)).map(([id, label, note]) => {
+              const value = model.value(id);
+              const known = notifyLevels.some((o) => o.value === value);
+              return (
+                <RadioDotGroup key={id} label={label} id={id === 'n_done' ? undefined : `set-${id}`} className={styles.mxRow} data-row={id}>
+                  <span className={styles.mxK}>
+                    {label}
+                    <small>{note}</small>
+                  </span>
+                  {notifyLevels.map((o, i) => (
+                    <span key={o.value} className={styles.mxCell}>
+                      <RadioDot
+                        label={`${label}：${o.label}`}
+                        checked={value === o.value}
+                        tabStop={known ? value === o.value : i === 0}
+                        disabled={ro}
+                        onSelect={() => model.set(id, o.value)}
+                      />
+                    </span>
+                  ))}
+                </RadioDotGroup>
+              );
+            })}
+          </div>
+        </Slab>
+        <SetRow
+          id="sysnotify"
+          title={labelOf('sysnotify')}
+          desc="角色隐藏或前台应用全屏时改为通过系统通知中心送达"
+          control={<Switch checked={model.value('sysnotify') === true} label={labelOf('sysnotify')} disabled={ro} onChange={(on) => void sysNotify(on)} />}
+        />
+        <SetRow
+          id="testcard"
+          title={labelOf('testcard')}
+          desc="在桌面角色旁展示测试卡片，以校验位置与提示音效果"
+          control={
+            <>
+              <Btn onClick={() => void testCard('test_approval_card', '测试审批卡')}>测试审批卡</Btn>
+              <Btn onClick={() => void testCard('test_announcement', '测试消息')}>测试消息</Btn>
+            </>
+          }
+        />
+      </SetSection>
     </>
   );
+  /** Turning it on asks for the notification grant once, which also lists the app in the system's notification settings. */
+  async function sysNotify(on: boolean) {
+    model.set('sysnotify', on);
+    if (!on || perms.find((p) => p.kind === 'notifications')?.state !== 'notDetermined') return;
+    await bridge.permissions.request('notifications');
+    await recheckPerms('notifications');
+  }
+  async function testCard(action: 'test_approval_card' | 'test_announcement', what: string) {
+    try {
+      await bridge.app.action(action);
+      model.notify({ message: `${what}已显示在桌面角色旁` });
+    } catch (e) {
+      const detail = (e as { detail?: string } | null)?.detail;
+      model.notify({ message: detail || `无法显示${what}，请先确保角色已在桌面显示`, severity: 'warning' });
+    }
+  }
 }
