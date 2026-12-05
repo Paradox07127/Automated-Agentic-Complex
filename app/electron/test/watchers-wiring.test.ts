@@ -201,6 +201,22 @@ test('screen awareness off leaves the recorders off while agentd runs; agentd st
     'agentd stopping stops the recorder');
 });
 
+test('the sampler\'s paused answer stops both recorders at their next tick, and its end starts them again', async () => {
+  const t = setup({ saved: { share_actions: true } });
+  t.recorders!.helper(true);
+  t.recorders!.agentd(true);
+  await t.step(600);
+  const last = (op: string) => t.requests.filter(([name]) => name === op).at(-1)?.[1];
+  assert.deepEqual([last('ax.watch')?.pid, last('input.actions')], [702, { enabled: true }]);
+  t.answer({ paused: true });
+  await t.step(600);
+  assert.deepEqual([last('ax.watch')?.pid, last('input.actions')], [null, { enabled: false }]);
+  t.answer({ paused: false });
+  await t.step(600);
+  assert.deepEqual([last('ax.watch')?.pid, last('input.actions')], [702, { enabled: true }]);
+  t.recorders!.stop();
+});
+
 test('a fullscreen front app hides her only with fullscreen_behavior hide, a capture on macOS whatever it says; the front fullscreen is the sampler\'s', () => {
   const t = setup({ frontFullscreen: true });
   const w = t.watchers!;

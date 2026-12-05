@@ -53,6 +53,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   let clock = 1_763_539_200_000;
   const timers: { ms: number; fn: () => void; due: number; live: boolean }[] = [];
   let policy = o.policy ?? ON;
+  let intakePaused = false;
   const requests: [string, Record<string, unknown>][] = [];
   const posts: TimelineRecord[][] = [];
   const logs: string[] = [];
@@ -69,6 +70,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     post: async (body) => { posts.push(body.records); return o.post ? o.post() : 200; },
     blacklist: () => o.blacklist ?? NO_RULES,
     policy: () => policy,
+    intakePaused: () => intakePaused,
     ownPids: () => [4000],
     now: () => clock,
     every: (ms, fn) => {
@@ -90,6 +92,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     recorder, helper, requests, posts, logs,
     get intervals() { return timers.filter((t) => t.live).map((t) => t.ms); },
     set policy(p: TimelinePolicy) { policy = p; },
+    set intakePaused(p: boolean) { intakePaused = p; },
     async start(s: AttentionSample | null = sample()) { recorder.start(); await settle(20); if (s) show(s); await settle(20); },
     /** A sample of `s` now, and each second after. */
     show,
@@ -140,6 +143,31 @@ test('start asks for the actions and ticks each 0.5 s; stop and a policy change 
   await settle(20);
   assert.deepEqual(t.ops('input.actions').at(-1), { enabled: false });
   assert.deepEqual(t.intervals, []);
+});
+
+test('while agentd\'s screen intake is paused input.actions is off, no tree is read and nothing is posted; they come back after', async () => {
+  const t = setup();
+  await t.start();
+  await t.run(5000);
+  assert.deepEqual(t.records().map((r) => r.kind), ['window']);
+  t.intakePaused = true;
+  await t.run(500);
+  assert.deepEqual(t.ops('input.actions').at(-1), { enabled: false });
+  const reads = t.ops('ax.window_tree').length;
+  t.act('click');
+  t.show(sample({ front: NOTES }));
+  t.recorder.mirror({ ts: 1, kind: 'value', app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, window: 'notes.txt', urlHost: null,
+    doc: null, role: 'AXTextArea', subrole: null, label: 'Body', value: 'milk', valueLen: 4, shrink: 0, edits: 1 });
+  await t.run(6000);
+  assert.equal(t.ops('ax.window_tree').length, reads);
+  assert.equal(t.posts.length, 1);
+  t.intakePaused = false;
+  await t.run(500);
+  assert.deepEqual(t.ops('input.actions').at(-1), { enabled: true });
+  await t.run(1000);
+  t.act('click', { pid: 800, target: { ...button, window_title: 'Groceries' } });
+  await t.run(6000);
+  assert.deepEqual(t.records().slice(1).map((r) => [r.kind, r.app]), [['window', 'Notes'], ['click', 'Notes']]);
 });
 
 test('a new front window is one window record with the full tree, every key sent', async () => {
@@ -575,7 +603,7 @@ test('ActivityRecorder hands each event it queues to its timeline port', async (
   const activity = startActivity({
     helper, workspace: new WorkspaceWatch(helper), axWatch,
     post: async () => 200, blacklist: () => NO_RULES, policy: () => ({ allowTypedText: true, senseCounts: true, redact: false }),
-    ownPids: () => [], now: () => clock, every: (_ms, fn) => { fire = fn; return () => { fire = null; }; }, log: () => {},
+    intakePaused: () => false, ownPids: () => [], now: () => clock, every: (_ms, fn) => { fire = fn; return () => { fire = null; }; }, log: () => {},
     timeline: (e) => mirrored.push(e),
   });
   activity.update(sample());

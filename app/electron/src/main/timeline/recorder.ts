@@ -17,6 +17,8 @@ export interface TimelinePorts {
   blacklist(): BlacklistRules;
   /** Read at each record and tick. */
   policy(): TimelinePolicy;
+  /** AttentionSampler.user.paused, read at each tick: agentd's screen intake is off, so `input.actions` is off. */
+  intakePaused(): boolean;
   /** This shell's processes (main and helper), never recorded. */
   ownPids(): readonly number[];
   /** Unix milliseconds. */
@@ -117,7 +119,7 @@ export class TimelineRecorder {
     if (this.running) return;
     this.lastPost = this.seconds();
     this.cancelTick = this.ports.every(TICK_MS, () => this.tick());
-    if (this.ports.policy().allowActions) this.setActions(true);
+    if (this.ports.policy().allowActions && !this.ports.intakePaused()) this.setActions(true);
   }
 
   /** The queue is kept for the next start. */
@@ -345,7 +347,8 @@ export class TimelineRecorder {
 
   private tick(): void {
     const policy = this.ports.policy();
-    if (policy.allowActions !== this.actions || this.actionsFailed) this.setActions(policy.allowActions);
+    const on = policy.allowActions && !this.ports.intakePaused();
+    if (on !== this.actions || this.actionsFailed) this.setActions(on);
     if (!policy.allowActions) this.queue.drain(TimelineQueue.CAPACITY);
     const now = this.seconds();
     if (!this.actions || this.posting || this.queue.count === 0

@@ -425,6 +425,35 @@ test('screen awareness off: no titles, no browser tab, no audio app ids, and eac
   assert.equal(t.coarse[0]!.mic_active, true);
 });
 
+test('while agentd\'s answer says paused: no titles, no browser tab, no audio app ids and no /context/attention; /user/coarse each beat', async () => {
+  const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome',
+    window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Bank' } } });
+  let paused = false;
+  const t = setup({ answer: () => ({ ...LOCKED, paused }),
+    helper: { 'attention.sample': ok(chrome), 'browser.front_tab': ok({ url_host: 'bank.example', incognito: false }) } });
+  const titles = () => t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p.include_titles);
+  t.sampler.agentd(true);
+  await t.second();
+  assert.deepEqual([titles(), t.posts.length, t.coarse.length], [[true], 1, 1]);
+  paused = true;
+  await t.second();
+  assert.equal(t.sampler.user.paused, true);
+  const tabs = t.ops().filter((op) => op === 'browser.front_tab').length;
+  t.sampler.refresh();
+  await sleep(180);
+  await t.second();
+  assert.deepEqual(titles().slice(2), [false, false]);
+  assert.equal(t.ops().filter((op) => op === 'browser.front_tab').length, tabs);
+  assert.deepEqual([t.posts.length, t.coarse.length], [2, 4]);
+  paused = false;
+  await t.second();
+  await t.second();
+  assert.deepEqual(titles().slice(4), [false, true]);
+  assert.deepEqual([t.posts.length, t.coarse.length], [3, 6]);
+  assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'Bank');
+  t.sampler.agentd(false);
+});
+
 test('an edge stays pending until a coarse POST that carried it succeeded', async () => {
   let fail = false;
   const t = setup({ postCoarse: async () => (fail ? 0 : 200) });

@@ -23,6 +23,8 @@ export interface ActivityPorts {
   blacklist(): BlacklistRules;
   /** Read at each notification and tick: `share_typed_text`, `sense_input_counts`, `redact_sensitive`. */
   policy(): ActivityPolicy;
+  /** AttentionSampler.user.paused, read at each tick: agentd's screen intake is off, so nothing is watched. */
+  intakePaused(): boolean;
   /** This shell's processes (main and helper), never watched. */
   ownPids(): readonly number[];
   /** Unix milliseconds. */
@@ -60,6 +62,8 @@ export class ActivityRecorder {
   private watched: { pid: number; selected: boolean } | null = null;
   /** `workspace.watch` answered; after a restart the supervisor asks for it and the `ax.watch` again. */
   private workspaceWatched = false;
+  /** The last tick found the intake paused and detached the watch. */
+  private intakeOff = false;
   private focusedInfo: ActivityElement | null = null;
   /** Bumped by each attach and stop, so an older attach's answers are dropped. */
   private generation = 0;
@@ -96,6 +100,7 @@ export class ActivityRecorder {
     this.cancelTick = null;
     this.stopWorkspace?.();
     this.stopWorkspace = null;
+    this.intakeOff = false;
     this.generation += 1;
     this.detach();
     void this.unwatch();
@@ -133,6 +138,7 @@ export class ActivityRecorder {
 
   /** NSWorkspace.frontmostApplication: the front of an `attention.sample` without titles, input or audio. */
   private async attachFront(): Promise<void> {
+    if (this.ports.intakePaused()) return;
     const generation = ++this.generation;
     const reply = await this.ports.helper.request('attention.sample', {});
     if (generation !== this.generation) return;
@@ -235,6 +241,19 @@ export class ActivityRecorder {
   }
 
   private tick(): void {
+    if (this.ports.intakePaused()) {
+      if (!this.intakeOff) {
+        this.intakeOff = true;
+        this.generation += 1;
+        this.detach();
+        void this.unwatch();
+      }
+      return;
+    }
+    if (this.intakeOff) {
+      this.intakeOff = false;
+      void this.attachFront();
+    }
     const now = this.seconds();
     const policy = this.ports.policy();
     // `ax.watch` reads the selected text and the value only when asked: a change of share_typed_text watches again.

@@ -114,6 +114,8 @@ export class AttentionSampler {
   private helperGeneration = 0;
   private beatGeneration = 0;
   private workspaceSample: RawAttention | null = null;
+  /** `workspaceSample` was read with titles. */
+  private workspaceTitled = false;
   private mediaSample: { signals: MediaSignals; frontPid: number | null; at: number } | null = null;
   private mediaDue = false;
   private workspaceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -304,7 +306,7 @@ export class AttentionSampler {
     let posted = false;
     let coarseSent = false;
     try {
-      const aware = this.ports.aware();
+      const aware = this.ports.aware() && !this.user.paused;
       const sampled = await this.sample(aware, mediaDue);
       if (sampled === null || generation !== this.beatGeneration || revision !== this.workspaceRevision) return;
       const { sample: current, raw, coarse, mainHeight, videoRect, full } = sampled;
@@ -364,7 +366,7 @@ export class AttentionSampler {
     sensing: { input: boolean; redact: boolean }; mainHeight: number | null; videoRect: Rect | null; full: boolean } | null> {
     const generation = this.beatGeneration, revision = this.workspaceRevision;
     const sensing = this.ports.sensing();
-    const full = this.workspaceDirty || this.workspaceSample === null;
+    const full = this.workspaceDirty || this.workspaceSample === null || (aware && !this.workspaceTitled);
     if (full) this.workspaceDirty = false;
     const mediaNeeded = this.ports.media() && !this.paused;
     if (!mediaNeeded) this.mediaSample = null;
@@ -392,6 +394,7 @@ export class AttentionSampler {
     if (revision !== this.workspaceRevision) return null;
     if (full && this.beats.running) {
       this.workspaceSample = signals;
+      this.workspaceTitled = aware;
       const pid = signals.front?.pid;
       void this.ports.axWatch.set('attention', pid ? {
         pid, notifications: ['focus', 'window', 'title', 'geometry'], onNotification: (data) => {

@@ -54,6 +54,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   let fire: (() => void) | null = null;
   let interval = 0;
   let policy = o.policy ?? { allowTypedText: false, senseCounts: true, redact: true };
+  let intakePaused = false;
   const requests: [string, Record<string, unknown>][] = [];
   const posts: Record<string, unknown>[][] = [];
   const logs: string[] = [];
@@ -77,6 +78,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     post: async (body) => { posts.push(body.events as Record<string, unknown>[]); return o.post ? o.post() : 200; },
     blacklist: () => o.blacklist ?? NO_RULES,
     policy: () => policy,
+    intakePaused: () => intakePaused,
     ownPids: () => [4000],
     now: () => clock,
     every: (ms, fn) => { interval = ms; fire = fn; return () => { fire = null; }; },
@@ -88,6 +90,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     get interval() { return interval; },
     get running() { return fire !== null; },
     set policy(p: ActivityPolicy) { policy = p; },
+    set intakePaused(p: boolean) { intakePaused = p; },
     async start() { recorder.update(sample()); recorder.start(); await settle(20); },
     /** The helper's hello (true) or exit (false), to the mux and the recorder as index.ts sends it. */
     helperRunning(running: boolean) { axWatch.helper(running); recorder.helper(running); },
@@ -201,6 +204,28 @@ test('a paused attach records no app event', async () => {
   t.recorder.update(sample());
   await t.run(5);
   assert.equal(t.posts.length, 0);
+});
+
+test('while agentd\'s screen intake is paused the watch is detached and nothing is queued or posted; it attaches again after', async () => {
+  const t = setup({ policy: { allowTypedText: true, senseCounts: true, redact: false } });
+  await t.start();
+  t.notify('focus');
+  await t.run(5);
+  assert.deepEqual(t.kinds(), ['app', 'focus']);
+  t.intakePaused = true;
+  await t.run(0.5);
+  assert.deepEqual(t.watches().at(-1), UNWATCH);
+  t.notify('value', element({ value_length: 12, value: 'secret typed' }));
+  t.workspace.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
+  await t.run(10);
+  assert.deepEqual(t.watches().at(-1), UNWATCH, 'no attach while paused');
+  assert.deepEqual(t.kinds(), ['app', 'focus']);
+  t.intakePaused = false;
+  await t.run(0.5);
+  assert.deepEqual(t.watches().at(-1), watchOf(702, true));
+  t.notify('focus', element({ label: 'After' }));
+  await t.run(5);
+  assert.deepEqual(t.posts.flat().slice(2).map((e) => [e.kind, e.label]), [['focus', 'After']], 'the same app is no new app event');
 });
 
 test('a front app change watches the new app; other apps notifications are ignored', async () => {

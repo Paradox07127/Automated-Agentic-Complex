@@ -305,6 +305,8 @@ export interface RecorderOptions {
   ownPids(): readonly number[];
   /** shellPlan of the plug-ins agentd runs with, read each time agentd starts. */
   plan(): ReadonlySet<Subsystem>;
+  /** The attention sampler, whose `user.paused` stops both recorders; null without one. */
+  attention(): { readonly user: UserAnswer } | null;
   log(line: string): void;
   /** Tests drive the timers. */
   clock?: { every(ms: number, fn: () => void): () => void };
@@ -325,6 +327,7 @@ export interface ShellRecorders {
 export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
   if (o.argv.includes('--no-attention')) return null;
   const clock = o.clock ?? { every };
+  const intakePaused = () => o.attention()?.user.paused ?? false;
   const timeline = new TimelineRecorder({
     helper: o.helper,
     post: async (body) => {
@@ -341,7 +344,7 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
       return { allowActions: s.share_actions === true, allowWindowText: s.share_window_text === true,
         allowTypedText: s.share_typed_text === true, redact: s.redact_sensitive !== false };
     },
-    ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log,
+    intakePaused, ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log,
   });
   const activity = startActivity({
     helper: o.helper,
@@ -361,7 +364,7 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
       if (s === null) return DEFAULT_POLICY;
       return { allowTypedText: s.share_typed_text === true, senseCounts: s.sense_input_counts !== false, redact: s.redact_sensitive !== false };
     },
-    ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log, timeline: (e) => timeline.mirror(e),
+    intakePaused, ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log, timeline: (e) => timeline.mirror(e),
   });
   return {
     helper: (running) => activity.helper(running),

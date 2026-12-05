@@ -818,6 +818,7 @@ const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers(
 const recorders = config && helper && agentdClient !== null && workspaceWatch && axWatch && sharedBlacklist ? shellRecorders({
   argv: process.argv, helper, axWatch, workspace: workspaceWatch, blacklist: sharedBlacklist, agentd: agentdClient,
   saved: () => readSaved(configPath), ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]), plan,
+  attention: () => attention,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
 }) : null;
 /** Ambient colours from the helper (src/main/ambient/shell.ts); none with `--no-attention`. */
