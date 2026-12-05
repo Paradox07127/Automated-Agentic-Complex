@@ -3311,6 +3311,30 @@ class SpeechStreamTest(FeedServerCase):
         conn.close()
         self.assertEqual((response.status, body), (400, {"error": "invalid_cursor"}))
 
+    def test_a_voice_rebuilt_for_another_engine_ends_the_speech_stream_on_the_old_relay(self):
+        from voice.speech import SpeechRelay
+        old = self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
+        new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh")
+        self.server.bindings = SimpleNamespace(provider=lambda cid: "gsv_cpp")
+        self.server.voice_kind = "gsv_remote"
+        self.server.voice = SimpleNamespace(close=lambda: None)
+        self.server.rebuild_voice = lambda cid: setattr(self.server, "speech", new)
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=2)
+        conn.request("GET", "/speech", headers={"Authorization": f"Bearer {UI}"})
+        response = conn.getresponse()
+        hello = json.loads(response.fp.readline())
+        self.server._follow_voice()
+        self.assertEqual(response.fp.readline(), b"", "the stream on the replaced relay ends before its heartbeat")
+        conn.close()
+        conn, response = self.open_speech(f"?after={hello['stream_epoch']}-{hello['latest_seq']}")
+        self.assertEqual(json.loads(response.fp.readline())["event"], "stream.hello")
+        self.assertEqual(json.loads(response.fp.readline())["event"], "stream.reset")
+        new.lines.publish(None, {"event": "speech.begin", "seq": 0})
+        line = json.loads(response.fp.readline())
+        conn.close()
+        self.assertEqual(line, {"event": "speech.begin", "seq": 0, "stream_seq": 1})
+        self.assertIsNot(old, new)
+
     def test_speech_cancel_endpoint(self):
         class Relay:
             seq, epoch = 0, "1"

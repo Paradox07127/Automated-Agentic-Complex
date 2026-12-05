@@ -248,7 +248,11 @@ class SpeechMixin:
                                       + "\n").encode())
                     seq = item["seq"]
                 self.wfile.flush()
-                lines.wait(seq, 10)
+                with lines.cv:  # held across the check, so a relay's wake_readers cannot slip in before the wait
+                    if self.server.speech is relay:
+                        lines.wait(seq, 10)
+                if self.server.speech is not relay:  # the voice was rebuilt: the host reconnects to the new relay
+                    break
                 if not lines.since(seq):
                     self.wfile.write(b"\n")
         except (BrokenPipeError, ConnectionResetError, OSError):

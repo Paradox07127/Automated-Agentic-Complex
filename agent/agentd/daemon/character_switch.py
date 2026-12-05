@@ -189,10 +189,12 @@ class CharacterSwitchMixin:
         with self._voice_lock:
             if self.bindings.provider(self.character) == self.voice_kind:
                 return
-            old = self.voice
+            old, relay = self.voice, self.speech
             self.rebuild_voice(self.character)
             # Closed once replaced, so no new line starts the old engine again; a line it speaks now ends text only.
             old.close()
+            if relay is not None:
+                relay.wake_readers()
 
     def prepare_switch(self, cid):
         """POST /character/prepare:(status, body). Every check passes before anything changes; then the

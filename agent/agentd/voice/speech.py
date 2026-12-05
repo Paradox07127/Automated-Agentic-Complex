@@ -359,6 +359,11 @@ class SpeechRelay:
         finally:
             self._settle(stopped)
 
+    def wake_readers(self):
+        """Wakes the /speech readers waiting on lines; once this relay is no longer server.speech they end."""
+        with self.lines.cv:
+            self.lines.cv.notify_all()
+
     def busy(self):
         """True while the latest speech plays by the avatar host's receipts, or, before any, streams or is estimated to play;
         or any clause of the latest utterance is queued or does."""
