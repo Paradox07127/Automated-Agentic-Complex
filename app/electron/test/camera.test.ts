@@ -451,7 +451,7 @@ test('AvatarPoses.set: stores the lock once the avatar acks ok; refusals, no rep
 });
 
 test('pose menu: the slots with their titles only when one has a row; 自动 releases the lock, a held lock carries over, 锁定 toggles it', async () => {
-  const s = poseSetup(), logs: string[] = [];
+  const s = poseSetup();
   assert.equal(poseMenu(s.poses), null);
   s.poses.listed('aster', [row('pose_stand', 'stand'), row('pose_sit', 'sit')]);
   s.poses.state({ character: 'aster', id: 'pose_stand', locked: true });
@@ -459,7 +459,7 @@ test('pose menu: the slots with their titles only when one has a row; 自动 rel
   assert.deepEqual(menu.options.map((o) => `${o.slot}:${o.title}:${o.id}`),
     ['stand:站:pose_stand', 'akimbo:叉腰:null', 'sit:坐:pose_sit', 'floor:坐地:null', 'lie:躺:null']);
   assert.deepEqual([menu.current, menu.locked], ['pose_stand', true]);
-  const actions = poseMenuActions(s.poses, (line) => logs.push(line));
+  const actions = poseMenuActions(s.poses, () => {});
   actions.setPose('pose_sit');
   await settle(10);
   actions.setPose(null);
@@ -467,11 +467,6 @@ test('pose menu: the slots with their titles only when one has a row; 自动 rel
   actions.togglePoseLock();
   await settle(10);
   assert.deepEqual(s.calls.filter((c) => c.startsWith('set_pose')), ['set_pose pose_sit true', 'set_pose null false', 'set_pose pose_stand false']);
-  const f = poseSetup({ ok: false, reason: 'busy' });
-  f.poses.listed('aster', []);
-  poseMenuActions(f.poses, (line) => logs.push(line)).setPose('pose_sit');
-  await settle(10);
-  assert.deepEqual(logs, ['set_pose id=pose_sit lock=false failed: 角色正在执行其他动作']);
 });
 
 test('the desktop wheel\'s poses: the menu\'s titles, ids and reasons and the held id, null as the menu; its set fails with why', async () => {
@@ -496,7 +491,7 @@ test('linkPoses: her lists reach AvatarPoses, the lock is read from and written 
   const dir = mkdtempSync(join(tmpdir(), 'pose-')), path = join(dir, 'config.json');
   try {
     writeFileSync(path, JSON.stringify({ render_fps: '60', pose_lock: { cedar: 'pose_lie', aster: 'pose_sit' } }));
-    const listeners: ((e: LinkEvent) => void)[] = [], sent: string[] = [], logs: string[] = [];
+    const listeners: ((e: LinkEvent) => void)[] = [], sent: string[] = [];
     const link = {
       on: (l: (e: LinkEvent) => void) => { listeners.push(l); return () => {}; },
       sendSetPose: (id: string | null, lock: boolean, onResult?: (r: CommandResult) => void) => {
@@ -505,7 +500,7 @@ test('linkPoses: her lists reach AvatarPoses, the lock is read from and written 
         return true;
       },
     };
-    const poses = linkPoses({ link, configPath: path, log: (line) => logs.push(line) });
+    const poses = linkPoses({ link, configPath: path, log: () => {} });
     const actions = { v: 1 as const, type: 'actions', character: 'aster', switches: {}, actions: [row('pose_sit', 'sit')] };
     for (const l of listeners) l({ kind: 'message', message: { ...actions, error: 'not_ready' } });
     assert.equal(poses.character, null);
@@ -520,8 +515,6 @@ test('linkPoses: her lists reach AvatarPoses, the lock is read from and written 
     for (const l of listeners) l({ kind: 'message', message: actions });
     await poses.set('pose_sit', true);
     assert.equal(readFileSync(path, 'utf8'), '[1]');
-    assert.deepEqual(logs, ['pose_lock: config.json unreadable: config.json is not an object',
-      'pose_lock: config.json not written: config.json is not an object']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

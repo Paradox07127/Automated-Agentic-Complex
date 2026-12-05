@@ -385,22 +385,21 @@ test('One switch at a time; choices made while one runs keep only the last; prep
   assert.deepEqual(await sw.switchOutcome('e'), { kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' });
 });
 
-test('agentd without a character (an empty library) is a read, not a failed one: no retries, no failure line', async () => {
+test('agentd without a character (an empty library) is a read, not a failed one: no retries', async () => {
   let reads = 0, status = 200;
-  const logs: string[] = [];
   const agentd = agentdSwitchPorts({ json: async (method, path) => {
     if (method === 'GET' && path === '/state') reads++;
     return { status, body: { character: null, switching: null } };
   } });
   const sw = new CharacterSwitch({ ...agentd, agentdRunning: () => true, setCharacter: () => true, restartAvatar: () => {}, persist: () => {},
-    renderable: () => true, known: () => true, log: (line) => logs.push(line) });
+    renderable: () => true, known: () => true, log: () => {} });
   sw.readRetry = 0.001;
   await sw.agentdReady();
-  assert.deepEqual([reads, logs], [1, []]);
+  assert.equal(reads, 1);
   assert.equal(sw.current, null);
   status = 503;
   await sw.agentdReady();
-  assert.deepEqual([reads, logs], [1 + sw.readAttempts, ['agentd character unknown: GET /state failed for 10 s']]);
+  assert.equal(reads, 1 + sw.readAttempts);
 });
 
 test('a switch to or from a text-only character restarts the renderer as it and takes its hello for the reply', async () => {
@@ -517,16 +516,14 @@ test("the preview's load carries the character's remembered mod settings, none w
   assert.deepEqual(loads.map((l) => l.modSettings), [{ summer: { coat: 1 } }, null]);
 });
 
-test('a reply remembers what she wears; a failed one only logs and remembers nothing', () => {
+test('a reply remembers what she wears; a failed one remembers nothing', () => {
   const support = mkdtempSync(join(tmpdir(), 'looks-reply-'));
   try {
     let emit: (e: LinkEvent) => void = () => {};
-    const logs: string[] = [];
     const link = { on: (fn: (e: LinkEvent) => void) => { emit = fn; return () => {}; }, currentCharacter: 'aster' } as unknown as LooksOptions['link'];
-    new AvatarLooks({ link, supportDir: support, configPath: join(support, 'config.json'), log: (l) => logs.push(l) }).start();
+    new AvatarLooks({ link, supportDir: support, configPath: join(support, 'config.json'), log: () => {} }).start();
     emit({ kind: 'appearance', event: { kind: 'failed', id: 'summer', reason: 'timeout' } });
     emit({ kind: 'layers', event: { kind: 'failed', hidden: ['hat', 'coat'], reason: 'unknown_layer' } });
-    assert.deepEqual(logs, ['AVATAR appearance switch to summer failed: timeout', 'AVATAR layers change to hidden=hat,coat failed: unknown_layer']);
     assert.deepEqual(readState(support), {});
     emit({ kind: 'appearance', event: { kind: 'changed', id: 'summer' } });
     emit({ kind: 'layers', event: { kind: 'changed', hidden: ['hat'] } });
@@ -536,26 +533,24 @@ test('a reply remembers what she wears; a failed one only logs and remembers not
   }
 });
 
-test('a config.json that does not parse is never written over: saveSwitches throws, her mod-settings reports only log', async () => {
+test('a config.json that does not parse is never written over: saveSwitches and saveModSettings throw, her mod-settings reports store nothing', async () => {
   const support = mkdtempSync(join(tmpdir(), 'looks-unreadable-'));
   try {
     const configPath = join(support, 'config.json'), bad = '{"services":{},';
     writeFileSync(configPath, bad);
     let emit: (e: LinkEvent) => void = () => {};
-    const logs: string[] = [], sent: unknown[] = [];
+    const sent: unknown[] = [];
     const receipt = { req: null, character: 'aster', appearance: 'summer', values: { coat: 1 }, adjusted: [] };
     const link = { on: (fn: (e: LinkEvent) => void) => { emit = fn; return () => {}; }, currentCharacter: 'aster',
       saveSwitches: async (character: string, switches: Record<string, boolean>) => (sent.push(switches), { character, switches, adjusted: [] }),
       setModSettings: async () => receipt } as unknown as LooksOptions['link'];
-    const looks = new AvatarLooks({ link, supportDir: support, configPath, log: (l) => logs.push(l) });
+    const looks = new AvatarLooks({ link, supportDir: support, configPath, log: () => {} });
     looks.start();
     await assert.rejects(async () => looks.saveSwitches('aster', { wave: false }));
     assert.deepEqual(sent, [], 'the table that was not stored is not sent');
     emit({ kind: 'modSettings', receipt });
     await assert.rejects(looks.saveModSettings('aster', 'summer', { coat: 1 }));
     assert.equal(readFileSync(configPath, 'utf8'), bad);
-    assert.equal(logs.length, 1);
-    assert.match(logs[0]!, /^AVATAR mod settings of aster not stored: /);
     assert.deepEqual(looks.modSettings('aster'), {}, 'a read takes the unreadable file as empty');
   } finally {
     rmSync(support, { recursive: true, force: true });

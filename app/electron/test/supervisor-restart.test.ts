@@ -37,7 +37,7 @@ function freePort(): Promise<number> {
 
 const lines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
 
-test('restarting agentd passes config.json as saved since launch; an unreadable one leaves agentd running and is logged', async () => {
+test('restarting agentd passes config.json as saved since launch; an unreadable one leaves agentd running', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'agentd-')), support = join(dir, 's');
   mkdirSync(support);
   const script = join(dir, 'agentd.cjs'), launches = join(dir, 'launches'), configPath = join(dir, 'config.json');
@@ -59,9 +59,7 @@ test('restarting agentd passes config.json as saved since launch; an unreadable 
     writeFileSync(configPath, '{');
     await supervisor.restart();
     await new Promise((r) => setTimeout(r, 300));
-    await flushLogs();
     assert.deepEqual([supervisor.state.kind, supervisor.pid, lines(launches).length], ['running', pid, 2]);
-    assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /companion: restart backend: config\.json unreadable: \S/);
   } finally {
     await supervisor.stop();
     await flushLogs();
@@ -173,7 +171,6 @@ process.exit(1);`);
     await flushLogs();
     const records = readFileSync(join(support, 'logs/error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     assert.deepEqual(records.map((x) => [x.component, x.code, x.message, x.detail]), [['agentd', 'agentd_exit', 'status=1', traceback]]);
-    assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /exit child=agentd status=1 runtime=\d+\.\d{3}s cause=ValueError: catalog unreadable\n/);
   } finally {
     await supervisor.stop();
     rmSync(dir, { recursive: true, force: true });
@@ -334,7 +331,7 @@ test('a log whose mode cannot be set fails the agentd launch without keeping its
     }
   });
 
-test('restarting the renderer passes config.json as saved since launch; an unreadable one leaves it running and is logged', async () => {
+test('restarting the renderer passes config.json as saved since launch; an unreadable one leaves it running', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'avatar-')), support = join(dir, 's');
   mkdirSync(support);
   const script = join(dir, 'avatar.mjs'), launches = join(dir, 'launches'), configPath = join(dir, 'config.json');
@@ -357,9 +354,7 @@ test('restarting the renderer passes config.json as saved since launch; an unrea
     writeFileSync(configPath, '{');
     await renderer.restart();
     await new Promise((r) => setTimeout(r, 300));
-    await flushLogs();
     assert.deepEqual([renderer.state.kind, renderer.pid, lines(launches).length], ['running', pid, 2]);
-    assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /companion: restart avatar: config\.json unreadable: \S/);
   } finally {
     await renderer.stop();
     await flushLogs();

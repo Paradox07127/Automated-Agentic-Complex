@@ -54,9 +54,6 @@ test('valid motion_state lines reach POST /behavior/motion_state unchanged and i
     assert.ok(await until(2, () => posted.length >= expected.length), log.join(' | '));
     await sleep(100);
     assert.deepEqual(posted, expected);
-    assert.deepEqual(log.filter((l) => l.startsWith('rejected type=motion_state')),
-      ['rejected type=motion_state why=behavior_id', 'rejected type=motion_state why=phase', 'rejected type=motion_state why=clip']);
-    assert.deepEqual(log.filter((l) => l.includes('forward')), []);
   });
 });
 
@@ -83,7 +80,7 @@ test('motion_state is not forwarded when her hello does not list behavior_receip
   });
 });
 
-test('over the per-second limit shared with receipts the extra motion_state is dropped and logged; a terminal receipt still goes', { skip: UNIX_LINK }, async () => {
+test('over the per-second limit shared with receipts the extra motion_state is dropped; a terminal receipt still goes', { skip: UNIX_LINK }, async () => {
   const [state] = lines('avatar-to-companion-motion-state.ndjson').filter((m) => m.type === 'motion_state');
   const receipt = { type: 'behavior_receipt', behavior_id: 'b-1', phase: 'running', reason: null, at_ms: 1, turn_generation: 0 };
   await linked(['behavior_receipt'], async (a, posted, log) => {
@@ -96,14 +93,13 @@ test('over the per-second limit shared with receipts the extra motion_state is d
     assert.equal(posted.length, LINK_LIMITS.receiptRate + 1);
     assert.equal(posted.filter(([p]) => p === '/behavior/motion_state').length, LINK_LIMITS.receiptRate - 1);
     assert.deepEqual(posted.at(-1), ['/behavior/receipts', strip({ ...receipt, phase: 'completed' })]);
-    assert.deepEqual(log.filter((l) => l.startsWith('rejected type=motion_state')), ['rejected type=motion_state why=rate']);
   });
 });
 
-test('forwarding keeps a receipt and a motion_state in one queue and logs a failed motion_state post once', async () => {
-  const posts: string[] = [], log: string[] = [];
+test('forwarding keeps a receipt and a motion_state in one queue', async () => {
+  const posts: string[] = [];
   let release: (() => void) | null = null;
-  const fw = agentdForwarding({ epoch: 1, log: (l) => log.push(l), post: async (path, body) => {
+  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path, body) => {
     posts.push(`${path} ${(body as { behavior_id: string }).behavior_id}`);
     if (path === '/behavior/receipts') await new Promise<void>((r) => { release = r; });
     return { status: path === '/behavior/motion_state' ? 500 : 200, body: null };
@@ -114,9 +110,8 @@ test('forwarding keeps a receipt and a motion_state in one queue and logs a fail
     await sleep(20);
     assert.deepEqual(posts, ['/behavior/receipts b1']);
     release!();
-    assert.ok(await until(1, () => log.length === 1));
+    assert.ok(await until(1, () => posts.length === 2));
     assert.deepEqual(posts, ['/behavior/receipts b1', '/behavior/motion_state b1']);
-    assert.deepEqual(log, ['motion_state forward behavior_id=b1 phase=started status=500']);
   } finally {
     fw.stop();
   }

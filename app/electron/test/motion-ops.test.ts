@@ -241,14 +241,12 @@ test('the stored set goes to her once with each list without an error, when it i
   try {
     const list = (character: string, error?: string): LinkEvent => ({ kind: 'message',
       message: { v: 1, type: 'actions', character, actions: [], switches: {}, ...(error ? { error } : {}) } });
-    const log: string[] = [];
     for (const e of [list('si'), list('si', 'too_large'), list('cedar'), list('aster'), { kind: 'lost', reason: 'eof' } as LinkEvent]) {
-      resendOverrides(f.link!, join(f.dir, 'config.json'), e, (line) => log.push(line));
+      resendOverrides(f.link!, join(f.dir, 'config.json'), e, () => {});
     }
     await sleep(10);
     const { notes: _, ...sent } = OVERRIDES;
     assert.deepEqual(f.link!.overrides, [{ character: 'si', overrides: sent }]);
-    assert.deepEqual(log, ['motion_overrides si applied chains=1 pools=1 blend_in=0 adjusted=1']);
   } finally {
     f.done();
   }

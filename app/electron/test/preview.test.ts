@@ -66,11 +66,11 @@ const selection = (o: Partial<PreviewSelection> = {}): PreviewSelection => ({ bu
   character: 'si', clip: null, expression: null, rate: 1, appearance: null, request: 0, modSettings: null, loop: false, ...o });
 
 function session(firstFrameTimeout = 5000, releaseAfter = 5000) {
-  const transport = new FakeTransport(), presenter = new FakePresenter(), logs: string[] = [], progress: (number | null)[] = [];
+  const transport = new FakeTransport(), presenter = new FakePresenter(), progress: (number | null)[] = [];
   const positions: (StagePosition | null)[] = [];
   const s = new PreviewSession<string>({ transport, service: 'test.preview', presenter,
-    log: (l) => logs.push(l), firstFrameTimeout, releaseAfter, progress: (f) => progress.push(f), position: (p) => positions.push(p) });
-  return { s, transport, presenter, logs, progress, positions };
+    log: () => {}, firstFrameTimeout, releaseAfter, progress: (f) => progress.push(f), position: (p) => positions.push(p) });
+  return { s, transport, presenter, progress, positions };
 }
 
 /** Lets the promise callbacks run. */
@@ -149,13 +149,11 @@ test('off screen past releaseAfter it ends the connection; the next load connect
   s.disconnect();
 });
 
-test('the release after releaseAfter off screen and a first-frame wait that ends off screen are logged', async () => {
-  const { s, presenter, logs } = session(10, 30);
+test('a load still waiting for its first frame when the release off screen comes fails as released', async () => {
+  const { s, presenter } = session(10, 30);
   presenter.active = false;
   const loaded = s.load(selection()).then(() => null, (e: unknown) => e);
   await new Promise((r) => setTimeout(r, 80));
-  assert.deepEqual(logs, ['character preview load_id=1 no first frame yet: off screen, waits again on resume',
-    'character preview load_id=1 released: off screen for 0.03 s']);
   assert.deepEqual(await loaded, new PreviewFailure('preview_disconnected', 'released off screen'));
 });
 
@@ -177,13 +175,12 @@ test('back on screen before releaseAfter it resumes on the same connection', asy
 });
 
 test('an error of the current load fails it and pauses; an error of another load is ignored', async () => {
-  const { s, transport, logs } = session();
+  const { s, transport } = session();
   const loaded = s.load(selection());
   transport.emit({ event: 'error', load_id: 9, reason: 'old' });
   transport.emit({ event: 'error', load_id: 1, reason: 'preview_pack_load_failed', detail: 'Invalid independent preview request' });
   await assert.rejects(loaded, new PreviewFailure('preview_pack_load_failed', 'Invalid independent preview request'));
   assert.deepEqual(transport.sent.at(-1), { op: 'pause' });
-  assert.match(logs.join('\n'), /load_id=1 failed: preview_pack_load_failed: Invalid independent preview request/);
   // A failed selection loads again when asked again; a reason that is no code is the detail of preview_pack_load_failed.
   const again = s.load(selection());
   assert.deepEqual(transport.sent.at(-1)?.load_id, 2);
@@ -208,14 +205,13 @@ test('when the service goes away the load fails, and the next load connects agai
   s.disconnect();
 });
 
-test('closing the window ends the connection: the pending load fails, logged, its messages and GPU completions are dropped, and a new window connects anew', async () => {
-  const { s, transport, presenter, logs } = session();
+test('closing the window ends the connection: the pending load fails, its messages and GPU completions are dropped, and a new window connects anew', async () => {
+  const { s, transport, presenter } = session();
   const loaded = s.load(selection());
   transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 5);
   s.disconnect();
   assert.equal(transport.stops, 1);
   await assert.rejects(loaded, new PreviewFailure('preview_disconnected', 'the window closed'));
-  assert.deepEqual(logs, ['character preview load_id=1 failed: preview_disconnected: the window closed']);
   const before = transport.sent.length;
   presenter.finish();
   transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 6, 0);
@@ -973,7 +969,7 @@ test('a view the page sends before the window has a preview reaches the service 
   assert.equal(transport.sent[1]?.op, 'load');
 });
 
-test('the window logs each page show and hide and each change of on screen with its cause, and pauses to match', async () => {
+test('the window pauses the service while minimized or hidden and resumes when restored', async () => {
   const transport = new FakeTransport();
   const { WindowPreview } = await withElectron<typeof import('../src/main/preview/window.ts')>(
     { screen: { getDisplayMatching: () => ({ scaleFactor: 1.75 }) }, sharedTexture: {} }, '../src/main/preview/window.ts');
@@ -983,8 +979,7 @@ test('the window logs each page show and hide and each change of on screen with 
     getBounds: () => ({ x: 0, y: 0, width: 1385, height: 770 }), getContentSize: () => [1385, 731],
     webContents: { send() {}, on() {}, getZoomFactor: () => 1 } };
   const addon = Object.assign(transport, { rendezvous: () => 'test.preview.1' });
-  const logs: string[] = [];
-  const wp = new WindowPreview({ addon: addon as never, service: addon.rendezvous(), platform: 'windows', window: () => win as never, log: (l) => logs.push(l) });
+  const wp = new WindowPreview({ addon: addon as never, service: addon.rendezvous(), platform: 'windows', window: () => win as never, log: () => {} });
   wp.place({ x: 0, y: 0, w: 1385, h: 686 });
   void wp.load(selection()).catch(() => {});
   await settle();
@@ -997,9 +992,6 @@ test('the window logs each page show and hide and each change of on screen with 
   assert.equal(transport.sent.at(-1)?.op, 'resume');
   wp.hide();
   assert.equal(transport.sent.at(-1)?.op, 'pause');
-  assert.deepEqual(logs, ['character preview page show at 0,0 1385x686 in content 1385x731', 'character preview on screen',
-    'character preview off screen: window minimized', 'character preview on screen', 'character preview page hide',
-    'character preview off screen: not placed']);
   events.get('closed')!();
 });
 

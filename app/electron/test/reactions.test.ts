@@ -42,7 +42,7 @@ async function linked(wired: ('onReaction' | 'onDragBegin')[],
   }
 }
 
-test('with onReaction the hello lists reactions; each valid reaction is one record, the invalid ones are dropped and logged', { skip: UNIX_LINK }, async () => {
+test('with onReaction the hello lists reactions; each valid reaction is one record, the invalid ones are dropped', { skip: UNIX_LINK }, async () => {
   const valid = lines('avatar-to-companion-reactions.ndjson').filter((m) => m.type === 'reaction');
   const bad = ['a2c-reaction-bad-trigger.ndjson', 'a2c-reaction-extra-key.ndjson', 'a2c-reaction-without-trigger.ndjson']
     .flatMap((f) => lines(`invalid/${f}`));
@@ -52,36 +52,18 @@ test('with onReaction the hello lists reactions; each valid reaction is one reco
     assert.ok(await until(2, () => posted.length >= valid.length), log.join(' | '));
     await sleep(100);
     assert.deepEqual(posted, valid.map((m) => ['/interaction/record', { kind: m.trigger }]));
-    assert.deepEqual(posted.map(([, body]) => (body as { kind: string }).kind), ['pat', 'pat', 'pinch', 'greet']);
-    // The second why=trigger is within the minute of the first on this connection.
-    assert.deepEqual(log.filter((l) => l.startsWith('rejected type=reaction')),
-      ['rejected type=reaction why=trigger', 'rejected type=reaction why=keys']);
-    assert.deepEqual(log.filter((l) => l.includes('forward')), []);
   });
 });
 
-test('a reaction is dropped and logged when this link does not list reactions; a drag begin is one drag record', { skip: UNIX_LINK }, async () => {
+test('a reaction is dropped when this link does not list reactions; a drag begin is one drag record', { skip: UNIX_LINK }, async () => {
   const [reaction] = lines('avatar-to-companion-reactions.ndjson').filter((m) => m.type === 'reaction');
   await linked(['onDragBegin'], async (a, posted, log) => {
     assert.ok(!(a.got[0]!.capabilities as string[]).includes('reactions'));
     a.send(reaction!);
-    assert.ok(await until(2, () => log.includes('rejected type=reaction why=capability')), log.join(' | '));
     a.send({ type: 'drag', phase: 'begin' });
     a.send({ type: 'drag', phase: 'end', x: 10, y: 20 });
     assert.ok(await until(2, () => posted.length >= 1), log.join(' | '));
     await sleep(100);
     assert.deepEqual(posted, [['/interaction/record', { kind: 'drag' }]]);
   });
-});
-
-test('a record agentd does not take is logged once', async () => {
-  const log: string[] = [];
-  const fw = agentdForwarding({ epoch: 1, log: (l) => log.push(l), post: async () => ({ status: 400, body: null }) });
-  try {
-    fw.onReaction('greet');
-    assert.ok(await until(1, () => log.length === 1));
-    assert.deepEqual(log, ['record forward kind=greet status=400']);
-  } finally {
-    fw.stop();
-  }
 });

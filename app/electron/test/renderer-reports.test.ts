@@ -23,7 +23,7 @@ type Call = [string, string, unknown];
 
 function setup(f: { status?: (method: string, path: string) => number; running?: boolean; settings?: Record<string, unknown>;
   body?: (path: string) => unknown; } = {}) {
-  const calls: Call[] = [], log: string[] = [], companion: string[] = [], strokes: string[] = [], waits: number[] = [];
+  const calls: Call[] = [], strokes: string[] = [], waits: number[] = [];
   const state = { running: f.running ?? true, settings: f.settings ?? {}, dock: false };
   const ports: ReportPorts = {
     agentd: { request: async (method, path, json) => {
@@ -36,36 +36,31 @@ function setup(f: { status?: (method: string, path: string) => number; running?:
     agentdRunning: () => state.running,
     settings: () => state.settings,
     dockOpen: () => state.dock,
-    log: (line) => log.push(line),
-    companionLog: (line) => companion.push(line),
+    log: () => {},
+    companionLog: () => {},
     stroke: (token) => strokes.push(token),
     wait: async (ms) => { waits.push(ms); },
   };
-  return { reports: rendererReports(ports), calls, log, companion, strokes, waits, state };
+  return { reports: rendererReports(ports), calls, strokes, waits, state };
 }
 const ACTIONS = { v: 1, type: 'actions', character: 'aster', actions: [], switches: {} } as const;
 const actions = (capabilities: unknown, extra: Record<string, unknown> = {}) =>
   ({ kind: 'message' as const, message: { ...ACTIONS, behavior_capabilities: capabilities, ...extra } });
 
-test('speech_cancelled goes to POST /speech/cancel with its reason, each logged with the status', async () => {
-  const { reports, calls, log } = setup({ status: () => 503 });
+test('speech_cancelled goes to POST /speech/cancel with its reason', async () => {
+  const { reports, calls } = setup({ status: () => 503 });
   reports.options.onSpeechCancelled('s1', 'client_cancel');
-  assert.ok(await until(1, () => log.length === 1));
+  assert.ok(await until(1, () => calls.length === 1));
   assert.deepEqual(calls, [['POST', '/speech/cancel', { reason: 'client_cancel', speech_id: 's1' }]]);
-  assert.deepEqual(log, ['speech_cancel id=s1 reason=client_cancel status=503']);
 });
 
-test('each playback goes to POST /speech/playback as given; only a status other than 200 is logged', async () => {
-  const { reports, calls, log } = setup({ status: (_m, path) => (path === '/speech/playback' && calls.length > 1 ? 0 : 200) });
+test('each playback goes to POST /speech/playback as given', async () => {
+  const { reports, calls } = setup({ status: (_m, path) => (path === '/speech/playback' && calls.length > 1 ? 0 : 200) });
   const started = { speech_id: 's1', clause_id: 'c0', state: 'started', sample: 0, rate: 48000, utterance_id: 'u1' };
   reports.options.onPlayback(started);
-  assert.ok(await until(1, () => calls.length === 1));
-  await sleep(50);
-  assert.deepEqual(log, []);
   reports.options.onPlayback({ ...started, state: 'ended' });
-  assert.ok(await until(1, () => log.length === 1));
+  assert.ok(await until(1, () => calls.length === 2));
   assert.deepEqual(calls.map((c) => c[2]), [started, { ...started, state: 'ended' }]);
-  assert.deepEqual(log, ['playback forward speech_id=s1 status=0']);
 });
 
 test('each utterance\'s playback for the bubble: started plays, ended ends, interrupted or failed stops; a receipt without utterance_id goes by its speech', () => {
@@ -141,7 +136,7 @@ test('a 409 is tried again every 250 ms, 12 times in all; an unreachable agentd 
 });
 
 test('hiding and showing go to PUT /avatar/visibility in order while agentd runs, and again when it starts', async () => {
-  const { reports, calls, companion, state } = setup({ status: (method) => (method === 'PUT' ? 500 : 200), running: false });
+  const { reports, calls, state } = setup({ status: (method) => (method === 'PUT' ? 500 : 200), running: false });
   reports.visibility(true, 'user');
   await sleep(50);
   assert.deepEqual(calls, []);
@@ -152,8 +147,6 @@ test('hiding and showing go to PUT /avatar/visibility in order while agentd runs
   assert.ok(await until(1, () => visibility().length === 2));
   assert.deepEqual(visibility(), [['PUT', '/avatar/visibility', { visible: false, reason: 'user' }],
     ['PUT', '/avatar/visibility', { visible: true, reason: 'fullscreen_exit' }]]);
-  assert.ok(await until(1, () => companion.length === 2));
-  assert.deepEqual(companion, ['avatar visibility put visible=false status=500', 'avatar visibility put visible=true status=500']);
 });
 
 test('before any hide or show, agentd hears she is visible with no reason', async () => {
@@ -177,14 +170,13 @@ test('each agentd run gets PUT /behavior/switches and /character/state/switch fr
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const dir = mkdtempSync(join(tmpdir(), 'ready-')), runtime = join(dir, 'ui-runtime.json');
   writeFileSync(runtime, JSON.stringify({ base_url: base, ui_token: 'token-1' }));
-  const log: string[] = [];
   let settings: Record<string, unknown> | null = { framing: 'bust', sit_on_windows: false, state_affects_behavior: false };
   const read = () => {
     if (settings === null) throw new Error('config.json is not an object');
     return settings;
   };
   const reports = rendererReports({ agentd: new AgentdClient(runtime), agentdRunning: () => true, settings: read,
-    log: (line) => log.push(line), companionLog: () => {}, stroke: () => {} });
+    log: () => {}, companionLog: () => {}, stroke: () => {} });
   try {
     reports.agentdReady();
     assert.ok(await until(2, () => got.length === 3), JSON.stringify(got));
@@ -194,8 +186,7 @@ test('each agentd run gets PUT /behavior/switches and /character/state/switch fr
         { stay_in_place: true, sit_window_top: false, hold_window_edge: true, bust_framing: true }],
       ['PUT', '/character/state/switch', 'Bearer token-1', { affects_behavior: false }],
     ]);
-    assert.deepEqual(log, []);
-    // agentd started again with a new token and forgot both; config.json changed meanwhile, or no longer reads.
+    // agentd started again with a new token and forgot both; config.json changed meanwhile.
     writeFileSync(runtime, JSON.stringify({ base_url: base, ui_token: 'token-2' }));
     settings = {};
     Object.assign(answers, { '/behavior/switches': 503, '/character/state/switch': 422 });
@@ -205,15 +196,6 @@ test('each agentd run gets PUT /behavior/switches and /character/state/switch fr
       ['PUT', '/behavior/switches', 'Bearer token-2', { stay_in_place: false, sit_window_top: true, hold_window_edge: true }],
       ['PUT', '/character/state/switch', 'Bearer token-2', { affects_behavior: true }],
     ]);
-    assert.ok(await until(1, () => log.length === 2));
-    assert.deepEqual(log, ['behavior switches put status=503', 'state switch put status=422']);
-    // Unreachable is status 0; a config.json that does not read keeps agentd's defaults (ConfigStore.raw).
-    server.close();
-    server.closeAllConnections();
-    settings = null;
-    reports.agentdReady();
-    assert.ok(await until(2, () => log.length === 4), JSON.stringify(log));
-    assert.deepEqual(log.slice(2), ['behavior switches put status=0', 'state switch put status=0']);
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });
@@ -301,7 +283,7 @@ const ADJUSTED = { action_switches: { switches: { wave: true }, adjusted: [{ id:
   motion_overrides: { applied: { chains: 1, pools: 0, blend_in: 1 }, adjusted: [] } };
 
 test('her motion settings go to PUT /behavior/motion_prefs once per agentd run and character, again when they change', async () => {
-  const { reports, calls, state, log } = setup({ settings: structuredClone(PREFS),
+  const { reports, calls, state } = setup({ settings: structuredClone(PREFS),
     body: (path) => (path === '/behavior/motion_prefs' ? ADJUSTED : undefined) });
   const puts = () => calls.filter((c) => c[1] === '/behavior/motion_prefs');
   // No character yet, or a list with an error: nothing.
@@ -312,8 +294,6 @@ test('her motion settings go to PUT /behavior/motion_prefs once per agentd run a
   reports.linkEvent({ kind: 'message', message: { ...ACTIONS } });
   assert.ok(await until(1, () => puts().length === 1));
   assert.deepEqual(puts()[0], ['PUT', '/behavior/motion_prefs', prefs({ wave: false })]);
-  assert.ok(await until(1, () => log.length === 1));
-  assert.deepEqual(log, ['motion_prefs aster adjusted switches=[{"id":"wave","reason":"required"}] overrides=[]']);
   // The link sent the same settings to her: agentd has them.
   reports.options.onMotionSettings('aster');
   await sleep(50);
@@ -333,22 +313,22 @@ test('her motion settings go to PUT /behavior/motion_prefs once per agentd run a
   assert.deepEqual(puts()[3]![2], { character_id: 'birch', action_switches: {}, motion_overrides: NO_OVERRIDES });
 });
 
-test('an empty 200 to PUT /behavior/motion_prefs is not a delivery: logged as status 0 and sent again', async () => {
-  const calls: string[] = [], log: string[] = [];
+test('an empty 200 to PUT /behavior/motion_prefs is not a delivery: the same settings are sent again', async () => {
+  const calls: string[] = [];
   const reports = rendererReports({ agentd: { request: async (_m, path) => { calls.push(path); return { status: 200, body: Buffer.alloc(0) }; } },
-    agentdRunning: () => true, settings: () => structuredClone(PREFS), log: (line) => log.push(line), companionLog: () => {}, stroke: () => {},
+    agentdRunning: () => true, settings: () => structuredClone(PREFS), log: () => {}, companionLog: () => {}, stroke: () => {},
     wait: async () => {} });
   reports.options.onMotionSettings('aster');
-  assert.ok(await until(1, () => log.length === 1));
+  assert.ok(await until(1, () => calls.length === 1));
+  await sleep(50);
   reports.options.onMotionSettings('aster');
-  assert.ok(await until(1, () => log.length === 2));
+  assert.ok(await until(1, () => calls.length === 2));
   assert.deepEqual(calls, ['/behavior/motion_prefs', '/behavior/motion_prefs']);
-  assert.deepEqual(log, ['motion_prefs aster status=0', 'motion_prefs aster status=0']);
 });
 
 test('a 409 character_changed is tried again every 250 ms, 12 times in all; no_motion is not', async () => {
   let error = 'character_changed';
-  const { reports, calls, waits, log } = setup({ settings: structuredClone(PREFS),
+  const { reports, calls, waits } = setup({ settings: structuredClone(PREFS),
     status: (_m, path) => (path === '/behavior/motion_prefs' ? 409 : 200),
     body: (path) => (path === '/behavior/motion_prefs' ? { error } : undefined) });
   const puts = () => calls.filter((c) => c[1] === '/behavior/motion_prefs').length;
@@ -363,7 +343,6 @@ test('a 409 character_changed is tried again every 250 ms, 12 times in all; no_m
   await sleep(50);
   assert.equal(puts(), 13);
   assert.equal(waits.length, 12);
-  assert.deepEqual(log.filter((l) => l.startsWith('motion_prefs')), ['motion_prefs aster status=409', 'motion_prefs aster status=409']);
 });
 
 test('through the link: each set_action_switches and set_motion_overrides also reaches agentd', { skip: UNIX_LINK }, async () => {

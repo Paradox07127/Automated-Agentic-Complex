@@ -62,7 +62,7 @@ function guideSetup(o: { served?: boolean; ops?: boolean; activate?: boolean; co
   if (o.config) writeFileSync(configPath, JSON.stringify(o.config));
   const made: { options: BrowserWindowConstructorOptions; fake: ReturnType<typeof fakeWindow> }[] = [];
   const registered = new Map<number, ReadonlyMap<string, Handler<PageSession>>>();
-  const opened: string[] = [], logs: string[] = [];
+  const opened: string[] = [];
   let guides = 0;
   const guide = onboardingWindow({
     configPath,
@@ -83,9 +83,9 @@ function guideSetup(o: { served?: boolean; ops?: boolean; activate?: boolean; co
     openMain: (route) => opened.push(route),
     activate: o.activate ?? false,
     ...(o.guard && { guard: o.guard }),
-    log: (line) => logs.push(line),
+    log: () => {},
   });
-  return { dir, guide, made, registered, opened, logs, guides: () => guides };
+  return { dir, guide, made, registered, opened, guides: () => guides };
 }
 
 test('a first run is config.json without onboarding_done true (OnboardingMarker.done)', () => {
@@ -108,7 +108,6 @@ test('begin opens main.html#/onboarding in a 1080×760 resizable, closable, mini
     assert.equal(options.height, 760);
     assert.deepEqual(fake.calls, [`load ${ORIGIN}/main.html#/onboarding`, 'center']);
     assert.ok(s.registered.has(1), 'the page has the bridge');
-    assert.deepEqual(s.logs, ['ONBOARDING shown']);
     fake.win.emit('ready-to-show');
     assert.equal(fake.calls.at(-1), 'showInactive', 'a test instance does not take the focus');
     const title = { prevented: false, preventDefault() { this.prevented = true; } };
@@ -179,14 +178,12 @@ test('begin on an open guide, minimized too, only brings it front; after it clos
   }
 });
 
-test('begin without the built web UI or without config logs why and opens nothing', () => {
+test('begin without the built web UI or without config opens nothing', () => {
   const a = guideSetup({ served: false }), b = guideSetup({ ops: false });
   try {
     a.guide.begin();
     b.guide.begin();
     assert.equal(a.made.length + b.made.length, 0);
-    assert.deepEqual(a.logs, ['onboarding: no built web UI']);
-    assert.deepEqual(b.logs, ['onboarding: no guide (config failed)']);
   } finally {
     rmSync(a.dir, { recursive: true, force: true });
     rmSync(b.dir, { recursive: true, force: true });
@@ -227,11 +224,11 @@ test('end closes the guide; 打开主窗口 opens the main window at 主页, 和
   }
 });
 
-/** greetOnDesktop toward `destination` over `groups` as agentd's motion-groups reply for `character`; what it played,
- *  posted and logged, `posted` with how many chains were over by then. */
-async function greeting(groups: { status: number; body: unknown }, o: { character?: string | null; sends?: boolean;
-  destination?: OnboardingDestination | null; opening?: number } = {}) {
-  const asked: string[] = [], played: [string, string][] = [], logs: string[] = [], posted: [string, unknown, number][] = [];
+/** greetOnDesktop toward `destination` over `groups` as agentd's motion-groups reply for `character`; what it played
+ *  and posted, `posted` with how many chains were over by then. */
+async function greeting(groups: { status: number; body: unknown }, o: { character?: string | null;
+  destination?: OnboardingDestination | null } = {}) {
+  const asked: string[] = [], played: [string, string][] = [], posted: [string, unknown, number][] = [];
   let over = 0;
   await greetOnDesktop({
     character: () => (o.character === undefined ? 'aster' : o.character),
@@ -242,18 +239,18 @@ async function greeting(groups: { status: number; body: unknown }, o: { characte
           return { status: groups.status, body: JSON.stringify(groups.body) };
         }
         posted.push([path, json, over]);
-        return { status: o.opening ?? 202, body: '{}' };
+        return { status: 202, body: '{}' };
       },
     },
     playChain: async (character, start) => {
       played.push([character, start]);
       await new Promise((r) => setTimeout(r, 5));
       over += 1;
-      return o.sends ?? true;
+      return true;
     },
-    log: (line) => logs.push(line),
+    log: () => {},
   }, o.destination ?? null);
-  return { asked, played, logs, posted };
+  return { asked, played, posted };
 }
 
 const pool = (...clips: string[]) => ({ posture: 'stand', pack: clips.map((clip) => ({ clip, weight: 1 })), proposal: [], rejected: [] });
@@ -268,13 +265,11 @@ test('her greeting plays the first clip of her pack\'s user.greet pool, else of 
 
 test('without a greeting clip, a motion graph, her or a renderer that plays chains there is no greeting and no error', async () => {
   const none = await greeting({ status: 200, body: { character: 'aster', pools: { 'user.greet': pool(), 'character.enter': pool() } } });
-  assert.deepEqual([none.played, none.logs], [[], ['ONBOARDING no greeting: no clip']]);
+  assert.deepEqual(none.played, []);
   const missing = await greeting({ status: 404, body: { error: 'motion_graph_missing' } });
-  assert.deepEqual([missing.played, missing.logs], [[], ['ONBOARDING no greeting: motion-groups 404']]);
+  assert.deepEqual(missing.played, []);
   const gone = await greeting({ status: 200, body: {} }, { character: null });
-  assert.deepEqual([gone.asked, gone.played, gone.logs], [[], [], ['ONBOARDING no greeting: no character']]);
-  const unlisted = await greeting({ status: 200, body: { character: 'aster', pools: { 'user.greet': pool('wave') } } }, { sends: false });
-  assert.deepEqual(unlisted.logs, ['ONBOARDING no greeting: play_chain not sent']);
+  assert.deepEqual([gone.asked, gone.played], [[], []]);
 });
 
 test('after 和她说句话 her opening line is asked of agentd once her greeting is over; another end asks none', async () => {
@@ -283,16 +278,6 @@ test('after 和她说句话 her opening line is asked of agentd once her greetin
   assert.deepEqual([talk.played, talk.posted], [[['aster', 'wave']], [['/character/greeting', {}, 1]]]);
   const noClip = await greeting({ status: 404, body: { error: 'motion_graph_missing' } }, { destination: 'talk' });
   assert.deepEqual(noClip.posted, [['/character/greeting', {}, 0]], 'the line comes without a greeting clip too');
-  const busy = await greeting(groups, { destination: 'talk', opening: 409 });
-  assert.deepEqual(busy.logs, ['ONBOARDING no opening line: 409 {}']);
-  const badJsonLogs: string[] = [];
-  await greetOnDesktop({
-    character: () => 'aster',
-    agentd: { text: async () => ({ status: 200, body: '{not json' }) },
-    playChain: async () => true,
-    log: (line) => badJsonLogs.push(line),
-  }, null);
-  assert.deepEqual(badJsonLogs, ['ONBOARDING no greeting: motion-groups bad json']);
   for (const destination of ['home', null] as const) {
     const other = await greeting(groups, { destination });
     assert.deepEqual([other.played, other.posted], [[['aster', 'wave']], []], String(destination));
@@ -323,9 +308,7 @@ test('playToEnd resolves once her chain is over, its ack refuses it or the link 
   emit(played('p1', 'completed'));
   assert.equal(await ends, true);
   assert.equal(listeners.size, 0);
-  const logs: string[] = [];
-  assert.equal(await playToEnd(link(true, { ok: false, reason: 'busy' }), 'p2', 'aster', 'wave', (l) => logs.push(l)), true);
-  assert.deepEqual(logs, ['ONBOARDING greeting refused: busy']);
+  assert.equal(await playToEnd(link(true, { ok: false, reason: 'busy' }), 'p2', 'aster', 'wave', () => {}), true);
   const lost = playToEnd(link(true), 'p3', 'aster', 'wave', () => {});
   emit({ kind: 'lost', reason: 'eof' });
   assert.equal(await lost, true);

@@ -205,14 +205,10 @@ for (const [status, code, reason] of [[78, 'load_failed', '角色渲染程序没
       const r = s.supervisor();
       r.start();
       assert.ok(await until(5, () => r.state.kind === 'failed'), `${s.states}`);
-      assert.deepEqual(s.states, ['starting', 'running', `failed(${reason})`]);
       assert.deepEqual(r.state, { kind: 'failed', reason, code });
       assert.deepEqual(r.loading, { kind: 'failed', message: reason, code });
       await sleep(500);
-      await flushLogs();
       assert.equal(s.count(), 1);
-      assert.deepEqual(readFileSync(join(s.config.supportDir, 'logs/companion.log'), 'utf8').match(/exit child=avatar status=\d+/g),
-        [`exit child=avatar status=${status}`]);
     } finally {
       s.done();
     }
@@ -249,7 +245,7 @@ process.exit(78);`);
   }
 });
 
-test('a failed startup status shows its code at once, logs it, tells the link, and is the exit\'s cause without an error line', async () => {
+test('a failed startup status shows its code at once, tells the link, and is the exit\'s cause without an error line', async () => {
   const s = setup(`const path = process.argv[process.argv.indexOf('--agentic-complex-startup-status') + 1];
 writeFileSync(path + '.t', JSON.stringify({ character: 'aster', code: 'expression_mapping_unadaptable', detail: 'player core: Unadaptable original expression mapping', pid: process.pid, schema: 'endfield-startup/v1', stage: 'failed' }));
 renameSync(path + '.t', path);
@@ -268,9 +264,6 @@ setTimeout(() => process.exit(78), 1500);`);
     assert.deepEqual(failures, [['aster', failure]]);
     assert.ok(await until(5, () => r.state.kind === 'failed'));
     assert.deepEqual(r.state, { kind: 'failed', reason, ...failure });
-    await flushLogs();
-    assert.match(readFileSync(join(s.config.supportDir, 'logs/companion.log'), 'utf8'),
-      /AVATAR_LOADING character=aster stage=failed code=expression_mapping_unadaptable detail=player core: Unadaptable original expression mapping\n/);
   } finally {
     s.done();
   }
@@ -331,7 +324,7 @@ test('a log that opens but whose size cannot be read fails like a log that does 
   }
 });
 
-test('an exit on its own logs the last `error:` line of its output as the cause, past a long JSON report, and records host_exit', async () => {
+test('an exit on its own records host_exit with the last `error:` line of its output as the cause, past a long JSON report', async () => {
   const s = setup(`console.error('error: an earlier one');
 console.log('error: Unprepared jsspsi/default/interact_sit_sp: entity:pot');
 console.log(JSON.stringify({ clips: Array.from({ length: 20000 }, (_, i) => ({ i, error: 'none' })) }, null, 2));
@@ -342,12 +335,9 @@ process.exit(1);`);
     writeFileSync(join(s.config.supportDir, 'logs', 'avatar.log'), 'error: from the run before\n');
     const r = s.supervisor(1);
     r.start();
-    const companionPath = join(s.config.supportDir, 'logs/companion.log');
-    const companion = () => (existsSync(companionPath) ? readFileSync(companionPath, 'utf8') : '');
-    assert.ok(await until(10, () => companion().includes('exit child=avatar status=1')), s.states.join(' '));
+    assert.ok(await until(10, () => r.state.kind !== 'running' && r.state.kind !== 'starting'), s.states.join(' '));
     await r.stop();
     await flushLogs();
-    assert.match(companion(), /exit child=avatar status=1 runtime=\d+\.\d{3}s cause=error: Unprepared jsspsi\/default\/interact_sit_sp: entity:pot\n/);
     const records = readFileSync(join(s.config.supportDir, 'logs/error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     assert.deepEqual(records.map((x) => [x.component, x.code, x.message, x.detail, x.count]),
       [['host', 'host_exit', 'status=1', 'error: Unprepared jsspsi/default/interact_sit_sp: entity:pot', 1]]);

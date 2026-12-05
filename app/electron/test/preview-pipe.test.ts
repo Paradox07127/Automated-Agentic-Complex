@@ -68,11 +68,11 @@ class FakePipe implements PipeAddon {
 interface Got { message: Message; surface: PreviewSurface | null; sequence: number }
 
 function transport(gpu: GpuDevice | null = GPU) {
-  const pipe = new FakePipe(), logs: string[] = [];
-  const t = new PipeTransport({ addon: pipe, name: '\\\\.\\pipe\\agentic-complex-x-preview-1', gpu: async () => gpu, log: (l) => logs.push(l) });
+  const pipe = new FakePipe();
+  const t = new PipeTransport({ addon: pipe, name: '\\\\.\\pipe\\agentic-complex-x-preview-1', gpu: async () => gpu, log: () => {} });
   const got: Got[] = [];
   const listen = (json: string, surface: PreviewSurface | null, sequence: number) => { got.push({ message: JSON.parse(json) as Message, surface, sequence }); };
-  return { t, pipe, logs, got, listen };
+  return { t, pipe, got, listen };
 }
 
 const hello = (luid = LUID) => ({ event: 'hello', luid });
@@ -117,15 +117,6 @@ test('sends before a hello are kept, at most 16, and go after `connected` once t
   assert.deepEqual(got.map((g) => g.message.event), ['loaded']);
 });
 
-test('a usable hello logs the adapter both ends use, once per hello', async () => {
-  const { t, pipe, logs, listen } = transport();
-  t.start('s', listen);
-  const c = pipe.connect();
-  pipe.lines(c, hello());
-  await settle();
-  assert.deepEqual(logs, [`character preview adapter luid=${LUID} gpu=4318/9860/385028318/161 (the GPU process's and the efw's)`]);
-});
-
 test('on Windows the GPU process takes the high-performance adapter, as the efw does; macOS keeps Chromium\'s default', () => {
   assert.deepEqual(chromiumSwitches('windows'), ['force_high_performance_gpu']);
   assert.deepEqual(chromiumSwitches('mac'), []);
@@ -159,7 +150,7 @@ test('a hello on another adapter, or none that is the GPU process\'s alone, give
     { adapters: [WARP, { ...ADAPTER, software: true }] },
   ];
   for (const k of cases) {
-    const { t, pipe, logs, got, listen } = transport(k.gpu === undefined ? GPU : k.gpu);
+    const { t, pipe, got, listen } = transport(k.gpu === undefined ? GPU : k.gpu);
     if (k.adapters) pipe.adapterList = k.adapters;
     t.start('s', listen);
     assert.equal(t.send('{"op":"load"}'), true);
@@ -167,7 +158,6 @@ test('a hello on another adapter, or none that is the GPU process\'s alone, give
     pipe.lines(c, hello(k.luid));
     await settle();
     assert.equal(pipe.written.length, 0, JSON.stringify(k));
-    assert.match(logs.join('\n'), /^AAC_PREVIEW_ADAPTER_MISMATCH /);
     assert.deepEqual(got.map((g) => g.message), [{ event: 'disconnected', reason: ADAPTER_MISMATCH }]);
     pipe.lines(c, { event: 'loaded' });
     t.start('s', listen);

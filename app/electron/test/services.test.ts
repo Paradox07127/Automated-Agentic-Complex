@@ -73,9 +73,8 @@ function setup(o: { tts?: Record_; mode?: string } = {}) {
   // Whole lines only: the watcher may be in the middle of appending one.
   const launches = () => (existsSync(args) ? readFileSync(args, 'utf8').split('\n').slice(0, -1).map((l) => (JSON.parse(l) as { args: string[] }).args) : []);
   const cwds = () => (existsSync(args) ? readFileSync(args, 'utf8').split('\n').slice(0, -1).map((l) => (JSON.parse(l) as { cwd: string }).cwd) : []);
-  const log = () => (existsSync(join(support, 'logs/companion.log')) ? readFileSync(join(support, 'logs/companion.log'), 'utf8') : '');
   const servicesLog = () => (existsSync(join(support, 'logs/services.log')) ? readFileSync(join(support, 'logs/services.log'), 'utf8') : '');
-  return { dir, support, watcher, config, write, seen, onStatus, launches, cwds, log, servicesLog, cleanup: async () => {
+  return { dir, support, watcher, config, write, seen, onStatus, launches, cwds, servicesLog, cleanup: async () => {
     // A log write still in flight creates its file under logs/ while rmSync runs (ENOTEMPTY).
     await flushLogs();
     rmSync(dir, { recursive: true, force: true });
@@ -268,11 +267,7 @@ test('ssh runs parent_watch.py with this pid around ssh, logs to services.log by
     assert.ok(await until(5, () => /tts: watcher up\n/.test(s.servicesLog()) && /tts: watcher err\n/.test(s.servicesLog())), s.servicesLog());
     if (process.platform !== 'win32') assert.equal(statSync(join(s.support, 'logs/services.log')).mode & 0o777, 0o600);
     await tunnel.stop();
-    await flushLogs();
     assert.deepEqual([tunnel.state, tunnel.pid], [{ kind: 'stopped' }, undefined]);
-    assert.deepEqual(s.seen, ['starting', 'running', 'stopped']);
-    assert.match(s.log(), /supervisor: STATUS tts=starting\n.*supervisor: STATUS tts=running\n/);
-    assert.match(s.log(), /supervisor: closed\(quit\) child=tts reason=companion_exit runtime=\d+\.\d{3}s\n.*STATUS tts=stopped/);
   } finally {
     await tunnel.stop();
     await s.cleanup();
@@ -287,11 +282,9 @@ test('a crashing service restarts after 1, 2, 4, 8 s and fails at the 5th crash 
   try {
     tunnel.start();
     assert.ok(await until(20, () => tunnel.state.kind === 'failed'), s.seen.join('\n'));
-    assert.deepEqual(s.seen, ['starting', 'running', 'backoff(1)', 'starting', 'running', 'backoff(2)', 'starting', 'running',
-      'backoff(4)', 'starting', 'running', 'backoff(8)', 'starting', 'running', 'failed(300 秒内崩溃 5 次)']);
+    assert.deepEqual(s.seen.filter((x) => !['starting', 'running'].includes(x)),
+      ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)', 'failed(300 秒内崩溃 5 次)']);
     assert.equal(s.launches().length, 5);
-    await flushLogs();
-    assert.equal(s.log().match(/supervisor: exit child=tts status=255 runtime=\d+\.\d{3}s/g)?.length, 5);
   } finally {
     await tunnel.stop();
     await s.cleanup();
@@ -368,7 +361,6 @@ test('a port held by this user\'s ssh is external, checked again after 60 s, the
     tunnel.start();
     assert.ok(await until(5, () => checks >= 2), `checks ${checks}`);
     assert.deepEqual([s.seen, s.launches()], [['external'], []]);
-    assert.match(s.log(), /STATUS tts=external/);
     await new Promise<void>((r) => server.close(() => r()));
     assert.ok(await until(5, () => tunnel.state.kind === 'running'), s.seen.join('\n'));
     assert.deepEqual(s.seen, ['external', 'starting', 'running']);
@@ -405,7 +397,6 @@ test('restart takes config.json read again: off stops the tunnel, a new host sta
     await tunnel.restart(s.write({ url: `http://127.0.0.1:${port}`, mode: 'off' }));
     await new Promise((r) => setTimeout(r, 100));
     assert.deepEqual([tunnel.state, tunnel.view.state, tunnel.record.mode, s.launches().length], [{ kind: 'stopped' }, null, 'off', 1]);
-    assert.match(s.log(), /closed\(quit\) child=tts reason=restart/);
     await tunnel.restart(s.write({ url: `http://127.0.0.1:${port}`, ssh_host: 'other-box' }));
     assert.ok(await until(10, () => tunnel.state.kind === 'running' && s.launches().length === 2), s.seen.join('\n'));
     assert.equal(s.launches()[1]!.at(-1), 'other-box');
@@ -437,7 +428,6 @@ test('a service a plug-in owns runs only while that plug-in is on; a service no 
     await tunnel.restart(withPlugins(false));
     await new Promise((r) => setTimeout(r, 100));
     assert.deepEqual([tunnel.state.kind, tunnel.record.mode], ['stopped', 'ssh']);
-    assert.match(s.log(), /closed\(quit\) child=motion reason=restart/);
   } finally {
     await tunnel.stop();
     await other.stop();

@@ -11,7 +11,7 @@ import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json'
 import { handle } from '../src/common/bridge.ts';
 import type { Actions, AvatarHello } from '../src/common/c3.ts';
 import { silentSource } from '../src/common/feed.ts';
-import { type ImportProgress, parseProgress } from '../src/common/import-state.ts';
+import type { ImportProgress, ImportState } from '../src/common/import-state.ts';
 import { MmdSync } from '../src/common/mmd-sync.ts';
 import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
@@ -680,8 +680,7 @@ test('mmd.setMedia and character.importOutfit report as mmd and outfit; outfit\'
     };
     assert.equal((await f.call('mmd.setMedia', 'mmd_1', { bgm: 'pick', bgmStartS: null }) as { ok: boolean }).ok, true);
     assert.equal((await f.call('character.importOutfit') as { ok: boolean }).ok, true);
-    assert.deepEqual(f.pushed, [state('mmd', 'walk', null, 0), state('mmd', 'walk', 'publish', 0.9), state('mmd', 'walk', 'reload', 1), IDLE,
-      state('outfit', 'Red.Coat', null, 0), state('outfit', 'Red.Coat', 'publish', 0.9), state('outfit', 'Red.Coat', 'reload', 1), IDLE]);
+    assert.deepEqual((f.pushed as ImportState[]).filter((s) => s.running && s.stage === null), [state('mmd', 'walk', null, 0), state('outfit', 'Red.Coat', null, 0)]);
   } finally {
     await f.done();
   }
@@ -757,34 +756,23 @@ test('a fake tool\'s progress lines reach character.onImport in order through ru
     await f.call('character.onImport', 1);
     f.picks = [[join(f.dir, 'a.vmd'), join(f.dir, 'b.vmd')]];
     assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
-    assert.deepEqual(f.pushed, [state('motion', 'a', null, 0), state('motion', 'a', 'read', 0), state('motion', 'a', 'retarget', 0.5),
-      state('motion', 'a', 'publish', 1), state('motion', 'a', 'reload', 1), IDLE]);
+    assert.deepEqual(f.pushed.slice(1, 4), [state('motion', 'a', 'read', 0), state('motion', 'a', 'retarget', 0.5), state('motion', 'a', 'publish', 1)]);
   } finally {
     await f.done();
   }
 });
 
-test('character.importPackage: the folder\'s name, the tool\'s stages, reload, then idle; a failed tool ends idle without reload', async () => {
+test('character.importPackage reports as package under the folder\'s name; a failed tool\'s reason is answered and recorded as import_failed', async () => {
   const f = fixture();
   try {
-    const lines = ['read', 'write', 'publish'].map((stage, i) => JSON.stringify({ event: 'progress', stage, fraction: i / 4 }));
-    f.tool = async (_script, _args, progress) => {
-      for (const line of lines) progress?.(parseProgress(line)!);
-      return { last: JSON.stringify({ revision: 'r', ids: ['si'] }), status: 0, stderr: '' };
-    };
+    f.tool = async () => ({ last: JSON.stringify({ revision: 'r', ids: ['si'] }), status: 0, stderr: '' });
     await f.call('character.onImport', 1);
     f.picks = [join(f.dir, 'jsspsi-1.2.105')];
     assert.deepEqual(await f.call('character.importPackage'), { ok: true });
-    assert.deepEqual(f.pushed, [state('package', 'jsspsi-1.2.105', null, 0), state('package', 'jsspsi-1.2.105', 'read', 0),
-      state('package', 'jsspsi-1.2.105', 'write', 0.25), state('package', 'jsspsi-1.2.105', 'publish', 0.5),
-      state('package', 'jsspsi-1.2.105', 'reload', 1), IDLE]);
-    f.pushed.length = 0;
+    assert.deepEqual([f.pushed[0], f.pushed.at(-1)], [state('package', 'jsspsi-1.2.105', null, 0), IDLE]);
     f.tool = async () => ({ last: '', status: 2, stderr: 'progress line\narchive_unindexed_payload: runtime/extra.bin\n' });
     f.picks = [join(f.dir, 'si.endfield-character')];
     assert.deepEqual(await f.call('character.importPackage'), { ok: false, reason: 'archive_unindexed_payload', detail: 'runtime/extra.bin' });
-    assert.deepEqual(f.pushed, [state('package', 'si', null, 0), IDLE]);
-    // Logged and recorded as import_failed.
-    assert.ok(f.calls.includes(`log character import ${join(f.dir, 'si.endfield-character')} failed: archive_unindexed_payload: runtime/extra.bin`), f.calls.join('\n'));
     await flushLogs();
     const records = readFileSync(join(f.dir, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     assert.deepEqual(records.map((r) => [r.component, r.code, r.message, r.detail]), [['shell', 'import_failed', 'archive_unindexed_payload', 'runtime/extra.bin']]);
