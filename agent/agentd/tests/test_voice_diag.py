@@ -18,6 +18,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.secrets import MemorySecrets
 from voice.credential import TtsCredential
 from api.handler import Handler  # noqa: E402
+from voice.providers.base import AudioChunk, ClauseStream, EngineError  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
 from voice.voice_provider import IDLE, NoVoice, EngineVoice  # noqa: E402
@@ -98,12 +99,21 @@ class DiagTtsTest(unittest.TestCase):
     def test_token_set_follows_the_saved_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "tts-token"
-            credential = self.server.tts_credential = TtsCredential(path, MemorySecrets())
+            credential = TtsCredential(path, MemorySecrets())
+            api = TtsCredential(Path(tmp) / "tts_api-token", MemorySecrets())
+            self.server.tts_credentials = {"tts": credential, "tts_api": api}
+            self.server.voice_kind = "gsv_remote"
             self.assertFalse(self.tts()["token_set"])
             credential.put("secret")
             self.assertTrue(self.tts()["token_set"])
             credential.ref.rename(path.with_suffix(".revoked"))  # the shell revokes it on an address change
             self.assertFalse(self.tts()["token_set"])
+            api.put("api-secret")
+            self.assertFalse(self.tts()["token_set"], "another interface's token")
+            self.server.voice_kind = "gsv_api"
+            self.assertTrue(self.tts()["token_set"])
+            self.server.voice_kind = "gsv_cpp"
+            self.assertFalse(self.tts()["token_set"], "the local engine takes no token")
 
     def test_speech_events_reach_the_provider_and_the_legacy_result(self):
         relay = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
@@ -142,6 +152,42 @@ class DiagTtsTest(unittest.TestCase):
         tts = self.tts()
         self.assertEqual((tts["state"], tts["reason"], tts["retry_after_s"]),
                          ("unreachable", "ensure:fail ssh", NEGATIVE - 30))
+
+
+class SpokenEngine:
+    """An engine whose every clause is two samples at 24 kHz, or fails with `fail`; it records the requests."""
+    kind, provider, wire_provider = "remote", "gsv_api", "gsv-api"
+
+    def __init__(self):
+        self.requests, self.fail = [], None
+
+    def health(self):
+        return True, None
+
+    def synthesize_clause(self, request):
+        self.requests.append(request)
+        if self.fail:
+            return Failing(self.fail)
+        return Chunks([AudioChunk(b"\x01\x00\x02\x00", 24000)])
+
+
+class Chunks(ClauseStream):
+    def __init__(self, items):
+        self.items = iter(items)
+
+    def __next__(self):
+        return next(self.items)
+
+    def close(self):
+        return True
+
+
+class Failing(Chunks):
+    def __init__(self, code):
+        self.code = code
+
+    def __next__(self):
+        raise EngineError(self.code)
 
 
 class Recording(EngineVoice):
@@ -193,6 +239,10 @@ class VoiceSettingsTest(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.server.speech = SpeechRelay("http://127.0.0.1/tts", epoch=1, character="voice_a", language="zh",
                                          token="old-token")
+        self.server.voice_kind = "gsv_remote"
+        self.server.tts_credentials = {service: TtsCredential(Path(self.enterContext(tempfile.TemporaryDirectory()))
+                                                              / f"{service}-token", MemorySecrets())
+                                       for service in ("tts", "tts_api", "tts_openai")}
 
     def request(self, path, body, token="ui-token"):
         payload = json.dumps(body).encode()
@@ -212,15 +262,23 @@ class VoiceSettingsTest(unittest.TestCase):
                 with self.subTest(path=path, token=token):
                     self.assertEqual(self.request(path, {"token": "new-token"}, token)[0], 401)
 
-    def test_voice_test_uses_relay_defaults_without_publishing_audio(self):
+    def test_voice_test_speaks_through_the_running_engine_without_publishing_audio(self):
         relay = self.server.speech
+        relay.engine = engine = SpokenEngine()
+        self.server.character = "aster"
         before = relay.lines.stream_state()
-        reply = {"ok": True, "first_audio_ms": 12, "total_ms": 25, "reason": None}
-        with patch("api.speech.check", create=True, return_value=reply) as check:
-            self.assertEqual(self.request("/voice/test", {}), (200, reply))
-        check.assert_called_once_with("http://127.0.0.1:80/tts", "old-token", "voice_a", "zh")
+        with patch("api.speech.check", create=True) as check:
+            status, reply = self.request("/voice/test", {})
+        check.assert_not_called()
+        self.assertEqual((status, reply["ok"], reply["reason"]), (200, True, None), reply)
+        [request] = engine.requests
+        self.assertEqual((request.text, request.voice, request.language, request.character),
+                         ("你好。", "voice_a", "zh", "aster"))
         self.assertEqual(relay.lines.stream_state(), before)
         self.assertEqual(relay.lines.since(0), [])
+        engine.fail = "http_401"
+        self.assertEqual(self.request("/voice/test", {}),
+                         (200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "http_401"}))
 
     def test_a_character_without_a_voice_is_not_tested_and_says_so(self):
         self.server.character_voice_enabled = False
@@ -262,7 +320,7 @@ class VoiceSettingsTest(unittest.TestCase):
     def test_voice_token_is_private_and_replaces_relay_token(self):
         relay = self.server.speech
         with tempfile.TemporaryDirectory() as tmp:
-            credential = self.server.tts_credential = TtsCredential(Path(tmp) / "tts-token", MemorySecrets())
+            credential = self.server.tts_credentials["tts"] = TtsCredential(Path(tmp) / "tts-token", MemorySecrets())
             credential.put("old-token")
             self.assertEqual(self.request("/voice/token", {"token": "new-token"}),
                              (200, {"ok": True}))
@@ -275,15 +333,32 @@ class VoiceSettingsTest(unittest.TestCase):
             self.server.speech = relay
             relay.token = "new-token"
             with patch("api.speech.check", create=True, return_value={"ok": True}) as check:
-                self.assertEqual(self.request("/voice/test", {}), (200, {"ok": True}))
-            check.assert_called_once_with("http://127.0.0.1:80/tts", "new-token", "voice_a", "zh")
+                self.assertEqual(self.request("/voice/test", {"url": "http://127.0.0.1/tts"}), (200, {"ok": True}))
+            check.assert_called_once_with("http://127.0.0.1/tts", "new-token", "voice_a", "zh")
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
+    def test_each_interface_keeps_its_own_token_and_the_running_one_takes_its_own(self):
+        relay, credentials = self.server.speech, self.server.tts_credentials
+        self.assertEqual(self.request("/voice/token", {"token": "api-token", "service": "tts_api"}), (200, {"ok": True}))
+        self.assertEqual(self.request("/voice/token", {"token": "openai-token", "service": "tts_openai"}),
+                         (200, {"ok": True}))
+        self.assertEqual([credentials[s].get() for s in ("tts", "tts_api", "tts_openai")],
+                         [None, "api-token", "openai-token"])
+        self.assertEqual(relay.token, "old-token", "the running relay speaks to the lip-sync service")
+        self.server.voice_kind = "openai_speech"
+        self.assertEqual(self.request("/voice/token", {"token": "next-openai", "service": "tts_openai"}),
+                         (200, {"ok": True}))
+        self.assertEqual((credentials["tts_openai"].get(), relay.token), ("next-openai", "next-openai"))
+        self.assertEqual(self.request("/voice/token", {"token": "lip-sync"}), (200, {"ok": True}))
+        self.assertEqual((credentials["tts"].get(), relay.token), ("lip-sync", "next-openai"))
 
     def test_voice_token_rejects_empty_and_non_string_tokens(self):
         relay = self.server.speech
         with tempfile.TemporaryDirectory() as tmp:
-            credential = self.server.tts_credential = TtsCredential(Path(tmp) / "tts-token", MemorySecrets())
+            credential = self.server.tts_credentials["tts"] = TtsCredential(Path(tmp) / "tts-token", MemorySecrets())
             credential.put("old-token")
-            for body in ({}, {"token": "  "}, {"token": 7}):
+            for body in ({}, {"token": "  "}, {"token": 7}, {"token": "t", "service": "tts"},
+                         {"token": "t", "service": "motion"}, {"token": "t", "service": None}):
                 with self.subTest(body=body):
                     self.assertEqual(self.request("/voice/token", body)[0], 400)
                     self.assertEqual(credential.get(), "old-token")

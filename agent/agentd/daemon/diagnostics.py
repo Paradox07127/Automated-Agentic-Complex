@@ -13,6 +13,7 @@ from sessions import approval_hooks
 from tools import install_hooks
 from infra.localtime import ms_between, wall
 from api.views import _shown, _stable, _settled_at, _why
+from voice.voice_provider import SERVICES
 
 # trace event kind -> the turn phase it starts; other kinds keep the phase
 PHASES = {"input.received": "received", "observation.requested": "waiting_observation",
@@ -195,10 +196,11 @@ class DiagnosticsMixin:
         # The local engine's GsvCppProcesses; a pid is null while that process does not run.
         processes = getattr(self.voice, "processes", None)
         status = processes.status() if processes is not None else None
+        credential = self.tts_credentials.get(SERVICES.get(self.voice_kind))  # the token of the interface in use
         return {"agentd": {"started_at": wall(self._started_at), "epoch": self.registry.epoch},
                 "tts": {"configured": self.speech is not None, **(self._tts_last or {"result": None, "at": None}),
                         **self.voice.state().wire(self.voice.clock()),
-                        "token_set": self.tts_credential is not None and self.tts_credential.saved(),
+                        "token_set": credential is not None and credential.saved(),
                         "processes": {"server": status and status.server_pid,
                                       "sidecar": status and status.sidecar_pid}},
                 "browser": {"last_message_at": wall(self._browser_at) if self._browser_at else None},

@@ -75,7 +75,7 @@ class CredentialStorageTest(unittest.TestCase):
     def test_tts_token(self):
         handler = SpeechMixin()
         handler._json = Mock()
-        handler.server = SimpleNamespace(tts_credential=TtsCredential(self.state / "tts-token", self.store), speech=SimpleNamespace())
+        handler.server = SimpleNamespace(tts_credentials={"tts": TtsCredential(self.state / "tts-token", self.store)}, speech=SimpleNamespace(), voice_kind="gsv_remote")
         key = "dummy-private-tts"
         handler._voice_token({"token": key})
         handler._json.assert_called_once_with(200, {"ok": True})
@@ -86,10 +86,10 @@ class CredentialStorageTest(unittest.TestCase):
         path = self.state / "tts-token"
         handler = SpeechMixin()
         handler._json = Mock()
-        handler.server = SimpleNamespace(tts_credential=TtsCredential(path, self.store), speech=SimpleNamespace())
+        handler.server = SimpleNamespace(tts_credentials={"tts": TtsCredential(path, self.store)}, speech=SimpleNamespace(), voice_kind="gsv_remote")
         handler._voice_token({"token": "old-service"})
-        handler.server.tts_credential.ref.rename(path.with_suffix(".revoked"))
-        self.assertIsNone(handler.server.tts_credential.get())
+        handler.server.tts_credentials["tts"].ref.rename(path.with_suffix(".revoked"))
+        self.assertIsNone(handler.server.tts_credentials["tts"].get())
         self.assertFalse(self.store._values)
         self.assertFalse(path.with_suffix(".revoked").exists())
 

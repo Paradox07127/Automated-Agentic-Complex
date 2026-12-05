@@ -138,6 +138,11 @@ def reference_audio(relay, character, language, profile, reference_id):
         conn.close()
     if status != 200:
         return f"http_{status}", None
+    return wav_reply(raw)
+
+
+def wav_reply(raw):
+    """(error, reply): reply {"sample_rate", "pcm_base64"} of the WAV clip raw as s16le mono, else error bad_audio."""
     try:
         with wave.open(io.BytesIO(raw)) as clip:
             if clip.getsampwidth() != 2 or clip.getnchannels() != 1:

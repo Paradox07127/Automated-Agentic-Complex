@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -38,14 +39,14 @@ class FakeBase:
 
 
 def base_voice(base, relay=None):
-    voice = EngineVoice(relay or object(), base=base)
+    voice = EngineVoice(relay or FakeRelay(), base=base)
     voice.base_poll = 0.01
     return voice
 
 
 class BaseGateTest(unittest.TestCase):
     def test_an_engine_without_a_base_voices_at_once(self):
-        voice = EngineVoice(object())
+        voice = EngineVoice(FakeRelay())
         self.assertIsNone(voice.base)
         self.assertTrue(voice.voiced())
         self.assertNotIn("fraction", voice.state().wire(voice.clock()))
@@ -107,7 +108,7 @@ class BaseGateTest(unittest.TestCase):
 
 class NeedsBase:
     """An engine that declares it runs from the base model."""
-    needs_base = True
+    needs_base, wire_provider = True, "fake-local"
 
     def __init__(self, *args, **kwargs):
         pass
@@ -128,6 +129,7 @@ class MakeProviderBaseTest(unittest.TestCase):
                              character="aster", tts_token_file=str(Path(tmp) / "tts-token"))
             original = dict(voice_provider.ENGINES)
             voice_provider.ENGINES["fake_local"] = NeedsBase
+            self.enterContext(mock.patch.dict(voice_provider.SERVICES, {"fake_local": "tts"}))
             local = voice_provider.paths.local_support_dir
             voice_provider.paths.local_support_dir = lambda: Path(tmp)
             self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)

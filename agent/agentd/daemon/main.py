@@ -61,7 +61,7 @@ from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
 from voice.speech import TEXT_LANGUAGES
 from voice.tuning import VoiceTuning, request_fields
-from voice.voice_provider import NoVoice, EngineVoice, make_provider
+from voice.voice_provider import SERVICES, NoVoice, EngineVoice, make_provider
 
 LOG = logging.getLogger(__name__)
 
@@ -112,9 +112,21 @@ def parse_args(argv=None):
                         help="ssh host that runs --tts-ensure-script to start the remote TTS host's service on demand")
     parser.add_argument("--tts-ensure-script", default=None,
                         help="script on the remote TTS host whose `ensure` starts the TTS and answers ready or fail")
-    parser.add_argument("--voice-provider", choices=("gsv_cpp", "gsv_remote"), default="gsv_cpp",
+    for service, interface in (("tts_api", "GPT-SoVITS /tts service"), ("tts_openai", "OpenAI-compatible speech service")):
+        parser.add_argument(f"--{service}-url", help=f"{interface} base URL")
+        parser.add_argument(f"--{service}-ssh-host", help=f"ssh host of the {interface} whenever --{service}-url is its tunnel")
+        parser.add_argument(f"--{service}-ensure-host",
+                            help=f"ssh host that runs --{service}-ensure-script to start the {interface} on demand")
+        parser.add_argument(f"--{service}-ensure-script",
+                            help=f"script on that host whose `ensure` starts the {interface} and answers ready or fail")
+        parser.add_argument(f"--{service}-token-file", help=f"{interface} credential reference basename; default "
+                            f"{service}-token beside the TTS one")
+    parser.add_argument("--voice-provider", choices=("gsv_cpp", "gsv_api", "openai_speech", "gsv_remote"),
+                        default="gsv_cpp",
                         help="the TTS engine every character speaks through: gsv_cpp (default), the local gsv.cpp "
-                        "engine, or gsv_remote, the remote service at --tts-url")
+                        "engine; gsv_api, the GPT-SoVITS /tts service at --tts_api-url; openai_speech, the "
+                        "OpenAI-compatible speech service at --tts_openai-url; or gsv_remote, the remote service at "
+                        "--tts-url")
     parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; gsv_cpp is text only without it, "
                         "--gsv-sidecar-python and --gsv-sidecar-script")
     parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
@@ -207,7 +219,7 @@ def parse_args(argv=None):
             parser.error("--component-index: expected an http:// or https:// URL without user information")
         if problem == "insecure":
             parser.error("--component-index: http:// only to localhost; use https://")  # the index pins the sha256 of every download
-    for service in ("tts", "motion", "mocap", "llm"):
+    for service in ("tts", "tts_api", "tts_openai", "motion", "mocap", "llm"):
         host = getattr(args, f"{service}_ssh_host")
         if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):
             parser.error(f"--{service}-ssh-host: expected a host name, given with --{service}-url")
@@ -299,21 +311,22 @@ def start_optional(server, name, start):
 
 def use_voice(server, args, cid):
     """Makes cid's voice provider server.voice, its relay server.speech and its ensurer server.tts_ensurer, and probes
-    an engine; server.voice_kind is the binding provider it was built for, None when the build failed. Only the
-    remote engine reads the TTS credential. A failed build leaves the lines text only and "speech" in
-    server.degraded."""
+    an engine; server.voice_kind is the binding provider it was built for, None when the build failed. Only a remote
+    engine with its URL given reads its service's credential. A failed build leaves the lines text only and "speech"
+    in server.degraded."""
     server.voice_kind = None
 
     def build():
         kind = server.bindings.provider(cid)
-        remote = args.tts_url and kind == "gsv_remote"
+        service = SERVICES.get(kind)
+        remote = service is not None and getattr(args, f"{service}_url")
         try:
-            token = server.tts_credential.get() if remote else None
+            token = server.tts_credentials[service].get() if remote else None
         except ModelError as error:
             server.voice = NoVoice(str(error))
             server.degraded.append("speech")
             return
-        if remote and token is None:
+        if remote and token is None and kind == "gsv_remote":  # the other interfaces may run without a token
             server.errors.record("tts_token_missing", "no TTS token saved; set it in 设置 or run tools/tts_token.py ensure")
         server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token)
         server.voice_kind = kind
@@ -321,6 +334,7 @@ def use_voice(server, args, cid):
             server.voice.relay().on_event = server.on_speech_event
             server.voice.relay().tuning = lambda: request_fields(server.voice_tuning.get(server.character))
             server.voice.relay().text_language = lambda: TEXT_LANGUAGES.get(server.reply_language_now())
+            server.voice.relay().on_screen = lambda: server.character
     if not start_optional(server, "speech", build):
         server.voice = NoVoice("start_failed")  # text-only, as without --tts-url
     server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
@@ -597,10 +611,14 @@ def main(secret_store=None):
     if voice_on and args.tts_url:
         server.startup_stage = "speech"
 
-    server.tts_credential = TtsCredential(args.tts_token_file or paths.TTS_TOKEN_FILE, secret_store)
+    server.tts_credentials = {service: TtsCredential(getattr(args, f"{service}_token_file")
+                                                     or paths.TTS_TOKEN_FILE.with_name(f"{service}-token"), secret_store)
+                              for service in SERVICES.values()}
     if not voice_on:
         server.voice = NoVoice("plugin_off")
-    elif args.character is not None:
+    else:
+        server.tts_urls = {service: getattr(args, f"{service}_url") for service in SERVICES.values()}
+    if voice_on and args.character is not None:
         use_voice(server, args, args.character)
         server.rebuild_voice = lambda cid: use_voice(server, args, cid)
     server.startup_stage = "recovery"

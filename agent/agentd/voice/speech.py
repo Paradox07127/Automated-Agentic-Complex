@@ -162,6 +162,7 @@ class SpeechRelay:
         self.on_event = None  # T1 trace: callable(kind, speech_id, attrs); whatever it raises is dropped
         self.tuning = None  # callable: the on-screen character's voice tuning request fields; None sends none
         self.text_language = None  # callable: the language lines are written in (zh, en, ja), None the voice's
+        self.on_screen = None  # callable: the on-screen character's id, whose interface voice an engine reads
         self.engine = (engine or GsvRemoteEngine)(self)
 
     def speak(self, turn_id, text, generation=None):
@@ -497,7 +498,8 @@ class SpeechRelay:
         text_language = self.text_language() if self.text_language else None
         spoken = spoken_zh(text) if (text_language or self.language or "").startswith("zh") else text
         request = ClauseRequest(spoken, self.character, self.language, ids, speech.v2,
-                                int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {}, text_language)
+                                int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {}, text_language,
+                                self.on_screen() if self.on_screen else None)
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, "empty_stream"
         stream = self.engine.synthesize_clause(request)
         with self._lock:

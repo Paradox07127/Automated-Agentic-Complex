@@ -12,6 +12,11 @@ from infra import plugins
 
 DEFAULT_PROVIDER = "gsv_remote"  # the remote TTS service's provider
 LOG = logging.getLogger(__name__)
+MAX_FIELD = 1024  # characters in one field of an interface voice
+# Each interface voice's fields: str takes any string up to MAX_FIELD, a tuple only its values.
+INTERFACE_FIELDS = {"gsv_api": {"gpt_weights": str, "sovits_weights": str, "ref_audio_path": str, "prompt_text": str,
+                                "prompt_lang": ("zh", "ja")},
+                    "openai_speech": {"model": str, "voice": str}}
 
 
 def effective(server, cid=None):
@@ -49,6 +54,30 @@ def readable(record):
         and (persona is None or isinstance(persona, dict) and isinstance(persona.get("overrides"), dict))
 
 
+def interface_voice(interface, value):
+    """value as a voice record of interface (gsv_api, openai_speech) with only its own fields; None unless each of
+    them holds."""
+    if not isinstance(value, dict):
+        return None
+    record = {}
+    for name, allowed in INTERFACE_FIELDS[interface].items():
+        field = value.get(name)
+        if not (field in allowed if isinstance(allowed, tuple) else isinstance(field, str) and len(field) <= MAX_FIELD):
+            return None
+        record[name] = field
+    return record
+
+
+def _interface_voices_held(record):
+    """record without the interface voices that do not hold, and those that do without other fields."""
+    held = {key: value for key, value in record.items() if key not in INTERFACE_FIELDS}
+    for interface in INTERFACE_FIELDS:
+        voice = interface_voice(interface, record.get(interface))
+        if voice is not None:
+            held[interface] = voice
+    return held
+
+
 class Bindings:
     def __init__(self, state_dir, repository, motion_backend, voice_provider=DEFAULT_PROVIDER):
         """voice_provider: the TTS engine provider every character speaks through, agentd's --voice-provider."""
@@ -67,7 +96,7 @@ class Bindings:
             saved = {"revision": 0, "characters": {}}
         self.revision = saved["revision"]
         known = repository.ids()
-        self._characters = {cid: record for cid, record in saved["characters"].items()
+        self._characters = {cid: _interface_voices_held(record) for cid, record in saved["characters"].items()
                             if cid in known and readable(record)}
 
     def effective(self, cid):
@@ -83,6 +112,11 @@ class Bindings:
                 if package is not None:
                     voice = {"provider": self.voice_provider, "voice_id": package[0], "language": package[1],
                              "source": "package"}
+                elif self.voice_provider in INTERFACE_FIELDS and self.voice_provider in record:
+                    # A character without a package voice speaks on the interface voice the user set; its text
+                    # language is the reference clip's, or zh where the interface names none.
+                    voice = {"provider": self.voice_provider, "voice_id": cid,
+                             "language": record[self.voice_provider].get("prompt_lang", "zh"), "source": "user"}
             motion = record.get("motion")
             persona = record.get("persona")
             return {"character_id": cid, "revision": self.revision, "voice": voice,
@@ -104,6 +138,32 @@ class Bindings:
         with self._lock:
             characters = {**self._characters,
                           cid: {**self._characters.get(cid, {}), "voice": {"voice_id": voice_id, "language": language}}}
+            atomic_write_json(self.path, {"revision": self.revision + 1, "characters": characters})
+            self.revision += 1
+            self._characters = characters
+
+    def api_voice(self, cid):
+        """cid's voice on the GPT-SoVITS interface, None when never set."""
+        return self._interface_voice(cid, "gsv_api")
+
+    def openai_voice(self, cid):
+        """cid's voice on the OpenAI-compatible interface, None when never set."""
+        return self._interface_voice(cid, "openai_speech")
+
+    def _interface_voice(self, cid, interface):
+        with self._lock:
+            if not self.repository.available(cid):
+                raise ValueError("unknown_character")
+            voice = self._characters.get(cid, {}).get(interface)
+            return None if voice is None else dict(voice)
+
+    def set_interface_voice(self, cid, **voices):
+        """Sets cid's voice on each interface named (gsv_api, openai_speech: an interface_voice record, None clears it)
+        and saves it as the next revision."""
+        with self._lock:
+            record = {key: value for key, value in {**self._characters.get(cid, {}), **voices}.items()
+                      if key not in voices or value is not None}
+            characters = {**self._characters, cid: record}
             atomic_write_json(self.path, {"revision": self.revision + 1, "characters": characters})
             self.revision += 1
             self._characters = characters

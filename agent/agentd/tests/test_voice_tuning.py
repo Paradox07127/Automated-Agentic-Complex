@@ -7,6 +7,7 @@ from pathlib import Path
 import socket
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
@@ -15,18 +16,24 @@ import wave
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.handler import Handler  # noqa: E402
+from api.speech import PREVIEW  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY, VoiceTuning, request_fields, valid  # noqa: E402
 import support  # noqa: E402
 from support import serve_in_thread, wait_for  # noqa: E402
+import test_gsv_api_engine as api_helpers  # noqa: E402
+import test_openai_speech_engine as openai_helpers  # noqa: E402
 import test_server as helpers  # noqa: E402
 import test_speech as speech_helpers  # noqa: E402
 from test_voice_test import stream  # noqa: E402
+from voice.providers.gsv_api import GsvApiEngine  # noqa: E402
+from voice.providers.openai_speech import OpenAiSpeechEngine  # noqa: E402
 
 FULL = {"profile": "turbo", "postprocess": "fix", "reference_id": "ref-2", "temperature": 0.7, "top_k": 30,
         "sample_steps": 16, "cfg_rate": 1.5}
+NO_INTERFACE = {"gsv_api": None, "openai_speech": None, "openai_voices": []}
 REGISTRY = {
     "voice_a:zh": {"inference_parameters": {"temperature": 0.8, "top_k": 50}},
     "voice_a:zh@turbo": {"variant": "v5turbo", "postprocess": "fix", "version": "20261130.1",
@@ -190,7 +197,7 @@ class CharacterVoiceRoutesTest(RouteCase):
             {"id": "turbo", "variant": "v5turbo", "postprocess": "fix", "version": "20261130.1",
              "defaults": {"temperature": 0.6, "top_k": 20, "sample_steps": 8, "cfg_rate": 0.5},
              "default_reference_id": "ref-turbo", "references": [{"id": "ref-turbo", "duration_s": 3.5, "text": "你好"}]},
-        ]}})
+        ]}, "gsv_api": None, "openai_speech": None, "openai_voices": []})
         self.assertEqual([(path, query) for _, path, query, _ in self.tts.requests], [
             ("/tts/health", {}), ("/tts/references", {"character": "voice_a", "language": "zh"}),
             ("/tts/references", {"character": "voice_a", "language": "zh", "model_profile": "turbo"})])
@@ -198,7 +205,8 @@ class CharacterVoiceRoutesTest(RouteCase):
 
     def test_get_without_voice_tts_or_service(self):
         self.assertEqual(self.request("GET", "/characters/cedar/voice"),
-                         (200, {"tuning": EMPTY, "language": None, "service": {"profiles": [], "reason": "no_voice"}}))
+                         (200, {"tuning": EMPTY, "language": None, "service": {"profiles": [], "reason": "no_voice"},
+                                **NO_INTERFACE}))
         self.assertEqual(self.request("GET", "/characters/nobody/voice"), (404, {"error": "unknown_character"}))
         self.tts.statuses["/tts/references"] = 500
         self.assertEqual(self.request("GET", "/characters/aster/voice")[1]["service"],
@@ -214,7 +222,7 @@ class CharacterVoiceRoutesTest(RouteCase):
                          {"profiles": [], "reason": "unreachable"})
         self.server.speech = None
         self.assertEqual(self.request("GET", "/characters/aster/voice")[1],
-                         {"tuning": EMPTY, "language": "zh", "service": {"profiles": [], "reason": "no_tts"}})
+                         {"tuning": EMPTY, "language": "zh", "service": {"profiles": [], "reason": "no_tts"}, **NO_INTERFACE})
 
     def test_a_stopped_tts_is_started_on_demand_and_asked_again(self):
         with socket.socket() as closed:
@@ -240,7 +248,8 @@ class CharacterVoiceRoutesTest(RouteCase):
         self.assertEqual(ensurer.asked, 2)
 
     def test_put_saves_and_get_reads_it_back(self):
-        self.assertEqual(self.request("PUT", "/characters/aster/voice", {"tuning": FULL}), (200, {"tuning": FULL}))
+        self.assertEqual(self.request("PUT", "/characters/aster/voice", {"tuning": FULL}),
+                         (200, {"tuning": FULL, "gsv_api": None, "openai_speech": None}))
         self.assertEqual(self.request("GET", "/characters/aster/voice")[1]["tuning"], FULL)
         self.assertEqual(VoiceTuning(self.state_dir).get("aster"), FULL)
         self.assertEqual(self.request("GET", "/characters/birch/voice")[1]["tuning"], EMPTY)
@@ -291,7 +300,7 @@ class PreviewTest(RouteCase):
     def test_a_character_of_the_local_engine_is_not_previewed_through_the_remote_service(self):
         self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="gsv_cpp")
         self.assertEqual(self.request("POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
-                         (409, {"error": "local_engine"}))
+                         (200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "unsupported:no_model"}))
         self.assertEqual(self.tts.requests, [])
 
     def test_preview_failures(self):
@@ -348,22 +357,140 @@ class ReferenceTest(RouteCase):
 
 
 class LocalEngineTest(RouteCase):
-    """With the local gsv.cpp engine there is no service to list profiles, preview against or read references from."""
+    """Under gsv_cpp the profile and the reference clips come from her package; aster's carries no model."""
 
     def setUp(self):
         super().setUp()
+        self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="gsv_cpp")
         self.server.speech = SpeechRelay(None, epoch=1, character="si", language="zh", engine=lambda relay: None)
 
-    def test_the_tuning_is_read_and_the_service_says_local_engine(self):
+    def test_a_package_without_a_model_lists_no_profile(self):
         self.assertEqual(self.request("GET", "/characters/aster/voice"),
-                         (200, {"tuning": EMPTY, "language": "zh", "service": {"profiles": [], "reason": "local_engine"}}))
-        self.assertEqual(self.request("PUT", "/characters/aster/voice", {"tuning": FULL}), (200, {"tuning": FULL}))
+                         (200, {"tuning": EMPTY, "language": "zh", "service": {"profiles": [], "reason": None},
+                                **NO_INTERFACE}))
+        self.assertEqual(self.request("PUT", "/characters/aster/voice", {"tuning": FULL}),
+                         (200, {"tuning": FULL, "gsv_api": None, "openai_speech": None}))
 
-    def test_preview_and_reference_are_a_conflict(self):
-        self.assertEqual(self.request("POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
-                         (409, {"error": "local_engine"}))
-        self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=x"), (409, {"error": "local_engine"}))
+    def test_a_package_without_a_model_has_no_reference(self):
+        self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=zh"), (404, {"error": "no_reference"}))
         self.assertEqual(self.tts.requests, [])
+
+
+class GsvApiRoutesTest(RouteCase):
+    """Under gsv_api her voice is the record the voice tab saves, spoken by the running GsvApiEngine."""
+
+    def setUp(self):
+        super().setUp()
+        self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="gsv_api")
+        self.service = api_helpers.FakeService()
+        thread = serve_in_thread(self.service)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(self.service.server_close)
+        self.addCleanup(self.service.shutdown)
+        self.server.speech = SpeechRelay(f"http://127.0.0.1:{self.service.server_port}", epoch=1, character="si",
+                                         language="zh", token="api-token",
+                                         engine=lambda relay: GsvApiEngine(relay, self.server.bindings.api_voice))
+
+    def test_get_and_put_her_voice_without_profiles(self):
+        self.assertEqual(self.request("GET", "/characters/aster/voice"),
+                         (200, {"tuning": EMPTY, "language": "zh", "service": {"profiles": [], "reason": None},
+                                **NO_INTERFACE}))
+        self.assertEqual(self.request("PUT", "/characters/aster/voice", {"tuning": FULL, "gsv_api": api_helpers.VOICE}),
+                         (200, {"tuning": FULL, "gsv_api": api_helpers.VOICE, "openai_speech": None}))
+        self.assertEqual(self.request("GET", "/characters/aster/voice")[1]["gsv_api"], api_helpers.VOICE)
+        self.assertEqual(self.request("PUT", "/characters/aster/voice", {"tuning": FULL, "gsv_api": None}),
+                         (200, {"tuning": FULL, "gsv_api": None, "openai_speech": None}))
+        self.assertEqual(self.server.bindings.revision, 2)
+        self.assertEqual(self.service.requests, [])
+
+    def test_put_rejects_a_voice_that_does_not_hold(self):
+        for body in ({"tuning": EMPTY, "gsv_api": {**api_helpers.VOICE, "prompt_lang": "en"}},
+                     {"tuning": EMPTY, "gsv_api": {**api_helpers.VOICE, "gpt_weights": "x" * 1025}},
+                     {"tuning": EMPTY, "openai_speech": {"model": "kokoro"}}, {"tuning": EMPTY, "other": None},
+                     {"gsv_api": api_helpers.VOICE}):
+            with self.subTest(body=body):
+                self.assertEqual(self.request("PUT", "/characters/aster/voice", body), (400, {"error": "invalid_payload"}))
+        self.assertFalse((self.state_dir / "character-bindings.json").exists())
+
+    def test_a_change_to_the_on_screen_character_s_voice_is_followed_at_once(self):
+        followed = []
+        self.server.rebuild_voice = followed.append
+        self.request("PUT", "/characters/aster/voice", {"tuning": EMPTY, "gsv_api": api_helpers.VOICE})
+        self.assertEqual(followed, [])
+        self.request("PUT", "/characters/birch/voice", {"tuning": EMPTY, "gsv_api": api_helpers.VOICE})
+        self.assertEqual(followed, ["birch"])
+
+    def test_preview_speaks_her_saved_voice_under_the_tuning(self):
+        self.server.bindings.set_interface_voice("aster", gsv_api=api_helpers.VOICE)
+        status, reply = self.request("POST", "/voice/preview", {"character": "aster", "text": "早上好。",
+                                                                "tuning": {**EMPTY, "temperature": 0.7, "sample_steps": 16}})
+        self.assertEqual(status, 200)
+        self.assertEqual(set(reply), set(PREVIEW))
+        self.assertEqual((reply["ok"], reply["reason"], reply["sample_rate"]), (True, None, 48000), reply)
+        self.assertTrue(base64.b64decode(reply["pcm_base64"]))
+        body = [sent for method, _, sent, _ in self.service.requests if method == "POST"][0]
+        self.assertEqual((body["text"], body["ref_audio_path"], body["temperature"], body["sample_steps"], body["cfg_rate"]),
+                         ("早上好。", "/data/ref/si.wav", 0.7, 16, 0))
+
+    def test_a_character_without_her_voice_is_not_previewed(self):
+        self.assertEqual(self.request("POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
+                         (200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "unsupported:no_api_voice"}))
+        self.assertEqual(self.service.requests, [])
+
+    def test_the_test_line_is_spoken_for_the_on_screen_character(self):
+        self.server.bindings.set_interface_voice("birch", gsv_api={**api_helpers.VOICE, "ref_audio_path": "/b.wav"})
+        self.assertEqual(self.request("POST", "/voice/test", {})[1]["ok"], True)
+        body = [sent for method, _, sent, _ in self.service.requests if method == "POST"][0]
+        self.assertEqual((body["text"], body["ref_audio_path"]), ("你好。", "/b.wav"))
+
+    def test_there_is_no_reference_to_read(self):
+        self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=zh"), (409, {"error": "local_engine"}))
+
+
+class OpenAiRoutesTest(RouteCase):
+    """Under openai_speech the voice tab lists the service's voices and saves the one she speaks in."""
+
+    def setUp(self):
+        super().setUp()
+        self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game",
+                                        voice_provider="openai_speech")
+        self.service = openai_helpers.FakeService()
+        thread = serve_in_thread(self.service)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(self.service.server_close)
+        self.addCleanup(self.service.shutdown)
+        self.url = f"http://127.0.0.1:{self.service.server_port}"
+        self.server.speech = SpeechRelay(self.url, epoch=1, character="si", language="zh", token="openai-token",
+                                         engine=lambda relay: OpenAiSpeechEngine(relay, self.server.bindings.openai_voice))
+
+    def test_get_lists_the_service_s_voices(self):
+        self.server.bindings.set_interface_voice("aster", openai_speech=openai_helpers.VOICE)
+        self.assertEqual(self.request("GET", "/characters/aster/voice")[1],
+                         {"tuning": EMPTY, "language": "zh", "service": {"profiles": [], "reason": None}, "gsv_api": None,
+                          "openai_speech": openai_helpers.VOICE, "openai_voices": ["af_heart", "zf_xiaoxiao"]})
+        self.assertEqual(self.service.requests, [("GET", "/v1/audio/voices", None, "Bearer openai-token")])
+
+    def test_without_a_voice_the_list_comes_from_her_interface_s_address_and_saved_token(self):
+        self.server.speech = None
+        self.assertEqual(self.request("GET", "/characters/aster/voice")[1]["openai_voices"], [])
+        self.server.tts_urls = {"tts_openai": self.url}
+        self.server.tts_credentials = {"tts_openai": SimpleNamespace(get=lambda: "saved-token")}
+        self.assertEqual(self.request("GET", "/characters/aster/voice")[1]["openai_voices"], ["af_heart", "zf_xiaoxiao"])
+        self.assertEqual(self.service.requests, [("GET", "/v1/audio/voices", None, "Bearer saved-token")])
+
+    def test_preview_speaks_her_voice_and_leaves_the_tuning_out(self):
+        self.server.bindings.set_interface_voice("aster", openai_speech=openai_helpers.VOICE)
+        reply = self.request("POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": FULL})[1]
+        self.assertEqual((reply["ok"], reply["sample_rate"]), (True, 48000), reply)
+        self.assertEqual(self.service.requests, [("POST", "/v1/audio/speech", {
+            "model": "kokoro", "input": "早", "voice": "zf_xiaoxiao", "response_format": "pcm", "stream": True},
+            "Bearer openai-token")])
+
+    def test_a_character_without_her_voice_is_not_previewed(self):
+        self.server.bindings.set_interface_voice("aster", openai_speech={"model": "kokoro", "voice": ""})
+        self.assertEqual(self.request("POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
+                         (200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "unsupported:no_openai_voice"}))
+        self.assertEqual(self.service.requests, [])
 
 
 class SpeechBodyTest(unittest.TestCase):

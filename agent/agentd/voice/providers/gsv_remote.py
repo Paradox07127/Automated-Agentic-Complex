@@ -15,6 +15,8 @@ HEALTH_S = 3.0  # seconds for GET <tts_url>/health
 
 
 class GsvRemoteEngine:
+    kind, provider, wire_provider = "remote", "gsv_remote", "remote-ws"
+
     def __init__(self, endpoint):
         """endpoint: the SpeechRelay. Its scheme, host, port, base, token and ensurer are read at each use, as voice
         packs, tuning and the speech routes change them; connections come from its _connection()."""

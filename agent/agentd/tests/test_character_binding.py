@@ -358,6 +358,58 @@ class BindingsTest(BindingCase):
                 self.assertEqual([loaded.provider(cid) for cid in ("aster", "birch", "cedar")], [provider] * 3)
                 self.assertEqual(loaded.voice("aster"), ("custom", "ja"))
 
+    def test_interface_voices_are_saved_per_character_as_the_next_revision(self):
+        from character.binding import Bindings
+        api = {"gpt_weights": "GPT_weights/si.ckpt", "sovits_weights": "SoVITS_weights/si.pth",
+               "ref_audio_path": "/data/si.wav", "prompt_text": "你好", "prompt_lang": "zh"}
+        openai = {"model": "kokoro", "voice": "zf_xiaoxiao"}
+        self.assertEqual((self.bindings.api_voice("aster"), self.bindings.openai_voice("aster")), (None, None))
+        self.bindings.set_voice("aster", "custom", "ja")
+        self.bindings.set_interface_voice("aster", gsv_api=api)
+        self.bindings.set_interface_voice("aster", openai_speech=openai)
+        self.assertEqual(self.bindings.revision, 3)
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        self.assertEqual((loaded.api_voice("aster"), loaded.openai_voice("aster"), loaded.voice("aster")),
+                         (api, openai, ("custom", "ja")))
+        self.assertEqual((loaded.api_voice("birch"), loaded.revision), (None, 3))
+        loaded.set_interface_voice("aster", gsv_api=None)
+        self.assertEqual((loaded.api_voice("aster"), loaded.openai_voice("aster"), loaded.revision), (None, openai, 4))
+        with self.assertRaises(ValueError):
+            loaded.api_voice("unknown")
+
+    def test_a_damaged_interface_voice_reads_as_none_and_an_unknown_field_is_dropped(self):
+        from character.binding import Bindings
+        api = {"gpt_weights": "a.ckpt", "sovits_weights": "b.pth", "ref_audio_path": "/r.wav", "prompt_text": "",
+               "prompt_lang": "ja"}
+        self.path.write_text(json.dumps({"revision": 1, "characters": {
+            "aster": {"voice": {"voice_id": "custom", "language": "ja"}, "gsv_api": {**api, "prompt_lang": "en"},
+                      "openai_speech": {"model": "kokoro"}},
+            "birch": {"gsv_api": {**api, "seed": 1}, "openai_speech": {"model": "kokoro", "voice": 3}},
+            "cedar": {"gsv_api": "a.ckpt", "openai_speech": {"model": "", "voice": "af_heart", "speed": 2}}}}),
+            encoding="utf-8")
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        self.assertEqual((loaded.api_voice("aster"), loaded.openai_voice("aster"), loaded.voice("aster")),
+                         (None, None, ("custom", "ja")))
+        self.assertEqual((loaded.api_voice("birch"), loaded.openai_voice("birch")), (api, None))
+        self.assertEqual((loaded.api_voice("cedar"), loaded.openai_voice("cedar")),
+                         (None, {"model": "", "voice": "af_heart"}))
+
+    def test_a_character_without_a_package_voice_speaks_on_her_interface_voice(self):
+        from character.binding import Bindings
+        api = {"gpt_weights": "a.ckpt", "sovits_weights": "b.pth", "ref_audio_path": "/r.wav", "prompt_text": "",
+               "prompt_lang": "ja"}
+        for provider, voices, language in (("gsv_api", {"gsv_api": api}, "ja"),
+                                           ("openai_speech", {"openai_speech": {"model": "kokoro", "voice": "x"}}, "zh")):
+            with self.subTest(provider=provider):
+                loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend,
+                                  voice_provider=provider)
+                self.assertIsNone(loaded.voice("cedar"))
+                loaded.set_interface_voice("cedar", **voices)
+                self.assertEqual(loaded.voice("cedar"), ("cedar", language))
+                self.assertIsNone(loaded.voice("dahlia"))
+        on_cpp = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend, voice_provider="gsv_cpp")
+        self.assertIsNone(on_cpp.voice("cedar"))
+
     def test_an_unknown_provider_leaves_the_character_text_only(self):
         from character.binding import Bindings
         from voice.voice_provider import NoVoice

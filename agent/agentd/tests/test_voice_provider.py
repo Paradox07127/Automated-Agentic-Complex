@@ -197,8 +197,9 @@ class EnsureRun:
 
 
 class Repository:
-    def __init__(self, voices, providers=None):
+    def __init__(self, voices, providers=None, api=None, openai=None):
         self.voices, self.providers = voices, providers or {}
+        self.api, self.openai = api or {}, openai or {}
 
     def voice(self, character):
         return self.voices.get(character)
@@ -206,16 +207,35 @@ class Repository:
     def provider(self, character):
         return self.providers.get(character, "gsv_remote")
 
+    def api_voice(self, character):
+        return self.api.get(character)
 
-def args(tts_url="http://127.0.0.1:9888", host=None, script=None):
-    return Namespace(tts_url=tts_url, tts_ensure_host=host, tts_ensure_script=script)
+    def openai_voice(self, character):
+        return self.openai.get(character)
+
+
+def args(tts_url="http://127.0.0.1:9888", host=None, script=None, **interfaces):
+    """tts_url, its ensure host and script; interfaces: the tts_api_* and tts_openai_* arguments, None when not given."""
+    return Namespace(tts_url=tts_url, tts_ensure_host=host, tts_ensure_script=script,
+                     **{**{f"{service}_{name}": None for service in ("tts_api", "tts_openai")
+                           for name in ("url", "ensure_host", "ensure_script")}, **interfaces})
+
+
+API_VOICE = {"gpt_weights": "a.ckpt", "sovits_weights": "b.pth", "ref_audio_path": "/r.wav", "prompt_text": "你好",
+             "prompt_lang": "zh"}
+OPENAI_VOICE = {"model": "kokoro", "voice": "af_heart"}
+
+
+def remote_relay():
+    """A relay double with the remote service's engine, which it never asks."""
+    return Namespace(engine=GsvRemoteEngine(None))
 
 
 class EngineVoiceTest(unittest.TestCase):
     def test_ensure_outcomes_drive_the_state(self):
         clock = Clock()
         ensurer = ServiceEnsurer("tts", "tts-host", "ensure.sh", run=EnsureRun("fail down\n", 1), clock=clock)
-        voice, changes = EngineVoice(object(), ensurer, clock=clock), []
+        voice, changes = EngineVoice(remote_relay(), ensurer, clock=clock), []
         voice.on_change = changes.append
         ensurer.request()
         self.assertFalse(ensurer.wait_ready(5))
@@ -228,7 +248,7 @@ class EngineVoiceTest(unittest.TestCase):
     def test_ensure_ready_is_ready(self):
         clock = Clock()
         ensurer = ServiceEnsurer("tts", "tts-host", "ensure.sh", run=EnsureRun("ready 3\n", 0), clock=clock)
-        voice = EngineVoice(object(), ensurer, clock=clock)
+        voice = EngineVoice(remote_relay(), ensurer, clock=clock)
         ensurer.request()
         self.assertTrue(ensurer.wait_ready(5))
         self.assertEqual((voice.state().state, voice.state().last_ok), ("ready", 100.0))
@@ -236,7 +256,7 @@ class EngineVoiceTest(unittest.TestCase):
     def test_reset_clears_the_negative_cache(self):
         clock, run = Clock(), EnsureRun("fail down\n", 1)
         ensurer = ServiceEnsurer("tts", "tts-host", "ensure.sh", run=run, clock=clock)
-        voice = EngineVoice(object(), ensurer, clock=clock)
+        voice = EngineVoice(remote_relay(), ensurer, clock=clock)
         ensurer.request()
         ensurer.wait_ready(5)
         voice.reset("user")
@@ -246,7 +266,7 @@ class EngineVoiceTest(unittest.TestCase):
         self.assertEqual(run.calls, 2)
 
     def test_relay_and_ensurer(self):
-        relay = object()
+        relay = remote_relay()
         voice = EngineVoice(relay, clock=Clock())
         self.assertEqual((voice.name, voice.relay(), voice.ensurer), ("remote-ws", relay, None))
         voice.reset("user")
@@ -371,6 +391,58 @@ class MakeProviderTest(unittest.TestCase):
         self.assertIs(voice.relay().ensurer, voice.ensurer)
         self.assertIsNone(make_provider(args(host="tts-host"), voices, "aster", 7, None).ensurer)
 
+    def test_every_engine_names_its_provider_and_wire_provider(self):
+        self.assertEqual({provider: (engine.provider, engine.wire_provider)
+                          for provider, engine in voice_provider.ENGINES.items()},
+                         {"gsv_cpp": ("gsv_cpp", "local-gsv"), "gsv_api": ("gsv_api", "gsv-api"),
+                          "openai_speech": ("openai_speech", "openai-speech"), "gsv_remote": ("gsv_remote", "remote-ws")})
+
+    def test_an_interface_without_its_url_is_not_configured(self):
+        for provider in ("gsv_api", "openai_speech"):
+            with self.subTest(provider=provider):
+                voice = make_provider(args(), Repository({"aster": ("voice_a", "zh")}, {"aster": provider},
+                                                         {"aster": API_VOICE}, {"aster": OPENAI_VOICE}), "aster", 7, None)
+                self.assertIsInstance(voice, NoVoice)
+                self.assertEqual(voice.state().reason, f"not_configured:{provider}")
+
+    def test_a_character_without_her_interface_voice_is_unsupported(self):
+        cases = (("gsv_api", {"tts_api_url": "http://127.0.0.1:9880"}, "unsupported:no_api_voice"),
+                 ("openai_speech", {"tts_openai_url": "http://127.0.0.1:8880"}, "unsupported:no_openai_voice"))
+        for provider, urls, reason in cases:
+            for api, openai in ((None, None), ({**API_VOICE, "ref_audio_path": ""}, {**OPENAI_VOICE, "voice": ""})):
+                with self.subTest(provider=provider, api=api):
+                    voice = make_provider(args(tts_url=None, **urls),
+                                          Repository({"aster": ("voice_a", "zh")}, {"aster": provider},
+                                                     {"aster": api}, {"aster": openai}), "aster", 7, None)
+                    self.assertIsInstance(voice, NoVoice)
+                    self.assertEqual(voice.state().reason, reason)
+
+    def test_each_interface_speaks_at_its_own_url_with_its_own_ensurer(self):
+        from voice.providers.gsv_api import GsvApiEngine
+        from voice.providers.openai_speech import OpenAiSpeechEngine
+        given = args(tts_url="http://127.0.0.1:9888", host="tts-host", script="tts.sh",
+                     tts_api_url="http://127.0.0.1:9880/gsv", tts_api_ensure_host="api-host", tts_api_ensure_script="api.sh",
+                     tts_openai_url="http://127.0.0.1:8880", tts_openai_ensure_host="ai-host", tts_openai_ensure_script="ai.sh")
+        cases = (("gsv_api", GsvApiEngine, 9880, "/gsv", ("tts_api", "api-host", "api.sh"), "gsv-api"),
+                 ("openai_speech", OpenAiSpeechEngine, 8880, "", ("tts_openai", "ai-host", "ai.sh"), "openai-speech"),
+                 ("gsv_remote", GsvRemoteEngine, 9888, "", ("tts", "tts-host", "tts.sh"), "remote-ws"))
+        for provider, engine, port, base, ensure, wire in cases:
+            with self.subTest(provider=provider):
+                voice = make_provider(given, Repository({"aster": ("voice_a", "zh")}, {"aster": provider},
+                                                        {"aster": API_VOICE}, {"aster": OPENAI_VOICE}), "aster", 7, "token")
+                relay = voice.relay()
+                self.assertIsInstance(relay.engine, engine)
+                self.assertEqual((relay.port, relay.base, relay.token), (port, base, "token"))
+                self.assertEqual((voice.ensurer.service, voice.ensurer.host, voice.ensurer.script), ensure)
+                self.assertIs(relay.ensurer, voice.ensurer)
+                self.assertEqual(voice.state().wire(0.0)["provider"], wire)
+
+    def test_an_interface_engine_reads_the_character_s_voice_at_each_clause(self):
+        voices = Repository({"aster": ("voice_a", "zh")}, {"aster": "openai_speech"}, openai={"aster": OPENAI_VOICE})
+        engine = make_provider(args(tts_openai_url="http://127.0.0.1:8880"), voices, "aster", 7, None).relay().engine
+        voices.openai["birch"] = {"model": "kokoro", "voice": "zf_xiaoxiao"}
+        self.assertEqual(engine.voice_of("birch"), {"model": "kokoro", "voice": "zf_xiaoxiao"})
+
 
 class FakeBase:
     """A BaseModel double whose state the test sets; start() counts and begins a download at 0."""
@@ -390,8 +462,9 @@ class LocalEngineTest(unittest.TestCase):
     """EngineVoice over the local gsv.cpp engine: processes is not None, no ensurer."""
 
     def voice(self, health, base=None, clock=None):
-        speech = Namespace(engine=Namespace(health=lambda: health))
-        voice = EngineVoice(speech, clock=clock or Clock(), base=base, processes=object())
+        engine = GsvCppEngine(base, object(), None)
+        engine.health = lambda: health
+        voice = EngineVoice(Namespace(engine=engine), clock=clock or Clock(), base=base, processes=object())
         voice.base_poll = 0.01
         return voice
 

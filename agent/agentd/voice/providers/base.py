@@ -15,6 +15,7 @@ class ClauseRequest:
     expires_at_ms: int
     tuning: dict  # the character's voice tuning request fields
     text_language: str | None = None  # the language the text is written in; None is the voice's
+    character: str | None = None  # the id of the character it is spoken for, whose interface voice record an engine reads
 
 
 @dataclass(frozen=True)

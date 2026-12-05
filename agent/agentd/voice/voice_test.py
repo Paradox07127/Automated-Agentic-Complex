@@ -6,6 +6,8 @@ import secrets
 import time
 
 from traces.trace_store import new_trace_id
+from voice.providers.base import EngineError
+from voice.providers.c2_writer import c2_items
 from voice.speech import (C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE, connect, endpoint, health, port,
                           request_stream)
 
@@ -88,10 +90,46 @@ def check(url, token, character, language, timeout=30, text=None, fields=None, c
     return result
 
 
+def synthesized(engine, request, chunks=None):
+    """check()'s result for request synthesized by engine, whose stream is closed after; chunks: a list each audio
+    line's PCM bytes go into."""
+    result = {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": None}
+    started = time.monotonic()
+    stream = engine.synthesize_clause(request)
+    try:
+        for item in c2_items(stream, request, engine):
+            event = item.line.get("event")
+            if event == "audio":
+                if chunks is not None:
+                    chunks.append(base64.b64decode(item.line["pcm_base64"], validate=True))
+                if result["first_audio_ms"] is None:
+                    result["first_audio_ms"] = int((time.monotonic() - started) * 1000)
+            elif event == "complete":
+                result.update(ok=True, total_ms=int((time.monotonic() - started) * 1000))
+                return result
+        result["reason"] = "empty_stream"
+    except EngineError as e:
+        result["reason"] = e.code
+    except (ValueError, KeyError):
+        result["reason"] = "bad_stream"
+    finally:
+        stream.close()
+    return result
+
+
+def engine_preview(engine, request):
+    """synthesized() of request plus the whole PCM, its length, rate and real-time factor, as preview() answers."""
+    chunks = []
+    return _with_audio(synthesized(engine, request, chunks), chunks)
+
+
 def preview(url, token, character, language, text, fields):
     """check() of text with the tuning's request fields, plus the whole PCM, its length, rate and real-time factor."""
     chunks = []
-    result = check(url, token, character, language, text=text, fields=fields, chunks=chunks)
+    return _with_audio(check(url, token, character, language, text=text, fields=fields, chunks=chunks), chunks)
+
+
+def _with_audio(result, chunks):
     pcm = b"".join(chunks) if result["ok"] else None
     audio_ms = None if pcm is None else len(pcm) * 1000 // (2 * SAMPLE_RATE)
     return {**result, "audio_ms": audio_ms, "rtf": round(result["total_ms"] / audio_ms, 2) if audio_ms else None,

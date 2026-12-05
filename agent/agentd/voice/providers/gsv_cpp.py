@@ -14,6 +14,7 @@ import struct
 import threading
 import time
 from urllib.parse import quote, urlsplit
+import wave
 
 from fsutil import atomic_write_json
 from infra.platform import interrupt_socket, plain_path
@@ -33,6 +34,7 @@ TUNING = ("temperature", "top_k", "sample_steps", "cfg_rate")
 # A streamed /tts skips the per-voice step and cfg defaults and answers 200 with no audio without them
 # (svc_core.h:1508 resolves nothing, unlike the batch path at :1563); these are each variant's (svc_core.h:737-741).
 STREAM_DEFAULTS = {"v5turbo": {"sample_steps": 4, "cfg_rate": 0}, "v5dev": {"sample_steps": 32, "cfg_rate": 1.3}}
+SAMPLER_DEFAULTS = {"temperature": 1.0, "top_k": 15}  # gsv_server's when /tts names none (src/gsv_sampler.h:19-22)
 CHUNK = 1 << 14
 # The base model's files by voice manifest key (svc_core.h:505-512), relative to <base>/voices/<voice>/
 # (svc_core.h:497-503); the file names are gsv_engine's defaults (gsv_engine.cpp:190-244).
@@ -89,6 +91,24 @@ def voice_model(repository, voice, language):
     return others[0] if len(others) == 1 else None
 
 
+def package_profile(repository, voice, language):
+    """The voice tab's profile of the package model voice_model() finds for voice in language: its variant, the
+    inference values this engine runs it with, and one reference clip per language of the model, its id the
+    language; None without such a model."""
+    model = voice_model(repository, voice, language)
+    if model is None:
+        return None
+    package = repository.package(model.character)
+    references = []
+    for code, entry in package.components["voice"]["model"]["languages"].items():
+        with wave.open(str(package.resolve(entry["reference"]))) as clip:
+            duration = clip.getnframes() / clip.getframerate()
+        references.append({"id": code, "duration_s": round(duration, 2), "text": entry["reference"]["text"]})
+    return {"id": "", "variant": model.variant, "postprocess": None,
+            "defaults": {**SAMPLER_DEFAULTS, **STREAM_DEFAULTS[model.variant]}, "default_reference_id": language,
+            "references": references, "version": model.package_version}
+
+
 def register(base_root, model):
     """Writes model's voice manifest under base_root unless it is there as is; the voice's name."""
     path = Path(base_root) / "voices" / f"{model.character}-{model.language}" / "manifest.json"
@@ -105,7 +125,7 @@ def register(base_root, model):
 
 
 class GsvCppEngine:
-    kind, provider = "local", "gsv_cpp"
+    kind, provider, wire_provider = "local", "gsv_cpp", "local-gsv"
     needs_base = True
 
     def __init__(self, base, processes, repository):

@@ -4,6 +4,7 @@ a cut disconnects, and server errors leave the line text only with their reason.
 from argparse import Namespace
 import base64
 import hashlib
+import io
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -17,6 +18,7 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
+import wave
 
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parents[2]
@@ -40,11 +42,14 @@ from voice import voice_provider  # noqa: E402
 from voice.base_model import BaseModel, State  # noqa: E402
 from voice.providers import gsv_cpp  # noqa: E402
 from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
+from voice.providers.gsv_api import GsvApiEngine  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine, register, voice_model  # noqa: E402
 from voice.providers.gsv_cpp_proc import READY, STOPPED, GsvCppProcesses, GsvCppStatus  # noqa: E402
 from voice.providers.gsv_remote import GsvRemoteEngine  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
-from voice.tuning import EMPTY, request_fields  # noqa: E402
+from voice.tuning import EMPTY, VoiceTuning, request_fields  # noqa: E402
+from test_voice_diag import SpokenEngine  # noqa: E402
+from api.handler import Handler  # noqa: E402
 from voice.voice_provider import EngineVoice, NoVoice, make_provider  # noqa: E402
 
 FIXTURE = ROOT / "protocol" / "character-library" / "fixtures" / "voice-model-package"
@@ -555,6 +560,64 @@ class ProviderTest(Case):
         self.assertIsNone(voice.ensurer)
 
 
+class PackageRoutesTest(Case):
+    """The voice tab under gsv_cpp reads the profile and the reference clips from her package and previews through
+    the running engine."""
+
+    def request(self, method, path, body=None):
+        raw = b"" if body is None else json.dumps(body).encode()
+        head = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:9\r\nConnection: close\r\nAuthorization: Bearer {support.UI}"
+                f"\r\nContent-Type: application/json\r\nContent-Length: {len(raw)}\r\n\r\n").encode()
+        handler = Handler.__new__(Handler)
+        handler.server = self.server
+        handler.rfile, handler.wfile = io.BytesIO(head + raw), io.BytesIO()
+        handler.handle_one_request()
+        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
+        return int(headers.split()[1]), json.loads(response)
+
+    def setUp(self):
+        super().setUp()
+        with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
+            self.server = AgentdServer(("127.0.0.1", 0), helpers.HOOK, support.UI, repository=self.repository,
+                                       character="voiced")
+        self.addCleanup(self.server.server_close)
+        self.server.server_port = 9
+        self.server.bindings = ProviderTest.bindings(self)
+        self.server.voice_tuning = VoiceTuning(self.state_dir)
+        self.engine = SpokenEngine()
+        self.server.speech = SpeechRelay(None, epoch=1, character="voiced", language="zh",
+                                         engine=lambda relay: self.engine)
+
+    def test_the_profile_is_her_package_s_model(self):
+        package, entry = self.model_entry()
+        self.assertEqual(self.request("GET", "/characters/voiced/voice")[1]["service"], {"reason": None, "profiles": [
+            {"id": "", "variant": "v5turbo", "postprocess": None, "version": "1.0.0",
+             "defaults": {"temperature": 1.0, "top_k": 15, "sample_steps": 4, "cfg_rate": 0},
+             "default_reference_id": "zh",
+             "references": [{"id": "zh", "duration_s": 0.01, "text": entry["reference"]["text"]}]}]})
+        self.install_copy(v5dev, replace=True)
+        defaults = self.request("GET", "/characters/voiced/voice")[1]["service"]["profiles"][0]["defaults"]
+        self.assertEqual(defaults, {"temperature": 1.0, "top_k": 15, "sample_steps": 32, "cfg_rate": 1.3})
+
+    def test_the_reference_is_her_package_s_clip_of_the_language(self):
+        package, entry = self.model_entry()
+        with wave.open(str(package.resolve(entry["reference"]))) as clip:
+            pcm = clip.readframes(clip.getnframes())
+        self.assertEqual(self.request("GET", "/voice/reference?character=voiced&id=zh"),
+                         (200, {"sample_rate": 16000, "pcm_base64": base64.b64encode(pcm).decode()}))
+        self.assertEqual(self.request("GET", "/voice/reference?character=voiced&id=ja"),
+                         (404, {"error": "no_reference"}))
+
+    def test_preview_speaks_through_the_running_engine_under_the_tuning(self):
+        tuning = {**EMPTY, "temperature": 0.7, "sample_steps": 8}
+        status, reply = self.request("POST", "/voice/preview", {"character": "voiced", "text": "早上好。", "tuning": tuning})
+        self.assertEqual((status, reply["ok"], reply["sample_rate"]), (200, True, 48000), reply)
+        [request] = self.engine.requests
+        self.assertEqual((request.text, request.voice, request.language, request.tuning, request.character),
+                         ("早上好。", "voiced", "zh", request_fields(tuning), "voiced"))
+        self.assertEqual(self.server.speech.lines.since(0), [], "a preview never reaches the renderer")
+
+
 class Credential:
     """A TtsCredential double that counts its reads."""
 
@@ -586,7 +649,7 @@ class SwitchTest(Case):
                                        character="voiced")
         self.addCleanup(self.server.server_close)
         self.server.bindings = ProviderTest.bindings(self)
-        self.server.tts_credential = Credential()
+        self.server.tts_credentials = {service: Credential() for service in ("tts", "tts_api", "tts_openai")}
         self.errors = []
         self.server.errors = ErrorLog(self.errors.append)
         self.probed = []
@@ -602,6 +665,9 @@ class SwitchTest(Case):
         self.server.rebuild_voice = lambda to: daemon_main.use_voice(self.server, self.args, to)
         return self.server.voice
 
+    def reads(self):
+        return {service: credential.reads for service, credential in self.server.tts_credentials.items()}
+
     def assert_voice(self, local, character):
         voice = self.server.voice
         self.assertIsInstance(voice, EngineVoice)
@@ -615,7 +681,7 @@ class SwitchTest(Case):
     def test_a_gsv_cpp_character_starts_without_reading_the_tts_credential(self):
         self.start("voiced")
         self.assert_voice(True, ("voiced", "zh"))
-        self.assertEqual(self.server.tts_credential.reads, 0)
+        self.assertEqual(self.reads(), {"tts": 0, "tts_api": 0, "tts_openai": 0})
         self.assertEqual([json.loads(line)["code"] for line in self.errors], [])
 
     def test_the_relay_writes_in_the_language_she_replies_in_now(self):
@@ -634,7 +700,7 @@ class SwitchTest(Case):
         self.server.bindings = ProviderTest.bindings(self, "gsv_remote")
         self.start("voiced")
         self.assert_voice(False, ("voiced", "zh"))
-        self.assertEqual((self.server.tts_credential.reads, self.server.speech.token), (1, "tts-secret"))
+        self.assertEqual((self.reads(), self.server.speech.token), ({"tts": 1, "tts_api": 0, "tts_openai": 0}, "tts-secret"))
 
     def test_a_switch_to_a_character_without_a_model_leaves_her_text_only_and_says_why(self):
         old = self.start("voiced")
@@ -652,7 +718,7 @@ class SwitchTest(Case):
         switch_id = self.server.prepare_switch("voiced")[1]["switch_id"]
         self.assertEqual(self.server.commit_switch(switch_id)[0], 200)
         self.assert_voice(True, ("voiced", "zh"))
-        self.assertEqual(self.server.tts_credential.reads, 0)
+        self.assertEqual(self.reads(), {"tts": 0, "tts_api": 0, "tts_openai": 0})
 
     def test_a_switch_between_gsv_cpp_characters_loads_the_new_packages_voice_model(self):
         self.start("voiced")
@@ -679,6 +745,27 @@ class SwitchTest(Case):
         self.assertIs(self.server.voice, old)
         self.assertIs(self.server.speech, relay)
         self.assertEqual(self.probed, [old], "probed once, at startup")
+
+    def test_under_gsv_api_a_switch_follows_whether_she_has_her_interface_voice(self):
+        self.server.bindings = ProviderTest.bindings(self, "gsv_api")
+        self.args = ProviderTest.args(self, tts_api_url="http://127.0.0.1:9880", tts_api_ensure_host=None,
+                                      tts_api_ensure_script=None)
+        api = {"gpt_weights": "a.ckpt", "sovits_weights": "b.pth", "ref_audio_path": "/r.wav", "prompt_text": "你好",
+               "prompt_lang": "zh"}
+        self.server.bindings.set_interface_voice("voiced", gsv_api=api)
+        old = self.start("voiced")
+        self.assertIsInstance(old.relay().engine, GsvApiEngine)
+        self.assertEqual((self.reads()["tts_api"], self.server.speech.token, old.state().provider),
+                         (1, "tts-secret", "gsv-api"))
+        self.assertEqual(self.server.speech.on_screen(), "voiced")
+        self.assertTrue(self.server.set_character("another"))
+        self.assertIsInstance(self.server.voice, NoVoice)
+        self.assertIsNone(self.server.speech)
+        self.assertEqual(self.server.voice.state().reason, "unsupported:no_api_voice")
+        self.server.bindings.set_interface_voice("another", gsv_api=api)
+        self.server._follow_voice()
+        self.assertIsInstance(self.server.voice.relay().engine, GsvApiEngine)
+        self.assertEqual(self.server.speech.on_screen(), "another")
 
 
 if __name__ == "__main__":

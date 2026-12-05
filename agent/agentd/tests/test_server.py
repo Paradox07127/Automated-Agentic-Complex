@@ -996,6 +996,24 @@ class ArgsTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"AAC_TTS_TOKEN_FILE": "env-slot"}):
             self.assertEqual(parse_args([]).tts_token_file, "env-slot")
             self.assertEqual(parse_args(["--tts-token-file", "flag-slot"]).tts_token_file, "flag-slot")
+            args = parse_args(["--tts_api-token-file", "api-slot", "--tts_openai-token-file", "openai-slot"])
+            self.assertEqual((args.tts_api_token_file, args.tts_openai_token_file), ("api-slot", "openai-slot"))
+
+    def test_each_interface_takes_its_own_url_ensure_and_ssh_host(self):
+        args = parse_args(["--voice-provider", "openai_speech",
+                           "--tts_api-url", "http://127.0.0.1:9880", "--tts_api-ssh-host", "ws",
+                           "--tts_api-ensure-host", "ws", "--tts_api-ensure-script", "/srv/gsv.sh",
+                           "--tts_openai-url", "http://127.0.0.1:8880", "--tts_openai-ensure-host", "gpu",
+                           "--tts_openai-ensure-script", "/srv/kokoro.sh"])
+        self.assertEqual(args.voice_provider, "openai_speech")
+        self.assertEqual((args.tts_api_url, args.tts_api_ssh_host, args.tts_api_ensure_host, args.tts_api_ensure_script),
+                         ("http://127.0.0.1:9880", "ws", "ws", "/srv/gsv.sh"))
+        self.assertEqual((args.tts_openai_url, args.tts_openai_ensure_host, args.tts_openai_ensure_script),
+                         ("http://127.0.0.1:8880", "gpu", "/srv/kokoro.sh"))
+        self.assertEqual(parse_args(["--voice-provider", "gsv_api"]).voice_provider, "gsv_api")
+        for argv in (["--tts_openai-ssh-host", "ws"], ["--voice-provider", "piper"]):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                parse_args(argv)
 
     def test_tts_credential_defaults_to_the_support_directory_token(self):
         import daemon.main as agentd_main
@@ -1019,7 +1037,10 @@ class ArgsTest(unittest.TestCase):
                     self.assertRaises(Built) as built:
                 agentd_main.main()
             owner = built.exception.args[0]
-            self.assertEqual(owner.tts_credential.ref, Path(str(paths.TTS_TOKEN_FILE) + ".ref"))
+            self.assertEqual({service: credential.ref for service, credential in owner.tts_credentials.items()},
+                             {service: paths.TTS_TOKEN_FILE.with_name(f"{service}-token.ref")
+                              for service in ("tts", "tts_api", "tts_openai")})
+            self.assertEqual(owner.tts_credentials["tts"].ref, Path(str(paths.TTS_TOKEN_FILE) + ".ref"))
             owner.rituals.db.close()
 
     def test_capture_judge_uses_local_rules_and_only_vision_uses_semantic_service(self):
@@ -1355,6 +1376,7 @@ class ScriptedMouth(Mouth):
 class FakeRelay:
     """Records what the server asks: ("speak", turn_id, text) per clause sent to TTS, ("cancel", reason, immediate)."""
     language, epoch = "zh", "1"
+    engine = SimpleNamespace(wire_provider="remote-ws")  # names the voice; never asked
 
     def __init__(self):
         self.calls = []
