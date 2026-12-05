@@ -2,9 +2,8 @@
 """Add the agentd approval hook to the user-level Claude Code settings, or take it out.
 
 The one hook is a synchronous Claude Code PermissionRequest hook: Claude waits for the desktop approval card.
-Codex gets no hook; it asks for approvals in its own UI. Each run also removes the observe-only hooks earlier
-versions of this tool wrote into both files. Only the hook groups this tool owns are added, replaced or removed;
-everything else in the files stays.
+Codex gets no hook; it asks for approvals in its own UI. Only the hook groups this tool owns are added, replaced or
+removed; everything else in the files stays.
 """
 import argparse
 import copy
@@ -21,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fsutil import atomic_write_json  # noqa: E402
 from infra.paths import AGENTD_PORT, CLAUDE_SETTINGS, CODEX_HOME, CODEX_HOOKS, app_state_dir, hook_token  # noqa: E402
-from sessions import old_hooks  # noqa: E402
+from sessions import approval_hooks  # noqa: E402
 
 FORWARDER = str(Path(__file__).resolve().parents[1] / "codex_hook_forward.py")
 HTTP_TIMEOUT = "62"  # seconds the forwarder waits for agentd, which answers within its 60 s approval wait
@@ -33,17 +32,17 @@ class Refused(Exception):
 
 
 def powershell_quote(s):
-    return "'" + re.sub(f"([{old_hooks.PS_QUOTES}])", r"\1\1", s) + "'"
+    return "'" + re.sub(f"([{approval_hooks.PS_QUOTES}])", r"\1\1", s) + "'"
 
 
 def hook_entry(args):
     """The approval hook in the shell Claude Code runs it with: sh -c on macOS. On Windows Claude Code runs Git Bash
     or, without it, PowerShell, so the entry pins PowerShell, where no MSYS path conversion rewrites /hook/claude."""
-    quote = powershell_quote if old_hooks.WINDOWS else shlex.quote
+    quote = powershell_quote if approval_hooks.WINDOWS else shlex.quote
     program = [args.hook_script] if args.hook_script else [args.python, args.forwarder]
     words = [*map(quote, program), "--endpoint", "/hook/claude", "--timeout", HTTP_TIMEOUT,
              "--url", quote(args.url), "--token-file", quote(args.token_file)]
-    if old_hooks.WINDOWS:
+    if approval_hooks.WINDOWS:
         hook = {"type": "command", "command": " ".join(["&", *words]), "shell": "powershell"}
     else:
         hook = {"type": "command", "command": " ".join(words)}
@@ -52,7 +51,7 @@ def hook_entry(args):
 
 
 def is_ours(event, group, url):
-    return old_hooks.is_old(group, url) or old_hooks.is_approval(event, group, url)
+    return approval_hooks.is_approval(event, group, url)
 
 
 def load(path):
@@ -70,12 +69,11 @@ def load(path):
 
 
 def install(data, hook, url, path):
-    """Our approval group on PermissionRequest, replacing ours there in place; our other groups go."""
-    old_hooks.remove_groups(data, lambda event, group: old_hooks.is_old(group, url))
-    groups = data.setdefault("hooks", {}).setdefault(old_hooks.APPROVAL_EVENT, [])
+    """Our approval group on PermissionRequest, replacing ours there in place."""
+    groups = data.setdefault("hooks", {}).setdefault(approval_hooks.APPROVAL_EVENT, [])
     if not isinstance(groups, list):
-        raise Refused(f"{path}: hooks.{old_hooks.APPROVAL_EVENT} is not a list")
-    mine = [i for i, g in enumerate(groups) if old_hooks.is_approval(old_hooks.APPROVAL_EVENT, g, url)]
+        raise Refused(f"{path}: hooks.{approval_hooks.APPROVAL_EVENT} is not a list")
+    mine = [i for i, g in enumerate(groups) if approval_hooks.is_approval(approval_hooks.APPROVAL_EVENT, g, url)]
     if not mine:
         groups.append({"hooks": [hook]})
         return
@@ -86,7 +84,7 @@ def install(data, hook, url, path):
 
 def uninstall(data, url):
     """Removes our groups, then event lists and a hooks object that only became empty by that."""
-    old_hooks.remove_groups(data, lambda event, group: is_ours(event, group, url))
+    approval_hooks.remove_groups(data, lambda event, group: is_ours(event, group, url))
 
 
 def owned(data, url):
@@ -117,7 +115,7 @@ def write(path, data):
 
 
 def disconnect(path, url):
-    """Remove this service's hooks: the approval hook and old observe-only ones.
+    """Remove this service's approval hook.
 
     The UI supplies only a tool name; the server owns this path. A symlink stays a symlink.
     Return whether the approval hook is installed afterwards, never the file's other settings.
@@ -151,7 +149,7 @@ def main(argv=None):
                                               "--python and --forwarder")
     parser.add_argument("--target", choices=("both", "claude", "codex"), default="both")
     parser.add_argument("--dry-run", action="store_true", help="print what would change, write nothing")
-    parser.add_argument("--uninstall", action="store_true", help="remove the hooks this tool added, old ones too")
+    parser.add_argument("--uninstall", action="store_true", help="remove the hook this tool added")
     args = parser.parse_args(argv)
     # Hooks run in the agent's working directory.
     args.token_file = os.path.abspath(os.path.expanduser(args.token_file))
@@ -161,8 +159,8 @@ def main(argv=None):
     if args.hook_script:
         args.hook_script = os.path.abspath(os.path.expanduser(args.hook_script))
         name = Path(args.hook_script).name
-        if (name.casefold() if old_hooks.WINDOWS else name) != old_hooks.hook_script_name():
-            parser.error(f"--hook-script must be an {old_hooks.hook_script_name()}; ownership is recognised by that name")
+        if (name.casefold() if approval_hooks.WINDOWS else name) != approval_hooks.hook_script_name():
+            parser.error(f"--hook-script must be an {approval_hooks.hook_script_name()}; ownership is recognised by that name")
 
     targets = (("claude", args.claude_settings), ("codex", os.path.join(args.codex_home, CODEX_HOOKS)))
     plans = []

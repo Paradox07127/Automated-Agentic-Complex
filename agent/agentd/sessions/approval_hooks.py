@@ -1,17 +1,11 @@
-"""Our hook groups in the Claude Code settings and Codex hooks.json: the observe-only groups earlier versions of
-tools/install_hooks.py wrote on many events, and the approval group it writes now on PermissionRequest.
+"""Our approval hook group in the Claude Code settings and Codex hooks.json: the one tools/install_hooks.py writes on
+PermissionRequest.
 
-Standard library and fsutil only: tools/install_hooks.py runs it with the user's Python.
+Standard library only: tools/install_hooks.py runs it with the user's Python.
 """
-import json
-import os
-from pathlib import Path
 import re
 import shlex
-import stat
 import sys
-
-from fsutil import atomic_write_json
 
 WINDOWS = sys.platform == "win32"
 PS_QUOTES = "'‘’‚‛"  # PowerShell ends a single-quoted string at any of these
@@ -60,16 +54,10 @@ def _words(group, url):
     return words if forwards and ["--url", url] in pairs else None
 
 
-def is_old(group, url):
-    """An observe-only group of ours, on any event."""
-    words = _words(group, url)
-    return words is not None and "--observe" in words
-
-
 def is_approval(event, group, url):
-    """Our approval group: on PermissionRequest, posting to /hook/claude, without --observe."""
+    """Our approval group: on PermissionRequest, posting to /hook/claude."""
     words = _words(group, url)
-    return (event == APPROVAL_EVENT and words is not None and "--observe" not in words
+    return (event == APPROVAL_EVENT and words is not None
             and ["--endpoint", "/hook/claude"] in [words[i:i + 2] for i in range(len(words) - 1)])
 
 
@@ -93,31 +81,8 @@ def remove_groups(data, which):
     return removed
 
 
-def remove_old(data, url):
-    return remove_groups(data, lambda event, group: is_old(group, url))
-
-
 def approval_installed(data, url):
     hooks = (data or {}).get("hooks") or {}
     return any(is_approval(event, g, url) for event, groups in hooks.items() if isinstance(groups, list)
                for g in groups)
 
-
-def remove_old_from_file(path, url):
-    """Removes our old observe-only groups from the hook file at path in place, keeping its mode and every other key
-    and hook; one line saying what it did. Never creates, deletes or backs up a file."""
-    # A symlinked file (dotfiles) is written where it points, so the link stays.
-    path = Path(os.path.realpath(os.path.expanduser(path)))
-    try:
-        data = json.loads(path.read_bytes())
-    except FileNotFoundError:
-        return f"{path}: missing, unchanged"
-    except ValueError:
-        return f"{path}: not valid JSON, unchanged"
-    if not isinstance(data, dict) or not isinstance(data.get("hooks", {}), dict):
-        return f"{path}: no \"hooks\" object, unchanged"
-    removed = remove_old(data, url)
-    if not removed:
-        return f"{path}: no old hooks, unchanged"
-    atomic_write_json(path, data, stat.S_IMODE(path.stat().st_mode), newline=True, indent=2)
-    return f"{path}: removed {removed} old observe-only hook groups"

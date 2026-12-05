@@ -9,7 +9,7 @@ from observation.attention import PAGE_FRESH, SELECTION_FRESH
 from observation.capture import WINDOW_TEXT_FRESH
 from daemon.constants import VIEW_FRESH
 from character.proactive import DWELL
-from sessions import old_hooks
+from sessions import approval_hooks
 from tools import install_hooks
 from infra.localtime import ms_between, wall
 from api.views import _shown, _stable, _settled_at, _why
@@ -142,7 +142,7 @@ class DiagnosticsMixin:
             if cached is not None and cached[0] == key:
                 return cached[1]
             try:
-                value = old_hooks.approval_installed(install_hooks.load(path), url)
+                value = approval_hooks.approval_installed(install_hooks.load(path), url)
             except (install_hooks.Refused, OSError):
                 value = None
             self._hook_installed[path] = (key, value)

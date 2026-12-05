@@ -3,8 +3,7 @@
 
 Faults: $E2E_AGENTD_FAULTS names a JSON file mapping a launch number ("1", "2", ...) or "*" to
 {"recovery_wait_file"}. Each launch appends a line to
-<state-dir>/e2e-agentd-launches.jsonl. agentd always gets --ledger-root <state-dir>/ledger and never
---remove-old-hooks.
+<state-dir>/e2e-agentd-launches.jsonl. agentd always gets --ledger-root <state-dir>/ledger.
 """
 import json
 import os
@@ -56,9 +55,7 @@ def main():
                 time.sleep(0.05)
             return recover(self)
         server.AgentdServer.recover_tasks = held
-    # A test leaves the user's own hook files alone.
-    sys.argv = [str(LAUNCHER)] + [a for a in sys.argv[1:] if a != "--remove-old-hooks"] + [
-        "--ledger-root", str(state / "ledger")]
+    sys.argv = [str(LAUNCHER)] + sys.argv[1:] + ["--ledger-root", str(state / "ledger")]
     runpy.run_path(str(LAUNCHER), run_name="__main__")
 
 

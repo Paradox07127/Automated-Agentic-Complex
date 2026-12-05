@@ -7,7 +7,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 ## 概述
 
 - 依赖在 `agent/agentd/requirements.txt`（HTTP 客户端 `httpx`、OIDC 校验 `PyJWT`）。
-- agentd 读 Claude Code 和 Codex 的会话日志来看到用户自己的会话。唯一的 hook 是用户用 `tools/install_hooks.py` 自行安装的可选 Claude Code 审批 hook（见「hook 安装」）。外壳启动 agentd 时（`--remove-old-hooks`）它会删掉旧版安装器写的只观察 hook；除此之外 agentd 不改 `~/.claude`、`~/.codex`。
+- agentd 读 Claude Code 和 Codex 的会话日志来看到用户自己的会话。唯一的 hook 是用户用 `tools/install_hooks.py` 自行安装的可选 Claude Code 审批 hook（见「hook 安装」）。除设置页的「解绑」外，agentd 不改 `~/.claude`、`~/.codex`。
 - 外壳经 `app/Resources/agentd_launcher.py` 启动它；单独运行时在仓库根目录执行 `agent/.venv/bin/python3 agent/agentd/server.py --port 48820 --state-dir /tmp/agentd-state --no-exit-with-parent`（不能带 `-I`，端口别用 外壳占着的 48800）。
 
 ## 代码结构
@@ -158,15 +158,12 @@ python3 agent/agentd/tools/install_hooks.py --target claude --uninstall   # 只�
 ```
 
 - 这一组：`{"hooks": [{"type": "command", "command": <一行命令>, "onFailure": "continue", "timeout": 65}]}`，追加到 `PermissionRequest`。Claude 等审批卡；agentd 在 60 s 审批等待内回话，hook 失败时 Claude 弹它自己的权限对话框。
-- `/hook/claude` 只把 PermissionRequest 做成审批卡。agentd 自己跑的会话的其余 hook 记进会话登记；别的会话的非审批 hook（比如还没删掉的旧 hook）回 `{}`，不记录。
+- `/hook/claude` 只把 PermissionRequest 做成审批卡。agentd 自己跑的会话的其余 hook 记进会话登记；别的会话的非审批 hook 回 `{}`，不记录。
 - 命令：`<Python> <agentd>/codex_hook_forward.py --endpoint /hook/claude --timeout 62 --url http://127.0.0.1:48800 --token-file <hook.token 的绝对路径>`；转发器把 agentd 的回复（审批卡的决定）打印出来。Python 默认是运行安装器的那个；token 默认在 macOS 的 `~/Library/Application Support/AgenticComplex/agentd/`、Windows 的 `%LOCALAPPDATA%\Agentic Complex\agentd\`。`--target both|claude|codex` 选文件；`--claude-settings`、`--codex-home`、`--url`、`--token-file`、`--python`、`--forwarder` 可以换。
 - 给了 `--hook-script <路径>`（文件名必须是 macOS 的 `agentic-complex-hook`、Windows 的 `agentic-complex-hook.cmd`）时，命令只有这个脚本。外壳给用户的安装命令都这样装，指向 `<支持目录>/bin/` 下的脚本，并在每次启动 agentd 前把脚本改写成调用当前 agentd 的转发器，所以 agentd 换了位置 hook 照样能用。
 - macOS 上 Claude 用 `sh -c` 跑命令，按 `shlex` 转义；Windows 上这一组加 `"shell": "powershell"`。
-- 每次运行也删掉旧版写的只观察组：Claude 设置里 12 个，Codex 的 `hooks.json`（默认在 `~/.codex/` 下）里 10 个；删空的 `hooks.json` 会被删除。
-- 只认自己的组：组里只有一个命令型 hook，用这次的 `--url` 跑转发器（或 `agentic-complex-hook` 脚本）；旧组带 `--observe`，审批组在 `PermissionRequest` 上、带 `--endpoint /hook/claude`、不带 `--observe`。用户自己的键、组和 hook 都不动、不换顺序；自己更早的审批组原地换新。`--uninstall` 两种都删。
-- 写法：经同目录临时文件改名替换，保留原权限；新建的文件为 0600。JSON 读不出或形状不对时退出 2，哪个文件都不改。`--dry-run` 打印自己的组的 diff，每加一组一行 `+ <事件>`、每删一组一行 `- <事件>`，再加上数目。
-- 带 `--remove-old-hooks` 启动时（只有外壳会传），agentd 一次性就地删掉 `~/.claude/settings.json`（或 `$CLAUDE_CONFIG_DIR` 下的那个）和 `~/.codex/hooks.json` 里同样的旧组，其余键和 hook（包括审批 hook）都保留。它不新建、不删除、不备份文件；文件不存在、不是合法 JSON 或没有我们的组时原样不动。每个文件记一行日志，失败不影响 agentd 运行。
-- 设置页的「解绑」走 `POST /integrations/hooks/disconnect`，回 `{"target", "installed": false}`；`/diag/state` 的 `hooks.<工具>.installed` 表示该文件里有没有审批 hook。外壳经 `app.info` 的 `hookInstallSteps` 把安装命令交给网页设置页，命令用宿主解析出的 Python 和 agentd 组件里的 `tools/install_hooks.py`。
+- 只认自己的组：在 `PermissionRequest` 上，组里只有一个命令型 hook，用这次的 `--url` 和 `--endpoint /hook/claude` 跑转发器（或 `agentic-complex-hook` 脚本）。用户自己的键、组和 hook 都不动、不换顺序；自己更早的审批组原地换新。`--uninstall` 删掉这一组。
+- 写法：经同目录临时文件改名替换，保留原权限；新建的文件为 0600。JSON 读不出或形状不对时退出 2，哪个文件都不改。`--dry-run` 打印自己的组的 diff，每加一组一行 `+ <事件>`、每删一组一行 `- <事件>`，再加上数目。- 设置页的「解绑」走 `POST /integrations/hooks/disconnect`，回 `{"target", "installed": false}`；`/diag/state` 的 `hooks.<工具>.installed` 表示该文件里有没有审批 hook。外壳经 `app.info` 的 `hookInstallSteps` 把安装命令交给网页设置页，命令用宿主解析出的 Python 和 agentd 组件里的 `tools/install_hooks.py`。
 
 ### 手动接 hook 测试
 

@@ -24,9 +24,9 @@ class HookDisconnectTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.url = f'http://127.0.0.1:{self.server.server_port}'
         self.user = {'hooks': [{'type': 'command', 'command': 'my-unrelated-hook'}]}
-        self.ours = {'hooks': [{'type': 'command', 'command':
-            f'python3 /opt/Endfield/codex_hook_forward.py --observe --url {self.url}'}]}
-        self.original = {'model': 'keep-me', 'hooks': {'Stop': [self.user, self.ours]}}
+        self.ours = {'hooks': [{'type': 'command', 'timeout': 65, 'command':
+            f'python3 /opt/Endfield/codex_hook_forward.py --endpoint /hook/claude --timeout 62 --url {self.url}'}]}
+        self.original = {'model': 'keep-me', 'hooks': {'Stop': [self.user], 'PermissionRequest': [self.ours]}}
         self.server.hook_files = {'claude': self.root / 'settings.json', 'codex': self.root / 'hooks.json'}
         for path in self.server.hook_files.values():
             path.write_text(json.dumps(self.original), encoding='utf-8')
@@ -55,12 +55,8 @@ class HookDisconnectTest(unittest.TestCase):
         self.assertEqual(self.server.hook_seen['codex'], 1_700_000_002)  # historical events remain historical
         self.assertEqual(self.request({'target': 'codex'})[1], {'target': 'codex', 'installed': False})
 
-    def test_claude_loses_the_approval_hook_and_the_old_ones(self):
+    def test_claude_loses_the_approval_hook(self):
         path = self.server.hook_files['claude']
-        approval = {'hooks': [{'type': 'command', 'timeout': 65, 'command':
-            f'python3 /opt/Endfield/codex_hook_forward.py --endpoint /hook/claude --timeout 62 --url {self.url}'}]}
-        path.write_text(json.dumps({**self.original, 'hooks': {**self.original['hooks'], 'PermissionRequest': [approval]}}),
-                        encoding='utf-8')
         self.assertTrue(self.server._diag_hooks()['claude']['installed'])
         self.assertEqual(self.request({'target': 'claude'}), (200, {'target': 'claude', 'installed': False}))
         self.assertEqual(json.loads(path.read_text(encoding='utf-8')), {'model': 'keep-me', 'hooks': {'Stop': [self.user]}})

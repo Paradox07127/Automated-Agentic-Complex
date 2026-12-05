@@ -30,7 +30,7 @@ AGENTD_PLATFORM_LIMITS = {
     'agent/agentd/infra/secrets.py': 2,
     'agent/agentd/motion_tool.py': 1,
     'agent/agentd/resource_store.py': 2,
-    'agent/agentd/sessions/old_hooks.py': 1,
+    'agent/agentd/sessions/approval_hooks.py': 1,
     'agent/agentd/tool_gateway/computer_use.py': 3,
 }
 

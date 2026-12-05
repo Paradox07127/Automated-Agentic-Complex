@@ -53,7 +53,6 @@ from character_agent.services.worklog_digest import project
 from character.thoughts import Thoughts
 from personal.rituals import Rituals
 from sessions.logs import SessionLogs
-from sessions import old_hooks
 from sessions.own import SessionManager
 from infra.platform import COMPONENT_PLATFORM, make_private_tree, watch_parent as watch_parent_process
 from infra.secrets import ModelError
@@ -162,9 +161,6 @@ def parse_args(argv=None):
                         help="harness event ledger the day summaries read (read only)")
     parser.add_argument("--exit-with-parent", action=argparse.BooleanOptionalAction, default=True,
                         help="shut down cleanly when the process that started agentd exits; on by default")
-    parser.add_argument("--remove-old-hooks", action="store_true",
-                        help="once at start, remove the observe-only hooks earlier versions of tools/install_hooks.py "
-                        "wrote into the user's Claude Code settings and Codex hooks.json; only the shell passes it")
     parser.add_argument("--component-index", help="URL of components-index.json; no component catalog "
                         "without it")
     parser.add_argument("--component-store", type=Path,
@@ -616,12 +612,6 @@ def main(secret_store=None):
     if plugins.on("daily_brief"):
         start_optional(server, "worklog", server.character_agent.worklog.start)
     server.startup_stage = "behavior"
-    if args.remove_old_hooks:
-        for hook_file in (paths.CLAUDE_SETTINGS, Path(paths.CODEX_HOME) / paths.CODEX_HOOKS):  # tools/install_hooks.py defaults
-            try:
-                LOG.info("old hooks: %s", old_hooks.remove_old_from_file(hook_file, f"http://127.0.0.1:{server.server_port}"))
-            except Exception as error:  # agentd runs on with the file as it was
-                LOG.warning("old hooks: %s not changed: %s", hook_file, error)
     if plugins.on("coding_sessions"):
         server.hook_files = {"claude": Path(paths.CLAUDE_SETTINGS).expanduser(),
                              "codex": (Path(paths.CODEX_HOME) / paths.CODEX_HOOKS).expanduser()}  # tools/install_hooks.py defaults
