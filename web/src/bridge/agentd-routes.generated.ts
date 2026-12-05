@@ -1132,6 +1132,7 @@ export interface TasksResponse {
 export interface CapabilitiesResponse {
   plugins: {
     light_ai: boolean;
+    voice: boolean;
     screen_awareness: boolean;
     screen_reading: boolean;
     daily_brief: boolean;
