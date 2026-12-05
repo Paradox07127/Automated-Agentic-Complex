@@ -1,5 +1,6 @@
 // 角色页 动作 →「表情」: the emotion poses her face can show, by their Chinese names; a click holds one on the live preview, a second click lets it go.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { getBridge, type CharacterExpression } from '../../bridge';
 import type { Toast } from '../../features/character/feedback';
 import { Empty, ErrBar, SearchField, Skel } from '../../ui';
@@ -33,25 +34,11 @@ export function expressionLabel(key: string): string {
   return Object.hasOwn(EMOTIONS, take[1]!) ? `${EMOTIONS[take[1]!]}${take[2] === 'b' ? ' B' : ''}` : key;
 }
 
-type Read = { character: string; rows: CharacterExpression[] } | { character: string; error: string };
-
 export function ExpressionList(p: ExpressionListProps) {
-  const [read, setRead] = useState<Read | null>(null);
-  const [retries, setRetries] = useState(0);
+  // Read once per character; a package install or removal invalidates 'character' and reads it again.
+  const read = useQuery({ queryKey: ['character', 'expressions', p.character], queryFn: () => getBridge().character.expressions(), staleTime: Infinity });
   const [q, setQ] = useState('');
-  useEffect(() => {
-    let live = true;
-    getBridge()
-      .character.expressions()
-      .then(
-        (rows) => live && setRead({ character: p.character, rows }),
-        (e: unknown) => live && setRead({ character: p.character, error: e instanceof Error ? e.message : String(e) }),
-      );
-    return () => {
-      live = false;
-    };
-  }, [p.character, retries]);
-  const mine = read?.character === p.character ? read : null;
+  const mine: { rows: CharacterExpression[] } | { error: string } | null = read.data ? { rows: read.data } : read.isError ? { error: read.error instanceof Error ? read.error.message : String(read.error) } : null;
 
   const pick = (id: string) => {
     const next = p.playing === id ? null : id;
@@ -70,7 +57,7 @@ export function ExpressionList(p: ExpressionListProps) {
       {mine === null ? (
         <Skel rows={8} />
       ) : 'error' in mine ? (
-        <ErrBar message={`读取表情失败：${mine.error}`} onRetry={() => setRetries((n) => n + 1)} />
+        <ErrBar message={`读取表情失败：${mine.error}`} onRetry={() => void read.refetch()} />
       ) : mine.rows.length === 0 ? (
         <Empty size="compact" title="这个角色的包里没有表情" />
       ) : rows.length === 0 ? (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
 import { Btn, FilterChips, Icon, IconBtn, Switch } from '../../ui';
 import { DarkRow, Diamond, MicroLabel, TitleBar, type DarkRowMark } from '../../ui/game';
@@ -59,80 +59,58 @@ function Lock() {
   );
 }
 
-/** 动作表：搜索和两个筛选、分区跳转条、列头，然后按分区的深色行（吸顶组头带已开 / 总数和分区说明）；点行在舞台上预览，开关整组提交。不在开发者模式时只有分区组头和各行的名字、▶、开关（缺资源的行不列）。 */
-export function MotionTable(p: MotionTableProps) {
-  const [q, setQ] = useState('');
-  const [onlyMiss, setOnlyMiss] = useState(false);
-  const [onlyImpOn, setOnlyImp] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  const compact = useCompact();
-  // The section tab last jumped to, else the selected motion's.
-  const [at, setAt] = useState<string | null>(null);
-  const qq = q.trim();
-  const all = p.groups.flatMap((g) => g.rows);
-  const missN = all.filter((r) => r.a.missing).length;
-  const imported = p.imported ?? NO_IMPORTS;
-  const impN = all.filter((r) => r.a.id in imported).length;
-  // Off by itself once the last imported row is gone, and stays off when one comes again.
-  if (onlyImpOn && impN === 0) setOnlyImp(false);
-  const onlyImp = onlyImpOn && impN > 0;
-  const n = Object.keys(p.changed).length;
-  const here = at ?? p.groups.find((g) => g.rows.some((r) => r.a.id === p.sel))?.key ?? p.groups[0]?.key;
-  const pick = (id: string) => {
-    setAt(null);
-    p.onSel(id);
-  };
-  const shown = all.length > 0;
-  useEffect(() => {
-    if (shown && p.reveal) [...(listRef.current?.querySelectorAll<HTMLElement>('[data-motion]') ?? [])].find((e) => e.dataset.motion === p.reveal)?.scrollIntoView({ block: 'center' });
-  }, [shown, p.reveal]);
-  const jump = (key: string) => {
-    setAt(key);
-    const box = listRef.current;
-    const el = box?.querySelector<HTMLElement>(`[data-group="${key}"]`);
-    if (!box || !el) return;
-    if (box.scrollHeight > box.clientHeight) box.scrollTop = el.offsetTop;
-    else el.scrollIntoView({ block: 'start' });
-  };
+interface LineProps {
+  a: AvatarAction;
+  dev: boolean;
+  selected: boolean;
+  checked: boolean;
+  /** An unsaved switch. */
+  changed: boolean;
+  /** Today's plays; null where nobody counts them. */
+  count: number | null;
+  /** The imported motion's format tag. */
+  format: string | null;
+  lockReason: string | null;
+  compact: boolean;
+  onPick: (id: string) => void;
+  onToggle: (a: AvatarAction, on: boolean) => void;
+}
 
-  const row = ({ a }: MotionRow) => {
-    const v = p.value(a);
-    const on = p.sel === a.id;
-    const count = sum(p.hours?.[a.id]);
-    const imp = imported[a.id];
-    const lockReason = p.offline ? '角色进程未运行' : p.lock ? '切换中 │ 输入暂停' : a.missing ? '缺少资源' : a.requiredReason;
-    const mark: DarkRowMark = a.missing ? 'missing' : a.playable === false ? 'auto' : 'play';
-    return (
-      <div
-        key={a.id}
-        className={styles.r}
-        // Dark in either theme, inside the light panel.
-        data-theme="dark"
-        role="row"
-        aria-selected={on}
-        data-motion={a.id}
-        data-miss={a.missing || undefined}
-        data-off={(!v && !a.missing) || undefined}
-        title={mark === 'auto' ? NO_PLAY : undefined}
-      >
-        <div role="gridcell">
-          <DarkRow
-            mark={mark}
-            compact={compact}
-            selected={on}
-            onPress={() => pick(a.id)}
-            title={
+/** One motion row; memo, so a new selection or switch draws only the rows it changes. */
+const Line = memo(function Line({ a, dev, selected, checked, changed, count, format, lockReason, compact, onPick, onToggle }: LineProps) {
+  const mark: DarkRowMark = dev && a.missing ? 'missing' : a.playable === false ? 'auto' : 'play';
+  const sw = <Switch label={a.label} checked={checked} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => onToggle(a, on)} />;
+  return (
+    <div
+      className={styles.r}
+      // Dark in either theme, inside the light panel.
+      data-theme="dark"
+      role="row"
+      aria-selected={selected}
+      data-motion={a.id}
+      data-miss={a.missing || undefined}
+      data-off={(!checked && !a.missing) || undefined}
+      title={dev && mark === 'auto' ? NO_PLAY : undefined}
+    >
+      <div role="gridcell">
+        <DarkRow
+          mark={mark}
+          compact={compact}
+          selected={selected}
+          onPress={() => onPick(a.id)}
+          title={
+            dev ? (
               <span className={styles.cells}>
                 <span className={styles.nm}>
                   <span className={styles.lb} title={a.label}>
                     {a.label}
                   </span>
                   {a.isNew && <span className={styles.new}>新</span>}
-                  {imp && <span className={styles.fmt}>{motionFormatLabel(imp.format)}</span>}
+                  {format != null && <span className={styles.fmt}>{format}</span>}
                   {a.media?.bgm && <span className={styles.media}>BGM</span>}
                   {a.media?.face && <span className={styles.media}>表情</span>}
                   {a.media?.camera && <span className={styles.media}>相机</span>}
-                  {a.id in p.changed && (
+                  {changed && (
                     <span className={styles.chg} role="img" title="未保存" aria-label="未保存">
                       <Diamond tone="yellow" size={8} />
                     </span>
@@ -151,14 +129,20 @@ export function MotionTable(p: MotionTableProps) {
                     '—'
                   )}
                 </span>
-                {p.hours && (
+                {count != null && (
                   <span className={styles.ct} title="今日播放次数" data-zero={count === 0 || undefined}>
                     {a.missing ? '' : count}
                   </span>
                 )}
               </span>
-            }
-            end={
+            ) : (
+              <span className={styles.lb} title={a.label}>
+                {a.label}
+              </span>
+            )
+          }
+          end={
+            dev ? (
               <span className={styles.end}>
                 <span className={styles.req}>
                   {a.requiredReason && (
@@ -168,12 +152,78 @@ export function MotionTable(p: MotionTableProps) {
                     </span>
                   )}
                 </span>
-                <Switch label={a.label} checked={v} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => p.onToggle(a, on)} />
+                {sw}
               </span>
-            }
-          />
-        </div>
+            ) : (
+              sw
+            )
+          }
+        />
       </div>
+    </div>
+  );
+});
+
+/** 动作表：搜索和两个筛选、分区跳转条、列头，然后按分区的深色行（吸顶组头带已开 / 总数和分区说明）；点行在舞台上预览，开关整组提交。不在开发者模式时只有分区组头和各行的名字、▶、开关（缺资源的行不列）。 */
+export function MotionTable(p: MotionTableProps) {
+  const [q, setQ] = useState('');
+  const [onlyMiss, setOnlyMiss] = useState(false);
+  const [onlyImpOn, setOnlyImp] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const compact = useCompact();
+  // The section tab last jumped to, else the selected motion's.
+  const [at, setAt] = useState<string | null>(null);
+  const qq = q.trim();
+  const all = useMemo(() => p.groups.flatMap((g) => g.rows), [p.groups]);
+  const missN = all.filter((r) => r.a.missing).length;
+  const imported = p.imported ?? NO_IMPORTS;
+  const impN = all.filter((r) => r.a.id in imported).length;
+  // The rows' callbacks stay the same across renders and call the newest props.
+  const latest = useRef(p);
+  useLayoutEffect(() => {
+    latest.current = p;
+  });
+  // Off by itself once the last imported row is gone, and stays off when one comes again.
+  if (onlyImpOn && impN === 0) setOnlyImp(false);
+  const onlyImp = onlyImpOn && impN > 0;
+  const n = Object.keys(p.changed).length;
+  const here = at ?? p.groups.find((g) => g.rows.some((r) => r.a.id === p.sel))?.key ?? p.groups[0]?.key;
+  const pick = useCallback((id: string) => {
+    setAt(null);
+    latest.current.onSel(id);
+  }, []);
+  const toggle = useCallback((a: AvatarAction, on: boolean) => latest.current.onToggle(a, on), []);
+  const shown = all.length > 0;
+  useEffect(() => {
+    if (shown && p.reveal) [...(listRef.current?.querySelectorAll<HTMLElement>('[data-motion]') ?? [])].find((e) => e.dataset.motion === p.reveal)?.scrollIntoView({ block: 'center' });
+  }, [shown, p.reveal]);
+  const jump = (key: string) => {
+    setAt(key);
+    const box = listRef.current;
+    const el = box?.querySelector<HTMLElement>(`[data-group="${key}"]`);
+    if (!box || !el) return;
+    if (box.scrollHeight > box.clientHeight) box.scrollTop = el.offsetTop;
+    else el.scrollIntoView({ block: 'start' });
+  };
+
+  const row = ({ a }: MotionRow) => {
+    const imp = imported[a.id];
+    return (
+      <Line
+        // A row out of view keeps the height it was last drawn at: the compact size draws every row anew.
+        key={compact ? `compact ${a.id}` : a.id}
+        a={a}
+        dev={p.dev}
+        selected={p.sel === a.id}
+        checked={p.value(a)}
+        changed={a.id in p.changed}
+        count={p.hours ? sum(p.hours[a.id]) : null}
+        format={imp ? motionFormatLabel(imp.format) : null}
+        lockReason={(p.offline ? '角色进程未运行' : p.lock ? '切换中 │ 输入暂停' : a.missing ? '缺少资源' : a.requiredReason) ?? null}
+        compact={compact}
+        onPick={pick}
+        onToggle={toggle}
+      />
     );
   };
 
@@ -189,28 +239,7 @@ export function MotionTable(p: MotionTableProps) {
                   <div className={styles.gh}>
                     <TitleBar title={g.name} micro={`Sec / ${(g.key || 'etc').toUpperCase()}`} count={present.filter((x) => p.value(x.a)).length} total={present.length} />
                   </div>
-                  {present.map(({ a }) => {
-                    const v = p.value(a);
-                    const lockReason = p.offline ? '角色进程未运行' : p.lock ? '切换中 │ 输入暂停' : a.requiredReason;
-                    return (
-                      <div key={a.id} className={styles.r} data-theme="dark" role="row" aria-selected={p.sel === a.id} data-motion={a.id} data-off={!v || undefined}>
-                        <div role="gridcell">
-                          <DarkRow
-                            mark={a.playable === false ? 'auto' : 'play'}
-                            compact={compact}
-                            selected={p.sel === a.id}
-                            onPress={() => pick(a.id)}
-                            title={
-                              <span className={styles.lb} title={a.label}>
-                                {a.label}
-                              </span>
-                            }
-                            end={<Switch label={a.label} checked={v} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => p.onToggle(a, on)} />}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {present.map(row)}
                 </div>
               )
             );

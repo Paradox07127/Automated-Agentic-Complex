@@ -1,9 +1,11 @@
 // 角色页 动作 →「表情」and「生成」: the expression list's Chinese names, search, hold and release; 生成试播's clip, its failure and
 // the one 去连接 key without a motion model.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/protocol';
 import { ExpressionList, expressionLabel } from '../../src/pages/character/ExpressionList';
 import { GenerateTry } from '../../src/pages/character/GenerateTry';
@@ -29,7 +31,12 @@ afterEach(() => {
 
 function Expressions() {
   const [playing, setPlaying] = useState<string | null>(null);
-  return <ExpressionList character="si" playing={playing} onPlaying={setPlaying} toast={toast} />;
+  const [client] = useState(createQueryClient);
+  return (
+    <QueryClientProvider client={client}>
+      <ExpressionList character="si" playing={playing} onPlaying={setPlaying} toast={toast} />
+    </QueryClientProvider>
+  );
 }
 
 const rows = () => within(screen.getByRole('list', { name: '表情' })).getAllByRole('listitem');

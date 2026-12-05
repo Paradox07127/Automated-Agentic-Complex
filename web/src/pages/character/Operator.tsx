@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } from '../../bridge';
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
@@ -96,8 +96,8 @@ const NO_LOOKS: Readonly<Record<string, unknown>> = {};
 export function Operator(p: OperatorProps) {
   const actions = p.actions ?? NO_ACTIONS;
   // `mmd_` dances belong to the shared MMD library, not to her own actions.
-  const groups = groupMotions(actions.filter((a) => !a.id.startsWith('mmd_')));
-  const rows = groups.flatMap((g) => g.rows);
+  const groups = useMemo(() => groupMotions(actions.filter((a) => !a.id.startsWith('mmd_'))), [actions]);
+  const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const [sel, setSel] = useState(p.motionRow ?? '');
   // A new link (`?row=`) while the table stays open selects its motion too.
   const [landed, setLanded] = useState(p.motionRow);
@@ -314,6 +314,12 @@ export function Operator(p: OperatorProps) {
         <VoicePane character={p.current} toast={p.toast} />
       ) : (
         <Panel tabs={tabs} value={tab} onTab={onTab} icons={at === 'look'} tail={at === 'look' ? 'Agentic Complex / Appearance' : 'Agentic Complex / Motion'} pane={pane}>
+          {(pane === 'motion' || pane === 'chain') && (
+            // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
+            <section className={styles.motions} aria-label="动作开关" hidden={!(pane === 'motion' && motionTab === 'motion')}>
+              {unlinked(noAvatar, table)}
+            </section>
+          )}
           {pane === 'motion' && motionTab === 'expression' ? (
             <section className={styles.motions} aria-label="表情">
               {unlinked(
@@ -329,11 +335,7 @@ export function Operator(p: OperatorProps) {
             <section className={styles.motions} aria-label="视频动捕">
               {unlinked(noAvatar, <MocapTry character={p.current} toast={p.toast} />)}
             </section>
-          ) : pane === 'motion' ? (
-            <section className={styles.motions} aria-label="动作开关">
-              {unlinked(noAvatar, table)}
-            </section>
-          ) : pane === 'chain' ? (
+          ) : pane === 'motion' ? null : pane === 'chain' ? (
             <section className={styles.chain} aria-label="编排">{unlinked(noAvatar, chains)}</section>
           ) : pane === 'look' || (pane === 'import' && importOf === 'look') ? (
             <LookPane
@@ -391,6 +393,7 @@ export function Operator(p: OperatorProps) {
           looping={m.play?.loop === true}
           onStop={() => void m.stop()}
           progress={play && !play.loop ? play.progress : null}
+          clock={play && !play.loop ? play.clock : null}
           transport={play && transport.progress?.id === play.id ? <Transport progress={transport.progress} onControl={transport.control} /> : null}
         />
       ),

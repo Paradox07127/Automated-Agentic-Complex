@@ -2,6 +2,7 @@ import { Fragment, useRef, type ReactNode } from 'react';
 import { Btn, StatusTag } from '../../ui';
 import { ActionBar, GameSeg } from '../../ui/game';
 import { useCompactScene } from './compact';
+import { useClock, type PlayClock } from './useMotions';
 import styles from './Commit.module.css';
 
 export interface SaveNoteProps {
@@ -58,6 +59,8 @@ export interface CommitProps {
   onStop: () => void;
   /** 0–1 of the desktop play, the yellow line on the bar's top edge; null draws none. */
   progress: number | null;
+  /** A play the page times itself: its progress, in place of `progress`. */
+  clock?: PlayClock | null;
   /** The desktop play's player; while it is there it stands where 速度 and 播放方式 were. */
   transport?: ReactNode;
 }
@@ -69,6 +72,7 @@ const NO_LOOP = '当前版本角色暂不支持循环播放';
 export function Commit(p: CommitProps) {
   const ref = useRef<HTMLDivElement>(null);
   const size = useCompactScene(ref) ? 'compact' : 'normal';
+  const progress = useClock(p.clock) ?? p.progress;
   const n = p.changes.length;
   const off = p.blocked != null;
   const right = p.offline ? (
@@ -102,7 +106,7 @@ export function Commit(p: CommitProps) {
     <div ref={ref} className={styles.deck} data-commit="" data-switch="band">
       <ActionBar
         label="桌面预览"
-        {...(p.progress != null ? { progress: p.progress } : {})}
+        {...(progress != null ? { progress } : {})}
         looping={p.looping}
         left={
           <span className={styles.left}>

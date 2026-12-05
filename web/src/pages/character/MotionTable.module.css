@@ -88,6 +88,14 @@
   z-index: 2;
 }
 
+/* Rows out of view skip style, layout and paint; the height they hold is a row's, so scrolling and jumps land the same. */
+.r {
+  content-visibility: auto;
+  contain-intrinsic-height: 52px;
+  /* Room for what a row draws past its edges (the switch knob's shadow, the selected ring, focus rings), which the containment would clip. */
+  overflow-clip-margin: 16px;
+}
+
 .r[data-off] :is(.lb, .tr, .du) {
   opacity: 0.42;
 }
@@ -239,6 +247,10 @@
   .mt {
     --cells: minmax(0, 1fr) 44px;
     --row-end: 170px;
+  }
+
+  .r {
+    contain-intrinsic-height: 40px;
   }
 
   .bar {

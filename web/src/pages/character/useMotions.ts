@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createElement, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } from '../../bridge';
 import type { Toast } from '../../features/character/feedback';
 import { failureLine } from '../../domain/errorText';
@@ -44,8 +44,34 @@ export function deckLine(why: string | null, blocked: string | null, play: Retur
   if (why) return { text: why, tone: 'warn' };
   if (blocked) return { text: blocked };
   if (play?.loop) return { text: `循环中 │ ${play.label}` };
+  if (play?.clock && play.durationS != null) return { text: createElement(Fragment, null, `桌面播放中 │ ${play.label}`, createElement(PlayTime, { clock: play.clock, durationS: play.durationS })) };
   if (play) return { text: `桌面播放中 │ ${play.label}${play.progress != null && play.durationS != null ? ` ${(play.progress * play.durationS).toFixed(1)} / ${play.durationS.toFixed(1)} s` : ''}` };
   return oneSpeed ? { text: '带背景音乐 │ 只能 1× 播放' } : null;
+}
+
+/** A play the page times itself: from `t0` (ms since the epoch) over `ms`. */
+export interface PlayClock {
+  t0: number;
+  ms: number;
+}
+
+/** 0–1 of `clock` now, null without one; only the component that calls it draws again, 10 times a second. */
+export function useClock(clock: PlayClock | null | undefined): number | null {
+  const [, tick] = useState(0);
+  const t0 = clock?.t0;
+  const ms = clock?.ms;
+  useEffect(() => {
+    if (t0 == null) return;
+    const t = window.setInterval(() => tick((x) => x + 1), 100);
+    return () => window.clearInterval(t);
+  }, [t0, ms]);
+  return t0 != null && ms != null ? Math.min(1, (Date.now() - t0) / ms) : null;
+}
+
+/** ` 1.2 / 3.0 s` of a timed play. */
+function PlayTime({ clock, durationS }: { clock: PlayClock; durationS: number }) {
+  const progress = useClock(clock) ?? 0;
+  return ` ${(progress * durationS).toFixed(1)} / ${durationS.toFixed(1)} s`;
 }
 
 export interface Play {
@@ -68,7 +94,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   const [savedOver, setSavedOver] = useState(o.actions);
   if (savedOver !== o.actions && Object.keys(saved).length > 0) setSaved({});
   // A draft switch of an action she no longer has is neither shown nor sent.
-  const changed = Object.fromEntries(Object.entries(draft).filter(([id]) => o.actions.some((a) => a.id === id)));
+  const changed = useMemo(() => Object.fromEntries(Object.entries(draft).filter(([id]) => o.actions.some((a) => a.id === id))), [draft, o.actions]);
   const [play, setPlay] = useState<Play | null>(() => (o.playing ? { id: o.playing, t0: Date.now(), speed: 1, loop: false } : null));
   const [owner, setOwner] = useState(o.character);
   if (owner !== o.character) {
@@ -83,26 +109,22 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   const newest = useRef<Record<string, number>>({});
   const sends = useRef(0);
   const [previewing, setPreviewing] = useState(false);
-  const [, tick] = useState(0);
   const base = (a: AvatarAction) => saved[a.id] ?? a.enabled;
-  const value = (a: AvatarAction) => changed[a.id] ?? base(a);
+  const value = useCallback((a: AvatarAction) => changed[a.id] ?? saved[a.id] ?? a.enabled, [changed, saved]);
   const reported = play && o.reported?.id === play.id ? o.reported : null;
   if (play && reported && !play.reported) setPlay({ ...play, reported: true });
   if (play?.reported && !reported) setPlay(null);
   const playing = play ? o.actions.find((a) => a.id === play.id) : undefined;
   const dur = play && !play.loop && playing?.durationS != null ? (playing.durationS * 1000) / play.speed : null;
-  const progress = reported ? reported.tS / reported.durationS : play && dur != null ? Math.min(1, (Date.now() - play.t0) / dur) : null;
+  const progress = reported ? reported.tS / reported.durationS : null;
+  // Timed here until the shell reports it; `useClock` draws its progress where it shows.
+  const clock = play && !reported && !o.playing && dur != null ? { t0: play.t0, ms: dur } : null;
 
   useEffect(() => {
     if (!play || play.loop || play.reported || o.playing) return;
-    if (dur == null) {
-      const t = window.setTimeout(() => setPlay(null), UNTIMED_MS);
-      return () => window.clearTimeout(t);
-    }
-    if (progress != null && progress >= 1) { setPlay(null); return; }
-    const t = window.setInterval(() => tick((x) => x + 1), 100);
-    return () => window.clearInterval(t);
-  }, [play, dur, progress, o.playing]);
+    const t = window.setTimeout(() => setPlay(null), dur == null ? UNTIMED_MS : Math.max(0, play.t0 + dur - Date.now()));
+    return () => window.clearTimeout(t);
+  }, [play, dur, o.playing]);
 
   const toggle = (a: AvatarAction, on: boolean) =>
     setChanged((c) => {
@@ -192,6 +214,6 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     preview,
     previewing,
     stop,
-    play: play && playing ? { label: playing.label, speed: play.speed, progress: o.playing ? 0.42 : progress, id: playing.id, loop: play.loop, durationS: playing.durationS ?? null } : null,
+    play: play && playing ? { label: playing.label, speed: play.speed, progress: o.playing ? 0.42 : progress, clock, id: playing.id, loop: play.loop, durationS: playing.durationS ?? null } : null,
   };
 }

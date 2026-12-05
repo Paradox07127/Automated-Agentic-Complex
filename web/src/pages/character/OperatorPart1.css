@@ -74,6 +74,10 @@
   min-height: 0;
 }
 
+.motions[hidden] {
+  display: none;
+}
+
 .motions > [data-motions] {
   flex: 1;
   min-height: 0;

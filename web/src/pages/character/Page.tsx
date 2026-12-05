@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { PackageCleanup } from '../../bridge/character';
@@ -120,10 +120,17 @@ export function CharacterPage() {
   const cur = her?.id ?? '';
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null });
-  const library = useMotionLibrary({ character: cur, onChanged: () => void motions.refetch() });
+  const qc = useQueryClient();
+  // An imported motion added, renamed or removed rebuilt her pack: 编排 reads its graph and pools again.
+  const packRebuilt = () => {
+    void motions.refetch();
+    void qc.invalidateQueries({ queryKey: ['character', 'motion-graph'] });
+    void qc.invalidateQueries({ queryKey: ['character', 'motion-groups'] });
+  };
+  const library = useMotionLibrary({ character: cur, onChanged: packRebuilt });
   // importMotion resolves once the restarted avatar is back, so its list has the new action.
   const motionImport = useMotionImport(() => getBridge().character.importMotion(), () => {
-    void motions.refetch();
+    packRebuilt();
     library.refetch();
   });
   const sw = useSwitch({
@@ -143,6 +150,8 @@ export function CharacterPage() {
   // A switch from the tray or menu bar runs on the host only.
   const switching = host.switching || sw.state.phase === 'running';
   const [scene, setScene] = useState<SceneReport>({ deck: false, compact: false });
+  // The same report again keeps the state, so the page and the operator under it do not draw again.
+  const onScene = useCallback((s: SceneReport) => setScene((o) => (o.deck === s.deck && o.compact === s.compact ? o : s)), []);
   const disconnected = conn.data === 'offline' || (cs.error != null && failure(cs.error).kind === 'offline');
   const stateError = state === 'error' || (cs.isError && !disconnected);
   // A library without characters; its only way on is an import, and there is no character state to report on.
@@ -157,7 +166,6 @@ export function CharacterPage() {
         () => fb.toast('正在重启角色进程…'),
         () => fb.toast('未能重启角色进程：角色渲染进程无响应', { severity: 'danger' }),
       );
-  const qc = useQueryClient();
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const packages = usePackageImport(fb.toast, (ids) => {
@@ -238,7 +246,7 @@ export function CharacterPage() {
           current={cur}
           sw={{ state: sw.state, request: (c) => sw.request(c, cur, name), retry: sw.retry, dismiss: sw.dismiss }}
           switching={switching}
-          onScene={setScene}
+          onScene={onScene}
           offline={offline}
           backoff={backoff}
           onRestart={restart}

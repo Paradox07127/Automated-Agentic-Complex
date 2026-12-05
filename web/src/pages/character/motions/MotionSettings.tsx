@@ -1,6 +1,6 @@
 // 动作 → 编排: the current character's idle tiers and event pools from agentd's motion graph, overridden through
 // avatar.motionOverrides; a chain's structure goes back to the pack through avatar.motionChain.
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type MotionOverrideAdjusted } from '../../../bridge';
 import { motionGroups } from '../../../bridge/motionGroups';
@@ -62,22 +62,29 @@ const POSTURE: Record<string, string> = { sit: '坐着', floor: '坐地上', lie
 const BANDS: GapBand[] = [1, 2, 3, 4, 0];
 const NO_JOINTS: Junction[] = [];
 const tierNo = (p: Pool) => Number(/\d+$/.exec(p.key)?.[0] ?? 0);
+/** Read once per character: what changes them here sets or invalidates them; a return to the window reads them again. */
+const KEPT = { staleTime: Infinity, refetchOnWindowFocus: 'always' } as const;
 
-export function MotionSettings(p: MotionSettingsProps) {
+// memo: the page draws again when the stage's action bar comes or goes, which changes nothing here.
+export const MotionSettings = memo(function MotionSettings(p: MotionSettingsProps) {
   // Another character starts over: the draft, the open chain and the structure edits belong to the one left.
   return <Settings key={p.character} {...p} />;
-}
+});
 
 function Settings({ character: id, switching, offline, toast }: MotionSettingsProps) {
   const qc = useQueryClient();
-  const graph = useQuery({ queryKey: ['character', 'motion-graph', id], queryFn: () => readGraph(id), enabled: id !== '' });
-  const ovKey = ['avatar', 'motion-overrides', id];
-  const ov = useQuery({ queryKey: ovKey, queryFn: () => getBridge().avatar.motionOverrides.get(id), enabled: id !== '' });
-  const groups = useQuery({ queryKey: ['character', 'motion-groups', id], queryFn: () => motionGroups(id), enabled: id !== '' });
+  const graph = useQuery({ queryKey: ['character', 'motion-graph', id], queryFn: () => readGraph(id), enabled: id !== '', ...KEPT });
+  // Under 'character', so a package install or removal reads them again with the rest of her.
+  const ovKey = ['character', 'motion-overrides', id];
+  const ov = useQuery({ queryKey: ovKey, queryFn: () => getBridge().avatar.motionOverrides.get(id), enabled: id !== '', ...KEPT });
+  const groups = useQuery({ queryKey: ['character', 'motion-groups', id], queryFn: () => motionGroups(id), enabled: id !== '', ...KEPT });
   // `${character}\n${pool}\n${clip}` of each proposal 不要 hid on this visit.
   const [dropped, setDropped] = useState<ReadonlySet<string>>(() => new Set());
   const d = useMotionDraft(ov.data);
-  const ce = useChainEdit(id, graph.data?.package_sha256, toast, () => void qc.invalidateQueries({ queryKey: ['character', 'motion-graph', id] }));
+  const ce = useChainEdit(id, graph.data?.package_sha256, toast, () => {
+    void qc.invalidateQueries({ queryKey: ['character', 'motion-graph', id] });
+    void qc.invalidateQueries({ queryKey: ['character', 'motion-groups', id] });
+  });
   const [adjusted, setAdjusted] = useState<Record<Kind, Record<string, string>>>({ chain: {}, pool: {}, blend_in: {} });
   const [saving, setSaving] = useState(false);
   const [noPlay, setNoPlay] = useState(false);
