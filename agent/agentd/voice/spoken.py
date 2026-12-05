@@ -1,8 +1,9 @@
 """Rewrites a clause for a Chinese voice into text the TTS frontend reads as Chinese. Any Latin letter sends the whole
 clause through the frontend's language segmenter, which reads Chinese runs as Japanese, digits beside letters in English
-and English words through g2p into a Chinese-only model; so no Latin letter is left. The TTS server cuts a clause at
-every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct), digits on both sides too, so times and
-decimals are spelled out here. Other digits, dates, % and ℃ the frontend reads correctly, so they stay."""
+and English words through g2p into a Chinese-only model; so Latin letters are spelled out or replaced by Chinese where
+WORDS or an acronym allows, and any other word stays as written, since dropping it would change the meaning. The TTS
+server cuts a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct), digits on both sides
+too, so times and decimals are spelled out here. Other digits, dates, % and ℃ the frontend reads correctly, so they stay."""
 import re
 
 WORDS = {  # lower case, separators removed
@@ -21,7 +22,7 @@ LETTERS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (
     "艾斯", "提", "优", "维", "达布溜", "艾克斯", "歪", "贼")))
 DIGITS = "零一二三四五六七八九"
 CURRENCY = {"$": "美元", "¥": "元", "￥": "元", "€": "欧元", "£": "英镑"}
-UNITS = {"k": "千", "K": "千", "w": "万", "W": "万", "km": "公里", "kg": "公斤", "cm": "厘米", "mm": "毫米",
+UNITS = {"k": "千", "K": "千", "w": "万", "W": "瓦", "km": "公里", "kg": "公斤", "cm": "厘米", "mm": "毫米",
          "ms": "毫秒", "s": "秒", "min": "分钟", "h": "小时", "KB": "K", "MB": "兆", "GB": "G", "TB": "T"}
 SEPARATORS = {"-": "杠", ".": "点", "_": ""}
 
@@ -31,10 +32,11 @@ _CURRENCY = re.compile(r"([$¥￥€£])\s?(\d+(?:\.\d+)?)(元?)")
 _UNIT = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?(" + "|".join(sorted(UNITS, key=len, reverse=True))
                    + r")(?![A-Za-z])")
 _FILE = re.compile(r"([A-Za-z0-9_-]+)\.(?:json|ya?ml|toml|md|txt|py|js|ts|swift|csv|log|html|css|sh)(?![A-Za-z0-9])")
+_DEGREE_C = re.compile(r"°C(?![A-Za-z])")
 _TOKEN = re.compile(r"[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
 _RUN = re.compile(r"[A-Za-z]+|[0-9]+|[-_.]")
 _TIME = re.compile(r"(?<![\d:])(\d{1,2}):([0-5]\d)(?![\d:])")
-_DECIMAL = re.compile(r"(?:(?<![\d.])(-))?(?<![\d.])(\d+)\.(\d+)(?![.\d])(%|℃|°C)?")
+_DECIMAL = re.compile(r"(?:(?<![\d.])(-))?(?<![\d.])(\d+)\.(\d+)(?![.\d])(%|℃)?")
 _SOUNDED = re.compile(r"[0-9\u3400-\u9fff]")
 
 
@@ -43,7 +45,7 @@ def spoken_zh(written):
     text = _CURRENCY.sub(lambda m: m[2] + (CURRENCY[m[1]] if m[3] != CURRENCY[m[1]] else "") + m[3], text)
     text = _UNIT.sub(lambda m: m[1] + UNITS[m[2]], text)
     text = _FILE.sub(lambda m: m[1], text)
-    text = _TOKEN.sub(_token, text)
+    text = _TOKEN.sub(_token, _DEGREE_C.sub("℃", text))
     text = _TIME.sub(_time, text)
     text = _DECIMAL.sub(_decimal, text)
     return text if _SOUNDED.search(text) else written
@@ -93,4 +95,4 @@ def _word(word):
         return known
     if word.isupper() or len(word) == 1:
         return "".join(LETTERS[c] for c in word.upper())
-    return ""  # a word WORDS lacks: spelled out it is hard to follow, kept it garbles the clause
+    return word  # a word WORDS lacks stays as written: dropping it changes what the sentence says

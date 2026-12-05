@@ -21,13 +21,25 @@ class SpokenZhTest(unittest.TestCase):
     def test_digits_beside_letters_are_read_one_by_one(self):
         self.assertEqual(spoken_zh("下午3:30开会，地点在B2-301。"), "下午3点半开会，地点在必二杠三零一。")
 
-    def test_a_word_outside_the_lexicon_goes_and_an_acronym_is_spelled(self):
-        self.assertEqual(spoken_zh("版本v5turbo比v2快3倍。"), "版本维五比维二快3倍。")
-        self.assertEqual(spoken_zh("你可以试试Cursor，挺好用的。"), "你可以试试，挺好用的。")
+    def test_a_word_outside_the_lexicon_stays_and_an_acronym_is_spelled(self):
+        self.assertEqual(spoken_zh("版本v5turbo比v2快3倍。"), "版本维五turbo比维二快3倍。")
+        self.assertEqual(spoken_zh("你可以试试Cursor，挺好用的。"), "你可以试试Cursor，挺好用的。")
         self.assertEqual(spoken_zh("看看PPT"), "看看披披提")
+
+    def test_a_word_outside_the_lexicon_is_kept_so_two_names_stay_distinct(self):
+        self.assertEqual(spoken_zh("不要删除 staging 数据库，只删除 testing 数据库。"),
+                         "不要删除 staging 数据库，只删除 testing 数据库。")
 
     def test_a_clause_with_nothing_left_to_say_stays_as_written(self):
         self.assertEqual(spoken_zh("Nice!"), "Nice!")
+
+    def test_capital_w_is_watt_and_lower_case_w_is_wan(self):
+        self.assertEqual(spoken_zh("电源功率65W"), "电源功率65瓦")
+        self.assertEqual(spoken_zh("大概2w人"), "大概2万人")
+
+    def test_degree_sign_with_capital_c_reads_like_the_celsius_sign(self):
+        self.assertEqual(spoken_zh("气温-3.5°C。"), spoken_zh("气温-3.5℃。"))
+        self.assertEqual(spoken_zh("气温-3.5°C。"), "气温零下3点五度。")
 
     def test_markdown_and_file_names(self):
         self.assertEqual(spoken_zh("**注意**：请检查`config.json`文件。"), "注意：请检查配置文件。")
