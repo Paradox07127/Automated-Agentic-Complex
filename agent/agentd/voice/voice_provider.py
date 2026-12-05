@@ -143,8 +143,8 @@ class VoiceProvider:
 
 
 class NoVoice(VoiceProvider):
-    """No TTS: always off and text only; `reason` is "not_configured", "not_configured:gsv_cpp", "start_failed" or
-    "unknown_provider:<provider>"."""
+    """No TTS: always off and text only; `reason` is "not_configured", "not_configured:gsv_cpp", "start_failed",
+    "plugin_off", "unknown_provider:<provider>", "unsupported:no_voice" or "unsupported:no_model"."""
     name = "none"
 
     def __init__(self, reason="not_configured", clock=time.monotonic):
@@ -292,12 +292,23 @@ def base_wire(base):
 ENGINES = {"gsv_remote": GsvRemoteEngine, "gsv_cpp": GsvCppEngine}
 
 
+def unsupported(bindings, character):
+    """Why the provider cannot speak character: "unsupported:no_voice" when she has no voice, "unsupported:no_model"
+    under gsv_cpp when her package's voice component carries no model; None when it can."""
+    if bindings.voice(character) is None:
+        return "unsupported:no_voice"
+    if ENGINES.get(bindings.provider(character)) is GsvCppEngine \
+            and "model" not in (bindings.repository.package(character).components.get("voice") or {}):
+        return "unsupported:no_model"
+    return None
+
+
 def make_provider(args, bindings, character, epoch, token):
-    """The provider agentd's arguments and character's voice binding ask for: a binding provider ENGINES lacks
-    means NoVoice("unknown_provider:<provider>"); gsv_cpp without --gsv-server, --gsv-sidecar-python and
+    """The provider agentd's arguments and the global --voice-provider ask for: a provider ENGINES lacks means
+    NoVoice("unknown_provider:<provider>"); gsv_cpp without --gsv-server, --gsv-sidecar-python and
     --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), the remote engine without --tts-url
-    NoVoice("not_configured"). gsv_cpp's processes start here when the base model is ready and the character has a
-    voice, else when its download ends or with the first voiced line."""
+    NoVoice("not_configured"); a character it cannot speak NoVoice(unsupported(...)). gsv_cpp's processes start here
+    when the base model is ready, else when its download ends or with the first voiced line."""
     provider = bindings.provider(character)
     if provider not in ENGINES:
         return NoVoice(f"unknown_provider:{provider}")
@@ -306,7 +317,10 @@ def make_provider(args, bindings, character, epoch, token):
         return NoVoice("not_configured:gsv_cpp")
     if not local and not args.tts_url:
         return NoVoice("not_configured")
-    voice, language = bindings.voice(character) or (None, None)  # without one agentd voices no line
+    reason = unsupported(bindings, character)
+    if reason is not None:
+        return NoVoice(reason)
+    voice, language = bindings.voice(character)
     ensurer = None
     if not local and args.tts_ensure_host and args.tts_ensure_script:
         ensurer = ServiceEnsurer("tts", args.tts_ensure_host, args.tts_ensure_script)

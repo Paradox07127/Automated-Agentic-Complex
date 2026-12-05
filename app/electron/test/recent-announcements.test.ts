@@ -1,4 +1,4 @@
-// 最近播报 (src/common/recent-announcements.ts): what is announced, kept and opened from the bubble.
+// 最近消息 (src/common/recent-announcements.ts): what is announced, kept and opened from the bubble.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RecentAnnouncements } from '../src/common/recent-announcements.ts';

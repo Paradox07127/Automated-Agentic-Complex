@@ -16,9 +16,9 @@ const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character:
 /** Each `--plugin-on`/`--plugin-off` of the command line, as `[flag, id]`. */
 const pluginFlags = (args: string[]) => args.flatMap((a, i) => (a === '--plugin-on' || a === '--plugin-off' ? [[a, args[i + 1]!]] : []));
 
-test('agentd gets one --plugin-on or --plugin-off for every plug-in: by default only light_ai is on', () => {
+test('agentd gets one --plugin-on or --plugin-off for every plug-in: by default only light_ai and voice are on', () => {
   const args = agentdArguments(config(), ctx);
-  assert.deepEqual(pluginFlags(args), PLUGIN_IDS.map((id) => [id === 'light_ai' ? '--plugin-on' : '--plugin-off', id]));
+  assert.deepEqual(pluginFlags(args), PLUGIN_IDS.map((id) => [['light_ai', 'voice'].includes(id) ? '--plugin-on' : '--plugin-off', id]));
   const on = agentdArguments(config({ plugins: { screen_awareness: true, light_ai: false, computer_use: true } }), ctx);
   const flags = Object.fromEntries(pluginFlags(on).map(([flag, id]) => [id, flag]));
   assert.deepEqual([flags.screen_awareness, flags.light_ai, flags.computer_use, flags.coding_sessions],
@@ -46,6 +46,8 @@ test('shellPlan: the surfaces and give-way always; screen awareness adds the rec
   }
   const none = shellPlan(Object.fromEntries(PLUGIN_IDS.map((id) => [id, false])) as Plugins);
   assert.deepEqual([...none].sort(), ['giveWay', 'surfaces']);
+  assert.ok(shellPlan({ ...DEFAULT_PLUGINS, light_ai: false }).has('pushToTalk'), 'push-to-talk is the voice plug-in\'s');
+  assert.ok(!shellPlan({ ...DEFAULT_PLUGINS, voice: false }).has('pushToTalk'));
   const aware = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
   for (const s of ['activity', 'timeline', 'context', 'surfaces', 'giveWay'] as const) assert.ok(aware.has(s), s);
   assert.ok(!aware.has('reading') && !aware.has('control'));
@@ -58,7 +60,8 @@ test('settings: plugins.<id> rows restart the backend; they read from and write 
   const rows = schema().filter((r) => String(r.id).startsWith('plugins.'));
   assert.deepEqual(rows.map((r) => r.id), PLUGIN_IDS.map((id) => `plugins.${id}`));
   assert.ok(rows.every((r) => r.restart === 'backend' && r.kind === 'toggle' && r.group === 'plugins'));
-  assert.equal(rows.find((r) => r.id === 'plugins.light_ai')!.default, true);
+  assert.deepEqual(rows.filter((r) => r.id === 'plugins.light_ai' || r.id === 'plugins.voice').map((r) => [r.label, r.default]),
+    [['轻量 AI（对话、记忆）', true], ['语音', true]]);
   const saved = settingValues({ mute: true, plugins: { screen_awareness: true }, characters: [] });
   assert.deepEqual(saved, { mute: true, 'plugins.screen_awareness': true });
   assert.equal(current(saved, null).values['plugins.screen_awareness'], true);
@@ -70,6 +73,7 @@ test('settings: plugins.<id> rows restart the backend; they read from and write 
 });
 
 test('enabledPlugins: the desktop pages get the ids of the plug-ins that are on, in the registry\'s order', () => {
-  assert.deepEqual(enabledPlugins(DEFAULT_PLUGINS), ['light_ai']);
-  assert.deepEqual(enabledPlugins({ ...DEFAULT_PLUGINS, personal_agent: true, screen_reading: true }), ['light_ai', 'screen_reading', 'personal_agent']);
+  assert.deepEqual(enabledPlugins(DEFAULT_PLUGINS), ['light_ai', 'voice']);
+  assert.deepEqual(enabledPlugins({ ...DEFAULT_PLUGINS, personal_agent: true, screen_reading: true }),
+    ['light_ai', 'voice', 'screen_reading', 'personal_agent']);
 });

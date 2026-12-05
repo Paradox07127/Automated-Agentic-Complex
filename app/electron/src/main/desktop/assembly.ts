@@ -89,7 +89,7 @@ export interface DesktopOptions {
   openMain(route: string): void;
   /** The pages' navigation, edit menu and error log guards; absent leaves them off. */
   guard?: WebGuardPorts;
-  /** 最近播报 for the console: its rows, and `open` reads one and shows its session; absent, `desktop.onRecent` is empty. */
+  /** 最近消息 for the console: its rows, and `open` reads one and shows its session; absent, `desktop.onRecent` is empty. */
   recent?: { rows(): MenuAnnouncement[]; open(id: string): void; markAllRead(): void };
   /** Her hover buttons or 快速输入 opened or closed (`holdsWalks`). */
   dockChanged?(): void;
@@ -332,7 +332,7 @@ export class DesktopAssembly {
     this.state.send({ ...state, dock, unread: this.unread.view() });
   }
 
-  /** `desktop.onRecent` goes out with 最近播报's rows now. */
+  /** `desktop.onRecent` goes out with 最近消息's rows now. */
   recentChanged(): void {
     this.recent.send(this.o.recent?.rows() ?? []);
   }
@@ -362,10 +362,10 @@ export class DesktopAssembly {
     else this.source.stop();
   }
 
-  /** `app.action`'s `test_approval_card` and `test_announcement`; the sample goes through the 简短播报 mode like any brief. */
+  /** `app.action`'s `test_approval_card` and `test_announcement`; the sample goes through the 简短消息 mode like any brief. */
   testCard(kind: 'approval' | 'announcement'): boolean {
     if (kind === 'approval') return this.source.showTestApproval();
-    return this.source.announce(JSON.stringify({ seq: -Date.now(), level: 'P2', kind: 'settings_test', headline: '这是一条测试播报' }));
+    return this.source.announce(JSON.stringify({ seq: -Date.now(), level: 'P2', kind: 'settings_test', headline: '这是一条测试消息' }));
   }
 
   stop(): void {
@@ -796,7 +796,7 @@ export class DesktopAssembly {
     return new Map([...this.o.baseOps, ...own]);
   }
 
-  /** `desktop.openAnnouncement` and `desktop.markAllRead`, with 最近播报 only. */
+  /** `desktop.openAnnouncement` and `desktop.markAllRead`, with 最近消息 only. */
   private recentOps(): [string, Handler<PageSession>][] {
     const recent = this.o.recent;
     if (!recent) return [];

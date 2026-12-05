@@ -113,8 +113,11 @@ def parse_args(argv=None):
                         help="ssh host that runs --tts-ensure-script to start the remote TTS host's service on demand")
     parser.add_argument("--tts-ensure-script", default=None,
                         help="script on the remote TTS host whose `ensure` starts the TTS and answers ready or fail")
-    parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; characters whose package voice carries a "
-                        "model are text only without it, --gsv-sidecar-python and --gsv-sidecar-script")
+    parser.add_argument("--voice-provider", choices=("gsv_cpp", "gsv_remote"), default="gsv_cpp",
+                        help="the TTS engine every character speaks through: gsv_cpp (default), the local gsv.cpp "
+                        "engine, or gsv_remote, the remote service at --tts-url")
+    parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; gsv_cpp is text only without it, "
+                        "--gsv-sidecar-python and --gsv-sidecar-script")
     parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
     parser.add_argument("--gsv-sidecar-script", help="gsv.cpp's tools/text_sidecar.py")
     parser.add_argument("--motion-url", help="External motion generation service base URL; no generated motion without it")
@@ -520,7 +523,7 @@ def main(secret_store=None):
                                 service_url=args.mocap_url,
                                 ensurer=ensurer("mocap", args.mocap_ensure_host, args.mocap_ensure_script)) \
         if plugins.on("motion_capture") else None
-    server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend)
+    server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider)
     server.voice_tuning = VoiceTuning(state_dir)
     server.component_index = ComponentIndex(args.component_index, COMPONENT_PLATFORM)
     server.component_store = ComponentStore(args.component_store or paths.local_support_dir() / "components")
@@ -593,11 +596,14 @@ def main(secret_store=None):
         server.sessions.on_change = lambda ev: server.feed.publish("session", ev)
         server.registry.on_session = server.sessions.on_change
         server.sessions.tasks = server.dispatcher.tasks = server.tasks
-    if light and args.tts_url:
+    voice_on = plugins.on("voice")
+    if voice_on and args.tts_url:
         server.startup_stage = "speech"
 
     server.tts_credential = TtsCredential(args.tts_token_file or paths.TTS_TOKEN_FILE, secret_store)
-    if light and args.character is not None:
+    if not voice_on:
+        server.voice = NoVoice("plugin_off")
+    elif args.character is not None:
         use_voice(server, args, args.character)
         server.rebuild_voice = lambda cid: use_voice(server, args, cid)
     server.startup_stage = "recovery"

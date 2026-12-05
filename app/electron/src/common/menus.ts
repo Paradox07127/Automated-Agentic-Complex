@@ -3,7 +3,7 @@ import type { ChildState } from './agentd.ts';
 
 export interface MenuOption { id: string; name: string }
 
-/** A 最近播报 entry. */
+/** A 最近消息 entry. */
 export interface MenuAnnouncement { id: string; text: string; time: string; unread: boolean }
 
 export interface MenuState {

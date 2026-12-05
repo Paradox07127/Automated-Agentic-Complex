@@ -46,7 +46,7 @@ export interface ShellMenusOptions {
   notice(id: string, title: string): void;
   /** Puts the icon in the menu bar or the notification area. */
   setIcon?(icon: IconBitmap): void;
-  /** 最近播报; absent leaves it empty. */
+  /** 最近消息; absent leaves it empty. */
   recent?: Pick<RecentAnnouncements, 'rows' | 'open' | 'markAllRead'>;
 }
 
@@ -76,7 +76,7 @@ function switchFailure(outcome: SwitchOutcome): string | null {
 /** A reason the user can read, else '' (an English code or detail is left to the log). */
 const chinese = (reason: string): string => (/[\u4e00-\u9fff]/.test(reason) ? reason : '');
 
-/** 最近播报's pick, from the menu or the console: read, and the sessions page with its session selected; one without a
+/** 最近消息's pick, from the menu or the console: read, and the sessions page with its session selected; one without a
  *  session leads nowhere. */
 export function openAnnouncement(recent: Pick<RecentAnnouncements, 'open'>, openMain: (route: string) => void, id: string): void {
   const session = recent.open(id);

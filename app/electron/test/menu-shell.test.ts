@@ -195,7 +195,7 @@ test('重置桌面浮窗 resets the desktop panels\' offsets; without the panels
 const announce = (seq: number, extra: Record<string, unknown> = {}) => ({ event: 'announce', id: String(seq),
   data: JSON.stringify({ seq, level: 'P2', kind: 'session_done', headline: `第 ${seq} 条`, speak: false, ...extra }) });
 
-test('最近播报: the history\'s rows, newest first; one opened is read and selects its session; 全部标为已读', () => {
+test('最近消息: the history\'s rows, newest first; one opened is read and selects its session; 全部标为已读', () => {
   const recent = new RecentAnnouncements();
   const h = setup({ recent });
   recent.receive(announce(1, { session_id: 'own:a&b' }), new Date(2026, 10, 20, 14, 35).getTime());
@@ -203,7 +203,7 @@ test('最近播报: the history\'s rows, newest first; one opened is read and se
   const s = h.menus.state();
   assert.deepEqual(s.recent, [{ id: 'announce-2', text: '第 2 条', time: '14:36', unread: true },
     { id: 'announce-1', text: '第 1 条', time: '14:35', unread: true }]);
-  const rows = sub(trayMenu(s, h.menus.ports()), '最近播报');
+  const rows = sub(trayMenu(s, h.menus.ports()), '最近消息');
   assert.deepEqual(rows.map((i) => [i.label, i.sublabel]), [['● 第 2 条', '14:36'], ['● 第 1 条', '14:35'],
     [undefined, undefined], ['全部标为已读', undefined]]);
   click(find(rows, '● 第 1 条'));
@@ -212,9 +212,9 @@ test('最近播报: the history\'s rows, newest first; one opened is read and se
   assert.deepEqual(h.calls, ['openMain /overview?sel=own:a%26b&focus=task-own:a%26b']);
   assert.deepEqual(h.menus.state().recent.map((a) => a.unread), [false, false]);
   recent.receive(announce(3), Date.now());
-  click(find(sub(trayMenu(h.menus.state(), h.menus.ports()), '最近播报'), '全部标为已读'));
+  click(find(sub(trayMenu(h.menus.state(), h.menus.ports()), '最近消息'), '全部标为已读'));
   assert.deepEqual(h.menus.state().recent.map((a) => a.unread), [false, false, false]);
-  assert.equal(find(sub(trayMenu(h.menus.state(), h.menus.ports()), '最近播报'), '全部标为已读').enabled, false);
+  assert.equal(find(sub(trayMenu(h.menus.state(), h.menus.ports()), '最近消息'), '全部标为已读').enabled, false);
   const none = setup();
   assert.deepEqual(none.menus.state().recent, []);
   assert.equal(none.menus.ports().openAnnouncement, undefined);

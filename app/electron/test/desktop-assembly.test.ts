@@ -224,7 +224,7 @@ test('desktop.unread from the bubble starts the chip and counts in desktop.onSta
   h.done();
 });
 
-test('desktop.onRecent sends 最近播报 at start and on each change; the console opens one and marks all read through the shell', async () => {
+test('desktop.onRecent sends 最近消息 at start and on each change; the console opens one and marks all read through the shell', async () => {
   const rows = [{ id: 'announce-2', text: '周报已交付', time: '14:01', unread: true }];
   const calls: string[] = [];
   const h = setup(['--no-attention'], { recent: { rows: () => rows, open: (id) => calls.push(`open ${id}`), markAllRead: () => calls.push('markAllRead') } });
@@ -244,7 +244,7 @@ test('desktop.onRecent sends 最近播报 at start and on each change; the conso
   bare.desktop.start();
   bare.desktop.openConsole(null);
   assert.deepEqual(bare.watch('/console', 'desktop.onRecent'), [[]]);
-  assert.throws(() => bare.call('/console', 'desktop.markAllRead', []), TypeError, 'no handler without 最近播报');
+  assert.throws(() => bare.call('/console', 'desktop.markAllRead', []), TypeError, 'no handler without 最近消息');
   bare.done();
 });
 

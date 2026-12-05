@@ -358,16 +358,18 @@ class MakeProviderTest(unittest.TestCase):
         self.assertEqual(voice.state().wire(0.0), {"provider": "none", "state": "off",
                                                    "reason": "unknown_provider:piper", "retry_after_s": None})
 
-    def test_a_character_without_a_voice_binds_none(self):
-        relay = make_provider(args(), Repository({}), "birch", 7, None).relay()
-        self.assertEqual((relay.character, relay.language), (None, None))
+    def test_a_character_without_a_voice_is_text_only(self):
+        voice = make_provider(args(), Repository({}), "birch", 7, None)
+        self.assertIsInstance(voice, NoVoice)
+        self.assertEqual((voice.relay(), voice.state().reason), (None, "unsupported:no_voice"))
 
     def test_ensure_host_and_script_add_the_ensurer(self):
-        voice = make_provider(args(host="tts-host", script="ensure.sh"), Repository({}), "aster", 7, None)
+        voices = Repository({"aster": ("voice_a", "ja")})
+        voice = make_provider(args(host="tts-host", script="ensure.sh"), voices, "aster", 7, None)
         self.assertIsInstance(voice.ensurer, ServiceEnsurer)
         self.assertEqual((voice.ensurer.host, voice.ensurer.script), ("tts-host", "ensure.sh"))
         self.assertIs(voice.relay().ensurer, voice.ensurer)
-        self.assertIsNone(make_provider(args(host="tts-host"), Repository({}), "aster", 7, None).ensurer)
+        self.assertIsNone(make_provider(args(host="tts-host"), voices, "aster", 7, None).ensurer)
 
 
 class FakeBase:
@@ -470,6 +472,11 @@ class Processes:
         self.stops += 1
 
 
+def model_repository(catalog):
+    """A character Repository double at catalog whose every package's voice component carries a model."""
+    return Namespace(catalog=catalog, package=lambda c: Namespace(components={"voice": {"model": {}}}))
+
+
 class MakeLocalProviderTest(unittest.TestCase):
     def provider(self, base, voice=("voice_a", "zh")):
         """make_provider for a gsv_cpp character over base, with a Processes double."""
@@ -480,8 +487,8 @@ class MakeLocalProviderTest(unittest.TestCase):
                          gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"))
         bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: voice,
-                             repository=Namespace(catalog=tmp / "library" / "current.json"))
-        self.warm = self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
+                             repository=model_repository(tmp / "library" / "current.json"))
+        self.warm =self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
         with mock.patch.object(voice_provider, "BaseModel", lambda root, manifest: base), \
                 mock.patch.object(voice_provider, "GsvCppProcesses", Processes):
             provider = make_provider(args, bindings, "aster", 7, None)
@@ -510,9 +517,10 @@ class MakeLocalProviderTest(unittest.TestCase):
                 self.assertEqual(voice.processes.starts, 1)
                 support.until(self, lambda: self.warm.call_args_list == [mock.call("voice_a", "zh")])
 
-    def test_no_start_without_a_voice_binding(self):
+    def test_a_character_without_a_voice_is_text_only_and_starts_nothing(self):
         voice = self.provider(FakeBase("ready"), voice=None)
-        self.assertEqual((voice.processes.starts, self.warm.called), (0, False))
+        self.assertIsInstance(voice, NoVoice)
+        self.assertEqual((voice.state().reason, self.warm.called), ("unsupported:no_voice", False))
 
     def test_a_closed_provider_does_not_start_when_the_base_turns_ready(self):
         base = FakeBase()
@@ -531,7 +539,7 @@ class MakeLocalProviderTest(unittest.TestCase):
                          gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"))
         bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: ("voice_a", "zh"),
-                             repository=Namespace(catalog=tmp / "library" / "current.json"))
+                             repository=model_repository(tmp / "library" / "current.json"))
         with mock.patch.object(voice_provider.paths, "local_support_dir", lambda: tmp):
             voice = make_provider(args, bindings, "aster", 7, None)
         root = voice.base.root

@@ -224,6 +224,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   if (config.gsvServer !== '' && config.gsvSidecarScript !== '') {
     args.push('--gsv-server', config.gsvServer, '--gsv-sidecar-python', config.python, '--gsv-sidecar-script', config.gsvSidecarScript);
   }
+  args.push('--voice-provider', config.voiceProvider);
   args.push('--component-store', componentStoreDir(config.agentdStateDir, ctx.platform ?? 'mac'));
   const index = config.componentsIndex ?? ctx.componentIndex;
   if (index !== undefined) args.push('--component-index', index);

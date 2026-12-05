@@ -197,7 +197,7 @@ test('claimRitual\'s answers: what a click on her says, and what the ritual tag 
   const cases: [number, unknown, string | null, string | null][] = [
     [202, {}, null, null],
     [409, { while: 'working' }, '角色正在处理上一轮对话，请稍候', '角色正在处理上一轮对话，请稍候'],
-    [409, { while: 'speaking' }, null, '角色正在语音播报，请稍后再试'],
+    [409, { while: 'speaking' }, null, '角色正在说话，请稍后再试'],
     [409, { error: 'switching' }, '正在切换角色，请稍后再试', '正在切换角色，请稍后再试'],
     [503, { error: 'no_llm' }, '执行内核尚未就绪', '执行内核尚未就绪'],
     [200, {}, null, '本次没有可播放的回应'],

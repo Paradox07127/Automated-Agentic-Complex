@@ -486,9 +486,18 @@ class StreamTest(Case):
         self.assertEqual(server.requests.count(("GET", "/health")), asked, "an answer ends the asking")
 
 
+def without_model(cid):
+    """install_copy's change for a package cid whose voice component carries no model."""
+    def change(definition, copy):
+        definition["id"] = definition["components"]["voice"]["character"] = cid
+        definition["source_identity"]["character_id"] = cid
+        del definition["components"]["voice"]["model"]
+    return change
+
+
 class ProviderTest(Case):
-    def bindings(self, repository=None):
-        return Bindings(self.state_dir, repository or self.repository, lambda: "game")
+    def bindings(self, provider="gsv_cpp", repository=None):
+        return Bindings(self.state_dir, repository or self.repository, lambda: "game", voice_provider=provider)
 
     def args(self, **changes):
         return Namespace(**{"character": "voiced", "tts_url": None, "tts_ensure_host": None, "tts_ensure_script": None,
@@ -496,14 +505,25 @@ class ProviderTest(Case):
                             "gsv_sidecar_script": "/opt/text_sidecar.py", "state_dir": str(self.state_dir),
                             **changes})
 
-    def test_a_package_with_a_model_defaults_to_gsv_cpp_and_a_user_binding_wins(self):
+    def test_the_global_provider_speaks_for_every_character_whatever_her_package_carries(self):
+        self.assertEqual(self.bindings("gsv_remote").effective("voiced")["voice"],
+                         {"provider": "gsv_remote", "voice_id": "voiced", "language": "zh", "source": "package"})
+        self.assertEqual(self.bindings("gsv_cpp", Repository()).provider("aster"), "gsv_cpp", "a package without a model")
         bindings = self.bindings()
-        self.assertEqual(bindings.effective("voiced")["voice"],
-                         {"provider": "gsv_cpp", "voice_id": "voiced", "language": "zh", "source": "package"})
-        self.assertEqual(bindings.provider("voiced"), "gsv_cpp")
         bindings.set_voice("voiced", "uploaded", "zh")
-        self.assertEqual(bindings.provider("voiced"), "gsv_remote")
-        self.assertEqual(self.bindings(Repository()).provider("aster"), "gsv_remote", "no model: the remote engine")
+        self.assertEqual(bindings.effective("voiced")["voice"],
+                         {"provider": "gsv_cpp", "voice_id": "uploaded", "language": "zh", "source": "user"})
+
+    def test_gsv_cpp_is_text_only_with_a_reason_for_a_character_it_cannot_speak(self):
+        self.install_copy(without_model("plain"))
+        for bindings, cid, reason in ((self.bindings(), "plain", "unsupported:no_model"),
+                                      (self.bindings("gsv_cpp", Repository()), "cedar", "unsupported:no_voice")):
+            with self.subTest(cid=cid):
+                voice = make_provider(self.args(), bindings, cid, 7, None)
+                self.assertIsInstance(voice, NoVoice)
+                self.assertEqual(voice.state().wire(0.0)["reason"], reason)
+        remote = make_provider(self.args(tts_url="http://127.0.0.1:9"), self.bindings("gsv_remote"), "plain", 7, None)
+        self.assertIsInstance(remote.relay().engine, GsvRemoteEngine, "the remote service needs no model")
 
     def test_gsv_cpp_without_its_programs_is_text_only_with_a_reason(self):
         for missing in ("gsv_server", "gsv_sidecar_python", "gsv_sidecar_script"):
@@ -547,16 +567,17 @@ class Credential:
 
 
 class SwitchTest(Case):
-    """main's voice wiring and the character switch: "voiced" and "another" speak through gsv_cpp, "remote" through
-    the remote engine."""
+    """main's voice wiring and the character switch under gsv_cpp: "voiced" and "another" carry their own voice
+    models, "plain" none."""
 
     def setUp(self):
         super().setUp()
-        for cid in ("another", "remote"):
-            def change(definition, copy, cid=cid):
-                definition["id"] = cid
-                definition["source_identity"]["character_id"] = cid
-            self.install_copy(change)
+
+        def another(definition, copy):
+            definition["id"] = definition["components"]["voice"]["character"] = "another"
+            definition["source_identity"]["character_id"] = "another"
+        self.install_copy(another)
+        self.install_copy(without_model("plain"))
         local = voice_provider.paths.local_support_dir
         voice_provider.paths.local_support_dir = lambda: self.dir / "support"
         self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
@@ -565,7 +586,6 @@ class SwitchTest(Case):
                                        character="voiced")
         self.addCleanup(self.server.server_close)
         self.server.bindings = ProviderTest.bindings(self)
-        self.server.bindings.set_voice("remote", "uploaded", "zh")
         self.server.tts_credential = Credential()
         self.errors = []
         self.server.errors = ErrorLog(self.errors.append)
@@ -610,28 +630,45 @@ class SwitchTest(Case):
         settings["reply_language"] = "harness"
         self.assertIsNone(self.server.speech.text_language(), "the voice's own language")
 
-    def test_a_remote_character_starts_with_the_tts_credential(self):
-        self.start("remote")
-        self.assert_voice(False, ("uploaded", "zh"))
+    def test_the_remote_provider_starts_with_the_tts_credential(self):
+        self.server.bindings = ProviderTest.bindings(self, "gsv_remote")
+        self.start("voiced")
+        self.assert_voice(False, ("voiced", "zh"))
         self.assertEqual((self.server.tts_credential.reads, self.server.speech.token), (1, "tts-secret"))
 
-    def test_a_switch_from_remote_to_gsv_cpp_rebuilds_the_voice_and_closes_the_old_one(self):
-        old = self.start("remote")
-        with mock.patch.object(old, "close", wraps=old.close) as close:
-            self.assertTrue(self.server.set_character("voiced"))
-        close.assert_called_once_with()
-        self.assertIsNot(self.server.voice, old)
-        self.assert_voice(True, ("voiced", "zh"))
-
-    def test_a_switch_from_gsv_cpp_to_remote_rebuilds_the_voice_and_closes_the_old_one(self):
+    def test_a_switch_to_a_character_without_a_model_leaves_her_text_only_and_says_why(self):
         old = self.start("voiced")
-        switch_id = self.server.prepare_switch("remote")[1]["switch_id"]
         with mock.patch.object(old, "close", wraps=old.close) as close:
-            self.assertEqual(self.server.commit_switch(switch_id)[0], 200)
+            self.assertTrue(self.server.set_character("plain"))
         close.assert_called_once_with()
-        self.assertIsNot(self.server.voice, old)
-        self.assert_voice(False, ("uploaded", "zh"))
-        self.assertEqual(self.server.tts_credential.reads, 1)
+        self.assertIsInstance(self.server.voice, NoVoice)
+        self.assertIsNone(self.server.speech)
+        self.assertEqual(self.server.voice.state().wire(0.0), {"provider": "none", "state": "off",
+                                                               "reason": "unsupported:no_model", "retry_after_s": None})
+
+    def test_a_switch_back_to_a_character_with_a_model_rebuilds_her_voice(self):
+        old = self.start("plain")
+        self.assertEqual(old.state().reason, "unsupported:no_model")
+        switch_id = self.server.prepare_switch("voiced")[1]["switch_id"]
+        self.assertEqual(self.server.commit_switch(switch_id)[0], 200)
+        self.assert_voice(True, ("voiced", "zh"))
+        self.assertEqual(self.server.tts_credential.reads, 0)
+
+    def test_a_switch_between_gsv_cpp_characters_loads_the_new_packages_voice_model(self):
+        self.start("voiced")
+        self.assertTrue(self.server.set_character("another"))
+        relay = self.server.speech
+        server = Server(self, wav_header() + bytes(4800))
+        request = ClauseRequest("你好。", relay.character, relay.language, {}, None, int(time.time() * 1000) + 60000, {})
+        stream = gsv_cpp._Stream(relay.engine, request, Ready(server.url).status())
+        self.addCleanup(stream.close)
+        next(stream)
+        package = self.repository.package("another")
+        manifest = json.loads((self.server.voice.base.root / "voices" / "another-zh" / "manifest.json").read_bytes())
+        self.assertEqual(manifest["ar"], plain_path(package.resolve(package.components["voice"]["model"]["languages"]
+                                                                    ["zh"]["ar"])))
+        self.assertNotEqual(manifest["ar"], plain_path(self.model_entry()[0].resolve(self.model_entry()[1]["ar"])))
+        self.assertIn(("GET", "/set_gpt_weights?weights_path=another-zh-1.0.0"), server.requests)
 
     def test_a_switch_between_gsv_cpp_characters_keeps_the_voice(self):
         old = self.start("voiced")

@@ -218,7 +218,7 @@ export function ritualFailure(status: number, body: unknown, count: number | nul
   const o = asObject(body) ?? {};
   if (status === 409 && o.while === 'working') return '角色正在处理上一轮对话，请稍候';
   // A direct character click already cut the voice off.
-  if (status === 409 && o.while === 'speaking') return count === null ? '角色正在语音播报，请稍后再试' : null;
+  if (status === 409 && o.while === 'speaking') return count === null ? '角色正在说话，请稍后再试' : null;
   if (status === 409 && o.error === 'switching') return '正在切换角色，请稍后再试';
   if (status === 503 && o.error === 'no_llm') return '执行内核尚未就绪';
   if (status === 200) return count === null ? '本次没有可播放的回应' : null;

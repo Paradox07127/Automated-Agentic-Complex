@@ -12,6 +12,7 @@ from character.behavior import system_prompt
 from character.binding import effective
 from motion.chooser import MotionChooser, SEEDS
 from infra.localtime import wall
+from voice.voice_provider import NoVoice, unsupported
 
 SWITCH_LEASE = 25.0  # seconds an open character switch waits for commit or abort before it is aborted
 SWITCH_KEPT = 60.0  # seconds a committed switch_id still gets its commit answer
@@ -182,12 +183,15 @@ class CharacterSwitchMixin:
 
     def _follow_voice(self):
         """After a switch, outside the switch and mouth locks: a voice built for another engine than the on-screen
-        character's binding asks for is rebuilt for it and the old one closed; the same engine keeps the voice, which
-        _swap_held retargeted."""
+        character's binding asks for, or one that speaks while the provider cannot speak her or the other way round,
+        is rebuilt for her and the old one closed; otherwise the voice stays, which _swap_held retargeted."""
         if self.rebuild_voice is None:
             return
         with self._voice_lock:
-            if self.bindings.provider(self.character) == self.voice_kind:
+            voice = self.voice
+            held = voice.reason if isinstance(voice, NoVoice) and voice.reason.startswith("unsupported:") else None
+            if self.bindings.provider(self.character) == self.voice_kind \
+                    and unsupported(self.bindings, self.character) == held:
                 return
             old, relay = self.voice, self.speech
             self.rebuild_voice(self.character)

@@ -110,7 +110,8 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
   assert.deepEqual(base.slice(0, base.indexOf('--') + 1), ['/r/agentd_launcher.py', '--agentd-dir', '/a/agentd', '--parent-pid', '42', '--']);
   for (const pair of [['--port', '48810'], ['--state-dir', '/st'], ['--interaction-preset', 'balanced'], ['--character', 'aster'],
     ['--component-store', '/components'], ['--privacy-config', '/s/config.json'], ['--plugin-on', 'light_ai'],
-    ['--plugin-off', 'computer_use'], ['--tts-token-file', '/s/tts-token']]) has(base, ...pair);
+    ['--plugin-on', 'voice'], ['--plugin-off', 'computer_use'], ['--voice-provider', 'gsv_cpp'], ['--tts-token-file', '/s/tts-token']]) has(base, ...pair);
+  has(agentdArguments(config({ voice_provider: 'gsv_remote' }), ctx), '--voice-provider', 'gsv_remote');
   for (const absent of ['--computer-control-socket', '--share-agent-sessions', '--no-redact', '--mute']) assert.ok(!base.includes(absent), absent);
   const all = agentdArguments(config({
     character_catalog: null, harness_sites: { 'harness.pi': '/pi' }, plugins: { computer_use: true }, share_page_text: true,

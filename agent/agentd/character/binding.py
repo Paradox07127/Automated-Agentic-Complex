@@ -10,8 +10,7 @@ from brain.persona import BASE_LANGUAGE, LOCALIZED
 from fsutil import atomic_write_json
 from infra import plugins
 
-DEFAULT_PROVIDER = "gsv_remote"  # the provider of a voice binding that names none
-MODEL_PROVIDER = "gsv_cpp"  # the provider of a package voice whose component carries a model
+DEFAULT_PROVIDER = "gsv_remote"  # the remote TTS service's provider
 LOG = logging.getLogger(__name__)
 
 
@@ -51,9 +50,10 @@ def readable(record):
 
 
 class Bindings:
-    def __init__(self, state_dir, repository, motion_backend):
+    def __init__(self, state_dir, repository, motion_backend, voice_provider=DEFAULT_PROVIDER):
+        """voice_provider: the TTS engine provider every character speaks through, agentd's --voice-provider."""
         self.path = Path(state_dir) / "character-bindings.json"
-        self.repository, self.motion_backend = repository, motion_backend
+        self.repository, self.motion_backend, self.voice_provider = repository, motion_backend, voice_provider
         self._lock = threading.RLock()
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
@@ -77,13 +77,12 @@ class Bindings:
             record = self._characters.get(cid, {})
             voice = record.get("voice")
             if voice is not None:
-                voice = {"provider": DEFAULT_PROVIDER, **voice, "source": "user"}
+                voice = {**voice, "provider": self.voice_provider, "source": "user"}
             else:
                 package = self.repository.voice(cid)
                 if package is not None:
-                    model = "model" in self.repository.package(cid).components["voice"]
-                    voice = {"provider": MODEL_PROVIDER if model else DEFAULT_PROVIDER, "voice_id": package[0],
-                             "language": package[1], "source": "package"}
+                    voice = {"provider": self.voice_provider, "voice_id": package[0], "language": package[1],
+                             "source": "package"}
             motion = record.get("motion")
             persona = record.get("persona")
             return {"character_id": cid, "revision": self.revision, "voice": voice,
@@ -97,9 +96,8 @@ class Bindings:
         return None if voice is None else (voice["voice_id"], voice["language"])
 
     def provider(self, cid):
-        """The TTS engine provider that speaks cid; the default one for a character without a voice."""
-        voice = self.effective(cid)["voice"]
-        return DEFAULT_PROVIDER if voice is None else voice["provider"]
+        """The TTS engine provider that speaks cid, the same for every character."""
+        return self.voice_provider
 
     def set_voice(self, cid, voice_id, language):
         """Bind cid to the user's voice voice_id in language and save it as the next revision."""

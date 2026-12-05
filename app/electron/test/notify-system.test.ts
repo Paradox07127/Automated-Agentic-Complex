@@ -139,7 +139,7 @@ test('click: opens the route the source names for the id, read at the click, els
   assert.deepEqual(h.opened, ['/overview?focus=reminders', '/overview?sel=s-1&focus=task-s-1']);
 });
 
-test('click: its 最近播报 entry first, marked read, selecting its session; one without a session or gone falls through', async () => {
+test('click: its 最近消息 entry first, marked read, selecting its session; one without a session or gone falls through', async () => {
   const h = new Harness();
   const announce = (seq: number, extra: Record<string, unknown> = {}) => h.recent.receive({ event: 'announce', id: String(seq),
     data: JSON.stringify({ seq, level: 'P1', kind: 'task', headline: `第 ${seq} 条`, speak: false, ...extra }) }, 0);

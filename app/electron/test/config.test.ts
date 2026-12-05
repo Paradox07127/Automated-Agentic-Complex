@@ -226,6 +226,16 @@ test('defaults of Config', () => {
   assert.equal(parse({ ...ASTER, proxy_url: 'http://Proxy:8080/' }).proxyUrl, 'http://proxy:8080');
 });
 
+test('voice_provider is gsv_cpp or gsv_remote; absent is gsv_cpp, another value gsv_cpp with a warning', () => {
+  assert.deepEqual([parse(ASTER).voiceProvider, parse(ASTER).warnings], ['gsv_cpp', []]);
+  assert.equal(parse({ ...ASTER, voice_provider: 'gsv_remote' }).voiceProvider, 'gsv_remote');
+  for (const [given, warning] of [['piper', '字段 voice_provider 不是 gsv_cpp 或 gsv_remote，用默认值'],
+    [1, '字段 voice_provider 类型错误，用默认值']] as const) {
+    const c = parse({ ...ASTER, voice_provider: given });
+    assert.deepEqual([c.voiceProvider, c.warnings], ['gsv_cpp', [warning]], String(given));
+  }
+});
+
 test('components_index is an http(s) address agentd takes', () => {
   assert.equal(parse(ASTER).componentsIndex, null);
   assert.equal(parse({ ...ASTER, components_index: 'http://127.0.0.1:8000/components-index.json' }).componentsIndex,

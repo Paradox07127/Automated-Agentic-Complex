@@ -206,6 +206,8 @@ export interface Config {
   /** agentd's HTTP(S) proxy (agentd.ts agentdEnv); '' leaves the inherited environment. */
   proxyUrl: string;
   mute: boolean;
+  /** agentd's `--voice-provider`, the TTS engine every character speaks through. */
+  voiceProvider: VoiceProvider;
   agentdStateDir: string;
   /** `services`, each id it leaves out at its default. */
   services: Record<ServiceId, ServiceRecord>;
@@ -239,6 +241,12 @@ const indexUrl: Check<string> = (v, path) => {
     || url.search !== '' || url.hash !== '') throw new ConfigError(`字段 ${path} 不是 http(s) 地址`);
   if (url.protocol === 'http:' && !loopbackURL(url.href)) throw new ConfigError(`字段 ${path} 不是 https 地址，或本机的 http 地址`);
   return v as string;
+};
+const VOICE_PROVIDERS = ['gsv_cpp', 'gsv_remote'] as const;
+export type VoiceProvider = typeof VOICE_PROVIDERS[number];
+const voiceProvider: Check<VoiceProvider> = (v, path) => {
+  if (!VOICE_PROVIDERS.includes(str(v, path) as VoiceProvider)) throw new ConfigError(`字段 ${path} 不是 gsv_cpp 或 gsv_remote`);
+  return v as VoiceProvider;
 };
 const plugins: Check<Plugins> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
@@ -360,6 +368,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const proxy = optional(o, 'proxy_url', str, warnings) ?? '';
   const proxyUrl = validProxyUrl(proxy) ? canonicalProxyUrl(proxy) : '';
   const mute = live.mute;
+  const voiceProviderOn = optional(o, 'voice_provider', voiceProvider, warnings) ?? DEFAULTS.voice_provider as VoiceProvider;
   const agentdStateDir = optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir;
   const servicesOn = optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS;
   const devResources = optional(o, 'dev_resources', str, warnings) ?? null;
@@ -370,7 +379,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     ...(damagedStartup !== undefined && { damagedStartup }),
     missingComponents, characterLibraryMissing, agentdPort, supportDir, interactionPreset, plugins: pluginsOn,
     sharePageText, shareWindowText, shareTypedText, shareActions, shareAgentSessions, shareScreenshots, redactSensitive, proactiveSpeech,
-    proxyUrl, mute, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
+    proxyUrl, mute, voiceProvider: voiceProviderOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
   };
 }
 

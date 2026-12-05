@@ -1,4 +1,4 @@
-// 最近播报: the last 20 feed `announce`s, newest first. Read state lives only here and is gone after a restart; a
+// 最近消息: the last 20 feed `announce`s, newest first. Read state lives only here and is gone after a restart; a
 // `terminal` takes back the entries its slot posted since the last one.
 import type { MenuAnnouncement } from './menus.ts';
 import type { StreamEvent } from './page.ts';

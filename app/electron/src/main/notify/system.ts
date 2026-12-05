@@ -22,7 +22,7 @@ export interface NotifierPorts {
   notificationPath(id: string): string | null;
   /** Opens the main window at a hash route and brings it to the front. */
   openMain(route: string): void;
-  /** 最近播报, read first at the click; absent without it. */
+  /** 最近消息, read first at the click; absent without it. */
   recent?: { open(id: string): string | null };
   /** True only when the system's notification setting reads as allowed (`notificationsGranted`), read before each post. */
   granted(): Promise<boolean>;

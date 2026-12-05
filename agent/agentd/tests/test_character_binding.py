@@ -86,8 +86,10 @@ class PackageDefaultsTest(BindingCase):
         for cid, expected in VOICES.items():
             with self.subTest(cid=cid):
                 self.assertEqual(self.voices.voice(cid), expected)
-                relay = make_provider(voice_args(cid), self.bindings(), cid, 7, None).relay()
-                self.assertEqual((relay.character, relay.language), expected or (None, None))
+                voice = make_provider(voice_args(cid), self.bindings(), cid, 7, None)
+                relay = voice.relay()
+                self.assertEqual(None if relay is None else (relay.character, relay.language), expected)
+                self.assertEqual(voice.state().reason, None if expected else "unsupported:no_voice")
                 self.server.speech = relay
                 with self.server._mouth_lock, self.server._switch_lock:
                     self.server._swap_held(cid, self.server.characters.load_card(cid), None)
@@ -339,26 +341,25 @@ class BindingsTest(BindingCase):
             with self.subTest(cid=cid):
                 self.assertEqual(loaded.effective(cid), {**self.bindings.effective(cid), "revision": 2})
 
-    def test_the_voice_provider_defaults_to_gsv_remote_and_a_named_one_is_kept(self):
+    def test_every_character_takes_the_global_provider_and_keeps_her_own_voice(self):
         from character.binding import Bindings
         self.path.write_text(json.dumps({"revision": 1, "characters": {
-            "aster": {"voice": {"voice_id": "custom", "language": "ja"}},
-            "birch": {"voice": {"provider": "piper", "voice_id": "si", "language": "zh"}}}}), encoding="utf-8")
-        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
-        self.assertEqual(loaded.effective("aster")["voice"],
-                         {"provider": "gsv_remote", "voice_id": "custom", "language": "ja", "source": "user"})
-        self.assertEqual(loaded.effective("birch")["voice"],
-                         {"provider": "piper", "voice_id": "si", "language": "zh", "source": "user"})
-        self.assertEqual([loaded.provider(cid) for cid in ("aster", "birch", "cedar")],
-                         ["gsv_remote", "piper", "gsv_remote"])
-        self.assertEqual(loaded.voice("birch"), ("si", "zh"))
+            "aster": {"voice": {"provider": "piper", "voice_id": "custom", "language": "ja"}}}}), encoding="utf-8")
+        for provider in ("gsv_cpp", "gsv_remote"):
+            with self.subTest(provider=provider):
+                loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend,
+                                  voice_provider=provider)
+                self.assertEqual(loaded.effective("aster")["voice"],
+                                 {"provider": provider, "voice_id": "custom", "language": "ja", "source": "user"})
+                self.assertEqual(loaded.effective("birch")["voice"],
+                                 {"provider": provider, "voice_id": "si", "language": "zh", "source": "package"})
+                self.assertEqual([loaded.provider(cid) for cid in ("aster", "birch", "cedar")], [provider] * 3)
+                self.assertEqual(loaded.voice("aster"), ("custom", "ja"))
 
     def test_an_unknown_provider_leaves_the_character_text_only(self):
         from character.binding import Bindings
         from voice.voice_provider import NoVoice
-        self.path.write_text(json.dumps({"revision": 1, "characters": {
-            "birch": {"voice": {"provider": "piper", "voice_id": "si", "language": "zh"}}}}), encoding="utf-8")
-        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend, voice_provider="piper")
         voice = make_provider(voice_args("birch"), loaded, "birch", 7, None)
         self.assertIsInstance(voice, NoVoice)
         self.assertEqual(voice.state().reason, "unknown_provider:piper")

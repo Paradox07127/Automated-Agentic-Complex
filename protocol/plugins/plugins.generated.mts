@@ -5,17 +5,11 @@ export const PLUGINS = [
     "default": true,
     "version": "1.0.0",
     "dependencies": [],
-    "permissions": [
-      "microphone"
-    ],
-    "required_services": [
-      "tts"
-    ],
+    "permissions": [],
+    "required_services": [],
     "agentd": {
       "routes": [
         "/say",
-        "/speech",
-        "/voice",
         "/turn/cancel",
         "/history",
         "/conversations",
@@ -25,6 +19,31 @@ export const PLUGINS = [
         "/character/models",
         "/feedback",
         "/proactive"
+      ]
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
+  },
+  {
+    "id": "voice",
+    "default": true,
+    "version": "1.0.0",
+    "dependencies": [],
+    "permissions": [
+      "microphone"
+    ],
+    "required_services": [
+      "tts"
+    ],
+    "agentd": {
+      "routes": [
+        "/speech",
+        "/voice"
       ]
     },
     "shell": {

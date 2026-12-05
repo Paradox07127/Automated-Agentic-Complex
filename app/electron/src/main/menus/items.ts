@@ -12,7 +12,7 @@ export interface MenuPorts {
   quit(): void;
   /** companion.log. */
   log(line: string): void;
-  /** 最近播报: marks one read and selects its session when it has one. */
+  /** 最近消息: marks one read and selects its session when it has one. */
   openAnnouncement?(id: string): void;
   markAllAnnouncementsRead?(): void;
   /** `PUT /observation/quiet`: `until` in epoch seconds, null to end it. */

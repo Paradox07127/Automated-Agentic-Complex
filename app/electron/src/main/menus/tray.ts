@@ -27,7 +27,7 @@ export function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
   ];
   const e: MenuItem[] = [
     home, item('conversation', '对话', page(ports, MENU_ROUTES.conversation), { accelerator: 'Command+2' }), SEPARATOR,
-    submenu('recent', '最近播报', recent), SEPARATOR,
+    submenu('recent', '最近消息', recent), SEPARATOR,
     quietItem(s, ports),
   ];
   e.push(...framingItems(s, ports));

@@ -333,14 +333,33 @@ class VoiceStartupTest(unittest.TestCase):
             self.output = self.process.communicate()[0].decode(errors="replace")
 
     def test_without_tts_url_the_voice_is_not_configured(self):
-        degraded, tts = self.start()
+        degraded, tts = self.start("--voice-provider", "gsv_remote")
         self.assertEqual(degraded, [])
         self.assertEqual((tts["configured"], tts["provider"], tts["state"], tts["reason"]),
                          (False, "none", "off", "not_configured"))
 
+    def test_gsv_cpp_is_the_default_provider(self):
+        degraded, tts = self.start("--tts-url", "http://127.0.0.1:9")
+        self.assertEqual(degraded, [])
+        self.assertEqual((tts["configured"], tts["provider"], tts["state"], tts["reason"]),
+                         (False, "none", "off", "not_configured:gsv_cpp"))
+
+    def test_with_the_voice_plugin_off_the_voice_is_off_and_says_so(self):
+        degraded, tts = self.start("--voice-provider", "gsv_remote", "--tts-url", "http://127.0.0.1:9",
+                                   "--plugin-off", "voice")
+        self.assertEqual(degraded, [])
+        self.assertEqual((tts["configured"], tts["provider"], tts["state"], tts["reason"]),
+                         (False, "none", "off", "plugin_off"))
+
+    def test_the_voice_plugin_speaks_without_light_ai(self):
+        degraded, tts = self.start("--voice-provider", "gsv_remote", "--tts-url", "http://127.0.0.1:9",
+                                   "--plugin-off", "light_ai")
+        self.assertEqual(degraded, [])
+        self.assertEqual((tts["configured"], tts["provider"]), (True, "remote-ws"))
+
     def test_with_tts_url_the_voice_is_remote_ws_and_probed_once(self):
-        degraded, tts = self.start("--tts-url", "http://127.0.0.1:9", "--tts-ensure-host", "ws",
-                                   "--tts-ensure-script", "/srv/tts/ondemand.sh")
+        degraded, tts = self.start("--voice-provider", "gsv_remote", "--tts-url", "http://127.0.0.1:9",
+                                   "--tts-ensure-host", "ws", "--tts-ensure-script", "/srv/tts/ondemand.sh")
         self.assertEqual(degraded, [])
         deadline = time.monotonic() + 10
         while tts["state"] == "probing" and time.monotonic() < deadline:

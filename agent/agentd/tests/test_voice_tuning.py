@@ -289,9 +289,7 @@ class PreviewTest(RouteCase):
         self.assertFalse({"model_profile", "postprocess", "reference_id", "inference_overrides"} & set(body))
 
     def test_a_character_of_the_local_engine_is_not_previewed_through_the_remote_service(self):
-        (self.state_dir / "character-bindings.json").write_text(json.dumps({"revision": 1, "characters": {
-            "aster": {"voice": {"provider": "gsv_cpp", "voice_id": "aster", "language": "zh"}}}}), encoding="utf-8")
-        self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game")
+        self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="gsv_cpp")
         self.assertEqual(self.request("POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
                          (409, {"error": "local_engine"}))
         self.assertEqual(self.tts.requests, [])

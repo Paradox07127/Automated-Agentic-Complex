@@ -55,17 +55,17 @@ const sub = (menu: MenuItem[], label: string) => find(menu, label).submenu as Me
 const click = (i: MenuItem) => (i.click as () => void)();
 /** Lets a port's promise settle. */
 
-test('menus: tray shortcuts, checks and greyed items follow the state; unread 最近播报 lead with a dot, not a check', () => {
+test('menus: tray shortcuts, checks and greyed items follow the state; unread 最近消息 lead with a dot, not a check', () => {
   const menu = trayMenu(SAMPLE, ports().ports);
   const accel = Object.fromEntries(menu.filter((i) => i.accelerator).map((i) => [i.label, i.accelerator]));
   assert.deepEqual(accel, { 打开主页: 'Command+0', 对话: 'Command+2', '设置…': 'Command+,', '退出 Agentic Complex': 'Command+Q' });
-  const recent = sub(menu, '最近播报');
+  const recent = sub(menu, '最近消息');
   assert.deepEqual(recent.slice(0, 5).map((i) => [i.label, i.type, i.checked, i.sublabel]), [
     ['● claude:agentd 在等你批准', undefined, undefined, '14:35'], ['● codex 会话没能启动', undefined, undefined, '14:40'],
     ['HostLink 的 click 已经接上', undefined, undefined, '14:32'], ['已跳转到 Terminal', undefined, undefined, '14:20'],
     ['TTS 隧道断开', undefined, undefined, '14:03']]);
   assert.equal(find(recent, '全部标为已读').enabled, true);
-  assert.equal(find(sub(trayMenu({ ...SAMPLE, recent: [] }, ports().ports), '最近播报'), '全部标为已读').enabled, false);
+  assert.equal(find(sub(trayMenu({ ...SAMPLE, recent: [] }, ports().ports), '最近消息'), '全部标为已读').enabled, false);
   assert.equal(find(menu, '自由活动').checked, true);
   assert.equal(find(trayMenu({ ...SAMPLE, freeRoam: false }, ports().ports), '自由活动').checked, false);
   assert.equal(find(menu, '半身').checked, false);
@@ -117,8 +117,8 @@ test('menus: each tray item calls its port; a missing port greys its item', asyn
   const menu = trayMenu(SAMPLE, h.ports);
   for (const label of ['打开主页', '对话', '半身', '调整镜头…', '自由活动', '重置角色位置', '重置桌面浮窗', '设置…', '诊断', '对话轮次',
     '重启后台服务与角色', '退出 Agentic Complex']) click(find(menu, label));
-  click(find(sub(menu, '最近播报'), '● codex 会话没能启动'));
-  click(find(sub(menu, '最近播报'), '全部标为已读'));
+  click(find(sub(menu, '最近消息'), '● codex 会话没能启动'));
+  click(find(sub(menu, '最近消息'), '全部标为已读'));
   click(find(sub(menu, '切换角色'), '示例乙'));
   click(find(sub(menu, '切换角色'), '打开角色页…'));
   click(find(sub(menu, '外观'), '外勤'));
@@ -133,7 +133,7 @@ test('menus: each tray item calls its port; a missing port greys its item', asyn
     assert.equal(find(bare, label).click, undefined, label);
   }
   assert.ok(sub(bare, '免打扰').every((i) => i.type === 'separator' || i.enabled === false));
-  assert.ok(sub(bare, '最近播报').every((i) => i.type === 'separator' || i.enabled === false));
+  assert.ok(sub(bare, '最近消息').every((i) => i.type === 'separator' || i.enabled === false));
   assert.equal(find(sub(bare, '切换角色'), '示例甲').enabled, false);
   assert.equal(find(sub(bare, '切换角色'), '打开角色页…').enabled, true);
   assert.equal(find(sub(bare, '外观'), '外勤').enabled, false);

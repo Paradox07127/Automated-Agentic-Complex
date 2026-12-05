@@ -1355,7 +1355,7 @@ function notifyCaptureSaved(file: string): void {
 }
 
 /** The menus' state and ports, read when a menu opens, and the menu bar icon, the Mac's only (menus/shell.ts). */
-/** 最近播报 of the tray menu and the console. */
+/** 最近消息 of the tray menu and the console. */
 const recent = new RecentAnnouncements();
 recent.onChange = () => desktop?.recentChanged();
 const menus = shellMenus({

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { noteContent } from '../src/common/notify.ts';
 import {
-  current, desktopBubble, parseChanges, planSave, Rejection, rowById, ROWS, type SettingValue, snapshot, validProxyUrl,
+  current, desktopBubble, parseChanges, planSave, Rejection, rowById, ROWS, schema, type SettingValue, snapshot, validProxyUrl,
 } from '../src/common/settings.ts';
 import type { AnnounceKind } from '../src/common/stack-source.ts';
 
@@ -22,6 +22,17 @@ test('every notify kind\'s key is a hot setting with a web row', () => {
     assert.ok(row, key);
     assert.equal(row.item.restart, 'none', key);
   }
+});
+
+test('语音合成 picks the provider every character speaks through and restarts the backend; the notify rows are general', () => {
+  const rows = schema();
+  assert.deepEqual(rows.find((r) => r.id === 'voiceProvider'), {
+    id: 'voiceProvider', group: 'services', label: '语音合成', default: 'gsv_cpp', kind: 'select',
+    options: [{ value: 'gsv_cpp', label: 'GPT-SoVITS 引擎' }, { value: 'gsv_remote', label: 'GPT-SoVITS 服务' }], restart: 'backend' });
+  for (const id of ['n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind', 'sysnotify']) {
+    assert.equal(rows.find((r) => r.id === id)!.group, 'general', id);
+  }
+  assert.equal(rowById('n_brief')?.item.label, '简短消息');
 });
 
 test('代理 is empty, or an http(s)/socks5(h) proxy URL with host and port, no credentials', () => {
