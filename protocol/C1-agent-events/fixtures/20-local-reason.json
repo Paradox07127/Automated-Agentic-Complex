@@ -1,0 +1,191 @@
+{
+ "description": "本地反应和让路的原因：渲染器自己的反应打断 agentd 的片段时 cancelled 的 reason 报 attention、user_touch 或 point_at，让路站起报 give_way；旧原因（replaced、user_drag）照样接受",
+ "messages": [
+  {
+   "event": "behavior",
+   "seq": 1,
+   "behavior_id": "b-e2-1",
+   "type": "perform",
+   "target": null,
+   "trigger": {
+    "source": "tick",
+    "event": "hold"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 5,
+   "priority": 0,
+   "expires_at_ms": 4102444800000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [],
+   "replaces": null,
+   "trace_id": "t-1",
+   "clip": {
+    "id": "base_loop"
+   },
+   "layer": "base",
+   "loop": true,
+   "ttl_s": 30
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e2-1",
+   "phase": "running",
+   "reason": null,
+   "at_ms": 1760900000000,
+   "turn_generation": 5
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e2-1",
+   "phase": "cancelled",
+   "reason": "attention",
+   "at_ms": 1760900001000,
+   "turn_generation": 5
+  },
+  {
+   "event": "behavior",
+   "seq": 2,
+   "behavior_id": "b-e2-2",
+   "type": "perform",
+   "target": null,
+   "trigger": {
+    "source": "tick",
+    "event": "hold"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 5,
+   "priority": 0,
+   "expires_at_ms": 4102444800000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [],
+   "replaces": null,
+   "trace_id": "t-2",
+   "clip": {
+    "id": "base_loop"
+   },
+   "layer": "base",
+   "loop": true,
+   "ttl_s": 30
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e2-2",
+   "phase": "running",
+   "reason": null,
+   "at_ms": 1760900004000,
+   "turn_generation": 5
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e2-2",
+   "phase": "cancelled",
+   "reason": "user_touch",
+   "at_ms": 1760900005000,
+   "turn_generation": 5
+  },
+  {
+   "event": "behavior",
+   "seq": 3,
+   "behavior_id": "b-e2-3",
+   "type": "perform",
+   "target": null,
+   "trigger": {
+    "source": "tick",
+    "event": "hold"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 5,
+   "priority": 0,
+   "expires_at_ms": 4102444800000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [],
+   "replaces": null,
+   "trace_id": "t-3",
+   "clip": {
+    "id": "base_loop"
+   },
+   "layer": "base",
+   "loop": true,
+   "ttl_s": 30
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e2-3",
+   "phase": "running",
+   "reason": null,
+   "at_ms": 1760900008000,
+   "turn_generation": 5
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e2-3",
+   "phase": "cancelled",
+   "reason": "point_at",
+   "at_ms": 1760900009000,
+   "turn_generation": 5
+  },
+  {
+   "event": "behavior",
+   "seq": 4,
+   "behavior_id": "b-e2-4",
+   "type": "sit",
+   "target": null,
+   "trigger": {
+    "source": "tick",
+    "event": "routine:quiet_sit"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 5,
+   "priority": 0,
+   "expires_at_ms": 1760900240000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body",
+    "contact"
+   ],
+   "exit": [
+    "target_gone",
+    "user_drag"
+   ],
+   "replaces": null,
+   "trace_id": "t-4"
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e2-4",
+   "phase": "prepared",
+   "reason": null,
+   "at_ms": 1760900012000,
+   "turn_generation": 5
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e2-4",
+   "phase": "running",
+   "reason": null,
+   "at_ms": 1760900013000,
+   "turn_generation": 5
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e2-4",
+   "phase": "cancelled",
+   "reason": "give_way",
+   "at_ms": 1760900030000,
+   "turn_generation": 5
+  }
+ ]
+}

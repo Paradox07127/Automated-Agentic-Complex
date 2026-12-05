@@ -171,3 +171,26 @@ test('forwarding keeps body_state and body_action in the receipts\' queue and lo
     fw.stop();
   }
 });
+
+test('her latest body_state goes to agentd again once her capabilities arrive there, until the renderer link is lost', async () => {
+  const posts: unknown[] = [];
+  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path, body) => {
+    if (path === '/behavior/body_state') posts.push(body);
+    return { status: 204, body: null };
+  } });
+  const state: BodyState = { rev: 7, at_ms: 1, holder: 'drag', blocks: [],
+    places: { floor_seat: false, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } };
+  try {
+    fw.bodyStateAgain();
+    fw.onBodyState(state);
+    fw.bodyStateAgain();
+    assert.ok(await until(1, () => posts.length === 2));
+    assert.deepEqual(posts, [state, state]);
+    fw.linkLost();
+    fw.bodyStateAgain();
+    await sleep(20);
+    assert.equal(posts.length, 2);
+  } finally {
+    fw.stop();
+  }
+});

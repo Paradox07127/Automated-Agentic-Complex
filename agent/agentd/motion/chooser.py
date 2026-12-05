@@ -40,7 +40,8 @@ URGENT_EVENTS = frozenset(["session.approval", "session.input", "session.error"]
 BUSY_EVENTS = frozenset(["session.thinking", "session.tool"])
 SESSION_COOLDOWNS = frozenset(["session.approval", "session.input"])
 ONE_SHOT_ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep")
-SEATED_ACTIVITIES = {"think": "session.thinking"}  # the Director's activity -> the event whose seated pool she sits in
+# the Director's activity -> the event whose seated pool she sits in
+SEATED_ACTIVITIES = {"think": "session.thinking", "sleep": "rest.sleep"}
 REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "cheek_r": ["click.cheek", "click.face"],
                "head_top": ["click.head"], "hand_l": ["click.hand"], "hand_r": ["click.hand"]}
 # Every event key agentd knows -> its play rules, as a pack row without its pool; a pack row keeps its own.
@@ -2111,6 +2112,11 @@ class MotionChooser:
 
     def _clear_waiting(self):
         self.waiting_event = self.waiting_until = None
+
+    def drop_event(self, key):
+        """The event `key`, sent and waiting to start, does not start: what plays in its place stands for it."""
+        if self.waiting_event == key:
+            self._clear_waiting()
 
     def ready(self):
         """Whether an intent or an event plays at once rather than waiting behind a loop, a pending change or a

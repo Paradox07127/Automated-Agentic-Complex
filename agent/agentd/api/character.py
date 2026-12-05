@@ -209,8 +209,6 @@ class CharacterMixin:
         """POST /behavior/receipts: the avatar host's execution receipt, forwarded by the Companion."""
         if not isinstance(body, dict) or c1.check_message({**body, "event": "receipt"}):
             return self._json(400, {"error": "invalid_receipt"})
-        if body.get("reason") == "connection_lost":
-            self.server.body_state.lost()
         applied, why = self.server.spatial.receipt(body)
         linkage = self.server.spatial.receipt_trace(body["behavior_id"]) if applied else None
         if linkage is not None:

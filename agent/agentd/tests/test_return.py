@@ -51,6 +51,7 @@ def introduction_pack(root):
 
     def motion_map(m):
         m["clips"]["wave"]["intents"] = []
+        del m["events"]["user.greet"]  # the welcome is the greet intent's chain
         m["clips"].update(intro_start={"next": "intro_loop", "exit": "intro_end", "intents": ["greet"]},
                           intro_loop={"hold_seconds": 4, "next": "intro_end", "exit": "intro_end",
                                       "interruptible": True},
@@ -267,6 +268,39 @@ class EntranceTest(ReturnCase):
         self.run_clock(5)
         self.assertEqual(len(self.entrances()), 1)
         self.assertValid()
+
+
+class GreetPoolTest(ReturnCase):
+    pack = None  # set in setUp: the greeting pack whose user.greet pool is shrug
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.pack = greeting_pack(self.tmp)
+        path = self.pack / "animation" / "intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["events"]["user.greet"] = {"pool": [{"clip": "shrug"}], "interrupt": "mid"}
+        path.write_text(json.dumps(table), encoding="utf-8")
+        super().setUp()
+
+    def test_the_full_welcome_plays_the_user_greet_pool_and_the_small_one_the_acknowledge_intent(self):
+        self.leave()
+        self.assertEqual(self.back(900), [("perform", "shrug")])
+        self.assertEqual(self.played[0]["trigger"]["event"], "user.greet")
+        self.run_clock(60)
+        self.leave()
+        self.assertEqual(self.back(300), [("face", None), ("perform", "nod")])
+        self.assertValid()
+
+    def test_a_pool_that_cannot_start_now_gives_way_to_the_greet_intent_and_does_not_start_later(self):
+        self.leave()
+        chooser = self.spatial.chooser
+        self.jump(self.left + 900)
+        chooser.starts = [chooser.clock] * 10  # the minute's budget is spent: the pool would wait
+        self.left = self.now - 900
+        self.assertEqual(self.back(900), [("perform", "wave")])
+        self.run_clock(60)
+        self.assertNotIn("shrug", [(m.get("clip") or {}).get("id") for m in self.sent])
 
 
 class NoWelcomeTest(ReturnCase):

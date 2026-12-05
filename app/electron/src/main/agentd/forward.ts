@@ -149,6 +149,15 @@ export function agentdForwarding(o: ForwardPorts) {
     return status;
   });
   let tail: Promise<void> = Promise.resolve();
+  // The renderer link's latest body_state: agentd forgets her body_state when her capabilities arrive, and the
+  // renderer sends one only when it changes.
+  let body: BodyState | null = null;
+  const postBody = (state: BodyState) => {
+    tail = tail.then(async () => {
+      const { status } = await o.post('/behavior/body_state', state);
+      if (status !== 204) o.log(`body_state forward rev=${state.rev} status=${status}`);
+    });
+  };
   const record = (kind: ReactionTrigger | 'drag') => {
     void o.post('/interaction/record', { kind }).then(({ status }) => {
       if (status !== 204) o.log(`record forward kind=${kind} status=${status}`);
@@ -170,11 +179,17 @@ export function agentdForwarding(o: ForwardPorts) {
         if (status !== 204) o.log(`motion_state forward behavior_id=${String(body.behavior_id)} phase=${String(body.phase)} status=${status}`);
       });
     },
-    onBodyState: (body: BodyState) => {
-      tail = tail.then(async () => {
-        const { status } = await o.post('/behavior/body_state', body);
-        if (status !== 204) o.log(`body_state forward rev=${body.rev} status=${status}`);
-      });
+    onBodyState: (state: BodyState) => {
+      body = state;
+      postBody(state);
+    },
+    /** After PUT /behavior/capabilities answers 2xx. */
+    bodyStateAgain: () => {
+      if (body !== null) postBody(body);
+    },
+    /** The renderer link is lost: its body_state no longer holds. */
+    linkLost: () => {
+      body = null;
     },
     onBodyAction: (body: BodyAction) => {
       tail = tail.then(async () => {

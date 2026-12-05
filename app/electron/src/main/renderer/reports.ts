@@ -31,6 +31,8 @@ export interface ReportPorts {
   wait?(ms: number): Promise<void>;
   /** An utterance's `playback()` changed. */
   playbackChanged?(): void;
+  /** PUT /behavior/capabilities answered 2xx. */
+  capabilitiesDelivered?(): void;
 }
 
 type Capabilities = Record<string, string | null>;
@@ -72,7 +74,10 @@ export function rendererReports(o: ReportPorts) {
         answer = await status('PUT', '/behavior/capabilities', { character_id: sent.character, capabilities: sent.capabilities });
         if (answer === 409) await wait(250);
       }
-      if (answer >= 200 && answer < 300) delivered = { run: sentRun, key: key(sent) };
+      if (answer >= 200 && answer < 300) {
+        delivered = { run: sentRun, key: key(sent) };
+        o.capabilitiesDelivered?.();
+      }
     });
   };
 

@@ -215,6 +215,8 @@ class Replay:
             behavior_id = a["behavior_id"] and self.replayed(a["behavior_id"])
             if a["behavior_id"] is None or behavior_id is not None:
                 sp.motion_state({**a, "behavior_id": behavior_id})
+        elif kind == "body.state":
+            sp.body_state.update(a)
         elif kind == "behavior.receipt":
             if index not in self.consumed:
                 self.feed(index)

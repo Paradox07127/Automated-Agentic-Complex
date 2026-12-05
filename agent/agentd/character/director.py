@@ -16,6 +16,7 @@ import c1
 from character.character_state import TIRED
 from character.interactions import preset
 from character.routine import ACTS, Routine
+from observation.body_state import BodyState
 from observation.session_focus import ACCOMPANY, ATTEND, NEEDS_USER
 
 LOG = logging.getLogger(__name__)
@@ -24,7 +25,7 @@ QUIET = 300.0  # seconds without key or mouse input that count as a quiet desk; 
 # the priority table, highest first: each poll acts on the first level that holds (routine and idle share one row)
 LEVELS = ("held", "give_way", "offstage", "returned", "speech", "attend", "quiet", "hard", "routine", "idle")
 HOLDING = ("wait", "guard", "fly", "sleep")  # hard activities that hold her routine back; think only names her pool
-BUSY_FOR = 10.0  # seconds at most a proposal refused busy waits for a sign her body came free
+RETRY_FOR = 10.0  # seconds an intent refused for a reason without a condition waits before it is tried again
 # admit's refusals whose intent waits for its condition to clear however long that takes (Director._lasts)
 LASTS = ("user_play", "local", "speech", "posture", "switch_off", "typing", "fullscreen", "stage")
 # seconds a type, for a perform its clip, action or motion, that got `rejected` / `unsupported` is not sent again
@@ -142,7 +143,7 @@ class BodyPort(Protocol):
     records: dict  # behavior_id -> record, of the ones that run and the latest that ended; read only
     capabilities: dict | None  # the host's report; None before the first one
     switches: dict  # the behavior switches
-    freed: int  # how many signs that her body came free it has seen
+    body_state: BodyState  # the renderer's latest body_state, whose places her routine's targets are drawn among
 
     def stage(self):
         """user_now's stage: offstage, quiet, normal or engaged."""
@@ -162,17 +163,15 @@ class BodyPort(Protocol):
     def unsupported_until(self, kind, target, variant=None):
         """Clock time until which the renderer's unsupported keeps kind on target (as variant) from going out."""
 
-    def waits_busy(self, spec, now):
-        """Whether the renderer rejected spec's key busy and her body has not come free since."""
-
-    def busy_on(self, kind, target, now):
-        """Whether the renderer rejected kind on target busy, whatever its trigger, and it still waits."""
+    def busy_on(self, kind, target, now, key=None):
+        """Whether a proposal of kind on target, of _key key or of any trigger when None, was refused busy and still
+        waits for her body to come free."""
 
     def running_key(self, key):
         """Whether a behavior with that _key runs."""
 
     def body_taken(self):
-        """Whether the user's own play or her local reaction holds her body."""
+        """Whether the user's drag or own play or her local reaction holds her body."""
 
     def returning(self):
         """Whether her return greeting plays or waits to."""
@@ -420,6 +419,8 @@ class Director:
             return "running"
         if self.port.unsupported_until(kind, target, variant) > now:
             return "unsupported"
+        if self.port.busy_on(kind, target, now, _key(spec)):
+            return "busy"
         scopes = [("sent", slot)] if slot is not None else []
         scopes += [("intent", _identity(spec)), ("unsupported", kind, target and target["kind"], variant),
                    ("target", _target_key(kind, target))]
@@ -435,9 +436,11 @@ class Director:
 
     def _latch(self, spec, reason, now):
         """Holds spec back by the reason it was refused: unsupported for UNSUPPORTED_FOR on its type, target kind and
-        variant; a blocked target for BLOCKED_FOR; any other reason while its key is the same and the reason lasts
-        (_lasts), at most BUSY_FOR for busy and for a reason without a condition."""
+        variant; a blocked target for BLOCKED_FOR; busy while the port's busy_on holds; any other reason while its key
+        is the same and the reason lasts (_lasts), at most RETRY_FOR for a reason without a condition."""
         kind, target, variant = spec["type"], spec["target"], spec.get("variant")
+        if reason == "busy":
+            return
         if reason == "unsupported":
             self._latched[("unsupported", kind, target and target["kind"], variant)] = \
                 (now + UNSUPPORTED_FOR, None, reason, None)
@@ -445,21 +448,17 @@ class Director:
         if reason in TARGET_GONE:
             self._latched[("target", _target_key(kind, target))] = (now + BLOCKED_FOR, None, reason, None)
             return
-        context = {"busy": self.port.freed, "switch_off": dict(self.port.switches),
-                   "stage": self.port.stage()}.get(reason)
+        context = {"switch_off": dict(self.port.switches), "stage": self.port.stage()}.get(reason)
         if reason == "stage":
             LOG.warning("%s from %s refused on stage %s past the priority table", kind, spec["trigger"]["source"],
                         context)
-        until = math.inf if reason in LASTS else now + BUSY_FOR
+        until = math.inf if reason in LASTS else now + RETRY_FOR
         self._latched[("intent", _identity(spec))] = (until, _key(spec), reason, context)
 
     def _lasts(self, why, context, s):
-        """Whether what refused an intent for why still holds (context: what held then): busy until her body came
-        free, user_play and local while her body is taken, speech and posture while anyone speaks, switch_off until
-        the switches change, typing and fullscreen while they hold, stage until it changes; any other until its
-        latch runs out."""
-        if why == "busy":
-            return self.port.freed == context
+        """Whether what refused an intent for why still holds (context: what held then): user_play and local while her
+        body is taken, speech and posture while anyone speaks, switch_off until the switches change, typing and
+        fullscreen while they hold, stage until it changes; any other until its latch runs out."""
         if why in ("user_play", "local"):
             return self.port.body_taken()
         if why in ("speech", "posture"):
@@ -523,10 +522,12 @@ class Director:
         return self._one_shot
 
     def _climb_from_cover(self, s, now):
+        """A climb onto the window she stands behind (window_scene's hint) once the body_state says she reaches its
+        top; none without a body_state."""
         hint = self._window_climb
         kind = "climb_window_top"
         capabilities = self.port.capabilities
-        if (hint is None or capabilities is None or kind not in capabilities
+        if (hint is None or capabilities is None or kind not in capabilities or not self.port.body_state.known
                 or now < self._climb_after or now - hint[1] < CLIMB_SETTLE or now - hint[2] > CLIMB_LEASE
                 or self.port.stage() != "normal" or self.port.body_taken() or _speech(s)
                 or s.get("activity") in ("switching", "meeting", "gaming")
@@ -620,7 +621,7 @@ class Director:
                          variant=variant)
             # one the renderer rejected busy gives way to the next without a try
             if kind == "observe" and s["window_id"] is None or kind == "sit" and s["typing"] \
-                    or self.port.waits_busy(spec, now) \
+                    or self.port.busy_on(kind, target, now, _key(spec)) or not self._reachable(kind, target) \
                     or not self.port.capable(kind, target, variant) or self.port.forbidden(kind, target, s["typing"]) \
                     or self._target_held(kind, target, now) \
                     or any(self.port.unsupported_until(*key) > now for key in ((kind, target), (kind, target, variant))) \
@@ -676,7 +677,8 @@ class Director:
                 continue
             # a routine activity's key, of trigger source tick, is never among them: it lasts its own time, which the
             # behavior's lifetime already covers, unless a level above her routine or a hard think keeps her seat
-            if (_key(spec) in keys or seat and behavior["type"] == "sit") and not self.port.waits_busy(spec, now):
+            if (_key(spec) in keys or seat and behavior["type"] == "sit") \
+                    and not self.port.busy_on(behavior["type"], behavior["target"], now, _key(spec)):
                 self.port.submit(spec, s, now, renews=record)  # same channels: it replaces the old one
 
     def _free(self, s, now, kind, target):
@@ -687,7 +689,8 @@ class Director:
                 or kind == "short_walk" and target is None and self._wander_at is not None and now < self._wander_at \
                 or kind in PARKED and self._edge is not None \
                 or self.port.switches.get("hold_free_walks", False) and _relocates(kind, target) \
-                or self.port.busy_on(kind, target, now):  # whatever its trigger, which is not known yet here
+                or self.port.busy_on(kind, target, now) \
+                or not self._reachable(kind, target):  # busy whatever its trigger, which is not known yet here
             return False
         channels = set(TICKED[kind][0])
         for record in self.port.active.values():
@@ -698,6 +701,20 @@ class Director:
                     and channels & set(behavior["channels"]):
                 return False  # the renderer would answer rejected / busy
         return True
+
+    def _reachable(self, kind, target):
+        """Whether the body_state's places let kind on target run: a floor sit by floor_seat, a sit on or a climb onto a
+        window by its window_tops row, a window edge hold by its edges row; any without a body_state."""
+        places = self.port.body_state.places
+        if places is None or kind not in ("sit", "climb_window_top", "hold_window_edge"):
+            return True
+        if kind == "sit" and target is None:
+            return places["floor_seat"]
+        if kind == "hold_window_edge":
+            return any(e["window_id"] == target["window_id"] and e["side"] == target["side"] and e["reach"]
+                       for e in places["edges"])
+        flag = "sit" if kind == "sit" else "climb"
+        return any(t["window_id"] == target["window_id"] and t[flag] for t in places["window_tops"])
 
     def _target_held(self, kind, target, now):
         """Whether the renderer answered blocked on that target less than BLOCKED_FOR ago."""
@@ -749,7 +766,9 @@ class Director:
             targets["observe"].append(on())
             if sit:
                 targets["sit"].append(on())
-            targets["hold_window_edge"].append(on(self.rng.choice(("left", "right"))))
+            # with a body_state both sides, of which _free keeps the ones she reaches
+            sides = ("left", "right") if self.port.body_state.known else (self.rng.choice(("left", "right")),)
+            targets["hold_window_edge"] += [on(side) for side in sides]
             targets["climb_window_top"].append(on())
         return {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}
 

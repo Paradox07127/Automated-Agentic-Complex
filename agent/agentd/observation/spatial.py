@@ -11,11 +11,12 @@ import time
 
 import c1
 from fsutil import atomic_write_json, read_json
-from character.director import BUSY_FOR, QUIET, SEATED, UNSUPPORTED_FOR, Director, _key, _spec, _speech
+from character.director import QUIET, SEATED, UNSUPPORTED_FOR, Director, _key, _spec, _speech
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
 from motion.chooser import CHAINED_STEPS, REGION_KEYS
+from observation.body_state import BodyState
 from observation.session_focus import ACCOMPANY, ATTEND
 from observation.window_scene import WindowScene
 
@@ -28,6 +29,8 @@ EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the rend
 LOCAL_BUSY_MAX = 15.0  # seconds her local reaction holds the chosen performs after its last busy motion_state
 RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready before it is over with not_ready
 RECOVERY_DELAY = 3.0  # seconds after a body behavior ends before another random body attempt
+BUSY_FOR = 10.0  # seconds at most a proposal refused busy waits for a sign her body came free, without a body_state
+TAKEN = ("drag", "user", "local")  # body_state holders that keep every body behavior of agentd's off her body
 KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
 DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
 # receipt phase -> what agentd records once a behavior ends with it
@@ -205,11 +208,12 @@ class Spatial:
         self.last_receipt = None
         self._count = 0
         self._unsupported = {}  # _unsupported_key the renderer does not run -> clock time it may be sent again
-        # _key of a proposal the renderer rejected busy -> clock time it may be sent again; a sign that her body came
-        # free (a terminal receipt, the end of the user's play or of her local reaction, a chosen clip's cycle end or
-        # end) clears them all
+        # _key of a proposal refused busy -> what it waits for (_busy_wait); busy_on reads it
         self._busy = {}
-        self.freed = 0  # how many times _came_free ran, which lets the Director try what was refused busy again
+        # signs that her body came free: a terminal receipt, the end of the user's play or of her local reaction, a
+        # chosen clip's cycle end or end
+        self._frees = 0
+        self.body_state = BodyState()  # the renderer's latest body_state
         self.consumed = Consumed(lambda: self.stage())
         self.chooser = None  # the current character's MotionChooser; None chooses no clips
         self._motion_at = None  # clock time the chooser's frames have reached; None starts them at the next step
@@ -436,6 +440,7 @@ class Spatial:
         with self._lock:
             # a report, also the same one again, comes from a renderer that may have lost what it told before
             same = self.capability_character == character and self.capabilities == capabilities
+            self.body_state.lost()  # what it held is unknown until its next body_state
             if not same or self._chains_off or self._local_busy:
                 self._trace_input("behavior.capabilities", {"character": character, "capabilities": dict(capabilities)})
             self._chains_off = self._local_busy = False
@@ -520,6 +525,8 @@ class Spatial:
         with self._lock:
             if s is not None:
                 self._trace_observed(s, "receipt")
+            if body.get("reason") == "connection_lost":  # of any behavior, also one agentd no longer knows
+                self.body_state.lost()
             record = self.records.get(body["behavior_id"])
             if record is None:
                 return False, "unknown_behavior"
@@ -556,9 +563,7 @@ class Spatial:
             # the Performer's asked-for motion or action is not proposed again
             if phase == "rejected" and body.get("reason") == "busy" \
                     and not (spec["type"] == "perform" and "clip" not in spec):
-                for key in [key for key, until in self._busy.items() if until <= now]:
-                    del self._busy[key]
-                self._busy[_key(spec)] = now + BUSY_FOR
+                self._wait_busy(spec, now)
             elif phase in c1.ENDED and phase != "rejected":
                 self._came_free()  # before the choice that waited for this end goes out
             if phase in ("completed", "cancelled", "expired") and record["ended"] is None \
@@ -672,7 +677,7 @@ class Spatial:
             if speaking and source in SPOKEN and body \
                     and any(r["behavior"]["type"] in HELD for r in self.active.values()):
                 return False, "posture"
-            if self._contended(spec, lapsed) or self.waits_busy(spec, now):
+            if self._contended(spec, lapsed) or self.busy_on(kind, target, now, _key(spec)):
                 return False, "busy"
             return True, None
 
@@ -954,30 +959,34 @@ class Spatial:
             self._log_return()
 
     def _return_steps(self, welcome, report):
-        """(part, chooser input) of each clip the return plays, by what the pack maps: the small welcome is the
-        acknowledge intent and the full one the greet intent, each standing in for the other in a pack with one; the
-        report gesture is the explain intent."""
+        """(part, chooser inputs, the first that the chooser plays now) of each clip the return plays, by what the pack
+        maps: the small welcome is the acknowledge intent and the full one the user.greet pool, else the greet intent,
+        the two intents standing in for each other in a pack with one; the report gesture is the explain intent."""
         pack = self.chooser.pack
         intent = lambda name: {"kind": "clause", "intent": name} \
             if pack.primary(name) or pack.contexts.get("intent." + name) else None  # noqa: E731
         greet, nod = intent("greet"), intent("acknowledge")
-        steps = (("welcome", {"small": nod or greet, "full": greet or nod, None: None}[welcome]),
-                 ("report", intent("explain") if report else None))
-        return [(part, item) for part, item in steps if item is not None]
+        pool = {"kind": "event", "key": "user.greet"} if self.chooser.pool("user.greet") else None
+        steps = (("welcome", {"small": [nod or greet], "full": [pool, greet or nod], None: []}[welcome]),
+                 ("report", [intent("explain") if report else None]))
+        return [(part, [item for item in items if item is not None]) for part, items in steps if any(items)]
 
     def _return_next(self):
-        """Sends the return's next step to the chooser; a step it chooses nothing for is skipped. False when none is
-        left: the caller ends the return."""
+        """Sends the return's next step to the chooser; a step it chooses nothing for is skipped, and an event of it
+        that would wait does not start later. False when none is left: the caller ends the return."""
         ret = self._return
         while ret["steps"]:
-            ret["part"], item = ret["steps"].popleft()
+            ret["part"], items = ret["steps"].popleft()
             ret["clip"] = None
-            choices = self.chooser.send(item)
-            if item["kind"] == "clause":
-                ret["intent"] = item["intent"]
-            self._take(choices, "user", "return")
-            if choices:
-                return True
+            for item in items:
+                choices = self.chooser.send(item)
+                if item["kind"] == "clause":
+                    ret["intent"] = item["intent"]
+                elif not choices:
+                    self.chooser.drop_event(item["key"])
+                self._take(choices, "user", "return")
+                if choices:
+                    return True
         return False
 
     def _return_over(self):
@@ -1359,7 +1368,7 @@ class Spatial:
             spec = {k: v for k, v in base["spec"].items() if k != "start"}
             if self._return is None:
                 spec["priority"] = 0
-            if self.waits_busy(spec, now):
+            if self.busy_on(spec["type"], spec["target"], now, _key(spec)):
                 return
             admitted, _, behavior_id = self._send(spec, s, now, self._lapsed(), renews=base)
             if admitted:
@@ -1377,7 +1386,7 @@ class Spatial:
         if blend is None:  # the chooser has blended into it: the renderer blends as a move to it does
             blend = pack.blend_in.get(clip, pack.crossfade)
         spec = self._chosen_spec(clip, "base", self._source(), "hold", blend)
-        if self.waits_busy(spec, now):  # it goes out at the first step after its wait is over
+        if self.busy_on(spec["type"], spec["target"], now, _key(spec)):  # it goes out at the first step after its wait
             return
         if not spec.get("rest") and s["fullscreen"]:
             return  # admit refuses it until the give-way is over, at whose first step it goes out
@@ -1590,22 +1599,37 @@ class Spatial:
     def running_key(self, key):
         return any(_key(record["spec"]) == key for record in self.active.values())
 
-    def waits_busy(self, spec, now):
-        """The renderer rejected a proposal with spec's key busy, and neither has her body come free since nor BUSY_FOR
-        passed."""
-        return self._busy.get(_key(spec), 0) > now
+    def busy_on(self, kind, target, now, key=None):
+        """The one answer to whether her body is busy for a proposal of kind on target, of _key key or of any trigger
+        when None: one was refused busy and what it waits for (_busy_wait) has not come."""
+        on = (kind, json.dumps(target, sort_keys=True))
+        return any(k[:2] == on and key in (None, k) and self._waits(wait, now) for k, wait in self._busy.items())
 
-    def busy_on(self, kind, target, now):
-        """The renderer rejected a proposal of kind on target busy, whatever its trigger, and it still waits."""
-        return any(key[:2] == (kind, json.dumps(target, sort_keys=True)) and until > now
-                   for key, until in self._busy.items())
+    def _busy_wait(self, now):
+        """What a proposal refused busy now waits for: with a body_state that names a holder, its report that her body
+        is free; else a sign that her body came free, or BUSY_FOR."""
+        held = self.body_state.holder is not None
+        return {"until": now + BUSY_FOR, "frees": self._frees, "freed": self.body_state.freed if held else None}
+
+    def _waits(self, wait, now):
+        if wait["freed"] is not None and self.body_state.known:
+            return self.body_state.freed == wait["freed"]
+        return wait["frees"] == self._frees and now < wait["until"]
+
+    def _wait_busy(self, spec, now):
+        """spec was refused busy: it waits from now; what no longer waits is dropped."""
+        self._busy = {key: wait for key, wait in self._busy.items() if self._waits(wait, now)}
+        self._busy[_key(spec)] = self._busy_wait(now)
 
     def unsupported_until(self, kind, target, variant=None):
         """Clock time until which the renderer's unsupported keeps kind on target (as variant) from going out."""
         return self._unsupported.get(_unsupported_key(kind, target, variant), 0)
 
     def body_taken(self):
-        """The user's own play or her local reaction holds her body."""
+        """The user's drag or own play or her local reaction holds her body: with a body_state its holder, or the user's
+        play asked for; else the user's play or her local reaction as receipts and motion states tell."""
+        if self.body_state.known:
+            return self.body_state.holder in TAKEN or self._user_play
         return self._user_play or self._local_busy
 
     def returning(self):
@@ -1613,9 +1637,9 @@ class Spatial:
         return self._return is not None or self._return_wait is not None
 
     def _came_free(self):
-        """A sign that her body came free: what the renderer rejected busy may be proposed again."""
-        self._busy.clear()
-        self.freed += 1
+        """A sign that her body came free: what was refused busy may be proposed again, but what waits for a
+        body_state's report."""
+        self._frees += 1
 
     def posture(self):
         """Her body's posture: sit while a seated behavior runs, else the chooser's; stand without a chooser."""
@@ -1632,8 +1656,11 @@ class Spatial:
         self.motion({"kind": "activity", "activity": name, "mood": mood})
 
     def submit(self, spec, s, now, lapsed=(), renews=None):
-        """The Director's proposal, sent as _send sends it."""
-        return self._send(spec, s, now, lapsed, renews=renews)
+        """The Director's proposal, sent as _send sends it; one refused busy waits as one the renderer rejected busy."""
+        admitted, reason, behavior_id = self._send(spec, s, now, lapsed, renews=renews)
+        if reason == "busy" and renews is None and not self.busy_on(spec["type"], spec["target"], now, _key(spec)):
+            self._wait_busy(spec, now)
+        return admitted, reason, behavior_id
 
     def cancel(self, record, reason, source):
         """record's behavior ends and gets behavior_cancel / reason; source names the method in the trace."""

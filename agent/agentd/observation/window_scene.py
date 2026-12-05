@@ -73,35 +73,6 @@ def side_contact(body, window):
     return best and best[1]
 
 
-def climb_reach(body, window, y_down, display_id):
-    """Whether she can climb onto the top of `window` from where she stands: the renderer core's own check admits
-    every window this admits."""
-    frame, h = window["frame"], body["h"]
-    if window.get("display_id") != display_id or _intersection(frame, body) is None:
-        return False
-    foot = body["y"] + body["h"] if y_down else body["y"]
-    top = frame["y"] if y_down else frame["y"] + frame["h"]
-    rise = foot - top if y_down else top - foot
-    if not 0.35 * h <= rise <= 2.5 * h:
-        return False
-    centre = body["x"] + body["w"] / 2
-    left = centre < frame["x"] + frame["w"] / 2
-    rim = frame["x"] if left else frame["x"] + frame["w"]
-    if abs(centre - rim) > 0.5 * h:
-        return False
-    # the feet at most 0.4 h past the window's bottom side
-    if (foot > frame["y"] + frame["h"] + 0.4 * h) if y_down else (foot < frame["y"] - 0.4 * h):
-        return False
-    grip = foot + (-1 if y_down else 1) * h * 0.6
-    start, end = min(grip, top), max(grip, top)
-    side = next((e for e in window["edges"] if e["side"] == ("left" if left else "right")), None)
-    crest = next((e for e in window["edges"] if e["side"] == "top"), None)
-    if side is None or not any(lo <= start + 2 and hi >= end - 2 for lo, hi in side["segments"]):
-        return False
-    return crest is not None and any(hi - lo >= body["w"] * 0.55 and max(lo - rim, rim - hi, 0) <= h * 0.6
-                                     for lo, hi in crest["segments"])
-
-
 def _rest(why="rest"):
     return {"mask": [], "pose": {"peek": 0, "push": 0}, "drag_gesture": False, "covered": None, "push": None,
             "recheck_s": None, "why": why}
@@ -212,10 +183,9 @@ class WindowScene:
         self._partial_rule(scene, ctx, now, reply, recheck)
         if anchor is not None:
             self._peek(scene, ctx, now, anchor, reply, recheck)
-        climb = None
+        climb = None  # whether she reaches its top is the body_state's window_tops[].climb, which the Director reads
         if scene["play"] and anchor is not None and scene["her"] == "free" and self._behind and not scene["window_drag"] \
-                and not ctx["stay"] and not ctx["reduce_motion"] and self._no_climb.get(anchor["window_id"], 0) <= now \
-                and climb_reach(body, anchor, scene["y_down"], scene["display_id"]):
+                and not ctx["stay"] and not ctx["reduce_motion"] and self._no_climb.get(anchor["window_id"], 0) <= now:
             climb = {"window_id": anchor["window_id"], "generation": anchor["generation"]}
         return self._done(reply, recheck), climb, False
 

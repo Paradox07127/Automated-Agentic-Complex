@@ -2917,6 +2917,33 @@ class LocalMotionsTest(SpatialCase):
         self.assertEqual([(m["clip"]["id"], m["within"]) for m in self.within()][:1],
                          [("sit_doze", sit["behavior_id"])])
 
+    def test_her_sleep_activity_dozes_within_any_sit(self):
+        self.start(enter=False)
+        self.sit()
+        sit = self.sent[-1]
+        self.spatial.set_activity("sleep", None)
+        self.run_clock(8)
+        self.assertEqual([(m["clip"]["id"], m["within"]) for m in self.within()][:1],
+                         [("sit_doze", sit["behavior_id"])])
+        self.assertValid()
+
+    def test_an_error_and_her_background_run_play_their_session_pools(self):
+        path = self.pack / "animation" / "intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["events"].update({"session.error": {"pool": [{"clip": "shrug"}], "interrupt": "high"},
+                                "session.background": {"pool": [{"clip": "nod"}], "interrupt": "mid"}})
+        path.write_text(json.dumps(table), encoding="utf-8")
+        self.registry.on_intent = self.spatial.motion_intent
+        for state, clip in (("error", "shrug"), ("background", "nod")):
+            with self.subTest(state=state):
+                self.start(enter=False)
+                mark = len(self.sent)
+                self.registry.set_role_focus({**role("thinking"), "state": state}, generation=self.generation)
+                self.flush()
+                self.run_clock(5)
+                self.assertIn((clip, "session." + state),
+                              [(m["clip"]["id"], m["trigger"]["event"]) for m in self.performs()[mark:]])
+
     def test_a_sit_that_ends_before_the_next_step_has_nothing_played_within_it(self):
         self.start(enter=False)
         self.sit("rest")

@@ -8,17 +8,23 @@ class BodyState:
     def __init__(self):
         self._lock = threading.Lock()
         self._state = None  # the latest body_state without v and type; None before the first and once the renderer is lost
+        self.freed = 0  # how many body_states reported her body free (holder null) after a holder, and lost renderers
 
     def update(self, state):
         """Keeps a checked body_state; whether its content differs from the last one's."""
         with self._lock:
             new = self._state is None or any(state[k] != self._state[k] for k in CONTENT)
+            if state["holder"] is None and self._state is not None and self._state["holder"] is not None:
+                self.freed += 1
             self._state = state
             return new
 
     def lost(self):
+        """The renderer is lost or connected again: unknown until its next body_state, and no holder of the last one
+        holds her body any more."""
         with self._lock:
             self._state = None
+            self.freed += 1
 
     @property
     def known(self):

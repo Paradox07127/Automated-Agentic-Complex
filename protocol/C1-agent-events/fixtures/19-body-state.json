@@ -1,0 +1,103 @@
+{
+ "description": "身体状态：渲染器的 body_state 报本地反应占着身体（holder local），扶窗边被拒 busy，detail 是 body_state 的 blocks 键；agentd 不按 10 s 重试，等 body_state 报身体空闲（holder 为 null）后才再发，且只发 places.edges 里 reach 为真的那一侧",
+ "messages": [
+  {
+   "event": "behavior",
+   "seq": 1,
+   "behavior_id": "b-e1-1",
+   "type": "hold_window_edge",
+   "target": {
+    "kind": "window",
+    "window_id": 101,
+    "side": "right"
+   },
+   "trigger": {
+    "source": "tick",
+    "event": "routine:window_edge"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 3,
+   "priority": 0,
+   "expires_at_ms": 1760900180000,
+   "intensity": 0.6,
+   "channels": [
+    "full_body",
+    "right_hand",
+    "contact"
+   ],
+   "exit": [
+    "target_gone",
+    "user_drag"
+   ],
+   "replaces": null,
+   "trace_id": "t-1"
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-1",
+   "phase": "rejected",
+   "reason": "busy",
+   "detail": "local_holds",
+   "at_ms": 1760900000100,
+   "turn_generation": 3
+  },
+  {
+   "event": "behavior",
+   "seq": 2,
+   "behavior_id": "b-e1-2",
+   "type": "hold_window_edge",
+   "target": {
+    "kind": "window",
+    "window_id": 101,
+    "side": "right"
+   },
+   "trigger": {
+    "source": "tick",
+    "event": "routine:window_edge"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 3,
+   "priority": 0,
+   "expires_at_ms": 1760900200000,
+   "intensity": 0.6,
+   "channels": [
+    "full_body",
+    "right_hand",
+    "contact"
+   ],
+   "exit": [
+    "target_gone",
+    "user_drag"
+   ],
+   "replaces": null,
+   "trace_id": "t-2"
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-2",
+   "phase": "prepared",
+   "reason": null,
+   "at_ms": 1760900020100,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-2",
+   "phase": "running",
+   "reason": null,
+   "at_ms": 1760900021000,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-2",
+   "phase": "blocked",
+   "reason": "no_room",
+   "detail": "edge_closed",
+   "at_ms": 1760900060000,
+   "turn_generation": 3
+  }
+ ]
+}

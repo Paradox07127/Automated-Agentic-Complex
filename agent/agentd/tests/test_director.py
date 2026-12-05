@@ -13,6 +13,7 @@ from character.behavior import Behavior  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
+from observation.body_state import BodyState  # noqa: E402
 from test_motion_chooser import transitions_pack  # noqa: E402
 from test_spatial import T0, Prefer, SpatialCase, local_pack, situation  # noqa: E402
 
@@ -203,7 +204,9 @@ class Port:
     def __init__(self):
         self.active, self.records, self.capabilities = {}, {}, None
         self.switches = dict(spatial.DEFAULT_SWITCHES)
-        self.stage_now, self.taken, self.freed, self.refuse = "normal", False, 0, None
+        self.stage_now, self.taken, self.refuse = "normal", False, None
+        self.busy = set()  # _key of the proposals refused busy that still wait
+        self.body_state = BodyState()
         self.submits = []
 
     def stage(self):
@@ -215,6 +218,8 @@ class Port:
             return True, None, f"b-{len(self.submits)}"
         if self.refuse in ("user_play", "local"):
             self.taken = True  # what Spatial refuses for holds her body
+        if self.refuse == "busy":
+            self.busy.add(director._key(spec))
         return False, self.refuse, None
 
     def cancel(self, record, reason, source):
@@ -229,11 +234,8 @@ class Port:
     def unsupported_until(self, kind, target, variant=None):
         return 0
 
-    def waits_busy(self, spec, now):
-        return False
-
-    def busy_on(self, kind, target, now):
-        return False
+    def busy_on(self, kind, target, now, key=None):
+        return any(k[0] == kind and key in (None, k) for k in self.busy)
 
     def running_key(self, key):
         return False
@@ -273,7 +275,7 @@ class RefusalTest(unittest.TestCase):
 
     def test_each_reason_holds_its_intent_until_it_clears(self):
         def busy():
-            self.port.freed += 1  # her body came free
+            self.port.busy.clear()  # her body came free
 
         def user_play():
             self.port.taken = False
@@ -284,8 +286,7 @@ class RefusalTest(unittest.TestCase):
         def stage():
             self.port.stage_now = "quiet"
 
-        cases = [("busy", {}, busy, 0.0), ("busy", {}, lambda: None, director.BUSY_FOR),
-                 ("unsupported", {}, lambda: None, director.UNSUPPORTED_FOR),
+        cases = [("busy", {}, busy, 0.0), ("unsupported", {}, lambda: None, director.UNSUPPORTED_FOR),
                  ("user_play", {}, user_play, 0.0), ("local", {}, user_play, 0.0),
                  ("speech", {"voicing": True}, lambda: self.s.update(voicing=False), 0.0),
                  ("switch_off", {}, switches, 0.0), ("stage", {}, stage, 0.0)]
@@ -308,6 +309,74 @@ class RefusalTest(unittest.TestCase):
             self.assertEqual(self.poll(), 1)
         self.assertEqual(self.poll(user_speaking=True), 2)
         self.assertEqual(self.poll(user_speaking=False), 3, "the row that holds again is a new run of it")
+
+
+def body(holder=None, floor_seat=True, tops=(), edges=(), rev=1):
+    """A renderer's body_state for window 101: tops (window_id, sit, climb), edges (window_id, side, reach)."""
+    return {"rev": rev, "at_ms": rev, "holder": holder, "blocks": [],
+            "places": {"floor_seat": floor_seat,
+                       "window_tops": [{"window_id": w, "generation": 1, "sit": sit, "climb": climb, "why": None}
+                                       for w, sit, climb in tops],
+                       "edges": [{"window_id": w, "generation": 1, "side": side, "reach": reach, "why": None}
+                                 for w, side, reach in edges],
+                       "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
+
+
+class BodyStateTest(DirectedCase):
+    """With the renderer's body_state the Director reads who holds her body and where she can go; without one it
+    decides as before."""
+
+    def test_a_drag_the_users_play_or_her_local_reaction_in_the_body_state_holds_every_level(self):
+        for holder in ("drag", "user", "local"):
+            with self.subTest(holder=holder):
+                self.setUp()
+                self.spatial.body_state.update(body(holder))
+                self.do("walk")
+                self.assertEqual((self.sent, self.spatial.director.level), ([], "held"))
+                self.spatial.body_state.update(body(None, rev=2))
+                self.do("walk")
+                self.assertEqual([m["type"] for m in self.sent], ["short_walk"])
+
+    def test_a_walk_refused_busy_waits_for_the_body_state_to_report_her_free_however_long(self):
+        self.spatial.body_state.update(body("seat"))
+        self.busy = {"short_walk"}
+        self.do("walk")
+        self.assertEqual(self.receipts(self.sent[0]["behavior_id"]), [("rejected", "busy")])
+        self.busy = set()
+        for _ in range(30):
+            self.spatial.director._wander_at = None  # the wander gap a sent walk starts is not what is tested here
+            self.do("walk")
+        self.assertEqual(len(self.sent), 1, "not again after 10 s while she is held")
+        self.spatial.body_state.update(body(None, rev=2))
+        self.spatial.director._wander_at = None
+        self.do("walk")
+        self.assertEqual([m["type"] for m in self.sent], ["short_walk"] * 2)
+        self.assertValid()
+
+    def test_edge_holds_climbs_and_sits_go_only_where_the_body_state_says_she_reaches(self):
+        for wanted, reach, kind in (("window_edge", body(edges=[(101, "right", True)]), "hold_window_edge"),
+                                    ("window_top", body(tops=[(101, False, True)]), "climb_window_top"),
+                                    ("quiet_sit", body(floor_seat=True), "sit")):
+            with self.subTest(kind=kind):
+                self.setUp()
+                self.use(Prefer("window", "left"))
+                closed = body(floor_seat=False, tops=[(101, False, False)], edges=[(101, "left", False)])
+                self.spatial.body_state.update(closed)
+                self.do(wanted)
+                self.assertEqual([m for m in self.sent if m["type"] == kind], [])
+                self.spatial.body_state.update({**reach, "rev": 2})
+                self.do(wanted, 20)
+                [sent] = [m for m in self.sent if m["type"] == kind]
+                if kind == "hold_window_edge":
+                    self.assertEqual(sent["target"]["side"], "right")
+
+    def test_a_renderer_that_reports_its_capabilities_again_leaves_the_body_state_unknown(self):
+        self.spatial.body_state.update(body("drag"))
+        self.assertEqual(self.spatial.running(), [])  # no behavior open, so no connection_lost receipt comes
+        self.spatial.set_capabilities("aster", {"sit": None})
+        self.assertFalse(self.spatial.body_state.known)
+        self.do("walk")
+        self.assertEqual([m["type"] for m in self.sent], ["short_walk"])
 
 
 class BlockedTargetTest(DirectedCase):

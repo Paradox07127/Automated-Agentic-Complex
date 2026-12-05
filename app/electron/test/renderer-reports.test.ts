@@ -23,7 +23,7 @@ type Call = [string, string, unknown];
 
 function setup(f: { status?: (method: string, path: string) => number; running?: boolean; settings?: Record<string, unknown>;
   body?: (path: string) => unknown; } = {}) {
-  const calls: Call[] = [], strokes: string[] = [], waits: number[] = [];
+  const calls: Call[] = [], strokes: string[] = [], waits: number[] = [], delivered: number[] = [];
   const state = { running: f.running ?? true, settings: f.settings ?? {}, dock: false };
   const ports: ReportPorts = {
     agentd: { request: async (method, path, json) => {
@@ -40,8 +40,9 @@ function setup(f: { status?: (method: string, path: string) => number; running?:
     companionLog: () => {},
     stroke: (token) => strokes.push(token),
     wait: async (ms) => { waits.push(ms); },
+    capabilitiesDelivered: () => { delivered.push(calls.length); },
   };
-  return { reports: rendererReports(ports), calls, strokes, waits, state };
+  return { reports: rendererReports(ports), calls, strokes, waits, state, delivered };
 }
 const ACTIONS = { v: 1, type: 'actions', character: 'aster', actions: [], switches: {} } as const;
 const actions = (capabilities: unknown, extra: Record<string, unknown> = {}) =>
@@ -378,4 +379,19 @@ test('through the link: each set_action_switches and set_motion_overrides also r
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('capabilitiesDelivered follows each 2xx PUT /behavior/capabilities, not a 409 or a failure', async () => {
+  let answer = 409;
+  const { reports, calls, delivered } = setup({ status: (_m, path) => (path === '/behavior/capabilities' ? answer : 200) });
+  const puts = () => calls.filter((c) => c[1] === '/behavior/capabilities').length;
+  reports.linkEvent(actions({ short_walk: null }));
+  assert.ok(await until(1, () => puts() === 12));
+  await sleep(20);
+  assert.deepEqual(delivered, []);
+  answer = 200;
+  reports.linkEvent(actions({ short_walk: '走不了' }));
+  assert.ok(await until(1, () => delivered.length === 1));
+  // It follows the 13th PUT, the first that answered 2xx.
+  assert.equal(calls.slice(0, delivered[0]).filter((c) => c[1] === '/behavior/capabilities').length, 13);
 });

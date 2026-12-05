@@ -339,6 +339,7 @@ const reports = config && agentdClient !== null ? rendererReports({
   companionLog: (line) => appendLog(config!.supportDir, 'companion', line),
   stroke: (token) => desktop?.stroke(token),
   playbackChanged: () => desktop?.pushState(),
+  capabilitiesDelivered: () => forwarding?.bodyStateAgain(),
 }) : null;
 /** What is dropped on her or handed over from the clipboard, on its way to the cards. */
 const drops = config && new DropHandover({
@@ -378,6 +379,7 @@ const hostLink = config && new HostLink({
   offers: [...(surfaceOptions.offers ?? []), ...ambientOffers(process.argv), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose'],
 });
 if (reports) hostLink?.on(reports.linkEvent);
+if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
 // The stored motion overrides again on each list she sends.
 if (config && hostLink) resendStoredOverrides(hostLink, configPath, (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`));
 /** Her appearance, layers, action switches and mod settings, remembered in state.json and config.json. */

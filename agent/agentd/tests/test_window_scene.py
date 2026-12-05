@@ -12,7 +12,6 @@ from character.routine import Routine  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from observation import spatial, window_scene  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
-from observation.window_scene import climb_reach  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
 
@@ -219,6 +218,10 @@ class FullCoverTest(WindowSceneCase):
     def test_attached_full_cover_ends_the_seat(self):
         self.sp.director.routine = Routine(rng=random.Random(3))
         self.sp.capabilities = {"climb_window_top": None}
+        tops = [{"window_id": 202, "generation": 1, "sit": False, "climb": True, "why": None}]
+        self.sp.body_state.update({"rev": 1, "at_ms": 1, "holder": None, "blocks": [], "places": {
+            "floor_seat": True, "window_tops": tops, "edges": [],
+            "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}})
         self.sp.window_climb({"window_id": 202, "generation": 1})
         for _ in range(2):
             self.now += 1
@@ -462,33 +465,13 @@ class PlayTest(WindowSceneCase):
 
 
 class ClimbTest(WindowSceneCase):
-    def test_climb_reach_conjunction(self):
-        up = {"x": 160, "y": 100, "w": 80, "h": 200}  # feet at 100, centre 200
-        down = {"x": 160, "y": 400, "w": 80, "h": 200}  # feet at 600
-
-        def rim(x, y, w, h, side=None, crest=None):
-            return window(9, x, y, w, h, edges=[{"side": "top", "segments": crest or [[x, x + w]]},
-                                                {"side": "left", "segments": side or [[y, y + h]]}])
-        cases = [  # (body, window, y_down, display, admitted)
-            (up, rim(200, 0, 600, 400), False, 1, True),
-            (up, rim(200, 0, 600, 600), False, 1, True),  # rise 2.5 h
-            (up, rim(200, 0, 600, 601), False, 1, False),
-            ({**up, "x": 260}, rim(200, 0, 600, 400), False, 1, True),  # centre 0.5 h from the rim
-            ({**up, "x": 261}, rim(200, 0, 600, 400), False, 1, False),
-            (up, rim(200, 180, 600, 320), False, 1, True),  # feet 0.4 h below its bottom
-            (up, rim(200, 190, 600, 310), False, 1, False),  # the old Electron gate admitted this; the core refused it
-            (up, rim(200, 0, 600, 400), False, 2, False),
-            (up, rim(200, 0, 600, 400, crest=[[700, 800]]), False, 1, False),
-            (up, rim(200, 0, 600, 400, side=[[300, 400]]), False, 1, False),
-            (down, rim(200, 300, 600, 400), True, 1, True),
-            (down, rim(200, 300, 600, 220), True, 1, True),  # feet 0.4 h below its bottom, y down
-            (down, rim(200, 300, 600, 210), True, 1, False),
-            (down, rim(200, 100, 600, 600), True, 1, True),  # rise 2.5 h
-            (down, rim(200, 99, 600, 601), True, 1, False),
-        ]
-        for n, (body, w, y_down, display, admitted) in enumerate(cases):
-            with self.subTest(case=n):
-                self.assertEqual(climb_reach(body, w, y_down, display), admitted)
+    def test_the_hint_names_the_window_she_stands_behind_whatever_its_height(self):
+        body = {"x": 160, "y": 100, "w": 80, "h": 200}
+        tall = window(640, 200, 0, 600, 601)  # its top over 2.5 h above her feet: the body_state's places judge it
+        self.post(1.8, scene([tall], body={**body, "x": 60}))
+        self.post(1.9, scene([tall], body={**body, "x": 110}))  # within reach of its left side
+        self.post(2, scene([tall], body=body))
+        self.assertEqual(self.sp.director._window_climb[0], (640, 1))
 
     def test_give_way_suppresses_climb_on_that_window_for_ten_minutes(self):
         body = {"x": 160, "y": 100, "w": 80, "h": 200}
@@ -503,7 +486,7 @@ class ClimbTest(WindowSceneCase):
         self.post(2.4 + window_scene.NO_CLIMB_AFTER_GIVE_WAY, scene([reach], body=body))
         self.assertEqual(self.sp.director._window_climb[0], (640, 1))
 
-    def test_a_reachable_window_she_stands_behind_is_the_climb_hint(self):
+    def test_a_window_she_stands_behind_is_the_climb_hint(self):
         body = {"x": 160, "y": 100, "w": 80, "h": 200}
         reach = window(640, 200, 0, 600, 400)
         self.post(1.8, scene([reach], body={**body, "x": 60}))

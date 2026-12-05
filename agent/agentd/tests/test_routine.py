@@ -34,6 +34,14 @@ def facts(**over):
             "typing": False, **over}
 
 
+def body_state(climb=True):
+    """A renderer's body_state: her body free, window 202's top within her climb when climb."""
+    tops = [{"window_id": 202, "generation": 1, "sit": True, "climb": climb, "why": None if climb else "out_of_reach"}]
+    return {"rev": 1, "at_ms": 1, "holder": None, "blocks": [],
+            "places": {"floor_seat": True, "window_tops": tops, "edges": [],
+                       "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
+
+
 ANY = lambda name: True  # noqa: E731  a pack with air and boss postures
 GROUNDED = lambda name: False  # noqa: E731  a pack without them
 
@@ -285,6 +293,7 @@ class DayTest(unittest.TestCase):
     def test_a_reachable_cover_gets_a_free_climb_before_the_regular_tick(self):
         sp = self.spatial(random.Random(3))
         sp.capabilities = {"climb_window_top": None}
+        sp.body_state.update(body_state())
         sp.window_climb({"window_id": 202, "generation": 1})
         self.now += 1
         sp.poll()
@@ -297,10 +306,13 @@ class DayTest(unittest.TestCase):
         self.assertLess(self.now, sp.director._next_tick)
 
     def test_climb_hint_expires_changes_generation_and_respects_user_activity(self):
-        for barrier in ("typing", "fullscreen", "user_speaking", "closed", "expired", "reopened", "disabled"):
+        for barrier in ("typing", "fullscreen", "user_speaking", "closed", "expired", "reopened", "disabled",
+                        "out_of_reach", "no_body_state"):
             with self.subTest(barrier=barrier):
                 sp = self.spatial(random.Random(3))
                 sp.capabilities = {"climb_window_top": None}
+                if barrier != "no_body_state":
+                    sp.body_state.update(body_state(climb=barrier != "out_of_reach"))
                 sp.window_climb({"window_id": 202, "generation": 1})
                 self.now += 2
                 if barrier in ("typing", "fullscreen", "user_speaking"):
