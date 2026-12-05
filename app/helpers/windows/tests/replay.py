@@ -17,14 +17,12 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
 - ocr.recognize answers ocr_unavailable only when Windows PowerShell's OcrEngine lists no recognizer language; its
   answers are checked for shape (text is its lines joined, bounds within 0..1, languages among PowerShell's); by
   window_id without a desktop it may fail with one of its op's codes.
-- control.listen on a pipe of this run: its token file, already_running from the same and from a second helper,
-  endpoint_unavailable for a name that is no pipe name; a client with a wrong token gets unauthorized and sends no
-  control.request; one with the token gets its request out without the token, and control.respond's answer back;
-  answering it again is conn_gone; the token file goes when the helper exits. In ok-control.ndjson no client connects,
-  so its control.respond answers conn_gone.
-- cancel on each side of a request's commit point: a control.listen held in its token file's delete by
-  the replay's oplock, cancelled, leaves no token file and no endpoint, so the next one is not already_running; a
-  mic.start cancelled while a fresh helper loads the recognizer leaves no session, so the next one records. With a
+- control.listen on a pipe of this run: already_running from the same and from a second helper,
+  endpoint_unavailable for a name that is no pipe name; a client gets its request out and control.respond's answer
+  back; answering it again is conn_gone. In ok-control.ndjson no client connects, so its control.respond answers
+  conn_gone.
+- cancel on each side of a request's commit point: a mic.start cancelled while a fresh helper loads the recognizer
+  leaves no session, so the next one records. With a
   desktop: a control.act press cancelled while the test window's thread sleeps never presses; a set_value cancelled
   while the edit's text change sleeps (after the action went out) answers its effect and cancel answers false; an
   ax.watch replacement cancelled while its focus read waits leaves the old watch sending; ax.focused, which commits as
@@ -765,7 +763,6 @@ def aim(request, helper, target, window):
             params['exclude_pids'] = [helper.proc.pid]
     elif op == 'control.listen':
         params['endpoint'] = rf'\\.\pipe\c12-replay-{helper.proc.pid}-control'
-        params['token_file'] = os.path.join(tempfile.gettempdir(), f'c12-replay-{helper.proc.pid}.token')
     return dict(request, params=params)
 
 
@@ -2331,46 +2328,32 @@ def control_client(name, data):
 def control_endpoint(exe, checks):
     """control.listen, control.request and control.respond with clients of this process (ssh's session 0 has pipes)."""
     name = rf'\\.\pipe\c12-replay-{os.getpid()}-control'
-    token_file = Path(tempfile.gettempdir()) / f'c12-replay-{os.getpid()}' / 'computer-control.token'
     helper = Helper(exe)
     helper.request(HELLO)
-    listen = {'v': PROTOCOL, 'id': 2, 'op': 'control.listen', 'params': {'endpoint': name, 'token_file': str(token_file)}}
+    listen = {'v': PROTOCOL, 'id': 2, 'op': 'control.listen', 'params': {'endpoint': name}}
     got = helper.request(listen) or {}
     checks.expect(got.get('result') == {'endpoint': name}, 'control.listen answers its endpoint', f'answer {got!r:.300}')
-    token = token_file.read_text(encoding='ascii') if token_file.is_file() else ''
-    checks.expect(re.fullmatch('[0-9a-f]{64}', token) is not None, 'control.listen writes a token of 32 random bytes',
-                  f'{len(token)} characters')
     got = helper.request(dict(listen, id=3)) or {}
     checks.expect(got.get('error', {}).get('code') == 'already_running', 'a second control.listen in one helper',
                   f'answer {got!r:.300}')
     other = Helper(exe)
     other.request(HELLO)
-    other_token = str(token_file.with_name('other.token'))
-    got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen',
-                         'params': {'endpoint': r'C:\c12-replay.sock', 'token_file': other_token}}) or {}
+    got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen', 'params': {'endpoint': r'C:\c12-replay.sock'}}) or {}
     checks.expect(got.get('error', {}).get('code') == 'endpoint_unavailable', 'control.listen of a name that is no pipe',
                   f'answer {got!r:.300}')
-    got = other.request({'v': PROTOCOL, 'id': 3, 'op': 'control.listen', 'params': {'endpoint': name, 'token_file': other_token}}) or {}
+    got = other.request({'v': PROTOCOL, 'id': 3, 'op': 'control.listen', 'params': {'endpoint': name}}) or {}
     checks.expect(got.get('error', {}).get('code') == 'already_running', 'control.listen of a pipe another helper has',
                   f'answer {got!r:.300}')
     checks.expect(other.exit_code() == 0, 'second control helper exit', '')
-    checks.expect(token_file.is_file() and token_file.read_text(encoding='ascii') == token,
-                  'the first helper keeps its token file', '')
 
     def line(message):
         return json.dumps(message, separators=(',', ':')).encode('utf-8') + b'\n'
 
-    thread, reply = control_client(name, line({'id': 'w1', 'session_id': 's1', 'method': 'desktop_status',
-                                               'params': {}, 'token': '0' * 64}))
-    thread.join(10)
-    refusal = {'id': 'w1', 'error': {'code': 'unauthorized', 'message': 'the token is not valid'}}
-    checks.expect(reply.get('data', b'').endswith(b'\n') and json.loads(reply['data']) == refusal,
-                  'a wrong token is refused', f'got {reply!r:.300}')
     request = {'id': 'r1', 'session_id': 's1', 'method': 'desktop_status', 'params': {}}
-    thread, reply = control_client(name, line(dict(request, token=token)))
+    thread, reply = control_client(name, line(request))
     event = helper.wait_event(lambda e: e['event'] == 'control.request', 10) or {}
     data = event.get('data', {})
-    checks.expect(data.get('request') == request, 'control.request carries the request without its token',
+    checks.expect(data.get('request') == request, 'control.request carries the request',
                   f'event {event!r:.300}')
     response = {'id': 'r1', 'result': {'enabled': True}}
     got = helper.request({'v': PROTOCOL, 'id': 4, 'op': 'control.respond',
@@ -2383,108 +2366,9 @@ def control_endpoint(exe, checks):
                           'params': {'conn': data.get('conn', 1), 'response': response}}) or {}
     checks.expect(got.get('error', {}).get('code') == 'conn_gone', 'control.respond again answers conn_gone',
                   f'answer {got!r:.300}')
-    requests = [e['data']['request'].get('id') for e in helper.events if e['event'] == 'control.request']
-    checks.expect(requests == ['r1'], 'only the request with the token reaches the main process', f'requests {requests}')
     checks.expect(helper.exit_code() == 0, 'control session exit', '')
-    checks.expect(not token_file.exists(), 'the token file goes when the helper exits', '')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'control session validate.check', problem)
-    try:
-        token_file.parent.rmdir()
-    except OSError:
-        pass
-
-
-class HeldFile:
-    """A file of this process with a read-handle oplock (FSCTL_REQUEST_OPLOCK): another process's delete of it waits
-    until close() acknowledges the break."""
-
-    def __init__(self, path):
-        from ctypes import wintypes
-        path.write_bytes(b'held')
-        k = self.kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-        k.CreateFileW.restype = k.CreateEventW.restype = wintypes.HANDLE
-        k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
-                                  wintypes.DWORD, wintypes.HANDLE]
-        k.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
-        k.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
-                                      ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
-        k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-        k.CloseHandle.argtypes = [wintypes.HANDLE]
-
-        class OVERLAPPED(ctypes.Structure):
-            _fields_ = [('Internal', ctypes.c_size_t), ('InternalHigh', ctypes.c_size_t), ('Offset', wintypes.DWORD),
-                        ('OffsetHigh', wintypes.DWORD), ('hEvent', wintypes.HANDLE)]
-
-        class OplockIn(ctypes.Structure):  # REQUEST_OPLOCK_INPUT_BUFFER
-            _fields_ = [('StructureVersion', wintypes.WORD), ('StructureLength', wintypes.WORD),
-                        ('RequestedOplockLevel', wintypes.DWORD), ('Flags', wintypes.DWORD)]
-
-        class OplockOut(ctypes.Structure):  # REQUEST_OPLOCK_OUTPUT_BUFFER
-            _fields_ = [('StructureVersion', wintypes.WORD), ('StructureLength', wintypes.WORD),
-                        ('OriginalOplockLevel', wintypes.DWORD), ('NewOplockLevel', wintypes.DWORD),
-                        ('Flags', wintypes.DWORD), ('AccessMode', wintypes.DWORD), ('ShareMode', wintypes.WORD)]
-
-        # GENERIC_READ, FILE_SHARE_READ | WRITE | DELETE, OPEN_EXISTING, FILE_FLAG_OVERLAPPED
-        self.handle = k.CreateFileW(str(path), 0x80000000, 7, None, 3, 0x40000000, None)
-        self.event = k.CreateEventW(None, True, False, None)
-        # Kept alive: the system writes them when the break comes.
-        self.io = OVERLAPPED(hEvent=self.event)
-        self.request = OplockIn(1, ctypes.sizeof(OplockIn), 1 | 2, 1)  # CACHE_READ | CACHE_HANDLE, FLAG_REQUEST
-        self.reply = OplockOut(StructureVersion=1, StructureLength=ctypes.sizeof(OplockOut))
-        done = k.DeviceIoControl(self.handle, 0x00090240, ctypes.byref(self.request), ctypes.sizeof(self.request),
-                                 ctypes.byref(self.reply), ctypes.sizeof(self.reply), None, ctypes.byref(self.io))
-        self.granted = not done and ctypes.get_last_error() == 997  # ERROR_IO_PENDING until a break
-
-    def broken(self, timeout):
-        return self.granted and self.kernel32.WaitForSingleObject(self.event, int(timeout * 1000)) == 0
-
-    def close(self):
-        if self.handle not in (None, ctypes.c_void_p(-1).value):
-            self.kernel32.CloseHandle(self.handle)
-        self.kernel32.CloseHandle(self.event)
-        self.handle = None
-
-
-def control_listen_cancel(exe, checks):
-    """A control.listen cancelled before its commit point: its handler waits in the delete of a token file the replay
-    holds with an oplock, the cancel answers true, and once the oplock lets go the helper takes down what it made:
-    the token file is gone and a later control.listen of the same pipe is not already_running."""
-    name = rf'\\.\pipe\c12-replay-{os.getpid()}-cancel'
-    folder = Path(tempfile.gettempdir()) / f'c12-replay-{os.getpid()}-cancel'
-    folder.mkdir(exist_ok=True)
-    held_path, second = folder / 'held.token', folder / 'second.token'
-    held = HeldFile(held_path)
-    helper = Helper(exe)
-    helper.request(HELLO)
-    try:
-        checks.expect(held.granted, 'control.listen cancel: the replay holds an oplock on the token file', '')
-        helper.send_request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen',
-                             'params': {'endpoint': name, 'token_file': str(held_path)}})
-        waiting = held.broken(5)
-        helper.send_request({'v': PROTOCOL, 'id': 3, 'op': 'cancel', 'params': {'target': 2}})
-        got = helper.answers({2, 3}, 5)
-    finally:
-        held.close()
-    checks.expect(waiting and (got.get(3) or {}).get('result') == {'cancelled': True}
-                  and (got.get(2) or {}).get('error', {}).get('code') == 'cancelled',
-                  'control.listen cancelled while its handler waits on the token file answers cancelled',
-                  f'waited {waiting}, answers {got!r:.300}')
-    deadline, n, again = time.monotonic() + 5, 4, {}
-    while time.monotonic() < deadline:
-        again = helper.request({'v': PROTOCOL, 'id': n, 'op': 'control.listen',
-                                'params': {'endpoint': name, 'token_file': str(second)}}) or {}
-        n += 1
-        if again.get('error', {}).get('code') != 'already_running':
-            break
-        time.sleep(0.1)
-    checks.expect(again.get('result') == {'endpoint': name} and not held_path.exists(),
-                  'a cancelled control.listen leaves no token file, and a later one is not already_running',
-                  f'answer {again!r:.300}, held token file {"left" if held_path.exists() else "gone"}')
-    checks.expect(helper.exit_code() == 0, 'control.listen cancel session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'control.listen cancel session validate.check', problem)
-    shutil.rmtree(folder, ignore_errors=True)
 
 
 def replay_ok(exe, checks, target, window):
@@ -2678,7 +2562,6 @@ def main(argv=None):
         voice_cancel(args.exe, checks, wavs)
         replay_ok(args.exe, checks, target, window)
         control_endpoint(args.exe, checks)
-        control_listen_cancel(args.exe, checks)
         permission_requests(args.exe, checks)
         replay_bad(args.exe, checks)
         edge_cases(args.exe, checks)

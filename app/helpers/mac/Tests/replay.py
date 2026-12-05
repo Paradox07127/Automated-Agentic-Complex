@@ -79,7 +79,7 @@ COMBO_KEYS = {'space'} | set('abcdefghijklmnopqrstuvwxyz0123456789') | {f'f{k}' 
 COMBO_MODIFIERS = {'command', 'cmd', 'option', 'alt', 'control', 'ctrl', 'shift'}
 SYNTHETIC_RMS = 0.25 / 2 ** 0.5  # the synthetic tone's amplitude over the square root of 2
 GRANTS = {}  # permissions.status as the replay's helpers see it
-CONTROL_DIR = []  # the private directory of control.listen's endpoint and token file, made by main()
+CONTROL_DIR = []  # the private directory of control.listen's endpoint, made by main()
 
 
 def combo_ok(combo):
@@ -222,7 +222,7 @@ def aim(request, helper):
     elif op == 'control.observe':
         params.update(pid=os.getpid(), window_id=ABSENT_WINDOW)
     elif op == 'control.listen':
-        params.update(endpoint=f'{CONTROL_DIR[0]}/fixture/cc.sock', token_file=f'{CONTROL_DIR[0]}/fixture/cc.token')
+        params.update(endpoint=f'{CONTROL_DIR[0]}/fixture/cc.sock')
     return dict(request, params=params)
 
 
@@ -689,13 +689,13 @@ def reply(client):
 
 
 def control_checks(exe, checks):
-    """control.listen and control.respond over a socket in a private temporary directory: the modes of the directory,
-    the socket and the token file, a second listen here and in another helper, bad params, a wrong token, a request and
-    its answer, an answer to a connection that hung up or never was, a line over 64 KiB, a fifth connection at once,
-    a desktop_cancel beside four requests waiting for their answers, and the files gone after exit."""
+    """control.listen and control.respond over a socket in a private temporary directory: the modes of the directory
+    and the socket, a second listen here and in another helper, bad params, a request and its answer, an answer to a
+    connection that hung up or never was, a line over 64 KiB, a fifth connection at once, a desktop_cancel beside four
+    requests waiting for their answers, and the socket gone after exit."""
     run = Path(CONTROL_DIR[0]) / 'run'
-    endpoint, token_file = str(run / 'cc.sock'), str(run / 'cc.token')
-    listen = {'endpoint': endpoint, 'token_file': token_file}
+    endpoint = str(run / 'cc.sock')
+    listen = {'endpoint': endpoint}
     helper = Helper(exe)
     helper.request(win.HELLO)
     n = 1
@@ -708,20 +708,17 @@ def control_checks(exe, checks):
     def code(got):
         return got.get('error', {}).get('code')
 
-    for params, why in [({'endpoint': 'run/cc.sock', 'token_file': 'run/cc.token'}, 'relative paths'),
-                        ({'endpoint': f'{run}/{"s" * 120}.sock', 'token_file': token_file}, 'an endpoint over 103 bytes'),
-                        ({'endpoint': endpoint, 'token_file': f'{CONTROL_DIR[0]}/cc.token'}, 'a token file in another directory')]:
+    for params, why in [({'endpoint': 'run/cc.sock'}, 'a relative path'),
+                        ({'endpoint': f'{run}/{"s" * 120}.sock'}, 'an endpoint over 103 bytes')]:
         got = ask('control.listen', params)
         checks.expect(code(got) == 'endpoint_unavailable', f'control.listen with {why} answers endpoint_unavailable', f'answer {got!r:.200}')
     got = ask('control.listen', listen)
     if not checks.expect(got.get('result') == {'endpoint': endpoint}, 'control.listen answers its endpoint', f'answer {got!r:.200}'):
         helper.exit_code()
         return
-    modes = [stat.S_IMODE(os.lstat(p).st_mode) for p in (run, endpoint, token_file)]
-    token = Path(token_file).read_text()
-    checks.expect(modes == [0o700, 0o600, 0o600] and stat.S_ISSOCK(os.lstat(endpoint).st_mode) and len(token) == 64,
-                  'control.listen makes a 0700 directory, a 0600 socket and a 0600 token of 64 characters',
-                  f'modes {[oct(m) for m in modes]}, token of {len(token)}')
+    modes = [stat.S_IMODE(os.lstat(p).st_mode) for p in (run, endpoint)]
+    checks.expect(modes == [0o700, 0o600] and stat.S_ISSOCK(os.lstat(endpoint).st_mode),
+                  'control.listen makes a 0700 directory and a 0600 socket', f'modes {[oct(m) for m in modes]}')
     got = ask('control.listen', listen)
     checks.expect(code(got) == 'already_running', 'a second control.listen answers already_running', f'answer {got!r:.200}')
     other = Helper(exe)
@@ -729,20 +726,15 @@ def control_checks(exe, checks):
     got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen', 'params': listen}) or {}
     checks.expect(code(got) == 'already_running', 'control.listen on the endpoint another helper holds answers already_running',
                   f'answer {got!r:.200}')
-    checks.expect(other.exit_code() == 0 and os.path.exists(endpoint) and os.path.exists(token_file),
-                  'the other helper leaves the endpoint and the token alone', '')
+    checks.expect(other.exit_code() == 0 and os.path.exists(endpoint), 'the other helper leaves the endpoint alone', '')
 
     def line(message):
         return json.dumps(message).encode('utf-8') + b'\n'
 
     request = {'id': 'r1', 'session_id': 's', 'method': 'desktop_status', 'params': {}}
-    answer = reply(connect(endpoint, line(dict(request, token='0' * 64))))
-    checks.expect(answer and json.loads(answer).get('error', {}).get('code') == 'unauthorized'
-                  and helper.events_named('control.request', 0.3) == [], 'a wrong token is refused without control.request',
-                  f'reply {answer!r:.100}')
-    client = connect(endpoint, line(dict(request, token=token)))
+    client = connect(endpoint, line(request))
     events = helper.events_named('control.request', 2)
-    if checks.expect(len(events) == 1 and events[0]['request'] == request, 'control.request carries the request without its token',
+    if checks.expect(len(events) == 1 and events[0]['request'] == request, 'control.request carries the request',
                      f'{len(events)} events'):
         response = {'id': 'r1', 'result': {'enabled': False}}
         got = ask('control.respond', {'conn': events[0]['conn'], 'response': response})
@@ -752,7 +744,7 @@ def control_checks(exe, checks):
                       'control.respond writes the answer and closes the connection', f'answer {got!r:.100}, reply {answer!r:.100}')
         got = ask('control.respond', {'conn': events[0]['conn'], 'response': response})
         checks.expect(code(got) == 'conn_gone', 'a second control.respond answers conn_gone', f'answer {got!r:.200}')
-    client = connect(endpoint, line(dict(request, token=token)))
+    client = connect(endpoint, line(request))
     events = helper.events_named('control.request', 2)
     client.close()
     helper.events_named('control.request', 0.3)
@@ -769,7 +761,7 @@ def control_checks(exe, checks):
         checks.expect(code(got) == want, f'control.act {json.dumps(params)[:50]} answers {want}', f'answer {got!r:.200}')
     got = ask('control.read', {'snapshot_id': 'o-none-1', 'element_id': 'e0'})
     checks.expect(code(got) == 'stale_snapshot', 'control.read of a snapshot never made answers stale_snapshot', f'answer {got!r:.200}')
-    answer = reply(connect(endpoint, b'{"token":"' + b'0' * 70000))
+    answer = reply(connect(endpoint, b'{"id":"' + b'0' * 70000))
     checks.expect(answer == b'' and helper.events_named('control.request', 0.3) == [], 'a line over 64 KiB is closed without an answer',
                   f'reply {answer!r:.100}')
     silent = [connect(endpoint) for _ in range(4)]
@@ -780,13 +772,13 @@ def control_checks(exe, checks):
                   f'reply {answer!r:.100} after {time.monotonic() - started:.1f} s')
     answers = [reply(c) for c in silent]
     checks.expect(answers == [b''] * 4, 'connections that send nothing are closed after their read timeout', f'replies {answers}')
-    client = connect(endpoint, line(dict(request, token=token)))
+    client = connect(endpoint, line(request))
     events = helper.events_named('control.request', 2)
     checks.expect(len(events) == 1, 'every closed connection gave its slot back', f'{len(events)} events')
     client.close()
-    waiting = [connect(endpoint, line(dict(request, id=f'w{k}', token=token))) for k in range(4)]
+    waiting = [connect(endpoint, line(dict(request, id=f'w{k}'))) for k in range(4)]
     events = helper.events_named('control.request', 1)
-    waiting.append(connect(endpoint, line({'id': 'c', 'session_id': 's', 'method': 'desktop_cancel', 'params': {}, 'token': token})))
+    waiting.append(connect(endpoint, line({'id': 'c', 'session_id': 's', 'method': 'desktop_cancel', 'params': {}})))
     late = helper.events_named('control.request', 1)
     checks.expect(len(events) == 4 and [e['request']['method'] for e in late] == ['desktop_cancel'],
                   'a desktop_cancel beside four requests waiting for their answers reaches the main process',
@@ -794,7 +786,7 @@ def control_checks(exe, checks):
     for client in waiting:
         client.close()
     checks.expect(helper.exit_code() == 0, 'control listen session exit', '')
-    checks.expect(not os.path.exists(endpoint) and not os.path.exists(token_file), 'exit removes the endpoint and the token file', '')
+    checks.expect(not os.path.exists(endpoint), 'exit removes the endpoint', '')
     problem = win.validate.check(helper.transcript, win.SPEC)
     checks.expect(problem is None, 'control listen session validate.check', problem)
 

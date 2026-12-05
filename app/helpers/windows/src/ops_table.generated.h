@@ -74,7 +74,7 @@ inline const std::vector<Op>& ops() {
         {"control.observe", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}}, {{"include_text", "bool"}, {"include_image", "bool"}, {"max_elements", "int+"}, {"max_text_scalars", "int+"}}, {}},
         {"control.act", Platforms::both, {{"snapshot_id", "str+"}, {"action", "enum(press|set_value|type|click|scroll)"}}, {{"element_id", "str+"}, {"text", "str"}, {"x", "num"}, {"y", "num"}, {"delta_y", "int"}}, {}},
         {"control.read", Platforms::both, {{"snapshot_id", "str+"}, {"element_id", "str+"}}, {}, {}},
-        {"control.listen", Platforms::both, {{"endpoint", "str+"}, {"token_file", "str+"}}, {}, {}},
+        {"control.listen", Platforms::both, {{"endpoint", "str+"}}, {}, {}},
         {"control.respond", Platforms::both, {{"conn", "int+"}, {"response", "obj"}}, {}, {}},
         {"permissions.status", Platforms::both, {}, {}, {}},
         {"permissions.request", Platforms::both, {{"kind", "enum(accessibility|screenRecording|microphone|automation|browserAutomation|inputMonitoring|notifications)"}}, {}, {}},

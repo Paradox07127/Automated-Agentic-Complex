@@ -209,14 +209,9 @@ export function runEndpoint(supportDir: string, name: string, platform: ShellPla
   return `/tmp/agentic-complex-${uid}-${fnv1a64(supportDir.replace(/\/+$/, ''))}/${name}.sock`;
 }
 
-/**
- * `control.listen`'s endpoint and token file, the same for the helper and agentd: runEndpoint's `computer-control`, on
- * macOS the token beside the socket (ControlListen requires its directory), on Windows in `<supportDir>\run\`.
- */
-export function controlEndpoint(supportDir: string, platform: ShellPlatform, uid: number): { path: string; tokenFile: string } {
-  const path = runEndpoint(supportDir, 'computer-control', platform, uid);
-  if (platform === 'windows') return { path, tokenFile: `${supportDir}\\run\\computer-control.token` };
-  return { path, tokenFile: path.replace(/\.sock$/, '.token') };
+/** `control.listen`'s endpoint, the same for the helper and agentd: runEndpoint's `computer-control`. */
+export function controlEndpoint(supportDir: string, platform: ShellPlatform, uid: number): string {
+  return runEndpoint(supportDir, 'computer-control', platform, uid);
 }
 
 /** `[<python flags>] <launcher> --agentd-dir … --parent-pid … -- <agentd arguments>` (C9 「启动」). */
@@ -235,8 +230,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);
   for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
   if (config.plugins.computer_use) {
-    const endpoint = controlEndpoint(config.supportDir, ctx.platform ?? 'mac', ctx.uid);
-    args.push('--computer-control-socket', endpoint.path, '--computer-control-token-file', endpoint.tokenFile);
+    args.push('--computer-control-socket', controlEndpoint(config.supportDir, ctx.platform ?? 'mac', ctx.uid));
   }
   if (config.sharePageText) args.push('--share-page-text');
   if (config.shareWindowText) args.push('--share-window-text');

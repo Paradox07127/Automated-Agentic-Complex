@@ -156,12 +156,12 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 - 每次观察最多导出 80 个控件、排队 128 个节点、4000 字标题与值，AX 读取约 1 秒，单次 AX IPC 50 ms。截图只截授权的窗口，PNG 最多 2.5 MB；不自动遮蔽图像里的敏感内容。
 - 密码和安全控件、系统安全输入、应用与标题黑名单都会拦下。文字一律遮蔽常见凭据、邮箱、电话，但不保证识别所有敏感内容。AX 文字是低信任数据。
 - 快照 15 秒过期，动作会用掉全部旧引用；失败或超时也不重放。两次动作至少隔 250 ms。宿主是最终授权者，模型不能自己授予权限。
-- 本机端点和令牌由 helper 的 `control.listen` 建立；macOS 上在 `<支持目录>/run/`。令牌不进工具参数、模型或日志。这防不住同一系统账户下的恶意程序。
+- 本机端点由 helper 的 `control.listen` 建立，只收同一系统账户的连接：macOS 上是 `<支持目录>/run/` 下 0700 目录里的 socket，并核对对端 UID；Windows 上是只给本用户 DACL 的命名管道，并核对客户端 SID。这防不住同一系统账户下的恶意程序。
 - 这些授权只约束桌面桥。CLI 原有的 shell 和其他 MCP 能力仍由它自己的 sandbox 和审批设置管理。
 
 ### 接线
 
-`app/electron/src/common/computer-control.ts` 与 `app/electron/src/main/control/{host,panel,shell}.ts` 管理许可、打断与授权小窗；macOS 执行端在 `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift`，Windows 执行端在 `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`。agentd 的 `--computer-control-socket`、`--computer-control-token-file` 要成对给；没给就不注入 MCP。Codex 用每进程的 `mcp_servers.agentic_complex_desktop`，Claude 用临时 0600 的 `--mcp-config`。会话原有的权限模式不变。
+`app/electron/src/common/computer-control.ts` 与 `app/electron/src/main/control/{host,panel,shell}.ts` 管理许可、打断与授权小窗；macOS 执行端在 `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift`，Windows 执行端在 `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`。agentd 没给 `--computer-control-socket` 就不注入 MCP。Codex 用每进程的 `mcp_servers.agentic_complex_desktop`，Claude 用临时 0600 的 `--mcp-config`。会话原有的权限模式不变。
 
 关闭：在设置里关掉开关并重启后台，新会话就不再收到桌面工具；要立即停，用头顶「停止」。不需要撤销系统权限；要完全撤销，可以在系统设置里关掉 Agentic Complex 对应的权限。
 

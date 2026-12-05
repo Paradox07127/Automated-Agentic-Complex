@@ -18,7 +18,7 @@ def main():
     parser.add_argument("--exercise-fixture", action="store_true", help="Write synthetic text and press the fixture button, after manual task grants")
     args = parser.parse_args()
     run = args.support_dir / "run"
-    client = ComputerControlClient(ComputerControlConfig(str(run / "computer-control.sock"), str(run / "computer-control.token")), args.session, allow_control=args.exercise_fixture)
+    client = ComputerControlClient(ComputerControlConfig(str(run / "computer-control.sock")), args.session, allow_control=args.exercise_fixture)
     target = {"bundle_id": "local.agenticcomplex.controlfixture"}
     checks = []
 

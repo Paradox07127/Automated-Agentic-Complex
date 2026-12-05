@@ -126,7 +126,7 @@ test('the agentd command line follows C9 in a fixed order', () => {
     '--port', '48810', '--state-dir', '/state/agentd', '--interaction-preset', 'quiet', '--harness-site', 'harness.pi=/pi',
     '--component-store', '/state/components', '--component-index', 'http://127.0.0.1:8000/components-index.json',
     ...PLUGIN_IDS.flatMap((id) => [['light_ai', 'computer_use'].includes(id) ? '--plugin-on' : '--plugin-off', id]),
-    '--computer-control-socket', '/s/run/computer-control.sock', '--computer-control-token-file', '/s/run/computer-control.token',
+    '--computer-control-socket', '/s/run/computer-control.sock',
     '--share-page-text', '--share-window-text', '--share-typed-text', '--share-screenshots', '--no-redact',
     '--no-proactive', '--mute',
     '--tts-url', 'http://127.0.0.1:9888', '--tts-ssh-host', 'gpu', '--tts-ensure-host', 'gpu', '--tts-ensure-script', '/e.sh',
@@ -159,29 +159,27 @@ test('a proxy goes to agentd as HTTP_PROXY and HTTPS_PROXY in place of any case 
 });
 
 test("the helper's control.listen and agentd get one endpoint: a socket in <support>/run on macOS, a pipe per support dir on Windows", () => {
-  assert.deepEqual(controlEndpoint('/s', 'mac', 501), { path: '/s/run/computer-control.sock', tokenFile: '/s/run/computer-control.token' });
+  assert.equal(controlEndpoint('/s', 'mac', 501), '/s/run/computer-control.sock');
   const support = 'C:\\Users\\me\\AppData\\Roaming\\Agentic Complex';
   const win = controlEndpoint(support, 'windows', 0);
-  assert.match(win.path, /^\\\\\.\\pipe\\agentic-complex-[0-9a-f]{16}-computer-control$/);
-  assert.equal(win.tokenFile, `${support}\\run\\computer-control.token`);
-  assert.deepEqual(controlEndpoint(support, 'windows', 0), win);
-  assert.notEqual(controlEndpoint('C:\\Users\\you\\AppData\\Roaming\\Agentic Complex', 'windows', 0).path, win.path);
+  assert.match(win, /^\\\\\.\\pipe\\agentic-complex-[0-9a-f]{16}-computer-control$/);
+  assert.equal(controlEndpoint(support, 'windows', 0), win);
+  assert.notEqual(controlEndpoint('C:\\Users\\you\\AppData\\Roaming\\Agentic Complex', 'windows', 0), win);
   const ctx = { launcherScript: 'C:\\r\\agentd_launcher.py', parentPid: 42, character: '', platform: 'windows' as const, uid: 0 };
   const args = agentdArguments(config({ support_dir: support, plugins: { computer_use: true } }), ctx);
   const at = args.indexOf('--computer-control-socket');
-  assert.deepEqual(args.slice(at, at + 4), ['--computer-control-socket', win.path, '--computer-control-token-file', win.tokenFile]);
+  assert.deepEqual(args.slice(at, at + 2), ['--computer-control-socket', win]);
 });
 
-test("the control socket of the default support dir of a 12-byte login name fits the helper's 103 bytes, its token beside it", () => {
+test("the control socket of the default support dir of a 12-byte login name fits the helper's 103 bytes", () => {
   const support = '/Users/abcdefghijkl/Library/Application Support/local.agenticcomplex.companion';
-  const { path, tokenFile } = controlEndpoint(support, 'mac', 501);
+  const path = controlEndpoint(support, 'mac', 501);
   assert.ok(Buffer.byteLength(path) <= 103, path);
   assert.match(path, /^\/tmp\/agentic-complex-501-[0-9a-f]{16}\/computer-control\.sock$/);
-  assert.equal(tokenFile, path.replace(/\.sock$/, '.token'));
   const args = agentdArguments(config({ support_dir: support, plugins: { computer_use: true } }),
     { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: '', uid: 501 });
   const at = args.indexOf('--computer-control-socket');
-  assert.deepEqual(args.slice(at, at + 4), ['--computer-control-socket', path, '--computer-control-token-file', tokenFile]);
+  assert.deepEqual(args.slice(at, at + 2), ['--computer-control-socket', path]);
 });
 
 test('a packaged Windows app runs its plain python.exe with -I -B before the launcher; the macOS wrapper adds them itself', () => {

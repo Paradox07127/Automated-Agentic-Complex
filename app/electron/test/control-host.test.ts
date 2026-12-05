@@ -2,8 +2,7 @@
 // platform helper whose `control.listen` serves a real Unix socket in a temp dir (as the helper's ControlListen.swift
 // does), a fake socket client in agentd's place and a fake clock. Nothing here observes, acts on or reads a real window.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -56,7 +55,6 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
   const requests: [string, Record<string, unknown>][] = [];
   const logs: string[] = [];
   let server: Server | null = null;
-  let token = '';
   let lastConn = 0;
   const conns = new Map<number, Socket>();
   let observed = 0, ids = 0;
@@ -81,13 +79,11 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
     },
     'control.act': (p) => ok({ effect: p.action === 'set_value' ? 'confirmed' : 'unverifiable' }),
     'control.read': ok({ value: 'hello', title: 'To' }),
-    // ControlListen.swift in miniature: a 0700 directory, a 0600 token, one request per connection without its token.
+    // ControlListen.swift in miniature: a 0700 directory, one request per connection.
     'control.listen': async (p) => {
       if (server) return err('already_running');
-      const path = p.endpoint as string, tokenFile = p.token_file as string;
+      const path = p.endpoint as string;
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-      token = randomBytes(32).toString('hex');
-      writeFileSync(tokenFile, token, { mode: 0o600 });
       const s = server = createServer((socket) => {
         let data = '';
         socket.on('data', (chunk) => {
@@ -95,11 +91,6 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
           const at = data.indexOf('\n');
           if (at < 0) return;
           const request = JSON.parse(data.slice(0, at)) as Record<string, unknown>;
-          if (request.token !== token) {
-            socket.end(`${JSON.stringify({ id: request.id ?? null, error: { code: 'unauthorized', message: 'the token is not valid' } })}\n`);
-            return;
-          }
-          delete request.token;
           lastConn += 1;
           conns.set(lastConn, socket);
           host?.event('control.request', { conn: lastConn, request });
@@ -146,15 +137,15 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
   host.events.subscribe(null, (e: StreamEvent) => states.push(JSON.parse(e.data)));
   await settle(40);
 
-  /** agentd's client (tool_gateway/computer_use.py): one JSON line with the token, one line back. */
+  /** agentd's client (tool_gateway/computer_use.py): one JSON line, one line back. */
   const ask = (method: string, params: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): Promise<Reply> =>
     new Promise((resolve, reject) => {
-      const socket = createConnection(endpoint.path);
+      const socket = createConnection(endpoint);
       let data = '';
       socket.on('data', (chunk) => { data += chunk.toString('utf8'); });
       socket.on('end', () => { try { resolve(JSON.parse(data) as Reply); } catch (e) { reject(e); } });
       socket.on('error', reject);
-      socket.write(`${JSON.stringify({ id: `r-${method}`, method, params, session_id: 's1', token: readFileSync(endpoint.tokenFile, 'utf8'), ...extra })}\n`);
+      socket.write(`${JSON.stringify({ id: `r-${method}`, method, params, session_id: 's1', ...extra })}\n`);
     });
   const advance = async (ms: number) => {
     clock += ms;
@@ -191,21 +182,12 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
     get clock() { return clock; } };
 }
 
-test('start: control.listen on <support>/run/computer-control.sock and its token beside it, then the input monitor', { skip: UNIX_SOCKET }, async () => {
+test('start: control.listen on <support>/run/computer-control.sock, then the input monitor', { skip: UNIX_SOCKET }, async () => {
   const h = await setup();
   try {
-    assert.deepEqual(h.sent('control.listen')[0][1], { endpoint: h.endpoint.path, token_file: h.endpoint.tokenFile });
-    assert.ok(h.endpoint.path.endsWith('/run/computer-control.sock') && h.endpoint.tokenFile.endsWith('/run/computer-control.token'));
+    assert.deepEqual(h.sent('control.listen')[0][1], { endpoint: h.endpoint });
+    assert.ok(h.endpoint.endsWith('/run/computer-control.sock'));
     assert.deepEqual(h.sent('input.watch')[0][1], { enabled: true });
-  } finally { h.cleanup(); }
-});
-
-test('a request without the token is refused by the endpoint and never reaches the host', { skip: UNIX_SOCKET }, async () => {
-  const h = await setup();
-  try {
-    const r = await h.ask('desktop_status', {}, { token: 'nope' });
-    assert.equal(r.error?.code, 'unauthorized');
-    assert.equal(h.sent('permissions.status').length, 1);
   } finally { h.cleanup(); }
 });
 

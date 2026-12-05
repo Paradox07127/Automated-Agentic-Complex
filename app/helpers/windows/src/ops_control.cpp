@@ -1,12 +1,10 @@
 // control.listen and control.respond, with the control.request event: a named pipe whose DACL
-// admits this user alone, local clients only, and a token file with the same DACL. Each connection carries one
-// request of at most 64 KiB from a process of this user with the token; at most 4 connections read their request at
-// once. The request goes to the main process without its token; control.respond writes the answer and closes it.
-#define _CRT_RAND_S
+// admits this user alone, local clients only. Each connection carries one request of at most 64 KiB from a process of
+// this user; at most 4 connections read their request at once. The request goes to the main process; control.respond
+// writes the answer and closes it.
 #define NOMINMAX
 #include <windows.h>
 #include <sddl.h>
-#include <stdlib.h>
 
 #include <atomic>
 #include <cstdint>
@@ -41,8 +39,7 @@ std::atomic<bool> g_live{false};  // control.request events go out
 // Held while reading or changing everything below.
 std::mutex g_lock;
 bool g_taken = false;  // a control.listen succeeded or is past its first check
-std::wstring g_name, g_token_file;
-std::string g_token;
+std::wstring g_name;
 std::vector<BYTE> g_user;                  // this process's TOKEN_USER
 PSECURITY_DESCRIPTOR g_security = nullptr;  // this user only; kept for every pipe instance
 HANDLE g_first = nullptr;                   // control.listen's instance until the accept thread takes it
@@ -66,12 +63,6 @@ bool pipe_name(const std::wstring& name) {
     size_t prefix = std::wcslen(kPipePrefix);
     return name.size() > prefix && name.size() <= 256 && _wcsnicmp(name.c_str(), kPipePrefix, prefix) == 0 &&
            name.find(L'\\', prefix) == std::wstring::npos && name.find(L'\0') == std::wstring::npos;
-}
-
-// A drive-absolute file path: X:\ and a file name.
-bool file_path(const std::wstring& path) {
-    return path.size() > 3 && ((path[0] | 0x20) >= L'a' && (path[0] | 0x20) <= L'z') && path[1] == L':' &&
-           path[2] == L'\\' && path.back() != L'\\' && path.find(L'\0') == std::wstring::npos;
 }
 
 // The TOKEN_USER of process's token; empty when it cannot be read.
@@ -111,37 +102,6 @@ HANDLE make_instance(const std::wstring& name, PSECURITY_DESCRIPTOR security, bo
                             PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | (first ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0),
                             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                             PIPE_UNLIMITED_INSTANCES, kPipeBuffer, kPipeBuffer, 0, &attributes);
-}
-
-// 32 random bytes as lower-case hex; empty when rand_s fails.
-std::string fresh_token() {
-    std::string text;
-    for (int k = 0; k < 8; ++k) {
-        unsigned int word = 0;
-        if (rand_s(&word) != 0) return {};
-        char hex[9];
-        std::snprintf(hex, sizeof hex, "%08x", word);
-        text += hex;
-    }
-    return text;
-}
-
-// The token file made anew in its directory, which is made when missing; both get only this user's DACL when made.
-bool write_token(const std::wstring& path, const std::string& token, PSECURITY_DESCRIPTOR security) {
-    SECURITY_ATTRIBUTES attributes{sizeof attributes, security, FALSE};
-    std::wstring dir = path.substr(0, path.rfind(L'\\'));
-    if (dir.size() > 2 && !CreateDirectoryW(dir.c_str(), &attributes) && GetLastError() != ERROR_ALREADY_EXISTS) {
-        return false;
-    }
-    // An existing file would keep its own DACL: CreateFile applies attributes only to a file it creates.
-    DeleteFileW(path.c_str());
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, &attributes, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return false;
-    DWORD wrote = 0;
-    bool ok = WriteFile(file, token.data(), static_cast<DWORD>(token.size()), &wrote, nullptr) && wrote == token.size();
-    CloseHandle(file);
-    if (!ok) DeleteFileW(path.c_str());
-    return ok;
 }
 
 // One overlapped read or write that must finish by deadline (GetTickCount64); false on failure or the time running
@@ -201,14 +161,6 @@ bool same_user(HANDLE pipe, const std::vector<BYTE>& user) {
     return !theirs.empty() && EqualSid(sid_of(theirs), sid_of(user));
 }
 
-// Equal bytes, in time that depends on the length only.
-bool constant_time_equal(const std::string& a, const std::string& b) {
-    if (a.size() != b.size()) return false;
-    unsigned char diff = 0;
-    for (size_t k = 0; k < a.size(); ++k) diff |= static_cast<unsigned char>(a[k] ^ b[k]);
-    return diff == 0;
-}
-
 void stop_reading(HANDLE pipe, HANDLE event) {
     CloseHandle(pipe);
     CloseHandle(event);
@@ -250,11 +202,9 @@ void wait_answer(int64_t conn, HANDLE pipe, HANDLE done, HANDLE event) {
 
 void serve(HANDLE pipe) {
     std::vector<BYTE> user;
-    std::string token;
     {
         std::lock_guard<std::mutex> hold(g_lock);
         user = g_user;
-        token = g_token;
     }
     HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!event) {
@@ -268,22 +218,6 @@ void serve(HANDLE pipe) {
     if (!same_user(pipe, user) || !read_line(pipe, event, line) || !json::parse(line, request) ||
         request.type != json::Type::Obj) {
         return stop_reading(pipe, event);
-    }
-    const json::Value* sent = request.get("token");
-    if (!sent || sent->type != json::Type::Str || !constant_time_equal(sent->s, token)) {
-        json::Value error = json::object();
-        error.set("code", json::str("unauthorized"));
-        error.set("message", json::str("the token is not valid"));
-        json::Value refusal = json::object();
-        const json::Value* id = request.get("id");
-        refusal.set("id", id ? *id : json::null());
-        refusal.set("error", std::move(error));
-        write_all(pipe, event, json::dump(refusal) + "\n", GetTickCount64() + kIoMs);
-        return stop_reading(pipe, event);
-    }
-    json::Value forwarded = json::object();
-    for (size_t k = 0; k < request.keys.size(); ++k) {
-        if (request.keys[k] != "token") forwarded.set(request.keys[k], request.values[k]);
     }
     HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     int64_t conn = 0;
@@ -304,7 +238,7 @@ void serve(HANDLE pipe) {
     }
     json::Value data = json::object();
     data.set("conn", json::integer(conn));
-    data.set("request", std::move(forwarded));
+    data.set("request", std::move(request));
     send_event("control.request", std::move(data), g_live);
     wait_answer(conn, pipe, done, event);
 }
@@ -381,9 +315,8 @@ void start_accepting() {
     }
 }
 
-Outcome listen(const std::wstring& name, const std::wstring& token_file) {
+Outcome listen(const std::wstring& name) {
     if (!pipe_name(name)) return unavailable("the endpoint is not a name \\\\.\\pipe\\<name>");
-    if (!file_path(token_file)) return unavailable("the token file needs a drive-absolute path");
     std::vector<BYTE> user = token_user(GetCurrentProcess());
     PSECURITY_DESCRIPTOR security = user.empty() ? nullptr : only_user(user);
     if (!security) return unavailable("no DACL of this user could be made");
@@ -398,16 +331,7 @@ Outcome listen(const std::wstring& name, const std::wstring& token_file) {
         }
         return unavailable("the pipe could not be made (" + std::to_string(error) + ")");
     }
-    // After the pipe: a second listener must not replace the first one's token.
-    std::string token = fresh_token();
-    if (token.empty() || !write_token(token_file, token, security)) {
-        CloseHandle(pipe);
-        CloseHandle(stop);
-        LocalFree(security);
-        return unavailable("the token file could not be written");
-    }
     if (!commit(*this_request())) {
-        DeleteFileW(token_file.c_str());
         CloseHandle(pipe);
         CloseHandle(stop);
         LocalFree(security);
@@ -415,8 +339,6 @@ Outcome listen(const std::wstring& name, const std::wstring& token_file) {
     }
     std::lock_guard<std::mutex> hold(g_lock);
     g_name = name;
-    g_token_file = token_file;
-    g_token = token;
     g_user = std::move(user);
     g_security = security;
     g_first = pipe;
@@ -433,7 +355,7 @@ Outcome control_listen(const json::Value& params) {
         g_taken = true;
     }
     const std::string& endpoint = params.get("endpoint")->s;
-    Outcome out = listen(wide(endpoint), wide(params.get("token_file")->s));
+    Outcome out = listen(wide(endpoint));
     if (!out.ok) {
         std::lock_guard<std::mutex> hold(g_lock);
         g_taken = false;
@@ -471,5 +393,4 @@ void control_stop() {
     std::lock_guard<std::mutex> hold(g_lock);
     g_live = false;
     if (g_stop) SetEvent(g_stop);
-    if (!g_token_file.empty()) DeleteFileW(g_token_file.c_str());
 }

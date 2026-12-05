@@ -96,7 +96,7 @@ class OwnLedgerWiringTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="tgr-", dir="/tmp")
         self.manager = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
-                                      computer_control=ComputerControlConfig("/tmp/desktop.sock", "/tmp/desktop.token"))
+                                      computer_control=ComputerControlConfig("/tmp/desktop.sock"))
 
     def tearDown(self):
         self.manager.close()
@@ -113,7 +113,7 @@ class OwnLedgerWiringTest(unittest.TestCase):
             else:
                 config = json.loads(Path(args[args.index("--mcp-config") + 1]).read_text(encoding="utf-8"))["mcpServers"][SERVER_NAME]
             self.assertEqual(config["args"][config["args"].index("--ledger") + 1], expected)
-        self.assertNotIn("--ledger", ComputerControlConfig("/tmp/s", "/tmp/t").server("own:x", "read_only")["args"])
+        self.assertNotIn("--ledger", ComputerControlConfig("/tmp/s").server("own:x", "read_only")["args"])
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_delete_forgets_own_receipts(self):

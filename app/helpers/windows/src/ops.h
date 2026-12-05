@@ -79,8 +79,7 @@ std::string grab_window_frame(void* hwnd, unsigned& width, unsigned& height, std
 // ops_ocr.cpp
 Outcome ocr_recognize(const json::Value& params);
 
-// ops_control.cpp. control_stop closes the endpoint and deletes the token file; main calls it before
-// exiting.
+// ops_control.cpp. control_stop closes the endpoint; main calls it before exiting.
 Outcome control_listen(const json::Value& params);
 Outcome control_respond(const json::Value& params);
 void control_stop();

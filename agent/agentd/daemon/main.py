@@ -92,7 +92,6 @@ def parse_args(argv=None):
     parser.add_argument("--state-dir", default=paths.STATE_DIR_DEFAULT,
                         help="holds hook.token and ui-runtime.json (both 0600)")
     parser.add_argument("--computer-control-socket", help="Companion native desktop JSONL socket; omitted disables MCP bridge")
-    parser.add_argument("--computer-control-token-file", help="0600 credential for the native desktop socket")
     parser.add_argument("--privacy-config", help="Native config.json; re-read text consent before each decision dispatch")
     parser.add_argument("--hook-timeout", type=float, default=60.0,
                         help="PermissionRequest hook timeout configured in Claude/Codex")
@@ -213,8 +212,6 @@ def parse_args(argv=None):
     if args.describe:
         print(json.dumps(DESCRIBE, sort_keys=True, separators=(",", ":")))
         sys.exit(0)
-    if bool(args.computer_control_socket) != bool(args.computer_control_token_file):
-        parser.error("--computer-control-socket and --computer-control-token-file must be given together")
     args.repository = characters.Repository(args.character_catalog, isolate_damage=True)
     args.character = args.repository.startup(args.character)
     return args
@@ -582,8 +579,7 @@ def main(secret_store=None):
         start_optional(server, "observations", server.character_agent.observations.start)
     server.startup_stage = "sessions"
     if plugins.on("computer_use") and args.computer_control_socket:
-        server.computer_control = ComputerControlConfig(endpoint_path(args.computer_control_socket),
-                                                       str(Path(args.computer_control_token_file).expanduser().resolve()))
+        server.computer_control = ComputerControlConfig(endpoint_path(args.computer_control_socket))
     if plugins.on("coding_sessions") or plugins.on("personal_agent"):
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,

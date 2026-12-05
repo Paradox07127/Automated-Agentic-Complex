@@ -16,8 +16,6 @@ import stat
 import sys
 import time
 
-from infra.tokens import read_token
-
 if sys.platform == "win32":
     import _winapi
 
@@ -217,12 +215,11 @@ def pipe_exchange(name, payload, deadline):
 @dataclass(frozen=True)
 class ComputerControlConfig:
     socket_path: str
-    token_file: str
 
     def server(self, session_id, mode, ledger=None):
         """ledger: the runs.sqlite the facade writes desktop_act receipts into; None writes none."""
         return {"command": sys.executable, "args": ["-X", "utf8", str(Path(__file__).resolve().parents[1] / "tools" / "computer_use_mcp.py"),
-                "--socket", self.socket_path, "--token-file", self.token_file, "--session-id", session_id,
+                "--socket", self.socket_path, "--session-id", session_id,
                 "--mode", mode, *(("--ledger", str(ledger)) if ledger is not None else ())]}
 
 
@@ -242,22 +239,19 @@ class ComputerControlClient:
             raise ComputerUseError("unknown_snapshot", "Observe this target in the current task before acting or verifying")
         if method == "desktop_act":
             self.snapshots.clear()  # even a timed-out/permission-interrupted attempt must never be replayed blindly
-        token_file = getattr(self.config, "token_file", None)
         socket_path = getattr(self.config, "socket_path", None)
-        if not token_file or not socket_path:
-            raise ComputerUseError("bridge_unavailable", "Desktop endpoint or credentials are unavailable")
+        if not socket_path:
+            raise ComputerUseError("bridge_unavailable", "Desktop endpoint is unavailable")
         try:
-            token = read_token(token_file)
             check_endpoint(socket_path)
             request_id = secrets.token_hex(12)
-            request = {"id": request_id, "method": method, "params": params,
-                       "session_id": self.session_id, "token": token}
+            request = {"id": request_id, "method": method, "params": params, "session_id": self.session_id}
             if method == "desktop_observe" and effective_wait:
                 request["wait_for_permission"] = True
             if method == "desktop_act" and effective_wait:
                 request["wait_for_resume"] = True
             payload = json.dumps(request, allow_nan=False).encode() + b"\n"
-            if not token or len(payload) > MAX_REQUEST:
+            if len(payload) > MAX_REQUEST:
                 raise ComputerUseError("invalid_arguments", "Desktop request exceeds the bounded request limit")
             deadline = time.monotonic() + effective_timeout
             if sys.platform == "win32":
@@ -296,7 +290,7 @@ class ComputerControlClient:
         except socket.timeout:
             raise ComputerUseError("bridge_timeout", "Desktop request timed out; inspect status before retrying an action") from None
         except (OSError, ValueError):
-            raise ComputerUseError("bridge_unavailable", "Desktop endpoint or credentials are unavailable") from None
+            raise ComputerUseError("bridge_unavailable", "Desktop endpoint is unavailable") from None
         if method == "desktop_observe" and isinstance(result.get("snapshot_id"), str):
             target = result.get("target")
             if not isinstance(target, dict) or any(type(target.get(k)) is not int or

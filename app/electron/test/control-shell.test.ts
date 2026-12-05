@@ -73,14 +73,13 @@ test('--no-attention starts no computer control: the helper gets no control.list
   } finally { h.done(); }
 });
 
-test("each helper hello asks control.listen for this platform's endpoint of the support dir and its token file", async () => {
+test("each helper hello asks control.listen for this platform's endpoint of the support dir", async () => {
   const h = setup();
   try {
     assert.notEqual(h.control, null);
     h.control!.helper(true);
     await settle(30);
-    const { path, tokenFile } = controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0);
-    const endpoint = { endpoint: path, token_file: tokenFile };
+    const endpoint = { endpoint: controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0) };
     assert.deepEqual(h.sent('control.listen'), [endpoint]);
     assert.deepEqual(h.sent('input.watch'), [{ enabled: true }]);
     // A restarted helper has no endpoint (the supervisor does not replay control.listen).
@@ -149,8 +148,7 @@ test('a launch with computer_use off still gets the endpoint: turning it on and 
     assert.notEqual(h.control, null);
     h.control!.helper(true);
     await settle(30);
-    const { path, tokenFile } = controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0);
-    assert.deepEqual(h.sent('control.listen'), [{ endpoint: path, token_file: tokenFile }]);
+    assert.deepEqual(h.sent('control.listen'), [{ endpoint: controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0) }]);
     // No input is watched while it is off.
     assert.deepEqual(h.sent('input.watch'), []);
     assert.equal(await h.status(1), false);

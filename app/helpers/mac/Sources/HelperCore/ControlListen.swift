@@ -2,10 +2,9 @@ import Darwin
 import Foundation
 
 /// `control.listen` and `control.respond`: a Unix socket in a directory of this
-/// user (0700), a 0600 token file next to it, connections of this user only, one request of at most 64 KiB per
-/// connection, its token compared in constant time, and at most 4 connections reading their request at once. Each
-/// request goes to the main process as `control.request` without its token; `control.respond` writes the answer and
-/// closes the connection.
+/// user (0700), connections of this user only, one request of at most 64 KiB per connection, and at most 4
+/// connections reading their request at once. Each request goes to the main process as `control.request`;
+/// `control.respond` writes the answer and closes the connection.
 enum ControlListen {
     static let maxPathBytes = 103
     static let maxConnections = 4
@@ -15,16 +14,12 @@ enum ControlListen {
         let fd: Int32
         let source: DispatchSourceRead
         let endpoint: String
-        let tokenFile: String
-        let token: [UInt8]
         var accepting = false
 
-        init(fd: Int32, source: DispatchSourceRead, endpoint: String, tokenFile: String, token: [UInt8]) {
+        init(fd: Int32, source: DispatchSourceRead, endpoint: String) {
             self.fd = fd
             self.source = source
             self.endpoint = endpoint
-            self.tokenFile = tokenFile
-            self.token = token
         }
     }
 
@@ -44,19 +39,17 @@ enum ControlListen {
 
     private static func unavailable(_ why: String) -> Outcome { .failure(code: "endpoint_unavailable", message: why) }
 
-    /// The checks on the two paths alone; nil when they pass.
-    static func pathProblem(endpoint: String, tokenFile: String) -> String? {
-        guard endpoint.hasPrefix("/"), tokenFile.hasPrefix("/") else { return "the endpoint and the token file need absolute paths" }
-        guard !endpoint.contains("\0"), !tokenFile.contains("\0") else { return "the endpoint or the token file holds a NUL" }
+    /// The checks on the path alone; nil when they pass.
+    static func pathProblem(endpoint: String) -> String? {
+        guard endpoint.hasPrefix("/") else { return "the endpoint needs an absolute path" }
+        guard !endpoint.contains("\0") else { return "the endpoint holds a NUL" }
         guard endpoint.utf8.count <= maxPathBytes else { return "the endpoint is longer than 103 bytes" }
-        guard !endpoint.hasSuffix("/"), !tokenFile.hasSuffix("/"), endpoint != tokenFile else { return "the endpoint and the token file need two file names" }
-        let dir = (endpoint as NSString).deletingLastPathComponent
-        guard dir == (tokenFile as NSString).deletingLastPathComponent else { return "the token file must be in the endpoint's directory" }
+        guard !endpoint.hasSuffix("/") else { return "the endpoint needs a file name" }
         return nil
     }
 
     static func listen(_ params: [String: Any], _ request: Request) -> Outcome {
-        let endpoint = params["endpoint"] as! String, tokenFile = params["token_file"] as! String
+        let endpoint = params["endpoint"] as! String
         let first = lock.withLock { () -> Bool in
             guard listener == nil, !starting else { return false }
             starting = true
@@ -64,7 +57,7 @@ enum ControlListen {
         }
         guard first else { return .failure(code: "already_running", message: "this helper listens already") }
         defer { lock.withLock { starting = false } }
-        if let problem = pathProblem(endpoint: endpoint, tokenFile: tokenFile) { return unavailable(problem) }
+        if let problem = pathProblem(endpoint: endpoint) { return unavailable(problem) }
         let dir = (endpoint as NSString).deletingLastPathComponent
         do {
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -76,30 +69,16 @@ enum ControlListen {
             return unavailable("the endpoint's directory is no directory of this user")
         }
         if accepts(endpoint) { return .failure(code: "already_running", message: "another process listens on the endpoint") }
-        // Only what an earlier listener leaves is replaced: this user's token file and socket.
-        for (path, kind) in [(tokenFile, S_IFREG), (endpoint, S_IFSOCK)] where lstat(path, &info) == 0 {
-            guard info.st_mode & S_IFMT == kind, info.st_uid == getuid() else {
-                return unavailable("\(path) exists and is no \(kind == S_IFREG ? "token file" : "socket") of this user")
+        // Only what an earlier listener leaves is replaced: this user's socket.
+        if lstat(endpoint, &info) == 0 {
+            guard info.st_mode & S_IFMT == S_IFSOCK, info.st_uid == getuid() else {
+                return unavailable("\(endpoint) exists and is no socket of this user")
             }
-        }
-        var token = [UInt8](repeating: 0, count: 32)
-        arc4random_buf(&token, token.count)
-        let text = Array(token.map { String(format: "%02x", $0) }.joined().utf8)
-        // The directory is this user's alone; the token file is made anew and never followed as a link.
-        unlink(tokenFile)
-        let file = Darwin.open(tokenFile, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard file >= 0 else { return unavailable("the token file could not be made") }
-        let wrote = fchmod(file, 0o600) == 0 && writeAll(file, text)
-        close(file)
-        guard wrote else {
-            unlink(tokenFile)
-            return unavailable("the token file could not be written")
         }
         unlink(endpoint)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0, var address = address(endpoint) else {
             if fd >= 0 { close(fd) }
-            unlink(tokenFile)
             return unavailable("no socket could be made")
         }
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
@@ -110,11 +89,10 @@ enum ControlListen {
         guard bound, chmod(endpoint, 0o600) == 0, Darwin.listen(fd, Int32(maxConnections)) == 0 else {
             close(fd)
             unlink(endpoint)
-            unlink(tokenFile)
             return unavailable("the endpoint could not be bound")
         }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        let made = Listener(fd: fd, source: source, endpoint: endpoint, tokenFile: tokenFile, token: text)
+        let made = Listener(fd: fd, source: source, endpoint: endpoint)
         source.setEventHandler { acceptAll(made) }
         source.setCancelHandler { close(fd) }
         guard request.commit() else {
@@ -122,7 +100,6 @@ enum ControlListen {
             source.cancel()
             source.resume()
             unlink(endpoint)
-            unlink(tokenFile)
             return .cancelled
         }
         lock.withLock { listener = made }
@@ -154,14 +131,13 @@ enum ControlListen {
         return .success(["sent": true])
     }
 
-    /// Shutdown and stdin closing: the endpoint and the token file go.
+    /// Shutdown and stdin closing: the endpoint goes.
     static func stop() {
         lock.withLock {
             guard let listener else { return }
             if !listener.accepting { listener.source.resume() }
             listener.source.cancel()
             unlink(listener.endpoint)
-            unlink(listener.tokenFile)
             self.listener = nil
             for (_, conn) in waiting { conn.source.cancel() }
             waiting.removeAll()
@@ -221,16 +197,7 @@ enum ControlListen {
         var timeout = timeval(tv_sec: ioSeconds, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-        guard let line = readLine(fd, most: C12Ops.Limits.controlListenLineBytes), var request = JSON.parse(line) as? [String: Any] else { return closed(fd) }
-        guard let sent = request["token"] as? String, constantTimeEqual(Array(sent.utf8), from.token) else {
-            let refusal: [String: Any] = ["id": request["id"] ?? NSNull(), "error": ["code": "unauthorized", "message": "the token is not valid"]]
-            if var data = JSON.dump(refusal) {
-                data.append(0x0A)
-                _ = writeAll(fd, Array(data))
-            }
-            return closed(fd)
-        }
-        request.removeValue(forKey: "token")
+        guard let line = readLine(fd, most: C12Ops.Limits.controlListenLineBytes), let request = JSON.parse(line) as? [String: Any] else { return closed(fd) }
         // The slot is for reading: the main process bounds the requests it runs and lets desktop_cancel past them.
         lock.withLock { open -= 1 }
         let hangUp = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
@@ -288,11 +255,5 @@ enum ControlListen {
         guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &credentials, &length) == 0,
               length == socklen_t(MemoryLayout<xucred>.size), credentials.cr_version == UInt32(XUCRED_VERSION) else { return nil }
         return credentials.cr_uid
-    }
-
-    /// Equal bytes, in time that depends on the length only.
-    static func constantTimeEqual(_ a: [UInt8], _ b: [UInt8]) -> Bool {
-        guard a.count == b.count else { return false }
-        return zip(a, b).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
     }
 }

@@ -80,12 +80,11 @@ def serve(client, source=sys.stdin.buffer, output=sys.stdout, ledger=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--socket", required=True)
-    parser.add_argument("--token-file", required=True)
     parser.add_argument("--session-id", required=True)
     parser.add_argument("--mode", choices=("read_only", "workspace_write"), default="read_only")
     parser.add_argument("--ledger")
     args = parser.parse_args()
-    client = desktop.session_client(ComputerControlConfig(args.socket, args.token_file), args.session_id, args.mode)
+    client = desktop.session_client(ComputerControlConfig(args.socket), args.session_id, args.mode)
     serve(client, ledger=open_ledger(args.ledger) if args.ledger else None)
 
 

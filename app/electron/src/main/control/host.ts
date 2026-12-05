@@ -19,8 +19,8 @@ import { shellPlatform } from '../platform/index.ts';
 export interface ControlPorts {
   /** `signal`'s abort sends C12 `cancel` for the request in flight. */
   helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<HelperAnswer> };
-  /** `control.listen`'s endpoint and token file (common/agentd.ts `controlEndpoint`). */
-  endpoint: { path: string; tokenFile: string };
+  /** `control.listen`'s endpoint (common/agentd.ts `controlEndpoint`). */
+  endpoint: string;
   /** config.json's `computer_use` plug-in now; false while config.json fails to load. */
   enabled(): boolean;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -688,8 +688,7 @@ export class ControlHost {
   }
 
   private async listen(): Promise<void> {
-    const { path, tokenFile } = this.ports.endpoint;
-    const r = await this.ports.helper.request('control.listen', { endpoint: path, token_file: tokenFile });
+    const r = await this.ports.helper.request('control.listen', { endpoint: this.ports.endpoint });
     if (!r.ok) this.ports.log(`computer control: control.listen failed code=${r.error.code}`);
     // While computer use is off no input is watched; a grant starts the monitor.
     if (this.ports.enabled()) await this.watchInput();

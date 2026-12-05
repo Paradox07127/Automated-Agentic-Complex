@@ -61,7 +61,7 @@ enum C12Ops {
         Op(name: "control.observe", platforms: .both, params: [("pid", "int+"), ("window_id", "int+")], optional: [("include_text", "bool"), ("include_image", "bool"), ("max_elements", "int+"), ("max_text_scalars", "int+")], oneOf: []),
         Op(name: "control.act", platforms: .both, params: [("snapshot_id", "str+"), ("action", "enum(press|set_value|type|click|scroll)")], optional: [("element_id", "str+"), ("text", "str"), ("x", "num"), ("y", "num"), ("delta_y", "int")], oneOf: []),
         Op(name: "control.read", platforms: .both, params: [("snapshot_id", "str+"), ("element_id", "str+")], optional: [], oneOf: []),
-        Op(name: "control.listen", platforms: .both, params: [("endpoint", "str+"), ("token_file", "str+")], optional: [], oneOf: []),
+        Op(name: "control.listen", platforms: .both, params: [("endpoint", "str+")], optional: [], oneOf: []),
         Op(name: "control.respond", platforms: .both, params: [("conn", "int+"), ("response", "obj")], optional: [], oneOf: []),
         Op(name: "permissions.status", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "permissions.request", platforms: .both, params: [("kind", "enum(accessibility|screenRecording|microphone|automation|browserAutomation|inputMonitoring|notifications)")], optional: [], oneOf: []),

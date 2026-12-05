@@ -1,7 +1,6 @@
 """Native socket/MCP loop and own-session wiring; no model API or real desktop input in these tests."""
 import base64
 import concurrent.futures
-import contextlib
 import io
 import json
 import os
@@ -29,7 +28,6 @@ from tool_gateway.computer_use import (ComputerControlConfig, ComputerControlCli
 from daemon.main import parse_args
 from sessions.lifecycle import SessionRun
 from sessions.own import CodexProcess, OwnSession, SessionManager, real_argv
-from infra.tokens import write_secret
 from tools import computer_use_mcp
 
 if sys.platform == "win32":
@@ -44,9 +42,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "computer_use_mcp.py"
 class Native:
     def __init__(self, folder):
         self.path = str(Path(folder) / "desktop.sock")
-        self.token = Path(folder) / "desktop.token"
-        write_secret(self.token, "native-secret\n")
-        self.config = ComputerControlConfig(self.path, str(self.token))
+        self.config = ComputerControlConfig(self.path)
         self.requests, self.reply, self.observations = [], None, 0
         self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.socket.bind(self.path)
@@ -97,7 +93,7 @@ class Native:
 
 class ComputerControlGrantTest(unittest.TestCase):
     def setUp(self):
-        self.client = ComputerControlClient(ComputerControlConfig("/fake/control.sock", "/fake/control.token"),
+        self.client = ComputerControlClient(ComputerControlConfig("/fake/control.sock"),
                                             "own:test", allow_control=True)
         self.connection = Mock()
         self.connection.__enter__ = Mock(return_value=self.connection)
@@ -114,8 +110,7 @@ class ComputerControlGrantTest(unittest.TestCase):
                 reply = {"id": request["id"], "result": {"snapshot_id": "s", "target": TARGET}}
             self.connection.recv.return_value = json.dumps(reply).encode() + b"\n"
         self.connection.sendall.side_effect = send
-        for replacement in (patch("tool_gateway.computer_use.read_token", return_value="fake-secret"),
-                            patch("tool_gateway.computer_use.os.lstat", return_value=types.SimpleNamespace(st_mode=stat.S_IFSOCK, st_uid=os.getuid())),
+        for replacement in (patch("tool_gateway.computer_use.os.lstat", return_value=types.SimpleNamespace(st_mode=stat.S_IFSOCK, st_uid=os.getuid())),
                             patch("tool_gateway.computer_use.socket.socket", return_value=self.connection)):
             replacement.start()
             self.addCleanup(replacement.stop)
@@ -187,7 +182,7 @@ class ComputerUseTest(unittest.TestCase):
         self.client.call("desktop_observe", OBSERVE)
         verified = self.client.call("desktop_verify", {"snapshot_id": "snap-2", "element_id": "e1", "expected_value": "draft"})
         self.assertEqual(verified["effect"], "confirmed")
-        self.assertTrue(all(r["session_id"] == "own:test" and r["token"] == "native-secret" for r in self.native.requests))
+        self.assertTrue(all(r["session_id"] == "own:test" and "token" not in r for r in self.native.requests))
         self.client.call("desktop_cancel", {})
         self.assertEqual(self.client.snapshots, {})
 
@@ -272,7 +267,7 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(self.native.requests, [])
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
-    def test_timeout_wrong_response_identity_and_bad_secrets_fail_closed(self):
+    def test_timeout_and_wrong_response_identity_fail_closed(self):
         self.native.reply = lambda r: {"id": "other", "result": {}}
         with self.assertRaises(ComputerUseError) as error:
             self.client.call("desktop_status", {})
@@ -282,9 +277,6 @@ class ComputerUseTest(unittest.TestCase):
         with self.assertRaises(ComputerUseError) as error:
             self.client.call("desktop_status", {})
         self.assertEqual(error.exception.code, "bridge_timeout")
-        os.chmod(self.native.token, 0o644)
-        with self.assertRaises(ComputerUseError):
-            self.client.call("desktop_status", {})
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_images_are_mcp_image_blocks_and_absent_from_text(self):
@@ -377,18 +369,10 @@ class Pipe:
 
 @unittest.skipUnless(sys.platform == "win32", "the desktop endpoint is a named pipe on Windows only")
 class PipeClientTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="cc-")
-        self.token = Path(self.tmp.name) / "computer-control.token"
-        write_secret(self.token, "native-secret")
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
     def call(self, reply, timeout=5):
         pipe = Pipe(reply)
         try:
-            client = ComputerControlClient(ComputerControlConfig(pipe.name, str(self.token)), "own:test", timeout=timeout)
+            client = ComputerControlClient(ComputerControlConfig(pipe.name), "own:test", timeout=timeout)
             return client.call("desktop_status", {}), pipe.requests
         finally:
             pipe.close()
@@ -397,7 +381,7 @@ class PipeClientTest(unittest.TestCase):
         result, requests = self.call(lambda r: json.dumps({"id": r["id"], "result": {"enabled": True}}).encode() + b"\n")
         self.assertEqual(result, {"enabled": True})
         self.assertEqual({k: v for k, v in requests[0].items() if k != "id"},
-                         {"method": "desktop_status", "params": {}, "session_id": "own:test", "token": "native-secret"})
+                         {"method": "desktop_status", "params": {}, "session_id": "own:test"})
 
     def test_helper_errors_timeouts_and_hang_ups_are_tool_errors(self):
         unsupported = {"code": "native_error", "message": "桌面工具未能完成"}
@@ -408,7 +392,7 @@ class PipeClientTest(unittest.TestCase):
             self.assertEqual(error.exception.code, code)
 
     def test_no_pipe_is_bridge_unavailable(self):
-        client = ComputerControlClient(ComputerControlConfig(f"\\\\.\\pipe\\cc-absent-{secrets.token_hex(4)}", str(self.token)), "own:test")
+        client = ComputerControlClient(ComputerControlConfig(f"\\\\.\\pipe\\cc-absent-{secrets.token_hex(4)}"), "own:test")
         with self.assertRaises(ComputerUseError) as error:
             client.call("desktop_status", {})
         self.assertEqual(error.exception.code, "bridge_unavailable")
@@ -426,7 +410,7 @@ class PipeClientTest(unittest.TestCase):
 class OwnComputerWiringTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="cw-", dir="/tmp")
-        self.config = ComputerControlConfig("/tmp/desktop.sock", "/tmp/desktop.token")
+        self.config = ComputerControlConfig("/tmp/desktop.sock")
         self.manager = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
                                       computer_control=self.config)
 
@@ -456,11 +440,9 @@ class OwnComputerWiringTest(unittest.TestCase):
         self.assertEqual(self.manager.process_argv(session, original), original)
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
-    def test_cli_requires_both_flags_and_defaults_off(self):
+    def test_cli_takes_the_socket_and_defaults_off(self):
         self.assertIsNone(parse_args([]).computer_control_socket)
-        self.assertEqual(parse_args(["--computer-control-socket", "/tmp/s", "--computer-control-token-file", "/tmp/t"]).computer_control_token_file, "/tmp/t")
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            parse_args(["--computer-control-socket", "/tmp/s"])
+        self.assertEqual(parse_args(["--computer-control-socket", "/tmp/s"]).computer_control_socket, "/tmp/s")
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_only_scoped_codex_approval_form_reaches_existing_user_broker(self):

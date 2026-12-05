@@ -32,7 +32,7 @@
   "renderer": ["metal-avatar-host", "AgenticComplexMetalAvatar"],
   "web-ui": ["web/dist", "Resources/ui", "main.html", "stack.html", "ui-bridge", "routes.json"],
   "host": ["app/electron", "app/helpers/mac", "parent_watch.py", "config.json", "activity-recorder-stats.json", "agentic-complex-hook", "computer-control.sock",
-   "computer-control.token", "avatar.sock", "composition.lock.json", "distribution.json", "agentd.log", "avatar.log", "companion.log"],
+   "avatar.sock", "composition.lock.json", "distribution.json", "agentd.log", "avatar.log", "companion.log"],
   "characters": ["current.json", "character.json", "actions.json", "affordance-uses.json", "blend-times.json",
    "bone-physics.json", "bundle.json", "composites.json", "facial-animations.json", "intent-motion-map.json", "motion-media.json",
    "motion-graph.json", "motion-metadata.json", "rig-profile.json", "seat-anchors.json", "shared-interactions.json", "supplemental-clips.json",

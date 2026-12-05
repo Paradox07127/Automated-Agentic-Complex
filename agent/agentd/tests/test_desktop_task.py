@@ -271,7 +271,7 @@ class DesktopTaskTests(unittest.TestCase):
     def test_offered_for_image_kernels_with_an_enabled_bridge(self):
         module = self.module()
         from tool_gateway.computer_use import ComputerControlConfig
-        bridge = ComputerControlConfig('/unused', '/unused')
+        bridge = ComputerControlConfig('/unused')
         cases = [({'backend': 'codex', 'auth_source': 'existing_login'}, None, True, True, True),
                  ({'backend': 'claude', 'auth_source': 'existing_login'}, None, True, True, True),
                  ({'backend': 'pi', 'auth_source': 'api_key'}, None, True, True, True),

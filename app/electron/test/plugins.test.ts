@@ -27,8 +27,8 @@ test('agentd gets one --plugin-on or --plugin-off for every plug-in: by default 
   const flags = Object.fromEntries(pluginFlags(on).map(([flag, id]) => [id, flag]));
   assert.deepEqual([flags.screen_awareness, flags.light_ai, flags.computer_use, flags.coding_sessions],
     ['--plugin-on', '--plugin-off', '--plugin-on', '--plugin-off']);
-  assert.deepEqual(on.slice(on.indexOf('--computer-control-socket'), on.indexOf('--computer-control-socket') + 4),
-    ['--computer-control-socket', '/s/run/computer-control.sock', '--computer-control-token-file', '/s/run/computer-control.token']);
+  assert.deepEqual(on.slice(on.indexOf('--computer-control-socket'), on.indexOf('--computer-control-socket') + 2),
+    ['--computer-control-socket', '/s/run/computer-control.sock']);
 });
 
 test('config.json without `plugins` reads the registry defaults; an id it names takes its value', () => {
