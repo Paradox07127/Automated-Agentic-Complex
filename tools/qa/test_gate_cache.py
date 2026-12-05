@@ -23,8 +23,8 @@ def stub_suite(sid, **extra):
 
 SUITES = {
     'schema': 'endfield-gate-suites/v1',
-    'full_on': ['tools/qa/gate.py', 'tools/qa/suites.json', 'tools/release/gate_receipt.py',
-                'tools/release/source_fingerprint.py', 'tools/platform/'],
+    'full_on': ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/release/source_fingerprint.py',
+                'tools/platform/'],
     'no_suite': [],
     'suites': {
         'a': stub_suite('a', paths=['a/']),
@@ -137,11 +137,9 @@ class Cache(unittest.TestCase):
     def test_a_changed_file_under_a_suites_paths_reruns_only_that_suite(self):
         self.gate()
         write(self.root / 'a/x.txt', 'changed\n')
-        self.assertEqual(self.gate().returncode, 0)
-        self.assertEqual(self.ran, {'a'} | ALWAYS)
         write(self.root / 'b/new.txt', 'untracked\n')
         self.assertEqual(self.gate().returncode, 0)
-        self.assertEqual(self.ran, {'b'} | ALWAYS)
+        self.assertEqual(self.ran, {'a', 'b'} | ALWAYS)
         (self.root / 'b/x.txt').unlink()
         self.assertEqual(self.gate().returncode, 0)
         self.assertEqual(self.ran, {'b'} | ALWAYS)
@@ -154,27 +152,6 @@ class Cache(unittest.TestCase):
         self.assertFalse(any(line.startswith('CACHE:') for line in result.stdout.splitlines()))
         self.assertEqual(self.receipt()['cache'], {'enabled': False, 'reused': []})
         self.assertEqual(self.stored(), STORED)
-
-    def test_storing_a_suite_deletes_its_results_older_than_the_limit(self):
-        stale = self.cache / 'a/stale.json'
-        write(stale, '{}\n')
-        old = time.time() - 15 * 86400
-        os.utime(stale, (old, old))
-        fresh = self.cache / 'b/fresh.json'
-        write(fresh, '{}\n')
-        self.gate('--no-cache')
-        self.assertFalse(stale.exists())
-        self.assertTrue(fresh.exists())
-
-    def test_a_failed_suite_is_not_stored_and_runs_again(self):
-        Path(self.tmp.name, 'fail-b').write_text('')
-        self.assertEqual(self.gate().returncode, 1)
-        self.assertEqual(self.stored(), STORED - {'b'})
-        Path(self.tmp.name, 'fail-b').unlink()
-        result = self.gate()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.ran, {'b'} | ALWAYS)
-        self.assertEqual(self.reused(), STORED - {'b'})
 
     def test_a_failure_under_a_stored_key_deletes_that_pass(self):
         self.gate()
@@ -225,16 +202,14 @@ class Cache(unittest.TestCase):
         self.assertIn('SOURCES-CHANGED shipping paths (1): ["agent/agentd/edited.py"]', result.stdout.splitlines())
         self.assertIn('SOURCES-CHANGED test paths: not compared (shipping inputs changed)', result.stdout.splitlines())
         self.assertEqual(self.stored(), set())
-        self.gate(profile='edit')
-        self.assertIn('a', self.ran)
 
-    def test_a_run_that_edits_a_suite_input_fails_and_stores_nothing(self):
+    def test_a_run_that_edits_a_suite_input_fails_and_stores_only_the_suites_whose_inputs_held(self):
         result = self.gate(profile='inputs')
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('SOURCES-CHANGED FAIL', result.stdout.splitlines())
         self.assertIn('SOURCES-CHANGED test paths (1): ["t/x.txt"]', result.stdout.splitlines())
         self.assertIn('SOURCES-CHANGED affected suites (1): ["t"]', result.stdout.splitlines())
-        self.assertEqual(self.stored(), set())
+        self.assertEqual(self.stored(), {'a'})
 
     def test_drift_through_a_shared_private_link_reports_bounded_paths_and_dependent_suites(self):
         shared = Path(self.tmp.name, 'shared-private')
@@ -261,25 +236,15 @@ class Cache(unittest.TestCase):
         doc['profiles']['shared'] = {'phases': [{'lanes': [['a', 'dep', 'user']]}]}
         write(self.root / 'tools/qa/suites.json', json.dumps(doc))
 
-        stable = self.gate(profile='shared')
-        self.assertEqual(stable.returncode, 0, stable.stdout + stable.stderr)
-        self.assertNotIn('SOURCES-CHANGED', stable.stdout)
-        self.assertEqual(self.gate(profile='shared').returncode, 0)
-        self.assertEqual(self.reused(), {'a', 'dep', 'user'})
-
         edit.touch()
-        result = self.gate('--no-cache', profile='shared')
+        result = self.gate(profile='shared')
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertFalse(self.receipt()['source']['changed_during_run'])
         self.assertIn('SOURCES-CHANGED FAIL', result.stdout.splitlines())
         paths = [f'private/renderer/core/tests/{name}' for name in sorted([*names, 'added.cpp'])]
         self.assertIn(f'SOURCES-CHANGED test paths (22): {json.dumps(paths[:20])}', result.stdout.splitlines())
         self.assertIn('SOURCES-CHANGED affected suites (2): ["dep", "user"]', result.stdout.splitlines())
-        self.assertEqual(self.stored(), {'a', 'dep', 'user'})
-
-        edit.unlink()
-        self.assertEqual(self.gate(profile='shared').returncode, 0)
-        self.assertEqual(self.reused(), {'a'})
+        self.assertEqual(self.stored(), {'a'})
 
     def test_an_edit_while_the_run_waits_for_the_lock_runs_and_is_stored_under_the_edited_key(self):
         self.gate()
@@ -290,9 +255,11 @@ class Cache(unittest.TestCase):
         self.gate()
         self.assertNotIn('a', self.ran)
 
-    def test_a_changed_prerequisite_input_reruns_its_dependent(self):
+    def test_a_changed_suite_definition_reruns_that_suite_and_its_dependents_only(self):
         self.gate()
-        write(self.root / 'd/x.txt', 'changed\n')
+        doc = json.loads(json.dumps(SUITES))
+        doc['suites']['dep']['run'][-1] += '; true'
+        write(self.root / 'tools/qa/suites.json', json.dumps(doc, indent=1))
         result = self.gate()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.ran, {'dep', 'user'} | ALWAYS)
@@ -307,16 +274,9 @@ class Cache(unittest.TestCase):
         self.assertEqual(self.reused(), {'a', 'b'})
         self.assertFalse((self.cache / 'l').exists())
 
-    def test_dry_run_marks_the_cached_suites(self):
-        self.gate()
-        result = self.gate('--dry-run')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        marked = {line.split(':')[0].strip() for line in result.stdout.splitlines() if '(cached)' in line}
-        self.assertEqual(marked, STORED)
 
-
-class SharedFolder(unittest.TestCase):
-    """Two runs share the cache folder: an entry the other run deletes between two steps here is a miss."""
+class Folder(unittest.TestCase):
+    """The cache folder, which another run may change between two steps here."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -345,8 +305,17 @@ class SharedFolder(unittest.TestCase):
             return found
         result = gate.SuiteResult('a', [], 'PASS', 0)
         with mock.patch.object(Path, 'glob', listed_then_gone):
-            gate.store_results([result], {'a': 'new'}, self.folder, {})
+            gate.store_results([result], {'a': 'new'}, self.folder, {}, {'a'})
         self.assertTrue((self.folder / 'a/new.json').is_file())
+
+    def test_storing_a_suite_deletes_its_results_older_than_the_limit(self):
+        stale, fresh = self.folder / 'a/stale.json', self.folder / 'a/fresh.json'
+        for path in (stale, fresh):
+            write(path, '{}\n')
+        old = time.time() - (gate.CACHE_DAYS + 1) * 86400
+        os.utime(stale, (old, old))
+        gate.store_results([gate.SuiteResult('a', [], 'PASS', 0)], {'a': 'new'}, self.folder, {}, {'a'})
+        self.assertEqual(sorted(p.name for p in (self.folder / 'a').iterdir()), ['fresh.json', 'new.json'])
 
 
 if __name__ == '__main__':

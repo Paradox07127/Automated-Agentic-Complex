@@ -161,23 +161,17 @@ class ArtifactSmokeTests(unittest.TestCase):
         with mock.patch.object(artifact_smoke, 'processes', side_effect=self.stub_processes):
             return self.smoke(app, port=48812, **timeouts)
 
-    def test_stub_app_passes(self):
-        result = self.smoke(stub_app(self.root))
-        self.assertEqual(result['result'], 'PASS', result)
-        self.assertEqual(result['layout'], 'portable')
-        self.assertEqual(result['leftover'], [])
-        self.assertNotIn('normal_launch', result)
-        self.assertFalse(Path(result['support_dir']).exists())
-
-    def test_main_writes_the_result_and_exits_zero(self):
+    def test_a_stub_app_passes_and_main_writes_the_result_and_exits_zero(self):
         app, output = stub_app(self.root), self.root / 'smoke.json'
         run = subprocess.run([sys.executable, '-I', '-B', str(Path(artifact_smoke.__file__)), '--app', str(app), '--fingerprint', F,
             '--port', str(free_port()), '--output', str(output)], capture_output=True, text=True, timeout=120)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertEqual(json.loads(output.read_text())['result'], 'PASS')
+        result = json.loads(output.read_text())
+        self.assertEqual((result['result'], result['layout'], result['leftover']), ('PASS', 'portable', []), result)
+        self.assertFalse(Path(result['support_dir']).exists())
 
     def test_missing_hello_fails(self):
-        result = self.smoke(stub_app(self.root, hello=False), hello_s=3)
+        result = self.smoke(stub_app(self.root, hello=False), hello_s=1)
         self.assertEqual(result['result'], 'FAIL')
         self.assertIn('HOSTLINK hello', result['error'])
 
@@ -198,7 +192,7 @@ class ArtifactSmokeTests(unittest.TestCase):
         self.assertEqual(result['result'], 'PASS', result)
 
     def test_child_left_running_after_quit_fails_and_is_killed(self):
-        result = self.smoke(stub_app(self.root, reap=False), quit_s=3)
+        result = self.smoke(stub_app(self.root, reap=False), quit_s=1)
         self.assertEqual(result['result'], 'FAIL')
         self.assertIn('still running', result['error'])
         self.assertTrue(any('server.py' in line for line in result['leftover']), result)

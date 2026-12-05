@@ -111,7 +111,7 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.labels(), [('holder', True)])
 
-    def test_a_long_wait_does_not_fail_and_names_the_holder(self):
+    def test_a_waiter_names_the_holder_and_status_lists_both(self):
         holder = self.start('gpu', 'gate:other-checkout', *self.blocker('holder'))
         until(lambda: self.order() == ['holder'])
         err = self.dir / 'waiter.err'
@@ -119,9 +119,11 @@ class FifoLock(unittest.TestCase):
             waiter = subprocess.Popen(['bash', str(SCRIPT), 'probe', 'true'], env=self.env, stderr=stream)
         self.addCleanup(lambda: (waiter.kill(), waiter.wait()))
         until(lambda: 'lock gpu: probe waits at position 2 for gate:other-checkout since ' in err.read_text())
-        began = time.monotonic()
-        until(lambda: waiter.poll() is not None or time.monotonic() - began > 3)
-        self.assertIsNone(waiter.poll())
+        done = subprocess.run([sys.executable, '-I', str(FIFO), 'status'], env=self.env, capture_output=True, text=True,
+                              timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('  holds: gate:other-checkout since ', done.stdout)
+        self.assertIn('  waits at 2: probe since ', done.stdout)
         (self.dir / 'release').touch()
         self.assertEqual(waiter.wait(60), 0)
         self.assertEqual(holder.wait(60), 0)
@@ -170,19 +172,6 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(wrapper.wait(20), 128 + signal.SIGTERM)
         self.assertRaises(ProcessLookupError, os.kill, child, 0)
         self.assertEqual(self.labels(), [])
-
-    def test_status_lists_holders_and_waiters(self):
-        self.start('gpu', 'holder-label', *self.blocker('holder'))
-        until(lambda: self.order() == ['holder'])
-        self.start('gpu', 'waiter-label', 'true')
-        until(lambda: len(self.labels()) == 2)
-        done = subprocess.run([sys.executable, '-I', str(FIFO), 'status'], env=self.env, capture_output=True, text=True,
-                              timeout=30)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn('gpu', done.stdout)
-        self.assertIn('holder-label', done.stdout)
-        self.assertIn('waiter-label', done.stdout)
-        (self.dir / 'release').touch()
 
 
 if __name__ == '__main__':

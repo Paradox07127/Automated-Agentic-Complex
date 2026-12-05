@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Runs one profile of tools/qa/suites.json and writes a gate receipt (tools/release/gate_receipt.py).
 A profile with "from" takes the phases of that profile, each suite named in its "swap" replaced by the one it maps to.
-When private/suites.json exists, its suites join the gate and its phases follow those of the same-named profile (a
-profile only it names is its own).
+When private/suites.json exists, its suites join the gate and the lanes of its i-th phase run beside those of the i-th
+phase of the same-named profile; when either holds a lock block or one of its suites requires a suite of that profile,
+its phases follow instead (a profile only it names is its own).
 
-Usage: gate.py --profile <name> [--checkout <dir>] [--logs <dir>] [--only a,b | --changed <base>] [--no-cache] [--dry-run]
+Usage: gate.py --profile <name> [--checkout <dir>] [--logs <dir>] [--only a,b | --changed <base>] [--no-cache]
 --only also runs the suites those require. --changed runs only the suites whose paths hold a file changed since <base> (committed, staged, unstaged or untracked,
 or under a suite path git ignores and modified after <base>'s commit time), plus the suites they require; a changed
 file that no suite and no_suite lists runs the full profile, and so does no changed file unless the profile sets
@@ -13,8 +14,9 @@ Phases run one after another, the lanes of a phase at once; a profile must run e
 earlier in its lane or in an earlier phase. Prints each suite's result lines in profile order, then
 `receipt: <path>` and GATE PASS or GATE FAIL; exits 1 on failure. Without --logs the logs are deleted after the run.
 A suite with paths, outside a lock block and not fatal reuses a stored PASS of the same inputs (see cache_keys) unless
-another suite that runs requires it; --no-cache reads no stored result. A run whose sources did not change stores the
-PASS of each such suite it ran under <main checkout>/.local/cache/gate-results/, shared by all worktrees.
+another suite that runs requires it; --no-cache reads no stored result. A run stores the PASS of each such suite it ran
+whose key did not change during the run (none when the shipping sources changed) under
+<main checkout>/.local/cache/gate-results/, shared by all worktrees.
 A suite's "os" lists the systems it runs on (default macos); elsewhere it is skipped. A suite with "host": "win" runs on
 the Windows build host: outside Windows, gate.py runs it through HOST_RUNNER test (private; absent in a public checkout),
 which runs it there in the win-ci profile; only win-* profiles may hold such a suite, and it reuses no stored result.
@@ -75,7 +77,7 @@ DRIFT_LIMIT = 20
 UNHASHED_DIRS = {*source_fingerprint.EXCLUDED_PARTS, 'build', 'obj', '.venv'}
 # Seconds a suite (each module of a suite with modules) may run.
 SUITE_TIMEOUT = 1800
-# Module processes a suite with modules runs at once.
+# Module processes a suite with modules runs at once, unless it sets "jobs".
 JOBS = 6
 # Failing cases a parser prints ahead of its count line.
 CASE_LINES = 8
@@ -215,7 +217,7 @@ PARSERS = dict(exit=parse_exit, tail1=parse_tail1, last_passfail=parse_last_pass
                unittest_modules=parse_unittest_modules, vitest_count=parse_vitest_count,
                playwright_count=parse_playwright_count, host_link=parse_host_link, build=parse_build,
                remote=parse_remote)
-# Parsers whose suites print NZ after a non-zero exit; a suite's "nz" overrides this.
+# Parsers whose suites print NZ after a non-zero exit.
 NZ_PARSERS = {'tail1', 'last_passfail', 'xctest_sum', 'host_link'}
 
 
@@ -243,7 +245,19 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
                 raise ValueError(f'{private}: suite {sid} is already in {path}')
             doc['suites'][sid] = suite
         for name, profile in extra['profiles'].items():
-            doc['profiles'].setdefault(name, {**profile, 'phases': []})['phases'] += profile['phases']
+            phases = doc['profiles'].setdefault(name, {**profile, 'phases': []})['phases']
+            public = [item for phase in phases for lane in phase['lanes'] for item in lane]
+            own = [item for phase in profile['phases'] for lane in phase['lanes'] for item in lane]
+            # Lock blocks keep their order, and a private suite that requires a public one runs after it.
+            if any(isinstance(item, dict) for item in public + own) or \
+                    set(public) & {need for sid in own for need in doc['suites'][sid].get('requires', [])}:
+                phases += profile['phases']
+                continue
+            for i, phase in enumerate(profile['phases']):
+                if i < len(phases):
+                    phases[i] = dict(phases[i], lanes=phases[i]['lanes'] + phase['lanes'])
+                else:
+                    phases.append(phase)
     if FORBIDDEN_PORT in json.dumps(doc):
         raise ValueError(f'{path}: port {FORBIDDEN_PORT} is Companion\'s; gate suites may not use it')
     for sid, suite in doc['suites'].items():
@@ -425,7 +439,7 @@ def run_one(suite, ctx):
             code, text = run_command(command(suite, dict(ctx, module=module)), directory, env,
                                      logs / suite['id'] / f'{name}.log', timeout)
             return name, code, text
-        with ThreadPoolExecutor(JOBS) as pool:
+        with ThreadPoolExecutor(suite.get('jobs', JOBS)) as pool:
             modules = list(pool.map(one, module_names(suite, ctx)))
         code, output, log = max([rc for _, rc, _ in modules], default=0), '', f'{suite["id"]}/'
     else:
@@ -449,43 +463,15 @@ def evaluate(suite, output, code, modules=None):
     passed = lambda: (code == 0 and parsed.get('ok', True) and not any(VERDICT.search(line) for line in lines)
                       and (tests or 0) >= suite.get('min_tests', 0)
                       and (skipped or 0) <= suite.get('max_skipped', skipped or 0))
-    if suite.get('nz', suite['parse'] in NZ_PARSERS) and (code != 0 or parsed.get('nz')):
+    if suite['parse'] in NZ_PARSERS and (code != 0 or parsed.get('nz')):
         lines.append(NZ)
     return SuiteResult(suite['id'], lines, 'PASS' if passed() else 'FAIL', code, tests, parsed.get('failures'), skipped)
 
 
 def run_block(block, suites, ctx):
-    """Runs the suites of a lock block in a child gate.py under tools/platform/gpu-lock.sh; one lock implementation."""
-    logs = Path(ctx['logs'])
-    label = fill(block['label'], ctx)
-    slug = re.sub(r'[^A-Za-z0-9_.-]', '_', label)
-    spec, out = logs / f'block-{slug}.json', logs / f'block-{slug}.results.json'
-    out.unlink(missing_ok=True)
-    spec.write_text(json.dumps(dict(suites=suites, ctx=ctx, lock=block['lock'],
-                                    stop_on_nz=block.get('stop_on_nz', False), out=str(out))))
-    argv = [str(Path(ctx['repo']) / 'tools/platform/gpu-lock.sh'), label, sys.executable, '-I', str(Path(__file__).resolve()),
-            '--exec-block', str(spec)]
-    code, _ = run_command(argv, ctx['repo'], dict(os.environ, AAC_LOCK=block['lock']), logs / f'block-{slug}.log', None)
-    done = [SuiteResult(**r) for r in json.loads(out.read_text())] if code == 0 and out.exists() else []
-    ran = {r.id for r in done}
-    for suite in suites:
-        if suite['id'] not in ran and not (block.get('stop_on_nz') and any(NZ in r.lines for r in done)):
-            done.append(SuiteResult(suite['id'], [NZ], 'FAIL', code, lock=block['lock']))
-    return done
-
-
-def exec_block(spec_path):
-    spec = json.loads(Path(spec_path).read_text())
-    results = []
-    for suite in spec['suites']:
-        result = run_suite(suite, spec['ctx'])
-        result.lock = spec['lock']
-        results.append(result)
-        # As the scripts' `a && b`: stop after a suite whose step exited non-zero, that is printed NZ.
-        if spec['stop_on_nz'] and NZ in result.lines:
-            break
-    Path(spec['out']).write_text(json.dumps([dataclasses.asdict(r) for r in results]))
-    return 0
+    """Runs the suites of a lock block one after another while holding its fifo_lock lock, as gpu-lock.sh holds it."""
+    with fifo_lock.held(block['lock'], fill(block['label'], ctx), cache_dir(Path(ctx['repo'])).parent):
+        return [dataclasses.replace(run_suite(suite, ctx), lock=block['lock']) for suite in suites]
 
 
 def plan(doc, profile_name, only, only_reason='not in --only'):
@@ -689,8 +675,7 @@ def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None):
     # The interpreter, not its path: each checkout's agent/.venv path differs, and a path would keep checkouts apart.
     env = dict(suite_environ(), AGENTD_PYTHON=os.path.realpath(ctx['agentd_python']))
     common = dict(gate=sorted(blobs(repo, doc.get('full_on', [])).items()), tools=tools,
-                  runner=sha256(*suites_files(), Path(__file__).resolve(), Path(source_fingerprint.__file__),
-                                Path(gate_receipt.__file__)),
+                  runner=sha256(Path(__file__).resolve(), Path(source_fingerprint.__file__), Path(gate_receipt.__file__)),
                   env=sorted((k, v) for k, v in env.items() if k.startswith('AAC_') or k == 'AGENTD_PYTHON'))
     if inputs is not None:
         inputs.update(files=files, tracked=tracked, gate=dict(common['gate']))
@@ -726,14 +711,14 @@ def cache_hits(phases, keys, folder):
             for sid, entry in stored.items()}
 
 
-def store_results(results, keys, folder, origin, store=True):
-    """Deletes the stored PASS of each suite that failed under its key; with store, stores each PASS that ran.
+def store_results(results, keys, folder, origin, store):
+    """Deletes the stored PASS of each suite that failed under its key; stores each PASS that ran of the suites in store.
 
     origin: the checkout, started_at, head and profile of this run."""
     for result in results:
         if result.status != 'PASS' and result.id in keys:
             (folder / result.id / f'{keys[result.id]}.json').unlink(missing_ok=True)
-        if store and result.status == 'PASS' and result.id in keys and not result.cached:
+        if result.id in store and result.status == 'PASS' and result.id in keys and not result.cached:
             path = folder / result.id / f'{keys[result.id]}.json'
             path.parent.mkdir(parents=True, exist_ok=True)
             # Other worktrees read the same folder; a reader sees the old file or the whole new one.
@@ -747,22 +732,6 @@ def store_results(results, keys, folder, origin, store=True):
                         old.unlink()
 
 
-def print_plan(phases, ctx, hits):
-    for p, lanes in enumerate(phases, 1):
-        for l, items in enumerate(lanes, 1):
-            print(f'phase {p} lane {l}:')
-            for entry in items:
-                if entry[0] == 'skip':
-                    print(f'  {entry[1]["id"]}: skipped ({entry[2]})')
-                elif entry[0] == 'suite':
-                    mark = '(cached) ' if entry[1]['id'] in hits else ''
-                    print(f'  {entry[1]["id"]}: {mark}{" ".join(command(entry[1], ctx))}')
-                else:
-                    print(f'  lock {entry[1]["lock"]} as {fill(entry[1]["label"], ctx)}:')
-                    for suite in entry[2]:
-                        print(f'    {suite["id"]}: {" ".join(command(suite, ctx))}')
-
-
 def main(argv=None):
     clock = time.monotonic()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -772,16 +741,12 @@ def main(argv=None):
     parser.add_argument('--only')
     parser.add_argument('--changed', metavar='BASE')
     parser.add_argument('--no-cache', action='store_true', help='read no stored suite result (still store new ones)')
-    parser.add_argument('--dry-run', action='store_true')
-    parser.add_argument('--exec-block', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    if args.exec_block:
-        return exec_block(args.exec_block)
     if args.only and args.changed:
         parser.error('--only and --changed exclude each other')
     repo = args.checkout.resolve()
     # The plan and the cache keys read the sources the run tests, so they wait for the lock with it.
-    with contextlib.nullcontext(0.0) if args.dry_run else checkout_lock(repo, args.profile) as queued:
+    with checkout_lock(repo, args.profile) as queued:
         doc = load_suites()
         if args.profile not in doc['profiles']:
             parser.error(f'--profile must be one of {", ".join(doc["profiles"])}')
@@ -821,20 +786,13 @@ def main(argv=None):
         ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python, name=repo.name)
         tools = toolchain()
         initial_inputs = {}
-        keys = cache_keys(doc, phases, repo, ctx, tools, inputs=None if args.dry_run else initial_inputs)
+        keys = cache_keys(doc, phases, repo, ctx, tools, inputs=initial_inputs)
         folder = cache_dir(repo)
         hits = {} if args.no_cache else cache_hits(phases, keys, folder)
         if hits:
             planned = [s for lanes in phases for items in lanes for e in items if e[0] != 'skip'
                        for s in ([e[1]] if e[0] == 'suite' else e[2])]
             head.append(f'CACHE: {len(hits)} of {len(planned)} suites reused')
-        if args.dry_run:
-            for line in head:
-                print(line)
-            print_plan(phases, ctx, hits)
-            if not keep:
-                shutil.rmtree(logs)
-            return 0
         started = datetime.datetime.now(datetime.timezone.utc)
         files, f0 = source_fingerprint.compute(repo)
         guard = release.source_state(repo)
@@ -865,8 +823,10 @@ def main(argv=None):
             else:
                 suites = sorted(sid for sid in keys.keys() | final_keys.keys() if keys.get(sid) != final_keys.get(sid))
                 lines.append(f'SOURCES-CHANGED affected suites ({len(suites)}): {json.dumps(suites[:DRIFT_LIMIT])}')
+        # A suite whose inputs did not change during the run keeps its PASS.
         store_results(results, keys, folder,
-                      dict(checkout=str(repo), started_at=utc(started), head=guard['head'], profile=args.profile), same)
+                      dict(checkout=str(repo), started_at=utc(started), head=guard['head'], profile=args.profile),
+                      {sid for sid, key in keys.items() if final_keys and final_keys.get(sid) == key})
         passed = passed and same
         finished = datetime.datetime.now(datetime.timezone.utc)
         receipt = gate_receipt.build(

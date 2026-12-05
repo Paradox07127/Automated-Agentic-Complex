@@ -30,7 +30,6 @@ LINKED = [
 ]
 
 ALLOWED = [
-    'python3 -I tools/qa/gate.py --profile dev --dry-run',
     'python3 -I tools/qa/gate_daemon.py status',
     'python3 -I tools/qa/gate_daemon.py ensure',
     'python3 -I tools/qa/gate_daemon.py link x',

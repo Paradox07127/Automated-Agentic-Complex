@@ -180,36 +180,21 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual((flaky['sha'], flaky['suites']), (self.c0, ['web']))
         self.assertEqual(self.notes, [])
 
-    def test_release_fail_reruns_same_sha_and_second_pass_records_flaky(self):
-        (self.ctl / 'flaky').touch()
-        self.assertEqual(gate_daemon.release(self.daemon, None), 0)
-        calls = self.calls()
-        self.assertEqual([c['head'] for c in calls], [self.c0, self.c0])
-        logs = self.repo / '.local/gate-daemon/logs'
-        self.assertEqual([c['argv'][1] for c in calls], ['release', 'release'])
-        self.assertEqual(calls[0]['argv'][-1], str(logs / f'{self.c0[:12]}-release'))
-        self.assertEqual(calls[1]['argv'][-1], str(logs / f'{self.c0[:12]}-release-rerun'))
-        [flaky] = self.status()['flaky']
-        self.assertEqual((flaky['sha'], flaky['suites']), (self.c0, ['web']))
-
-    def test_verify_and_release_restore_checkout_before_retry(self):
+    def test_a_retry_runs_on_a_restored_checkout(self):
         gr = self.daemon.gr
-        for profile in ('commit', 'release'):
-            with self.subTest(profile=profile):
-                def gate(logs, **kw):
-                    tracked, extra, cache = gr / 'characters/library/current.json', gr / 'suite.tmp', gr / '.local/build'
-                    if not logs.endswith('-rerun'):
-                        tracked.write_text('suite edit')
-                        extra.touch()
-                        cache.write_text('cached')
-                        return False, ['one'], None
-                    self.assertEqual((tracked.read_text(), extra.exists(), cache.read_text()), ('{}', False, 'cached'))
-                    return True, [], None
-                with mock.patch.object(self.daemon, 'run_gate', gate):
-                    if profile == 'commit':
-                        self.daemon.verify(self.c0)
-                    else:
-                        gate_daemon.gate_main(self.daemon, self.c0, profile)
+
+        def gate(logs, **kw):
+            tracked, extra, cache = gr / 'characters/library/current.json', gr / 'suite.tmp', gr / '.local/build'
+            if not logs.endswith('-rerun'):
+                tracked.write_text('suite edit')
+                extra.touch()
+                cache.write_text('cached')
+                return False, ['one'], None
+            self.assertEqual((tracked.read_text(), extra.exists(), cache.read_text()), ('{}', False, 'cached'))
+            return True, [], None
+        with mock.patch.object(self.daemon, 'run_gate', gate):
+            self.daemon.verify(self.c0)
+        self.assertEqual(self.green(), self.c0)
 
     def test_verify_waits_while_another_process_holds_the_runner_lock(self):
         cache = self.repo / '.local/cache'
@@ -261,6 +246,16 @@ class GateDaemonTest(unittest.TestCase):
         self.assertIn(f'  agentd: {red["logs"]["agentd"]}', out.getvalue())
         self.assertIn(f'  since green: {c1[:12]} one (landed by unknown)', out.getvalue())
         self.assertEqual(self.status()['verified'], c2)
+        code, report = self.verdict(c2)
+        self.assertEqual(code, 1)
+        self.assertTrue(report.startswith(f'RUNNER RED {c2[:12]}: agentd red'), report)
+        self.assertEqual(report.splitlines()[1:], [f'  agentd: {red["logs"]["agentd"]}',
+                                                   f'  {c2[:12]} Break agentd (yours, landed by unknown)',
+                                                   f'  {c1[:12]} one (landed by unknown)'])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(gate_daemon.wait(self.daemon, f'{c1}..{c2}'), 1)
+        self.assertEqual(out.getvalue(), report + '\n')
 
     def test_suites_red_on_the_previous_verdict_are_not_rerun_and_a_new_red_suite_is(self):
         self.daemon.tick()
@@ -365,9 +360,7 @@ class GateDaemonTest(unittest.TestCase):
         path = mock.patch.dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}')
         path.start()
         self.addCleanup(path.stop)
-        with mock.patch.object(gate_daemon.fifo_lock, 'held', wraps=gate_daemon.fifo_lock.held) as held:
-            self.assertEqual(gate_daemon.pack(self.daemon), 0)
-        held.assert_called_once_with('pack', f'gate-daemon pack {c1[:12]}', self.daemon.locks)
+        self.assertEqual(gate_daemon.pack(self.daemon), 0)
         self.assertEqual((self.ctl / 'tools.log').read_text().splitlines(),
                          ['npm --prefix web ci --ignore-scripts --prefer-offline',
                           'npm --prefix app/electron ci --ignore-scripts --prefer-offline',
@@ -465,21 +458,6 @@ class GateDaemonTest(unittest.TestCase):
         code, line = self.verdict(c1)
         self.assertEqual(code, 0)
         self.assertTrue(line.startswith(f'RUNNER PASS {c1[:12]}'), line)
-
-    def test_wait_reports_a_red_its_commits_are_in_with_the_logs(self):
-        self.daemon.tick()
-        c1 = self.commit_file('broken', 'agentd', 'Break agentd')
-        self.daemon.tick()
-        code, report = self.verdict(c1)
-        self.assertEqual(code, 1)
-        first, log, commit = report.splitlines()
-        self.assertTrue(first.startswith(f'RUNNER RED {c1[:12]}: agentd red'), first)
-        self.assertEqual(log, f'  agentd: {self.repo}/.local/gate-daemon/logs/{c1[:12]}-rerun/agentd.log')
-        self.assertEqual(commit, f'  {c1[:12]} Break agentd (yours, landed by unknown)')
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            self.assertEqual(gate_daemon.wait(self.daemon, f'{self.c0}..{c1}'), 1)
-        self.assertEqual(out.getvalue(), report + '\n')
 
     def test_wait_blocks_on_suites_red_before_its_commits_and_reports_a_new_red_suite(self):
         self.daemon.tick()

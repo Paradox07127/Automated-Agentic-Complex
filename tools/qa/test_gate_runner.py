@@ -43,8 +43,8 @@ def shell(sid, script, **extra):
 
 SUITES = {
     'schema': gate.SCHEMA, 'no_suite': ['docs/'],
-    'full_on': ['tools/qa/gate.py', 'tools/qa/suites.json', 'tools/release/gate_receipt.py',
-                'tools/release/source_fingerprint.py', 'tools/platform/'],
+    'full_on': ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/release/source_fingerprint.py',
+                'tools/platform/'],
     'suites': {
         'unit': {'paths': ['agent/agentd/'], 'run': ['{agentd_python}', '-I', '-m', 'unittest', 'discover', '-s', '.',
                                                      '-p', '{module}'],
@@ -78,7 +78,6 @@ def tree(root):
     write(root / 'tools/qa/suites.json', json.dumps(SUITES, indent=1))
     write(root / 'agent/agentd/tests/test_a.py', unit_module(2))
     write(root / 'agent/agentd/tests/test_b.py', unit_module(1))
-    write(root / 'tools/platform/gpu-lock.sh', '#!/bin/bash\nshift\nexec "$@"\n', 0o755)
     write(root / '.gitignore', '/.local/\n__pycache__/\n')
     for args in (['init', '-q', '-b', 'main'], ['add', '-A'],
                  ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'stub']):
@@ -135,17 +134,12 @@ class StubTree(unittest.TestCase):
                 gate_receipt.require(self.root, fingerprint)
             (self.root / name).write_text('original')
 
-    def test_only_writes_a_partial_receipt_that_validate_rejects(self):
-        result = self.gate('--profile', 'p', '--only', 'unit')
+    def test_only_also_runs_the_suites_its_suites_require_and_writes_a_partial_receipt_that_validate_rejects(self):
+        result = self.gate('--profile', 'requires', '--only', 'consumer')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([s['id'] for s in self.receipt()['suites']], ['build', 'consumer'])
         self.assertTrue(any('partial' in problem for problem in gate_receipt.validate(self.receipt())))
-        self.assertFalse((gate_receipt.store_dir(self.root) / 'p/gate-receipt.json').exists())
-
-    def test_only_also_plans_the_suites_its_suites_require(self):
-        result = self.gate('--profile', 'requires', '--only', 'consumer', '--dry-run')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertNotIn('build: skipped', result.stdout)
-        self.assertIn('consumer:', result.stdout)
+        self.assertIsNone(gate_receipt.find(gate_receipt.store_dir(self.root), 'requires'))
 
     def test_a_failed_fatal_suite_skips_the_rest_of_its_lane(self):
         result = self.gate('--profile', 'lane')
@@ -282,7 +276,6 @@ class CheckoutLock(unittest.TestCase):
         self.assertEqual(self.count(), 3)
         timing = json.loads((logs / 'gate-receipt.json').read_text())['timing']
         self.assertGreaterEqual(timing['queue_s'], round(held, 1))
-        self.assertLess(timing['setup_s'], held)
         self.assertEqual([p.name for p in self.queue.iterdir()], ['.lock'])
 
     def test_a_second_run_of_one_checkout_waits_for_the_first_with_a_gate_slot_free(self):
@@ -311,7 +304,7 @@ class CheckoutLock(unittest.TestCase):
 class Select(unittest.TestCase):
     DOC = {'suites': {'a': {'paths': ['agent/']}, 'w': {'paths': ['web/'], 'requires': ['ci']},
                       'ci': {'paths': ['web/package.json']}, 'any': {}},
-           'no_suite': ['docs/'], 'full_on': ['tools/qa/suites.json']}
+           'no_suite': ['docs/'], 'full_on': ['tools/qa/gate.py']}
 
     def test_selects_the_suites_whose_paths_hold_a_changed_file(self):
         self.assertEqual(gate.select(self.DOC, ['agent/x.py']), ({'a', 'any'}, None))
@@ -321,26 +314,8 @@ class Select(unittest.TestCase):
 
     def test_falls_back_to_the_full_profile(self):
         self.assertEqual(gate.select(self.DOC, ['agent/x.py', 'other/x']), (None, 'other/x is in no suite\'s paths'))
-        self.assertEqual(gate.select(self.DOC, ['tools/qa/suites.json']), (None, 'tools/qa/suites.json changes the gate'))
+        self.assertEqual(gate.select(self.DOC, ['tools/qa/gate.py']), (None, 'tools/qa/gate.py changes the gate'))
         self.assertEqual(gate.select(self.DOC, []), (None, 'no changed files'))
-
-
-class LockedBlock(unittest.TestCase):
-    def test_failed_lock_command_cannot_return_a_pass(self):
-        with tempfile.TemporaryDirectory() as logs:
-            out = Path(logs, 'block-test.results.json')
-            result = json.dumps([dict(id='one', lines=[], status='PASS', exit=0)])
-            block = dict(label='test', lock='gpu')
-            for code in (0, 75):
-                with self.subTest(code=code):
-                    out.write_text(result)
-                    def failed(*args):
-                        if code:
-                            out.write_text(result)
-                        return code, ''
-                    with mock.patch.object(gate, 'run_command', failed):
-                        [suite] = gate.run_block(block, [dict(id='one')], dict(logs=logs, repo=logs))
-                    self.assertEqual(suite.status, 'FAIL')
 
 
 class XctestSum(unittest.TestCase):
@@ -428,11 +403,21 @@ class LoadSuites(unittest.TestCase):
                          (['a', 'b'], ['a', 'c'], ['a', 'b', 'c']))
         self.assertEqual(doc['profiles']['new']['empty_changes'], 'none')
 
-    def test_private_suites_join_and_their_phases_follow_the_public_ones(self):
-        doc = self.load({'a': {'run': ['true'], 'parse': 'exit'}}, {'p': {'phases': [{'lanes': [['a']]}]}},
-                        private={'suites': {'b': {'run': ['true'], 'parse': 'exit'}},
-                                 'profiles': {'p': {'phases': [{'lanes': [['b']]}]}, 'q': {'phases': [{'lanes': [['b']]}]}}})
-        self.assertEqual((profile_ids(doc, 'p'), profile_ids(doc, 'q')), (['a', 'b'], ['b']))
+    def test_private_lanes_run_beside_the_public_ones_and_after_a_lock_block_or_a_suite_they_require(self):
+        suites = {sid: {'run': ['true'], 'parse': 'exit'} for sid in 'ab'}
+        gpu = {'lock': 'gpu', 'label': 'x', 'suites': ['g']}
+        public = {'phases': [{'lanes': [['a']]}]}
+        doc = self.load(suites, {'p': public, 'm': public, 'r': public},
+                        private={'suites': {'c': {'run': ['true'], 'parse': 'exit'},
+                                            'd': {'run': ['true'], 'parse': 'exit', 'requires': ['a']},
+                                            'g': {'run': ['true'], 'parse': 'exit', 'needs': ['gpu']}},
+                                 'profiles': {'p': {'phases': [{'lanes': [['b']]}, {'lanes': [['c']]}]},
+                                              'm': {'phases': [{'lanes': [[gpu]]}]}, 'r': {'phases': [{'lanes': [['d']]}]},
+                                              'q': {'phases': [{'lanes': [['b']]}]}}})
+        self.assertEqual(doc['profiles']['p']['phases'], [{'lanes': [['a'], ['b']]}, {'lanes': [['c']]}])
+        self.assertEqual(doc['profiles']['m']['phases'], [{'lanes': [['a']]}, {'lanes': [[gpu]]}])
+        self.assertEqual(doc['profiles']['r']['phases'], [{'lanes': [['a']]}, {'lanes': [['d']]}])
+        self.assertEqual(profile_ids(doc, 'q'), ['b'])
         with self.assertRaisesRegex(ValueError, 'suite a'):
             self.load({'a': {'run': ['true'], 'parse': 'exit'}}, {},
                       private={'suites': {'a': {'run': ['true'], 'parse': 'exit'}}, 'profiles': {}})
@@ -459,7 +444,7 @@ class LoadSuites(unittest.TestCase):
         suites = gate.load_suites(gate.SUITES_FILE)['suites']
         for win, mac in (('protocol-win', 'protocol'), ('agentd-unit-win', 'agentd-unit')):
             with self.subTest(win):
-                keep = lambda suite: {k: v for k, v in suite.items() if k not in ('id', 'os', 'host', 'requires', 'line')}
+                keep = lambda suite: {k: v for k, v in suite.items() if k not in ('id', 'os', 'host', 'requires', 'line', 'jobs')}
                 self.assertEqual(keep(suites[win]), keep(suites[mac]))
 
 

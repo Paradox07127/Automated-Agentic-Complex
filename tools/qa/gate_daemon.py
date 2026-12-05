@@ -2,7 +2,7 @@
 """The one gate runner: verifies each new main commit in its own checkout and keeps refs/endfield/green.
 
 Usage: gate_daemon.py ensure | serve | status [--json] | wait <base>..<tip> | link <worktree> | pack [--profile FILE] [--local] |
-       release [--sha SHA] [--profile FILE]
+       release [--profile FILE]
 link    gives a session's worktree the runner's links to the main checkout's ignored inputs and a cloned agent/.venv;
         it and each runner checkout sync that venv to the checkout's hashed Python locks with uv when they change.
 ensure  installs the git reference-transaction hook of tools/qa/main_moved.py and starts serve in the background unless
@@ -30,7 +30,7 @@ wait    blocks until the commit profile has judged a main commit with <base>..<t
         then prints a RUNNER line, the red suites' logs and the commits since green: exit 0 PASS, 1 RED (a suite turned
         red with them in main), 2 BLOCKED (every red suite was red before they landed), 3 when the runner stops. A session runs it in the background after it
         fast-forwards main, so that the exit wakes it.
-release runs `gate.py --profile release` on main (or --sha) in the runner checkout; only to publish or close a phase.
+release runs `gate.py --profile release` on main in the runner checkout; only to publish or close a phase.
         FAIL reruns once on the same commit (a second PASS is recorded as flaky). --profile as for pack.
 State lives in <root>/.local/gate-daemon/ (status.json, events.jsonl, daemon.log, logs/, and landed.jsonl, where
 the git reference-transaction hook ensure installs records who moved main, via tools/qa/main_moved.py). Stdlib only.
@@ -259,9 +259,9 @@ class Daemon:
 
     def red(self, kind, sha, red, receipt, since):
         """Records and announces sha red on red: the suites' log paths and the commits since `since`."""
-        # A suite of modules logs to a directory; one its lock block did not run has no log but the block's, beside the receipt.
+        # A suite of modules logs to a directory.
         suites = json.loads(Path(receipt).read_text())['suites'] if receipt else []
-        logs = {s['id']: str(Path(receipt).parent / (s['log'] or '')) for s in suites if s['id'] in red}
+        logs = {s['id']: str(Path(receipt).parent / s['log']) for s in suites if s['id'] in red}
         commits = self.suspects(since, sha)
         count = int(git(self.root, 'rev-list', '--count', f'{since}..{sha}' if since else sha))
         fields = dict(sha=sha, suites=red, receipt=receipt, logs=logs, commits=commits, commit_count=count)
@@ -536,20 +536,6 @@ def wait(daemon, commits):
         time.sleep(POLL_S)
 
 
-def gate_main(daemon, sha, profile):
-    """Runs gate.py --profile profile on sha in the runner checkout; FAIL reruns once (a second PASS is recorded as flaky)."""
-    with fifo_lock.held('runner', f'gate-daemon {profile} {sha[:12]}', daemon.locks):
-        daemon.checkout(daemon.gr, sha)
-        passed, red, _ = daemon.run_gate(f'{sha[:12]}-{profile}', profile=profile)
-        if not passed:
-            daemon.event('rerun', sha=sha, suites=red)
-            daemon.checkout(daemon.gr, sha)
-            passed = daemon.run_gate(f'{sha[:12]}-{profile}-rerun', profile=profile)[0]
-            if passed:
-                daemon.update(flaky=daemon.load().get('flaky', [])[-19:] + [dict(sha=sha, suites=red, at=utc())])
-    return passed
-
-
 def pack(daemon, profile=None, local=False):
     """The gated release of main as it is now, which needs a PASS commit or release receipt; with profile, of that release
     profile; local skips notarization."""
@@ -562,7 +548,7 @@ def pack(daemon, profile=None, local=False):
             try:
                 gate_receipt.require(daemon.pk, source_fingerprint.compute(daemon.pk)[1])
             except ValueError:
-                if not gate_main(daemon, sha, 'commit'):
+                if not daemon.judge(sha, 'commit', 'commit', [], {})[0]:
                     print(f'pack {sha[:12]}: gate.py --profile commit under {os.environ[PROFILE_ENV]} failed, '
                           f'logs in {daemon.logs}')
                     return 1
@@ -586,10 +572,10 @@ def pack(daemon, profile=None, local=False):
     return built.returncode
 
 
-def release(daemon, sha, profile=None):
+def release(daemon, profile=None):
     if profile:
         os.environ[PROFILE_ENV] = str(Path(profile).resolve())
-    return 0 if gate_main(daemon, rev(daemon.root, sha or MAIN), 'release') else 1
+    return 0 if daemon.judge(rev(daemon.root, MAIN), 'release', 'release', [], {})[0] else 1
 
 
 def main(argv=None):
@@ -603,9 +589,7 @@ def main(argv=None):
     packed = sub.add_parser('pack')
     packed.add_argument('--profile', type=Path)
     packed.add_argument('--local', action='store_true', help='skip notarization: for an app run on this Mac only')
-    released = sub.add_parser('release')
-    released.add_argument('--sha')
-    released.add_argument('--profile', type=Path)
+    sub.add_parser('release').add_argument('--profile', type=Path)
     args = parser.parse_args(argv)
     daemon = Daemon(main_root())
     if args.command == 'ensure':
@@ -627,7 +611,7 @@ def main(argv=None):
         return wait(daemon, args.commits)
     if args.command == 'pack':
         return pack(daemon, args.profile, args.local)
-    return release(daemon, args.sha, args.profile)
+    return release(daemon, args.profile)
 
 
 if __name__ == '__main__':

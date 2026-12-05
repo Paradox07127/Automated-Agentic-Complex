@@ -35,11 +35,11 @@ RULES = [
      '不软链 node_modules：web-ci 的 npm ci 会顺着软链清空被链的那份；工作树里让它缺着，门禁会 npm ci，自己要用就 `npm --prefix web ci --ignore-scripts --prefer-offline`'),
 ]
 QUEUE_MESSAGE = '门禁和 GPU 锁要排队：用 Bash 的 run_in_background: true 跑，跑完会通知你；不要轮询，也不要前台等'
-# (runs, unless): a foreground run queues unless `unless` matches.
+# A foreground run of these queues.
 QUEUED = [
-    (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--dry-run')),
-    (re.compile(RUNS.format(script=r'gpu-lock\.sh')), None),
-    (re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'), None),
+    re.compile(RUNS.format(script=r'gate\.py')),
+    re.compile(RUNS.format(script=r'gpu-lock\.sh')),
+    re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'),
 ]
 MOVES_MAIN = re.compile(r'\bgit\b[^;&|\n]*\s(?:merge|update-ref)(?=\s|$)')
 # Seconds within which this session's newest record in landed.jsonl is this command's move of main.
@@ -78,11 +78,9 @@ def main():
             continue
         print(message, file=sys.stderr)
         return 2
-    if tool_input.get('run_in_background') is not True:
-        for runs, unless in QUEUED:
-            if runs.search(command) and not (unless and unless.search(command)):
-                print(QUEUE_MESSAGE, file=sys.stderr)
-                return 2
+    if tool_input.get('run_in_background') is not True and any(runs.search(command) for runs in QUEUED):
+        print(QUEUE_MESSAGE, file=sys.stderr)
+        return 2
     return 0
 
 

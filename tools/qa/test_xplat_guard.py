@@ -37,40 +37,22 @@ class Guard(unittest.TestCase):
         self.add('a/b.txt')
         self.assertEqual(self.reasons(), [])
 
-    def test_case_pair(self):
-        self.add('a/Readme.md')
-        self.add('a/README.md')
-        self.assertEqual(len(self.reasons()), 2)
-        self.assertIn('differs only by case', self.reasons()[0])
+    def test_names_windows_cannot_hold(self):
+        bad = {'a/Readme.md': 'differs only by case', 'a/README.md': 'differs only by case', 'a/con.txt': 'reserved',
+               'NUL': 'reserved', 'x/Com3/y.py': 'reserved', 'a/b?c.txt': '', 'a/d:e': '', 'a/b.': '', 'c /d.txt': '',
+               'a/' + 'x' * 200 + '.txt': 'longer than'}
+        for name in bad:
+            self.add(name)
+        found = dict(xplat_guard.violations(self.root))
+        self.assertEqual(set(found), set(bad))
+        for name, reason in bad.items():
+            self.assertIn(reason, found[name])
 
-    def test_reserved(self):
-        self.add('a/con.txt')
-        self.add('NUL')
-        self.add('x/Com3/y.py')
-        self.assertEqual(len(self.reasons()), 3)
-        self.assertTrue(all('reserved' in r for r in self.reasons()))
-
-    def test_illegal_char(self):
-        self.add('a/b?c.txt')
-        self.add('a/d:e')
-        self.assertEqual(len(self.reasons()), 2)
-
-    def test_trailing_dot_or_space(self):
-        self.add('a/b.')
-        self.add('c /d.txt')
-        self.assertEqual(len(self.reasons()), 2)
-
-    def test_long_path(self):
-        self.add('a/' + 'x' * 200 + '.txt')
-        self.assertIn('longer than', self.reasons()[0])
-
-    def test_missing_attributes(self):
-        (self.root / '.gitattributes').unlink()
-        self.assertEqual(self.reasons(), ['.gitattributes: missing'])
-
-    def test_attributes_without_eol(self):
+    def test_attributes_need_an_eol_rule(self):
         (self.root / '.gitattributes').write_text('*.png binary\n')
         self.assertEqual(self.reasons(), ['.gitattributes: no eol rule'])
+        (self.root / '.gitattributes').unlink()
+        self.assertEqual(self.reasons(), ['.gitattributes: missing'])
 
     def test_electron_common_imports(self):
         self.source('app/electron/src/common/a.ts', "import { app } from 'electron';\n")
