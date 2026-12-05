@@ -1,10 +1,13 @@
-"""The Director: what her body does of her own accord. At each of Spatial's polls it decides the event row that holds,
-her rest, the quiet stage's walk to the edge, her answer to the user's activity, a walk toward the focus window, a climb
-onto a window, her routine's next activity and the renewals of what still holds, and sends them through its BodyPort,
-which Spatial implements. It is the one source of her body activity: the hard schedule's, a one-shot's or her
-routine's, which it gives the chooser and publishes for her face and bubble. Spatial calls every entry under its
-lock."""
+"""The Director: what her body does of her own accord. At each of Spatial's polls it finds the first level of LEVELS
+that holds and acts on that level alone: the execution layer holds her body; the fullscreen give-way; the offstage
+stage, where she rests as she is; the return greeting; speech; a session that needs the user; the quiet stage's one
+walk to the edge; the hard schedule, whose sleep is her rest; her routine with its answers to the user's activity, focus
+walks and climbs; else idle. What it sends goes through its BodyPort, which Spatial implements, and an intent that runs
+or was refused is not sent again while what decided it holds (_offer). It is the one source of her body activity: the
+hard schedule's, a one-shot's or her routine's, which it gives the chooser and publishes for her face and bubble.
+Spatial calls every entry under its lock."""
 import json
+import logging
 import math
 import time
 from typing import Protocol
@@ -13,13 +16,24 @@ import c1
 from character.character_state import TIRED
 from character.interactions import preset
 from character.routine import ACTS, Routine
-from observation.session_focus import ACCOMPANY, ATTEND
-from observation.spatial import QUIET, SEATED, _key, _spec, _speech
+from observation.session_focus import ACCOMPANY, ATTEND, NEEDS_USER
 
+LOG = logging.getLogger(__name__)
+SEATED = ("sit", "climb_window_top")  # types she sits in
+QUIET = 300.0  # seconds without key or mouse input that count as a quiet desk; any input inside it ends a rest
+# the priority table, highest first: each poll acts on the first level that holds (routine and idle share one row)
+LEVELS = ("held", "give_way", "offstage", "returned", "speech", "attend", "quiet", "hard", "routine", "idle")
+HOLDING = ("wait", "guard", "fly", "sleep")  # hard activities that hold her routine back; think only names her pool
+BUSY_FOR = 10.0  # seconds at most a proposal refused busy waits for a sign her body came free
+# admit's refusals whose intent waits for its condition to clear however long that takes (Director._lasts)
+LASTS = ("user_play", "local", "speech", "posture", "switch_off", "typing", "fullscreen", "stage")
+# seconds a type, for a perform its clip, action or motion, that got `rejected` / `unsupported` is not sent again
+UNSUPPORTED_FOR = 1800.0
 FIRST_TICK = (60.0, 120.0)  # seconds from begin() to the first random tick, uniform
 RENEW = 30.0  # accompany and sit are renewed this many seconds before they expire
 RENEWED = ("accompany", "sit", "listen", "attend_session")
-BLOCKED_FOR = 60.0  # seconds a target that got `blocked` is not chosen again
+BLOCKED_FOR = 600.0  # seconds a target that got `blocked`, or a window that covered a walk to it, is not chosen again
+TARGET_GONE = c1.PHASE_REASONS["blocked"] + ("covered",)  # reasons that hold a target back for BLOCKED_FOR
 WANDER = (180.0, 600.0)  # seconds from a short walk sent to the earliest next random one, uniform
 FOCUS_SETTLE = 10.0  # seconds the focus stays on another window before a walk toward it may be drawn
 FOCUS_WALK_GAP = 60.0  # seconds from the last short walk sent to a focus walk
@@ -69,6 +83,28 @@ RETURN_ROWS = {"look_welcome": (True, "small", False), "look_report": (True, Non
                "welcome": (False, "full", False), "welcome_report": (False, "full", True)}
 
 
+def _spec(kind, target, source, event, priority, channels, exits, intensity, lifetime, display_session=None,
+          turn_id=None, variant=None):
+    spec = {"type": kind, "target": target, "trigger": {"source": source, "event": event},
+            "display_session": display_session, "turn_id": turn_id, "priority": priority, "channels": list(channels),
+            "exit": list(exits), "intensity": intensity, "lifetime": lifetime}
+    if kind == "sit" and variant is not None:
+        spec["variant"] = variant
+    return spec
+
+
+def _key(spec):
+    """Behaviors with the same key are one: a repeat is not sent again."""
+    return (spec["type"], json.dumps(spec["target"], sort_keys=True), spec["trigger"]["source"],
+            spec["trigger"]["event"], spec["display_session"], spec["turn_id"], spec.get('facing_yaw'),
+            spec.get("layer"), json.dumps(spec.get("clip"), sort_keys=True))
+
+
+def _speech(s):
+    """The user speaks or the character's voice is in flight (exit speech_start / speech_end)."""
+    return s["user_speaking"] or s["voicing"]
+
+
 def sit_variant(activity, rng):
     """A sit's variant drawn by SIT_WEIGHTS, the one the activity names weighed up; drawn with uniform."""
     matched = SIT_VARIANTS.get(activity)
@@ -90,6 +126,11 @@ def _target_key(kind, target):
     return json.dumps(target, sort_keys=True)
 
 
+def _identity(spec):
+    """An intent's identity: its type, the activity or event that asks for it, its target and its variant."""
+    return spec["type"], spec["trigger"]["event"], _target_key(spec["type"], spec["target"]), spec.get("variant")
+
+
 def _relocates(kind, target):
     """A behavior that takes her somewhere else: a walk, a climb, a window edge hold, a sit on a window."""
     return kind in PARKED or kind == "sit" and target is not None
@@ -101,6 +142,7 @@ class BodyPort(Protocol):
     records: dict  # behavior_id -> record, of the ones that run and the latest that ended; read only
     capabilities: dict | None  # the host's report; None before the first one
     switches: dict  # the behavior switches
+    freed: int  # how many signs that her body came free it has seen
 
     def stage(self):
         """user_now's stage: offstage, quiet, normal or engaged."""
@@ -132,6 +174,9 @@ class BodyPort(Protocol):
     def body_taken(self):
         """Whether the user's own play or her local reaction holds her body."""
 
+    def returning(self):
+        """Whether her return greeting plays or waits to."""
+
     def posture(self):
         """Her body's posture: sit while a seated behavior runs, else the chooser's."""
 
@@ -157,16 +202,19 @@ class Director:
         self._rows = set()  # behavior ids the event rows sent and that still run
         self._plan = None  # {name, ids}: the routine activity she plays and the behaviors it sent for it
         self._recovery_at = 0.0
-        self._event_key = None  # key of the latest event row that held
         self._next_tick = None
-        self._blocked = {}  # target key -> clock time it may be chosen again
+        # scope -> (until, key, why, context): an intent in scope is held back while now < until, its _key is key (any
+        # when None) and what held when it was latched for why still holds (_lasts). Scopes: ("sent", slot) of the
+        # row or rest sent for its inputs, ("intent", _identity), ("unsupported", type, target kind, variant) and
+        # ("target", _target_key) of a blocked target
+        self._latched = {}
+        self.level = None  # the level of LEVELS the last poll acted on
         self._window_climb = None  # ((id, generation), first seen, last seen)
         self._climb_after = -math.inf
         self._wander_at = None  # clock time a random short_walk may be sent again; a character switch keeps it
         self._walked_at = None  # clock time the last short_walk was sent
         self._focus = None  # {window_id, since, moved}: the focus run; moved None until it stays FOCUS_SETTLE
         self._settled = None  # window id of the last focus run that stayed FOCUS_SETTLE
-        self._posture_key = None  # key of the rest that holds now, once sent; None when none holds
         self._activity_run = None  # {activity, since, sent, tries}: the activity's run and the last answer sent to it
         self._edge = None  # from quiet entry until it ends: {pending, walk: the edge walk's id or None, parked}
         self._typing_off = -math.inf  # clock time typing was last seen off after being on
@@ -207,8 +255,9 @@ class Director:
         self._given = None
 
     def forget(self):
-        """A row or posture that still holds is sent again at the next poll."""
-        self._event_key = self._posture_key = None
+        """What she proposed starts over: a row or rest that still holds is sent again at the next poll, and every
+        refusal but a blocked target's may be tried again."""
+        self._latched = {scope: latch for scope, latch in self._latched.items() if scope[0] == "target"}
 
     def stage_event(self, name):
         """A user_now stage.* event: entering quiet asks for one walk to the nearest free edge; any other stage ends
@@ -241,9 +290,12 @@ class Director:
             self._wander_at = now + self.rng.uniform(*WANDER) * scale * self.interaction.wander_scale * self._slow()
             self._walked_at = now
 
-    def on_dropped(self, behavior_id):
-        """agentd stopped counting behavior_id as running."""
-        self._rows.discard(behavior_id)
+    def on_dropped(self, record, why, now):
+        """agentd stopped counting record's behavior as running, for why (Spatial._end): a walk a window covered
+        keeps its target from being chosen again for BLOCKED_FOR, as a blocked one."""
+        self._rows.discard(record["behavior"]["behavior_id"])
+        if why == "covered" and record["behavior"]["type"] == "short_walk":
+            self._latch(record["spec"], why, now)
 
     def on_ended(self, record, now):
         """The renderer ended record's behavior: one of her own on the body puts off her next random body attempt, her
@@ -260,51 +312,165 @@ class Director:
 
     def on_blocked(self, record, reason, s, now):
         """The renderer answered record's behavior blocked / reason: its target is not chosen again for BLOCKED_FOR,
-        and one still running gets a random tick's behavior in its place, of its type when it can be."""
-        behavior = record["behavior"]
-        self._blocked[_target_key(behavior["type"], behavior["target"])] = now + BLOCKED_FOR
-        if record.get("ended") is None and not s["fullscreen"]:
-            spec = self._pick(s, now, "receipt", f"blocked:{reason}", behavior["type"])
+        and while her routine has her body one still running gets a random tick's behavior in its place, of its type
+        when it can be."""
+        self._latch(record["spec"], reason, now)
+        if self.level in ("routine", "idle") and record.get("ended") is None and not s["fullscreen"]:
+            spec = self._pick(s, now, "receipt", f"blocked:{reason}", record["behavior"]["type"])
             if spec is not None:
-                self.port.submit(spec, s, now)
+                self._offer(spec, s, now)
 
     def poll(self, s, now, give_way, facts=None):
         """One poll's body decisions on observe()'s s, once Spatial has ended what ran out; give_way: the fullscreen
-        give-way holds; facts: what facts() read for this poll, None without it."""
+        give-way holds; facts: what facts() read for this poll, None without it. Only the first level of LEVELS that
+        holds acts; seated, a level above her routine or a hard think keeps her sit."""
         self._track(s, now)
         if s["typing"]:
             self._typing_off = None
         elif self._typing_off is None:
             self._typing_off = now
-        event, posture = self._event(s), self._posture(s, now)
-        if not give_way:
-            self._renew(s, now, (event, posture))
-        key = event and _key(event)
-        if key != self._event_key:
-            self._event_key = key
-            # a row that no longer holds owns nothing: the row that follows it ends it, whatever its priority
-            lapsed = [r for r in self.port.active.values() if r["behavior"]["behavior_id"] in self._rows]
-            if event is not None and not self.port.running_key(key) \
-                    and self._blocked.get(_target_key(event["type"], event["target"]), 0) <= now \
-                    and self.port.unsupported_until(event["type"], event["target"]) <= now:
-                admitted, _, behavior_id = self.port.submit(event, s, now, lapsed)
-                if admitted:
-                    self._rows.add(behavior_id)
-                else:
-                    self._event_key = None  # a refused row is proposed again at the next poll
-        self._take_posture(posture, s, now)
-        self._edge_walk(s, now)
-        self._react(s, now, event, posture)
-        self._focus_walk(s, now)
-        climbing = not give_way and posture is None and self._climb_from_cover(s, now)
         seated = self.port.posture() in SEATED_POSTURES
         hard = None if facts is None else self.routine.hard(now, facts, seated, self.port.offers)
-        if not climbing:
-            # a guard or a fly holds her where she stands: her routine starts nothing meanwhile
-            held = hard is not None and hard[0] in ("guard", "fly")
-            self._follow_routine(s, now, give_way or posture is not None or held, facts, seated)
+        if hard is None and self.resting(s, now):
+            hard = ("sleep", "rest")
+        rest = self._posture(s, now) if hard is not None and hard[0] == "sleep" else None
+        event = self._event(s, seated)
+        if event is None:
+            self._latched.pop(("sent", "row"), None)
+        if rest is None:
+            self._latched.pop(("sent", "rest"), None)
+        self.level = level = self._level(s, give_way, hard)
+        if level == "give_way":
+            self._row(event, s, now)
+        elif level in ("offstage", "speech"):
+            self._renew(s, now, (event, rest), seated)
+            if level == "speech":
+                self._row(event, s, now)
+        elif level in ("attend", "quiet", "hard"):
+            self._renew(s, now, (event, rest), seated)
+            self._row(event, s, now)
+            if level == "quiet":
+                self._edge_walk(s, now)
+            if rest is not None:
+                self._offer(rest, s, now, "rest")
+            if not seated:  # her routine starts nothing, but what it plays ends at its time
+                self._follow_routine(s, now, True, facts, seated)
+        elif level == "routine":
+            thinking = hard is not None and seated  # a hard think: she thinks in her seat
+            self._renew(s, now, (event,), thinking)
+            self._row(event, s, now)
+            self._react(s, now, event)
+            self._focus_walk(s, now)
+            if not self._climb_from_cover(s, now):
+                self._follow_routine(s, now, False, facts, seated, thinking)
+            if self._plan is None:
+                self.level = "idle"
         if facts is not None:
             self._show(s, now, facts, hard)
+
+    def _level(self, s, give_way, hard):
+        """The first level of LEVELS that holds now; routine stands for idle too, and for a hard think."""
+        stage = self.port.stage()
+        if self.port.body_taken():
+            return "held"
+        if give_way:
+            return "give_way"
+        if stage == "offstage":
+            return "offstage"
+        if self.port.returning():
+            return "returned"
+        if _speech(s) or s["speaking"]:
+            return "speech"
+        if s["session"] is not None and s["state"] in NEEDS_USER:
+            return "attend"
+        if stage == "quiet":
+            return "quiet"
+        return "hard" if hard is not None and hard[0] in HOLDING else "routine"
+
+    def _row(self, event, s, now):
+        """Sends the event row that holds now, once per run of it; a row that no longer holds owns nothing: the row
+        that follows it ends it, whatever its priority."""
+        if event is None:
+            return
+        lapsed = [r for r in self.port.active.values() if r["behavior"]["behavior_id"] in self._rows]
+        admitted, _, behavior_id = self._offer(event, s, now, "row", lapsed)
+        if admitted:
+            self._rows.add(behavior_id)
+
+    def _offer(self, spec, s, now, slot=None, lapsed=()):
+        """Sends spec through the port unless a behavior with its key runs, the renderer does not run it or a latch
+        holds it back; slot names the row or the rest, sent once per run of it. A refusal latches spec by its reason
+        (_latch). submit's answer, or (False, why it was held back, None)."""
+        why = self._held(spec, s, now, slot)
+        if why is not None:
+            if why == "running" and slot is not None:
+                self._latched[("sent", slot)] = (math.inf, _key(spec), "sent", None)
+            return False, why, None
+        admitted, reason, behavior_id = self.port.submit(spec, s, now, lapsed)
+        if admitted and slot is not None:
+            self._latched[("sent", slot)] = (math.inf, _key(spec), "sent", None)
+        elif not admitted:
+            self._latch(spec, reason, now)
+        return admitted, reason, behavior_id
+
+    def _held(self, spec, s, now, slot=None):
+        """Why spec may not be sent now, or None."""
+        kind, target, variant = spec["type"], spec["target"], spec.get("variant")
+        if self.port.running_key(_key(spec)):
+            return "running"
+        if self.port.unsupported_until(kind, target, variant) > now:
+            return "unsupported"
+        scopes = [("sent", slot)] if slot is not None else []
+        scopes += [("intent", _identity(spec)), ("unsupported", kind, target and target["kind"], variant),
+                   ("target", _target_key(kind, target))]
+        for scope in scopes:
+            latch = self._latched.get(scope)
+            if latch is None:
+                continue
+            until, key, why, context = latch
+            if now < until and key in (None, _key(spec)) and self._lasts(why, context, s):
+                return why
+            del self._latched[scope]
+        return None
+
+    def _latch(self, spec, reason, now):
+        """Holds spec back by the reason it was refused: unsupported for UNSUPPORTED_FOR on its type, target kind and
+        variant; a blocked target for BLOCKED_FOR; any other reason while its key is the same and the reason lasts
+        (_lasts), at most BUSY_FOR for busy and for a reason without a condition."""
+        kind, target, variant = spec["type"], spec["target"], spec.get("variant")
+        if reason == "unsupported":
+            self._latched[("unsupported", kind, target and target["kind"], variant)] = \
+                (now + UNSUPPORTED_FOR, None, reason, None)
+            return
+        if reason in TARGET_GONE:
+            self._latched[("target", _target_key(kind, target))] = (now + BLOCKED_FOR, None, reason, None)
+            return
+        context = {"busy": self.port.freed, "switch_off": dict(self.port.switches),
+                   "stage": self.port.stage()}.get(reason)
+        if reason == "stage":
+            LOG.warning("%s from %s refused on stage %s past the priority table", kind, spec["trigger"]["source"],
+                        context)
+        until = math.inf if reason in LASTS else now + BUSY_FOR
+        self._latched[("intent", _identity(spec))] = (until, _key(spec), reason, context)
+
+    def _lasts(self, why, context, s):
+        """Whether what refused an intent for why still holds (context: what held then): busy until her body came
+        free, user_play and local while her body is taken, speech and posture while anyone speaks, switch_off until
+        the switches change, typing and fullscreen while they hold, stage until it changes; any other until its
+        latch runs out."""
+        if why == "busy":
+            return self.port.freed == context
+        if why in ("user_play", "local"):
+            return self.port.body_taken()
+        if why in ("speech", "posture"):
+            return _speech(s) or s["speaking"]
+        if why == "switch_off":
+            return self.port.switches == context
+        if why in ("typing", "fullscreen"):
+            return bool(s[why])
+        if why == "stage":
+            return self.port.stage() == context
+        return True
 
     def _show(self, s, now, facts, hard):
         """Her body activity: the hard schedule's, else her routine's or her default (relax while the user is there,
@@ -373,8 +539,8 @@ class Director:
         if not self._free(s, now, kind, target):
             return False
         channels, exits = TICKED[kind]
-        admitted, _, _ = self.port.submit(_spec(kind, target, "tick", "window_rim", 0, channels, exits, 0.55, 90.0),
-                                          s, now)
+        admitted, _, _ = self._offer(_spec(kind, target, "tick", "window_rim", 0, channels, exits, 0.55, 90.0), s,
+                                     now)
         if admitted:
             if self._plan is not None:
                 self.routine.end(now, self._plan["name"])
@@ -399,7 +565,7 @@ class Director:
             return
         spec = _spec("short_walk", dict(EDGE), "decision", "stage_quiet", 0, ("full_body",), ("user_drag",), 0.5,
                      60.0)
-        admitted, _, behavior_id = self.port.submit(spec, s, now)
+        admitted, _, behavior_id = self._offer(spec, s, now)
         if admitted:
             edge.update(pending=False, walk=behavior_id)
 
@@ -412,8 +578,8 @@ class Director:
             self._activity_run = {"activity": s.get("activity"), "since": now, "sent": None, "tries": 0}
 
     def _posture(self, s, now):
-        """The rest that holds now, or None. It takes priority 1 and the full body, so no random tick walks or climbs
-        while she sits."""
+        """The sleep activity's body while she rests (resting): her rest sit, its rest variant when the host plays it;
+        else None. It takes priority 1 and the full body."""
         if s["fullscreen"] or self.port.forbidden("sit", None, s["typing"]):
             return None
         if self.resting(s, now):
@@ -435,27 +601,14 @@ class Director:
         hour = time.localtime(now).tm_hour
         return idle is not None and (hour >= NIGHT[0] or hour < NIGHT[1])
 
-    def _take_posture(self, posture, s, now):
-        """Sends a posture once per run of it, again at the next poll after a busy refusal; it does not start while
-        the user types or speaks."""
-        key = posture and _key(posture)
-        if key is None:
-            self._posture_key = None
-        elif key != self._posture_key and not s["typing"] and not s["user_speaking"]:
-            self._posture_key = key
-            if not self.port.running_key(key) and self._blocked.get(_target_key("sit", None), 0) <= now \
-                    and self.port.unsupported_until("sit", None) <= now \
-                    and self.port.submit(posture, s, now)[1] == "busy":
-                self._posture_key = None
-
-    def _react(self, s, now, event, posture):
+    def _react(self, s, now, event):
         """Her body answers the user's activity once it held USER_SETTLE: one answer per run, the first in
-        USER_REACTIONS the loaded character can run; a rejected one gives way to the next. Speech, a session that
-        needs the user and a posture keep priority; an unreported host gets none."""
+        USER_REACTIONS the loaded character can run; a rejected one gives way to the next. An event row but a working
+        session's accompany keeps priority; an unreported host gets none."""
         run = self._activity_run
         answers = USER_REACTIONS.get(run["activity"], ())
         if self.port.capabilities is None or not answers or now - run["since"] < USER_SETTLE \
-                or run["tries"] >= len(answers) or posture is not None \
+                or run["tries"] >= len(answers) \
                 or event is not None and (event["type"], event["trigger"]["source"]) != ("accompany", "session"):
             return
         if run["sent"] is not None and (self.port.records.get(run["sent"]) or {}).get("outcome") != "rejected":
@@ -469,7 +622,7 @@ class Director:
             if kind == "observe" and s["window_id"] is None or kind == "sit" and s["typing"] \
                     or self.port.waits_busy(spec, now) \
                     or not self.port.capable(kind, target, variant) or self.port.forbidden(kind, target, s["typing"]) \
-                    or self._blocked.get(_target_key(kind, target), 0) > now \
+                    or self._target_held(kind, target, now) \
                     or any(self.port.unsupported_until(*key) > now for key in ((kind, target), (kind, target, variant))) \
                     or any(set(channels) & set(r["behavior"]["channels"])
                            and (r.get("exiting") or r["behavior"]["priority"] > 0
@@ -477,13 +630,14 @@ class Director:
                            for r in self.port.active.values()):
                 continue
             run["tries"] += 1
-            admitted, _, behavior_id = self.port.submit(spec, s, now)
+            admitted, _, behavior_id = self._offer(spec, s, now)
             if admitted:
                 run["sent"] = behavior_id
             return
 
-    def _event(self, s):
-        """The highest event row that holds now, or None."""
+    def _event(self, s, seated):
+        """The highest event row that holds now, or None. Seated, she attends a session that needs the user by
+        turning to the user."""
         if s["fullscreen"]:
             return _spec("idle", None, "session", "fullscreen", 3, ("full_body",), ("focus_change",), 0.2, 600.0)
         if s["user_speaking"]:
@@ -503,8 +657,8 @@ class Director:
             return _spec("accompany", None, "user", "typing", 2, EYES, ("focus_change",), 0.2, 600.0)
         session, state = s["session"], s["state"]
         if session is not None and state in ATTEND:
-            target = {"kind": "session", "display_session": session,
-                      "window_id": s["window_id"] if session in s["related"] else None}
+            toward = session in s["related"] and not (seated and state in NEEDS_USER)
+            target = {"kind": "session", "display_session": session, "window_id": s["window_id"] if toward else None}
             return _spec("attend_session", target, "session", f"session_state:{state}", 1, EYES, ("session_state",),
                          0.5, 300.0, display_session=session)
         if session is not None and state in ACCOMPANY:
@@ -512,8 +666,8 @@ class Director:
                          600.0, display_session=session)
         return None
 
-    def _renew(self, s, now, rows):
-        """rows: the event row and the posture that hold now, each may be None."""
+    def _renew(self, s, now, rows, seat=False):
+        """rows: the event row and the rest that hold now, each may be None; seat: her sit is kept as well."""
         keys = {_key(row) for row in rows if row is not None}
         for record in list(self.port.active.values()):
             behavior, spec = record["behavior"], record["spec"]
@@ -521,14 +675,14 @@ class Director:
                     or record.get("exiting"):
                 continue
             # a routine activity's key, of trigger source tick, is never among them: it lasts its own time, which the
-            # behavior's lifetime already covers
-            if _key(spec) in keys and not self.port.waits_busy(spec, now):
+            # behavior's lifetime already covers, unless a level above her routine or a hard think keeps her seat
+            if (_key(spec) in keys or seat and behavior["type"] == "sit") and not self.port.waits_busy(spec, now):
                 self.port.submit(spec, s, now, renews=record)  # same channels: it replaces the old one
 
     def _free(self, s, now, kind, target):
         if not self.port.capable(kind, target) or self.port.forbidden(kind, target, s["typing"]) \
                 or now < self._recovery_at and set(TICKED[kind][0]) & {"full_body", "contact"} \
-                or self._blocked.get(_target_key(kind, target), 0) > now \
+                or self._target_held(kind, target, now) \
                 or self.port.unsupported_until(kind, target) > now \
                 or kind == "short_walk" and target is None and self._wander_at is not None and now < self._wander_at \
                 or kind in PARKED and self._edge is not None \
@@ -544,6 +698,11 @@ class Director:
                     and channels & set(behavior["channels"]):
                 return False  # the renderer would answer rejected / busy
         return True
+
+    def _target_held(self, kind, target, now):
+        """Whether the renderer answered blocked on that target less than BLOCKED_FOR ago."""
+        latch = self._latched.get(("target", _target_key(kind, target)))
+        return latch is not None and now < latch[0]
 
     def _pick(self, s, now, source, event, prefer=None):
         """A random tick's behavior among the types allowed now; prefer: a type to keep when it still can be.
@@ -594,10 +753,10 @@ class Director:
             targets["climb_window_top"].append(on())
         return {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}
 
-    def _follow_routine(self, s, now, paused, facts, seated):
-        """Plays her routine: the next activity once the last ran its time or its behavior ended; paused (fullscreen
-        give-way, a posture, a guard or a fly) starts none. facts: this poll's, or None; seated: her body's posture
-        is a seated one."""
+    def _follow_routine(self, s, now, paused, facts, seated, keep_seat=False):
+        """Plays her routine: the next activity once the last ran its time or its behavior ended; paused (a level above
+        her routine holds) starts none; keep_seat: a sit whose time ran out holds on. facts: this poll's, or None;
+        seated: her body's posture is a seated one."""
         sitting = any(r["behavior"]["type"] in SEATED for r in self.port.active.values())
         present = facts is None or facts["presence"] == "active"
         self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk")
@@ -605,7 +764,8 @@ class Director:
         if plan is not None:
             active = self.port.active
             live = [active[i] for i in plan["ids"] if i in active and not active[i].get("exiting")]
-            if live and self.routine.doing(now) == plan["name"]:
+            if live and (self.routine.doing(now) == plan["name"]
+                         or keep_seat and any(r["behavior"]["type"] in SEATED for r in live)):
                 return
             for record in live:  # her time for it is up or it gave way, e.g. a guard to a user who needs her
                 self.port.cancel(record, "expired", "_follow_routine")
@@ -626,7 +786,7 @@ class Director:
             return
         name, act, seconds = picked
         target = self.rng.choice(choices[act.kind])
-        admitted, _, behavior_id = self.port.submit(
+        admitted, _, behavior_id = self._offer(
             self._tick_spec(act.kind, target, "tick", f"routine:{name}", seconds, act.variant, now), s, now)
         self._next_tick = None if admitted else now + ROUTINE_RETRY
         self._plan = {"name": name, "ids": [behavior_id] if admitted else []}
@@ -661,5 +821,5 @@ class Director:
         run["moved"] = False
         if self.rng.random() < self.interaction.focus_walk_probability:
             channels, exits = TICKED["short_walk"]
-            self.port.submit(_spec("short_walk", target, "user", "focus_change", 0, channels, exits,
-                                   round(self.rng.uniform(0.4, 0.7), 2), self.rng.uniform(60.0, 180.0)), s, now)
+            self._offer(_spec("short_walk", target, "user", "focus_change", 0, channels, exits,
+                              round(self.rng.uniform(0.4, 0.7), 2), self.rng.uniform(60.0, 180.0)), s, now)

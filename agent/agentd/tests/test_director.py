@@ -1,0 +1,395 @@
+"""The Director's priority table: at each poll the first level that holds decides what her body does; an intent that
+was refused waits for its reason to clear; a session change waits for the transition clip that plays."""
+from contextlib import nullcontext
+import random
+import shutil
+import tempfile
+import unittest
+
+import support  # noqa: F401
+
+from character import director, routine  # noqa: E402
+from character.behavior import Behavior  # noqa: E402
+from character.routine import Routine  # noqa: E402
+from motion.chooser import MotionChooser  # noqa: E402
+from observation import spatial  # noqa: E402
+from test_motion_chooser import transitions_pack  # noqa: E402
+from test_spatial import T0, Prefer, SpatialCase, local_pack, situation  # noqa: E402
+
+THINKING = {"session": "codex:A", "state": "thinking"}
+
+
+class DirectedCase(SpatialCase):
+    def setUp(self):
+        super().setUp()
+        self.stage = "normal"
+        self.spatial.stage = lambda: self.stage
+        self.spatial.director._next_tick = T0 + 10_000  # no random tick unless a test asks for one
+
+    def directed(self, **over):
+        """The Director's activity layer on: her facts are self.facts, her Behavior publishes to the registry."""
+        self.facts = {"focus_state": "idle", "busy_since": None, "tool_since": None, "pending": 0,
+                      "presence": "active", "presence_s": 30.0, "focus": False, "own_job": False, "scene": None,
+                      "meeting": False, "fullscreen": False, "typing": False, **over}
+        self.spatial.director.facts = lambda: dict(self.facts)
+        self.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
+        self.spatial.director.behavior = self.behavior
+
+    def enter(self, stage):
+        self.stage = stage
+        self.spatial.stage_event(f"stage.{stage}")
+
+
+class LevelTest(DirectedCase):
+    """One case per level, top to bottom: her routine wants an activity at each poll, and only what the winning level
+    allows goes out; nothing is refused."""
+
+    def test_only_the_level_that_holds_acts(self):
+        def held():
+            self.spatial.user_play(True)
+            return THINKING
+
+        def give_way():
+            self.enter("quiet")  # the quiet stage's walk to the edge waits behind the give-way
+            return {"fullscreen": True}
+
+        def offstage():
+            self.stage = "offstage"
+            return THINKING
+
+        def returned():
+            self.spatial._return_wait = (self.now, None, False)  # Spatial's return waits for the chooser
+            return THINKING
+
+        def attend():
+            return {"session": "codex:A", "state": "awaiting_approval", "related": ["codex:A"]}
+
+        def quiet():
+            self.enter("quiet")
+            return {}
+
+        def hard():  # a card waits
+            self.directed(focus_state="thinking", busy_since=self.now, pending=1)
+            return THINKING
+
+        def think():  # a label and a pool only: her routine plays on
+            self.directed(focus_state="thinking", busy_since=self.now)
+            return THINKING
+
+        # an observe where an eyes row would keep it off its channels, else a walk
+        cases = [("held", held, "observe", []), ("give_way", give_way, "observe", ["idle"]),
+                 ("offstage", offstage, "observe", []), ("returned", returned, "observe", []),
+                 ("speech", lambda: {**THINKING, "user_speaking": True}, "walk", ["listen"]),
+                 ("attend", attend, "walk", ["attend_session"]), ("quiet", quiet, "observe", ["short_walk"]),
+                 ("hard", hard, "walk", ["accompany"]), ("think", think, "walk", ["accompany", "short_walk"]),
+                 ("routine", dict, "walk", ["short_walk"]), ("idle", dict, None, [])]
+        for case, arrange, wanted, sent in cases:
+            level = "routine" if case == "think" else case
+            with self.subTest(case=case):
+                self.setUp()
+                over = arrange()
+                for _ in range(3):
+                    self.do(wanted, **over)
+                self.assertEqual([m["type"] for m in self.sent], sent)
+                self.assertEqual(self.spatial.diag()["refused"], {})
+                self.assertEqual(self.spatial.director.level, level)
+
+
+class SeatTest(DirectedCase):
+    """Seated, a session that works or needs the user keeps her in her seat."""
+
+    def setUp(self):
+        super().setUp()
+        self.use(Prefer())  # her sit on the floor
+        self.directed()
+
+    def sit(self):
+        self.do("quiet_sit")
+        [sit] = self.sent
+        self.assertEqual((sit["type"], sit["target"]), ("sit", None))
+        return sit
+
+    def seated(self, seconds, check=lambda: None, **over):
+        """A poll every 5 s for seconds; she sits at each and no sit gets behavior_cancel."""
+        for _ in range(round(seconds / 5)):
+            self.step(5, **over)
+            self.assertEqual(self.spatial.posture(), "sit")
+            check()
+        sits = {m["behavior_id"] for m in self.sent if m["type"] == "sit"}
+        self.assertEqual([c for c in self.cancels() if c[0] in sits], [])
+
+    def test_seated_through_a_long_busy_session_she_thinks_in_her_seat(self):
+        self.sit()
+        self.facts.update(focus_state="thinking", busy_since=self.now)
+        self.seated(300, **THINKING)
+        self.assertEqual(self.registry.activity, "think")
+        self.assertValid()
+
+    def test_seated_with_an_air_posture_a_long_busy_session_does_not_fly(self):
+        self.spatial.offers = lambda name: True  # a package with an air posture
+        self.sit()
+        self.step(200)
+        self.facts.update(focus_state="thinking", busy_since=self.now - 150)
+        shown = []
+        self.seated(100, lambda: shown.append(self.registry.activity), **THINKING)
+        self.assertNotIn("fly", shown)
+        self.assertEqual(shown[-1], "think")
+        self.assertValid()
+
+    def test_standing_with_an_air_posture_a_long_busy_session_flies(self):
+        self.spatial.offers = lambda name: True
+        self.facts.update(focus_state="thinking", busy_since=self.now - routine.FLY_AFTER)
+        self.step(1, **THINKING)
+        self.assertEqual(self.registry.activity, "fly")
+
+    def test_seated_a_session_that_needs_the_user_turns_her_to_the_user_in_her_seat(self):
+        self.sit()
+        needs = {"session": "codex:A", "state": "awaiting_approval", "related": ["codex:A"]}
+        self.step(1, **needs)
+        [attend] = [m for m in self.sent if m["type"] == "attend_session"]
+        self.assertEqual(attend["target"], {"kind": "session", "display_session": "codex:A", "window_id": None})
+        self.seated(300, **needs)
+        self.assertValid()
+
+
+class SeatedThinkTest(DirectedCase):
+    """A busy session is a label and a pool: her routine still sits her down, and seated she thinks in her seat."""
+
+    def setUp(self):
+        super().setUp()
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.use_motion(MotionChooser(local_pack(root)))
+        self.spatial.offers = lambda name: False  # a package without an air or boss posture
+        self.spatial._enter = False  # no entrance
+        self.flush()
+        self.use(Prefer())  # her sit on the floor
+
+    def run_clock(self, seconds):
+        for _ in range(round(seconds / spatial.MOTION_WAKE)):
+            self.now += spatial.MOTION_WAKE
+            self.spatial.motion_step()
+            self.flush()
+
+    def test_standing_through_a_long_busy_session_her_routine_sits_her_down_to_think(self):
+        self.directed(focus_state="thinking", busy_since=self.now - 600)
+        self.step(1, **THINKING)
+        self.assertEqual(self.registry.activity, "think")
+        self.do("quiet_sit")
+        self.assertIn(("sit", None), [(m["type"], m["target"]) for m in self.sent])
+        for _ in range(10):
+            self.run_clock(1)
+            self.step(0)
+        self.assertEqual(self.spatial.posture(), "sit")
+        self.assertEqual((self.registry.activity, self.spatial.chooser.directed), ("think", "think"))
+        self.assertIn("session.thinking@sit seat posturePick",
+                      [m["trigger"]["event"] for m in self.sent if "within" in m])
+        self.assertValid()
+
+
+class OffstageTest(DirectedCase):
+    def test_half_an_hour_offstage_proposes_nothing_again(self):
+        self.stage = "offstage"
+        self.step(1, **THINKING)
+        first = (len(self.sent), sum(self.spatial.diag()["refused"].values()))
+        for _ in range(1800):
+            self.step(1)
+        self.assertEqual((len(self.sent), sum(self.spatial.diag()["refused"].values())), first)
+
+
+class Port:
+    """A BodyPort that runs nothing and answers each submit with `refuse` (None admits it)."""
+
+    def __init__(self):
+        self.active, self.records, self.capabilities = {}, {}, None
+        self.switches = dict(spatial.DEFAULT_SWITCHES)
+        self.stage_now, self.taken, self.freed, self.refuse = "normal", False, 0, None
+        self.submits = []
+
+    def stage(self):
+        return self.stage_now
+
+    def submit(self, spec, s, now, lapsed=(), renews=None):
+        self.submits.append(spec)
+        if self.refuse is None:
+            return True, None, f"b-{len(self.submits)}"
+        if self.refuse in ("user_play", "local"):
+            self.taken = True  # what Spatial refuses for holds her body
+        return False, self.refuse, None
+
+    def cancel(self, record, reason, source):
+        pass
+
+    def capable(self, kind, target, variant=None):
+        return True
+
+    def forbidden(self, kind, target, typing):
+        return False
+
+    def unsupported_until(self, kind, target, variant=None):
+        return 0
+
+    def waits_busy(self, spec, now):
+        return False
+
+    def busy_on(self, kind, target, now):
+        return False
+
+    def running_key(self, key):
+        return False
+
+    def body_taken(self):
+        return self.taken
+
+    def returning(self):
+        return False
+
+    def posture(self):
+        return "stand"
+
+    def offers(self, name):
+        return False
+
+    def set_activity(self, name, mood):
+        pass
+
+
+class RefusalTest(unittest.TestCase):
+    """A refused intent is not proposed again while what decided it holds, and is once its reason clears."""
+
+    def make(self, reason, **over):
+        self.port, self.now = Port(), T0
+        self.director = director.Director(self.port, random.Random(0), Routine(rng=random.Random(0)), None,
+                                          "balanced", 0.0)
+        self.director._next_tick = T0 + 10 ** 6
+        self.s = situation(**{**THINKING, **over})
+        self.port.refuse = reason
+
+    def poll(self, seconds=1.0, **over):
+        self.now += seconds
+        self.s.update(over)
+        self.director.poll(dict(self.s), self.now, False)
+        return len(self.port.submits)
+
+    def test_each_reason_holds_its_intent_until_it_clears(self):
+        def busy():
+            self.port.freed += 1  # her body came free
+
+        def user_play():
+            self.port.taken = False
+
+        def switches():
+            self.port.switches = {**self.port.switches, "hold_window_edge": False}
+
+        def stage():
+            self.port.stage_now = "quiet"
+
+        cases = [("busy", {}, busy, 0.0), ("busy", {}, lambda: None, director.BUSY_FOR),
+                 ("unsupported", {}, lambda: None, director.UNSUPPORTED_FOR),
+                 ("user_play", {}, user_play, 0.0), ("local", {}, user_play, 0.0),
+                 ("speech", {"voicing": True}, lambda: self.s.update(voicing=False), 0.0),
+                 ("switch_off", {}, switches, 0.0), ("stage", {}, stage, 0.0)]
+        for reason, over, clear, wait in cases:
+            with self.subTest(reason=reason, wait=wait), \
+                    self.assertLogs("character.director", "WARNING") if reason == "stage" else nullcontext():
+                self.make(reason, **over)
+                self.assertEqual(self.poll(), 1)
+                for _ in range(5):
+                    self.assertEqual(self.poll(), 1, "inputs unchanged")
+                if wait:
+                    self.assertEqual(self.poll(wait - 6.5), 1)
+                clear()
+                self.assertEqual(self.poll(wait or 1.0), 2)
+                self.assertEqual(self.port.submits[0], self.port.submits[1])
+
+    def test_an_admitted_row_is_not_sent_again_while_it_holds(self):
+        self.make(None)
+        for _ in range(5):
+            self.assertEqual(self.poll(), 1)
+        self.assertEqual(self.poll(user_speaking=True), 2)
+        self.assertEqual(self.poll(user_speaking=False), 3, "the row that holds again is a new run of it")
+
+
+class BlockedTargetTest(DirectedCase):
+    def test_a_blocked_target_is_not_chosen_again_for_ten_minutes(self):
+        for reason in ("no_room", "target_gone"):
+            with self.subTest(reason=reason):
+                self.setUp()
+                self.use(Prefer("window"))
+                self.do("observe")
+                [observe] = self.sent
+                self.receipt(observe["behavior_id"], "blocked", reason)
+                count = len(self.sent)
+                self.do("observe", 61)
+                self.assertNotIn(observe["target"], [m["target"] for m in self.sent[count:] if m["type"] == "observe"])
+                self.routine.wanted = None
+                self.do("observe", director.BLOCKED_FOR)
+                self.assertEqual((self.sent[-1]["type"], self.sent[-1]["target"]), ("observe", observe["target"]))
+
+
+class CoveredWalkTest(DirectedCase):
+    def stay(self, seconds, **over):
+        self.step(**over)
+        for _ in range(seconds - 1):
+            self.step()
+
+    def walks(self, window_id):
+        return [m for m in self.sent if m["type"] == "short_walk" and m["target"]["window_id"] == window_id]
+
+    def test_a_walk_a_window_covered_keeps_its_window_from_another_walk_for_ten_minutes(self):
+        self.use(Prefer("idle", fraction=0.0))  # every focus-walk draw wins
+        self.stay(15, window_id=101)
+        self.stay(11, window_id=202)
+        [walk] = self.walks(202)
+        record = self.spatial.active[walk["behavior_id"]]
+        with self.spatial._lock:  # as Spatial ends a walk that took her behind a window
+            self.spatial._end(record, "covered")
+            self.spatial._cancel(record, "covered", "end_walk_for_cover")
+        self.flush()
+        self.stay(15, window_id=101)
+        self.stay(120, window_id=202)
+        self.assertEqual(self.walks(202), [walk])
+        self.stay(round(director.BLOCKED_FOR), window_id=101)
+        self.stay(11, window_id=202)
+        self.assertEqual(len(self.walks(202)), 2)
+
+
+class TransitionWaitTest(SpatialCase):
+    """A session change while a transition clip plays waits for that clip to finish."""
+
+    def setUp(self):
+        super().setUp()
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.director._next_tick = self.now + 10 ** 6
+        self.spatial.stage = lambda: "normal"
+        self.spatial.use_motion(MotionChooser(transitions_pack(root)))
+        self.spatial._enter = False  # no entrance
+
+    def run_clock(self, seconds):
+        for _ in range(round(seconds / spatial.MOTION_WAKE)):
+            self.now += spatial.MOTION_WAKE
+            self.spatial.motion_step()
+            self.flush()
+
+    def clips(self):
+        played = [m["clip"]["id"] for m in self.sent if m["type"] == "perform"]
+        return [c for i, c in enumerate(played) if i == 0 or played[i - 1] != c]
+
+    def test_a_session_change_during_a_bridge_waits_for_its_end(self):
+        self.run_clock(1)
+        self.spatial.motion_intent({"intent": "think", "state": None, "display_session": "codex:A"}, False)
+        self.run_clock(0.5)
+        self.assertEqual(self.spatial.chooser.playhead()[0], "lean_in")
+        self.spatial.motion_intent({"intent": "idle", "state": "awaiting_approval", "display_session": "codex:A"},
+                                   False)
+        self.run_clock(2)
+        clips = self.clips()
+        at = clips.index("lean_in")
+        self.assertEqual(clips[at:at + 2], ["lean_in", "relax_loop"], "the bridge plays to its end")
+        self.assertEqual(self.spatial.chooser.last_input[1], "awaiting_approval", "then the session change goes in")
+        self.assertValid()
+
+
+if __name__ == "__main__":
+    unittest.main()

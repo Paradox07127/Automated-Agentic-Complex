@@ -14,7 +14,7 @@ const ROWS: Row[] = [
   ['d1', 'tk1', 'c1', -261.98, 'behavior.dispatched', { behavior_id: 'b1', behavior_type: 'clip' }],
   ['m1', 'tk1', 'd1', -261.7, 'motion.state', { origin: 'agent', phase: 'started', clip: 'idle_stand_a', behavior_id: 'b1' }],
   ['r1', 'tk1', 'd1', -261.69, 'behavior.receipt', { behavior_id: 'b1', behavior_type: 'clip', phase: 'running', reason: null }],
-  // You start typing: quiet, a walk to the edge, a hover refused by the stage.
+  // The stage turns quiet: a walk to the edge, a hover refused by the stage. Typing itself only stops walks.
   ['s1', 'sg1', null, -236, 'signal.changed', { source: 'coarse', key: 'typing', value: true, revision: 41 }],
   ['g1', 'sg1', 's1', -235.99, 'stage.changed', { from: 'normal', to: 'quiet', revision: 41 }],
   ['d2', 'sg1', 'g1', -235.9, 'behavior.dispatched', { behavior_id: 'b2', behavior_type: 'short_walk' }],

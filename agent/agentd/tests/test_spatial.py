@@ -393,28 +393,6 @@ class ScenarioTest(SpatialCase):
         self.assertNotEqual(retarget["type"], "attend_session")
         self.assertValid()
 
-    def test_05_blocked_target_is_not_chosen_again_for_60_s(self):
-        self.use(Prefer("hold_window_edge", "left", "idle", fraction=0.0))
-        self.do("window_edge")
-        hold = self.sent[0]
-        self.step(7)
-        self.assertEqual(self.receipt(hold["behavior_id"], "blocked", "target_gone"), (True, None))
-        # at once, from the receipt, and not window 101 although it is still the focus
-        self.assertEqual(self.shape()[1], ("idle", None, ("receipt", "blocked:target_gone"), None))
-        self.use(Prefer("hold_window_edge", "right", "idle", fraction=0.0))
-        self.do("window_edge", 53, window_id=202)  # T0 + 61: her next activity
-        self.assertEqual(self.shape()[2][:3],
-                         ("hold_window_edge", window(202, "right"), ("tick", "routine:window_edge")))
-        self.step(1, window_id=101)
-        self.receipt(self.ids()[-1], "blocked", "target_gone")  # T0 + 62: 101 is still blocked
-        self.assertEqual(self.shape()[3][:3], ("idle", None, ("receipt", "blocked:target_gone")))
-        self.do("window_edge", 59)  # T0 + 121: her next activity, after the block on 101 is over
-        self.assertEqual(self.shape()[4][:3],
-                         ("hold_window_edge", window(101, "right"), ("tick", "routine:window_edge")))
-        self.assertEqual(hold["channels"], ["full_body", "left_hand", "contact"])
-        self.assertEqual(self.sent[2]["channels"], ["full_body", "right_hand", "contact"])
-        self.assertValid()
-
     def test_07_typing_lowers_and_replaces_the_walk(self):
         self.do("walk")
         walk = self.sent[0]
@@ -1383,25 +1361,6 @@ class AdmitTest(SpatialCase):
         self.assertEqual(self.spatial.admit(tick, dict(self.s), self.now), (False, "busy"))
         self.assertValid()
 
-    def test_offstage_refuses_ticks_routine_focus_walks_and_performer_actions(self):
-        self.stage = "offstage"
-        self.use(Prefer("observe", fraction=0.0))  # every focus-walk draw wins
-        self.do("observe")
-        self.assertEqual(self.sent, [])
-        self.assertEqual(self.spatial.diag()["refused"], {"stage": 1})
-        self.spatial.director._next_tick = T0 + 10_000
-        for window_id in (101, 202):  # the first window settles, the second is a move that draws a walk
-            for _ in range(int(director.FOCUS_SETTLE) + 1):
-                self.step(window_id=window_id)
-        self.assertEqual(self.spatial.diag()["refused"], {"stage": 2})
-        self.spatial.director.routine, self.spatial.director._next_tick = ObserveRoutine(), None
-        self.step()
-        self.assertEqual(self.spatial.diag()["refused"], {"stage": 3})
-        self.assertEqual(self.spatial.offer(perform(3)), (False, "stage"))
-        self.flush()
-        self.assertEqual((self.sent, self.cancels()), ([], []))
-        self.assertEqual(self.spatial.diag()["refused"], {"stage": 4})
-
     def test_offstage_renews_a_running_sit(self):
         self.now = local(14)
         self.step(0, idle_s=0.0, absence={"id": "1-1", "since": self.now})
@@ -1413,20 +1372,6 @@ class AdmitTest(SpatialCase):
         self.assertEqual(self.shape()[1:], [("sit", None, ("user", "rest"), sit["behavior_id"])])
         self.assertEqual(self.cancels(), [])
         self.assertValid()
-
-    def test_quiet_doubles_the_walk_gap(self):
-        gaps = []
-        for stage in ("normal", "quiet"):
-            self.setUp()
-            self.stage = stage
-            self.use(Prefer())  # WANDER draws its midpoint
-            self.do("walk")
-            self.receipt(self.ids()[-1], "completed")
-            start = self.now
-            while len(self.sent) == 1 and self.now < start + 1200:
-                self.do("walk")
-            gaps.append(self.now - start)
-        self.assertEqual(gaps, [sum(director.WANDER) / 2, sum(director.WANDER)])
 
     def test_quiet_admits_task_behaviors_on_the_head_only(self):
         self.stage = "quiet"
@@ -1451,16 +1396,6 @@ class AdmitTest(SpatialCase):
         self.assertEqual(self.sent, [sit, think])
         self.assertEqual(self.cancels(), [])
         self.assertEqual(self.spatial.diag()["refused"], {"posture": 1})
-
-    def test_a_walk_ends_when_speech_starts_and_no_tick_starts_while_she_speaks(self):
-        self.do("walk")
-        [walk] = self.sent
-        self.step(voicing=True)
-        self.assertIn((walk["behavior_id"], "exit", "speech_start"), self.cancels())
-        self.do("idle")
-        self.assertEqual(self.sent, [walk])
-        self.assertEqual(self.spatial.diag()["refused"], {"speech": 1})
-        self.assertValid()
 
 
 EDGE = {"kind": "edge", "side": "nearest"}

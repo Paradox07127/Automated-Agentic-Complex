@@ -498,7 +498,7 @@ def _typing(scene):
     user = scene.user
     if user is None or not typing(user):
         return None
-    scene.fact(f"{'Keyboard and mouse' if user['typing'] is None else 'Keyboard'} input keeps going", ("user", user["id"]))
+    scene.fact("Keyboard input keeps going", ("user", user["id"]))
     return {"confidence": "user", "subject": None if scene.focus is None else scene.focus.get("app")}
 
 
