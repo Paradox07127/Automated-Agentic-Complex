@@ -772,7 +772,7 @@
   "src/surfaces/desktop/bubble/Bubble.module.css": {
     "fontPx": 1,
     "color": 2,
-    "space": 7,
+    "space": 6,
     "radius": 1
   },
   "src/surfaces/desktop/bubble/ConfirmCard.module.css": {

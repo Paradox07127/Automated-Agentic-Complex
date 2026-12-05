@@ -175,7 +175,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--ef-sp-8);
-  padding-left: 20px;
 }
 
 .btns > button {
