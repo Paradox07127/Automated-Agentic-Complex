@@ -346,6 +346,15 @@ class Spatial:
                     self._end(record, "covered")
                     self._cancel(record, SEAT_COVERED, "end_window_seat")
 
+    def end_walk_for_cover(self):
+        """A window she walked behind covers too much of her, or all of her: her short_walk gets behavior_cancel, as the
+        renderer starts no give-way while she walks."""
+        with self._lock:
+            for record in list(self.active.values()):
+                if record["behavior"]["type"] == "short_walk" and not record.get("exiting"):
+                    self._end(record, "covered")
+                    self._cancel(record, SEAT_COVERED, "end_walk_for_cover")
+
     def poll(self):
         s = self._seen = self.observe()
         facts = self.director.facts and self.director.facts()  # outside the lock: it reads the registry and stores

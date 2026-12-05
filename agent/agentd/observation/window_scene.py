@@ -1,6 +1,7 @@
 """Desktop-window play: from the Companion's observation of the windows around her (POST /behavior/window_scene),
 which windows she stands behind, her peek and push, her give-way when a window covers her, the drag gesture and the
-window-top climb candidate. Boxes are {x, y, w, h} in C3 global points."""
+window-top climb candidate. She goes behind a window only by walking past its left or right side, a short way in; a
+window the user raises or moves over her stays behind her. Boxes are {x, y, w, h} in C3 global points."""
 import random
 import threading
 import time
@@ -14,12 +15,15 @@ BRACE = 0.8  # seconds she braces against the window she was dropped on
 FULL_VISIBLE = 0.02  # share of her body visible below which a window covers her fully
 FULL_CLEAR = 0.05  # share visible from which a full cover is over
 FULL_DWELL = 0.3  # seconds a full cover lasts before she acts: a window passing over her
-FULL_LIMIT = 1.0  # seconds of full cover by which she is visible again
+FULL_LIMIT = 1.0  # seconds of full cover by which she is visible again unless the renderer started a give-way
+GIVE_WAY_WAIT = 3.0  # seconds a started give-way may keep her covered: 3x its shortest walk's 0.94 s, for start and stop
 FULL_RECHECK = 0.1  # seconds between observations while a full cover is pending
 FAR_WALK = 2.0  # her widths' walk to the nearest spot clear of a full cover past which she comes in front instead
 GAP = 16  # points between her body and the side of the window she gives way to: the renderer's give-way kGap
+# share of her body behind the window she walked behind past which she turns back; over half, so she can peek. Walk out:
+DEEP = 0.6  # 0.6 x 0.4 m wide + kGap 16 pt (0.05 m) + kLeeway 0.3 m < the 1.37 m shortest walk, 0.94 s at 1.453 m/s
 PARTIAL_ENTER, PARTIAL_LEAVE, PARTIAL_DWELL = 0.15, 0.05, 0.3  # the front app's window over her: share, share, seconds
-FRONT_HOLD = 30.0  # seconds a window she came in front of cannot take her behind it again
+FRONT_HOLD = 30.0  # seconds a window she came in front of or turned back from cannot take her behind it again
 NO_CLIMB_AFTER_GIVE_WAY = 600.0  # seconds the window she gave way to is no climb candidate
 
 
@@ -122,6 +126,8 @@ class WindowScene:
         self._session, self._seq = None, None
         self._front_hold = {}  # window id -> clock time until which it cannot take her behind it
         self._no_climb = {}  # window id -> clock time until which it is no climb candidate
+        self._sent = None  # window id of the last reply's covered
+        self._answer = None  # the renderer's last give-way report for _sent: {phase, at}
         self.reset()
 
     def reset(self):
@@ -133,7 +139,17 @@ class WindowScene:
 
     def _clear_play(self):
         self._anchor, self._behind, self._last = None, True, None
-        self._contact = self._brace = self._full_since = self._giving = None
+        self._contact = self._brace = self._full_since = self._giving = self._giving_why = None
+        self._was = None  # her middle line's x in the last observation in play
+
+    def body_action(self, kind, phase, window_id, reason):
+        """The renderer core's report of an action it started, ended or refused on its own (C3 body_action): its
+        give-way for the window the last reply covered answers that cover."""
+        if kind != "give_way":
+            return
+        with self._lock:
+            if window_id is not None and window_id == self._sent:
+                self._answer = {"phase": phase, "at": self.clock()}
 
     def post(self, seq, scene, session):
         """One observation; None when `seq` is older than the last one taken from the same sender `session`."""
@@ -143,7 +159,12 @@ class WindowScene:
             if session == self._session and seq < self._seq:
                 return None
             self._session, self._seq = session, seq
+            self._stop_walk = False
             reply, climb, end_seat = self._decide(scene, ctx, now)
+            stop_walk = self._stop_walk
+            sent = reply["covered"] and reply["covered"]["window_id"]
+            if sent != self._sent:
+                self._sent, self._answer = sent, None
             traced = reply["why"] != self._traced
             self._traced = reply["why"]
         if traced:
@@ -152,6 +173,8 @@ class WindowScene:
                                        "mask": reply["mask"]})
         if end_seat:
             self.spatial.end_window_seat()
+        if stop_walk:
+            self.spatial.end_walk_for_cover()
         self.spatial.window_climb(climb)
         return {"seq": seq, **reply}
 
@@ -178,13 +201,13 @@ class WindowScene:
         else:
             self._clear_play()
         mask = []
-        if anchor is not None:
-            boundary = anchor["order"] + (1 if self._behind else 0)
+        if anchor is not None and self._behind:
             visual = _union_box(body, scene["visual"])
-            mask = [w for w in windows if w["order"] < boundary and _intersection(visual, w["frame"])]
+            mask = [w for w in windows if w["order"] <= anchor["order"] and _intersection(visual, w["frame"])]
         if self._full(scene, ctx, now, mask, reply, recheck):
             return self._done(reply, recheck), None, False
         reply["mask"] = [w["window_id"] for w in mask]
+        self._turn_back(scene, ctx, now, anchor)
         self._keep_giving(scene, ctx, reply)
         self._partial_rule(scene, ctx, now, reply, recheck)
         if anchor is not None:
@@ -220,10 +243,14 @@ class WindowScene:
         return _rest("seat_covered"), None, True
 
     def _depth(self, scene, ctx, now, reply):
-        """The window she stands behind, or in front of when self._behind is False; None for none. A drop brings her
-        in front of the window under her and may push it."""
+        """The window she stands behind, or in front of every window when self._behind is False; None for none. She
+        goes behind a window as she walks toward its side and comes out once clear of it. A drop brings her in front of
+        the window under her and may push it."""
         windows, body = scene["windows"], scene["body"]
         find = lambda key: next((w for w in windows if _key(w) == key), None)  # noqa: E731
+        middle = body["x"] + body["w"] / 2
+        heading = 0 if self._was is None else middle - self._was
+        self._was = middle
         if scene["her"] == "dropped":
             anchor = next((w for w in windows if _intersection(w["frame"], body)), None)
             self._behind = False
@@ -239,27 +266,57 @@ class WindowScene:
                     break
         else:
             anchor = self._anchor and find(self._anchor)
-            if self._last is not None:
-                if anchor is None and self._anchor is not None and self._anchor in self._last:
-                    # her window went: she stays behind the one that stood just in front of it
-                    survivor = next((find(k) for k in reversed(self._last[:self._last.index(self._anchor)]) if find(k)), None)
-                    if survivor is not None:
-                        anchor, self._behind = survivor, True
-                visual = _union_box(body, scene["visual"])
-                moved = next((w for w in windows if w["changed"] and _intersection(visual, w["frame"])), None)
-                braced = self._brace is not None and now <= self._brace["until"] and moved is not None \
-                    and moved["window_id"] == self._brace["key"][0]
-                if moved is not None and (anchor is None or not self._behind and _key(moved) == _key(anchor)) \
-                        and not braced and self._front_hold.get(moved["window_id"], 0) <= now:
-                    anchor, self._behind = moved, True
+            if self._last is not None and anchor is None and self._anchor is not None and self._anchor in self._last:
+                # her window went: she stays behind the one that stood just in front of it
+                survivor = next((find(k) for k in reversed(self._last[:self._last.index(self._anchor)]) if find(k)), None)
+                if survivor is not None:
+                    anchor, self._behind = survivor, True
+            if anchor is not None and not _intersection(_union_box(body, scene["visual"]), anchor["frame"]):
+                side = side_contact(body, anchor)
+                if side is None or side["sign"] * heading >= 0:
+                    anchor = None  # she walked out, or stands beside it
+            side = self._approach(scene, ctx, heading)
+            if side is not None and (anchor is None or not self._behind or side["order"] > anchor["order"]):
+                anchor, self._behind = side, True
         self._last = [_key(w) for w in windows]
         self._anchor = anchor and _key(anchor)
         if anchor is None:
             self._contact = self._brace = None
         return anchor
 
+    def _approach(self, scene, ctx, heading):
+        """The window whose left or right side she walks toward, within side contact reach and not yet past it: the
+        window she goes behind before any of her crosses it. None while she drops, is quiet or stands; never the front
+        app's window or one held in front."""
+        if scene["her"] != "free" or not heading or ctx["reduce_motion"] or ctx["typing"]:
+            return None
+        body, front = scene["body"], scene["front"] and scene["front"]["window_id"]
+        middle, best = body["x"] + body["w"] / 2, None
+        for w in scene["windows"]:
+            if w["window_id"] == front or w["window_id"] in self._front_hold:
+                continue
+            side = side_contact(body, w)
+            if side is None or side["sign"] * heading >= 0:
+                continue
+            edge = w["frame"]["x"] + (w["frame"]["w"] if side["sign"] > 0 else 0)
+            if (middle - edge) * side["sign"] >= 0 and (best is None or side["distance"] < best[0]):
+                best = (side["distance"], w)
+        return best and best[1]
+
+    def _turn_back(self, scene, ctx, now, anchor):
+        """Behind a window past DEEP of her body she gives way to it and does not go behind it again for FRONT_HOLD."""
+        if anchor is None or not self._behind or self._giving is not None or ctx["stay"] or ctx["bust"]:
+            return
+        body = scene["body"]
+        overlap = _intersection(anchor["frame"], body)
+        if overlap is not None and overlap["w"] * overlap["h"] > DEEP * body["w"] * body["h"]:
+            self._giving, self._giving_why = _key(anchor), "deep_give_way"
+            self._stop_walk = True
+            self._front_hold[anchor["window_id"]] = now + FRONT_HOLD
+
     def _full(self, scene, ctx, now, mask, reply, recheck):
-        """The covered rule: True when it decides this reply."""
+        """The covered rule: True when it decides this reply. Her give-way lasts until the renderer refuses or ends it,
+        GIVE_WAY_WAIT after it started, or FULL_LIMIT into the cover when the renderer does not answer."""
         body = scene["body"]
         area = body["w"] * body["h"]
         overlaps = [r for r in (_intersection(w["frame"], body) for w in mask) if r is not None]
@@ -284,12 +341,19 @@ class WindowScene:
             walk = min(middle - frame["x"], frame["x"] + frame["w"] - middle) + GAP + body["w"] / 2
             # a longer run does not clear her by FULL_LIMIT: she comes in front at once
             if walk <= FAR_WALK * body["w"]:
-                self._giving = _key(target)
+                if self._giving != _key(target):
+                    self._stop_walk = True
+                self._giving, self._giving_why = _key(target), "full_cover_give_way"
                 self._no_climb[target["window_id"]] = now + NO_CLIMB_AFTER_GIVE_WAY
                 reply["covered"] = _covered(target)
-                if elapsed < FULL_LIMIT:
+                answer = self._answer if self._sent == target["window_id"] else None
+                if answer is None and elapsed < FULL_LIMIT:
                     reply["why"] = "full_cover_give_way"
                     recheck.append(min(FULL_RECHECK, FULL_LIMIT - elapsed))
+                    return True
+                if answer is not None and answer["phase"] == "started" and now - answer["at"] < GIVE_WAY_WAIT:
+                    reply["why"] = "full_cover_give_way"
+                    recheck.append(min(FULL_RECHECK, GIVE_WAY_WAIT - (now - answer["at"])))
                     return True
         else:
             contact = next(((w, s) for w in mask for s in [side_contact(body, w)] if s is not None), None)
@@ -298,9 +362,8 @@ class WindowScene:
                 reply["why"] = "full_cover_peek"
                 recheck.append(min(FULL_RECHECK, FULL_LIMIT - elapsed))
                 return True
-        # in front of every window that covers her
-        front = min(mask, key=lambda w: w["order"])
-        self._anchor, self._behind = _key(front), False
+        # in front of every window
+        self._anchor = None
         for w in mask:
             self._front_hold[w["window_id"]] = now + FRONT_HOLD
         self._full_since = self._contact = None
@@ -308,7 +371,7 @@ class WindowScene:
         return True
 
     def _keep_giving(self, scene, ctx, reply):
-        """After a full cover she walks on until the window she gives way to no longer overlaps her."""
+        """After a full cover or a turn back she walks on until the window she gives way to no longer overlaps her."""
         if self._giving is None:
             return
         window = next((w for w in scene["windows"] if _key(w) == self._giving), None)
@@ -318,7 +381,7 @@ class WindowScene:
             self._giving = None
             return
         reply["covered"] = _covered(window)
-        reply["why"] = "full_cover_front" if not self._behind else "full_cover_give_way"
+        reply["why"] = self._giving_why if window["window_id"] in reply["mask"] else "full_cover_front"
 
     def _partial_rule(self, scene, ctx, now, reply, recheck):
         """The front app's window over at least PARTIAL_ENTER of her for PARTIAL_DWELL: she gives way unless she stays
@@ -347,7 +410,7 @@ class WindowScene:
         line, after PEEK_AFTER of contact: PEEK_HOLD out, PEEK_REST back, again while the contact lasts. None from a
         window she gives way to."""
         body = scene["body"]
-        boundary = anchor["order"] + (1 if self._behind else 0)
+        boundary = anchor["order"] + 1 if self._behind else 0
         if reply["why"] == "rest":
             reply["why"] = "behind" if self._behind else "front"
         near = [] if ctx["reduce_motion"] or ctx["typing"] else [

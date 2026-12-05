@@ -82,7 +82,7 @@ export const DEV_ONLY_ROWS: ReadonlySet<string> = new Set();
 
 export const ROW_DESC: Readonly<Record<string, string>> = {
   'beh.sit': '坐在窗口顶部边缘',
-  'beh.depth': '前窗遮住角色，角色可从窗边探身',
+  'beh.depth': '走过窗边时进到窗后一小段，可从窗边探身',
   'beh.push': '拖至窗边松手，Mac 需辅助功能权限',
   'beh.lean': '靠近窗口边缘时扶住窗口',
   'beh.mouse': '视线跟随光标',

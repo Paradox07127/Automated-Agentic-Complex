@@ -1,6 +1,6 @@
-"""Desktop-window play decided in agentd (observation/window_scene.py, POST /behavior/window_scene): depth, peek, push,
-the full-cover give-way within FULL_LIMIT, the partial-cover give-way, the seat a window covers and the climb candidate,
-each on a fake clock."""
+"""Desktop-window play decided in agentd (observation/window_scene.py, POST /behavior/window_scene): depth from her own
+walk past a window side, the turn back short of deep, peek, push, the full-cover give-way by the renderer's answer, the
+partial-cover give-way, the seat a window covers and the climb candidate, each on a fake clock."""
 import random
 import time
 import unittest
@@ -42,6 +42,18 @@ def scene(windows, her="free", body=BODY, front=None, window_drag=False, play=Tr
 COVER = window(640, 100, 0, 200, 800)  # over all of her, no side within her reach, its left side 1.66 widths' walk away
 FAR = window(640, 0, 0, 800, 800)  # over all of her, its nearest clear spot 2.66 widths' walk away
 SIDE = window(640, 0, 0, 250, 800)  # over all of her, its right side at her right edge
+REAR = window(500, 240, 0, 600, 800, order=1)  # its left side 10 pt into her at BODY
+REAR_UNDER = {**REAR, "edges": [e for e in REAR["edges"] if e["side"] != "left"]}  # its left side under a window over her
+
+
+def at(middle):
+    """BODY with her middle line at x `middle`."""
+    return {**BODY, "x": middle - BODY["w"] / 2}
+
+
+def upper(right):
+    """A window over the upper half of her at BODY, its right side at x `right`."""
+    return window(640, 0, 500, right, 300)
 
 
 class WindowSceneCase(unittest.TestCase):
@@ -68,32 +80,91 @@ class WindowSceneCase(unittest.TestCase):
         self.assertEqual(reply["seq"], self.seq)
         return reply
 
-    def cover(self, w, start=0.0, steps=11, **kw):
-        """Nothing near her, then `w` new over her at `start` and the same read every 0.1 s: the replies by step."""
-        self.post(start - 1, scene([], **kw))
-        replies = [self.post(start, scene([{**w, "changed": "new"}], **kw))]
+    def walk_in(self, windows, start, edge, sign, **kw):
+        """She walks toward the window side at x `edge` from its `sign` side (1: right of it): out of its reach at
+        start - 0.2, within it at start - 0.1, at BODY at `start`; the three replies."""
+        return [self.post(start - 0.2, scene(windows, body=at(edge + sign * 100), **kw)),
+                self.post(start - 0.1, scene(windows, body=at(edge + sign * 60), **kw)),
+                self.post(start, scene(windows, **kw))]
+
+    def over(self, w, start=0.0, steps=11, **kw):
+        """`w` raised over her in front of REAR at `start` and the same read every 0.1 s: the replies by step."""
+        replies = [self.post(start, scene([{**w, "changed": "raised"}, REAR_UNDER], **kw))]
         for n in range(1, steps):
-            replies.append(self.post(start + n * 0.1, scene([w], **kw)))
+            replies.append(self.post(start + n * 0.1, scene([w, REAR_UNDER], **kw)))
         return replies
+
+    def cover(self, w, start=0.0, steps=11, **kw):
+        """She walks a short way behind REAR, then `w` covers all of her: the replies by step."""
+        self.walk_in([REAR], start - 1, 240, -1, **kw)
+        return self.over(w, start, steps, **kw)
+
+    def answer(self, phase, at=0.35, window_id=640, kind="give_way"):
+        """The renderer reports a body action at `at`."""
+        self.now = at
+        self.sp.window_scene.body_action(kind, phase, window_id, None)
 
 
 class FullCoverTest(WindowSceneCase):
-    def test_full_cover_roam_sends_covered_at_dwell_and_front_by_one_second(self):
+    def test_full_cover_sends_covered_at_dwell_and_with_no_answer_front_at_full_limit(self):
         replies = self.cover(COVER)
         for n in (0, 1, 2):
             self.assertEqual((replies[n]["why"], replies[n]["mask"], replies[n]["covered"], replies[n]["recheck_s"]),
-                             ("full_cover_wait", [640], None, window_scene.FULL_RECHECK), n)
+                             ("full_cover_wait", [640, 500], None, window_scene.FULL_RECHECK), n)
         for n in range(3, 10):
             self.assertEqual((replies[n]["why"], replies[n]["mask"], replies[n]["covered"]["window_id"]),
-                             ("full_cover_give_way", [640], 640), n)
+                             ("full_cover_give_way", [640, 500], 640), n)
             self.assertIsNotNone(replies[n]["recheck_s"])
         self.assertEqual((replies[10]["why"], replies[10]["mask"], replies[10]["covered"]["window_id"]),
                          ("full_cover_front", [], 640))
-        later = self.post(1.5, scene([COVER]))
+        later = self.post(1.5, scene([COVER, REAR]))
         self.assertEqual((later["mask"], later["covered"]["window_id"]), ([], 640),
                          "in front of it she walks on until it no longer overlaps her")
-        raised = self.post(2.0, scene([{**COVER, "changed": "raised"}]))
-        self.assertEqual(raised["mask"], [], "a window she came in front of keeps her in front of it")
+        raised = self.post(2.0, scene([{**COVER, "changed": "raised"}, REAR]))
+        self.assertEqual(raised["mask"], [], "in front of every window")
+
+    def test_a_window_raised_or_moved_over_her_does_not_take_her_behind_it(self):
+        for changed in ("new", "raised", "moved"):
+            with self.subTest(changed=changed):
+                self.setUp()
+                self.post(-1, scene([]))
+                replies = [self.post(n * 0.1, scene([{**COVER, "changed": changed if n == 0 else None}]))
+                           for n in range(12)]
+                self.assertEqual([(r["why"], r["mask"], r["covered"]) for r in replies], [("rest", [], None)] * 12)
+
+    def test_a_started_give_way_keeps_her_behind_until_she_is_visible(self):
+        replies = self.cover(COVER, steps=4)
+        self.assertEqual(replies[3]["covered"]["window_id"], 640)
+        self.answer("started")
+        for at_s in (0.5, 1.0, 1.5, 2.0):
+            reply = self.post(at_s, scene([COVER, REAR]))
+            self.assertEqual((reply["why"], reply["mask"], reply["covered"]["window_id"]),
+                             ("full_cover_give_way", [640, 500], 640), at_s)
+            self.assertIsNotNone(reply["recheck_s"])
+        out = self.post(2.2, scene([COVER, REAR], body=at(40)))
+        self.assertEqual((out["why"], out["mask"], out["covered"]), ("rest", [], None), "walked clear of both")
+
+    def test_a_refused_or_ended_give_way_brings_her_in_front_at_once(self):
+        for phases in (["refused"], ["started", "ended"]):
+            with self.subTest(phases=phases):
+                self.setUp()
+                self.cover(COVER, steps=4)
+                self.answer("refused", window_id=700)
+                self.answer("refused", kind="peek")
+                self.assertEqual(self.post(0.4, scene([COVER, REAR]))["why"], "full_cover_give_way",
+                                 "another window's or another kind's report is no answer")
+                for phase in phases:
+                    self.answer(phase, at=0.45)
+                reply = self.post(0.5, scene([COVER, REAR]))
+                self.assertEqual((reply["why"], reply["mask"], reply["covered"]["window_id"]),
+                                 ("full_cover_front", [], 640))
+
+    def test_a_started_give_way_that_never_clears_her_comes_in_front_at_the_cap(self):
+        self.cover(COVER, steps=4)
+        self.answer("started")
+        cap = 0.35 + window_scene.GIVE_WAY_WAIT
+        self.assertEqual(self.post(cap - 0.05, scene([COVER, REAR]))["why"], "full_cover_give_way")
+        self.assertEqual(self.post(cap, scene([COVER, REAR]))["why"], "full_cover_front")
 
     def test_a_full_cover_far_from_a_clear_spot_brings_her_in_front_at_dwell(self):
         replies = self.cover(FAR)
@@ -118,13 +189,16 @@ class FullCoverTest(WindowSceneCase):
                 self.assertTrue(all(r["covered"] is None for r in replies))
 
     def test_reduce_motion_skips_the_lean_in_stay(self):
+        self.switches(stay_in_place=True)
+        self.walk_in([REAR], -1, 240, -1)
         self.switches(stay_in_place=True, reduce_motion=True)
-        replies = self.cover(SIDE)
+        replies = self.over(SIDE)
         self.assertEqual((replies[3]["why"], replies[3]["mask"]), ("full_cover_front", []))
 
     def test_full_cover_while_typing_still_gives_way(self):
+        self.walk_in([REAR], -1, 240, -1)
         self.typing(True)
-        replies = self.cover(COVER)
+        replies = self.over(COVER)
         self.assertEqual((replies[3]["why"], replies[3]["covered"]["window_id"]), ("full_cover_give_way", 640))
         self.assertEqual(replies[10]["why"], "full_cover_front")
 
@@ -134,17 +208,17 @@ class FullCoverTest(WindowSceneCase):
         self.assertEqual(replies[3]["covered"]["window_id"], 640)
 
     def test_timer_pauses_during_her_drag_and_window_drag(self):
-        self.post(-1, scene([]))
-        self.post(0.0, scene([{**COVER, "changed": "new"}], window_drag=True))
-        for at in (0.25, 0.5):
-            self.assertEqual(self.post(at, scene([COVER], window_drag=True))["why"], "full_cover_wait")
-        self.assertEqual(self.post(0.7, scene([COVER]))["covered"], None, "0.2 s after the window's release")
-        self.assertEqual(self.post(0.85, scene([COVER]))["covered"]["window_id"], 640)
-        dragged = self.post(1.0, scene([COVER], her="dragging"))
+        self.walk_in([REAR], -1, 240, -1)
+        self.post(0.0, scene([{**COVER, "changed": "new"}, REAR], window_drag=True))
+        for at_s in (0.25, 0.5):
+            self.assertEqual(self.post(at_s, scene([COVER, REAR], window_drag=True))["why"], "full_cover_wait")
+        self.assertEqual(self.post(0.7, scene([COVER, REAR]))["covered"], None, "0.2 s after the window's release")
+        self.assertEqual(self.post(0.85, scene([COVER, REAR]))["covered"]["window_id"], 640)
+        dragged = self.post(1.0, scene([COVER, REAR], her="dragging"))
         self.assertEqual((dragged["mask"], dragged["covered"], dragged["drag_gesture"]), ([], None, True))
-        dropped = self.post(3.0, scene([COVER], her="dropped"))
+        dropped = self.post(3.0, scene([COVER, REAR], her="dropped"))
         self.assertEqual((dropped["mask"], dropped["covered"], dropped["why"]), ([], None, "front"))
-        self.assertEqual(self.post(5.0, scene([COVER]))["mask"], [], "dropped on a window she stands in front of it")
+        self.assertEqual(self.post(5.0, scene([COVER, REAR]))["mask"], [], "dropped on a window she stands in front of it")
 
     def test_attached_full_cover_ends_the_seat(self):
         self.sp.director.routine = Routine(rng=random.Random(3))
@@ -173,11 +247,10 @@ class FullCoverTest(WindowSceneCase):
         rng = random.Random(3)
         self.sp = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: wall[0],
                           monotonic=lambda: self.now, rng=rng, routine=Routine(rng=rng))
-        self.post(-1, scene([]))
-        self.post(0.0, scene([{**COVER, "changed": "new"}]))
+        self.cover(COVER, steps=1)
         wall[0] -= 3600  # the wall clock steps back mid-cover
-        self.assertEqual(self.post(0.5, scene([COVER]))["why"], "full_cover_give_way")
-        self.assertEqual(self.post(1.0, scene([COVER]))["why"], "full_cover_front")
+        self.assertEqual(self.post(0.5, scene([COVER, REAR]))["why"], "full_cover_give_way")
+        self.assertEqual(self.post(1.0, scene([COVER, REAR]))["why"], "full_cover_front")
         self.assertIs(Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7,
                               routine=Routine()).window_scene.clock,
                       time.monotonic)
@@ -213,15 +286,72 @@ class PartialCoverTest(WindowSceneCase):
         self.assertTrue(all(r["covered"] is None for r in self.partial()))
 
 
+class DepthTest(WindowSceneCase):
+    def test_walking_toward_a_side_sets_the_depth_before_she_crosses_it(self):
+        replies = self.walk_in([REAR], 0.0, 240, -1)
+        self.assertEqual([(r["why"], r["mask"]) for r in replies], [("rest", []), ("behind", []), ("behind", [500])],
+                         "within reach of its side she is behind it before any of her overlaps it")
+
+    def test_no_depth_from_the_front_app_a_quiet_moment_or_a_walk_away(self):
+        front = {"window_id": 500, "generation": 1, "fraction": 0.0}
+        for case in (None, "front", "reduce_motion", "typing", "away"):
+            with self.subTest(case=case):
+                self.setUp()
+                self.switches(reduce_motion=case == "reduce_motion")
+                self.typing(case == "typing")
+                if case == "away":
+                    replies = [self.post(0.0, scene([REAR])), self.post(0.1, scene([REAR], body=at(180)))]
+                else:
+                    replies = self.walk_in([REAR], 0.0, 240, -1, front=front if case == "front" else None)
+                self.assertEqual(replies[-1]["mask"], [500] if case is None else [])
+
+    def test_she_turns_back_short_of_deep_and_walking_out_clears_the_depth(self):
+        self.walk_in([REAR], 0.0, 240, -1)
+        half = self.post(0.1, scene([REAR], body=at(240)))
+        self.assertEqual((half["why"], half["mask"], half["covered"]), ("behind", [500], None))
+        deep = self.post(0.2, scene([REAR], body=at(270)))  # 0.8 of her behind it
+        self.assertEqual((deep["why"], deep["mask"], deep["covered"]["window_id"]), ("deep_give_way", [500], 500))
+        back = self.post(0.3, scene([REAR], body=at(230)))
+        self.assertEqual((back["why"], back["covered"]["window_id"]), ("deep_give_way", 500), "until she is out")
+        beside = self.post(0.4, scene([REAR], body=at(180)))
+        self.assertEqual((beside["why"], beside["mask"], beside["covered"]), ("rest", [], None), "out of it, walking away")
+        out = self.post(0.5, scene([REAR], body=at(130)))
+        self.assertEqual((out["why"], out["mask"]), ("rest", []))
+        raised = self.post(0.6, scene([window(640, 0, 0, 260, 800, changed="raised"), REAR], body=at(130)))
+        self.assertEqual((raised["why"], raised["mask"]), ("rest", []), "in front of every window again")
+        again = [self.post(0.7, scene([REAR], body=at(140))), self.post(0.8, scene([REAR], body=at(180)))]
+        self.assertEqual([r["why"] for r in again], ["rest", "rest"], "not behind a window she turned back from")
+
+
+    def test_a_turn_back_or_a_full_cover_stops_her_walk_once(self):
+        stops = []
+        self.sp.end_walk_for_cover = lambda: stops.append(self.now)
+        self.walk_in([REAR], 0.0, 240, -1)
+        self.post(0.1, scene([REAR], body=at(270)))  # 0.8 of her behind it
+        self.post(0.2, scene([REAR], body=at(260)))
+        self.assertEqual([round(t, 2) for t in stops], [0.1], "the renderer starts no give-way while she walks")
+        self.setUp()
+        stops = []
+        self.sp.end_walk_for_cover = lambda: stops.append(self.now)
+        self.cover(COVER)
+        self.assertEqual([round(t, 2) for t in stops], [0.3])
+
+    def test_standing_beside_a_window_she_did_not_cross_leaves_her_in_front(self):
+        self.post(-0.1, scene([REAR], body=at(140)))
+        self.post(0.0, scene([REAR], body=at(180)))
+        stood = self.post(0.1, scene([REAR], body=at(180)))
+        raised = self.post(0.2, scene([window(640, 0, 0, 260, 800, changed="raised"), REAR], body=at(180)))
+        self.assertEqual([(r["why"], r["mask"]) for r in (stood, raised)], [("rest", []), ("rest", [])])
+
+
 class PlayTest(WindowSceneCase):
     def test_peek_after_contact(self):
         for reduce in (False, True):
             with self.subTest(reduce_motion=reduce):
                 self.setUp()
+                w = upper(200)  # its right side at her middle
+                first = self.walk_in([w], 0.0, 200, 1)[-1]
                 self.switches(reduce_motion=reduce)
-                w = window(640, 0, 0, 200, 800)  # its right side at her middle
-                self.post(-1, scene([]))
-                first = self.post(0.0, scene([{**w, "changed": "new"}]))
                 self.assertEqual((first["mask"], first["why"]), ([640], "behind"))
                 before = self.post(0.27, scene([w]))
                 self.assertEqual(before["pose"]["peek"], 0)
@@ -233,28 +363,27 @@ class PlayTest(WindowSceneCase):
         for right, peek in ((170, 0), (230, 0.73)):  # her middle line is x 200
             with self.subTest(right=right):
                 self.setUp()
-                w = window(640, 0, 0, right, 800)
-                self.post(-1, scene([]))
-                self.post(0.0, scene([{**w, "changed": "new"}]))
+                w = upper(right)
+                self.walk_in([w], 0.0, right, 1)
                 self.assertEqual(self.post(0.5, scene([w]))["pose"]["peek"], peek)
 
     def peeks(self, frames, start=0.0, step=0.1):
-        """Nothing near her, then each of `frames` (window, or None for none) in turn every `step` s: the peek values."""
-        self.post(start - 1, scene([]))
-        out = []
-        for n, w in enumerate(frames):
-            windows = [] if w is None else [{**w, "changed": "new"} if n == 0 else w]
-            out.append(self.post(start + n * step, scene(windows))["pose"]["peek"])
+        """She walks in past the right side of frames[0], then each of `frames` (window, or None for none) in turn every
+        `step` s: the peek values."""
+        first = frames[0]["frame"]
+        out = [self.walk_in([frames[0]], start, first["x"] + first["w"], 1)[-1]["pose"]["peek"]]
+        for n, w in enumerate(frames[1:], 1):
+            out.append(self.post(start + n * step, scene([] if w is None else [w]))["pose"]["peek"])
         return out
 
     def test_the_peek_leans_by_how_far_the_window_reaches_past_her_middle_line(self):
         for right, lean in ((200, 0.5), (232.5, 0.75), (245, 0.85)):  # her middle line is x 200, her width 100
             with self.subTest(right=right):
                 self.setUp()
-                self.assertEqual(self.peeks([window(640, 0, 0, right, 800)] * 4)[-1], lean)
+                self.assertEqual(self.peeks([upper(right)] * 4)[-1], lean)
 
     def test_a_peek_holds_through_a_short_loss_and_a_small_step_back(self):
-        past, shy, off = window(640, 0, 0, 205, 800), window(640, 0, 0, 195, 800), window(640, 0, 0, 185, 800)
+        past, shy, off = upper(205), upper(195), upper(185)
         values = self.peeks([past] * 4 + [shy] * 3 + [off] * 4 + [off] * 3 + [past] * 4 + [None] * 2)
         self.assertEqual([bool(v) for v in values[:7]], [False] * 3 + [True] * 4,
                          "her middle line 5 pt past the edge keeps a started peek")
@@ -263,7 +392,7 @@ class PlayTest(WindowSceneCase):
                          "a new contact waits PEEK_AFTER; no window, no peek")
 
     def test_a_peek_rests_and_comes_again(self):
-        w = window(640, 0, 0, 220, 800)
+        w = upper(220)
         values = self.peeks([w] * 200)
         on = [n for n in range(1, 200) if values[n] and not values[n - 1]]
         off = [n for n in range(1, 200) if not values[n] and values[n - 1]]
@@ -272,10 +401,10 @@ class PlayTest(WindowSceneCase):
         self.assertTrue(off[0] + 30 <= on[1] <= off[0] + 61, (on, off))
 
     def test_no_peek_while_she_gives_way(self):
-        w = window(640, 0, 0, 220, 800)
-        front = {"window_id": 640, "generation": 1, "fraction": 0.7}
-        self.post(-1, scene([]))
-        replies = [self.post(n * 0.1, scene([{**w, "changed": "new"} if n == 0 else w], front=front)) for n in range(8)]
+        w = upper(220)
+        front = {"window_id": 640, "generation": 1, "fraction": 0.7}  # the user brings its app to the front
+        self.walk_in([w], 0.0, 220, 1)
+        replies = [self.post(n * 0.1, scene([w], front=front)) for n in range(1, 9)]
         first = next(n for n, r in enumerate(replies) if r["covered"] is not None)
         self.assertEqual([r["pose"]["peek"] for r in replies[first:]], [0] * (len(replies) - first),
                          "nor after the one covered of a partial give-way, from the window she gives way to")
@@ -283,7 +412,7 @@ class PlayTest(WindowSceneCase):
     def test_each_change_of_why_is_traced_once(self):
         written = []
         self.sp.lane.emit = lambda kind, trace_id, causation_id=None, attrs=None: written.append((kind, attrs)) or "e"
-        self.peeks([window(640, 0, 0, 220, 800)] * 5)
+        self.peeks([upper(220)] * 5)
         decided = [a for k, a in written if k == "window.decided"]
         self.assertEqual([a["why"] for a in decided], ["rest", "behind", "peek"])
         self.assertEqual(decided[-1], {"why": "peek", "peek": 0.65, "push": 0, "covered": None, "mask": [640]})
@@ -322,17 +451,18 @@ class PlayTest(WindowSceneCase):
         body = {"x": -900, "y": 100, "w": 90, "h": 220}
         edges = [{"side": "right", "segments": [[50, 450]]}]
         surface = lambda wid, x, order, changed=None: window(wid, x, 50, 300, 400, order, changed, display=2, edges=edges)  # noqa: E731
-        rear, first = surface(1, -950, 2), surface(2, -400, 0)
-        on = lambda ws, **kw: scene(ws, body=body, display=2, **kw)  # noqa: E731
-        # within FULL_DWELL: each of these windows covers all of her
-        self.assertEqual(self.post(0, on([first, rear]))["mask"], [])
-        self.assertEqual(self.post(0.1, on([surface(2, -1100, 0, "moved"), rear]))["mask"], [2])
+        rear, first = surface(1, -950, 2), surface(2, -1100, 0)  # rear covers all of her
+        on = lambda ws, middle=-785, **kw: scene(ws, body={**body, "x": middle - 45}, display=2, **kw)  # noqa: E731
+        for n, middle in enumerate((-690, -720, -750)):  # toward the right side of `first`, at -800
+            self.assertEqual(self.post(n * 0.1, on([first, rear], middle))["mask"], [])
+        self.assertEqual(self.post(0.3, on([first, rear]))["mask"], [2], "a third of her behind it")
+        # within FULL_DWELL: the new window covers all of her
         reordered = [surface(3, -940, 0, "new"), surface(2, -1100, 1), rear]
-        self.assertEqual(self.post(0.2, on(reordered))["mask"], [3, 2])
-        self.post(0.3, on(reordered, her="dragging"))
-        self.post(0.4, on(reordered, her="dropped"))
-        self.assertEqual(self.post(0.5, on([{**w, "changed": None} for w in reordered]))["mask"], [])
-        self.assertEqual(self.post(0.6, on([]))["mask"], [])
+        self.assertEqual(self.post(0.4, on(reordered))["mask"], [3, 2])
+        self.post(0.5, on(reordered, her="dragging"))
+        self.post(0.6, on(reordered, her="dropped"))
+        self.assertEqual(self.post(0.7, on([{**w, "changed": None} for w in reordered]))["mask"], [])
+        self.assertEqual(self.post(0.8, on([]))["mask"], [])
 
 
 class ClimbTest(WindowSceneCase):
@@ -368,8 +498,9 @@ class ClimbTest(WindowSceneCase):
         body = {"x": 160, "y": 100, "w": 80, "h": 200}
         reach = window(640, 200, 0, 600, 400)
         over = window(640, 100, 0, 200, 400)
-        self.post(1, scene([], body=body))
-        self.post(2, scene([{**over, "changed": "new"}], body=body))
+        self.post(1.8, scene([reach], body={**body, "x": 60}))
+        self.post(1.9, scene([reach], body={**body, "x": 110}))  # within reach of its left side
+        self.post(2, scene([{**over, "changed": "moved"}], body=body))
         self.assertEqual(self.post(2.31, scene([over], body=body))["why"], "full_cover_give_way")
         self.post(2.4, scene([{**reach, "changed": "moved"}], body=body))
         self.assertIsNone(self.sp.director._window_climb)
@@ -379,8 +510,9 @@ class ClimbTest(WindowSceneCase):
     def test_a_reachable_window_she_stands_behind_is_the_climb_hint(self):
         body = {"x": 160, "y": 100, "w": 80, "h": 200}
         reach = window(640, 200, 0, 600, 400)
-        self.post(1, scene([], body=body))
-        self.post(2, scene([{**reach, "changed": "new"}], body=body))
+        self.post(1.8, scene([reach], body={**body, "x": 60}))
+        self.post(1.9, scene([reach], body={**body, "x": 110}))  # within reach of its left side
+        self.post(2, scene([reach], body=body))
         self.assertEqual(self.sp.director._window_climb[0], (640, 1))
         self.switches(stay_in_place=True)
         self.post(3, scene([reach], body=body))
@@ -440,6 +572,14 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/behavior/window_scene", {"session": "b", "seq": 8, "scene": None},
                                       token=None)[0], 401)
         self.assertEqual(self.request("POST", "/behavior/window_climb", {"target": None})[0], 404)
+
+    def test_body_action_reaches_the_window_scene(self):
+        got = []
+        self.server.spatial.window_scene.body_action = lambda *report: got.append(report)
+        action = {"at_ms": 1, "kind": "give_way", "phase": "refused", "behavior_id": None, "window_id": 640,
+                  "reason": "cooldown", "from_x": None, "to_x": None}
+        self.assertEqual(self.request("POST", "/behavior/body_action", action), (204, None))
+        self.assertEqual(got, [("give_way", "refused", 640, "cooldown")])
 
 
 if __name__ == "__main__":

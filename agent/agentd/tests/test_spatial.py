@@ -269,6 +269,17 @@ class ScenarioTest(SpatialCase):
         self.assertEqual(len({m["trace_id"] for m in self.sent}), 3)
         self.assertValid()
 
+    def test_a_window_she_walked_too_far_behind_ends_her_short_walk_once(self):
+        self.do("walk")
+        walk = self.sent[-1]
+        self.assertEqual(walk["type"], "short_walk")
+        self.spatial.end_walk_for_cover()
+        self.spatial.end_walk_for_cover()
+        self.flush()
+        self.assertEqual(self.cancels(), [(walk["behavior_id"], spatial.SEAT_COVERED, None)])
+        self.assertNotIn("short_walk", [b["type"] for b in self.spatial.running()])
+        self.assertValid()
+
     def test_the_first_random_tick_waits_60_to_120_s(self):
         self.routine.wanted = "idle"
         self.spatial.begin()

@@ -259,6 +259,7 @@ class CharacterMixin:
                         record = spatial.records.get(body["behavior_id"])
                         trace_id, cause = linkage[0], record.get("dispatched") if record is not None else None
                     self.server.motion_lane.write("motion.core", trace_id, cause, dict(body))
+        spatial.window_scene.body_action(body["kind"], body["phase"], body["window_id"], body["reason"])
         self._no_content()
 
     def _motion_state(self, body):
