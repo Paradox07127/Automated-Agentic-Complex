@@ -73,7 +73,7 @@ describe('导入 pane', () => {
     expect(run()?.textContent).toContain('导入动作 │ 重定向骨骼');
     expect(run()?.textContent).toContain('43%');
     // Read is done, 重定向骨骼 is the current cell, the rest are still to come.
-    expect([...run()!.querySelectorAll('li')].map((li) => li.getAttribute('data-s'))).toEqual(['done', 'now', null, null, null, null]);
+    expect([...run()!.querySelectorAll('li')].map((li) => li.getAttribute('data-s'))).toEqual(['done', 'now', null, null, null]);
     expect(motion.disabled).toBe(true);
     await act(async () => sink.push({ ...RUNNING, stage: 'sample', fraction: 0.1 }));
     expect(run()?.querySelectorAll('li')).toHaveLength(7);

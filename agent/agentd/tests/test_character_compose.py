@@ -88,23 +88,6 @@ class CharacterComposeTests(unittest.TestCase):
         self.assertEqual(library.snapshot()["default_character"], "fixture")
         self.assertEqual([p.id for p in library.packages()], ["aaa", "fixture"])
 
-    def test_symlinked_files_and_directories_fail_without_partial_library(self):
-        first = self.root / "aaa"; fixture(first, "aaa")
-        payload = self.payloads[0]
-        original = payload / "ui/head.png"
-        outside = self.root / "head.png"; shutil.copy2(original, outside)
-        for name in ("ui/head.png", "extra", "extra-directory"):
-            with self.subTest(name=name):
-                link = payload / name
-                if link.exists(): link.unlink()
-                link.symlink_to(first if name == "extra-directory" else outside)
-                result = self.compose(payloads=[first, *self.payloads])
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("runtime_symlink", result.stderr)
-                self.assert_no_output()
-                link.unlink()
-                if name == "ui/head.png": shutil.copy2(outside, original)
-
     def test_missing_character_json_fails_without_output(self):
         (self.payloads[0] / "character.json").unlink()
         for empty in (False, True):

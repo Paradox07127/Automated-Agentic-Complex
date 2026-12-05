@@ -401,9 +401,9 @@ e2e('character.importPackage runs character_tool with its stages on character.on
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
   await call('character.onImport', 1);
   assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: true } });
-  // The read stage repeats as its bytes are copied.
-  assert.deepEqual(pushed.map((s) => s.stage).filter((s, i, all) => i === 0 || s !== all[i - 1]),
-    [null, 'read', 'write', 'publish', 'reload', null]);
+  // The read stage repeats as its bytes are copied, and a small package may finish it before the first push.
+  assert.deepEqual(pushed.map((s) => s.stage).filter((s, i, all) => s !== 'read' && (i === 0 || s !== all[i - 1])),
+    [null, 'write', 'publish', 'reload', null]);
   assert.ok(pushed.slice(0, -1).every((s) => s.running && s.kind === 'package' && s.title === basename(source)));
   let character: string | null | undefined;
   assert.ok(await until(START_TIMEOUT, async () => (character = await stack.character()) === 'aide'),
