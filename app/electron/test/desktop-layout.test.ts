@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { type AnchorInput, AnchorTracker, placementBox } from '../src/common/desktop-anchor.ts';
 import { DesktopFollow, type FollowPanel } from '../src/common/desktop-follow.ts';
 import {
-  anchorPayload, cardIn, fallbackInsets, inside, inset, keepOut, keepOutOf, type LayoutMemory, overlaps, type PanelRequest, place,
+  ACTS_ROW, anchorPayload, cardIn, fallbackInsets, inside, inset, keepOut, keepOutOf, type LayoutMemory, overlaps, type PanelRequest, place,
   placementToCss, torsoAndFace, wheelFrame, ZERO_INSETS, type AnchorPayload,
 } from '../src/common/desktop-layout.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
@@ -227,7 +227,7 @@ test('the column side outlasts ten minutes hidden', () => {
 
 const chip: PanelRequest = { kind: 'chip', size: { w: 708, h: 246 }, cardInsets: fallbackInsets('chip'), visible: true };
 
-test('the chip\'s status column on the bubble\'s side of her face, its card GAP under the bubble\'s', () => {
+test('the chip\'s status column on the bubble\'s side of her face, its card GAP under the bubble\'s hover row', () => {
   // Head top (700, 500), face 640…760.
   const body = r(600, 100, 200, 400);
   assert.deepEqual(fallbackInsets('chip'), { left: 330, right: 330, top: 0, bottom: 8 });
@@ -235,8 +235,8 @@ test('the chip\'s status column on the bubble\'s side of her face, its card GAP 
   let { placements: p, memory: mem } = layout(body, { requests: [withBubble, chip] });
   assert.equal(p.bubble?.side, 'right');
   assert.deepEqual(cardIn(withBubble.cardInsets, p.bubble!.frame), r(768, 338, 348, 162));
-  assert.deepEqual(p.chip, { frame: r(438, 84, 708, 246), side: 'right', docked: null, far: false });
-  assert.deepEqual(cardIn(chip.cardInsets, p.chip!.frame), r(768, 92, 48, 238));
+  assert.deepEqual(p.chip, { frame: r(438, 52, 708, 246), side: 'right', docked: null, far: false });
+  assert.deepEqual(cardIn(chip.cardInsets, p.chip!.frame), r(768, 60, 48, 238));
   assert.equal(mem.bubble?.side, 'right');
   // Alone it takes the column's remembered side, and keeps the column from going stale.
   mem = { bubble: { side: 'left', candidate: null, since: 0, hiddenAt: null } };
@@ -264,7 +264,7 @@ test('the chip stays on the bubble\'s side, not above her, when she stands 150 p
     assert.equal(p.bubble?.side, side);
     assert.equal(p.chip?.side, side);
     const b = cardIn(withBubble.cardInsets, p.bubble!.frame), c = cardIn(chip.cardInsets, p.chip!.frame);
-    assert.equal(c.y + c.h, b.y - 8, 'its card GAP under the bubble\'s');
+    assert.equal(c.y + c.h, b.y - ACTS_ROW - 8, 'its card GAP under the row of buttons the bubble shows under its card on hover');
     assert.equal(side === 'right' ? c.x : c.x + c.w, side === 'right' ? b.x : b.x + b.w, 'on the bubble\'s edge facing her');
   }
 });

@@ -102,6 +102,9 @@ export interface PanelPlacement { frame: Rect; side: PanelSide; docked: DockReas
 
 export const EDGE = 8;
 export const GAP = 8;
+/** The row of buttons a hovered bubble shows under its card, or over it when the bubble is above her: 8 px off the card and
+ *  a 24 px button (HeadBubble `.acts`, Bubble `.act`). The chip keeps out of it as out of the card. */
+export const ACTS_ROW = 32;
 export const HYSTERESIS = 40;
 export const FLIP_DELAY = 0.3;
 export const SIDE_DELAY = 0.5;
@@ -399,7 +402,7 @@ class Pass {
     return this.placed(f, side, r);
   }
 
-  /** The chip on the bubble's side of her with its card `GAP` under the bubble's, else above her head; with no bubble shown,
+  /** The chip on the bubble's side of her with its card `GAP` under the bubble's hover row (`ACTS_ROW`), else above her head; with no bubble shown,
    *  beside her head on the column's side, else above her head. The dock is not avoided: the chip draws nothing while it is
    *  open, and one closing still shows. */
   chip(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
@@ -407,7 +410,7 @@ class Pass {
     if (by && by.docked === null && (by.side === 'left' || by.side === 'right')) {
       const f = Pass.beside(by.side, r.size, i, k, this.v, maxY(head), midX(head), 0);
       const card = cardIn(this.input.requests.find((x) => x.kind === 'bubble')?.cardInsets ?? ZERO_INSETS, by.frame);
-      const y = card.y - GAP + i.top - r.size.h;
+      const y = card.y - ACTS_ROW - GAP + i.top - r.size.h;
       if (f && y >= this.v.y) return this.placed({ ...f, y }, by.side, r);
       return this.above(r, k, head);
     }
@@ -422,7 +425,7 @@ class Pass {
     const clamp = (n: number, lo: number, hi: number) => Math.max(Math.min(n, hi), lo);
     let y = maxY(k) + GAP - i.bottom;
     if (by && by.docked === null && by.side === 'above') {
-      y = Math.max(y, maxY(cardIn(this.input.requests.find((x) => x.kind === 'bubble')?.cardInsets ?? ZERO_INSETS, by.frame)) + GAP - i.bottom);
+      y = Math.max(y, maxY(cardIn(this.input.requests.find((x) => x.kind === 'bubble')?.cardInsets ?? ZERO_INSETS, by.frame)) + ACTS_ROW + GAP - i.bottom);
     }
     const f = { x: clamp(midX(head) - (w - i.left - i.right) / 2 - i.left, v.x, maxX(v) - w), y: clamp(y, v.y, maxY(v) - h), w, h };
     return this.placed(f, 'above', r);
