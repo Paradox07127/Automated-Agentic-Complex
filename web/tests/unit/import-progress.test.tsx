@@ -76,7 +76,7 @@ describe('导入 pane', () => {
     expect([...run()!.querySelectorAll('li')].map((li) => li.getAttribute('data-s'))).toEqual(['done', 'now', null, null, null]);
     expect(motion.disabled).toBe(true);
     await act(async () => sink.push({ ...RUNNING, stage: 'sample', fraction: 0.1 }));
-    expect(run()?.querySelectorAll('li')).toHaveLength(7);
+    expect(run()?.querySelectorAll('li')).toHaveLength(6);
     await act(async () => sink.push({ ...RUNNING, stage: null, fraction: 0 }));
     expect(run()?.textContent).toContain('准备中');
     await act(async () => sink.push(IDLE));
