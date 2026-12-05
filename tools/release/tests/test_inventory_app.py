@@ -4,7 +4,6 @@ import shutil
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -17,8 +16,6 @@ HELPERS = sorted('Contents/Frameworks/' + name + '.app' for name in ELECTRON_HEL
 class InventoryNestedAppTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        # The synthetic bundle has no real code to sign; the nested-app rule is under test.
-        self.codesign = self.enterContext(mock.patch.object(inventory_app.subprocess, 'run'))
 
     def app(self, name):
         """The synthetic Electron.app staged as Agentic Complex.app."""
@@ -30,7 +27,6 @@ class InventoryNestedAppTests(unittest.TestCase):
     def test_an_electron_app_keeps_exactly_its_four_helper_apps(self):
         app = self.app('app')
         manifest = inventory_app.inventory(app)
-        self.codesign.assert_called_once_with(['/usr/bin/codesign', '--verify', '--strict', '--deep', str(app.resolve())], check=True)
         self.assertTrue(HELPERS)
         for helper in HELPERS:
             name = helper[len('Contents/Frameworks/'):-len('.app')]

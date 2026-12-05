@@ -1,11 +1,10 @@
-"""Record the exact signed single-app payload; reject links escaping the bundle and nested apps other than Electron's helpers."""
+"""Record the exact single-app payload; reject links escaping the bundle and nested apps other than Electron's helpers."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import plistlib
-import subprocess
 
 # The helper apps of the locked Electron.app, kept under their names in Contents/Frameworks (package_app.py stage_electron_host).
 ELECTRON_HELPERS=('Electron Helper','Electron Helper (GPU)','Electron Helper (Plugin)','Electron Helper (Renderer)')
@@ -13,7 +12,6 @@ ELECTRON_HELPERS=('Electron Helper','Electron Helper (GPU)','Electron Helper (Pl
 
 def inventory(app):
     app=Path(app).resolve()
-    subprocess.run(['/usr/bin/codesign','--verify','--strict','--deep',str(app)],check=True)
     files={};links={}
     for path in sorted(app.rglob('*')):
         relative=path.relative_to(app).as_posix()
@@ -27,7 +25,7 @@ def inventory(app):
     if helpers-nested:raise ValueError('Electron helper app missing: '+', '.join(sorted(helpers-nested)))
     info=plistlib.loads((app/'Contents/Info.plist').read_bytes())
     return dict(schema='endfield-signed-bundle-inventory/v2',files=files,symlinks=links,single_app=True,
-        bundle_id=info['CFBundleIdentifier'],signature_verified=True)
+        bundle_id=info['CFBundleIdentifier'])
 
 
 if __name__=='__main__':

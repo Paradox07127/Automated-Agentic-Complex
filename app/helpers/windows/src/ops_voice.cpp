@@ -215,23 +215,6 @@ private:
     BCRYPT_HASH_HANDLE hash_ = nullptr;
 };
 
-std::string file_sha256(const std::wstring& path) {
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                              FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return {};
-    Sha256 hash;
-    std::vector<char> buffer(1 << 20);
-    bool ok = true;
-    for (;;) {
-        DWORD got = 0;
-        ok = ReadFile(file, buffer.data(), static_cast<DWORD>(buffer.size()), &got, nullptr) != 0;
-        if (!ok || got == 0) break;
-        hash.add(buffer.data(), got);
-    }
-    CloseHandle(file);
-    return ok ? hash.hex() : std::string();
-}
-
 // The download the first mic.start that needs the model starts; it goes on when that mic.start has to answer, and a
 // later mic.start waits for the same one.
 struct Download {
@@ -390,21 +373,11 @@ std::string ensure_model(const std::wstring& dir, uint64_t deadline, const std::
 // Held while the recognizer loads and while it decodes.
 std::mutex g_recognizer_lock;
 const SherpaOnnxOfflineRecognizer* g_recognizer = nullptr;  // loaded once, kept while the helper runs
-std::vector<std::wstring> g_checked;                       // model files whose sha256 this process has matched
 
-// Empty once the recognizer is loaded, else why not. A model file whose sha256 does not match is removed.
+// Empty once the recognizer is loaded, else why not.
 std::string load_recognizer(const Sherpa& api, const std::wstring& dir) {
     std::lock_guard<std::mutex> hold(g_recognizer_lock);
     if (g_recognizer) return {};
-    for (const ModelFile& file : kModel) {
-        std::wstring path = dir + L"\\" + file.name;
-        if (std::find(g_checked.begin(), g_checked.end(), path) != g_checked.end()) continue;
-        if (file_sha256(path) != file.sha256) {
-            DeleteFileW(path.c_str());
-            return "a model file does not have its sha256; removed";
-        }
-        g_checked.push_back(path);
-    }
     std::string model = utf8(dir + L"\\model.int8.onnx"), tokens = utf8(dir + L"\\tokens.txt");
     SherpaOnnxOfflineRecognizerConfig config{};
     config.feat_config.sample_rate = kSampleRate;
