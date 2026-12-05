@@ -12,7 +12,7 @@ export const exampleRoutes: MockRoute[] = [
         snapshot: {
           revision: 0, presence: 'unknown', doing: 'idle', input_active: false, typing: null,
           flags: { fullscreen: false, music: false, late_night: false, user_speaking: false, focused: null },
-          overrides: { meeting_manual: false, dnd_until: null, focus_timer: false },
+          overrides: { meeting_manual: false, dnd_until: null, focus_timer: false, hidden: false },
           stage: 'normal', absence: null, paused: false,
         },
         events: [],

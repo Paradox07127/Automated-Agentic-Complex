@@ -197,7 +197,7 @@ class TurnsMixin:
         """POST /look and 「看一下」: capture.look(); a refusal is kept for the diagnostics.
         window: a /say look_window, whose text is asked for instead of the focus window's image."""
         self.sync_privacy()
-        if self.observation_paused():
+        if self.screen_paused():
             status, looked = 409, {"error": "paused", "reason": "paused", "status": "unavailable"}
         elif window is None:
             status, looked = self.capture.look()

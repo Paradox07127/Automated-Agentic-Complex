@@ -141,6 +141,11 @@ class SwitchesMixin:
         until = self.paused_until
         return until is not None and now < until
 
+    def screen_paused(self):
+        """The screen intake (PAUSED_INPUTS, the browser policy and POST /look) is off: observation is paused, or she
+        is hidden, which leaves the user's own pause as it is."""
+        return not self.avatar["visible"] or self.observation_paused()
+
     def paused_at(self, ts):
         """Whether ts falls in a pause of the last RAW_PAST seconds."""
         return any(start <= ts <= end for start, end in self._pauses + self._meetings)

@@ -12,6 +12,7 @@ from unittest import mock
 import support
 import test_spatial
 
+from character.gate import Gate  # noqa: E402
 from character.returning import Return  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
@@ -421,6 +422,24 @@ class GreetSettingTest(ServerCase):
         # the report follows on the motion clock, which this server does not run
         self.assertEqual((record["row"], record["ended"], record["played"]), ("welcome_report", 1, ["welcome"]))
         self.assertTrue(self.server.returning.welcomed_on(datetime.date.fromtimestamp(now + 1)))
+
+
+class HiddenTest(ServerCase):
+    request = support.request
+
+    def test_hidden_she_admits_no_proactive_line_and_plays_no_return_until_shown(self):
+        self.server.spatial.stage = lambda: self.server.user_now.snapshot()["stage"]  # as main() wires it
+        self.server.gate = Gate(enabled=True)
+        shown =lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
+        self.assertEqual(shown(False), 200)
+        self.assertEqual((self.server.gate.stage, self.server.registry.quiet), ("offstage", True))
+        self.assertEqual(self.server.gate.admit("back", "P2", commit=False), (False, "offstage"))
+        record = self.back()
+        self.assertEqual((record["row"], record["why"], record["played"]), ("welcome", "stage", []))
+        self.assertEqual(shown(True), 200)
+        self.assertNotEqual(self.server.gate.stage, "offstage")
+        self.assertNotEqual(self.server.gate.admit("back", "P2", commit=False)[1], "offstage")
+        self.assertEqual(self.back(ts=time.time() + 1)["played"], ["welcome"])
 
 
 class CoarseLogTest(ServerCase):

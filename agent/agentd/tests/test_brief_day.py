@@ -15,6 +15,7 @@ from infra import plugins
 from infra.store import open_store
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
+from observation.user_now import UserNow
 from personal.history import History
 from personal.memory import Memory
 from sessions.registry import Registry
@@ -373,7 +374,7 @@ class BriefDayTest(unittest.TestCase):
     def test_on_desk_minutes_are_the_visible_minutes_of_the_day(self):
         self.assertIsNone(self.brief()['her']['on_desk_min'])
         shell = SimpleNamespace(avatar={'visible': True, 'reason': None, 'since': ''}, clock=lambda: self.at, _voiced=None,
-                                desk=self.desk)
+                                desk=self.desk, user_now=UserNow())
         for hours, visible in ((-2, True), (-1, False), (9, True), (10, True), (11.5, False), (11.75, False)):
             self.at = self.clock(hours)
             CharacterSwitchMixin.set_avatar(shell, visible, 'user')

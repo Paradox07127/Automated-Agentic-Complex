@@ -276,6 +276,7 @@ class CharacterSwitchMixin:
         since = self.avatar["since"] if visible == self.avatar["visible"] else wall(self.clock())
         hiding = self.avatar["visible"] and not visible
         self.avatar = {"visible": visible, "reason": reason, "since": since}
+        self.user_now.set_overrides(hidden=not visible)
         if getattr(self, "spatial", None) is not None:
             self.spatial._motion_wake.set()
             self.spatial.wake()

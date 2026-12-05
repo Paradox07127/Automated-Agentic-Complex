@@ -6,7 +6,7 @@
     "input_active": false,
     "typing": false,
     "flags": {"fullscreen": true, "music": false, "late_night": false, "user_speaking": false, "focused": false},
-    "overrides": {"meeting_manual": false, "dnd_until": null, "focus_timer": false},
+    "overrides": {"meeting_manual": false, "dnd_until": null, "focus_timer": false, "hidden": false},
     "stage": "offstage",
     "absence": {"id": "1795280400000-1", "since": 1795280400},
     "paused": false

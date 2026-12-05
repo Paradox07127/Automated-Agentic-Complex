@@ -308,7 +308,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if commitment_match and commitment_match.group(2) == "snooze":
                 return self._json(400, {"error": "invalid_payload", "field": "minutes"})
             return self._json(400, {"error": str(e) if isinstance(e, ValueError) else "invalid_payload"})
-        if path in PAUSED_INPUTS and self.server.observation_paused():
+        if path in PAUSED_INPUTS and self.server.screen_paused():
             return self._json(200, {"paused": True})
         getattr(self, action)(*groups, body=body)
 
@@ -319,7 +319,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _browser_policy(self):
         attention = self.server.attention
-        enabled = (attention is not None and not self.server.observation_paused()
+        enabled = (attention is not None and not self.server.screen_paused()
                    and not self.server.resetting and attention.browser_capture_allowed())
         return self._json(200, {"enabled": enabled, "text_enabled": enabled and self.server.page_text_allowed()})
 

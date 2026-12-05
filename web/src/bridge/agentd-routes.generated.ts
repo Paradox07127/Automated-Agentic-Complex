@@ -1069,7 +1069,7 @@ export interface UserNowResponse {
       user_speaking: boolean;
       focused: boolean | null;
     };
-    overrides: { meeting_manual: boolean; dnd_until: unknown; focus_timer: boolean };
+    overrides: { meeting_manual: boolean; dnd_until: unknown; focus_timer: boolean; hidden: boolean };
     stage: string;
     absence: { id: string; since: number } | null;
     paused: boolean;

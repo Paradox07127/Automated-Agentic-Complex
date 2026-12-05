@@ -279,6 +279,24 @@ class UserNowTest(unittest.TestCase):
         self.now.set_overrides(meeting_manual=False)
         self.assertEqual(self.beat(1)["doing"], "idle")
 
+    def test_hidden_is_offstage_over_every_row_and_shown_gives_the_stage_back_to_them(self):
+        written = []
+        self.now = UserNow(clock=lambda: self.ts, lane=MotionLane(
+            lambda kind, trace_id, causation_id=None, attrs=None: written.append((kind, attrs)) or str(len(written))))
+        self.beat()
+        self.now.set_overrides(meeting_manual=True)
+        self.now.set_overrides(hidden=True)
+        state = self.now.snapshot()
+        self.assertEqual((state["stage"], state["paused"], state["overrides"]["hidden"]), ("offstage", False, True))
+        self.assertIn(("signal.changed", {"source": "override", "key": "hidden", "value": True,
+                                          "revision": state["revision"]}), written)
+        self.assertEqual(self.beat(1, edge="lock")["presence"], "locked")  # observed on while she is hidden
+        self.assertEqual(self.beat(1, edge="unlock")["stage"], "offstage")
+        self.now.set_overrides(hidden=False)
+        self.assertEqual((self.now.snapshot()["stage"], self.now.snapshot()["overrides"]["hidden"]), ("quiet", False))
+        self.now.set_overrides(meeting_manual=False)
+        self.assertEqual(self.now.snapshot()["stage"], "engaged")
+
     def test_dnd_is_quiet_until_it_ends(self):
         self.beat()
         self.now.set_overrides(dnd_until=self.ts + 60)

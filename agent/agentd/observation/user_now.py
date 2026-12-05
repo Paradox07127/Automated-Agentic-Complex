@@ -32,7 +32,7 @@ EVENTS_KEPT = 20
 TICK = 1.0
 KEEP = object()
 FLAGS = ("fullscreen", "music", "late_night", "user_speaking", "focused")
-SET = ("meeting_manual", "dnd", "focus_timer")  # signal.changed keys of the overrides
+SET = ("meeting_manual", "dnd", "focus_timer", "hidden")  # signal.changed keys of the overrides
 
 
 def typing(snapshot):
@@ -50,7 +50,7 @@ def _signals(state):
     values = {"presence": state["presence"], "doing": state["doing"], "input_active": state["input_active"],
               "typing": state["typing"], "absent": state["absence"] is not None, **{k: flags[k] for k in FLAGS},
               "meeting_manual": overrides["meeting_manual"], "dnd": overrides["dnd_until"] is not None,
-              "focus_timer": overrides["focus_timer"], "paused": state["paused"]}
+              "focus_timer": overrides["focus_timer"], "hidden": overrides["hidden"], "paused": state["paused"]}
     return {key: "unknown" if value is None else value for key, value in values.items()}
 
 
@@ -77,11 +77,11 @@ class UserNow:
         self._focus_doing = None
         self._returned_at = None
         self._paused_until = self._dnd_until = None
-        self._meeting_manual = self._focus_timer = False
+        self._meeting_manual = self._focus_timer = self._hidden = False
         self._state = {"revision": 0, "presence": "unknown", "doing": "idle", "input_active": False, "typing": None,
                        "flags": {"fullscreen": False, "music": False, "late_night": False, "user_speaking": False,
                                  "focused": None},
-                       "overrides": {"meeting_manual": False, "dnd_until": None, "focus_timer": False},
+                       "overrides": {"meeting_manual": False, "dnd_until": None, "focus_timer": False, "hidden": False},
                        "stage": "normal", "absence": None, "paused": False}
         self._snapshot = _freeze(self._state)
 
@@ -152,8 +152,9 @@ class UserNow:
         while not stopped.wait(TICK):
             self.tick(self.clock())
 
-    def set_overrides(self, *, meeting_manual=KEEP, dnd_until=KEEP, focus_timer=KEEP):
-        """The manual meeting switch, the quiet end (clock time or None) and the focus timer."""
+    def set_overrides(self, *, meeting_manual=KEEP, dnd_until=KEEP, focus_timer=KEEP, hidden=KEEP):
+        """The manual meeting switch, the quiet end (clock time or None), the focus timer and whether the shell hides
+        her."""
         with self._lock:
             if meeting_manual is not KEEP:
                 self._meeting_manual = meeting_manual
@@ -161,6 +162,8 @@ class UserNow:
                 self._dnd_until = dnd_until
             if focus_timer is not KEEP:
                 self._focus_timer = focus_timer
+            if hidden is not KEEP:
+                self._hidden = hidden
             events = self._judge(deepcopy(self._state), self.clock())
         self._notify(events)
 
@@ -217,7 +220,8 @@ class UserNow:
         if not self._paused(self.clock()):
             self._observe(state, ts)
         dnd = self._dnd_until if self._dnd_until is not None and ts < self._dnd_until else None
-        state["overrides"] = {"meeting_manual": self._meeting_manual, "dnd_until": dnd, "focus_timer": self._focus_timer}
+        state["overrides"] = {"meeting_manual": self._meeting_manual, "dnd_until": dnd,
+                              "focus_timer": self._focus_timer, "hidden": self._hidden}
         hour = time.localtime(ts).tm_hour
         state["flags"]["late_night"] = hour >= LATE_NIGHT[0] or hour < LATE_NIGHT[1]
         state["paused"] = self._paused(self.clock())
@@ -283,6 +287,8 @@ class UserNow:
     def _stage(self, state, ts):
         """Design table: the first row that holds wins."""
         flags, doing, overrides = state["flags"], state["doing"], state["overrides"]
+        if overrides["hidden"]:
+            return "offstage"
         if doing == "sharing" or state["presence"] in ABSENT:
             return "offstage"
         if flags["fullscreen"] and doing in ("gaming", "watching"):

@@ -139,7 +139,8 @@ class UserRoutesTest(unittest.TestCase):
         beat(edge="lock")
         snapshot = self.now()["snapshot"]
         self.assertEqual((snapshot["paused"], snapshot["presence"], snapshot["overrides"]),
-                         (False, "locked", {"meeting_manual": False, "dnd_until": until, "focus_timer": False}))
+                         (False, "locked", {"meeting_manual": False, "dnd_until": until, "focus_timer": False,
+                                            "hidden": False}))
         self.request("PUT", "/observation/quiet", {"until": None})
         self.assertIsNone(self.now()["snapshot"]["overrides"]["dnd_until"])
         self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 5})[0], 200)
@@ -2044,7 +2045,8 @@ class AnnounceSlotTest(unittest.TestCase):
         self.server.speech.playing = False
         self.assertEqual(self.visibility(False), 200)
         cards = [self.announce("agent_failed", "A", "A 失败了", level="P0"), self.announce("gate_fail", "B", "B 门禁失败")]
-        self.assertEqual([(card["speak"], card["gate"]) for card in cards], [(True, None), (True, None)])
+        # Hidden is the offstage stage: only P0 passes the gate.
+        self.assertEqual([(card["speak"], card["gate"]) for card in cards], [(True, None), (False, "offstage")])
         self.assertEqual(self.spoken(), [])
         self.assertEqual(self.visibility(True), 200)
         for _ in range(3):
@@ -4251,6 +4253,35 @@ class ObservationControlTest(FeedServerCase):
         self.assertFalse(self.server.observation_paused())
         self.assertEqual(self.beat(self.now, "Code", "x"), (200, {}))
         self.assertEqual(len(self.server.attention.events("window")), 1)
+
+    def test_hidden_stores_nothing_and_leaves_the_users_pause_as_it_is(self):
+        shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
+        page = {"type": "page", "ts": self.now, "url_host": "github.com", "title": "PR", "text": "正文"}
+        observation = {"paused_until": None, "quiet_until": None, "meeting": False, "off": False}
+        self.assertEqual(shown(False), 200)
+        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
+        self.assertEqual(self.browser(page), (200, {"paused": True}))
+        self.assertFalse(self.request("GET", "/context/browser/policy", token=HOOK)[1]["enabled"])
+        self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "x",
+                                                                "source": "ax"}), (200, {"paused": True}))
+        self.assertEqual(self.request("POST", "/look", {}),
+                         (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
+        self.assertEqual((self.server.attention.events("window"), self.server.capture.observations), ([], {}))
+        self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)
+        self.assertEqual(self.server.user_now.snapshot()["paused"], False)
+        # The user's own pause outlives her showing again, and its end does not resume observation while she is hidden.
+        paused_until = self.request("PUT", "/observation/paused", {"minutes": 60})[1]["paused_until"]
+        self.assertEqual(shown(True), 200)
+        self.assertEqual(self.request("GET", "/state")[1]["observation"], {**observation, "paused_until": paused_until})
+        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
+        self.assertEqual(shown(False), 200)
+        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0})[0], 200)
+        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
+        self.assertEqual(shown(True), 200)
+        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {}))
+        self.assertEqual(len(self.server.attention.events("window")), 1)
+        self.assertTrue(self.request("GET", "/context/browser/policy", token=HOOK)[1]["enabled"])
+        self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)
 
     def test_observation_off_stores_nothing_and_shows_off_in_state(self):
         self.assertIs(self.request("GET", "/state")[1]["observation"]["off"], False)
