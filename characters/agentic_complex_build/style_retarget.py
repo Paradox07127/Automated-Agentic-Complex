@@ -98,7 +98,7 @@ def load_stand():
 def rig_reference(package_root):
     """The character's mean idle pose in the rig's RH frame, heading-normalised to the rest L->R Thigh axis:
     dict(clip, rotations: node name -> 3x3), or None without an idle clip of an ordinary stance."""
-    package = Package(package_root, deep=False); rig_doc = package_rig(package)[0]
+    package = Package(package_root); rig_doc = package_rig(package)[0]
     humanoid = package_humanoid(package); rig = NativeRig(rig_doc, humanoid)
     # The actor archive as package_rig finds it; secondary_fit.actor_dir assumes the character packages' layout.
     entry = read_json(package.root/package.native_ref['file'])['characters'][0]

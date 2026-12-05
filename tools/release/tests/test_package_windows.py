@@ -291,16 +291,12 @@ class PackageWindowsTests(unittest.TestCase):
 
     def test_a_library_with_an_imported_appearance_or_a_local_path_is_refused(self):
         source = self.root / 'role'; character_fixture(source)
-        package = Package(source, deep=False)
+        package = Package(source)
         pack_ref = package.native_entry['presentation']
         doc = json.loads((source / 'runtime' / pack_ref['file']).read_text())
         doc['appearances'].append(dict(id='mod_1a2b3c4d', name='示例外观', kind='imported',
                                        source=dict(format='efmi', fingerprint='0' * 64, imported_at='2026-11-16T00:00:00+00:00')))
         data = json.dumps(doc).encode(); (source / 'runtime' / pack_ref['file']).write_bytes(data)
-        identity = dict(sha256=build_components.hashlib.sha256(data).hexdigest(), byte_count=len(data))
-        native = dict(package.native, files=[dict(ref, **identity) if ref['file'] == pack_ref['file'] else ref for ref in package.native['files']],
-                      characters=[dict(package.native_entry, presentation=dict(pack_ref, **identity))])
-        build_components.seal(package, source, native, {'runtime/' + pack_ref['file']: identity})
         library = Library(self.root / 'imported library'); library.install(source)
         with self.assertRaisesRegex(ValueError, '^release_contains_imported_appearance: fixture/mod_1a2b3c4d$'):
             self.stage(library=library.root)

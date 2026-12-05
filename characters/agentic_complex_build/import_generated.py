@@ -183,8 +183,7 @@ class SomaToRig:
 
 def import_generated(package_path, output, skeleton, clips, model=DEFAULT_MODEL, foot_lock=True, secondary=None):
     """clips: dicts of npz, slot, name (action name) and title."""
-    # install_clips checks the inventory's SHA-256 of each file it rewrites; the library checks the others when it publishes.
-    package = Package(package_path, deep=False); output = new_output(package, output)
+    package = Package(package_path); output = new_output(package, output)
     sk = read_skeleton(skeleton); rig_doc, rig_sha = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
     convert = SomaToRig(rig, sk, style_retarget.load_stand(), style_retarget.rig_reference(package.root)); prepared = []; rows = []
     fitted = read_json(secondary) if secondary else None

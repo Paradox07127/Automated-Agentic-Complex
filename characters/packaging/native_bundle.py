@@ -8,7 +8,6 @@ import argparse, hashlib, json, os, pathlib, shutil, uuid, sys
 from dataclasses import dataclass
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/'agent/agentd'))
 from resource_store import clone_or_copy, digest
-import pool_codec
 from character import pack_rows
 import neutral_package, package_format
 
@@ -118,7 +117,7 @@ class Copied:
     path:str
     sha256:str
     byte_count:int
-    def ref(self):return dict(file=self.path,sha256=self.sha256,byte_count=self.byte_count)
+    def ref(self):return dict(file=self.path)
 
 class Builder:
     def __init__(self,root):self.root=pathlib.Path(root);self.files={};self.folded={};self.documents={}
@@ -307,41 +306,33 @@ def build(recipe_path,output):
                 item=c[field];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
                 dest=f'characters/{name}/presentation.json' if directory is None else f'characters/{name}/{directory}/{path.name}'
                 if field=='source':pool=(path.resolve().parent/'Files',pathlib.PurePosixPath(dest).parent/'Files')
-                e[field]=b.component(path,dest,kind,item['sha256'],item.get('byte_count'),pool=pool if kind=='graph' else None).ref()
+                e[field]=b.component(path,dest,kind,item.get('sha256'),item.get('byte_count'),pool=pool if kind=='graph' else None).ref()
             require(load(staging/e['presentation']['file'])['id']==name,'presentation document/native character identity mismatch')
             require_emitted((staging/e['graph']['file']).read_bytes())
             if 'library_ssaa1' in c:
                 # Fixed name beside manifest.json, whose artifacts it shares.
                 item=c['library_ssaa1'];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
-                e['library_ssaa1']=b.component(path,f'characters/{name}/programs/manifest-ssaa1.json','library',item['sha256'],item.get('byte_count')).ref()
+                e['library_ssaa1']=b.component(path,f'characters/{name}/programs/manifest-ssaa1.json','library',item.get('sha256'),item.get('byte_count')).ref()
             entries.append(e)
         # Scene data is shared by every character.
         scene={}
         if 'scene' in recipe:
             item=recipe['scene']['objects'];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
-            scene['objects']=b.component(path,'scene/objects.json','scene_objects',item['sha256'],item.get('byte_count')).ref()
-        manifest=dict(schema='metal-native-character-bundle/v1',characters=entries,**(dict(scene=scene) if scene else {}),files=[b.files[k] for k in sorted(b.files)])
+            scene['objects']=b.component(path,'scene/objects.json','scene_objects',item.get('sha256'),item.get('byte_count')).ref()
+        manifest=dict(schema='metal-native-character-bundle/v1',characters=entries,**(dict(scene=scene) if scene else {}))
         (staging/'bundle.json').write_bytes(json_bytes(manifest));verify(staging);staging.rename(output);return output
     except BaseException:
         shutil.rmtree(staging);raise
 
-def holds(root,item,sha,size=None):
-    """True when the indexed file item holds the bytes sha (of size bytes, when given): as they are, or as a pool container of them."""
-    if item['sha256']==sha and size in (None,item['byte_count']):return True
-    if item['byte_count']==size:return False
-    try:raw=pool_codec.raw_identity(root/item['file'],item['byte_count'])
-    except ValueError:return False
-    return raw[0]==sha and size in (None,raw[1])
-def reached(root,manifest,indexed,holds_ref):
-    """The paths of indexed ({bundle path: inventory row}) that the runtime documents of manifest, the bundle at root, reach.
-    holds_ref(row, sha256, byte_count) is true when a reached row holds the bytes its reference names."""
+def reached(root,manifest,indexed):
+    """The paths of indexed ({bundle path: row}) that the runtime documents of manifest, the bundle at root, reach."""
     visited=set();runtime=set();pools={}
     def visit(ref,kind,actor_root=None,pool=None):
         named=path=str(relative(ref['file']));item=indexed.get(path)
         # As the runtime does, a graph blob absent under graph/ is read from the character's source Files by SHA.
         if item is None and pool is not None:path=str(pool/(ref['sha256']+'.bytes'));item=indexed.get(path)
         if item is None and kind=='optional_blob':return
-        require(item is not None and ('sha256' not in ref or holds_ref(item,ref['sha256'],ref.get('byte_count'))),'reference/inventory mismatch: '+named);runtime.add(path)
+        require(item is not None,'reference names no bundle file: '+named);runtime.add(path)
         if (path,kind) in visited:return
         visited.add((path,kind))
         if kind in ['opaque','blob','optional_blob']:return
@@ -354,9 +345,8 @@ def reached(root,manifest,indexed,holds_ref):
         if VULKAN[0] in e:
             require(e[VULKAN[0]]['file']==neutral_path(e,VULKAN[1]),'vulkan_frame must be '+neutral_path(e,VULKAN[1]))
             visit(e[VULKAN[0]],'opaque');folder=pathlib.PurePosixPath(e[VULKAN[0]]['file']).parent.parent
-            for name,sha,size in vulkan_blobs((root/e[VULKAN[0]]['file']).read_bytes()):
-                path=str(folder/name);item=indexed.get(path);require(item is not None,'vulkan blob is not in the bundle: '+path)
-                require(holds_ref(item,sha,size),'vulkan blob does not match its sha256/size: '+path);runtime.add(path)
+            for name,_,_ in vulkan_blobs((root/e[VULKAN[0]]['file']).read_bytes()):
+                path=str(folder/name);require(path in indexed,'vulkan blob is not in the bundle: '+path);runtime.add(path)
     if 'scene' in manifest:visit(manifest['scene']['objects'],'scene_objects')
     # The readers of the documents references() leaves opaque open the files they name by a "file" key, relative to the
     # document's folder or a folder above it.
@@ -379,36 +369,28 @@ def reached(root,manifest,indexed,holds_ref):
                     runtime.add(named)
                     if named.endswith('.json'):queue.append(named)
     return runtime
-def verify(root,known=None,required=None):
-    """known: {inventory path: sha256} the caller has already checked; those files are not hashed again.
-    required: {character id: appearances besides its default that must show its default clip fully prepared}."""
-    known=known or {};required=required or {}
+def verify(root,required=None):
+    """required: {character id: appearances besides its default that must show its default clip fully prepared}."""
+    required=required or {}
     root=pathlib.Path(root).resolve();manifest=load(root/'bundle.json');require(manifest.get('schema')=='metal-native-character-bundle/v1','unknown bundle')
     require(len({e['id'] for e in manifest['characters']})==len(manifest['characters']),'duplicate character ID')
-    indexed={};folded=set();bytes_total=0
-    for item in manifest['files']:
-        rel=str(relative(item['file']));require(rel not in indexed and rel.casefold() not in folded,'duplicate/case-colliding inventory path');folded.add(rel.casefold());path=root/rel
-        require(path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root),'absent/escaping/nonregular packaged file: '+rel)
-        require(path.stat().st_size==item['byte_count'] and (known[rel] if rel in known else digest(path))==item['sha256'],'packaged SHA/length mismatch: '+rel);indexed[rel]=item;bytes_total+=item['byte_count']
-    for rel in known:require(rel in indexed,'vouched file is not in the inventory: '+rel)
-    runtime=reached(root,manifest,indexed,lambda item,sha,size:holds(root,item,sha,size))
+    sizes={p.relative_to(root).as_posix():p.stat().st_size for p in root.rglob('*') if p.is_file() and p!=root/'bundle.json'}
+    indexed={rel:dict(file=rel) for rel in sizes};bytes_total=sum(sizes.values())
+    runtime=reached(root,manifest,indexed)
     for e in manifest['characters']:character_coverage(root,e,required.get(e['id'],()));motion_media_faces(root,e)
     unreached=sorted(set(indexed)-runtime);require(not unreached,'packaged files no runtime document names: '+', '.join(unreached))
-    # No symlink or unlisted asset may smuggle an external dependency into copy.
-    actual={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()};require(actual==set(indexed)|{'bundle.json'},'unlisted/absent bundle file')
     return dict(schema='metal-native-bundle-verify/v1',bundle_sha256=digest(root/'bundle.json'),characters=[e['id'] for e in manifest['characters']],**({'scene':manifest['scene']} if 'scene' in manifest else {}),file_count=len(indexed),runtime_file_count=len(runtime),byte_count=bytes_total,all_runtime_dependencies_relative=True,unity_runtime_required=False)
 
 def prune(root,manifest):
     """For a tool that edits the bundle at root, before it lists root's files again: deletes each file under root that the runtime
-    documents of manifest (its bundle.json as the tool will write it) do not reach, its row in manifest['files'], and each directory
-    it leaves empty. Returns the deleted paths."""
+    documents of manifest (its bundle.json as the tool will write it) do not reach, and each directory it leaves empty.
+    Returns the deleted paths."""
     root=pathlib.Path(root)
     present={rel:dict(file=rel) for rel in (p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()) if rel!='bundle.json'}
-    gone=set(present)-reached(root,manifest,present,lambda item,sha,size:True)
+    gone=set(present)-reached(root,manifest,present)
     for rel in gone:
         (root/rel).unlink();folder=(root/rel).parent
         while folder!=root and not any(folder.iterdir()):folder.rmdir();folder=folder.parent
-    manifest['files']=[r for r in manifest['files'] if r['file'] not in gone]
     return sorted(gone)
 
 def verify_isolated(root):

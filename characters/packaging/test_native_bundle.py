@@ -1,16 +1,11 @@
 import json,pathlib,tempfile,unittest,shutil,hashlib,sys,subprocess
 import native_bundle as n
 import package_format
-import pool_codec
 
 # host_inputs, the renderer's reader of a bundle's host arguments, is private: a public checkout has none.
 RENDERER=pathlib.Path(__file__).resolve().parents[2]/'private/renderer'
 HOST_INPUTS=unittest.skipUnless((RENDERER/'host_inputs.py').is_file(),'host_inputs is in private/renderer')
 sys.path.insert(0,str(RENDERER))
-POOLED=b''.join(b'pooled texel %d ' % (i % 61) for i in range(4000))
-def other_container(data):
- # A container whose header names bytes other than data.
- c=pool_codec.encode(data);return c[:20]+hashlib.sha256(b'other').digest()+c[pool_codec.HEADER.size:]
 
 def frame_graph():
  # One original pass and one product pass, in the shape neutral_package splits.
@@ -51,53 +46,46 @@ class BundleTests(unittest.TestCase):
   def absolute(r,p):return dict(r,file=str(self.inputs/p))
   e=dict(id='fixture',default_clip='idle',presentation=absolute(presentation,'presentation/pack.json'),actor_archive=absolute(archive,'actor/manifest.json'),source=absolute(source,'source/manifest.json'),library=absolute(lib,'programs/manifest.json'),graph=absolute(graph,'graph/frame-graph.json'),lighting=absolute(lighting,'lighting/lighting.json'))
   path=self.root/'recipe.json';path.write_bytes(n.json_bytes(dict(schema='metal-native-bundle-recipe/v1',characters=[e])));return path
- def testRelocateAfterOriginalInputsRemovedAndCascadeSHA(self):
-  recipe=self.recipe();original=n.load(recipe)['characters'][0];out=n.build(recipe,self.root/'bundle');manifest=n.load(out/'bundle.json');e=manifest['characters'][0]
-  self.assertEqual(e['presentation']['file'],'characters/fixture/presentation.json');self.assertEqual(e['source']['sha256'],original['source']['sha256']);self.assertEqual(e['presentation']['sha256'],original['presentation']['sha256']);self.assertNotEqual(e['lighting']['sha256'],original['lighting']['sha256'])
+ def testRelocateAfterOriginalInputsRemovedAndEntryRefsNameOnlyTheirFile(self):
+  out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json');e=manifest['characters'][0]
+  self.assertEqual(set(manifest),{'schema','characters'});self.assertEqual(e['presentation'],dict(file='characters/fixture/presentation.json'))
+  for field in ['presentation','actor_archive','source','library','graph','lighting']:self.assertEqual(set(e[field]),{'file'},field)
+  # The rebased HDRI descriptor's new SHA reaches the lighting document that names it.
+  lighting=n.load(out/e['lighting']['file']);self.assertEqual(lighting['environment']['sha256'],n.digest(out/'characters/fixture/lighting'/lighting['environment']['file']))
   relocated=self.root/'new location'/'renamed';relocated.parent.mkdir();out.rename(relocated);shutil.rmtree(self.inputs);result=n.verify_isolated(relocated)
   self.assertTrue(result['all_runtime_dependencies_relative']);self.assertTrue((relocated/'characters/fixture/actor/clips/curve.keys').is_file())
-  self.assertFalse(any('not-shipped' in f['file'] for f in manifest['files']))
+  self.assertFalse(any('not-shipped' in p.name for p in relocated.rglob('*')))
  def testPackWhoseRenderFolderHoldsOnlyTheConfigVerifies(self):
   out=n.build(self.recipe(),self.root/'bundle');render=out/'characters/fixture/render'
   for p in [p for p in render.rglob('*') if p.is_file() and p.name!='config.json']:p.unlink()
-  manifest=n.load(out/'bundle.json');manifest['files']=[f for f in manifest['files'] if (out/f['file']).is_file()];(out/'bundle.json').write_bytes(n.json_bytes(manifest))
   self.assertEqual([p.name for p in render.rglob('*') if p.is_file()],['config.json'])
   n.verify(out)
  def withoutClipFile(self,name):
-  out=n.build(self.recipe(oracle=True),self.root/'bundle');rel='characters/fixture/actor/clips/'+name;(out/rel).unlink()
-  manifest=n.load(out/'bundle.json');manifest['files']=[f for f in manifest['files'] if f['file']!=rel];(out/'bundle.json').write_bytes(n.json_bytes(manifest))
+  out=n.build(self.recipe(oracle=True),self.root/'bundle');(out/'characters/fixture/actor/clips'/name).unlink()
   return out
  def testClipWhoseOracleFileIsAbsentVerifies(self):
   n.verify(self.withoutClipFile('curve.oracle'))
  def testClipWhoseKeysFileIsAbsentFails(self):
-  with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: characters/fixture/actor/clips/curve.keys'):n.verify(self.withoutClipFile('curve.keys'))
+  with self.assertRaisesRegex(n.BundleError,'reference names no bundle file: characters/fixture/actor/clips/curve.keys'):n.verify(self.withoutClipFile('curve.keys'))
  def testAClipWithAMotionBaseShipsAndNeedsItsBaseFiles(self):
   out=n.build(self.recipe(base=True),self.root/'bundle');n.verify(out)
   for name in ['b.keys','b.json']:self.assertTrue((out/'characters/fixture/actor/motion-base'/name).is_file(),name)
   rel='characters/fixture/actor/motion-base/b.keys';(out/rel).unlink()
-  manifest=n.load(out/'bundle.json');manifest['files']=[f for f in manifest['files'] if f['file']!=rel];(out/'bundle.json').write_bytes(n.json_bytes(manifest))
-  with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: '+rel):n.verify(out)
+  with self.assertRaisesRegex(n.BundleError,'reference names no bundle file: '+rel):n.verify(out)
  def testClipWhoseOracleInputIsAbsentBuildsWithoutIt(self):
   recipe=self.recipe(oracle=True);(self.inputs/'actor/clips/curve.oracle').unlink();out=n.build(recipe,self.root/'bundle')
   self.assertFalse((out/'characters/fixture/actor/clips/curve.oracle').exists());n.verify(out)
- def pooledGraph(self,pooled,data=b'texture shared with the source',store=None):
-  # The graph names a texture absent under graph/; pooled puts its bytes in the source Files pool by SHA, as store(data) when given.
-  out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json');e=manifest['characters'][0];files={f['file']:f for f in manifest['files']}
+ def pooledGraph(self,pooled,data=b'texture shared with the source'):
+  # The graph names a texture absent under graph/; pooled puts its bytes in the source Files pool by SHA.
+  out=n.build(self.recipe(),self.root/'bundle');e=n.load(out/'bundle.json')['characters'][0]
   sha=hashlib.sha256(data).hexdigest()
-  if pooled:
-   stored=data if store is None else store(data)
-   path=out/'characters/fixture/source/Files'/(sha+'.bytes');path.parent.mkdir();path.write_bytes(stored);rel=path.relative_to(out).as_posix()
-   files[rel]=dict(file=rel,sha256=hashlib.sha256(stored).hexdigest(),byte_count=len(stored),roles=['runtime_blob'])
+  if pooled:path=out/'characters/fixture/source/Files'/(sha+'.bytes');path.parent.mkdir();path.write_bytes(data)
   gp=out/e['graph']['file'];g=n.load(gp);g['textures']=[dict(id='texture',file='Files/texture.bytes',sha256=sha,byte_count=len(data))];n.write_neutral(out,e,g)
-  e['graph'].update(sha256=n.digest(gp),byte_count=gp.stat().st_size);files[e['graph']['file']].update(sha256=e['graph']['sha256'],byte_count=e['graph']['byte_count'])
-  manifest['files']=[files[k] for k in sorted(files)];(out/'bundle.json').write_bytes(n.json_bytes(manifest));return out
+  return out
  def testGraphBlobAbsentUnderGraphIsReadFromTheSourcePoolBySha(self):
   n.verify_isolated(self.pooledGraph(True))
- def testPoolBlobStoredAsAContainerOfItsBytesVerifies(self):
-  out=self.pooledGraph(True,POOLED,pool_codec.encode);n.verify_isolated(out);shutil.rmtree(out)
-  with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: characters/fixture/graph/Files/texture.bytes'):n.verify(self.pooledGraph(True,POOLED,other_container))
  def testGraphBlobAbsentUnderGraphAndPoolFails(self):
-  with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: characters/fixture/graph/Files/texture.bytes'):n.verify(self.pooledGraph(False))
+  with self.assertRaisesRegex(n.BundleError,'reference names no bundle file: characters/fixture/graph/Files/texture.bytes'):n.verify(self.pooledGraph(False))
  def testGraphBlobOnlyInTheSourcePoolBuilds(self):
   recipe=self.recipe();r=n.load(recipe);e=r['characters'][0];data=b'texture only in the source pool';sha=hashlib.sha256(data).hexdigest()
   self.blob('source/Files/'+sha+'.bytes',data);path=self.inputs/'graph/frame-graph.json';g=n.load(path)
@@ -111,17 +99,14 @@ class BundleTests(unittest.TestCase):
   s['draws'][0]['cutout']=dict(self.blob('source/Files/cutout.bytes',b'cutout mask'),file='Files/cutout.bytes',channel=3,threshold=0.5)
   s['texture_variants']=[dict(self.blob('source/Files/variant.bytes',b'variant texels'),file='Files/variant.bytes')];source.write_bytes(n.json_bytes(s))
   e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size);recipe.write_bytes(n.json_bytes(r))
-  out=n.build(recipe,self.root/'bundle');manifest=n.load(out/'bundle.json')
+  out=n.build(recipe,self.root/'bundle')
   for name in ['cutout.bytes','variant.bytes']:
    with self.subTest(name=name):
-    rel='characters/fixture/source/Files/'+name;self.assertIn(rel,{f['file'] for f in manifest['files']})
+    rel='characters/fixture/source/Files/'+name;self.assertTrue((out/rel).is_file())
     cut=self.root/'cut';shutil.copytree(out,cut);(cut/rel).unlink()
-    (cut/'bundle.json').write_bytes(n.json_bytes(dict(manifest,files=[f for f in manifest['files'] if f['file']!=rel])))
-    with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: '+rel):n.verify(cut)
+    with self.assertRaisesRegex(n.BundleError,'reference names no bundle file: '+rel):n.verify(cut)
     shutil.rmtree(cut)
   shutil.rmtree(self.inputs);n.verify_isolated(out)
- def testTamperedCopiedBlobFails(self):
-  out=n.build(self.recipe(),self.root/'bundle');(out/'characters/fixture/source/data.bin').write_bytes(b'bad');self.assertRaises(n.BundleError,n.verify,out)
  def testDerivedVisibilityHasTheOriginalRolesDrawCoverageAndRejectsUnknownTargets(self):
   out=n.build(self.recipe(),self.root/'bundle');entry=n.load(out/'bundle.json')['characters'][0]
   pack_path=out/entry['presentation']['file'];pack=n.load(pack_path)
@@ -154,11 +139,10 @@ class BundleTests(unittest.TestCase):
   self.assertNotIn('default:idle',coverage['blocked'])
  def testAnAppearanceTheCallerRequiresMustShowTheDefaultClipFullyPrepared(self):
   # As the outfit tools require of a weapon toggle's two appearances.
-  out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json');entry=manifest['characters'][0]
+  out=n.build(self.recipe(),self.root/'bundle');entry=n.load(out/'bundle.json')['characters'][0]
   pack_path=out/entry['presentation']['file'];pack=n.load(pack_path);pack['appearances'].append(dict(id='armed'));pack_path.write_bytes(n.json_bytes(pack))
   contract_path=pack_path.parent/'animation'/pack['animation']['palette_contract']['file'];contract=n.load(contract_path)
   contract['meshes'].append(dict(mesh='sword',appearances=['armed']));contract_path.write_bytes(n.json_bytes(contract))
-  entry['presentation'].update(sha256=n.digest(pack_path),byte_count=pack_path.stat().st_size);self.relist(out,manifest)
   n.verify(out);n.verify(out,required={'fixture':['default']})
   for appearance in ['armed','absent']:
    with self.subTest(appearance=appearance),self.assertRaisesRegex(n.BundleError,'default clip is not fully prepared in appearance '+appearance+'$'):
@@ -222,7 +206,7 @@ class BundleTests(unittest.TestCase):
   d['scene']=dict(objects=dict(objects,file=str(self.inputs/'scene/objects.json')));recipe.write_bytes(n.json_bytes(d));return recipe
  def testSceneObjectsBuildAndVerify(self):
   original=(self.inputs/'scene/objects.json');recipe=self.sceneRecipe();out=n.build(recipe,self.root/'bundle');manifest=n.load(out/'bundle.json')
-  self.assertEqual(manifest['scene']['objects'],dict(file='scene/objects.json',sha256=n.digest(original),byte_count=original.stat().st_size))
+  self.assertEqual(manifest['scene']['objects'],dict(file='scene/objects.json'))
   self.assertEqual((out/'scene/objects.json').read_bytes(),original.read_bytes())
   shutil.rmtree(self.inputs);self.assertEqual(n.verify_isolated(out)['scene'],manifest['scene'])
  def testSceneObjectsShaMismatchRejected(self):
@@ -249,12 +233,12 @@ class BundleTests(unittest.TestCase):
   import host_inputs
   original=self.inputs/'plain/manifest.json';out=n.build(self.ssaa1Recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json');e=manifest['characters'][0]
   self.assertEqual(list(e)[-2:],['lighting','library_ssaa1'])
-  self.assertEqual(e['library_ssaa1'],dict(file='characters/fixture/programs/manifest-ssaa1.json',sha256=n.digest(original),byte_count=original.stat().st_size))
-  self.assertNotEqual(e['library']['sha256'],e['library_ssaa1']['sha256']);self.assertEqual((out/e['library_ssaa1']['file']).read_bytes(),original.read_bytes())
-  programs=sorted(f['file'] for f in manifest['files'] if f['file'].startswith('characters/fixture/programs/'))
+  self.assertEqual(e['library_ssaa1'],dict(file='characters/fixture/programs/manifest-ssaa1.json'))
+  self.assertEqual((out/e['library_ssaa1']['file']).read_bytes(),original.read_bytes())
+  programs=sorted(p.relative_to(out).as_posix() for p in (out/'characters/fixture/programs').rglob('*') if p.is_file())
   self.assertEqual(programs,['characters/fixture/programs/manifest-ssaa1.json','characters/fixture/programs/manifest.json','characters/fixture/programs/plain.metallib','characters/fixture/programs/program.metallib'])
   argv=host_inputs.host_inputs(out,'fixture')['argv'];self.assertEqual(argv[argv.index('--library-ssaa1')+1],str(out.resolve()/e['library_ssaa1']['file']))
-  shutil.rmtree(self.inputs);n.verify_isolated(out);(out/'characters/fixture/programs/plain.metallib').write_bytes(b'bad');self.assertRaises(n.BundleError,n.verify,out)
+  shutil.rmtree(self.inputs);n.verify_isolated(out)
  def testSsaa1LibraryShaMismatchRejected(self):
   recipe=self.ssaa1Recipe();d=n.load(recipe);d['characters'][0]['library_ssaa1']['sha256']='0'*64;recipe.write_bytes(n.json_bytes(d))
   self.assertRaises(n.BundleError,n.build,recipe,self.root/'bundle');self.assertFalse((self.root/'bundle').exists())
@@ -275,11 +259,11 @@ class BundleTests(unittest.TestCase):
   tracks=[dict(action='dance',clip='dance_clip',length=1,face=face),dict(action='song',clip='song_clip',audio=audio,length=1,sample_rate=48000,channels=2,face=face)]
   out=n.build(self.mediaRecipe(dict(schema='endfield-motion-media/v2',tracks=tracks),self.faceClips()),self.root/'bundle')
   shutil.rmtree(self.inputs);n.verify_isolated(out);self.assertTrue((out/'characters/fixture/animation/bgm.wav').is_file())
- def testMotionMediaV2CameraIsVerifiedByReference(self):
+ def testMotionMediaV2CameraIsReachedByReference(self):
   camera=self.doc('presentation/animation/camera/dance.json',dict(schema='endfield-motion-camera/v1'));camera['file']='camera/dance.json'
   out=n.build(self.mediaRecipe(dict(schema='endfield-motion-media/v2',tracks=[dict(action='dance',clip='dance_clip',length=1,camera=camera)])),self.root/'bundle')
-  path=out/'characters/fixture/animation/camera/dance.json';self.assertTrue(path.is_file())
-  data=bytearray(path.read_bytes());data[0]^=1;path.write_bytes(bytes(data));self.assertRaises(n.BundleError,n.verify,out)
+  rel='characters/fixture/animation/camera/dance.json';n.verify(out);(out/rel).unlink()
+  with self.assertRaisesRegex(n.BundleError,'reference names no bundle file: '+rel):n.verify(out)
  def testMotionMediaV2FaceMustNameALibraryEntry(self):
   for face,library in [(dict(facial_animation='mmd_absent'),True),(dict(facial_animation=7),True),(dict(facial_animation='mmd_dance'),False)]:
    with self.subTest(face=face,library=library):
@@ -288,8 +272,8 @@ class BundleTests(unittest.TestCase):
     with self.assertRaisesRegex(n.BundleError,'absent facial animation'):n.build(self.mediaRecipe(media,self.faceClips() if library else None),self.root/'bundle')
  def testBuildWritesOnlyTheRuntimeDocumentsAndWhatTheyName(self):
   out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json')
-  self.assertEqual(set(manifest),{'schema','characters','files'})
-  files={f['file'] for f in manifest['files']}
+  self.assertEqual(set(manifest),{'schema','characters'})
+  files={p.relative_to(out).as_posix() for p in out.rglob('*') if p.is_file()}
   self.assertFalse({'characters/fixture/coverage.json','characters/fixture/neutral/scene.json','characters/fixture/neutral/build-record.json',
    'characters/fixture/metal/product.json','provenance/build-recipe.json','provenance/relocations.json'}&files)
   self.assertFalse((out/'provenance').exists());self.assertFalse((out/'characters/fixture/neutral').exists())
@@ -303,7 +287,7 @@ class BundleTests(unittest.TestCase):
   out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json')
   for rel in ['characters/fixture/stale/old.json','characters/fixture/source/Files/'+hashlib.sha256(b'stale').hexdigest()+'.bytes']:
    p=out/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'stale')
-  self.relist(out,manifest);return out,manifest
+  return out,manifest
  def testVerifyNamesEveryPackagedFileNoRuntimeDocumentNames(self):
   out,_=self.stale()
   with self.assertRaisesRegex(n.BundleError,'packaged files no runtime document names: characters/fixture/source/Files/'+hashlib.sha256(b'stale').hexdigest()+'.bytes, characters/fixture/stale/old.json$'):n.verify(out)
@@ -313,8 +297,7 @@ class BundleTests(unittest.TestCase):
   # The directories it empties go with them.
   for folder in ['stale','source/Files']:self.assertFalse((out/'characters/fixture'/folder).exists(),folder)
   self.assertTrue((out/'characters/fixture/source').is_dir())
-  self.assertFalse({pooled,'characters/fixture/stale/old.json'}&{f['file'] for f in manifest['files']})
-  self.relist(out,manifest);n.verify_isolated(out)
+  n.verify_isolated(out)
  def testFilesThatOpaqueDocumentsNameAreReached(self):
   # An effect emitter: interaction/effects.json names it relative to interaction/, and it names its vertices the same way.
   recipe=self.recipe();r=n.load(recipe);presentation=self.inputs/'presentation/pack.json';pack=n.load(presentation)
@@ -325,21 +308,16 @@ class BundleTests(unittest.TestCase):
   out=n.build(recipe,self.root/'bundle');manifest=n.load(out/'bundle.json')
   for name in ['effects/emitters/spark.json','effects/emitters/spark.bin']:
    p=out/'characters/fixture/interaction'/name;p.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(self.inputs/'presentation/interaction'/name,p)
-  self.relist(out,manifest);n.verify(out);self.assertEqual(n.prune(out,manifest),[])
+  n.verify(out);self.assertEqual(n.prune(out,manifest),[])
  def testABundleWithoutTheMetalArtifactsVerifies(self):
   # As a Windows package ships: the program library manifest without the artifacts it names.
-  out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json')
-  (out/'characters/fixture/programs/program.metallib').unlink();self.relist(out,manifest);n.verify_isolated(out)
+  out=n.build(self.recipe(),self.root/'bundle')
+  (out/'characters/fixture/programs/program.metallib').unlink();n.verify_isolated(out)
  def testWriteNeutralWritesTheEditedGraphInEmitForm(self):
   out=n.build(self.recipe(),self.root/'bundle');e=n.load(out/'bundle.json')['characters'][0]
   g=n.load(out/e['graph']['file']);g['frame_inputs']['visible_draws']=[];n.write_neutral(out,e,g)
   self.assertEqual(n.load(out/e['graph']['file']),g);n.require_emitted((out/e['graph']['file']).read_bytes())
   self.assertFalse((out/'characters/fixture/neutral').exists());self.assertFalse((out/'characters/fixture/metal').exists())
- def relist(self,out,manifest):
-  # As the outfit tools do: every file under the bundle, recorded roles kept.
-  roles={f['file']:f['roles'] for f in manifest['files']}
-  manifest['files']=[dict(file=p.relative_to(out).as_posix(),sha256=n.digest(p),byte_count=p.stat().st_size,roles=roles.get(p.relative_to(out).as_posix(),['runtime']))
-                     for p in sorted(out.rglob('*')) if p.is_file() and p.name!='bundle.json'];(out/'bundle.json').write_bytes(n.json_bytes(manifest))
  def vulkan(self,blobs,version=None,magic=None):
   """A bundle whose character has a Vulkan section: a frame table holding only strings and the blob records blobs ((name, bytes);
   bytes are written to vulkan/blobs/<sha256> when the name is there), with zero scene and manifest digests as writers leave them."""
@@ -355,21 +333,12 @@ class BundleTests(unittest.TestCase):
   raw=bytearray(offset);values['file_bytes']=offset;raw[:head.size]=head.pack(values)
   for o,data in layout:raw[o:o+len(data)]=data
   (folder/'vulkan/frame.bin').parent.mkdir(parents=True,exist_ok=True);(folder/'vulkan/frame.bin').write_bytes(raw)
-  e['vulkan_frame']=dict(file='characters/fixture/vulkan/frame.bin',sha256=hashlib.sha256(raw).hexdigest(),byte_count=len(raw));self.relist(out,manifest)
+  e['vulkan_frame']=dict(file='characters/fixture/vulkan/frame.bin');(out/'bundle.json').write_bytes(n.json_bytes(manifest))
   return out,manifest,e
- def rewrite(self,out,e,g):
-  # As an outfit import does: write_neutral, then the graph reference.
-  n.write_neutral(out,e,g);path=out/e['graph']['file'];e['graph'].update(sha256=n.digest(path),byte_count=path.stat().st_size)
  def own(self,data=b'only the vulkan section has this'):return ('vulkan/blobs/'+hashlib.sha256(data).hexdigest(),data)
  def testVulkanSectionWhoseBlobsNameCharacterFilesVerifies(self):
   out,manifest,e=self.vulkan([('source/data.bin',b'asset'),self.own()]);n.verify_isolated(out)
-  files={f['file'] for f in manifest['files']};self.assertLessEqual({'characters/fixture/vulkan/frame.bin','characters/fixture/'+self.own()[0]},files)
-  self.assertEqual(set(e['vulkan_frame']),{'file','sha256','byte_count'})
- def testVulkanBlobStoredAsAContainerOfItsBytesVerifies(self):
-  name,_=self.own(POOLED);out,manifest,e=self.vulkan([(name,POOLED)])
-  (out/'characters/fixture'/name).write_bytes(pool_codec.encode(POOLED));self.relist(out,manifest);n.verify_isolated(out)
-  (out/'characters/fixture'/name).write_bytes(other_container(POOLED));self.relist(out,manifest)
-  with self.assertRaisesRegex(n.BundleError,'vulkan blob does not match its sha256/size: characters/fixture/vulkan/blobs/'):n.verify(out)
+  for rel in ['vulkan/frame.bin',self.own()[0]]:self.assertTrue((out/'characters/fixture'/rel).is_file(),rel)
  def testStagedContentVerifiesAVulkanSection(self):
   # The agentd component carries only CONTENT_SOURCES; verify of a package with a frame table must not need anything else.
   root=pathlib.Path(__file__).resolve().parents[2];sys.path.insert(0,str(root/'tools/release'));import build_components
@@ -382,11 +351,9 @@ class BundleTests(unittest.TestCase):
    with self.subTest(name=name):
     shutil.rmtree(self.root/'bundle',ignore_errors=True);out,_,_=self.vulkan([(name,b'asset')])
     with self.assertRaisesRegex(n.BundleError,'vulkan blob name leaves the character directory: '):n.verify(out)
- def testVulkanBlobMissingOrDifferentFails(self):
-  out,manifest,e=self.vulkan([self.own()]);(out/'characters/fixture'/self.own()[0]).unlink();self.relist(out,manifest)
+ def testVulkanBlobMissingFails(self):
+  out,manifest,e=self.vulkan([self.own()]);(out/'characters/fixture'/self.own()[0]).unlink()
   with self.assertRaisesRegex(n.BundleError,'vulkan blob is not in the bundle: characters/fixture/vulkan/blobs/'):n.verify(out)
-  shutil.rmtree(out);out,_,_=self.vulkan([('source/data.bin',b'other bytes')])
-  with self.assertRaisesRegex(n.BundleError,'vulkan blob does not match its sha256/size: characters/fixture/source/data.bin'):n.verify(out)
  def testVulkanFrameOfAnotherVersionOrFormatFails(self):
   out,manifest,e=self.vulkan([self.own()],version=package_format.VERSION-1)
   with self.assertRaisesRegex(n.BundleError,'vulkan frame table is version'):n.verify(out)
@@ -395,11 +362,9 @@ class BundleTests(unittest.TestCase):
   with self.assertRaisesRegex(n.BundleError,'vulkan frame table is not EFWVKP01'):n.verify(out)
  def testWriteNeutralDropsTheVulkanFrameAndThePrunedBundleVerifies(self):
   out,manifest,e=self.vulkan([('source/data.bin',b'asset'),self.own()]);g=n.load(out/e['graph']['file']);g['frame_inputs']['visible_draws']=[]
-  self.rewrite(out,e,g);self.assertNotIn('vulkan_frame',e)
-  self.assertEqual(n.prune(out,manifest),['characters/fixture/'+self.own()[0],'characters/fixture/vulkan/frame.bin']);self.relist(out,manifest);n.verify(out)
+  n.write_neutral(out,e,g);self.assertNotIn('vulkan_frame',e)
+  self.assertEqual(n.prune(out,manifest),['characters/fixture/'+self.own()[0],'characters/fixture/vulkan/frame.bin']);(out/'bundle.json').write_bytes(n.json_bytes(manifest));n.verify(out)
  def testVulkanFieldEqualsTheLibraryContract(self):
   contract=json.loads((pathlib.Path(__file__).resolve().parents[2]/'protocol/character-library/constants.json').read_text())
   self.assertEqual([n.VULKAN[0]],contract['vulkan_fields']['optional'])
- def testSymlinkCannotEscapePack(self):
-  out=n.build(self.recipe(),self.root/'bundle');path=out/'characters/fixture/source/data.bin';copy=self.root/'external';copy.write_bytes(path.read_bytes());path.unlink();path.symlink_to(copy);self.assertRaises(n.BundleError,n.verify,out)
 if __name__=='__main__':unittest.main()

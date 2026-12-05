@@ -1669,18 +1669,14 @@ filename = Textures/new.dds
                                     progress=lambda stage, fraction: calls.append((stage, fraction)))
         self.assertEqual(calls, [('read', 0), ('read', 1), ('compose', 0), ('compose', 1), ('write', 0), ('write', 1)])
 
-    def test_the_inventories_equal_a_full_rehash(self):
+    def test_the_package_lists_no_files_and_its_refs_name_only_their_file(self):
         self.si_import(textures={'1': '_MetallicGlossMap'})
-        out = self.root/'out'; runtime = out/'runtime'; definition = read_json(out/'character.json')
-        files = [p for p in sorted(out.rglob('*')) if p.is_file() and p != out/'character.json']
-        self.assertEqual(definition['inventory'], [import_outfit.ref(p, out) for p in files])
-        native_path = out/definition['components']['render']['native_bundle']['file']
-        self.assertEqual([{k: x[k] for k in ('file', 'sha256', 'byte_count')} for x in read_json(native_path)['files']],
-                         [import_outfit.ref(p, runtime) for p in files if p.is_relative_to(runtime) and p != native_path])
-        # Both kinds of file are there: ones still as cloned and ones the import wrote.
-        source = [self.package.root/p.relative_to(out) for p in files]
-        cloned = [s.is_file() and s.stat().st_mtime_ns == p.stat().st_mtime_ns for s, p in zip(source, files)]
-        self.assertTrue(any(cloned) and not all(cloned))
+        out = self.root/'out'; definition = read_json(out/'character.json')
+        self.assertNotIn('inventory', definition)
+        self.assertEqual(definition['components']['render']['native_bundle'], dict(file='runtime/bundle.json'))
+        native = read_json(out/'runtime/bundle.json'); [entry] = native['characters']
+        self.assertNotIn('files', native)
+        for field in ('source', 'graph', 'presentation'): self.assertEqual(set(entry[field]), {'file'}, field)
 
     def test_main_prints_the_receipt(self):
         mapping = write_map(self.root/'map.json', textures={'1': '_ClearCoatMask'})
@@ -1706,18 +1702,6 @@ filename = Textures/new.dds
                 with self.subTest(n=n, seed=seed):
                     self.assertEqual(import_outfit.crc32c(data, seed), reference(data, seed))
                     if n < lanes*3:self.assertEqual(efmi_geometry.crc32c(data, seed), reference(data, seed))
-
-    def test_verify_hashes_every_file_it_is_not_vouched_for(self):
-        self.si_import(textures={'1': '_MetallicGlossMap'}); runtime = self.root/'out/runtime'
-        files = read_json(runtime/'bundle.json')['files']; target = files[0]['file']
-        raw = bytearray((runtime/target).read_bytes()); raw[0] ^= 1; (runtime/target).write_bytes(raw)
-        known = {f['file']: f['sha256'] for f in files if f['file'] != target}
-        with self.assertRaisesRegex(native_bundle.BundleError, 'packaged SHA/length mismatch: '+target):native_bundle.verify(runtime, known)
-
-    def test_verify_rejects_a_vouched_path_outside_the_inventory(self):
-        self.si_import(textures={'1': '_MetallicGlossMap'}); runtime = self.root/'out/runtime'
-        with self.assertRaisesRegex(native_bundle.BundleError, 'vouched file is not in the inventory: absent.bin'):
-            native_bundle.verify(runtime, {'absent.bin': '0'*64})
 
 class VulkanOutfitDropTests(unittest.TestCase):
     def test_drop_renumbers_the_draws_addresses_and_actor_records_left(self):

@@ -8,15 +8,14 @@ prepare_clips, idle_variants, auto_return_clip, family, source_clip_name, its vi
 default-off or unavailable action row with a clip that stays keeps every clip it names; one whose clips all go is removed.
 RECORDS name clips as provenance only. prune() does this on documents in memory, which the chain's prune stage builds with.
 """
-from functools import partial
 from pathlib import Path
 
 from character import pack_rows
 from character_library import Package, need, read_json, relative, write_json
 import native_bundle
-from ..common import canonical_json, reference as ref, sha256_bytes
+from ..common import canonical_json, sha256_bytes
 from ..motion_graph import FILE as GRAPH, pack_graph, text
-from ..package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, staged
+from ..package_copy import bump_patch, finish, new_output, staged
 from .edit import EDIT_SCHEMA, write_document
 
 ARCHIVE = 'actor/manifest.json'
@@ -197,9 +196,8 @@ def doomed_files(clip_docs, kept, pruned):
 def prune_package(package_root, output):
     """Clone the package to the NEW directory output without the clips kept_clips leaves out, the version's patch bumped;
     it is not published. Returns the provenance/edit-<16hex>.json document, which names each removed clip and action row."""
-    package = Package(package_root, deep=False); output = new_output(package, output)
+    package = Package(package_root); output = new_output(package, output)
     with staged(package, output, '.prune-') as stage:
-        reference = partial(cloned_ref, package, stage)
         definition = read_json(stage/'character.json'); runtime = stage/Path(package.native_ref['file']).parent
         native_path = stage/package.native_ref['file']; native = read_json(native_path); entry = native['characters'][0]
         archive_path = runtime/relative(entry['actor_archive']['file']); base = archive_path.parent
@@ -230,15 +228,14 @@ def prune_package(package_root, output):
         if 'animation/' + GRAPH in paths:
             graph = paths['animation/' + GRAPH]
             graph.write_text(text(pack_graph(package.id, pack_path, archive_path, previous=read_json(graph))), encoding='utf-8')
-        write_json(pack_path, pack); entry['presentation'] = ref(pack_path, runtime); entry['actor_archive'] = ref(archive_path, runtime)
+        write_json(pack_path, pack); entry['presentation'] = dict(file=pack_path.relative_to(runtime).as_posix())
+        entry['actor_archive'] = dict(file=archive_path.relative_to(runtime).as_posix())
         native_bundle.prune(runtime, native)
-        rows_by_file = {x['file']: x for x in native['files']}
-        native['files'] = [dict(rows_by_file[r['file']], **r) for r in bundle_files(runtime, native_path, reference)]
         write_json(native_path, native); native_bundle.verify(runtime)
-        definition['components']['render']['native_bundle'] = ref(native_path, stage)
+        definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
         definition['version'] = bump_patch(definition['version'])
         report = dict(schema=EDIT_SCHEMA, character=package.id, op='prune', previous_version=package.version,
                       previous_package_sha256=package.sha256, clips=sorted(pruned), actions_removed=removed)
         write_json(stage/'provenance'/('edit-'+sha256_bytes(canonical_json(report))[:16]+'.json'), report)
-        finish(stage, definition, output, reference)
+        finish(stage, definition, output)
         return report

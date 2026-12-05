@@ -15,7 +15,6 @@ from pathlib import Path
 import argparse
 import dataclasses
 from datetime import datetime, timezone
-from functools import partial
 import itertools
 import json
 import math
@@ -30,9 +29,9 @@ from character_library import Package, read_json, write_json, need
 import native_bundle
 import pool_codec
 import vulkan_outfit
-from .common import canonical_json, reference as ref, sha256_bytes, sha256_file
+from .common import canonical_json, sha256_bytes, sha256_file
 from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_compose, texture_dhash, texture_mips
-from .package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, staged
+from .package_copy import bump_patch, finish, new_output, staged
 
 # skins-R1 LAYOUT.json (endfield-efmi-layout/v1) without its per-sample measurements and evidence pointers.
 LAYOUT = {'schema': 'endfield-efmi-layout/v1',
@@ -1345,7 +1344,7 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
         clips = read_json(animation/'supplemental-clips.json'); clips.pop('base_contract_sha256', None)
         write_json(animation/'supplemental-clips.json', clips)
     write_json(pack_path, pack)
-    for key, path in (('source', source_path), ('graph', graph_path), ('presentation', pack_path)):entry[key] = ref(path, runtime)
+    for key, path in (('source', source_path), ('graph', graph_path), ('presentation', pack_path)):entry[key] = dict(file=path.relative_to(runtime).as_posix())
     if frame_ref:
         # The Windows frame table gets the clones from its own records; without one the character has no Windows section.
         frame_path = runtime/frame_ref['file']; character_dir = frame_path.parent.parent
@@ -1357,21 +1356,17 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
         table, written = vulkan_outfit.extend(character_dir, frame_path.read_bytes(), source, graph, palette, pack, rig, read_any)
         (character_dir/vulkan_outfit.OWN).mkdir(parents=True, exist_ok=True)
         for digest, raw in written.items():(character_dir/vulkan_outfit.OWN/digest).write_bytes(raw)
-        frame_path.write_bytes(table); entry[native_bundle.VULKAN[0]] = ref(frame_path, runtime)
+        frame_path.write_bytes(table); entry[native_bundle.VULKAN[0]] = dict(file=frame_path.relative_to(runtime).as_posix())
     native_bundle.prune(runtime, native)
-    kept = {}; reference = partial(cloned_ref, package, tmp, kept=kept)
-    roles = {x['file']: x.get('roles', ['runtime_imported_outfit']) for x in native['files']}
-    native['files'] = [dict(**r, roles=roles.get(r['file'], ['runtime_imported_outfit'])) for r in bundle_files(runtime, native_path, reference)]
-    # verify hashes only what reference did not take from the installed package's inventory.
     weapon = definition['components']['render'].get('weapon_visibility')
     required = {entry['id']: [weapon['shown_appearance'], weapon['hidden_appearance']]} if weapon else None
-    write_json(native_path, native); native_bundle.verify(runtime, kept, required)
-    definition['components']['render']['native_bundle'] = ref(native_path, tmp)
+    write_json(native_path, native); native_bundle.verify(runtime, required)
+    definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
     definition['version'] = bump_patch(definition['version'])
     report = dict(schema='endfield-outfit-import/v1', character=package.id, version=definition['version'],
                   appearance=dict(id=appearance['id'], name=appearance['name']), source=appearance['source'], **fields)
     write_json(tmp/'provenance'/('outfit-'+appearance['id']+'.json'), report)
-    finish(tmp, definition, output, reference)
+    finish(tmp, definition, output)
     progress('write', 1)
     return report
 
@@ -1380,8 +1375,7 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
     """progress(stage, fraction) is told the stages read, compose and write, each from 0 to 1."""
     progress = progress or (lambda stage, fraction: None)
     progress('read', 0)
-    # reference checks the inventory's SHA-256 of each file this rewrites; the library checks the others when it publishes.
-    package = Package(package_root, deep=False); output = new_output(package, stage)
+    package = Package(package_root); output = new_output(package, stage)
     if eff := is_eff(mod_dir):
         mod = eff_mod.load_eff(mod_dir)
     else:mod = efmi_mod.load_mod(mod_dir)

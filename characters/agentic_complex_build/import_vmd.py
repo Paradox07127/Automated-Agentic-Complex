@@ -5,7 +5,6 @@ The output creates a NEW offline generation, never mutates the
 input library or an installed package. The ordinary character installer consumes
 the output; replacing an existing ID is performed offline, not during a live character switch.
 """
-from functools import partial
 from pathlib import Path
 import argparse
 import json
@@ -23,7 +22,7 @@ from character_library import Package, Library, read_json, write_json, need, exp
 import native_bundle
 from resource_store import digest
 from .common import canonical_json, clip_name, new_clip_name, reference as ref, sha256_bytes
-from .package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, publish_generation, staged
+from .package_copy import bump_patch, finish, new_output, publish_generation, staged
 from .stance import stances
 from .motion_import.edit import write_document
 from .motion_import.take import MAX_SECONDS, VMD_SCHEMA
@@ -384,8 +383,7 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
     if identity is not None:clip_name('imported_vmd_'+identity)
     progress = progress or (lambda stage, fraction: None)
     progress('sample', 0)
-    # install_clips checks the inventory's SHA-256 of each file it rewrites; the library checks the others when it publishes.
-    package = Package(package_path, deep=False); output = new_output(package, output)
+    package = Package(package_path); output = new_output(package, output)
     need(math.isfinite(start) and start >= 0, 'invalid_motion_start')
     need(isinstance(sample_rate, (int, float)) and not isinstance(sample_rate, bool) and 15 <= sample_rate <= 120, 'invalid_sample_rate')
     sample_rate = int(round(sample_rate))
@@ -558,7 +556,6 @@ def install_clips(package,output,clips,report_name,report):
     output=new_output(package,output)
     humanoid=package_humanoid(package)
     with staged(package,output,'.vmd-') as stage:
-        reference=partial(cloned_ref,package,stage)
         definition=read_json(stage/'character.json'); runtime=stage/Path(package.native_ref['file']).parent
         native_path=stage/package.native_ref['file']; native=read_json(native_path); entry=native['characters'][0]
         archive_path=runtime/entry['actor_archive']['file']; archive=read_json(archive_path)
@@ -610,16 +607,14 @@ def install_clips(package,output,clips,report_name,report):
         if (animation/GRAPH).exists():
             # From the old graph's poses, as motion_import.edit does; the new clips are unmeasured.
             (animation/GRAPH).write_text(text(pack_graph(package.id,pack_path,archive_path,previous=read_json(animation/GRAPH))),encoding='utf-8',newline='\n')
-        write_json(pack_path,pack);entry['presentation']=ref(pack_path,runtime);entry['actor_archive']=ref(archive_path,runtime)
+        write_json(pack_path,pack);entry['presentation']=dict(file=pack_path.relative_to(runtime).as_posix());entry['actor_archive']=dict(file=archive_path.relative_to(runtime).as_posix())
         native_bundle.prune(runtime,native)
-        roles={x['file']:x.get('roles',['runtime_imported_motion']) for x in native['files']}
-        native['files']=[dict(**r,roles=roles.get(r['file'],['runtime_imported_motion']))for r in bundle_files(runtime,native_path,reference)]
         write_json(native_path,native);native_bundle.verify(runtime)
-        definition['components']['render']['native_bundle']=ref(native_path,stage)
+        definition['components']['render']['native_bundle']=dict(file=package.native_ref['file'])
         definition['version']=bump_patch(definition['version'])
         report=report(installed,digest(archive_path.parent/archive['rig']['file'])==archive['rig']['sha256'])
         write_json(stage/'provenance'/(report_name+'.json'),report)
-        finish(stage,definition,output,reference)
+        finish(stage,definition,output)
         return report
 
 

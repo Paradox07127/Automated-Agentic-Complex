@@ -1,5 +1,4 @@
 """Stage component payloads before signing, then write their C11 manifests."""
-import copy
 import hashlib
 import json
 import os
@@ -13,7 +12,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
-from character_library import Library, Package, json_bytes
+from character_library import Library, Package, json_bytes, skip_file_manager_files
 from resource_store import digest
 import component_manifest
 import local_paths
@@ -236,80 +235,40 @@ def stage_runtime_python_windows(stage, *, python, prepared_site, pins):
 
 def stage_character(package, target, platform):
     """Copy package to target. A macOS payload leaves out the Vulkan frame table and its blobs, which only the Windows
-    renderer reads, stores its pool files compressed where that is smaller, and is sealed again: its character.json and
-    native bundle differ from the library's. A Windows payload leaves out the Metal program artifacts and keeps their manifests,
-    and is sealed again when it had any."""
-    for name in ('character.json', *package.inventory):
-        destination = target / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(package.root / name, destination)
-    expected = package.sha256
-    package = Package(target)
-    if package.sha256 != expected: raise ValueError('definition_sha_mismatch')
+    renderer reads, and stores its pool files compressed where that is smaller: its native bundle differs from the
+    library's. A Windows payload leaves out the Metal program artifacts and keeps their manifests."""
+    shutil.copytree(package.root, target, ignore=skip_file_manager_files)
     if not package.render_enabled: return
+    prefix = target / PurePosixPath(package.native_ref['file']).parent
     if platform == 'windows-x64':
-        prefix = PurePosixPath(package.native_ref['file']).parent
-        artifacts = set()
         for field in ('library', 'library_ssaa1'):
             if field not in package.native_entry: continue
-            manifest = PurePosixPath(package.native_entry[field]['file'])
-            programs = json.loads((target / prefix / manifest).read_bytes())['programs']
-            artifacts |= {str(manifest.parent / program[kind]['file']) for program in programs
-                          for kind in ('library', 'msl', 'air', 'reflection') if program.get(kind)}
-        dropped = {ref['file'] for ref in package.native['files'] if ref['file'] in artifacts}
-        if not dropped: return
-        for file in dropped: (target / prefix / file).unlink()
-        native = dict(package.native, files=[ref for ref in package.native['files'] if ref['file'] not in dropped])
-        seal(package, target, native, {}, {str(prefix / file) for file in dropped})
+            manifest = prefix / package.native_entry[field]['file']
+            for program in json.loads(manifest.read_bytes())['programs']:
+                for kind in ('library', 'msl', 'air', 'reflection'):
+                    # library and library_ssaa1 share artifacts.
+                    if program.get(kind): (manifest.parent / program[kind]['file']).unlink(missing_ok=True)
         return
     if 'vulkan_frame' in package.native_entry:
-        prefix = PurePosixPath(package.native_ref['file']).parent
-        folder = PurePosixPath(package.native_entry['vulkan_frame']['file']).parent
-        dropped = {ref['file'] for ref in package.native['files'] if PurePosixPath(ref['file']).is_relative_to(folder)}
-        native = dict(package.native, files=[ref for ref in package.native['files'] if ref['file'] not in dropped],
-                      characters=[{key: value for key, value in package.native_entry.items() if key != 'vulkan_frame'}])
-        shutil.rmtree(target / prefix / folder)
-        seal(package, target, native, {}, {str(prefix / file) for file in dropped})
+        shutil.rmtree(prefix / PurePosixPath(package.native_entry['vulkan_frame']['file']).parent)
+        native = dict(package.native, characters=[{key: value for key, value in package.native_entry.items() if key != 'vulkan_frame'}])
+        (target / package.native_ref['file']).write_bytes(json_bytes(native))
     compress_pool(target)
 
 
-def seal(package, target, native, stored, dropped=()):
-    """Write native as target's bundle.json, then target's character.json from package's: the new bundle.json, the files
-    of stored ({path in the package: {sha256, byte_count}}) as they are now stored, and no inventory entry for dropped."""
-    bundle = package.native_ref['file']
-    data = json_bytes(native)
-    (target / bundle).write_bytes(data)
-    sealed = dict(file=bundle, sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
-    document = copy.deepcopy(package.document)
-    document['components']['render']['native_bundle'] = sealed
-    document['inventory'] = [sealed if ref['file'] == bundle else dict(ref, **stored.get(ref['file'], {}))
-                             for ref in document['inventory'] if ref['file'] not in dropped]
-    (target / 'character.json').write_bytes(json_bytes(document))
-
-
 def compress_pool(target):
-    """Replace each pool file bundle.json lists in the package at target (Files/ beside its source manifest) by its
-    pool_codec container where that is smaller, seal the package again and check it; return the files replaced. A file
-    already stored as the container of its raw identity (its name) stays as it is."""
-    package = Package(target, deep=False)
-    prefix = PurePosixPath(package.native_ref['file']).parent
-    pool = PurePosixPath(package.native_entry['source']['file']).parent / 'Files'
-    stored = {}
-    for ref in package.native['files']:
-        if PurePosixPath(ref['file']).parent != pool: continue
-        path = target / prefix / ref['file']
-        try: raw_sha256 = pool_codec.raw_identity(path, ref['byte_count'])[0]
-        except ValueError: raw_sha256 = None
-        if raw_sha256 == PurePosixPath(ref['file']).stem: continue
-        container = pool_codec.encode(path.read_bytes())
+    """Replace each file of the pool of the package at target (Files/ beside its source manifest) by its pool_codec container
+    where that is smaller; return the files replaced. A file that already starts with the container's magic stays as it is."""
+    package = Package(target)
+    pool = target / PurePosixPath(package.native_ref['file']).parent / PurePosixPath(package.native_entry['source']['file']).parent / 'Files'
+    stored = 0
+    for path in sorted(pool.glob("*")):
+        data = path.read_bytes()
+        if data.startswith(pool_codec.MAGIC): continue
+        container = pool_codec.encode(data)
         if container is None: continue
-        path.write_bytes(container)
-        stored[ref['file']] = dict(sha256=hashlib.sha256(container).hexdigest(), byte_count=len(container))
-    if stored:
-        native = dict(package.native, files=[dict(ref, **stored.get(ref['file'], {})) for ref in package.native['files']])
-        seal(package, target, native, {str(prefix / file): identity for file, identity in stored.items()})
-    Package(target)
-    return len(stored)
+        path.write_bytes(container); stored += 1
+    return stored
 
 
 def stage_fbx_tool(fbx_tool, service, name='fbx-motion'):

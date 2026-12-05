@@ -286,7 +286,7 @@ class VmdImportTests(unittest.TestCase):
                       morphs=[MorphKey('まばたき',0,0),MorphKey('まばたき',15,1),MorphKey('まばたき',30,0),MorphKey('あ',0,0),MorphKey('あ',30,1)]),vmd)
         for case,animation in [('palette',dict(face,**palette)),('none',face)]:
             source=self.root/('source-'+case);motion_fixture(source,rig=doc,motion=dict(animation=animation))
-            blink=package_face(Package(source,deep=False))[3]
+            blink=package_face(Package(source))[3]
             self.assertEqual(blink,dict(eye_close_L_ctrl=1.0,eye_close_R_ctrl=.9,brow_offset_d_L_ctrl=.16) if case=='palette' else None)
             out=self.root/('imported-'+case);report=import_motion(source,vmd,out,foot_ik=False)
             clip=json.loads((out/'runtime'/report['face']['file']).read_text(encoding='utf-8'))

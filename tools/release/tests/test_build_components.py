@@ -130,23 +130,15 @@ class BuildComponentsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'definition_sha_mismatch'):
             self.stage_components(library)
 
-    def test_staged_definition_matches_the_verified_catalog_bytes(self):
+    def test_character_payload_is_the_package_without_file_manager_files(self):
         library = self.root / 'library'
         shutil.copytree(ROOT / 'characters/sample-library', library)
         package = build_components.Library(library).packages()[0]
-        definition = package.root / 'character.json'
-        definition.write_bytes(definition.read_bytes() + b' ')
-        with self.assertRaisesRegex(ValueError, 'definition_sha_mismatch'):
-            build_components.stage_character(package, self.root / 'character', 'macos-arm64')
-
-    def test_character_payload_contains_only_the_definition_and_inventory(self):
-        library = self.root / 'library'
-        shutil.copytree(ROOT / 'characters/sample-library', library)
-        package = build_components.Library(library).packages()[0]
-        (package.root / 'release-note.txt').write_text('unlisted')
+        (package.root / 'release-note.txt').write_text('unlisted'); (package.root / '.DS_Store').write_text('finder')
         target = self.root / 'character'
         build_components.stage_character(package, target, 'macos-arm64')
-        self.assertEqual(set(self.files(target)), {'character.json', *package.inventory})
+        self.assertIn('release-note.txt', self.files(target)); self.assertNotIn('.DS_Store', self.files(target))
+        self.assertEqual((target / 'character.json').read_bytes(), (package.root / 'character.json').read_bytes())
 
     def test_payload_layout_and_runtime_python_distribution_inventory(self):
         with patch.object(component_manifest, '_tree', side_effect=AssertionError('stage computed a tree hash')), \
@@ -438,9 +430,7 @@ class BuildComponentsTests(unittest.TestCase):
         mac = Package(self.root / 'mac')
         self.assertNotIn('vulkan_frame', mac.native_entry)
         self.assertFalse((mac.root / 'runtime/vulkan').exists())
-        self.assertNotEqual(mac.sha256, package.sha256)
-        self.assertEqual({key for key in mac.inventory}, {key for key in package.inventory} - {'runtime/vulkan/frame.bin'})
-        self.assertEqual({ref['file'] for ref in mac.native['files']}, {ref['file'] for ref in package.native['files']} - {'vulkan/frame.bin'})
+        self.assertEqual(mac.sha256, package.sha256)
         self.assertEqual({key: value for key, value in mac.native_entry.items()},
                          {key: value for key, value in package.native_entry.items() if key != 'vulkan_frame'})
         plain = self.root / 'plain'; character_fixture(plain)
@@ -455,9 +445,7 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertTrue((self.root / 'mac/runtime/artifacts/program.metallib').is_file())
         self.assertEqual(list((self.root / 'windows').rglob('*.metallib')), [])
         windows = Package(self.root / 'windows')
-        self.assertNotEqual(windows.sha256, package.sha256)
-        self.assertEqual(set(windows.inventory), set(package.inventory) - {'runtime/artifacts/program.metallib'})
-        self.assertEqual({ref['file'] for ref in windows.native['files']}, {ref['file'] for ref in package.native['files']} - {'artifacts/program.metallib'})
+        self.assertEqual(windows.sha256, package.sha256)
         self.assertEqual(windows.native_entry, package.native_entry)
 
     def test_a_macos_character_payload_stores_its_compressible_pool_files_as_containers(self):
@@ -476,13 +464,6 @@ class BuildComponentsTests(unittest.TestCase):
                 self.assertEqual(stored[:8], pool_codec.MAGIC)
                 self.assertEqual(pool_codec.decode(stored), compressible)
                 self.assertEqual((mac.root / files[1]).read_bytes(), incompressible)
-                index = {ref['file']: ref for ref in mac.native['files']}
-                for file in files + [mac.native_ref['file']]:
-                    data = (mac.root / file).read_bytes(); identity = dict(sha256=sha(data), byte_count=len(data))
-                    self.assertEqual({key: mac.inventory[file][key] for key in identity}, identity)
-                    if file != mac.native_ref['file']:
-                        self.assertEqual({key: index[file[len('runtime/'):]][key] for key in identity}, identity)
-                self.assertEqual(mac.document['components']['render']['native_bundle'], mac.inventory[mac.native_ref['file']])
                 self.assertEqual('vulkan_frame' in mac.native_entry, False)
 
     def test_a_pool_already_stored_as_containers_is_left_as_it_is(self):

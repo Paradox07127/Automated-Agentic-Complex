@@ -118,7 +118,7 @@ def stage(args):
             fbx_tool=args.fbx_tool)
         strip_local_symbols(component_stage / 'harness.pi/payload' / LAYOUT['darwin-arm64']['node'])
         # The staged payloads, not the library's packages: a macOS character payload is sealed again without its Vulkan files.
-        packages = [Package(component_stage / component['id'] / 'payload', deep=False)
+        packages = [Package(component_stage / component['id'] / 'payload')
                     for component in components if component['id'].startswith('characters.')]
         host = component_stage / 'host/payload'; host_resources = host / 'Resources'
         host_paths = stage_electron_host(host, args.electron_app, args.electron_dir, args.helper, identity,
@@ -186,7 +186,7 @@ def stage(args):
         component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref, refs)
         write_json(out / 'staging-manifest.json', dict(schema='endfield-character-distribution-stage/v1',
             baseline=baseline, app=app.name, distribution_id=identity, layout='portable', port=port, single_app=True,
-            characters=[dict(id=p.id, version=p.document['version'], definition_sha256=p.sha256,
+            characters=[dict(id=p.id, version=p.document['version'],
                 portrait='portrait' in p.components.get('ui', {}), voice_enabled=p.voice_enabled) for p in packages],
             companion_sha256=digest(macos / 'AgenticComplex'), host_sha256=digest(macos / 'AgenticComplexMetalAvatar') if renderer else None,
             ui_sha256=component_manifest.tree_sha256(ui), ui_art=ui_art, node_version=node_version, host=host_ref, components=refs, electron_fuses=fuses,

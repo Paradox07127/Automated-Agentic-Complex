@@ -128,8 +128,7 @@ def import_take(package_root, take, output, *, title, bgm=None, bgm_start=None, 
     identity = sha256_bytes(canonical_json(dict(format=take.format, source=take.source_sha256, take=take.take,
         foot_lock=foot_lock, bone_map=bone_map, bgm=digest(bgm) if bgm else None, bgm_start=bgm_start)))[:16]
     name = 'imported_'+take.format+'_'+identity; action = take.format+'_'+identity
-    # install_clips checks the inventory's SHA-256 of each file it rewrites; the library checks the others when it publishes.
-    package = Package(package_root, deep=False); rig_doc, rig_sha = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
+    package = Package(package_root); rig_doc, rig_sha = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
     Q, T, info = HumanoidToRig(rig, take).bake(foot_lock); fingers = info['finger_nodes'] > 0
     q, t = rig.unity_pose(Q, T)
     progress('retarget', 1)

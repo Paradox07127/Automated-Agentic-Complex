@@ -9,17 +9,16 @@ a chains key. Any problem refuses the whole proposal. An action row whose clip's
 and duration, as build_original_agent_motion writes them.
 """
 import copy
-from functools import partial
 import math
 from pathlib import Path
 
 from character import pack_rows
 from character_library import Package, PackageError, need, read_json, write_json
 import native_bundle
-from ..common import canonical_json, reference as ref, sha256_bytes
+from ..common import canonical_json, sha256_bytes
 from ..motion_families import chain_timing, check_families, pooled
 from ..motion_graph import FILE as GRAPH, pack_graph, policy_chain, text
-from ..package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, staged
+from ..package_copy import bump_patch, finish, new_output, staged
 from ..pose_family import SCHEMA as POSE_FAMILIES
 from .edit import EDIT_SCHEMA, write_document
 
@@ -170,24 +169,20 @@ def chain_package(package_root, output, proposal):
     """Clone the package to the NEW directory output with the proposal applied; returns the provenance/edit-<16hex>.json document.
 
     Raises Refused with the proposal's problems, writing nothing."""
-    # cloned_ref checks the inventory's SHA-256 of each file this rewrites; the library checks the others when it publishes.
-    package = Package(package_root, deep=False); output = new_output(package, output)
+    package = Package(package_root); output = new_output(package, output)
     result = plan(package, proposal)
     if result['problems']: raise Refused(result['problems'])
     with staged(package, output, '.edit-') as stage:
-        reference = partial(cloned_ref, package, stage)
         definition = read_json(stage/'character.json'); runtime = stage/Path(package.native_ref['file']).parent
         native_path = stage/package.native_ref['file']; native = read_json(native_path); entry = native['characters'][0]
         pack_path = runtime/entry['presentation']['file']
         for name, document in result['documents'].items(): write_document(pack_path.parent/name, document)
         if result['graph'] is not None: (pack_path.parent/'animation'/GRAPH).write_text(text(result['graph']), encoding='utf-8')
         native_bundle.prune(runtime, native)
-        previous = {x['file']: x for x in native['files']}
-        native['files'] = [dict(previous[r['file']], **r) for r in bundle_files(runtime, native_path, reference)]
         write_json(native_path, native); native_bundle.verify(runtime)
-        definition['components']['render']['native_bundle'] = ref(native_path, stage)
+        definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
         definition['version'] = bump_patch(definition['version'])
         report = dict(schema=EDIT_SCHEMA, character=package.id, op='chain', edits=proposal['edits'], previous_version=package.version)
         write_json(stage/'provenance'/('edit-'+sha256_bytes(canonical_json(report))[:16]+'.json'), report)
-        finish(stage, definition, output, reference)
+        finish(stage, definition, output)
         return report

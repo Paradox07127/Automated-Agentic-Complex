@@ -22,9 +22,8 @@ from pathlib import Path
 from character import pack_rows
 from character_library import Library, Package, need, read_json, write_json
 import native_bundle
-from .common import reference
 from .mmd.rig_math import pack_humanoid
-from .package_copy import bump_patch, bundle_files, finish, new_output, publish_generation, staged
+from .package_copy import bump_patch, finish, new_output, publish_generation, staged
 from .pose_family import Poses, gap_cm, nearest
 
 
@@ -991,7 +990,7 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
 
 def graft(package_path, output):
     """The character package at `package_path` copied to the NEW directory `output` with animation/motion-graph.json
-    (re)written and registered in its pack, every reference rehashed and the version's patch bumped; returns the counts."""
+    (re)written and registered in its pack and the version's patch bumped; returns the counts."""
     package = Package(package_path); output = new_output(package, output)
     with staged(package, output, '.motion-graph-') as stage:
         native_path = stage/package.native_ref['file']; root = native_path.parent; native = read_json(native_path); entry = native['characters'][0]
@@ -1000,14 +999,12 @@ def graft(package_path, output):
         path = animation/FILE; path.write_text(text(document), encoding='utf-8')
         pack = read_json(pack_path)
         pack['animation']['data'] = [dict(file=x) for x in pack_rows.names(pack, 'animation') if x != FILE] + [dict(file=FILE)]
-        write_json(pack_path, pack); entry['presentation'] = reference(pack_path, root)
+        write_json(pack_path, pack); entry['presentation'] = dict(file=pack_path.relative_to(root).as_posix())
         native_bundle.prune(root, native)
-        roles = {r['file']: r['roles'] for r in native['files']}
-        native['files'] = [dict(**r, roles=roles.get(r['file'], ['motion_graph'])) for r in bundle_files(root, native_path, reference)]
         write_json(native_path, native); native_bundle.verify(root)
-        definition = read_json(stage/'character.json'); definition['components']['render']['native_bundle'] = reference(native_path, stage)
+        definition = read_json(stage/'character.json'); definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
         definition['version'] = bump_patch(definition['version'])
-        finish(stage, definition, output, reference, deep=True)
+        finish(stage, definition, output)
         return document['counts']
 
 

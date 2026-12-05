@@ -1,15 +1,13 @@
 """Rename or remove an imported motion by rebuilding its package, undoing what import_vmd.install_clips wrote."""
 import json
-from functools import partial
 from pathlib import Path
 
 from character import pack_rows
 from character_library import Package, PackageError, need, read_json, relative, write_json
 import native_bundle
-from resource_store import digest
 from ..common import canonical_json, reference as ref, sha256_bytes
 from ..motion_graph import FILE as GRAPH, pack_graph, text
-from ..package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, staged
+from ..package_copy import bump_patch, finish, new_output, staged
 from .take import RESULT_SCHEMA, VMD_SCHEMA
 
 EDIT_SCHEMA = 'endfield-motion-edit/v1'
@@ -37,9 +35,8 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
 
     Returns the provenance/edit-<16hex>.json document. Raises PackageError unknown_action, not_imported (music for a motion
     import_vmd did not add too), bad_title, linked_motion (another clip's next or exit or another action row names the clip to
-    remove) or outside_package (package JSON names a file outside its inventory)."""
-    # cloned_ref checks the inventory's SHA-256 of each file this rewrites; the library checks the others when it publishes.
-    package = Package(package_root, deep=False); output = new_output(package, output)
+    remove) or outside_package (package JSON names a file outside the package)."""
+    package = Package(package_root); output = new_output(package, output)
     pack_ref = Path(package.native_ref['file']).parent/package.native_entry['presentation']['file']
     rows = read_json(package.root/pack_ref.parent/'animation/actions.json')['actions']
     need(any(x['id'] == action for x in rows), 'unknown_action')
@@ -51,16 +48,14 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
     if op == 'rename':
         title = (title or '').strip(); need(1 <= len(title) <= 64, 'bad_title')
     with staged(package, output, '.edit-') as stage:
-        reference = partial(cloned_ref, package, stage)
         # Package JSON names the files this rewrites and deletes; an absolute or .. path would reach the user's own files.
         def listed(folder, file):
-            """The inventory key of folder/file for folder in stage; PackageError outside_package for an absolute, .. or non-POSIX file."""
+            """The package path of folder/file for folder in stage; PackageError outside_package for an absolute, .. or non-POSIX file."""
             try: return (folder/relative(file)).relative_to(stage).as_posix()
             except PackageError: raise PackageError('outside_package') from None
         def inside(folder, file):
-            """stage's copy of folder/file, which the inventory must list: Package found no link on the way to an inventory file."""
-            name = listed(folder, file); need(name in package.inventory, 'outside_package')
-            return stage/name
+            """stage's copy of folder/file."""
+            return stage/listed(folder, file)
         definition = read_json(stage/'character.json'); runtime = stage/Path(package.native_ref['file']).parent
         native_path = stage/package.native_ref['file']; native = read_json(native_path); entry = native['characters'][0]
         archive_path = inside(runtime, entry['actor_archive']['file'])
@@ -81,7 +76,7 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
             doomed = [inside(base, metadata['keys']['file']), inside(base, item['file'])]
             # A release package ships without oracle files.
             oracle = listed(base, metadata['oracle']['file'])
-            if oracle in package.inventory: doomed.append(stage/oracle)
+            if (stage/oracle).is_file(): doomed.append(stage/oracle)
             media_path = animation/'motion-media.json'; media = read_json(inside(animation, media_path.name)) if media_path.exists() else None
             faceless = []
             if media is not None:
@@ -140,25 +135,20 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
             change(stage, report_file, lambda d: d.update(bgm=info))
         else:
             change(animation, 'actions.json', lambda d: [x.update(name=title) for x in d['actions'] if x['id'] == action])
-        if op != 'rename':
-            # A removed file is published nowhere, so only here can it fail the edit.
-            need(all(digest(package.root/key) == known['sha256'] for key, known in package.inventory.items() if not (stage/key).exists()),
-                 'file_sha_mismatch')
         write_json(palette_path, palette)
         if (animation/'supplemental-clips.json').exists():
             change(animation, 'supplemental-clips.json', lambda d: d.pop('base_contract_sha256', None))
         if (animation/GRAPH).exists():
             # From the old graph's poses: the app's content lacks the interaction_motion that sampling the archive needs.
             graph = inside(animation, GRAPH); graph.write_text(text(pack_graph(package.id, pack_path, archive_path, previous=read_json(graph))), encoding='utf-8')
-        write_json(pack_path, pack); entry['presentation'] = ref(pack_path, runtime); entry['actor_archive'] = ref(archive_path, runtime)
+        write_json(pack_path, pack); entry['presentation'] = dict(file=pack_path.relative_to(runtime).as_posix())
+        entry['actor_archive'] = dict(file=archive_path.relative_to(runtime).as_posix())
         native_bundle.prune(runtime, native)
-        roles = {x['file']: x.get('roles', ['runtime_imported_motion']) for x in native['files']}
-        native['files'] = [dict(**r, roles=roles.get(r['file'], ['runtime_imported_motion'])) for r in bundle_files(runtime, native_path, reference)]
         write_json(native_path, native); native_bundle.verify(runtime)
-        definition['components']['render']['native_bundle'] = ref(native_path, stage)
+        definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
         definition['version'] = bump_patch(definition['version'])
         report = dict(schema=EDIT_SCHEMA, character=package.id, op=op, action=action,
                       title=title if op == 'rename' else None, previous_version=package.version)
         write_json(stage/'provenance'/('edit-'+sha256_bytes(canonical_json(report))[:16]+'.json'), report)
-        finish(stage, definition, output, reference)
+        finish(stage, definition, output)
         return report
