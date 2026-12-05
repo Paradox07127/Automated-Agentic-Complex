@@ -212,6 +212,7 @@ class ReadersTest(ServerFixture):
         self.work.put_day("day", DAY, {"timezone": "UTC", "headline": "修 HostLink 断线", "body": reply(),
                                        "inject": "", "partial": False, "sources": [], "requires": []})
         knowledge = self.c.knowledge()
+        knowledge.clock = lambda: T0  # the days source scans back from today
         tasks = knowledge.call("knowledge_search", {"sources": ["tasks"], "query": "HostLink"})["items"]
         self.assertEqual([item["source"] for item in tasks], ["tasks"])
         self.assertIn("加了重连", tasks[0]["text"])
