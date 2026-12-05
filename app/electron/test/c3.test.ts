@@ -104,18 +104,10 @@ test("an error-free list's behavior_capabilities, from the renderer fixtures", (
   const lines = (file: string) => readFileSync(join(EXAMPLES, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
   const list = lines('avatar-to-companion-behavior-capabilities.ndjson').find((m) => m.type === 'actions')!;
   assert.deepEqual(behaviorCapabilities(list), { short_walk: null, 'sit@window': '当前角色未配置 window_top 坐姿与接触点' });
-  for (const file of readdirSync(join(EXAMPLES, 'invalid')).filter((f) => f.startsWith('a2c-actions-capability-'))) {
-    assert.equal(behaviorCapabilities(lines(`invalid/${file}`).at(-1)!), null, file);
-  }
   const base: C3Message = { v: 1, type: 'actions', character: 'aster', actions: [], switches: {} };
   assert.equal(behaviorCapabilities(base), null);
   assert.equal(behaviorCapabilities({ ...base, error: 'not_ready', behavior_capabilities: {} }), null);
-  assert.equal(behaviorCapabilities({ ...base, character: '', behavior_capabilities: {} }), null);
   assert.equal(behaviorCapabilities({ ...base, behavior_capabilities: null }), null);
-  assert.equal(behaviorCapabilities({ ...base, behavior_capabilities: { ['x'.repeat(65)]: null } }), null);
-  const sixteen = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`b${i}`, null]));
-  assert.deepEqual(behaviorCapabilities({ ...base, behavior_capabilities: sixteen }), sixteen);
-  assert.equal(behaviorCapabilities({ ...base, behavior_capabilities: { ...sixteen, b16: null } }), null);
   assert.deepEqual(behaviorCapabilities({ ...base, behavior_capabilities: {} }), {});
 });
 

@@ -330,22 +330,17 @@ export class CursorKinematics {
   }
 }
 
-const id64 = (v: unknown) => typeof v === 'string' && v !== '' && encoder.encode(v).length <= 64;
-
 export const TERMINAL_BEHAVIOR_PHASES = ['rejected', 'completed', 'blocked', 'cancelled', 'expired'];
 
 /** The largest coordinate either side accepts. */
 export const MAX_COORDINATE = 100000;
 type Fields = Record<string, unknown>;
-const text = (v: unknown, max: number) => typeof v === 'string' && v !== '' && encoder.encode(v).length <= max;
 
-/** The `behavior_capabilities` of an `actions` list without `error`, at most 16 behavior ids to
- *  null or an unavailable reason (at most 512 bytes); null when the list has none or they are invalid. */
+/** The `behavior_capabilities` of an `actions` list without `error`, behavior ids to null or an unavailable reason;
+ *  null when the list has none. */
 export function behaviorCapabilities(m: Fields): Record<string, string | null> | null {
   const table = m.behavior_capabilities;
-  if (m.error !== undefined || !text(m.character, Infinity) || !isObject(table) || Object.keys(table).length > 16) return null;
-  const valid = Object.entries(table).every(([k, v]) => id64(k) && (v === null || text(v, 512)));
-  return valid ? table as Record<string, string | null> : null;
+  return m.error === undefined && isObject(table) ? table as Record<string, string | null> : null;
 }
 
 /** `speech_cancelled.reason` as agentd's `/speech/cancel` reason. */

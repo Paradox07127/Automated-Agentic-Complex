@@ -1012,9 +1012,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return onCurrent(expected, true, async (library, character) => {
         ctx.mmdSync?.sync.checkIdle();
         const line = await tool(['rename', '--library', library, '--character', character, `--action=${action}`, `--title=${name}`]);
-        if (typeof line.title !== 'string') throw new MotionFailureError({ reason: 'internal', detail: `motion_tool printed no result: ${JSON.stringify(line)}` });
         if (ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
-        return { id: action, title: line.title };
+        return { id: action, title: line.title as string };
       });
     },
     'character.removeMotion': ([of, id]) => {

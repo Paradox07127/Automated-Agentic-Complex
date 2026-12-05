@@ -14,7 +14,6 @@ EXPECTED = {
     "bad-missing-key.json": "component: missing field entrypoints",
     "bad-sha.json": "component.tree_sha256 must be 64 lowercase hex",
     "bad-duplicate-id.json": "lock: duplicate id agentd",
-    "bad-placement.json": "lock.components[0].placement must be bundle",
     "bad-placed-agentd.component.json": "component.placed is only allowed for host and renderer",
     "bad-placed-type.component.json": "component.placed must be an object",
     "bad-placed-path.component.json": "component.placed target must be a relative POSIX path without . or ..",
@@ -146,7 +145,6 @@ class CompositionTest(unittest.TestCase):
         manifests = list(self.manifests.values())
         cases = (([self.lock, *manifests], 0, ""),
                  ([self.lock, *manifests[1:]], 1, "component host: missing manifest\n"),
-                 ([read("bad-placement.json"), *manifests], 1, EXPECTED["bad-placement.json"] + "\n"),
                  ([self.lock, *manifests[:-1], read("bad-missing-key.json")],
                   1, EXPECTED["bad-missing-key.json"] + "\n"),
                  ([self.lock, dict(manifests[0], platform="macos-x86_64"), *manifests[1:]],
@@ -265,17 +263,8 @@ class ValidationTest(unittest.TestCase):
             with self.subTest(doc=doc):
                 self.assertIsNotNone(check_lock(doc))
 
-    def test_edition_placements_and_host_id_uniqueness(self):
+    def test_host_id_uniqueness(self):
         original = read("ok-portable.composition.lock.json")
-        for index in range(len(original["components"])):
-            doc = copy.deepcopy(original)
-            component = doc["components"][index]
-            component["placement"] = "support"
-            with self.subTest(id=component["id"]):
-                self.assertIsNotNone(check_lock(doc))
-            del component["placement"]
-            with self.subTest(missing_placement=component["id"]):
-                self.assertIsNotNone(check_lock(doc))
         original["components"].append(dict(original["host"], placement="bundle"))
         self.assertEqual(check_lock(original), "lock: duplicate id host")
 

@@ -87,8 +87,7 @@ test('the C11 examples: the ok ones parse, the bad ones fail with the reader rea
   assert.equal(parseLock(example('ok-portable.composition.lock.json'), 'macos-arm64').host.id, 'host');
   assert.throws(() => parseLock(example('bad-duplicate-id.json'), 'macos-arm64'), (e) => e instanceof ComponentFailure && e.reason === 'lockInvalid');
   assert.throws(() => parseLock('{', 'macos-arm64'), (e) => e instanceof ComponentFailure && e.component === null && e.reason === 'lockInvalid');
-  // Neither `placement` nor `created_at` is read.
-  assert.equal(parseLock(example('bad-placement.json'), 'macos-arm64').components[0]!.id, 'agentd');
+  // `created_at` is not read.
   const lock = JSON.parse(example('ok-portable.composition.lock.json'));
   assert.equal(parseLock(JSON.stringify({ ...lock, created_at: '2026-02-30 00:00:00Z' }), 'macos-arm64').host.id, 'host');
   assert.throws(() => parseLock(JSON.stringify({ ...lock, host: { ...lock.host, tree_sha256: 'c' } }), 'macos-arm64'),

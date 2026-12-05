@@ -95,11 +95,10 @@ test('a list\'s behavior capabilities go to PUT /behavior/capabilities once per 
   reports.linkEvent(actions({ short_walk: null, 'sit@window': '没有坐姿' }));
   assert.ok(await until(1, () => capabilities().length === 1));
   assert.deepEqual(capabilities()[0], put({ short_walk: null, 'sit@window': '没有坐姿' }));
-  // The same table again, a list with an error, without the field or with an invalid one: nothing.
+  // The same table again, a list with an error or without the field: nothing.
   reports.linkEvent(actions({ 'sit@window': '没有坐姿', short_walk: null }));
   reports.linkEvent(actions({ short_walk: null }, { error: 'not_ready' }));
   reports.linkEvent({ kind: 'message', message: { ...ACTIONS } });
-  reports.linkEvent(actions({ short_walk: true }));
   reports.linkEvent({ kind: 'message', message: { v: 1, type: 'stats', fps: 60, frame_ms_p95: null, gpu_ms: null } });
   await sleep(50);
   assert.equal(capabilities().length, 1);

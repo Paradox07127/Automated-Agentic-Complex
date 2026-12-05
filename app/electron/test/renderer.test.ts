@@ -944,15 +944,11 @@ test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; 
     assert.deepEqual(bare.got.filter((m) => ['set_placement', 'move_window'].includes(m.type)).map((m) => m.type), ['set_placement', 'move_window']);
 
     // A rejected placement is logged and not kept.
-    for (const bad of [{ scale: 3 }, { display_id: 0 }, { reason: 'teleport' }, { x: 1e9 }]) {
-      bare.send({ type: 'placement', x: 1200, y: 70, scale: 1, display_id: 1, reason: 'drag', ...bad });
-    }
+    bare.send({ type: 'placement', x: 1200, y: 70, display_id: 1, reason: 'drag' });
     bare.send({ type: 'placement', x: 1200.5, y: 70, scale: 1.25, display_id: 69733248, reason: 'drag' });
     assert.ok(await until(1, () => link.lastPlacement !== null));
     assert.deepEqual(link.lastPlacement, { v: 1, type: 'placement', x: 1200.5, y: 70, scale: 1.25, display_id: 69733248, reason: 'drag' });
-    assert.deepEqual(lines.filter((l) => l.startsWith('rejected type=placement')),
-      ['rejected type=placement why=scale', 'rejected type=placement why=display_id', 'rejected type=placement why=reason',
-        'rejected type=placement why=coordinate']);
+    assert.deepEqual(lines.filter((l) => l.startsWith('rejected type=placement')), ['rejected type=placement why=missing_field']);
   } finally {
     for (const a of avatars) a.socket.destroy();
     link.stop();

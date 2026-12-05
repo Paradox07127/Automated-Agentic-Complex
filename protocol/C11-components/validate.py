@@ -106,10 +106,6 @@ def check_lock(doc):
         if component["id"] in ids:
             return f"lock: duplicate id {component['id']}"
         ids.add(component["id"])
-        if "placement" not in component:
-            return f"lock.components[{index}]: missing field placement"
-        if component["placement"] != "bundle":
-            return f"lock.components[{index}].placement must be bundle"
     return None
 
 

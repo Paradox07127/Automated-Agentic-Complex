@@ -1,7 +1,7 @@
 // On the Companion side: where the avatar window or anchor goes, what is remembered per character and display, and
 // the shapes of window-positions.json, placements.json and the placement keys of state.json. Every point and rect is in
 // one global space with y up and `screens[0]` the main display (src/main/platform/screens.ts maps each platform onto it).
-import { type Box, boxContains, boxGrow, boxIntersection, boxUnion, MAX_COORDINATE } from './c3.ts';
+import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
 import { isObject } from './json.ts';
 
 export interface Point { x: number; y: number }
@@ -14,22 +14,16 @@ export { boxContains, boxGrow, boxIntersection as intersection, boxUnion as unio
 
 /** From the main screen's visible right and bottom edges to the default window. */
 export const MARGIN = 24;
-export const SCALE = { min: 0.5, max: 2 } as const;
-const REASONS = ['start', 'drag', 'behavior', 'set_placement'];
 
 /** A C3 `placement`: the anchor, the scale and the display it is on. */
 export interface AvatarPlacement { x: number; y: number; scale: number; displayId: number }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-/** handlePlacement's checks in its order; `rejected` is the `why` it logs. */
+/** The placement's fields; `rejected` is the `why` handlePlacement logs. */
 export function readPlacement(m: Record<string, unknown>): AvatarPlacement | { rejected: string } {
-  if ([m.x, m.y].some((v) => typeof v === 'number' && Math.abs(v) > MAX_COORDINATE)) return { rejected: 'coordinate' };
   const x = num(m.x), y = num(m.y), scale = num(m.scale), display = num(m.display_id);
-  if (x === null || y === null || scale === null || display === null || typeof m.reason !== 'string') return { rejected: 'missing_field' };
-  if (scale < SCALE.min || scale > SCALE.max) return { rejected: 'scale' };
-  if (display <= 0 || !Number.isInteger(display) || display > 0xffffffff) return { rejected: 'display_id' };
-  if (!REASONS.includes(m.reason)) return { rejected: 'reason' };
+  if (x === null || y === null || scale === null || display === null) return { rejected: 'missing_field' };
   return { x, y, scale, displayId: display };
 }
 

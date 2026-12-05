@@ -63,14 +63,12 @@ test('WindowPlacementTests: remembered per character and display, clamped into t
   assert.deepEqual(windowTarget(gone, 'aster', frame(1600, 300), [main]), { x: 1056, y: 94 });
 });
 
-test('HostLinkTests: a placement out of range, on display 0, with an unknown reason or a coordinate past the limit is rejected', () => {
+test('HostLinkTests: a placement without a numeric x, y, scale or display_id is rejected', () => {
   const base = { v: 1, type: 'placement', x: 1200, y: 70, scale: 1, display_id: 1, reason: 'drag' };
-  assert.deepEqual(readPlacement({ ...base, scale: 3 }), { rejected: 'scale' });
-  assert.deepEqual(readPlacement({ ...base, display_id: 0 }), { rejected: 'display_id' });
-  assert.deepEqual(readPlacement({ ...base, display_id: 1.5 }), { rejected: 'display_id' });
-  assert.deepEqual(readPlacement({ ...base, reason: 'teleport' }), { rejected: 'reason' });
-  assert.deepEqual(readPlacement({ ...base, x: 1e9 }), { rejected: 'coordinate' });
-  assert.deepEqual(readPlacement({ ...base, scale: undefined }), { rejected: 'missing_field' });
+  for (const key of ['x', 'y', 'scale', 'display_id']) {
+    assert.deepEqual(readPlacement({ ...base, [key]: undefined }), { rejected: 'missing_field' }, key);
+  }
+  assert.deepEqual(readPlacement({ ...base, display_id: '1' }), { rejected: 'missing_field' });
   assert.deepEqual(readPlacement({ ...base, x: 1200.5, scale: 1.25, display_id: 69733248 }), { x: 1200.5, y: 70, scale: 1.25, displayId: 69733248 });
 });
 
@@ -293,7 +291,6 @@ test('placements are remembered by the applied viewport: fullscreen per display 
     assert.deepEqual(readState(s.dir), {}, 'no viewport yet');
     s.windowFrame({ x: 1440, y: 0, w: 1920, h: 1080 }, 'fullscreen', 2);
     s.link.message({ type: 'placement', x: 3000.5, y: 0, scale: 1.25, display_id: 2, reason: 'drag' });
-    s.link.message({ type: 'placement', x: 3000.5, y: 0, scale: 9, display_id: 2, reason: 'drag' });
     assert.deepEqual(new PlacementFiles(s.dir).placements, { aster: { 2: { x: 3000.5, y: 0, scale: 1.25 } } });
     assert.deepEqual(readState(s.dir), { last_display: { aster: 2 } });
     s.windowFrame(frame(100, 100), 'window');
