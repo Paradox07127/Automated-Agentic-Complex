@@ -65,8 +65,8 @@
   {"row": "character-library", "token": "motion-metadata.json", "files": ["agent/agentd/motion/chooser.py"]},
   {"row": "character-library", "token": "pose-families.json", "files": ["agent/agentd/motion/chooser.py"]},
   {"row": "character-library", "token": "supplemental-clips.json", "files": ["agent/agentd/motion/chooser.py"]},
-  {"row": "character-library", "token": "stage.json", "files": ["agent/agentd/character_library.py", "app/electron/src/main/ops/character.ts"]},
-  {"row": "character-library", "token": "mod-settings.json", "files": ["agent/agentd/character_library.py",
+  {"row": "character-library", "token": "stage.json", "files": ["app/electron/src/main/ops/character.ts"]},
+  {"row": "character-library", "token": "mod-settings.json", "files": [
    "agent/agentd/character/mod_settings_routes.py", "characters/agentic_complex_build/outfit_compose.py", "agent/agentd/outfit_tool.py",
    "characters/agentic_complex_build/mod_settings.py"]},
   {"row": "C9", "token": "agentic-complex-hook", "files": ["agent/agentd/sessions/old_hooks.py", "agent/agentd/tools/install_hooks.py"]},
@@ -157,7 +157,6 @@
   {"row": "ui-bridge", "token": "web/dist", "files": ["app/electron/src/main/index.ts"]},
   {"row": "character-library", "token": "current.json", "files": ["app/electron/src/main/packaged.ts"]},
   {"row": "character-library", "token": "current.json", "files": ["app/electron/src/main/ops/character.ts"], "note": "the damage probe takes the managed library directory"},
-  {"row": "character-library", "token": "character.json", "files": ["app/electron/src/main/catalog.ts"], "note": "only the selected managed package definition can be recovered"},
   {"row": "character-library", "token": "actions.json", "files": ["app/electron/src/main/preview/library.ts"]}
  ]
 }
