@@ -365,6 +365,61 @@ class TransitionTest(unittest.TestCase):
                                            "skipped": False}])
 
 
+def pooled(pack):
+    """{idle tier or event pool key: the clips the chooser can draw there}."""
+    chooser = MotionChooser(pack)
+    p = chooser.pack
+    keyed = [("idle.t%d" % (i + 1), t.pool) for i, t in enumerate(p.tiers)] + [(k, e.pool) for k, e in p.events.items()]
+    return {key: {c for c, w in zip(*chooser._pool(key, fallback)) if w > 0} for key, fallback in keyed}
+
+
+class FamilyPoolTest(unittest.TestCase):
+    """Pose families leave every standing pool clip in its pool: `ponder` starts 30 cm from every base (family
+    other), in the first idle tier and as user.greet's only clip."""
+
+    def setUp(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.pack = families_pack(root)
+
+        def edit(name, change):
+            path = self.pack / name
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            change(doc)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+
+        def motion_map(m):
+            m["clips"]["ponder"] = {}
+            m["idle_tiers"][0]["pool"].append({"clip": "ponder"})
+            m["events"]["user.greet"]["pool"] = [{"clip": "ponder"}]
+        edit("actor/manifest.json", lambda d: d["clips"].append({"name": "ponder", "length": 1.0, "loop": False}))
+        edit("animation/palette-contract.json", lambda d: d["clips"].append({"name": "ponder", "loop": False}))
+        edit("animation/intent-motion-map.json", motion_map)
+        edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
+            ponder={"stance_start": "stand", "stance_end": "stand"}))
+        edit("animation/pose-families.json", lambda d: d["clips"].update(
+            ponder={"start": "other", "end": "dialog", "start_cm": 30.0, "end_cm": 0}))
+        self.bare = Path(root) / "bare"
+        shutil.copytree(self.pack, self.bare)
+        path = self.bare / "presentation.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["animation"]["data"] = [r for r in doc["animation"]["data"] if r["file"] != "pose-families.json"]
+        path.write_text(json.dumps(doc), encoding="utf-8")
+
+    def test_pose_families_shrink_no_idle_tier_or_event_pool(self):
+        self.assertEqual(pooled(self.pack), pooled(self.bare))
+        self.assertIn("ponder", pooled(self.pack)["idle.t1"])
+
+    def test_a_pooled_clip_away_from_every_base_is_reached_by_a_noted_blend(self):
+        chooser = MotionChooser(self.pack)
+        replay(chooser, 1)
+        [pick] = [c for c in chooser.send({"kind": "event", "key": "user.greet"}) if c["clip"] == "ponder"]
+        self.assertEqual((pick["why"], chooser.playhead()[2]), ("user.greet", blend_seconds(f32(30))))
+        self.assertEqual(chooser.blends, [{"from": "dialog", "to": "other", "from_clip": "base_loop", "to_clip": "ponder",
+                                           "gap_cm": 30.0, "blend_s": round(blend_seconds(f32(30)), 3),
+                                           "skipped": False}])
+
+
 class RefusalTest(unittest.TestCase):
     """A choice admit or the renderer refused leaves the chooser as if it had never drawn it."""
 

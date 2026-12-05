@@ -42,7 +42,7 @@ DOCUMENTS = [('animation', n) for n in ['intent-motion-map.json', 'motion-bindin
 # Values the native runtime hard-codes: {name: (value, where)}.
 RUNTIME = dict(
     blend_curve=([[8.0, 0.25], [25.0, 0.6], [40.0, 0.9], [55.0, 0.9], [75.0, 1.2]], 'ActorPoseFamilies.blendCurve'),
-    excluded_families=(['boss', 'other'], 'ActorPoseFamilies.excluded'),
+    excluded_families=(['boss'], 'agentd motion/chooser.py EXCLUDED_FAMILIES'),
     lifted_postures=(['air', 'boss'], 'ActorMotionPolicy.liftedPostures'),
     intents=(['idle', 'listen', 'think', 'speak', 'greet', 'acknowledge', 'explain', 'offer', 'uncertain', 'reassure', 'celebrate', 'apologize'],
              'ActorMotionController.intents'),

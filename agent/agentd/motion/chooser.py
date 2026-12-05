@@ -71,7 +71,8 @@ DEFAULT_BUDGET = {"idle_per_min": 4, "idle_gap_s": 10, "busy_per_min": 4, "seate
 # Blend seconds over a pose gap in centimetres: linear between the points, flat outside.
 BLEND_CURVE = [(f32(cm), f32(s)) for cm, s in [(8, 0.25), (25, 0.6), (40, 0.9), (55, 0.9), (75, 1.2)]]
 SEAMLESS_CM = BLEND_CURVE[0][0]
-EXCLUDED_FAMILIES = frozenset(["boss", "other"])
+# The monster form, which only its own take-off reaches; a clip of family other is reached by a path, else a blend.
+EXCLUDED_FAMILIES = frozenset(["boss"])
 # The five random streams and their seeds; one step is the 32-bit LCG x = 1664525 x + 1013904223.
 SEEDS = {"activity": 1018, "event": 2110, "tier": 1021, "fidget": 20261018, "gesture": 2026}
 HISTORY = 16
