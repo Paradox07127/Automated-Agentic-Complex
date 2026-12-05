@@ -533,6 +533,31 @@ test('automatic: while agentd\'s answer says paused the watch stops and nothing 
   assert.equal(s.reads(), 1, 'resumed');
 });
 
+test('requests: while agentd\'s answer says paused none is executed; each is reported permission_denied', async () => {
+  const s = await running({ policy: ALL_ON });
+  s.state.user = { ...NO_ANSWER, paused: true };
+  await s.request('text', 640, 'judge', 'r1');
+  await s.request('ocr', 640, 'judge', 'r2');
+  await s.request('image', 640, 'judge', 'r3');
+  await s.request('text', 77, 'look_window', 'r4');
+  assert.deepEqual(s.ops(), []);
+  assert.deepEqual(imagePosts(s.posts).map((b) => [b.request_id, b.error]),
+    [['r1', 'permission_denied'], ['r2', 'permission_denied'], ['r3', 'permission_denied'], ['r4', 'permission_denied']]);
+  assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=paused'));
+});
+
+test('automatic: after a pause the front window is read afresh, its same text sent again', async () => {
+  const s = await running();
+  assert.equal(textPosts(s.posts).length, 0);
+  s.state.user = { ...NO_ANSWER, paused: true };
+  await s.beat();
+  s.state.user = NO_ANSWER;
+  await s.beat();
+  assert.equal(s.reads(), 1);
+  await s.beat();
+  assert.equal(textPosts(s.posts)[0]?.text, 'hello');
+});
+
 test('automatic: a scheduled read does not fire and a read in flight is not posted once agentd\'s answer says paused', async () => {
   const s = await running();
   s.notify({ pid: 702, notification: 'value' });

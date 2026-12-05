@@ -213,6 +213,21 @@ describe('her hover buttons', () => {
     expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop'], ['talk', 'start']]);
   });
 
+  it('说话 released off its row soon after the press stops recording, and the next Enter on it starts afresh', async () => {
+    const d = mount();
+    await flush(async () => {});
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 40 }));
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    await flush(async () => fireEvent.pointerDown(row(/^语音输入$/), { button: 0, pointerId: 1, clientX: 20, clientY: 20 }));
+    now.mockReturnValue(1000 + TAP_MS - 50);
+    await flush(async () => fireEvent.pointerUp(row(/^录音中/), { button: 0, pointerId: 1, clientX: 20, clientY: 90 }));
+    await flush(async () => fireEvent.click(row(/^(录音中|语音输入)/)));
+    expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
+    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['对话', '语音输入', '屏幕识读', '隐藏']);
+    await flush(async () => fireEvent.click(row(/^语音输入$/)));
+    expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop'], ['talk', 'start']]);
+  });
+
   it('a press on 对话 records nothing; its click picks it', async () => {
     const d = mount();
     await flush(async () => {});

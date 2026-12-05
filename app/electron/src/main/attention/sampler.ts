@@ -27,7 +27,7 @@ export interface UserAnswer {
   paused: boolean;
 }
 
-/** What every consumer reads while there is no answer (agentd not up, or the last POST failed). */
+/** What every consumer reads while there is no answer (agentd not up, or the last POST failed, which keeps `paused`). */
 export const NO_ANSWER: UserAnswer = Object.freeze({ presence: 'present', stage: 'normal', doing: 'idle', absence: null, revision: 0, typing: false,
   paused: false });
 
@@ -135,7 +135,8 @@ export class AttentionSampler {
     return this.last;
   }
 
-  /** agentd's last `/user/coarse` answer; NO_ANSWER before the first, after a failed POST and while agentd is down. */
+  /** agentd's last `/user/coarse` answer; NO_ANSWER before the first and while agentd is down, and after a failed POST but
+   *  with the last answer's `paused`. */
   get user(): UserAnswer {
     return this.answer ?? NO_ANSWER;
   }
@@ -342,8 +343,12 @@ export class AttentionSampler {
       posted = true;
       const [{ status, body: answer }] = await Promise.all([this.ports.postCoarse(coarseBody), body && this.ports.post(body)]);
       if (generation !== this.beatGeneration) return;
-      const ok = status >= 200 && status < 300;
-      this.answer = ok ? decodeAnswer(answer) : null;
+      const ok = status >= 200 && status < 300, wasPaused = this.user.paused;
+      const decoded = ok ? decodeAnswer(answer) : null;
+      // agentd may still be paused: reading resumes only once it says it is not.
+      this.answer = decoded ?? (this.answer && { ...NO_ANSWER, paused: this.answer.paused });
+      if (this.user.paused && !wasPaused) void this.ports.axWatch.set('attention', null);
+      else if (!this.user.paused && wasPaused) this.workspaceDirty = true;
       if (ok) {
         if (coarse.edge !== null) this.coarseEdges.shift();
         coarseSent = true;
@@ -396,7 +401,7 @@ export class AttentionSampler {
       this.workspaceSample = signals;
       this.workspaceTitled = aware;
       const pid = signals.front?.pid;
-      void this.ports.axWatch.set('attention', pid ? {
+      void this.ports.axWatch.set('attention', pid && !this.user.paused ? {
         pid, notifications: ['focus', 'window', 'title', 'geometry'], onNotification: (data) => {
           if (['focus', 'window', 'title', 'geometry'].includes(String(data.notification))) this.refresh();
         },

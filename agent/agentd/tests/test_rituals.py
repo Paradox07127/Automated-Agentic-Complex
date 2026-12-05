@@ -254,6 +254,11 @@ class HiddenRitualCheckTest(unittest.TestCase):
         server.set_avatar(True, "user")
         server.ritual_check()
         self.assertEqual((cues(), len(built)), ([["report"], ["report"]], 2))
+        # Hidden and shown again between two checks: the shell may have dropped the cue, so it goes out again.
+        server.set_avatar(False, "user")
+        server.set_avatar(True, "user")
+        server.ritual_check()
+        self.assertEqual((cues(), len(built)), ([["report"], ["report"], ["report"]], 3))
 
 
 class ReturnWelcomeTapTest(unittest.TestCase):

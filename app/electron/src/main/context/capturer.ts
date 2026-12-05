@@ -57,6 +57,8 @@ export class ContextCapturer {
   /** The last accepted signature per window, for automatic reads. */
   private lastSent = new Map<number, string>();
   private active = false;
+  /** The last tick found agentd's screen intake paused. */
+  private intakeOff = false;
   private cancelRead: (() => void) | null = null;
   private watchAvailable = false;
   private observesValue = false;
@@ -325,8 +327,15 @@ export class ContextCapturer {
   private tick(): void {
     if (!this.active) return;
     this.refreshPolicy();
+    const paused = this.ports.user().paused;
+    // Resumed on the same window, its text is read and sent afresh.
+    if (paused && !this.intakeOff) {
+      this.triggers = new CaptureTriggers();
+      this.lastSent = new Map();
+    }
+    this.intakeOff = paused;
     const p = this.policy, sample = this.sample, front = sample?.front ?? null;
-    if (!p.allowText || p.level === 'status' || this.ports.user().paused || !sample || sample.locked || sample.asleep || !front
+    if (!p.allowText || p.level === 'status' || paused || !sample || sample.locked || sample.asleep || !front
       || front.windowId === null) {
       void this.observe(null);
       return;
@@ -409,6 +418,10 @@ export class ContextCapturer {
   private async handle(request: FeedRequest): Promise<void> {
     this.refreshPolicy();
     const log = this.ports.log, id = request.requestId;
+    if (this.ports.user().paused) {
+      log(`CAPTURE request_blocked id=${id} reason=paused`);
+      return this.reportFailure(request, namedWindow(request.windowId), 'permission_denied');
+    }
     // The image path never required the front window, so only a look_window text request takes its own branch.
     if (request.reason === 'look_window' && request.mode === 'text') return this.readWindowText(request);
     if (!allowsRequest(this.policy, request.mode)) {

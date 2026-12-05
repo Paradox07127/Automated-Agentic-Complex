@@ -1,5 +1,6 @@
 """Her state, the character switch (prepare, commit, abort) and avatar visibility."""
 import logging
+import math
 import secrets
 import threading
 import uuid
@@ -275,6 +276,12 @@ class CharacterSwitchMixin:
         proactive line or an announcement; a user's line plays on."""
         since = self.avatar["since"] if visible == self.avatar["visible"] else wall(self.clock())
         hiding = self.avatar["visible"] and not visible
+        showing = visible and not self.avatar["visible"]
+        if hiding or showing:
+            self._hides = self._spans(self._hides, math.inf if hiding else None)
+        if showing:
+            with self._ritual_lock:
+                self._ritual_kinds = None  # the shell may have dropped her cue while she was hidden
         self.avatar = {"visible": visible, "reason": reason, "since": since}
         self.user_now.set_overrides(hidden=not visible)
         if getattr(self, "spatial", None) is not None:

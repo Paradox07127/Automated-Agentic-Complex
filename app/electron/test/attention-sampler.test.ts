@@ -494,6 +494,50 @@ test('user is the last /user/coarse answer; before one, after a failed or malfor
   assert.deepEqual(t.sampler.user, NO_ANSWER);
 });
 
+test('a failed or malformed coarse answer keeps the last answer\'s paused; before the first answer it is false', async () => {
+  let status = 0;
+  let answer: unknown = { ...LOCKED, paused: true };
+  const t = setup({ postCoarse: async () => status, answer: () => answer });
+  t.sampler.agentd(true);
+  await t.second();
+  assert.deepEqual(t.sampler.user, NO_ANSWER);
+  status = 200;
+  await t.second();
+  assert.equal(t.sampler.user.paused, true);
+  status = 503;
+  await t.second();
+  assert.deepEqual(t.sampler.user, { ...NO_ANSWER, paused: true });
+  status = 200;
+  answer = { presence: 'present' };
+  await t.second();
+  assert.deepEqual(t.sampler.user, { ...NO_ANSWER, paused: true });
+  answer = LOCKED;
+  await t.second();
+  assert.deepEqual(t.sampler.user, LOCKED);
+  t.sampler.agentd(false);
+});
+
+test('while agentd\'s answer says paused the attention watch is off; once it is not, the next full sample watches again', async () => {
+  let paused = false;
+  const t = setup({ answer: () => ({ ...LOCKED, paused }), helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
+  const watches = () => t.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
+  t.sampler.agentd(true);
+  await t.second();
+  assert.deepEqual(watches(), [702]);
+  paused = true;
+  await t.second();
+  assert.deepEqual(watches(), [702, null]);
+  t.sampler.refresh();
+  await sleep(180);
+  await t.second();
+  assert.deepEqual(watches(), [702, null]);
+  paused = false;
+  await t.second();
+  await sleep(180);
+  assert.deepEqual(watches(), [702, null, 702]);
+  t.sampler.agentd(false);
+});
+
 test('screen awareness off: the log gets no coarse values, only a failed coarse beat\'s code', async () => {
   const full = sampleResult({ camera_active: true, mic_active: true, focus_window_role: 'AXWindow', focus_window_subrole: 'AXStandardWindow',
     front: { pid: 7, name: 'Keynote', app_id: 'com.apple.iWork.Keynote', window: { window_id: 3, pid: 7, bounds: { x: 0, y: 0, width: 1440, height: 900 } } } });

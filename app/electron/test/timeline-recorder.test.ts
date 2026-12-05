@@ -170,6 +170,25 @@ test('while agentd\'s screen intake is paused input.actions is off, no tree is r
   assert.deepEqual(t.records().slice(1).map((r) => [r.kind, r.app]), [['window', 'Notes'], ['click', 'Notes']]);
 });
 
+test('actions, typed text and a window change caught before a tick sees the pause are dropped and read nothing, not posted after it', async () => {
+  const t = setup();
+  await t.start();
+  await t.run(5000);
+  t.intakePaused = true;
+  const reads = t.ops('ax.window_tree').length;
+  t.act('click');
+  t.act('shortcut', { keys: 'cmd+s' });
+  t.recorder.mirror({ ts: 1, kind: 'value', app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, window: 'notes.txt', urlHost: null,
+    doc: null, role: 'AXTextArea', subrole: null, label: 'Body', value: 'milk', valueLen: 4, shrink: 0, edits: 1 });
+  t.show(sample({ front: NOTES }));
+  await t.run(500);
+  assert.deepEqual(t.ops('input.actions').at(-1), { enabled: false });
+  assert.equal(t.ops('ax.window_tree').length, reads);
+  t.intakePaused = false;
+  await t.run(7000);
+  assert.deepEqual(t.records().map((r) => [r.kind, r.app]), [['window', 'TextEdit'], ['window', 'Notes']]);
+});
+
 test('a new front window is one window record with the full tree, every key sent', async () => {
   const t = setup();
   await t.start();

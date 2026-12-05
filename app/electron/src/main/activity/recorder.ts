@@ -23,7 +23,7 @@ export interface ActivityPorts {
   blacklist(): BlacklistRules;
   /** Read at each notification and tick: `share_typed_text`, `sense_input_counts`, `redact_sensitive`. */
   policy(): ActivityPolicy;
-  /** AttentionSampler.user.paused, read at each tick: agentd's screen intake is off, so nothing is watched. */
+  /** AttentionSampler.user.paused, read at each tick and notification: agentd's screen intake is off, so nothing is watched. */
   intakePaused(): boolean;
   /** This shell's processes (main and helper), never watched. */
   ownPids(): readonly number[];
@@ -52,7 +52,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 export class ActivityRecorder {
   private readonly ports: ActivityPorts;
-  private readonly coalescer = new ActivityCoalescer();
+  private coalescer = new ActivityCoalescer();
   private readonly queue = new ActivityEventQueue();
   private latestSample: AttentionSample | null = null;
   private cancelTick: (() => void) | null = null;
@@ -204,7 +204,7 @@ export class ActivityRecorder {
    *  element stands in for the one notified. */
   private handle(data: Record<string, unknown>): void {
     const target = this.target;
-    if (!target || data.pid !== target.pid || this.paused()) return;
+    if (!target || data.pid !== target.pid || this.paused() || this.ports.intakePaused()) return;
     const now = this.seconds();
     const element = decodeElement(data.element, target.pid, target.name, target.bundleId);
     const source = str(data.source_key);
@@ -246,6 +246,8 @@ export class ActivityRecorder {
         this.intakeOff = true;
         this.generation += 1;
         this.detach();
+        // What it gathered before the pause would be posted after it.
+        this.coalescer = new ActivityCoalescer();
         void this.unwatch();
       }
       return;

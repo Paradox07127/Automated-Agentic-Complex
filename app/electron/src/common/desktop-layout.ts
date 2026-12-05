@@ -60,10 +60,11 @@ export function userOffset(f: Rect, k: Rect, head: Rect): UserOffset {
 }
 
 /** `mode` is cmd's only; `statusItem`, the menu bar button's frame, the console's only. `pin` is the top-left the user pinned
- *  the panel at: it then neither follows her nor takes `userOffset`. */
+ *  the panel at: it then neither follows her nor takes `userOffset`. `pixelsPerCss` is placement units per CSS px on the
+ *  panel's display, 1 when left out. */
 export interface PanelRequest {
   kind: PanelKind; size: { w: number; h: number }; cardInsets: CardInsets; visible: boolean; mode?: CmdMode; statusItem?: Rect | null;
-  userOffset?: UserOffset | null; pin?: { x: number; y: number } | null;
+  userOffset?: UserOffset | null; pin?: { x: number; y: number } | null; pixelsPerCss?: number;
 }
 
 /** The side shown, the side waiting to replace it since `since`; the bubble's entry is the companion column's. `mode` is the
@@ -409,8 +410,9 @@ class Pass {
     const by = this.out.bubble, i = r.cardInsets;
     if (by && by.docked === null && (by.side === 'left' || by.side === 'right')) {
       const f = Pass.beside(by.side, r.size, i, k, this.v, maxY(head), midX(head), 0);
-      const card = cardIn(this.input.requests.find((x) => x.kind === 'bubble')?.cardInsets ?? ZERO_INSETS, by.frame);
-      const y = card.y - ACTS_ROW - GAP + i.top - r.size.h;
+      const b = this.input.requests.find((x) => x.kind === 'bubble');
+      const card = cardIn(b?.cardInsets ?? ZERO_INSETS, by.frame);
+      const y = card.y - (ACTS_ROW + GAP) * (b?.pixelsPerCss ?? 1) + i.top - r.size.h;
       if (f && y >= this.v.y) return this.placed({ ...f, y }, by.side, r);
       return this.above(r, k, head);
     }
@@ -425,7 +427,8 @@ class Pass {
     const clamp = (n: number, lo: number, hi: number) => Math.max(Math.min(n, hi), lo);
     let y = maxY(k) + GAP - i.bottom;
     if (by && by.docked === null && by.side === 'above') {
-      y = Math.max(y, maxY(cardIn(this.input.requests.find((x) => x.kind === 'bubble')?.cardInsets ?? ZERO_INSETS, by.frame)) + ACTS_ROW + GAP - i.bottom);
+      const b = this.input.requests.find((x) => x.kind === 'bubble');
+      y = Math.max(y, maxY(cardIn(b?.cardInsets ?? ZERO_INSETS, by.frame)) + (ACTS_ROW + GAP) * (b?.pixelsPerCss ?? 1) - i.bottom);
     }
     const f = { x: clamp(midX(head) - (w - i.left - i.right) / 2 - i.left, v.x, maxX(v) - w), y: clamp(y, v.y, maxY(v) - h), w, h };
     return this.placed(f, 'above', r);

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AnchorInput, AnchorTracker, placementBox } from '../src/common/desktop-anchor.ts';
-import { DesktopFollow, type FollowPanel } from '../src/common/desktop-follow.ts';
+import { DesktopFollow, type FollowPanel, memoryOffsets } from '../src/common/desktop-follow.ts';
 import {
   ACTS_ROW, anchorPayload, cardIn, fallbackInsets, inside, inset, keepOut, keepOutOf, type LayoutMemory, overlaps, type PanelRequest, place,
   placementToCss, torsoAndFace, wheelFrame, ZERO_INSETS, type AnchorPayload,
@@ -367,6 +367,27 @@ test('with her head capsule a seated wide column puts the bubble beside her head
   assert.equal(overlaps(bubbleCard.card, head), false);
   assert.equal(chipCard.side, bubbleCard.side);
   assert.ok(chipCard.card.y + chipCard.card.h <= bubbleCard.card.y, 'the chip under the bubble');
+});
+
+test('at 150 % the chip\'s card stands the hover row and GAP, in that display\'s pixels, under the bubble\'s', () => {
+  const display: ScreenInfo = { id: 4, frame: r(0, 0, 2880, 1620), visibleFrame: r(0, 0, 2880, 1584) };
+  const b = new Panel({ w: 380, h: 200 }), c = new Panel({ w: 708, h: 246 });
+  const f = new DesktopFollow({ bubble: b, chip: c }, () => {}, () => {}, () => {}, memoryOffsets(), () => 1.5);
+  f.tick({ ...sample(r(1290, 150, 300, 600), 0), screens: [display] }, { x: 0, y: 0 });
+  const bubbleCard = f.placedCard('bubble')!, chipCard = f.placedCard('chip')!;
+  assert.ok(bubbleCard.side === 'left' || bubbleCard.side === 'right', bubbleCard.side);
+  assert.equal(chipCard.side, bubbleCard.side);
+  assert.equal(chipCard.card.y + chipCard.card.h, bubbleCard.card.y - (ACTS_ROW + 8) * 1.5);
+});
+
+test('at 150 % the chip above her stands the hover row and GAP, in that display\'s pixels, over a bubble above her', () => {
+  const narrow: ScreenInfo = { id: 5, frame: r(0, 0, 900, 982), visibleFrame: r(0, 0, 900, 957) };
+  // Too wide for the 382 beside her face, the bubble goes above her.
+  const withBubble = { ...bubble, size: { w: 420, h: 120 }, cardInsets: fallbackInsets('bubble'), pixelsPerCss: 1.5 };
+  const { placements: p } = layout(r(350, 100, 200, 400), { screens: [narrow], requests: [withBubble, { ...chip, size: { w: 708, h: 60 } }] });
+  if (p.bubble?.side !== 'above' || p.chip?.side !== 'above') assert.fail(`bubble ${p.bubble?.side} chip ${p.chip?.side}`);
+  const b = cardIn(withBubble.cardInsets, p.bubble.frame), c = cardIn(chip.cardInsets, p.chip.frame);
+  assert.equal(c.y, b.y + b.h + (ACTS_ROW + 8) * 1.5);
 });
 
 test('while she walks the bubble eases after her head past a small dead zone and keeps its side', () => {

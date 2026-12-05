@@ -17,7 +17,8 @@ export interface TimelinePorts {
   blacklist(): BlacklistRules;
   /** Read at each record and tick. */
   policy(): TimelinePolicy;
-  /** AttentionSampler.user.paused, read at each tick: agentd's screen intake is off, so `input.actions` is off. */
+  /** AttentionSampler.user.paused, read at each tick, action, read and window change: agentd's screen intake is off, so
+   *  `input.actions` is off. */
   intakePaused(): boolean;
   /** This shell's processes (main and helper), never recorded. */
   ownPids(): readonly number[];
@@ -177,7 +178,7 @@ export class TimelineRecorder {
 
   /** A helper event; only `input.action` is read, and only for the sampled front window. */
   event(name: string, data: Record<string, unknown>): void {
-    if (name !== 'input.action' || !this.running || !this.actions) return;
+    if (name !== 'input.action' || !this.running || !this.actions || this.ports.intakePaused()) return;
     const s = this.latestSample;
     if (!s || s.locked || s.asleep || typeof data.pid !== 'number') return;
     if (s.front === null || data.pid !== s.front.pid || !inWindow(data, s.front)) {
@@ -205,7 +206,7 @@ export class TimelineRecorder {
 
   /** ActivityRecorder's queued events: a value is the text typed, a selection the text selected. */
   mirror(e: ActivityEvent): void {
-    if (!this.running || !this.actions || (e.kind !== 'value' && e.kind !== 'selection')) return;
+    if (!this.running || !this.actions || this.ports.intakePaused() || (e.kind !== 'value' && e.kind !== 'selection')) return;
     const s = this.latestSample;
     if (!s || s.locked || s.asleep) return;
     const window = captureWindow(e, s.front, s.frontIncognito, s.secureInput);
@@ -240,7 +241,7 @@ export class TimelineRecorder {
     });
   }
 
-  /** The window's actions still waiting for a tree go without one. */
+  /** The window's actions still waiting for a tree go without one; while the intake is paused they are dropped. */
   private leaveWindow(): void {
     this.generation += 1;
     this.treeId = null;
@@ -248,7 +249,9 @@ export class TimelineRecorder {
     this.held = null;
     this.cancelRead?.();
     this.cancelRead = null;
-    for (const p of [...(this.windowPending ? [this.windowPending] : []), ...this.inflight, ...this.waiting]) this.enqueue(p);
+    if (!this.ports.intakePaused()) {
+      for (const p of [...(this.windowPending ? [this.windowPending] : []), ...this.inflight, ...this.waiting]) this.enqueue(p);
+    }
     this.windowPending = null;
     this.inflight = [];
     this.waiting = [];
@@ -269,7 +272,7 @@ export class TimelineRecorder {
    *  carried once a sample taken after the read shows the batch's window still in front (`update`). */
   private async read(): Promise<void> {
     const shown = this.shown, s = this.latestSample;
-    if (this.reading || this.held !== null || !shown) return;
+    if (this.reading || this.held !== null || !shown || this.ports.intakePaused()) return;
     const windowRead = this.windowPending;
     const batch = windowRead ? [windowRead] : this.waiting.splice(0);
     if (batch.length === 0) return;
@@ -346,8 +349,13 @@ export class TimelineRecorder {
   }
 
   private tick(): void {
-    const policy = this.ports.policy();
-    const on = policy.allowActions && !this.ports.intakePaused();
+    const policy = this.ports.policy(), paused = this.ports.intakePaused();
+    const on = policy.allowActions && !paused;
+    // Records made since the pause began, before this tick saw it, are not posted after it.
+    if (paused && this.actions) {
+      this.queue.drain(TimelineQueue.CAPACITY);
+      this.early = [];
+    }
     if (on !== this.actions || this.actionsFailed) this.setActions(on);
     if (!policy.allowActions) this.queue.drain(TimelineQueue.CAPACITY);
     const now = this.seconds();

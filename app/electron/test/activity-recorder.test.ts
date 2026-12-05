@@ -225,7 +225,22 @@ test('while agentd\'s screen intake is paused the watch is detached and nothing 
   assert.deepEqual(t.watches().at(-1), watchOf(702, true));
   t.notify('focus', element({ label: 'After' }));
   await t.run(5);
-  assert.deepEqual(t.posts.flat().slice(2).map((e) => [e.kind, e.label]), [['focus', 'After']], 'the same app is no new app event');
+  assert.deepEqual(t.posts.flat().slice(2).map((e) => [e.kind, e.label]), [['app', null], ['focus', 'After']]);
+});
+
+test('edits gathered before the pause, or notified before a tick sees it, are dropped, not posted after it', async () => {
+  const t = setup({ policy: { allowTypedText: true, senseCounts: true, redact: false } });
+  await t.start();
+  t.notify('focus');
+  await t.run(5);
+  t.notify('value', element({ value_length: 11, value: 'before pause' }));
+  t.intakePaused = true;
+  t.notify('value', element({ value_length: 12, value: 'secret typed' }));
+  t.notify('selection', element({ selected_text: 'secret' }));
+  await t.run(0.5);
+  t.intakePaused = false;
+  await t.run(10);
+  assert.deepEqual(t.kinds(), ['app', 'focus', 'app']);
 });
 
 test('a front app change watches the new app; other apps notifications are ignored', async () => {

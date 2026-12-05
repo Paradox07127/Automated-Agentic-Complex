@@ -147,8 +147,8 @@ class SwitchesMixin:
         return not self.avatar["visible"] or self.observation_paused()
 
     def paused_at(self, ts):
-        """Whether ts falls in a pause of the last RAW_PAST seconds."""
-        return any(start <= ts <= end for start, end in self._pauses + self._meetings)
+        """Whether ts falls in a pause, a meeting or a hidden span of the last RAW_PAST seconds."""
+        return any(start <= ts <= end for start, end in self._pauses + self._meetings + self._hides)
 
     def set_meeting(self, on):
         """PUT /observation/meeting: pauses observation like PUT /observation/paused until it is turned off."""

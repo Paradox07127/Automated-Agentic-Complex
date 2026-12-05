@@ -3829,6 +3829,18 @@ class RawEventsServerTest(FeedServerCase):
         self.assertEqual(self.post(self.event(25), self.event(6), self.event()), (200, {"stored": 1, "dropped": 2}))
         self.assertEqual(len(self.rows()), 1)
 
+    def test_a_hidden_span_drops_events_sent_after_she_is_shown(self):
+        shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
+        self.now -= 30
+        self.assertEqual(shown(False), 200)
+        self.now += 10
+        self.assertEqual(shown(False), 200)  # hidden again: the span runs on
+        self.now += 10
+        self.assertEqual(shown(True), 200)
+        self.now += 10
+        self.assertEqual(self.post(self.event(25), self.event(5), self.event()), (200, {"stored": 2, "dropped": 1}))
+        self.assertEqual(len(self.rows()), 2)
+
     def test_value_is_kept_only_with_typed_text(self):
         self.assertEqual(self.post(self.event(1)), (200, {"stored": 1, "dropped": 0}))
         self.server.share_typed_text = True

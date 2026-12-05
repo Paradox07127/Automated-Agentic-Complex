@@ -36,7 +36,7 @@ export interface OptionStackProps {
   onPickOff?: (id: string) => void;
   /** 指针按下一行（按住说话）；做不了的行不报 */
   onPressStart?: (id: string) => void;
-  /** 按下的那行松开（up）或被打断（cancel：之后没有 click） */
+  /** 按下的那行在行上松开（up），或被打断、在行外松开（cancel：之后没有 click） */
   onPressEnd?: (id: string, end: 'up' | 'cancel') => void;
   /** 收起中：各行自下而上退场，播完调一次 onLeft，父组件据此卸载；减少动效和 `.still` 下立即调 */
   leaving?: boolean;
@@ -95,7 +95,7 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
           onPointerUp={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             releasedOff.current = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-            end('up')();
+            end(releasedOff.current ? 'cancel' : 'up')();
           }}
           onPointerCancel={end('cancel')}
           onLostPointerCapture={end('cancel')}
