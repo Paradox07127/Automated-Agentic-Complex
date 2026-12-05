@@ -397,7 +397,7 @@ def session_checks(exe, checks, trusted):
             ('ax.hit_chain', {'point': {'x': 1}}), ('attention.sample', {'include_input': 'yes'}),
             ('input.watch', {'enabled': 1}), ('browser.front_tab', {'app_id': ''}), ('control.observe', {'pid': me}),
             ('control.act', {'snapshot_id': 'o', 'action': 'drag'}), ('control.act', {'snapshot_id': 'o', 'action': 'scroll', 'delta_y': 1.5}),
-            ('control.read', {'snapshot_id': '', 'element_id': 'e0'}), ('control.listen', {'endpoint': '/tmp/x.sock'}),
+            ('control.read', {'snapshot_id': '', 'element_id': 'e0'}), ('control.listen', {'endpoint': ''}),
             ('control.respond', {'conn': 0, 'response': {}}), ('control.respond', {'conn': 1, 'response': []})], start=100):
         got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
         checks.expect(got.get('error', {}).get('code') == 'bad_request', f'{op} {json.dumps(params)} answers bad_request',
