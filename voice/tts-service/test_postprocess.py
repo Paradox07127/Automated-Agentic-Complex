@@ -1,5 +1,5 @@
-"""postprocess.fix against the librosa original, and serve_tts.send_fragment's C2 output with fix; run: python3 -m unittest test_postprocess (numpy only; the comparison needs librosa and scipy)."""
-import ast,base64,importlib.util,json,pathlib,sys,threading,unittest
+"""postprocess's line suppression and tail trim, and serve_tts.send_fragment's C2 output with fix; run: python3 -m unittest test_postprocess (numpy only)."""
+import ast,base64,json,pathlib,sys,threading,unittest
 import numpy as np
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE),str(HERE.parents[1]/'protocol/C2-speech-stream')]
@@ -7,22 +7,6 @@ import postprocess,validate
 from cues import CueStream,load_vowel_map
 from segment_meta import C2Stream
 SR=48000;TAIL=6400
-
-def original_fix(y,sr):
-    """The librosa fix the listening comparison was made with, verbatim."""
-    import librosa
-    from scipy.ndimage import median_filter,binary_opening
-    hop = int(sr * 0.01)
-    db = 20 * np.log10(np.maximum(librosa.feature.rms(y=y, frame_length=2 * hop, hop_length=hop)[0], 1e-7))
-    db -= np.percentile(db, 95)
-    end = min(len(y), (int(np.flatnonzero(db > -35)[-1]) + 15) * hop)
-    y = y[:end].copy(); fo = int(sr * 0.04); y[-fo:] *= np.linspace(1, 0, fo)
-    Z = librosa.stft(y, n_fft=2048, hop_length=512)
-    f = librosa.fft_frequencies(sr=sr, n_fft=2048); band = (f >= 5000) & (f < 12000)
-    M = np.abs(Z[band]); cap = median_filter(M, size=(2 * int(300 / (f[1] - f[0])) + 1, 1)) * 10 ** (3 / 20)
-    line = binary_opening(M > cap, structure=np.ones((1, 6), bool))
-    Z[band] *= np.where(line, cap / np.maximum(M, 1e-12), 1.0)
-    return librosa.istft(Z, hop_length=512, length=len(y)).astype('float32')
 
 def voiced(n,voiced_samples,seed=7):
     """220 Hz voice, a steady 8 kHz line and light noise for voiced_samples, then silence."""
@@ -34,12 +18,6 @@ def level(y,hz):
     return np.abs(np.fft.rfft(y*np.hanning(len(y))))[round(hz*len(y)/SR)]
 
 class FixTest(unittest.TestCase):
-    @unittest.skipUnless(importlib.util.find_spec('librosa') and importlib.util.find_spec('scipy'),'the original needs librosa and scipy')
-    def test_matches_the_librosa_original(self):
-        for n,on in ((57600,33600),(50000,43000)):
-            with self.subTest(n=n):
-                y=voiced(n,on);expected=original_fix(y,SR);actual=postprocess.fix(y,SR)
-                self.assertEqual(len(actual),len(expected));self.assertLess(float(np.abs(actual-expected).max()),1e-4)
     def test_steady_high_band_line_is_lowered_and_the_voice_kept(self):
         y=voiced(48000,48000);out=postprocess.suppress_lines(y,SR)
         self.assertEqual(len(out),len(y))

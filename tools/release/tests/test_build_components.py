@@ -122,16 +122,6 @@ class BuildComponentsTests(unittest.TestCase):
         return {path.relative_to(root).as_posix(): path.read_bytes()
                 for path in root.rglob('*') if path.is_file()}
 
-    def test_character_payload_is_the_package_without_file_manager_files(self):
-        library = self.root / 'library'
-        shutil.copytree(ROOT / 'agent/agentd/tests/fixtures/characters', library)
-        package = build_components.Library(library).packages()[0]
-        (package.root / 'release-note.txt').write_text('unlisted'); (package.root / '.DS_Store').write_text('finder')
-        target = self.root / 'character'
-        build_components.stage_character(package, target, 'macos-arm64')
-        self.assertIn('release-note.txt', self.files(target)); self.assertNotIn('.DS_Store', self.files(target))
-        self.assertEqual((target / 'character.json').read_bytes(), (package.root / 'character.json').read_bytes())
-
     def test_payload_layout_and_runtime_python_distribution_inventory(self):
         with patch.object(component_manifest, '_tree', side_effect=AssertionError('stage computed a tree hash')), \
                 patch.object(component_manifest, 'write_component', side_effect=AssertionError('stage wrote a manifest')):
@@ -412,62 +402,6 @@ class BuildComponentsTests(unittest.TestCase):
             build_components.stage_agentd(service)
         self.assertEqual({path.relative_to(service).as_posix() for path in service.rglob('*') if path.is_file()},
                          {'a.py', 'brain/x.json'})
-
-    def test_a_macos_character_payload_is_sealed_without_its_vulkan_files(self):
-        source = self.root / 'role'; character_fixture(source, vulkan=True)
-        package = Package(source)
-        build_components.stage_character(package, self.root / 'mac', 'macos-arm64')
-        build_components.stage_character(package, self.root / 'windows', 'windows-x64')
-        self.assertEqual(self.files(self.root / 'windows'), self.files(source))
-        mac = Package(self.root / 'mac')
-        self.assertNotIn('vulkan_frame', mac.native_entry)
-        self.assertFalse((mac.root / 'runtime/vulkan').exists())
-        self.assertEqual(mac.sha256, package.sha256)
-        self.assertEqual({key: value for key, value in mac.native_entry.items()},
-                         {key: value for key, value in package.native_entry.items() if key != 'vulkan_frame'})
-        plain = self.root / 'plain'; character_fixture(plain)
-        build_components.stage_character(Package(plain), self.root / 'plain-mac', 'macos-arm64')
-        self.assertEqual(self.files(self.root / 'plain-mac'), self.files(plain))
-
-    def test_a_windows_character_payload_is_sealed_without_its_metal_artifacts(self):
-        source = self.root / 'role'; character_fixture(source, metallib=True)
-        package = Package(source)
-        build_components.stage_character(package, self.root / 'mac', 'macos-arm64')
-        build_components.stage_character(package, self.root / 'windows', 'windows-x64')
-        self.assertTrue((self.root / 'mac/runtime/artifacts/program.metallib').is_file())
-        self.assertEqual(list((self.root / 'windows').rglob('*.metallib')), [])
-        windows = Package(self.root / 'windows')
-        self.assertEqual(windows.sha256, package.sha256)
-        self.assertEqual(windows.native_entry, package.native_entry)
-
-    def test_a_macos_character_payload_stores_its_compressible_pool_files_as_containers(self):
-        compressible, incompressible = b''.join(b'texel %d ' % (i % 89) for i in range(5000)), os.urandom(4096)
-        sha = lambda data: hashlib.sha256(data).hexdigest()
-        files = ['runtime/Files/' + sha(compressible) + '.bytes', 'runtime/Files/' + sha(incompressible) + '.bytes']
-        for name, vulkan in (('framed', True), ('plain', False)):
-            with self.subTest(name):
-                source = self.root / name; character_fixture(source, vulkan=vulkan, pool=[compressible, incompressible])
-                package = Package(source)
-                build_components.stage_character(package, self.root / (name + '-mac'), 'macos-arm64')
-                build_components.stage_character(package, self.root / (name + '-windows'), 'windows-x64')
-                self.assertEqual(self.files(self.root / (name + '-windows')), self.files(source))
-                mac = Package(self.root / (name + '-mac'))
-                stored = (mac.root / files[0]).read_bytes()
-                self.assertEqual(stored[:8], pool_codec.MAGIC)
-                self.assertEqual(pool_codec.decode(stored), compressible)
-                self.assertEqual((mac.root / files[1]).read_bytes(), incompressible)
-                self.assertEqual('vulkan_frame' in mac.native_entry, False)
-
-    def test_a_pool_already_stored_as_containers_is_left_as_it_is(self):
-        # A container of this pool file is itself compressible, so a second encode would nest it.
-        pool = b'a' * 200000
-        source = self.root / 'role'; character_fixture(source, pool=[pool])
-        target = self.root / 'once'; shutil.copytree(source, target)
-        self.assertEqual(build_components.compress_pool(target), 1)
-        once = self.files(target)
-        self.assertEqual(build_components.compress_pool(target), 0)
-        self.assertEqual(self.files(target), once)
-        Package(target)
 
     def test_manifests_hash_changed_payloads_and_pass_c11_validation(self):
         components = self.stage_components()

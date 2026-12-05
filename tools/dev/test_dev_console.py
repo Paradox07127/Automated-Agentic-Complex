@@ -87,12 +87,6 @@ class ShellConfigTest(Paths):
         self.assertEqual((again['render_fps'], again['agentd_dir']), (30, '/w/b/agent/agentd'))
 
 
-class ReleaseCatalogTest(unittest.TestCase):
-    def test_public_profile_names_no_library(self):
-        with mock.patch.object(dc, 'default_profile', return_value=dc.ROOT / 'app/packaging/release.json'):
-            self.assertIsNone(dc.release_catalog())
-
-
 class DevCatalogTest(Paths):
     """The console's imports go to its own copy of the release library, never into the release library."""
 

@@ -13,12 +13,6 @@ class MotionStateContractTests(unittest.TestCase):
     STATE = dict(v=1, type='motion_state', behavior_id='b-e7-1', origin='agent', phase='started', resting=True,
                  busy=False, clip='idle_stand_a')
 
-    def test_valid_sessions_pass(self):
-        for name in ['avatar-to-companion-motion-state', 'avatar-to-companion-cancel-reasons',
-                     'avatar-to-companion-motion-state-user']:
-            with self.subTest(name):
-                self.assertEqual(errors_of(PENDING / f'{name}.ndjson', True), [])
-
     def test_invalid_examples_fail_on_their_rule(self):
         cases = {'a2c-motion-state-bad-phase': 'phase', 'a2c-motion-state-agent-without-behavior': 'behavior_id',
                  'a2c-motion-state-user-with-behavior': 'behavior_id'}

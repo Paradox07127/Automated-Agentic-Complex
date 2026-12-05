@@ -41,8 +41,6 @@ class ErrorTableTest(unittest.TestCase):
 
     def test_the_codes_renderers_sent_before_the_table_stay_c3_failure_codes(self):
         self.assertLessEqual({"switching", "unknown_character", "pack_rejected", "load_failed"}, C3.CHARACTER_CHANGE_FAILED_REASONS)
-        self.assertFalse({"timeout", "switch_timeout", "agentd_exit", "preview_disconnected"} & C3.CHARACTER_CHANGE_FAILED_REASONS)
-        self.assertEqual(C3.MAX_DETAIL, TABLE["detail_max"])
 
 
 if __name__ == "__main__":

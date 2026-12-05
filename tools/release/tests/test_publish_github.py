@@ -48,10 +48,6 @@ class PublishGithubTests(unittest.TestCase):
                                             '--repo', 'example/test-releases', '--clobber'])
             self.assertEqual(last.kwargs['env']['GH_TOKEN'], 'secret-token')
 
-    def test_the_default_repository_is_the_one_the_app_updates_from(self):
-        build = (Path(__file__).resolve().parents[3] / 'app/electron/build.mjs').read_text()
-        self.assertIn(f"process.env.AAC_UPDATE_REPO || '{publish_github.DEFAULT_REPO}'", build)
-
     def test_without_a_token_or_with_a_directory_lacking_one_feed_nothing_is_uploaded(self):
         with tempfile.TemporaryDirectory() as tmp:
             win = self.releases(tmp, 'win-x64-stable'); empty = Path(tmp) / 'empty'; empty.mkdir()

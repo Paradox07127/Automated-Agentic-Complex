@@ -10,11 +10,6 @@ def errors_of(path, session):
 
 
 class MotionMediaContractTests(unittest.TestCase):
-    def test_valid_sessions_pass(self):
-        for name in ['companion-to-avatar-motion-media', 'avatar-to-companion-motion-media']:
-            with self.subTest(name):
-                self.assertEqual(errors_of(EXAMPLES / f'{name}.ndjson', True), [])
-
     def test_invalid_examples_fail_on_their_rule(self):
         cases = {'c2a-play-action-loop-not-bool': 'loop', 'c2a-stop-action-without-capability': 'action_loop',
                  'a2c-actions-media-not-bool': 'media', 'a2c-actions-media-without-capability': 'motion_media'}

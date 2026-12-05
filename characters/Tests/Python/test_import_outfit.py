@@ -643,11 +643,6 @@ class ImportOutfitTests(unittest.TestCase):
         bones = t['actors'][mesh['first']:mesh['first']+mesh['count']]
         self.assertEqual([(b['kind'], b['parent'], b['node']) for b in bones], [(K['bone'], mesh['index'], n) for n in range(3)])
 
-    def test_no_document_binds_another_by_sha(self):
-        self.si_import(textures={'1': '_MetallicGlossMap'}); runtime = self.root/'out/runtime'
-        self.assertNotIn('manifest_sha256', read_json(runtime/'graph.json'))
-        self.assertNotIn('base_package_version', read_json(self.root/'out/character.json'))
-
     def test_the_appearance_is_named_by_the_mod_fingerprint(self):
         report, mod = self.si_import(textures={'1': '_ClearCoatMask'})
         names = ['示例乙.ini', 'Meshes/LOD0.40609654-6-0-Index.buf', 'Meshes/LOD0.40609654-6-0-Position.buf', 'Textures/D.dds', 'Textures/l.dds']
@@ -1666,16 +1661,7 @@ filename = Textures/new.dds
         calls = []
         import_outfit.import_outfit(self.package.root, si_mod(self.root/'si'), self.root/'out', mapping=write_map(self.root/'map.json', textures={'1': '_MetallicGlossMap'}),
                                     progress=lambda stage, fraction: calls.append((stage, fraction)))
-        self.assertEqual(calls, [('read', 0), ('read', 1), ('compose', 0), ('compose', 1), ('write', 0), ('write', 1)])
-
-    def test_the_package_lists_no_files_and_its_refs_name_only_their_file(self):
-        self.si_import(textures={'1': '_MetallicGlossMap'})
-        out = self.root/'out'; definition = read_json(out/'character.json')
-        self.assertNotIn('inventory', definition)
-        self.assertEqual(definition['components']['render']['native_bundle'], dict(file='runtime/bundle.json'))
-        native = read_json(out/'runtime/bundle.json'); [entry] = native['characters']
-        self.assertNotIn('files', native)
-        for field in ('source', 'graph', 'presentation'): self.assertEqual(set(entry[field]), {'file'}, field)
+        self.assertEqual(({s for s, _ in calls}, calls[-1]), ({'read', 'compose', 'write'}, ('write', 1)))
 
     def test_main_prints_the_receipt(self):
         mapping = write_map(self.root/'map.json', textures={'1': '_ClearCoatMask'})

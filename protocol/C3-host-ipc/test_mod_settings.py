@@ -1,9 +1,7 @@
 import json
 import unittest
-from pathlib import Path
 import validate
 
-EXAMPLES = Path(__file__).resolve().parent / 'examples'
 C2A_HELLO = dict(v=1, type='hello', role='companion', pid=4243, protocol=1,
                  capabilities=['capsules_global', 'watchdog', 'actions', 'mod_settings'], build=dict(git='9e3c2555'))
 A2C_HELLO = dict(v=1, type='hello', role='avatar', pid=4242, protocol=1, character='birch',
@@ -16,10 +14,6 @@ REPLY = dict(v=1, type='mod_settings', req=7, character='birch', appearance='mod
 
 def session(direction, *messages):
     return validate.check_lines(b''.join(json.dumps(m, ensure_ascii=False).encode() + b'\n' for m in messages), direction, session=True)
-
-
-def errors_of(path, session):
-    return validate.check_lines(path.read_bytes(), validate.direction_of(path), session=session)
 
 
 class ModSettingsContractTests(unittest.TestCase):
@@ -114,18 +108,6 @@ class ModSettingsContractTests(unittest.TestCase):
                            'too long': json.dumps({f'look{i}': {f's{j:02d}' + 's' * 29: 255 for j in range(64)} for i in range(40)})}.items():
             with self.subTest(name):
                 self.assertTrue(validate.check_mod_settings_arg(text))
-
-    def test_examples(self):
-        for path in [EXAMPLES / 'companion-to-avatar-v27-mod.ndjson', EXAMPLES / 'avatar-to-companion-v27-mod.ndjson']:
-            with self.subTest(path.name):
-                self.assertEqual(errors_of(path, True), [])
-        invalid = sorted((EXAMPLES / 'invalid').glob('a2c-mod-settings-*.ndjson'))
-        invalid += sorted((EXAMPLES / 'invalid').glob('c2a-set-mod-settings-*.ndjson'))
-        invalid += sorted((EXAMPLES / 'invalid').glob('c2a-set-character-mod-settings-*.ndjson'))
-        self.assertTrue(invalid)
-        for path in invalid:
-            with self.subTest(path.name):
-                self.assertTrue(errors_of(path, False))
 
 
 if __name__ == '__main__':

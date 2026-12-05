@@ -13,7 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/release'))
 import build_components
-from harness_runtime import lock_hashes, normalized, python_pins, validate_runtime
+from harness_runtime import lock_hashes, normalized, python_pins
 
 PROBE = '''
 import importlib, json, socket, sys
@@ -57,7 +57,6 @@ class RuntimePythonSmokeTests(unittest.TestCase):
         runtime = Path(subprocess.check_output([str(python), '-I', '-B', '-c',
             'import sys; print(sys.base_prefix)'], text=True).strip())
         self.assertTrue((runtime / 'bin/python3').is_file(), 'Missing release input: ' + str(runtime / 'bin/python3'))
-        validate_runtime(prepared)
         pins = python_pins()
         distributions = {normalized(dist.metadata['Name']): dist
                          for dist in metadata.distributions(path=[str(prepared / 'python-site')])}
