@@ -1,5 +1,6 @@
-/* The game's remote comm window on BubbleRoot's band tokens: square, no shadow, no tail; 420 wide and at most --card-max
-   tall. The head card on the left; the name row, the log and the input row on the right. */
+/* The game's remote comm window on BubbleRoot's band tokens: radius 16 and a 1 px rim, no shadow, no tail; 420 wide and at
+   most --card-max tall. The head card on the left; the name row, the log and the input row on the right; ✕ on the top right
+   corner. */
 .comm {
   position: relative;
   display: flex;
@@ -8,6 +9,8 @@
   width: 420px;
   max-height: var(--card-max, 420px);
   padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-12) var(--ef-sp-12);
+  border: 1px solid var(--ef-hud-ink-rule);
+  border-radius: 16px;
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--ef-hud-band) 95%, transparent),
@@ -26,8 +29,27 @@
 
 /* 无痕对话 on: the window's edge turns dashed. */
 .comm:has([data-nomem]) {
-  outline: 1.5px dashed var(--bubble-t2);
-  outline-offset: -1.5px;
+  border-style: dashed;
+  border-color: var(--bubble-t2);
+}
+
+/* ✕'s centre near the corner's arc at 45°, so half of it reaches out past the corner (the panel's 16 px padding holds it). */
+.x {
+  position: absolute;
+  z-index: 1;
+  top: calc(-1 * var(--ef-sp-8));
+  right: calc(-1 * var(--ef-sp-8));
+  display: grid;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--ef-hud-ink-rule);
+  border-radius: 50%;
+  background: var(--ef-hud-band);
+}
+
+.x > [data-stub='IconBtn'][data-icon] {
+  width: 100%;
+  height: 100%;
 }
 
 @keyframes comm-in {
@@ -87,6 +109,8 @@
   flex: none;
   align-items: center;
   gap: var(--ef-sp-4);
+  /* Clear of ✕ on the corner. */
+  padding-right: var(--ef-sp-8);
 }
 
 /* The name and the room after it move the panel; the buttons stay out of it. */
@@ -144,6 +168,17 @@
   flex: none;
   padding-top: var(--ef-sp-8);
   border-top: 2px solid var(--ef-hud-ink-rule);
+}
+
+/* The field: a 1 px rim and radius 8; focused, the rim takes the focus colour. */
+.col [data-slot='input'] [data-hud] > span {
+  border: 1px solid var(--ef-hud-ink-rule);
+  border-radius: 8px;
+}
+
+.col [data-slot='input'] [data-hud] > span:focus-within {
+  border-color: var(--ef-focus);
+  box-shadow: none;
 }
 
 /* The window's own top row names her and closes it: the box's head stays out. */

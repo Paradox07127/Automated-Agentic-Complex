@@ -259,6 +259,27 @@ test('the panel window: a frozen panel still takes a new size that keeps its top
   p.stop();
 });
 
+test('the panel window: a frozen panel takes a new size that moves its top-left too, so its page is never cut', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  t.mock.method(performance, 'now', () => Date.now());
+  const { win, setBounds } = fakeWindow();
+  const cursor = { x: 50, y: 50 };
+  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    cursor: () => cursor, mouse: () => cursor, passAll: () => false, register() {}, unregister() {}, log() {} });
+  p.start();
+  p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 100, drag: false }], []);
+  p.move(r(200, 200, 100, 100), false);
+  cursor.x = 250;
+  cursor.y = 250;
+  p.tick();
+  assert.equal(p.isFrozen, true);
+  p.move(r(150, 120, 150, 180), true);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(setBounds.at(-1), { x: 150, y: 120, width: 150, height: 180 });
+  p.stop();
+});
+
 test('the panel window: a wall clock set back during a glide moves it no further than its target', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   let mono = 0, wall = 100_000;

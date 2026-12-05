@@ -346,11 +346,11 @@ export class DesktopPanel implements FollowPanel {
   }
 
   /** Eases the window from `from` to `to`, one setBounds per step; `frame` is where it shows, and a frozen panel waits
-   *  unless its top-left stays put. */
+   *  only to move at its own size. */
   private glide(win: BrowserWindow, from: Rect, to: Rect): void {
     const a = this.o.toDip(from), b = this.o.toDip(to);
-    // A key panel stays frozen while it is open: a resize that moves nothing under the pointer must not wait for a thaw.
-    const waits = a.x !== b.x || a.y !== b.y;
+    // The page lays out at its new size at once and a key panel stays frozen while it is open: a held resize cuts the page.
+    const waits = a.width === b.width && a.height === b.height;
     let start = performance.now(), last = start;
     const ms = GLIDE_MS_PER_DIP * Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), Math.abs(b.width - a.width), Math.abs(b.height - a.height));
     this.glideTimer = setInterval(() => {

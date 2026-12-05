@@ -775,6 +775,9 @@
     "space": 6,
     "radius": 1
   },
+  "src/surfaces/desktop/bubble/CommWindow.module.css": {
+    "radius": 2
+  },
   "src/surfaces/desktop/bubble/ConfirmCard.module.css": {
     "fontPx": 7,
     "space": 13

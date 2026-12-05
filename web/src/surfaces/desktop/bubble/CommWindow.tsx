@@ -52,7 +52,7 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
 
 /**
  * 通讯窗, the game's remote comm: her head card on the left; her name between two rules over the last three rounds and the
- * input row on the right. The log keeps to its newest words unless scrolled up, and its top fades once scrolled.
+ * input row on the right; ✕ on the top right corner. The log keeps to its newest words unless scrolled up, and its top fades once scrolled.
  */
 export function CommWindow({ name, log, error, go, onOpenChat, onClose, children }: CommWindowProps) {
   const [head, setHead] = useState<string | null>(null);
@@ -100,6 +100,9 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
       onMouseLeave={() => setHovered(false)}
       onChange={() => setTyped((n) => n + 1)}
     >
+      <div className={styles.x} data-region="">
+        <IconBtn icon="close" label="关闭" onClick={onClose} />
+      </div>
       <div className={styles.port} aria-hidden="true">
         {head && <img className={styles.art} src={head} alt="" />}
       </div>
@@ -109,7 +112,6 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
             <p className={bubble.name}>{name}</p>
           </div>
           <IconBtn icon="g-chat" size="sm" label="在对话页打开" onClick={() => onOpenChat(last?.kind === 'her' ? last.bar.id : null)} />
-          <IconBtn icon="close" size="sm" label="关闭" onClick={onClose} />
         </div>
         <div
           ref={msgs}
