@@ -11,7 +11,7 @@ from brain.characters import Repository
 from character_library import Library
 import support
 from test_character_binding import BindingCase
-from test_character_library_mod_settings import TABLE, modded
+from mod_settings_fixture import TABLE, modded
 import test_server as helpers
 
 SETTINGS = [{"id": "coat", "name": "外套", "category": "clothing", "default": 0, "values": [{"value": 0, "name": "穿"}, {"value": 1, "name": "脱"}]},

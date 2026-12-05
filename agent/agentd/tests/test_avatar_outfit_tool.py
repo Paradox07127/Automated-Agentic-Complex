@@ -15,7 +15,7 @@ from brain.characters import Repository  # noqa: E402
 from character_library import Library, write_json  # noqa: E402
 from route_registry import REGISTRY, UI  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
-from test_character_library_mod_settings import TABLE, modded  # noqa: E402
+from mod_settings_fixture import TABLE, modded  # noqa: E402
 
 ROUTE_CLASSES = Path(__file__).resolve().parents[3] / "protocol" / "ui-bridge" / "routes.json"
 LAYERS = [{"id": "cape", "name": "披风", "meshes": ["body"], "appearances": ["default", "mod_a"]}]
