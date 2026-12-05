@@ -1667,6 +1667,8 @@ void app.whenReady().then(async () => {
   hideFromDock(app);
   // Electron's own handlers, installed by now, quit once and then restore the default action (quit.ts).
   quitOnSignals({ on: (signal, listener) => { process.on(signal, listener); }, quit: () => app.quit() });
+  // The quit waits for every window to close; a panel it closed would come back with the next presence and hold it forever.
+  app.on('before-quit', () => desktop?.stop());
   powerMonitor.on('lock-screen', () => attention?.setSystemLock(true));
   powerMonitor.on('unlock-screen', () => attention?.setSystemLock(false));
   powerMonitor.on('suspend', () => attention?.setSystemSleep(true));

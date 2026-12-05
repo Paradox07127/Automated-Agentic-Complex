@@ -146,6 +146,23 @@ describe('her hover buttons', () => {
     expect(d.action.mock.calls).toEqual([['quickInput', undefined], ['look', undefined], ['hide', undefined]]);
   });
 
+  it('a press released off its row picks nothing; released on it, it picks', async () => {
+    const d = mount();
+    await flush(async () => {});
+    const look = row(/^屏幕识读$/);
+    vi.spyOn(look, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 40 }));
+    const press = async (upY: number) => {
+      await flush(async () => fireEvent.pointerDown(look, { button: 0, pointerId: 1, clientX: 20, clientY: 20 }));
+      // The row holds the pointer, so its release and the click land on it wherever the pointer is.
+      await flush(async () => fireEvent.pointerUp(look, { button: 0, pointerId: 1, clientX: 20, clientY: upY }));
+      await flush(async () => fireEvent.click(look));
+    };
+    await press(90);
+    expect(d.action).not.toHaveBeenCalled();
+    await press(20);
+    expect(d.action.mock.calls).toEqual([['look', undefined]]);
+  });
+
   it('说话 held records until the release; the row says so and the others go', async () => {
     const d = mount();
     await flush(async () => {});

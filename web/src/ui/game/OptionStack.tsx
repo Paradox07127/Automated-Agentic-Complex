@@ -45,6 +45,8 @@ export interface OptionStackProps {
 
 export function OptionStack({ items, side = 'right', compact, hot, note, label, onPick, onPickOff, onPressStart, onPressEnd, leaving, onLeft }: OptionStackProps) {
   const pressed = useRef<string | null>(null);
+  /** The last press ended off its row: the click it still gets (the row holds the pointer) picks nothing. */
+  const releasedOff = useRef(false);
   const leftRef = useRef(onLeft);
   leftRef.current = onLeft;
   useEffect(() => {
@@ -58,6 +60,7 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
     // The row count is fixed once the column starts to leave.
   }, [leaving]);
   const down = (it: OptionStackItem, e: PointerEvent<HTMLButtonElement>) => {
+    releasedOff.current = false;
     if (e.button !== 0 || it.off) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     pressed.current = it.id;
@@ -83,9 +86,17 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
           aria-label={it.label}
           aria-disabled={it.off ? true : undefined}
           title={compact ? [it.label, it.off].filter(Boolean).join('  ') : it.off}
-          onClick={() => (it.off ? onPickOff?.(it.id) : onPick(it.id))}
+          onClick={() => {
+            if (releasedOff.current) return void (releasedOff.current = false);
+            if (it.off) onPickOff?.(it.id);
+            else onPick(it.id);
+          }}
           onPointerDown={(e) => down(it, e)}
-          onPointerUp={end('up')}
+          onPointerUp={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            releasedOff.current = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+            end('up')();
+          }}
           onPointerCancel={end('cancel')}
           onLostPointerCapture={end('cancel')}
         >
