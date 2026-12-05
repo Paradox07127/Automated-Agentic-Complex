@@ -79,6 +79,8 @@ ONE_SHOT_S = 8.0  # seconds a one-shot activity (react, yawn, fidget) shows befo
 FIDGET_AFTER = 180.0  # seconds of relax before a fidget
 YAWN_GAP = 1800.0
 YAWN_HOURS = (23, 0, 1, 2, 3, 4)
+THINK_SPELL = (60.0, 120.0)  # seconds she thinks while a session works before a relax spell, uniform
+REST_SPELL = (90.0, 180.0)  # seconds she relaxes between two think spells of a working session, uniform
 # return row -> (she faces the user, the welcome: "small", "full" or None, the report gesture)
 RETURN_ROWS = {"look_welcome": (True, "small", False), "look_report": (True, None, True),
                "welcome": (False, "full", False), "welcome_report": (False, "full", True)}
@@ -225,6 +227,7 @@ class Director:
         self._sustained = None  # (activity, since) of her activity but a one-shot
         self._one_shot = None  # {name, mood, cause, until} while a one-shot shows
         self._yawned = None
+        self._spell = None  # {name: think or relax, until} while a session works
 
     def begin(self, now):
         """Puts the first random tick FIRST_TICK away unless one is already set."""
@@ -329,7 +332,7 @@ class Director:
         elif self._typing_off is None:
             self._typing_off = now
         seated = self.port.posture() in SEATED_POSTURES
-        hard = None if facts is None else self.routine.hard(now, facts, seated, self.port.offers)
+        hard = None if facts is None else self._spell_of(self.routine.hard(now, facts, seated, self.port.offers), now)
         if hard is None and self.resting(s, now):
             hard = ("sleep", "rest")
         rest = self._posture(s, now) if hard is not None and hard[0] == "sleep" else None
@@ -366,6 +369,19 @@ class Director:
                 self.level = "idle"
         if facts is not None:
             self._show(s, now, facts, hard)
+
+    def _spell_of(self, hard, now):
+        """The hard activity in spells: a working session's think is THINK_SPELL of think, then REST_SPELL of relax, in
+        turn, think first; any other hard activity ends the run of spells."""
+        if hard != ("think", "session_busy"):
+            self._spell = None
+            return hard
+        spell = self._spell
+        if spell is None or now >= spell["until"]:
+            name = "relax" if spell is not None and spell["name"] == "think" else "think"
+            seconds = self.rng.uniform(*(REST_SPELL if name == "relax" else THINK_SPELL))
+            spell = self._spell = {"name": name, "until": now + seconds}
+        return ("relax", "session_rest") if spell["name"] == "relax" else hard
 
     def _level(self, s, give_way, hard):
         """The first level of LEVELS that holds now; routine stands for idle too, and for a hard think."""

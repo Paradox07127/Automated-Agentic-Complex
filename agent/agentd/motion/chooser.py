@@ -17,6 +17,7 @@ from pathlib import Path
 import struct
 
 from character import pack_rows
+from character.routine import BUSY
 
 LOG = logging.getLogger(__name__)
 _F32 = struct.Struct("<f")
@@ -1936,10 +1937,12 @@ class MotionChooser:
         activity, mood = self.directed, self.directed_mood
         self.last_input = (intent, state, display_session)
         self.intent_session = display_session
+        if activity == "relax" and state in BUSY:  # the Director's relax spell: her idle tiers, no session pool
+            intent, state = "idle", None
         event = SESSION_EVENTS.get(state or "")
         if (self.exact_owned or self.exact_acquisition_pending) and intent in INTENTS:
             self.semantic = intent
-            self.exact_pending_input = ("semantic", intent, state, display_session)
+            self.exact_pending_input = ("semantic", *self.last_input)
             key = event if event in p.event_names else None
             if key != self.exact_event_key:
                 if not self._busy(key, self.exact_event_key) or self.exact_event is not None:
@@ -1980,7 +1983,7 @@ class MotionChooser:
             return True
         if (self.requested or self.pending) and intent in INTENTS:
             self.semantic = intent
-            self._request(("semantic", intent, state, display_session))
+            self._request(("semantic", *self.last_input))
             return True
         # A change within the busy state keeps the chain, or the wait for its next draw, and draws from the new pool.
         flip = key != self.session_key and self._busy(key, self.session_key)

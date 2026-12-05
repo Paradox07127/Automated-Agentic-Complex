@@ -624,6 +624,44 @@ class DirectedActivityTest(unittest.TestCase):
         self.assertIn("activity.think", pools(given + replay(chooser, 3)))
 
 
+class RestSpellTest(unittest.TestCase):
+    """While a session works the Director alternates think and relax: under relax she plays her idle tiers as if idle,
+    under think the session's pool."""
+
+    def whys(self, activity, state="thinking"):
+        chooser = MotionChooser(PACK)
+        replay(chooser, 1)
+        start = len(chooser.choices)
+        chooser.send({"kind": "activity", "activity": activity, "mood": None})
+        chooser.send({"kind": "intent", "intent": "think", "state": state, "display_session": "s1"})
+        replay(chooser, 180)
+        return [c["why"] for c in chooser.choices[start:]]
+
+    def test_a_relax_spell_plays_the_idle_tiers_and_no_session_pool(self):
+        whys = self.whys("relax")
+        self.assertIn("idle.t1", whys)
+        self.assertNotIn("session.thinking", whys)
+
+    def test_a_think_spell_plays_the_session_pool_and_no_tier(self):
+        whys = self.whys("think")
+        self.assertIn("session.thinking", whys)
+        self.assertNotIn("idle.t1", whys)
+
+    def test_a_session_that_ends_plays_its_pool_under_relax(self):
+        self.assertIn("session.done", self.whys("relax", "done"))
+
+    def test_think_again_leaves_the_tiers_for_the_session_pool(self):
+        chooser = MotionChooser(PACK)
+        replay(chooser, 1)
+        chooser.send({"kind": "activity", "activity": "relax", "mood": None})
+        chooser.send({"kind": "intent", "intent": "think", "state": "thinking", "display_session": "s1"})
+        replay(chooser, 60)
+        start = len(chooser.choices)
+        chooser.send({"kind": "activity", "activity": "think", "mood": None})
+        replay(chooser, 30)
+        self.assertIn("session.thinking", [c["why"] for c in chooser.choices[start:]])
+
+
 class EventKeysTest(unittest.TestCase):
     """agentd owns the event keys and their play rules; a pack only fills their pools."""
 

@@ -3125,7 +3125,8 @@ class LocalMotionsTest(SpatialCase):
         self.facts.update(presence="afk", presence_s=routine.SLEEP_AFTER + 1)
         self.live(5, same)
         runs = [name for i, name in enumerate(shown) if i == 0 or shown[i - 1] != name]
-        self.assertEqual(runs, ["relax", "think", "fly", "wait", "react", "relax", "sleep"])
+        # the busy session's think spell gives way to a relax spell before she flies
+        self.assertEqual(runs, ["relax", "think", "relax", "fly", "wait", "react", "relax", "sleep"])
         self.assertValid()
 
     def activity(self, name):

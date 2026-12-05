@@ -145,7 +145,7 @@ class SeatTest(DirectedCase):
         shown = []
         self.seated(100, lambda: shown.append(self.registry.activity), **THINKING)
         self.assertNotIn("fly", shown)
-        self.assertEqual(shown[-1], "think")
+        self.assertIn("think", shown)
         self.assertValid()
 
     def test_standing_with_an_air_posture_a_long_busy_session_flies(self):
@@ -197,6 +197,74 @@ class SeatedThinkTest(DirectedCase):
         self.assertIn("session.thinking@sit seat posturePick",
                       [m["trigger"]["event"] for m in self.sent if "within" in m])
         self.assertValid()
+
+
+class SessionRestTest(DirectedCase):
+    """While a session works she thinks for a spell, then relaxes for one, in turn; a session that needs the user takes
+    over at once."""
+
+    def setUp(self):
+        super().setUp()
+        self.spatial.offers = lambda name: False  # no fly or guard
+        self.directed(focus_state="thinking", busy_since=self.now)
+
+    def runs(self, seconds, **over):
+        """A poll each second for seconds: the runs of the activity shown, as [name, first poll, last poll]."""
+        runs = []
+        for _ in range(seconds):
+            self.step(1, **over)
+            if runs and runs[-1][0] == self.registry.activity:
+                runs[-1][2] = self.now
+            else:
+                runs.append([self.registry.activity, self.now, self.now])
+        return runs
+
+    def test_a_long_busy_session_alternates_think_and_relax_spells(self):
+        runs = self.runs(900, **THINKING)
+        names = [run[0] for run in runs]
+        self.assertEqual(names[0], "think")
+        self.assertEqual(set(names), {"think", "relax"})
+        self.assertGreaterEqual(min(names.count("think"), names.count("relax")), 2, names)
+        for name, first, last in runs[:-1]:  # the last spell is cut by the end of the run
+            low, high = director.THINK_SPELL if name == "think" else director.REST_SPELL
+            self.assertTrue(low <= last + 1 - first <= high + 1, (name, first, last))
+        self.assertIn(self.spatial.director.level, ("routine", "idle"))  # her routine is not held back
+
+    def test_a_session_that_needs_the_user_during_a_relax_spell_takes_over_at_once(self):
+        for _ in range(int(director.THINK_SPELL[1]) + 1):
+            self.step(1, **THINKING)
+        self.assertEqual(self.registry.activity, "relax")
+        self.facts.update(focus_state="awaiting_approval", busy_since=None, pending=1)
+        sent = len(self.sent)
+        self.step(1, session="codex:A", state="awaiting_approval", related=["codex:A"])
+        self.assertEqual((self.spatial.director.level, self.registry.activity), ("attend", "wait"))
+        self.assertIn("attend_session", [m["type"] for m in self.sent[sent:]])
+
+
+class SessionRestMotionTest(DirectedCase):
+    """Through Spatial and the chooser: a long busy session plays her idle tiers in its relax spells and the session's
+    pool in its think spells."""
+
+    def test_a_long_busy_session_plays_idle_tiers_and_the_session_pool(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.use_motion(MotionChooser(local_pack(root)))
+        self.spatial.offers = lambda name: False
+        self.spatial._enter = False
+        self.flush()
+        self.directed(focus_state="thinking", busy_since=self.now)
+        self.step(1, **THINKING)
+        self.spatial.motion_intent({"intent": "think", "state": "thinking", "activity": None, "mood": None,
+                                    "display_session": "codex:A"}, False)
+        for _ in range(600):  # a poll each second between the motion clock's wakes
+            for _ in range(round(1 / spatial.MOTION_WAKE)):
+                self.now += spatial.MOTION_WAKE
+                self.spatial.motion_step()
+                self.flush()
+            self.step(0)
+        whys = [c["why"] for c in self.spatial.chooser.choices]
+        self.assertTrue(any(why.startswith("idle.t") for why in whys), whys)
+        self.assertTrue(any(why.startswith("session.") for why in whys), whys)
 
 
 class OffstageTest(DirectedCase):
