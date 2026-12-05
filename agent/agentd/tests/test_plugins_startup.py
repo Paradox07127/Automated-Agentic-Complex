@@ -148,7 +148,7 @@ class PluginStartupTest(unittest.TestCase):
         # the revision also counts the clock's own judgments (late_night after 23:00), so only its type is fixed
         self.assertIsInstance(answer.pop("revision"), int)
         self.assertEqual((status, answer), (200, {"presence": "present", "stage": "quiet", "doing": "meeting",
-                                                  "absence": None, "typing": True}))
+                                                  "absence": None, "typing": True, "paused": False}))
         status, body = state["user_now"]
         self.assertEqual(status, 200)
         self.assertEqual(body["snapshot"]["doing"], "meeting")
