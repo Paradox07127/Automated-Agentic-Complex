@@ -66,7 +66,7 @@ Output:
 - `import-result.json`: an array with one entry per character, each the result of `take.build_result(...)`, with `created_at` in UTC seconds; `take.check_result` validates it.
 - With `--export`, also `<id>.endfield-character`.
 
-On failure the whole output directory is removed. The offline entry point writes no library index `motion-imports/<character>/imports.json` and does not call the host's `--validate-pack`; only the app's `motion_tool.py import` does these two steps.
+On failure the whole output directory is removed. The offline entry point writes no library index `motion-imports/<character>/imports.json`; only the app's `motion_tool.py import` does that step.
 
 ## Formats
 

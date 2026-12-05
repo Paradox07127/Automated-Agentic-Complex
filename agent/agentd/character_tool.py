@@ -38,7 +38,6 @@ def compose(sources, default, output):
         packages = []
         for source in sources:
             package = Package(source)
-            need(not any(path.is_symlink() for path in package.root.rglob("*")), "runtime_symlink")
             destination = stage / "packages" / package.id / package.version
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(package.root, destination, copy_function=copy_payload_file)

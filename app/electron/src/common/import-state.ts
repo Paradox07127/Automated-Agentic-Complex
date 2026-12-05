@@ -2,7 +2,7 @@
 // `character.importState` answers and `character.onImport` sends.
 import { isObject } from './json.ts';
 
-const STAGES = new Set(['read', 'sample', 'retarget', 'compose', 'write', 'validate', 'publish']);
+const STAGES = new Set(['read', 'sample', 'retarget', 'compose', 'write', 'publish']);
 
 /** A motion_tool or outfit_tool `{"event": "progress", ...}` stdout line, printed before the result line. */
 export interface ImportProgress {

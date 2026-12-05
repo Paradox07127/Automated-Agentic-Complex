@@ -20,7 +20,6 @@
     {"code": "unsupported_character_schema", "component": "library", "user_reason": "角色定义的格式版本不受当前 app 支持", "user_next": "更新 app，或导入与当前 app 版本配套的角色包", "severity": "error"},
     {"code": "file_sha_mismatch", "component": "library", "user_reason": "角色包里的文件校验不一致，包可能已损坏", "user_next": "重新导入这个角色包", "severity": "error"},
     {"code": "file_length_mismatch", "component": "library", "user_reason": "角色包里的文件大小与清单不一致，包可能已损坏", "user_next": "重新导入这个角色包", "severity": "error"},
-    {"code": "definition_sha_mismatch", "component": "library", "user_reason": "角色库记下的角色定义与磁盘上的文件不一致", "user_next": "重新导入这个角色包", "severity": "error"},
     {"code": "catalog_character_identity_mismatch", "component": "library", "user_reason": "角色库条目指向的是另一个角色的包", "user_next": "重新导入这个角色包", "severity": "error"},
     {"code": "missing_or_escaping_file", "component": "library", "user_reason": "角色包缺少文件，或有文件指向包外", "user_next": "重新导入这个角色包", "severity": "error"},
     {"code": "invalid_persona_or_lore", "component": "library", "user_reason": "角色包里的人设或设定资料已损坏", "user_next": "重新导入这个角色包", "severity": "error"},
@@ -40,7 +39,6 @@
     {"code": "character_installed_requires_replace", "component": "import", "user_reason": "已装有同一角色", "user_next": "打开「覆盖」后再导入", "severity": "warning"},
     {"code": "same_version_different_content", "component": "import", "user_reason": "与已装角色版本相同、内容不同", "user_next": "确认要替换时打开「覆盖」后再导入", "severity": "warning"},
     {"code": "alias_collision", "component": "import", "user_reason": "角色别名与已装角色冲突", "user_next": "先删除冲突的角色，或换一个角色包", "severity": "error"},
-    {"code": "import_check_timeout", "component": "import", "user_reason": "检查角色包时角色渲染程序没有按时答复", "user_next": "稍后重新导入", "severity": "error"},
 
     {"code": "preview_adapter_mismatch", "component": "preview", "user_reason": "实时预览与本窗口不在同一块显卡上，画面无法共享", "user_next": "查看日志；在系统图形设置里给 app 指定同一块显卡后重试", "severity": "error"},
     {"code": "preview_first_frame_timeout", "component": "preview", "user_reason": "实时预览没有按时送来第一帧画面", "user_next": "点击重试", "severity": "error"},

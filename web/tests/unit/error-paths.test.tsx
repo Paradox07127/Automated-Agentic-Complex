@@ -200,7 +200,7 @@ describe('P9 onboarding toasts', () => {
   it('says a failed switch and import from the table', async () => {
     window.agenticComplex = createFakeBridge({ surface: 'onboarding', still: true });
     const b = window.agenticComplex;
-    vi.spyOn(b.character, 'switchTo').mockResolvedValue({ ok: false, stage: 'prepare', reason: 'definition_sha_mismatch' });
+    vi.spyOn(b.character, 'switchTo').mockResolvedValue({ ok: false, stage: 'prepare', reason: 'pack_rejected' });
     vi.spyOn(b.character, 'importPackage').mockResolvedValue({ ok: false, reason: 'missing_character_definition: character.json' });
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'pick' }));
@@ -208,7 +208,7 @@ describe('P9 onboarding toasts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'import' }));
     await waitFor(() => expect(pushToast).toHaveBeenCalledTimes(2));
     const said = vi.mocked(pushToast).mock.calls.map((c) => c[0]);
-    expect(said[0]).toContain(`切换角色失败：${row('definition_sha_mismatch').user_reason}`);
+    expect(said[0]).toContain(`切换角色失败：${row('pack_rejected').user_reason}`);
     expect(said[1]).toContain(`导入失败：${row('missing_character_definition').user_reason}`);
   });
 });

@@ -30,10 +30,10 @@ const IMPORT_IDLE: ImportState = { running: false, kind: null, title: null, stag
 /** As native: a motion call meant for a character no longer current. */
 const CHANGED = { ok: false as const, reason: 'character_changed', detail: '角色刚换过，这次没有改' };
 const TOOL_STAGES: Record<NonNullable<ImportState['kind']>, ImportStage[]> = {
-  motion: ['read', 'sample', 'retarget', 'write', 'validate', 'publish'],
-  mmd: ['read', 'sample', 'retarget', 'write', 'validate', 'publish'],
-  outfit: ['read', 'compose', 'write', 'validate', 'publish'],
-  package: ['read', 'validate', 'write', 'publish'],
+  motion: ['read', 'sample', 'retarget', 'write', 'publish'],
+  mmd: ['read', 'sample', 'retarget', 'write', 'publish'],
+  outfit: ['read', 'compose', 'write', 'publish'],
+  package: ['read', 'write', 'publish'],
   // A voice pack's upload in four steps, then its install.
   voice: ['upload', 'upload', 'upload', 'upload', 'install'],
 };

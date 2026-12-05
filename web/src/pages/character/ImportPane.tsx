@@ -25,8 +25,8 @@ export function ImportPane(p: ImportPaneProps) {
 }
 
 /** motion_tool's stages in order for a motion that is not a VMD (TAKE_STAGES), then the reload; a VMD inserts `sample` after `read`. */
-const TAKE = ['read', 'retarget', 'write', 'validate', 'publish', 'reload'];
-const VMD = ['read', 'sample', 'retarget', 'write', 'validate', 'publish', 'reload'];
+const TAKE = ['read', 'retarget', 'write', 'publish', 'reload'];
+const VMD = ['read', 'sample', 'retarget', 'write', 'publish', 'reload'];
 /** app/electron/src/common/imports.ts MOTION_EXTENSIONS. */
 const FORMATS = 'VMD / BVH / GLB / GLTF / VRMA / FBX';
 

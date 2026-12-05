@@ -82,11 +82,11 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 | 组件 | 单独运行 | 对端不在时 | 门禁套件 |
 |---|---|---|---|
 | `host` | `app/electron/test/e2e-headless.test.ts`：不开窗口，起主进程的进程监督、本检出的 agentd、模拟渲染器（夹具 `app/Tests/Fixtures/HeadlessE2E`）和假 TTS，包括缺 agentd、缺 renderer 两个场景。`npm --prefix app/electron run build` 后在 `app/electron` 里跑 `AAC_ELECTRON_E2E=1 node --test test/e2e-headless.test.ts`；不设 `AAC_ELECTRON_E2E=1` 时全部跳过 | 缺的子进程停在「失败：缺 `<ID>` 组件」，其余子进程照常 | `electron-e2e` |
-| `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --describe` 打印它实现的接口版本；`--validate-pack <bundle.json>` 只校验角色包。不带 `--agentic-complex-host-socket` 时独立运行，不连 Companion | 连不上 agentd 时报 `configuration_unavailable`，定时重连，角色照常显示 | — |
+| `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --describe` 打印它实现的接口版本。不带 `--agentic-complex-host-socket` 时独立运行，不连 Companion | 连不上 agentd 时报 `configuration_unavailable`，定时重连，角色照常显示 | — |
 | `web-ui` | `npm --prefix web run dev`，打开 `/main.html#/overview`。假桥代替宿主和 agentd | — | `web-unit`、`web-visual`（dev 档用 `web-smoke`） |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | 发行时的 `artifact_smoke.py` |
 | `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <目录> --character-catalog <角色库>/current.json`。端口为 0 时由系统挑，实际端口写在 `<目录>/ui-runtime.json`。用组件跑时必须带 `--character-catalog`；不带时 agentd 读仓库里 `characters/sample-library` 的样例库，组件里没有这个目录，启动就失败。参数换成 `-- --describe` 时只打印契约版本 | 不需要宿主 | `agentd-unit`（`test_c9_process.py` 等） |
-| `characters.<id>` | `<python> <agentd>/agentd/character_tool.py validate <角色包目录>`；`AgenticComplexMetalAvatar --validate-pack <bundle.json>` | — | `agentd-unit`（`test_character_library.py`、`test_character_compose.py`） |
+| `characters.<id>` | `<python> <agentd>/agentd/character_tool.py validate <角色包目录>` | — | `agentd-unit`（`test_character_library.py`、`test_character_compose.py`） |
 | 浏览器扩展（不是发行组件） | `node --test agent/browser/extension/test_*.mjs` | native host 在 agentd 不在时照常运行，报 agentd 不在 | `browser-unit` |
 
 组件通过各自定义的接口交换数据。门禁的 `cross-paths` 套件（`python3 -I tools/qa/check_paths.py --components`）检查发行源码有没有直接引用别的组件的路径；允许的例外和待还的债列在 `protocol/cross-paths.json`。

@@ -66,7 +66,7 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 - `import-result.json`：数组，每个角色一项，每项是 `take.build_result(...)` 的结果，`created_at` 为 UTC 秒；可用 `take.check_result` 校验。
 - 加 `--export` 后还有 `<id>.endfield-character`。
 
-失败时删掉整个输出目录。离线入口不写库索引 `motion-imports/<角色>/imports.json`，也不调宿主 `--validate-pack`；这两步只在 App 的 `motion_tool.py import` 里做。
+失败时删掉整个输出目录。离线入口不写库索引 `motion-imports/<角色>/imports.json`；这一步只在 App 的 `motion_tool.py import` 里做。
 
 ## 格式
 

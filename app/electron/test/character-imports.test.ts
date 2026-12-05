@@ -1531,9 +1531,9 @@ test('character.exportPackage: cancelled runs nothing; a failed export keeps the
     assert.deepEqual(f.tools, []);
     const out = join(f.dir, 'kept.endfield-character');
     writeFileSync(out, 'old');
-    f.tool = (_script, args) => (writeFileSync(args[3]!, 'half'), { last: '', status: 2, stderr: 'definition_sha_mismatch: character.json\n' });
+    f.tool = (_script, args) => (writeFileSync(args[3]!, 'half'), { last: '', status: 2, stderr: 'missing_or_escaping_file: character.json\n' });
     f.picks = [out];
-    assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: false, reason: 'definition_sha_mismatch', detail: 'character.json' });
+    assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: false, reason: 'missing_or_escaping_file', detail: 'character.json' });
     assert.equal(readFileSync(out, 'utf8'), 'old');
     assert.deepEqual(readdirSync(f.dir).filter((n) => n.startsWith('.')), []);
     assert.deepEqual(await f.call('character.exportPackage', 'birch'), { ok: false, reason: 'unknown_character', detail: 'birch' });

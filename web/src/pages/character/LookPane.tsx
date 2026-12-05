@@ -87,7 +87,7 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
 }
 
 /** outfit_tool's stages, then the shell's reload. */
-const STAGES = ['read', 'compose', 'write', 'validate', 'publish', 'reload'];
+const STAGES = ['read', 'compose', 'write', 'publish', 'reload'];
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** The last import, right under the tabs: what it was, how many switches it has, and each warning in words until 收起提示. */
