@@ -2562,6 +2562,19 @@ class RestartTest(SpatialCase):
         self.spatial.stage_event("stage.quiet")
         self.assertEqual(self.spatial.stage_level(), {"level": "quiet", "revision": 3})
 
+    def test_a_damaged_file_reads_as_a_first_start(self):
+        base = {"pack": "demo", "clip": "relax_loop", "until_ms": 10 ** 12}
+        for saved in ('{"revision": 4, "lev', '[]', {"level": "normal", "base": None},
+                      {"revision": "4", "level": "normal", "base": None}, {"revision": 4, "level": None, "base": None},
+                      {"revision": 4, "level": "normal"}, {"revision": 4, "level": "normal", "base": "relax_loop"},
+                      {"revision": 4, "level": "normal", "base": {**base, "clip": None}},
+                      {"revision": 4, "level": "normal", "base": {"pack": "demo", "clip": "relax_loop"}}):
+            with self.subTest(saved=saved):
+                self.path.write_text(saved if isinstance(saved, str) else json.dumps(saved), encoding="utf-8")
+                with self.assertLogs("observation.spatial", "WARNING"):
+                    self.restart(1)
+                self.assertEqual(self.spatial.stage_level(), {"level": "normal", "revision": 0})
+
 
 class ChooserServerTest(ServerCase):
     def test_a_character_with_a_motion_pack_starts(self):

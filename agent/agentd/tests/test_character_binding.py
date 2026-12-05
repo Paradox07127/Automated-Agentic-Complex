@@ -317,6 +317,28 @@ class BindingsTest(BindingCase):
         with self.assertRaises(ValueError):
             loaded.effective("unknown")
 
+    def test_a_damaged_file_reads_as_no_bindings(self):
+        from character.binding import Bindings
+        for text in ('{"revision": 3, "charac', '[]', '{"characters": {}}', '{"revision": "3", "characters": {}}',
+                     '{"revision": 3, "characters": []}', '{"revision": 3}'):
+            with self.subTest(text=text):
+                self.path.write_text(text, encoding="utf-8")
+                with self.assertLogs("character.binding", "WARNING"):
+                    loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+                self.assertEqual(loaded.effective("aster"), self.bindings.effective("aster"))
+
+    def test_a_damaged_record_is_dropped_and_an_unknown_field_ignored(self):
+        from character.binding import Bindings
+        voice = {"voice_id": "custom", "language": "ja"}
+        self.path.write_text(json.dumps({"revision": 2, "renamed": 1, "characters": {
+            "aster": "custom", "birch": {"voice": voice, "extra": True}, "cedar": {"voice": {"voice_id": 5}},
+            "dahlia": {"persona": {}}, "elder": {"motion": "generated"}}}), encoding="utf-8")
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        self.assertEqual(loaded.effective("birch")["voice"], {"provider": "gsv_remote", **voice, "source": "user"})
+        for cid in ("aster", "cedar", "dahlia", "elder"):
+            with self.subTest(cid=cid):
+                self.assertEqual(loaded.effective(cid), {**self.bindings.effective(cid), "revision": 2})
+
     def test_the_voice_provider_defaults_to_gsv_remote_and_a_named_one_is_kept(self):
         from character.binding import Bindings
         self.path.write_text(json.dumps({"revision": 1, "characters": {

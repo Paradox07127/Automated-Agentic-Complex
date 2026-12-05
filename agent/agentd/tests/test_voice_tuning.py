@@ -126,6 +126,26 @@ class TuningTest(unittest.TestCase):
             self.assertEqual(VoiceTuning(tmp).get("aster"), FULL)
             self.assertEqual(VoiceTuning(tmp).get("birch"), EMPTY)
 
+    def test_a_damaged_file_reads_as_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "voice-tuning.json"
+            for text in ('{"characters": {"aster": {', '[]', '{}', '{"characters": []}'):
+                with self.subTest(text=text):
+                    path.write_text(text, encoding="utf-8")
+                    with self.assertLogs("voice.tuning", "WARNING"):
+                        store = VoiceTuning(tmp)
+                    self.assertEqual(store.get("aster"), EMPTY)
+
+    def test_a_damaged_field_reads_as_unset_and_an_unknown_one_is_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "voice-tuning.json").write_text(json.dumps({"renamed": 1, "characters": {
+                "aster": {"profile": "turbo", "top_k": "30", "temperature": 9, "seed": 1}, "birch": "turbo"}}),
+                encoding="utf-8")
+            store = VoiceTuning(tmp)
+            self.assertEqual(store.get("aster"), {**EMPTY, "profile": "turbo"})
+            self.assertEqual(request_fields(store.get("aster")), {"model_profile": "turbo"})
+            self.assertEqual(store.get("birch"), EMPTY)
+
 
 class RouteCase(unittest.TestCase):
     def setUp(self):

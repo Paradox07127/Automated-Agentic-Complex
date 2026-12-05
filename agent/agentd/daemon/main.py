@@ -201,7 +201,7 @@ def parse_args(argv=None):
         if problem == "malformed":
             parser.error(f"--{flag.replace('_', '-')}: expected an http:// or https:// URL without user information")
         if flag == "llm_url" and problem == "insecure":
-            parser.error("--llm-url: http:// only to localhost; use https://")  # a model API key travels in the clear
+            parser.error("--llm-url: http:// only to a local address; use https://")  # a model API key travels in the clear
         setattr(args, flag, getattr(args, flag).rstrip("/"))
     if args.component_index is not None and api_url_problem(args.component_index) == "malformed":
         parser.error("--component-index: expected an http:// or https:// URL without user information")
@@ -235,6 +235,11 @@ def clear_moved_credentials(state_dir, services):
     try:
         recorded = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
+        recorded = {}
+    except (OSError, ValueError):
+        recorded = None
+    if not isinstance(recorded, dict):
+        LOG.warning("service-endpoints.json unreadable; taken as absent")
         recorded = {}
     for service, (endpoint, clear) in services.items():
         if service in recorded and recorded[service] != endpoint:

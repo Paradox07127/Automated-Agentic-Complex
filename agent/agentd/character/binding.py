@@ -1,6 +1,7 @@
 """Per-character voice, motion and persona overrides; absent keys use package or global defaults."""
 from copy import deepcopy
 import json
+import logging
 from pathlib import Path
 import threading
 
@@ -11,6 +12,7 @@ from infra import plugins
 
 DEFAULT_PROVIDER = "gsv_remote"  # the provider of a voice binding that names none
 MODEL_PROVIDER = "gsv_cpp"  # the provider of a package voice whose component carries a model
+LOG = logging.getLogger(__name__)
 
 
 def effective(server, cid=None):
@@ -37,6 +39,17 @@ def bound(card, binding):
     return card, binding["motion"]["driver"] == "generated" and plugins.on("motion_generation") or "game"
 
 
+def readable(record):
+    """True for a saved character record effective() can read."""
+    if not isinstance(record, dict):
+        return False
+    voice, motion, persona = record.get("voice"), record.get("motion"), record.get("persona")
+    return (voice is None or isinstance(voice, dict) and isinstance(voice.get("voice_id"), str)
+            and isinstance(voice.get("language"), str) and isinstance(voice.get("provider", ""), str)) \
+        and (motion is None or isinstance(motion, dict)) \
+        and (persona is None or isinstance(persona, dict) and isinstance(persona.get("overrides"), dict))
+
+
 class Bindings:
     def __init__(self, state_dir, repository, motion_backend):
         self.path = Path(state_dir) / "character-bindings.json"
@@ -46,9 +59,16 @@ class Bindings:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             saved = {"revision": 0, "characters": {}}
+        except (OSError, ValueError):
+            saved = None
+        if not isinstance(saved, dict) or type(saved.get("revision")) is not int \
+                or not isinstance(saved.get("characters"), dict):
+            LOG.warning("character-bindings.json unreadable; taken as absent")
+            saved = {"revision": 0, "characters": {}}
         self.revision = saved["revision"]
         known = repository.ids()
-        self._characters = {cid: record for cid, record in saved["characters"].items() if cid in known}
+        self._characters = {cid: record for cid, record in saved["characters"].items()
+                            if cid in known and readable(record)}
 
     def effective(self, cid):
         with self._lock:

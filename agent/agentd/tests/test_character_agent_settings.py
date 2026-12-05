@@ -210,11 +210,29 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(ROUTES, ('chat', 'background', 'judge', 'understand', 'memory', 'computer'))
 
     def test_corrupt_config_is_diagnosed_without_overwriting_it(self):
-        self.settings.path.write_text('{corrupt', encoding='utf-8')
-        loaded = RuntimeSettings(self.root)
-        self.assertEqual(loaded.error, 'runtime_settings_unreadable')
-        self.assertEqual(loaded.snapshot(), DEFAULTS)
-        self.assertEqual(self.settings.path.read_text(encoding='utf-8'), '{corrupt')
+        for text in ('{corrupt', '[]'):
+            with self.subTest(text=text):
+                self.settings.path.write_text(text, encoding='utf-8')
+                loaded = RuntimeSettings(self.root)
+                self.assertEqual(loaded.error, 'runtime_settings_unreadable')
+                self.assertEqual(loaded.snapshot(), DEFAULTS)
+                self.assertEqual(self.settings.path.read_text(encoding='utf-8'), text)
+
+    def test_a_saved_field_that_breaks_a_rule_reads_as_its_default_and_an_unknown_one_is_dropped(self):
+        for saved, expected in (
+                ({'backend': 'codex', 'runtime_source': 'local', 'auth_source': 'product_login', 'max_turns': 24,
+                  'web_access': 'everything', 'model': 42}, {'backend': 'codex', 'runtime_source': 'local',
+                                                             'auth_source': 'product_login'}),
+                ({'backend': 'codex', 'runtime_source': 'bundled', 'reply_language': 'ja'}, {'reply_language': 'ja'}),
+                ({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'claude-acp', 'auth_source': 'product_login'},
+                 {'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'claude-acp'}),
+                ({'backend': 'acp', 'runtime_source': 'local', 'routes': {'chat': {'backend': 'pi'}}},
+                 {'runtime_source': 'local'})):
+            with self.subTest(saved=saved):
+                atomic_write_json(self.settings.path, saved)
+                loaded = RuntimeSettings(self.root)
+                self.assertIsNone(loaded.error)
+                self.assertEqual(loaded.snapshot(), {**DEFAULTS, **expected})
 
     def test_runtime_config_symlink_is_not_followed(self):
         other = self.root / 'other.json'; atomic_write_json(other, {'backend': 'codex', 'runtime_source': 'local'})

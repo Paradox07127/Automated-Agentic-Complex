@@ -46,9 +46,28 @@ class RuntimeSettings:
         if self.saved:
             try:
                 data = read_json(self.path, DEFAULTS)
-                self.data = self.validate(data)
-            except (OSError, ValueError, TypeError, ModelError):
+            except (OSError, ValueError, ModelError):
+                data = None
+            if isinstance(data, dict):
+                self.data = self.readable(data)
+            else:
                 self.error = "runtime_settings_unreadable"
+
+    @classmethod
+    def readable(cls, data):
+        """data's known fields, each kept when it holds with those kept before it; the others at their defaults."""
+        result, left = dict(DEFAULTS), {key: data[key] for key in DEFAULTS if key in data}
+        kept = True
+        while kept:
+            kept = False
+            for key in list(left):
+                try:
+                    result = cls.validate({**result, key: left[key]})
+                except ValueError:
+                    continue
+                del left[key]
+                kept = True
+        return result
 
     @staticmethod
     def validate(data):

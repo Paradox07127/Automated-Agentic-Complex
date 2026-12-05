@@ -103,6 +103,28 @@ class ModelsTest(unittest.TestCase):
                     self.assertEqual(logs.output, ["WARNING:daemon.main:llm endpoint changed; credential cleared"])
                 self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], now)
 
+    def test_a_damaged_endpoint_record_reads_as_a_first_start(self):
+        from daemon.main import clear_moved_credentials
+        endpoints = Path(self.tmp.name) / "service-endpoints.json"
+        now = {"url": "http://127.0.0.1:11434/v1", "ssh_host": ""}
+        for text in ('{"llm": {"url"', '[]', '"llm"'):
+            with self.subTest(text=text):
+                endpoints.write_text(text, encoding="utf-8")
+                cleared = []
+                with self.assertLogs("daemon.main", "WARNING"):
+                    clear_moved_credentials(self.tmp.name, {"llm": (now, lambda: cleared.append(1))})
+                self.assertEqual(cleared, [])
+                self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8")), {"llm": now})
+
+    def test_a_settings_file_without_provider_or_backends_degrades_like_a_malformed_one(self):
+        for stored in ({"backends": {}}, {"provider": "openai"}, {"provider": "openai", "backends": []}, []):
+            with self.subTest(stored=stored), tempfile.TemporaryDirectory() as directory:
+                atomic_write_json(Path(directory) / "model-settings.json", stored)
+                settings = ModelSettings(directory, MemorySecrets())
+                self.addCleanup(settings.auth.cancel)
+                self.assertEqual(settings.public()["error"], "settings_unreadable")
+                self.assertEqual(settings.snapshot()["provider"], "chatgpt")
+
     def test_deepseek_fixed_endpoint(self):
         self.settings.save({"provider": "deepseek", "api_key": "secret-key", "base_url": "https://evil.example"})
         self.assertEqual(self.settings.snapshot()["backends"]["deepseek"]["base_url"], "https://api.deepseek.com")

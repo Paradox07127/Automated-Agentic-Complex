@@ -71,6 +71,9 @@ class ModelSettings:
         except (ModelError, ValueError) as failure:
             # Run on defaults with model calls disabled until the file reads again or save() rewrites it.
             error = str(failure) if isinstance(failure, ModelError) else "settings_unreadable"
+        if stored is not None and not (isinstance(stored, dict) and "provider" in stored
+                                       and isinstance(stored.get("backends"), dict)):
+            error, stored = "settings_unreadable", None
         data = {"provider": "chatgpt", "backends": copy.deepcopy(DEFAULTS)}
         if stored is not None:
             data["provider"] = stored["provider"]

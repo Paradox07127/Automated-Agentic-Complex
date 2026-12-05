@@ -4,6 +4,7 @@ import base64
 import http.client
 import io
 import json
+import logging
 from pathlib import Path
 import re
 import threading
@@ -12,6 +13,8 @@ import wave
 
 from fsutil import atomic_write_json
 from voice.speech import auth_headers, connect
+
+LOG = logging.getLogger(__name__)
 
 PROFILE = re.compile(r"^[a-z0-9_-]{1,32}$")
 INFERENCE = {"temperature": (False, 0.1, 2.0), "top_k": (True, 1, 100), "sample_steps": (True, 1, 64),
@@ -57,9 +60,18 @@ class VoiceTuning:
         self.path = Path(state_dir) / "voice-tuning.json"
         self._lock = threading.Lock()
         try:
-            self._characters = json.loads(self.path.read_text(encoding="utf-8"))["characters"]
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            self._characters = {}
+            saved = {"characters": {}}
+        except (OSError, ValueError):
+            saved = None
+        if not isinstance(saved, dict) or not isinstance(saved.get("characters"), dict):
+            LOG.warning("voice-tuning.json unreadable; taken as absent")
+            saved = {"characters": {}}
+        # a value that does not hold reads as unset
+        self._characters = {cid: {key: tuning.get(key) if valid({**EMPTY, key: tuning.get(key)}) else None
+                                  for key in EMPTY}
+                            for cid, tuning in saved["characters"].items() if isinstance(tuning, dict)}
 
     def get(self, cid):
         return dict(self._characters.get(cid, EMPTY))

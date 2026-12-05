@@ -942,8 +942,17 @@ class Spatial:
         up with start sync."""
         try:
             saved = read_json(path)
-        except (OSError, ValueError):
+        except FileNotFoundError:
             saved = None  # the first start
+        except (OSError, ValueError):
+            saved = {}
+        base = saved.get("base", "") if isinstance(saved, dict) else ""
+        whole = isinstance(saved, dict) and type(saved.get("revision")) is int and isinstance(saved.get("level"), str) \
+            and (base is None or isinstance(base, dict) and isinstance(base.get("pack"), str)
+                 and isinstance(base.get("clip"), str) and type(base.get("until_ms")) in (int, float))
+        if saved is not None and not whole:
+            LOG.warning("spatial state unreadable; taken as absent")
+            saved = None
         with self._lock:
             self._kept = path
             if saved is not None:
