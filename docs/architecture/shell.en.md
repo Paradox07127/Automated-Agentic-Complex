@@ -64,7 +64,7 @@ The desktop layer is six transparent, frameless, shadowless panel windows, each 
 | Icon ring | `#/ring` | 3 | A row of icons that opens while the pointer rests on her |
 | Command layer | `#/cmd` | Pop-up menu level | The command ring, or camera and motion, one layer at a time |
 | Console | `#/console` | Pop-up menu level | The card under the menu bar icon |
-| Status chip | `#/chip` | 1 | The dot beside the bubble |
+| Status chip | `#/chip` | 1 | The dot beside the bubble; not built while she is hidden or 状态图标 is off |
 
 - On macOS the panels are `type: 'panel'` with `setPreventsActivation`, above every Space and full-screen app (`overlayOptions` and `makeOverlay` in `platform/index.ts`).
 - Panels pass clicks through by default (`setIgnoreMouseEvents(true, {forward: true})`). The main process checks the pointer every 1/30 s and takes clicks only inside the interactive regions the page reports. The page reports its regions and content size through `window.setInteractiveRegions` and `window.setContentSize`.
@@ -111,6 +111,7 @@ Attention sampling (one tick per second; reads the front window, titles and inpu
 - A browser window that may be private carries no title; a private front window is recorded as `<hidden>` as a whole; a browser whose private state is unknown sends only the app and bundle id.
 - Secure input sends no title. With `redact_sensitive` on, titles are redacted first, then cut to 256 code points.
 - When a hidden front window is under the mouse, the window under the mouse is hidden too.
+- Until agentd answers that its screen intake is on, and after it answers paused, the shell posts only the coarse beat: it reads no title, installs no AX watch and runs no activity or timeline recorder.
 
 Screen context (reading the front window's text, OCR, screenshots):
 
@@ -118,6 +119,7 @@ Screen context (reading the front window's text, OCR, screenshots):
 - Password field nodes are never sent. With `redact_sensitive` on, text and titles are redacted first, and titles are cut to 512 code points.
 - When the user narrows consent, `POST /context/privacy/sync` withdraws what was sent.
 - When reading the selection, clipboard items marked concealed or transient are not read.
+- The shell checks for a pause before and after each text, OCR or screenshot read and before each post; a pause in between drops that result.
 
 With `--no-attention` none of these samplers is built, and the helper gets no window-reading requests.
 
@@ -209,7 +211,7 @@ Each SIGTERM and SIGINT calls `app.quit()`, the same path as the tray's 退出 (
 - The renderer is `efw.exe`. Windows has no app bundle, so config.json must set `avatar_executable`. The shell connects to the named pipe the renderer creates and tells it the pipe name with `--agentic-complex-host-socket`.
 - With a character library (`character_catalog`) the shell works out `--package <character dir>` for each character: the `current.json` entry → `components.render.native_bundle.file` of its `character.json` → that character's `vulkan_frame.file` in the bundle → the directory holding it. A character without `vulkan_frame` is not rendered on Windows, like a text-only character.
 - Switching characters: the shell passes efw `--package-of <id>=<character dir>` for each renderable character, and efw answers `set_character` in process without a renderer restart; switching to or from a text-only character restarts it.
-- 录屏时隐藏角色 (hide the character from screen capture, `hide_on_screen_capture`) defaults to off on Windows; changing it restarts the renderer.
+- 录屏时隐藏角色 (hide the character from screen capture, `hide_on_screen_capture`) defaults to on on Windows too; changing it restarts the renderer.
 - Default directories without `--config`: support directory `%APPDATA%\Agentic Complex`, agentd state directory `%LOCALAPPDATA%\Agentic Complex\agentd`, page logs `%LOCALAPPDATA%\Agentic Complex\Logs`.
 - The Windows helper implements every op family with Win32 and UI Automation, including push-to-talk (`ops_voice.cpp`), computer control (`ops_control.cpp`), accessibility reads (`ops_uia.cpp`) and OCR (`ops_ocr.cpp`).
 - The character page preview goes through the named pipe of `native/win/preview.cpp`; Velopack (`vpk pack`) makes the installer and updates; nothing is signed.

@@ -64,7 +64,7 @@
 | 图标环 | `#/ring` | 3 | 指针停在她身上时展开的一行图标 |
 | 命令层 | `#/cmd` | 弹出菜单一级 | 命令环、镜头与动作，一次一层 |
 | 控制台 | `#/console` | 弹出菜单一级 | 菜单栏图标下的卡片 |
-| 状态小图标 | `#/chip` | 1 | 气泡旁的圆点 |
+| 状态小图标 | `#/chip` | 1 | 气泡旁的圆点；她隐藏或「状态图标」关着时不建 |
 
 - macOS 上面板是 `type: 'panel'` 加 `setPreventsActivation`，显示在所有 Space 和全屏 app 之上（`platform/index.ts` 的 `overlayOptions`、`makeOverlay`）。
 - 面板平时点穿（`setIgnoreMouseEvents(true, {forward: true})`）。主进程每 1/30 s 查一次指针，指针在页面报的交互区里才接点击。页面经 `window.setInteractiveRegions`、`window.setContentSize` 报交互区和内容大小。
@@ -111,6 +111,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 - 可能无痕的浏览器窗口不带标题；前台是无痕窗口时整个前台记为 `<hidden>`；无痕状态未知的浏览器只发 app 和 bundle id。
 - 安全输入时不发标题。`redact_sensitive` 开着时标题先脱敏，再截到 256 个码点。
 - 被隐藏的前台窗口在鼠标下时，鼠标下的窗口也隐藏。
+- agentd 回答屏幕采集开着之前、以及回答暂停之后，外壳只发粗粒度一拍，不读标题、不装 AX 监听、不录动作和时间线。
 
 屏幕上下文（读前台窗口的文字、OCR、截图）：
 
@@ -118,6 +119,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 - 密码控件的节点不发。`redact_sensitive` 开着时文字和标题先脱敏，标题截到 512 个码点。
 - 用户收窄同意范围时经 `POST /context/privacy/sync` 撤回已发的内容。
 - 读选区时，剪贴板里标了保密或临时的内容不读。
+- 每次读窗口文字、OCR、截图前后和每次发送前再查一次暂停；期间暂停了就丢掉这次结果。
 
 带 `--no-attention` 启动时以上采样都不建，helper 收不到读窗口的请求。
 
@@ -209,7 +211,7 @@ SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出」走
 - 渲染器是 `efw.exe`。Windows 上没有 app 包，config.json 必须写 `avatar_executable`。外壳连渲染器建的命名管道，经 `--agentic-complex-host-socket` 告诉它管道名。
 - 用角色库（`character_catalog`）时，外壳为每个角色算出 `--package <角色目录>`：`current.json` 条目 → `character.json` 的 `components.render.native_bundle.file` → bundle 里该角色的 `vulkan_frame.file` → 它所在的目录。没有 `vulkan_frame` 的角色在 Windows 上不渲染，和纯文字角色一样。
 - 切角色：外壳给 efw 传每个可渲染角色的 `--package-of <id>=<角色目录>`，efw 在进程内应答 `set_character`，不重启渲染器；切到或切出纯文字角色时重启。
-- 「录屏时隐藏角色」（`hide_on_screen_capture`）在 Windows 上默认关，改了要重启渲染器。
+- 「录屏时隐藏角色」（`hide_on_screen_capture`）在 Windows 上也默认开，改了要重启渲染器。
 - 不带 `--config` 时的默认目录：支持目录 `%APPDATA%\Agentic Complex`，agentd 状态目录 `%LOCALAPPDATA%\Agentic Complex\agentd`，页面日志 `%LOCALAPPDATA%\Agentic Complex\Logs`。
 - Windows helper 用 Win32/UI Automation 实现全部 op 类别，包括按住说话（`ops_voice.cpp`）、电脑控制（`ops_control.cpp`）、辅助功能读取（`ops_uia.cpp`）和 OCR（`ops_ocr.cpp`）。
 - 角色页预览走 `native/win/preview.cpp` 的命名管道；安装器和更新由 Velopack（`vpk pack`）生成，不签名。
