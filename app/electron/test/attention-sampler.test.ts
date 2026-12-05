@@ -94,7 +94,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   };
   const sampler = startAttention(ports);
   return {
-    sampler, helper, requests, posts, coarse, logs, samples, pauses,
+    sampler, helper, requests, posts, coarse, logs, samples, pauses, axWatch: ports.axWatch,
     get interval() { return interval; },
     get running() { return fire !== null; },
     async second() { clock += 1000; fire?.(); await settle(20); },
@@ -535,6 +535,27 @@ test('while agentd\'s answer says paused the attention watch is off; once it is 
   await t.second();
   await sleep(180);
   assert.deepEqual(watches(), [702, null, 702]);
+  t.sampler.agentd(false);
+});
+
+test('the pause stops the whole ax.watch: another subscriber\'s value-reading watch is not installed in its place, and comes back after', async () => {
+  let paused = false;
+  const t = setup({ answer: () => ({ ...LOCKED, paused }), helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
+  const watches = () => t.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p);
+  t.sampler.agentd(true);
+  await t.second();
+  await t.axWatch.set('activity', { pid: 702, notifications: ['value'], readValue: true, readSelectedText: true, onNotification: () => {} });
+  const before = watches().length;
+  paused = true;
+  await t.second();
+  t.sampler.refresh();
+  await sleep(180);
+  await t.second();
+  assert.deepEqual(watches().slice(before).map((p) => [p.pid, p.read_value]), [[null, undefined]]);
+  paused = false;
+  await t.second();
+  await sleep(180);
+  assert.deepEqual(watches().slice(before).map((p) => [p.pid, p.read_value]), [[null, undefined], [702, true]]);
   t.sampler.agentd(false);
 });
 

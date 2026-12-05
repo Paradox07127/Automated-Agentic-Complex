@@ -1458,6 +1458,24 @@ class CaptureServerTest(unittest.TestCase):
         self.assertIn("Could not see the user's window this time (reason: capture_failed)", sent)
         self.assertNotIn("The user's window, just looked at", sent)
 
+    def test_hidden_a_failure_report_closes_its_request_and_an_image_is_still_refused(self):
+        manager, _ = self.start_with_persistent_budget()
+        _, refused = self.post("/look", {})
+        _, uploaded = self.post("/look", {})
+        self.assertEqual(manager.budget.today()["reserved"], 2)
+        self.server.set_avatar(False, "user")
+        self.assertEqual(self.post("/context/image", {"request_id": refused["request_id"], "window_id": 2, "url_host": None,
+                                                      "error": "permission_denied"}),
+                         (200, {"request_id": refused["request_id"], "status": "declined"}))
+        self.assertNotIn(refused["request_id"], manager.open)
+        self.assertEqual(manager.budget.today()["reserved"], 1)
+        self.assertEqual(self.post("/context/image", {"request_id": uploaded["request_id"], "window_id": 2,
+                                                      "png_base64": base64.b64encode(png()).decode()}),
+                         (200, {"paused": True}))
+        self.assertIn(uploaded["request_id"], manager.open)
+        self.assertEqual(manager.budget.today()["used"], 0)
+        self.assertIsNone(manager.view())
+
     def focus_on(self, window, start):
         for i in range(9):
             self.post("/context/attention", {"ts": start + i, "front": window, "mouse": None, "idle_s": 0.0})

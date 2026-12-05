@@ -189,6 +189,19 @@ test('actions, typed text and a window change caught before a tick sees the paus
   assert.deepEqual(t.records().map((r) => [r.kind, r.app]), [['window', 'TextEdit'], ['window', 'Notes']]);
 });
 
+test('an action recorded before the pause and still queued is posted after it', async () => {
+  const t = setup();
+  await t.start();
+  await t.run(5000);
+  t.act('shortcut', { keys: 'command+s', target: null });
+  await t.run(500);
+  t.intakePaused = true;
+  await t.run(1000);
+  t.intakePaused = false;
+  await t.run(6000);
+  assert.deepEqual(t.records().map((r) => [r.kind, r.keys]), [['window', null], ['shortcut', 'command+s'], ['window', null]]);
+});
+
 test('a new front window is one window record with the full tree, every key sent', async () => {
   const t = setup();
   await t.start();

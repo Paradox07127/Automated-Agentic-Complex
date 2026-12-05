@@ -13,7 +13,7 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 from api.character import CharacterMixin
-from api.context import ContextInputMixin
+from api.context import IMAGE_FIELDS, ContextInputMixin
 from api.diag import DiagMixin
 from api.episodes import EpisodesMixin
 from api.hooks import HooksMixin
@@ -308,7 +308,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if commitment_match and commitment_match.group(2) == "snooze":
                 return self._json(400, {"error": "invalid_payload", "field": "minutes"})
             return self._json(400, {"error": str(e) if isinstance(e, ValueError) else "invalid_payload"})
-        if path in PAUSED_INPUTS and self.server.screen_paused():
+        # A failure report stores nothing and closes its request, which would otherwise hold its budget until it expires.
+        failure = path == "/context/image" and isinstance(body, dict) and not any(f in body for f in IMAGE_FIELDS)
+        if path in PAUSED_INPUTS and self.server.screen_paused() and not failure:
             return self._json(200, {"paused": True})
         getattr(self, action)(*groups, body=body)
 

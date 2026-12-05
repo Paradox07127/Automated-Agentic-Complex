@@ -200,6 +200,7 @@ export class AttentionSampler {
       this.coarseEdges = [];
       this.polledLocked = null;
       this.answer = null;
+      this.ports.axWatch.pause(false);
     }
   }
 
@@ -347,6 +348,7 @@ export class AttentionSampler {
       const decoded = ok ? decodeAnswer(answer) : null;
       // agentd may still be paused: reading resumes only once it says it is not.
       this.answer = decoded ?? (this.answer && { ...NO_ANSWER, paused: this.answer.paused });
+      if (this.user.paused !== wasPaused) this.ports.axWatch.pause(this.user.paused);
       if (this.user.paused && !wasPaused) void this.ports.axWatch.set('attention', null);
       else if (!this.user.paused && wasPaused) this.workspaceDirty = true;
       if (ok) {

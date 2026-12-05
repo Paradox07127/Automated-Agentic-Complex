@@ -190,6 +190,24 @@ describe('her hover buttons', () => {
     expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
   });
 
+  it('说话 tapped where it was pressed records until the next click, though the row moved up when the others went', async () => {
+    const d = mount();
+    await flush(async () => {});
+    // Each row is 40 px tall at its place in the column.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const i = this.parentElement ? [...this.parentElement.children].indexOf(this) : 0;
+      return DOMRect.fromRect({ x: 0, y: i * 40, width: 200, height: 40 });
+    });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    await flush(async () => fireEvent.pointerDown(row(/^语音输入$/), { button: 0, pointerId: 1, clientX: 20, clientY: 60 }));
+    expect(row(/^录音中/).getBoundingClientRect().top).toBe(0);
+    now.mockReturnValue(1000 + TAP_MS - 50);
+    await flush(async () => fireEvent.pointerUp(row(/^录音中/), { button: 0, pointerId: 1, clientX: 20, clientY: 60 }));
+    await flush(async () => fireEvent.click(row(/^录音中/)));
+    expect(row(/^录音中/).getAttribute('aria-label')).toBe('录音中…再次点击发送');
+    expect(d.action.mock.calls).toEqual([['talk', 'start']]);
+  });
+
   it('说话 held ends when the press is cancelled, as at its release', async () => {
     const d = mount();
     await flush(async () => {});

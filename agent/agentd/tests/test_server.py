@@ -4238,8 +4238,9 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.browser(page), (200, {"paused": True}))
         self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "x",
                                                                 "source": "ax"}), (200, {"paused": True}))
+        # A failure report still closes its request; this one has none.
         self.assertEqual(self.request("POST", "/context/image", {"request_id": "r", "window_id": 2,
-                                                                 "error": "capture_failed"}), (200, {"paused": True}))
+                                                                 "error": "capture_failed"}), (404, {"error": "unknown_request"}))
         self.assertEqual(len(self.server.attention.events("window")), stored)
         self.assertEqual(self.server.attention.context(), [])
         self.assertEqual(len(beats), 1)  # proactive saw only the beat before the pause

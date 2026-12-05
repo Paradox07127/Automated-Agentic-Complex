@@ -22,6 +22,7 @@ from api.views import _url_host, _window_id, _focus_window, _raw_event, _timelin
 LOG = logging.getLogger(__name__)
 MAX_WINDOW_TEXT = 2_000_000
 MAX_IMAGE_EDGE = 16384
+IMAGE_FIELDS = ("png_base64", "jpeg_base64")  # POST /context/image: a body with none reports a failed capture
 GATE_FLAGS = ("fullscreen", "camera_active", "mic_active", "user_speaking")  # optional heartbeat bools
 # POST /context/events: batch size, the kinds the Companion sends, string caps, counts, accepted ts window
 EVENTS_MAX = 200
@@ -218,7 +219,7 @@ class ContextInputMixin:
         if not (isinstance(body, dict) and isinstance(body.get("request_id"), str)
                 and _window_id(body.get("window_id")) and _url_host(body.get("url_host"))):
             return self._json(400, {"error": "invalid_payload"})
-        fields = [field for field in ("png_base64", "jpeg_base64") if field in body]
+        fields = [field for field in IMAGE_FIELDS if field in body]
         if not fields:  # the Companion could not take the image
             if body.get("error") not in TEXT_FAILURES:
                 return self._json(400, {"error": "invalid_payload"})

@@ -47,6 +47,8 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
   const pressed = useRef<string | null>(null);
   /** The last press ended off its row: the click it still gets (the row holds the pointer) picks nothing. */
   const releasedOff = useRef(false);
+  /** The pressed row's rect at the press: the column re-renders under a still pointer (说话 leaves only itself). */
+  const pressedRect = useRef<DOMRect | null>(null);
   const leftRef = useRef(onLeft);
   leftRef.current = onLeft;
   useEffect(() => {
@@ -61,6 +63,7 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
   }, [leaving]);
   const down = (it: OptionStackItem, e: PointerEvent<HTMLButtonElement>) => {
     releasedOff.current = false;
+    pressedRect.current = e.currentTarget.getBoundingClientRect();
     if (e.button !== 0 || it.off) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     pressed.current = it.id;
@@ -69,6 +72,7 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
   const end = (how: 'up' | 'cancel') => () => {
     const id = pressed.current;
     pressed.current = null;
+    pressedRect.current = null;
     if (id != null) onPressEnd?.(id, how);
   };
   return (
@@ -93,7 +97,7 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
           }}
           onPointerDown={(e) => down(it, e)}
           onPointerUp={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
+            const r = pressedRect.current ?? e.currentTarget.getBoundingClientRect();
             releasedOff.current = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
             end(releasedOff.current ? 'cancel' : 'up')();
           }}

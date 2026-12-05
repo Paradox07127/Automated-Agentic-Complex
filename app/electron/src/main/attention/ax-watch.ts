@@ -23,6 +23,7 @@ export class AxWatchMux {
   private watchedPid: number | null = null;
   private lastAnswer: HelperAnswer | null = null;
   private pending: Promise<HelperAnswer> | null = null;
+  private paused = false;
 
   constructor(helper: AxWatchHelper) {
     this.helperRef = helper;
@@ -32,6 +33,12 @@ export class AxWatchMux {
     if (sub === null || sub.pid === null) this.subscribers.delete(id);
     else this.subscribers.set(id, sub);
     return this.sync();
+  }
+
+  /** AttentionSampler.user.paused: while true no watch is installed, and the next set() stops the one there is. Ending it
+   *  installs nothing until a subscriber's next set(). */
+  pause(paused: boolean): void {
+    this.paused = paused;
   }
 
   helper(running: boolean): void {
@@ -52,7 +59,7 @@ export class AxWatchMux {
 
   private async sync(): Promise<HelperAnswer | null> {
     const active = [...this.subscribers.values()].filter((s) => s.pid !== null);
-    if (active.length === 0) {
+    if (active.length === 0 || this.paused) {
       if (this.watchedPid === null) return null;
       this.watchedPid = null;
       this.watchedKey = null;

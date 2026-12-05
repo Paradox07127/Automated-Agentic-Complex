@@ -351,11 +351,6 @@ export class TimelineRecorder {
   private tick(): void {
     const policy = this.ports.policy(), paused = this.ports.intakePaused();
     const on = policy.allowActions && !paused;
-    // Records made since the pause began, before this tick saw it, are not posted after it.
-    if (paused && this.actions) {
-      this.queue.drain(TimelineQueue.CAPACITY);
-      this.early = [];
-    }
     if (on !== this.actions || this.actionsFailed) this.setActions(on);
     if (!policy.allowActions) this.queue.drain(TimelineQueue.CAPACITY);
     const now = this.seconds();
