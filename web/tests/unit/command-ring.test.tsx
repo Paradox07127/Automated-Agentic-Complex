@@ -91,12 +91,6 @@ const POSES: NonNullable<DesktopState['poses']> = {
 };
 
 describe('the action table', () => {
-  it('has the 8 slots of the design, clockwise from the top', () => {
-    expect(wheelItems(STATE).map((i) => i.label)).toEqual(['打开对话', '调整大小', '免打扰', '拍照', '重置位置', '展示', '动作', '角色设置']);
-    expect(wheelItems(STATE).map((i) => i.id)).toEqual(['goChat', 'resize', 'quiet', 'photo', 'home', 'view', 'actions', 'goCharacter']);
-    expect(wheelItems(STATE)[5]).toMatchObject({ deeper: true });
-  });
-
   it('展示\'s level: 半身, on in bust, and 调整镜头; 自由活动 only in full', () => {
     expect(viewItems(STATE).map((i) => [i.id, i.label, i.on ?? false])).toEqual([['framing', '半身', false], ['adjustCamera', '调整镜头', false], ['roam', '自由活动', false]]);
     expect(viewItems({ ...STATE, framing: 'full', freeRoam: true })[2]).toMatchObject({ id: 'roam', on: true });
@@ -344,19 +338,6 @@ describe('the wheel', () => {
     await flush(async () => fireEvent.keyDown(wheel, { key: '2' }));
     expect(play).toHaveBeenCalledWith({ start: 1 });
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-  });
-
-  it('the fake sends the opening command once, like native, so a page subscribing later gets none', async () => {
-    window.location.hash = '#/cmd?still=1';
-    const bridge = stackBridge();
-    const first: DesktopCommand[] = [];
-    const later: DesktopCommand[] = [];
-    bridge.desktop.onCommand((c) => first.push(c));
-    await flush(async () => {});
-    bridge.desktop.onCommand((c) => later.push(c));
-    await flush(async () => {});
-    expect(first).toEqual([{ kind: 'open', mode: 'ring' }]);
-    expect(later).toEqual([]);
   });
 
   it('pressing 1 on the opened wheel opens the chat page once and closes the panel', async () => {

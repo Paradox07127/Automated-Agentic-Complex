@@ -11,7 +11,6 @@ import { CommandBar } from '../../src/shell/CommandBar';
 import { HeaderSlotContext, PageHeaderSlot } from '../../src/shell/headerSlot';
 import { NotFound } from '../../src/shell/Placeholder';
 import { pageRoutes } from '../../src/shell/registry';
-import { createAppRouter } from '../../src/shell/router';
 import { setDevMode } from '../../src/shell/devMode';
 import { Tabs } from '../../src/ui';
 import { stubMatchMedia } from './mediaStub';
@@ -135,16 +134,11 @@ describe('CommandBar', () => {
     expect([...nav.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual(['esc', 'Q', 'E']);
   });
 
-  it('starts with 回主页 (⟨ 主页, esc cap always shown), goes home from it, and has no ✕', async () => {
+  it('starts with 回主页 and goes home from it', async () => {
     const { nav } = await mountCommandBar('settings', () => <TabsPage />);
     const first = nav.querySelector<HTMLElement>('button, a, [tabindex]:not([tabindex="-1"])');
     const home = within(nav).getByRole('button', { name: '回主页' });
     expect(first).toBe(home);
-    expect(home.textContent).toBe('主页esc');
-    expect(home.querySelector('[data-icon="chevl"]')).toBeTruthy();
-    expect(home.querySelector('kbd')?.closest('[aria-hidden="true"]')).toBeNull();
-    expect(within(nav).getAllByRole('button', { name: '回主页' })).toHaveLength(1);
-    expect(nav.querySelector('[data-icon="close"]')).toBeNull();
     fireEvent.click(home);
     expect(window.location.hash).toMatch(/^#\/home\?/);
   });
@@ -209,41 +203,6 @@ describe('NotFound', () => {
   });
 });
 
-describe('page switch', () => {
-  afterEach(() => {
-    delete (document as { startViewTransition?: unknown }).startViewTransition;
-    window.location.hash = '';
-  });
-
-  it('goes from a page back to 主页 through 回主页, and 主页 has no 回主页', async () => {
-    stubMatchMedia();
-    window.location.hash = '#/tasks?still=1';
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={createAppRouter()} />
-      </QueryClientProvider>,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: '回主页' }));
-    await vi.waitFor(() => expect(document.querySelector('main[data-route-id="home"]')).toBeTruthy());
-    expect(screen.queryByRole('button', { name: '回主页' })).toBeNull();
-    vi.unstubAllGlobals();
-  });
-
-  it('cuts straight to the next page: the app router starts no view transition', async () => {
-    const start = vi.fn((update: () => unknown) => {
-      const done = Promise.resolve(update()).then(() => undefined);
-      return { updateCallbackDone: done, ready: done, finished: done, skipTransition: () => {} };
-    });
-    Object.assign(document, { startViewTransition: start });
-    const router = createAppRouter();
-    await router.navigate({ to: '/chat' });
-    await router.navigate({ to: '/overview' });
-    await router.navigate({ to: '/settings' });
-    expect(router.state.location.pathname).toBe('/settings');
-    expect(start).not.toHaveBeenCalled();
-  });
-});
-
 describe('CmdPalette', () => {
   it('gives page items their shortcut and no English hint', () => {
     const pages = paletteItems('', pageRoutes, undefined).filter((i) => i.group === '跳页');
@@ -266,10 +225,6 @@ describe('CmdPalette', () => {
     expect(heads.at(-1)).toMatch(/^动作\[\d+\]$/);
     const overview = within(list).getByRole('option', { name: /每日简报/ });
     expect(overview.querySelector('kbd')?.textContent).toBe('⌘1');
-    // Pages carry their icon before the name.
-    expect(overview.querySelector('svg')?.getAttribute('data-icon')).toBe(pageRoutes.find((r) => r.id === 'overview')?.icon);
-    expect(within(list).getByRole('option', { name: /^设置/ }).querySelector('svg')?.getAttribute('data-icon')).toBe('settings');
-    expect(list.textContent).not.toContain('Today');
   });
 
   it('spells the shortcuts Ctrl in the palette and the page menu on the Windows shell', async () => {

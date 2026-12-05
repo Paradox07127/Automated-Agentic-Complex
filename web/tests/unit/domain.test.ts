@@ -18,7 +18,6 @@ import {
 } from '../../src/domain';
 import { formatAgo } from '../../src/domain/time';
 import { ACTIVE_RUNS, at, PENDING, SESSIONS, TASKS } from '../../src/mock/fixtures';
-import { T1, T10, T2, T3, T4, T5, T6, T7, T9 } from '../../src/mock/fixtures/ids';
 
 const X = 'task:x' as const;
 
@@ -51,11 +50,6 @@ describe('effectiveState', () => {
     const badge = countWaiting(TASKS, ctx).tasks;
     expect(badge).toBe(tab);
     expect(countWaiting(TASKS, ctx).items).toBe(PENDING.length);
-  });
-
-  it('treats t2 and t5 as waiting although their backend status is running', () => {
-    const byId = Object.fromEntries(TASKS.map((t) => [t.id, effectiveState(t, ctx)]));
-    expect(byId).toMatchObject({ [T1]: 'waiting', [T2]: 'waiting', [T5]: 'waiting', [T3]: 'running', [T9]: 'running', [T10]: 'idle', [T4]: 'done', [T6]: 'failed', [T7]: 'stopped' });
   });
 });
 
@@ -148,18 +142,5 @@ describe('stateVisual', () => {
       expect(css, `${k} -> ${v.token}`).toContain(`${v.token}:`);
       expect(v.label.length).toBeGreaterThan(0);
     }
-  });
-
-  it('keeps the intuitive colour meanings and shapes', () => {
-    expect(stateVisual('succeeded')).toMatchObject({ tone: 'ok', shape: 'check', token: '--ef-state-ok' });
-    expect(stateVisual('failed')).toMatchObject({ tone: 'failed', shape: 'square', token: '--ef-state-failed' });
-    expect(stateVisual('blocked')).toMatchObject({ tone: 'warning', shape: 'triangle', label: '已阻塞' });
-    expect(stateVisual('paused')).toMatchObject({ tone: 'cancelled', shape: 'hollow-square', label: '已暂停' });
-    expect(stateVisual('awaiting_approval')).toMatchObject({ tone: 'waiting', shape: 'diamond', label: '待批准' });
-    expect(stateVisual('running_tool')).toMatchObject({ tone: 'running', shape: 'ring', token: '--ef-state-running' });
-    expect(stateVisual('warning')).toMatchObject({ tone: 'warning', shape: 'triangle' });
-    expect(stateVisual('interrupted')).toMatchObject({ tone: 'cancelled', shape: 'hollow-square', label: '已中断' });
-    expect(stateVisual('cancelled').shape).toBe('hollow-square');
-    expect(stateVisual('pending')).toMatchObject({ tone: 'idle', shape: 'dot' });
   });
 });

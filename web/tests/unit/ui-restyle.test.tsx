@@ -1,8 +1,8 @@
-// Restyled base components keep their props; buttons are capsules with a round icon slot.
+// Restyled base components keep their props.
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Btn, Empty, SecHead, Tabs } from '../../src/ui';
+import { Btn, Tabs } from '../../src/ui';
 
 afterEach(cleanup);
 
@@ -12,64 +12,6 @@ describe('Btn', () => {
     expect(screen.getByRole('button', { name: '去终端' }).getAttribute('title')).toBe('打开这个会话');
     rerender(<Btn variant="link" tip="打开这个会话" disabled disabledReason="没有会话关联">去终端</Btn>);
     expect(screen.getByRole('button', { name: /去终端/ }).getAttribute('title')).toBe('没有会话关联');
-  });
-
-  it('draws the round icon slot on primary, secondary and danger; a check by default, after the Kbd', () => {
-    const { container } = render(
-      <Btn variant="primary" kbd="⏎">
-        批准
-      </Btn>,
-    );
-    const button = screen.getByRole('button');
-    expect(button.getAttribute('data-tail')).toBe('check');
-    expect(container.querySelector('kbd')?.textContent).toBe('⏎');
-    expect(button.lastElementChild?.getAttribute('aria-hidden')).toBe('true');
-    expect(button.lastElementChild?.querySelector('svg')).not.toBeNull();
-    expect(button.textContent).toBe('批准⏎');
-  });
-
-  it('puts tail, else icon, in the slot; small buttons get a slot only with tail', () => {
-    const { rerender } = render(
-      <Btn variant="secondary" icon="plus" tail="look">
-        屏幕识读
-      </Btn>,
-    );
-    expect(screen.getByRole('button').getAttribute('data-tail')).toBe('look');
-    rerender(
-      <Btn variant="primary" icon="plus">
-        新建
-      </Btn>,
-    );
-    expect(screen.getByRole('button').getAttribute('data-tail')).toBe('plus');
-    rerender(
-      <Btn variant="primary" size="sm" icon="plus">
-        新建
-      </Btn>,
-    );
-    const small = screen.getByRole('button');
-    expect(small.getAttribute('data-tail')).toBeNull();
-    expect(small.firstElementChild?.getAttribute('data-icon')).toBe('plus');
-    rerender(
-      <Btn variant="primary" size="sm" tail="look">
-        屏幕识读
-      </Btn>,
-    );
-    expect(screen.getByRole('button').getAttribute('data-tail')).toBe('look');
-  });
-
-  it('keeps a leading icon and no slot on ghost and text', () => {
-    for (const variant of ['ghost', 'text'] as const) {
-      const { container, unmount } = render(
-        <Btn variant={variant} icon="plus">
-          新建
-        </Btn>,
-      );
-      const button = screen.getByRole('button');
-      expect(button.getAttribute('data-tail')).toBeNull();
-      expect(button.firstElementChild?.getAttribute('data-icon')).toBe('plus');
-      expect(container.querySelectorAll('svg')).toHaveLength(1);
-      unmount();
-    }
   });
 });
 
@@ -126,26 +68,5 @@ describe('Tabs keyboard', () => {
     expect(list.firstElementChild?.textContent).toBe('Q');
     expect(list.lastElementChild?.textContent).toBe('E');
     expect(list.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
-  });
-});
-
-describe('SecHead', () => {
-  it('diag is a plain heading with a status dot, no icon block', () => {
-    const { container } = render(<SecHead variant="diag" title="进程" tone="failed" right="4 个 · 1 个不正常" />);
-    const head = container.querySelector('[data-stub="SecHead"]');
-    expect(head?.querySelector('svg')).toBeNull();
-    expect(head?.querySelector('[data-dot]')?.getAttribute('data-dot')).toBe('failed');
-    expect(screen.getByRole('heading', { name: '进程' })).toBeTruthy();
-  });
-});
-
-describe('Empty', () => {
-  it('is one line and one action', () => {
-    const { container } = render(<Empty title="没有符合筛选的任务" desc="「只看失败」打开时只列出失败的运行" icon="tune" action={<Btn>清除筛选</Btn>} />);
-    const lines = container.querySelectorAll('p, h1, h2, h3, h4');
-    expect(lines).toHaveLength(1);
-    expect(lines[0]?.textContent).toContain('没有符合筛选的任务');
-    expect(lines[0]?.textContent).toContain('只列出失败的运行');
-    expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 });

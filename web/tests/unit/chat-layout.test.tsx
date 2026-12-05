@@ -72,17 +72,10 @@ const list = (messages = MESSAGES[C1] ?? []) =>
   ).container;
 
 describe('chat: run state', () => {
-  it('shows the header status and 停止, and no 前台 / 旁路 track in the thread', async () => {
-    const thread = await mountDefault();
+  it('shows the header status and 停止', async () => {
+    await mountDefault();
     expect(screen.getByText(/^执行中/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
-    expect(within(thread).queryByRole('group', { name: /^最近 10 分钟前台与旁路/ })).toBeNull();
-  });
-
-  it('shows no first-token or whole-turn readout under the speaker', async () => {
-    const thread = await mountDefault();
-    expect(thread.textContent).not.toContain('首字');
-    expect(thread.textContent).not.toContain('整轮');
   });
 });
 

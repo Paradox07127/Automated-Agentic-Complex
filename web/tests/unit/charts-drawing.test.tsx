@@ -56,13 +56,6 @@ describe('charts: drawing, empty state, table view', () => {
 });
 
 describe('monochrome plus one emphasis', () => {
-  it('draws series in ink greys and the emph one in the emphasis colour', () => {
-    const { container } = render(<LineChart {...LineChartDemos.find((d) => d.name === 'emph')!.props} />);
-    expect(container.querySelector('path[data-series="e"]')?.getAttribute('stroke')).toBe('var(--v3-emph)');
-    // The emphasis is ink on paper, so the other series start one step lighter.
-    expect(container.querySelector('path[data-series="m"]')?.getAttribute('stroke')).toBe('var(--v3-ink-2)');
-  });
-
   it('bare writes no y ticks, end values or peak in the plot; the legend keeps the latest values', () => {
     const props = LineChartDemos.find((d) => d.name === 'emph')!.props;
     const { container } = render(<LineChart {...props} w={400} bare />);

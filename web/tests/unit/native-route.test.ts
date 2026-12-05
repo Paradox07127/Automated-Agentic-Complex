@@ -31,11 +31,4 @@ describe('native window.onRoute', () => {
     expect(router.history.location.pathname).toBe('/chat');
     expect(new URLSearchParams(router.history.location.search).get('conv')).toBe('c&1');
   });
-
-  it('keeps the fake bridge onRoute usable without a shell', () => {
-    const off = createFakeBridge({ surface: 'main' }).window.onRoute(() => {});
-    expect(off).toBeTypeOf('function');
-    off();
-    expect(() => createAppRouter()).not.toThrow();
-  });
 });

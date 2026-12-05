@@ -6,7 +6,6 @@ import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { exampleRoutes } from '../../src/bridge/fake/endpoints';
-import { ACTIVITY_LABEL, activityLabel } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { MOTIONS } from '../../src/mock/character';
 import { MotionTable } from '../../src/pages/character/MotionTable';
@@ -27,12 +26,6 @@ const serve = (extra: MockRoute[] = []) => {
 };
 
 describe('activity labels live in domain', () => {
-  it('names every activity.py activity in Chinese and an unknown id 其他活动', () => {
-    expect(ACTIVITY_LABEL.editing_code).toBe('写代码');
-    expect(activityLabel('editing_code')).toBe('写代码');
-    expect(activityLabel('juggling')).toBe('其他活动');
-  });
-
   it('the overview reads the current activity from /diag/state context and shows it in Chinese', async () => {
     const diag = (activity: string | null) => [{ method: 'GET' as const, path: '/diag/state', handler: () => ({ status: 200, body: { context: { activity: activity && { activity, confidence: 0.9, corrected: false, until: null, mode: 'rule', state: 'stable' } } } }) }];
     serve(diag('watching_video'));

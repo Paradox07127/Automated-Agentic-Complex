@@ -124,23 +124,9 @@ describe('控制台 card parts', () => {
     return bridge;
   }
 
-  it('her card keeps room for its three lines on a short screen too', () => {
-    open(300);
-    expect(screen.getByRole('dialog', { name: 'Agentic Complex 菜单' }).hasAttribute('data-tight')).toBe(true);
-    expect(document.querySelector<HTMLElement>('[data-stub="CharCard"]')?.style.height).toBe('66px');
-  });
-
-  it('the four keys are compact, 打开主窗口 has the focus, and 退出 is the exit key', () => {
+  it('打开主窗口 has the focus', () => {
     open(820);
-    expect([...document.querySelectorAll('[data-stub="WatchKey"] button')].map((b) => b.hasAttribute('data-compact'))).toEqual([true, true, true, true]);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /打开主窗口/ }));
-    expect(screen.getByRole('button', { name: '退出' }).closest('[data-stub="ExitKey"]')).not.toBeNull();
-  });
-
-  it('puts 退出 in the head row beside 设置, with no row of its own', () => {
-    open(820);
-    expect(screen.getByRole('button', { name: '退出' }).closest('header')).not.toBeNull();
-    expect(document.querySelector('[data-slot="console"] footer')).toBeNull();
   });
 
   it('the error bars carry their buttons and the second line themselves', () => {

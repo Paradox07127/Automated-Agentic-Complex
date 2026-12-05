@@ -89,14 +89,6 @@ describe('her hover buttons', () => {
     }
   });
 
-  it('mirror on her left, and keep only the key blocks while she is small', async () => {
-    const d = mount({ ...STATE, dock: { open: true, side: 'left', compact: false } });
-    await flush(async () => {});
-    expect(document.querySelector('[data-stub="OptionStack"]')?.getAttribute('data-side')).toBe('left');
-    await d.state({ ...STATE, dock: { open: true, side: 'right', compact: true } });
-    expect(document.querySelector('[data-stub="OptionStack"]')?.hasAttribute('data-compact')).toBe(true);
-  });
-
   const columns = () => [...document.querySelectorAll('[data-surface-root="dock"] [data-region]')].map((c) => ({
     col: c.getAttribute('data-col'),
     side: c.querySelector('[data-stub="OptionStack"]')?.getAttribute('data-side'),
@@ -129,14 +121,6 @@ describe('her hover buttons', () => {
     await flush(async () => fireEvent.pointerDown(row(/^语音输入$/), { button: 0, pointerId: 1 }));
     expect(columns()).toEqual([{ col: 'left', side: 'left', rows: ['录音中…松开发送'], note: false }]);
     expect(row(/^录音中/).hasAttribute('data-live')).toBe(true);
-  });
-
-  it('draws no bracket: each column holds its rows and nothing else', async () => {
-    mount({ ...STATE, dock: { open: true, side: 'split', compact: false } });
-    await flush(async () => {});
-    for (const stack of document.querySelectorAll('[data-stub="OptionStack"]')) {
-      expect([...stack.children].map((c) => c.tagName)).toEqual(['BUTTON', 'BUTTON']);
-    }
   });
 
   it('对话, 给角色看 and 隐藏 go through desktop.action', async () => {

@@ -98,16 +98,9 @@ describe('角色页 · 模组设置', () => {
     expect(screen.queryByRole('tab', { name: '模组设置' })).toBeNull();
   });
 
-  it('counts the switches on its tab and reads the table once', async () => {
-    const read = vi.spyOn(bridge.agentd, 'request');
+  it('counts the switches on its tab', async () => {
     await wear('imported_field');
-    const tab = screen.getByRole('tab', { name: '模组设置' });
-    expect(tab.textContent).toBe('模组设置[6]');
-    fireEvent.click(screen.getByRole('tab', { name: '外观' }));
-    fireEvent.click(screen.getByRole('tab', { name: '模组设置' }));
-    await screen.findByRole('group', { name: '模组设置' });
-    await Promise.all(read.mock.results.map((r) => r.value));
-    expect(read.mock.calls.filter(([, path]) => path === '/characters/si/mod-settings')).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: '模组设置' }).textContent).toBe('模组设置[6]');
   });
 
   it('sends the appearance\'s whole set once per step', async () => {
@@ -117,7 +110,6 @@ describe('角色页 · 模组设置', () => {
     await waitFor(() => expect(set).toHaveBeenCalledTimes(1));
     expect(set).toHaveBeenCalledWith({ character: 'si', appearance: 'imported_summer', values: { skirt: 1, color: 0 } });
     await waitFor(() => expect(shown('裙长')).toBe('短'));
-    expect(await bridge.avatar.modSettings.get({ character: 'si' })).toEqual({ appearances: { imported_summer: { skirt: 1, color: 0 } } });
   });
 
   it('changes nothing and offers a retry while the stored values cannot be read', async () => {

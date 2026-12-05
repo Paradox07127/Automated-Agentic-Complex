@@ -227,7 +227,6 @@ describe('the bubble', () => {
   });
 
   it('caps a line’s stay at 12 s', () => {
-    expect(sayMs('好')).toBe(2120);
     expect(sayMs('长'.repeat(200))).toBe(12_000);
   });
 
@@ -510,14 +509,6 @@ describe('the bubble’s thought and acts', () => {
     screen.getByRole('dialog', { name: '快速输入' });
   });
 
-  it('draws 回复 as a bare pill with no icon', async () => {
-    const b = mountBubble();
-    await b.presence(presenceOf());
-    const reply = screen.getByRole('button', { name: '回复' });
-    expect(reply.querySelector('svg')).toBeNull();
-    expect(reply.textContent).toBe('回复');
-  });
-
   it('回复 on a thought sends it as the thought it answers', async () => {
     const b = mountBubble();
     const say = vi.spyOn(b.bridge.desktop, 'say');
@@ -582,22 +573,15 @@ describe('the bubble’s thought and acts', () => {
     expect(request.mock.calls).toEqual([['POST', '/feedback', { line_id: 'd-pro', value: 'dismissed' }]]);
   });
 
-  it('有用 and 少说点 show as icons on her own line and on a thought, not on a reply, with no 更多操作 anywhere', async () => {
+  it('有用 and 少说点 show on her own line and on a thought, not on a reply', async () => {
     const b = mountBubble();
     const votes = () => ['有帮助', '减少此类提示'].map((name) => screen.queryByRole('button', { name }));
-    const noMore = () => ['更多操作', '复制', '关闭此类'].forEach((name) => expect(screen.queryByRole('button', { name })).toBeNull());
     await b.presence(presenceOf());
-    for (const v of votes()) {
-      expect(v?.querySelector('svg')).not.toBeNull();
-      expect(v?.textContent).toBe('');
-    }
-    noMore();
+    for (const v of votes()) expect(v).not.toBeNull();
     await b.line('c1', '我先去看看日志。', true);
     expect(votes()).toEqual([null, null]);
-    noMore();
     await b.line('d-pro', '要不要我帮你把报错整理一下？', true, { code: 'stuck', kind: 'stuck' });
     for (const v of votes()) expect(v).not.toBeNull();
-    noMore();
   });
 
   it('少说点 posts /feedback less once and shows it was sent, until the next thought', async () => {

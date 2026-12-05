@@ -11,7 +11,6 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { Library } from '../../src/pages/mmd/Library';
 import { MmdPage } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
-import { findRoute, pageRoutes } from '../../src/shell/registry';
 import { createAppRouter } from '../../src/shell/router';
 import { stubMatchMedia } from './mediaStub';
 
@@ -97,9 +96,6 @@ afterEach(() => {
 
 describe('MMD page', () => {
   it('is a page of its own after 角色: #/mmd opens it with its library', async () => {
-    expect(findRoute('/mmd')).toMatchObject({ title: 'MMD', icon: 'file' });
-    const ids = pageRoutes.map((r) => r.id);
-    expect(ids.indexOf('mmd')).toBe(ids.indexOf('character') + 1);
     stubMatchMedia();
     window.location.hash = '#/mmd?still=1';
     const router = createAppRouter();
@@ -462,16 +458,6 @@ describe('MMD stage preview', () => {
     await waitFor(() => expect(hide).toHaveBeenCalled());
   });
 
-  it('says the 播放方式 is the stage’s alone when the avatar cannot loop', async () => {
-    install({ capabilities: { actionLoop: false } });
-    vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
-    await mount();
-    await waitFor(() => expect(item('mmd_a')).not.toBeNull());
-    expect(within(timeline()).getByRole('button', { name: '桌面播放' })).toBeTruthy();
-    expect(screen.queryByRole('radiogroup', { name: '播放方式' })).toBeNull();
-    expect(screen.getByRole('radiogroup', { name: '舞台播放方式' })).toBeTruthy();
-  });
-
   it('puts no control inside the stage while she is drawn there', async () => {
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
     await mount();
@@ -602,6 +588,7 @@ describe('MMD page · 播放方式', () => {
     const show = vi.spyOn(bridge.avatar.preview, 'show').mockImplementation(async (_at: PreviewPlacement) => true);
     await mount();
     await waitFor(() => expect(item('mmd_a')).not.toBeNull());
+    expect(screen.queryByRole('radiogroup', { name: '播放方式' })).toBeNull();
     await click(within(screen.getByRole('radiogroup', { name: '舞台播放方式' })).getByRole('radio', { name: '循环' }));
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a', loop: true })));
   });

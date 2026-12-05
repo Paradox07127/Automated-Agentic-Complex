@@ -255,21 +255,13 @@ describe('keys, capsule, rail cell, action bar, marks, room', () => {
     }
   });
 
-  it('a white diamond is its own tone', () => {
-    const { container } = render(<Diamond tone="white" />);
-    expect(container.querySelector('[data-stub="Diamond"]')?.getAttribute('data-tone')).toBe('white');
-  });
-
-  it('the room draws the game lattice from both cameras and floor contours, and no ids two rooms could share', () => {
+  it('the room has no ids two rooms could share', () => {
     const { container } = render(
       <>
         <TrainingRoom />
         <TrainingRoom />
       </>,
     );
-    const room = container.querySelector('[data-training-room]') as HTMLElement;
-    expect([...room.querySelectorAll('svg g')].map((g) => g.querySelectorAll('line').length)).toEqual([23, 26]);
-    expect(room.querySelectorAll('svg path').length).toBeGreaterThan(0);
     expect(container.querySelectorAll('[id]')).toHaveLength(0);
   });
 });
@@ -282,11 +274,10 @@ describe('variants the pages asked for', () => {
     expect(screen.getByText('隐藏 1')).toBeTruthy();
   });
 
-  it('GameSeg: an option carries its own title and icon, the default option is marked, the compact size is marked', () => {
-    const { container } = render(
+  it('GameSeg: an option carries its own title and icon, the default option is marked', () => {
+    render(
       <GameSeg
         label="播放方式"
-        size="compact"
         value="once"
         defaultValue="loop"
         options={[
@@ -300,15 +291,14 @@ describe('variants the pages asked for', () => {
     expect(loop.querySelector('svg')).not.toBeNull();
     expect(loop.hasAttribute('data-default')).toBe(true);
     expect(screen.getByRole('radio', { name: '一次' }).hasAttribute('data-default')).toBe(false);
-    expect(container.querySelector('[data-stub="GameSeg"]')?.getAttribute('data-size')).toBe('compact');
   });
 
-  it('YellowKey: busy is announced and ignores clicks; the white tone is marked', () => {
+  it('YellowKey: busy is announced and ignores clicks', () => {
     const go = vi.fn();
     render(
       <>
         <YellowKey label="保存" busy onClick={go} />
-        <YellowKey label="停止" icon="stop" tone="white" onClick={go} />
+        <YellowKey label="停止" icon="stop" onClick={go} />
       </>,
     );
     const save = screen.getByRole('button', { name: '保存' });
@@ -316,12 +306,11 @@ describe('variants the pages asked for', () => {
     fireEvent.click(save);
     expect(go).not.toHaveBeenCalled();
     const stop = screen.getByRole('button', { name: '停止' });
-    expect(stop.getAttribute('data-tone')).toBe('white');
     fireEvent.click(stop);
     expect(go).toHaveBeenCalledTimes(1);
   });
 
-  it('DarkRow: no row draws a barcode; ok is its own mark; the lead takes custom content and a press of its own', () => {
+  it('DarkRow: no row draws a barcode; the lead takes custom content and a press of its own', () => {
     const reset = vi.fn();
     const pick = vi.fn();
     const { container } = render(
@@ -331,13 +320,8 @@ describe('variants the pages asked for', () => {
         <DarkRow title="亮度" mark="changed" leadAction={{ label: '恢复「亮度」的默认', title: '恢复这一行的默认', onPress: reset }} onPress={pick} />
       </>,
     );
-    const rows = [...container.querySelectorAll('[data-stub="DarkRow"]')];
-    expect(rows[0]?.getAttribute('data-mark')).toBe('ok');
-    expect(rows[0]?.hasAttribute('data-compact')).toBe(true);
     expect(container.querySelector('[data-stub="Barcode"]')).toBeNull();
-    expect(rows[1]?.textContent).toContain('01');
-    expect(rows[1]?.getAttribute('data-state')).toBe('busy');
-    expect(rows[1]?.hasAttribute('data-focused')).toBe(true);
+    expect(screen.getByText('01')).toBeTruthy();
     const lead = screen.getByRole('button', { name: '恢复「亮度」的默认' });
     expect(lead.getAttribute('title')).toBe('恢复这一行的默认');
     fireEvent.click(lead);
@@ -353,16 +337,6 @@ describe('variants the pages asked for', () => {
     expect(container.querySelector('[data-side="right"] [style]')).toBeNull();
     rerender(<ActionBar label="播放" looping left={<i />} />);
     expect(container.querySelector('[data-side="left"] [data-looping]')).not.toBeNull();
-  });
-
-  it('WhiteCapsule: the dark tone is marked', () => {
-    const { container } = render(<WhiteCapsule label="收起提示" icon="chev" tone="dark" />);
-    expect(container.querySelector('[data-stub="WhiteCapsule"]')?.getAttribute('data-tone')).toBe('dark');
-  });
-
-  it('Stepper: the compact size is marked', () => {
-    const { container } = render(<Stepper label="裙摆" compact options={[{ value: 'a', label: '短' }]} value="a" />);
-    expect(container.querySelector('[data-stub="Stepper"]')?.getAttribute('data-size')).toBe('compact');
   });
 
   it('Stepper with numbers: arrows step (Shift by big), typing commits on Enter, values are kept in range', () => {

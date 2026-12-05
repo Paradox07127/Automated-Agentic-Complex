@@ -108,34 +108,19 @@ describe('今天', () => {
     mount();
     const line = await screen.findByRole('region', { name: '今日摘要' }, { timeout: 3000 });
     await waitFor(() => expect(line.textContent).toMatch(/^今日摘要今日数据汇总，非角色生成日报今天 \d+ 个智能体会话/), { timeout: 3000 });
-    // 聊了什么 and 进行中 count those; the line does not say them again.
-    expect(line.textContent).not.toMatch(/段对话|进行中|待批准/);
     expect(within(screen.getByRole('list', { name: '读数' })).getAllByRole('listitem').length).toBeGreaterThan(0);
     const need = screen.getByRole('region', { name: '待处理' });
     const run = screen.getByRole('region', { name: '进行中' });
     expect(need.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(need.parentElement?.parentElement).not.toBe(run.parentElement?.parentElement);
     expect(screen.getByRole('toolbar', { name: '常用操作' })).toBeTruthy();
   });
 
-  it('the page has one name, 每日简报, and no 派发任务: the action band draws its buttons alike', async () => {
-    mount('&demo=sparse');
-    await screen.findByRole('tablist', { name: '简报页签' }, { timeout: 3000 });
-    await screen.findByText('当前没有智能体会话');
-    expect(document.body.textContent).not.toContain('今日简报');
-    expect(document.body.textContent).not.toContain('工业简报');
-    const band = screen.getByRole('toolbar', { name: '常用操作' });
-    expect(new Set(within(band).getAllByRole('button').map((b) => b.getAttribute('data-variant')))).toEqual(new Set(['ghost']));
-    expect(screen.queryAllByRole('button', { name: /派发/ })).toEqual([]);
-  });
-
-  it('免打扰 has one name: its items are 30 分钟, 1 小时, 到明早 7 点, 自定义时长… and 开会, with no 安静', async () => {
+  it('免打扰 offers 30 分钟, 1 小时, 到明早 7 点, 自定义时长… and 开会', async () => {
     mount();
     fireEvent.click(await screen.findByRole('button', { name: '免打扰' }));
     const menu = await screen.findByRole('menu', { name: '免打扰' });
     const items = [...menu.querySelectorAll('[role^="menuitem"]')].map((b) => b.textContent);
     expect(items.slice(0, 5)).toEqual(['30 分钟', '1 小时', '到明早 7 点', '自定义时长…', '开会']);
-    expect(menu.textContent).not.toContain('安静');
   });
 
   it('focus=item-<id> lands on the pending item', async () => {

@@ -12,7 +12,7 @@ import { PLUGINS } from '../plugins.generated';
 const HASH_PANELS: Record<string, DesktopPanel> = { '/cmd': 'cmd', '/console': 'console', '/bubble': 'bubble', '/chip': 'chip', '/dock': 'dock', '/hud': 'hud' };
 
 /** The desktop panel the hash path names: `#/cmd`, `#/console`, `#/bubble`, `#/chip`, `#/dock`, else the stack cards' page (`#/hud`). */
-export function hashPanel(): DesktopPanel {
+function hashPanel(): DesktopPanel {
   const path = (globalThis.location?.hash ?? '').replace(/^#/, '').split('?')[0];
   return HASH_PANELS[path ?? ''] ?? 'hud';
 }
@@ -48,7 +48,7 @@ const STATUS: Record<string, string> = { awaiting_approval: 'needs_you', awaitin
  * and the stack cards' page under her.
  * `demo=<dock reason>` docks every panel for that reason; `demo=far` leaves the panel dragged away from her.
  */
-export function fakeAnchor(panel: DesktopPanel, demo: string | null): DesktopAnchor {
+function fakeAnchor(panel: DesktopPanel, demo: string | null): DesktopAnchor {
   const room = { width: 456, height: 820 };
   const reason = DOCK_REASONS.find((r) => r === demo);
   if (reason) {

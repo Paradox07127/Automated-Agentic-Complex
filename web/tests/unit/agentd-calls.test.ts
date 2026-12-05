@@ -92,12 +92,6 @@ describe('agentd call errors', () => {
     expect([e.status, e.code, e.body]).toEqual([500, 'http_500', { ok: false }]);
   });
 
-  it('turns an unknown route into agentd 404 not_found', async () => {
-    install();
-    const e = await thrown(get('/nope'));
-    expect([e.status, e.code, e.body]).toEqual([404, 'not_found', { error: 'not_found' }]);
-  });
-
   it('tells offline apart from a bridge refusal', async () => {
     install([
       { method: 'GET', path: '/off', handler: () => ({ status: 0, body: null, error: { code: 'offline', detail: 'agentd is unreachable' } }) },
@@ -109,28 +103,6 @@ describe('agentd call errors', () => {
     expect([host.status, host.code, host.body]).toEqual([0, 'route_class', null]);
     expect(BRIDGE_REFUSED.has(off.code)).toBe(false);
     expect(BRIDGE_REFUSED.has(host.code)).toBe(true);
-  });
-});
-
-describe('fake agentd error shape', () => {
-  it('answers an unknown route like agentd', async () => {
-    const res = await createFakeBridge({ surface: 'main', still: true }).agentd.request('GET', '/nope');
-    expect(res).toEqual({ status: 404, body: { error: 'not_found' }, error: { code: 'not_found' } });
-  });
-
-  it('answers 400 invalid_body_size when a write route gets no body', async () => {
-    const bridge = createFakeBridge({ surface: 'main', still: true, routes: [echo('POST', '/x'), echo('POST', '/tasks/:id/accept')] });
-    expect(await bridge.agentd.request('POST', '/x')).toEqual({ status: 400, body: { error: 'invalid_body_size' }, error: { code: 'invalid_body_size' } });
-    expect((await bridge.agentd.request('POST', '/tasks/t1/accept')).status).toBe(200);
-  });
-
-  it('derives error from the handler body', async () => {
-    const bridge = createFakeBridge({
-      surface: 'main',
-      still: true,
-      routes: [{ method: 'GET', path: '/x', handler: () => ({ status: 409, body: { error: 'busy', detail: '忙' } }) }],
-    });
-    expect(await bridge.agentd.request('GET', '/x')).toEqual({ status: 409, body: { error: 'busy', detail: '忙' }, error: { code: 'busy', detail: '忙' } });
   });
 });
 

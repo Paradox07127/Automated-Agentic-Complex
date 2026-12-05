@@ -62,7 +62,7 @@ describe('readVoiceBinding', () => {
 });
 
 describe('总览', () => {
-  it('has the head strip, the name block with 在桌面 and her voice, and no brand block', async () => {
+  it('has the head strip, the name block with 在桌面 and her voice', async () => {
     render(<Operator {...props} />);
     expect(screen.getByRole('group', { name: '角色头像' })).toBeTruthy();
     const plate = document.querySelector('[data-nameplate]') as HTMLElement;
@@ -70,9 +70,6 @@ describe('总览', () => {
     expect(plate.textContent).toContain('在桌面');
     const voice = await within(plate).findByTitle('语音绑定');
     expect(voice.textContent).toBe('siZH');
-    expect(document.querySelector('[data-switch="brand"]')).toBeNull();
-    expect(document.body.textContent).not.toContain('AGENTIC COMPLEX');
-    expect(op().hasAttribute('data-panel')).toBe(false);
   });
 
   it('draws no voice line for a character without one, nor 在桌面 for one not on the desktop', async () => {

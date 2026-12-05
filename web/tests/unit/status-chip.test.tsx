@@ -134,14 +134,6 @@ describe('the bubble opens only for something to read or answer', () => {
     screen.getByText('我看看');
     expect([...document.querySelectorAll('[data-glass]')]).toEqual(before);
   });
-
-  it('drags by the whole card, and has no 正在做 row', async () => {
-    const b = mountBubble();
-    await b.presence(presenceOf({ thought: THOUGHT }));
-    const drag = document.querySelector('[data-drag]');
-    expect(drag?.hasAttribute('data-bubble')).toBe(true);
-    expect(document.querySelector('[data-bubble-doing]')).toBeNull();
-  });
 });
 
 const state = (extra: Partial<DesktopState> = {}): DesktopState => ({

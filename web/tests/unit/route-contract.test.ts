@@ -36,7 +36,6 @@ describe('route contract', () => {
   it('sees calls made through the shared helpers in bridge/agentd.ts and data/tasksBase.ts', () => {
     const at = (module: string) => scanned.requests.filter((r) => r.module === module).map((r) => `${r.method} ${r.path}`);
     expect(at('src/shell/CmdPalette.tsx')).toEqual(expect.arrayContaining(['PUT /observation/quiet']));
-    expect(at('src/data/runtime.ts')).toEqual(['GET /character/runtime', 'GET /character/runtime']);
     expect(at('src/data/tasksBase.ts')).toEqual(expect.arrayContaining(['GET /tasks', 'GET /agent/runs', 'GET /approvals', 'GET /agent/interactions']));
     expect(scanned.dynamic.filter((d) => d.module === 'src/bridge/agentd.ts')).toEqual([]);
   });

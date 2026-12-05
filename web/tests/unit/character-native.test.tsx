@@ -100,23 +100,15 @@ describe('render settings (rnd.*)', () => {
     expect(toasts()).toEqual(['已保存 │ 正在重载角色进程', '已保存 │ 正在重载角色进程']);
   });
 
-  it('says the save was refused and keeps the saved value', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: '「渲染尺寸」不能设成 x' } as SettingsSaveResult);
+  it('says the save was refused in fixed Chinese, logs the shell error and keeps the saved value', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'authored: The file couldn’t be saved.' } as SettingsSaveResult);
     await tune();
     const shadow = await screen.findByRole('radiogroup', { name: '自阴影精度' });
     await click(within(shadow).getByRole('radio', { name: '中（512）' }));
     expect(toasts()).toEqual(['未能保存「自阴影精度」：桌面端没有接受这次修改']);
-    expect(within(shadow).getByRole('radio', { name: '高（1024）' }).getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('a raw shell error (option key, system text) goes to the log, the toast stays fixed Chinese', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'authored: The file couldn’t be saved.' } as SettingsSaveResult);
-    await tune();
-    await click(within(await screen.findByRole('radiogroup', { name: '自阴影精度' })).getByRole('radio', { name: '中（512）' }));
-    expect(toasts()).toEqual(['未能保存「自阴影精度」：桌面端没有接受这次修改']);
     expect(warn.mock.calls.flat().join(' ')).toContain('authored: The file couldn’t be saved.');
+    expect(within(shadow).getByRole('radio', { name: '高（1024）' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('drops a control the schema does not have', async () => {

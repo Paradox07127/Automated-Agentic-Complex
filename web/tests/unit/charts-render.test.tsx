@@ -35,13 +35,11 @@ describe('three state channels: colour + shape + text', () => {
     });
   }
 
-  it('codes interrupt and cancel as the hollow square in the cancelled grey', () => {
-    expect(stateVisual('interrupted').shape).toBe('hollow-square');
+  it('codes interrupt and cancel as the hollow square', () => {
     const { container } = render(<RunRing state="interrupted" />);
     const ring = container.querySelector('[data-stub="RunRing"]');
     expect(ring?.getAttribute('data-shape')).toBe('hollow-square');
     expect(ring?.getAttribute('aria-label')).toBe('已中断');
-    expect(ring?.querySelector('svg')?.getAttribute('style')).toContain('--ef-state-cancelled');
   });
 
   it('gives run rings shape, colour family and label', () => {

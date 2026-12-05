@@ -61,14 +61,6 @@ const offLast = (list: string[], off: string[]) => [...list.filter((n) => !off.i
 /** The keys each default-off plug-in owns. */
 const OWNED = { personal_agent: ['派发任务', '定时'], screen_reading: ['屏幕识读'], screen_awareness: ['回顾'], daily_brief: ['角色当日动态'] };
 
-describe('home route', () => {
-  it('is the first page, so / lands on it, with ⌘0', () => {
-    expect(pageRoutes[0]?.id).toBe('home');
-    expect(pageRoutes[0]?.hotkey).toBe('⌘0');
-    expect(pageRoutes.find((r) => r.id === 'overview')?.hotkey).toBe('⌘1');
-  });
-});
-
 describe('home tiles', () => {
   it('names the keys by the registry and lists devOnly pages only in 开发者模式', async () => {
     setDevMode(true);

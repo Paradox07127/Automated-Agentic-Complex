@@ -29,6 +29,7 @@ export default defineConfig(({ mode }) => ({
     // The persistent transform cache misses files added to mock/index.ts's import.meta.glob.
     fsModuleCache: false,
     environment: 'jsdom',
+    pool: 'vmThreads',
     include: ['tests/unit/**/*.test.{ts,tsx}'],
   },
 }));
