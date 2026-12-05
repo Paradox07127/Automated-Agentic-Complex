@@ -104,11 +104,9 @@ class DeliveryService:
         return value
 
     def _emit(self, value):
-        # Durable state commits before this best-effort notification. Snapshot is authoritative.
-        event = {key: value.get(key) for key in ('delivery_id', 'canonical_task_id', 'run_id', 'conversation_id',
-            'character_id', 'generation', 'revision', 'state', 'redacted')}
-        try: self.emit(event)
-        except Exception: pass
+        # Durable state commits before this notification. Snapshot is authoritative.
+        self.emit({key: value.get(key) for key in ('delivery_id', 'canonical_task_id', 'run_id', 'conversation_id',
+            'character_id', 'generation', 'revision', 'state', 'redacted')})
 
     def get(self, delivery_id):
         with self.lock:

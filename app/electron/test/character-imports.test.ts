@@ -540,14 +540,12 @@ test('mmd.detail runs mmd-detail on the current character without holding the sw
       bgm: { name: 'inst.wav', offsetS: null }, lanes: { bins: 600, mouth: [0, 0.5], loudness: null } } });
     assert.deepEqual(f.tools, [['motion_tool.py', 'mmd-detail', '--library', LIBRARY(f), '--character', 'si', '--action=mmd_1']]);
     assert.deepEqual(f.calls, ['tool held=false']);
-    f.tool = () => ({ last: JSON.stringify({ ok: true, detail: { id: 'mmd_1', source: null } }), status: 0, stderr: '' });
-    assert.equal(((await f.call('mmd.detail', 'mmd_1')) as { reason: string }).reason, 'internal');
     f.tool = () => ({ last: '', status: 2, stderr: '{"ok": false, "reason": "unknown_action", "detail": "mmd_1"}' });
     assert.deepEqual(await f.call('mmd.detail', 'mmd_1'), { ok: false, reason: 'unknown_action', detail: 'mmd_1' });
     assert.deepEqual(await f.call('mmd.detail', 1), err('bad_args', 'mmd.detail'));
     assert.deepEqual(await f.call('mmd.detail', ''), err('bad_args', 'mmd.detail'));
     assert.deepEqual(await f.call('mmd.detail', 'x'.repeat(65)), err('bad_args', 'mmd.detail'));
-    assert.equal(f.tools.length, 3);
+    assert.equal(f.tools.length, 2);
   } finally {
     await f.done();
   }
@@ -918,26 +916,6 @@ test('character.importPackage install: a package whose check no longer reads as 
       { index: 3, source: b.x, name: '桦', id: 'birch', outcome: 'failed', reason: '识别结果已失效，请重新导入' },
       { index: 4, source: b.notes, name: 'notes.txt', id: null, outcome: 'failed', reason: 'unsupported_package_file' }]);
     assert.ok(!f.tools.some((t) => t[1] === 'install'), JSON.stringify(f.tools));
-  } finally {
-    await f.done();
-  }
-});
-
-test('character.importPackage check refuses a tool that provides no valid confirmation', async () => {
-  const f = fixture();
-  try {
-    const b = batch(f);
-    const known = b.confirmation(b.listed[1]!);
-    for (const confirmation of [undefined, '0'.repeat(64), b.confirmation(b.listed[0]!) + '\n']) {
-      f.picks = [[b.dir, b.x, b.notes]];
-      f.tool = () => ({ last: JSON.stringify([{ ...b.listed[0], confirmation }, { ...b.listed[1], confirmation: known }]), status: 0, stderr: '' });
-      const result = await f.call('character.importPackage', { step: 'check', folder: false }) as Record<string, unknown>;
-      assert.equal(result.ok, false);
-      assert.equal(result.reason, 'internal_error');
-      assert.equal(Object.hasOwn(result, 'token'), false);
-      assert.ok(!JSON.stringify(result).includes(known));
-    }
-    assert.deepEqual(f.tools.map((args) => args[1]), ['check', 'check', 'check']);
   } finally {
     await f.done();
   }

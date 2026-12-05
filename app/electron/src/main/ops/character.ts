@@ -44,7 +44,6 @@ const NO_LIBRARY = '未配置角色库目录';
 const CHANGED = '当前角色已切换，本次修改未生效';
 const CLEANUP_PATH = '/memory?scope=uninstalled_character';
 const CATALOG_SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
-const IMPORT_CONFIRMATION = /^[0-9a-f]{64}\.[0-9a-f]{64}$/;
 const STALE_PACKAGE_CHECK = '识别结果已失效，请重新导入';
 const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -318,7 +317,6 @@ const PROMPT_MAX = 300;
 
 /** character_tool `check`'s relation of a package to the installed one of its id. */
 export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
-const RELATIONS: readonly string[] = ['new', 'newer', 'older', 'same', 'same_version_different_content', 'damaged'];
 
 /** One package found by `character_tool check`. The confirmation stays in the shell. */
 type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
@@ -366,21 +364,15 @@ export function packageToolFailure(stderr: string): Failure {
 
 const detailField = (f: { detail?: string | undefined }): { detail?: string } => (f.detail !== undefined ? { detail: f.detail } : {});
 
-/** character_tool `check`'s rows, one per package it found among the picked paths; throws on any other line. */
+/** character_tool `check`'s rows, one per package it found among the picked paths. */
 function checkedPackages(line: string): PackageCandidate[] {
-  const bad = () => new Error('character_tool printed no valid package check');
-  let rows: unknown;
-  try { rows = JSON.parse(line); } catch { throw bad(); }
-  if (!Array.isArray(rows)) throw bad();
-  return rows.map((row: unknown, index) => {
-    if (!isObject(row) || typeof row.source !== 'string') throw bad();
+  const rows = JSON.parse(line) as ({ source: string; error: string } | { source: string; id: string; name: string; incoming_version: string;
+    installed_version: string | null; relation: PackageRelation; confirmation: string })[];
+  return rows.map((row, index) => {
     const source = row.source, file = basename(source);
-    if (typeof row.error === 'string') return { index, source, file, error: row.error };
-    const { id, name, incoming_version: incoming, installed_version: installed, relation, confirmation } = row;
-    if (typeof id !== 'string' || typeof name !== 'string' || typeof incoming !== 'string' || !(installed === null || typeof installed === 'string')
-      || typeof relation !== 'string' || !RELATIONS.includes(relation) || typeof confirmation !== 'string'
-      || confirmation.length !== 129 || !IMPORT_CONFIRMATION.test(confirmation)) throw bad();
-    return { index, source, file, id, name, incomingVersion: incoming, installedVersion: installed, relation: relation as PackageRelation, confirmation };
+    if ('error' in row) return { index, source, file, error: row.error };
+    const { id, name, incoming_version: incomingVersion, installed_version: installedVersion, relation, confirmation } = row;
+    return { index, source, file, id, name, incomingVersion, installedVersion, relation, confirmation };
   });
 }
 
@@ -416,11 +408,8 @@ async function uploadVoicePack(agentd: AgentdClient, path: string, character: st
   const r = result as Record<string, unknown> | null;
   if (r === null) throw new VoicePackFailure('internal_error', 'agentd ended the reply without a result line');
   if (r.ok !== true) throw new VoicePackFailure(typeof r.error === 'string' ? r.error : 'internal_error', r.detail);
-  const { voice_id: voiceId, version, languages, bound } = r;
-  if (typeof voiceId !== 'string' || typeof version !== 'string' || !Array.isArray(languages) || !languages.every((l) => typeof l === 'string')
-    || !isObject(bound) || typeof bound.voice_id !== 'string' || typeof bound.language !== 'string') {
-    throw new VoicePackFailure('internal_error', `agentd sent no pack: ${JSON.stringify(r)}`);
-  }
+  const { voice_id: voiceId, version, languages, bound } = r as { voice_id: string; version: string; languages: string[];
+    bound: { voice_id: string; language: string } };
   return { voiceId, version, languages, bound: { voiceId: bound.voice_id, language: bound.language } };
 }
 
@@ -495,13 +484,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (basename(catalog) !== 'current.json' || typeof ctx.library?.runTool !== 'function') return Promise.resolve(new Map());
     checkingDamage = ctx.library.runTool('character_tool.py', ['damage', '--library', dirname(catalog)]).then((reply) => {
       if (reply.status !== 0) throw new ToolError(reply.stderr);
-      const rows: unknown = JSON.parse(reply.last);
-      if (!Array.isArray(rows)) throw new Error('invalid damage scan');
-      return new Map(rows.map((row: unknown) => {
-        if (!isObject(row) || characterArg(row.id) === null || typeof row.definition !== 'string' ||
-          typeof row.selection !== 'string' || !/^[a-f0-9]{64}$/.test(row.selection)) throw new Error('invalid damage entry');
-        return [row.id as string, { definition: row.definition, selection: row.selection }];
-      }));
+      const rows = JSON.parse(reply.last) as { id: string; definition: string; selection: string }[];
+      return new Map(rows.map((row) => [row.id, { definition: row.definition, selection: row.selection }]));
     }).finally(() => { checkingDamage = null; });
     return checkingDamage;
   }
@@ -1164,19 +1148,19 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return { ok: false, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
       }
       const { status, body } = reply;
-      const clip = body?.clip;
-      if (status === 200 && isObject(clip) && typeof clip.id === 'string' && typeof clip.length_s === 'number') {
+      if (status === 200) {
+        const clip = body!.clip as Record<string, unknown>;
         return {
           ok: true,
           id: clip.id,
           seconds: clip.length_s,
-          frames: typeof clip.frames === 'number' ? clip.frames : 0,
-          engine: typeof clip.engine === 'string' ? clip.engine : 'auto',
-          hasHands: clip.has_hands === true,
-          hasFace: clip.has_face === true,
-          faceFrames: typeof clip.face_frames === 'number' ? clip.face_frames : 0,
-          quality: isObject(clip.quality) ? clip.quality : {},
-          timingMs: isObject(clip.timing_ms) ? clip.timing_ms : {},
+          frames: clip.frames,
+          engine: clip.engine,
+          hasHands: clip.has_hands,
+          hasFace: clip.has_face,
+          faceFrames: clip.face_frames,
+          quality: clip.quality,
+          timingMs: clip.timing_ms,
         };
       }
       if (status === 409 && body?.error === 'plugin_off') return { ok: false, reason: 'plugin_off' };
@@ -1268,41 +1252,17 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
 const SCAN_GONE: MotionFailure = { reason: 'scan_gone', detail: '识别结果已失效，请重新导入' };
 
-/** motion_tool `mmd-detail`'s detail as `mmd.detail` sends it (web `MmdDetail`); `internal` when its shape is not that. */
+/** motion_tool `mmd-detail`'s detail as `mmd.detail` sends it (web `MmdDetail`). */
 function mmdDetail(line: Record<string, unknown>): Record<string, unknown> {
-  const bad = () => new MotionFailureError({ reason: 'internal', detail: `motion_tool printed no detail: ${JSON.stringify(line)}` });
-  const object = (v: unknown): Record<string, unknown> => {
-    if (isObject(v)) return v;
-    throw bad();
-  };
-  const of = <T>(is: (v: unknown) => v is T) => (v: unknown): T => {
-    if (is(v)) return v;
-    throw bad();
-  };
-  const text = of((v): v is string => typeof v === 'string'), flag = of((v): v is boolean => typeof v === 'boolean');
-  const number = of((v): v is number => typeof v === 'number');
-  const list = <T>(item: (v: unknown) => T) => (v: unknown): T[] => {
-    if (Array.isArray(v)) return v.map(item);
-    throw bad();
-  };
-  const orNull = <T>(v: unknown, read: (v: unknown) => T): T | null => (v === null ? null : read(v));
-  const d = object(line.detail), lanes = object(d.lanes);
+  const d = line.detail as { id: string; source: string | null;
+    face: { mapped: string[]; unmapped: string[]; blink_from_dance: boolean } | null; camera: { cuts: number[]; fov_deg: number[] } | null;
+    bgm: { name: string; offset_s: number | null } | null; lanes: { bins: number; mouth: number[] | null; loudness: number[] | null } };
   return {
-    id: text(d.id), source: orNull(d.source, text),
-    face: orNull(d.face, (v) => {
-      const f = object(v);
-      return { mapped: list(text)(f.mapped), unmapped: list(text)(f.unmapped), blinkFromDance: flag(f.blink_from_dance) };
-    }),
-    camera: orNull(d.camera, (v) => {
-      const c = object(v), fov = list(number)(c.fov_deg);
-      if (fov.length !== 2) throw bad();
-      return { cuts: list(number)(c.cuts), fovDeg: fov };
-    }),
-    bgm: orNull(d.bgm, (v) => {
-      const b = object(v);
-      return { name: text(b.name), offsetS: orNull(b.offset_s, number) };
-    }),
-    lanes: { bins: number(lanes.bins), mouth: orNull(lanes.mouth, list(number)), loudness: orNull(lanes.loudness, list(number)) },
+    id: d.id, source: d.source,
+    face: d.face && { mapped: d.face.mapped, unmapped: d.face.unmapped, blinkFromDance: d.face.blink_from_dance },
+    camera: d.camera && { cuts: d.camera.cuts, fovDeg: d.camera.fov_deg },
+    bgm: d.bgm && { name: d.bgm.name, offsetS: d.bgm.offset_s },
+    lanes: d.lanes,
   };
 }
 

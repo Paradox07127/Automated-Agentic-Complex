@@ -365,10 +365,7 @@ class IdleConnection(sqlite3.Connection):
             super().close()
 
 
-# MIGRATIONS[i](db) takes the user store from PRAGMA user_version i + 1 to i + 2, inside open_store's transaction.
-# Only append: a released entry and its number never change. SCHEMA stays the newest shape and runs after them.
-MIGRATIONS = ()
-USER_VERSION = 1 + len(MIGRATIONS)
+USER_VERSION = 1
 
 
 class NewerStoreError(Exception):
@@ -380,8 +377,7 @@ class NewerStoreError(Exception):
 
 
 def open_store(path):
-    """The user store at path, created at USER_VERSION or migrated to it; NewerStoreError, the file untouched, when a
-    newer agentd wrote it. user_version 0 with tables is a store from before versions, which is version 1."""
+    """The user store at path, at USER_VERSION; NewerStoreError, the file untouched, when a newer agentd wrote it."""
     os.close(os.open(path, os.O_CREAT, 0o600))  # created private before SQLite opens it
     db = sqlite3.connect(str(path), check_same_thread=False, factory=IdleConnection)
     version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -395,10 +391,6 @@ def open_store(path):
     db.execute("PRAGMA mmap_size=268435456")
     with db:
         db.execute("BEGIN IMMEDIATE")
-        if version == 0:
-            version = 1 if db.execute("SELECT 1 FROM sqlite_master").fetchone() else USER_VERSION
-        for migrate in MIGRATIONS[version - 1:]:
-            migrate(db)
         for statement in SCHEMA:
             db.execute(statement)
         db.execute(f"PRAGMA user_version = {USER_VERSION}")

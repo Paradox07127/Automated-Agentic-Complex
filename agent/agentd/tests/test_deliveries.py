@@ -120,6 +120,14 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(self.jobs.get(job['job_id'])['state'],'needs_review')
         self.assertIsNone(viewed['decided_at'])
 
+    def test_a_failing_notifier_raises_after_the_receipt_is_committed(self):
+        _, delivery = self.produce_job()
+        def fail(event): raise RuntimeError('notifier broke')
+        self.service.emit = fail
+        with self.assertRaisesRegex(RuntimeError, 'notifier broke'):
+            self.service.receipt(delivery['delivery_id'], 'viewed', **self.version(delivery))
+        self.assertEqual(self.service.get(delivery['delivery_id'])['state'], 'viewed')
+
     def test_accept_is_one_transaction_and_preserves_verification_evidence(self):
         goal = self.jobs.create_goal('Goal', 'Finish the report')
         job, delivery = self.produce_job(goal=goal['goal_id'])
