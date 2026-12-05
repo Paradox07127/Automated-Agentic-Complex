@@ -17,11 +17,20 @@ test('通讯窗: the input follows the panel theme, and nothing in it runs out s
     const dialog = comm.getByRole('dialog', { name: '快速输入' });
     await expect(dialog).toBeVisible();
     colors.push(await dialog.getByRole('textbox').evaluate((el) => getComputedStyle(el).color));
-    expect(await comm.evaluate((c) => c.scrollWidth - c.clientWidth), theme).toBe(0);
+    // ✕ sits on the corner, half out of the window by design; everything else stays inside its right edge.
+    const close = comm.getByRole('button', { name: '关闭', exact: true });
+    const out = await comm.evaluate((c) => {
+      const right = c.getBoundingClientRect().right;
+      const x = c.querySelector('[aria-label="关闭"]')!.parentElement!;
+      return [...c.querySelectorAll('*')].filter((el) => !x.contains(el) && el.getBoundingClientRect().right > right + 0.5).length;
+    });
+    expect(out, theme).toBe(0);
     const panel = (await page.locator('[data-surface-root="bubble"]').boundingBox())!;
-    const box = (await comm.boundingBox())!;
-    expect(box.x + box.width, theme).toBeLessThanOrEqual(panel.x + panel.width);
-    expect(box.y + box.height, theme).toBeLessThanOrEqual(panel.y + panel.height);
+    for (const box of [(await comm.boundingBox())!, (await close.boundingBox())!]) {
+      expect(box.x + box.width, theme).toBeLessThanOrEqual(panel.x + panel.width);
+      expect(box.y, theme).toBeGreaterThanOrEqual(panel.y);
+      expect(box.y + box.height, theme).toBeLessThanOrEqual(panel.y + panel.height);
+    }
   }
   expect(colors[0]).not.toBe(colors[1]);
 });
