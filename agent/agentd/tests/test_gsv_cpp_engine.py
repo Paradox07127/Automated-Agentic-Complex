@@ -85,8 +85,8 @@ class Case(unittest.TestCase):
         package = self.repository.package("voiced")
         return package, package.components["voice"]["model"]["languages"]["zh"]
 
-    def voice_name(self, version="1.0.0"):
-        return f"voiced-zh-{version}"
+    def voice_name(self, version="1.0.0", variant="v5turbo"):
+        return f"voiced-zh-{variant}-{version}"
 
     def install_copy(self, change, replace=False):
         """Installs a copy of the fixture after change(definition, its directory)."""
@@ -96,10 +96,6 @@ class Case(unittest.TestCase):
         change(definition, copy)
         (copy / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
         self.library.install(copy, replace=replace)
-
-
-def v5dev(definition, copy):
-    definition["components"]["voice"]["model"]["variant"] = "v5dev"
 
 
 def wav_header(fmt_size=16, fmt=1, channels=1, rate=48000, chunk=b"data"):
@@ -188,13 +184,13 @@ def clause(voice="voiced"):
 
 
 class EngineTest(Case):
-    def make(self, **env):
+    def make(self, variant="v5turbo", **env):
         procs = FakeProcesses(FAKE_SERVER, sys.executable, FAKE_SIDECAR, models_dir=self.base.root,
                               library_dir=self.repository.catalog.parent, state_dir=self.state_dir,
                               env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU, **env})
         self.addCleanup(procs.stop)
         relay = SpeechRelay(None, epoch=1, character="voiced", language="zh",
-                            engine=lambda relay: GsvCppEngine(self.base, procs, self.repository))
+                            engine=lambda relay: GsvCppEngine(self.base, procs, self.repository, variant))
         voice = EngineVoice(relay, base=self.base, processes=procs)
         relay.on_event = lambda kind, speech_id, attrs: voice.on_speech(kind, attrs)
         return procs, relay, voice
@@ -308,7 +304,7 @@ class EngineTest(Case):
         self.assertEqual(tts["body"]["voice"], self.voice_name(), "the zh model, the only one the voice has")
         self.assertEqual(lines[0]["lang"], "en")
 
-    def test_tts_always_sends_the_v5turbo_steps_and_cfg(self):
+    def test_tts_sends_the_v5turbo_steps_and_cfg(self):
         procs, relay, voice = self.make()
         relay.speak("line-1", "你好。")
         collect(relay, 60)
@@ -316,13 +312,13 @@ class EngineTest(Case):
         self.assertEqual((tts["body"].get("sample_steps"), tts["body"].get("cfg_rate")), (4, 0),
                          "a stream without them answers 200 with no audio")
 
-    def test_a_v5dev_voice_streams_with_the_v5dev_steps_and_cfg(self):
-        self.install_copy(v5dev, replace=True)
-        procs, relay, voice = self.make()
+    def test_under_v5dev_the_same_package_streams_with_the_v5dev_steps_and_cfg(self):
+        procs, relay, voice = self.make("v5dev")
         relay.speak("line-1", "你好。")
         collect(relay, 60)
         [tts] = self.records("tts")
         self.assertEqual((tts["body"].get("sample_steps"), tts["body"].get("cfg_rate")), (32, 1.3))
+        self.assertEqual(tts["body"]["voice"], self.voice_name(variant="v5dev"))
 
     def test_a_stream_whose_synthesis_fails_after_its_first_segment_is_not_complete(self):
         procs, relay, voice = self.make(FAKE_GSV_TTS_FAIL="1")
@@ -347,7 +343,7 @@ class RegistrationTest(Case):
 
     def test_the_manifest_names_the_package_ar_and_the_base_files(self):
         package, entry = self.model_entry()
-        self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh")), self.voice_name())
+        self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo")), self.voice_name())
         document = json.loads(self.manifest().read_bytes())
         ar = package.resolve(entry["ar"])
         self.assertEqual(document, {"name": self.voice_name(), "version": "v5turbo", "ar": plain_path(ar),
@@ -357,11 +353,11 @@ class RegistrationTest(Case):
         for key, name in BASE_FILES.items():
             self.assertEqual(os.path.normpath(self.manifest().parent / document[key]), str(self.base.root / name))
         written = self.manifest().stat().st_ino
-        register(self.base.root, voice_model(self.repository, "voiced", "zh"))
+        register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo"))
         self.assertEqual(self.manifest().stat().st_ino, written, "an unchanged voice is not written again")
 
     def test_a_new_package_version_rewrites_the_manifest(self):
-        register(self.base.root, voice_model(self.repository, "voiced", "zh"))
+        register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo"))
         before = json.loads(self.manifest().read_bytes())
         update = self.dir / "update"
         shutil.copytree(FIXTURE, update)
@@ -369,7 +365,7 @@ class RegistrationTest(Case):
         definition["version"] = "1.0.1"
         (update / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
         self.library.install(update, replace=True)
-        self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh")),
+        self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo")),
                          self.voice_name("1.0.1"))
         after = json.loads(self.manifest().read_bytes())
         self.assertEqual(after["name"], self.voice_name("1.0.1"))
@@ -382,30 +378,29 @@ class RegistrationTest(Case):
             definition["source_identity"]["character_id"] = "another"
         self.install_copy(change)
         self.assertEqual(self.repository.ids()[0], "another", "the other package comes first")
-        model = voice_model(self.repository, "voiced", "zh")
+        model = voice_model(self.repository, "voiced", "zh", "v5turbo")
         self.assertEqual(model.character, "voiced")
         self.assertEqual(model.ar, self.model_entry()[0].resolve(self.model_entry()[1]["ar"]))
 
     def test_no_model_for_another_voice_or_language(self):
-        self.assertIsNone(voice_model(self.repository, "voice_a", "zh"))
-        self.assertIsNone(voice_model(self.repository, "voiced", "ja"))
+        self.assertIsNone(voice_model(self.repository, "voice_a", "zh", "v5turbo"))
+        self.assertIsNone(voice_model(self.repository, "voiced", "ja", "v5turbo"))
 
-    def test_a_v5dev_package_registers_the_v5dev_base_files(self):
-        self.install_copy(v5dev, replace=True)
-        register(self.base.root, voice_model(self.repository, "voiced", "zh"))
+    def test_under_v5dev_the_package_ar_registers_with_the_v5dev_base_files(self):
+        register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo"))
+        self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5dev")),
+                         self.voice_name(variant="v5dev"), "a new name, so gsv_server reads the manifest again")
         document = json.loads(self.manifest().read_bytes())
         self.assertEqual(document["version"], "v5dev")
+        self.assertEqual(document["ar"], plain_path(self.model_entry()[0].resolve(self.model_entry()[1]["ar"])))
         self.assertEqual({key: document[key] for key in BASE_FILES},
                          {**{key: f"../../{name}" for key, name in BASE_FILES.items()},
                           "cond": "../../gsv-v5dev-cond-f16.gguf", "dit": "../../gsv-v5dev-dit-f16all.gguf",
                           "refcode": "../../gsv-v5dev-refcode.gguf"})
 
-    def test_a_package_of_an_unknown_variant_has_no_model_and_says_so_once_in_the_log(self):
-        self.repository.package("voiced").components["voice"]["model"]["variant"] = "v6"  # as a tolerant load leaves it
-        with self.assertLogs("voice.providers.gsv_cpp", "WARNING") as logged:
-            self.assertIsNone(voice_model(self.repository, "voiced", "zh"))
-        self.assertEqual(len(logged.records), 1)
-        self.assertIn("v6", logged.output[0])
+    def test_the_setting_not_the_package_picks_the_variant(self):
+        self.repository.package("voiced").components["voice"]["model"]["variant"] = "v5dev"
+        self.assertEqual(voice_model(self.repository, "voiced", "zh", "v5turbo").variant, "v5turbo")
 
 
 class StreamTest(Case):
@@ -414,7 +409,7 @@ class StreamTest(Case):
     def engine(self, tts=b""):
         server = Server(self, tts)
         processes = Ready(server.url)
-        return server, processes, GsvCppEngine(self.base, processes, self.repository)
+        return server, processes, GsvCppEngine(self.base, processes, self.repository, "v5turbo")
 
     def test_a_stream_closed_before_its_first_next_opens_nothing(self):
         server, processes, engine = self.engine(wav_header() + bytes(4800))
@@ -466,14 +461,6 @@ class StreamTest(Case):
         server.errors, server.fail = 5, True
         self.assertEqual(self.failure(engine), "synthesis_failed")
 
-    def test_a_voice_of_an_unknown_variant_is_text_only_and_asks_the_server_nothing(self):
-        server, processes, engine = self.engine(wav_header() + bytes(4800))
-        self.repository.package("voiced").components["voice"]["model"]["variant"] = "v6"
-        with self.assertLogs("voice.providers.gsv_cpp", "WARNING"):
-            self.assertEqual(self.failure(engine), "no_voice_model")
-            engine.warm("voiced", "zh")
-        self.assertEqual(server.requests, [])
-
     def test_a_timed_out_stream_makes_the_next_health_check_ask_the_server(self):
         server, processes, engine = self.engine(wav_header() + bytes(4800))
         for name, value in (("STREAM_S", 0.5), ("HEALTH_S", 0.5)):
@@ -508,7 +495,7 @@ class ProviderTest(Case):
         return Namespace(**{"character": "voiced", "tts_url": None, "tts_ensure_host": None, "tts_ensure_script": None,
                             "gsv_server": "/opt/gsv_server", "gsv_sidecar_python": "/opt/python3",
                             "gsv_sidecar_script": "/opt/text_sidecar.py", "state_dir": str(self.state_dir),
-                            **changes})
+                            "gsv_variant": "v5turbo", **changes})
 
     def test_the_global_provider_speaks_for_every_character_whatever_her_package_carries(self):
         self.assertEqual(self.bindings("gsv_remote").effective("voiced")["voice"],
@@ -538,6 +525,21 @@ class ProviderTest(Case):
                                           None)
                     self.assertIsInstance(voice, NoVoice)
                     self.assertEqual(voice.state().wire(0.0)["reason"], "not_configured:gsv_cpp")
+
+    def test_the_base_model_downloads_the_v5dev_files_only_under_v5dev(self):
+        local = voice_provider.paths.local_support_dir
+        voice_provider.paths.local_support_dir = lambda: self.dir / "support"
+        self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
+        names = {}
+        for variant in ("v5turbo", "v5dev"):
+            voice = make_provider(self.args(gsv_variant=variant), self.bindings(), "voiced", 7, None)
+            self.addCleanup(voice.close)
+            names[variant] = {f.name for f in voice.base.manifest.files}
+            self.assertEqual(voice.relay().engine.variant, variant)
+        dev = {"gsv-v5dev-cond-f16.gguf", "gsv-v5dev-dit-f16all.gguf", "gsv-v5dev-refcode.gguf"}
+        self.assertEqual(names["v5dev"] - names["v5turbo"], dev)
+        self.assertFalse(names["v5turbo"] & dev)
+        self.assertTrue(set(BASE_FILES.values()) <= names["v5dev"], "gsv_server loads its default voice from them")
 
     def test_gsv_cpp_runs_without_a_tts_url_from_the_base_model(self):
         local = voice_provider.paths.local_support_dir
@@ -595,9 +597,10 @@ class PackageRoutesTest(Case):
              "defaults": {"temperature": 1.0, "top_k": 15, "sample_steps": 4, "cfg_rate": 0},
              "default_reference_id": "zh",
              "references": [{"id": "zh", "duration_s": 0.01, "text": entry["reference"]["text"]}]}]})
-        self.install_copy(v5dev, replace=True)
-        defaults = self.request("GET", "/characters/voiced/voice")[1]["service"]["profiles"][0]["defaults"]
-        self.assertEqual(defaults, {"temperature": 1.0, "top_k": 15, "sample_steps": 32, "cfg_rate": 1.3})
+        self.server.gsv_variant = "v5dev"
+        [profile] = self.request("GET", "/characters/voiced/voice")[1]["service"]["profiles"]
+        self.assertEqual((profile["variant"], profile["defaults"]),
+                         ("v5dev", {"temperature": 1.0, "top_k": 15, "sample_steps": 32, "cfg_rate": 1.3}))
 
     def test_the_reference_is_her_package_s_clip_of_the_language(self):
         package, entry = self.model_entry()
@@ -734,7 +737,7 @@ class SwitchTest(Case):
         self.assertEqual(manifest["ar"], plain_path(package.resolve(package.components["voice"]["model"]["languages"]
                                                                     ["zh"]["ar"])))
         self.assertNotEqual(manifest["ar"], plain_path(self.model_entry()[0].resolve(self.model_entry()[1]["ar"])))
-        self.assertIn(("GET", "/set_gpt_weights?weights_path=another-zh-1.0.0"), server.requests)
+        self.assertIn(("GET", "/set_gpt_weights?weights_path=another-zh-v5turbo-1.0.0"), server.requests)
 
     def test_a_switch_between_gsv_cpp_characters_keeps_the_voice(self):
         old = self.start("voiced")

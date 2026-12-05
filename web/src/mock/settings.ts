@@ -59,6 +59,7 @@ const ROWS: Row[] = [
   ['login', 'about', '登录后自动启动', true, 'none'],
   ['proxy', 'services', '代理', '', 'backend'],
   ['voiceProvider', 'services', '语音合成', 'gsv_cpp', 'backend', VOICE_PROVIDERS.map((p): [string, string] => [p.value, p.label])],
+  ['gsvVariant', 'services', '合成档位', 'v5turbo', 'backend', [['v5turbo', '快速'], ['v5dev', '细腻']]],
   ['appTheme', 'display', '界面主题', 'system', 'none', [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']]],
   ['winBg', 'display', '窗口背景', 'glass', 'none', [['glass', '磨砂'], ['opaque', '不透明']]],
   ['glassAlpha', 'display', '磨砂强度', 55, 'none', { min: 35, max: 75, step: 1, format: 'points' }],

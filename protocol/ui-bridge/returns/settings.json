@@ -72,6 +72,7 @@
         "proactive": "value",
         "proxy": "value",
         "voiceProvider": "value",
+        "gsvVariant": "value",
         "n_done": "value",
         "n_appr": "value",
         "n_err": "value",

@@ -323,7 +323,7 @@ describe('声线 tab on each voice interface', () => {
     expect(iface.textContent).toContain('GPT-SoVITS 接口 │ 应用内置');
     await waitFor(() => expect(lamp(iface)).toBe('能念'));
     expect(rowIds()).toEqual(['voice_interface', 'voice_model', 'voice_reference']);
-    expect(screen.getByRole('group', { name: '声音模型' }).textContent).toBe('声音模型角色包自带 │ v5turbo │ 中文、日文');
+    expect(screen.getByRole('group', { name: '声音模型' }).textContent).toBe('声音模型角色包自带 │ 快速 │ 中文、日文');
     expect(screen.getByRole('group', { name: '参考音频' }).textContent).toContain('平静地说完这一句，语气放松一点就好。');
     expect(screen.queryByRole('button', { name: '参考音频' })).toBeNull();
     expect(screen.getByRole('button', { name: '高级参数' })).toBeTruthy();

@@ -215,6 +215,8 @@ export interface Config {
   mute: boolean;
   /** agentd's `--voice-provider`, the TTS engine every character speaks through. */
   voiceProvider: VoiceProvider;
+  /** The base model the built-in engine runs every voice on: v5turbo (4 steps) or v5dev (32 steps). */
+  gsvVariant: GsvVariant;
   agentdStateDir: string;
   /** `services`, each id it leaves out at its default. */
   services: Record<ServiceId, ServiceRecord>;
@@ -256,6 +258,12 @@ const voiceProvider: Check<VoiceProvider> = (v, path) => {
     throw new ConfigError(`字段 ${path} 不是 gsv_cpp、gsv_api、openai_speech 或 gsv_remote`);
   }
   return v as VoiceProvider;
+};
+const GSV_VARIANTS = ['v5turbo', 'v5dev'] as const;
+export type GsvVariant = typeof GSV_VARIANTS[number];
+const gsvVariant: Check<GsvVariant> = (v, path) => {
+  if (!GSV_VARIANTS.includes(str(v, path) as GsvVariant)) throw new ConfigError(`字段 ${path} 不是 v5turbo 或 v5dev`);
+  return v as GsvVariant;
 };
 const plugins: Check<Plugins> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
@@ -378,6 +386,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const proxyUrl = validProxyUrl(proxy) ? canonicalProxyUrl(proxy) : '';
   const mute = live.mute;
   const voiceProviderOn = optional(o, 'voice_provider', voiceProvider, warnings) ?? DEFAULTS.voice_provider as VoiceProvider;
+  const gsvVariantOn = optional(o, 'gsv_variant', gsvVariant, warnings) ?? DEFAULTS.gsv_variant as GsvVariant;
   const agentdStateDir = optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir;
   const servicesOn = optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS;
   const devResources = optional(o, 'dev_resources', str, warnings) ?? null;
@@ -388,7 +397,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     ...(damagedStartup !== undefined && { damagedStartup }),
     missingComponents, characterLibraryMissing, agentdPort, supportDir, interactionPreset, plugins: pluginsOn,
     sharePageText, shareWindowText, shareTypedText, shareActions, shareAgentSessions, shareScreenshots, redactSensitive, proactiveSpeech,
-    proxyUrl, mute, voiceProvider: voiceProviderOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
+    proxyUrl, mute, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
   };
 }
 

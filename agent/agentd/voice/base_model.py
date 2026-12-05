@@ -62,10 +62,11 @@ def _relative(path):
     return isinstance(path, str) and all(_NAME.fullmatch(part) for part in path.split("/"))
 
 
-def load_manifest(doc):
-    """The Manifest of a decoded JSON document {"version", "files": [{"name", "url", "sha256", "bytes", "unpack"?}]};
-    ValueError when the version is not a plain name, a name or unpack not plain names joined by "/", an unpack not on a
-    .tar.gz or overlapping another file or unpack, a url not http(s), a sha256 not 64 hex or bytes not above 0."""
+def load_manifest(doc, variant=None):
+    """The Manifest of a decoded JSON document {"version", "files": [{"name", "url", "sha256", "bytes", "unpack"?,
+    "variant"?}]}, with the files that name no variant and those of variant; ValueError when the version is not a plain
+    name, a name or unpack not plain names joined by "/", an unpack not on a .tar.gz or overlapping another file or
+    unpack, a url not http(s), a sha256 not 64 hex or bytes not above 0."""
     version = doc.get("version")
     if not isinstance(version, str) or not _NAME.fullmatch(version):
         raise ValueError(f"manifest version {version!r} is not a plain name")
@@ -85,7 +86,8 @@ def load_manifest(doc):
             raise ValueError(f"{name}: sha256 {sha!r} is not 64 hex digits")
         if type(size) is not int or size <= 0:
             raise ValueError(f"{name}: bytes {size!r} is not above 0")
-        out.append(ManifestFile(name, url, sha.lower(), size, unpack))
+        if entry.get("variant", variant) == variant:
+            out.append(ManifestFile(name, url, sha.lower(), size, unpack))
     if len({f.name for f in out}) != len(out):
         raise ValueError("manifest names a file twice")
     for f in out:

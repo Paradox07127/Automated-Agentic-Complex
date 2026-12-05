@@ -509,7 +509,7 @@ function VoiceBody({ character, voice, provider, tab, toast, pack, onSaved }: Vo
         </SRow>
         {provider === 'gsv_cpp' && (
           <>
-            {row('voice_model', '声音模型', <span className={styles.pack}>{prof ? ['角色包自带', prof.variant, langs].filter(Boolean).join(' │ ') : '—'}</span>)}
+            {row('voice_model', '声音模型', <span className={styles.pack}>{prof ? ['角色包自带', VARIANT[prof.variant], langs].filter(Boolean).join(' │ ') : '—'}</span>)}
             {row(
               'voice_reference',
               '参考音频',

@@ -233,7 +233,7 @@ class LocalEngineRouteTest(Case):
                               env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU, **env})
         self.addCleanup(procs.stop)
         self.server.speech = SpeechRelay(None, epoch=1, character="voiced", language="zh", token="saved-token",
-                                         engine=lambda relay: GsvCppEngine(self.base, procs, self.repository))
+                                         engine=lambda relay: GsvCppEngine(self.base, procs, self.repository, "v5turbo"))
         return procs
 
     def records(self, who):

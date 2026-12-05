@@ -34,10 +34,10 @@
 }
 ```
 
-- `engine` 取 `voice_model.engines`。`variant` 取 `voice_model.variants`，是 AR 所属的 gsv.cpp 代际，必须和引擎的共用底模同一代；含义与声线包（`endfield-voice-pack/v1`）档位的 `variant` 相同。
+- `engine` 取 `voice_model.engines`。`variant` 取 `voice_model.variants`，记 AR 训练时配的底模。两档底模提出的语义 token 相同，AR 两档通用：内置引擎按设置「合成档位」选底模，不读这个字段。
 - `languages` 的键取 `voice_model.languages`，非空，且包含 `language`。每种语言一个 AR（GGUF）和一段参考音；`reference.text` 是参考音的文字，不能为空。
 - `ar` 和 `reference` 是普通的文件引用。加载包时不读它们；gsv.cpp 载入声线时读。
-- 共用底模（BERT、HuBERT、cond、DiT、refcode、vocoder、前端数据）不进包，第一次用声线时下载一次。gsv.cpp 自己的 `models/voices/<id>-<language>/manifest.json` 用到声线时生成，不放在包里。声线名是 `<id>-<language>-<version>`：同一版本重装后，运行中的 gsv_server 沿用已载入的模型。
+- 共用底模（BERT、HuBERT、cond、DiT、refcode、vocoder、前端数据）不进包，第一次用声线时下载一次；v5dev 的 cond、DiT、refcode 第一次选细腻档时再下载。gsv.cpp 自己的 `models/voices/<id>-<language>/manifest.json` 用到声线时生成，不放在包里。声线名是 `<id>-<language>-<档位>-<version>`：同一版本重装后，运行中的 gsv_server 沿用已载入的模型。
 
 失败码：`invalid_voice_profile`（缺 `character` 或 `language`）、`invalid_voice_model`（`model` 或某个语言条目的形状不对）、`unknown_voice_engine`、`unknown_voice_model_variant`、`voice_language_not_in_model`、`missing_voice_reference_text`。
 

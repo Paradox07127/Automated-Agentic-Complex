@@ -333,7 +333,7 @@ class SpeechMixin:
         if voice is None:
             found, reason = [], "no_voice"
         elif provider == "gsv_cpp":
-            profile = package_profile(bindings.repository, *voice)
+            profile = package_profile(bindings.repository, *voice, self.server.gsv_variant)
             found, reason = [] if profile is None else [profile], None
         elif provider != "gsv_remote":  # the interfaces list no profiles
             found, reason = [], None
@@ -480,7 +480,7 @@ class SpeechMixin:
         if voice is None:
             return self._json(409, {"error": "no_voice"})
         if provider == "gsv_cpp":  # the package's reference clip of the language the id names
-            model = voice_model(bindings.repository, voice[0], query["id"])
+            model = voice_model(bindings.repository, voice[0], query["id"], self.server.gsv_variant)
             if model is None:
                 return self._json(404, {"error": "no_reference"})
             error, reply = wav_reply(model.reference.read_bytes())

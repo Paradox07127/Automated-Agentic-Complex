@@ -462,7 +462,7 @@ class LocalEngineTest(unittest.TestCase):
     """EngineVoice over the local gsv.cpp engine: processes is not None, no ensurer."""
 
     def voice(self, health, base=None, clock=None):
-        engine = GsvCppEngine(base, object(), None)
+        engine = GsvCppEngine(base, object(), None, "v5turbo")
         engine.health = lambda: health
         voice = EngineVoice(Namespace(engine=engine), clock=clock or Clock(), base=base, processes=object())
         voice.base_poll = 0.01
@@ -558,7 +558,7 @@ class MakeLocalProviderTest(unittest.TestCase):
         base.root = tmp / "base"
         args = Namespace(character="aster", tts_url=None, tts_ensure_host=None, tts_ensure_script=None,
                          gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
-                         gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"))
+                         gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"), gsv_variant="v5turbo")
         bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: voice,
                              repository=model_repository(tmp / "library" / "current.json"))
         self.warm =self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
@@ -610,7 +610,7 @@ class MakeLocalProviderTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         args = Namespace(character="aster", tts_url=None, tts_ensure_host=None, tts_ensure_script=None,
                          gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
-                         gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"))
+                         gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"), gsv_variant="v5turbo")
         bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: ("voice_a", "zh"),
                              repository=model_repository(tmp / "library" / "current.json"))
         with mock.patch.object(voice_provider.paths, "local_support_dir", lambda: tmp):

@@ -131,6 +131,8 @@ def parse_args(argv=None):
                         "--gsv-sidecar-python and --gsv-sidecar-script")
     parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
     parser.add_argument("--gsv-sidecar-script", help="gsv.cpp's tools/text_sidecar.py")
+    parser.add_argument("--gsv-variant", choices=("v5turbo", "v5dev"), default="v5turbo",
+                        help="the base model every gsv_cpp voice runs on: v5turbo, 4 steps; v5dev, 32 steps with cfg")
     parser.add_argument("--motion-url", help="External motion generation service base URL; no generated motion without it")
     parser.add_argument("--motion-ssh-host",
                         help="ssh host of the motion service whenever --motion-url is its tunnel; part of its endpoint")
@@ -618,6 +620,7 @@ def main(secret_store=None):
         server.voice = NoVoice("plugin_off")
     else:
         server.tts_urls = {service: getattr(args, f"{service}_url") for service in SERVICES.values()}
+        server.gsv_variant = args.gsv_variant
     if voice_on and args.character is not None:
         use_voice(server, args, args.character)
         server.rebuild_voice = lambda cid: use_voice(server, args, cid)

@@ -8,7 +8,6 @@ package version."""
 from dataclasses import dataclass
 import http.client
 import json
-import logging
 from pathlib import Path
 import struct
 import threading
@@ -55,20 +54,21 @@ class VoiceModel:
     character: str  # the package's id
     language: str
     package_version: str
-    variant: str  # v5turbo | v5dev
+    variant: str  # v5turbo | v5dev: the base model it runs on, which the gsv_variant setting picks
     ar: Path
     reference: Path
     reference_text: str
 
     @property
     def name(self):
-        return f"{self.character}-{self.language}-{self.package_version}"
+        return f"{self.character}-{self.language}-{self.variant}-{self.package_version}"
 
 
-def voice_model(repository, voice, language):
-    """The VoiceModel of the package whose voice component speaks as voice with a model in language: the package whose
-    id is voice, else the only other available one; None when none or several do. A model of a variant this engine
-    does not know is none, with a warning."""
+def voice_model(repository, voice, language, variant):
+    """The VoiceModel on the variant's base model of the package whose voice component speaks as voice with a model in
+    language: the package whose id is voice, else the only other available one; None when none or several do. Both
+    variants run one AR (their base models extract the same semantic tokens), so the package's own variant is not
+    read."""
     def model(cid):
         package = repository.package(cid)
         component = package.components.get("voice")
@@ -77,11 +77,7 @@ def voice_model(repository, voice, language):
         entry = component["model"]["languages"].get(language)
         if entry is None:
             return None
-        if component["model"]["variant"] not in VARIANT_FILES:
-            logging.getLogger(__name__).warning("%s %s: voice model variant %r unknown; its lines stay text only",
-                                                package.id, package.version, component["model"]["variant"])
-            return None
-        return VoiceModel(package.id, language, package.version, component["model"]["variant"],
+        return VoiceModel(package.id, language, package.version, variant,
                           package.resolve(entry["ar"]), package.resolve(entry["reference"]),
                           entry["reference"]["text"])
     ids = repository.ids()
@@ -91,11 +87,11 @@ def voice_model(repository, voice, language):
     return others[0] if len(others) == 1 else None
 
 
-def package_profile(repository, voice, language):
-    """The voice tab's profile of the package model voice_model() finds for voice in language: its variant, the
-    inference values this engine runs it with, and one reference clip per language of the model, its id the
+def package_profile(repository, voice, language, variant):
+    """The voice tab's profile of the package model voice_model() finds for voice in language on variant: the variant,
+    the inference values this engine runs it with, and one reference clip per language of the model, its id the
     language; None without such a model."""
-    model = voice_model(repository, voice, language)
+    model = voice_model(repository, voice, language, variant)
     if model is None:
         return None
     package = repository.package(model.character)
@@ -128,11 +124,12 @@ class GsvCppEngine:
     kind, provider, wire_provider = "local", "gsv_cpp", "local-gsv"
     needs_base = True
 
-    def __init__(self, base, processes, repository):
+    def __init__(self, base, processes, repository, variant):
         """base: the BaseModel gsv_server runs from; processes: its GsvCppProcesses, started ahead by the provider
         or by the first clause;
-        repository: the character packages whose voice models it speaks."""
-        self.base, self.processes, self.repository = base, processes, repository
+        repository: the character packages whose voice models it speaks; variant: the base model's v5turbo or v5dev
+        every voice runs on."""
+        self.base, self.processes, self.repository, self.variant = base, processes, repository, variant
         self._lock = threading.Lock()
         self._silent = None  # the URL of the ready gsv_server a request to which timed out, until its /health answers
 
@@ -146,7 +143,7 @@ class GsvCppEngine:
         status = self.processes.wait_for(lambda s: s.state in (READY, FAILED, STOPPED), None)
         if status.state != READY:
             return
-        model = voice_model(self.repository, voice, language)
+        model = voice_model(self.repository, voice, language, self.variant)
         if model is None:
             return
         text = WARM_TEXTS.get(language, model.reference_text)
@@ -281,7 +278,7 @@ class _Stream(ClauseStream):
         """The /tts stream past its WAV header, after the voice is registered, the processes are ready and gsv_server
         has switched to the voice; None when closed first."""
         request, engine = self.request, self.engine
-        model = voice_model(engine.repository, request.voice, request.language)
+        model = voice_model(engine.repository, request.voice, request.language, engine.variant)
         if model is None:
             raise EngineError("no_voice_model")
         name = register(engine.base.root, model)

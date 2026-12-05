@@ -320,6 +320,18 @@ describe('settings › 服务 cards', () => {
     expect(fields()).toEqual([]);
   });
 
+  it('under 应用内置 offer 合成档位, 快速 or 细腻, which writes gsvVariant; a service of its own has none', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp', gsvVariant: 'v5turbo' } };
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    draw(ALL_OFF, NONE);
+    const row = within(card(VOICE)).getByRole('group', { name: '合成档位' });
+    expect(within(row).getAllByRole('radio').map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([['快速', 'true'], ['细腻', 'false']]);
+    await click(within(row).getByRole('radio', { name: '细腻' }));
+    expect(save).toHaveBeenLastCalledWith({ gsvVariant: 'v5dev' });
+    await click(within(within(card(VOICE)).getByRole('radiogroup', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    expect(within(card(VOICE)).queryByRole('group', { name: '合成档位' })).toBeNull();
+  });
+
   it('leave the 口型同步接口\'s 接法 unpicked for an off record and light it as 未填写地址', () => {
     draw(ALL_OFF, NONE);
     expect(pickedVoice()).toBeUndefined();

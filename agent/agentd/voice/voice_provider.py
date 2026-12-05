@@ -342,7 +342,7 @@ def make_provider(args, bindings, character, epoch, token):
                                  getattr(args, f"{service}_ensure_script"))
     base = None
     if getattr(ENGINES[provider], "needs_base", False):
-        manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()))
+        manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()), args.gsv_variant)
         base = BaseModel(root_for(paths.local_support_dir(), manifest), manifest)
     engine, processes = ENGINES[provider], None
     if local:
@@ -355,7 +355,7 @@ def make_provider(args, bindings, character, epoch, token):
         processes = GsvCppProcesses(args.gsv_server, args.gsv_sidecar_python, args.gsv_sidecar_script,
                                     models_dir=base.root, library_dir=repository.catalog.parent if repository.catalog else base.root,
                                     state_dir=args.state_dir, env={k: plain_path(v) for k, v in env.items()})
-        engine = lambda relay: GsvCppEngine(base, processes, repository)  # noqa: E731
+        engine = lambda relay: GsvCppEngine(base, processes, repository, args.gsv_variant)  # noqa: E731
     elif provider == "gsv_api":
         engine = lambda relay: GsvApiEngine(relay, bindings.api_voice)  # noqa: E731
     elif provider == "openai_speech":

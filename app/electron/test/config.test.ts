@@ -66,7 +66,7 @@ test('startup keeps the exact damaged preference and can tell agentd to launch w
 test('agentd gets --gsv-server, --gsv-sidecar-python <config.python> and --gsv-sidecar-script only when both gsv paths are set', () => {
   const gsv = (o: Record<string, unknown>) => {
     const args = agentdArguments(parse({ ...ASTER, ...o }), { launcherScript: 'l.py', parentPid: 1, uid: 501, character: 'aster' });
-    return args.flatMap((a, i) => (a.startsWith('--gsv-') ? [a, args[i + 1]] : []));
+    return args.flatMap((a, i) => (a.startsWith('--gsv-') && a !== '--gsv-variant' ? [a, args[i + 1]] : []));
   };
   const server = '/app/components/voice.gsv/payload/bin/gsv_server';
   const script = '/app/components/voice.gsv/payload/text-frontend/tools/text_sidecar.py';
@@ -235,6 +235,13 @@ test('voice_provider is gsv_cpp, gsv_api, openai_speech or gsv_remote; absent is
     const c = parse({ ...ASTER, voice_provider: given });
     assert.deepEqual([c.voiceProvider, c.warnings], ['gsv_cpp', [warning]], String(given));
   }
+});
+
+test('gsv_variant is v5turbo or v5dev; absent is v5turbo, another value v5turbo with a warning', () => {
+  assert.deepEqual([parse(ASTER).gsvVariant, parse(ASTER).warnings], ['v5turbo', []]);
+  assert.equal(parse({ ...ASTER, gsv_variant: 'v5dev' }).gsvVariant, 'v5dev');
+  const c = parse({ ...ASTER, gsv_variant: 'v6' });
+  assert.deepEqual([c.gsvVariant, c.warnings], ['v5turbo', ['字段 gsv_variant 不是 v5turbo 或 v5dev，用默认值']]);
 });
 
 test('components_index is an http(s) address agentd takes', () => {

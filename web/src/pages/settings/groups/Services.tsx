@@ -9,6 +9,7 @@ import { GameSeg, StatusLamp } from '../../../ui/game';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
+import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { ComponentLine, Progress, VOICE_ENGINE, type Components } from './Components';
@@ -49,6 +50,7 @@ const SERVICE_MODES = MODES.filter((m) => m.value !== 'off');
 /** The GPT-SoVITS 接口 also runs on the built-in engine. */
 const BUILTIN = 'builtin';
 const GSV_MODES = [{ value: BUILTIN, label: '应用内置' }, ...SERVICE_MODES];
+const GSV_VARIANTS = [{ value: 'v5turbo', label: '快速' }, { value: 'v5dev', label: '细腻' }];
 const MODE_LABEL = Object.fromEntries(MODES.map((m) => [m.value, m.label])) as Record<ServiceMode, string>;
 
 const STATE: Record<string, [VisualStateKey, string]> = {
@@ -345,6 +347,13 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
         {builtin && (
           <>
             {engine && components && <ComponentLine c={components} row={engine} info="首次使用前会下载约 2.4 GB 的底模。" />}
+            <SetRow
+              id="gsvVariant"
+              title={labelOf('gsvVariant')}
+              desc="快速出声快；细腻每句计算更多，出声更慢"
+              info="细腻第一次使用时另外下载约 0.8 GB 的底模。显卡较弱时细腻可能跟不上播放，说话会断续。改动在重启后台后生效。"
+              control={<GameSeg variant="setting" label={labelOf('gsvVariant')} value={String(model.value('gsvVariant'))} options={GSV_VARIANTS} disabled={ro} onChange={(v) => model.set('gsvVariant', v)} />}
+            />
             {diag.voiceBase !== null && (
               <SetRow id="voiceBase" title="底模" control={<Progress pct={Math.round(diag.voiceBase * 100)} label="底模下载进度" />} />
             )}

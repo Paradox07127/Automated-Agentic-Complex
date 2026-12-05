@@ -126,7 +126,7 @@ class MakeProviderBaseTest(unittest.TestCase):
     def test_an_engine_that_needs_the_base_gets_it_under_the_local_support_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
             args = Namespace(tts_url="http://127.0.0.1:9888", tts_ensure_host=None, tts_ensure_script=None,
-                             character="aster", tts_token_file=str(Path(tmp) / "tts-token"))
+                             character="aster", tts_token_file=str(Path(tmp) / "tts-token"), gsv_variant="v5turbo")
             original = dict(voice_provider.ENGINES)
             voice_provider.ENGINES["fake_local"] = NeedsBase
             self.enterContext(mock.patch.dict(voice_provider.SERVICES, {"fake_local": "tts"}))

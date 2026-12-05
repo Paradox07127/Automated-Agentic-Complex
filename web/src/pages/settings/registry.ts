@@ -176,6 +176,7 @@ const RAW: Raw[] = [
   ['workspace', 'kernel', '运行', '工作区', 'workspace 工作目录 文件夹 AgenticComplex'],
   ['exe', 'kernel', '运行', '可执行文件', '路径'],
   ['voiceProvider', 'services', '服务', '语音合成', '语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模'],
+  ['gsvVariant', 'services', '服务', '合成档位', '快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成'],
   ['svc_tts', 'services', '服务', '语音合成', 'tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 ssh 隧道 本机 命令 启动脚本 日志 令牌 API Key 测试'],
   ['svc_motion', 'services', '服务', '动作服务', 'Kimodo 动作 地址 ssh 隧道 本机 命令 启动脚本 日志'],
   ['motionToken', 'services', '服务', '动作服务令牌', 'Kimodo 动作 令牌 token'],
