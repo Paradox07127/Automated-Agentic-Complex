@@ -405,7 +405,7 @@ def mmd_sync(args):
                 current = bumped(package, current)
                 for entry in failed: entry["failures"][package.id]["package_sha256"] = current.sha256
                 bar.show("publish", SYNC_ENTRIES)
-                library.upgrade(current.root, package.sha256)
+                library.upgrade(current.root)
                 result["version"] = current.version
             if json.dumps(doc, sort_keys=True) != original: save_mmd(library, doc)
             bar.show("publish", 1)
@@ -475,7 +475,7 @@ def run(args):
                               bgm=dict(file=music, sha256=Path(music).stem, offset_s=bgm_start) if music else None,
                               camera=kept(camera), zip=kept(args.source) if zipped else None, morphs_mapped=[], morphs_unmapped=[],
                               created_at=created, removed_at=None)
-            library.upgrade(stage, package.sha256)
+            library.upgrade(stage)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
             shutil.rmtree(unpacked, ignore_errors=True); shutil.rmtree(glb, ignore_errors=True)
@@ -536,7 +536,7 @@ def mmd_media(args):
                     raise
                 staged = Package(stage)
                 progress("publish", 0)
-                library.upgrade(stage, package.sha256)
+                library.upgrade(stage)
                 version = staged.version
             finally:
                 shutil.rmtree(stage, ignore_errors=True)
@@ -586,7 +586,7 @@ def edit(args, remove):
                 if str(error) in ("unknown_action", "not_imported", "bad_title", "linked_motion", "outside_package"): fail(str(error), error)
                 raise
             staged = Package(stage)
-            library.upgrade(stage, package.sha256)
+            library.upgrade(stage)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
         if entry is not None:
@@ -627,7 +627,7 @@ def chain(args):
                 reason = error.problems[0]["reason"]
                 fail(reason if reason in ("stale", "bad_proposal") else "chain_refused", json.dumps(error.problems, ensure_ascii=False))
             staged = Package(stage)
-            library.upgrade(stage, package.sha256)
+            library.upgrade(stage)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
     return dict(ok=True, character=package.id, version=staged.version)

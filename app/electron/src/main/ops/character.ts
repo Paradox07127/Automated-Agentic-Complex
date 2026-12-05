@@ -318,9 +318,9 @@ const PROMPT_MAX = 300;
 /** character_tool `check`'s relation of a package to the installed one of its id. */
 export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
 
-/** One package found by `character_tool check`. The confirmation stays in the shell. */
+/** One package found by `character_tool check`. */
 type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
-  installedVersion: string | null; relation: PackageRelation; confirmation: string } | { error: string });
+  installedVersion: string | null; relation: PackageRelation } | { error: string });
 
 /** A candidate after `character.importPackage({step: 'install'})`: `reason` is `not_selected`, `same` or `not_replaced` for a
  *  skipped one, the tool's failure for a failed one. */
@@ -367,12 +367,12 @@ const detailField = (f: { detail?: string | undefined }): { detail?: string } =>
 /** character_tool `check`'s rows, one per package it found among the picked paths. */
 function checkedPackages(line: string): PackageCandidate[] {
   const rows = JSON.parse(line) as ({ source: string; error: string } | { source: string; id: string; name: string; incoming_version: string;
-    installed_version: string | null; relation: PackageRelation; confirmation: string })[];
+    installed_version: string | null; relation: PackageRelation })[];
   return rows.map((row, index) => {
     const source = row.source, file = basename(source);
     if ('error' in row) return { index, source, file, error: row.error };
-    const { id, name, incoming_version: incomingVersion, installed_version: installedVersion, relation, confirmation } = row;
-    return { index, source, file, id, name, incomingVersion, installedVersion, relation, confirmation };
+    const { id, name, incoming_version: incomingVersion, installed_version: installedVersion, relation } = row;
+    return { index, source, file, id, name, incomingVersion, installedVersion, relation };
   });
 }
 
@@ -583,11 +583,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const candidates = checkedPackages(reply.last);
       if (candidates.length === 0) return { ok: false, reason: '所选位置没有角色包' };
       checked = { token: randomUUID(), candidates };
-      return { ok: true, token: checked.token, candidates: candidates.map((candidate) => {
-        if ('error' in candidate) return candidate;
-        const { confirmation: _confirmation, ...visible } = candidate;
-        return visible;
-      }) };
+      return { ok: true, token: checked.token, candidates };
     } catch (e) {
       const failure = e instanceof ToolError ? packageToolFailure(e.stderr) : { code: 'internal_error', detail: e instanceof Error ? e.message : String(e) };
       importFailed(paths.join(' '), failure);
@@ -599,8 +595,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   async function pickedPublication(catalog: string, source: string, reply: ToolResult, before: CatalogEntry[] | null): Promise<string | null> {
     if (reply.status !== 2 || before === null) return null;
     const again = await ctx.library!.runTool('character_tool.py', ['check', source, '--library', dirname(catalog)]);
-    let picked: PackageCandidate | undefined;
-    try { picked = again.status === 0 ? checkedPackages(again.last)[0] : undefined; } catch { /* nothing to compare */ }
+    const picked = again.status === 0 ? checkedPackages(again.last)[0] : undefined;
     if (picked === undefined || 'error' in picked) return null;
     return publishedDespiteError(catalog, reply, before, picked.id, false) ? picked.id : null;
   }
@@ -657,14 +652,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           const i = todo.indexOf(c), replace = c.relation !== 'new';
           try {
             await imports(ctx).tracker.run('package', `第 ${i + 1}/${todo.length} 个：${c.name}`, async (progress) => {
-              // Recheck before copying. The installer verifies this original confirmation again on the staged package and locked target.
-              const again = await ctx.library!.runTool('character_tool.py', ['check', c.source, '--library', library]);
-              if (again.status !== 0) throw new ToolError(again.stderr);
-              const now = checkedPackages(again.last)[0];
-              if (now === undefined || 'error' in now || now.confirmation !== c.confirmation) throw new Error(STALE_PACKAGE_CHECK);
               const before = catalogEntries(catalog);
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
-                '--confirmation', c.confirmation, ...(replace ? ['--replace'] : []),
+                ...(replace ? ['--replace'] : []),
                 ...(c.relation === 'damaged' ? ['--repair'] : [])], progress);
               if (reply.status !== 0) {
                 const published = publishedDespiteError(catalog, reply, before, c.id, false);
@@ -684,8 +674,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
                 unconfirmed = true;
                 damaged.delete(e.visible);
                 results.push({ ...base, outcome: 'failed', reason: CATALOG_SYNC_UNCONFIRMED });
-              } else if (failure.code === 'character_changed') {
-                results.push({ ...base, outcome: 'failed', reason: STALE_PACKAGE_CHECK });
               } else results.push({ ...base, outcome: 'failed', reason: failure.code, ...detailField(failure) });
             }
           }

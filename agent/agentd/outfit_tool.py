@@ -144,9 +144,7 @@ def finish(output, d, definition):
     for key, path in (("source", d.source_path), ("graph", d.graph_path), ("presentation", d.pack_path)): entry[key] = reference(path, runtime)
     if frame is not None: entry[native_bundle.VULKAN[0]] = extend_frame(d, runtime / frame["file"])
     native_bundle.prune(runtime, native)
-    weapon = definition["components"]["render"].get("weapon_visibility")
-    required = {entry["id"]: [weapon["shown_appearance"], weapon["hidden_appearance"]]} if weapon else None
-    write_json(d.native_path, native); native_bundle.verify(runtime, required=required)
+    write_json(d.native_path, native)
     definition["components"]["render"]["native_bundle"] = reference(d.native_path, output)
     write_json(output / "character.json", definition)
     return Package(output)
@@ -214,7 +212,7 @@ def locked(library, package, build, progress=lambda stage, fraction: None):
             build(stage)
             staged = Package(stage)
             progress("publish", 0)
-            library.upgrade(stage, package.sha256)
+            library.upgrade(stage)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
         return staged

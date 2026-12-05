@@ -69,7 +69,7 @@ def reapply(target, base, previous, work):
         definition = read_json(current.root / "character.json")
         definition["version"] = f"{major}.{minor}.{patch + 1}"
         write_json(current.root / "character.json", definition)
-        try: target.upgrade(current.root, base.sha256)
+        try: target.upgrade(current.root)
         except ValueError as error:
             failures += [(record, "publish_failed: %s" % error) for record in applied]
     when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")

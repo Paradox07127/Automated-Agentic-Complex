@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { agentdArguments } from '../src/common/agentd.ts';
-import { type Catalog, CatalogError, componentStoreDir, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter } from '../src/common/config.ts';
+import { type Catalog, catalogDocumentFromObject, CatalogError, componentStoreDir, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter } from '../src/common/config.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from '../src/main/config.ts';
@@ -216,6 +216,19 @@ test('a character library that is missing, not JSON or of another schema string 
     writeFileSync(catalog, '{');
     assert.deepEqual(load(catalog).characters, []);
   });
+});
+
+test('a catalog document skips bad and repeated entries, and an unknown default falls back to the first kept one', () => {
+  const entry = (id: unknown, file: unknown = `packages/${String(id)}/character.json`) => ({ id, definition: { file } });
+  assert.deepEqual(catalogDocumentFromObject({ default_character: 'gone', characters: [
+    'text', entry('Bad-Id'), entry('aster', 7), entry('birch'), entry('birch', 'second'), { id: 'cedar' }, entry('aide')] }),
+  { entries: [{ id: 'birch', definition: 'packages/birch/character.json' }, { id: 'aide', definition: 'packages/aide/character.json' }],
+    defaultCharacter: 'birch' });
+  assert.equal(catalogDocumentFromObject({ default_character: 'aide', characters: [entry('birch'), entry('aide')] }).defaultCharacter, 'aide');
+  assert.deepEqual(catalogDocumentFromObject({ default_character: 'aster', characters: [entry(1)] }), { entries: [], defaultCharacter: null });
+  for (const doc of [null, [], { characters: {} }]) {
+    assert.throws(() => catalogDocumentFromObject(doc), (e) => e instanceof CatalogError && e.message.includes('unsupported_catalog_schema'));
+  }
 });
 
 test('a character library the shell may not read starts the config without characters', { skip: process.platform === 'win32' ? 'file modes' : false }, () => {

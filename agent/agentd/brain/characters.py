@@ -95,7 +95,11 @@ class Repository:
         paths = [self.catalog]
         stamps = _stamps(paths)
         library = Library(self.catalog.parent, catalog_name=self.catalog.name)
-        snapshot = library.snapshot()
+        try:
+            snapshot = library.snapshot()
+        except ValueError as error:
+            LOG.warning("character catalog unreadable, no characters until it changes: %s", error)
+            snapshot = dict(revision="", characters=[])
         if self._isolate_damage:
             self._reload_runtime(library, snapshot, paths, stamps)
             return

@@ -6,11 +6,11 @@
 
 角色包像 mod 一样随时导入：导入只解压或拷贝、发布，不校验。包能不能用，在 agentd 和渲染器加载时见分晓；读不了、解析失败就报错。
 
-- 目录 `current.json`：`characters[] = {id, definition: {file}}`，`native_bundle = {file}`。`native-<sha256>.json` 的文件名由发布时算一次，读取端不比对。
+- 目录 `current.json`：`characters[] = {id, definition: {file}}`，`native_bundle = {file}`。`native-<sha256>.json` 的文件名由发布时算一次，读取端不比对。读取端跳过不是对象、`id` 不合规或与前面重复的条目；`default_character` 不在留下的条目里时不用它。`characters` 不是数组时整个目录读不了。
 - `character.json` 没有文件清单。组件引用（`render.native_bundle`、`persona.card`/`lore`、`ui.head`/`portrait`、`game_data`、声线的 `ar`/`reference`）只有 `{file}`，路径相对包目录。包的文件就是包目录里的文件。
 - native bundle（包内的 `bundle.json` 和库里聚合的 `native-*.json`）没有 `files[]`；条目引用（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`、`library_ssaa1`、`vulkan_frame`、`scene.objects`）只有 `{file}`。pool 文件（`Files/<sha256>.bytes`）是原样还是压缩容器，看文件头魔数。
 - 加载时不算 sha256、不比字节数、不逐级查符号链接、不查文件是否存在；只读要用的文件。
-- `character.json` 字节的 sha256 是包的身份：升级的 base token、动作衔接的 `package_sha256`、导入确认的前半段。用到时才算。
+- `character.json` 字节的 sha256 是包的身份：动作衔接的 `package_sha256`、`check` 判断 `same`。用到时才算。
 - 升级跨版本复用已装的文件：只按 `Files/<sha256>.bytes` 文件名复用，其余文件照常拷贝。
 
 ## 声线组件

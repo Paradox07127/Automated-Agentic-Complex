@@ -176,5 +176,38 @@ class CharacterLibraryTests(unittest.TestCase):
                 with self.assertRaisesRegex(PackageError, code): repository.package("two")
                 definition.chmod(0o644); definition.write_bytes(good)
 
+    def test_snapshot_skips_bad_and_repeated_entries_and_an_unknown_default(self):
+        library = Library(self.root / "library")
+        one = dict(id="one", definition=dict(file="packages/one/1.0.0/character.json"))
+        write_json(library.root / "current.json", dict(schema="other", revision="r", default_character="gone", characters=[
+            one, "text", dict(id="Bad-Id"), dict(definition={}), dict(one, definition=dict(file="second"))]))
+        self.assertEqual(library.snapshot(), dict(schema="other", revision="r", characters=[one]))
+        for doc in (b"not json", b"[]", b'{"characters": {}}'):
+            with self.subTest(doc), self.assertRaises(PackageError):
+                (library.root / "current.json").write_bytes(doc); library.snapshot()
+
+    def test_runtime_with_an_unreadable_catalog_has_no_character_until_it_is_repaired(self):
+        from brain.characters import Repository
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        catalog = library.root / "current.json"; good = catalog.read_bytes()
+        catalog.write_bytes(b"not json")
+        repository = Repository(catalog, isolate_damage=True)
+        with self.assertLogs("brain.characters", "WARNING"):
+            self.assertEqual((repository.startup(), repository.ids()), (None, []))
+        catalog.write_bytes(good)
+        self.assertEqual((repository.startup(), repository.ids()), ("one", ["one"]))
+
+    def test_repair_import_replaces_a_damaged_package(self):
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        archive = self.root / "one.endfield-character"; export_package(src, archive)
+        (library.package("one").root / "character.json").write_bytes(b"{")
+        self.assertEqual(library.check(archive)["relation"], "damaged")
+        with self.assertRaisesRegex(PackageError, "character_installed_requires_replace"): library.import_path(archive)
+        library.import_path(archive, replace=True, repair=True)
+        self.assertEqual(library.check(archive)["relation"], "same")
+        with self.assertRaisesRegex(PackageError, "no longer damaged"): library.import_path(archive, replace=True, repair=True)
+
 
 if __name__ == "__main__": unittest.main()

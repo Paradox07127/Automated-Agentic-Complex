@@ -443,16 +443,17 @@ export function startupCharacter(config: Config, last: string | undefined): stri
 
 export function catalogDocumentFromObject(doc: unknown): { entries: { id: string; definition: string }[]; defaultCharacter: string | null } {
   if (!isObject(doc) || !Array.isArray(doc.characters)) throw new CatalogError('unsupported_catalog_schema');
-  const entries = doc.characters.map((e) => {
-    if (!isObject(e) || typeof e.id !== 'string' || !isObject(e.definition) || typeof e.definition.file !== 'string') {
-      throw new CatalogError('catalog_character_identity_mismatch');
+  // A bad or repeated entry is skipped; the first of an id wins.
+  const kept = new Map<string, string>();
+  for (const e of doc.characters) {
+    if (isObject(e) && typeof e.id === 'string' && /^[a-z0-9_]+$/.test(e.id) && isObject(e.definition) &&
+        typeof e.definition.file === 'string' && !kept.has(e.id)) {
+      kept.set(e.id, e.definition.file);
     }
-    return { id: e.id, definition: e.definition.file };
-  });
-  const ids = new Set(entries.map((e) => e.id));
-  if (ids.size !== entries.length) throw new CatalogError('catalog_character_identity_mismatch');
-  const defaultCharacter = typeof doc.default_character === 'string' ? doc.default_character : (entries[0]?.id ?? null);
-  if (defaultCharacter !== null && !ids.has(defaultCharacter)) throw new CatalogError('unknown_default_character');
+  }
+  const entries = [...kept].map(([id, definition]) => ({ id, definition }));
+  const named = doc.default_character;
+  const defaultCharacter = typeof named === 'string' && kept.has(named) ? named : (entries[0]?.id ?? null);
   return { entries, defaultCharacter };
 }
 

@@ -56,7 +56,6 @@ def main():
         sub = commands.add_parser(name); sub.add_argument("source", type=Path)
         if name == "install":
             sub.add_argument("--library", type=Path, required=True)
-            sub.add_argument("--confirmation", help="candidate and target fingerprints from a confirmed check")
             sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version")
             sub.add_argument('--repair', action='store_true', help='recheck that the selected installed package is damaged before replacing it')
         if name == "export": sub.add_argument("--output", type=Path, required=True)
@@ -79,7 +78,7 @@ def main():
         if args.command == "install":
             library = Library(args.library)
             doc = library.import_path(args.source, replace=args.replace, repair=args.repair,
-                                      confirmation=args.confirmation, progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
+                                      progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)
