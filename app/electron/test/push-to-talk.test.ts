@@ -163,6 +163,20 @@ test('mic.start goes out with the press\'s locale once it is read', async () => 
   assert.equal(start[1].locale, 'ja-JP');
 });
 
+test('a release before the locale is read opens no microphone and shows 按住不到 0.3 秒 like a quick tap', async () => {
+  const locale = later<string>();
+  const s = setup({ locale: () => locale.promise });
+  await s.up();
+  await s.hold(500);
+  locale.resolve('zh-CN');
+  await s.settle(20);
+  assert.ok(!s.ops().includes('mic.start') && !s.ops().includes('mic.stop'));
+  assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
+  assert.deepEqual(s.last(), { phase: 'error', error: HINT.tooShort });
+  await s.advance(1500);
+  assert.deepEqual(s.last(), { phase: 'idle' });
+});
+
 test('a refused /say shows the short recovery for a role runtime, the code\'s sentence, or 没发出去', () => {
   assert.equal(rejectedHint('native_login_required', 'codex'), '执行内核未登录：请在终端运行 codex login');
   assert.equal(rejectedHint('local_runtime_missing', null), '未检测到 Codex CLI 或 ACP 智能体');

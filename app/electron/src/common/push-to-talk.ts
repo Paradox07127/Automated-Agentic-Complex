@@ -490,6 +490,15 @@ export class PushToTalk {
     this.session = session;
     this.downloaded = false;
     const locale = await this.ports.locale();
+    const releasedAt = this.releasedAt;
+    if (releasedAt !== null) {
+      // Let go before the microphone opened: a quick tap, which records nothing.
+      this.session = null;
+      this.phase = 'idle';
+      this.ports.log('VOICE discarded');
+      this.emit((h) => h.discarded(HINT.tooShort, releasedAt));
+      return this.dismissLater();
+    }
     const reply = await this.ports.helper.request('mic.start', { session, locale, level_events: true });
     if (!reply.ok) {
       this.session = null;

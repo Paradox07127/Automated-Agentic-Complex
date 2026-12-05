@@ -129,3 +129,14 @@ test('a missing native module is logged, throws nowhere and shows only on 检查
   await h.updater.check(true);
   assert.equal(h.calls.at(-1), "ask 检查更新失败 (Cannot find module './native/velopack_nodeffi_osx.node') [好]");
 });
+
+test('a check in flight when the updater stops shows no dialog when it returns', async () => {
+  let release = () => {};
+  const h = harness({ answers: { '发现新版本 0.3.0': 0 }, checked: new Promise<void>((r) => { release = r; }) });
+  const pending = h.updater.check(false);
+  await new Promise((r) => setImmediate(r));
+  h.updater.stop();
+  release();
+  await pending;
+  assert.deepEqual(h.calls.filter((c) => c.startsWith('ask') || c.startsWith('download')), []);
+});

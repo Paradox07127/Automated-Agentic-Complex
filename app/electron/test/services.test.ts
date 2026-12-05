@@ -435,6 +435,50 @@ test('a service a plug-in owns runs only while that plug-in is on; a service no 
   }
 });
 
+test('with its plug-in off, begin runs no remote ensure and answers plugin_off', async () => {
+  const s = setup();
+  const port = await freePort();
+  const c = s.write({ mode: 'off' }, { motion: { mode: 'ssh', url: `http://127.0.0.1:${port}`, ssh_host: 'motion-box', start_script: '/srv/motion.sh' } });
+  const config = { ...c, plugins: Object.fromEntries(Object.keys(c.plugins).map((k) => [k, false])) as Config['plugins'] };
+  const asked: string[] = [];
+  const tunnel = supervisor({ id: 'motion', config, watcherScript: s.watcher,
+    remote: async (host, script, action) => { asked.push(`${host} ${script} ${action}`); return { ok: true, line: 'ready' }; } });
+  try {
+    tunnel.start();
+    assert.deepEqual(await tunnel.begin(), { ok: false, error: 'plugin_off', line: null });
+    assert.deepEqual(await tunnel.again(), { ok: false, error: 'plugin_off', line: null });
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual([asked.filter((a) => a.endsWith('ensure')), s.launches(), tunnel.state.kind], [[], [], 'stopped']);
+  } finally {
+    await tunnel.stop();
+    await s.cleanup();
+  }
+});
+
+test('with its plug-in off, a url service\'s address is not checked at start or on a restart', async () => {
+  const { server, port } = await hold();
+  let checks = 0;
+  server.on('connection', (socket) => { checks += 1; socket.destroy(); });
+  const s = setup();
+  const off = () => {
+    const c = s.write({ mode: 'off' }, { motion: { mode: 'url', url: `http://127.0.0.1:${port}` } });
+    return { ...c, plugins: Object.fromEntries(Object.keys(c.plugins).map((k) => [k, false])) as Config['plugins'] };
+  };
+  const service = supervisor({ id: 'motion', config: off(), watcherScript: s.watcher, timeScale: 0.002 });
+  const period = SERVICE_TIMING.urlRecheck * 1000 * 0.002;
+  try {
+    service.start();
+    await new Promise((r) => setTimeout(r, period * 4));
+    await service.restart(off());
+    await new Promise((r) => setTimeout(r, period * 4));
+    assert.deepEqual([checks, service.view.reachable], [0, null]);
+  } finally {
+    server.close();
+    await service.stop();
+    await s.cleanup();
+  }
+});
+
 test('a restart into off or url says so at once: the view has the new mode and not the old failure', async () => {
   const { server, port } = await hold();
   const s = setup({ tts: { url: `http://127.0.0.1:${port}` } });

@@ -40,6 +40,8 @@ export class Updater {
   private manual = false;
   private downloaded: string | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
+  /** Quitting: a check still in flight returns into no dialog. */
+  private stopped = false;
   private readonly o: UpdaterOptions;
 
   constructor(o: UpdaterOptions) {
@@ -52,6 +54,7 @@ export class Updater {
   }
 
   stop(): void {
+    this.stopped = true;
     for (const timer of this.timers) clearTimeout(timer);
     this.timers = [];
   }
@@ -75,16 +78,17 @@ export class Updater {
       found = await manager.checkForUpdatesAsync();
     } catch (e) {
       this.o.log(`update check failed: ${message(e)}`);
-      if (this.manual) await this.o.ask('检查更新失败', message(e), ['好']);
+      if (this.manual && !this.stopped) await this.o.ask('检查更新失败', message(e), ['好']);
       return;
     }
     if (found === null) {
       this.o.log('update check: up to date');
-      if (this.manual) await this.o.ask('已是最新版本', '', ['好']);
+      if (this.manual && !this.stopped) await this.o.ask('已是最新版本', '', ['好']);
       return;
     }
     const version = found.TargetFullRelease.Version;
     this.o.log(`update check: ${version} available`);
+    if (this.stopped) return;
     if (this.downloaded === version) {
       // Downloaded and left for later: only 检查更新 asks again; otherwise it applies at the next launch.
       if (!this.manual) return;

@@ -206,6 +206,12 @@ export class ServiceSupervisor {
     return this.slot;
   }
 
+  /** The plug-in that owns the service is off, so nothing runs or checks it. */
+  private get pluginOff(): boolean {
+    const owner = OWNER.get(this.id);
+    return owner !== undefined && !this.current.plugins[owner];
+  }
+
   /** The config the service runs with: the launch's, then the last `restart`'s. */
   get config(): Config {
     return this.current;
@@ -247,9 +253,11 @@ export class ServiceSupervisor {
     return this.halt('companion_exit');
   }
 
-  /** `services.start`: starts the process unless it runs, then under `ssh` runs the remote `ensure` when there is a script. */
+  /** `services.start`: starts the process unless it runs, then under `ssh` runs the remote `ensure` when there is a script;
+   *  with its plug-in off, neither. */
   async begin(): Promise<ServiceActionResult> {
     if (!this.supervised) return { ok: false, error: 'not_supervised', line: null };
+    if (this.pluginOff) return { ok: false, error: 'plugin_off', line: null };
     if (this.child === null && this.slot.kind !== 'external') {
       this.backoff.reset();
       void this.startService();
@@ -327,11 +335,10 @@ export class ServiceSupervisor {
 
   private async startService(): Promise<void> {
     if (this.ended) return;
-    const owner = OWNER.get(this.id);
-    if (!this.supervised || owner !== undefined && !this.current.plugins[owner]) {
+    if (!this.supervised || this.pluginOff) {
       // A start still waiting on a port check is abandoned.
       this.generation += 1;
-      if (this.record.mode === 'url') void this.checkReach(this.generation);
+      if (this.record.mode === 'url' && !this.pluginOff) void this.checkReach(this.generation);
       return;
     }
     const r = this.record, port = servicePort(r.url)!;
