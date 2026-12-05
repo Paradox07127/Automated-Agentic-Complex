@@ -7,18 +7,13 @@ import { createServer, connect, type Server, type Socket } from 'node:net';
 import { dirname } from 'node:path';
 import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
-  actionProgressProblem, type ActionPlayed, type Actions, attachProblem, type AvatarHello, avatarHello, behaviorReceiptProblem, type Box, boxContains, type C3Message,
-  cameraGestureProblem, capturedProblem, type Capsule, capsuleHit, capsulesBox, clickProblem, COMPANION_CAPABILITIES, companionHello, CURSOR,
-  CursorKinematics, decodeLine, detailOf, dropProblem, encodeLine, type Failure, failureOf, helloFallback, motionRequestProblem, motionStateProblem, motionStrokeProblem, type MotionOverridesReceipt,
-  outboundProblem, playbackProblem, type PointerState, poseStateProblem, presentationInputProblem, presentationStateProblem, readCapsules,
-  reactionProblem, type ReactionTrigger, readMotionOverrides, rightDragProblem, movingProblem,
-  SPEECH_CANCEL_REASONS, speechCancelledProblem, surfaceTrackProblem, TERMINAL_BEHAVIOR_PHASES, traceEventProblem,
+  type ActionPlayed, type Actions, type AvatarHello, avatarHello, type Box, boxContains, type C3Message,
+  type Capsule, capsuleHit, capsulesBox, COMPANION_CAPABILITIES, companionHello, CURSOR,
+  CursorKinematics, decodeLine, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
+  type PointerState, readCapsules, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
   fpsTier, type FpsTier, fpsTierFor, type Heartbeat, LineFramer, MAX_LINE, type Stats, Watchdog,
 } from '../../common/c3.ts';
-import {
-  type AppearanceOption, LAYER_FAIL_REASONS, type LayerOption, type ModReceipt, type ModValues, readAppearances, readLayers, readModReceipt,
-  readSwitchReply, type SwitchReply,
-} from '../../common/looks.ts';
+import { type Adjusted, type AppearanceOption, type LayerOption, type ModReceipt, type ModValues, type SwitchReply } from '../../common/looks.ts';
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import { readPlacement } from '../../common/placement.ts';
 import { sleep } from '../../common/sleep.ts';
@@ -162,16 +157,16 @@ export interface LinkOptions {
   buttonsDown?(): boolean;
   /** `trace_epoch` must be monotonic across restarts. Defaults to wall-clock milliseconds. */
   traceEpoch?(): number;
-  /** Each lists its capability: the valid events of a `trace`, a valid `behavior_receipt` and a valid `motion_request`,
+  /** Each lists its capability: the events of a `trace`, a `behavior_receipt` and a `motion_request`,
    *  without `v` and `type`, for agentd. */
   onTrace?(events: Record<string, unknown>[]): void;
   onBehaviorReceipt?(receipt: Record<string, unknown>): void;
-  /** Each valid `motion_state` without `v` and `type`, when both hellos list `behavior_receipt`. */
+  /** Each `motion_state` without `v` and `type`, when both hellos list `behavior_receipt`. */
   onMotionState?(state: Record<string, unknown>): void;
   /** True before the user's `play_action`: agentd gives her body up; false once no user play is asked for or plays. */
   onUserPlay?(playing: boolean): void;
   onMotionRequest?(request: Record<string, unknown>): void;
-  /** Each of these receives its valid messages; the ones that list a capability do so only when given: `presentation`,
+  /** Each of these receives its messages that carry the fields it reads; the ones that list a capability do so only when given: `presentation`,
    *  `drop`, `poses`, `camera_gesture`, and `surfaces`, `opacity`, `layering` for onSurfaceTrack. */
   onClick?(e: ClickEvent): void;
   onPresentationState?(state: Record<string, unknown>): void;
@@ -185,12 +180,12 @@ export interface LinkOptions {
   onDragBegin?(): void;
   /** A drag of hers ended at `at`, in global points; `excludedPids` are her renderer's and this shell's. */
   onDragRelease?(at: { x: number; y: number }, excludedPids: readonly number[]): void;
-  /** Each valid `reaction`'s trigger; lists `reactions`. */
+  /** Each `reaction`'s trigger; lists `reactions`. */
   onReaction?(trigger: ReactionTrigger): void;
   onMotionStroke?(token: string, clip: string): void;
   onPoseState?(s: PoseState): void;
   onCameraGesture?(g: CameraGesture): void;
-  /** Lists `right_drag`; each valid one after its `down`. */
+  /** Lists `right_drag`; each one after its `down`. */
   onRightDrag?(e: RightDragEvent): void;
   /** Lists `moving`; each change, and false when the link that said true ends. */
   onMoving?(moving: boolean): void;
@@ -215,8 +210,6 @@ class Connection {
   /** The last stale went to the log: its `heartbeat resumed` does too. */
   staleLogged = false;
   readonly lineTimes: number[] = [];
-  /** Bytes of the line being handled, without its newline. */
-  lineBytes = 0;
   /** Request IDs are numbered per connection. */
   nextReq = 1;
   /** This renderer's last valid `placement` and `stats`. */
@@ -265,6 +258,8 @@ class Connection {
 }
 
 const now = () => performance.now() / 1000;
+/** The first of `keys` that `m` lacks; null when it has them all. */
+const lacking = (m: C3Message, ...keys: string[]): string | null => keys.find((k) => m[k] === undefined) ?? null;
 const sameTable = (a: Record<string, boolean>, b: Record<string, boolean>) =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
 /** `c`'s capsules' bounding box in global points; null without capsules, or for window ones without a `window_frame`. */
@@ -514,8 +509,13 @@ export class HostLink {
         if (t - c.lineTimes.shift()! < 1) return this.close(c, 'flood');
       }
       const m = decodeLine(line);
-      c.lineBytes = Buffer.byteLength(line);
-      if (m !== null) this.handle(m, c);
+      if (m === null) continue;
+      // Fields are read without shape checks; one the handler cannot use drops that message, not the link.
+      try {
+        this.handle(m, c);
+      } catch (e) {
+        this.options.log(`rejected type=${String(m.type)} why=${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
 
@@ -615,7 +615,8 @@ export class HostLink {
   /** A single click or the right button needs her window's frame. */
   private handleClick(m: C3Message, c: Connection): boolean {
     if (!this.options.onClick) return true;
-    if (!this.accepted(m, clickProblem(m, this.both(c, 'touch')))) return false;
+    if (!this.accepted(m, lacking(m, 'button', 'count', 'x', 'y'))) return false;
+    if (m.region !== undefined && !this.both(c, 'touch')) return this.accepted(m, 'region_capability');
     if (m.button === 'left' && m.count === 2) {
       this.options.onClick({ kind: 'double' });
       return true;
@@ -629,7 +630,7 @@ export class HostLink {
   /** `presentation_state`: a state of the character she shows. */
   private handlePresentationState(m: C3Message, c: Connection): boolean {
     if (!this.options.onPresentationState) return true;
-    const why = this.both(c, 'presentation') ? presentationStateProblem(m, this.character) : 'capability';
+    const why = !this.both(c, 'presentation') ? 'capability' : m.character !== this.character ? 'character' : null;
     if (!this.accepted(m, why)) return false;
     const { v: _v, type: _type, ...body } = m;
     this.options.onPresentationState!(body);
@@ -638,15 +639,16 @@ export class HostLink {
 
   private handleSpeechCancelled(m: C3Message): boolean {
     if (!this.options.onSpeechCancelled) return true;
-    if (!this.accepted(m, speechCancelledProblem(m))) return false;
-    this.options.onSpeechCancelled(m.speech_id as string, SPEECH_CANCEL_REASONS[m.reason as string]!);
+    const reason = Object.hasOwn(SPEECH_CANCEL_REASONS, m.reason as string) ? SPEECH_CANCEL_REASONS[m.reason as string] : undefined;
+    if (!this.accepted(m, lacking(m, 'speech_id') ?? (reason === undefined ? 'reason' : null))) return false;
+    this.options.onSpeechCancelled(m.speech_id as string, reason!);
     return true;
   }
 
   /** Forwarded without `v` and `type`; the speeches it opens are kept for a drop. */
   private handlePlayback(m: C3Message, c: Connection): boolean {
     if (!this.options.onPlayback) return true;
-    if (!this.accepted(m, playbackProblem(m))) return false;
+    if (!this.accepted(m, lacking(m, 'speech_id', 'clause_id', 'state', 'sample', 'rate'))) return false;
     const id = m.speech_id as string, last = { clause_id: m.clause_id, sample: m.sample as number, rate: m.rate as number };
     if (['ended', 'interrupted', 'failed'].includes(m.state as string)) c.openSpeech.delete(id);
     else if (m.state === 'started' || c.openSpeech.has(id)) c.openSpeech.set(id, last);
@@ -657,8 +659,10 @@ export class HostLink {
 
   /** Ends the open `set_motion_overrides` of the same `req` once its `ack` came. */
   private handleMotionOverrides(m: C3Message, c: Connection): boolean {
-    const receipt = c.capabilities.includes('motion_overrides') ? readMotionOverrides(m) : 'capability';
-    if (typeof receipt === 'string') return this.accepted(m, receipt);
+    const why = c.capabilities.includes('motion_overrides') ? lacking(m, 'req', 'character', 'applied', 'adjusted') : 'capability';
+    if (!this.accepted(m, why)) return false;
+    const receipt = { req: m.req, character: m.character, applied: m.applied, adjusted: m.adjusted, truncated: m.truncated === true } as
+      MotionOverridesReceipt;
     const open = this.overrideRequests.get(receipt.req);
     if (!open?.acked) {
       this.options.log(`motion_overrides req=${receipt.req} ignored: no acked request for it`);
@@ -676,7 +680,7 @@ export class HostLink {
   private handleSurfaceTrack(m: C3Message, c: Connection): boolean {
     if (!this.options.onSurfaceTrack) return true;
     const listed = this.both(c, 'surfaces') && (m.type !== 'attach' || this.both(c, 'layering'));
-    const why = !listed ? 'capability' : m.type === 'attach' ? attachProblem(m) : surfaceTrackProblem(m);
+    const why = !listed ? 'capability' : lacking(m, 'track_id', ...(m.type === 'track_surface' ? ['window_id'] : []));
     if (!this.accepted(m, why)) return false;
     const trackId = m.track_id as string;
     this.options.log(`${m.type} track_id=${String(trackId)}`);
@@ -691,28 +695,28 @@ export class HostLink {
   /** Both sides list `drop`. */
   private handleDrop(m: C3Message, c: Connection): boolean {
     if (!this.options.onDrop) return true;
-    if (!this.accepted(m, this.both(c, 'drop') ? dropProblem(m) : 'capability')) return false;
+    if (!this.accepted(m, this.both(c, 'drop') ? lacking(m, 'items', 'x', 'y') : 'capability')) return false;
     this.options.onDrop!({ items: m.items as Record<string, string>[], x: m.x as number, y: m.y as number, truncated: m.truncated === true });
     return true;
   }
 
   /** Only this link lists `reactions`. */
   private handleReaction(m: C3Message): boolean {
-    if (!this.accepted(m, this.companionCapabilities.includes('reactions') ? reactionProblem(m) : 'capability')) return false;
+    if (!this.accepted(m, this.companionCapabilities.includes('reactions') ? lacking(m, 'trigger') : 'capability')) return false;
     this.options.onReaction!(m.trigger as ReactionTrigger);
     return true;
   }
 
   private handleMotionStroke(m: C3Message): boolean {
     if (!this.options.onMotionStroke) return true;
-    if (!this.accepted(m, motionStrokeProblem(m))) return false;
+    if (!this.accepted(m, lacking(m, 'token', 'clip'))) return false;
     this.options.onMotionStroke(m.token as string, m.clip as string);
     return true;
   }
 
   private handlePoseState(m: C3Message, c: Connection): boolean {
     if (!this.options.onPoseState) return true;
-    if (!this.accepted(m, this.both(c, 'poses') ? poseStateProblem(m) : 'capability')) return false;
+    if (!this.accepted(m, this.both(c, 'poses') ? lacking(m, 'character', 'id', 'locked') : 'capability')) return false;
     this.options.log(`pose_state character=${String(m.character)} id=${String(m.id)} locked=${String(m.locked)}`);
     this.options.onPoseState!({ character: m.character as string, id: m.id as string | null, locked: m.locked as boolean });
     return true;
@@ -720,7 +724,7 @@ export class HostLink {
 
   /** Ends the open `capture` of the same `req` once its `ack` came. */
   private handleCaptured(m: C3Message, c: Connection): boolean {
-    if (!this.accepted(m, c.capabilities.includes('capture') ? capturedProblem(m) : 'capability')) return false;
+    if (!this.accepted(m, c.capabilities.includes('capture') ? lacking(m, 'req', 'file', 'width', 'height') : 'capability')) return false;
     const req = m.req as number, file = m.file as string, open = this.captures.get(req);
     if (!open?.acked) {
       this.options.log(`captured req=${req} file=${file} ignored: no acked capture for it`);
@@ -735,7 +739,7 @@ export class HostLink {
   /** `changed` comes per pointer event, so only `began` and `ended` are logged. */
   private handleCameraGesture(m: C3Message, c: Connection): boolean {
     if (!this.options.onCameraGesture) return true;
-    if (!this.accepted(m, this.both(c, 'camera_gesture') ? cameraGestureProblem(m) : 'capability')) return false;
+    if (!this.accepted(m, this.both(c, 'camera_gesture') ? lacking(m, 'phase', 'dx', 'dy', 'zoom') : 'capability')) return false;
     if (m.phase !== 'changed') this.options.log(`camera_gesture phase=${String(m.phase)}`);
     this.options.onCameraGesture!({ phase: m.phase as CameraGesture['phase'], dx: m.dx as number, dy: m.dy as number, zoom: m.zoom as number });
     return true;
@@ -744,7 +748,7 @@ export class HostLink {
   /** A move or up only after its down; the held press keeps the hit. */
   private handleRightDrag(m: C3Message, c: Connection): boolean {
     if (!this.options.onRightDrag) return true;
-    if (!this.accepted(m, this.both(c, 'right_drag') ? rightDragProblem(m) : 'capability')) return false;
+    if (!this.accepted(m, this.both(c, 'right_drag') ? lacking(m, 'phase', 'x', 'y') : 'capability')) return false;
     if (m.phase !== 'down' && !c.rightHeld) return this.accepted(m, 'no_down');
     if (m.phase !== 'move') this.options.log(`right_drag phase=${String(m.phase)}`);
     c.rightHeld = m.phase !== 'up';
@@ -755,7 +759,7 @@ export class HostLink {
 
   private handleMoving(m: C3Message, c: Connection): boolean {
     if (!this.options.onMoving) return true;
-    if (!this.accepted(m, this.both(c, 'moving') ? movingProblem(m) : 'capability')) return false;
+    if (!this.accepted(m, this.both(c, 'moving') ? lacking(m, 'moving') : 'capability')) return false;
     c.moving = m.moving as boolean;
     this.options.log(`moving ${c.moving}`);
     this.options.onMoving(c.moving);
@@ -807,7 +811,7 @@ export class HostLink {
     }
   }
 
-  /** At most LINK_LIMITS.traceRate lines a second of 1–traceEvents events; the valid events go to onTrace. */
+  /** At most LINK_LIMITS.traceRate lines a second of 1–traceEvents events, which go to onTrace. */
   private handleTrace(m: C3Message, c: Connection): boolean {
     const t = now();
     if (c.traceTimes.length >= LINK_LIMITS.traceRate && t - c.traceTimes[0]! < 1) {
@@ -819,22 +823,13 @@ export class HostLink {
       this.options.log('rejected type=trace why=events');
       return false;
     }
-    const valid = m.events.filter((e: unknown, index) => {
-      if (typeof e !== 'object' || e === null || Array.isArray(e)) {
-        this.options.log(`rejected trace event index=${index} why=not_object`);
-        return false;
-      }
-      const why = traceEventProblem(e as Record<string, unknown>, c.traceEpoch);
-      if (why !== null) this.options.log(`rejected trace event index=${index} seq=${String((e as Record<string, unknown>).seq ?? '')} why=${why}`);
-      return why === null;
-    }) as Record<string, unknown>[];
-    if (valid.length > 0) this.options.onTrace?.(valid);
+    this.options.onTrace?.(m.events as Record<string, unknown>[]);
     return true;
   }
 
   /** A terminal receipt always goes on; others at most LINK_LIMITS.receiptRate a second. */
   private handleReceipt(m: C3Message, c: Connection): boolean {
-    const why = behaviorReceiptProblem(m);
+    const why = lacking(m, 'behavior_id', 'phase', 'turn_generation');
     if (why !== null) {
       this.options.log(`rejected type=behavior_receipt why=${why}`);
       return false;
@@ -855,7 +850,7 @@ export class HostLink {
 
   /** Shares the receipt rate limit. Excess reports are dropped. */
   private handleMotionState(m: C3Message, c: Connection): boolean {
-    if (!this.accepted(m, this.both(c, 'behavior_receipt') ? motionStateProblem(m) : 'capability')) return false;
+    if (!this.accepted(m, this.both(c, 'behavior_receipt') ? null : 'capability')) return false;
     const t = now();
     if (c.receiptTimes.length >= LINK_LIMITS.receiptRate && t - c.receiptTimes[0]! < 1) return this.accepted(m, 'rate');
     c.receiptTimes = [...c.receiptTimes, t].slice(-LINK_LIMITS.receiptRate);
@@ -867,9 +862,8 @@ export class HostLink {
   /** Forwarded when this link listed `motion_requests`; no reply line. */
   private handleMotionRequest(m: C3Message, c: Connection): boolean {
     const listed = this.options.onMotionRequest && c.capabilities.includes('motion_requests');
-    const why = listed ? motionRequestProblem(m, c.lineBytes) : 'capability';
-    if (why !== null) {
-      this.options.log(`rejected type=motion_request why=${why}`);
+    if (!listed) {
+      this.options.log('rejected type=motion_request why=capability');
       return false;
     }
     const { v: _v, type: _type, ...body } = m;
@@ -879,17 +873,14 @@ export class HostLink {
 
   /** reportAppearances: her appearance and layer lists, as a hello or `character_changed` reports them. */
   private reportLooks(m: C3Message, character: string, atHello: boolean): void {
-    const looks = readAppearances(m);
-    if (looks.problem !== null) this.options.log(`appearance fields of ${character} ignored: ${looks.problem}`);
-    this.appearance = looks.current;
-    this.appearanceOptions = looks.options;
-    this.emit({ kind: 'appearance', event: { kind: 'list', character, current: looks.current, options: looks.options, atHello } });
-    const layers = readLayers(m);
-    if (layers !== null && 'problem' in layers) this.options.log(`layers fields dropped: ${layers.problem}`);
-    const ok = layers !== null && !('problem' in layers) ? layers : { layers: [], hidden: [] };
-    this.layerOptions = ok.layers;
-    this.hiddenList = ok.hidden;
-    this.emit({ kind: 'layers', event: { kind: 'list', character, layers: ok.layers, hidden: ok.hidden, atHello } });
+    const current = (m.appearance as string | undefined) ?? null, options = (m.appearances as AppearanceOption[] | undefined) ?? [];
+    this.appearance = current;
+    this.appearanceOptions = options;
+    this.emit({ kind: 'appearance', event: { kind: 'list', character, current, options, atHello } });
+    const layers = (m.layers as LayerOption[] | undefined) ?? [], hidden = (m.hidden_layers as string[] | undefined) ?? [];
+    this.layerOptions = layers;
+    this.hiddenList = hidden;
+    this.emit({ kind: 'layers', event: { kind: 'list', character, layers, hidden, atHello } });
   }
 
   /** The reply to the open `set_character`, or a `character_changed` after its timeout; false when it is dropped. */
@@ -947,14 +938,10 @@ export class HostLink {
     return true;
   }
 
-  /** A valid reply is reported whether or not a `set_layers` is open, and ends the open one. */
+  /** A reply is reported whether or not a `set_layers` is open, and ends the open one. */
   private handleLayersReply(m: C3Message): boolean {
-    const failed = m.type === 'layers_change_failed', hidden = m.hidden;
-    if (!Array.isArray(hidden) || !hidden.every((h) => typeof h === 'string')
-      || (failed && !LAYER_FAIL_REASONS.includes(m.reason as string))) {
-      this.options.log(`rejected ${m.type} hidden=${JSON.stringify(m.hidden ?? '')} reason=${String(m.reason ?? '')}`);
-      return false;
-    }
+    const failed = m.type === 'layers_change_failed', hidden = m.hidden as string[];
+    if (!this.accepted(m, lacking(m, 'hidden', ...(failed ? ['reason'] : [])))) return false;
     if (this.layersRequest) clearTimeout(this.layersRequest.timer);
     this.layersRequest = null;
     this.options.log(`${m.type} hidden=${hidden.join(',')}${failed ? ` reason=${String(m.reason)}` : ''}`);
@@ -966,8 +953,9 @@ export class HostLink {
   /** Ends the open `set_mod_settings` of the same `req` once its `ack` came; `req` null is her own report. */
   private handleModSettings(m: C3Message, c: Connection): void {
     if (!c.capabilities.includes('mod_settings')) return this.options.log('rejected type=mod_settings why=capability');
-    const receipt = readModReceipt(m);
-    if (typeof receipt === 'string') return this.options.log(`rejected type=mod_settings why=${receipt}`);
+    const why = lacking(m, 'req', 'character', 'appearance', 'values');
+    if (why !== null) return this.options.log(`rejected type=mod_settings why=${why}`);
+    const receipt = { req: m.req, character: m.character, appearance: m.appearance, values: m.values, adjusted: m.adjusted ?? [] } as ModReceipt;
     const summary = `character=${receipt.character} appearance=${receipt.appearance} values=${Object.keys(receipt.values).length} `
       + `adjusted=${receipt.adjusted.length}`;
     if (receipt.req === null) return this.options.log(`mod_settings req=null ${summary}`);
@@ -980,8 +968,10 @@ export class HostLink {
 
   /** One `action_switches` per `set_action_switches`, in order. */
   private handleSwitchReply(m: C3Message): void {
-    const reply = readSwitchReply(m);
-    if (typeof reply === 'string') return this.options.log(`rejected type=action_switches why=${reply}`);
+    const why = lacking(m, 'character', 'switches', 'adjusted');
+    if (why !== null) return this.options.log(`rejected type=action_switches why=${why}`);
+    const reply: SwitchReply = { character: m.character as string, switches: m.switches as Record<string, boolean>,
+      adjusted: m.adjusted as Adjusted[], ...(m.error !== undefined && { error: m.error as string }) };
     if (this.switchQueue.length === 0) return this.options.log('action_switches without a request');
     const waiter = this.switchQueue.shift()!;
     const latest = this.latestActions.get(reply.character);
@@ -1390,7 +1380,7 @@ export class HostLink {
 
   /** Of the play playAction sent last, when both sides list `action_transport`. */
   private handleProgress(m: C3Message, c: Connection): boolean {
-    if (!this.accepted(m, this.both(c, 'action_transport') ? actionProgressProblem(m) : 'capability')) return false;
+    if (!this.accepted(m, this.both(c, 'action_transport') ? lacking(m, 'play_id', 't_s', 'duration_s', 'paused') : 'capability')) return false;
     if (this.playing !== null && m.play_id === this.playing) {
       this.setProgress({ playId: this.playing, id: this.playingAction!, t: m.t_s as number, duration: m.duration_s as number,
         paused: m.paused as boolean });
@@ -1416,7 +1406,7 @@ export class HostLink {
     if (op === 'seek') m.at_s = at;
     return new Promise((resolve, reject) => {
       const refused = new ActionFailure('failed', '角色未执行该操作');
-      const sent = this.checked(c, m, 'command', (r) => {
+      const sent = this.command(c, m, (r) => {
         if (r.ok) return resolve();
         reject(r.reason === 'timeout' ? timedOut() : r.reason === 'disconnected' ? disconnected()
           : r.reason === 'busy' ? new ActionFailure('busy', '角色正在被拖动') : refused);
@@ -1599,44 +1589,34 @@ export class HostLink {
     return c?.hello != null && capabilities.every((x) => this.both(c, x)) ? c : null;
   }
 
-  /** Writes `m` when its fields hold (outboundProblem); `done` as command's when `command` is set. */
-  private checked(c: Connection, m: C3Message, how: 'write' | 'command', done?: (r: CommandResult) => void): boolean {
-    const why = outboundProblem({ ...m, ...(how === 'command' ? { req: c.nextReq } : {}) },
-      (x) => this.both(c, x));
-    if (why !== null) {
-      this.options.log(`not sent type=${m.type} why=${why}`);
-      return false;
-    }
-    return how === 'write' ? this.write(c, m) : this.command(c, m, done);
-  }
-
   /** The whole window list; only the newest queued one goes out. */
   sendSurfaces(seq: number, windows: SurfaceWindow[]): boolean {
     const c = this.listing('surfaces');
-    return c !== null && this.checked(c, { v: 1, type: 'surfaces', seq, windows }, 'write');
+    return c !== null && this.write(c, { v: 1, type: 'surfaces', seq, windows });
   }
 
   /** One tracked window; only the newest queued one of a `track_id` goes out. `above` needs `layering`. */
   sendSurface(s: SurfaceUpdate): boolean {
     const c = this.listing('surfaces');
-    return c !== null && this.checked(c, { v: 1, type: 'surface', ...s }, 'write');
+    if (c === null || ('window' in s && s.window.above !== undefined && !this.both(c, 'layering'))) return false;
+    return this.write(c, { v: 1, type: 'surface', ...s });
   }
 
   /** The covering window, or null when she is no longer covered; in order. */
   sendCovered(w: { window_id: number; generation: number; frame: Box } | null): boolean {
     const c = this.listing('opacity');
-    return c !== null && this.checked(c, { v: 1, type: 'covered', ...(w ?? { window_id: null }) }, 'write');
+    return c !== null && this.write(c, { v: 1, type: 'covered', ...(w ?? { window_id: null }) });
   }
 
   sendWindowPlay(pose: import('../../common/window-scene.ts').WindowPose): boolean {
     const c = this.listing('window_play');
-    return c !== null && this.checked(c, { v: 1, type: 'window_play', ...pose }, 'write');
+    return c !== null && this.write(c, { v: 1, type: 'window_play', ...pose });
   }
 
   /** All current rects in global points, `[]` to clear; in order. */
   sendPassThrough(rects: Box[]): boolean {
     const c = this.listing('pass_through');
-    return c !== null && this.checked(c, { v: 1, type: 'pass_through', rects }, 'write');
+    return c !== null && this.write(c, { v: 1, type: 'pass_through', rects });
   }
 
   /** False while hidden or paused, within LINK_TIMING.attention of
@@ -1645,7 +1625,7 @@ export class HostLink {
     const c = this.conn, scale = this.options.timeScale ?? 1;
     if (c?.hello == null || this._hidden || this.systemPaused || (side !== 'left' && side !== 'right')) return false;
     if (now() - this.attentionAt < LINK_TIMING.attention * scale) return false;
-    if (!this.checked(c, { v: 1, type: 'attention_side', source, kind, side, generation: this.attentionGeneration }, 'write')) return false;
+    if (!this.write(c, { v: 1, type: 'attention_side', source, kind, side, generation: this.attentionGeneration })) return false;
     this.attentionAt = now();
     this.attentionGeneration += 1;
     return true;
@@ -1654,26 +1634,26 @@ export class HostLink {
   /** `open` before a panel shows beside her, `close` with the same token as it goes. */
   sendPresent(token: string, side: string, phase: string): boolean {
     const c = this.conn;
-    return c?.hello != null && this.checked(c, { v: 1, type: 'present', token, side, phase }, 'write');
+    return c?.hello != null && this.write(c, { v: 1, type: 'present', token, side, phase });
   }
 
   /** Without `req`; the caller keeps it at 2 Hz or less. */
   sendAmbientSample(source: string, colors: AmbientColors): boolean {
     const c = this.listing('ambient');
-    return c !== null && this.checked(c, { v: 1, type: 'ambient_sample', source, colors }, 'write');
+    return c !== null && this.write(c, { v: 1, type: 'ambient_sample', source, colors });
   }
 
   /** Streams a real-time retargeted skeletal/face pose frame over C3 without `req`. */
   sendLivePose(pose: LivePosePayload): boolean {
     const c = this.listing('live_pose');
-    return c !== null && this.checked(c, { v: 1, type: 'live_pose', ...pose }, 'write');
+    return c !== null && this.write(c, { v: 1, type: 'live_pose', ...pose });
   }
 
   private sendTouchSettings(c: Connection): boolean {
     const s = this.options.touchSettings;
     if (!s || !this.both(c, 'touch')) return false;
     const { regions, pat, pinch, greet } = s();
-    return this.checked(c, { v: 1, type: 'touch_settings', regions, pat, pinch, greet }, 'write');
+    return this.write(c, { v: 1, type: 'touch_settings', regions, pat, pinch, greet });
   }
 
   /** `touchSettings()` changed; sent again when both sides list `touch`, as at each hello. */
@@ -1709,7 +1689,7 @@ export class HostLink {
       delete m.dof;
       delete m.photo;
     }
-    return this.checked(c, m, 'command', onResult);
+    return this.command(c, m, onResult);
   }
 
   /** A sample of a gesture in progress, without `req`; samples within
@@ -1721,11 +1701,6 @@ export class HostLink {
     const camera: Record<string, unknown> = { yaw, pitch, ...(zoom !== undefined && { zoom }), live: true };
     if (lens !== undefined && this.both(c, 'camera_lens')) Object.assign(camera, lens);
     const m: C3Message = { v: 1, type: 'set_render', camera };
-    const why = outboundProblem(m, (x) => this.both(c, x));
-    if (why !== null) {
-      this.options.log(`not sent type=set_render why=${why}`);
-      return false;
-    }
     const wait = LINK_TIMING.cameraLive - (now() - c.cameraLiveAt);
     if (c.cameraLivePending === null && wait <= 0) {
       c.cameraLiveAt = now();
@@ -1747,32 +1722,27 @@ export class HostLink {
   /** Asks for, or ends, the conversation close-up. */
   sendCloseup(on: boolean): boolean {
     const c = this.listing('render_live', 'camera_free');
-    return c !== null && this.checked(c, { v: 1, type: 'set_render', camera: { closeup: on } }, 'command');
+    return c !== null && this.command(c, { v: 1, type: 'set_render', camera: { closeup: on } });
   }
 
   /** The photo panel's `photo` group; `focus` null is `auto`. */
   sendPhoto(active: boolean, aperture: number, focus: number | null): boolean {
     const c = this.listing('render_live', 'photo');
-    return c !== null && this.checked(c, { v: 1, type: 'set_render', photo: { active, aperture, focus: focus ?? 'auto' } }, 'command');
+    return c !== null && this.command(c, { v: 1, type: 'set_render', photo: { active, aperture, focus: focus ?? 'auto' } });
   }
 
   /** `id` null goes back to automatic. `onResult` as command's. */
   sendSetPose(id: string | null, lock: boolean, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('poses');
     if (c === null || this.character === null) return false;
-    return this.checked(c, { v: 1, type: 'set_pose', character: this.character, id, lock }, 'command', onResult);
+    return this.command(c, { v: 1, type: 'set_pose', character: this.character, id, lock }, onResult);
   }
 
   /** `set_presentation`: `input` holds `weather`, `expression`, `face_effect`, `facial_animation`,
-   *  `valid_for_seconds`, sent only when they hold (presentationInputProblem); the answer comes as onPresentationState. */
+   *  `valid_for_seconds`; the answer comes as onPresentationState. */
   sendSetPresentation(req: number, character: string, input: Record<string, unknown>): boolean {
     const c = this.listing('presentation');
     if (c === null || !Number.isInteger(req) || req < 0 || character === '') return false;
-    const why = presentationInputProblem(input);
-    if (why !== null) {
-      this.options.log(`not sent type=set_presentation why=${why}`);
-      return false;
-    }
     return this.write(c, { ...input, v: 1, type: 'set_presentation', req, character });
   }
 
@@ -1786,11 +1756,6 @@ export class HostLink {
     const req = c.nextReq;
     const m: C3Message = { v: 1, type: 'set_motion_overrides', req, character, chains: overrides.chains, pools: overrides.pools,
       blend_in: overrides.blend_in };
-    const why = outboundProblem(m, (x) => this.both(c, x));
-    if (why !== null) {
-      this.options.log(`not sent type=set_motion_overrides why=${why}`);
-      return Promise.reject(new ActionFailure('failed', OVERRIDE_FAILURES.refused));
-    }
     if (Buffer.byteLength(JSON.stringify(m)) + 1 > MAX_LINE) {
       this.options.log(`set_motion_overrides character=${character} not sent: over ${MAX_LINE} bytes`);
       return Promise.reject(new ActionFailure('failed', OVERRIDE_FAILURES.tooLarge));
@@ -1817,7 +1782,7 @@ export class HostLink {
     if (c === null || !c.capabilities.includes('actions')) return false;
     const m: C3Message = { v: 1, type: 'play_chain', play_id: playId, character, start };
     if (speed !== undefined) m.speed = speed;
-    return this.checked(c, m, 'command', onResult);
+    return this.command(c, m, onResult);
   }
 
   /** Resolves with the file name and pixel size of her `captured`, which follows the `ack` of the same `req`,
@@ -1827,11 +1792,6 @@ export class HostLink {
     if (c === null) return Promise.reject(new ActionFailure('unsupported', 'unsupported'));
     const req = c.nextReq;
     const m: C3Message = { v: 1, type: 'capture', req, background };
-    const why = outboundProblem(m, (x) => this.both(c, x));
-    if (why !== null) {
-      this.options.log(`not sent type=capture why=${why}`);
-      return Promise.reject(new ActionFailure('unsupported', 'unsupported'));
-    }
     c.nextReq += 1;
     return new Promise((resolve, reject) => {
       const timer = this.after(LINK_TIMING.capture, () => {

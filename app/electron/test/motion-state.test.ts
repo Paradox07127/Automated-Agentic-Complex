@@ -43,13 +43,12 @@ async function linked(capabilities: string[], run: (a: FakeAvatar, posted: [stri
   }
 }
 
-test('valid motion_state lines reach POST /behavior/motion_state unchanged and in order with receipts; invalid ones do not', { skip: UNIX_LINK }, async () => {
+test('motion_state lines reach POST /behavior/motion_state unchanged and in order with receipts', { skip: UNIX_LINK }, async () => {
   const valid = lines('avatar-to-companion-motion-state.ndjson').filter((m) => m.type === 'motion_state');
-  const bad = ['a2c-motion-state-agent-without-behavior.ndjson', 'a2c-motion-state-bad-phase.ndjson'].flatMap((f) => lines(`invalid/${f}`));
   const receipt = { type: 'behavior_receipt', behavior_id: 'b-1763700000-1', phase: 'running', reason: null, at_ms: 1, turn_generation: 0 };
   await linked(['behavior_receipt'], async (a, posted, log) => {
     a.send(receipt);
-    for (const m of [...bad, ...valid, { ...valid[0]!, clip: '' }]) a.send(m);
+    for (const m of valid) a.send(m);
     const expected: [string, unknown][] = [['/behavior/receipts', strip(receipt)], ...valid.map((m): [string, unknown] => ['/behavior/motion_state', strip(m)])];
     assert.ok(await until(2, () => posted.length >= expected.length), log.join(' | '));
     await sleep(100);
@@ -57,16 +56,14 @@ test('valid motion_state lines reach POST /behavior/motion_state unchanged and i
   });
 });
 
-test('a motion_state the contract rejects again and again is one log line per connection a minute, and each an error record', { skip: UNIX_LINK }, async () => {
+test('a motion_state dropped again and again is one log line per connection a minute, and each an error record', { skip: UNIX_LINK }, async () => {
   const [state] = lines('avatar-to-companion-motion-state.ndjson').filter((m) => m.type === 'motion_state');
   const records: ErrorInput[] = [];
-  await linked(['behavior_receipt'], async (a, posted, log) => {
-    for (let i = 0; i < 30; i += 1) a.send({ ...state!, resting: 1 });
-    a.send({ ...state!, phase: 'nope' });
-    assert.ok(await until(2, () => records.length === 31), log.join(' | '));
-    assert.deepEqual(log.filter((l) => l.startsWith('rejected type=motion_state')),
-      ['rejected type=motion_state why=resting', 'rejected type=motion_state why=phase']);
-    assert.deepEqual(records[0], { component: 'renderer-link', code: 'host_message_rejected', message: 'type=motion_state why=resting' });
+  await linked([], async (a, posted, log) => {
+    for (let i = 0; i < 30; i += 1) a.send(state!);
+    assert.ok(await until(2, () => records.length === 30), log.join(' | '));
+    assert.deepEqual(log.filter((l) => l.startsWith('rejected type=motion_state')), ['rejected type=motion_state why=capability']);
+    assert.deepEqual(records[0], { component: 'renderer-link', code: 'host_message_rejected', message: 'type=motion_state why=capability' });
     assert.deepEqual(posted, []);
   }, { recordError: (r) => records.push(r) });
 });

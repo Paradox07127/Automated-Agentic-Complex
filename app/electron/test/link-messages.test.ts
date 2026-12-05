@@ -1,5 +1,5 @@
 // The C3 messages HostLink handles beyond the handshake, actions and looks: each
-// against the renderer fixtures, valid and invalid, over a fake renderer's connection.
+// against the renderer fixtures over a fake renderer's connection.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,15 +20,6 @@ function examples(prefix: 'avatar-to-companion' | 'companion-to-avatar', types: 
   return readdirSync(EXAMPLES).filter((f) => f.startsWith(prefix) && f.endsWith('.ndjson')).sort().flatMap((file) =>
     readFileSync(join(EXAMPLES, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => ({ file, m: decodeLine(l)! }))
       .filter(({ m }) => types.includes(m.type)));
-}
-/** Invalid example files of one direction whose last line is one of these types. */
-function invalid(prefix: 'a2c' | 'c2a', types: string[]): { file: string; lines: C3Message[] }[] {
-  const dir = join(EXAMPLES, 'invalid');
-  // Some files of other types are not JSON at all (`NaN`); decodeLine drops those lines.
-  return readdirSync(dir).filter((f) => f.startsWith(`${prefix}-`)).sort().map((file) => ({ file,
-    lines: readFileSync(join(dir, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map(decodeLine) }))
-    .filter((x): x is { file: string; lines: C3Message[] } => x.lines.length > 0 && x.lines.every((l) => l !== null)
-      && types.includes(x.lines.at(-1)!.type));
 }
 
 const ALL_AVATAR = ['ack', 'actions', 'touch', 'presentation', 'drop', 'surfaces', 'opacity', 'layering', 'poses', 'capture', 'camera_gesture',
@@ -126,7 +117,7 @@ test('hello: another peer\'s hello while a renderer is connected is refused and 
 const INBOUND = ['click', 'speech_cancelled', 'playback', 'track_surface', 'untrack_surface', 'attach', 'drop', 'motion.stroke', 'pose_state',
   'camera_gesture'];
 
-test('inbound: every valid example of the callback messages reaches its callback with its fields; every invalid one is dropped', { skip: UNIX_LINK }, async () => {
+test('inbound: every valid example of the callback messages reaches its callback with its fields; one without a field its handler reads is dropped and logged', { skip: UNIX_LINK }, async () => {
   const got: unknown[][] = [];
   const record = (type: string) => (...args: unknown[]) => got.push([type, ...args]);
   await withLink({ onClick: record('click'), onSpeechCancelled: record('speech_cancelled'), onPlayback: record('playback'),
@@ -173,25 +164,30 @@ test('inbound: every valid example of the callback messages reaches its callback
       const { v: _v, type: _t, ...body } = m;
       assert.deepEqual(await open, m.type === 'captured' ? { file: m.file, width: m.width, height: m.height } : { ...body, req, truncated: m.truncated ?? false }, file);
     }
-    a.socket.destroy();
 
-    const bad = invalid('a2c', [...INBOUND, 'captured', 'motion_overrides']);
-    assert.ok(bad.length >= 24, `${bad.length} invalid files`);
-    for (const { file, lines } of bad) {
-      got.length = 0;
-      const logged = log.length;
-      const b = new FakeAvatar(link.path);
-      if (lines[0]!.type !== 'hello') {
-        b.send({ type: 'hello', role: 'avatar', pid: 98, protocol: 1, character: 'aster', capabilities: ALL_AVATAR });
-        b.send(frame);
-      }
-      for (const line of lines) b.send(line);
-      b.send({ type: 'motion.stroke', token: 'sentinel', clip: 'c' });
-      assert.ok(await until(1, () => got.some((g) => g[1] === 'sentinel')), file);
-      assert.deepEqual(got, [['motion.stroke', 'sentinel', 'c']], file);
-      assert.ok(log.slice(logged).some((l) => l.startsWith(`rejected type=${lines.at(-1)!.type} `)), `${file}: ${log.slice(logged).join(' | ')}`);
-      b.socket.destroy();
-    }
+    // A line without a field its handler reads is dropped with a log line; the link stays up.
+    const lacking: [Record<string, unknown>, string][] = [
+      [{ type: 'click', button: 'left', count: 1, x: 1 }, 'y'],
+      [{ type: 'speech_cancelled', reason: 'client_cancel' }, 'speech_id'],
+      [{ type: 'speech_cancelled', speech_id: 's', reason: 'unknown' }, 'reason'],
+      [{ type: 'playback', speech_id: 's', clause_id: null, state: 'started', sample: 0 }, 'rate'],
+      [{ type: 'track_surface', track_id: 't' }, 'window_id'],
+      [{ type: 'untrack_surface' }, 'track_id'],
+      [{ type: 'drop', x: 1, y: 2 }, 'items'],
+      [{ type: 'motion.stroke', token: 't' }, 'clip'],
+      [{ type: 'pose_state', character: 'aster', id: null }, 'locked'],
+      [{ type: 'camera_gesture', phase: 'began', dx: 0, dy: 0 }, 'zoom'],
+      [{ type: 'captured', req: 1, file: 'f.png', width: 1 }, 'height'],
+      [{ type: 'motion_overrides', req: 1, character: 'aster', applied: { chains: 0, pools: 0, blend_in: 0 } }, 'adjusted'],
+    ];
+    got.length = 0;
+    for (const [m] of lacking) a.send(m);
+    a.send({ type: 'motion.stroke', token: 'sentinel', clip: 'c' });
+    assert.ok(await until(1, () => got.length > 0));
+    assert.deepEqual(got, [['motion.stroke', 'sentinel', 'c']]);
+    for (const [m, why] of lacking) assert.ok(log.includes(`rejected type=${m.type} why=${why}`), `${m.type} ${why}: ${log.slice(-12).join(' | ')}`);
+    assert.equal(link.hello?.pid, 99);
+    a.socket.destroy();
   });
 });
 
@@ -203,12 +199,10 @@ test('inbound: presentation_state for the shown character only; the open speeche
       weather_supported: true, face_effect_supported: false, coverage: { drops: 0.2, wetness: 0.1, snow: 0 },
       facial_animation: { id: 'face_source', time: 1, completed: false } };
     a.send({ type: 'presentation_state', ...state, character: 'cedar' });
-    a.send({ type: 'presentation_state', ...state, phase: 'applied', frame: undefined });
     a.send({ type: 'presentation_state', ...state });
     assert.ok(await until(1, () => states.length === 1));
     assert.deepEqual(states, [state]);
-    assert.deepEqual(log.filter((l) => l.startsWith('rejected type=presentation_state')), ['rejected type=presentation_state why=character',
-      'rejected type=presentation_state why=frame']);
+    assert.deepEqual(log.filter((l) => l.startsWith('rejected type=presentation_state')), ['rejected type=presentation_state why=character']);
     a.send({ type: 'playback', speech_id: 's1', clause_id: 'c0', state: 'started', sample: 0, rate: 48000 });
     a.send({ type: 'playback', speech_id: 's1', clause_id: 'c1', state: 'buffering', sample: 2400, rate: 48000 });
     a.send({ type: 'playback', speech_id: 's2', clause_id: null, state: 'started', sample: 0, rate: 24000 });
@@ -217,6 +211,36 @@ test('inbound: presentation_state for the shown character only; the open speeche
     a.socket.destroy();
     assert.ok(await until(2, () => playbacks.length === 5));
     assert.deepEqual(playbacks[4], { speech_id: 's1', clause_id: 'c1', state: 'interrupted', reason: 'connection_lost', sample: 2400, rate: 48000 });
+  });
+});
+
+test('inbound: a playback with an unknown field and without the `reason` the link does not read reaches onPlayback', { skip: UNIX_LINK }, async () => {
+  const playbacks: Record<string, unknown>[] = [];
+  await withLink({ onPlayback: (p) => playbacks.push(p) }, async (link, log) => {
+    const a = await attach(link, { pid: 99, capabilities: ['playback'] });
+    const body = { speech_id: 's1', clause_id: 'c0', state: 'failed', sample: 0, rate: 48000, extra: 1 };
+    a.send({ type: 'playback', ...body });
+    assert.ok(await until(1, () => playbacks.length === 1), log.join('\n'));
+    assert.deepEqual(playbacks, [body]);
+    a.socket.destroy();
+  });
+});
+
+test('inbound: a message whose handling throws is dropped with a log line and the link keeps reading', { skip: UNIX_LINK }, async () => {
+  const playbacks: Record<string, unknown>[] = [];
+  let thrown = false;
+  const onPlayback = (p: Record<string, unknown>) => {
+    if (!thrown && p.speech_id === 'bad') { thrown = true; throw new TypeError('not a list'); }
+    if (p.speech_id === 's1') playbacks.push(p);
+  };
+  await withLink({ onPlayback }, async (link, log) => {
+    const a = await attach(link, { pid: 99, capabilities: ['playback'] });
+    a.send({ type: 'playback', speech_id: 'bad', clause_id: 'c0', state: 'started', sample: 0, rate: 48000 });
+    a.send({ type: 'playback', speech_id: 's1', clause_id: 'c0', state: 'started', sample: 0, rate: 48000 });
+    assert.ok(await until(1, () => playbacks.length === 1), log.join('\n'));
+    assert.ok(log.includes('rejected type=playback why=not a list'), log.join('\n'));
+    assert.equal(link.hello?.pid, 99);
+    a.socket.destroy();
   });
 });
 
@@ -250,7 +274,7 @@ const withoutReq = (m: C3Message | undefined) => {
   return rest;
 };
 
-test('outbound: every valid example of the thirteen messages goes out as written; no invalid one reaches the wire', { skip: UNIX_LINK }, async () => {
+test('outbound: every valid example of the thirteen messages goes out as written', { skip: UNIX_LINK }, async () => {
   const touch = { value: { regions: false, pat: false, pinch: false, greet: false } };
   await withLink({ offers: OFFERS, onSurfaceTrack: () => {}, onPoseState: () => {}, touchSettings: () => touch.value as never, timeScale: 0.001 },
     async (link, log) => {
@@ -277,22 +301,6 @@ test('outbound: every valid example of the thirteen messages goes out as written
         }
       }
       a.socket.destroy();
-
-      const bad = invalid('c2a', OUTBOUND);
-      assert.ok(bad.length >= 40, `${bad.length} invalid files`);
-      for (const { file, lines } of bad) {
-        const hello = lines[0]!.type === 'hello' ? lines[0]!.capabilities as string[] : ALL_AVATAR;
-        const b = await attach(link, { pid: 200 + bad.indexOf(bad.find((x) => x.file === file)!), capabilities: hello });
-        const m = lines.at(-1)!;
-        const sent = sendExample(link, m, touch);
-        if (typeof sent !== 'boolean') await sent.then(() => assert.fail(file), () => {});
-        assert.ok(link.sendPresent('sentinel', 'left', 'open'));
-        assert.ok(await until(1, () => b.last('present')?.token === 'sentinel'), file);
-        // A command always goes out with a `req`, so a `-missing-req` example is compared with it.
-        const wire = b.got.filter((g) => g.type === m.type).map((g) => (file.endsWith('-missing-req.ndjson') ? g : withoutReq(g)));
-        assert.ok(!wire.some((g) => JSON.stringify(g) === JSON.stringify(withoutReq(m))), `${file} went out: ${JSON.stringify(wire)}`);
-        b.socket.destroy();
-      }
     });
 });
 
@@ -450,14 +458,14 @@ test('Right_drag and moving reach their callbacks once both hellos list them; a 
     assert.deepEqual(drags, valid.filter(({ m }) => m.type === 'right_drag').map(({ m }) => ({ phase: m.phase, at: { x: m.x, y: m.y } })));
     assert.deepEqual(moving, [true, false]);
     assert.ok(log.includes('rejected type=right_drag why=no_down'), log.join('\n'));
-    // The capability files' lines are valid on this link, which lists both.
-    const bad = invalid('a2c', ['right_drag', 'moving']).filter(({ lines }) => lines[0]!.type !== 'hello');
-    assert.ok(bad.length >= 4, `${bad.length} invalid files`);
-    for (const { lines } of bad) for (const line of lines) a.send(line);
+    // A line without a field the link reads reaches nothing.
+    a.send({ type: 'right_drag', phase: 'down', x: 812 });
+    a.send({ type: 'moving' });
     a.send({ type: 'moving', moving: true });
     assert.ok(await until(1, () => moving.length === 3));
     assert.equal(link.moving, true);
-    assert.equal(drags.length, 4, 'the invalid lines reach nothing');
+    assert.equal(drags.length, 4, 'the lines without a field reach nothing');
+    assert.ok(log.includes('rejected type=right_drag why=y') && log.includes('rejected type=moving why=moving'), log.join('\n'));
     // The held press keeps the hit where the capsules are not.
     link.setHitExclusions({ above: [{ x: 1100, y: 1150, w: 100, h: 100 }], passThrough: [] });
     assert.ok(await until(1, () => a.last('cursor')?.hit === false));
@@ -612,7 +620,6 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
     assert.ok(link.sendCloseup(true));
     assert.ok(link.sendPhoto(true, 2.8, null));
     assert.ok(link.sendPhoto(false, 32, 1.5));
-    assert.equal(link.sendPhoto(true, 50, null), false, 'aperture 1.4–32');
     assert.ok(await until(1, () => renders().length === 7));
     const sent = renders().slice(4).map(({ req, ...m }) => {
       assert.ok(Number.isInteger(req));
@@ -672,7 +679,7 @@ test('action_played with chain is dropped when she does not list play_chain', { 
   });
 });
 
-test('set_presentation: the inputs AvatarPresentationInput.valid takes go out as given; no other reaches the wire', { skip: UNIX_LINK }, async () => {
+test('set_presentation: the inputs go out as given with the req and character', { skip: UNIX_LINK }, async () => {
   await withLink({ onPresentationState: () => {} }, async (link, log) => {
     const a = await attach(link, { pid: 99, capabilities: ['presentation'] });
     const valid: Record<string, unknown>[] = [
@@ -691,27 +698,10 @@ test('set_presentation: the inputs AvatarPresentationInput.valid takes go out as
       assert.ok(await until(1, () => a.last('set_presentation')?.req === i));
       assert.deepEqual(a.last('set_presentation'), { ...input, v: 1, type: 'set_presentation', req: i, character: 'aster' });
     }
-    const invalid: Record<string, unknown>[] = [
-      {}, { valid_for_seconds: 60 }, { expression: { pose: null }, mood: 'calm' },
-      { weather: { condition: 'hail', intensity: 0 } }, { weather: { condition: 'clear', intensity: 0.5 } },
-      { weather: { condition: 'rain', intensity: 1.5 } }, { weather: { condition: 'rain', intensity: 0.5, wetness: 2 } },
-      { weather: { condition: 'rain', intensity: 0.5, snow: -0.1 } }, { weather: { condition: 'rain' } },
-      { expression: { pose: '', weight: 1 } }, { expression: { pose: 'x'.repeat(257) } }, { expression: { pose: 'smile', weight: -0.1 } },
-      { expression: { weight: 1 } }, { expression: { pose: 'smile', extra: 1 } },
-      { face_effect: { index: 4, blend: 0 } }, { face_effect: { index: 1.5, blend: 0 } }, { face_effect: { index: 1 } },
-      { face_effect: { index: 1, blend: 1.5 } },
-      { facial_animation: { id: 'x'.repeat(65) } }, { facial_animation: { id: '' } }, { facial_animation: { id: 'a', rate: 3 } },
-      { facial_animation: { id: 'a', weight: 2 } }, { facial_animation: { rate: 1 } },
-      { expression: { pose: null }, valid_for_seconds: 0 }, { expression: { pose: null }, valid_for_seconds: 3601 },
-      { expression: { pose: null }, valid_for_seconds: '60' },
-    ];
-    for (const input of invalid) assert.equal(link.sendSetPresentation(50, 'aster', input), false, JSON.stringify(input));
     assert.equal(link.sendSetPresentation(-1, 'aster', { expression: { pose: null } }), false);
     assert.equal(link.sendSetPresentation(51, '', { expression: { pose: null } }), false);
     assert.ok(link.sendSetPresentation(52, 'aster', { expression: { pose: null } }));
     assert.ok(await until(1, () => a.last('set_presentation')?.req === 52));
-    assert.ok(!a.got.some((m) => m.type === 'set_presentation' && m.req === 50), 'an invalid one went out');
-    assert.equal(log.filter((l) => l.startsWith('not sent type=set_presentation why=')).length, invalid.length);
     a.socket.destroy();
   });
 });

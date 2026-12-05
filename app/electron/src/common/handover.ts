@@ -38,7 +38,7 @@ export function splitMotion(items: DropItem[]): DropSplit {
   };
 }
 
-/** Items validated by `dropProblem`. */
+/** The drop message's items, as her host sends them. */
 export function dropEventItems(items: Record<string, string>[]): DropItem[] {
   return items.map((i): DropItem => (i.kind === 'file' ? { kind: 'file', path: i.path! }
     : i.kind === 'url' ? { kind: 'url', url: i.url! } : { kind: 'text', text: i.text! }));

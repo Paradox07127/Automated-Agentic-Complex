@@ -1,5 +1,5 @@
 // A fake renderer's `reaction` lines and drag begins reach agentd's `POST /interaction/record`
-// as one record each; a `reaction` this link did not list, or one that breaks the rule, is dropped and logged.
+// as one record each; a `reaction` this link did not list, or one without a trigger, is dropped and logged.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,10 +42,9 @@ async function linked(wired: ('onReaction' | 'onDragBegin')[],
   }
 }
 
-test('with onReaction the hello lists reactions; each valid reaction is one record, the invalid ones are dropped', { skip: UNIX_LINK }, async () => {
+test('with onReaction the hello lists reactions; each reaction is one record, one without a trigger is dropped', { skip: UNIX_LINK }, async () => {
   const valid = lines('avatar-to-companion-reactions.ndjson').filter((m) => m.type === 'reaction');
-  const bad = ['a2c-reaction-bad-trigger.ndjson', 'a2c-reaction-extra-key.ndjson', 'a2c-reaction-without-trigger.ndjson']
-    .flatMap((f) => lines(`invalid/${f}`));
+  const bad = lines('invalid/a2c-reaction-without-trigger.ndjson');
   await linked(['onReaction'], async (a, posted, log) => {
     assert.ok((a.got[0]!.capabilities as string[]).includes('reactions'));
     for (const m of [...bad, ...valid]) a.send(m);

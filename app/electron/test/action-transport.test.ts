@@ -1,13 +1,13 @@
 // (`action_transport`): the user's desktop play reports where it stands, and the page pauses, resumes and
-// seeks it: the message checks, the link's send and receive, and `avatar.controlAction` / `avatar.onActionProgress`.
+// seeks it: the link's send and receive, and `avatar.controlAction` / `avatar.onActionProgress`.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
-import { actionProgressProblem, type AvatarHello, type C3Message, decodeLine, outboundProblem } from '../src/common/c3.ts';
+import type { AvatarHello } from '../src/common/c3.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -18,35 +18,7 @@ import { type ActionProgress, HostLink, type LinkEvent } from '../src/main/rende
 import { FakeAvatar } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
-const PENDING = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending');
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
-const lines = (file: string) => readFileSync(file, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
-
-test('action_progress: the pending session passes; each bad line names its field', () => {
-  const good = lines(join(PENDING, 'avatar-to-companion-action-transport.ndjson')).filter((m) => m.type === 'action_progress');
-  assert.ok(good.length >= 5);
-  for (const m of good) assert.equal(actionProgressProblem(m), null, JSON.stringify(m));
-  const bad = readdirSync(join(PENDING, 'invalid')).filter((f) => f.startsWith('a2c-action-progress-') && !f.includes('without-capability'));
-  assert.ok(bad.length >= 4);
-  for (const f of bad) assert.notEqual(actionProgressProblem(lines(join(PENDING, 'invalid', f)).at(-1)!), null, f);
-  const m = { v: 1, type: 'action_progress', play_id: 'p', t_s: 1, duration_s: 10, paused: false };
-  assert.equal(actionProgressProblem({ ...m, t_s: -0.1 }), 't_s');
-  assert.equal(actionProgressProblem({ ...m, duration_s: Infinity }), 'duration_s');
-  assert.equal(actionProgressProblem({ ...m, play_id: 'x'.repeat(65) }), 'play_id');
-});
-
-test('control_action goes out only with a req, a play_id and an op; at_s only with seek, finite and not negative', () => {
-  const both = () => true;
-  for (const m of lines(join(PENDING, 'companion-to-avatar-action-transport.ndjson')).filter((x) => x.type === 'control_action')) {
-    assert.equal(outboundProblem(m, both), null, JSON.stringify(m));
-  }
-  const bad = readdirSync(join(PENDING, 'invalid')).filter((f) => f.startsWith('c2a-control-action-') && !f.includes('without-capability'));
-  assert.ok(bad.length >= 5);
-  for (const f of bad) assert.notEqual(outboundProblem(lines(join(PENDING, 'invalid', f)).at(-1)!, both), null, f);
-  const seek: C3Message = { v: 1, type: 'control_action', req: 1, play_id: 'p', op: 'seek', at_s: 1 };
-  assert.equal(outboundProblem({ ...seek, at_s: NaN }, both), 'at_s');
-  assert.equal(outboundProblem({ ...seek, play_id: '' }, both), 'play_id');
-});
 
 /** A link offering the motion capabilities, the fake avatar listing `capabilities`. */
 async function linked(capabilities: string[], run: (link: HostLink, a: FakeAvatar, events: LinkEvent[], log: string[]) => Promise<void>) {

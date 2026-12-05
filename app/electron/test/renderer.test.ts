@@ -665,16 +665,15 @@ test('host link: cursor, pointer and point_at, the paused tier, and trace, recei
 
     const event = { v: 1, producer: 'avatar', producer_epoch: 77, seq: 1, kind: 'k', event_id: 'e', trace_id: 't', t_wall: 'w', status: 'ok',
       t_mono_ms: 5, attrs: {} };
-    avatar.send({ type: 'trace', events: [event, { ...event, producer_epoch: 1 }] });
+    avatar.send({ type: 'trace', events: [event] });
     avatar.send({ type: 'behavior_receipt', behavior_id: 'b-1', phase: 'running', reason: null, at_ms: 1, turn_generation: 3 });
-    avatar.send({ type: 'behavior_receipt', behavior_id: 'b-2', phase: 'blocked', reason: '', at_ms: 1, turn_generation: 3 });
+    avatar.send({ type: 'behavior_receipt', behavior_id: 'b-2', phase: 'blocked', reason: 'x', at_ms: 1 });
     avatar.send({ type: 'motion_request', request_id: 'mr-0123456789abcdef', behavior_id: 'b-1', kind: 'walk', seconds: 3,
       geometry: { to: [-1.2, 0], end_yaw: 0 } });
     assert.ok(await until(1, () => motions.length === 1));
     assert.deepEqual(traces, [[event]]);
     assert.deepEqual(receipts, [{ behavior_id: 'b-1', phase: 'running', reason: null, at_ms: 1, turn_generation: 3 }]);
-    assert.ok(lines.includes('rejected trace event index=1 seq=1 why=producer_epoch') && lines.includes('rejected type=behavior_receipt why=reason'),
-      lines.join('\n'));
+    assert.ok(lines.includes('rejected type=behavior_receipt why=turn_generation'), lines.join('\n'));
     // The open behavior ends as connection_lost with the link.
     avatar.socket.destroy();
     assert.ok(await until(2, () => receipts.length === 2));

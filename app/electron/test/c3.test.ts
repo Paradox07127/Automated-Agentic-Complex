@@ -3,8 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
-  type AvatarHello, avatarHello, behaviorCapabilities, type C3Message, companionHello, decodeLine, dropProblem, encodeLine, failureOf, fpsTier, fpsTierFor,
-  type Heartbeat, helloFallback, LineFramer, LineTooLong, MAX_LINE, outboundProblem, presentationStateProblem, touchSettings,
+  type AvatarHello, avatarHello, behaviorCapabilities, type C3Message, companionHello, decodeLine, encodeLine, failureOf, fpsTier, fpsTierFor,
+  type Heartbeat, helloFallback, LineFramer, LineTooLong, MAX_LINE, touchSettings,
   Watchdog,
 } from '../src/common/c3.ts';
 
@@ -119,36 +119,6 @@ test("an error-free list's behavior_capabilities, from the renderer fixtures", (
   assert.deepEqual(behaviorCapabilities({ ...base, behavior_capabilities: {} }), {});
 });
 
-test('set_render camera: no mode or bust_cut; distance and fov only when both list camera_lens, within their ranges', () => {
-  const lines = (file: string) => readFileSync(join(EXAMPLES, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
-  const bust = lines('companion-to-avatar-v27-bust.ndjson'), caps = bust[0]!.capabilities as string[];
-  const both = (c: string) => caps.includes(c), set = (camera: Record<string, unknown>): C3Message => ({ v: 1, type: 'set_render', camera });
-  for (const m of bust.slice(1)) assert.equal(outboundProblem(m, both), null, JSON.stringify(m));
-  for (const file of ['camera-mode', 'bust-cut', 'fov-range', 'distance-range']) {
-    assert.equal(outboundProblem(lines(`invalid/c2a-set-render-${file}.ndjson`).at(-1)!, both), 'camera', file);
-  }
-  const noLens = (c: string) => c !== 'camera_lens' && both(c);
-  assert.equal(outboundProblem(set({ framing: 'bust', fov: 40 }), noLens), 'camera');
-  assert.equal(outboundProblem(set({ distance: 1.5 }), noLens), 'camera');
-  assert.equal(outboundProblem(set({ framing: 'bust' }), noLens), null);
-  assert.equal(outboundProblem(set({ distance: 0.5, fov: 20 }), both), null);
-  assert.equal(outboundProblem(set({ distance: 3, fov: 60 }), both), null);
-  assert.equal(outboundProblem(set({ face: [0.5, 0.8] }), both), 'camera', 'face is reported, not set');
-});
-
-test('set_render light: yaw within ±180, pitch within ±60, strength within 0.25–2', () => {
-  const lines = (file: string) => readFileSync(join(EXAMPLES, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
-  const both = () => true, set = (light: Record<string, unknown>): C3Message => ({ v: 1, type: 'set_render', light });
-  for (const file of ['yaw-range', 'pitch-range', 'strength-range']) {
-    assert.equal(outboundProblem(lines(`invalid/c2a-set-render-light-${file}.ndjson`).at(-1)!, both), 'light', file);
-  }
-  assert.equal(outboundProblem(set({ yaw: -180, pitch: -60, strength: 0.25 }), both), null);
-  assert.equal(outboundProblem(set({ yaw: 180, pitch: 60, strength: 2 }), both), null);
-  for (const light of [{ yaw: 180.5 }, { yaw: -181 }, { pitch: 60.5 }, { pitch: -61 }, { strength: 2.05 }, { strength: 0.2 }]) {
-    assert.equal(outboundProblem(set(light), both), 'light', JSON.stringify(light));
-  }
-});
-
 const beat = (clickThrough: boolean, extra: Partial<Heartbeat> = {}): Heartbeat => ({ v: 1, type: 'heartbeat', seq: 0, click_through: clickThrough, ...extra });
 
 test('No first heartbeat for 10 s, 8.0 s silent while taking the mouse, 10 s while clicked through', () => {
@@ -194,21 +164,4 @@ test('Frames that stop growing while active for 4 s kill; idle does not', () => 
     idle.heartbeat(beat(true, { frames: 5, render: 'idle' }), t);
     assert.equal(idle.check(t, false), null);
   }
-});
-
-test('A drop path is POSIX absolute or Win32 absolute (a drive, \\\\host\\share or \\\\?\\X:\\), nothing else', () => {
-  const drop = (path: string) => dropProblem({ v: 1, type: 'drop', x: 300, y: 350, items: [{ kind: 'file', path }] });
-  for (const path of ['/Users/someone/note.txt', 'C:\\Users\\someone\\note.txt', 'd:\\a b\\猫.txt', '\\\\server\\share\\note.txt',
-    '\\\\server\\share', '\\\\?\\C:\\very\\long\\path.txt']) assert.equal(drop(path), null, path);
-  for (const path of ['note.txt', 'C:note.txt', 'C:/Users/note.txt', '\\Users\\note.txt', '', '1:\\note.txt', '\\\\', '\\\\server',
-    '\\\\server\\', '\\\\.\\pipe\\x', '\\\\.\\PhysicalDrive0', '\\\\?\\', '\\\\?\\C:', '\\\\?\\UNC\\server\\share\\note.txt',
-    '\\\\\\share\\note.txt']) assert.equal(drop(path), 'item', path);
-});
-
-test('presentationStateProblem: a facial_animation present must be the playback object, as validate.py has it', () => {
-  const state = { req: 3, character: 'aster', phase: 'applied', frame: 120, expressions: [], expression: null, weather_supported: true,
-    face_effect_supported: false, coverage: { drops: 0, wetness: 0, snow: 0 } };
-  assert.equal(presentationStateProblem(state, 'aster'), null);
-  assert.equal(presentationStateProblem({ ...state, facial_animation: { id: null, time: 0, completed: true } }, 'aster'), null);
-  assert.equal(presentationStateProblem({ ...state, facial_animation: null }, 'aster'), 'facial_animation');
 });
