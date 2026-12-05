@@ -47,7 +47,6 @@ from infra.localtime import wall
 from infra.urls import api_url_problem
 from character.proactive import Proactive
 from character.proactive_log import ProactiveLog
-from character.routine import Routine
 from character.signals import Signals
 from character_agent.services.worklog_digest import project
 from character.thoughts import Thoughts
@@ -669,13 +668,9 @@ def main(secret_store=None):
                                  report_time=server.rituals.report_time, egress=egress,
                                  work_allowed=lambda row: work_row_allowed(server, row),
                                  absent=lambda: server.user_now.snapshot()["absence"] is not None)
-    server.spatial.routine = Routine(state=server.state_view)
-    server.behavior = Behavior(server.situation, server.registry.set_activity,
-                               backend=None, routine=server.spatial.routine,
+    server.behavior = Behavior(server.situation, server.registry.set_activity, routine=server.spatial.routine,
                                speaking=lambda: server.speech is not None and server.speech.busy(),
-                               state=server.state_view, interaction_preset=interaction.name,
-                               version=lambda: (server.character, server.character_generation, server.reset_generation,
-                                                server.turn_generation, server.gate.meeting, server.gate.fullscreen))
+                               state=server.state_view)
     server.behavior.on_decision = server._decision
     if server.capture is not None:
         server.capture.judge.on_decision = server._decision

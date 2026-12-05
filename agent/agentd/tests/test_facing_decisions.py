@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from character.routine import Routine
 from observation.facing_decisions import FacingDecisions, validate
 from observation.spatial import Spatial
 from observation.user_now import UserNow
@@ -93,7 +94,7 @@ class FacingExecutionRequestTests(unittest.TestCase):
         self.context=dict(fullscreen=False,user_speaking=False,speaking=False,voicing=False,line_id=None,
             typing=False,session=None,state='idle',related=[],window_id=7)
         def publish(kind,value):self.events.append(dict(event=kind,seq=len(self.events)+1,**value));return len(self.events)
-        self.spatial=Spatial(lambda:self.context,publish,lambda:3,1)
+        self.spatial=Spatial(lambda:self.context,publish,lambda:3,1,routine=Routine())
         self.spatial.capabilities={'face':None}
     def test_request_goes_through_c1_without_claiming_execution_and_stale_cannot_emit(self):
         result=self.spatial.request_facing(73,'一起查看文档',42)

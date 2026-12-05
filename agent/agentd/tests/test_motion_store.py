@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from motion.performer import KEPT, package_key  # noqa: E402
+from motion.performer import KEPT  # noqa: E402
 import test_motion_performer as base  # noqa: E402
 
 
@@ -40,22 +40,19 @@ class TriedStoreTest(base.MotionCase):
         self.performer()
         motion = self.tried()
         self.package("1.1.0")
-        performer = self.performer()
-        self.assertEqual(performer.tried.ids(package_key(self.state / "pkg")), [])
+        self.performer()
         self.assertEqual(self.fetch(f"/motions/{motion['id']}/meta")[0], 404)
         self.package("1.0.0")
-        self.assertEqual(performer.tried.ids(package_key(self.state / "pkg")), [motion["id"]])
         self.assertEqual(self.fetch(f"/motions/{motion['id']}/meta")[0], 200)
 
     def test_each_package_keeps_its_last_tried_motions(self):
         self.performer()
         ids = [self.tried()["id"] for _ in range(KEPT + 1)]
-        performer = self.performer()
-        self.assertEqual(performer.tried.ids(package_key(self.state / "pkg")), ids[1:])
+        self.performer()
         self.assertEqual(self.fetch(f"/motions/{ids[0]}/meta")[0], 404)
         self.assertEqual(self.fetch(f"/motions/{ids[-1]}/keys")[0], 200)
         [version] = (self.state / "motion-tried" / "aster").iterdir()
-        self.assertEqual(len([p for p in version.iterdir() if p.is_dir()]), KEPT)
+        self.assertEqual({p.name for p in version.iterdir() if p.is_dir()}, set(ids[1:]))
 
     def test_an_unknown_motion_without_a_current_package_is_404(self):
         def none():
@@ -66,7 +63,7 @@ class TriedStoreTest(base.MotionCase):
     def test_a_performed_motion_is_not_kept(self):
         self.performer().start("waves her right hand happily", 3.0, 4, "trace-1")
         self.assertTrue(base.wait_for(lambda: self.traced))
-        self.assertEqual(self.server.motion.tried.ids(package_key(self.state / "pkg")), [])
+        self.assertEqual(list((self.state / "motion-tried").rglob("meta.json")), [])
 
 
 if __name__ == "__main__":

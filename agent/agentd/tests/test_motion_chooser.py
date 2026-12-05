@@ -87,14 +87,6 @@ class ChooserTest(unittest.TestCase):
         cheer = next(c for c in choices if c["clip"] == "cheer")
         self.assertGreaterEqual(cheer["t_s"], 2.0 + 2.0 - 0.25 - FRAME, choices)
 
-    def test_a_restart_draws_the_same_clips_again(self):
-        chooser = MotionChooser(PACK)
-        first = replay(chooser, 60)
-        again = replay(chooser, 60, [{"t_s": 0, "kind": "restart"}])
-        self.assertTrue(first)
-        self.assertEqual([(c["clip"], c["why"]) for c in again], [(c["clip"], c["why"]) for c in first])
-        self.assertEqual([round(c["t_s"] - 60, 3) for c in again], [c["t_s"] for c in first])
-
     def test_each_agentd_process_draws_its_own_opening_idle_clips(self):
         """The chooser agentd builds for a character does not start at SEEDS: an agentd restart does not play the
         opening idle clips again in the order the last process played them."""

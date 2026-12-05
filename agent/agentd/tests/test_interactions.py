@@ -12,9 +12,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character.behavior import Behavior  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.interactions import PRESETS, preset  # noqa: E402
+from character.routine import Routine  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import parse_args  # noqa: E402
@@ -323,15 +323,6 @@ class HarnessPermissionDangerTest(unittest.TestCase):
         self.assertIn('[已遮蔽:密钥]', data['preview']['raw_input']['command'])
 
 
-class Model:
-    def __init__(self):
-        self.calls = 0
-
-    def choose(self, _):
-        self.calls += 1
-        return {"activity": "relax", "mood": "normal", "walk": "normal"}
-
-
 class PresetTest(unittest.TestCase):
     def test_closed_cli_choices_default_and_immutable_parameters(self):
         self.assertEqual(parse_args([]).interaction_preset, "balanced")
@@ -343,37 +334,7 @@ class PresetTest(unittest.TestCase):
             preset("unlimited")
         with self.assertRaises(TypeError):
             PRESETS["new"] = preset()
-        self.assertEqual((preset().model_every, preset().model_refresh), (180, 900))
-
-    def test_one_hour_stable_scene_model_calls_are_bounded_per_preset(self):
-        for name, calls in (("quiet", 2), ("balanced", 4), ("active", 6)):
-            with self.subTest(preset=name):
-                now, model = [0.0], Model()
-                situation = {"hour": 14, "focus_state": "idle", "pending": 0, "presence": "active",
-                             "presence_s": 30, "category": "coding"}
-                behavior = Behavior(lambda: dict(situation), lambda *_: None, backend=model,
-                                    clock=lambda: now[0], interaction_preset=name)
-                for t in range(0, 3600, 5):
-                    now[0] = float(t)
-                    behavior.tick()
-                self.assertEqual(model.calls, calls)
-
-    def test_changed_scene_still_respects_minimum_model_gap(self):
-        for name in PRESETS:
-            with self.subTest(preset=name):
-                now, model = [100.0], Model()
-                situation = {"hour": 14, "focus_state": "idle", "pending": 0, "presence": "active",
-                             "presence_s": 30, "category": "coding"}
-                behavior = Behavior(lambda: dict(situation), lambda *_: None, backend=model,
-                                    clock=lambda: now[0], interaction_preset=name)
-                behavior.tick()
-                situation["category"] = "reading"
-                now[0] += preset(name).model_every - .1
-                behavior.tick()
-                self.assertEqual(model.calls, 1)
-                now[0] += .2
-                behavior.tick()
-                self.assertEqual(model.calls, 2)
+        self.assertEqual(preset().model_every, 180)
 
     def test_quiet_blocks_background_speech_but_not_p0_and_active_keeps_hard_gates(self):
         noon = datetime.datetime(2026, 10, 21, 14)
@@ -403,7 +364,7 @@ class PresetTest(unittest.TestCase):
                              "window_id": 1}
                 registry = Registry(epoch=7)
                 spatial = Spatial(lambda: dict(situation), registry.publish_event, lambda: 1, 7,
-                                  clock=lambda: now[0], interaction_preset=name)
+                                  clock=lambda: now[0], interaction_preset=name, routine=Routine())
                 spatial.begin()
                 left = spatial._next_tick - now[0]
                 self.assertGreaterEqual(left, 60 * preset(name).random_tick_scale)
@@ -420,7 +381,7 @@ class PresetTest(unittest.TestCase):
             self.assertEqual(server.gate.same_cooldown, 300)
             block = server.diag_state()["interaction"]
             self.assertEqual(block["name"], "active")
-            self.assertEqual(block["model_refresh"], 600)
+            self.assertEqual(block["model_every"], 120)
             self.assertNotIn("max_tokens", block, "interaction frequency never raises model output allowance")
         finally:
             server.server_close()

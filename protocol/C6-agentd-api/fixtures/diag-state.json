@@ -394,7 +394,6 @@
   "interaction": {
     "name": "balanced",
     "model_every": 180.0,
-    "model_refresh": 900.0,
     "proactive_speech": true,
     "same_cooldown": 600.0,
     "random_tick_scale": 1.0,

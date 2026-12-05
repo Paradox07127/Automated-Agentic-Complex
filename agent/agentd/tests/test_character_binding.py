@@ -94,7 +94,7 @@ class PackageDefaultsTest(BindingCase):
                 self.assertEqual(voice.state().reason, None if expected else "unsupported:no_voice")
                 self.server.speech = relay
                 with self.server._mouth_lock, self.server._switch_lock:
-                    self.server._swap_held(cid, self.server.characters.load_card(cid), None)
+                    self.server._swap_held(cid, None)
                 self.assertEqual(self.server.character_voice_enabled, expected is not None)
                 self.assertEqual(self.server._text_only("text"), expected is None)
         self.assertFalse((self.state_dir / "character-bindings.json").exists())
@@ -417,7 +417,7 @@ class BindingRoutesTest(BindingCase):
         relay = make_provider(voice_args("birch"), self.server.bindings, "birch", 7, None).relay()
         self.assertEqual((relay.character, relay.language), ("custom", "ja"))
         with self.server._mouth_lock, self.server._switch_lock:
-            self.server._swap_held("birch", self.server.characters.load_card("birch"), None)
+            self.server._swap_held("birch", None)
         self.assertEqual((self.server.speech.character, self.server.speech.language), ("custom", "ja"))
         self.assertTrue(self.server.character_voice_enabled)
 
@@ -436,7 +436,7 @@ class MotionPackageTest(BindingCase):
         library.publish([Package(package)], default="aster")
         self.server.characters = Repository(library.root / "current.json")
         with self.server._mouth_lock, self.server._switch_lock:
-            self.server._swap_held("aster", self.server.characters.load_card("aster"), None)
+            self.server._swap_held("aster", None)
         old = library.package("aster").sha256
         self.assertEqual(self.server.spatial.diag()["motion_package"], old)
         self.assertNotIn("chain", self.click("tap"))

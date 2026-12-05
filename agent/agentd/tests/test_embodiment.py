@@ -298,12 +298,12 @@ class ProductEmbodimentTests(unittest.TestCase):
 
     def test_role_wait_is_immediate_and_not_masked_by_busy_or_typing(self):
         from observation.spatial import Spatial
-        from test_spatial import situation
+        from test_spatial import Quiet, situation
         now = [1000.0]
         state = situation(session='role:work', state='awaiting_input', speaking=True, typing=True, window_id=None)
         sent = []
         spatial = Spatial(lambda: dict(state), lambda kind, data: sent.append((kind, data)),
-                          lambda: 1, 7, clock=lambda: now[0])
+                          lambda: 1, 7, clock=lambda: now[0], routine=Quiet())
         spatial.poll()
         behavior = next(data for kind, data in sent if kind == 'behavior')
         self.assertEqual((behavior['type'], behavior['target']), ('listen', {'kind': 'user'}))

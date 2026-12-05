@@ -962,7 +962,6 @@ export interface DiagStateResponse {
   interaction: {
     name: string;
     model_every: number;
-    model_refresh: number;
     proactive_speech: boolean;
     same_cooldown: number;
     random_tick_scale: number;

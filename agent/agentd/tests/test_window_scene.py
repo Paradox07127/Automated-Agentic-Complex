@@ -48,9 +48,10 @@ class WindowSceneCase(unittest.TestCase):
     def setUp(self):
         self.now, self.s = 0.0, situation()
         self.registry = Registry(epoch=7)
+        rng = random.Random(3)
         self.sp = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
-                          monotonic=lambda: self.now, rng=random.Random(3), session_settle=0, session_min_hold=0,
-                          recovery_delay=0)
+                          monotonic=lambda: self.now, rng=rng, session_settle=0, session_min_hold=0,
+                          recovery_delay=0, routine=Routine(rng=rng))
         self.sp.begin()
         self.seq = 0
 
@@ -169,14 +170,16 @@ class FullCoverTest(WindowSceneCase):
 
     def test_timers_run_on_the_monotonic_clock(self):
         wall = [5000.0]
+        rng = random.Random(3)
         self.sp = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: wall[0],
-                          monotonic=lambda: self.now, rng=random.Random(3))
+                          monotonic=lambda: self.now, rng=rng, routine=Routine(rng=rng))
         self.post(-1, scene([]))
         self.post(0.0, scene([{**COVER, "changed": "new"}]))
         wall[0] -= 3600  # the wall clock steps back mid-cover
         self.assertEqual(self.post(0.5, scene([COVER]))["why"], "full_cover_give_way")
         self.assertEqual(self.post(1.0, scene([COVER]))["why"], "full_cover_front")
-        self.assertIs(Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7).window_scene.clock,
+        self.assertIs(Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7,
+                              routine=Routine()).window_scene.clock,
                       time.monotonic)
 
 

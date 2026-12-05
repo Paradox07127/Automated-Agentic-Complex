@@ -7,7 +7,7 @@ import support  # noqa: F401
 
 from observation import spatial  # noqa: E402
 from test_server import EVENTS, HOOK  # noqa: E402
-from test_spatial import T0, Prefer, ServerCase, SpatialCase  # noqa: E402
+from test_spatial import T0, ServerCase, SpatialCase, local  # noqa: E402
 
 USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting": True, "busy": False, "clip": "wave"}
 
@@ -25,9 +25,10 @@ class UserPlayTest(SpatialCase):
         return [b["behavior_id"] for b in behaviors if spatial._holds_body(b)]
 
     def sit(self):
-        """Her long-work sit, running."""
-        self.step(0, session="codex:A", state="thinking", related=["codex:A"])
-        self.step(spatial.LONG_WORK, state="running_tool")
+        """Her rest on a quiet desk the user left, running."""
+        self.now = local(14)
+        self.step(0, idle_s=0.0, absence={"id": "1-1", "since": self.now})
+        self.step(spatial.AWAY_REST, idle_s=spatial.AWAY_REST)
         [sit] = self.sits()
         self.assertEqual(self.receipts(sit["behavior_id"])[-1], ("running", None))
         return sit
@@ -71,9 +72,7 @@ class UserPlayTest(SpatialCase):
         self.assertValid()
 
     def test_in_place_behaviors_keep_running(self):
-        self.use(Prefer("idle"))
-        self.spatial._next_tick = self.now + 1
-        self.step(1)
+        self.do("idle")
         [idle] = [m for m in self.sent if m["type"] == "idle"]
         self.spatial.user_play(True)
         self.flush()

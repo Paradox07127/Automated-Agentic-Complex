@@ -29,6 +29,7 @@ from character.gate import Gate
 from character.interactions import preset
 from character.proactive import WANT_COMMENT
 from character.returning import Return
+from character.routine import Routine
 from sessions.day_summary import DEFAULT_ROOT
 from observation.desktop_presence import PresenceFeed
 from observation.privacy import ConsentPolicy, saved_switch
@@ -80,9 +81,6 @@ class StateView:
 
     def weights(self, kinds):
         return self.server.state.weights(kinds) if self.affects else [1.0] * len(kinds)
-
-    def tick_scale(self):
-        return self.server.state.tick_scale() if self.affects else 1.0
 
     def intensity_range(self):
         return self.server.state.intensity_range() if self.affects else INTENSITY
@@ -249,8 +247,8 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         # spatial behaviors on /events; main() starts its loop
         self.spatial = Spatial(self.spatial_situation, self.registry.publish_event, lambda: self.turn_generation,
                                self.registry.epoch, interaction_preset=self.interaction.name,
-                               trace_epoch=self._trace_epoch, lane=self.motion_lane,
-                               walk_bias=lambda: self.behavior.walk_bias() if self.behavior is not None else None)
+                               trace_epoch=self._trace_epoch, routine=Routine(state=self.state_view),
+                               lane=self.motion_lane)
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent
         self.spatial.use_motion(self.motion_chooser(self.character))

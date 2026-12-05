@@ -6,6 +6,7 @@ import unittest
 
 import support  # noqa: F401
 from character.desk_log import TICK, DeskLog
+from character.routine import Routine
 from infra.store import DataLifecycle, open_store
 from observation.spatial import EDGE, Spatial
 from sessions.registry import Registry
@@ -86,7 +87,7 @@ class EdgeParkingTest(unittest.TestCase):
         situation = {'fullscreen': False, 'user_speaking': False, 'speaking': False, 'voicing': False, 'line_id': None,
                      'typing': False, 'session': None, 'state': 'idle', 'related': [], 'window_id': 101}
         self.spatial = Spatial(lambda: dict(situation), self.registry.publish_event, lambda: 3, 7, clock=lambda: self.now,
-                               stage=lambda: self.stage)
+                               stage=lambda: self.stage, routine=Routine())
         self.spatial.parked = lambda on: self.desk.span('edge', on)
         self.spatial._next_tick = self.now + 10_000
 

@@ -83,8 +83,6 @@ class SwitchesMixin:
             self.gate.set_interaction(settings["proactive_speech"], interaction.name)
             self.interaction = interaction
             self.spatial.set_interaction(interaction.name)
-            if self.behavior is not None:
-                self.behavior.set_interaction(interaction.name)
             if self.facing_decisions is not None:
                 self.facing_decisions.set_min_interval(interaction.model_every)
             self.muted = settings["mute"]

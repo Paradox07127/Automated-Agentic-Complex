@@ -215,10 +215,6 @@ class CharacterState:
             constant = self.profile["activity_weights"]
             return [constant.get(kind, 1.0) * scale[kind] for kind in kinds]
 
-    def tick_scale(self):
-        with self._lock:
-            return 1.5 if self.energy < TIRED else 1.0
-
     def intensity_range(self):
         with self._lock:
             return (INTENSITY[0], 0.5) if self.energy < TIRED else INTENSITY

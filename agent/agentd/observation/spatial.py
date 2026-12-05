@@ -10,18 +10,17 @@ import threading
 import time
 
 import c1
-from character.character_state import ENGAGED
 from fsutil import atomic_write_json, read_json
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
 from character.interactions import preset
+from character.routine import Routine
 from motion.chooser import REGION_KEYS
 from observation.window_scene import WindowScene
 
 LOG = logging.getLogger(__name__)
 POLL = 1.0  # seconds between checks for an event
-TICK = (60.0, 120.0)  # seconds between random ticks, uniform
 FIRST_TICK = (60.0, 120.0)  # seconds from begin() to the first random tick, uniform
 RENEW = 30.0  # accompany and sit are renewed this many seconds before they expire
 RENEWED = ("accompany", "sit", "listen", "attend_session")
@@ -33,12 +32,10 @@ EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the rend
 LOCAL_BUSY_MAX = 15.0  # seconds her local reaction holds the chosen performs after its last busy motion_state
 RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready before it is over with not_ready
 WANDER = (180.0, 600.0)  # seconds from a short walk sent to the earliest next random one, uniform
-WALK_BIAS = {"more": 0.5, "normal": 1.0, "less": 2.0, "stay": 1.0}  # walk_bias hint -> factor on the WANDER gap
 SESSION_SETTLE = 1.5  # inferred session poses wait for a stable state; direct user signals do not
 SESSION_MIN_HOLD = 3.0  # seconds before another inferred pose may replace one on the same session
 RECOVERY_DELAY = 3.0  # seconds after a body behavior ends before another random body attempt
 FOCUS_SETTLE = 10.0  # seconds the focus stays on another window before a walk toward it may be drawn
-FOCUS_WALK_P = 0.5  # chance of that walk, drawn once per focus run
 FOCUS_WALK_GAP = 60.0  # seconds from the last short walk sent to a focus walk
 STILL = ("typing", "meeting", "gaming", "switching")  # ActivityContext activities with no focus walk
 KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
@@ -68,9 +65,6 @@ CLIMB_LEASE = 6.0  # the Companion only renews while the edge remains usable
 CLIMB_COOLDOWN = 45.0
 SEAT_COVERED = "fullscreen"  # behavior_cancel reason of a window seat a window covers: C1's give-way reason
 ROUTINE_RETRY = 15.0  # seconds before her routine tries again when nothing could start
-LONG_WORK = 180.0  # seconds one session stays in ACCOMPANY before it counts as long work and she sits down with it
-SIT_MIN_HOLD = 30.0  # seconds a long-work sit stays after she sat down unless the new state needs the user
-NEEDS_USER = ("awaiting_approval", "awaiting_input", "error")
 AWAY_REST = 600.0  # seconds the user is away before she rests: a short absence is a coffee, not the end of the day
 NIGHT = (23, 7)  # local hours [from, to) in which a quiet desk is enough for her to rest
 QUIET = 300.0  # seconds without key or mouse input that count as a quiet desk; any input inside it ends a rest
@@ -84,7 +78,7 @@ USER_REACTIONS = {"reading": (("sit", "read"), ("observe", None)), "watching_vid
 REACTION = {"sit": (POSTURE, ("target_gone", "user_drag"), 0.2, 300.0),
             "observe": (EYES, ("focus_change", "target_gone"), 0.3, 20.0),
             "idle": (("full_body",), ("focus_change",), 0.1, 600.0)}
-QUIET_SLOW = 2.0  # factor on the random tick and wander gaps on the quiet stage
+QUIET_SLOW = 2.0  # factor on the wander gap on the quiet stage
 BODY = ("full_body", "contact")  # what the quiet stage and a held posture keep from task and speech behaviors
 TASK = ("session", "agent", "decision")  # trigger sources of task behaviors
 SPOKEN = ("speech", "agent")  # trigger sources of behaviors her speech drives
@@ -130,9 +124,9 @@ def _spec(kind, target, source, event, priority, channels, exits, intensity, lif
     return spec
 
 
-def sit_variant(activity, rng, matched=None):
-    """A sit's variant drawn by SIT_WEIGHTS, the one the activity names (else matched) weighed up; drawn with uniform."""
-    matched = SIT_VARIANTS.get(activity, matched)
+def sit_variant(activity, rng):
+    """A sit's variant drawn by SIT_WEIGHTS, the one the activity names weighed up; drawn with uniform."""
+    matched = SIT_VARIANTS.get(activity)
     order = sorted(SIT_WEIGHTS, key=lambda v: v != matched)
     weights = [SIT_WEIGHTS[v] * (SIT_MATCH if v == matched else 1.0) for v in order]
     point = rng.uniform(0, sum(weights))
@@ -156,7 +150,7 @@ def _speech(s):
 
 
 def _autonomous(spec):
-    """Her own schedule: a random tick, a routine activity, a blocked one's retarget or a focus walk."""
+    """Her own schedule: a routine activity, a blocked one's retarget or a focus walk."""
     return spec["trigger"]["source"] in ("tick", "receipt") or spec["trigger"]["event"] == "focus_change"
 
 
@@ -271,9 +265,9 @@ class Consumed:
 
 class Spatial:
     def __init__(self, observe, publish, generation, epoch, clock=time.time, rng=None, trace_id=new_trace_id,
-                 walk_bias=lambda: None, state=None, session_settle=SESSION_SETTLE,
-                 session_min_hold=SESSION_MIN_HOLD, recovery_delay=RECOVERY_DELAY, interaction_preset="balanced",
-                 trace_epoch=lambda: None, routine=None, stage=lambda: "normal", lane=None, monotonic=time.monotonic):
+                 state=None, session_settle=SESSION_SETTLE, session_min_hold=SESSION_MIN_HOLD,
+                 recovery_delay=RECOVERY_DELAY, interaction_preset="balanced", trace_epoch=lambda: None, routine=None,
+                 stage=lambda: "normal", lane=None, monotonic=time.monotonic):
         """observe() -> {fullscreen, user_speaking, speaking, voicing, line_id, typing, absence, session, state, related,
         window_id, activity, idle_s}: the gate flags, whether the mouth generates or speaks (and its line), whether the
         relay has audio in flight, user_now's typing and absence ({id, since} or None; may be absent), the focus
@@ -281,15 +275,15 @@ class Spatial:
         blacklisted), the ActivityContext activity (may be absent) and the seconds since the last key or mouse input
         (absent or None when unknown).
         publish(event, data) -> seq; generation() -> the current turn_generation; epoch names the behavior ids.
-        state: her CharacterState, told what she does and scaling the random tick; None leaves it out.
-        routine: her Routine, which then picks the random tick's behavior and how long it lasts, and long work no
-        longer sits her down; None keeps the plain random tick.
+        routine: her Routine, which picks the random tick's behavior and how long it lasts; None gives her one that
+        draws from rng, so a replay from the recorded seed draws the same.
+        state: her CharacterState, told what she does and weighing the random tick; None leaves it out.
         stage() -> user_now's stage: offstage, quiet, normal or engaged.
         lane: the MotionLane her proposals, the chooser's choices and the renderer's motion_state go to.
         monotonic: the clock of window_scene's timers."""
         self.observe, self.publish, self.generation, self.epoch = observe, publish, generation, epoch
         self.lane = lane or MotionLane()
-        self.routine, self.stage = routine, stage
+        self.stage = stage
         self._refused = {}  # admit reason -> how many proposals it refused
         self._stage_revision = 0  # C1 snapshot stage.revision: stage.* events seen, over restarts once kept
         self._kept = None  # the state-dir file keep() names; None keeps nothing over a restart
@@ -299,8 +293,8 @@ class Spatial:
         # her own draws start from a seed spatial.began records, unless the caller gives the RNG
         self.seed = None if rng is not None else secrets.randbits(32)
         self.clock, self.rng, self.trace_id = clock, rng or random.Random(self.seed), trace_id
+        self.routine = routine if routine is not None else Routine(rng=self.rng)
         self.trace_epoch = trace_epoch
-        self.walk_bias = walk_bias
         self.interaction = preset(interaction_preset)
         self.session_settle, self.session_min_hold, self.recovery_delay = session_settle, session_min_hold, recovery_delay
         self._stable_session = self._pending_session = None
@@ -328,7 +322,7 @@ class Spatial:
         self._focus = None  # {window_id, since, moved}: the focus run; moved None until it stays FOCUS_SETTLE
         self._settled = None  # window id of the last focus run that stayed FOCUS_SETTLE
         self._work = None  # {session, since}: the stabilized focus session's run in ACCOMPANY
-        self._posture_key = None  # key of the long-work sit or rest that holds now, once sent; None when none holds
+        self._posture_key = None  # key of the rest that holds now, once sent; None when none holds
         self._activity_run = None  # {activity, since, sent, tries}: the activity's run and the last answer sent to it
         self.consumed = Consumed(lambda: self.stage())
         self._edge = None  # from quiet entry until it ends: {pending, walk: the edge walk's id or None, parked}
@@ -459,7 +453,7 @@ class Spatial:
         if (hint is None or self.capabilities is None or kind not in self.capabilities
                 or now < self._climb_after or now - hint[1] < CLIMB_SETTLE or now - hint[2] > CLIMB_LEASE
                 or self.stage() != "normal" or self._user_play or self._local_busy or _speech(s)
-                or s["user_speaking"] or s.get("activity") in ("switching", "meeting", "gaming")
+                or s.get("activity") in ("switching", "meeting", "gaming")
                 or self._plan is not None and self._plan["name"] != "idle"
                 or any(set(r["behavior"]["channels"]) & {"full_body", "contact"}
                        and (r["behavior"]["type"] != "idle" or r["behavior"]["priority"] > 0 or r.get("exiting"))
@@ -530,17 +524,8 @@ class Spatial:
             self._react(s, now, event, posture)
             self._focus_walk(s, now)
             climbing = not give_way and posture is None and self._climb_from_cover(s, now)
-            if self.routine is not None and not climbing:
+            if not climbing:
                 self._follow_routine(s, now, give_way or posture is not None)
-            elif self.routine is None and not climbing and not give_way and (self._next_tick is None or now >= self._next_tick):
-                if self.state is not None:
-                    self.state.advance(now)
-                scale = 1.0 if self.state is None else self.state.tick_scale()
-                self._next_tick = now + self.rng.uniform(*TICK) * scale * self.interaction.random_tick_scale \
-                    * self._slow()
-                spec = None if self._engaged() else self._pick(s, now, "tick", None)
-                if spec is not None:
-                    self._send(spec, s, now)
             self._exit(s)
 
     def _give_way(self, now):
@@ -601,8 +586,7 @@ class Spatial:
             return {'accepted':False,'reason':'facing_unavailable'}
         if s['fullscreen']:
             return {'accepted':False,'reason':'fullscreen'}
-        if any(r['behavior']['type'] not in ('face','idle','think','listen','accompany') and set(r['behavior']['channels']) & {'full_body','contact'}
-               and 'clip' not in r['behavior'] for r in self.active.values()): return {'accepted':False,'reason':'body_busy'}
+        if any(_holds_body(r['behavior']) for r in self.active.values()): return {'accepted':False,'reason':'body_busy'}
         exits = ('user_drag','focus_change') if source=='decision' else ('user_drag',)
         spec = _spec('face',None,source,event,0,('full_body',),exits,.2,hold_seconds)
         spec.update(facing_yaw=yaw,decision_reason=reason,**trace)
@@ -1603,7 +1587,7 @@ class Spatial:
         held, steps = pack.requested_loop(clip), pack.chain(clip)
         if held is not None:
             r, e = chooser.requested, pack.entries[held]
-            if r is None or r.start != clip or r.stopping or r.owner[0] not in ("activity", "session", "interaction") \
+            if r is None or r.start != clip or r.stopping or r.owner[0] not in ("activity", "session") \
                     or e.idle_variants or pack.posture(held) != "stand":
                 return None
             steps = steps[:steps.index(held) + 1] + (pack.chain(e.exit) if e.exit else [])
@@ -1791,19 +1775,10 @@ class Spatial:
             self._activity_run = {"activity": s.get("activity"), "since": now, "sent": None, "tries": 0}
 
     def _posture(self, s, now):
-        """The long-work sit or the rest that holds now, or None. Both take priority 1 and the full body,
-        so no random tick walks or climbs while she sits."""
+        """The rest that holds now, or None. It takes priority 1 and the full body, so no random tick walks or climbs
+        while she sits."""
         if s["fullscreen"] or self._forbidden("sit", None, s["typing"]):
             return None
-        if self.routine is None and self._work is not None and now - self._work["since"] >= LONG_WORK:
-            if "variant" not in self._work:  # drawn once per run of work
-                self._work["variant"] = sit_variant(s.get("activity"), self.rng, "still")
-            variant = self._work["variant"]
-            if self._unsupported.get(_unsupported_key("sit", None, variant), 0) > now:
-                variant = None
-            return _spec("sit", None, "session", f"session_state:{s['state']}", 1, POSTURE,
-                         ("session_state", "user_drag"), 0.2, 600.0, display_session=self._work["session"],
-                         variant=variant)
         if self._resting(s, now):
             rest = self.capabilities is not None and self.capabilities.get("sit/rest") is None \
                 and self._unsupported.get(_unsupported_key("sit", None, "rest"), 0) <= now
@@ -1824,8 +1799,8 @@ class Spatial:
         return idle is not None and (hour >= NIGHT[0] or hour < NIGHT[1])
 
     def _take_posture(self, posture, s, now):
-        """Sends a posture once per run of it, again at the next poll after a busy refusal; a long-work sit does not
-        start while the user types or speaks."""
+        """Sends a posture once per run of it, again at the next poll after a busy refusal; it does not start while
+        the user types or speaks."""
         key = posture and _key(posture)
         if key is None:
             self._posture_key = None
@@ -1921,9 +1896,6 @@ class Spatial:
                 # user_typing stands for any input here, or the quiet that let her rest being over
                 holds.update(session_state=s["session"] is not None and s["state"] in ACCOMPANY + ATTEND,
                              user_typing=not self._resting(s, self.clock()))
-            elif behavior["type"] == "sit" and behavior["trigger"]["source"] == "session" and s["state"] not in NEEDS_USER \
-                    and self.clock() - record.get("running_at", record["since"]) < SIT_MIN_HOLD:
-                holds["session_state"] = False
             condition = next((c for c in behavior["exit"] if holds.get(c)), None)
             if condition is not None:
                 self._end(record, "exit")
@@ -1937,13 +1909,9 @@ class Spatial:
             if behavior["type"] not in RENEWED or behavior["expires_at_ms"] - now * 1000 > RENEW * 1000 \
                     or record.get("exiting"):
                 continue
-            if spec["trigger"]["source"] == "tick":
-                # a routine activity lasts its own time, which the behavior's lifetime already covers
-                holds = self.routine is None and not self._forbidden(behavior["type"], behavior["target"], s["typing"]) \
-                    and self._blocked.get(_target_key(behavior["type"], behavior["target"]), 0) <= now
-            else:
-                holds = _key(spec) in keys
-            if holds and not self._waits_busy(spec, now):
+            # a routine activity's key, of trigger source tick, is never among them: it lasts its own time, which the
+            # behavior's lifetime already covers
+            if _key(spec) in keys and not self._waits_busy(spec, now):
                 self._send(spec, s, now, renews=record)  # same channels: it replaces the old one
 
     def _forbidden(self, kind, target, typing):
@@ -1954,27 +1922,12 @@ class Spatial:
             or not switches["hold_window_edge"] and kind == "hold_window_edge" \
             or switches.get("bust_framing", False) and kind in c1.MOVING + c1.BUST_HELD
 
-    def _walk_bias(self):
-        """The read model's hint, "normal" when it names none of WALK_BIAS."""
-        bias = self.walk_bias()
-        return bias if isinstance(bias, str) and bias in WALK_BIAS else "normal"
-
-    def _engaged(self):
-        """The priority-0 behavior her state is engaged in still runs: the random tick keeps it."""
-        if self.state is None:
-            return False
-        snapshot = self.state.snapshot()
-        return snapshot["engagement"] >= ENGAGED and any(
-            record["behavior"]["priority"] == 0 and record["behavior"]["type"] == snapshot["activity"]
-            for record in self.active.values())
-
     def _free(self, s, now, kind, target):
         if not self._capable(kind, target) or self._forbidden(kind, target, s["typing"]) \
                 or now < self._recovery_at and set(TICKED[kind][0]) & {"full_body", "contact"} \
                 or self._blocked.get(_target_key(kind, target), 0) > now \
                 or self._unsupported.get(_unsupported_key(kind, target), 0) > now \
                 or kind == "short_walk" and target is None and self._wander_at is not None and now < self._wander_at \
-                or kind == "short_walk" and self._walk_bias() == "stay" \
                 or kind in PARKED and self._edge is not None \
                 or self.switches.get("hold_free_walks", False) and _relocates(kind, target) \
                 or any(key[:2] == (kind, json.dumps(target, sort_keys=True)) and until > now
@@ -2008,12 +1961,17 @@ class Spatial:
         else:
             kind = self._weighted(kinds)
         target = self.rng.choice(choices[kind])
+        lifetime = 600.0 if kind == "sit" else self.rng.uniform(60.0, 180.0)
+        variant = sit_variant(s.get("activity"), self.rng) if kind == "sit" else None
+        return self._tick_spec(kind, target, source, event, lifetime, variant, now)
+
+    def _tick_spec(self, kind, target, source, event, lifetime, variant, now):
+        """The spec of a random-tick type on target; a sit variant the renderer does not run falls back to the plain
+        sit."""
         channels, exits = TICKED[kind]
         if kind == "hold_window_edge":
             channels = ("full_body", f"{target['side']}_hand", "contact")
-        lifetime = 600.0 if kind == "sit" else self.rng.uniform(60.0, 180.0)
         intensity = (0.4, 0.7) if self.state is None else self.state.intensity_range()
-        variant = sit_variant(s.get("activity"), self.rng) if kind == "sit" else None
         if variant is not None and self._unsupported.get(_unsupported_key(kind, target, variant), 0) > now:
             variant = None
         return _spec(kind, target, source, event, 0, channels, exits, round(self.rng.uniform(*intensity), 2), lifetime,
@@ -2062,16 +2020,9 @@ class Spatial:
             return
         name, act, seconds = picked
         target = self.rng.choice(choices[act.kind])
-        channels, exits = TICKED[act.kind]
-        if act.kind == "hold_window_edge":
-            channels = ("full_body", f"{target['side']}_hand", "contact")
-        intensity = (0.4, 0.7) if self.state is None else self.state.intensity_range()
-        variant = act.variant
-        if variant is not None and self._unsupported.get(_unsupported_key(act.kind, target, variant), 0) > now:
-            variant = None
         count = self._count
-        admitted, _ = self._send(_spec(act.kind, target, "tick", f"routine:{name}", 0, channels, exits,
-                                       round(self.rng.uniform(*intensity), 2), seconds, variant=variant), s, now)
+        admitted, _ = self._send(self._tick_spec(act.kind, target, "tick", f"routine:{name}", seconds, act.variant, now),
+                                 s, now)
         self._next_tick = None if admitted else now + ROUTINE_RETRY
         self._plan = {"name": name, "ids": [f"b-{self.epoch}-{self._count}"] if self._count > count else []}
 
@@ -2174,9 +2125,7 @@ class Spatial:
             else:
                 self.state.on_event("behavior_sent", behavior_id=behavior_id, type=spec["type"], priority=spec["priority"])
         if spec["type"] == "short_walk":  # never renewed, so each one sent is a new walk
-            scale = WALK_BIAS[self._walk_bias()] if spec["target"] is None else 1.0
-            if self.state is not None:
-                scale *= self.state.walk_scale()  # on the gap walk_bias set
+            scale = 1.0 if self.state is None else self.state.walk_scale()
             self._wander_at = now + self.rng.uniform(*WANDER) * scale * self.interaction.wander_scale * self._slow()
             self._walked_at = now
         # what _exit compares with: speech seen on or off since it started, its own session and state, the focus window

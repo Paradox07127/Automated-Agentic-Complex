@@ -8,7 +8,6 @@ import uuid
 from brain import persona
 from character_library import PackageError, package_failure
 from daemon.error_record import exception_detail
-from character.behavior import system_prompt
 from character.binding import effective
 from motion.chooser import MotionChooser, SEEDS
 from infra.localtime import wall
@@ -78,7 +77,7 @@ class CharacterSwitchMixin:
         """Swap the card, voice and active conversation.
         Raises ValueError for an unknown id before anything is cancelled.
         None while a character switch is open: nothing changes."""
-        card = self.characters.load_card(cid)
+        self.characters.load_card(cid)
         with self._switch_lock:
             if self.switch is not None:
                 return None
@@ -94,7 +93,7 @@ class CharacterSwitchMixin:
                     return None
                 for line in tuple(self._live_lines):  # a line taken in since the cut was made for the old character
                     line.set()
-                self._swap_held(cid, card, mouth)
+                self._swap_held(cid, mouth)
         self._follow_voice()
         return True
 
@@ -142,7 +141,7 @@ class CharacterSwitchMixin:
             LOG.info("motion package of %s: %s -> %s", cid, (chooser.package_sha256 or "")[:12], sha[:12])
             self.spatial.reload_motion(self.motion_chooser(cid))
 
-    def _swap_held(self, cid, card, mouth, *, switch_id=None):
+    def _swap_held(self, cid, mouth, *, switch_id=None):
         """Prepare the new role, then publish it and its receipt under the mouth and switch locks."""
         chooser = self.motion_chooser(cid)
         reactions = self.spatial.prepare_motion(chooser)
@@ -150,8 +149,6 @@ class CharacterSwitchMixin:
         voice = self.characters.voice(cid) if bindings is None else bindings.voice(cid)
         if voice is not None:
             speaker, language = voice
-        backend = self.behavior.backend if self.behavior is not None else None
-        system = system_prompt(card["name"]) if backend is not None else None
         done = None
         if switch_id is not None:
             now = self.clock()
@@ -186,8 +183,6 @@ class CharacterSwitchMixin:
                 self._line_entries.update(turns)
             if voice is not None and self.speech is not None:
                 self.speech.character, self.speech.language = speaker, language
-            if backend is not None:
-                backend.system = system
             self.character = cid
             if done is not None:
                 self.character_generation = done["character_generation"]
@@ -228,7 +223,8 @@ class CharacterSwitchMixin:
         switch opens and the turn, speech and behaviors in flight end. The new mouth is built now, for commit."""
         try:
             known = self.characters.registered(cid)
-            card = self.characters.load_card(cid) if known else None
+            if known:
+                self.characters.load_card(cid)
         except (ValueError, FileNotFoundError) as error:
             code, detail = package_failure(error)
             if not isinstance(error, PackageError):  # past the library's own checks, a ValueError is the persona card's
@@ -244,8 +240,7 @@ class CharacterSwitchMixin:
                 return 409, {"error": "same_character"}
             mouth = self._new_mouth(cid)
             switch_id = f"k2-{uuid.uuid4().hex[:12]}"
-            self.switch = {"switch_id": switch_id, "to": cid, "expires_at": self.clock() + SWITCH_LEASE,
-                           "card": card, "mouth": mouth}
+            self.switch = {"switch_id": switch_id, "to": cid, "expires_at": self.clock() + SWITCH_LEASE, "mouth": mouth}
             generation = self._switch_cut()
             self.spatial.cancel_all("character_switch")
         return 200, {"switch_id": switch_id, "turn_generation": generation}
@@ -266,7 +261,7 @@ class CharacterSwitchMixin:
                     done = self._commit_of(switch_id)
                     return (404, {"error": "unknown_switch"}) if done is None else (200, dict(done))
                 try:
-                    done = self._swap_held(switch["to"], switch["card"], switch["mouth"], switch_id=switch_id)
+                    done = self._swap_held(switch["to"], switch["mouth"], switch_id=switch_id)
                 except Exception as error:
                     detail = exception_detail(error)
                     LOG.error("character commit to %s failed: %s", switch["to"], detail)

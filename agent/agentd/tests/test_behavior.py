@@ -1,7 +1,6 @@
 from pathlib import Path
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -10,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character import behavior  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from character.behavior import ACTIVITIES, MOODS, Behavior, category, prompt  # noqa: E402
+from character.behavior import Behavior, category  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -24,21 +23,12 @@ def sit(**over):
             "category": "coding", **over}
 
 
-class FakeModel:
-    def __init__(self, *answers):
-        self.answers, self.prompts = list(answers), []
-
-    def choose(self, text):
-        self.prompts.append(text)
-        return self.answers.pop(0) if self.answers else {"activity": "relax", "mood": "normal"}
-
-
 class BehaviorTest(unittest.TestCase):
     def setUp(self):
         self.now, self.state, self.emitted, self.speaking = T0, sit(), [], False
 
-    def make(self, model=None):
-        return Behavior(lambda: self.state, lambda a, m: self.emitted.append((a, m)), backend=model,
+    def make(self):
+        return Behavior(lambda: self.state, lambda a, m: self.emitted.append((a, m)),
                         clock=lambda: self.now, speaking=lambda: self.speaking)
 
     def step(self, b, seconds=behavior.TICK, **over):
@@ -70,55 +60,19 @@ class BehaviorTest(unittest.TestCase):
         self.step(b, behavior.FIDGET_AFTER)
         self.assertEqual(self.emitted[-1][0], "fidget")
 
-    def test_model_value_outside_the_set_falls_back_to_rules(self):
-        model = FakeModel({"activity": "dance", "mood": "normal"}, {"activity": "think", "mood": "angry"})
-        b = self.make(model)
-        self.step(b, presence="afk", presence_s=60.0)
-        self.assertEqual(self.emitted[-1], ("idle", "normal"))
-        self.step(b, behavior.MODEL_EVERY, presence="afk", presence_s=60.0, category="reading")
-        self.assertEqual(self.emitted[-1], ("idle", "normal"))
-        self.assertEqual(len(model.prompts), 2)
-        for activity, mood in self.emitted:
-            self.assertIn(activity, ACTIVITIES)
-            self.assertIn(mood, MOODS)
-
-    def test_hard_conditions_win_over_the_model(self):
-        cases = [({"hour": 23, "presence": "afk", "presence_s": 900.0}, "sleep"), ({"pending": 1}, "wait"),
-                 ({"focus_state": "running_tool"}, "think")]
-        for over, expected in cases:
-            with self.subTest(over=over):
-                self.emitted = []
-                model = FakeModel({"activity": "yawn", "mood": "normal"})
-                b = self.make(model)
-                self.step(b, **over)
-                self.assertEqual(self.emitted[-1][0], expected)
-                self.assertEqual(model.prompts, [])  # no model call spent on a settled tick
-        # Without their hard conditions the model may not pick sleep, wait or think either.
-        for activity in ("sleep", "wait", "think"):
-            with self.subTest(activity=activity):
-                self.emitted = []
-                b = self.make(FakeModel({"activity": activity, "mood": "normal"}))
-                self.step(b)
-                self.assertEqual(self.emitted[-1], ("relax", "normal"))
-        # Control: with no hard condition the model's pick stands.
-        self.emitted = []
-        b = self.make(FakeModel({"activity": "yawn", "mood": "normal"}))
+    def test_no_one_shot_twice_in_a_row(self):
+        b = self.make()
+        seen = []
+        b.on_decision = lambda kind, attrs, key: seen.append(attrs["reason"])
         self.step(b)
-        self.assertEqual(self.emitted[-1][0], "yawn")
-
-    def test_no_one_shot_twice_in_a_row_and_fidget_only_from_relax(self):
-        model = FakeModel(*[{"activity": "fidget", "mood": "normal"}] * 4)
-        b = self.make(model)
-        self.step(b, presence="afk", presence_s=60.0)  # idle: fidget is not allowed here
-        self.assertEqual(self.emitted[-1][0], "idle")
-        self.step(b, behavior.MODEL_EVERY)
-        self.assertEqual(self.emitted[-1][0], "relax")
-        self.step(b, behavior.MODEL_EVERY)
-        self.assertEqual(self.emitted[-1][0], "fidget")
-        self.step(b, behavior.MODEL_EVERY)
-        self.assertEqual(self.emitted[-1][0], "relax")  # not a second fidget
-        for previous, current in zip(self.emitted, self.emitted[1:]):
-            self.assertNotEqual(previous, current)
+        b.event("dispatch_done")
+        self.step(b, 5)
+        self.assertEqual(self.emitted[-1], ("react", "happy"))
+        b.event("dispatch_failed")
+        self.step(b, 5)
+        self.assertEqual((self.emitted[-1], seen[-1]), (("relax", "normal"), "repeat_one_shot"))
+        self.step(b, 5)  # the result still waits: once another activity came between, she reacts
+        self.assertEqual(self.emitted[-1], ("react", "sad"))
 
     def test_one_shot_is_dropped_while_speaking(self):
         b = self.make()
@@ -176,20 +130,12 @@ class BehaviorTest(unittest.TestCase):
         b.tick()
 
     def test_guard_while_gaming(self):
-        model = FakeModel({"activity": "relax", "mood": "normal"})
-        b = self.make(model)
+        b = self.make()
         self.step(b, scene="gaming")
         self.assertEqual(self.emitted[-1][0], "guard")
-        self.assertEqual(model.prompts, [])  # only the rules pick guard
         b = self.make()
         self.step(b, scene="gaming", presence="afk", presence_s=60.0)
         self.assertEqual(self.emitted[-1][0], "idle")
-        # Without their conditions the model may not pick guard or fly either.
-        for activity in ("guard", "fly"):
-            with self.subTest(activity=activity):
-                b = self.make(FakeModel({"activity": activity, "mood": "normal"}))
-                self.step(b)
-                self.assertEqual(self.emitted[-1], ("relax", "normal"))
 
     def test_fly_is_rare_think_while_busy(self):
         b = self.make()
@@ -217,19 +163,16 @@ class BehaviorTest(unittest.TestCase):
                 self.assertEqual(self.emitted[-1][0], expected)
 
     def test_her_own_job_is_think_and_never_fly(self):
-        model = FakeModel({"activity": "relax", "mood": "normal"})
-        b = self.make(model)
+        b = self.make()
         self.step(b)
         self.assertEqual(self.emitted[-1][0], "relax")
-        asked = len(model.prompts)
-        self.now += behavior.MODEL_EVERY
+        self.now += behavior.POLL
         self.state = sit(own_job=True)
         b.poll()
         self.assertEqual(self.emitted[-1][0], "think")
         self.now += behavior.FLY_AFTER + behavior.POLL
         b.poll()
         self.assertEqual(self.emitted[-1][0], "think")
-        self.assertEqual(len(model.prompts), asked)  # only the rules pick think
         self.now += behavior.POLL
         self.state = sit()
         b.poll()
@@ -283,77 +226,10 @@ class BehaviorTest(unittest.TestCase):
         b.poll()
         self.assertEqual(self.emitted[-1][0], "guard")
 
-    def test_model_is_called_at_most_once_per_interval(self):
-        model = FakeModel()
-        b = self.make(model)
-        for _ in range(100):
-            self.step(b, behavior.POLL, focus_state="thinking" if len(self.emitted) % 2 else "idle")
-        self.assertLessEqual(len(model.prompts), 100 * behavior.POLL / behavior.MODEL_EVERY + 1)
-
-    def test_unchanged_background_scene_reuses_semantics_for_fifteen_minutes(self):
-        model = FakeModel()
-        b = self.make(model)
-        for _ in range(20):
-            self.step(b, behavior.MODEL_EVERY)
-        self.assertEqual(len(model.prompts), 4)  # calls at 180, 1080, 1980, 2880 s
-        self.step(b, behavior.MODEL_EVERY, category="reading")
-        self.assertEqual(len(model.prompts), 5, "a semantic change may be reconsidered after the minimum gap")
-
-    def test_a_slow_model_does_not_delay_an_announce_event(self):
-        started, release = threading.Event(), threading.Event()
-
-        class SlowModel(FakeModel):
-            def choose(self, text):
-                started.set()
-                release.wait(5)
-                return super().choose(text)
-
-        b = self.make(SlowModel())
-        ticking = threading.Thread(target=b.tick)
-        ticking.start()
-        self.assertTrue(started.wait(2))
-        t = time.monotonic()
-        b.event("dispatch_done")
-        waited = time.monotonic() - t
-        release.set()
-        ticking.join(5)
-        self.assertLess(waited, 0.5)
-
-    def test_model_result_is_discarded_when_the_scene_or_character_changes(self):
-        for changed in ("scene", "character"):
-            with self.subTest(changed=changed):
-                self.setUp()
-                generation = [0]
-                outer = self
-                class ChangedModel(FakeModel):
-                    def choose(self, text):
-                        if changed == "scene":
-                            outer.state = sit(pending=1)
-                        else:
-                            generation[0] += 1
-                        return {"activity": "yawn", "mood": "happy", "walk": "more"}
-                b = Behavior(lambda: self.state, lambda a, m: self.emitted.append((a, m)),
-                             backend=ChangedModel(), clock=lambda: self.now, version=lambda: generation[0])
-                decisions = []
-                b.on_decision = lambda kind, attrs, key: decisions.append(attrs)
-                b.walk_hint, b._walk_version = ("more", self.now), generation[0]
-                b.tick()
-                self.assertEqual(self.emitted[-1], ("wait" if changed == "scene" else "relax", "normal"))
-                self.assertEqual(b.walk_bias(), "normal")
-                self.assertEqual(decisions[-1]["reason"], "stale_result")
-
-    def test_prompt_has_the_category_never_the_title(self):
-        window = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "SECRET-TITLE"}
-        text = prompt(sit(category=category(window)), [])
-        self.assertNotIn("SECRET-TITLE", text)
-        self.assertIn(behavior.CATEGORY_NAMES["coding"], text)  # control: the category is there
+    def test_the_category_comes_from_the_bundle(self):
+        self.assertEqual(category({"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "SECRET-TITLE"}),
+                         "coding")
         self.assertEqual(category(None), "other")
-
-    def test_prompt_names_every_session_state(self):
-        from sessions.registry import STATES
-        for state in STATES:
-            with self.subTest(state=state):
-                self.assertIn(behavior.STATE_NAMES[state], prompt(sit(focus_state=state), []))
 
     def test_category_falls_back_to_lsapplicationcategory(self):
         app = lambda kind: {"bundle_id": "com.example.app", "category": f"public.app-category.{kind}"}
@@ -378,16 +254,16 @@ class BehaviorTest(unittest.TestCase):
 
     def test_each_tick_is_reported_with_its_options_and_reason(self):
         seen = []
-        b = self.make(FakeModel({"activity": "yawn", "mood": "normal"}))
+        b = self.make()
         b.on_decision = lambda kind, attrs, key: seen.append((kind, attrs, key))
         self.step(b)
         self.step(b, 5, pending=1)
         b.event("dispatch_done")
         self.speaking = True
         self.step(b, 5)
-        [(kind, model, key), (_, hard, _), (_, dropped, _)] = seen
-        self.assertEqual((kind, model["options"], model["chosen"], model["reason"]),
-                         ("behavior.ticked", ["yawn", "relax"], "yawn", "model"))
+        [(kind, rules, key), (_, hard, _), (_, dropped, _)] = seen
+        self.assertEqual((kind, rules["options"], rules["chosen"], rules["reason"]),
+                         ("behavior.ticked", ["relax"], "relax", "rules"))
         self.assertEqual((hard["options"], hard["chosen"], hard["reason"]), (["wait"], "wait", "hard_rule"))
         self.assertEqual((dropped["chosen"], dropped["reason"]), (None, "speaking"))
         self.assertRegex(key, r"^[0-9a-f]{16}$")
@@ -411,27 +287,6 @@ class BehaviorTest(unittest.TestCase):
         self.assertEqual(applied, ["wait"] * 3 + ["relax"] + ["wait"] * 3)  # every tick still decides
         self.assertEqual(self.emitted, [("wait", "normal"), ("relax", "normal"), ("wait", "normal")])
 
-    def test_the_model_walk_hint_holds_until_it_goes_stale(self):
-        b = self.make(FakeModel({"activity": "relax", "mood": "normal", "walk": "stay"}))
-        self.step(b)
-        self.assertEqual(b.walk_bias(), "stay")
-        self.now += 2 * behavior.MODEL_EVERY + 1  # no model tick since
-        self.assertEqual(b.walk_bias(), "normal")
-
-    def test_an_unknown_walk_value_falls_back_to_normal(self):
-        for answer in ({"activity": "relax", "mood": "normal", "walk": "run"},
-                       {"activity": "relax", "mood": "normal"}, {"activity": "dance", "mood": "normal", "walk": 1}):
-            with self.subTest(answer=answer):
-                b = self.make(FakeModel(answer))
-                self.step(b)
-                self.assertEqual(b.walk_bias(), "normal")
-
-    def test_no_backend_means_normal(self):
-        b = self.make()
-        self.assertEqual(b.walk_bias(), "normal")
-        self.step(b)
-        self.assertEqual(b.walk_bias(), "normal")
-
     def test_a_failing_decision_callback_changes_nothing(self):
         b = self.make()
         b.on_decision = lambda *_: 1 / 0
@@ -441,10 +296,6 @@ class BehaviorTest(unittest.TestCase):
     def test_a_return_is_no_activity(self):
         self.assertNotIn("welcome_back", behavior.ACTIVITIES)
         self.assertNotIn("welcome_small", behavior.ACTIVITIES)
-        model = FakeModel({"activity": "welcome_back", "mood": "happy"})
-        b = self.make(model)
-        self.step(b)
-        self.assertEqual(self.emitted[-1][0], "relax")
 
 
 class StateTest(unittest.TestCase):
@@ -454,27 +305,24 @@ class StateTest(unittest.TestCase):
     def setUp(self):
         self.now, self.state, self.emitted, self.speaking = NOON, sit(), [], False
 
-    def stated(self, profile=None, model=None):
+    def stated(self, profile=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         db = open_store(Path(tmp.name) / "agentd.sqlite")
         self.addCleanup(db.close)
         state = CharacterState(db, {"aster": profile}.get, clock=lambda: self.now)
         state.use("aster")
-        b = Behavior(lambda: self.state, lambda a, m: self.emitted.append((a, m)), backend=model,
+        b = Behavior(lambda: self.state, lambda a, m: self.emitted.append((a, m)),
                      clock=lambda: self.now, speaking=lambda: self.speaking, state=state)
         return state, b
 
-    def test_state_affects_off_keeps_background_model_and_rules_running(self):
+    def test_state_affects_off_keeps_the_rules_running(self):
         from types import SimpleNamespace
         from daemon.agentd_server import StateView
-        state, b = self.stated(model=FakeModel())
+        state, b = self.stated()
         b.state = StateView(SimpleNamespace(state=state, state_affects=False))
         self.step(b)
         self.assertEqual(self.emitted[-1], ("relax", "normal"))
-        self.assertEqual(len(b.backend.prompts), 1)
-        self.step(b, behavior.MODEL_EVERY)
-        self.assertEqual(len(b.backend.prompts), 1)
 
     def test_sustained_mood_is_happy_after_a_done_and_never_sad_without_a_failure(self):
         state, b = self.stated()
@@ -507,21 +355,14 @@ class StateTest(unittest.TestCase):
                 self.step(b, presence="afk", presence_s=300.0)
                 self.assertEqual(self.emitted[-1][0], afk)
 
-    def test_prompt_carries_state_labels_only(self):
-        model = FakeModel()
-        state, b = self.stated({"energy_offset": -0.5}, model)
+    def test_behavior_ticked_carries_her_state_labels(self):
+        state, b = self.stated({"energy_offset": -0.5})
         seen = []
         b.on_decision = lambda kind, attrs, key: seen.append(attrs)
         self.step(b)
-        [text] = model.prompts
         labels = state.labels()
-        self.assertEqual(seen[-1]["state"], labels)  # behavior.ticked carries the labels too
+        self.assertEqual(seen[-1]["state"], labels)
         self.assertEqual((labels["energy"], labels["mood"]), ("sleepy", "steady"))
-        self.assertIn("The character's own state: energy a bit sleepy, mood steady.", text)
-        self.assertIn("The character's own state: energy very sleepy, mood a bit low.",
-                      prompt(sit(), [], {"energy": "very_sleepy", "mood": "low"}))
-        self.assertNotRegex(text, r"\d\.\d")  # no value, only the labels
-        self.assertNotIn("own state", prompt(sit(), []))  # control: without a state the prompt is as before
 
 
 class RegistryActivityTest(unittest.TestCase):
@@ -543,8 +384,8 @@ class HiddenBehaviorTest(unittest.TestCase):
                 patch.object(AgentdServer, "_tick_loop"):
             server = AgentdServer(("127.0.0.1", 0), "hook", "ui")
         self.addCleanup(server.server_close)
-        now, model, ticks, polls = [T0], FakeModel(), [], [0]
-        b = Behavior(lambda: sit(), lambda a, m: None, backend=model, clock=lambda: now[0])
+        now, ticks, polls = [T0], [], [0]
+        b = Behavior(lambda: sit(), lambda a, m: None, clock=lambda: now[0])
         tick = b.tick
         b.tick = lambda situation=None: (ticks.append(now[0]), tick(situation))
         hidden = int(3 * 3600 / behavior.POLL)
@@ -562,7 +403,6 @@ class HiddenBehaviorTest(unittest.TestCase):
 
         b.run(Stop, server.behavior_paused)
         self.assertEqual(ticks, [T0 + behavior.POLL, T0 + (2 + hidden) * behavior.POLL])
-        self.assertEqual(len(model.prompts), 2)
 
 
 if __name__ == "__main__":

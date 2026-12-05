@@ -38,8 +38,7 @@ ONE_SHOT_SESSIONS = frozenset(["session.done", "session.error"])
 URGENT_EVENTS = frozenset(["session.approval", "session.input", "session.error"])
 BUSY_EVENTS = frozenset(["session.thinking", "session.tool"])
 SESSION_COOLDOWNS = frozenset(["session.approval", "session.input"])
-ONE_SHOT_ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "welcome_back", "welcome_small", "yawn",
-                       "sleep")
+ONE_SHOT_ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep")
 # fly and guard in a pack without them.
 ACTIVITY_STAND_INS = {"fly": "think", "guard": "relax"}
 REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "cheek_r": ["click.cheek", "click.face"],
@@ -565,20 +564,12 @@ class Seat:
     detour: tuple = None
 
 
-@dataclass
-class Pat:
-    start: str
-    leave: bool = False
-    left: bool = False
-    entered: bool = False
-
-
 class MotionChooser:
     """One character's motion selection. `send` takes a scenario input, `tick` advances the clock; both return the
     clips started, each as {t_s, clip, why}."""
 
     def __init__(self, character_dir, seeds=SEEDS):
-        """seeds: stream -> the 32-bit value it starts at, here and at each `restart`."""
+        """seeds: stream -> the 32-bit value it starts at."""
         self.pack = Pack(character_dir)
         self.package_sha256 = None  # the SHA-256 of the library package's character.json it was built from, set by agentd
         self.seeds = dict(seeds)
@@ -692,9 +683,7 @@ class MotionChooser:
     def send(self, item):
         kind = item["kind"]
         start = len(self.choices)
-        if kind == "restart":
-            self._restart()
-        elif kind == "sit":
+        if kind == "sit":
             use = self.pack.seat_use
             if use is None:
                 return self.choices[start:]
@@ -703,9 +692,6 @@ class MotionChooser:
         elif kind == "sit_variant":  # another sit took over the one she sits in: no new enter
             if self._seat:
                 self._seat.rest = item.get("variant") == "rest"
-        elif kind == "pat_end":
-            if self._pat:
-                self._pat.leave = True
         elif kind == "stand":
             self._call(("input", item), self._stand)
         else:
@@ -717,7 +703,6 @@ class MotionChooser:
         self._seat_step()
         self.t_s += dt_s
         self._call(("tick",), lambda: self._tick(f32(dt_s)))
-        self._pat_step()
         return self.choices[start:]
 
     def report_playhead(self, clip, time_s):
@@ -823,12 +808,7 @@ class MotionChooser:
         elif kind == "semantic":  # agentd hands back the intent its own gestures took, without a clip
             self.semantic = i["intent"]
         elif kind == "event":
-            self.play_event(i["key"], i.get("waits", True))
-        elif kind == "immediate_event":
-            self.play_immediate_event(i["key"])
-        elif kind == "pat_start":
-            if self.play_immediate_event("pat.head") and self.last_event_start:
-                self._pat = Pat(self.last_event_start)
+            self.play_event(i["key"])
         else:
             raise ValueError("unknown motion input kind %s" % kind)
 
@@ -860,7 +840,7 @@ class MotionChooser:
         self.repicking, self.intent_session = False, None
         self.next_fidget = self._range(p.fidget[1], "fidget")
         self.next_gesture = self._range(p.gestures[1], "gesture") if p.gestures else 0.0
-        self._seat, self._pat = None, None
+        self._seat = None
         self._transitions, self._draws, self._remembered = [], {}, {}
         self._before = self._probe()
         self._call(("tick",), lambda: self._tick(0.0))
@@ -941,9 +921,7 @@ class MotionChooser:
                 return "activity", self._activity_why(owner[1])
             if owner[0] == "session":
                 return "event", p.event_key(owner[1], p.posture(frm)) or owner[1]
-            if owner[0] == "intent":
-                return "intent", "intent." + owner[1] + " primary"
-            return "reaction", " ".join(owner)
+            return "intent", "intent." + owner[1] + " primary"
         for c in [x for x in (frm, target, active) if x is not None]:
             if p.next_clip(c) == clip:
                 rule = p.rules.get(c)
@@ -1044,11 +1022,6 @@ class MotionChooser:
     @property
     def preparation_pending(self):
         return self.deferred is not None or self.exact_acquisition_pending
-
-    @property
-    def queued_interaction(self):
-        return bool(self.pending) and (self.pending[0] == "reaction" or (
-            self.pending[0] == "held" and self.pending[2][0] == "interaction"))
 
     def _body_busy(self):
         return self._seat is not None
@@ -1312,8 +1285,7 @@ class MotionChooser:
         kind, p = value[0], self.pack
         if kind == "held":
             _, start, owner = value
-            if not (self._open(start) or (owner == ("interaction", start) and not self._seated_blocks(start)
-                                          and start not in p.excluded)):
+            if not self._open(start):
                 return
             self._transition(start, p.crossfade, entry=True, ends_first=owner[0] == "activity" or (
                 owner[0] == "session" and not self._urgent(owner[1])))
@@ -1323,8 +1295,6 @@ class MotionChooser:
             self.activity_start = start if owner[0] == "activity" else None
         elif kind == "intent":
             self.apply_intent(value[1])
-        elif kind == "reaction":
-            self.play_reaction(value[1])
         elif kind == "event":
             self.play_event(value[1])
         elif kind == "exact":
@@ -1628,22 +1598,6 @@ class MotionChooser:
         blend = self._detour_blend(s.loop, clip)
         self._call(("seat", "tier", why), lambda: self.acquire_exact(clip, blend, verbatim=True))
 
-    def _pat_step(self):
-        """HostReactions for the pat chain: once asked, it leaves the chain's loop through leave_event."""
-        c = self._pat
-        if c is None:
-            return
-        p = self.pack
-        clip = self.current
-        if clip not in p.chain(c.start):
-            if c.entered:
-                self._pat = None
-            return
-        c.entered = True
-        if not c.left and p.loop(clip) and clip in p.entries and p.entries[clip].exit and c.leave:
-            owner = c.start if p.requested_loop(c.start) else clip
-            self._call(("host",), lambda: setattr(c, "left", self.leave_event(owner)))
-
     # Intents, speech and activities.
 
     def apply_intent(self, intent):
@@ -1655,11 +1609,6 @@ class MotionChooser:
         if self.exact_owned or self.exact_acquisition_pending:
             self.semantic, self.exact_pending_input = intent, ("intent", intent)
             self.exact_event = self.exact_event_key = None
-            return True
-        if self.queued_interaction and intent == self.semantic:
-            return True
-        r = self.requested
-        if r and r.owner[0] == "interaction" and not r.stopping and intent == self.semantic:
             return True
         start = p.primary(intent)
         if start and self._enabled(start) and p.requested_loop(start):
@@ -1774,10 +1723,6 @@ class MotionChooser:
                 self.pending = ("repick", key)
                 self._hold_session(intent, key, mood)
                 return True
-        if key is None and intent == self.semantic and (activity or "idle") == self.activity and (
-                self.queued_interaction or (r and r.owner[0] == "interaction" and not r.stopping)):
-            self.activity_mood = mood
-            return True
         lifted_hold = self._lifted_activity(activity, key)
         if intent in INTENTS and (key is None or lifted_hold) and self._requested_activity(intent, activity, mood):
             if self.waiting_event and self.waiting_event == self.session_key \
@@ -1928,23 +1873,18 @@ class MotionChooser:
         self.deferred = None
         self._builtin()
 
-    # Events and reactions.
+    # Events.
 
     def _clear_waiting(self):
         self.waiting_event = self.waiting_until = None
 
     def ready(self):
-        """Whether an intent or an immediate event plays at once rather than waiting behind a loop, a pending
-        change or a seat."""
+        """Whether an intent or an event plays at once rather than waiting behind a loop, a pending change or a
+        seat."""
         return not (self.exact_owned or self.exact_acquisition_pending or self.requested or self.pending
                     or self._body_busy())
 
-    def play_immediate_event(self, key):
-        if self.exact_owned or self.exact_acquisition_pending or self.requested or self.pending:
-            return False
-        return self._start_event(key) is None
-
-    def play_event(self, key, waits=True):
+    def play_event(self, key):
         p = self.pack
         if self.exact_owned or self.exact_acquisition_pending:
             return False
@@ -1959,7 +1899,7 @@ class MotionChooser:
                     return True
             else:
                 # Without a pool here only an urgent event leaves, through the posture's exit.
-                if not (waits and key in URGENT_EVENTS and p.event_key(key, "stand") is not None):
+                if not (key in URGENT_EVENTS and p.event_key(key, "stand") is not None):
                     return False
                 if self.requested is None and self.pending is None:
                     e = p.entries.get(self.current)
@@ -1969,26 +1909,16 @@ class MotionChooser:
                 self._request(("event", key))
                 return True
         if (self.requested or self.pending) and known:
-            if not waits and not self._leaves_session(key):
-                return False
             self._request(("event", key))
             return True
         r = self._start_event(key)
         if r == "waiting":
-            if waits:
-                if self.waiting_event != key:
-                    self.waiting_until = f32(self.clock + 60)
-                self.waiting_event = key
+            if self.waiting_event != key:
+                self.waiting_until = f32(self.clock + 60)
+            self.waiting_event = key
         elif self.waiting_event == key:
             self._clear_waiting()
         return r is None
-
-    def _leaves_session(self, key):
-        p, r = self.pack, self.requested
-        if not (r and r.owner[0] == "session" and not r.stopping and self.pending is None):
-            return False
-        pool_key = p.event_key(key, "stand")
-        return pool_key is not None and p.events[pool_key].interrupt == "user"
 
     def _urgent(self, key):
         """The event cuts what plays at once: the user's own, a high one, or one that needs the user."""
@@ -2050,36 +1980,6 @@ class MotionChooser:
         gap = self._repick_gap(self.session_key) if self.session_key else None
         if gap:
             self.next_repick = self._range(gap, "event")
-
-    def play_reaction(self, clip):
-        p = self.pack
-        if self.exact_owned or self.exact_acquisition_pending or self.speaking or clip not in p.entries:
-            return False
-        if p.requested_loop(clip):
-            self._hold(clip, ("interaction", clip))
-            return True
-        if self.requested or self.pending:
-            self._request(("reaction", clip))
-            return True
-        current = p.entries.get(self.current)
-        retained = self.current != clip and current is not None and current.complete_on_enter is True
-        if not retained and self.current in p.chain(clip) and self.current != p.entries[clip].exit:
-            return True
-        self.activity_start = None
-        self._transition(clip, p.crossfade, entry=True)
-        return True
-
-    def leave_event(self, start):
-        """Leaves the chain `start` began through its exit, else to relax."""
-        p = self.pack
-        if self.exact_owned or self.exact_acquisition_pending or self.speaking or start not in p.entries:
-            return False
-        if self.requested and self.requested.start == start:
-            self._request(("builtin",))
-            return True
-        self.activity_start = None
-        self._transition(p.entries[start].exit or p.relax, p.crossfade, over_gap=True)
-        return True
 
     # The frame.
 

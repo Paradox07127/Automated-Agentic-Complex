@@ -24,6 +24,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import c1  # noqa: E402
+from character.routine import Routine  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
@@ -223,9 +224,11 @@ class Replay:
     def begin(self, a):
         """A fresh Spatial as agentd started it; the renderer's own answers of the last one are dropped."""
         self.stage, self.queue, self.live = a["stage"], [], {}
+        rng = random.Random(a["seed"])
+        # agentd's routine draws are not recorded: the replay's routine draws from the recorded seed too
         self.spatial = spatial.Spatial(
             lambda: dict(self.situation), self.publish, lambda: GENERATION, a["epoch"], clock=lambda: self.now,
-            rng=random.Random(a["seed"]), lane=self.lane, stage=lambda: self.stage, interaction_preset=a["preset"],
+            rng=rng, routine=Routine(rng=rng), lane=self.lane, stage=lambda: self.stage, interaction_preset=a["preset"],
             session_settle=a["session_settle"], session_min_hold=a["session_min_hold"],
             recovery_delay=a["recovery_delay"])
         self.spatial.begin()

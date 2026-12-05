@@ -11,11 +11,9 @@ import support  # noqa: F401
 from brain import characters  # noqa: E402
 from brain.markers import INTENTS  # noqa: E402
 from brain.persona import EMOTION_RULE, INTENT_RULE, addressed, render_brief_persona, render_persona  # noqa: E402
-from character.behavior import prompt  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
-import test_behavior  # noqa: E402
 import test_server  # noqa: E402
 
 ADDRESS = ("user_title", "pronoun")
@@ -54,12 +52,6 @@ class RenderTest(unittest.TestCase):
         self.assertIn("<example>\nUser: ", render_persona(card()))
         self.assertEqual(addressed("Write for {user_title}'s desktop.", card()), "Write for the user's desktop.")
         self.assertEqual(addressed("Write for {user_title}'s desktop.", card(user_title="博士")), "Write for 博士's desktop.")
-
-    def test_the_behavior_prompt_names_no_pronoun(self):
-        labels = {"energy": "sleepy", "mood": "steady"}
-        text = prompt(test_behavior.sit(), [], labels)
-        self.assertIn("The character's own state: energy a bit sleepy", text)
-        self.assertNotRegex(text, r"\bTA\b|[她他]")
 
     def test_a_reply_language_without_its_own_examples_keeps_base_examples(self):
         text = render_persona(card(), language="ja")

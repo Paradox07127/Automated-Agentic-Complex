@@ -488,10 +488,6 @@ class TriedStore:
         except (OSError, ValueError):
             return []
 
-    def ids(self, package):
-        with self._lock:
-            return [row["id"] for row in self._index(self._dir(package))]
-
     def put(self, package, motion_id, meta_bytes, keys_bytes):
         folder = self._dir(package)
         with self._lock:

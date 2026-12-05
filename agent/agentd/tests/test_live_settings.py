@@ -13,8 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.handler import Handler  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
-from character.behavior import Behavior  # noqa: E402
 from character.gate import Gate  # noqa: E402
+from character.routine import Routine  # noqa: E402
 from character.proactive import Proactive  # noqa: E402
 from character_agent.services.semantic import SemanticVision  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -48,7 +48,6 @@ class LiveSettingsTest(unittest.TestCase):
         server.server_port = 48810
         self.addCleanup(server.server_close)
         self.addCleanup(server._stopped.set)
-        server.behavior = Behavior(lambda: {}, lambda *_: None)
         server.facing_decisions = FacingDecisions(lambda *_: None, 180)
         server.proactive = Proactive(None, server.gate, lambda *_: None, lambda *_, **__: None, lambda: False,
                                      break_minutes=60, water_minutes=90)
@@ -80,7 +79,7 @@ class LiveSettingsTest(unittest.TestCase):
     def state(self):
         s = self.server
         return {"interaction": (s.interaction, s.gate.interaction, s.gate.enabled, s.gate.same_cooldown,
-                                s.spatial.interaction, s.behavior.interaction, s.facing_decisions.interval),
+                                s.spatial.interaction, s.facing_decisions.interval),
                 "muted": s.muted,
                 "redact": s.egress.observed("a@b.example"), "consent": s.consent.snapshot()[0],
                 "vision": s.capture.vision}
@@ -113,8 +112,7 @@ class LiveSettingsTest(unittest.TestCase):
             with self.subTest(name):
                 self.put(interaction_preset=name)
                 s = self.server
-                self.assertEqual([s.interaction.name, s.gate.interaction.name, s.spatial.interaction.name,
-                                  s.behavior.interaction.name], [name] * 4)
+                self.assertEqual([s.interaction.name, s.gate.interaction.name, s.spatial.interaction.name], [name] * 3)
                 self.assertEqual(s.diag_state()["interaction"]["name"], name)
                 self.assertEqual((s.gate.same_cooldown, s.gate.enabled), (same_cooldown, proactive))
                 self.assertEqual(s.facing_decisions.interval, 30)
@@ -128,7 +126,7 @@ class LiveSettingsTest(unittest.TestCase):
 
     def test_a_changed_preset_is_a_replay_input(self):
         events = []
-        spatial = Spatial(lambda: {}, lambda *_: 1, lambda: 0, 1,
+        spatial = Spatial(lambda: {}, lambda *_: 1, lambda: 0, 1, routine=Routine(),
                           lane=MotionLane(lambda kind, trace_id, **fields: events.append((kind, fields["attrs"]))))
         spatial.begin()
         spatial.set_interaction("quiet")

@@ -475,8 +475,8 @@ class ServerTest(unittest.TestCase):
         state.on_event("dispatch_done")
         state.on_event("dispatch_done")  # valence 0.5: well above the baseline
         view, kinds = self.server.state_view, list(spatial.TICK_TYPES)
-        neutral = ([1.0] * len(kinds), 1.0, 1.0, (0.4, 0.7), 1.0, "normal")
-        read = lambda: (view.weights(kinds), view.tick_scale(), view.walk_scale(), view.intensity_range(),  # noqa: E731
+        neutral = ([1.0] * len(kinds), 1.0, (0.4, 0.7), 1.0, "normal")
+        read = lambda: (view.weights(kinds), view.walk_scale(), view.intensity_range(),  # noqa: E731
                         view.comment_scale(), view.mood_label("normal"))
         self.assertTrue(all(a != b for a, b in zip(read(), neutral)), read())
         self.assertIn("mood good", view.summary(self.server.user_title()))
@@ -3485,11 +3485,6 @@ class AttentionServerTest(FeedServerCase):
             self.request("POST", "/context/attention", {"ts": now - 6 + i, "front": front, "mouse": None,
                                                         "idle_s": 0.0, "locked": False, "asleep": False})
         self.assertEqual(self.server.situation()["category"], "game")
-
-    def test_the_behavior_walk_hint_reaches_spatial(self):
-        self.assertIsNone(self.server.spatial.walk_bias())  # no behavior tick yet
-        self.server.behavior = type("B", (), {"walk_bias": lambda _self: "stay"})()
-        self.assertEqual(self.server.spatial.walk_bias(), "stay")
 
     def test_situation_for_the_behavior_tick(self):
         now = time.time()

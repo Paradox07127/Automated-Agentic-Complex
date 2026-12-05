@@ -10,7 +10,6 @@ from types import MappingProxyType
 class InteractionPreset:
     name: str
     model_every: float
-    model_refresh: float
     proactive_speech: bool
     same_cooldown: float
     random_tick_scale: float
@@ -22,9 +21,9 @@ class InteractionPreset:
 
 
 PRESETS = MappingProxyType({
-    "quiet": InteractionPreset("quiet", 600.0, 1800.0, False, 600.0, 2.0, 2.0, .15),
-    "balanced": InteractionPreset("balanced", 180.0, 900.0, True, 600.0, 1.0, 1.0, .5),
-    "active": InteractionPreset("active", 120.0, 600.0, True, 300.0, .75, .75, .65),
+    "quiet": InteractionPreset("quiet", 600.0, False, 600.0, 2.0, 2.0, .15),
+    "balanced": InteractionPreset("balanced", 180.0, True, 600.0, 1.0, 1.0, .5),
+    "active": InteractionPreset("active", 120.0, True, 300.0, .75, .75, .65),
 })
 
 
