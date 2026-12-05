@@ -4,7 +4,7 @@ stream: true for each clause, in the voice of the package whose voice component 
 A package voice is registered as <base>/voices/<character>-<language>/manifest.json: the package's AR by absolute
 path, the other models the base model's files. gsv_server keeps a voice it loaded under its name and looks under
 voices/ again only for a name it does not know (gsv_server.cpp:993-995, svc_core.h:681), so the name carries the
-package version and the AR's sha256."""
+package version."""
 from dataclasses import dataclass
 import http.client
 import json
@@ -47,13 +47,12 @@ class VoiceModel:
     package_version: str
     variant: str  # v5turbo | v5dev
     ar: Path
-    ar_sha256: str  # as the package records it; a reinstall of the same version can change it
     reference: Path
     reference_text: str
 
     @property
     def name(self):
-        return f"{self.character}-{self.language}-{self.package_version}-{self.ar_sha256[:16]}"
+        return f"{self.character}-{self.language}-{self.package_version}"
 
 
 def voice_model(repository, voice, language):
@@ -68,7 +67,7 @@ def voice_model(repository, voice, language):
         if entry is None:
             return None
         return VoiceModel(package.id, language, package.version, component["model"]["variant"],
-                          package.resolve(entry["ar"]), entry["ar"]["sha256"], package.resolve(entry["reference"]),
+                          package.resolve(entry["ar"]), package.resolve(entry["reference"]),
                           entry["reference"]["text"])
     ids = repository.ids()
     if voice in ids and repository.available(voice) and (own := model(voice)) is not None:

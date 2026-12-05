@@ -23,13 +23,10 @@ GRAPH = {"schema": "endfield-motion-graph/v1", "character": "fixture", "crossfad
 
 
 def with_graph(root, graph):
-    """The fixture package with graph written to runtime/animation/motion-graph.json and inventoried."""
-    doc = fixture(root)
-    data = (json.dumps(graph, ensure_ascii=False, indent=2) + "\n").encode()
-    path = "runtime/animation/motion-graph.json"
-    (root / path).parent.mkdir(parents=True, exist_ok=True); (root / path).write_bytes(data)
-    doc["inventory"].append(dict(file=path, sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data)))
-    write_json(root / "character.json", doc)
+    """The fixture package with graph written to runtime/animation/motion-graph.json."""
+    fixture(root)
+    path = root / "runtime/animation/motion-graph.json"
+    path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes((json.dumps(graph, ensure_ascii=False, indent=2) + "\n").encode())
 
 
 class MotionGraphRouteTest(BindingCase):

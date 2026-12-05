@@ -1,5 +1,4 @@
 """The optional stage (interaction/stage.json and scene-gated palette rows) is checked at install."""
-import hashlib
 import json
 from pathlib import Path
 import sys
@@ -8,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from character_library import Library, Package, PackageError, write_json
+from character_library import Library, Package, PackageError
 from test_character_library import fixture
 
 MESHES = [{"mesh": "body"}, {"mesh": "weapon", "appearances": ["armed"]},
@@ -24,27 +23,17 @@ STAGE = {"schema": "endfield-character-stage/v1", "id": "charinfo", "display": {
 
 def staged(root, meshes=MESHES, stage=STAGE, rows=1):
     """The weapon fixture with its palette rewritten and, unless stage is None, stage.json listed rows times in interaction.data."""
-    doc = fixture(root, weapon=True)
+    fixture(root, weapon=True)
     def rewrite(path, value):
-        data = (json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode()
-        (root / path).parent.mkdir(parents=True, exist_ok=True); (root / path).write_bytes(data)
-        ref = dict(file=path, sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
-        doc["inventory"] = [r for r in doc["inventory"] if r["file"] != path] + [ref]
-        return ref
-    def runtime(ref): return dict(ref, file=ref["file"][len("runtime/"):])
-    bundle = json.loads((root / "runtime/bundle.json").read_text(encoding="utf-8"))
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes((json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode())
     pack = json.loads((root / "runtime/pack.json").read_text(encoding="utf-8"))
-    palette = runtime(rewrite("runtime/animation/palette.json", {"meshes": meshes}))
-    pack["animation"]["palette_contract"] = dict(palette, file="palette.json")
-    files = {"animation/palette.json": palette}
+    rewrite("runtime/animation/palette.json", {"meshes": meshes})
+    pack["animation"]["palette_contract"] = {"file": "palette.json"}
     if stage is not None:
-        ref = files["interaction/stage.json"] = runtime(rewrite("runtime/interaction/stage.json", stage))
-        pack["interaction"] = {"data": [dict(ref, file="stage.json")] * rows}
-    presentation = files["pack.json"] = runtime(rewrite("runtime/pack.json", pack))
-    bundle["files"] = [r for r in bundle["files"] if r["file"] not in files] + list(files.values())
-    bundle["characters"][0]["presentation"] = presentation
-    doc["components"]["render"]["native_bundle"] = rewrite("runtime/bundle.json", bundle)
-    write_json(root / "character.json", doc)
+        rewrite("runtime/interaction/stage.json", stage)
+        pack["interaction"] = {"data": [{"file": "stage.json"}] * rows}
+    rewrite("runtime/pack.json", pack)
 
 
 class CharacterLibraryStageTests(unittest.TestCase):

@@ -250,8 +250,7 @@ def bumped(package, current):
     major, minor, patch = map(int, package.version.split("."))
     definition["version"] = f"{major}.{minor}.{patch + 1}"
     write_json(current.root / "character.json", definition)
-    # library.upgrade checks every file's SHA-256 in the copy it publishes.
-    return Package(current.root, deep=False)
+    return Package(current.root)
 
 
 def mmd_list(args):
@@ -400,7 +399,7 @@ def mmd_sync(args):
                         result["failed"].append(dict(id=action, reason=reason, detail=str(error)))
                         shutil.rmtree(output, ignore_errors=True)
                         break
-                    current = Package(output, deep=False)
+                    current = Package(output)
                     if entry is not None: entry["failures"].pop(package.id, None)
                     result[operation].append(action)
                 bar.counts["done"] = n; bar.show(bar.printed["stage"] if "baked" in operations else "write", SYNC_ENTRIES * n / total)
@@ -463,8 +462,7 @@ def run(args):
                 if "motion_already_imported" in str(error): fail("already_imported", error)
                 source_failure(error)
             progress("validate", 0)
-            # library.upgrade checks every file's SHA-256 in the copy it publishes.
-            staged = Package(stage, deep=False)
+            staged = Package(stage)
             try: validate_pack(host, staged)
             except (PackageError, TimeoutError) as error: fail("validate_failed", error)
             progress("publish", 0)
@@ -549,8 +547,7 @@ def mmd_media(args):
                     if str(error) in ("unknown_action", "not_imported", "outside_package"): fail(str(error), error)
                     raise
                 progress("validate", 0)
-                # library.upgrade checks every file's SHA-256 in the copy it publishes.
-                staged = Package(stage, deep=False)
+                staged = Package(stage)
                 try: validate_pack(host, staged)
                 except (PackageError, TimeoutError) as error: fail("validate_failed", error)
                 progress("publish", 0)
@@ -605,8 +602,7 @@ def edit(args, remove):
             except PackageError as error:
                 if str(error) in ("unknown_action", "not_imported", "bad_title", "linked_motion", "outside_package"): fail(str(error), error)
                 raise
-            # library.upgrade checks every file's SHA-256 in the copy it publishes.
-            staged = Package(stage, deep=False)
+            staged = Package(stage)
             try: validate_pack(host, staged)
             except (PackageError, TimeoutError) as error: fail("validate_failed", error)
             library.upgrade(stage, package.sha256)
@@ -651,8 +647,7 @@ def chain(args):
             except chain_edit.Refused as error:
                 reason = error.problems[0]["reason"]
                 fail(reason if reason in ("stale", "bad_proposal") else "chain_refused", json.dumps(error.problems, ensure_ascii=False))
-            # library.upgrade checks every file's SHA-256 in the copy it publishes.
-            staged = Package(stage, deep=False)
+            staged = Package(stage)
             try: validate_pack(host, staged)
             except (PackageError, TimeoutError) as error: fail("validate_failed", error)
             library.upgrade(stage, package.sha256)

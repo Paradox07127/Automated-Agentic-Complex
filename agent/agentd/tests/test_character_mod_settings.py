@@ -50,11 +50,11 @@ class ModSettingsRouteTest(BindingCase):
         self.install(TABLE)
         self.assertEqual(self.request("GET", "/characters/unknown/mod-settings"), (404, {"error": "unknown_character"}))
 
-    def test_a_table_changed_after_install(self):
+    def test_a_table_that_cannot_be_read(self):
         package = self.install(TABLE)
-        path = package.root / "runtime/interaction/mod-settings.json"
-        path.write_bytes(path.read_bytes() + b" ")
-        self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"), (409, {"error": "component_length_mismatch"}))
+        (package.root / "runtime/interaction/mod-settings.json").write_bytes(b"{")
+        status, body = self.request("GET", "/characters/fixture/mod-settings")
+        self.assertEqual((status, body["error"].partition(":")[0]), (409, "invalid_json"))
 
     def test_only_the_ui_token_reads_it(self):
         self.install(TABLE)

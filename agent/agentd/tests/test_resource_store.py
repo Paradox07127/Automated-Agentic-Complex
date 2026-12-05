@@ -9,7 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from resource_store import ResourceRepository, clone_or_copy, link_or_copy
 
 
-def ref(data):return dict(sha256=hashlib.sha256(data).hexdigest(),byte_count=len(data))
+def pool(data):return Path('source/Files')/(hashlib.sha256(data).hexdigest()+'.bytes')
 
 
 class ResourceStoreTests(unittest.TestCase):
@@ -23,18 +23,15 @@ class ResourceStoreTests(unittest.TestCase):
             (root/'view').write_bytes(b'edited')
             self.assertEqual(source.read_bytes(),b'original')
 
-    @unittest.skipIf(sys.platform == "win32", "on Windows the reused file is a hard link of the canonical one, so the "
-                     "edit reaches it too, and an edit within one clock tick keeps the mtime the verified stamp holds")
-    def test_content_identity_ignores_name_but_checks_hash_and_canonical_changes(self):
+    def test_only_a_pool_file_is_reused_and_by_its_name(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);repo=ResourceRepository();data=b'same';r=ref(data)
-            source=root/'source';source.write_bytes(data)
-            repo.materialize(source,root/'one',r);repo.materialize(source,root/'two',r)
+            root=Path(tmp);repo=ResourceRepository();name=pool(b'same')
+            source=root/'import'/name;source.parent.mkdir(parents=True);source.write_bytes(b'same')
+            other=root/'import'/'other.json';other.write_bytes(b'same')
+            repo.materialize(source,root/'one'/name);repo.materialize(source,root/'two'/name)
+            repo.materialize(other,root/'one'/'other.json');repo.materialize(other,root/'two'/'other.json')
             self.assertEqual(repo.stats['content_reuses'],1)
-            (root/'one').write_bytes(b'evil')
-            with self.assertRaisesRegex(ValueError,'sha_mismatch'):repo.materialize(source,root/'three',r)
-            self.assertFalse((root/'three').exists())
-            self.assertEqual((root/'two').read_bytes(),data)
+            self.assertEqual((root/'two'/name).read_bytes(),b'same')
 
     def test_non_apfs_fallback_and_symlink_refusal(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -69,27 +66,28 @@ class ResourceStoreTests(unittest.TestCase):
 
     def test_install_on_windows_links_content_already_installed_and_copies_the_import_source(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);repo=ResourceRepository();data=b'shared';r=ref(data)
-            source=root/'import';source.write_bytes(data)
+            root=Path(tmp);repo=ResourceRepository();data=b'shared';name=pool(data)
+            source=root/'import'/name;source.parent.mkdir(parents=True);source.write_bytes(data)
             with patch('resource_store.sys.platform','win32'):
-                self.assertEqual(repo.materialize(source,root/'one',r),'copied')
-                self.assertEqual(repo.materialize(source,root/'two',r),'linked')
-            self.assertNotEqual(source.stat().st_ino,(root/'one').stat().st_ino)
-            self.assertEqual((root/'one').stat().st_ino,(root/'two').stat().st_ino)
+                self.assertEqual(repo.materialize(source,root/'one'/name),'copied')
+                self.assertEqual(repo.materialize(source,root/'two'/name),'linked')
+            self.assertNotEqual(source.stat().st_ino,(root/'one'/name).stat().st_ino)
+            self.assertEqual((root/'one'/name).stat().st_ino,(root/'two'/name).stat().st_ino)
             self.assertEqual(repo.stats['linked'],1)
 
     def test_a_stage_relocated_over_a_displaced_package_drops_what_the_displaced_one_held(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);repo=ResourceRepository();old,new=b'old',b'new'
-            installed=root/'packages'/'a';installed.mkdir(parents=True);(installed/'x').write_bytes(old)
-            repo.register(installed/'x',ref(old))
-            source=root/'import';source.write_bytes(new)
-            repo.materialize(source,root/'stage'/'x',ref(new))
+            root=Path(tmp);repo=ResourceRepository();old,new=pool(b'old'),pool(b'new')
+            installed=root/'packages'/'a';(installed/old).parent.mkdir(parents=True);(installed/old).write_bytes(b'old')
+            repo.register(installed)
+            source=root/'import'/new;source.parent.mkdir(parents=True);source.write_bytes(b'new')
+            repo.materialize(source,root/'stage'/new)
             installed.rename(root/'displaced');(root/'stage').rename(installed);repo.relocate(root/'stage',installed)
-            (root/'displaced'/'x').unlink()
-            again=root/'again';again.write_bytes(old)
-            self.assertIn(repo.materialize(again,root/'b'/'x',ref(old)),['cloned','copied'])
-            self.assertEqual((root/'b'/'x').read_bytes(),old)
+            (root/'displaced'/old).unlink()
+            again=root/'again'/old;again.parent.mkdir(parents=True);again.write_bytes(b'old')
+            self.assertIn(repo.materialize(again,root/'b'/old),['cloned','copied'])
+            self.assertEqual(repo.stats['content_reuses'],0)
+            self.assertEqual((root/'b'/old).read_bytes(),b'old')
 
     def test_readonly_archived_input_produces_independently_writable_build_view(self):
         with tempfile.TemporaryDirectory() as tmp:

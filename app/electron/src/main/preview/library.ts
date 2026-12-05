@@ -1,6 +1,6 @@
-// What a preview `load` needs of a character package: its native bundle and the bundle's sha256 (on Windows the character
-// directory efw takes as `--package` and its vulkan/frame.bin's sha256), and the archive clip that plays an action. Each
-// document is read by its reference's file and must stay in the package.
+// What a preview `load` needs of a character package: its native bundle (on Windows the character directory efw takes as
+// `--package`) and the archive clip that plays an action. Each document is read by its reference's file and must stay in
+// the package.
 import { dirname, resolve } from 'node:path';
 import type { ShellPlatform } from '../../common/config.ts';
 import { isObject } from '../../common/json.ts';
@@ -9,8 +9,6 @@ import { containedRealPath, loadCatalogCharacter, readJsonObject } from '../cata
 export interface MotionLibrary {
   /** The native bundle; on Windows the character directory. */
   bundle: string;
-  /** The bundle's; on Windows its vulkan/frame.bin's, as the bundle entry's `vulkan_frame` records it. */
-  sha256: string;
   character: string;
   /** The actor archive's clips in order, each with the first playable action that lists it. */
   clips: { clip: string; actionID: string | null }[];
@@ -38,7 +36,6 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
     throw new MotionError('text_only_package');
   }
   const bundle = contained(resolve(root, render.native_bundle.file));
-  const sha256 = typeof render.native_bundle.sha256 === 'string' ? render.native_bundle.sha256 : '';
   const native = readJsonObject(bundle, onDocument);
   const role = (Array.isArray(native.characters) ? native.characters : []).find((c: unknown) => isObject(c) && c.id === characterID);
   if (!isObject(role)) throw new MotionError('motion_role');
@@ -69,9 +66,9 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
     const name = row.name;
     clips.push({ clip: name, actionID: firstAction.get(name) ?? null });
   }
-  if (platform !== 'windows') return { bundle, sha256, character: characterID, clips };
+  if (platform !== 'windows') return { bundle, character: characterID, clips };
   const frame = role.vulkan_frame;
-  if (!isObject(frame) || typeof frame.file !== 'string' || typeof frame.sha256 !== 'string') throw new MotionError('motion_vulkan_frame');
+  if (!isObject(frame) || typeof frame.file !== 'string') throw new MotionError('motion_vulkan_frame');
   // The directory holding vulkan/, as config.ts's vulkanPackage.
-  return { bundle: dirname(dirname(contained(resolve(dirname(bundle), frame.file)))), sha256: frame.sha256, character: characterID, clips };
+  return { bundle: dirname(dirname(contained(resolve(dirname(bundle), frame.file)))), character: characterID, clips };
 }

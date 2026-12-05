@@ -5,22 +5,17 @@ import { isPackagePath } from '../common/character.ts';
 import { catalogDocumentFromObject, CatalogError, ConfigError } from '../common/config.ts';
 import { isObject } from '../common/json.ts';
 
-export interface DefinitionReference {
-  file: string;
-  sha256: string;
-  byte_count: number;
-}
-
 export interface CatalogEntry {
   id: string;
   definition: string;
-  definitionRef?: DefinitionReference;
 }
 
 export interface CatalogDocument {
   root: string;
   entries: CatalogEntry[];
   defaultCharacter: string | null;
+  /** The catalog's generation name; every publication changes it. */
+  revision: string;
 }
 
 export interface CharacterDefinition {
@@ -116,15 +111,8 @@ export function readJsonObject(file: string, onNonObject?: () => Error): Record<
 export function readCatalogDocument(catalogPath: string): CatalogDocument {
   const raw = readJsonObject(catalogPath, () => new CatalogError('unsupported_catalog_schema'));
   const { entries, defaultCharacter } = catalogDocumentFromObject(raw);
-  // The catalog parser has validated the row order and definition paths.
-  const rows = raw.characters as { definition: Record<string, unknown> }[];
-  const projected = entries.map((entry, i) => {
-    const { sha256, byte_count } = rows[i]!.definition;
-    if (typeof sha256 !== 'string' || sha256.length !== 64 || !/^[0-9a-f]{64}$/.test(sha256)
-      || typeof byte_count !== 'number' || !Number.isSafeInteger(byte_count) || byte_count < 0) return entry;
-    return { ...entry, definitionRef: { file: entry.definition, sha256, byte_count } };
-  });
-  return { root: resolve(dirname(catalogPath)), entries: projected, defaultCharacter };
+  return { root: resolve(dirname(catalogPath)), entries, defaultCharacter,
+    revision: typeof raw.revision === 'string' ? raw.revision : '' };
 }
 
 /** Reads one catalog entry's definition file after applying the requested path-containment check. */

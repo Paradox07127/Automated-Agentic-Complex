@@ -77,17 +77,10 @@ def motion_fixture(root, cid="fixture", rows=1, rig=None, imported=(), motion=No
         graph=put("graph.json", {"schema": "metal-frame-graph-v1", "manifest_sha256": source["sha256"], "passes": []}),
         lighting=put("lighting.json", {"schema": "metal-product-lighting/v1", "sphere_source": put("sphere.json", {})}))
     for path in stale: put(path, b"stale")
-    files = [dict(put(p.relative_to(runtime).as_posix(), p.read_bytes()), roles=["runtime"]) for p in sorted(runtime.rglob("*")) if p.is_file()]
-    native = put("bundle.json", {"schema": "metal-native-character-bundle/v1", "characters": [entry], "files": files})
-    doc["components"]["render"]["native_bundle"] = dict(native, file="runtime/bundle.json")
-    reports = []
+    put("bundle.json", {"schema": "metal-native-character-bundle/v1", "characters": [entry]})
     for action, report in imported:
         path = root / "provenance" / ("vmd-%s.json" % action["id"][len("mmd_"):]); path.parent.mkdir(exist_ok=True)
-        write_json(path, report); data = path.read_bytes()
-        reports.append(dict(file=path.relative_to(root).as_posix(), sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data)))
-    doc["inventory"] = [x for x in doc["inventory"] if not x["file"].startswith("runtime/")] + \
-        [dict(x, file="runtime/" + x["file"]) for x in files + [native]] + reports
-    write_json(root / "character.json", doc)
+        write_json(path, report)
 
 
 class MotionToolTests(unittest.TestCase):

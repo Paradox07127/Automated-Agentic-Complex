@@ -81,7 +81,7 @@ class Case(unittest.TestCase):
         return package, package.components["voice"]["model"]["languages"]["zh"]
 
     def voice_name(self, version="1.0.0"):
-        return f"voiced-zh-{version}-{self.model_entry()[1]['ar']['sha256'][:16]}"
+        return f"voiced-zh-{version}"
 
     def install_copy(self, change, replace=False):
         """Installs a copy of the fixture after change(definition, its directory)."""
@@ -320,21 +320,6 @@ class RegistrationTest(Case):
         self.assertEqual(after["name"], self.voice_name("1.0.1"))
         self.assertNotEqual(after["ar"], before["ar"])
         self.assertTrue(Path(after["ar"]).is_file())
-
-    def test_a_reinstalled_package_of_the_same_version_with_another_ar_gets_a_new_name(self):
-        before = register(self.base.root, voice_model(self.repository, "voiced", "zh"))
-
-        def change(definition, copy):
-            ar = copy / "voice" / "zh" / "ar.model"
-            ar.write_bytes(b"GGUF" + bytes(len(ar.read_bytes()) - 4))
-            sha = hashlib.sha256(ar.read_bytes()).hexdigest()
-            definition["components"]["voice"]["model"]["languages"]["zh"]["ar"]["sha256"] = sha
-            next(x for x in definition["inventory"] if x["file"] == "voice/zh/ar.model")["sha256"] = sha
-        self.install_copy(change, replace=True)
-        after = register(self.base.root, voice_model(self.repository, "voiced", "zh"))
-        self.assertNotEqual(after, before, "gsv_server keeps a name it knows loaded, so new content needs a new name")
-        self.assertEqual(after, self.voice_name())
-        self.assertEqual(json.loads(self.manifest().read_bytes())["name"], after)
 
     def test_the_package_whose_id_is_the_voice_wins_over_another_with_the_same_voice(self):
         def change(definition, copy):

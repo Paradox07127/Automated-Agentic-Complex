@@ -62,7 +62,7 @@ class FakePresenter {
   }
 }
 
-const selection = (o: Partial<PreviewSelection> = {}): PreviewSelection => ({ bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64),
+const selection = (o: Partial<PreviewSelection> = {}): PreviewSelection => ({ bundle: '/lib/si/runtime/bundle.json',
   character: 'si', clip: null, expression: null, rate: 1, appearance: null, request: 0, modSettings: null, loop: false, ...o });
 
 function session(firstFrameTimeout = 5000, releaseAfter = 5000) {
@@ -80,7 +80,7 @@ test('a load connects, sends the selection and resolves once its first frame is 
   let live = false;
   const loaded = s.load(selection({ clip: 'wave', appearance: 'summer', loop: true })).then(() => { live = true; });
   assert.equal(transport.connections.length, 1);
-  assert.deepEqual(transport.sent, [{ op: 'view', turn: 0, zoom: 1, frame: [0, 0, 1, 1] }, { op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64),
+  assert.deepEqual(transport.sent, [{ op: 'view', turn: 0, zoom: 1, frame: [0, 0, 1, 1] }, { op: 'load', bundle: '/lib/si/runtime/bundle.json',
     character: 'si', rate: 1, load_id: 1, clip: 'wave', appearance: 'summer', loop: true }]);
   transport.emit({ event: 'loaded', load_id: 1, character: 'si', clip: 'wave' });
   transport.emit({ event: 'frame', load_id: 0 }, 'old', 7);
@@ -97,7 +97,7 @@ test('a load connects, sends the selection and resolves once its first frame is 
   assert.equal(transport.ops().filter((o) => o === 'load').length, 1);
   // A new revision of the same action plays it again on the same connection.
   s.load(selection({ clip: 'wave', appearance: 'summer', loop: true, request: 2 })).catch(() => {});
-  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64), character: 'si',
+  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si',
     rate: 1, load_id: 2, clip: 'wave', appearance: 'summer', loop: true });
   assert.equal(transport.connections.length, 1);
   s.disconnect();
@@ -141,7 +141,7 @@ test('off screen past releaseAfter it ends the connection; the next load connect
   assert.deepEqual(transport.sent.at(-1), { op: 'pause' }, 'nothing to resume on an ended connection');
   const again = s.load(selection({ clip: 'wave' }));
   assert.equal(transport.connections.length, 2);
-  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64), character: 'si',
+  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si',
     rate: 1, load_id: 2 }, 'her idle, not the drawn one-shot');
   transport.emit({ event: 'frame', load_id: 2 }, 'surface-b', 1);
   presenter.finish();
@@ -304,7 +304,7 @@ test('a load answers for its own frame only: the load it replaced is rejected, n
 });
 
 test('a rebuild for new render arguments or output does not replay a drawn one-shot; a loop keeps looping; after a sequence it is her idle', async () => {
-  const load = (m: Message) => ({ op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64), character: 'si', rate: 1, ...m });
+  const load = (m: Message) => ({ op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si', rate: 1, ...m });
   {
     const { s, transport, presenter } = session();
     // Rebuilt before its first frame, the clip still plays.
@@ -409,7 +409,7 @@ test('view sends the op and keeps it: a new connection gets it again with every 
   assert.equal(transport.connections.length, 0, 'no connection before a load');
   s.load(selection()).catch(() => {});
   assert.deepEqual(transport.sent, [{ op: 'view', turn: 30, zoom: 0.5, frame: [0.25, 0, 0.5, 1] },
-    { op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64), character: 'si', rate: 1, load_id: 1 }]);
+    { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si', rate: 1, load_id: 1 }]);
   const later = { turn: -725.5, zoom: 1.6, frame: [0.3, 0.1, 0.4, 0.9] as [number, number, number, number] };
   s.view(later);
   assert.deepEqual(transport.sent.at(-1), { op: 'view', ...later });
@@ -420,7 +420,7 @@ test('view sends the op and keeps it: a new connection gets it again with every 
   s.load(selection()).catch(() => {});
   assert.equal(transport.connections.length, 2);
   assert.deepEqual(transport.sent.slice(-2), [{ op: 'view', ...later }, { op: 'load', bundle: '/lib/si/runtime/bundle.json',
-    sha256: 'a'.repeat(64), character: 'si', rate: 1, load_id: 3 }]);
+    character: 'si', rate: 1, load_id: 3 }]);
   s.disconnect();
 });
 
@@ -434,7 +434,7 @@ test('a session no view was asked of resets a reused service to the default view
   s.disconnect();
 });
 
-const STAGE_LOAD = { op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64), character: 'si', rate: 1, clip: 'A_dance', stage: true,
+const STAGE_LOAD = { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si', rate: 1, clip: 'A_dance', stage: true,
   action: 'mmd_a' };
 
 test('a stage load carries stage and action and stands at 0 s paused; control reaches the service and positions of the current load the page', () => {
@@ -467,7 +467,7 @@ test('a non-stage load, an error or the service going away ends the stage: null 
   transport.emit({ event: 'position', load_id: 1, t: 1, duration: 12.5, playing: true });
   s.load(selection({ clip: 'wave' })).catch(() => {});
   assert.deepEqual(positions, [{ t: 1, duration: 12.5, playing: true, action: 'mmd_a' }, null]);
-  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64), character: 'si', rate: 1,
+  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si', rate: 1,
     load_id: 2, clip: 'wave' });
   s.control({ op: 'pause' });
   s.control({ op: 'seek', at: 1 });
@@ -512,7 +512,7 @@ class FakeView implements PreviewView {
   control(c: StageControl): void { this.controls.push(c); }
 }
 
-const library: MotionLibrary = { bundle: '/b.json', sha256: 'f'.repeat(64), character: 'si',
+const library: MotionLibrary = { bundle: '/b.json', character: 'si',
   clips: [{ clip: 'A_idle', actionID: null }, { clip: 'A_wave', actionID: 'wave' }, { clip: 'A_wave2', actionID: 'wave' }] };
 
 test('the controller passes a view to the window preview', () => {
@@ -546,8 +546,8 @@ test('show plays the first clip of the action as the current character, idle wit
   character = 'si';
   assert.equal(await c.show(rect, 'wave', true, 4), true);
   assert.equal(await c.show(rect, null, true, 5), true);
-  assert.deepEqual(view.loads.map((s) => [s.clip, s.loop, s.request, s.appearance, s.bundle, s.sha256]),
-    [['A_wave', true, 4, 'summer', '/b.json', 'f'.repeat(64)], [null, false, 5, 'summer', '/b.json', 'f'.repeat(64)]]);
+  assert.deepEqual(view.loads.map((s) => [s.clip, s.loop, s.request, s.appearance, s.bundle]),
+    [['A_wave', true, 4, 'summer', '/b.json'], [null, false, 5, 'summer', '/b.json']]);
   assert.equal(reads, 1, 'read once per character');
   await assert.rejects(c.show(rect, 'jump', false, 6), new BridgeFailure('failed', '这个动作不能单独预览'));
   assert.equal(reads, 2, 'a missing action reads the library again');
@@ -605,11 +605,11 @@ test('a package change (an outfit import restarts her) drops the read library: t
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance }), library: async () => { reads += 1; return current; } });
   const rect = { x: 0, y: 0, w: 300, h: 400 };
   await c.show(rect, null, false, 0);
-  current = { ...library, bundle: '/b2.json', sha256: 'e'.repeat(64) };
+  current = { ...library, bundle: '/b2.json' };
   c.packagesChanged();
   appearance = 'imported';
   await c.show(rect, null, false, 0);
-  assert.deepEqual(view.loads.map((s) => [s.bundle, s.sha256, s.appearance]), [['/b.json', 'f'.repeat(64), 'summer'], ['/b2.json', 'e'.repeat(64), 'imported']]);
+  assert.deepEqual(view.loads.map((s) => [s.bundle, s.appearance]), [['/b.json', 'summer'], ['/b2.json', 'imported']]);
   assert.equal(reads, 2);
 });
 
@@ -654,9 +654,9 @@ test('the show a settings save brings answers the page: a failed load rejects it
 test('a selection with render arguments and an output sends them as render_args and output; one without sends neither', async () => {
   const { s, transport } = session();
   s.load(selection()).catch(() => {});
-  assert.deepEqual(Object.keys(transport.sent.at(-1)!).sort(), ['bundle', 'character', 'load_id', 'op', 'rate', 'sha256']);
+  assert.deepEqual(Object.keys(transport.sent.at(-1)!).sort(), ['bundle', 'character', 'load_id', 'op', 'rate']);
   s.load(selection({ renderArgs: ['--agentic-complex-ssaa', '1'], output: [720, 864] })).catch(() => {});
-  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64), character: 'si', rate: 1,
+  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si', rate: 1,
     load_id: 2, render_args: ['--agentic-complex-ssaa', '1'], output: [720, 864] });
   // Another output is another selection.
   s.load(selection({ renderArgs: ['--agentic-complex-ssaa', '1'], output: [960, 1152] })).catch(() => {});
@@ -709,13 +709,13 @@ test('a controller without render arguments or mod settings sends a selection wi
   const view = new FakeView();
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
   await c.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 0);
-  assert.deepEqual(view.loads, [{ bundle: '/b.json', sha256: 'f'.repeat(64), character: 'si', clip: null, expression: null, rate: 1,
+  assert.deepEqual(view.loads, [{ bundle: '/b.json', character: 'si', clip: null, expression: null, rate: 1,
     appearance: null, request: 0, modSettings: null, loop: false }]);
 });
 
 const sha = (data: string) => createHash('sha256').update(data).digest('hex');
 
-test('the motion library takes the bundle and its sha256 from character.json and maps each archive clip to its first playable action', () => {
+test('the motion library takes the bundle from character.json and maps each archive clip to its first playable action', () => {
   const dir = mkdtempSync(join(tmpdir(), 'library-'));
   try {
     const write = (path: string, value: unknown) => {
@@ -737,7 +737,6 @@ test('the motion library takes the bundle and its sha256 from character.json and
     write('current.json', { schema: 'endfield-character-library/v1', characters: [{ id: 'si', definition: { file: `${pkg}/character.json` } }] });
     const got = loadMotionLibrary(join(dir, 'current.json'), 'si')!;
     assert.match(got.bundle, /packages[\\/]si[\\/]1[\\/]runtime[\\/]bundle\.json$/);
-    assert.equal(got.sha256, bundle.sha256);
     assert.deepEqual(got.clips, [{ clip: 'A_idle', actionID: null }, { clip: 'A_walk', actionID: null }, { clip: 'A_wave', actionID: 'wave' }]);
     assert.equal(loadMotionLibrary(join(dir, 'current.json'), 'nobody'), null);
     // A pack row names its document by file only, and the document is read as it is.
@@ -749,7 +748,7 @@ test('the motion library takes the bundle and its sha256 from character.json and
   }
 });
 
-test('on Windows the motion library takes the character directory and the sha256 its bundle entry records for vulkan/frame.bin', () => {
+test('on Windows the motion library takes the character directory its bundle entry names for vulkan/frame.bin', () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'library-')));
   try {
     const write = (path: string, value: unknown) => {
@@ -771,11 +770,10 @@ test('on Windows the motion library takes the character directory and the sha256
     define(true);
     const got = loadMotionLibrary(join(dir, 'current.json'), 'si', 'windows')!;
     assert.equal(got.bundle, join(dir, pkg, 'runtime', 'characters', 'si'));
-    assert.equal(got.sha256, frame.sha256);
     assert.deepEqual(got.clips, [{ clip: 'A_idle', actionID: null }]);
     define(false);
     assert.throws(() => loadMotionLibrary(join(dir, 'current.json'), 'si', 'windows'), /motion_vulkan_frame/);
-    assert.equal(loadMotionLibrary(join(dir, 'current.json'), 'si')!.sha256.length, 64);
+    assert.ok(loadMotionLibrary(join(dir, 'current.json'), 'si')!.bundle.endsWith('.json'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

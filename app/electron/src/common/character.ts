@@ -90,7 +90,7 @@ export function mmdEntries(line: Json): Json[] {
 /** The files `characters/<id>/<kind>.png` may name. */
 export type ArtKind = 'head' | 'portrait';
 
-export interface AssetReference { file: string; sha256: string; byteCount: number }
+export interface AssetReference { file: string }
 
 const EXECUTABLE_SUFFIXES = new Set(['py', 'pyc', 'sh', 'command', 'dylib', 'so', 'exe', 'dll']);
 
@@ -100,18 +100,14 @@ export function isPackagePath(file: string): boolean {
     && file.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 }
 
-/** The head or portrait before the file is read: `components.ui.<kind>` of `character.json` when it is a
- *  valid reference (CharacterPackage.validate) the inventory lists; null otherwise. */
+/** The head or portrait before the file is read: `components.ui.<kind>` of `character.json` when its `file` is a package
+ *  path (CharacterPackage.validate); null otherwise. */
 export function artReference(def: Json, kind: ArtKind): AssetReference | null {
   if (!isObject(def.components) || !isObject(def.components.ui)) return null;
   const ref = def.components.ui[kind];
-  if (!isObject(ref) || typeof ref.file !== 'string' || typeof ref.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(ref.sha256)
-    || !Number.isInteger(ref.byte_count) || (ref.byte_count as number) < 0 || !isPackagePath(ref.file)) return null;
-  const { file, sha256 } = ref, byteCount = ref.byte_count as number;
-  if (EXECUTABLE_SUFFIXES.has(/\.([^./]*)$/.exec(file)?.[1]?.toLowerCase() ?? '')) return null;
-  const listed = Array.isArray(def.inventory) && def.inventory.some((r) => isObject(r) && r.file === file && r.sha256 === sha256
-    && r.byte_count === byteCount);
-  return listed ? { file, sha256, byteCount } : null;
+  if (!isObject(ref) || typeof ref.file !== 'string' || !isPackagePath(ref.file)) return null;
+  if (EXECUTABLE_SUFFIXES.has(/\.([^./]*)$/.exec(ref.file)?.[1]?.toLowerCase() ?? '')) return null;
+  return { file: ref.file };
 }
 
 export interface Playlist { items: string[]; loop: 'off' | 'one' | 'all'; speed: number }

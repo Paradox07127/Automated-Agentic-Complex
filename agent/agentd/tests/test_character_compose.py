@@ -78,7 +78,7 @@ class CharacterComposeTests(unittest.TestCase):
         self.assertNotIn("default_character", snapshot)
         self.assertEqual(library.packages(), [])
         native = json.loads((self.output / snapshot["native_bundle"]["file"]).read_text(encoding="utf-8"))
-        self.assertEqual((native["characters"], native["files"]), ([], []))
+        self.assertEqual(native["characters"], [])
 
     def test_default_selects_a_character_other_than_the_first_package(self):
         first = self.root / "aaa"; fixture(first, "aaa")

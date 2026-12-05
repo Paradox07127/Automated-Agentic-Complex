@@ -1,4 +1,4 @@
-"""The optional mod settings table (interaction/mod-settings.json) and the manifest's texture_variants are checked at install."""
+"""The optional mod settings table (interaction/mod-settings.json) and the manifest's texture_variants are checked when the package loads."""
 import copy
 import hashlib
 import json
@@ -9,10 +9,9 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from character_library import ICON_BYTES, ICON_PREFIX, Library, Package, PackageError, write_json
+from character_library import ICON_BYTES, ICON_PREFIX, Library, Package, PackageError
 from test_character_library import fixture
 from test_pool_codec import header_only
-import pool_codec
 
 MESH = "outfit:mod_a/S_actor_x_cloth_01_lod0"
 IB = "1" * 64
@@ -53,39 +52,32 @@ TABLE = {"schema": "endfield-mod-settings/v1", "appearances": {"mod_a": {
 def modded(root, table=TABLE, variants=VARIANTS, draws=DRAWS, store=None):
     """The weapon fixture with a real source manifest, a mod_a appearance and, unless table is None, mod-settings.json.
     store, when given, turns each variant's raw bytes into the bytes its file stores."""
-    doc = fixture(root, weapon=True)
+    fixture(root, weapon=True)
     def rewrite(path, value):
         data = value if isinstance(value, bytes) else (json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode()
         (root / path).parent.mkdir(parents=True, exist_ok=True); (root / path).write_bytes(data)
-        ref = dict(file=path, sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
-        doc["inventory"] = [r for r in doc["inventory"] if r["file"] != path] + [ref]
-        return ref
-    def runtime(ref): return dict(ref, file=ref["file"][len("runtime/"):])
+        return dict(file=path.removeprefix("runtime/"))
     bundle = json.loads((root / "runtime/bundle.json").read_text(encoding="utf-8"))
     pack = json.loads((root / "runtime/pack.json").read_text(encoding="utf-8"))
-    files = {}
     rows = []
     for i, variant in enumerate(variants or []):
         raw = b"variant %d" % i if store is None else b"variant %d " % i * 2000
-        blob = runtime(rewrite("runtime/Files/variant%d.bytes" % i, raw if store is None else store(raw)))
-        files[blob["file"]] = blob
+        blob = rewrite("runtime/Files/variant%d.bytes" % i, raw if store is None else store(raw))
         rows.append(dict(blob, sha256=hashlib.sha256(raw).hexdigest(), byte_count=len(raw), **variant))
     manifest = {"schema": "endfield-native-character-manifest-v1", "draws": draws}
     if variants is not None: manifest["texture_variants"] = rows
-    source = files["source.json"] = runtime(rewrite("runtime/source.json", manifest))
-    graph = json.loads((root / "runtime/graph.json").read_text(encoding="utf-8")); graph["manifest_sha256"] = source["sha256"]
-    graph = files["graph.json"] = runtime(rewrite("runtime/graph.json", graph))
+    source = rewrite("runtime/source.json", manifest)
+    graph = json.loads((root / "runtime/graph.json").read_text(encoding="utf-8"))
+    graph["manifest_sha256"] = hashlib.sha256((root / "runtime/source.json").read_bytes()).hexdigest()
+    graph = rewrite("runtime/graph.json", graph)
     pack["render"]["manifest"] = source
     pack["appearances"] = pack["appearances"] + [{"id": "mod_a", "name": "mod"}]
     if table is not None:
-        ref = files["interaction/mod-settings.json"] = runtime(rewrite("runtime/interaction/mod-settings.json", table))
-        pack["interaction"] = {"data": [dict(ref, file="mod-settings.json")]}
-    presentation = files["pack.json"] = runtime(rewrite("runtime/pack.json", pack))
-    bundle["files"] = [r for r in bundle["files"] if r["file"] not in files] + list(files.values())
-    entry = bundle["characters"][0]
-    entry.update(presentation=presentation, source=source, graph=graph)
-    doc["components"]["render"]["native_bundle"] = rewrite("runtime/bundle.json", bundle)
-    write_json(root / "character.json", doc)
+        rewrite("runtime/interaction/mod-settings.json", table)
+        pack["interaction"] = {"data": [dict(file="mod-settings.json")]}
+    presentation = rewrite("runtime/pack.json", pack)
+    bundle["characters"][0].update(presentation=presentation, source=source, graph=graph)
+    rewrite("runtime/bundle.json", bundle)
 
 
 def changed(edit):
@@ -117,8 +109,6 @@ class CharacterLibraryModSettingsTests(unittest.TestCase):
         # Install reads a container's header only, as on Windows, where agentd has no LZFSE codec.
         src = self.root / "container"; modded(src, store=header_only)
         Package(src)
-        other = lambda raw: (lambda c: c[:20] + hashlib.sha256(b"other").digest() + c[pool_codec.HEADER.size:])(header_only(raw))
-        self.rejected("container_of_other_bytes", "shape", store=other)
 
     def test_shape(self):
         self.rejected("schema", "schema", dict(TABLE, schema="endfield-mod-settings/v2"))

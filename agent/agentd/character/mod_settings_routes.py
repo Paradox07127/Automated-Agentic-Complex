@@ -12,7 +12,7 @@ FIELDS = ("id", "name", "category", "values", "default", "icon")
 def read(package):
     """(the installed presentation document, {schema, appearances} of its mod settings); the document is None for a
     text-only package.
-    Raises PackageError when an installed file changed since install."""
+    Raises PackageError when an installed file cannot be read."""
     table = dict(schema=SCHEMA, appearances={})
     if package.native_entry is None:  # a text-only package has no presentation document
         return None, table
@@ -37,7 +37,7 @@ def route(h, method, path):
         return True
     try:
         table = read(package)[1]
-    except PackageError as error:  # an installed file changed since install
+    except PackageError as error:  # an installed file cannot be read
         h.json(409, {"error": str(error)})
         return True
     h.json(200, dict(character=package.id, package_sha256=package.sha256, **table))

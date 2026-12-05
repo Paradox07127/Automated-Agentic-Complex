@@ -61,14 +61,10 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.assertEqual((status, body["error"]), (400, "invalid_persona_or_lore"))
         self.assertIn("JSONDecodeError", body["detail"])
         card.write_bytes(good)
-        definition = self.server.characters.package("third").root / "character.json"; kept = definition.read_bytes()
-        definition.write_bytes(kept + b" ")
-        self.assertEqual(self.prepare({"id": "birch"}), (400, {"error": "definition_sha_mismatch"}))
-        definition.write_bytes(kept)
         moved = package.root.with_name("moved"); package.root.rename(moved)
         status, body = self.prepare({"id": "birch"})
         self.assertEqual((status, body["error"]), (400, "missing_or_escaping_file"))
-        self.assertIn("character.json", body["detail"])
+        self.assertIn("card.json", body["detail"])
         moved.rename(package.root)
         self.assertEqual(self.prepare({"id": "nobody"}), (400, {"error": "unknown_character"}))
         self.assertEqual((self.server.character, self.server.switch), ("aster", None))
@@ -93,9 +89,9 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.assertEqual(repository.startup(), "aster")
         self.assertEqual(repository.startup("birch"), "birch")
         self.assertEqual(repository.startup(""), None)
-        with self.assertRaisesRegex(PackageError, "file_length_mismatch"):
+        with self.assertRaisesRegex(PackageError, "invalid_json"):
             repository.package("third")
-        self.assertEqual(self.prepare({"id": "third"})[1]["error"], "file_length_mismatch")
+        self.assertEqual(self.prepare({"id": "third"})[1]["error"], "invalid_json")
         _, prepared = self.prepare({"id": "birch"})
         self.assertEqual(self.commit(prepared["switch_id"])[0], 200)
         bindings = Bindings(self.packages.name, repository, lambda: "default")
@@ -119,9 +115,8 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         from character_library import PackageError
         library = Library(self.server.characters.catalog.parent)
         file = library.root / library.snapshot()["native_bundle"]["file"]
-        original = file.read_bytes()
-        file.write_bytes(original + b" ")
-        with self.assertRaisesRegex(PackageError, "native_catalog_length_mismatch"):
+        file.write_bytes(b"{")
+        with self.assertRaisesRegex(PackageError, "invalid_json"):
             Repository(self.server.characters.catalog, isolate_damage=True).startup("")
 
     def test_runtime_starts_the_public_content_addressed_sample(self):

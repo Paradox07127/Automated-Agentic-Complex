@@ -25,21 +25,10 @@ SETTINGS = [{"id": "coat", "name": "外套", "category": "clothing", "default": 
 
 
 def with_layers(root, layers):
-    """modded()'s source with a top-level layers[] in its pack.json, every digest of it rewritten."""
-    def write(path, value):
-        data = (json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode()
-        (root / path).write_bytes(data)
-        return {"sha256": hashlib.sha256(data).hexdigest(), "byte_count": len(data)}
-    read = lambda path: json.loads((root / path).read_text(encoding="utf-8"))  # noqa: E731
-    doc, bundle, pack = read("character.json"), read("runtime/bundle.json"), read("runtime/pack.json")
-    digest = write("runtime/pack.json", {**pack, "layers": layers})
-    for ref in [bundle["characters"][0]["presentation"], *[r for r in bundle["files"] if r["file"] == "pack.json"],
-                *[r for r in doc["inventory"] if r["file"] == "runtime/pack.json"]]:
-        ref.update(digest)
-    digest = write("runtime/bundle.json", bundle)
-    for ref in [doc["components"]["render"]["native_bundle"], *[r for r in doc["inventory"] if r["file"] == "runtime/bundle.json"]]:
-        ref.update(digest)
-    write_json(root / "character.json", doc)
+    """modded()'s source with a top-level layers[] in its pack.json."""
+    path = root / "runtime/pack.json"
+    pack = json.loads(path.read_text(encoding="utf-8"))
+    path.write_bytes((json.dumps({**pack, "layers": layers}, ensure_ascii=False, sort_keys=True) + "\n").encode())
 
 
 class AvatarOutfitToolTest(integration.IntegrationFixture):

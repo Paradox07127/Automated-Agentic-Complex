@@ -71,7 +71,7 @@ class Repository:
         self._unavailable = {}
         self._checks = {}
         self._isolate_damage = isolate_damage
-        self._verified = None  # (paths, stamps): the catalog, native bundle and definitions the last refresh hashed
+        self._verified = None  # (paths, stamps): the catalog, native bundle and definitions the last refresh read
         self._cards = {}  # card path -> (identity, parsed card, original bytes)
 
     def _refresh(self):
@@ -88,8 +88,7 @@ class Repository:
                     self._cards = {path: cached for path in paths if (cached := self._cards.get(path)) is not None}
 
     def _reload(self):
-        from character_library import Library, PackageError, contained
-        from resource_store import digest
+        from character_library import Library
         paths = [self.catalog]
         stamps = _stamps(paths)
         library = Library(self.catalog.parent, catalog_name=self.catalog.name)
@@ -101,28 +100,26 @@ class Repository:
         if snapshot["revision"] != self._revision:
             packages = {entry["id"]: library.load_entry(entry) for entry in snapshot["characters"]}
         if "native_bundle" in snapshot:
-            paths.append(contained(library.root, snapshot["native_bundle"]["file"]))
+            paths.append(library.root / snapshot["native_bundle"]["file"])
             stamps += _stamps(paths[-1:])
         for p in packages.values():
             paths.append(p.root / "character.json")
             stamps += _stamps(paths[-1:])
-            if digest(paths[-1]) != p.sha256:
-                raise PackageError("definition_sha_mismatch")
         self._packages = packages
         self._default = snapshot.get("default_character")
         self._revision = snapshot["revision"]
         self._verified = (paths, stamps)
 
     def _reload_runtime(self, library, snapshot, paths, stamps):
-        from character_library import PackageError, contained, package_failure, read_json
+        from character_library import PackageError, package_failure, read_json
         native = snapshot.get("native_bundle")
         if native is not None:
-            path = contained(library.root, native["file"])
+            path = library.root / native["file"]
             paths.append(path)
             stamps += _stamps([path])
             manifest = read_json(path)
-            if not isinstance(manifest, dict) or manifest.get("schema") != "metal-native-character-bundle/v1" or not all(
-                    isinstance(manifest.get(key), list) for key in ("characters", "files")):
+            if not isinstance(manifest, dict) or manifest.get("schema") != "metal-native-character-bundle/v1" or not isinstance(
+                    manifest.get("characters"), list):
                 raise PackageError("invalid_native_catalog")
         checks, packages, unavailable = {}, {}, {}
         for entry in snapshot["characters"]:
@@ -221,8 +218,8 @@ class Repository:
     def _read_package_card(self, package, *, preparing=False):
         cards = self._cards
         path = package.resolve(package.card_ref)
-        # A new publication can reuse this path and its timestamps.
-        identity = (_stamps([path])[0], package.card_ref["sha256"])
+        # A new publication can reuse this path and its timestamps; it loads a new Package.
+        identity = (_stamps([path])[0], package)
         cached = cards.get(path)
         if cached is None or cached[0] != identity:
             data = path.read_bytes()

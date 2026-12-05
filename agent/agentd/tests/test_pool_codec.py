@@ -33,8 +33,11 @@ class PoolCodecTests(unittest.TestCase):
         self.assertLess(len(stored), len(RAW))
         self.assertEqual(stored[:8], pool_codec.MAGIC)
         self.assertEqual(pool_codec.decode(stored), RAW)
-        self.assertEqual(pool_codec.raw_identity(self.write(stored), len(stored)),
-                         (hashlib.sha256(RAW).hexdigest(), len(RAW)))
+        self.assertEqual(pool_codec.read_raw(stored), RAW)
+        self.assertEqual(pool_codec.raw_identity(self.write(stored)), (hashlib.sha256(RAW).hexdigest(), len(RAW)))
+
+    def test_a_stored_file_without_the_magic_is_raw(self):
+        self.assertEqual(pool_codec.read_raw(RAW), RAW)
 
     @unittest.skipIf(sys.platform == 'win32', MACOS_CODEC)
     def test_incompressible_bytes_have_no_container(self):
@@ -44,27 +47,19 @@ class PoolCodecTests(unittest.TestCase):
 
     def test_raw_identity_reads_the_header_of_a_container(self):
         stored = header_only(RAW)
-        self.assertEqual(pool_codec.raw_identity(self.write(stored), len(stored)),
-                         (hashlib.sha256(RAW).hexdigest(), len(RAW)))
+        self.assertEqual(pool_codec.raw_identity(self.write(stored)), (hashlib.sha256(RAW).hexdigest(), len(RAW)))
 
     def test_raw_identity_refuses_what_is_not_a_container_header(self):
         stored = header_only(RAW)
         for data in (b'BADMAGIC' + stored[8:], stored[:8] + (2).to_bytes(4, 'little') + stored[12:], stored[:pool_codec.HEADER.size - 1]):
             with self.subTest(data=data[:12]), self.assertRaisesRegex(ValueError, 'invalid_pool_container'):
-                pool_codec.raw_identity(self.write(data), len(data))
-        # A header naming no more raw bytes than are stored does not describe a container.
-        small = pool_codec.HEADER.pack(pool_codec.MAGIC, pool_codec.LZFSE, 60, bytes(32)) + bytes(20)
-        with self.assertRaisesRegex(ValueError, 'invalid_pool_container'):
-            pool_codec.raw_identity(self.write(small), len(small))
+                pool_codec.raw_identity(self.write(data))
 
     @unittest.skipIf(sys.platform == 'win32', MACOS_CODEC)
-    def test_decode_refuses_a_truncated_stream_or_a_header_of_other_bytes(self):
+    def test_decode_refuses_a_truncated_stream_or_another_codec(self):
         stored = pool_codec.encode(RAW)
         with self.assertRaises(ValueError):
             pool_codec.decode(stored[:len(stored) // 2])
-        other = stored[:20] + hashlib.sha256(b'other').digest() + stored[pool_codec.HEADER.size:]
-        with self.assertRaisesRegex(ValueError, 'pool_container_mismatch'):
-            pool_codec.decode(other)
         with self.assertRaisesRegex(ValueError, 'invalid_pool_container'):
             pool_codec.decode(b'BADMAGIC' + stored[8:])
 

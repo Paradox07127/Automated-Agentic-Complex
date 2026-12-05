@@ -16,8 +16,7 @@
   "voice_model": {
     "engines": ["gsv-gguf"],
     "variants": ["v5dev", "v5turbo"],
-    "languages": ["ja", "zh"],
-    "ar_magic": "GGUF"
+    "languages": ["ja", "zh"]
   },
   "schemas": {
     "catalog": "endfield-character-library/v1",

@@ -43,25 +43,9 @@ class VoiceModelTests(unittest.TestCase):
         package = Package(self.package)
         self.assertTrue(package.voice_enabled); self.assertEqual(package.voice_files, set())
 
-    def test_missing_ar_file_is_refused(self):
-        (self.package / AR).unlink()
-        self.refused("missing_or_escaping_file")
-
     def test_language_entry_without_an_ar_is_refused(self):
         self.edit(lambda d: self.model(d)["languages"]["zh"].pop("ar"))
         self.refused("invalid_voice_model")
-
-    def test_ar_not_in_the_inventory_is_refused(self):
-        self.edit(lambda d: d.update(inventory=[x for x in d["inventory"] if x["file"] != AR]))
-        self.refused("unindexed_component")
-
-    def test_ar_without_the_gguf_magic_is_refused(self):
-        def change(d):
-            data = b"PK\3\4" + (self.package / AR).read_bytes()[4:]; (self.package / AR).write_bytes(data)
-            for ref in (self.model(d)["languages"]["zh"]["ar"], next(x for x in d["inventory"] if x["file"] == AR)):
-                ref["sha256"] = digest(self.package / AR)
-        self.edit(change)
-        self.refused("invalid_voice_model_ar")
 
     def test_unknown_engine_is_refused(self):
         self.edit(lambda d: self.model(d).update(engine="gsv-onnx"))
@@ -88,7 +72,7 @@ class VoiceModelTests(unittest.TestCase):
         library.import_path(archive)
         installed = library.package("voiced")
         self.assertNotIn("voice", installed.components); self.assertFalse(installed.voice_enabled)
-        self.assertEqual(sorted(installed.inventory), ["persona/card.json", "persona/lore.json"])
+        self.assertEqual(installed.files(), ["persona/card.json", "persona/lore.json"])
         self.assertFalse((installed.root / "voice").exists())
         self.assertEqual(installed.name, Package(self.package).name)
         Package(installed.root)

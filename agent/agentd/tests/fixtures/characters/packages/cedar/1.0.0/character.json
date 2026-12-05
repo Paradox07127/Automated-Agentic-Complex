@@ -16,30 +16,14 @@
   "components": {
     "persona": {
       "card": {
-        "file": "persona/card.json",
-        "sha256": "652f8754d005e4c86c7bca24ccbe91d4283c0f70710533f941382f3bd794375b",
-        "byte_count": 1522
+        "file": "persona/card.json"
       },
       "lore": {
-        "file": "persona/lore.json",
-        "sha256": "ddf0552b10d4d5693542e9c52f7498bb27b44928f2837d7e13c9249f6daece6e",
-        "byte_count": 318
+        "file": "persona/lore.json"
       }
     }
   },
   "capabilities": [
     "persona.dialogue"
-  ],
-  "inventory": [
-    {
-      "file": "persona/card.json",
-      "sha256": "652f8754d005e4c86c7bca24ccbe91d4283c0f70710533f941382f3bd794375b",
-      "byte_count": 1522
-    },
-    {
-      "file": "persona/lore.json",
-      "sha256": "ddf0552b10d4d5693542e9c52f7498bb27b44928f2837d7e13c9249f6daece6e",
-      "byte_count": 318
-    }
   ]
 }

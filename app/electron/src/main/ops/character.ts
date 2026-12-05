@@ -2,7 +2,7 @@
 // config.json, package import, motion, MMD and outfit import, the shared MMD library's list and its bake into the current
 // character, her expressions; `motion.tryGenerate`; `voice.importPack`. The previews are not here.
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
@@ -257,21 +257,18 @@ function importWarnings(pkg: string, id: string): string[] {
   return warnings;
 }
 
-/** Resolves `kind` art inside `pkgDir` from a parsed `character.json` object; null when absent, escaping, or size-mismatched. */
+/** Resolves `kind` art inside `pkgDir` from a parsed `character.json` object; null when absent or escaping. */
 function resolveArtFile(pkgDir: string, definition: Record<string, unknown>, kind: ArtKind): string | null {
   try {
     const ref = artReference(definition, kind);
-    if (ref === null) return null;
-    const file = containedPackagePath(pkgDir, ref.file);
-    return lstatSync(file).size === ref.byteCount ? file : null;
+    return ref === null ? null : containedPackagePath(pkgDir, ref.file);
   } catch {
     return null;
   }
 }
 
-/** The package file behind `characters/<id>/<kind>.png` as CharacterPackage.resolve finds it
- *  (a listed reference, inside the package with no symbolic link on the way, of its size); null for an unknown id
- *  or a missing or refused file. */
+/** The package file behind `characters/<id>/<kind>.png`: a reference inside the package with no symbolic link on the way;
+ *  null for an unknown id or a missing or refused file. */
 export function characterArt(catalog: string, id: string, kind: ArtKind): string | null {
   try {
     const character = loadCatalogCharacter(catalog, id, { strictSymlinks: true });
@@ -358,16 +355,14 @@ function catalogEntries(catalog: string): CatalogEntry[] | null {
   try { return readCatalogDocument(catalog).entries; } catch { return null; }
 }
 
-/** Whether character_tool's error exit still left the catalog in the operation's target state: `id`'s row differs from
- *  `before` and now has definition `sha256`, or is gone for a removal (null). Syncing the catalog's directory can fail after
- *  the catalog was replaced. */
-function publishedDespiteError(catalog: string, reply: ToolResult, before: CatalogEntry[] | null, id: string, sha256: string | null): boolean {
+/** Whether character_tool's error exit still left the catalog in the operation's target state: `id`'s definition differs
+ *  from `before` and is there for an install (each publishes a new definition path), gone for a removal. Syncing the
+ *  catalog's directory can fail after the catalog was replaced. */
+function publishedDespiteError(catalog: string, reply: ToolResult, before: CatalogEntry[] | null, id: string, removal: boolean): boolean {
   const now = reply.status === 2 && before !== null ? catalogEntries(catalog) : null;
   if (now === null) return false;
-  const row = now.find((entry) => entry.id === id);
-  const key = (entry: CatalogEntry | undefined) => JSON.stringify([entry?.definition, entry?.definitionRef]);
-  return key(row) !== key(before!.find((entry) => entry.id === id))
-    && (sha256 === null ? row === undefined : row?.definitionRef?.sha256 === sha256);
+  const row = now.find((entry) => entry.id === id)?.definition;
+  return row !== before!.find((entry) => entry.id === id)?.definition && (row === undefined) === removal;
 }
 
 /** character_tool's failure: its last stderr line `<code>[: <detail>]` (protocol/errors/README.md), else `internal_error` with
@@ -486,15 +481,15 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   type Damage = { definition: string; selection: string };
   let damaged = new Map<string, Damage>();
   let checkingDamage: Promise<Map<string, Damage>> | null = null;
-  /** Package sizes by catalog definition and its sha256, which an install at the same path changes. */
+  /** Package sizes by catalog revision and definition: an install, even at the same path, changes the revision. */
   const packageSizes = new Map<string, Promise<number>>();
 
-  /** `dir`'s size, shared by the reads of one published definition (`key`; null: measured at each read). A scan that saw a
-   *  file go away is measured again at the next read. */
-  function packageBytes(dir: string, key: string | null): Promise<number> {
-    const cached = key === null ? undefined : packageSizes.get(key);
+  /** `dir`'s size, shared by the reads of one published definition (`key`). A scan that saw a file go away is measured again
+   *  at the next read. */
+  function packageBytes(dir: string, key: string): Promise<number> {
+    const cached = packageSizes.get(key);
     if (cached !== undefined) return cached;
-    const forget = () => { if (key !== null && packageSizes.get(key) === measured) packageSizes.delete(key); };
+    const forget = () => { if (packageSizes.get(key) === measured) packageSizes.delete(key); };
     const measured: Promise<number> = measurePackage(dir).then(({ bytes, changed }) => {
       if (changed) forget();
       return bytes;
@@ -502,7 +497,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       forget();
       throw error;
     });
-    if (key !== null) packageSizes.set(key, measured);
+    packageSizes.set(key, measured);
     return measured;
   }
 
@@ -643,7 +638,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     let picked: PackageCandidate | undefined;
     try { picked = again.status === 0 ? checkedPackages(again.last)[0] : undefined; } catch { /* nothing to compare */ }
     if (picked === undefined || 'error' in picked) return null;
-    return publishedDespiteError(catalog, reply, before, picked.id, picked.confirmation.split('.')[0]!) ? picked.id : null;
+    return publishedDespiteError(catalog, reply, before, picked.id, false) ? picked.id : null;
   }
 
   async function installPackages(catalog: string, token: string, items: { index: number; replace: boolean }[]): Promise<unknown> {
@@ -705,10 +700,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
               if (now === undefined || 'error' in now || now.confirmation !== c.confirmation) throw new Error(STALE_PACKAGE_CHECK);
               const before = catalogEntries(catalog);
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
-                '--validate-with', ctx.library!.validationHost(), '--confirmation', c.confirmation, ...(replace ? ['--replace'] : []),
+                '--confirmation', c.confirmation, ...(replace ? ['--replace'] : []),
                 ...(c.relation === 'damaged' ? ['--repair'] : [])], progress);
               if (reply.status !== 0) {
-                const published = publishedDespiteError(catalog, reply, before, c.id, c.confirmation.split('.')[0]!);
+                const published = publishedDespiteError(catalog, reply, before, c.id, false);
                 throw new ToolError(reply.stderr, published ? c.id : null);
               }
               installed += 1;
@@ -746,8 +741,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const current = await currentCharacter(ctx);
       try {
         const doc = readCatalogDocument(catalog);
-        const sizeKey = (entry: CatalogEntry) =>
-          (entry.definitionRef === undefined ? null : JSON.stringify([catalog, entry.definition, entry.definitionRef.sha256]));
+        const sizeKey = (entry: CatalogEntry) => JSON.stringify([catalog, doc.revision, entry.definition]);
         const published = new Set(doc.entries.map(sizeKey));
         for (const key of packageSizes.keys()) if (!published.has(key)) packageSizes.delete(key);
         // Without the scan, a row that cannot be read is listed as the scan would list it.
@@ -845,7 +839,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           async (progress) => {
             const before = catalogEntries(catalog);
             const reply = await ctx.library!.runTool('character_tool.py',
-              ['install', source, '--library', dirname(catalog), '--validate-with', ctx.library!.validationHost()], progress);
+              ['install', source, '--library', dirname(catalog)], progress);
             if (reply.status !== 0) throw new ToolError(reply.stderr, await pickedPublication(catalog, source, reply, before));
           },
           async () => {
@@ -935,7 +929,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (intent !== null) args.push('--cleanup', dirname(runtime!), intent);
         const reply = await ctx.library!.runTool('character_tool.py', args);
         if (reply.status !== 0) {
-          if (publishedDespiteError(catalog, reply, doc.entries, id, null)) {
+          if (publishedDespiteError(catalog, reply, doc.entries, id, true)) {
             damaged.delete(id);
             ctx.library!.rosterChanged();
             ctx.preview?.packagesChanged();

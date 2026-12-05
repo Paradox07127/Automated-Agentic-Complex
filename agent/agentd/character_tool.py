@@ -42,7 +42,7 @@ def compose(sources, default, output):
             destination = stage / "packages" / package.id / package.version
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(package.root, destination, copy_function=copy_payload_file)
-            packages.append(Package(destination, deep=False))
+            packages.append(Package(destination))
         snapshot = Library(stage).publish(packages, default=default)
         stage.rename(output)
         return snapshot
@@ -57,7 +57,6 @@ def main():
         sub = commands.add_parser(name); sub.add_argument("source", type=Path)
         if name == "install":
             sub.add_argument("--library", type=Path, required=True)
-            sub.add_argument("--validate-with", type=Path)
             sub.add_argument("--confirmation", help="candidate and target fingerprints from a confirmed check")
             sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version")
             sub.add_argument('--repair', action='store_true', help='recheck that the selected installed package is damaged before replacing it')
@@ -79,9 +78,8 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "install":
-            need(args.validate_with is not None, "load_failed: host executable is not configured")
             library = Library(args.library)
-            doc = library.import_path(args.source, validate_with=args.validate_with, replace=args.replace, repair=args.repair,
+            doc = library.import_path(args.source, replace=args.replace, repair=args.repair,
                                       confirmation=args.confirmation, progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "compose":

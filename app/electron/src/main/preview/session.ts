@@ -36,7 +36,6 @@ export interface PreviewPresenter<S> {
 
 export interface PreviewSelection {
   bundle: string;
-  sha256: string;
   character: string;
   clip: string | null;
   /** A generated clip's meta and keys files, played in place of `clip`; `take` tells one play of them from the next. */
@@ -181,7 +180,7 @@ export class PreviewSession<S> {
       this.selection = value;
       this.phase = { kind: 'loading' };
       const expected = this.nextLoad();
-      const message: Record<string, unknown> = { op: 'load', bundle: value.bundle, sha256: value.sha256, character: value.character,
+      const message: Record<string, unknown> = { op: 'load', bundle: value.bundle, character: value.character,
         rate: value.rate, load_id: expected };
       if (value.clip !== null && !idle) message.clip = value.clip;
       if (value.generated !== undefined && !idle) message.generated = { meta: value.generated.meta, keys: value.generated.keys };

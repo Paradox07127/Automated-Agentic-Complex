@@ -6,7 +6,6 @@ The mod's files are never kept: the library records only its fingerprint, name a
 """
 import argparse
 import datetime
-import hashlib
 import importlib
 import json
 import os
@@ -103,18 +102,15 @@ def documents(root, package):
 
 
 def clone(package_root, output):
-    """(the package's documents read from its copy in the NEW directory output, reference(path, root)): ref(path, root), and a
-    file of the copy not rewritten since keeps its package file's verified digest, which Package(output) checks again."""
-    ref = outfit_module("common").reference
+    """The package's documents read from its copy in the NEW directory output."""
     package = Package(package_root)
     shutil.copytree(package.root, output, symlinks=True, copy_function=clone_or_copy, ignore=skip_file_manager_files)
-    def stamp(path): s = path.stat(); return s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
-    cloned = {p: stamp(p) for p in output.rglob("*") if p.is_file()}
-    def reference(path, root):
-        old = package.inventory.get(path.relative_to(output).as_posix())
-        if old is None or cloned.get(path) != stamp(path): return ref(path, root)
-        return dict(file=path.relative_to(root).as_posix(), sha256=old["sha256"], byte_count=old["byte_count"])
-    return documents(output, package), reference
+    return documents(output, package)
+
+
+def reference(path, root):
+    """The reference {file} of path, relative to root."""
+    return dict(file=path.relative_to(root).as_posix())
 
 
 def extend_frame(d, frame_path):
@@ -125,9 +121,7 @@ def extend_frame(d, frame_path):
     def read(r, where):
         path = inside(d.source_path.parent if where == "source" else d.graph_path.parent, r["file"])
         if not path.is_file(): path = d.source_path.parent / "Files" / (r["sha256"] + ".bytes")
-        stored = path.read_bytes(); raw = stored if len(stored) == r["byte_count"] else pool_codec.decode(stored)
-        if hashlib.sha256(raw).hexdigest() != r["sha256"]: raise PackageError("file_sha_mismatch")
-        return raw
+        return pool_codec.read_raw(path.read_bytes())
     archive = d.runtime / d.entry["actor_archive"]["file"]
     rig = read_json(archive.parent / read_json(archive)["rig"]["file"])
     table = frame_path.read_bytes()
@@ -140,12 +134,11 @@ def extend_frame(d, frame_path):
     for path in blobs.iterdir():
         if vulkan_outfit.OWN + path.name not in named: path.unlink()
     frame_path.write_bytes(table)
-    return outfit_module("common").reference(frame_path, d.runtime)
+    return reference(frame_path, d.runtime)
 
 
-def finish(output, d, definition, reference):
-    """Write the changed documents d of the copy output and index it again: its native bundle and inventory."""
-    ref = outfit_module("common").reference
+def finish(output, d, definition):
+    """Write the changed documents d of the copy output and its native bundle."""
     native_bundle = importlib.import_module("native_bundle")  # the importer package puts it on sys.path
     runtime, entry, native, animation, pack = d.runtime, d.entry, d.native, d.animation, d.pack
     # write_neutral drops the Windows frame table, which was built from the old graph.
@@ -157,17 +150,13 @@ def finish(output, d, definition, reference):
         clips = read_json(animation / "supplemental-clips.json"); clips.pop("base_contract_sha256", None)
         write_json(animation / "supplemental-clips.json", clips)
     write_json(d.pack_path, pack)
-    for key, path in (("source", d.source_path), ("graph", d.graph_path), ("presentation", d.pack_path)): entry[key] = ref(path, runtime)
+    for key, path in (("source", d.source_path), ("graph", d.graph_path), ("presentation", d.pack_path)): entry[key] = reference(path, runtime)
     if frame is not None: entry[native_bundle.VULKAN[0]] = extend_frame(d, runtime / frame["file"])
     native_bundle.prune(runtime, native)
-    roles = {x["file"]: x.get("roles", ["runtime_imported_outfit"]) for x in native["files"]}
-    native["files"] = [dict(**reference(p, runtime), roles=roles.get(p.relative_to(runtime).as_posix(), ["runtime_imported_outfit"]))
-                       for p in sorted(runtime.rglob("*")) if p.is_file() and p != d.native_path]
     weapon = definition["components"]["render"].get("weapon_visibility")
     required = {entry["id"]: [weapon["shown_appearance"], weapon["hidden_appearance"]]} if weapon else None
     write_json(d.native_path, native); native_bundle.verify(runtime, required=required)
-    definition["components"]["render"]["native_bundle"] = ref(d.native_path, output)
-    definition["inventory"] = [reference(p, output) for p in sorted(output.rglob("*")) if p.is_file() and p != output / "character.json"]
+    definition["components"]["render"]["native_bundle"] = reference(d.native_path, output)
     write_json(output / "character.json", definition)
     return Package(output)
 
@@ -176,7 +165,7 @@ def strip(package_root, output, appearances, bump):
     """Clone the package to the NEW directory output without the imported appearances, their draws, the blobs only they used
     and their import reports; bump raises the patch version so the result can replace the package in its library."""
     compose = outfit_module("outfit_compose")
-    output = Path(output); d, reference = clone(package_root, output)
+    output = Path(output); d = clone(package_root, output)
     before = {folder: named_files(docs) for folder, docs in d.folders.items()}
     settings = d.settings
     for appearance in appearances:
@@ -191,15 +180,15 @@ def strip(package_root, output, appearances, bump):
     definition = read_json(output / "character.json")
     if bump:
         major, minor, patch = map(int, definition["version"].split(".")); definition["version"] = f"{major}.{minor}.{patch+1}"
-    return finish(output, d, definition, reference)
+    return finish(output, d, definition)
 
 
 def graft(package_root, donor_root, output, appearances, version):
     """Clone the package to the NEW directory output with the imported appearances of the package at donor_root (the same character
     built from another base), their draws, blobs and import reports, at `version`, derived from the package's own version."""
     compose = outfit_module("outfit_compose")
-    output = Path(output); d, reference = clone(package_root, output)
-    donor = Package(donor_root, deep=False); old = documents(donor.root, donor)
+    output = Path(output); d = clone(package_root, output)
+    donor = Package(donor_root); old = documents(donor.root, donor)
     origins = {d.source_path.parent: old.source_path.parent, d.graph_path.parent: old.graph_path.parent}
     before = {folder: named_files(docs) for folder, docs in d.folders.items()}
     settings = d.settings
@@ -218,7 +207,7 @@ def graft(package_root, donor_root, output, appearances, version):
             if not target.exists(): target.parent.mkdir(exist_ok=True); shutil.copyfile(origin, target)
     definition = read_json(output / "character.json")
     definition["version"] = version
-    return finish(output, d, definition, reference)
+    return finish(output, d, definition)
 
 
 def locked(library, package, host, build, progress=lambda stage, fraction: None):
@@ -233,8 +222,7 @@ def locked(library, package, host, build, progress=lambda stage, fraction: None)
         try:
             build(stage)
             progress("validate", 0)
-            # library.upgrade checks every file's SHA-256 in the copy it publishes.
-            staged = Package(stage, deep=False)
+            staged = Package(stage)
             try: validate_pack(host, staged)
             except (PackageError, TimeoutError) as error: fail("validate_failed", error)
             progress("publish", 0)

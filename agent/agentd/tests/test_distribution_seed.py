@@ -21,8 +21,7 @@ BUILD = '20261126.1'
 
 
 def ref(path, root):
-    data = path.read_bytes()
-    return dict(file=path.relative_to(root).as_posix(), sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
+    return dict(file=path.relative_to(root).as_posix())
 
 
 def packaged(root, cid, version, scene, rig=None, **options):
@@ -41,12 +40,8 @@ def packaged(root, cid, version, scene, rig=None, **options):
     objects = runtime / 'scene/objects.json'
     write_json(objects, {'schema': 'endfield-scene-objects-v1', 'objects': [scene]})
     native['scene'] = {'objects': ref(objects, runtime)}
-    native['files'] = [dict(ref(p, runtime), roles=['runtime']) for p in sorted(runtime.rglob('*')) if p.is_file() and p != runtime / 'bundle.json']
     write_json(runtime / 'bundle.json', native)
     definition['version'] = version
-    definition['components']['render']['native_bundle'] = ref(runtime / 'bundle.json', root)
-    definition['inventory'] = [x for x in definition['inventory'] if not x['file'].startswith('runtime/')] + \
-        [ref(p, root) for p in sorted(runtime.rglob('*')) if p.is_file()]
     write_json(root / 'character.json', definition)
 
 
@@ -288,16 +283,15 @@ class DistributionSeedTests(unittest.TestCase):
             self.assertEqual(len(result['characters']),1)
             with self.assertRaises(PackageError):old.install(newer)
 
-    def test_bad_source_cannot_publish_or_modify_original(self):
+    def test_a_changed_existing_catalog_cannot_publish_or_modify_original(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);old=Library(root/'old');seed=Library(root/'seed')
             for name,library in [('old',old),('seed',seed)]:
                 source=root/(name+'-role');fixture(source,name);library.install(source)
-            before=digest(old.root/'current.json');image=seed.packages()[0].root/'ui/head.png';image.write_bytes(b'x'*image.stat().st_size)
-            with self.assertRaises(PackageError):merge_seed(seed.root/'current.json',BUILD,old.root/'current.json',before,root/'next')
-            self.assertFalse((root/'next').exists());self.assertEqual(digest(old.root/'current.json'),before)
+            before=digest(old.root/'current.json')
             with self.assertRaisesRegex(PackageError,'existing_catalog_changed'):
                 merge_seed(seed.root/'current.json',BUILD,old.root/'current.json','0'*64,root/'next')
+            self.assertFalse((root/'next').exists());self.assertEqual(digest(old.root/'current.json'),before)
 
 
 if __name__ == '__main__': unittest.main()

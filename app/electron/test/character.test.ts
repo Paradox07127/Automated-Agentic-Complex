@@ -287,8 +287,7 @@ test('a package imported into a library agentd runs without a character restarts
   fake.picked = '/pkg/si.endfield-character';
   fake.character = null;
   assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: true } });
-  assert.deepEqual(fake.tools.at(-1), ['character_tool.py', 'install', '/pkg/si.endfield-character', '--library', join(dir, 'library'),
-    '--validate-with', '/host']);
+  assert.deepEqual(fake.tools.at(-1), ['character_tool.py', 'install', '/pkg/si.endfield-character', '--library', join(dir, 'library')]);
   assert.equal(fake.restarts, 1);
   assert.equal(fake.avatarRestarts, 1, 'the renderer starts again too, on the new roster (restartChildren)');
   fake.character = 'si';

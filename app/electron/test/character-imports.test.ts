@@ -883,9 +883,9 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
     ] });
     assert.deepEqual(f.tools, [
       ['character_tool.py', 'check', b.sources[0], '--library', LIBRARY(f)],
-      ['character_tool.py', 'install', b.sources[0], '--library', LIBRARY(f), '--validate-with', 'host-bin', '--confirmation', b.confirmation(b.listed[0]!)],
+      ['character_tool.py', 'install', b.sources[0], '--library', LIBRARY(f), '--confirmation', b.confirmation(b.listed[0]!)],
       ['character_tool.py', 'check', b.sources[1], '--library', LIBRARY(f)],
-      ['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--validate-with', 'host-bin', '--confirmation', b.confirmation(b.listed[1]!), '--replace']]);
+      ['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--confirmation', b.confirmation(b.listed[1]!), '--replace']]);
     assert.equal(f.rosters, 1);
     assert.deepEqual(f.calls, ['tool held=true', 'tool held=true', `log character import ${b.sources[0]} failed: pack_rejected: host: FAIL exit 78`,
       'tool held=true', 'tool held=true', 'restartAvatar held=true'],
@@ -1371,7 +1371,7 @@ test('character.importPackage shares the repairing import reservation with start
     assert.ok(hold);
     const writes = f.tools.filter((call) => call[1] !== 'check');
     assert.deepEqual(writes, [['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f),
-      '--validate-with', 'host-bin', '--confirmation', b.confirmation(b.listed[1]!), '--replace', '--repair']]);
+      '--confirmation', b.confirmation(b.listed[1]!), '--replace', '--repair']]);
     assert.equal(f.switcher.held, false);
   } finally {
     await f.done();

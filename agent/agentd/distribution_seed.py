@@ -64,15 +64,14 @@ def reapply(target, base, previous, host, work):
         except (Failure, ValueError) as error:
             shutil.rmtree(output, ignore_errors=True); failures.append((("motion", entry), "%s: %s" % (type(error).__name__, error)))
         else:
-            current = Package(output, deep=False); applied.append(("motion", entry))
+            current = Package(output); applied.append(("motion", entry))
             entry["action"], entry["clip"] = parts["action"]["id"], parts["action"]["clip"]
     if current is not base:
         definition = read_json(current.root / "character.json")
         definition["version"] = f"{major}.{minor}.{patch + 1}"
         write_json(current.root / "character.json", definition)
         try:
-            # Library.upgrade checks every file's SHA-256 in the copy it publishes.
-            staged = Package(current.root, deep=False)
+            staged = Package(current.root)
             if host is not None: validate_pack(host, staged)
             target.upgrade(staged.root, base.sha256)
         except ValueError as error:

@@ -59,19 +59,15 @@ test('readCatalogDocument, readCatalogEntry and loadCatalogCharacter read valid 
   assert.throws(() => readCatalogEntry(doc.root, doc.entries[2]!), { message: 'missing_or_escaping_file' });
 });
 
-test('one catalog snapshot projects complete legacy-safe definition references', () => {
+test('one catalog snapshot projects each definition file and the revision, whatever else a row carries', () => {
   const catalog = join(tmp, 'metadata.json'), revision = 'a'.repeat(64);
-  const pinned = { file: 'packages/si/1.0.0/character.json', sha256: 'b'.repeat(64), byte_count: 42 };
-  const old = { file: 'packages/cedar/character.json' };
-  const invalid = { file: 'packages/alder/character.json', sha256: pinned.sha256 + '\n', byte_count: 42 };
+  const legacy = { file: 'packages/si/1.0.0/character.json', sha256: 'b'.repeat(64), byte_count: 42 };
+  const plain = { file: 'packages/cedar/character.json' };
   writeFileSync(catalog, JSON.stringify({ schema: 'endfield-character-library/v1', revision,
-    characters: [{ id: 'si', definition: pinned }, { id: 'cedar', definition: old }, { id: 'alder', definition: invalid }] }));
+    characters: [{ id: 'si', definition: legacy }, { id: 'cedar', definition: plain }] }));
   const doc = readCatalogDocument(catalog);
-  assert.deepEqual(doc.entries, [
-    { id: 'si', definition: pinned.file, definitionRef: pinned },
-    { id: 'cedar', definition: old.file },
-    { id: 'alder', definition: invalid.file },
-  ]);
+  assert.deepEqual(doc.entries, [{ id: 'si', definition: legacy.file }, { id: 'cedar', definition: plain.file }]);
+  assert.equal(doc.revision, revision);
 });
 
 test('containedRealPath and containedPackagePath reject symlinks escaping or inside packages', { skip: SYMLINKS }, () => {

@@ -25,15 +25,13 @@ from infra.platform import lock_file
 
 
 def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, vulkan=False, pool=(), metallib=False,
-            scene=None, inventory_roles=False):
+            scene=None):
     """pool: the bytes of each file of the source manifest's Files/ pool; metallib: the program library names a Metal artifact."""
     root.mkdir(parents=True)
-    inventory = []
     def blob(path, value):
         data = value if isinstance(value, bytes) else (json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode()
         p = root / path; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data)
-        ref = dict(file=path, sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
-        inventory.append(ref); return ref
+        return dict(file=path)
     card = blob("persona/card.json", {"name": cid, "identity": "a real fixture", "personality": "calm",
         "relationship": "colleague", "knowledge": {"knows": "the supplied facts", "does_not_know": "unsupplied facts"},
         "tone_rules": [], "catchphrases": [], "do_dont": [], "canon": "fixture", "markers": "",
@@ -42,13 +40,13 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, vulk
     game = blob("game-data/profile.json", {"id": cid, "source_character_id": "chr_9999_" + cid,
         "name": cid, "fields": [{"key": "faction", "label": "阵营", "value": None,
                                    "source": "fixture-table/row"}]})
-    head = blob("ui/head.png", {"fixture": "image bytes are opaque to inventory"})
-    art = blob("ui/portrait.png", {"fixture": "portrait bytes are opaque to inventory"}) if portrait else None
-    runtime_files = []
+    head = blob("ui/head.png", {"fixture": "image bytes are opaque to the library"})
+    art = blob("ui/portrait.png", {"fixture": "portrait bytes are opaque to the library"}) if portrait else None
     def component(path, value):
-        ref = blob("runtime/" + path, value); runtime_files.append(dict(ref, file=path)); return dict(ref, file=path)
+        blob("runtime/" + path, value); return dict(file=path)
     source = component("source.json", {"schema": "endfield-native-character-manifest-v1", "draws": []})
-    graph = component("graph.json", {"schema": "metal-frame-graph-v1", "manifest_sha256": source["sha256"]})
+    graph = component("graph.json", {"schema": "metal-frame-graph-v1",
+                                     "manifest_sha256": hashlib.sha256((root / "runtime/source.json").read_bytes()).hexdigest()})
     appearances=[{"id":"default"}]+([{"id":"armed"}] if weapon else [])
     animation={}
     if weapon:
@@ -63,17 +61,14 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, vulk
     frame = {"vulkan_frame": component("vulkan/frame.bin", {"schema": "vulkan_frame"})} if vulkan else {}
     for data in pool: component("Files/" + hashlib.sha256(data).hexdigest() + ".bytes", data)
     shared_scene = {} if scene is None else {"scene": {"objects": component("scene/objects.json", scene)}}
-    if inventory_roles:
-        runtime_files = [dict(ref, roles=["declared_resource"]) for ref in runtime_files]
     native = blob("runtime/bundle.json", {"schema": "metal-native-character-bundle/v1", "characters": [dict(
         id=cid, default_clip="idle", default_appearance="default", presentation=pack, actor_archive=archive,
-        source=source, library=library, graph=graph, lighting=lighting, **frame)], "files": runtime_files, **shared_scene})
+        source=source, library=library, graph=graph, lighting=lighting, **frame)], **shared_scene})
     doc = dict(schema="endfield-character-definition", schema_version=1, game="arknights_endfield",
         id=cid, version="1.0.0", source_identity=dict(character_id="chr_9999_" + cid, snapshot="fixture-v1"),
         display=dict(name={"zh-Hans": cid}), aliases=[], components=dict(
             render=dict(native_bundle=native), persona=dict(card=card, lore=lore), game_data=game, ui=dict(head=head)),
-        capabilities=["render.default", "motion.idle", "motion.preview", "persona.dialogue", "game_data.basic", "ui.assets"],
-        inventory=[dict(ref, roles=["package_resource"]) for ref in inventory] if inventory_roles else inventory)
+        capabilities=["render.default", "motion.idle", "motion.preview", "persona.dialogue", "game_data.basic", "ui.assets"])
     if voice: doc["components"]["voice"] = dict(character=cid, language="zh")
     if portrait:
         doc['components']['ui']['portrait']=art
@@ -88,12 +83,10 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, vulk
 def text_fixture(root, cid="aide", *, personality="brief"):
     """A package with only a persona: no render, game_data or ui components."""
     root.mkdir(parents=True)
-    inventory = []
     def blob(path, value):
         data = (json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode()
         p = root / path; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data)
-        ref = dict(file=path, sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
-        inventory.append(ref); return ref
+        return dict(file=path)
     card = blob("persona/card.json", {"name": cid, "identity": "a desktop helper", "personality": personality,
         "relationship": "assistant", "knowledge": {"knows": "the supplied facts", "does_not_know": "unsupplied facts"},
         "tone_rules": [], "catchphrases": [], "do_dont": [], "canon": "fixture", "markers": "",
@@ -101,8 +94,7 @@ def text_fixture(root, cid="aide", *, personality="brief"):
     lore = blob("persona/lore.json", {"budget_tokens": 500, "entries": []})
     doc = dict(schema="endfield-character-definition", schema_version=1, id=cid, version="1.0.0",
         source_identity=dict(character_id=cid, snapshot="handwritten-1"), display=dict(name={"zh-Hans": cid}),
-        aliases=[], components=dict(persona=dict(card=card, lore=lore)), capabilities=["persona.dialogue"],
-        inventory=inventory)
+        aliases=[], components=dict(persona=dict(card=card, lore=lore)), capabilities=["persona.dialogue"])
     write_json(root / "character.json", doc)
     return doc
 
@@ -123,20 +115,8 @@ def tool_command(script, *args, timeout=None):
 
 
 class CharacterLibraryTests(unittest.TestCase):
-    def host(self, reject=False):
-        host = self.root / "host"
-        host.write_text("#!" + sys.executable + "\nimport json, pathlib, sys\n"
-            "assert sys.argv[1] == '--validate-pack'\n"
-            "manifest = pathlib.Path(sys.argv[2])\n"
-            "assert json.loads(manifest.read_text())['schema'] == 'metal-native-character-bundle/v1'\n"
-            + ("print('pack_rejected: fixture pack SHA mismatch', file=sys.stderr)\nsys.exit(78)\n" if reject else ""), encoding="utf-8")
-        host.chmod(0o700)
-        return host
-
-    def install_command(self, source, library, host=None):
-        args = ["install", str(source), "--library", str(library.root)]
-        if host is not None: args += ["--validate-with", str(host)]
-        return tool_command("character_tool.py", *args)
+    def install_command(self, source, library):
+        return tool_command("character_tool.py", "install", str(source), "--library", str(library.root))
 
     def test_prune_skips_the_whole_sweep_while_a_writer_or_staged_import_is_active(self):
         library = Library(self.root / "character-libraries/seed-fixture")
@@ -301,54 +281,12 @@ class CharacterLibraryTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(PackageError):
                 stage / relative(name)
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_host_rejected_import_leaves_revision_entries_and_files_unchanged(self):
-        library = Library(self.root / "library")
-        first = self.root / "first"; fixture(first, "one"); library.install(first)
-        snapshot, entries = library.snapshot(), library.entries()
-        files = {p.relative_to(library.root): p.read_bytes() for p in library.root.rglob("*") if p.is_file()}
-        source = self.root / "source"; fixture(source)
-        archive = self.root / "fixture.endfield-character"; export_package(source, archive)
-        for path in (source, archive):
-            with self.subTest(path=path):
-                result = self.install_command(path, library, self.host(reject=True))
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("pack_rejected: fixture pack SHA mismatch", result.stderr)
-                self.assertEqual(library.snapshot(), snapshot)
-                self.assertEqual(library.entries(), entries)
-                self.assertEqual({p.relative_to(library.root): p.read_bytes() for p in library.root.rglob("*") if p.is_file()}, files)
-
-    def test_import_without_host_fails_without_installing(self):
-        source = self.root / "source"; fixture(source)
-        for host in (None, self.root / "missing-host"):
-            with self.subTest(host=host):
-                library = Library(self.root / "library")
-                result = self.install_command(source, library, host)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("host executable", result.stderr)
-                self.assertEqual(library.entries(), [])
-                self.assertFalse(library.root.exists())
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_host_accepted_import_installs_from_private_stage(self):
-        source = self.root / "source"; fixture(source)
-        host = self.host()
-        with host.open("a", encoding="utf-8") as stream:
-            stream.write("assert manifest.parent != pathlib.Path(" + repr(str(source / "runtime")) + ")\n")
-        library = Library(self.root / "library")
-        result = self.install_command(source, library, host)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([x['id'] for x in library.entries()], ['fixture'])
-
-    def test_optional_portrait_is_verified_and_capability_must_match(self):
+    def test_optional_portrait_capability_must_match(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'role';doc=fixture(root,portrait=True)
             self.assertIn('portrait',Package(root).components['ui'])
             doc['capabilities'].remove('ui.portrait');write_json(root/'character.json',doc)
             with self.assertRaisesRegex(PackageError,'portrait_capability_mismatch'):Package(root)
-            doc['capabilities'].append('ui.portrait');write_json(root/'character.json',doc)
-            (root/'ui/portrait.png').write_bytes(b'changed')
-            with self.assertRaises(PackageError):Package(root)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
@@ -364,21 +302,18 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(Package(entry["root"]).card()["name"], entry["name"])
         native = json.loads((library.root / library.snapshot()["native_bundle"]["file"]).read_text(encoding="utf-8"))
         self.assertEqual([x["id"] for x in native["characters"]], [entry["id"]])
-        for ref in native["files"]:
-            self.assertEqual(hashlib.sha256((library.root / ref["file"]).read_bytes()).hexdigest(), ref["sha256"])
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_archive_roundtrip_and_bad_archive_leave_catalog_unchanged(self):
         src = self.root / "source"; fixture(src)
         archive = self.root / "fixture.endfield-character"; export_package(src, archive)
-        library = Library(self.root / "library"); host = self.host(); snapshot = library.import_path(archive, validate_with=host)
+        library = Library(self.root / "library"); snapshot = library.import_path(archive)
         self.assertEqual(library.entries()[0]["id"], "fixture")
         for filename in ("../escape.json", "/absolute.json", "plugin.py", "character.json"):
             bad = self.root / "bad.endfield-character"
             with zipfile.ZipFile(bad, "w") as zip:
                 zip.writestr("character.json", "{}")
                 zip.writestr(filename, "{}")
-            with self.assertRaises((PackageError, ValueError)): library.import_path(bad, validate_with=host)
+            with self.assertRaises((PackageError, ValueError)): library.import_path(bad)
             self.assertEqual(library.snapshot(), snapshot)
 
     def test_immutable_snapshot_and_append_during_repository_lifetime(self):
@@ -417,7 +352,7 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(snapshot.call_count, 1)
         self.assertTrue(all(p is packages[0] for p in packages))
 
-    def test_a_cached_card_is_a_copy_and_a_changed_definition_is_refused(self):
+    def test_a_cached_card_is_a_copy(self):
         from brain.characters import Repository
         library = Library(self.root / "library")
         for cid in ("one", "two"):
@@ -426,24 +361,15 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(repository.names(), ["one", "two"])
         card = repository.load_card("one"); card["name"] = "changed by a caller"
         self.assertEqual(repository.load_card("one")["name"], "one")
-        definition = next(p for p in library.packages() if p.id == "two").root / "character.json"
-        definition.write_bytes(definition.read_bytes() + b" ")
-        with self.assertRaisesRegex(PackageError, "definition_sha_mismatch"):
-            repository.names()
 
     def test_names_include_i18n_and_parser_prefix_names_tracks_catalog_reload(self):
         from brain import characters, parser
         library = Library(self.root / "library")
-        src = self.root / "one"; doc = fixture(src, "one")
+        src = self.root / "one"; fixture(src, "one")
         card_path = src / "persona/card.json"
         card_doc = json.loads(card_path.read_text(encoding="utf-8"))
         card_doc["i18n"] = {"en": {"name": "OneEN"}, "ja": {"name": "OneJA"}}
-        card_bytes = (json.dumps(card_doc, ensure_ascii=False, sort_keys=True) + "\n").encode()
-        card_path.write_bytes(card_bytes)
-        ref = dict(file="persona/card.json", sha256=hashlib.sha256(card_bytes).hexdigest(), byte_count=len(card_bytes))
-        doc["components"]["persona"]["card"] = ref
-        doc["inventory"] = [r for r in doc["inventory"] if r["file"] != ref["file"]] + [ref]
-        write_json(src / "character.json", doc)
+        card_path.write_bytes((json.dumps(card_doc, ensure_ascii=False, sort_keys=True) + "\n").encode())
         library.install(src)
         repository = characters.Repository(library.root / "current.json")
         self.assertEqual(repository.names(), ["one", "OneEN", "OneJA"])
@@ -460,7 +386,6 @@ class CharacterLibraryTests(unittest.TestCase):
         repository = Repository(library.root / "current.json")
         self.assertEqual(repository.names(), ["one"])
         path = repository.card_path("one")
-        # The same length, which is all Package.resolve checks.
         before = path.read_bytes(); after = before.replace(b'"name": "one"', b'"name": "uno"', 1)
         self.assertNotEqual(after, before)
         path.write_bytes(after)
@@ -473,13 +398,13 @@ class CharacterLibraryTests(unittest.TestCase):
         library = Library(self.root / "library")
         first, second = self.root / "first", self.root / "second"
         text_fixture(first)
-        definition = text_fixture(second, personality="stern")
+        text_fixture(second, personality="stern")
         card = second / "persona/card.json"
-        digest = definition["components"]["persona"]["card"]["sha256"]
+        digest = hashlib.sha256(card.read_bytes()).hexdigest()
         same_mtime = (first / "persona/card.json").stat()
         os.utime(card, ns=(same_mtime.st_atime_ns, same_mtime.st_mtime_ns))
 
-        result = self.install_command(first, library, sys.executable)
+        result = self.install_command(first, library)
         self.assertEqual(result.returncode, 0, result.stderr)
         repositories = [Repository(library.root / "current.json", isolate_damage=isolated) for isolated in (False, True)]
         for repository in repositories:
@@ -489,7 +414,7 @@ class CharacterLibraryTests(unittest.TestCase):
 
         removed = tool_command("character_tool.py", "remove", "aide", "--library", str(library.root))
         self.assertEqual(removed.returncode, 0, removed.stderr)
-        result = self.install_command(second, library, sys.executable)
+        result = self.install_command(second, library)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(repositories[0].card_path("aide"), installed)
         # macOS clones preserve the source mtime. Keep the regression deterministic on other filesystems too.
@@ -537,7 +462,7 @@ class CharacterLibraryTests(unittest.TestCase):
         library.remove("aide")
         for repository, previous, sibling_cache in zip(repositories, old_packages, sibling_caches):
             self.assertEqual(repository.ids(), ["bravo"])
-            with self.assertRaisesRegex(PackageError, "missing_or_escaping_file"):
+            with self.assertRaises(FileNotFoundError):
                 repository._read_package_card(previous)
             self.assertEqual(set(repository._cards), {sibling_card})
             self.assertIs(repository._cards[sibling_card], sibling_cache)
@@ -576,7 +501,7 @@ class CharacterLibraryTests(unittest.TestCase):
                 self.assertEqual(library.snapshot(), before)
             with self.subTest(version=version, replace=True):
                 snapshot = library.install(source, replace=True)
-                self.assertEqual(snapshot["characters"][0]["definition"]["sha256"], Package(source).sha256)
+                self.assertEqual(library.package("one").sha256, Package(source).sha256)
                 self.assertEqual([p for p in (library.root / "packages/one").iterdir()], [library.package("one").root])
                 Package(library.package("one").root)
         self.assertEqual([p.name for p in library.root.iterdir() if p.name.startswith(".")], [".lock"])
@@ -647,16 +572,14 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual((rows[1]["name"], rows[-1]["error"]), ("two", "unsupported_package_file: " + str(self.root / "notes.txt")))
         self.assertEqual({p: p.read_bytes() for p in library.root.rglob("*") if p.is_file()}, files)
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_install_command_replaces_only_with_replace(self):
         library = Library(self.root / "library")
         src = self.root / "one"; fixture(src, "one"); library.install(src)
         source = self.upgrade_source("update", "1.0.1")
-        refused = self.install_command(source, library, self.host())
+        refused = self.install_command(source, library)
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("character_installed_requires_replace", refused.stderr)
-        result = tool_command("character_tool.py", "install", str(source), "--library", str(library.root),
-                              "--validate-with", str(self.host()), "--replace")
+        result = tool_command("character_tool.py", "install", str(source), "--library", str(library.root), "--replace")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(library.package("one").root, library.root / "packages/one/1.0.1")
 
@@ -681,7 +604,6 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertNotIn("default_character", snapshot)
         self.assertEqual(Library(library.root).entries(), [])
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_reimport_repairs_only_the_damaged_package_even_with_the_same_definition(self):
         library = Library(self.root / 'library')
         source = self.root / 'source'; fixture(source, 'one'); library.install(source)
@@ -700,7 +622,7 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual((old / 'persona/card.json').read_bytes(), b'{')
         archive = self.root / 'one.endfield-character'; export_package(source, archive)
         installed = tool_command('character_tool.py', 'install', str(archive), '--library', str(library.root),
-                                 '--validate-with', str(self.host()), '--replace', '--repair')
+                                 '--replace', '--repair')
         self.assertEqual(installed.returncode, 0, installed.stderr)
         repaired = library.snapshot()
         self.assertNotEqual(repaired['revision'], before['revision'])
@@ -739,7 +661,7 @@ class CharacterLibraryTests(unittest.TestCase):
             if cid == 'cedar':
                 text_fixture(source, cid)
             else:
-                definition = fixture(source, cid, vulkan=True, scene={'objects': []}, inventory_roles=True)
+                definition = fixture(source, cid, vulkan=True, scene={'objects': []})
                 definition['aliases'] = [f'{cid}_alias']
                 write_json(source / 'character.json', definition)
             library.install(source)
@@ -767,7 +689,7 @@ class CharacterLibraryTests(unittest.TestCase):
                     new = library.snapshot()
                 else:
                     new = library.install(root / 'alpha', replace=True, repair=True)
-                    self.assertEqual(library.package('alpha').sha256, packages['alpha'].sha256)
+                    self.assertEqual(library.package('alpha').sha256, Package(root / 'alpha').sha256)
                 self.assertEqual(new['characters'][-2:], old['characters'][-2:])
                 self.assertEqual({file: file.read_bytes() for file in preserved}, preserved)
                 self.assertFalse(packages['alpha'].root.exists())
@@ -781,11 +703,8 @@ class CharacterLibraryTests(unittest.TestCase):
                 native = json.loads((library.root / new['native_bundle']['file']).read_bytes())
                 self.assertEqual([row['id'] for row in native['characters']], ['bravo'] if remove else ['alpha', 'bravo'])
                 scene = native['scene']['objects']
-                indexed_scene = next(ref for ref in native['files'] if ref['file'] == scene['file'])
-                self.assertEqual(indexed_scene, dict(scene, roles=['declared_resource']))
-                self.assertTrue(all(ref['roles'] == ['declared_resource'] for ref in native['files']))
                 self.assertEqual(scene['file'].split('/')[1], 'bravo' if remove else 'alpha')
-                self.assertEqual(hashlib.sha256((library.root / scene['file']).read_bytes()).hexdigest(), scene['sha256'])
+                self.assertTrue((library.root / scene['file']).is_file())
 
     def test_damaged_packages_do_not_block_installing_replacing_or_removing_another_character(self):
         for operation in ('add', 'replace', 'remove'):
@@ -849,7 +768,6 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual([row['id'] for row in library.damaged_entries()], ['one'])
         old, new = (json.loads((library.root / snapshot['native_bundle']['file']).read_bytes()) for snapshot in (before, after))
         self.assertEqual(new['characters'], old['characters'][:1])
-        self.assertEqual(new['files'], [ref for ref in old['files'] if ref['file'].startswith('packages/one/')])
 
     def test_repair_with_a_damaged_sibling_keeps_the_alias_rule(self):
         library, before, _, _ = self.two_damaged_packages(self.root)
@@ -862,47 +780,24 @@ class CharacterLibraryTests(unittest.TestCase):
             library.install(source, replace=True, repair=True)
         self.assertEqual(library.snapshot(), before)
 
-    def test_damage_recovery_rejects_unknown_definition_or_native_scene(self):
-        for component in ('definition', 'native', 'aggregate', 'scene_asset'):
+    def test_damage_recovery_refuses_a_sibling_whose_definition_or_native_bundle_cannot_be_read(self):
+        for component in ('definition', 'native'):
             with self.subTest(component=component):
                 root = self.root / component
                 library, before, packages, selection = self.two_damaged_packages(root)
                 if component == 'definition':
                     path = packages['bravo'].root / 'character.json'
-                elif component == 'native':
-                    path = packages['bravo'].resolve(packages['bravo'].native_ref)
-                elif component == 'scene_asset':
-                    path = packages['bravo'].root / 'runtime/scene/objects.json'
                 else:
-                    path = library.root / before['native_bundle']['file']
+                    path = packages['bravo'].resolve(packages['bravo'].native_ref)
                 original = path.read_bytes()
                 path.unlink()
-                if component != 'scene_asset':
-                    path.write_bytes(b'x' + original[1:])  # same length; keep the reference unchanged
+                path.write_bytes(b'x' + original[1:])
                 for operation in (lambda: library.install(root / 'alpha', replace=True, repair=True),
                                   lambda: library.remove('alpha', damaged_selection=selection)):
-                    with self.assertRaisesRegex(PackageError, 'missing_or_escaping_file' if component == 'scene_asset' else 'sha_mismatch'):
+                    with self.assertRaisesRegex(PackageError, 'invalid_json'):
                         operation()
                 self.assertEqual(library.snapshot(), before)
                 self.assertTrue(packages['alpha'].root.exists())
-
-    def test_damage_recovery_refuses_a_pinned_aggregate_that_disagrees_with_the_survivor(self):
-        library, before, packages, selection = self.two_damaged_packages(self.root)
-        native_path = library.root / before['native_bundle']['file']
-        native = json.loads(native_path.read_bytes())
-        native['characters'][1]['default_clip'] = 'disagrees'
-        data = character_library.json_bytes(native)
-        digest = hashlib.sha256(data).hexdigest()
-        new_ref = {'file': f'native-{digest}.json', 'sha256': digest, 'byte_count': len(data)}
-        write_json(library.root / new_ref["file"], native)
-        payload = dict(before, native_bundle=new_ref)
-        payload.pop('revision')
-        changed = dict(payload, revision=hashlib.sha256(character_library.json_bytes(payload)).hexdigest())
-        write_json(library.root / 'current.json', changed)
-        with self.assertRaisesRegex(PackageError, 'retained native manifest disagrees'):
-            library.remove('alpha', damaged_selection=selection)
-        self.assertEqual(library.snapshot(), changed)
-        self.assertTrue(packages['alpha'].root.exists())
 
     def test_damage_recovery_pointer_failures_and_retry_preserve_other_entries(self):
         for remove in (False, True):
@@ -954,14 +849,12 @@ class CharacterLibraryTests(unittest.TestCase):
                     replacement = root / "replacement.endfield-character"
                     export_package(folder, replacement)
                     replacement.replace(incoming)
-                with mock.patch.object(character_library, "validate_pack") as validate:
-                    with self.assertRaisesRegex(PackageError, "character_changed: staged package"):
-                        library.import_path(incoming, validate_with=sys.executable, confirmation=token)
-                validate.assert_not_called()
+                with self.assertRaisesRegex(PackageError, "character_changed: staged package"):
+                    library.import_path(incoming, confirmation=token)
                 self.assertEqual(library.snapshot()["characters"], [])
                 self.assertEqual(list(library.root.glob(".importing-*")), [])
 
-    def test_import_confirmation_keeps_existing_payload_checks_and_rejects_bad_confirmation(self):
+    def test_import_confirmation_rejects_a_bad_confirmation(self):
         library, source = Library(self.root / "library"), self.root / "incoming"
         text_fixture(source, "alpha")
         token = library.check(source)["confirmation"]
@@ -969,23 +862,16 @@ class CharacterLibraryTests(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 with self.assertRaisesRegex(PackageError, "invalid_payload"):
                     library.import_path(source, confirmation=invalid)
-        lore = source / "persona/lore.json"
-        data = lore.read_bytes()
-        lore.write_bytes(data.replace(b"500", b"501"))
-        self.assertEqual(library.check(source)["confirmation"], token)
-        with self.assertRaisesRegex(PackageError, "file_sha_mismatch: persona/lore.json"):
-            library.import_path(source, confirmation=token)
         self.assertEqual(library.snapshot()["characters"], [])
 
     def test_import_confirmation_refuses_a_role_installed_after_a_new_candidate_check(self):
         library, source = Library(self.root / "library"), self.root / "incoming"
         text_fixture(source, "alpha")
         token = library.check(source)["confirmation"]
-        def install_during_host_validation(_host, _package):
-            Library(library.root).install(source)
-        with mock.patch.object(character_library, "validate_pack", side_effect=install_during_host_validation):
-            with self.assertRaisesRegex(PackageError, "character_changed: installed generation"):
-                library.import_path(source, validate_with=sys.executable, confirmation=token)
+        def install_during_staging(stage, fraction):
+            if (stage, fraction) == ("read", 0.0): Library(library.root).install(source)
+        with self.assertRaisesRegex(PackageError, "character_changed: installed generation"):
+            library.import_path(source, progress=install_during_staging, confirmation=token)
         final = library.snapshot()
         self.assertEqual([row["id"] for row in final["characters"]], ["alpha"])
         self.assertEqual(library.import_path(source), final, "standalone same-package retry is still idempotent")
@@ -1047,7 +933,7 @@ class CharacterLibraryTests(unittest.TestCase):
                     self.assertEqual(after["characters"][1:], before["characters"][1:])
                     self.assertEqual(library.package("alpha").version, "1.0.0")
                 else:
-                    code = "character_changed" if modification != "unknown_sibling" else "definition_sha_mismatch"
+                    code = "character_changed" if modification != "unknown_sibling" else "invalid_json"
                     with self.assertRaisesRegex(PackageError, code):
                         library.import_path(source, replace=True, repair=True, confirmation=token)
                     self.assertEqual(library.snapshot(), before)
@@ -1059,7 +945,7 @@ class CharacterLibraryTests(unittest.TestCase):
             if operation == "damaged_remove":
                 args = ["remove", "alpha", "--damaged-selection", selection]
             else:
-                args = ["install", root / "alpha", "--validate-with", sys.executable, "--replace", "--repair"]
+                args = ["install", root / "alpha", "--replace", "--repair"]
         else:
             library = Library(root / "library")
             packages = {}
@@ -1074,7 +960,7 @@ class CharacterLibraryTests(unittest.TestCase):
                 definition = fixture(replacement, "alpha")
                 definition["version"] = "1.1.0"
                 write_json(replacement / "character.json", definition)
-                args = ["install", replacement, "--validate-with", sys.executable]
+                args = ["install", replacement]
                 if operation == "replace":
                     args.append("--replace")
             else:
@@ -1085,8 +971,7 @@ class CharacterLibraryTests(unittest.TestCase):
 
     def publication_tool(self, args):
         stdout, stderr = StringIO(), StringIO()
-        with mock.patch.object(sys, "argv", ["character_tool.py", *map(str, args)]), \
-             mock.patch.object(character_library, "validate_pack"), redirect_stdout(stdout), redirect_stderr(stderr):
+        with mock.patch.object(sys, "argv", ["character_tool.py", *map(str, args)]), redirect_stdout(stdout), redirect_stderr(stderr):
             status = character_tool.main()
         result = [row for line in stdout.getvalue().splitlines() if (row := json.loads(line)).get("event") != "progress"]
         return status, result, stderr.getvalue()
@@ -1279,18 +1164,6 @@ class CharacterLibraryTests(unittest.TestCase):
                     library.remove('one', damaged_selection='stale')
                 self.assertEqual(bystander.read_bytes(), b'untouched')
                 self.assertEqual((library.root / 'current.json').read_bytes(), before)
-        write_json(library.root / 'current.json', good)
-        definition = library.root / good['characters'][0]['definition']['file']
-        outside = self.root / 'outside'
-        definition.parent.rename(outside)
-        definition.parent.symlink_to(outside, target_is_directory=True)
-        with self.assertRaisesRegex(PackageError, 'runtime_symlink'):
-            library.install(source, replace=True)
-        with self.assertRaisesRegex(PackageError, 'runtime_symlink'):
-            library.remove('one', damaged_selection='stale')
-        self.assertEqual(library.damaged_entries(), [])
-        self.assertTrue(outside.joinpath('character.json').is_file())
-        self.assertEqual(library.snapshot(), good)
 
     def test_remove_command_prints_the_remaining_ids(self):
         library = Library(self.root / "library")
@@ -1350,44 +1223,18 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(results, [library.snapshot()])
         self.assertEqual(library.packages()[0].version, "1.0.1")
 
-    def test_upgrade_of_a_source_with_a_changed_file_publishes_nothing(self):
-        library = Library(self.root / "library")
-        src = self.root / "one"; fixture(src, "one"); first = library.install(src)
-        base = library.packages()[0].sha256
-        source = self.upgrade_source("update", "1.0.1")
-        lighting = source / "runtime/lighting.json"; lighting.write_bytes(lighting.read_bytes()[:-1] + b" ")
-        # A new Library, as each tool process has.
-        with self.assertRaisesRegex(PackageError, "file_sha_mismatch"): Library(library.root).upgrade(source, base)
-        self.assertEqual(library.snapshot(), first)
-        self.assertEqual(sorted(p.name for p in (library.root / "packages/one").iterdir()), ["1.0.0"])
-        self.assertEqual([p.name for p in library.root.iterdir() if p.name.startswith(".install-")], [])
-
-    def test_upgrade_publishes_only_the_inventory_as_copies_of_the_source_bytes(self):
+    def test_upgrade_publishes_every_file_of_the_source_as_copies_of_its_bytes(self):
         library = Library(self.root / "library")
         src = self.root / "one"; fixture(src, "one"); library.install(src)
         source = self.upgrade_source("update", "1.0.1"); (source / "runtime/unlisted.json").write_text("{}", encoding="utf-8")
         library.upgrade(source, library.packages()[0].sha256)
         package = library.package("one")
         files = {p.relative_to(package.root).as_posix(): p for p in package.root.rglob("*") if p.is_file()}
-        self.assertEqual(set(files), set(package.inventory) | {"character.json"})
+        self.assertEqual(set(files), {p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file()})
+        self.assertIn("runtime/unlisted.json", files)
         for name, path in files.items():
             self.assertEqual(path.read_bytes(), (source / name).read_bytes())
             self.assertFalse(os.path.samefile(path, source / name))
-
-    def test_an_installed_package_is_read_by_size_and_hashed_only_when_deep(self):
-        library = Library(self.root / "library")
-        src = self.root / "one"; fixture(src, "one"); library.install(src)
-        installed = library.package("one")
-        card = installed.root / installed.card_ref["file"]; data = card.read_bytes()
-        native = library.root / library.snapshot()["native_bundle"]["file"]; catalog = native.read_bytes()
-        # Same length, still valid JSON: only a digest tells these apart from the installed bytes.
-        card.write_bytes(data[:-1] + b" "); native.write_bytes(catalog[:-1] + b" ")
-        self.assertEqual(library.package("one").card()["name"], "one")
-        with self.assertRaisesRegex(PackageError, "file_sha_mismatch"): Package(installed.root)
-        card.write_bytes(data + b" ")
-        with self.assertRaisesRegex(PackageError, "file_length_mismatch"): library.package("one")
-        card.write_bytes(data); native.write_bytes(catalog + b" ")
-        with self.assertRaisesRegex(PackageError, "native_catalog_length_mismatch"): library.snapshot()
 
     def test_catalog_revision_is_a_generation_name_not_rechecked(self):
         library = Library(self.root / "library")
@@ -1396,15 +1243,17 @@ class CharacterLibraryTests(unittest.TestCase):
         current.write_bytes(json.dumps(dict(doc, revision="0" * 64)).encode())
         self.assertEqual([p.id for p in library.packages()], ["one"])
 
-    def test_upgrade_reuses_content_another_installed_package_holds(self):
+    def test_upgrade_reuses_the_pool_files_another_installed_package_holds(self):
         library = Library(self.root / "library")
         for cid in ["one", "two"]:
-            src = self.root / cid; fixture(src, cid); library.install(src)
+            src = self.root / cid; fixture(src, cid, pool=[b"shared pool bytes"]); library.install(src)
         base = library.package("one").sha256
         # A new Library, as each tool process has; the source is written fresh, not cloned from an installed package.
+        source = self.root / "update"; doc = fixture(source, "one", pool=[b"shared pool bytes"])
+        doc["version"] = "1.0.1"; write_json(source / "character.json", doc)
         upgrading = Library(library.root)
-        upgrading.upgrade(self.upgrade_source("update", "1.0.1"), base)
-        self.assertGreater(upgrading.resources.stats["content_reuses"], 0)
+        upgrading.upgrade(source, base)
+        self.assertEqual(upgrading.resources.stats["content_reuses"], 1)
 
     def test_package_rereads_the_catalog_on_every_call(self):
         library = Library(self.root / "library")
@@ -1445,44 +1294,18 @@ class CharacterLibraryTests(unittest.TestCase):
         with self.assertRaises(PackageError): library.install(third)
         self.assertEqual([e["id"] for e in library.entries()], ["one"])
 
-    def test_escaping_paths_symlinks_and_duplicate_inventory_rejected(self):
-        for mode in ["traversal", "symlink", "duplicate", "executable"]:
+    def test_escaping_or_executable_references_are_rejected(self):
+        for mode, file, reason in [("traversal", "../outside", "escaping_path"), ("executable", "payload.py", "executable_payload")]:
             with self.subTest(mode=mode):
                 src = self.root / mode; doc = fixture(src)
-                if mode == "traversal": doc["inventory"][0]["file"] = "../outside"
-                if mode == "symlink":
-                    target = src / "ui/head.png"; target.unlink(); target.symlink_to(src / "persona/card.json")
-                if mode == "duplicate": doc["inventory"].append(doc["inventory"][0])
-                if mode == "executable": doc["inventory"][0]["file"] = "payload.py"
+                doc["components"]["persona"]["card"]["file"] = file
                 write_json(src / "character.json", doc)
-                with self.assertRaises(PackageError): Package(src)
+                with self.assertRaisesRegex(PackageError, reason): Package(src)
 
-    def test_symlinked_directory_is_rejected_whether_it_points_inside_or_outside(self):
-        for place in ["inside", "outside"]:
-            with self.subTest(place=place):
-                src = self.root / place; fixture(src)
-                real = src / "persona-real" if place == "inside" else self.root / (place + "-persona")
-                (src / "persona").rename(real); (src / "persona").symlink_to(real, target_is_directory=True)
-                with self.assertRaisesRegex(PackageError, "runtime_symlink"): Package(src)
-
-    def test_inventory_file_length_and_digest_are_checked(self):
-        src = self.root / "role"; fixture(src)
-        lighting = src / "runtime/lighting.json"; data = lighting.read_bytes()
-        lighting.write_bytes(data[:-1] + b" ")
-        Package(src, deep=False)
-        with self.assertRaisesRegex(PackageError, "file_sha_mismatch"): Package(src)
-        lighting.write_bytes(data + b" ")
-        for deep in [True, False]:
-            with self.subTest(deep=deep), self.assertRaisesRegex(PackageError, "file_length_mismatch"): Package(src, deep=deep)
-
-    def test_the_vulkan_frame_is_optional_and_its_digest_is_checked(self):
+    def test_the_vulkan_frame_is_optional(self):
         src = self.root / "role"; fixture(src, vulkan=True)
         self.assertEqual(Package(src).native_entry["vulkan_frame"]["file"], "vulkan/frame.bin")
         Library(self.root / "library").install(src)
-        frame = src / "runtime/vulkan/frame.bin"; data = frame.read_bytes()
-        frame.write_bytes(data[:-2] + b" \n")
-        with self.assertRaisesRegex(PackageError, "file_sha_mismatch"): Package(src)
-        frame.write_bytes(data)
         old = self.root / "old"; fixture(old)
         self.assertNotIn("vulkan_frame", Package(old).native_entry); Library(self.root / "old-library").install(old)
 
@@ -1492,127 +1315,55 @@ class CharacterLibraryTests(unittest.TestCase):
         native = json.loads((library.root / library.snapshot()["native_bundle"]["file"]).read_text(encoding="utf-8"))
         path = library.root / native["characters"][0]["vulkan_frame"]["file"]
         self.assertTrue(path.is_file(), path)
-        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), native["characters"][0]["vulkan_frame"]["sha256"])
 
-    def test_native_scene_objects_must_be_an_indexed_file_beside_the_bundle(self):
+    def test_native_scene_objects_are_published_beside_the_bundle(self):
         src = self.root / "role"; fixture(src)
         data = b'{"objects": []}\n'
         (src / "runtime/scene").mkdir(); (src / "runtime/scene/objects.json").write_bytes(data)
-        objects = dict(file="scene/objects.json", sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
-        path = src / "runtime/bundle.json"; original = json.loads(path.read_text(encoding="utf-8"))
-        definition = json.loads((src / "character.json").read_text(encoding="utf-8"))
-        def bundle(scene, indexed):
-            native = dict(original, scene=scene, files=original["files"] + ([objects] if indexed else []))
-            raw = (json.dumps(native, ensure_ascii=False, sort_keys=True) + "\n").encode(); path.write_bytes(raw)
-            ref = dict(file="runtime/bundle.json", sha256=hashlib.sha256(raw).hexdigest(), byte_count=len(raw))
-            doc = copy.deepcopy(definition); doc["components"]["render"]["native_bundle"] = ref
-            doc["inventory"] = [r for r in doc["inventory"] if r["file"] != ref["file"]] + [ref, dict(objects, file="runtime/scene/objects.json")]
-            write_json(src / "character.json", doc)
-        for name, scene, indexed, reason in [
-                ("escaping", {"objects": dict(objects, file="../../../x")}, True, "escaping_path"),
-                ("not_a_dict", ["objects"], True, "invalid_native_scene"),
-                ("unindexed", {"objects": objects}, False, "native_reference_not_indexed")]:
-            with self.subTest(name):
-                bundle(scene, indexed)
-                with self.assertRaisesRegex(PackageError, reason): Package(src)
-        bundle({"objects": objects}, True)
+        path = src / "runtime/bundle.json"; native = json.loads(path.read_text(encoding="utf-8"))
+        write_json(path, dict(native, scene={"objects": {"file": "scene/objects.json"}}))
         library = Library(self.root / "library"); library.install(src)
         native = json.loads((library.root / library.snapshot()["native_bundle"]["file"]).read_text(encoding="utf-8"))
         self.assertEqual((library.root / native["scene"]["objects"]["file"]).read_bytes(), data)
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_folder_import_refuses_a_file_the_inventory_does_not_list(self):
-        src = self.root / "source"; fixture(src)
-        (src / "runtime/extra.json").write_text("{}", encoding="utf-8")
-        library = Library(self.root / "library")
-        with self.assertRaisesRegex(PackageError, "archive_unindexed_payload"): library.import_path(src, validate_with=self.host())
-        self.assertEqual(library.entries(), [])
-
-    def test_folder_import_refuses_a_windows_junction_inside_the_folder(self):
-        src = self.root / "source"; fixture(src)
-        (src / "runtime/joined").mkdir(); (src / "runtime/joined/secret.json").write_text("{}", encoding="utf-8")
-        library = Library(self.root / "library")
-        real = os.path.isjunction
-        with mock.patch("os.path.isjunction", lambda p: Path(p).name == "joined" or real(p)):
-            with self.assertRaisesRegex(PackageError, "runtime_symlink"): library.import_path(src, validate_with=self.host())
-        self.assertEqual(library.entries(), [])
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_folder_import_refuses_a_linked_directory_inside_the_folder(self):
-        src = self.root / "source"; fixture(src)
-        outside = self.root / "outside"; outside.mkdir(); (outside / "secret.json").write_text("{}", encoding="utf-8")
-        (src / "runtime/linked").symlink_to(outside, target_is_directory=True)
-        library = Library(self.root / "library")
-        with self.assertRaisesRegex(PackageError, "runtime_symlink"): library.import_path(src, validate_with=self.host())
-        self.assertEqual(library.entries(), [])
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_import_reports_the_stages_in_order_and_read_progress_as_the_bytes_are_copied(self):
         src = self.root / "source"; fixture(src, pool=[bytes([i]) * 4096 for i in range(20)])
         archive = self.root / "fixture.endfield-character"; export_package(src, archive)
         runs = lambda stages: [s for i, s in enumerate(stages) if i == 0 or stages[i - 1] != s]
-        for i, path in enumerate((src, archive)):
+        # A folder is copied into the library as it installs; an archive is extracted to a stage first.
+        for i, (path, expected) in enumerate(((src, ["write", "publish"]), (archive, ["read", "write", "publish"]))):
             with self.subTest(path=path.name):
                 stages = []
-                Library(self.root / ("library%d" % i)).import_path(path, validate_with=self.host(),
-                                                                    progress=lambda stage, fraction: stages.append((stage, fraction)))
-                self.assertEqual(runs([stage for stage, _ in stages]), ["read", "validate", "write", "publish"])
+                Library(self.root / ("library%d" % i)).import_path(path, progress=lambda stage, fraction: stages.append((stage, fraction)))
+                self.assertEqual(runs([stage for stage, _ in stages]), expected)
                 self.assertEqual([fraction for _, fraction in stages], sorted(fraction for _, fraction in stages))
-                read = [fraction for stage, fraction in stages if stage == "read"]
-                self.assertTrue(any(0 < fraction < 0.35 for fraction in read), read)
-        printed = [json.loads(line) for line in self.install_command(src, Library(self.root / "library2"), self.host()).stdout.splitlines()]
-        self.assertEqual(runs([line["stage"] for line in printed if line.get("event") == "progress"]), ["read", "validate", "write", "publish"])
+        read = [fraction for stage, fraction in stages if stage == "read"]
+        self.assertTrue(any(0 < fraction < 0.6 for fraction in read), read)
+        printed = [json.loads(line) for line in self.install_command(archive, Library(self.root / "library2")).stdout.splitlines()]
+        self.assertEqual(runs([line["stage"] for line in printed if line.get("event") == "progress"]), ["read", "write", "publish"])
         self.assertEqual(printed[-1]["ids"], ["fixture"])
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_import_hashes_the_payload_while_staging_and_never_reads_a_staged_file_back(self):
-        # A file just written is slow to read the first time on Windows; the copy's own bytes are hashed instead.
-        src = self.root / "source"; fixture(src)
-        archive = self.root / "fixture.endfield-character"; export_package(src, archive)
-        import character_library
-        # The inventory pass of Package.__init__; component documents are hashed again by resolve whenever they are read.
-        real = character_library.digest
-        for i, path in enumerate((src, archive)):
-            with self.subTest(path=path.name):
-                hashed = []
-                def spy(path):
-                    if sys._getframe(1).f_code.co_name == "__init__" and Path(path).name != "character.json": hashed.append(path)
-                    return real(path)
-                with mock.patch.object(character_library, "digest", new=spy):
-                    Library(self.root / ("library%d" % i)).import_path(path, validate_with=self.host())
-                self.assertEqual(hashed, [])
-                self.assertEqual([x["id"] for x in Library(self.root / ("library%d" % i)).entries()], ["fixture"])
-
     @unittest.skipUnless(sys.platform == "darwin", "APFS clones")
-    def test_a_folder_import_on_macos_stages_clones_of_the_source_files(self):
-        import character_library, resource_store
+    def test_a_folder_import_on_macos_installs_clones_of_the_source_files(self):
         src = self.root / "source"; fixture(src)
-        with mock.patch.object(character_library, "clone_or_copy", side_effect=resource_store.clone_or_copy) as clone:
-            Library(self.root / "library").import_path(src, validate_with=self.host())
-        self.assertEqual(clone.call_count, len(Package(src).inventory) + 1)
+        library = Library(self.root / "library")
+        library.import_path(src)
+        self.assertEqual(library.resources.stats["cloned"], len(Package(src).files()) + 1)
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_windows_installs_an_import_by_linking_its_private_stage_and_an_upgrade_by_copying(self):
+    def test_windows_installs_an_archive_by_linking_its_private_stage_and_an_upgrade_by_copying(self):
         # Copying the stage would read each file just written once more, which is slow on Windows.
         import resource_store
         src = self.root / "source"; fixture(src)
+        archive = self.root / "fixture.endfield-character"; export_package(src, archive)
         library = Library(self.root / "library")
-        with mock.patch.object(resource_store.sys, "platform", "win32"): library.import_path(src, validate_with=self.host())
-        payload = len(Package(src).inventory) + 1
+        with mock.patch.object(resource_store.sys, "platform", "win32"): library.import_path(archive)
+        payload = len(Package(src).files()) + 1
         self.assertEqual((library.resources.stats["linked"], library.resources.stats["copied"]), (payload, 0))
         self.assertEqual([p.name for p in library.root.iterdir() if p.name.startswith(".")], [".lock"])
         upgrade = self.root / "upgrade"; shutil.copytree(src, upgrade)
         doc = json.loads((upgrade / "character.json").read_text(encoding="utf-8")); doc["version"] = "1.0.1"
-        doc["inventory"] = [r for r in doc["inventory"] if r["file"] != "runtime/lighting.json"]
         lighting = (upgrade / "runtime/lighting.json"); lighting.write_bytes(b'{"schema": "metal-product-lighting/v1", "x": 1}\n')
-        data = lighting.read_bytes(); doc["inventory"].append(dict(file="runtime/lighting.json", sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data)))
-        bundle = json.loads((upgrade / "runtime/bundle.json").read_text(encoding="utf-8"))
-        for ref in [bundle["characters"][0]["lighting"]] + [f for f in bundle["files"] if f["file"] == "lighting.json"]:
-            ref.update(sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
-        write_json(upgrade / "runtime/bundle.json", bundle); raw = (upgrade / "runtime/bundle.json").read_bytes()
-        for ref in doc["inventory"]:
-            if ref["file"] == "runtime/bundle.json": ref.update(sha256=hashlib.sha256(raw).hexdigest(), byte_count=len(raw))
-        doc["components"]["render"]["native_bundle"].update(sha256=hashlib.sha256(raw).hexdigest(), byte_count=len(raw))
+        data = lighting.read_bytes()
         write_json(upgrade / "character.json", doc)
         upgrading = Library(library.root)
         with mock.patch.object(resource_store.sys, "platform", "win32"): upgrading.upgrade(upgrade, Package(library.package("fixture").root).sha256)
@@ -1620,37 +1371,6 @@ class CharacterLibraryTests(unittest.TestCase):
         (upgrade / "runtime/lighting.json").write_bytes(data[:-2] + b"2\n")
         self.assertEqual((upgrading.root / "packages/fixture/1.0.1/runtime/lighting.json").read_bytes(), data)
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_import_refuses_a_payload_file_changed_after_sealing(self):
-        src = self.root / "source"; fixture(src)
-        archive = self.root / "fixture.endfield-character"; export_package(src, archive)
-        library = Library(self.root / "library")
-        # A persona document is parsed while the stage is read: its digest is checked first.
-        for member in ("runtime/lighting.json", "persona/card.json"):
-            changed = src / member; data = changed.read_bytes(); changed.write_bytes(b"x" * len(data))
-            tampered = self.root / "tampered.endfield-character"
-            with zipfile.ZipFile(archive) as good, zipfile.ZipFile(tampered, "w") as bad:
-                for name in good.namelist():
-                    bad.writestr(name, changed.read_bytes() if name == member else good.read(name))
-            for path in (src, tampered):
-                with self.subTest(member=member, path=path.name), self.assertRaisesRegex(PackageError, "^file_sha_mismatch: " + member + "$"):
-                    library.import_path(path, validate_with=self.host())
-            changed.write_bytes(data)
-        self.assertEqual(library.entries(), [])
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_a_package_that_lists_file_manager_metadata_loads_but_a_folder_import_names_the_file(self):
-        for name in (".DS_Store", "runtime/Thumbs.db", "persona/DESKTOP.INI", "persona/._card.json"):
-            with self.subTest(name=name):
-                src = self.root / name.replace("/", "-"); doc = fixture(src)
-                (src / name).write_bytes(b"\0")
-                doc["inventory"].append(dict(file=name, sha256=hashlib.sha256(b"\0").hexdigest(), byte_count=1))
-                write_json(src / "character.json", doc)
-                Package(src)
-                with self.assertRaisesRegex(PackageError, "^file_manager_metadata_in_inventory: " + name.replace(".", "\\.") + "$"):
-                    Library(self.root / ("library-" + name.replace("/", "-"))).import_path(src, validate_with=self.host())
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_import_leaves_out_what_finder_and_explorer_add_to_a_folder_or_a_zip(self):
         src = self.root / "source"; fixture(src)
         for name in ("._character.json", "persona/._card.json", "runtime/THUMBS.DB"): (src / name).write_bytes(b"\0")
@@ -1663,10 +1383,11 @@ class CharacterLibraryTests(unittest.TestCase):
                 stages = []
                 library = Library(self.root / ("library%d" % i))
                 self.assertEqual(library.check(path)["relation"], "new")
-                library.import_path(path, validate_with=self.host(), progress=lambda stage, fraction: stages.append((stage, fraction)))
+                library.import_path(path, progress=lambda stage, fraction: stages.append((stage, fraction)))
                 self.assertEqual([x["id"] for x in library.entries()], ["fixture"])
-                self.assertIn(("validate", 0.35), stages)
-                self.assertEqual(max(f for st, f in stages if st == "read"), 0.35 if i else max(f for st, f in stages if st == "read"))
+                installed = library.package("fixture").root
+                self.assertEqual([p for p in installed.rglob("*") if p.name.startswith("._") or p.name.casefold() == "thumbs.db"], [])
+                if path == archive: self.assertEqual(max(f for st, f in stages if st == "read"), 0.6)
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_check_refuses_all_but_the_highest_version_of_one_character_in_a_pick(self):
@@ -1699,14 +1420,13 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(rows["listed-display"]["error"], "missing_display_name: " + str(folder / "listed-display"))
         with self.assertRaisesRegex(PackageError, "missing_source_identity"): Package(folder / "listed-identity")
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_install_of_an_archive_with_a_corrupt_member_fails_with_a_reason_and_no_traceback(self):
         src = self.root / "source"; fixture(src)
         archive = self.root / "fixture.endfield-character"; export_package(src, archive)
         with zipfile.ZipFile(archive) as zip:
             info = zip.getinfo("runtime/lighting.json"); start = info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)
         data = bytearray(archive.read_bytes()); data[start + info.compress_size // 2] ^= 0xFF; archive.write_bytes(bytes(data))
-        result = self.install_command(archive, Library(self.root / "library"), self.host())
+        result = self.install_command(archive, Library(self.root / "library"))
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         self.assertRegex(result.stderr.strip(), "^invalid_package: (BadZipFile|error): ")
@@ -1795,20 +1515,18 @@ class CharacterLibraryTests(unittest.TestCase):
                         if over_limit:
                             with self.assertRaisesRegex(PackageError, "^character_definition_too_large$"):
                                 library.check(candidate)
-                            with mock.patch.object(character_library, "validate_pack") as validate:
-                                with self.assertRaisesRegex(PackageError, "^character_definition_too_large$"):
-                                    library.import_path(candidate, validate_with=sys.executable)
-                                validate.assert_not_called()
+                            with self.assertRaisesRegex(PackageError, "^character_definition_too_large$"):
+                                library.import_path(candidate)
                             self.assertEqual(pointer.read_bytes(), before)
                             self.assertEqual(library.entries()[0]["id"], "existing")
                         else:
                             self.assertEqual(library.check(candidate)["relation"], "new")
-                            library.import_path(candidate, validate_with=sys.executable)
+                            library.import_path(candidate)
                             self.assertEqual(library.check(candidate)["relation"], "same")
                             self.assertEqual((library.package("incoming").root / "character.json").read_bytes(), data)
                     self.assertEqual(list(library.root.glob(".importing-*")), [])
 
-    def test_folder_import_without_a_host_limits_the_definition_but_seed_and_export_keep_working(self):
+    def test_folder_import_limits_the_definition_but_seed_and_export_keep_working(self):
         source = self.root / "source"
         text_fixture(source)
         definition = source / "character.json"
@@ -1848,17 +1566,16 @@ class CharacterLibraryTests(unittest.TestCase):
                 with mock.patch.object(character_library, "MAX_DEFINITION_BYTES", len(data)):
                     token = library.check(candidate)["confirmation"]
                     with self.assertRaisesRegex(PackageError, "^character_definition_too_large$"):
-                        library.import_path(candidate, validate_with=sys.executable, progress=changed, confirmation=token)
+                        library.import_path(candidate, progress=changed, confirmation=token)
                 self.assertFalse((library.root / library.catalog_name).exists())
                 self.assertEqual(list(library.root.glob(".importing-*")), [])
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_folder_import_skips_file_manager_metadata(self):
         src = self.root / "source"; fixture(src)
         for name in (".DS_Store", "runtime/Thumbs.db", "runtime/desktop.ini"):
             (src / name).write_bytes(b"\0")
         library = Library(self.root / "library")
-        library.import_path(src, validate_with=self.host())
+        library.import_path(src)
         self.assertEqual(len(library.entries()), 1)
 
     def test_a_package_failure_is_its_errors_json_code_and_what_failed(self):
@@ -1866,12 +1583,6 @@ class CharacterLibraryTests(unittest.TestCase):
         library = Library(self.root / "library")
         src = self.root / "one"; fixture(src, "one"); library.install(src)
         installed = library.package("one")
-        card = installed.root / "persona/card.json"; data = card.read_bytes()
-        card.write_bytes(data[:-1] + b" ")
-        with self.assertRaisesRegex(PackageError, "^file_sha_mismatch: persona/card.json$"): Package(installed.root)
-        card.write_bytes(data + b" ")
-        with self.assertRaisesRegex(PackageError, "^file_length_mismatch: persona/card.json$"): Package(installed.root)
-        card.write_bytes(data)
         with self.assertRaisesRegex(PackageError, "^missing_or_escaping_file: persona/missing.json$"):
             contained(installed.root, "persona/missing.json")
         entry = library.snapshot()["characters"][0]
@@ -1879,10 +1590,7 @@ class CharacterLibraryTests(unittest.TestCase):
             library.load_entry(dict(entry, id="other"))
         with mock.patch("brain.persona.render_persona", side_effect=KeyError("identity")), \
                 self.assertRaisesRegex(PackageError, "^invalid_persona_or_lore: KeyError: 'identity'$"):
-            Package(installed.root, deep=False)
-        definition = installed.root / "character.json"; definition.write_bytes(definition.read_bytes() + b" ")
-        with self.assertRaisesRegex(PackageError, "^definition_sha_mismatch: packages/one/1.0.0/character.json$"):
-            library.package("one")
+            Package(installed.root)
         for error, expected in ((PackageError("file_sha_mismatch: a.json"), ("file_sha_mismatch", "a.json")),
                                 (PackageError("missing_display_name"), ("missing_display_name", None)),
                                 (PackageError("invalid_alias"), ("invalid_package", "invalid_alias")),
@@ -1894,7 +1602,7 @@ class CharacterLibraryTests(unittest.TestCase):
                 self.assertEqual(package_failure(error), expected)
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_the_host_error_line_is_the_import_reason_and_a_host_without_one_a_load_failure(self):
+    def test_the_host_error_line_is_the_validation_reason_and_a_host_without_one_a_load_failure(self):
         src = self.root / "source"; fixture(src)
         host = self.root / "host"
         for script, reason in (
@@ -1905,11 +1613,7 @@ class CharacterLibraryTests(unittest.TestCase):
                 ("sys.exit(3)\n", "^load_failed: host validation exited 3$")):
             with self.subTest(reason=reason):
                 host.write_text("#!" + sys.executable + "\nimport sys\n" + script, encoding="utf-8"); host.chmod(0o700)
-                with self.assertRaisesRegex(PackageError, reason): Library(self.root / "library").import_path(src, validate_with=host)
-        host.write_text("#!" + sys.executable + "\nimport sys\nprint('error: pack_abi_mismatch: frame v3, app v4', file=sys.stderr)\n"
-                        "sys.exit(78)\n", encoding="utf-8")
-        result = self.install_command(src, Library(self.root / "library"), host)
-        self.assertEqual((result.returncode, result.stderr), (2, "pack_abi_mismatch: frame v3, app v4\n"))
+                with self.assertRaisesRegex(PackageError, reason): character_library.validate_pack(host, Package(src))
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_host_stderr_that_is_not_utf8_is_still_the_failure_reason(self):
@@ -1917,18 +1621,16 @@ class CharacterLibraryTests(unittest.TestCase):
         host = self.root / "host"
         host.write_text("#!" + sys.executable + "\nimport sys\nsys.stderr.buffer.write(b'pack_rejected: \\xff')\nsys.exit(78)\n", encoding="utf-8")
         host.chmod(0o700)
-        with self.assertRaisesRegex(PackageError, "^pack_rejected: \ufffd$"): Library(self.root / "library").import_path(src, validate_with=host)
+        with self.assertRaisesRegex(PackageError, "^pack_rejected: \ufffd$"): character_library.validate_pack(host, Package(src))
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_a_host_that_never_answers_fails_the_import(self):
+    def test_a_host_that_never_answers_fails_the_validation(self):
         src = self.root / "source"; fixture(src)
         host = self.root / "host"
         host.write_text("#!" + sys.executable + "\nimport time\ntime.sleep(30)\n", encoding="utf-8"); host.chmod(0o700)
-        library = Library(self.root / "library")
         with mock.patch("character_library.VALIDATE_TIMEOUT", 0.5), \
                 self.assertRaisesRegex(TimeoutError, "^import_check_timeout: host validation timed out after 0.5 s$"):
-            library.import_path(src, validate_with=host)
-        self.assertEqual(library.entries(), [])
+            character_library.validate_pack(host, Package(src))
 
     def test_catalog_hash_detects_changed_definition_and_native_manifest(self):
         src = self.root / "source"; fixture(src)
@@ -1959,32 +1661,19 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual((entry["id"], entry["head"], entry["game_data"]), ("aide", None, None))
         self.assertEqual(library.snapshot()["default_character"], "aide")
         native = json.loads((library.root / library.snapshot()["native_bundle"]["file"]).read_text(encoding="utf-8"))
-        self.assertEqual((native["characters"], native["files"]), ([], []))
+        self.assertEqual(native["characters"], [])
         one = self.root / "one"; fixture(one, "one"); library.install(one)
         native = json.loads((library.root / library.snapshot()["native_bundle"]["file"]).read_text(encoding="utf-8"))
         self.assertEqual([x["id"] for x in native["characters"]], ["one"])
-        self.assertTrue(all(ref["file"].startswith("packages/one/") for ref in native["files"]))
-
-    def test_text_only_import_never_runs_the_renderer(self):
-        host = self.root / "host"
-        host.write_text("#!" + sys.executable + "\nimport sys\nsys.exit('host_called')\n", encoding="utf-8"); host.chmod(0o700)
-        source = self.root / "aide"; text_fixture(source)
-        archive = self.root / "aide.endfield-character"; export_package(source, archive)
-        for path in (source, archive):
-            with self.subTest(path=path):
-                library = Library(self.root / ("library-" + path.name))
-                result = self.install_command(path, library, host)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual([x["id"] for x in library.entries()], ["aide"])
 
     def test_text_only_package_still_needs_persona_and_dialogue(self):
         for mode, reason in [("lore", "missing_base_component"), ("card", "missing_base_component"),
-                             ("capability", "missing_base_capability"), ("game_data", "unindexed_component")]:
+                             ("capability", "missing_base_capability"), ("game_data", "missing_or_escaping_file")]:
             with self.subTest(mode=mode):
                 source = self.root / mode; doc = text_fixture(source)
                 if mode in ("lore", "card"): del doc["components"]["persona"][mode]
                 if mode == "capability": doc["capabilities"] = []
-                if mode == "game_data": doc["components"]["game_data"] = dict(file="game-data/profile.json", sha256="0" * 64, byte_count=1)
+                if mode == "game_data": doc["components"]["game_data"] = dict(file="game-data/profile.json")
                 write_json(source / "character.json", doc)
                 with self.assertRaisesRegex(PackageError, reason): Package(source)
 
