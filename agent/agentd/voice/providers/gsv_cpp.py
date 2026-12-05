@@ -8,6 +8,7 @@ package version."""
 from dataclasses import dataclass
 import http.client
 import json
+import logging
 from pathlib import Path
 import struct
 import threading
@@ -30,14 +31,18 @@ WAV_FMT = (16, 1, 1, SAMPLE_RATE, SAMPLE_RATE * 2, 2, 16)
 # postprocess or reference clip id, so those tuning fields are not applied.
 TUNING = ("temperature", "top_k", "sample_steps", "cfg_rate")
 # A streamed /tts skips the per-voice step and cfg defaults and answers 200 with no audio without them
-# (svc_core.h:1508 resolves nothing, unlike the batch path at :1563); these are the v5turbo values (svc_core.h:738-741).
-STREAM_DEFAULTS = {"sample_steps": 4, "cfg_rate": 0}
+# (svc_core.h:1508 resolves nothing, unlike the batch path at :1563); these are each variant's (svc_core.h:737-741).
+STREAM_DEFAULTS = {"v5turbo": {"sample_steps": 4, "cfg_rate": 0}, "v5dev": {"sample_steps": 32, "cfg_rate": 1.3}}
 CHUNK = 1 << 14
 # The base model's files by voice manifest key (svc_core.h:505-512), relative to <base>/voices/<voice>/
 # (svc_core.h:497-503); the file names are gsv_engine's defaults (gsv_engine.cpp:190-244).
 BASE_FILES = {"cond": "gsv-cond-f16.gguf", "dit": "gsv-dit-f16all.gguf", "refcode": "gsv-refcode.gguf",
               "bert": "gsv-bert-f16.gguf", "hubert": "gsv-hubert-f16.gguf", "vocoder": "gsv-vocoder-f32.gguf",
               "filter": "resampy_kaiser_best.bin"}
+# Each variant's base files: v5dev has its own cond, DiT and reference encoder (docs/usage.md:50-52).
+VARIANT_FILES = {"v5turbo": BASE_FILES,
+                 "v5dev": {**BASE_FILES, "cond": "gsv-v5dev-cond-f16.gguf", "dit": "gsv-v5dev-dit-f16all.gguf",
+                           "refcode": "gsv-v5dev-refcode.gguf"}}
 # warm's line by voice language (protocol/character-library/constants.json); another language warms with the
 # voice's reference text.
 WARM_TEXTS = {"zh": "你好。", "ja": "こんにちは。"}
@@ -60,7 +65,8 @@ class VoiceModel:
 
 def voice_model(repository, voice, language):
     """The VoiceModel of the package whose voice component speaks as voice with a model in language: the package whose
-    id is voice, else the only other available one; None when none or several do."""
+    id is voice, else the only other available one; None when none or several do. A model of a variant this engine
+    does not know is none, with a warning."""
     def model(cid):
         package = repository.package(cid)
         component = package.components.get("voice")
@@ -68,6 +74,10 @@ def voice_model(repository, voice, language):
             return None
         entry = component["model"]["languages"].get(language)
         if entry is None:
+            return None
+        if component["model"]["variant"] not in VARIANT_FILES:
+            logging.getLogger(__name__).warning("%s %s: voice model variant %r unknown; its lines stay text only",
+                                                package.id, package.version, component["model"]["variant"])
             return None
         return VoiceModel(package.id, language, package.version, component["model"]["variant"],
                           package.resolve(entry["ar"]), package.resolve(entry["reference"]),
@@ -83,7 +93,7 @@ def register(base_root, model):
     """Writes model's voice manifest under base_root unless it is there as is; the voice's name."""
     path = Path(base_root) / "voices" / f"{model.character}-{model.language}" / "manifest.json"
     document = {"name": model.name, "version": model.variant, "ar": plain_path(model.ar),
-                **{key: f"../../{name}" for key, name in BASE_FILES.items()}}
+                **{key: f"../../{name}" for key, name in VARIANT_FILES[model.variant].items()}}
     try:
         if json.loads(path.read_bytes()) == document:
             return model.name
@@ -182,6 +192,8 @@ class _Stream(ClauseStream):
         self._response = None  # the /tts response past its WAV header; None when closed before it
         self._odd = b""  # the first byte of a sample a read split
         self._url = None  # the ready gsv_server's URL once known
+        self._token = None  # its token
+        self._errors = None  # its count of failed syntheses before this stream's /tts
 
     def __next__(self):
         with self._lock:
@@ -197,6 +209,11 @@ class _Stream(ClauseStream):
                 if not data:
                     if self._odd and not self._closed:
                         raise EngineError("bad_stream")
+                    if not self._closed:
+                        errors = self._server_errors(urlsplit(self._url), self._token)
+                        if errors is not None and errors != self._errors:
+                            raise EngineError("synthesis_failed")
+                    self._response = None
                     break
                 pcm = self._odd + data
                 cut = len(pcm) - len(pcm) % 2
@@ -251,18 +268,21 @@ class _Stream(ClauseStream):
         status = self._given or self._ready()
         if status is None:
             return None
-        self._url = status.url
+        self._url, self._token = status.url, status.token
         server = urlsplit(status.url)
         # An unknown name makes gsv_server scan voices/ again (gsv_server.cpp:987-1006); /tts would not.
         response = self._send(server, status.token, "GET", f"/set_gpt_weights?weights_path={quote(name, safe='')}")
         if response is None:
             return None
         response.read()
+        self._errors = self._server_errors(server, status.token)
+        if self._errors is None:
+            return None
         # Request fields: gsv_server.cpp:213-218 (parse_params), stream at :1166.
         overrides = request.tuning.get("inference_overrides", {})
         body = json.dumps({"text": request.text, "text_lang": request.text_language or request.language, "voice": name,
                            "ref_audio_path": plain_path(model.reference), "prompt_text": model.reference_text,
-                           "prompt_lang": request.language, "stream": True, **STREAM_DEFAULTS,
+                           "prompt_lang": request.language, "stream": True, **STREAM_DEFAULTS[model.variant],
                            **{key: overrides[key] for key in TUNING if key in overrides}}).encode()
         response = self._send(server, status.token, "POST", "/tts", body)
         if response is None:
@@ -277,6 +297,20 @@ class _Stream(ClauseStream):
                 or header[36:40] != b"data":
             raise EngineError("bad_stream")
         return response
+
+    def _server_errors(self, server, token):
+        """gsv_server's count of failed syntheses (GET /metrics), None when closed first. A stream whose synthesis
+        fails counts it and then ends as a whole one does (gsv_server.cpp:1150-1157)."""
+        response = self._send(server, token, "GET", "/metrics")
+        if response is None:
+            return None
+        try:
+            errors = json.loads(response.read()).get("errors")
+        except (ValueError, AttributeError) as e:
+            raise EngineError("bad_stream") from e
+        if type(errors) is not int:
+            raise EngineError("bad_stream")
+        return errors
 
     def _ready(self):
         """The processes' status once they are ready, None when closed first; EngineError when they failed or the

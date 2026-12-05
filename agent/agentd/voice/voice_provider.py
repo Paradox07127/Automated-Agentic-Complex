@@ -162,9 +162,10 @@ class EngineVoice(VoiceProvider):
     base_poll = BASE_POLL_S
 
     def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None, processes=None):
-        """processes: the GsvCppProcesses a local engine runs on, named "local-gsv"; None for a remote one."""
+        """processes: the GsvCppProcesses a local engine runs on, named "local-gsv"; None for a remote one. Only the
+        remote service stops when idle, so a local engine's state does not turn cold with time."""
         if processes is not None:
-            self.name = "local-gsv"
+            self.name, self.idle = "local-gsv", None
         super().__init__(clock)
         self.speech, self.ensurer, self.base, self.processes = speech, ensurer, base, processes
         self._base_lock = threading.Lock()

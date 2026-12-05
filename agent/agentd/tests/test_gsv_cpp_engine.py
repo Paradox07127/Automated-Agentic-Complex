@@ -93,6 +93,10 @@ class Case(unittest.TestCase):
         self.library.install(copy, replace=replace)
 
 
+def v5dev(definition, copy):
+    definition["components"]["voice"]["model"]["variant"] = "v5dev"
+
+
 def wav_header(fmt_size=16, fmt=1, channels=1, rate=48000, chunk=b"data"):
     return (b"RIFF" + struct.pack("<I", 0xFFFFFFFF) + b"WAVEfmt "
             + struct.pack("<IHHIIHH", fmt_size, fmt, channels, rate, rate * channels * 2, channels * 2, 16)
@@ -101,12 +105,14 @@ def wav_header(fmt_size=16, fmt=1, channels=1, rate=48000, chunk=b"data"):
 
 class Server:
     """A gsv_server double on a loopback port: /set_gpt_weights answers 200, POST /tts streams tts (its first 44 bytes,
-    then the rest), /health answers ready. While hold is set, /health and the stream after its first 44 bytes wait.
-    requests lists each (method, path)."""
+    then the rest), /health answers ready, /metrics its errors. While hold is set, /health and the stream after its
+    first 44 bytes wait. With fail set a stream counts an error before it ends, as gsv_server's does when synthesis
+    fails. requests lists each (method, path)."""
 
     def __init__(self, test, tts=b""):
         self.tts, self.requests = tts, []
         self.hold, self.go = threading.Event(), threading.Event()
+        self.errors, self.fail = 0, False
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -123,7 +129,8 @@ class Server:
                 owner.requests.append(("GET", self.path))
                 if self.path == "/health":
                     self.wait()
-                body = json.dumps({"ok": True, "engine": "ready", "sidecar": True}).encode()
+                body = json.dumps({"errors": owner.errors} if self.path == "/metrics" else
+                                  {"ok": True, "engine": "ready", "sidecar": True}).encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
@@ -141,6 +148,8 @@ class Server:
                             self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
                             self.wfile.flush()
                         self.wait()
+                    if owner.fail:
+                        owner.errors += 1
                     self.wfile.write(b"0\r\n\r\n")
                 except OSError:
                     pass
@@ -302,6 +311,23 @@ class EngineTest(Case):
         self.assertEqual((tts["body"].get("sample_steps"), tts["body"].get("cfg_rate")), (4, 0),
                          "a stream without them answers 200 with no audio")
 
+    def test_a_v5dev_voice_streams_with_the_v5dev_steps_and_cfg(self):
+        self.install_copy(v5dev, replace=True)
+        procs, relay, voice = self.make()
+        relay.speak("line-1", "你好。")
+        collect(relay, 60)
+        [tts] = self.records("tts")
+        self.assertEqual((tts["body"].get("sample_steps"), tts["body"].get("cfg_rate")), (32, 1.3))
+
+    def test_a_stream_whose_synthesis_fails_after_its_first_segment_is_not_complete(self):
+        procs, relay, voice = self.make(FAKE_GSV_TTS_FAIL="1")
+        relay.speak("line-1", "你好。")
+        lines = collect(relay, 60)
+        self.assertIsNone(c2.check([json.dumps(line) for line in lines]))
+        self.assertIn("audio", [line["event"] for line in lines])
+        self.assertEqual((lines[-1]["event"], lines[-1].get("reason")), ("cancelled", "error"),
+                         "the first segment's audio is not the whole clause")
+
     def test_a_voice_without_a_model_leaves_the_line_text_only(self):
         procs, relay, voice = self.make()
         relay.character = "voice_a"
@@ -359,6 +385,23 @@ class RegistrationTest(Case):
         self.assertIsNone(voice_model(self.repository, "voice_a", "zh"))
         self.assertIsNone(voice_model(self.repository, "voiced", "ja"))
 
+    def test_a_v5dev_package_registers_the_v5dev_base_files(self):
+        self.install_copy(v5dev, replace=True)
+        register(self.base.root, voice_model(self.repository, "voiced", "zh"))
+        document = json.loads(self.manifest().read_bytes())
+        self.assertEqual(document["version"], "v5dev")
+        self.assertEqual({key: document[key] for key in BASE_FILES},
+                         {**{key: f"../../{name}" for key, name in BASE_FILES.items()},
+                          "cond": "../../gsv-v5dev-cond-f16.gguf", "dit": "../../gsv-v5dev-dit-f16all.gguf",
+                          "refcode": "../../gsv-v5dev-refcode.gguf"})
+
+    def test_a_package_of_an_unknown_variant_has_no_model_and_says_so_once_in_the_log(self):
+        self.repository.package("voiced").components["voice"]["model"]["variant"] = "v6"  # as a tolerant load leaves it
+        with self.assertLogs("voice.providers.gsv_cpp", "WARNING") as logged:
+            self.assertIsNone(voice_model(self.repository, "voiced", "zh"))
+        self.assertEqual(len(logged.records), 1)
+        self.assertIn("v6", logged.output[0])
+
 
 class StreamTest(Case):
     """One clause stream against a gsv_server double that is ready at once."""
@@ -383,7 +426,7 @@ class StreamTest(Case):
         engine.warm("voiced", "zh")
         self.assertEqual(processes.starts, 0, "no supervisor start")
         self.assertEqual(server.requests, [("GET", f"/set_gpt_weights?weights_path={self.voice_name()}"),
-                                           ("POST", "/tts")])
+                                           ("GET", "/metrics"), ("POST", "/tts"), ("GET", "/metrics")])
 
     def stream(self, engine):
         stream = engine.synthesize_clause(clause())
@@ -412,6 +455,19 @@ class StreamTest(Case):
     def test_an_end_with_half_a_sample_is_a_bad_stream(self):
         server, processes, engine = self.engine(wav_header() + bytes(4801))
         self.assertEqual(self.failure(engine), "bad_stream")
+
+    def test_a_whole_sample_end_the_server_counted_as_an_error_is_a_failed_synthesis(self):
+        server, processes, engine = self.engine(wav_header() + bytes(4800))
+        server.errors, server.fail = 5, True
+        self.assertEqual(self.failure(engine), "synthesis_failed")
+
+    def test_a_voice_of_an_unknown_variant_is_text_only_and_asks_the_server_nothing(self):
+        server, processes, engine = self.engine(wav_header() + bytes(4800))
+        self.repository.package("voiced").components["voice"]["model"]["variant"] = "v6"
+        with self.assertLogs("voice.providers.gsv_cpp", "WARNING"):
+            self.assertEqual(self.failure(engine), "no_voice_model")
+            engine.warm("voiced", "zh")
+        self.assertEqual(server.requests, [])
 
     def test_a_timed_out_stream_makes_the_next_health_check_ask_the_server(self):
         server, processes, engine = self.engine(wav_header() + bytes(4800))

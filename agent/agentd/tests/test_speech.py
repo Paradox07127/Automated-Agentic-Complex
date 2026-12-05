@@ -573,6 +573,15 @@ class UtteranceTest(unittest.TestCase):
         utterance_id, _ = self.spoken(relay, ["Opened Chrome, ", "3 new PRs."])
         self.assertEqual(self.states(relay, utterance_id, 2), ["ready"] * 2)
         self.assertEqual([b["text"] for _, b in tts.bodies], ["Opened Chrome, ", "3 new PRs."])
+        self.assertEqual([b["language"] for _, b in tts.bodies], ["zh", "zh"], "the service has no English voice")
+
+    def test_a_japanese_reply_asks_the_service_for_the_voice_in_japanese(self):
+        tts, relay = self.relay()
+        relay.text_language = lambda: "ja"
+        utterance_id, _ = self.spoken(relay, ["こんにちは。"])
+        self.states(relay, utterance_id, 1)
+        self.assertEqual([(b["character"], b["language"], b["text"]) for _, b in tts.bodies],
+                         [("voice_a", "ja", "こんにちは。")])
 
     def test_a_bad_stream_line_ends_the_utterance_and_the_next_one_still_synthesizes(self):
         tts, relay = self.relay(fail={0: lambda lines: [lines[0], []]})

@@ -1,5 +1,5 @@
 """Stands in for gsv.cpp's gsv_server and tools/text_sidecar.py: the same flags, /health and --parent-pid watchdog;
-the server also answers GET /set_gpt_weights and POST /tts with stream: true as gsv_server does.
+the server also answers GET /set_gpt_weights, GET /metrics and POST /tts with stream: true as gsv_server does.
 
 The first argument picks the program: "server" or "sidecar". Environment:
 FAKE_GSV_RECORD     a file that gets one JSON line per start, {"who", "pid", "argv"}, and per /tts request ("tts", with
@@ -9,6 +9,8 @@ FAKE_GSV_SERVER_EXIT  set: the server prints a load error and exits 1, as when t
 FAKE_GSV_SIDECAR_NEVER_READY  set: the sidecar's /health keeps saying ready: false
 FAKE_GSV_TTS_STATUS  an HTTP status /tts answers with a sidecar error instead of audio
 FAKE_GSV_TTS_EMPTY  set: the stream ends after its WAV header, as when synthesis fails once streaming
+FAKE_GSV_TTS_FAIL   set: synthesis fails after the first segment; the stream counts it in /metrics' errors and then
+                    ends as a whole one does (gsv_server.cpp:1150-1157)
 FAKE_GSV_TTS_HOLD   set: the stream keeps sending segments until the client disconnects
 FAKE_GSV_HIDE_VOICES  set: a rescan finds no voice under <models>/voices"""
 import argparse
@@ -174,6 +176,7 @@ def server(argv):
                 names.add(json.load(file).get("name", os.path.basename(os.path.dirname(path))))
         return names
     voices = scan()
+    errors = 0
 
     def authorized(handler):
         """Every route but /health needs the bearer token (gsv_server.cpp:829-836, svc_core.h:405-410)."""
@@ -194,7 +197,13 @@ def server(argv):
                 return error(handler, 400, "bad_request", f"unknown voice '{want}'")
         answer(handler, 200, {"voice": want, "load_ms": 0.0})
 
+    def metrics(handler):
+        if not authorized(handler):
+            return
+        answer(handler, 200, {"tts_requests": 0, "errors": errors})
+
     def tts(handler):
+        nonlocal errors
         if not authorized(handler):
             return
         body = json.loads(handler.rfile.read(int(handler.headers["Content-Length"])))
@@ -227,6 +236,9 @@ def server(argv):
                 while index < SEGMENTS or os.environ.get("FAKE_GSV_TTS_HOLD") and time.monotonic() < deadline:
                     chunk(segment_pcm(index))
                     index += 1
+                    if os.environ.get("FAKE_GSV_TTS_FAIL"):
+                        errors += 1
+                        break
                     if os.environ.get("FAKE_GSV_TTS_HOLD"):
                         time.sleep(0.05)
             chunk(b"")
@@ -234,7 +246,7 @@ def server(argv):
             record("tts-disconnected")
     serve(int(values["--port"]), lambda: {"ok": True, "engine": "ready", "voice": "default",
                                           "sidecar": sidecar_alive(), "queue": 0},
-          {("GET", "/set_gpt_weights"): set_gpt_weights, ("POST", "/tts"): tts})
+          {("GET", "/set_gpt_weights"): set_gpt_weights, ("GET", "/metrics"): metrics, ("POST", "/tts"): tts})
 
 
 if __name__ == "__main__":

@@ -397,6 +397,13 @@ class LocalEngineTest(unittest.TestCase):
         voice = self.voice((True, None))
         self.assertEqual((voice.name, voice.state().provider), ("local-gsv", "local-gsv"))
 
+    def test_an_idle_hour_leaves_it_ready(self):
+        clock = Clock()
+        voice = self.voice((True, None), clock=clock)
+        voice.on_speech("speech.finished", {"total_samples": 10})
+        clock.now += IDLE + 1
+        self.assertEqual(voice.state().state, "ready", "its processes stay loaded: no remote idle stop")
+
     def test_a_probe_before_its_first_line_is_cold(self):
         for why, expected in (("base_not_ready", "cold"), ("engine_stopped", "cold"),
                               ("engine_failed", "unreachable")):

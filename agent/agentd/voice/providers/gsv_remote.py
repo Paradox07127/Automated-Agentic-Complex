@@ -5,6 +5,7 @@ import threading
 import time
 
 from infra.platform import interrupt_socket
+from voice.packs import LANGUAGES as PACK_LANGUAGES
 from voice.providers.base import C2Line, ClauseStream, EngineError
 from voice.speech import CUT_POLL, connect, health, request_stream
 
@@ -38,7 +39,10 @@ class GsvRemoteEngine:
 class _Stream(ClauseStream):
     def __init__(self, endpoint, request):
         self.endpoint = endpoint
-        self.body = json.dumps({"character": request.voice, "language": request.language, "text": request.text,
+        # The service reads text in the voice's language and takes no other; a reply in another language a voice
+        # pack can have asks for the voice in that one.
+        language = request.text_language if request.text_language in PACK_LANGUAGES else request.language
+        self.body = json.dumps({"character": request.voice, "language": language, "text": request.text,
                                 "accelerated": True, **request.tuning, **request.ids, **(request.v2 or {}),
                                 "expires_at_ms": request.expires_at_ms}).encode()
         self.expires_at_ms = request.expires_at_ms

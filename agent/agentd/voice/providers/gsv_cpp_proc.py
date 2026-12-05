@@ -154,10 +154,12 @@ class GsvCppProcesses:
                         raise
                     reason = ended.reason
                 finally:
+                    # Out of READY with its url, so no caller takes the ending run as ready.
+                    self._set(state=STOPPED if stop.is_set() else STARTING, url=None, token=None)
                     for name in ("server", "sidecar"):
                         if name in procs:
                             _terminate(procs[name], self.TERM_S)
-                    self._set(url=None, token=None, server_pid=None, sidecar_pid=None)
+                    self._set(server_pid=None, sidecar_pid=None)
                 if ready_at and time.monotonic() - ready_at[0] >= self.STABLE_S:
                     crashes = 0
                 crashes += 1

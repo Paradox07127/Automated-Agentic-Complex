@@ -6,6 +6,7 @@ import secrets
 import time
 from urllib.parse import parse_qs, urlparse
 
+from character.binding import DEFAULT_PROVIDER
 from daemon.constants import FEEDBACK, MAX_SAY, say_text
 from voice.providers.base import ClauseRequest, EngineError
 from voice.providers.c2_writer import c2_items
@@ -373,11 +374,13 @@ class SpeechMixin:
         if stores is None:
             return
         try:
-            voice = stores[0].voice(body["character"])
+            voice, provider = stores[0].voice(body["character"]), stores[0].provider(body["character"])
         except ValueError:
             return self._json(404, {"error": "unknown_character"})
         if voice is None:
             return self._json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "no_voice"})
+        if provider != DEFAULT_PROVIDER:  # the remote service has no voice of another engine
+            return self._json(409, {"error": "local_engine"})
         fields = request_fields(body["tuning"])
         self._json(200, started(relay, lambda: preview(relay_url(relay), relay.token, *voice, text, fields),
                                 lambda r: r["reason"] in ("unreachable", "timeout")))

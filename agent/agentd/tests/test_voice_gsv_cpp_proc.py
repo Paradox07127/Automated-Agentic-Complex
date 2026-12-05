@@ -175,6 +175,23 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.assertEqual([start["who"] for start in self.starts()],
                          ["list-devices", "sidecar", "server", "sidecar", "server"])
 
+    def test_no_status_is_ready_without_a_url_through_a_crash_and_a_stop(self):
+        procs = self.make()
+        published, publish = [], procs._set
+
+        def recording(**fields):
+            with procs._cond:
+                publish(**fields)
+                published.append(procs.status())
+        procs._set = recording
+        procs.start()
+        first = self.wait_state(procs, READY)
+        os.kill(first.server_pid, signal.SIGKILL if hasattr(signal, "SIGKILL") else signal.SIGTERM)
+        self.assertIsNotNone(procs.wait_for(lambda status: status.state == READY and status.server_pid not in
+                                            (None, first.server_pid), 30), procs.status())
+        procs.stop()
+        self.assertEqual([status for status in published if status.state == READY and status.url is None], [])
+
     def test_crash_loop_fails_with_the_last_reason(self):
         procs = self.make(FAKE_GSV_SERVER_EXIT="1")
         procs.MAX_CRASHES = 3
