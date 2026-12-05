@@ -1,7 +1,7 @@
-// config.json's agentd settings as agentd is launched with and takes live: settings.ts defaults, wrong types refused.
+// config.json's agentd settings as agentd is launched with and takes live: settings.ts defaults, a wrong type at its default.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agentdLive, ConfigError } from '../src/common/config.ts';
+import { agentdLive } from '../src/common/config.ts';
 
 test('a missing key takes its default', () => {
   assert.deepEqual(agentdLive({}), {
@@ -10,11 +10,13 @@ test('a missing key takes its default', () => {
   });
 });
 
-test('a stored value is kept, an unknown preset falls back and a wrong type is refused', () => {
+test('a stored value is kept, an unknown preset falls back and a wrong type takes its default with a warning', () => {
   const flipped = { mute: true, proactive_speech: false, interaction_preset: 'active', redact_sensitive: false, share_page_text: true,
     share_window_text: true, share_typed_text: true, share_agent_sessions: true, share_screenshots: true };
   assert.deepEqual(agentdLive(flipped), flipped);
   assert.equal(agentdLive({ interaction_preset: 'loud' }).interaction_preset, 'balanced');
-  assert.throws(() => agentdLive({ mute: 'yes' }), ConfigError);
-  assert.throws(() => agentdLive({ interaction_preset: 3 }), ConfigError);
+  const warnings: string[] = [];
+  const live = agentdLive({ mute: 'yes', interaction_preset: 3 }, warnings);
+  assert.deepEqual([live.mute, live.interaction_preset], [false, 'balanced']);
+  assert.deepEqual(warnings, ['字段 interaction_preset 类型错误，用默认值', '字段 mute 类型错误，用默认值']);
 });

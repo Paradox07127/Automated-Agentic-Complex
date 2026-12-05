@@ -5,7 +5,8 @@ import {
   type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, parseConfig, parseVulkanFrame,
   type ShellPlatform,
 } from '../common/config.ts';
-import { containedPath, ownedDefinition, readCatalogDocument, readCatalogEntry } from './catalog.ts';
+import { containedPath, readCatalogDocument, readCatalogEntry } from './catalog.ts';
+import { appendLog } from './log.ts';
 import { defaultDirs, shellPlatform } from './platform/index.ts';
 
 export const DEFAULT_SUPPORT_DIR = defaultDirs().supportDir;
@@ -61,9 +62,8 @@ export function readCatalog(path: string, platform: ShellPlatform): Catalog | nu
       const frame = parseVulkanFrame(readFileSync(bundle, 'utf8'), id);
       // efw checks the frame table itself (exit 78), so a missing one fails only this character's renderer.
       return [{ id, name, renderEnabled, vulkanPackage: frame === null ? null : dirname(dirname(containedPath(pkgDir, join(dirname(nativeBundle), frame)))) }];
-    } catch (e) {
-      if (!(e instanceof CatalogError || e instanceof ConfigError) || !ownedDefinition(doc.root, entry)) throw e;
-      // Keep the host and its recovery tools reachable when one owned package cannot start.
+    } catch {
+      // Keep the host and its recovery tools reachable when one package cannot start.
       damagedCharacters.push(entry.id);
       return [];
     }
@@ -81,12 +81,8 @@ export function loadConfig(path: string, platform: ShellPlatform = shellPlatform
   } catch {
     throw new ConfigError(`找不到配置文件 ${path}`);
   }
-  try {
-    return parseConfig(text, { supportDir: DEFAULT_SUPPORT_DIR, agentdStateDir: DEFAULT_AGENTD_STATE_DIR,
-      catalog: (p) => readCatalog(p, platform), platform });
-  } catch (e) {
-    // A library file that cannot be read.
-    if (e instanceof ConfigError) throw e;
-    throw new ConfigError(e instanceof Error ? e.message : String(e));
-  }
+  const config = parseConfig(text, { supportDir: DEFAULT_SUPPORT_DIR, agentdStateDir: DEFAULT_AGENTD_STATE_DIR,
+    catalog: (p) => readCatalog(p, platform), platform });
+  for (const warning of config.warnings) appendLog(config.supportDir, 'companion', `WARN config ${warning}`);
+  return config;
 }

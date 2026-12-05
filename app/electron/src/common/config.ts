@@ -81,15 +81,15 @@ export class ServiceRecordError extends Error {
   }
 }
 
-/** `v` as a record of service `id`; an absent field is its default. Throws `ServiceRecordError`. */
-export function serviceRecord(id: ServiceId, v: unknown): ServiceRecord {
+/** `v` as a record of service `id`; an absent field is its default, a field of the wrong type too, with a line in `warnings`.
+ *  Throws `ServiceRecordError`. */
+export function serviceRecord(id: ServiceId, v: unknown, warnings: string[] = []): ServiceRecord {
   if (!isObject(v)) throw new ServiceRecordError('', `服务 ${id} 不是对象`);
-  const unknown = Object.keys(v).find((k) => !Object.hasOwn(SERVICE_DEFAULTS[id], k));
-  if (unknown !== undefined) throw new ServiceRecordError(unknown, `服务 ${id} 没有字段 ${unknown}`);
   const field = <T>(key: keyof ServiceRecord, ok: (x: unknown) => x is T): T => {
     if (!Object.hasOwn(v, key)) return SERVICE_DEFAULTS[id][key] as T;
-    if (!ok(v[key])) throw new ServiceRecordError(key, `服务 ${id} 的 ${key} 类型错误`);
-    return v[key];
+    if (ok(v[key])) return v[key];
+    warnings.push(`服务 ${id} 的 ${key} 类型错误，用默认值`);
+    return SERVICE_DEFAULTS[id][key] as T;
   };
   const isString = (x: unknown): x is string => typeof x === 'string';
   const r: ServiceRecord = {
@@ -115,14 +115,17 @@ export function serviceRecord(id: ServiceId, v: unknown): ServiceRecord {
   return r;
 }
 
-const services: Check<Record<ServiceId, ServiceRecord>> = (v, path) => {
+/** A record that does not hold is its default, with a line in `warnings`. */
+const services = (warnings: string[]): Check<Record<ServiceId, ServiceRecord>> => (v, path) => {
   if (!isObject(v)) throw typeError(path);
   return Object.fromEntries(SERVICE_IDS.map((id) => {
     if (!Object.hasOwn(v, id)) return [id, SERVICE_DEFAULTS[id]];
     try {
-      return [id, serviceRecord(id, v[id])];
+      return [id, serviceRecord(id, v[id], warnings)];
     } catch (e) {
-      throw new ConfigError((e as Error).message);
+      if (!(e instanceof ServiceRecordError)) throw e;
+      warnings.push(`${e.message}，用默认值`);
+      return [id, SERVICE_DEFAULTS[id]];
     }
   })) as Record<ServiceId, ServiceRecord>;
 };
@@ -130,26 +133,13 @@ const services: Check<Record<ServiceId, ServiceRecord>> = (v, path) => {
 /** The platform a caller passes in. */
 export type ShellPlatform = 'mac' | 'windows';
 
-export class ConfigError extends Error {
-  /** The config.json key whose file is gone, and the path it names. */
-  readonly missingKey?: string;
-  readonly missingPath?: string;
-
-  constructor(message: string, missing?: { key: string; path: string }) {
-    super(message);
-    this.missingKey = missing?.key;
-    this.missingPath = missing?.path;
-  }
-}
+export class ConfigError extends Error {}
 
 /** A character library that does not validate; `reason` is CharacterAssets' code, e.g. `unsupported_catalog_schema`. */
 export class CatalogError extends Error {}
 
 /** The companion.log line for a launch config that failed. */
 export function configLogLine(error: unknown): string {
-  if (error instanceof ConfigError && error.missingKey !== undefined && error.missingPath !== undefined) {
-    return `ERROR config ${error.missingKey} missing: ${error.missingPath}`;
-  }
   return `ERROR config ${error instanceof Error ? error.message : String(error)}`;
 }
 
@@ -175,7 +165,7 @@ export interface Catalog {
 export interface ConfigContext {
   supportDir: string;
   agentdStateDir: string;
-  /** Reads the library at `path`; null when the file does not exist. Throws `CatalogError` when it does not validate. */
+  /** Reads the library at `path`; null when the file does not exist. Throws when it cannot be read. */
   catalog(path: string): Catalog | null;
   /** Absent is macOS. */
   platform?: ShellPlatform;
@@ -222,6 +212,8 @@ export interface Config {
   devResources: string | null;
   /** agentd's `--component-index`; null leaves the launch's default. */
   componentsIndex: string | null;
+  /** The keys read at their defaults because their values did not hold, and a library that could not be read. */
+  warnings: string[];
 }
 
 type Check<T> = (v: unknown, path: string) => T;
@@ -261,26 +253,32 @@ function required<T>(o: JsonObject, key: string, check: Check<T>, path = key): T
   return check(o[key], path);
 }
 
-/** Absent or null is undefined, another type is 类型错误. */
-function optional<T>(o: JsonObject, key: string, check: Check<T>, path = key): T | undefined {
+/** Absent or null is undefined; a value that does not hold is undefined too, with a line in `warnings`. */
+function optional<T>(o: JsonObject, key: string, check: Check<T>, warnings: string[], path = key): T | undefined {
   if (!Object.hasOwn(o, key) || o[key] === null) return undefined;
-  return check(o[key], path);
+  try {
+    return check(o[key], path);
+  } catch (e) {
+    if (!(e instanceof ConfigError)) throw e;
+    warnings.push(`${e.message}，用默认值`);
+    return undefined;
+  }
 }
 
-function avatarCharacter(v: unknown, path: string): AvatarCharacter {
+function avatarCharacter(v: unknown, path: string, warnings: string[]): AvatarCharacter {
   if (!isObject(v)) throw typeError(path);
   return {
     id: required(v, 'id', str, `${path}.id`),
     name: required(v, 'name', str, `${path}.name`),
     avatarApp: required(v, 'avatar_app', str, `${path}.avatar_app`),
-    avatarArgs: optional(v, 'avatar_args', strings, `${path}.avatar_args`) ?? [],
+    avatarArgs: optional(v, 'avatar_args', strings, warnings, `${path}.avatar_args`) ?? [],
   };
 }
 
 /** settings.ts defaults by config key. */
 const DEFAULTS = current({}, null).values;
 
-/** Decodes config.json text; throws `ConfigError`. */
+/** Decodes config.json text; throws `ConfigError` only when it is no JSON object or lacks a key agentd cannot start without. */
 export function parseConfig(text: string, ctx: ConfigContext): Config {
   let o: unknown;
   try {
@@ -289,32 +287,26 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     throw new ConfigError('JSON 无效');
   }
   if (!isObject(o)) throw typeError('');
-  let characterCatalog = optional(o, 'character_catalog', str) ?? null;
-  let characters: AvatarCharacter[];
-  const list = optional(o, 'characters', (v, path) => {
+  const warnings: string[] = [];
+  const characterCatalog = optional(o, 'character_catalog', str, warnings) ?? null;
+  let characters = optional(o, 'characters', (v, path) => {
     if (!Array.isArray(v)) throw typeError(path);
-    return v.map((x, i) => avatarCharacter(x, `${path}.Index ${i}`));
-  });
-  if (list !== undefined) {
-    characters = list;
-  } else if (characterCatalog === null) {
-    throw new ConfigError('缺少字段 characters');
-  } else {
-    characters = [];
-  }
+    return v.map((x, i) => avatarCharacter(x, `${path}.Index ${i}`, warnings));
+  }, warnings) ?? [];
+  const avatarAppKey = optional(o, 'avatar_app', str, warnings);
   let catalogDefault: string | null = null;
   let damagedCharacters: string[] | undefined;
   let damagedDefault: string | undefined;
   if (characterCatalog !== null) {
-    let loaded: Catalog | null;
+    let loaded: Catalog | null = null, reason = '不存在';
     try {
       loaded = ctx.catalog(characterCatalog);
     } catch (e) {
-      if (e instanceof CatalogError) throw new ConfigError(`角色目录无效：${e.message}`);
-      throw e;
+      reason = e instanceof Error ? e.message : String(e);
     }
     if (loaded === null) {
-      throw new ConfigError(`角色目录不存在：${characterCatalog}`, { key: 'character_catalog', path: characterCatalog });
+      warnings.push(`角色目录读不了，没有角色：${characterCatalog}：${reason}`);
+      loaded = { characters: [], defaultCharacterID: null };
     }
     // On Windows, efw takes the character directory, and draws only a character whose bundle entry has `vulkan_frame`;
     // `--package-of` names every such character's directory, for set_character.
@@ -324,7 +316,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
       ? { args: ['--character-catalog', catalogPath], renderEnabled: c.renderEnabled }
       : { args: c.vulkanPackage ? ['--package', c.vulkanPackage, ...packageOf] : [], renderEnabled: c.renderEnabled && !!c.vulkanPackage }));
     // Text-only characters start no renderer, so a library of only them needs no host.
-    const host = optional(o, 'avatar_app', str) ?? characters[0]?.avatarApp;
+    const host = avatarAppKey ?? characters[0]?.avatarApp;
     if (host === undefined && launches.some((l) => l.renderEnabled)) throw new ConfigError('角色目录需要 avatar_app');
     characters = loaded.characters.map((c, i) => ({ id: c.id, name: c.name, avatarApp: host ?? '',
       avatarArgs: launches[i]!.args, renderEnabled: launches[i]!.renderEnabled }));
@@ -332,68 +324,60 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     damagedCharacters = loaded.damagedCharacters;
     damagedDefault = loaded.damagedDefault;
   }
-  const requested = optional(o, 'character', str);
+  const requested = optional(o, 'character', str, warnings);
   const damagedStartup = requested !== undefined && damagedCharacters?.includes(requested) ? requested :
     requested !== undefined && characters.some((c) => c.id === requested) ? undefined : damagedDefault;
-  let character: string, avatarApp: string;
-  if (characters.length === 0 && characterCatalog !== null) {
-    // A library without characters: no avatar starts until a character package is imported.
-    character = '';
-    avatarApp = optional(o, 'avatar_app', str) ?? '';
-  } else {
-    const first = characters[0];
-    if (first === undefined) throw new ConfigError('characters 为空');
-    const chosen = (requested !== undefined ? characters.find((c) => c.id === requested) : undefined)
-      ?? (catalogDefault !== null ? characters.find((c) => c.id === catalogDefault) : undefined)
-      ?? first;
-    character = chosen.id;
-    avatarApp = chosen.avatarApp;
-  }
-  const avatarExecutable = optional(o, 'avatar_executable', str) ?? null;
+  const chosen = (requested !== undefined ? characters.find((c) => c.id === requested) : undefined)
+    ?? (catalogDefault !== null ? characters.find((c) => c.id === catalogDefault) : undefined)
+    ?? characters[0];
+  // Without characters no avatar starts until a character package is imported.
+  const character = chosen?.id ?? '';
+  const avatarApp = chosen?.avatarApp ?? avatarAppKey ?? '';
+  const avatarExecutable = optional(o, 'avatar_executable', str, warnings) ?? null;
   const agentdDir = required(o, 'agentd_dir', str);
   const python = required(o, 'python', str);
-  const agentdLauncher = optional(o, 'agentd_launcher', str) ?? null;
-  const harnessSites = optional(o, 'harness_sites', stringMap) ?? {};
-  const gsvServer = optional(o, 'gsv_server', str) ?? '';
-  const gsvSidecarScript = optional(o, 'gsv_sidecar_script', str) ?? '';
-  const missingComponents = optional(o, 'missing_components', stringMap) ?? {};
+  const agentdLauncher = optional(o, 'agentd_launcher', str, warnings) ?? null;
+  const harnessSites = optional(o, 'harness_sites', stringMap, warnings) ?? {};
+  const gsvServer = optional(o, 'gsv_server', str, warnings) ?? '';
+  const gsvSidecarScript = optional(o, 'gsv_sidecar_script', str, warnings) ?? '';
+  const missingComponents = optional(o, 'missing_components', stringMap, warnings) ?? {};
   // A character_catalog that loaded is a library, also one the user set after the launch that wrote character_library_missing.
-  const characterLibraryMissing = characterCatalog === null ? optional(o, 'character_library_missing', strings) ?? [] : [];
+  const characterLibraryMissing = characterCatalog === null ? optional(o, 'character_library_missing', strings, warnings) ?? [] : [];
   const agentdPort = required(o, 'agentd_port', int);
-  const supportDir = optional(o, 'support_dir', str) ?? ctx.supportDir;
-  const live = agentdLive(o);
+  const supportDir = optional(o, 'support_dir', str, warnings) ?? ctx.supportDir;
+  const live = agentdLive(o, warnings);
   const interactionPreset = live.interaction_preset;
-  const pluginsOn = optional(o, 'plugins', plugins) ?? DEFAULT_PLUGINS;
+  const pluginsOn = optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS;
   const sharePageText = live.share_page_text;
   const shareWindowText = live.share_window_text;
   const shareTypedText = live.share_typed_text;
-  const shareActions = optional(o, 'share_actions', bool) ?? DEFAULTS.share_actions as boolean;
+  const shareActions = optional(o, 'share_actions', bool, warnings) ?? DEFAULTS.share_actions as boolean;
   const shareAgentSessions = live.share_agent_sessions;
   const shareScreenshots = live.share_screenshots;
   const redactSensitive = live.redact_sensitive;
   const proactiveSpeech = live.proactive_speech;
-  const proxy = optional(o, 'proxy_url', str) ?? '';
+  const proxy = optional(o, 'proxy_url', str, warnings) ?? '';
   const proxyUrl = validProxyUrl(proxy) ? canonicalProxyUrl(proxy) : '';
   const mute = live.mute;
-  const agentdStateDir = optional(o, 'agentd_state_dir', str) ?? ctx.agentdStateDir;
-  const servicesOn = optional(o, 'services', services) ?? SERVICE_DEFAULTS;
-  const devResources = optional(o, 'dev_resources', str) ?? null;
-  const componentsIndex = optional(o, 'components_index', indexUrl) ?? null;
+  const agentdStateDir = optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir;
+  const servicesOn = optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS;
+  const devResources = optional(o, 'dev_resources', str, warnings) ?? null;
+  const componentsIndex = optional(o, 'components_index', indexUrl, warnings) ?? null;
   return {
     characters, characterCatalog, character, avatarApp, avatarExecutable, agentdDir, python, agentdLauncher, harnessSites, gsvServer, gsvSidecarScript,
     ...(damagedCharacters !== undefined && { damagedCharacters }),
     ...(damagedStartup !== undefined && { damagedStartup }),
     missingComponents, characterLibraryMissing, agentdPort, supportDir, interactionPreset, plugins: pluginsOn,
     sharePageText, shareWindowText, shareTypedText, shareActions, shareAgentSessions, shareScreenshots, redactSensitive, proactiveSpeech,
-    proxyUrl, mute, agentdStateDir, services: servicesOn, devResources, componentsIndex,
+    proxyUrl, mute, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
   };
 }
 
 /** The agentd settings it launches with (agentd.ts agentdArguments) and takes live (`PUT /settings/live`), from config.json's
- *  top level; throws ConfigError on a wrong type. */
-export function agentdLive(o: JsonObject) {
-  const flag = (key: string) => optional(o, key, bool) ?? DEFAULTS[key] as boolean;
-  const preset = optional(o, 'interaction_preset', str);
+ *  top level; a value of the wrong type is its default, with a line in `warnings`. */
+export function agentdLive(o: JsonObject, warnings: string[] = []) {
+  const flag = (key: string) => optional(o, key, bool, warnings) ?? DEFAULTS[key] as boolean;
+  const preset = optional(o, 'interaction_preset', str, warnings);
   return {
     mute: flag('mute'),
     proactive_speech: flag('proactive_speech'),
@@ -457,8 +441,7 @@ export function startupCharacter(config: Config, last: string | undefined): stri
 }
 
 export function catalogDocumentFromObject(doc: unknown): { entries: { id: string; definition: string }[]; defaultCharacter: string | null } {
-  if (!isObject(doc) || doc.schema !== 'endfield-character-library/v1') throw new CatalogError('unsupported_catalog_schema');
-  if (!Array.isArray(doc.characters)) throw new CatalogError('unsupported_catalog_schema');
+  if (!isObject(doc) || !Array.isArray(doc.characters)) throw new CatalogError('unsupported_catalog_schema');
   const entries = doc.characters.map((e) => {
     if (!isObject(e) || typeof e.id !== 'string' || !isObject(e.definition) || typeof e.definition.file !== 'string') {
       throw new CatalogError('catalog_character_identity_mismatch');
@@ -498,7 +481,7 @@ export function parseVulkanFrame(text: string, entryID: string): string | null {
   } catch {
     throw new ConfigError('JSON 无效');
   }
-  const entries = isObject(doc) && doc.schema === 'metal-native-character-bundle/v1' && Array.isArray(doc.characters) ? doc.characters : [];
+  const entries = isObject(doc) && Array.isArray(doc.characters) ? doc.characters : [];
   const entry: unknown = entries.length === 1 ? entries[0] : undefined;
   if (!isObject(entry) || entry.id !== entryID) throw new CatalogError('native_character_identity_mismatch');
   if (entry.vulkan_frame === undefined) return null;

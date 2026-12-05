@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,8 @@ import { type Catalog, CatalogError, componentStoreDir, type ConfigContext, conf
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from '../src/main/config.ts';
+import { flushLogs } from '../src/main/log.ts';
+import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
 import { defaultDirs, windowsFolders } from '../src/main/platform/index.ts';
 import { hostSocketPath } from '../src/main/renderer/link.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
@@ -73,40 +75,38 @@ test('agentd gets --gsv-server, --gsv-sidecar-python <config.python> and --gsv-s
   assert.deepEqual(gsv({}), []);
   assert.deepEqual(gsv({ gsv_server: server, gsv_sidecar_script: '' }), []);
   assert.deepEqual(gsv({ gsv_server: '', gsv_sidecar_script: script }), []);
-  fails({ ...ASTER, gsv_server: 1 }, '字段 gsv_server 类型错误');
 });
 
-test('required keys are reported as 缺少字段', () => {
+test('only the keys agentd cannot start without are required; without characters there is none', () => {
   for (const key of Object.keys(BASE)) {
     const o: Record<string, unknown> = { ...BASE, characters: [{ id: 'a', name: 'A', avatar_app: '/A.app' }] };
     delete o[key];
     fails(o, `缺少字段 ${key}`);
   }
-  fails(BASE, '缺少字段 characters');
-  fails({ ...BASE, characters: [{ name: 'A', avatar_app: '/A.app' }] }, '缺少字段 id');
+  assert.deepEqual([parse(BASE).characters, parse(BASE).character, parse(BASE).avatarApp, parse(BASE).warnings], [[], '', '', []]);
+  const nameless = parse({ ...BASE, characters: [{ name: 'A', avatar_app: '/A.app' }] });
+  assert.deepEqual([nameless.characters, nameless.warnings], [[], ['缺少字段 id，用默认值']]);
 });
 
-test('values of the wrong type are 字段 <path> 类型错误, with coding paths', () => {
+test('a required value of the wrong type is 字段 <path> 类型错误', () => {
   fails({ ...ASTER, agentd_port: '48810' }, '字段 agentd_port 类型错误');
   fails({ ...ASTER, agentd_port: null }, '字段 agentd_port 类型错误');
-  fails({ ...ASTER, characters: [{ id: 3, name: 'A', avatar_app: '/A.app' }] }, '字段 characters.Index 0.id 类型错误');
-  fails({ ...ASTER, harness_sites: { 'harness.pi': 1 } }, '字段 harness_sites.harness.pi 类型错误');
-  fails({ ...ASTER, share_page_text: 'yes' }, '字段 share_page_text 类型错误');
-  fails({ ...ASTER, redact_sensitive: 'no' }, '字段 redact_sensitive 类型错误');
   // Keys this shell does not read are not checked.
   assert.equal(parse({ ...ASTER, voice_hotkey: 1, screen_context_level: 1, battery_low_fps: 'x', viewport: 1, notify_done: 1,
     system_notifications: 'x' }).character, 'aster');
   assert.throws(() => parseConfig('{', ctx()), { message: 'JSON 无效' });
 });
 
-test('characters: empty, fallback on unknown selection, and the library errors', () => {
-  fails({ ...BASE, characters: [] }, 'characters 为空');
+test('characters: empty, fallback on unknown selection, and the library that does not read', () => {
+  assert.equal(parse({ ...BASE, characters: [] }).character, '');
   assert.equal(parse({ ...BASE, characters: [{ id: 'a', name: 'A', avatar_app: '/A.app' }], character: 'b' }).character, 'a');
-  fails({ ...BASE, character_catalog: '/lib/current.json' }, '角色目录不存在：/lib/current.json');
+  assert.deepEqual(parse({ ...BASE, character_catalog: '/lib/current.json' }).warnings, ['角色目录读不了，没有角色：/lib/current.json：不存在']);
   const rendered: Catalog = { characters: [{ id: 'a', name: 'A', renderEnabled: true }], defaultCharacterID: 'a' };
   fails({ ...BASE, character_catalog: '/lib/current.json' }, '角色目录需要 avatar_app', ctx(rendered));
   const broken: ConfigContext = { ...ctx(), catalog: () => { throw new CatalogError('unsupported_catalog_schema'); } };
-  fails({ ...BASE, character_catalog: '/lib/current.json' }, '角色目录无效：unsupported_catalog_schema', broken);
+  const unread = parse({ ...BASE, character_catalog: '/lib/current.json' }, broken);
+  assert.deepEqual([unread.characters, unread.character, unread.warnings],
+    [[], '', ['角色目录读不了，没有角色：/lib/current.json：unsupported_catalog_schema']]);
   const textOnly: Catalog = { characters: [{ id: 'a', name: 'A', renderEnabled: false }, { id: 'b', name: 'B', renderEnabled: false }],
     defaultCharacterID: 'b' };
   const config = parse({ ...BASE, character_catalog: '/lib/current.json' }, ctx(textOnly));
@@ -171,15 +171,89 @@ test('Windows: efw gets --package-of <id>=<character directory> for every charac
   });
 });
 
-test('the missing-file errors and their companion.log lines', () => {
-  assert.throws(() => loadConfig('/nonexistent/e1c/config.json'), { message: '找不到配置文件 /nonexistent/e1c/config.json' });
+test('a setting of the wrong type takes its default with a warning, which loadConfig logs; the config still loads', async () => {
+  const c = parse({ ...ASTER, harness_sites: { 'harness.pi': 1 }, gsv_server: 1, share_page_text: 'yes', plugins: ['light_ai'],
+    components_index: 'ftp://host/i.json', characters: [{ id: 3, name: 'A', avatar_app: '/A.app' }] });
+  assert.deepEqual([c.harnessSites, c.gsvServer, c.sharePageText, c.plugins, c.componentsIndex, c.characters, c.character],
+    [{}, '', false, DEFAULT_PLUGINS, null, [], '']);
+  assert.deepEqual(c.warnings, ['字段 characters.Index 0.id 类型错误，用默认值', '字段 harness_sites.harness.pi 类型错误，用默认值',
+    '字段 gsv_server 类型错误，用默认值', '字段 share_page_text 类型错误，用默认值', '字段 plugins 类型错误，用默认值',
+    '字段 components_index 不是 http(s) 地址，用默认值']);
+  assert.deepEqual(parse(ASTER).warnings, []);
+  const dir = mkdtempSync(join(tmpdir(), 'config-'));
   try {
-    parse({ ...BASE, character_catalog: '/lib/current.json' });
-    assert.fail('expected a ConfigError');
-  } catch (e) {
-    assert.equal(configLogLine(e), 'ERROR config character_catalog missing: /lib/current.json');
+    const path = join(dir, 'config.json');
+    writeFileSync(path, JSON.stringify({ ...ASTER, mute: 'yes', support_dir: dir }));
+    assert.equal(loadConfig(path).mute, false);
+    await flushLogs();
+    assert.match(readFileSync(join(dir, 'logs/companion.log'), 'utf8'), /companion: WARN config 字段 mute 类型错误，用默认值/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  assert.equal(configLogLine(new Error('characters 为空')), 'ERROR config characters 为空');
+});
+
+test('services: an unknown field is ignored, a field of the wrong type takes its default, a record that does not hold is its default', () => {
+  const c = parse({ ...ASTER, services: { tts: { mode: 'url', url: 'http://gpu:9888', host: 'x', cwd: 3 },
+    llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1' } } });
+  assert.deepEqual(c.services, { ...SERVICE_DEFAULTS, tts: { ...SERVICE_DEFAULTS.tts, mode: 'url', url: 'http://gpu:9888' } });
+  assert.deepEqual(c.warnings, ['服务 tts 的 cwd 类型错误，用默认值', '服务 llm 没有命令，用默认值']);
+});
+
+test('a character library that is missing, not JSON or of another schema string starts the config', () => {
+  withTemp((dir) => {
+    const path = join(dir, 'config.json');
+    const load = (catalog: string) => {
+      writeFileSync(path, JSON.stringify({ ...BASE, avatar_app: '/efw', character_catalog: catalog, support_dir: dir }));
+      return loadConfig(path, 'mac');
+    };
+    const missing = load(join(dir, 'none', 'current.json'));
+    assert.deepEqual([missing.characters, missing.character, missing.characterCatalog], [[], '', join(dir, 'none', 'current.json')]);
+    assert.equal(missing.warnings.length, 1);
+    const { catalog } = writeVulkanLibrary(dir);
+    const doc = JSON.parse(readFileSync(catalog, 'utf8'));
+    writeFileSync(catalog, JSON.stringify({ ...doc, schema: 'endfield-character-library/v2' }));
+    assert.deepEqual(load(catalog).characters.map((c) => c.id), ['aster', 'birch', 'aide']);
+    writeFileSync(catalog, '{');
+    assert.deepEqual(load(catalog).characters, []);
+  });
+});
+
+test('a character library the shell may not read starts the config without characters', { skip: process.platform === 'win32' ? 'file modes' : false }, () => {
+  withTemp((dir) => {
+    const { catalog } = writeVulkanLibrary(dir);
+    chmodSync(catalog, 0);
+    const path = join(dir, 'config.json');
+    writeFileSync(path, JSON.stringify({ ...BASE, avatar_app: '/efw', character_catalog: catalog, support_dir: dir }));
+    const config = loadConfig(path, 'mac');
+    chmodSync(catalog, 0o644);
+    assert.deepEqual([config.characters, config.character], [[], '']);
+    assert.match(config.warnings[0]!, /EACCES/);
+  });
+});
+
+test('a bad definition outside packages/<id>/<version>/, or a native bundle without a readable vulkan_frame, marks only its character damaged', () => {
+  withTemp((dir) => {
+    const { catalog } = writeVulkanLibrary(dir, ['aster', 'birch']);
+    const library = dirname(catalog);
+    const rewrite = (file: string, change: (doc: { schema: string; characters: Record<string, unknown>[] }) => void) => {
+      const doc = JSON.parse(readFileSync(join(library, file), 'utf8'));
+      change(doc);
+      writeFileSync(join(library, file), JSON.stringify(doc));
+    };
+    writeFileSync(join(library, `packages/aide/${'a'.repeat(64)}/character.json`), '{');
+    // Another schema string is read all the same.
+    rewrite(`packages/aster/${'a'.repeat(64)}/runtime/bundle.json`, (doc) => { doc.schema = 'metal-native-character-bundle/v2'; });
+    rewrite(`packages/birch/${'b'.repeat(64)}/runtime/bundle.json`, (doc) => { doc.characters[0]!.vulkan_frame = { file: 3 }; });
+    const path = join(dir, 'config.json');
+    writeFileSync(path, JSON.stringify({ ...BASE, avatar_app: '/efw', character_catalog: catalog, support_dir: dir }));
+    const windows = loadConfig(path, 'windows');
+    assert.deepEqual([windows.characters.map((c) => [c.id, c.renderEnabled]), windows.damagedCharacters], [[['aster', true]], ['birch', 'aide']]);
+  });
+});
+
+test('the missing-file error and its companion.log line', () => {
+  assert.throws(() => loadConfig('/nonexistent/e1c/config.json'), { message: '找不到配置文件 /nonexistent/e1c/config.json' });
+  assert.equal(configLogLine(new Error('缺少字段 python')), 'ERROR config 缺少字段 python');
 });
 
 test('defaults of Config', () => {
@@ -208,9 +282,10 @@ test('components_index is an http(s) address agentd takes', () => {
   assert.equal(parse(ASTER).componentsIndex, null);
   assert.equal(parse({ ...ASTER, components_index: 'http://127.0.0.1:8000/components-index.json' }).componentsIndex,
     'http://127.0.0.1:8000/components-index.json');
-  fails({ ...ASTER, components_index: 1 }, '字段 components_index 类型错误');
+  assert.deepEqual(parse({ ...ASTER, components_index: 1 }).warnings, ['字段 components_index 类型错误，用默认值']);
   for (const url of ['ftp://host/i.json', 'https://u:p@host/i.json', 'https://host/i.json?x=1', 'https://host/i.json#a', 'i.json']) {
-    fails({ ...ASTER, components_index: url }, '字段 components_index 不是 http(s) 地址');
+    const c = parse({ ...ASTER, components_index: url });
+    assert.deepEqual([c.componentsIndex, c.warnings], [null, ['字段 components_index 不是 http(s) 地址，用默认值']], url);
   }
 });
 
@@ -231,11 +306,10 @@ test('services: an absent id or field is its default, unknown service ids are to
   assert.deepEqual(parse({ ...ASTER, services: { tts: ssh, llm: local } }).services, { ...SERVICE_DEFAULTS, tts: ssh, llm: local });
 });
 
-test('services: a record that does not hold fails the config with its text', () => {
+test('services: a record that does not hold is its default, with its text as a warning', () => {
   const bad: [unknown, string][] = [
     [{ tts: 'ssh' }, '服务 tts 不是对象'],
     [{ tts: { mode: 'tunnel' } }, '服务 tts 的 mode 类型错误'],
-    [{ tts: { mode: 'url', host: 'x' } }, '服务 tts 没有字段 host'],
     [{ tts: { mode: 'url', url: 'not a url' } }, '服务 tts 的地址无效'],
     [{ tts: { mode: 'url', url: 'file:///x' } }, '服务 tts 的地址无效'],
     [{ tts: { mode: 'ssh', url: 'http://gpu:9880', ssh_host: 'gpu' } }, '服务 tts 的地址要是本机地址并写端口'],
@@ -244,9 +318,12 @@ test('services: a record that does not hold fails the config with its text', () 
       '服务 tts 的 SSH 主机无效：不能为空、不能以 - 开头，不能有空白或控制字符'],
     [{ tts: { mode: 'ssh', url: 'http://127.0.0.1:9880' } }, '服务 tts 的 SSH 主机无效：不能为空、不能以 - 开头，不能有空白或控制字符'],
     [{ llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1' } }, '服务 llm 没有命令'],
-    [{ llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 1] } }, '服务 llm 的 command 类型错误'],
+    [{ llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 1] } }, '服务 llm 没有命令'],
   ];
-  for (const [services, message] of bad) assert.throws(() => parse({ ...ASTER, services }), { message }, JSON.stringify(services));
+  for (const [services, message] of bad) {
+    const c = parse({ ...ASTER, services });
+    assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, `${message}，用默认值`], JSON.stringify(services));
+  }
   // Off checks only the field types.
   assert.equal(parse({ ...ASTER, services: { tts: { mode: 'off', url: '' } } }).services.tts.url, '');
 });

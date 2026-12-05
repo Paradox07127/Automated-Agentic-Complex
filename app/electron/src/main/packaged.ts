@@ -7,7 +7,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { CatalogError, componentStoreDir, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
+import { componentStoreDir, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
 import { asObject } from '../common/json.ts';
 import { current } from '../common/settings.ts';
 import { type Composition, prepareComponents, setComposition } from './components.ts';
@@ -177,7 +177,12 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
   const original = existsSync(configPath) ? readFileSync(configPath, 'utf8') : null;
   let config: Record<string, unknown>;
   if (original !== null) {
-    const existing: unknown = JSON.parse(original);
+    let existing: unknown;
+    try {
+      existing = JSON.parse(original);
+    } catch {
+      throw new ConfigError(`配置文件不是有效的 JSON，未改动：${configPath}`);
+    }
     if (typeof existing !== 'object' || existing === null || Array.isArray(existing)) throw new ConfigError('发行配置不是对象');
     config = existing as Record<string, unknown>;
   } else {
@@ -212,15 +217,13 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     }
     return { agentd: resolved.agentd, python: resolved.python };
   };
-  const checkCatalog = (path: string): void => {
-    let catalog;
+  /** Why the library at `path` cannot be read; null when it can. */
+  const catalogProblem = (path: string): string | null => {
     try {
-      catalog = readCatalog(path, platform);
+      return readCatalog(path, platform) === null ? `角色目录不存在：${path}` : null;
     } catch (e) {
-      if (e instanceof CatalogError) throw new ConfigError(`角色目录无效：${e.message}`);
-      throw e;
+      return `角色目录无效：${e instanceof Error ? e.message : String(e)}`;
     }
-    if (catalog === null) throw new ConfigError(`角色目录不存在：${path}`);
   };
   // Composes the `characters.` payloads into a new library at `output`; returns its `current.json`.
   const compose = async (output: string): Promise<string> => {
@@ -249,7 +252,8 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     if (!existsSync(library)) {
       const stage = join(support, `.characters-${randomUUID()}`);
       try {
-        checkCatalog(await compose(stage));
+        const problem = catalogProblem(await compose(stage));
+        if (problem !== null) throw new ConfigError(problem);
         writeAtomic(join(stage, 'distribution-seed.json'), JSON.stringify({ schema: 'endfield-distribution-seed/v1', seed_build: build }));
         mkdirSync(dirname(library), { recursive: true });
         try {
@@ -261,9 +265,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
         rmSync(stage, { recursive: true, force: true });
       }
     }
-    const catalog = join(library, 'current.json');
-    checkCatalog(catalog);
-    config.character_catalog = catalog;
+    config.character_catalog = join(library, 'current.json');
   } else if (typeof config.character_catalog === 'string') {
     const previous = config.character_catalog;
     let marked: unknown;
@@ -287,18 +289,24 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
       writeFileSync(log, '', { mode: 0o600 });
       chmodSync(log, 0o600);
       const seed = join(support, `.characters-${randomUUID()}`);
+      let problem: string | null;
       try {
         const seedCatalog = await compose(seed);
         const r = await ports.run(python, [...flags, join(agentd, 'distribution_seed.py'), '--seed-catalog', seedCatalog, '--seed-build', build,
           '--existing-catalog', previous, '--existing-sha256', priorHash, '--output', next], log, progress);
-        if (r.status !== 0) throw new ConfigError(`角色库迁移失败，原目录未替换；见 ${log}`);
+        problem = r.status !== 0 ? `角色库迁移失败，原目录未替换；见 ${log}` : catalogProblem(join(next, 'current.json'));
+      } catch (e) {
+        problem = `角色库迁移失败，原目录未替换：${e instanceof Error ? e.message : String(e)}`;
       } finally {
         rmSync(seed, { recursive: true, force: true });
       }
-      const catalog = join(next, 'current.json');
-      checkCatalog(catalog);
-      config.character_catalog = catalog;
-      migrationLog = log;
+      if (problem === null) {
+        config.character_catalog = join(next, 'current.json');
+        migrationLog = log;
+      } else {
+        // The previous library stays; the next launch tries again.
+        appendLog(logDir(), 'companion', `ERROR ${problem}`);
+      }
     }
   }
   // Recompute managed paths on every launch so moving the app is safe.

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ConfigError } from '../src/common/config.ts';
 import { nodePorts, type PackagedPorts, preparePackaged, type PreparingView } from '../src/main/packaged.ts';
 import { fakeTools, packagedApp, temp } from './packaged-app.ts';
 
@@ -69,11 +68,11 @@ test('a quick launch opens no window', async (t) => {
   assert.deepEqual(events, []);
 });
 
-test('a failed migration closes the window before the error reaches the launch', async (t) => {
+test('a failed migration closes the window and the launch goes on', async (t) => {
   const failing = `process.stdout.write('progress 0 1\\n'); ${sleep(50)} process.exit(2);`;
   const app = packagedApp(temp(t)), seed = { version: '1' }, tools = slowTools(seed, 'distribution_seed.py', failing), { events, view } = recorder();
   await preparePackaged(app.options, tools.ports, view, 60_000);
   app.edit((d) => { d.buildVersion = '20261127.1'; });
-  await assert.rejects(() => preparePackaged(app.options, tools.ports, view, 60_000), ConfigError);
+  assert.ok(await preparePackaged(app.options, tools.ports, view, 60_000));
   assert.deepEqual(events, ['open', '0/1', 'close']);
 });

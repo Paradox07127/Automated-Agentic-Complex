@@ -293,11 +293,11 @@ test('services.save refuses an id or record that does not hold, with its code an
     assert.deepEqual(await call('services.save', 'voice', { mode: 'off' }), { ok: true, value: { ok: false, error: 'unknown_service' } });
     const ssh = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box' };
     const bad: [unknown, string][] = [
-      [null, ''], ['ssh', ''], [{ ...ssh, mode: 'tunnel' }, 'mode'], [{ ...ssh, extra: 1 }, 'extra'], [{ ...ssh, url: 'not a url' }, 'url'],
+      [null, ''], ['ssh', ''], [{ ...ssh, url: 'not a url' }, 'url'],
       [{ ...ssh, url: 'http://gpu-box:9880' }, 'url'], [{ ...ssh, url: 'http://127.0.0.1/tts' }, 'url'], [{ ...ssh, ssh_host: '' }, 'ssh_host'],
       ...['-oProxyCommand=touch x', 'gpu box', 'gpu\tbox', 'gpu\u0000box'].map((h): [unknown, string] => [{ ...ssh, ssh_host: h }, 'ssh_host']),
       [{ mode: 'local', url: 'http://127.0.0.1:11434/v1' }, 'command'], [{ mode: 'local', url: 'http://127.0.0.1:11434/v1', command: [''] }, 'command'],
-      [{ mode: 'local', url: 'http://127.0.0.1:11434/v1', command: 'ollama serve' }, 'command'], [{ ...ssh, cwd: 3 }, 'cwd'],
+      [{ mode: 'local', url: 'http://127.0.0.1:11434/v1', command: 'ollama serve' }, 'command'],
     ];
     for (const [record, field] of bad) {
       const reply = await call('services.save', 'tts', record);

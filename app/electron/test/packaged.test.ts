@@ -159,6 +159,31 @@ test('a launch leaves a user catalog outside the support dir alone', async (t) =
   assert.equal(tools.pruneCalls.length, 1, 'only the first, managed catalog was scheduled for maintenance');
 });
 
+test('a migration that fails is logged and the launch goes on with the existing library', async (t) => {
+  const root = temp(t), app = packagedApp(root), tools = fakeTools();
+  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
+  const first = readJSON(configPath).character_catalog;
+  app.edit((d) => { d.buildVersion = '20261127.1'; });
+  const failing: PackagedPorts = {
+    run: (file, args, log, progress) => (args.some((a) => a.endsWith('distribution_seed.py'))
+      ? Promise.resolve({ status: 1, stderr: '' }) : tools.ports.run(file, args, log, progress)),
+  };
+  assert.ok(await preparePackaged(app.options, failing));
+  assert.equal(readJSON(configPath).character_catalog, first);
+  assert.deepEqual(readdirSync(join(app.support, 'character-libraries')).filter((n) => n.startsWith('seed-20261126.1')), ['seed-20261126.1']);
+  assert.equal(loadConfig(configPath, 'mac').character, 'fixture');
+  await flushLogs();
+  assert.match(readFileSync(join(app.support, 'logs/companion.log'), 'utf8'), /companion: ERROR 角色库迁移失败，原目录未替换；见 .*seed-migration\.log/);
+});
+
+test('a config.json that is not JSON stops the launch with its path and is left as it is', async (t) => {
+  const app = packagedApp(temp(t)), path = join(app.support, 'config.json');
+  write(path, '{"mute": tru');
+  await assert.rejects(() => preparePackaged(app.options, fakeTools().ports),
+    (e) => e instanceof ConfigError && e.message === `配置文件不是有效的 JSON，未改动：${path}`);
+  assert.equal(readFileSync(path, 'utf8'), '{"mute": tru');
+});
+
 test('without distribution.json (the repo) nothing is prepared; another schema is refused', async (t) => {
   const root = temp(t), resources = join(root, 'Electron.app/Contents/Resources');
   mkdirSync(resources, { recursive: true });
@@ -205,6 +230,22 @@ test('a Windows portable directory: its shell exe beside resources and bin, the 
   assert.deepEqual(tools.pruneCalls, [{ file: saved.python, args: ['-I', '-B', tool, 'prune', '--catalog', saved.character_catalog] }]);
   await assert.rejects(() => preparePackaged({ ...app.options, platform: 'mac' }, tools.ports),
     (e) => e instanceof ConfigError && e.message === '组件无法使用：composition.lock.json lockInvalid');
+});
+
+test('on Windows a seed whose rendered character lacks its native bundle starts with that character damaged', async (t) => {
+  const app = packagedApp(temp(t), 'windows'), tools = fakeTools();
+  // Only character.json now asks for a renderer.
+  const ports: PackagedPorts = {
+    async run(file, args, log) {
+      const r = await tools.ports.run(file, args, log);
+      if (args.includes('--output')) {
+        write(join(args[args.indexOf('--output') + 1]!, 'packages/fixture/character.json'), JSON.stringify({ id: 'fixture', components: { render: {} } }));
+      }
+      return r;
+    },
+  };
+  const config = loadConfig((await preparePackaged(app.options, ports))!.configPath, 'windows');
+  assert.deepEqual([config.characters, config.damagedCharacters], [[], ['fixture']]);
 });
 
 test('the run port: stderr comes back without a log, both streams go to the log with one', async (t) => {

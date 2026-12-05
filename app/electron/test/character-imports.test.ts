@@ -1059,7 +1059,8 @@ test('the shell loads a healthy sibling when the selected owned package is damag
     const doc = JSON.parse(readFileSync(path, 'utf8'));
     doc.characters[0].definition.file = 'packages/birch/1.0.0/character.json';
     writeFileSync(path, JSON.stringify(doc));
-    assert.throws(() => readCatalog(path, 'mac'), /catalog_character_identity_mismatch/);
+    // Another package's definition marks only this entry damaged.
+    assert.deepEqual(readCatalog(path, 'mac'), { characters: [], defaultCharacterID: null, damagedCharacters: ['si'], damagedDefault: 'si' });
   } finally {
     await f.done();
   }

@@ -50,8 +50,6 @@ export function isRelative(path: string): boolean {
   return !path.includes('\\') && !path.includes('\0') && path.split('/').every((s) => s !== '' && s !== '.' && s !== '..');
 }
 
-type Obj = Record<string, unknown>;
-
 function json(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -71,21 +69,10 @@ function stringMap(v: unknown): Record<string, string> | null {
   return isObject(v) && Object.values(v).every((x) => typeof x === 'string') ? v as Record<string, string> : null;
 }
 
-/** `YYYY-MM-DDTHH:MM:SSZ` naming a real UTC second. */
-function isTimestamp(s: unknown): boolean {
-  const m = typeof s === 'string' ? /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})Z$/.exec(s) : null;
-  if (m === null) return false;
-  const [y, mo, d, h, mi, se] = m.slice(1).map(Number) as [number, number, number, number, number, number];
-  const t = new Date(Date.UTC(y, mo - 1, d, h, mi, se));
-  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d && t.getUTCHours() === h
-    && t.getUTCMinutes() === mi && t.getUTCSeconds() === se;
-}
-
 /** The app's portable `composition.lock.json` for `platform`; throws `lockInvalid`, naming the entry when one is at fault. */
 export function parseLock(text: string, platform: ComponentPlatform): Lock {
   const doc = json(text);
-  if (!isObject(doc) || doc.schema !== 'endfield-composition/v1' || doc.edition !== 'portable'
-    || doc.platform !== platform || !isTimestamp(doc.created_at)) {
+  if (!isObject(doc) || doc.schema !== 'endfield-composition/v1' || doc.edition !== 'portable' || doc.platform !== platform) {
     throw new ComponentFailure(null, 'lockInvalid');
   }
   const host = identity(doc.host);
@@ -95,7 +82,7 @@ export function parseLock(text: string, platform: ComponentPlatform): Lock {
   for (const item of doc.components as unknown[]) {
     const ref = identity(item);
     if (ref === null) throw new ComponentFailure(isObject(item) && typeof item.id === 'string' ? item.id : null, 'lockInvalid');
-    if (ids.has(ref.id) || (item as Obj).placement !== 'bundle') throw new ComponentFailure(ref.id, 'lockInvalid');
+    if (ids.has(ref.id)) throw new ComponentFailure(ref.id, 'lockInvalid');
     ids.add(ref.id);
     components.push(ref);
   }
