@@ -16,8 +16,8 @@ from urllib.parse import quote, urlsplit
 
 from fsutil import atomic_write_json
 from infra.platform import interrupt_socket, plain_path
-from voice.providers.base import AudioChunk, ClauseStream, EngineError
-from voice.providers.gsv_cpp_proc import FAILED, READY
+from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError
+from voice.providers.gsv_cpp_proc import FAILED, READY, STOPPED
 from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect
 
 STREAM_S = 120  # seconds without a byte from gsv_server before its stream counts as lost; a voice switch loads models
@@ -38,6 +38,9 @@ CHUNK = 1 << 14
 BASE_FILES = {"cond": "gsv-cond-f16.gguf", "dit": "gsv-dit-f16all.gguf", "refcode": "gsv-refcode.gguf",
               "bert": "gsv-bert-f16.gguf", "hubert": "gsv-hubert-f16.gguf", "vocoder": "gsv-vocoder-f32.gguf",
               "filter": "resampy_kaiser_best.bin"}
+# warm's line by voice language (protocol/character-library/constants.json); another language warms with the
+# voice's reference text.
+WARM_TEXTS = {"zh": "你好。", "ja": "こんにちは。"}
 
 
 @dataclass(frozen=True)
@@ -96,7 +99,8 @@ class GsvCppEngine:
     needs_base = True
 
     def __init__(self, base, processes, repository):
-        """base: the BaseModel gsv_server runs from; processes: its GsvCppProcesses, started by the first clause;
+        """base: the BaseModel gsv_server runs from; processes: its GsvCppProcesses, started ahead by the provider
+        or by the first clause;
         repository: the character packages whose voice models it speaks."""
         self.base, self.processes, self.repository = base, processes, repository
         self._lock = threading.Lock()
@@ -104,6 +108,26 @@ class GsvCppEngine:
 
     def synthesize_clause(self, request):
         return _Stream(self, request)
+
+    def warm(self, voice, language):
+        """Once the processes started ahead of a line are ready, one short line in voice and language whose audio
+        is dropped, so the first real line finds the voice loaded, its reference encoded and the GPU pipelines built.
+        Starts nothing; returns when the processes stop or fail first, or the line fails."""
+        status = self.processes.wait_for(lambda s: s.state in (READY, FAILED, STOPPED), None)
+        if status.state != READY:
+            return
+        model = voice_model(self.repository, voice, language)
+        if model is None:
+            return
+        text = WARM_TEXTS.get(language, model.reference_text)
+        stream = _Stream(self, ClauseRequest(text, voice, language, {}, None, int(time.time() * 1000), {}), status)
+        try:
+            for _ in stream:
+                pass
+        except EngineError:
+            pass
+        finally:
+            stream.close()
 
     def health(self):
         """(True, None) once the base model is ready and both processes are; else base_not_ready or
@@ -146,8 +170,9 @@ def _answers(status):
 
 
 class _Stream(ClauseStream):
-    def __init__(self, engine, request):
-        self.engine, self.request = engine, request
+    def __init__(self, engine, request, ready=None):
+        """ready: the processes' ready status to use as is; None starts them and waits until they are ready."""
+        self.engine, self.request, self._given = engine, request, ready
         self._lock = threading.Lock()
         self._closed = False
         self._busy = False  # a next() is under way
@@ -223,7 +248,7 @@ class _Stream(ClauseStream):
         if model is None:
             raise EngineError("no_voice_model")
         name = register(engine.base.root, model)
-        status = self._ready()
+        status = self._given or self._ready()
         if status is None:
             return None
         self._url = status.url

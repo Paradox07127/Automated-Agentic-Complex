@@ -170,14 +170,28 @@ class EngineVoice(VoiceProvider):
         self._base_lock = threading.Lock()
         self._base_watch = None
         self._base_failed_at = None  # monotonic time a held line first saw the base failed
+        self._warm_lock = threading.Lock()
+        self._closed = False
         if ensurer is not None:
             ensurer.on_change = self._on_ensure
 
     def relay(self):
         return self.speech
 
+    def warm(self):
+        """Starts a local engine's processes ahead of its first line once the base model is ready and a voice is
+        bound, and a thread that speaks the engine's warm-up line once they are ready; never after close(), whose
+        processes.stop() ends that thread too."""
+        with self._warm_lock:
+            if not self._closed and self.base.state().name == "ready" and self.speech.character is not None:
+                self.processes.start()
+                threading.Thread(target=self.speech.engine.warm, args=(self.speech.character, self.speech.language),
+                                 name="gsv-cpp-warm", daemon=True).start()
+
     def close(self):
         if self.processes is not None:
+            with self._warm_lock:
+                self._closed = True
             self.processes.stop()
 
     def reset(self, why):
@@ -248,6 +262,7 @@ class EngineVoice(VoiceProvider):
                 self._fold(me, "base_failed", reason=base.reason)
             elif base.name == "ready":
                 self._fold(me, "base_ready")
+                self.warm()
             if base.name not in ("downloading", "verifying"):
                 return
             time.sleep(self.base_poll)
@@ -280,7 +295,8 @@ def make_provider(args, bindings, character, epoch, token):
     """The provider agentd's arguments and character's voice binding ask for: a binding provider ENGINES lacks
     means NoVoice("unknown_provider:<provider>"); gsv_cpp without --gsv-server, --gsv-sidecar-python and
     --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), the remote engine without --tts-url
-    NoVoice("not_configured"). gsv_cpp's processes start with its first voiced line."""
+    NoVoice("not_configured"). gsv_cpp's processes start here when the base model is ready and the character has a
+    voice, else when its download ends or with the first voiced line."""
     provider = bindings.provider(character)
     if provider not in ENGINES:
         return NoVoice(f"unknown_provider:{provider}")
@@ -311,4 +327,7 @@ def make_provider(args, bindings, character, epoch, token):
         engine = lambda relay: GsvCppEngine(base, processes, repository)  # noqa: E731
     speech = SpeechRelay(None if local else args.tts_url, epoch, character=voice, language=language, token=token,
                          ensurer=ensurer, engine=engine)
-    return EngineVoice(speech, ensurer, base=base, processes=processes)
+    made = EngineVoice(speech, ensurer, base=base, processes=processes)
+    if local:
+        made.warm()
+    return made

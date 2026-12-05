@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.speech import SpeechRelay  # noqa: E402
+from voice.providers.gsv_cpp import GsvCppEngine  # noqa: E402
 from voice.providers.gsv_remote import GsvRemoteEngine  # noqa: E402
 from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
 from voice import voice_provider  # noqa: E402
@@ -449,7 +450,73 @@ class LocalEngineTest(unittest.TestCase):
         support.until(self, lambda: voice.state().reason == "base_downloading")
 
 
+class Processes:
+    """A GsvCppProcesses double that counts start() and stop()."""
+
+    def __init__(self, *args, **kwargs):
+        self.starts = self.stops = 0
+
+    def start(self):
+        self.starts += 1
+
+    def stop(self):
+        self.stops += 1
+
+
 class MakeLocalProviderTest(unittest.TestCase):
+    def provider(self, base, voice=("voice_a", "zh")):
+        """make_provider for a gsv_cpp character over base, with a Processes double."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        base.root = tmp / "base"
+        args = Namespace(character="aster", tts_url=None, tts_ensure_host=None, tts_ensure_script=None,
+                         gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
+                         gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"))
+        bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: voice,
+                             repository=Namespace(catalog=tmp / "library" / "current.json"))
+        self.warm = self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
+        with mock.patch.object(voice_provider, "BaseModel", lambda root, manifest: base), \
+                mock.patch.object(voice_provider, "GsvCppProcesses", Processes):
+            provider = make_provider(args, bindings, "aster", 7, None)
+        provider.base_poll = 0.01
+        return provider
+
+    def test_a_ready_base_starts_the_processes_once_the_provider_is_built(self):
+        voice = self.provider(FakeBase("ready"))
+        self.assertEqual(voice.processes.starts, 1)
+        support.until(self, lambda: self.warm.call_args_list == [mock.call("voice_a", "zh")])
+        voice.close()
+        self.assertEqual(voice.processes.stops, 1)
+
+    def test_no_start_while_the_base_downloads_and_one_once_it_is_ready(self):
+        for name in ("absent", "failed"):
+            with self.subTest(base=name):
+                base = FakeBase(name)
+                voice = self.provider(base)
+                self.assertEqual(voice.processes.starts, 0)
+                voice.retry_base()
+                support.until(self, lambda: voice.state().reason == "base_downloading")
+                self.assertEqual(voice.processes.starts, 0)
+                base.now = State("ready")
+                support.until(self, lambda: voice.processes.starts == 1)
+                voice._base_watch.join(5)
+                self.assertEqual(voice.processes.starts, 1)
+                support.until(self, lambda: self.warm.call_args_list == [mock.call("voice_a", "zh")])
+
+    def test_no_start_without_a_voice_binding(self):
+        voice = self.provider(FakeBase("ready"), voice=None)
+        self.assertEqual((voice.processes.starts, self.warm.called), (0, False))
+
+    def test_a_closed_provider_does_not_start_when_the_base_turns_ready(self):
+        base = FakeBase()
+        voice = self.provider(base)
+        voice.retry_base()
+        support.until(self, lambda: voice.state().reason == "base_downloading")
+        voice.close()
+        base.now = State("ready")
+        voice._base_watch.join(5)
+        self.assertEqual((voice.processes.starts, voice.processes.stops, self.warm.called), (0, 1, False))
+
     def test_the_sidecar_gets_the_frontend_paths_under_the_base(self):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)

@@ -220,6 +220,30 @@ class EngineTest(Case):
         voice.close()
         self.assertEqual(procs.status().state, STOPPED)
 
+    def test_warm_speaks_one_short_line_in_the_voice_once_the_processes_are_ready(self):
+        procs, relay, voice = self.make()
+        procs.start()
+        relay.engine.warm("voiced", "zh")
+        [tts] = self.records("tts")
+        self.assertEqual((tts["body"]["text"], tts["body"]["voice"], tts["body"]["stream"]),
+                         ("你好。", self.voice_name(), True))
+        self.assertEqual(relay.lines.since(0), [], "its audio reaches no one")
+
+    def test_warm_on_stopped_processes_starts_nothing(self):
+        procs, relay, voice = self.make()
+        relay.engine.warm("voiced", "zh")
+        self.assertEqual((procs.status().state, self.records("tts")), (STOPPED, []))
+
+    def test_close_ends_a_warm_under_way_and_its_processes(self):
+        procs, relay, voice = self.make()
+        procs.start()
+        warm = threading.Thread(target=relay.engine.warm, args=("voiced", "zh"), daemon=True)
+        warm.start()
+        voice.close()
+        warm.join(10)
+        self.assertFalse(warm.is_alive())
+        self.assertEqual(procs.status().state, STOPPED)
+
     def test_a_cut_mid_stream_disconnects(self):
         procs, relay, voice = self.make(FAKE_GSV_TTS_HOLD="1")
         relay.speak("line-1", "你好")
@@ -353,6 +377,13 @@ class StreamTest(Case):
         self.assertEqual(processes.starts, 0, "no supervisor start")
         self.assertFalse((self.base.root / "voices").exists(), "no voice registered")
         self.assertEqual(server.requests, [])
+
+    def test_warm_on_ready_processes_does_not_start_them(self):
+        server, processes, engine = self.engine(wav_header() + bytes(4800))
+        engine.warm("voiced", "zh")
+        self.assertEqual(processes.starts, 0, "no supervisor start")
+        self.assertEqual(server.requests, [("GET", f"/set_gpt_weights?weights_path={self.voice_name()}"),
+                                           ("POST", "/tts")])
 
     def stream(self, engine):
         stream = engine.synthesize_clause(clause())
