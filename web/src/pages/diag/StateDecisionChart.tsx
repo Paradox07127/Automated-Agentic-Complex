@@ -27,7 +27,7 @@ export interface StateDecisionChartProps {
 }
 
 const HOUR = 3600_000;
-const LANES: BeatSource[] = ['model', 'rules', 'hard'];
+const LANES: BeatSource[] = ['rules', 'hard'];
 const [L, R, CT, LG, LH, AX] = [62, 8, 24, 10, 22, 22];
 const [V_MIN, V_MAX] = [-0.4, 1];
 /** Energy under this reads 困 (character_state.py's sleepy line). */

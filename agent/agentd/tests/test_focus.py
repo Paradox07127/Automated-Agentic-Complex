@@ -6,7 +6,7 @@ import unittest
 
 import test_server
 from brain.parser import parse_command
-from character.behavior import Behavior
+from character.routine import Routine
 from character.focus import Focus
 from character.gate import Gate
 
@@ -136,15 +136,12 @@ class FocusTest(unittest.TestCase):
 
 class FocusBehaviorTest(unittest.TestCase):
     def test_she_thinks_through_focus(self):
-        situation = {"hour": 14, "focus_state": "idle", "pending": 0, "presence": "active", "presence_s": 60.0,
-                     "category": "coding", "focus": True}
-        emitted = []
-        behavior = Behavior(lambda: dict(situation), lambda a, m: emitted.append((a, m)))
-        behavior.tick()
-        self.assertEqual(emitted[-1][0], "think")
+        situation = {"focus_state": "idle", "busy_since": None, "tool_since": None, "pending": 0, "presence": "active",
+                     "presence_s": 60.0, "focus": True}
+        routine, now = Routine(), NOON.timestamp()
+        self.assertEqual(routine.hard(now, situation, False, lambda name: False), ("think", "focus"))
         situation["focus"] = False
-        behavior.tick()
-        self.assertEqual(emitted[-1][0], "relax")
+        self.assertIsNone(routine.hard(now + 5, situation, False, lambda name: False))
 
 
 if __name__ == "__main__":

@@ -75,7 +75,7 @@ export const BEHAVIOR: Record<string, string> = {
 };
 
 /** Who settled a behavior tick, in lane order. */
-export const BEAT_SOURCE = { model: '模型', rules: '规则', hard: '硬规则' } as const;
+export const BEAT_SOURCE = { rules: '规则', hard: '硬规则' } as const;
 
 /** A host reason (`<code>` or `<code>: <detail>`) in words from the shared failure table; a code it lacks reads as the
  *  renderer not finishing, with the code. */

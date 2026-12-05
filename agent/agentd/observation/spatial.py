@@ -348,6 +348,7 @@ class Spatial:
 
     def poll(self):
         s = self._seen = self.observe()
+        facts = self.director.facts and self.director.facts()  # outside the lock: it reads the registry and stores
         with self._lock:
             self._trace_observed(s, "poll")
             now = self.clock()
@@ -377,7 +378,7 @@ class Spatial:
                 self._giving_way = give_way
                 if give_way:
                     self._give_way(now)
-            self.director.poll(s, now, give_way)
+            self.director.poll(s, now, give_way, facts)
             self._exit(s)
 
     def _give_way(self, now):
@@ -649,8 +650,8 @@ class Spatial:
 
     def admit(self, spec, s, now, lapsed=()):
         """Whether a proposal may run now: (True, None), or (False, the first check that fails): stale (its
-        turn_generation is not the current one; a character switch moves it too), unsupported, switch_off, lifted (a sit
-        while the chooser holds her in an air or boss posture), user_play (one that holds her body while the user's own
+        turn_generation is not the current one; a character switch moves it too), unsupported, switch_off, user_play
+        (one that holds her body while the user's own
         play is asked for or plays), local (a chosen perform while the renderer's local reaction holds her body),
         fullscreen (a chosen base perform but the rest loop while the fullscreen give-way holds), stage, typing,
         speech, posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
@@ -670,8 +671,6 @@ class Spatial:
                 return False, "unsupported"
             if self.forbidden(kind, target, False):
                 return False, "switch_off"
-            if kind in SEATED and self.chooser is not None and self.chooser.holds_lifted:
-                return False, "lifted"
             if self._user_play and _holds_body(spec):
                 return False, "user_play"
             if self._local_busy and spec.get("chosen"):
@@ -862,12 +861,13 @@ class Spatial:
 
     def motion_intent(self, intent, withheld):
         """registry.on_intent, which carries the session her body follows (session_focus): the intent goes to the
-        chooser at its time; a withheld terminal goes without its state,
-        so no terminal clip is chosen. It runs under registry.cv, so it only queues and wakes the motion clock."""
+        chooser at its time, without the activity it names for her face (the Director gives the chooser hers); a
+        withheld terminal goes without its state, so no terminal clip is chosen. It runs under registry.cv, so it only
+        queues and wakes the motion clock."""
         if self.chooser is None:
             return
         item = {"kind": "intent", "intent": intent["intent"], "state": intent["state"],
-                "activity": intent["activity"], "mood": intent["mood"], "display_session": intent["display_session"]}
+                "display_session": intent["display_session"]}
         if withheld:
             item.update(intent="idle", state=None)
         self._trace_input("motion.intent", {k: v for k, v in item.items() if k != "kind"})
@@ -875,8 +875,9 @@ class Spatial:
         self._motion_wake.set()
 
     def motion(self, item):
-        """A speech input for the chooser (text_line, voice, clause, clause_end), sent now and its choices proposed in
-        this call. It takes the Spatial lock and then registry.cv: never call it holding registry.cv."""
+        """A speech input for the chooser (text_line, voice, clause, clause_end) or the Director's activity, sent now and
+        its choices proposed in this call. It takes the Spatial lock and then registry.cv: never call it holding
+        registry.cv."""
         with self._lock:
             if self.chooser is not None:
                 self._trace_input("motion.input", {"item": dict(item)})
@@ -890,7 +891,7 @@ class Spatial:
                 return
             now = self.clock()
             self._advance(now)
-            self._input(item, None if item["kind"] == "quiet" else "speech")
+            self._input(item, None if item["kind"] in ("quiet", "activity") else "speech")
             if self._seen is not None:
                 self._propose(self._seen, now)
 
@@ -1117,11 +1118,6 @@ class Spatial:
                 # rejects a perform busy that its reaction holds her body against
                 self._local_busy = False
             self._advance(now)
-            if self.chooser.holds_lifted:  # an air or boss activity stands her up
-                for record in [r for r in self.active.values() if r["behavior"]["type"] in SEATED
-                               and not r.get("exiting")]:
-                    self._end(record, "expired")
-                    self._cancel(record, "expired", "motion_step")
             sit = next((r["behavior"] for r in self.active.values() if r["behavior"]["type"] in SEATED), None)
             if (sit is not None) != self._seated:
                 self._seated = sit is not None
@@ -1624,6 +1620,20 @@ class Spatial:
     def body_taken(self):
         """The user's own play or her local reaction holds her body."""
         return self._user_play or self._local_busy
+
+    def posture(self):
+        """Her body's posture: sit while a seated behavior runs, else the chooser's; stand without a chooser."""
+        if any(r["behavior"]["type"] in SEATED for r in self.active.values()):
+            return "sit"
+        return self.chooser.posture if self.chooser is not None else "stand"
+
+    def offers(self, name):
+        """Whether the current character plays activity `name` in an air or boss posture of its own."""
+        return self.chooser is not None and self.chooser.offers(name)
+
+    def set_activity(self, name, mood):
+        """The Director's body activity, the one whose pools the chooser draws her activity clips from."""
+        self.motion({"kind": "activity", "activity": name, "mood": mood})
 
     def submit(self, spec, s, now, lapsed=(), renews=None):
         """The Director's proposal, sent as _send sends it."""

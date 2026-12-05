@@ -182,8 +182,7 @@ KINDS = {
     "motion.chooser": {"pack": _opt_str, "seeds": lambda v: v is None or _table(_int)(v),
                        "kept": lambda v: v is None or isinstance(v, dict) and _str(v.get("clip"))
                        and _int(v.get("until_ms"))},
-    "motion.intent": {"intent": _str, "state": _opt_str, "activity": _opt_str, "mood": _opt_str,
-                      "display_session": _opt_str},
+    "motion.intent": {"intent": _str, "state": _opt_str, "display_session": _opt_str},
     "motion.input": {"item": _item},
     "motion.clock": {"frames": _int},
     "motion.prefs": {"action_switches": _table(_bool), "motion_overrides": _table(lambda x: isinstance(x, dict))},

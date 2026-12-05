@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character import behavior, director, routine  # noqa: E402
+from character import director, routine  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
 from character.routine import ACTS, NO_REPEAT, Routine  # noqa: E402
 from observation import spatial  # noqa: E402
@@ -25,6 +25,17 @@ def situation(**over):
     return {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
             "typing": False, "session": None, "state": "idle", "related": [], "window_id": 101,
             "activity": "editing_code", "idle_s": 1.0, **over}
+
+
+def facts(**over):
+    """The behavior snapshot (the server's situation()): the user is there, no session works, nothing waits."""
+    return {"focus_state": "idle", "busy_since": None, "tool_since": None, "pending": 0, "presence": "active",
+            "presence_s": 30.0, "focus": False, "own_job": False, "scene": None, "meeting": False, "fullscreen": False,
+            "typing": False, **over}
+
+
+ANY = lambda name: True  # noqa: E731  a pack with air and boss postures
+GROUNDED = lambda name: False  # noqa: E731  a pack without them
 
 
 class RoutineTest(unittest.TestCase):
@@ -83,11 +94,12 @@ class RoutineTest(unittest.TestCase):
             r.end(now)
         self.assertGreaterEqual(len(guards), 12 // 2)  # 12 hours, about one an hour
         self.assertLessEqual(len(guards), 12 * 2)
-        away = Routine(rng=random.Random(11))
-        away.see(presence="afk")
-        for _ in range(100):
-            self.assertNotEqual(away.choose(local(15), KINDS, {"activity": "away", "working": False})[0], "guard")
-            away.end(local(15))
+        for context in ({"activity": "away"}, {"present": False}, {"seated": True}):
+            away = Routine(rng=random.Random(11))
+            for _ in range(100):
+                self.assertNotEqual(away.choose(local(15), KINDS, {"activity": "editing_code", "working": False,
+                                                                   **context})[0], "guard")
+                away.end(local(15))
 
 
 class SitVariantTest(unittest.TestCase):
@@ -105,73 +117,132 @@ class SitVariantTest(unittest.TestCase):
 
 
 class GuardTest(unittest.TestCase):
-    def setUp(self):
-        self.now, self.emitted = local(15), []
-        self.state = self.sit()
-
-    def sit(self, **over):
-        return {"hour": 15, "focus_state": "idle", "pending": 0, "presence": "active", "presence_s": 30.0,
-                "category": "coding", **over}
-
-    def make(self, **kw):
-        return Behavior(lambda: self.state, lambda a, m: self.emitted.append((a, m)), clock=lambda: self.now,
-                        rng=random.Random(4), **kw)
-
-    def run_tool(self, b, seconds, **over):
-        for _ in range(int(seconds / behavior.POLL)):
-            self.now += behavior.POLL
-            self.state = self.sit(focus_state="running_tool", busy_since=self.start, **over)
-            b.poll()
+    def run_tool(self, r, start, seconds, offers=ANY, **over):
+        """hard() every 5 s for seconds into a tool run that began at start; the names it gave."""
+        return [(r.hard(start + t, facts(focus_state="running_tool", busy_since=start, tool_since=start, **over),
+                        False, offers) or (None,))[0] for t in range(5, int(seconds) + 1, 5)]
 
     def test_a_long_tool_run_raises_a_guard_that_ends_on_its_own(self):
-        b, self.start = self.make(), self.now
-        self.run_tool(b, behavior.GUARD_TOOL_AFTER - 10)
-        self.assertNotIn("guard", [a for a, _ in self.emitted])
-        self.run_tool(b, 15)
-        self.assertEqual(self.emitted[-1][0], "guard")
-        self.run_tool(b, behavior.GUARD_FOR[1] + 10)
-        self.assertNotEqual(self.emitted[-1][0], "guard")
+        start = local(15)
+        names = self.run_tool(Routine(rng=random.Random(4)), start, routine.GUARD_TOOL_AFTER + routine.GUARD_FOR[1] + 10,
+                              lambda name: name == "guard")
+        guarding = [5 * (i + 1) for i, name in enumerate(names) if name == "guard"]
+        self.assertEqual(guarding[0], routine.GUARD_TOOL_AFTER)
+        self.assertNotEqual(names[-1], "guard")
+        self.assertEqual(set(names) - {"guard"}, {"think"})
 
-    def test_the_guard_gives_way_at_once_when_the_user_is_needed(self):
-        for needs in ("awaiting_approval", "awaiting_input", "error"):
-            with self.subTest(needs=needs):
-                self.emitted = []
-                b, self.start = self.make(), self.now
-                self.run_tool(b, behavior.GUARD_TOOL_AFTER + 5)
-                self.assertEqual(self.emitted[-1][0], "guard")
-                self.now += behavior.POLL
-                self.state = self.sit(focus_state=needs, pending=int(needs == "awaiting_approval"))
-                b.poll()
-                self.assertNotEqual(self.emitted[-1][0], "guard")
+    def test_a_game_raises_a_guard_while_the_user_is_there(self):
+        start = local(15)
+        self.assertEqual(Routine(rng=random.Random(4)).hard(start, facts(scene="gaming", fullscreen=True), False, ANY),
+                         ("guard", "gaming"))
+        self.assertIsNone(Routine(rng=random.Random(4)).hard(start, facts(scene="gaming", presence="afk"), False, ANY))
+        self.assertIsNone(Routine(rng=random.Random(4)).hard(start, facts(scene="gaming"), False, GROUNDED))
 
-    def test_a_routine_guard_shows_and_yields_to_the_user(self):
-        r = Routine(rng=random.Random(1))
-        b = self.make(routine=r)
-        r._start("guard", ACTS["guard"], self.now, 60.0)
-        self.now += behavior.POLL
-        b.poll()
-        self.assertEqual(self.emitted[-1][0], "guard")
-        self.now += behavior.POLL
-        self.state = self.sit(focus_state="awaiting_input")
-        b.poll()
-        self.assertNotEqual(self.emitted[-1][0], "guard")
-        self.assertIsNone(r.doing(self.now))
-
-    def test_no_new_guard_in_the_no_interrupt_zone(self):
+    def test_no_new_guard_or_fly_in_the_no_interrupt_zone(self):
         for over in ({"meeting": True}, {"fullscreen": True}, {"typing": True},
                      {"presence": "afk", "presence_s": 60.0}):
             with self.subTest(over=over):
-                self.emitted = []
-                b, self.start = self.make(), self.now
-                self.run_tool(b, behavior.GUARD_TOOL_AFTER + 30, **over)
-                self.assertNotIn("guard", [a for a, _ in self.emitted])
-                self.assertNotIn("fly", [a for a, _ in self.emitted])
+                names = self.run_tool(Routine(rng=random.Random(4)), local(15), routine.FLY_AFTER + 30, **over)
+                self.assertFalse({"guard", "fly"} & set(names))
 
     def test_a_session_done_offers_tea(self):
         r = Routine(rng=random.Random(5))
-        b = self.make(routine=r)
-        b.event("session_done")
-        self.assertEqual(r.choose(self.now + 30, KINDS, {"activity": "editing_code", "working": False})[0], "tea")
+        Behavior(lambda a, m: None, clock=lambda: local(15), routine=r).event("session_done")
+        self.assertEqual(r.choose(local(15) + 30, KINDS, {"activity": "editing_code", "working": False})[0], "tea")
+
+
+class HardScheduleTest(unittest.TestCase):
+    def run_busy(self, r, start, until, seated=False, offers=ANY, step=5.0, **over):
+        """hard() every step from start to until into a session busy since start; [(seconds in, name)]."""
+        seen, t = [], 0.0
+        while t <= until:
+            got = r.hard(start + t, facts(focus_state="thinking", busy_since=start, **over), seated, offers)
+            seen.append((t, got and got[0]))
+            t += step
+        return seen
+
+    def test_a_long_busy_session_flies_once_per_gap_while_she_stands_on_a_pack_with_air(self):
+        start = local(15)
+        seen = self.run_busy(Routine(rng=random.Random(1)), start, routine.FLY_AFTER + routine.FLY_GAP + 60)
+        flying = [t for t, name in seen if name == "fly"]
+        self.assertEqual(flying[0], routine.FLY_AFTER)
+        self.assertLess(flying[-1], routine.FLY_AFTER + routine.FLY_LONGEST)  # once, and not again within FLY_GAP
+        self.assertEqual({name for t, name in seen if name != "fly"}, {"think"})
+        for offers, seated in ((GROUNDED, False), (ANY, True)):
+            with self.subTest(air=offers is ANY, seated=seated):
+                seen = self.run_busy(Routine(rng=random.Random(1)), start, 900, seated, offers)
+                self.assertEqual({name for _, name in seen}, {"think"})
+
+    def test_a_session_that_needs_the_user_ends_guard_and_fly_at_once(self):
+        start = local(15)
+        for needs in ("awaiting_approval", "awaiting_input", "error"):
+            with self.subTest(needs=needs):
+                r = Routine(rng=random.Random(4))
+                now = start + routine.GUARD_TOOL_AFTER + 1
+                busy = facts(focus_state="running_tool", busy_since=start, tool_since=start)
+                self.assertEqual(r.hard(now, busy, False, ANY), ("guard", "tool_run"))
+                self.assertIsNone(r.hard(now + 1, facts(focus_state=needs), False, ANY))
+                r = Routine(rng=random.Random(4))
+                now = start + routine.FLY_AFTER
+                self.assertEqual(r.hard(now, facts(focus_state="thinking", busy_since=start), False, ANY),
+                                 ("fly", "session_busy"))
+                self.assertIsNone(r.hard(now + 1, facts(focus_state=needs), False, ANY))
+                r = Routine(rng=random.Random(4))
+                r._start("guard", ACTS["guard"], start, 60.0)
+                self.assertEqual(r.hard(start + 1, facts(), False, ANY), ("guard", "schedule"))
+                self.assertIsNone(r.hard(start + 2, facts(focus_state=needs), False, ANY))
+                self.assertIsNone(r.doing(start + 2))
+
+
+class ActivityTest(unittest.TestCase):
+    """The Director's body activity on a Spatial without a chooser, as her Behavior publishes it to the registry."""
+
+    def make(self, hour=15):
+        self.registry, self.now, self.s, self.facts = Registry(epoch=7), local(hour), situation(), facts()
+        rng = random.Random(3)
+        self.sp = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
+                          rng=rng, recovery_delay=0, routine=Routine(rng=rng))
+        self.sp.begin()
+        self.sp.director._next_tick = self.now + 10 ** 6  # her routine starts nothing
+        self.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
+        self.sp.director.behavior, self.sp.director.facts = self.behavior, lambda: dict(self.facts)
+
+    def poll(self, seconds=1.0, **over):
+        self.facts.update(over)
+        self.now += seconds
+        self.sp.poll()
+        return self.registry.activity
+
+    def test_the_hard_schedule_names_her_activity_else_she_relaxes_or_idles(self):
+        cases = [({}, "relax"), ({"presence": "afk", "presence_s": 60.0}, "idle"),
+                 ({"presence": "afk", "presence_s": routine.SLEEP_AFTER}, "sleep"), ({"pending": 1}, "wait"),
+                 ({"focus_state": "running_tool"}, "think"), ({"focus": True}, "think"), ({"own_job": True}, "think"),
+                 ({"pending": 1, "focus_state": "thinking"}, "wait")]
+        for over, expected in cases:
+            with self.subTest(over=over):
+                self.make()
+                self.assertEqual(self.poll(**over), expected)
+
+    def test_a_react_shows_over_her_activity_for_a_while_unless_she_speaks(self):
+        self.make()
+        self.assertEqual(self.poll(focus_state="thinking"), "think")
+        self.behavior.event("dispatch_done")
+        self.s["voicing"] = True
+        self.assertEqual(self.poll(), "think")  # no one-shot while she speaks
+        self.s["voicing"] = False
+        self.assertEqual((self.poll(), self.registry.mood), ("react", "happy"))
+        self.assertEqual(self.poll(director.ONE_SHOT_S - 1), "react")
+        self.assertEqual(self.poll(), "think")
+
+    def test_a_yawn_comes_late_once_per_gap_and_a_fidget_after_a_long_relax(self):
+        self.make(hour=23)
+        shown = [self.poll() for _ in range(int(director.YAWN_GAP / 10))]
+        self.assertEqual(shown[0], "yawn")
+        self.assertEqual(shown.count("yawn"), director.ONE_SHOT_S)  # one yawn, for ONE_SHOT_S polls
+        self.make()
+        shown = [self.poll() for _ in range(int(director.FIDGET_AFTER + director.ONE_SHOT_S + 1))]
+        self.assertEqual(shown.index("fidget"), director.FIDGET_AFTER)
+        self.assertEqual(set(shown), {"relax", "fidget"})
 
 
 class DayTest(unittest.TestCase):

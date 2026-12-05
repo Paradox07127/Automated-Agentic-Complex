@@ -1,19 +1,21 @@
-"""Her own day: which sustained activity she takes up next and for how long.
+"""Her own day: which activity she takes up next and for how long.
 
-Each activity is played with requests agentd already sends: one of Spatial's random-tick behaviors (sit and its
-variant, short_walk, observe, hold_window_edge, climb_window_top, idle) and, for some, an activity Behavior shows
-(relax, guard). Spatial asks for the next one when the last has run its time; the draw weighs need × hour × how well it
-fits what the user does, less a penalty for what she did lately, and nothing she did within NO_REPEAT comes again."""
+First the hard schedule (hard()): what the facts call for now, in order wait, guard, fly, think, sleep. Else the scored
+draw (choose()): one of Spatial's random-tick behaviors (sit and its variant, short_walk, observe, hold_window_edge,
+climb_window_top, idle), for some with a chooser activity (relax). The Director asks for the next one when the last
+has run its time; the draw weighs need × hour × how well it fits what the user does, less a penalty for what she did
+lately, and nothing she did within NO_REPEAT comes again."""
 from collections import deque, namedtuple
 import math
 import random
 import threading
 import time
 
-from character.character_state import energy_target
+from character.character_state import TIRED, energy_target
+from observation.session_focus import NEEDS_USER
 
-# kind: Spatial's random-tick type; variant: the sit variant; activity: the activity Behavior shows meanwhile,
-# None for its own; duration: (least, most) seconds; cooldown: seconds after it ended before it may come again.
+# kind: Spatial's random-tick type; variant: the sit variant; activity: the chooser activity it plays, None for her
+# default; duration: (least, most) seconds; cooldown: seconds after it ended before it may come again.
 Act = namedtuple("Act", "kind variant activity duration cooldown sitting")
 NO_REPEAT = 1200.0
 RECENT = 6  # activities she remembers for the repeat penalty
@@ -26,7 +28,7 @@ ACTS = {"tea": Act("sit", "tea", None, (180.0, 480.0), NO_REPEAT, True),
         "walk": Act("short_walk", None, None, (30.0, 120.0), NO_REPEAT, False),
         "observe": Act("observe", None, None, (90.0, 240.0), NO_REPEAT, False),
         "window_edge": Act("hold_window_edge", None, None, (90.0, 240.0), NO_REPEAT, False),
-        "guard": Act("idle", None, "guard", (30.0, 90.0), 2700.0, False)}
+        "guard": Act("idle", None, None, (30.0, 90.0), 2700.0, False)}  # its guard is hard()'s, while the plan holds
 FILLER = "idle"  # she just stands about: always on offer at FILLER_SCORE, no cooldown, never remembered
 FILLER_ACT = Act("idle", None, None, (60.0, 150.0), 0.0, False)
 FILLER_SCORE = 0.2
@@ -62,6 +64,18 @@ MATCH = {"reading": {"read": 2.0, "quiet_sit": 1.3, "observe": 1.2},
 WORKING = {"quiet_sit": 1.4, "read": 1.2, "observe": 1.2, "guard": 1.3}  # one of her sessions is at work
 GUARD_WEIGHT = 0.5  # guard is a now-and-then thing: about once an hour with its cooldown
 TREAT_FOR = 900.0  # seconds a celebration's tea break stays on offer
+# The hard schedule.
+BUSY = ("running_tool", "thinking", "compacting", "subagent")  # focus session states she thinks through
+NO_INTERRUPT = ("meeting", "fullscreen", "typing")  # facts of the no-interrupt zone: no guard or fly starts there
+GUARD_TOOL_AFTER = 120.0  # seconds the focus session runs a tool without a break before she stands guard over it
+GUARD_FOR = (30.0, 90.0)  # seconds a guard a tool run or a game raises lasts, uniform
+GUARD_GAP = 900.0  # seconds after a guard ended before a tool run or a game may raise another
+FLY_AFTER = 150.0  # seconds the focus session has been busy without a break before she flies instead of thinks
+FLY_LONGEST = 90.0  # seconds a fly lasts at most
+FLY_GAP = 600.0  # seconds after a fly ended before she may fly again
+SLEEP_AFTER = 600.0  # seconds the user is away before she sleeps
+SLEEP_AFTER_TIRED = 300.0  # the same while her energy is under TIRED
+NIGHT_HOURS = (23, 7)  # local hours [from, to) in which any absence is enough for her to sleep
 
 
 def _clamp(value):
@@ -85,19 +99,13 @@ class Routine:
         self.plan = None  # {name, act, since, until} of what she does now
         self._recent = deque(maxlen=RECENT)
         self._ended = {}  # activity -> clock time it last ended
-        self._facts = {"presence": "active", "category": None}  # from Behavior's situation
+        self._held = None  # {name, until, cause} of the guard or fly the hard schedule started, while it holds
         self._at = None
-        self._seated = False  # the last activity she took up was a seated one
         self._treat = None  # clock time a celebration offered a tea break
         self._lock = threading.Lock()
 
-    def see(self, **facts):
-        """presence and category from Behavior's situation."""
-        with self._lock:
-            self._facts.update(facts)
-
-    def advance(self, now, sitting):
-        """Time passes; sitting: whether she sits now (any seated behavior runs)."""
+    def advance(self, now, sitting, away=False):
+        """Time passes; sitting: whether she sits now (any seated behavior runs); away: the user is away."""
         with self._lock:
             if self._at is not None and now > self._at:
                 dt = min(now - self._at, 7200.0)
@@ -105,7 +113,7 @@ class Routine:
                 needs = self.needs
                 needs["boredom"] = _clamp(needs["boredom"] + BOREDOM_RATE * minutes)
                 needs["comfort"] = _clamp(needs["comfort"] + (COMFORT_SEATED if sitting else COMFORT_STANDING) * minutes)
-                if self._facts["presence"] != "afk":
+                if not away:
                     needs["social"] = _clamp(needs["social"] + SOCIAL_RATE * minutes)
                 self.share = self.share * keep + (1.0 - keep) * float(sitting)
             self._at = now if self._at is None else max(self._at, now)
@@ -126,18 +134,77 @@ class Routine:
             if self.plan is not None and (name is None or self.plan["name"] == name):
                 self._close(now)
 
-    def yield_guard(self, now):
-        """The user needs her: a guard ends at once."""
-        self.end(now, "guard")
-
     def after_celebration(self, now):
         with self._lock:
             self._treat = now
 
+    def hard(self, now, facts, seated, offers):
+        """The hard schedule's activity now, (name, cause), or None when the scored draw decides: wait while a card waits;
+        guard over a long tool run, a game or her routine's guard; fly through a long busy session; think while a
+        session works, her focus timer runs or one of her own jobs does; sleep while the user is away. Guard and fly
+        start only while she stands, the user is there and needs her for nothing; a session that needs the user ends
+        them at once, a routine guard too. facts: the behavior snapshot (the server's situation()); seated: she sits
+        now; offers(name): whether her character plays that activity in its own posture (fly, guard)."""
+        with self._lock:
+            state = facts["focus_state"]
+            needs = state in NEEDS_USER
+            if needs and self.plan is not None and self.plan["name"] == "guard":
+                self._close(now)
+            busy = state in BUSY
+            pick = None
+            if facts["pending"]:
+                pick = "wait", "pending"
+            elif facts["presence"] == "active" and not seated and not needs:
+                pick = self._timed(now, facts, busy, offers)
+            if pick is None and (busy or facts.get("focus") or facts.get("own_job")):
+                pick = "think", "session_busy" if busy else "focus" if facts.get("focus") else "own_job"
+            if pick is None and facts["presence"] == "afk":
+                tired = self._energy(now) < TIRED
+                hour = time.localtime(now).tm_hour
+                if facts["presence_s"] >= (SLEEP_AFTER_TIRED if tired else SLEEP_AFTER):
+                    pick = "sleep", "absence"
+                elif hour >= NIGHT_HOURS[0] or hour < NIGHT_HOURS[1]:
+                    pick = "sleep", "night"
+            held = self._held
+            if held is not None and (pick is None or pick[0] != held["name"]):
+                self._ended[held["name"]] = now
+                self._held = None
+            return pick
+
+    def _timed(self, now, facts, busy, offers):
+        """Under the lock, she stands and the user is there: the guard or fly that holds or starts now, else None."""
+        calm = not any(facts.get(k) for k in NO_INTERRUPT)
+        gaming = facts.get("scene") == "gaming"
+        held = self._held
+        if held is not None:
+            if now < held["until"] and ((calm or gaming) if held["name"] == "guard" else (busy and calm)):
+                return held["name"], held["cause"]
+            self._ended[held["name"]] = now
+            self._held = None
+        if self.plan is not None and self.plan["name"] == "guard" and now < self.plan["until"] and calm \
+                and offers("guard"):
+            return "guard", "schedule"
+        since = facts.get("tool_since")
+        tool = facts["focus_state"] == "running_tool" and since is not None and now - since >= GUARD_TOOL_AFTER and calm
+        if (gaming or tool) and offers("guard") and self._rested("guard", now, GUARD_GAP):
+            cause = "gaming" if gaming else "tool_run"
+            self._held = {"name": "guard", "until": now + self.rng.uniform(*GUARD_FOR), "cause": cause}
+            return "guard", cause
+        since = facts["busy_since"]
+        if busy and since is not None and now - since >= FLY_AFTER and calm and offers("fly") \
+                and self._rested("fly", now, FLY_GAP):
+            self._held = {"name": "fly", "until": now + FLY_LONGEST, "cause": "session_busy"}
+            return "fly", "session_busy"
+        return None
+
+    def _rested(self, name, now, gap):
+        ended = self._ended.get(name)
+        return ended is None or now - ended >= gap
+
     def choose(self, now, kinds, context):
         """Starts and returns (name, Act, seconds) of her next activity, or None when nothing can start.
         kinds: the Spatial types free now; context: {activity: the user's ActivityContext activity, working: one of her
-        sessions is at work}."""
+        sessions is at work, seated: she sits now (default False), present: the user is there (default True)}."""
         with self._lock:
             if self.plan is not None:
                 self._close(min(now, self.plan["until"]))
@@ -160,7 +227,6 @@ class Routine:
 
     def _start(self, name, act, now, seconds):
         self.plan = {"name": name, "act": act, "since": now, "until": now + seconds}
-        self._seated = act.sitting
         if name in ACTS:
             self._recent.append(name)
             self.needs["boredom"] = _clamp(self.needs["boredom"] - NOVELTY[name])
@@ -181,7 +247,7 @@ class Routine:
         if ended is not None and now - ended < max(NO_REPEAT, act.cooldown):
             return False
         if name == "guard":  # the user is there and she stands
-            return self._facts["presence"] == "active" and context.get("activity") != "away" and not self._seated
+            return context.get("present", True) and context.get("activity") != "away" and not context.get("seated")
         return True
 
     def _scores(self, now, kinds, context):

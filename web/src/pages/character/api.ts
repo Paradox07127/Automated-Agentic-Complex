@@ -19,8 +19,8 @@ import {
 
 export type StateRange = '24h' | '7d';
 
-/** Who settled a behavior tick: behavior.py `reason`, with stale and repeat results counted as rules. */
-export type BeatSource = 'model' | 'rules' | 'hard';
+/** Who settled her activity: behavior.ticked `reason`, hard_rule for the Director's hard schedule, else rules. */
+export type BeatSource = 'rules' | 'hard';
 
 /** One behavior.ticked that chose an activity. */
 export interface Beat {
@@ -71,9 +71,9 @@ export async function resetState(s: CharacterState): Promise<CharacterState> {
   return fromCharacterState(await del<WireCharacterState>('/character/state', characterStateReset(s)));
 }
 
-const SOURCE: Record<string, BeatSource> = { model: 'model', hard_rule: 'hard' };
+const SOURCE: Record<string, BeatSource> = { hard_rule: 'hard' };
 
-/** behavior.ticked since `since`, oldest first; ticks that chose nothing (she was speaking) are left out. */
+/** behavior.ticked since `since`, oldest first. */
 export async function readBeats(since: number): Promise<Beat[]> {
   const r = await get<{ events: WireDecision[] }>(`/trace/decisions?kind=behavior.ticked&since=${encodeURIComponent(isoWithOffset(since))}&limit=200`);
   return r.events

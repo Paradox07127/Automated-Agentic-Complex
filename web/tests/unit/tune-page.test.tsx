@@ -37,7 +37,7 @@ const behavior = (search = '') => mount(DiagPage, `&tab=behavior${search}`);
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 describe(' 诊断 · 行为决策', () => {
-  it('draws the state plate, one chart for the curves and the three decision lanes, and the causes', async () => {
+  it('draws the state plate, one chart for the curves and the two decision lanes, and the causes', async () => {
     behavior();
     const plate = await screen.findByRole('region', { name: '角色当前状态' });
     await waitFor(() => expect(plate.textContent).toContain('低落'));
@@ -46,7 +46,7 @@ describe(' 诊断 · 行为决策', () => {
     const chart = screen.getByRole('region', { name: '精神与心情 │ 行为决策' });
     expect(within(chart).getByRole('img', { name: /^精神和心情曲线，下方为同一时间轴上的行为决策/ })).toBeTruthy();
     await waitFor(() => expect(chart.querySelector('svg')?.textContent).toContain('规则 1'));
-    expect(chart.querySelector('svg')?.textContent).toContain('模型 0');
+    expect(chart.querySelector('svg')?.textContent).not.toContain('模型');
     expect(chart.querySelector('svg')?.textContent).toContain('硬规则 0');
   });
 

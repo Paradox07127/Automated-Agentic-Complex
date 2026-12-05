@@ -40,8 +40,7 @@ URGENT_EVENTS = frozenset(["session.approval", "session.input", "session.error"]
 BUSY_EVENTS = frozenset(["session.thinking", "session.tool"])
 SESSION_COOLDOWNS = frozenset(["session.approval", "session.input"])
 ONE_SHOT_ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep")
-# fly and guard in a pack without them.
-ACTIVITY_STAND_INS = {"fly": "think", "guard": "relax"}
+SEATED_ACTIVITIES = {"think": "session.thinking"}  # the Director's activity -> the event whose seated pool she sits in
 REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "cheek_r": ["click.cheek", "click.face"],
                "head_top": ["click.head"], "hand_l": ["click.hand"], "hand_r": ["click.hand"]}
 # Every event key agentd knows -> its play rules, as a pack row without its pool; a pack row keeps its own.
@@ -875,7 +874,9 @@ class MotionChooser:
     def _perform(self, i):
         kind = i["kind"]
         if kind == "intent":
-            self.handle_intent(i["intent"], i.get("state"), i.get("activity"), i.get("mood"), i.get("display_session"))
+            self.handle_intent(i["intent"], i.get("state"), i.get("display_session"))
+        elif kind == "activity":
+            self.set_activity(i["activity"], i.get("mood"))
         elif kind == "quiet":
             self.clear_intent_presentation()
         elif kind == "text_line":
@@ -909,6 +910,8 @@ class MotionChooser:
         self.intent_held = self.playback_speech = self.speech = self.speech_held = False
         self.last_feedback = None
         self.activity, self.activity_start, self.last_intent_key, self.last_intent_start = "idle", None, None, None
+        self.directed = self.directed_mood = None  # the Director's activity and its mood; None before it gives one
+        self.last_input = ("idle", None, None)  # handle_intent's arguments of the last intent
         self.session_key = self.session_intent = self.waiting_until = None
         self.requested, self.pending = None, None
         self.restarted = None  # (owner, t_s) of the held request interrupt last started again
@@ -1763,27 +1766,6 @@ class MotionChooser:
         self._spend()
         return pick, p.lengths[pick], p.loop(pick)
 
-    @property
-    def holds_lifted(self):
-        """An air or boss posture holds her, or a held loop or an activity on its way to one."""
-        p = self.pack
-
-        def holds(start):
-            loop = p.requested_loop(start)
-            return self._enabled(start) and loop is not None and p.posture(loop) in LIFTED
-        if self.posture in LIFTED:
-            return True
-        r = self.requested
-        if r and not r.stopping and holds(r.start) or self.pending and self.pending[0] == "held" and holds(self.pending[1]):
-            return True
-        for value in (self.pending, self.exact_pending_input):
-            if value and value[0] == "semantic":
-                _, intent, state, activity = value[:4]
-                event = SESSION_EVENTS.get(state or "")
-                if self._lifted_activity(activity, event if event in p.event_names and intent in INTENTS else None):
-                    return True
-        return False
-
     def _seat_step(self):
         """HostSeat's sit.seat use: enter, loop, and at each loop boundary a detour: the held session event's seated pool
         clip, else on a rest sit a rest.sleep clip, else the due seated tier's clip."""
@@ -1821,7 +1803,7 @@ class MotionChooser:
         s.boundary = None
         due, event, self.exact_event = self.exact_tier, self.exact_event, None
         pick = event and self.posture_pick(event, s.loop, taken=True)
-        key = event if pick else "rest.sleep" if s.rest else None
+        key = event if pick else "rest.sleep" if s.rest else SEATED_ACTIVITIES.get(self.directed)
         if key and not pick:
             pick = self.posture_pick(key, s.loop)
         if pick:
@@ -1936,15 +1918,27 @@ class MotionChooser:
         self.last_feedback = intent
         self.apply_intent(intent)
 
-    def handle_intent(self, intent, state=None, activity=None, mood=None, display_session=None):
+    def set_activity(self, name, mood=None):
+        """The Director's activity, the only one whose pools give her a full-body clip of an activity: as an intent
+        that changes it did, it goes in with the last intent."""
+        if (name, mood) == (self.directed, self.directed_mood):
+            return
+        self.directed, self.directed_mood = name, mood
+        self.handle_intent(*self.last_input)
+
+    def offers(self, name):
+        """Whether the pack plays activity `name` in an air or boss posture of its own."""
+        return self._lifted_posture(name) is not None
+
+    def handle_intent(self, intent, state=None, display_session=None):
         p = self.pack
-        if activity and (p.activities is None or activity not in p.activities):
-            activity = ACTIVITY_STAND_INS.get(activity, activity)
+        activity, mood = self.directed, self.directed_mood
+        self.last_input = (intent, state, display_session)
         self.intent_session = display_session
         event = SESSION_EVENTS.get(state or "")
         if (self.exact_owned or self.exact_acquisition_pending) and intent in INTENTS:
             self.semantic = intent
-            self.exact_pending_input = ("semantic", intent, state, activity, mood, display_session)
+            self.exact_pending_input = ("semantic", intent, state, display_session)
             key = event if event in p.event_names else None
             if key != self.exact_event_key:
                 if not self._busy(key, self.exact_event_key) or self.exact_event is not None:
@@ -1985,7 +1979,7 @@ class MotionChooser:
             return True
         if (self.requested or self.pending) and intent in INTENTS:
             self.semantic = intent
-            self._request(("semantic", intent, state, activity, mood, display_session))
+            self._request(("semantic", intent, state, display_session))
             return True
         # A change within the busy state keeps the chain, or the wait for its next draw, and draws from the new pool.
         flip = key != self.session_key and self._busy(key, self.session_key)

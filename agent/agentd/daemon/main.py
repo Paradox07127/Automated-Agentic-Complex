@@ -666,15 +666,15 @@ def main(secret_store=None):
                                  report_time=server.rituals.report_time, egress=egress,
                                  work_allowed=lambda row: work_row_allowed(server, row),
                                  absent=lambda: server.user_now.snapshot()["absence"] is not None)
-    server.behavior = Behavior(server.situation, server.registry.set_activity, routine=server.spatial.director.routine,
-                               speaking=lambda: server.speech is not None and server.speech.busy(),
+    server.behavior = Behavior(server.registry.set_activity, routine=server.spatial.director.routine,
                                state=server.state_view)
     server.behavior.on_decision = server._decision
+    # the Director decides her body activity on the behavior snapshot and publishes it through her Behavior
+    server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
     if server.capture is not None:
         server.capture.judge.on_decision = server._decision
     if server.proactive is not None and server.proactive.judge is not None:
         server.proactive.judge.on_decision = server._decision
-    threading.Thread(target=server.behavior.run, args=(server._stopped, server.behavior_paused), daemon=True).start()
     threading.Thread(target=server.spatial.run, args=(server._stopped, server.polls_paused), daemon=True).start()
     threading.Thread(target=server.presence_feed.run, args=(server._stopped,), daemon=True).start()
     threading.Thread(target=server.user_now.run, args=(server._stopped,), daemon=True).start()

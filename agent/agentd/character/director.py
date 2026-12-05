@@ -1,15 +1,18 @@
 """The Director: what her body does of her own accord. At each of Spatial's polls it decides the event row that holds,
 her rest, the quiet stage's walk to the edge, her answer to the user's activity, a walk toward the focus window, a climb
 onto a window, her routine's next activity and the renewals of what still holds, and sends them through its BodyPort,
-which Spatial implements. Spatial calls every entry under its lock."""
+which Spatial implements. It is the one source of her body activity: the hard schedule's, a one-shot's or her
+routine's, which it gives the chooser and publishes for her face and bubble. Spatial calls every entry under its
+lock."""
 import json
 import math
 import time
 from typing import Protocol
 
 import c1
+from character.character_state import TIRED
 from character.interactions import preset
-from character.routine import Routine
+from character.routine import ACTS, Routine
 from observation.session_focus import ACCOMPANY, ATTEND
 from observation.spatial import QUIET, SEATED, _key, _spec, _speech
 
@@ -56,6 +59,11 @@ EDGE = {"kind": "edge", "side": "nearest"}  # where entering the quiet stage wal
 EDGE_PAUSE = 1.5  # seconds typing stays off before the edge walk starts
 PARKED = c1.MOVING + ("hold_window_edge",)  # what her own schedule does not start from quiet entry until it ends
 RETURN_FACE = 10.0  # seconds she faces the user on a return
+SEATED_POSTURES = ("sit", "floor", "lie")
+ONE_SHOT_S = 8.0  # seconds a one-shot activity (react, yawn, fidget) shows before her sustained one again
+FIDGET_AFTER = 180.0  # seconds of relax before a fidget
+YAWN_GAP = 1800.0
+YAWN_HOURS = (23, 0, 1, 2, 3, 4)
 # return row -> (she faces the user, the welcome: "small", "full" or None, the report gesture)
 RETURN_ROWS = {"look_welcome": (True, "small", False), "look_report": (True, None, True),
                "welcome": (False, "full", False), "welcome_report": (False, "full", True)}
@@ -124,6 +132,15 @@ class BodyPort(Protocol):
     def body_taken(self):
         """Whether the user's own play or her local reaction holds her body."""
 
+    def posture(self):
+        """Her body's posture: sit while a seated behavior runs, else the chooser's."""
+
+    def offers(self, name):
+        """Whether the current character plays activity `name` in an air or boss posture of its own."""
+
+    def set_activity(self, name, mood):
+        """Gives the chooser her body activity."""
+
 
 class Director:
     def __init__(self, port, rng, routine, state, interaction_preset, recovery_delay):
@@ -153,6 +170,14 @@ class Director:
         self._activity_run = None  # {activity, since, sent, tries}: the activity's run and the last answer sent to it
         self._edge = None  # from quiet entry until it ends: {pending, walk: the edge walk's id or None, parked}
         self._typing_off = -math.inf  # clock time typing was last seen off after being on
+        # facts() -> the behavior snapshot (the server's situation()) her body activity is decided on; behavior: her
+        # Behavior, which publishes it with her mood. Without facts she has no body activity.
+        self.facts, self.behavior = None, None
+        self.activity = None  # the body activity she shows
+        self._given = self._shown = None  # (activity, mood) last given to the chooser, last published
+        self._sustained = None  # (activity, since) of her activity but a one-shot
+        self._one_shot = None  # {name, mood, cause, until} while a one-shot shows
+        self._yawned = None
 
     def begin(self, now):
         """Puts the first random tick FIRST_TICK away unless one is already set."""
@@ -177,8 +202,9 @@ class Director:
         self._window_climb = (key, first, now)
 
     def reset(self):
-        """A new chooser: the window climb hint of the last one is gone."""
+        """A new chooser: the window climb hint of the last one is gone, and it gets her activity at the next poll."""
         self._window_climb = None
+        self._given = None
 
     def forget(self):
         """A row or posture that still holds is sent again at the next poll."""
@@ -242,9 +268,9 @@ class Director:
             if spec is not None:
                 self.port.submit(spec, s, now)
 
-    def poll(self, s, now, give_way):
+    def poll(self, s, now, give_way, facts=None):
         """One poll's body decisions on observe()'s s, once Spatial has ended what ran out; give_way: the fullscreen
-        give-way holds."""
+        give-way holds; facts: what facts() read for this poll, None without it."""
         self._track(s, now)
         if s["typing"]:
             self._typing_off = None
@@ -271,8 +297,64 @@ class Director:
         self._react(s, now, event, posture)
         self._focus_walk(s, now)
         climbing = not give_way and posture is None and self._climb_from_cover(s, now)
+        seated = self.port.posture() in SEATED_POSTURES
+        hard = None if facts is None else self.routine.hard(now, facts, seated, self.port.offers)
         if not climbing:
-            self._follow_routine(s, now, give_way or posture is not None)
+            # a guard or a fly holds her where she stands: her routine starts nothing meanwhile
+            held = hard is not None and hard[0] in ("guard", "fly")
+            self._follow_routine(s, now, give_way or posture is not None or held, facts, seated)
+        if facts is not None:
+            self._show(s, now, facts, hard)
+
+    def _show(self, s, now, facts, hard):
+        """Her body activity: the hard schedule's, else her routine's or her default (relax while the user is there,
+        else idle), with a one-shot over it for ONE_SHOT_S once its trigger fires and she does not speak. The chooser
+        gets it, and her Behavior publishes it with her mood, each time it changes."""
+        if hard is not None:
+            name, cause = hard
+        else:
+            act = self._plan and ACTS.get(self._plan["name"])
+            name = act.activity if act and act.activity else "relax" if facts["presence"] == "active" else "idle"
+            cause = "routine:" + self._plan["name"] if act and act.activity else "default"
+        if self._sustained is None or self._sustained[0] != name:
+            self._sustained = (name, now)
+        mood = self.behavior.mood()
+        shot = self._one_shot
+        if shot is not None and now >= shot["until"]:
+            shot = self._one_shot = None  # her sustained activity shows for a poll before another one-shot
+        elif shot is None and not _speech(s):
+            shot = self._trigger(now, name, hard is None)
+        if shot is not None:
+            name, mood, cause = shot["name"], shot["mood"], shot["cause"]
+        label = (name, mood)
+        if label != self._given:
+            self._given = label
+            self.port.set_activity(name, mood)
+        if label != self._shown:
+            previous, self._shown = self._shown and self._shown[0], label
+            reason = "hard_rule" if hard is not None and shot is None else "rules"
+            self.behavior.show(name, mood, reason, cause, previous)
+        self.activity = name
+
+    def _trigger(self, now, sustained, free):
+        """The one-shot whose trigger fires now, started, or None: react to a fresh result unless she sleeps; with no
+        hard activity a yawn in YAWN_HOURS or while tired, once per YAWN_GAP, else a fidget after FIDGET_AFTER of
+        relax."""
+        shot = None
+        mood = sustained != "sleep" and self.behavior.reaction(now)
+        if mood:
+            shot = {"name": "react", "mood": mood, "cause": "result"}
+        elif free and (self._yawned is None or now - self._yawned >= YAWN_GAP) \
+                and (time.localtime(now).tm_hour in YAWN_HOURS
+                     or self.state is not None and self.state.snapshot()["energy"] < TIRED):
+            self._yawned = now
+            shot = {"name": "yawn", "mood": "normal", "cause": "tired"}
+        elif free and sustained == "relax" and now - self._sustained[1] >= FIDGET_AFTER:
+            self._sustained = (sustained, now)  # the next fidget waits another FIDGET_AFTER
+            shot = {"name": "fidget", "mood": "normal", "cause": "restless"}
+        if shot is not None:
+            self._one_shot = {**shot, "until": now + ONE_SHOT_S}
+        return self._one_shot
 
     def _climb_from_cover(self, s, now):
         hint = self._window_climb
@@ -512,11 +594,13 @@ class Director:
             targets["climb_window_top"].append(on())
         return {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}
 
-    def _follow_routine(self, s, now, paused):
+    def _follow_routine(self, s, now, paused, facts, seated):
         """Plays her routine: the next activity once the last ran its time or its behavior ended; paused (fullscreen
-        give-way or a posture) starts none."""
+        give-way, a posture, a guard or a fly) starts none. facts: this poll's, or None; seated: her body's posture
+        is a seated one."""
         sitting = any(r["behavior"]["type"] in SEATED for r in self.port.active.values())
-        self.routine.advance(now, sitting)
+        present = facts is None or facts["presence"] == "active"
+        self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk")
         plan = self._plan
         if plan is not None:
             active = self.port.active
@@ -535,7 +619,8 @@ class Director:
         choices = self._choices(s, now, "tick")
         picked = self.routine.choose(now, [kind for kind in TICK_TYPES if choices[kind]],
                                      {"activity": s.get("activity"),
-                                      "working": s["session"] is not None and s["state"] in ACCOMPANY})
+                                      "working": s["session"] is not None and s["state"] in ACCOMPANY,
+                                      "seated": seated, "present": present})
         if picked is None:
             self._next_tick = now + ROUTINE_RETRY
             return

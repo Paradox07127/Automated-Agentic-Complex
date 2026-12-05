@@ -30,11 +30,11 @@ TASK_STATES = {"proposed": "awaiting approval", "approved": "running", "running"
                "interrupted": "interrupted", "accepted": "accepted by the user", "rejected": "sent back by the user"}
 SOURCES = {"prompt": "a prompt to an AI", "search": "a search box", "field": "an input field"}  # where on_mind was typed
 class ContextMixin:
-    _scene = None  # the scene spatial_situation() last read, for the behavior tick
-    _presence = None  # (presence, clock time) of user_now's presence as the behavior tick first saw it
+    _scene = None  # the scene spatial_situation() last read, for situation()
+    _presence = None  # (presence, clock time) of user_now's presence as situation() first saw it
 
     def situation(self):
-        """For the behavior tick: states, counts and an app category only, never titles or text."""
+        """For the Director's body activity: states, counts and an app category only, never titles or text."""
         window = self.attention.focus() if self.attention is not None else None
         declared = self.attention.app_category(window) if window is not None else None
         if declared is not None:
@@ -51,7 +51,7 @@ class ContextMixin:
         return {"hour": datetime.datetime.now().hour, "focus_state": focus["current"],
                 "pending": len(self.broker.pending()), "presence": presence,
                 "presence_s": now - since, "category": category(window),
-                "focus": self.focus.running(), "busy_since": focus["busy_since"],
+                "focus": self.focus.running(), "busy_since": focus["busy_since"], "tool_since": focus["tool_since"],
                 "own_job": bool(jobs and jobs.store.list(states=("queued", "running"), limit=1)),
                 "scene": scene and scene["activity"], "meeting": user["doing"] in ("meeting", "sharing"),
                 "fullscreen": "fullscreen" in holds, "typing": typing(user)}

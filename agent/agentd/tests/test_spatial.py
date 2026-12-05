@@ -15,6 +15,8 @@ import support
 
 import c1  # noqa: E402
 import c1_files  # noqa: E402
+from character import routine  # noqa: E402
+from character.behavior import Behavior  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from character.routine import ACTS, FILLER_ACT, Routine  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
@@ -1331,7 +1333,7 @@ def perform(generation):
 class ObserveRoutine:
     """A routine that picks an observe whenever one may start."""
 
-    def advance(self, now, sitting):
+    def advance(self, now, sitting, away=False):
         pass
 
     def doing(self, now):
@@ -3089,23 +3091,72 @@ class LocalMotionsTest(SpatialCase):
         self.assertEqual(set().union(*layers().values()), {"base"})
         self.assertValid()
 
-    def test_an_air_activity_stands_her_up_and_keeps_her_from_sitting(self):
+    def test_an_air_activity_on_the_intent_stream_never_stands_her_up(self):
         self.start(enter=False)
         self.sit()
         sit = self.sent[-1]
         self.run_clock(2)
-        self.spatial.motion({"kind": "intent", "intent": "idle", "state": None, "activity": "fly", "mood": None,
-                             "display_session": None})
-        self.run_clock(spatial.MOTION_WAKE)
-        self.assertIn((sit["behavior_id"], "expired", None), self.cancels())
-        self.run_clock(2)
-        self.assertIn({"id": "fly_start"}, [m["clip"] for m in self.performs()])
-        self.assertEqual(self.sit(), (False, "lifted"))
+        self.spatial.motion_intent({"intent": "idle", "state": None, "activity": "fly", "mood": None,
+                                    "display_session": None}, False)
+        self.run_clock(4)
+        self.assertNotIn(sit["behavior_id"], [c[0] for c in self.cancels()])
+        self.assertIn(sit["behavior_id"], self.spatial.active)
+        self.assertNotIn({"id": "fly_start"}, [m["clip"] for m in self.performs()])
+        self.assertValid()
+
+    def directed(self, **over):
+        """The Director's activity layer on: her facts are self.facts, her Behavior publishes to the registry."""
+        self.facts = {"focus_state": "idle", "busy_since": None, "tool_since": None, "pending": 0,
+                      "presence": "active", "presence_s": 30.0, "focus": False, "own_job": False, "scene": None,
+                      "meeting": False, "fullscreen": False, "typing": False, **over}
+        self.spatial.director.facts = lambda: dict(self.facts)
+        self.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
+        self.spatial.director.behavior = self.behavior
+
+    def live(self, seconds, check=lambda: None):
+        """A poll each second, the motion clock's wakes between them; check() after each poll."""
+        for _ in range(round(seconds)):
+            self.run_clock(1)
+            self.step(0)
+            check()
+
+    def test_seated_with_a_long_busy_session_she_thinks_in_her_seat_and_never_flies(self):
+        self.start(enter=False)
+        self.sit()
+        sit = self.sent[-1]
+        self.directed(focus_state="thinking", busy_since=self.now - 200)
+        self.live(30)
+        self.assertNotIn(sit["behavior_id"], [c[0] for c in self.cancels()])
+        self.assertIn(sit["behavior_id"], self.spatial.active)
+        self.assertEqual((self.registry.activity, self.spatial.chooser.directed), ("think", "think"))
+        self.assertNotIn({"id": "fly_start"}, [m["clip"] for m in self.performs()])
+        self.assertIn("session.thinking@sit seat posturePick", [m["trigger"]["event"] for m in self.within()])
+        self.assertValid()
+
+    def test_the_face_label_is_the_body_activity_the_director_sent_at_every_poll(self):
+        self.start(enter=False)
+        self.directed()
+        shown = []
+
+        def same():
+            self.assertEqual(self.registry.activity, self.spatial.chooser.directed)
+            shown.append(self.registry.activity)
+        self.live(5, same)
+        self.facts.update(focus_state="thinking", busy_since=self.now)
+        self.live(routine.FLY_AFTER + 10, same)
+        self.facts.update(focus_state="awaiting_approval", busy_since=None, pending=1)
+        self.live(5, same)
+        self.facts.update(focus_state="idle", pending=0)
+        self.behavior.event("dispatch_done")
+        self.live(director.ONE_SHOT_S + 2, same)
+        self.facts.update(presence="afk", presence_s=routine.SLEEP_AFTER + 1)
+        self.live(5, same)
+        runs = [name for i, name in enumerate(shown) if i == 0 or shown[i - 1] != name]
+        self.assertEqual(runs, ["relax", "think", "fly", "wait", "react", "relax", "sleep"])
         self.assertValid()
 
     def activity(self, name):
-        self.spatial.motion({"kind": "intent", "intent": "idle", "state": None, "activity": name, "mood": None,
-                             "display_session": None})
+        self.spatial.motion({"kind": "activity", "activity": name, "mood": None})
 
     def test_an_air_activity_without_a_way_down_keeps_her_in_the_air_and_says_so(self):
         written = traced(self.spatial)
@@ -3188,8 +3239,8 @@ class LocalMotionsTest(SpatialCase):
         edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
             {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in clips.items()}))
         self.start(enter=False)
-        self.spatial.motion({"kind": "intent", "intent": intent, "state": None, "activity": "lounge", "mood": None,
-                             "display_session": None})
+        self.spatial.motion({"kind": "intent", "intent": intent, "state": None, "display_session": None})
+        self.activity("lounge")
         self.run_clock(3)
         chosen = lambda: [c["clip"] for c in self.spatial.chooser.choices]  # noqa: E731
         self.assertEqual(chosen()[-1], "lounge_loop")
@@ -3229,8 +3280,7 @@ class LocalMotionsTest(SpatialCase):
     def test_reactions_play_on_her_upper_body_while_the_chooser_holds_her_in_the_air(self):
         self.start(enter=False)
         layers = lambda: {t: {e["layer"] for e in rows} for t, rows in self.spatial.reactions().items()}  # noqa: E731
-        self.spatial.motion({"kind": "intent", "intent": "idle", "state": None, "activity": "fly", "mood": None,
-                             "display_session": None})
+        self.activity("fly")
         self.run_clock(2)
         self.assertEqual(self.spatial.chooser.posture, "air")
         for trigger, used in layers().items():
@@ -3243,8 +3293,7 @@ class LocalMotionsTest(SpatialCase):
         standing = self.spatial.reactions()
         self.spatial.motion_state({"behavior_id": None, "origin": "local", "phase": "started", "resting": False,
                                    "busy": True, "clip": "tap"})
-        self.spatial.motion({"kind": "intent", "intent": "idle", "state": None, "activity": "fly", "mood": None,
-                             "display_session": None})
+        self.activity("fly")
         self.run_clock(2)
         self.assertEqual(self.spatial.chooser.posture, "air")
         self.assertNotIn("fly_start", [m["clip"]["id"] for m in self.performs()])
@@ -4244,13 +4293,11 @@ class ExitingSitTest(SpatialCase):
         self.assertEqual(len(postures()), 1)
         self.assertValid()
 
-    def test_a_switch_or_an_air_posture_leaves_an_exiting_sit_to_the_renderer(self):
+    def test_a_switch_leaves_an_exiting_sit_to_the_renderer(self):
         sit = self.exiting()
         self.spatial.set_switches({**SWITCHES, "bust_framing": True})
         self.spatial.use_motion(MotionChooser(PACK))
-        with unittest.mock.patch.object(MotionChooser, "holds_lifted", new_callable=unittest.mock.PropertyMock,
-                                        return_value=True):
-            self.spatial.motion_step()
+        self.spatial.motion_step()
         self.flush()
         self.assertEqual(self.cancels(), [])
         self.assertIn(sit["behavior_id"], self.spatial.active)

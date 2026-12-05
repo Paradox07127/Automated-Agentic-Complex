@@ -602,6 +602,28 @@ class MotionSettingsTest(unittest.TestCase):
         self.assertNotEqual(chooser.playhead()[0], "think_loop")
 
 
+class DirectedActivityTest(unittest.TestCase):
+    """The Director gives the chooser her activity; an activity name anywhere else draws no clip."""
+
+    def test_an_activity_the_director_did_not_give_draws_no_clip(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = Path(root) / "activity"
+        shutil.copytree(PACK, pack)
+        path = pack / "animation" / "intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["activities"] = {"think": {"*": ["stretch"]}}
+        path.write_text(json.dumps(table), encoding="utf-8")
+        chooser = MotionChooser(pack)
+        replay(chooser, 1)
+        pools = lambda choices: [c.get("pool") for c in choices]  # noqa: E731
+        given = chooser.send({"kind": "intent", "intent": "idle", "state": None, "activity": "think", "mood": None,
+                              "display_session": None})
+        self.assertNotIn("activity.think", pools(given + replay(chooser, 3)))
+        given = chooser.send({"kind": "activity", "activity": "think", "mood": None})
+        self.assertIn("activity.think", pools(given + replay(chooser, 3)))
+
+
 class EventKeysTest(unittest.TestCase):
     """agentd owns the event keys and their play rules; a pack only fills their pools."""
 

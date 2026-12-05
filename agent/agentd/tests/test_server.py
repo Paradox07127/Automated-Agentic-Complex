@@ -3411,7 +3411,7 @@ class SituationCategoryTest(unittest.TestCase):
             server = AgentdServer.__new__(AgentdServer)
             server.attention = AttentionStore(Path(tmp) / "attention.sqlite", Blacklist(support.deny_blacklist(Path(tmp) / "blacklist.json")))
             self.addCleanup(server.attention.close)
-            server.registry = SimpleNamespace(body_focus=lambda: {"current": "idle", "busy_since": None})
+            server.registry = SimpleNamespace(body_focus=lambda: {"current": "idle", "busy_since": None, "tool_since": None})
             server.broker = SimpleNamespace(pending=lambda: [])
             server.focus = Focus()
             server.user_now = UserNow()
@@ -4167,7 +4167,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.request("PUT", "/observation/quiet", {"until": self.now + 1800})[0], 200)
         self.assertEqual(gate.check("comment", level="P2"), "meeting")
         self.assertTrue(self.server.screen_paused())
-        self.assertFalse(self.server.behavior_paused())
+        self.assertFalse(self.server.polls_paused())
         self.server.spatial.observe = lambda: {**CharacterSwitchTest.QUIET, "session": "claude:A", "state": "thinking"}
         stop = threading.Event()
         self.addCleanup(stop.set)
