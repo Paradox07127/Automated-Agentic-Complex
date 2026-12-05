@@ -11,7 +11,7 @@ import {
 import type { Toast } from '../../features/character/feedback';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { switchRoute } from '../../shell/registry';
+import { switchRoute } from '../../shell/switches';
 import { Btn, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
 import { failed } from './operatorScene';

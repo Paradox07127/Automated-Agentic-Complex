@@ -14,7 +14,8 @@ import { look, openQuickInput, stopSpeech, useDesktopOff } from '../../shell/des
 import { OPEN_PALETTE } from '../../shell/Layout';
 import { useGo, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { offReason, routeOff, switchRoute, useVisibleRoutes } from '../../shell/registry';
+import { useVisibleRoutes } from '../../shell/registry';
+import { offReason, routeOff, switchRoute } from '../../shell/switches';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Dialog, fxCalm, Stage3D, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';

@@ -5,7 +5,7 @@ import { post } from '../../bridge/agentd';
 import type { RuntimeInfo } from '../../domain';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { offReason } from '../../shell/registry';
+import { offReason } from '../../shell/switches';
 import { Btn, Icon, IconBtn, Menu, TextArea, type MenuItem } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { AttachTray, type TrayItem } from './AttachTray';

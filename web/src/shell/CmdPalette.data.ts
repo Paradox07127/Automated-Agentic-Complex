@@ -9,7 +9,7 @@ import type { DesktopOp } from './desktopOps';
 import { isDevMode } from './devMode';
 import type { NavTarget, PageId } from './nav';
 import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
-import { offReason, routeOff } from './registry';
+import { offReason, routeOff } from './switches';
 import type { IconName } from '../ui/Icon';
 import type { PageRoute } from './types';
 

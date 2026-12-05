@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopAnchor, DesktopCommand, AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import { pageRoutes } from '../../src/shell/registry';
 import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
+import { PAGES } from '../../src/surfaces/desktop/cmd/console/Tiles';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
 
@@ -103,6 +105,15 @@ describe('控制台 panel', () => {
     expect(root?.children).toHaveLength(0);
     flush(() => send({ kind: 'openConsole' }));
     expect(screen.getByRole('dialog', { name: 'Agentic Complex 菜单' })).toBeTruthy();
+  });
+});
+
+describe('控制台 keys', () => {
+  it('copy each page as its route.ts has it', () => {
+    for (const p of PAGES) {
+      const r = pageRoutes.find((x) => x.id === p.id)!;
+      expect(p).toEqual({ id: r.id, title: r.title, icon: r.icon, ...(r.hotkey ? { hotkey: r.hotkey } : {}), ...(r.plugin ? { plugin: r.plugin } : {}), ...(r.pluginsAny ? { pluginsAny: r.pluginsAny } : {}) });
+    }
   });
 });
 

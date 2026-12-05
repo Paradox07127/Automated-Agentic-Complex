@@ -2,7 +2,7 @@ import { keyText } from '../../bridge/platformText';
 import { useHotkeyLabels } from '../../domain/hotkeys';
 import { look, openQuickInput, useDesktopOff } from '../../shell/desktopOps';
 import { usePlugins } from '../../shell/plugins';
-import { offReason } from '../../shell/registry';
+import { offReason } from '../../shell/switches';
 import { Btn } from '../../ui';
 import { useInfoIn } from './MissionFx';
 import styles from './Page.module.css';

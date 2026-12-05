@@ -6,7 +6,7 @@ import { MOTION_PROMPT_MAX } from '../../bridge/character';
 import type { Toast } from '../../features/character/feedback';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { switchRoute } from '../../shell/registry';
+import { switchRoute } from '../../shell/switches';
 import { TextArea } from '../../ui';
 import { DarkRow, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
 import { failed } from './operatorScene';

@@ -29,7 +29,7 @@ import { useSettingsModel } from '../../src/pages/settings/model';
 import { TasksGate } from '../../src/pages/tasks/Gate';
 import { HeaderSlotContext, type HeaderSlotValue } from '../../src/shell/headerSlot';
 import { DEFAULT_PLUGINS, setPlugins } from '../../src/shell/plugins';
-import { routeOff } from '../../src/shell/registry';
+import { routeOff } from '../../src/shell/switches';
 import { route as chatRoute } from '../../src/pages/chat/route';
 import { QuickInput } from '../../src/surfaces/desktop/cmd/input/QuickInput';
 import { pluginsOn, pluginsReset } from './plugins';

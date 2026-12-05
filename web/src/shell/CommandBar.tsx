@@ -5,7 +5,7 @@ import { fxCalm, Icon, IconBtn, isTyping, Kbd, Menu, pageKeysOff, useGameClip, t
 import { useDevMode } from './devMode';
 import { navigate, type PageId } from './nav';
 import { usePlugins } from './plugins';
-import { routeOff } from './registry';
+import { routeOff } from './switches';
 import type { PageRoute } from './types';
 import styles from './CommandBar.module.css';
 import more from './CommandBar.more.module.css';
