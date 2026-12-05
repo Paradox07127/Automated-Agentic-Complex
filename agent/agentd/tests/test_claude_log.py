@@ -152,6 +152,15 @@ class ClaudeLogTest(unittest.TestCase):
             self.assertEqual((stop["hook_event_name"], stop["agent_id"]), ("SubagentStop", "a1b2"))
             self.assertEqual(normalize_claude(stop).kind, "subagent_stop")
 
+    def test_an_interrupt_marker_is_an_interrupt_not_a_prompt(self):
+        for n, content in enumerate(("[Request interrupted by user]",
+                                     [{"type": "text", "text": "[Request interrupted by user for tool use]"}])):
+            with self.subTest(content=content):
+                payloads = ClaudeLog().payloads(record("user", "2.1.332", n, message={"role": "user",
+                                                                                      "content": content}))
+                self.assertEqual([(p["hook_event_name"], "prompt" in p) for p in payloads], [("Interrupt", False)])
+                self.assertEqual(payloads[0]["session_id"], SESSION)
+
     def test_tool_response_is_clipped_like_the_hook_path(self):
         log = ClaudeLog()
         long = "x" * (HOOK_CHARS * 2)

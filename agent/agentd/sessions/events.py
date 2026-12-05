@@ -28,7 +28,7 @@ _CLAUDE_KINDS = {
     "PostToolBatch": "tool_end", "PermissionRequest": "permission_request",
     "MessageDisplay": "message", "SubagentStop": "subagent_stop",
     "Stop": "stop", "StopFailure": "stop_failure", "PreCompact": "compact_start",
-    "PostCompact": "compact_end", "Notification": "notification",
+    "PostCompact": "compact_end", "Notification": "notification", "Interrupt": "interrupt",
 }
 
 _CODEX_KINDS = {

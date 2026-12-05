@@ -21,7 +21,7 @@ class SwitchesMixin:
         if logs is None:
             return
         if self.external_session_activity_allowed():
-            logs.start()
+            logs.start(lambda: self.consent.snapshot()[0]["typed_text"])
         else:
             logs.stop()
 
@@ -49,6 +49,8 @@ class SwitchesMixin:
                     self.attention.clear_agent_sessions()
                 if {"agent_sessions", "typed_text"} & set(revoked):
                     self.registry.forget_titles()
+                if "typed_text" in revoked and getattr(self, "session_logs", None) is not None:
+                    self.session_logs.forget_titles()
                 if "typed_text" in revoked and self.timeline is not None:
                     self.timeline.clear_typed_text()
                 if "window_text" in revoked and self.timeline is not None:

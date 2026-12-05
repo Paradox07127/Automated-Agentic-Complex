@@ -1,7 +1,8 @@
 """Poll-based incremental reader of the JSONL files under a set of roots; hands each complete new line to a callback.
 
 A file present at the first scan, or put in place of one, is read from its end, so lines written before the Tailer started
-are never read; a file that appears later is read from its start.
+are never read; a file that appears later (new in a directory an earlier scan listed, or below such a new directory) is
+read from its start. A directory that cannot be listed keeps what was known under it.
 Offsets live in memory only: after stop() or a restart every file starts at its end again."""
 import fnmatch
 import logging
@@ -46,6 +47,8 @@ class Tailer:
         self._clock = clock
         self._stat = stat
         self._files = {}
+        self._listed = set()  # directories listed at the last scan, or kept from an earlier one
+        self._known = set()  # paths seen under them
         self._discover_at = None
         self._stop = threading.Event()
         self._thread = None
@@ -62,6 +65,7 @@ class Tailer:
             self._thread.join()
             self._thread = None
         self._files = {}
+        self._listed, self._known = set(), set()
         self._discover_at = None
 
     def _run(self):
@@ -76,19 +80,23 @@ class Tailer:
         now = self._clock()
         seen = set()
         if self._discover_at is None or now >= self._discover_at:
-            self._discover(now, seen, first=self._discover_at is None)
+            self._discover(now, seen)
             self._discover_at = now + DISCOVER_S
         for path, entry in list(self._files.items()):
             if entry.active and path not in seen:
                 self._check(path, entry, now)
 
-    def _discover(self, now, seen, first):
-        found = set()
+    def _discover(self, now, seen):
+        found, listed, failed = {}, set(), set()  # found: path -> whether it appeared after an earlier scan
         for root in self._roots:
-            self._scan(os.path.realpath(os.path.expanduser(root)), found)
-        for path in set(self._files) - found:
-            del self._files[path]
-        for path in sorted(found):
+            self._scan(os.path.realpath(os.path.expanduser(root)), False, found, listed, failed)
+        kept = lambda path: any(path == d or path.startswith(d + os.sep) for d in failed)  # noqa: E731
+        self._listed = listed | {d for d in self._listed if kept(d)}
+        self._known = set(found) | listed | failed | {p for p in self._known if kept(p)}
+        for path in set(self._files) - set(found):
+            if not kept(path):
+                del self._files[path]
+        for path, fresh in sorted(found.items()):
             entry = self._files.get(path)
             if entry is not None and entry.active:
                 continue
@@ -100,21 +108,30 @@ class Tailer:
                 info = self._stat(path)
             except OSError:
                 continue
-            # Files present at the first scan wait for a change before they count as active.
-            self._files[path] = _File(info, active=not first, now=now, offset=info.st_size if first else 0)
+            # Files that did not appear after an earlier scan wait for a change before they count as active.
+            self._files[path] = _File(info, active=fresh, now=now, offset=0 if fresh else info.st_size)
 
-    def _scan(self, directory, found):
+    def _appeared(self, directory, path):
+        """Whether path is new in a directory listed at an earlier scan."""
+        return directory in self._listed and path not in self._known
+
+    def _scan(self, directory, fresh, found, listed, failed):
+        """Adds the matching files under directory to found, directory and those below it to listed, or to failed
+        when they cannot be listed; fresh: directory appeared after an earlier scan."""
         try:
             entries = list(os.scandir(directory))
         except OSError:
+            failed.add(directory)
             return
+        listed.add(directory)
         for item in entries:
             if item.is_symlink():
                 continue
+            appeared = fresh or self._appeared(directory, item.path)
             if item.is_dir(follow_symlinks=False):
-                self._scan(item.path, found)
+                self._scan(item.path, appeared, found, listed, failed)
             elif item.is_file(follow_symlinks=False) and fnmatch.fnmatch(item.name, self._pattern):
-                found.add(item.path)
+                found[item.path] = appeared
 
     def _check(self, path, entry, now):
         """Stats path once and brings entry up to date: identity, truncation, activity, then new lines."""

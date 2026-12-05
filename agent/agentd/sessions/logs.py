@@ -36,13 +36,19 @@ def codex_home():
 class _FileTailer(Tailer):
     """A Tailer of the one file named pattern right in each root; nothing below a root is scanned."""
 
-    def _scan(self, directory, found):
+    def _scan(self, directory, fresh, found, listed, failed):
         path = os.path.join(directory, self._pattern)
         try:
-            if S_ISREG(os.lstat(path).st_mode):
-                found.add(path)
+            mode = os.lstat(path).st_mode
+        except FileNotFoundError:
+            (listed if os.path.isdir(directory) else failed).add(directory)
+            return
         except OSError:
-            pass
+            failed.add(directory)
+            return
+        listed.add(directory)
+        if S_ISREG(mode):
+            found[path] = fresh or self._appeared(directory, path)
 
 
 def _thread(target):
@@ -61,7 +67,9 @@ class SessionLogs:
         self._lock = threading.Lock()
         self._tailers = []
         self._claude, self._codex = {}, {}  # path -> ClaudeLog / CodexLog
-        self._titles = {}  # (source, session id) -> the name /rename gave it
+        self._titles = {}  # (source, session id) -> the name /rename gave it, kept only while titles_allowed()
+        self._titles_allowed = lambda: False
+        self._hidden = set()  # (source, session id) of the sessions hide() was called for
         self._found = []
         self._generation = 0
         self._threaded = False
@@ -76,8 +84,23 @@ class SessionLogs:
         with self._lock:
             return self._titles.get((source, session_id))
 
-    def start(self):
+    def forget_titles(self):
         with self._lock:
+            self._titles = {}
+
+    def hide(self, source, session_id):
+        """Marks the session hidden until stop()."""
+        with self._lock:
+            self._hidden.add((source, session_id))
+
+    def hidden(self, source, session_id):
+        with self._lock:
+            return (source, session_id) in self._hidden
+
+    def start(self, titles_allowed):
+        """titles_allowed(): whether a /rename name read now may be kept."""
+        with self._lock:
+            self._titles_allowed = titles_allowed
             if self._tailers:
                 return
             claude, codex = roots()
@@ -94,7 +117,7 @@ class SessionLogs:
         with self._lock:
             for tailer in self._tailers:
                 tailer.stop()
-            self._tailers, self._claude, self._codex, self._titles = [], {}, {}, {}
+            self._tailers, self._claude, self._codex, self._titles, self._hidden = [], {}, {}, {}, set()
             self._generation += 1
             self._stopped.set()
 
@@ -116,6 +139,8 @@ class SessionLogs:
             for tailer in self._tailers:
                 tailer.poll_once()
             found, self._found = self._found, []
+        # The registry drops an event older than its session's last: a sub-agent's file may be read after its parent's.
+        found.sort(key=lambda item: item[0].ts)
         for event, payload in found:
             with self._lock:
                 if generation != self._generation:
@@ -130,7 +155,7 @@ class SessionLogs:
         if mapper is None:
             mapper = self._claude[path] = ClaudeLog(agent_id_of(path))
         named = custom_title(record)
-        if named is not None and mapper.agent_id is None:
+        if named is not None and mapper.agent_id is None and self._titles_allowed():
             self._titles[("claude", named[0])] = named[1]
         self._found += [(normalize_claude(payload), payload) for payload in mapper.payloads(record)]
 
@@ -150,7 +175,7 @@ class SessionLogs:
 
     def _index_line(self, path, line):
         named = thread_name(_parse(line))
-        if named is not None:
+        if named is not None and self._titles_allowed():
             self._titles[("codex", named[0])] = named[1]
 
 

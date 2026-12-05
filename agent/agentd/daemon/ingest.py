@@ -80,29 +80,47 @@ class IngestMixin:
     def observe_agent_event(self, event, body, logged=False):
         """An observe-only event from a hook, or from a session log when logged: record_agent_event, then ingest with
         the cards it answers retired. A logged event of an own session is dropped, its own hooks or app-server report
-        it. Whether it went in."""
+        it; one of a session the blacklist hides (_log_hidden) is ingested only. Whether it went in."""
         if logged and self.own_session(event):
             return False
-        self.record_agent_event(event, body)
-        self.ingest(event, retire=self.retire_cards)
-        if logged:
-            self._log_title(event, body)
-        return True
-
-    def _log_title(self, event, body):
-        """After the event put its session in the registry: the session's title, the name /rename gave it or else its
-        first readable human prompt; kept only with typed_text, outside a pause, without secure input and when the
-        blacklist does not hide the session."""
         logs = getattr(self, "session_logs", None)
         named = clean_title(logs.title(event.source, event.session_id)) if logs is not None else None
         prompt = clean_title(body.get("prompt")) if event.kind == "prompt_submit" and not event.agent_id else None
+        hidden = logged and self._log_hidden(event, named, prompt)
+        if not hidden:
+            self.record_agent_event(event, body)
+        self.ingest(event, retire=self.retire_cards)
+        if logged and not hidden:
+            self._log_title(event, named, prompt)
+        return True
+
+    def _log_hidden(self, event, named, prompt):
+        """Whether the blacklist hides a logged event's session by its title: the name /rename gave it, else its kept
+        title, else this prompt; a session hidden by its prompt, which is not kept, stays hidden while the logs are
+        read."""
+        logs, attention = getattr(self, "session_logs", None), self.attention
+        if logs is not None and logs.hidden(event.source, event.session_id):
+            return True
+        if attention is None:
+            return False
+        with self.registry.cv:
+            session = self.registry.sessions.get(event.key)
+            kept = session and session.title
+        window = {"app": event.source, "bundle_id": None, "url_host": None, "title": named or kept or prompt}
+        if not attention.blacklist.hides(window):
+            return False
+        if logs is not None and not (named or kept):
+            logs.hide(event.source, event.session_id)
+        return True
+
+    def _log_title(self, event, named, prompt):
+        """After the event put its session in the registry: the session's title, the name /rename gave it or else its
+        first readable human prompt; kept only with typed_text, outside a pause and without secure input."""
         if (named or prompt) is None or not self.consent.snapshot()[0]["typed_text"] or self.observation_paused():
             return
         attention = self.attention
-        if attention is not None:
-            window = {"app": event.source, "bundle_id": None, "url_host": None, "title": named}
-            if attention.secure_input() or attention.blacklist.hides(window):
-                return
+        if attention is not None and attention.secure_input():
+            return
         self.registry.set_title(event.key, named or prompt, named=named is not None)
 
     def own_session(self, event):

@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -246,6 +247,29 @@ class SessionTailWiringTest(unittest.TestCase):
         self.discover()
         self.tick()
         self.assertEqual(self.state("claude", "done"), "done")
+
+    def test_a_subagent_stop_read_after_a_later_parent_event_in_one_poll_still_ends_the_subagent(self):
+        self.server.sync_session_logs()
+        self.logs.poll_once()
+        parent, child = self.claude_dir / "s.jsonl", self.claude_dir / "s" / "subagents" / "agent-a1.jsonl"
+        child.parent.mkdir(parents=True)
+        at = lambda ago: datetime.fromtimestamp(time.time() - ago, timezone.utc).isoformat()  # noqa: E731
+
+        def tool(n, ago):
+            return claude("assistant", "s", timestamp=at(ago), requestId=f"r{n}", message={
+                "id": f"m{n}", "stop_reason": "tool_use",
+                "content": [{"type": "tool_use", "id": f"t{n}", "name": "Bash", "input": {}}]})
+        self.append(parent, lines(claude("user", "s", timestamp=at(30), message={"content": "go"})))
+        self.append(child, lines(tool(1, 20)))
+        self.discover()
+        self.tick()
+        self.assertIn("a1", self.server.registry.sessions[("claude", "s")].subagents)
+        # The parent's file is read first; its event is the later one.
+        self.append(child, lines(claude("assistant", "s", timestamp=at(10), requestId="r2", message={
+            "id": "m2", "stop_reason": "end_turn", "content": [{"type": "text", "text": "done"}]})))
+        self.append(parent, lines(tool(3, 5)))
+        self.tick()
+        self.assertNotIn("a1", self.server.registry.sessions[("claude", "s")].subagents)
 
     def test_only_an_own_sessions_hooks_besides_permission_requests_are_recorded(self):
         self.server.sessions = SimpleNamespace(native_ids=lambda: {"own": object()}, sessions={})

@@ -176,6 +176,41 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(self.claude_dir / "b.jsonl", renamed("b", "Payroll export"), claude("b", "Run it"))
         self.assertEqual(self.titles(), {})
 
+    def rows(self, session):
+        return self.attention.db.execute("SELECT kind, value FROM events_raw WHERE label = ?", (session,)).fetchall()
+
+    def test_a_session_whose_first_prompt_the_blacklist_hides_is_neither_titled_nor_recorded(self):
+        self.attention.blacklist.add("title_patterns", "Payroll")
+        path = self.claude_dir / "p.jsonl"
+        self.write(path, claude("p", "Payroll export for March"))
+        self.write(path, claude("p", "now the totals"), stop("p"))
+        self.write(self.claude_dir / "o.jsonl", claude("o", "Fix the flaky upload test"))
+        self.assertEqual(self.titles(), {"claude:o": "Fix the flaky upload test"})
+        self.assertEqual(self.rows("p"), [])
+        self.assertEqual(self.rows("o"), [("prompt", "Fix the flaky upload test")])
+        self.assertEqual(self.server.registry.sessions[("claude", "p")].state, "done")
+
+    def test_a_name_given_without_typed_text_is_never_a_title(self):
+        self.server.share_typed_text = False
+        self.server.sync_privacy()
+        path = self.claude_dir / "n.jsonl"
+        self.write(path, renamed("n", "Named while off"), stop("n"))
+        self.server.share_typed_text = True
+        self.server.sync_privacy()
+        self.write(path, claude("n", "Fix the flaky upload test"))
+        self.assertEqual(self.titles(), {"claude:n": "Fix the flaky upload test"})
+
+    def test_turning_typed_text_off_forgets_the_names(self):
+        path = self.claude_dir / "f.jsonl"
+        self.write(path, renamed("f", "Upload work"), claude("f", "Fix the flaky upload test"))
+        self.assertEqual(self.titles(), {"claude:f": "Upload work"})
+        self.server.share_typed_text = False
+        self.server.sync_privacy()
+        self.server.share_typed_text = True
+        self.server.sync_privacy()
+        self.write(path, claude("f", "next prompt"))
+        self.assertEqual(self.titles(), {"claude:f": "next prompt"})
+
     def test_a_long_title_is_cut_between_graphemes(self):
         family = "\U0001F468‍\U0001F469‍\U0001F467"
         accented = "é"

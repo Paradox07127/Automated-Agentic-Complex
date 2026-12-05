@@ -83,6 +83,47 @@ class TailerTest(unittest.TestCase):
         self.tick()
         self.assertEqual(self.taken(), [(str(late), b'{"after":1}')])
 
+    def unlisted(self, *directories):
+        """os.scandir failing on directories, as for a directory not readable yet."""
+        real_scandir = os.scandir
+        failing = {str(d) for d in directories}
+
+        def scandir(path):
+            if str(path) in failing:
+                raise PermissionError(path)
+            return real_scandir(path)
+        return mock.patch.object(os, "scandir", side_effect=scandir)
+
+    def test_a_file_in_a_directory_unreadable_at_the_first_scan_starts_at_its_end(self):
+        old = self.root / "project" / "old.jsonl"
+        self.write(old, b'{"before_sharing":1}\n')
+        with self.unlisted(self.root / "project"):
+            self.tailer.poll_once()
+        self.discover()
+        self.tick()
+        self.assertEqual(self.taken(), [])
+        self.write(old, b'{"new":1}\n')
+        self.discover()
+        self.assertEqual(self.taken(), [(str(old), b'{"new":1}')])
+
+    def test_a_failed_scan_keeps_known_offsets(self):
+        old = self.root / "project" / "old.jsonl"
+        self.write(old, b'{"before_sharing":1}\n')
+        self.tailer.poll_once()
+        with self.unlisted(self.root / "project"):
+            self.discover()
+        self.discover()
+        self.tick()
+        self.assertEqual(self.taken(), [])
+        # A file made while its directory could not be listed was still made after reading began.
+        with self.unlisted(self.root / "project"):
+            late = self.root / "project" / "late.jsonl"
+            self.write(late, b'{"first":1}\n')
+            self.discover()
+        self.discover()
+        self.tick()
+        self.assertEqual(self.taken(), [(str(late), b'{"first":1}')])
+
     def test_truncation_restarts_at_zero(self):
         path = self.active_file()
         self.write(path, b'{"first":1}\n{"second":2}\n')

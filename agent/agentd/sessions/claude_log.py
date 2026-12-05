@@ -8,6 +8,7 @@ from pathlib import PurePath
 
 from character_agent.services.observation import clip
 from sessions.events import normalize_claude
+from sessions.titles import INTERRUPTED
 
 # Per file: tool_use ids and emitted payload keys remembered for tool results and deduplication.
 MEMORY = 256
@@ -105,6 +106,8 @@ class ClaudeLog:
         prompt = content if isinstance(content, str) else _texts(blocks)
         if not prompt:
             return []
+        if INTERRUPTED.fullmatch(prompt.strip()):
+            return [{"hook_event_name": "Interrupt", **base}]
         payload = {"hook_event_name": "UserPromptSubmit", **base, "prompt": prompt}
         if _text(record.get("promptId")):
             payload["prompt_id"] = record["promptId"]
