@@ -33,8 +33,8 @@ export interface MmdSyncResult {
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
 
 /** The sync's arguments after the script. */
-export function mmdSyncArgs(library: string, character: string, host: string): string[] {
-  return ['mmd-sync', '--library', library, '--character', character, '--validate-with', host];
+export function mmdSyncArgs(library: string, character: string): string[] {
+  return ['mmd-sync', '--library', library, '--character', character];
 }
 
 /** The line decoded as MmdSyncResult; an `internal` failure when it is not one. */

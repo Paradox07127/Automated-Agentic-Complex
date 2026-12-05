@@ -643,7 +643,7 @@ test('app.info gives the hook installer\'s dry run and install steps when the sh
       return (r as { ok: true; value: Record<string, unknown> }).value.hookInstallSteps;
     };
     const cmd = "'/py' '/agentd/tools/install_hooks.py' --hook-script '/s/bin/agentic-complex-hook'";
-    assert.deepEqual(await steps({ catalog: null, launched: '', characterName: '', hookCommand: cmd, validationHost: () => '',
+    assert.deepEqual(await steps({ catalog: null, launched: '', characterName: '', hookCommand: cmd,
       runTool: async () => ({ last: '', status: 0, stderr: '' }), rosterChanged: () => {} }), [
       { label: '预览将修改的项', command: `${cmd} --dry-run`, terminal: true },
       { label: '确认并执行安装', command: cmd, terminal: true },

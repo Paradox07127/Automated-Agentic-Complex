@@ -61,7 +61,7 @@ interface Fixture {
   done(): Promise<void>;
 }
 
-function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mmdSync?: OpsContext['mmdSync']; preview?: OpsContext['preview'];
+function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['mmdSync']; preview?: OpsContext['preview'];
   agentd?: OpsContext['agentd']; confirm?: OpsContext['confirm']; recoverRole?: NonNullable<OpsContext['library']>['recoverRole'] } = {}):
   Fixture {
   const dir = mkdtempSync(join(tmpdir(), 'imports-'));
@@ -115,7 +115,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mm
         setTimeout(() => { link.hello = hello; }, 50);
       } },
     library: { catalog: o.catalog === false ? null : join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si',
-      hookCommand: '', validationHost: o.host ?? (() => 'host-bin'), rosterChanged: () => { f.rosters += 1; },
+      hookCommand: '', rosterChanged: () => { f.rosters += 1; },
       recoverRole: o.recoverRole,
       runTool: async (script, args, progress) => {
         tools.push([script, ...args]);
@@ -160,7 +160,7 @@ test('character.importMotion asks for the motion and a BGM while holding the swi
     f.tool = () => ({ last: MOTION_LINE, status: 0, stderr: '' });
     assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
     assert.deepEqual(f.tools, [['motion_tool.py', 'import', '--library', LIBRARY(f), '--character', 'si', '--source', dance,
-      '--bgm', song, '--validate-with', 'host-bin']]);
+      '--bgm', song]]);
     assert.deepEqual(f.calls, ['pick held=true', 'pick held=true', 'tool held=true', 'restartAvatar held=true']);
     assert.equal(f.switcher.held, false);
     assert.deepEqual(f.asked.map((a) => [a.title, a.extensions, a.multiple]), [
@@ -181,8 +181,8 @@ test('character.importMotion: several files or a ZIP skip the BGM panel; a cance
     f.picks = [[a], []];
     assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
     assert.deepEqual(f.tools.map((t) => t.slice(6)), [
-      ['--source', zip, '--extra', a, '--extra', b, '--validate-with', 'host-bin'],
-      ['--source', a, '--validate-with', 'host-bin']]);
+      ['--source', zip, '--extra', a, '--extra', b],
+      ['--source', a]]);
     assert.equal(f.asked.length, 3);
   } finally {
     await f.done();
@@ -230,7 +230,7 @@ test('character.importMotion passes on motion_tool\'s failure line and does not 
   }
 });
 
-test('character.importMotion: busy while switching or holding, internal without a character, a library or a host', async () => {
+test('character.importMotion: busy while switching or holding, internal without a character or a library', async () => {
   const f = fixture();
   try {
     f.switcher.busy = true;
@@ -256,15 +256,6 @@ test('character.importMotion: busy while switching or holding, internal without 
     assert.deepEqual(await unlinked.call('character.importMotion'), { ok: false, reason: 'internal', detail: '角色渲染进程未连接（配置异常）' });
   } finally {
     await unlinked.done();
-  }
-  const hostless = fixture({ host: () => { throw new Error('未配置 Metal 宿主可执行文件'); } });
-  try {
-    hostless.picks = [[join(hostless.dir, 'a.vmd'), join(hostless.dir, 'b.vmd')]];
-    assert.deepEqual(await hostless.call('character.importMotion'),
-      { ok: false, reason: 'validate_failed', detail: '未配置 Metal 宿主可执行文件' });
-    assert.deepEqual(hostless.tools, []);
-  } finally {
-    await hostless.done();
   }
 });
 
@@ -410,9 +401,9 @@ test('mmd.importScan imports each body in turn with the chosen face, camera, mus
     const tail = ['--morph', join(unpack, 'lip.vmd'), '--camera', join(unpack, 'cam.vmd'), '--bgm', join(unpack, 'inst.wav'), '--bgm-start=-0.633'];
     assert.deepEqual(f.tools.slice(1), [
       ['motion_tool.py', 'import', '--library', LIBRARY(f), '--character', 'si', '--source', join(unpack, 'a[f-19].vmd'), ...tail,
-        '--title=サンプル · SampleDancerA', '--project=サンプルダンス', '--role=SampleDancerA', '--validate-with', 'host-bin'],
+        '--title=サンプル · SampleDancerA', '--project=サンプルダンス', '--role=SampleDancerA'],
       ['motion_tool.py', 'import', '--library', LIBRARY(f), '--character', 'si', '--source', join(unpack, 'b[f-19].vmd'), ...tail,
-        '--title=サンプル · SampleDancerB', '--project=サンプルダンス', '--role=SampleDancerB', '--validate-with', 'host-bin']]);
+        '--title=サンプル · SampleDancerB', '--project=サンプルダンス', '--role=SampleDancerB']]);
     assert.deepEqual(f.calls, ['tool held=true', 'tool held=true', 'restartAvatar held=true']);
     assert.equal(f.switcher.held, false);
     assert.deepEqual(f.pushed.map((p) => [(p as { kind: string }).kind, (p as { title: string }).title, (p as { stage: string }).stage]), [
@@ -521,9 +512,8 @@ test('mmd.setMedia picks the music while holding the switch, runs mmd-media with
     assert.deepEqual(f.calls, ['pick held=true', 'tool held=true', 'restartAvatar held=true']);
     assert.deepEqual(await f.call('mmd.setMedia', 'mmd_1', { bgm: 'none', bgmStartS: null }), changed);
     assert.deepEqual(f.tools, [
-      ['motion_tool.py', 'mmd-media', '--library', LIBRARY(f), '--character', 'si', '--action=mmd_1', '--bgm', song, '--bgm-start=-0.633',
-        '--validate-with', 'host-bin'],
-      ['motion_tool.py', 'mmd-media', '--library', LIBRARY(f), '--character', 'si', '--action=mmd_1', '--no-bgm', '--validate-with', 'host-bin']]);
+      ['motion_tool.py', 'mmd-media', '--library', LIBRARY(f), '--character', 'si', '--action=mmd_1', '--bgm', song, '--bgm-start=-0.633'],
+      ['motion_tool.py', 'mmd-media', '--library', LIBRARY(f), '--character', 'si', '--action=mmd_1', '--no-bgm']]);
     assert.equal(f.asked.length, 1);
     assert.deepEqual(await f.call('mmd.setMedia', 'mmd_1', { bgm: 'pick', bgmStartS: 0 }), { ok: false, reason: 'cancelled' });
     f.tool = () => ({ last: '', status: 1, stderr: '{"reason": "unknown_action", "detail": "mmd_1"}' });
@@ -572,8 +562,7 @@ test('character.importOutfit asks for the mod folder while holding the switch, r
       status: 0, stderr: '' });
     assert.deepEqual(await f.call('character.importOutfit'),
       { ok: true, appearance: { id: 'mod_1a2b', name: 'Red Coat' }, warnings: ['texture_unbound:a.dds'] });
-    assert.deepEqual(f.tools, [['outfit_tool.py', 'import', '--library', LIBRARY(f), '--character', 'si', '--source', mod,
-      '--validate-with', 'host-bin']]);
+    assert.deepEqual(f.tools, [['outfit_tool.py', 'import', '--library', LIBRARY(f), '--character', 'si', '--source', mod]]);
     assert.deepEqual(f.calls, ['pick held=true', 'tool held=true', 'restartAvatar held=true']);
     assert.equal(f.asked[0]!.title, '导入外观模组');
     assert.equal(f.switcher.held, false);
@@ -616,8 +605,7 @@ test('character.removeOutfit runs outfit_tool remove, moves a remembered look on
     writeFileSync(join(f.dir, 'state.json'), JSON.stringify({ last_appearance: { si: 'mod_1', cedar: 'mod_1' } }));
     f.tool = () => ({ last: '{"ok": true}', status: 0, stderr: '' });
     assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_1'), { ok: true, appearance: { id: 'mod_1' } });
-    assert.deepEqual(f.tools, [['outfit_tool.py', 'remove', '--library', LIBRARY(f), '--character', 'si', '--appearance', 'mod_1',
-      '--validate-with', 'host-bin']]);
+    assert.deepEqual(f.tools, [['outfit_tool.py', 'remove', '--library', LIBRARY(f), '--character', 'si', '--appearance', 'mod_1']]);
     assert.deepEqual(f.calls, ['tool held=true', 'restartAvatar held=true']);
     assert.deepEqual(JSON.parse(readFileSync(join(f.dir, 'state.json'), 'utf8')).last_appearance, { si: 'default', cedar: 'mod_1' });
     assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_2'), { ok: true, appearance: { id: 'mod_2' } });
@@ -1502,10 +1490,10 @@ test('character.removePackage: bad_args for a bad id, busy while switching, char
 });
 
 /** `id`'s package at version 1.0.0 under the fixture's library, as `catalog` names it. */
-function packageDir(f: Fixture, id: string): string {
-  const dir = join(LIBRARY(f), 'packages', id, '1.0.0');
+function packageDir(f: Fixture, id: string, version = '1.0.0'): string {
+  const dir = join(LIBRARY(f), 'packages', id, version);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'character.json'), JSON.stringify({ id, version: '1.0.0', display: { name: { 'zh-Hans': id } } }));
+  writeFileSync(join(dir, 'character.json'), JSON.stringify({ id, version, display: { name: { 'zh-Hans': id } } }));
   return dir;
 }
 
@@ -1592,12 +1580,12 @@ const SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
 const catalogFile = (f: Fixture) => join(LIBRARY(f), 'current.json');
 
 /** Writes the library catalog listing `ids`, each definition's sha256 that of its file unless `sha256` names another. */
-function publishFixture(f: Fixture, ids: string[], sha256: Record<string, string> = {}) {
+/** The catalog of `ids`, each at packages/<id>/<its version in `versions`, else 1.0.0>. */
+function publishFixture(f: Fixture, ids: string[], versions: Record<string, string> = {}) {
   const characters = ids.map((id) => {
-    const file = `packages/${id}/1.0.0/character.json`;
-    packageDir(f, id);
-    const bytes = readFileSync(join(LIBRARY(f), file));
-    return { id, definition: { file, sha256: sha256[id] ?? createHash('sha256').update(bytes).digest('hex'), byte_count: bytes.length } };
+    const version = versions[id] ?? '1.0.0';
+    packageDir(f, id, version);
+    return { id, definition: { file: `packages/${id}/${version}/character.json` } };
   });
   mkdirSync(LIBRARY(f), { recursive: true });
   writeFileSync(catalogFile(f), JSON.stringify({ schema: 'endfield-character-library/v1', characters }));
@@ -1630,16 +1618,15 @@ for (const mixed of [false, true]) {
       const b = batch(f);
       Object.assign(b.listed[1]!, { relation: 'new', installed_version: null });
       b.listed.splice(mixed ? 2 : 1);
-      const aster = { aster: b.confirmation(b.listed[0]!).split('.')[0]! };
       f.picks = [[b.dir, b.x, b.notes]];
       f.tool = (_script, args) => {
         if (args[0] === 'check') return b.check(args);
         if (args[1] === b.sources[0]) {
-          publishFixture(f, ['aster'], aster);
+          publishFixture(f, ['aster']);
           return failedToolReply();
         }
         assert.equal(args[1], b.sources[1]);
-        publishFixture(f, ['aster', 'si'], aster);
+        publishFixture(f, ['aster', 'si']);
         return removed(['aster', 'si']);
       };
       const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
@@ -1661,16 +1648,15 @@ for (const mixed of [false, true]) {
 test('D36 mixed import cannot generically restart on an unconfirmed default when the active replacement succeeded', async () => {
   const { f, changes } = publicationFixture();
   try {
-    publishFixture(f, ['aster', 'si']);
+    publishFixture(f, ['aster', 'si'], { aster: '0.9.0' });
     const b = batch(f);
     Object.assign(b.listed[0]!, { relation: 'newer', installed_version: '0.9.0' });
     b.listed.splice(2);
-    const aster = { aster: b.confirmation(b.listed[0]!).split('.')[0]! };
     f.picks = [[b.dir, b.x, b.notes]];
     f.tool = (_script, args) => {
       if (args[0] === 'check') return b.check(args);
       if (args[1] === b.sources[0]) {
-        publishFixture(f, ['aster', 'si'], aster);
+        publishFixture(f, ['aster', 'si']);
         return failedToolReply();
       }
       assert.equal(args[1], b.sources[1]);
@@ -1695,8 +1681,7 @@ test('D36 batch import keeps the tool failure when the catalog row did not chang
     const b = batch(f);
     Object.assign(b.listed[0]!, { relation: 'damaged', installed_version: '1.0.0' });
     b.listed.splice(1);
-    // A damaged package can keep the incoming definition's digest; only its other files are broken.
-    publishFixture(f, ['aster'], { aster: b.confirmation(b.listed[0]!).split('.')[0]! });
+    publishFixture(f, ['aster']);
     f.picks = [[b.dir, b.x, b.notes]];
     f.tool = (_script, args) => (args[0] === 'check' ? b.check(args) : failedToolReply());
     const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
@@ -1717,10 +1702,9 @@ test('D36 onboarding import refreshes the visible role and reports sync-unconfir
     publishFixture(f, []);
     const picked = join(f.dir, 'first.endfield-character');
     f.picks = [picked];
-    let sha256 = '';
     f.tool = (_script, args) => {
-      if (args[0] === 'check') return checkedReply(picked, 'si', sha256);
-      sha256 = publishFixture(f, ['si'])[0]!.definition.sha256;
+      if (args[0] === 'check') return checkedReply(picked, 'si', 'a'.repeat(64));
+      publishFixture(f, ['si']);
       return failedToolReply();
     };
     const reply = await f.call('character.importPackage') as { ok: boolean; reason: string };

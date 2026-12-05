@@ -8,7 +8,6 @@ import argparse
 import datetime
 import importlib
 import json
-import os
 from pathlib import Path
 import shutil
 import sys
@@ -17,7 +16,7 @@ from types import SimpleNamespace
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import Library, Package, PackageError, contained, read_json, relative, skip_file_manager_files, validate_pack, write_json
+from character_library import Library, Package, PackageError, read_json, relative, skip_file_manager_files, write_json
 from infra.platform import lock_file
 from motion.zip_import import Failure, fail
 from motion_tool import Progress
@@ -25,7 +24,7 @@ from resource_store import clone_or_copy
 
 INDEX_SCHEMA = "endfield-outfit-imports/v1"
 # Each stage's share of the import's progress bar, in order: roughly its share of a timed outfit import.
-STAGES = (("read", .2), ("compose", .25), ("write", .25), ("validate", .1), ("publish", .2))
+STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
 # The importer's ValueError messages start with one of these reasons; any other message is a mod it cannot import.
 IMPORT_REASONS = ("unsupported_mod", "merged_skeleton", "unsafe_path", "unmapped_component", "bone_out_of_range",
                   "missing_channel", "texture_mismatch", "nothing_to_import", "not_this_character",
@@ -47,12 +46,6 @@ def importer():
 
 
 def outfit_module(name): return importlib.import_module(importer() + "." + name)
-
-
-def checked_host(args):
-    host = args.validate_with.resolve()
-    if not (host.is_file() and os.access(host, os.X_OK)): fail("validate_failed", "host executable is missing or not executable: " + str(host))
-    return host
 
 
 def find(library, character):
@@ -77,9 +70,7 @@ def named_files(value):
 
 def inside(folder, name):
     """folder / name for a name a package document gives: one that could leave folder fails as unsupported_mod."""
-    try:
-        relative(name)
-        return contained(folder, name) if os.path.lexists(folder / name) else folder / name
+    try: return folder / relative(name)
     except PackageError as error: fail("unsupported_mod", "%s: %r" % (error, name))
 
 
@@ -210,9 +201,9 @@ def graft(package_root, donor_root, output, appearances, version):
     return finish(output, d, definition)
 
 
-def locked(library, package, host, build, progress=lambda stage, fraction: None):
-    """Under the library's outfit lock: build(stage) writes the package's new version to stage, which is validated and
-    published in place of package; the stage is always removed. Returns the published package."""
+def locked(library, package, build, progress=lambda stage, fraction: None):
+    """Under the library's outfit lock: build(stage) writes the package's new version to stage, which is published in place
+    of package; the stage is always removed. Returns the published package."""
     stages = library.root / ".outfit-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
@@ -221,10 +212,7 @@ def locked(library, package, host, build, progress=lambda stage, fraction: None)
         shutil.rmtree(stage, ignore_errors=True)  # left by a killed import
         try:
             build(stage)
-            progress("validate", 0)
             staged = Package(stage)
-            try: validate_pack(host, staged)
-            except (PackageError, TimeoutError) as error: fail("validate_failed", error)
             progress("publish", 0)
             library.upgrade(stage, package.sha256)
         finally:
@@ -233,7 +221,6 @@ def locked(library, package, host, build, progress=lambda stage, fraction: None)
 
 
 def run_import(args):
-    host = checked_host(args)
     progress = Progress().span(STAGES); progress("read", 0)
     library = Library(args.library)
     package = find(library, args.character)
@@ -244,7 +231,7 @@ def run_import(args):
         except ValueError as error:
             reason = str(error).split(":")[0]
             fail(reason if reason in IMPORT_REASONS else "unsupported_mod", error)
-    staged = locked(library, package, host, build, progress)
+    staged = locked(library, package, build, progress)
     index = library.root / "outfit-imports" / package.id / "imports.json"
     imports = read_json(index) if index.exists() else dict(schema=INDEX_SCHEMA, imports=[])
     imports["imports"].append(dict(appearance=report["appearance"]["id"], name=report["appearance"]["name"],
@@ -256,12 +243,11 @@ def run_import(args):
 
 
 def run_remove(args):
-    host = checked_host(args)
     library = Library(args.library)
     package = find(library, args.character)
     if args.appearance not in imported(package): fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
     def build(stage): strip(package.root, stage, [args.appearance], bump=True)
-    staged = locked(library, package, host, build)
+    staged = locked(library, package, build)
     index = library.root / "outfit-imports" / package.id / "imports.json"
     if index.exists():
         imports = read_json(index)
@@ -276,11 +262,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     sub = commands.add_parser("import")
-    for name in ("library", "source", "validate-with"): sub.add_argument("--" + name, type=Path, required=True)
+    for name in ("library", "source"): sub.add_argument("--" + name, type=Path, required=True)
     sub.add_argument("--character", required=True)
     sub.add_argument("--name"); sub.add_argument("--map", type=Path)
     sub = commands.add_parser("remove")
-    for name in ("library", "validate-with"): sub.add_argument("--" + name, type=Path, required=True)
+    sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--character", required=True); sub.add_argument("--appearance", required=True)
     args = parser.parse_args()
     try:

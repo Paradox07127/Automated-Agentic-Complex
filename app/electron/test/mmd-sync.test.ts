@@ -140,7 +140,7 @@ test('the shell runs motion_tool mmd-sync on the library with its progress and p
     const shell = shellMmdSync({
       catalog: join(dir, 'library', 'current.json'),
       runTool: (script, args, progress) => runAgentdTool(process.execPath, [], dir, script, args, progress),
-      validationHost: () => '/host', reload: async () => { reloads += 1; }, current: () => 'si', log: (line) => logs.push(line),
+      reload: async () => { reloads += 1; }, current: () => 'si', log: (line) => logs.push(line),
     });
     shell.events.subscribe(null, (e) => pushed.push([e.event, JSON.parse(e.data)]));
     await shell.sync.follow('si');
@@ -155,11 +155,6 @@ test('the shell runs motion_tool mmd-sync on the library with its progress and p
     `);
     await shell.sync.follow('cedar');
     assert.deepEqual(logs, ['mmd-sync cedar failed: library locked']);
-    const failing = shellMmdSync({ catalog: join(dir, 'current.json'), runTool: async () => { throw new Error('unused'); },
-      validationHost: () => { throw new Error('未配置 Metal 宿主可执行文件'); }, reload: async () => {}, current: () => 'si',
-      log: (line) => logs.push(line) });
-    await failing.sync.follow('si');
-    assert.equal(logs.at(-1), 'mmd-sync si failed: 未配置 Metal 宿主可执行文件');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -175,11 +170,11 @@ test('the shell passes mmd-sync its arguments and the cancel signal; a cancelled
       calls.push({ args: [script, ...args], signal });
       return new Promise((r) => { finish = r; });
     },
-    validationHost: () => '/host', reload: async () => {}, current: () => 'cedar', log: (line) => logs.push(line),
+    reload: async () => {}, current: () => 'cedar', log: (line) => logs.push(line),
   });
   shell.sync.follow('si');
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(calls[0]!.args, ['motion_tool.py', 'mmd-sync', '--library', '/lib', '--character', 'si', '--validate-with', '/host']);
+  assert.deepEqual(calls[0]!.args, ['motion_tool.py', 'mmd-sync', '--library', '/lib', '--character', 'si']);
   const next = shell.sync.follow('cedar');
   assert.equal(calls[0]!.signal.aborted, true);
   finish({ last: '', status: -1, stderr: 'Terminated' });

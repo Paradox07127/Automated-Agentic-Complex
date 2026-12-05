@@ -1,6 +1,5 @@
-// agentd's command-line tools (motion_tool.py, character_tool.py), and the host they validate with.
+// agentd's command-line tools (motion_tool.py, character_tool.py).
 import { spawn } from 'node:child_process';
-import { accessSync, constants, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type ImportProgress, parseProgress } from '../../common/import-state.ts';
 import type { ToolResult } from './context.ts';
@@ -34,23 +33,4 @@ export function runAgentdTool(python: string, pythonFlags: string[], agentdDir: 
       resolve({ last, status: code ?? -1, stderr: code === 0 ? '' : stderr });
     });
   });
-}
-
-/** `avatar_executable`, else the avatar app bundle's executable. */
-export function validationHost(avatarExecutable: string | null, avatarApp: string): string {
-  let host = avatarExecutable ?? '';
-  if (host === '' && avatarApp !== '') {
-    try {
-      const plist = readFileSync(join(avatarApp, 'Contents', 'Info.plist'), 'utf8');
-      const name = /<key>CFBundleExecutable<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1];
-      if (name !== undefined) host = join(avatarApp, 'Contents', 'MacOS', name);
-    } catch { /* no bundle */ }
-  }
-  if (host === '') throw new Error('未配置角色渲染可执行文件');
-  try {
-    accessSync(host, constants.X_OK);
-  } catch {
-    throw new Error(`角色渲染可执行文件不存在或无法执行：${host}`);
-  }
-  return host;
 }

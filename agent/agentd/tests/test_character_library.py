@@ -1579,12 +1579,10 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(len(library.entries()), 1)
 
     def test_a_package_failure_is_its_errors_json_code_and_what_failed(self):
-        from character_library import contained, package_failure
+        from character_library import package_failure
         library = Library(self.root / "library")
         src = self.root / "one"; fixture(src, "one"); library.install(src)
         installed = library.package("one")
-        with self.assertRaisesRegex(PackageError, "^missing_or_escaping_file: persona/missing.json$"):
-            contained(installed.root, "persona/missing.json")
         entry = library.snapshot()["characters"][0]
         with self.assertRaisesRegex(PackageError, "^catalog_character_identity_mismatch: entry other holds one$"):
             library.load_entry(dict(entry, id="other"))
@@ -1600,37 +1598,6 @@ class CharacterLibraryTests(unittest.TestCase):
                                 (PackageError("pack_rejected: " + "x" * 600), ("pack_rejected", "x" * 500))):
             with self.subTest(error=str(error)[:40]):
                 self.assertEqual(package_failure(error), expected)
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_the_host_error_line_is_the_validation_reason_and_a_host_without_one_a_load_failure(self):
-        src = self.root / "source"; fixture(src)
-        host = self.root / "host"
-        for script, reason in (
-                ("print('loader noise', file=sys.stderr)\nprint('error: pack_frame_missing: no vulkan/frame.bin in x', file=sys.stderr)\n"
-                 "sys.exit(78)\n", "^pack_frame_missing: no vulkan/frame.bin in x$"),
-                ("print('Segmentation fault\\n  at 0x0', file=sys.stderr)\nsys.exit(139)\n",
-                 "^load_failed: host validation exited 139: Segmentation fault at 0x0$"),
-                ("sys.exit(3)\n", "^load_failed: host validation exited 3$")):
-            with self.subTest(reason=reason):
-                host.write_text("#!" + sys.executable + "\nimport sys\n" + script, encoding="utf-8"); host.chmod(0o700)
-                with self.assertRaisesRegex(PackageError, reason): character_library.validate_pack(host, Package(src))
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_host_stderr_that_is_not_utf8_is_still_the_failure_reason(self):
-        src = self.root / "source"; fixture(src)
-        host = self.root / "host"
-        host.write_text("#!" + sys.executable + "\nimport sys\nsys.stderr.buffer.write(b'pack_rejected: \\xff')\nsys.exit(78)\n", encoding="utf-8")
-        host.chmod(0o700)
-        with self.assertRaisesRegex(PackageError, "^pack_rejected: \ufffd$"): character_library.validate_pack(host, Package(src))
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_a_host_that_never_answers_fails_the_validation(self):
-        src = self.root / "source"; fixture(src)
-        host = self.root / "host"
-        host.write_text("#!" + sys.executable + "\nimport time\ntime.sleep(30)\n", encoding="utf-8"); host.chmod(0o700)
-        with mock.patch("character_library.VALIDATE_TIMEOUT", 0.5), \
-                self.assertRaisesRegex(TimeoutError, "^import_check_timeout: host validation timed out after 0.5 s$"):
-            character_library.validate_pack(host, Package(src))
 
     def test_catalog_hash_detects_changed_definition_and_native_manifest(self):
         src = self.root / "source"; fixture(src)

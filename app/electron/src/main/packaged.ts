@@ -290,8 +290,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
       try {
         const seedCatalog = await compose(seed);
         const r = await ports.run(python, [...flags, join(agentd, 'distribution_seed.py'), '--seed-catalog', seedCatalog, '--seed-build', build,
-          '--existing-catalog', previous, '--existing-sha256', priorHash, '--output', next,
-          ...(resolved.renderer === null ? [] : ['--validate-with', resolved.renderer])], log, progress);
+          '--existing-catalog', previous, '--existing-sha256', priorHash, '--output', next], log, progress);
         if (r.status !== 0) throw new ConfigError(`角色库迁移失败，原目录未替换；见 ${log}`);
       } finally {
         rmSync(seed, { recursive: true, force: true });

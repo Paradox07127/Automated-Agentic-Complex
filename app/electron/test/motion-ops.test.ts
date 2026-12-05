@@ -111,7 +111,7 @@ function fixture(o: { link?: FakeLink | null; config?: Record<string, unknown>; 
         setTimeout(() => { link.hello = hello; }, 150);
       } },
     library: { catalog: join(dir, 'library', 'current.json'), launched: '', characterName: 'Si', hookCommand: '',
-      validationHost: () => '/bin/host', rosterChanged: () => {},
+      rosterChanged: () => {},
       runTool: async (script, args) => {
         const proposal = args[args.indexOf('--proposal') + 1]!;
         tool.push([script, ...args, readFileSync(proposal, 'utf8')]);
@@ -327,8 +327,7 @@ test('avatar.motionChain.check runs motion_tool chain --check on the proposal an
     const [script, ...rest] = f.tool[0]!;
     const proposal = rest[rest.indexOf('--proposal') + 1]!;
     assert.equal(script, 'motion_tool.py');
-    assert.deepEqual(rest.slice(0, -1), ['chain', '--library', join(f.dir, 'library'), '--character', 'si', '--proposal', proposal, '--check',
-      '--validate-with', '/bin/host']);
+    assert.deepEqual(rest.slice(0, -1), ['chain', '--library', join(f.dir, 'library'), '--character', 'si', '--proposal', proposal, '--check']);
     assert.deepEqual(JSON.parse(rest.at(-1)!), PROPOSAL);
     assert.equal(existsSync(proposal), false);
     assert.deepEqual(f.calls.filter((c) => c.startsWith('restartAvatar')), []);

@@ -7,14 +7,13 @@ Live import still cannot replace an ID underneath an active character-switch/C3 
 import argparse
 import datetime
 import json
-import os
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from character_library import Library, Package, copy_without_voice_model, need, read_json, validate_pack, write_json
+from character_library import Library, Package, copy_without_voice_model, need, read_json, write_json
 from motion.zip_import import Failure
 from resource_store import clone_or_copy, digest
 
@@ -22,11 +21,11 @@ from resource_store import clone_or_copy, digest
 RECORDS = ("outfit-imports", "mmd-library", "motion-imports")
 
 
-def reapply(target, base, previous, host, work):
+def reapply(target, base, previous, work):
     """Publish base, the seed package installed in target, rebuilt with the live imports of previous, the old library's package of
     its character; returns their failures as (record, reason). An import that cannot be rebuilt is left out and its record marked;
-    a validation failure keeps base and marks every record. Only a ValueError or Failure verdict marks a record: any other error
-    (OSError, a host that cannot run) aborts the merge. MMD motions are left to mmd-sync, which bakes them again later."""
+    a rebuilt package that cannot be published keeps base and marks every record. Only a ValueError or Failure verdict marks a
+    record: any other error (OSError) aborts the merge. MMD motions are left to mmd-sync, which bakes them again later."""
     outfits = target.root / "outfit-imports" / base.id / "imports.json"
     motions = target.root / "motion-imports" / base.id / "imports.json"
     if not outfits.exists() and not motions.exists(): return []
@@ -70,12 +69,9 @@ def reapply(target, base, previous, host, work):
         definition = read_json(current.root / "character.json")
         definition["version"] = f"{major}.{minor}.{patch + 1}"
         write_json(current.root / "character.json", definition)
-        try:
-            staged = Package(current.root)
-            if host is not None: validate_pack(host, staged)
-            target.upgrade(staged.root, base.sha256)
+        try: target.upgrade(current.root, base.sha256)
         except ValueError as error:
-            failures += [(record, "validate_failed: %s" % error) for record in applied]
+            failures += [(record, "publish_failed: %s" % error) for record in applied]
     when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     for (kind, record), reason in failures:
         print("%s: %s import %s not carried over: %s" % (base.id, kind, record if kind == "outfit" else record["title"], reason), file=sys.stderr)
@@ -88,13 +84,11 @@ def reapply(target, base, previous, host, work):
     return failures
 
 
-def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, output, validate_with=None, progress=None):
-    """seed_build: the build number of the app whose seed this is. validate_with: the host executable that must load each rebuilt package; None skips that check.
+def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, output, progress=None):
+    """seed_build: the build number of the app whose seed this is.
     progress(done, total): called before the first character is installed and after each one; not called when output exists."""
     progress = progress or (lambda done, total: None)
     seed_catalog, existing_catalog, output = map(lambda p: Path(p).resolve(), (seed_catalog, existing_catalog, output))
-    host = None if validate_with is None else Path(validate_with).resolve()
-    need(host is None or (host.is_file() and os.access(host, os.X_OK)), "load_failed: host executable is missing or not executable: " + str(host))
     need(digest(existing_catalog) == existing_sha256, 'existing_catalog_changed')
     if output.exists():
         marker = read_json(output / 'distribution-seed.json')
@@ -130,7 +124,7 @@ def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, outp
             old = previous.get(package.id)
             if old is None or old.sha256 == package.sha256: continue
             work.mkdir(exist_ok=True)
-            failures = reapply(target, package, old, host, work)
+            failures = reapply(target, package, old, work)
             if failures: failed[package.id] = [reason for _, reason in failures]
             shutil.rmtree(work)
         need(digest(existing_catalog) == existing_sha256, 'existing_catalog_changed')
@@ -147,12 +141,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ['seed-catalog', 'existing-catalog', 'output']: parser.add_argument('--' + key, type=Path, required=True)
     for key in ['seed-build', 'existing-sha256']: parser.add_argument('--' + key, required=True)
-    parser.add_argument('--validate-with', type=Path)
     args = parser.parse_args()
     try:
         # packaged.ts `PROGRESS` reads these lines while the merge runs.
         result = merge_seed(args.seed_catalog, args.seed_build, args.existing_catalog, args.existing_sha256, args.output,
-                            args.validate_with, lambda done, total: print('progress %d %d' % (done, total), flush=True))
+                            lambda done, total: print('progress %d %d' % (done, total), flush=True))
         print(json.dumps(dict(revision=result['revision'], ids=[x['id'] for x in result['characters']])))
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr); raise SystemExit(2)

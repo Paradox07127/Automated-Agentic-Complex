@@ -372,7 +372,7 @@ e2e('with an empty library agentd comes up without a character; after an import 
   const packages = join(REPO, 'characters/sample-library/packages/aide');
   const library = join(stack.dir, 'library');
   execFileSync(stack.python, ['-I', join(REPO, 'agent/agentd/character_tool.py'), 'install', join(packages, readdirSync(packages)[0]!),
-    '--library', library, '--validate-with', stack.mockHost], { stdio: 'ignore' });
+    '--library', library], { stdio: 'ignore' });
   await stack.supervisor.restart();
   let character: string | null | undefined;
   assert.ok(await until(START_TIMEOUT, async () => (character = await stack.character()) === 'aide'),
@@ -391,7 +391,7 @@ e2e('character.importPackage runs character_tool with its stages on character.on
   const ctx = { surface: 'main', routes, config: { path: stack.configPath, supportDir: stack.support, devResources: null }, agentd: null,
     avatar: null, switcher: null, supervisor: stack.supervisor, log: () => {}, dialog: { pickPackage: async () => source },
     library: { catalog: join(stack.dir, 'library/current.json'), launched: '', characterName: '', hookCommand: '',
-      validationHost: () => stack.mockHost, rosterChanged: () => {},
+      rosterChanged: () => {},
       runTool: (script: string, args: string[], progress?: Parameters<typeof runAgentdTool>[5]) =>
         runAgentdTool(stack.python, ['-I'], join(REPO, 'agent/agentd'), script, args, progress) } } as unknown as OpsContext;
   const page = new PageSession((_id, stream, kind, payload) => {

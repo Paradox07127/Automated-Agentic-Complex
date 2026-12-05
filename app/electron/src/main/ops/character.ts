@@ -139,9 +139,8 @@ async function importMotionWithFiles(
       const chosen = await chooseFiles();
       if (chosen === null) return { ok: false, reason: 'cancelled' };
       const action = await imports(ctx).tracker.run(kind, motionImportTitle(chosen.source), async (progress) => {
-        const host = validationHost(ctx, (detail) => new MotionFailureError({ reason: 'validate_failed', detail }));
         const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py',
-          motionImportArgs(dirname(catalog), character, chosen.source, chosen.extras, chosen.bgm, host), progress);
+          motionImportArgs(dirname(catalog), character, chosen.source, chosen.extras, chosen.bgm), progress);
         if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
         return importedMotion(last);
       }, () => reloadAvatar(ctx, link));
@@ -174,15 +173,6 @@ function importMotion(ctx: OpsContext, picker: ImportPicker, kind: ImportKind, m
       extensions: BGM_EXTENSIONS, multiple: false }))[0] ?? null : null;
     return { source: files.source, extras: files.extras, bgm };
   });
-}
-
-/** The validation host, its failure made by `failed`. */
-function validationHost(ctx: OpsContext, failed: (detail: string) => Error): string {
-  try {
-    return ctx.library!.validationHost();
-  } catch (e) {
-    throw failed(e instanceof Error ? e.message : String(e));
-  }
 }
 
 /** `importOutfit` and `removeOutfit`: `body` on the current character while the switch is held; every failure is a BridgeFailure
@@ -447,8 +437,6 @@ export interface ShellMmdSyncOptions {
   catalog: string;
   /** agentd's tool with its progress lines; `signal` asks it to stop. */
   runTool(script: string, args: string[], progress: (p: ImportProgress) => void, signal: AbortSignal): Promise<ToolResult>;
-  /** The Metal host the tools validate with; throws the reason when there is none. */
-  validationHost(): string;
   reload(): Promise<void>;
   /** The switch's current character. */
   current(): string | null;
@@ -462,7 +450,7 @@ export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: P
   const sync = new MmdSync({
     run: async (character, progress, signal) => {
       const { last, status, stderr } = await o.runTool('motion_tool.py',
-        mmdSyncArgs(dirname(o.catalog), character, o.validationHost()), progress, signal);
+        mmdSyncArgs(dirname(o.catalog), character), progress, signal);
       if (status === 0) return mmdSyncResult(last);
       // The next sync needs the library lock a stopped tool holds until it has exited.
       if (signal.aborted) return null;
@@ -522,14 +510,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py', args);
     if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
     return resultLine(last);
-  }
-
-  function host(): string {
-    try {
-      return ctx.library!.validationHost();
-    } catch (e) {
-      throw new MotionFailureError({ reason: 'validate_failed', detail: e instanceof Error ? e.message : String(e) });
-    }
   }
 
   /** `body` on `expected`, as `{ok: true, ...}` or motion_tool's `{ok: false, reason, detail}`; `character_changed` when
@@ -1024,8 +1004,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const source = await picker.folder({ title: '导入外观模组', message: '选择包含 mod.ini 的外观目录（仅导入至本机）' });
       if (source === null) throw new BridgeFailure('cancelled', 'character.importOutfit');
       const outfit = await imports(ctx).tracker.run('outfit', basename(source), async (progress) => {
-        const host = validationHost(ctx, (detail) => new BridgeFailure('validate_failed', detail));
-        const { last, status, stderr } = await ctx.library!.runTool('outfit_tool.py', outfitImportArgs(library, character, source, host),
+        const { last, status, stderr } = await ctx.library!.runTool('outfit_tool.py', outfitImportArgs(library, character, source),
           progress);
         if (status !== 0) throw outfitFailure(stderr, basename(source));
         return importedOutfit(last);
@@ -1037,8 +1016,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const expected = characterArg(of), appearance = motionID(id);
       if (expected === null || appearance === null) throw new BridgeFailure('bad_args', 'character.removeOutfit');
       return onOutfit(ctx, expected, async (library, character, link) => {
-        const host = validationHost(ctx, (detail) => new BridgeFailure('validate_failed', detail));
-        const { status, stderr } = await ctx.library!.runTool('outfit_tool.py', outfitRemoveArgs(library, character, appearance, host));
+        const { status, stderr } = await ctx.library!.runTool('outfit_tool.py', outfitRemoveArgs(library, character, appearance));
         if (status !== 0) throw outfitFailure(stderr, null);
         // C3: the first appearance of her list is her default.
         const supportDir = ctx.config.supportDir, original = link.appearances[0]?.id;
@@ -1061,8 +1039,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (expected === null || action === null || name === null) throw new BridgeFailure('bad_args', 'character.renameMotion');
       return onCurrent(expected, true, async (library, character) => {
         ctx.mmdSync?.sync.checkIdle();
-        const line = await tool(['rename', '--library', library, '--character', character, `--action=${action}`, `--title=${name}`,
-          '--validate-with', host()]);
+        const line = await tool(['rename', '--library', library, '--character', character, `--action=${action}`, `--title=${name}`]);
         if (typeof line.title !== 'string') throw new MotionFailureError({ reason: 'internal', detail: `motion_tool printed no result: ${JSON.stringify(line)}` });
         if (ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
         return { id: action, title: line.title };
@@ -1073,7 +1050,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (expected === null || action === null) throw new BridgeFailure('bad_args', 'character.removeMotion');
       return onCurrent(expected, true, async (library, character) => {
         ctx.mmdSync?.sync.checkIdle();
-        await tool(['remove', '--library', library, '--character', character, `--action=${action}`, '--validate-with', host()]);
+        await tool(['remove', '--library', library, '--character', character, `--action=${action}`]);
         // So the stored switch table does not keep ids past C3's 128-entry cap.
         const config = readObject(ctx.config.path);
         const all = config.action_switches;
@@ -1462,11 +1439,10 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
               const path = <T extends { path: string }>(list: T[], index: number | null) => (index === null ? null : list[index]!.path);
               const reload = i === plan.items.length - 1 ? () => reloadAvatar(ctx, link) : async () => {};
               done.push(await imports(ctx).tracker.run('mmd', item.title, async (progress) => {
-                const host = validationHost(ctx, (detail) => new MotionFailureError({ reason: 'validate_failed', detail }));
                 const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py', mmdImportArgs(library, character, {
                   source: body.path, morph: path(scan.faces, plan.face), camera: path(scan.cameras, plan.camera),
                   bgm: path(scan.audio, plan.audio), bgmStartS: plan.bgmStartS, title: item.title, project: plan.project, role: body.label,
-                }, host), progress);
+                }), progress);
                 if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
                 return importedMotion(last);
               }, reload));
@@ -1499,9 +1475,8 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
             : null;
           if (m.bgm === 'pick' && bgm === null) return { ok: false, reason: 'cancelled' };
           const changed = await imports(ctx).tracker.run('mmd', bgm === null ? '' : motionImportTitle(bgm), async (progress) => {
-            const host = validationHost(ctx, (detail) => new MotionFailureError({ reason: 'validate_failed', detail }));
             const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py',
-              mmdMediaArgs(library, character, action, bgm, bgmStartS, host), progress);
+              mmdMediaArgs(library, character, action, bgm, bgmStartS), progress);
             if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
             return mediaChanged(last);
           }, () => reloadAvatar(ctx, link));

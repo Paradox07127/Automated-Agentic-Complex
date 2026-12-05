@@ -57,7 +57,7 @@ test('the art file is the package\'s ui reference when it is inside the package'
 });
 
 test('a symbolic link in the package, or a package reached through one, leaves no art to read', { skip: SYMLINKS }, () => {
-  pack('lifeng', {}, () => ({ head: ref('ui/head.png', 'secret') }));
+  pack('lifeng', {}, () => ({ head: ref('ui/head.png') }));
   mkdirSync(join(library, 'lifeng', 'ui'), { recursive: true });
   symlinkSync(join(tmp, 'secret.png'), join(library, 'lifeng', 'ui', 'head.png'));
   const linked = join(tmp, 'linked-library');
@@ -77,8 +77,8 @@ test('character.list gives head and portrait URLs only for the art there is, and
   const listed = await characterOps(ctx)['character.list']!([], null as never) as Record<string, unknown>[];
   assert.deepEqual(listed.map((e) => [e.id, e.head ?? null, e.portrait ?? null]), [
     ['si', 'agentic-complex-ui://app/characters/si/head.png', 'agentic-complex-ui://app/characters/si/portrait.png'],
-    ['cedar', 'agentic-complex-ui://app/characters/cedar/head.png', null], ['dahlia', null, null], ['voice_a', null, null],
-    ['ember', null, null], ['wulfgard', null, null], ['yvonne', null, null],
+    ['cedar', 'agentic-complex-ui://app/characters/cedar/head.png', null], ['ember', null, null], ['wulfgard', null, null],
+    ['yvonne', null, null],
   ]);
   assert.equal('background' in listed[0]!, false, 'si still ships ui/background.png');
   assert.equal('head' in listed[2]!, false, 'absent, as Swift leaves a nil key out');
@@ -106,7 +106,7 @@ test('the scheme serves the head as it is and the portrait at most 1024 pixels o
   assert.equal(serve('agentic-complex-ui://app/characters/si/portrait.png').status, 200);
   assert.deepEqual(images, [join(realpathSync(library), 'si', 'ui', 'portrait.png')], 'the downscaled portrait is kept');
   for (const url of [
-    'agentic-complex-ui://app/characters/dahlia/head.png',
+    'agentic-complex-ui://app/characters/yvonne/head.png',
     'agentic-complex-ui://app/characters/ember/head.png',
     'agentic-complex-ui://app/characters/si/head.jpg',
     'agentic-complex-ui://app/characters/si/face.png',

@@ -5,10 +5,10 @@ import re
 import zipfile
 import zlib
 
-from character_library import PackageError, safe_extract_zip
+from character_library import PackageError, extract_zip
 
 MAX_ZIP_BYTES = 512 * 1024 ** 2
-# For one ZIP or one folder.
+# For one dropped folder.
 MAX_FILES = 256
 MAX_BYTES = 1024 ** 3
 AUDIO = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff"}
@@ -35,7 +35,7 @@ def skipped(name):
 def extract(zip_path: Path, dest: Path) -> list[Path]:
     try:
         if Path(zip_path).stat().st_size > MAX_ZIP_BYTES: fail("bad_zip", "the ZIP is over %d MiB" % (MAX_ZIP_BYTES // 1024 ** 2))
-        return safe_extract_zip(Path(zip_path), Path(dest), max_files=MAX_FILES, max_bytes=MAX_BYTES, decode_cp932=True, skip=skipped)
+        return extract_zip(Path(zip_path), Path(dest), decode_cp932=True, skip=skipped)
     except (PackageError, zipfile.BadZipFile, zlib.error, EOFError, OSError) as error: fail("bad_zip", error)
 
 

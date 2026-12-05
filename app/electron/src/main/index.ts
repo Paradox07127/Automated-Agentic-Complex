@@ -98,7 +98,7 @@ import { sessionsRoute } from './ops/open.ts';
 import { helperStatus } from './ops/permissions.ts';
 import { saveSettings, settingsOps } from './ops/settings.ts';
 import { ProcessHistory, processState } from './ops/supervisor.ts';
-import { runAgentdTool, validationHost } from './ops/tools.ts';
+import { runAgentdTool } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
 import {
@@ -618,7 +618,6 @@ async function recoverRole(id: string, repaired = false, owner?: CharacterHold) 
 const mmdSync = config?.characterCatalog && hostLink && switcher ? shellMmdSync({
   catalog: config.characterCatalog,
   runTool: (script, args, progress, signal) => runAgentdTool(config!.python, PYTHON_FLAGS, config!.agentdDir, script, args, progress, signal),
-  validationHost: () => validationHost(config!.avatarExecutable, config!.avatarApp),
   reload: () => reloadAvatar({ switcher, supervisor: { restartAvatar: restartAfterPackageChange },
     log: (line) => appendLog(config!.supportDir, 'companion', line) }, hostLink),
   current: () => switcher.current,
@@ -1144,7 +1143,6 @@ function opsContext(surface: Surface): OpsContext {
       characterName: config.characters.find((c) => c.id === config!.character)?.name ?? '',
       hookCommand: hookCommand(config.python, config.agentdDir, config.supportDir,
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
-      validationHost: () => validationHost(config!.avatarExecutable, config!.avatarApp),
       runTool: (script, args, progress) => runAgentdTool(config!.python, PYTHON_FLAGS, config!.agentdDir, script, args, progress),
       recoverRole,
       // The renderer's supervisor, agentd's and the switch read `config.characters` and `config.character`; an import adds to them.

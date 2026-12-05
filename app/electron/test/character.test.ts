@@ -1,7 +1,6 @@
 // character.*, mmd.* and onboarding.* ops, over fakes of agentd and the tools.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import fsPromises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -66,7 +65,7 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
       restartAvatar: () => { fake.avatarRestarts += 1; } },
     library: {
       catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: "'py' hooks.py",
-      validationHost: () => '/host', runTool: async (script, args) => { fake.tools.push([script, ...args]); return fake.tool(args); },
+      runTool: async (script, args) => { fake.tools.push([script, ...args]); return fake.tool(args); },
       rosterChanged: () => { fake.rosters += 1; },
     },
     confirm: async () => true,
@@ -119,13 +118,14 @@ test('character.list reads the library, marks agentd\'s character, says which ha
   assert.deepEqual(await call('character.list'), { ok: true, value: [] });
 }));
 
+let publications = 0;
+
+/** The catalog of `ids` at a revision no earlier publication had. */
 function publishSizeCatalog(dir: string, ids: string[]): void {
-  const library = join(dir, 'library');
-  const characters = ids.map((id) => {
-    const file = `${id}/character.json`, data = readFileSync(join(library, file));
-    return { id, definition: { file, sha256: createHash('sha256').update(data).digest('hex'), byte_count: data.length } };
-  });
-  writeFileSync(join(library, 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1', characters }));
+  const characters = ids.map((id) => ({ id, definition: { file: `${id}/character.json` } }));
+  publications += 1;
+  writeFileSync(join(dir, 'library', 'current.json'),
+    JSON.stringify({ schema: 'endfield-character-library/v1', characters, revision: String(publications) }));
 }
 
 function countSizeScans(t: TestContext, afterRead?: (id: string, count: number) => Promise<void>) {
@@ -148,7 +148,7 @@ async function sizeList(call: ReturnType<typeof setUp>): Promise<[string, number
   return (reply.value as { id: string; bytes: number }[]).map((row) => [row.id, row.bytes]);
 }
 
-test('character.list rescans the changed definition or directory while the sibling keeps its measured size', (t) => withDir(async (dir, fake) => {
+test('character.list measures each package once per catalog revision', (t) => withDir(async (dir, fake) => {
   const scans = countSizeScans(t);
   const id = 'si', folder = join(dir, 'library', id), def = join(folder, 'character.json');
   writeFileSync(join(folder, 'unindexed.bin'), Buffer.alloc(100));
@@ -159,29 +159,19 @@ test('character.list rescans the changed definition or directory while the sibli
   assert.deepEqual(await sizeList(call), first);
   assert.deepEqual([scans(id), scans('cedar')], [1, 1]);
 
-  // A different published definition invalidates only this role even when its directory has stayed in place.
-  const input = JSON.parse(readFileSync(def, 'utf8'));
-  writeFileSync(def, JSON.stringify({ ...input, version: '1.2.222' }));
-  publishSizeCatalog(dir, [id, 'cedar']);
-  const second = [[id, bytes(dir, id) + 100], first[1]];
-  assert.deepEqual(await sizeList(call), second);
-  assert.deepEqual([scans(id), scans('cedar')], [2, 1]);
-
-  // An external same-version reinstall at the same path, with another actual unindexed file, publishes another digest.
-  const parked = join(dir, 'retired');
-  renameSync(folder, parked);
-  mkdirSync(folder);
-  writeFileSync(def, JSON.stringify({ ...input, version: '1.2.222', build: 2 }));
+  // Every publication is a new revision, so each package is measured again.
+  writeFileSync(def, JSON.stringify({ ...JSON.parse(readFileSync(def, 'utf8')), version: '1.2.222' }));
   writeFileSync(join(folder, 'unindexed.bin'), Buffer.alloc(300));
   publishSizeCatalog(dir, [id, 'cedar']);
-  assert.deepEqual(await sizeList(call), [[id, bytes(dir, id) + 300], first[1]]);
-  assert.deepEqual([scans(id), scans('cedar')], [3, 1]);
+  const second = [[id, bytes(dir, id) + 300], first[1]];
+  assert.deepEqual(await sizeList(call), second);
+  assert.deepEqual([scans(id), scans('cedar')], [2, 2]);
 
   publishSizeCatalog(dir, ['cedar']);
   assert.deepEqual(await sizeList(call), [first[1]]);
   publishSizeCatalog(dir, [id, 'cedar']);
-  assert.deepEqual(await sizeList(call), [[id, bytes(dir, id) + 300], first[1]]);
-  assert.deepEqual([scans(id), scans('cedar')], [4, 1], 'a removed role loses its cache slot even if its files were kept');
+  assert.deepEqual(await sizeList(call), second);
+  assert.deepEqual([scans(id), scans('cedar')], [3, 4]);
 })());
 
 test('character.list shares a pending scan; a file gone during it fails no list and is measured again at the next read', { timeout: 3000 }, (t) => withDir(async (dir, fake) => {
@@ -215,17 +205,17 @@ test('character.list shares a pending scan; a file gone during it fails no list 
   assert.equal(scans(id), 2, 'a complete scan is kept');
 })());
 
-test('character.list measures legacy definitions on each read when there is no trustworthy digest', withDir(async (dir, fake) => {
+test('character.list counts nested files and keeps a package\'s size until the catalog is published again', withDir(async (dir, fake) => {
   const folder = join(dir, 'library', 'si', 'nested');
   mkdirSync(folder);
   const asset = join(folder, 'asset.bin');
   writeFileSync(asset, Buffer.alloc(100));
   const call = setUp(dir, fake);
-  const first = await sizeList(call);
-  assert.deepEqual(first[0], ['si', bytes(dir, 'si') + 100]);
+  assert.deepEqual((await sizeList(call))[0], ['si', bytes(dir, 'si') + 100]);
   writeFileSync(asset, Buffer.alloc(400));
-  const second = await sizeList(call);
-  assert.deepEqual(second[0], ['si', bytes(dir, 'si') + 400]);
+  assert.deepEqual((await sizeList(call))[0], ['si', bytes(dir, 'si') + 100]);
+  publishSizeCatalog(dir, ['si', 'cedar']);
+  assert.deepEqual((await sizeList(call))[0], ['si', bytes(dir, 'si') + 400]);
 }));
 
 test('while agentd does not answer the motion ops, the playlist and the list take the switch\'s character, held before it is read', withDir(async (dir, fake) => {
@@ -315,7 +305,7 @@ test('motion ops check ids and titles, run motion_tool on the current character 
   fake.tool = (args) => ({ last: JSON.stringify({ id: 'm', title: args.find((a) => a.startsWith('--title='))?.slice(8) }), status: 0, stderr: '' });
   assert.deepEqual(await call('character.renameMotion', 'si', 'm', '  慢舞 '), { ok: true, value: { ok: true, id: 'm', title: '慢舞' } });
   assert.deepEqual(fake.tools.at(-1), ['motion_tool.py', 'rename', '--library', join(dir, 'library'), '--character', 'si', '--action=m',
-    '--title=慢舞', '--validate-with', '/host']);
+    '--title=慢舞']);
   // A title starting with "-" stays the value of --title for argparse.
   assert.deepEqual(await call('character.renameMotion', 'si', 'm', '-intro'), { ok: true, value: { ok: true, id: 'm', title: '-intro' } });
   assert.ok(fake.tools.at(-1)!.includes('--title=-intro'));

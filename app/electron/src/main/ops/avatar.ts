@@ -402,16 +402,10 @@ export function avatarOps(ctx: OpsContext): Ops {
   /** `motion_tool.py chain` with the proposal in a temporary file. */
   const runChain = async (proposal: Record<string, unknown>, character: string, check: boolean): Promise<Record<string, unknown>> => {
     const library = ctx.library!;
-    let host: string;
-    try {
-      host = library.validationHost();
-    } catch (e) {
-      throw new BridgeFailure('validate_failed', e instanceof Error ? e.message : String(e));
-    }
     const file = join(tmpdir(), `agentic-complex-motion-chain-${randomUUID()}.json`);
     writeFileSync(file, JSON.stringify(proposal));
     try {
-      const { last, status, stderr } = await library.runTool('motion_tool.py', chainArgs(dirname(library.catalog!), character, file, check, host));
+      const { last, status, stderr } = await library.runTool('motion_tool.py', chainArgs(dirname(library.catalog!), character, file, check));
       if (status !== 0) throw chainFailure(stderr);
       return chainReply(last, check);
     } finally {

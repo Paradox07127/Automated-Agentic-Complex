@@ -441,8 +441,7 @@ class ModSettingsTests(unittest.TestCase):
         for v in variants.values():
             self.assertEqual((v['mesh'], v['resource_names']), (clone, ['_BaseMap']))
             self.assertIn((runtime/'source'/v['file']).read_bytes()[:64], (BLUE[148:212], GREEN[148:212]))
-        check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'],
-                           lambda ref: (runtime/'source'/ref['file']).is_file())
+        check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'])
         # Blue and green are stored once each, at 2 mip levels.
         self.assertEqual(report['settings'], dict(settings=2, fixed=[], unused=[], segments=2, variants=2, variant_bytes=2*(len(BLUE[148:])+16), warnings=[]))
 
@@ -501,8 +500,7 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual((texture['mesh'], texture['resource'], [v['when'] for v in texture['variants']]),
                          ('outfit:'+aid+'/'+CLOTH, '_BaseMap', [dict(coat=[1])]))
         self.assertEqual([v['id'] for v in docs['source']['texture_variants']], [texture['variants'][0]['variant']])
-        check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'],
-                           lambda ref: (runtime/'source'/ref['file']).is_file())
+        check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'])
 
     def test_the_atlas_casts_the_clone_and_its_segment_blocks(self):
         report, docs, table, _ = self.imported(switch_mod(self.root/'mod'))
@@ -726,8 +724,7 @@ filename = res_panel/toggle_on.png
         variants = {v['id']: v for v in docs['source']['texture_variants']}
         self.assertEqual({(runtime/'source'/variants[v['variant']]['file']).read_bytes()[:64] for t in entry['textures'] for v in t['variants']},
                          {BLUE[148:212]})
-        check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'],
-                           lambda ref: (runtime/'source'/ref['file']).is_file())
+        check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'])
 
     def test_a_switch_of_a_mesh_the_defaults_leave_as_the_template_hides_its_clone(self):
         # si-df68a's tail fur: the mod draws the template's own indices, under a switch, and binds no texture of its own.
@@ -836,8 +833,7 @@ filename = Textures/green.dds
         report, docs, table, runtime = self.imported(mod)
         self.assertEqual({s['id']: s.get('icon') for s in table['appearances'][report['appearance']['id']]['settings']},
                          dict(hat=settings['hat'], style=settings['style']))
-        check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'],
-                           lambda ref: (runtime/'source'/ref['file']).is_file())
+        check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'])
 
 if __name__ == '__main__':
     unittest.main()

@@ -46,18 +46,13 @@ def packaged(root, cid, version, scene, rig=None, **options):
 
 
 class DistributionSeedTests(unittest.TestCase):
-    def host(self, root):
-        host = root / 'host'
-        host.write_text('#!' + sys.executable + "\nimport sys\nassert sys.argv[1] == '--validate-pack'\n", encoding='utf-8'); host.chmod(0o700)
-        return host
-
     def imported_library(self, root):
         """The old library, in scene A: fixture 1.0.0 with one outfit import, so 1.0.1, second 1.0.0, and an MMD motion whose bake
         failed on fixture; returns it and the imported appearance's id."""
         old = Library(root / 'old')
         for cid in ('fixture', 'second'): packaged(root / ('old-' + cid), cid, '1.0.0', 'A'); old.install(root / ('old-' + cid))
         result = tool_command('outfit_tool.py', 'import', '--library', str(old.root), '--character', 'fixture', '--source', str(si_mod(root / 'si')),
-                              '--map', str(write_map(root / 'map.json', textures={'1': '_ClearCoatMask'})), '--validate-with', str(self.host(root)))
+                              '--map', str(write_map(root / 'map.json', textures={'1': '_ClearCoatMask'})))
         self.assertEqual(result.returncode, 0, result.stderr)
         aid = json.loads(result.stdout.splitlines()[-1])['appearance']['id']
         sources = old.root / 'mmd-library/sources'; sources.mkdir(parents=True); (sources / 'dance.vmd').write_bytes(b'vmd')
@@ -81,7 +76,7 @@ class DistributionSeedTests(unittest.TestCase):
             root = Path(tmp); old, aid = self.imported_library(root); seed = self.seed_library(root)
             out = root / 'next'
             merge_seed(seed.root / 'current.json', BUILD, old.root / 'current.json',
-                       digest(old.root / 'current.json'), out, validate_with=self.host(root))
+                       digest(old.root / 'current.json'), out)
             packages = {p.id: p for p in Library(out).packages()}
             package, second = packages['fixture'], packages['second']
             self.assertEqual((package.version, 'base_package_version' in package.document), ('1.0.6', False))
@@ -103,7 +98,7 @@ class DistributionSeedTests(unittest.TestCase):
             root = Path(tmp); old, _ = self.imported_library(root); seed = self.seed_library(root)
             out = root / 'next'
             merge_seed(seed.root / 'current.json', BUILD, old.root / 'current.json',
-                       digest(old.root / 'current.json'), out, validate_with=self.host(root))
+                       digest(old.root / 'current.json'), out)
             listed = tool_command('motion_tool.py', 'mmd-list', '--library', str(out))
             self.assertEqual(listed.returncode, 0, listed.stderr)
             [shared] = json.loads(listed.stdout.splitlines()[-1])['entries']
@@ -119,13 +114,12 @@ class DistributionSeedTests(unittest.TestCase):
             packaged(root / 'old-fixture', 'fixture', '1.0.0', 'A', rig=authored_rig()); old.install(root / 'old-fixture')
             packaged(root / 'seed-fixture', 'fixture', '1.0.5', 'B', rig=authored_rig()); seed.install(root / 'seed-fixture')
             bvh = root / 'walk.bvh'; bvh.write_text(cmu_bvh_text(), encoding='utf-8')
-            result = tool_command('motion_tool.py', 'import', '--library', str(old.root), '--character', 'fixture', '--source', str(bvh),
-                                  '--validate-with', str(self.host(root)))
+            result = tool_command('motion_tool.py', 'import', '--library', str(old.root), '--character', 'fixture', '--source', str(bvh))
             self.assertEqual(result.returncode, 0, result.stderr)
             action = json.loads(result.stdout.splitlines()[-1])['action']['id']
             out = root / 'next'
             merge_seed(seed.root / 'current.json', BUILD, old.root / 'current.json',
-                       digest(old.root / 'current.json'), out, validate_with=self.host(root))
+                       digest(old.root / 'current.json'), out)
             package = Library(out).package('fixture')
             self.assertEqual((package.version, 'base_package_version' in package.document), ('1.0.6', False))
             self.assertEqual(package.native['scene'], seed.package('fixture').native['scene'])
@@ -160,11 +154,10 @@ class DistributionSeedTests(unittest.TestCase):
                 audio.setparams((2, 2, 48000, 0, 'NONE', 'not compressed')); audio.writeframes(bytes(4 * 48000))
             actions = []
             for args in (['--source', str(root / 'walk.gltf')], ['--source', str(bvh), '--bgm', str(root / 'song.wav'), '--bgm-start', '0']):
-                result = tool_command('motion_tool.py', 'import', '--library', str(old.root), '--character', 'fixture', *args,
-                                      '--validate-with', str(self.host(root)))
+                result = tool_command('motion_tool.py', 'import', '--library', str(old.root), '--character', 'fixture', *args)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 actions.append(json.loads(result.stdout.splitlines()[-1])['action']['id'])
-            self.merge(seed, old, root / 'next', self.host(root))
+            self.merge(seed, old, root / 'next')
             entries = read_json(root / 'next/motion-imports/fixture/imports.json')['imports']
             self.assertEqual([(e['action'], e['removed_at']) for e in entries], [(action, None) for action in actions])
             package = Library(root / 'next').package('fixture')
@@ -179,7 +172,7 @@ class DistributionSeedTests(unittest.TestCase):
             out = root / 'next'
             result = tool_command('distribution_seed.py', '--seed-catalog', str(seed.root / 'current.json'),
                                   '--seed-build', BUILD, '--existing-catalog', str(old.root / 'current.json'),
-                                  '--existing-sha256', digest(old.root / 'current.json'), '--output', str(out), '--validate-with', str(self.host(root)))
+                                  '--existing-sha256', digest(old.root / 'current.json'), '--output', str(out))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('template_changed:' + CLOTH, result.stderr)
             self.assertEqual(Library(out).package('fixture').sha256, seed.package('fixture').sha256)
@@ -188,16 +181,9 @@ class DistributionSeedTests(unittest.TestCase):
             self.assertIn('template_changed:' + CLOTH, entry['migration_failure'])
             self.assertEqual(read_json(out / 'distribution-seed.json')['imports_not_carried_over'], dict(fixture=[entry['migration_failure']]))
 
-    def merge(self, seed, old, out, host):
+    def merge(self, seed, old, out):
         return merge_seed(seed.root / 'current.json', BUILD, old.root / 'current.json',
-                          digest(old.root / 'current.json'), out, validate_with=host)
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_a_missing_validator_aborts_the_merge(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp); old, _ = self.imported_library(root); seed = self.seed_library(root)
-            with self.assertRaisesRegex(PackageError, 'host executable is missing'): self.merge(seed, old, root / 'next', root / 'missing')
-            self.assertFalse((root / 'next').exists())
+                          digest(old.root / 'current.json'), out)
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_an_os_error_while_rebuilding_aborts_the_merge_and_keeps_the_records(self):
@@ -206,32 +192,20 @@ class DistributionSeedTests(unittest.TestCase):
             root = Path(tmp); old, _ = self.imported_library(root); seed = self.seed_library(root)
             before = read_json(old.root / 'outfit-imports/fixture/imports.json')
             with mock.patch.object(outfit_tool, 'graft', side_effect=OSError('disk full')), self.assertRaises(OSError):
-                self.merge(seed, old, root / 'next', self.host(root))
+                self.merge(seed, old, root / 'next')
             self.assertFalse((root / 'next').exists())
             self.assertEqual([p.name for p in root.iterdir() if p.name.startswith('.seed-')], [])
             self.assertEqual(read_json(old.root / 'outfit-imports/fixture/imports.json'), before)
 
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_a_validator_that_times_out_aborts_the_merge_and_keeps_the_records(self):
-        import subprocess
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp); old, _ = self.imported_library(root); seed = self.seed_library(root); host = self.host(root)
-            before = read_json(old.root / 'outfit-imports/fixture/imports.json')
-            with mock.patch('subprocess.run', side_effect=subprocess.TimeoutExpired(str(host), 1)), self.assertRaises(TimeoutError):
-                self.merge(seed, old, root / 'next', host)
-            self.assertFalse((root / 'next').exists())
-            self.assertEqual(read_json(old.root / 'outfit-imports/fixture/imports.json'), before)
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_a_validator_that_rejects_the_rebuilt_package_marks_its_records(self):
+    def test_a_rebuilt_package_that_cannot_be_published_keeps_the_seed_package_and_marks_its_records(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); old, aid = self.imported_library(root); seed = self.seed_library(root)
-            reject = root / 'reject'; reject.write_text('#!' + sys.executable + "\nimport sys\nsys.exit(1)\n", encoding='utf-8'); reject.chmod(0o700)
-            self.merge(seed, old, root / 'next', reject)
+            with mock.patch.object(Library, 'upgrade', side_effect=PackageError('invalid_package: refused')):
+                self.merge(seed, old, root / 'next')
             self.assertEqual(Library(root / 'next').package('fixture').sha256, seed.package('fixture').sha256)
             [entry] = read_json(root / 'next/outfit-imports/fixture/imports.json')['imports']
             self.assertEqual(entry['appearance'], aid); self.assertIsNotNone(entry['removed_at'])
-            self.assertIn('validate_failed', entry['migration_failure'])
+            self.assertEqual(entry['migration_failure'], 'publish_failed: invalid_package: refused')
 
     def test_offline_generation_takes_every_seed_package_and_retains_custom_roles_and_default(self):
         with tempfile.TemporaryDirectory() as tmp:

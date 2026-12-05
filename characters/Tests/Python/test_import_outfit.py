@@ -146,10 +146,9 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
         lighting=put('lighting.json', {'schema': 'metal-product-lighting/v1', 'sphere_source': put('sphere.json', {})}))
     native_bundle.write_neutral(runtime, entry, graph); entry['graph'] = put('graph.json', (runtime/'graph.json').read_bytes())
     if vulkan:entry['vulkan_frame'] = put('vulkan/frame.bin', vulkan_frame_fixture(runtime, draws, palette, read_json(runtime/'pack.json'), entry, graph['passes']))
-    files = [put(p.relative_to(runtime).as_posix(), p.read_bytes()) for p in sorted(runtime.rglob('*')) if p.is_file()]
-    native = put('bundle.json', {'schema': 'metal-native-character-bundle/v1', 'characters': [entry], 'files': files})
-    doc['components']['render']['native_bundle'] = dict(native, file='runtime/bundle.json')
-    doc['inventory'] = [x for x in doc['inventory'] if not x['file'].startswith('runtime/')]+[dict(x, file='runtime/'+x['file']) for x in files+[native]]
+    entry = {k: dict(file=v['file']) if isinstance(v, dict) else v for k, v in entry.items()}
+    put('bundle.json', {'schema': 'metal-native-character-bundle/v1', 'characters': [entry]})
+    doc['components']['render']['native_bundle'] = dict(file='runtime/bundle.json')
     (root/'character.json').write_text(json.dumps(doc, ensure_ascii=False))
     return Package(root)
 
@@ -824,7 +823,7 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual([(g['vertices'], g['groups']) for g in report['geometry']], [(6, 2)])
         [ref] = [r for r in pack['interaction']['data'] if r['file'] == 'mod-settings.json']
         table = read_json(runtime/'interaction'/ref['file'])
-        check_mod_settings(table, {a['id'] for a in pack['appearances']}, source, lambda ref: True)
+        check_mod_settings(table, {a['id'] for a in pack['appearances']}, source)
         new = 'outfit:'+report['appearance']['id']+'/'+CLOTH
         return report, table['appearances'][report['appearance']['id']], [d['indices']['sha256'] for d in source['draws'] if d['mesh'] == new]
 

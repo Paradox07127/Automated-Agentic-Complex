@@ -263,7 +263,7 @@ function context(surface: Surface): OpsContext {
       switchOutcome: async (id) => (id === 'cedar' ? { kind: 'failed', stage: 'avatar', reason: 'Missing resource' } : { kind: 'switched' }) },
     library: {
       catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: "'python3' install_hooks.py",
-      validationHost: () => '/bin/test', runTool: (script, args) => (script === 'outfit_tool.py' ? outfitTool(args)
+      runTool: (script, args) => (script === 'outfit_tool.py' ? outfitTool(args)
         : script === 'character_tool.py' ? Promise.resolve(characterTool(args)) : motionTool(args)),
       rosterChanged: () => {},
     },

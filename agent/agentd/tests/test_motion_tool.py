@@ -93,15 +93,6 @@ class MotionToolTests(unittest.TestCase):
         source = self.root / "source"; motion_fixture(source, **options); self.library.install(source)
         return self.library.packages()[0]
 
-    def host(self, reject=False):
-        host = self.root / "host"
-        host.write_text("#!" + sys.executable + "\nimport json, pathlib, sys\n"
-            "assert sys.argv[1] == '--validate-pack'\n"
-            "assert json.loads(pathlib.Path(sys.argv[2]).read_text())['schema'] == 'metal-native-character-bundle/v1'\n"
-            + ("print('pack_rejected: fixture', file=sys.stderr)\nsys.exit(78)\n" if reject else ""), encoding="utf-8")
-        host.chmod(0o700)
-        return host
-
     def vmd(self, seconds=1, name="dance.vmd", model=""):
         from agentic_complex_build.mmd.io import Vmd, BoneKey, write_vmd
         path = self.root / name
@@ -109,20 +100,20 @@ class MotionToolTests(unittest.TestCase):
                              BoneKey("上半身", 30 * seconds, (0, 0, 0), (0, math.sin(.2), 0, math.cos(.2)))]), path)
         return path
 
-    def run_import(self, vmd, host, *extra):
+    def run_import(self, vmd, *extra):
         return tool_command("motion_tool.py", "import", "--library", str(self.library.root), "--character", "fixture",
-                            "--source", str(vmd), "--validate-with", str(host), *extra)
+                            "--source", str(vmd), *extra)
 
     def success(self, result):
         """The result line; an import's progress lines before it are checked, and the other subcommands print none."""
         self.assertEqual(result.returncode, 0, result.stderr)
         *progress, last = [json.loads(line) for line in result.stdout.splitlines()]
-        if progress: check_progress(self, progress, ["read", "sample", "retarget", "write", "validate", "publish"])
+        if progress: check_progress(self, progress, ["read", "sample", "retarget", "write", "publish"])
         return last
 
-    def edit(self, command, host, action, *extra):
+    def edit(self, command, action, *extra):
         return tool_command("motion_tool.py", command, "--library", str(self.library.root), "--character", "fixture",
-                            "--action", action, *extra, "--validate-with", str(host))
+                            "--action", action, *extra)
 
     def listed(self):
         return self.success(tool_command("motion_tool.py", "list", "--library", str(self.library.root), "--character", "fixture"))
@@ -141,7 +132,7 @@ class MotionToolTests(unittest.TestCase):
     def test_full_action_table_is_refused_before_any_write(self):
         self.install(rows=128)
         before = self.files()
-        doc = self.failure(self.run_import(self.root / "unread.vmd", self.host()))
+        doc = self.failure(self.run_import(self.root / "unread.vmd"))
         self.assertEqual(doc["reason"], "too_many_actions")
         self.assertEqual(self.files(), before)
 
@@ -151,7 +142,7 @@ class MotionToolTests(unittest.TestCase):
         from test_vmd_import import authored_rig
         from agentic_complex_build.motion_import.take import check_mmd_index, check_result
         old = self.install(rig=authored_rig())
-        doc = self.success(self.run_import(self.vmd(), self.host(), "--title", "舞蹈"))
+        doc = self.success(self.run_import(self.vmd(), "--title", "舞蹈"))
         check_result(doc)
         self.assertEqual((doc["ok"], doc["character"], doc["version"], doc["format"]), (True, "fixture", "1.0.1", "vmd"))
         # The id, title, duration and BGM flag the --vmd import gave for this file.
@@ -180,9 +171,9 @@ class MotionToolTests(unittest.TestCase):
     def test_the_same_vmd_twice_is_already_imported(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
-        self.success(self.run_import(self.vmd(), self.host()))
+        self.success(self.run_import(self.vmd()))
         snapshot = self.library.snapshot()
-        doc = self.failure(self.run_import(self.vmd(), self.host()))
+        doc = self.failure(self.run_import(self.vmd()))
         self.assertEqual(doc["reason"], "already_imported")
         self.assertEqual(self.library.snapshot(), snapshot)
 
@@ -197,7 +188,7 @@ class MotionToolTests(unittest.TestCase):
     def test_list_shows_the_imported_vmd(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
-        imported = self.success(self.run_import(self.vmd(), self.host(), "--title", "舞蹈"))
+        imported = self.success(self.run_import(self.vmd(), "--title", "舞蹈"))
         self.assertEqual(self.listed(), dict(ok=True, character="fixture", version="1.0.1", motions=[dict(
             id=imported["action"]["id"], clip=imported["action"]["clip"], title="舞蹈", format="vmd", duration_s=1.0,
             has_bgm=False, created_at=imported["created_at"], warnings=[])]))
@@ -222,7 +213,7 @@ class MotionToolTests(unittest.TestCase):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); before = self.files()
         text = self.root / "notes.txt"; text.write_text("not a motion\n", encoding="utf-8")
-        doc = self.failure(self.run_import(text, self.host()))
+        doc = self.failure(self.run_import(text))
         self.assertEqual(doc["reason"], "unsupported_format")
         self.assertEqual(self.files(), before)
 
@@ -230,19 +221,9 @@ class MotionToolTests(unittest.TestCase):
     def test_obj_format_is_unsupported(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); before = self.files()
-        doc = self.failure(self.run_import(self.vmd(), self.host(), "--format", "obj"))
+        doc = self.failure(self.run_import(self.vmd(), "--format", "obj"))
         self.assertEqual(doc["reason"], "unsupported_format")
         self.assertEqual(self.files(), before)
-
-    @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_host_rejection_leaves_the_library_and_removes_the_stage(self):
-        from test_vmd_import import authored_rig
-        self.install(rig=authored_rig()); snapshot = self.library.snapshot()
-        doc = self.failure(self.run_import(self.vmd(), self.host(reject=True)))
-        self.assertEqual(doc["reason"], "validate_failed"); self.assertIn("pack_rejected", doc["detail"])
-        self.assertEqual(self.library.snapshot(), snapshot)
-        self.assertEqual([p.name for p in (self.library.root / ".vmd-stage").iterdir()], [".lock"])
 
     def install_with_report(self, cid="fixture"):
         """A package with an earlier import's provenance report, a file no step rewrites; returns it and the report's name."""
@@ -254,104 +235,17 @@ class MotionToolTests(unittest.TestCase):
         self.library.install(source)
         return next(p for p in self.library.packages() if p.id == cid), "provenance/vmd-%s.json" % identity
 
-    def tampered(self, package, name, command):
-        """command()'s result with package's file name changed in place; the file is restored after it."""
-        path = package.root / name; data = path.read_bytes()
-        # Same length, so only the SHA-256 tells.
-        path.write_bytes(data[:-1] + b" ")
-        try: return command()
-        finally: path.write_bytes(data)
-
     def published(self):
         """The catalog and every package directory, which a failed command leaves as they were."""
         return self.library.snapshot(), sorted(p.relative_to(self.library.root) for p in (self.library.root / "packages").glob("*/*"))
 
     @needs_numpy
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_an_installed_file_changed_after_install_fails_the_import_and_publishes_nothing(self):
-        """Rewritten by the import, read and cloned, or only cloned: each changed file fails a VMD or a BVH import."""
-        from test_bvh_import import cmu_bvh_text
-        package, report = self.install_with_report(); before = self.published()
-        bvh = self.root / "walk.bvh"; bvh.write_text(cmu_bvh_text(), encoding="utf-8")
-        for source in (self.vmd(), bvh):
-            for name in ("runtime/animation/actions.json", "runtime/rig.json", report):
-                with self.subTest(source=source.name, name=name):
-                    doc = self.failure(self.tampered(package, name, lambda: self.run_import(source, self.host())))
-                    self.assertIn("mismatch", doc["detail"])
-                    self.assertEqual(self.published(), before)
-                    self.assertEqual([p.name for p in (self.library.root / ".vmd-stage").iterdir()], [".lock"])
-        for source in (self.vmd(), bvh): self.success(self.run_import(source, self.host()))
-
-    @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_an_installed_file_changed_after_install_fails_a_rename_or_remove_and_publishes_nothing(self):
-        """Rewritten by the edit, read and cloned, only cloned, or taken out by a remove: each changed file fails the edit."""
-        self.install_with_report()
-        imported = self.success(self.run_import(self.vmd(), self.host()))["action"]
-        package = self.library.packages()[0]; before = self.published(); index = self.mmd_index()
-        archive = json.loads((package.root / "runtime/actor.json").read_text(encoding="utf-8"))
-        [item] = [x for x in archive["clips"] if x["name"] == imported["clip"]]
-        keys = "runtime/" + json.loads((package.root / "runtime" / item["file"]).read_text(encoding="utf-8"))["keys"]["file"]
-        names = ("runtime/animation/actions.json", "runtime/rig.json", "provenance/vmd-0123456789abcdef.json")
-        for command, extra, files in (("rename", ["--title", "新舞"], names), ("remove", [], names + (keys,))):
-            for name in files:
-                with self.subTest(command=command, name=name):
-                    doc = self.failure(self.tampered(package, name, lambda: self.edit(command, self.host(), imported["id"], *extra)))
-                    self.assertIn("mismatch", doc["detail"])
-                    self.assertEqual(self.published(), before)
-                    self.assertEqual([p.name for p in (self.library.root / ".vmd-stage").iterdir()], [".lock"])
-                    self.assertEqual(self.mmd_index(), index)
-        self.success(self.edit("rename", self.host(), imported["id"], "--title", "新舞"))
-        self.success(self.edit("remove", self.host(), imported["id"]))
-
-    @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_an_installed_file_changed_after_install_fails_a_chain_and_publishes_nothing(self):
-        """Rewritten by the chain or read and cloned: each changed file fails the chain."""
-        package = self.install_chains(); before = self.published()
-        edits = [dict(op="insert", chain="wave_start", index=1, clip="nod")]
-        for name in ("runtime/animation/intent-motion-map.json", "runtime/interaction/motion-metadata.json", "runtime/rig.json"):
-            with self.subTest(name=name):
-                doc = self.failure(self.tampered(package, name, lambda: self.chain(package, self.host(), edits)))
-                self.assertIn("mismatch", doc["detail"])
-                self.assertEqual(self.published(), before)
-                self.assertEqual([p.name for p in (self.library.root / ".vmd-stage").iterdir()], [".lock"])
-        self.success(self.chain(package, self.host(), edits))
-
-    @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_an_installed_file_changed_after_install_fails_an_mmd_sync_and_publishes_nothing(self):
-        """A file the bake rewrites or verifies fails that entry; a file only cloned fails the whole sync."""
-        from test_vmd_import import authored_rig
-        self.install(rig=authored_rig()); package, report = self.install_with_report("second")
-        action = self.success(self.run_import(self.vmd(), self.host()))["action"]["id"]
-        index = self.library.root / "mmd-library/index.json"; doc = self.mmd_index()
-        # The library names the earlier import, so that mmd-sync keeps its row and only clones the report.
-        doc["entries"].insert(0, dict(doc["entries"][0], id="mmd_0123456789abcdef", title="旧舞")); write_json(index, doc)
-        before = self.published(); shared = index.read_bytes()
-        for name, entry_fails in (("runtime/animation/actions.json", True), ("runtime/rig.json", True), (report, False)):
-            with self.subTest(name=name):
-                result = self.tampered(package, name, lambda: tool_command("motion_tool.py", *self.sync_command(self.host())))
-                if entry_fails:
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    last = json.loads(result.stdout.splitlines()[-1])
-                    self.assertEqual((last["baked"], [x["id"] for x in last["failed"]]), ([], [action]))
-                    self.assertIn("mismatch", last["failed"][0]["detail"])
-                else:
-                    self.assertIn("mismatch", self.failure(result)["detail"])
-                    self.assertEqual(index.read_bytes(), shared)
-                self.assertEqual(self.published(), before)
-                self.assertEqual([p.name for p in (self.library.root / ".vmd-stage").iterdir()], [".lock"])
-                index.write_bytes(shared)
-        self.assertEqual(self.sync(self.host())["baked"], [action])
-
-    @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_rename_shows_the_new_title_in_list(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host(), "--title", "舞蹈"))["action"]["id"]
-        doc = self.success(self.edit("rename", self.host(), action, "--title", " 新舞 "))
+        action = self.success(self.run_import(self.vmd(), "--title", "舞蹈"))["action"]["id"]
+        doc = self.success(self.edit("rename", action, "--title", " 新舞 "))
         self.assertEqual(doc, dict(ok=True, character="fixture", version="1.0.2", id=action, title="新舞"))
         listed = self.listed()
         self.assertEqual((listed["version"], [(x["id"], x["title"]) for x in listed["motions"]]), ("1.0.2", [(action, "新舞")]))
@@ -362,8 +256,8 @@ class MotionToolTests(unittest.TestCase):
     def test_remove_empties_the_list_and_marks_the_shared_entry(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host()))["action"]["id"]
-        doc = self.success(self.edit("remove", self.host(), action))
+        action = self.success(self.run_import(self.vmd()))["action"]["id"]
+        doc = self.success(self.edit("remove", action))
         self.assertEqual(doc, dict(ok=True, character="fixture", version="1.0.2", id=action))
         self.assertEqual(self.listed()["motions"], [])
         [entry] = self.mmd_index()["entries"]
@@ -371,22 +265,10 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(self.mmd_list()["entries"], [])
         self.assertFalse((self.library.root / ".vmd-stage/fixture").exists())
 
-    @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_host_rejection_of_a_remove_leaves_the_library_and_removes_the_stage(self):
-        from test_vmd_import import authored_rig
-        self.install(rig=authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host()))["action"]["id"]
-        before = self.files()
-        doc = self.failure(self.edit("remove", self.host(reject=True), action))
-        self.assertEqual(doc["reason"], "validate_failed"); self.assertIn("pack_rejected", doc["detail"])
-        self.assertEqual(self.files(), before)
-        self.assertEqual([p.name for p in (self.library.root / ".vmd-stage").iterdir()], [".lock"])
-
     @needs_numpy  # edit.py imports the motion graph, which imports numpy
     def test_remove_of_a_native_action_is_not_imported(self):
         self.install(); before = self.files()
-        doc = self.failure(self.edit("remove", self.host(), "fixture_0"))
+        doc = self.failure(self.edit("remove", "fixture_0"))
         self.assertEqual(doc["reason"], "not_imported")
         self.assertEqual({k: v for k, v in self.files().items() if k.parts[0] != ".vmd-stage"}, before)
 
@@ -417,7 +299,7 @@ class MotionToolTests(unittest.TestCase):
             with self.subTest(field=field, path=path):
                 self.install_walk(str(n), metadata={field: dict(file=path)} if field else None)
                 before = self.published()
-                result = self.edit("remove", self.host(), self.WALK)
+                result = self.edit("remove", self.WALK)
                 if not field:
                     self.success(result); continue
                 doc = self.failure(result)
@@ -433,7 +315,7 @@ class MotionToolTests(unittest.TestCase):
         stages = self.library.root / ".vmd-stage"; stages.mkdir()
         with (stages / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
-            doc = self.failure(self.run_import(self.vmd(), self.host()))
+            doc = self.failure(self.run_import(self.vmd()))
         self.assertEqual(doc["reason"], "busy")
         self.assertEqual(self.library.snapshot(), snapshot)
 
@@ -441,7 +323,7 @@ class MotionToolTests(unittest.TestCase):
     def test_motion_over_360_seconds_is_too_long(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); before = self.files()
-        doc = self.failure(self.run_import(self.vmd(seconds=361), self.host()))
+        doc = self.failure(self.run_import(self.vmd(seconds=361)))
         self.assertEqual(doc["reason"], "too_long")
         self.assertEqual(self.files(), before)
 
@@ -457,7 +339,7 @@ class MotionToolTests(unittest.TestCase):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); before = self.files()
         for value in ("nan", "inf", "-inf"):
-            doc = self.failure(self.run_import(self.vmd(), self.host(), "--bgm-start=" + value))
+            doc = self.failure(self.run_import(self.vmd(), "--bgm-start=" + value))
             self.assertEqual(doc["reason"], "bad_source")
         self.assertEqual(self.files(), before)
 
@@ -483,7 +365,7 @@ class MotionToolTests(unittest.TestCase):
         archive = self.root / "set.zip"
         with zipfile.ZipFile(archive, "w") as z:
             z.write(self.vmd(), "set/dance.vmd"); z.write(self.wav("song.wav"), "set/song.wav"); z.writestr("set/readme.txt", "hi")
-        doc = self.success(self.run_import(archive, self.host()))
+        doc = self.success(self.run_import(archive))
         check_result(doc)
         self.assertIs(doc["action"]["has_bgm"], True); self.assertIsNotNone(doc["tracks"]["audio"])
         self.assertEqual((doc["source"]["name"], doc["warnings"]), ("dance.vmd", ["ignored_file: readme.txt"]))
@@ -502,7 +384,7 @@ class MotionToolTests(unittest.TestCase):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
         camera = self.camera_vmd()
-        doc = self.success(self.run_import(self.vmd(), self.host(), "--extra", str(camera)))
+        doc = self.success(self.run_import(self.vmd(), "--extra", str(camera)))
         self.assertEqual((doc["tracks"]["camera"]["frames"], doc["tracks"]["camera"]["cuts"]), (31, [11]))
         kept = self.library.root / "mmd-library/sources"
         [entry] = self.mmd_index()["entries"]
@@ -522,11 +404,11 @@ class MotionToolTests(unittest.TestCase):
     def mmd_list(self):
         return self.success(tool_command("motion_tool.py", "mmd-list", "--library", str(self.library.root)))
 
-    def sync_command(self, host, character="second"):
-        return ["mmd-sync", "--library", str(self.library.root), "--character", character, "--validate-with", str(host)]
+    def sync_command(self, character="second"):
+        return ["mmd-sync", "--library", str(self.library.root), "--character", character]
 
-    def sync(self, host, character="second"):
-        result = tool_command("motion_tool.py", *self.sync_command(host, character))
+    def sync(self, character="second"):
+        result = tool_command("motion_tool.py", *self.sync_command(character))
         self.assertEqual(result.returncode, 0, result.stderr)
         *progress, last = [json.loads(line) for line in result.stdout.splitlines()]
         total = len(self.mmd_index()["entries"])
@@ -541,13 +423,13 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_import_is_shared_across_characters(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
-        first = self.success(self.run_import(self.vmd(), self.host()))
+        first = self.success(self.run_import(self.vmd()))
         [entry] = self.mmd_index()["entries"]
         self.assertEqual((entry["id"], entry["duration_s"], entry["failures"]), (first["action"]["id"], 1.0, {}))
         self.assertEqual((self.library.root / "mmd-library/sources" / entry["source"]["file"]).read_bytes(), self.vmd().read_bytes())
         self.assertFalse((self.library.root / "motion-imports/fixture/imports.json").exists())
         self.success(tool_command("motion_tool.py", "import", "--library", str(self.library.root), "--character", "second",
-                                  "--source", str(self.vmd()), "--validate-with", str(self.host())))
+                                  "--source", str(self.vmd())))
         self.assertEqual(self.mmd_index()["entries"], [entry])
 
     @needs_numpy
@@ -558,14 +440,11 @@ class MotionToolTests(unittest.TestCase):
         archive = self.root / "dance.zip"
         with zipfile.ZipFile(archive, "w") as z:
             z.write(self.vmd(), "dance.vmd"); z.write(self.camera_vmd(), "camera.vmd"); z.write(self.wav("song.wav"), "song.wav")
-        first = self.success(self.run_import(archive, self.host(), "--bgm-start", "0.25", "--no-foot-lock"))
-        second = self.success(self.run_import(self.vmd(seconds=2), self.host()))
-        host = self.host()
-        with host.open("a", encoding="utf-8") as stream: stream.write("with pathlib.Path(__file__).with_suffix('.calls').open('a') as f: f.write('validate\\n')\n")
-        result = self.sync(host)
+        first = self.success(self.run_import(archive, "--bgm-start", "0.25", "--no-foot-lock"))
+        second = self.success(self.run_import(self.vmd(seconds=2)))
+        result = self.sync()
         self.assertEqual(result, dict(ok=True, character="second", version="1.0.1", baked=[first["action"]["id"], second["action"]["id"]],
                                       renamed=[], music=[], removed=[], failed=[]))
-        self.assertEqual(host.with_suffix('.calls').read_text(encoding="utf-8").splitlines(), ["validate"])
         self.assertEqual([e["characters"] for e in self.mmd_list()["entries"]],
                          [[dict(id="fixture", state="baked", reason=None), dict(id="second", state="baked", reason=None)]] * 2)
         self.assertEqual(len(list((self.library.root / "packages/second").iterdir())), 2)
@@ -580,9 +459,9 @@ class MotionToolTests(unittest.TestCase):
     def test_imports_and_mmd_sync_bump_the_patch_version(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
-        self.success(self.run_import(self.vmd(), self.host()))
-        self.success(self.run_import(self.vmd(seconds=2), self.host()))
-        self.sync(self.host())
+        self.success(self.run_import(self.vmd()))
+        self.success(self.run_import(self.vmd(seconds=2)))
+        self.sync()
         self.assertEqual({p.id: (p.version, "base_package_version" in p.document) for p in self.library.packages()},
                          dict(fixture=("1.0.2", False), second=("1.0.1", False)))
 
@@ -591,9 +470,9 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_sync_no_changes_keeps_version(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
-        self.success(self.run_import(self.vmd(), self.host()))
+        self.success(self.run_import(self.vmd()))
         before = self.library.snapshot()
-        result = self.sync(self.host(), "fixture")
+        result = self.sync("fixture")
         self.assertEqual((result["version"], result["baked"]), ("1.0.1", []))
         self.assertEqual(self.library.snapshot(), before)
 
@@ -602,19 +481,19 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_sync_failure_retries_only_after_package_changes(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); package = self.second_character()
-        imported = self.success(self.run_import(self.vmd(), self.host()))
-        result = self.sync(self.host())
+        imported = self.success(self.run_import(self.vmd()))
+        result = self.sync()
         self.assertEqual(result["failed"][0]["reason"], "missing_bones")
         failure = self.mmd_index()["entries"][0]["failures"]["second"]
         self.assertEqual((failure["reason"], failure["package_sha256"]), ("missing_bones", package.sha256))
         self.assertTrue(failure["detail"])
         self.assertEqual(self.mmd_list()["entries"][0]["characters"][1], dict(id="second", state="failed", reason="missing_bones"))
-        self.assertEqual(self.sync(self.host())["failed"], [])
+        self.assertEqual(self.sync()["failed"], [])
         replacement = self.root / "replacement"; motion_fixture(replacement, cid="second", rig=authored_rig())
         definition = json.loads((replacement / "character.json").read_text(encoding="utf-8")); definition["version"] = "1.0.1"
         write_json(replacement / "character.json", definition); self.library.upgrade(replacement, package.sha256)
         self.assertEqual(self.mmd_list()["entries"][0]["characters"][1]["state"], "pending")
-        self.assertEqual(self.sync(self.host())["baked"], [imported["action"]["id"]])
+        self.assertEqual(self.sync()["baked"], [imported["action"]["id"]])
         self.assertEqual(self.mmd_index()["entries"][0]["failures"], {})
 
     @needs_numpy
@@ -622,12 +501,12 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_sync_uses_shared_sources_without_an_existing_bake(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
-        imported = self.success(self.run_import(self.vmd(), self.host(), "--no-foot-lock", "--bgm", str(self.wav("song.wav")), "--bgm-start", "0.25"))
+        imported = self.success(self.run_import(self.vmd(), "--no-foot-lock", "--bgm", str(self.wav("song.wav")), "--bgm-start", "0.25"))
         package = next(p for p in self.library.packages() if p.id == "fixture")
         replacement = self.root / "replacement"; motion_fixture(replacement, rig=authored_rig())
         definition = json.loads((replacement / "character.json").read_text(encoding="utf-8")); definition["version"] = "1.0.2"
         write_json(replacement / "character.json", definition); self.library.upgrade(replacement, package.sha256)
-        result = self.sync(self.host())
+        result = self.sync()
         self.assertEqual(result["baked"], [imported["action"]["id"]])
         self.assertEqual(self.mmd_list()["entries"][0]["characters"][1]["state"], "baked")
 
@@ -636,11 +515,11 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_sync_keeps_a_reimported_live_id(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host()))["action"]["id"]
-        self.success(self.edit("remove", self.host(), action))
+        action = self.success(self.run_import(self.vmd()))["action"]["id"]
+        self.success(self.edit("remove", action))
         self.success(tool_command("motion_tool.py", "import", "--library", str(self.library.root), "--character", "second",
-                                  "--source", str(self.vmd()), "--validate-with", str(self.host())))
-        self.assertEqual(self.sync(self.host()), dict(ok=True, character="second", version="1.0.1", baked=[], renamed=[], music=[], removed=[], failed=[]))
+                                  "--source", str(self.vmd())))
+        self.assertEqual(self.sync(), dict(ok=True, character="second", version="1.0.1", baked=[], renamed=[], music=[], removed=[], failed=[]))
         self.assertEqual(self.mmd_list()["entries"][0]["characters"][1]["state"], "baked")
 
     @needs_numpy
@@ -648,16 +527,16 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_rename_and_remove_propagate_on_sync(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host()))["action"]["id"]
-        self.sync(self.host())
-        self.success(self.edit("rename", self.host(), action, "--title", " 新舞 "))
+        action = self.success(self.run_import(self.vmd()))["action"]["id"]
+        self.sync()
+        self.success(self.edit("rename", action, "--title", " 新舞 "))
         self.assertEqual(self.mmd_index()["entries"][0]["title"], "新舞")
-        self.assertEqual(self.sync(self.host())["renamed"], [action])
+        self.assertEqual(self.sync()["renamed"], [action])
         second = next(p for p in self.library.packages() if p.id == "second")
         self.assertEqual(json.loads((second.root / "runtime/animation/actions.json").read_text(encoding="utf-8"))["actions"][-1]["name"], "新舞")
-        self.success(self.edit("remove", self.host(), action))
+        self.success(self.edit("remove", action))
         self.assertIsNotNone(self.mmd_index()["entries"][0]["removed_at"])
-        self.assertEqual(self.sync(self.host())["removed"], [action])
+        self.assertEqual(self.sync()["removed"], [action])
         self.assertEqual(self.mmd_list()["entries"], [])
         second = next(p for p in self.library.packages() if p.id == "second")
         self.assertNotIn(action, [r["id"] for r in json.loads((second.root / "runtime/animation/actions.json").read_text(encoding="utf-8"))["actions"]])
@@ -667,10 +546,10 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_edit_without_a_baked_row_only_updates_index(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); package = self.second_character()
-        action = self.success(self.run_import(self.vmd(), self.host()))["action"]["id"]
+        action = self.success(self.run_import(self.vmd()))["action"]["id"]
         for command, extra in (("rename", ["--title", "shared"]), ("remove", [])):
             doc = self.success(tool_command("motion_tool.py", command, "--library", str(self.library.root), "--character", "second",
-                                           "--action", action, "--validate-with", str(self.host()), *extra))
+                                           "--action", action, *extra))
             self.assertEqual(doc["version"], package.version)
             self.assertEqual(next(p for p in self.library.packages() if p.id == "second").sha256, package.sha256)
             self.assertEqual(self.mmd_index()["entries"][0]["title"], "shared")
@@ -681,18 +560,22 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_sync_sigterm_cleans_stage_without_publishing(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
-        self.success(self.run_import(self.vmd(), self.host()))
+        self.success(self.run_import(self.vmd()))
         before = self.library.snapshot()
         index = self.library.root / "mmd-library/index.json"
         original = index.read_bytes()
-        host = self.host(); ready = self.root / "validating"
-        with host.open("a", encoding="utf-8") as stream: stream.write("pathlib.Path(" + repr(str(ready)) + ").touch()\nimport time\ntime.sleep(2)\n")
-        process = subprocess.Popen([sys.executable, "-I", "-B", str(REPO / "agent/agentd/motion_tool.py"), *self.sync_command(host)],
+        ready = self.root / "publishing"; tool = REPO / "agent/agentd/motion_tool.py"
+        # motion_tool run with a publish that signals and then waits, so that SIGTERM lands while the stage is there.
+        hold = ("import pathlib, runpy, sys, time\nsys.path.insert(0, %r)\nimport character_library\n"
+                "def upgrade(*args): pathlib.Path(%r).touch(); time.sleep(2); raise AssertionError('published')\n"
+                "character_library.Library.upgrade = upgrade\nsys.argv[0] = %r\nrunpy.run_path(%r, run_name='__main__')\n"
+                % (str(tool.parent), str(ready), str(tool), str(tool)))
+        process = subprocess.Popen([sys.executable, "-I", "-B", "-c", hold, *self.sync_command()],
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
         try:
             deadline = time.monotonic() + 15
             while not ready.exists() and process.poll() is None and time.monotonic() < deadline: time.sleep(.02)
-            self.assertTrue(ready.exists(), process.stderr.read() if process.poll() is not None else "sync did not reach validation")
+            self.assertTrue(ready.exists(), process.stderr.read() if process.poll() is not None else "sync did not reach publishing")
             process.send_signal(signal.SIGTERM)
             stdout, stderr = process.communicate(timeout=10)
             self.assertEqual(process.returncode, 143, stderr)
@@ -710,7 +593,7 @@ class MotionToolTests(unittest.TestCase):
         stages = self.library.root / ".vmd-stage"; stages.mkdir()
         with (stages / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
-            doc = self.failure(tool_command("motion_tool.py", *self.sync_command(self.host(), "fixture")))
+            doc = self.failure(tool_command("motion_tool.py", *self.sync_command("fixture")))
         self.assertEqual(doc["reason"], "busy")
 
     @needs_numpy
@@ -718,9 +601,9 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_remove_reclaims_shared_sources_no_live_entry_names(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
-        kept = self.success(self.run_import(self.vmd(), self.host()))["action"]["id"]
-        gone = self.success(self.run_import(self.vmd(seconds=2), self.host()))["action"]["id"]
-        self.success(self.edit("remove", self.host(), gone))
+        kept = self.success(self.run_import(self.vmd()))["action"]["id"]
+        gone = self.success(self.run_import(self.vmd(seconds=2)))["action"]["id"]
+        self.success(self.edit("remove", gone))
         sources = self.library.root / "mmd-library/sources"
         live = next(e for e in self.mmd_index()["entries"] if e["id"] == kept)["source"]["file"]
         self.assertEqual([p.name for p in sources.iterdir()], [live])
@@ -744,15 +627,15 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_sync_with_a_tombstone_beside_a_failing_live_entry_publishes_the_other_bake(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host()))["action"]["id"]
-        self.success(self.edit("remove", self.host(), action))
-        self.success(self.run_import(self.vmd(), self.host()))
-        other = self.success(self.run_import(self.vmd(seconds=2), self.host()))["action"]["id"]
+        action = self.success(self.run_import(self.vmd()))["action"]["id"]
+        self.success(self.edit("remove", action))
+        self.success(self.run_import(self.vmd()))
+        other = self.success(self.run_import(self.vmd(seconds=2)))["action"]["id"]
         index = self.mmd_index(); live = [e for e in index["entries"] if e["id"] == action and e["removed_at"] is None]
         self.assertEqual(len([e for e in index["entries"] if e["id"] == action]), 2)
         # Its kept body no longer parses, so its bake fails.
         (self.library.root / "mmd-library/sources" / live[0]["source"]["file"]).write_bytes(b"not a vmd")
-        result = self.sync(self.host())
+        result = self.sync()
         self.assertEqual((result["baked"], [f["id"] for f in result["failed"]]), ([other], [action]))
         second = next(p for p in self.library.packages() if p.id == "second")
         self.assertEqual(result["version"], second.version)
@@ -764,9 +647,9 @@ class MotionToolTests(unittest.TestCase):
     def test_list_dates_a_reimported_motion_by_its_live_import(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host()))["action"]["id"]
-        self.success(self.edit("remove", self.host(), action))
-        again = self.success(self.run_import(self.vmd(), self.host()))
+        action = self.success(self.run_import(self.vmd()))["action"]["id"]
+        self.success(self.edit("remove", action))
+        again = self.success(self.run_import(self.vmd()))
         index = self.mmd_index(); next(e for e in index["entries"] if e["removed_at"] is not None)["created_at"] = "2026-01-01T00:00:00+00:00"
         write_json(self.library.root / "mmd-library/index.json", index)
         [motion] = self.listed()["motions"]
@@ -787,9 +670,9 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_sync_removes_imported_rows_no_library_entry_names(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host()))["action"]["id"]
+        action = self.success(self.run_import(self.vmd()))["action"]["id"]
         write_json(self.library.root / "mmd-library/index.json", dict(schema="endfield-mmd-library/v2", entries=[]))
-        result = tool_command("motion_tool.py", *self.sync_command(self.host(), "fixture"))
+        result = tool_command("motion_tool.py", *self.sync_command("fixture"))
         self.assertEqual(result.returncode, 0, result.stderr)
         doc = json.loads(result.stdout.splitlines()[-1])
         self.assertEqual((doc["removed"], doc["version"]), ([action], "1.0.2"))
@@ -828,8 +711,7 @@ class MotionToolTests(unittest.TestCase):
         body, face, camera, song = self.vmd(name="Dance_SampleDancerA[f-19].vmd"), self.face_vmd(), self.camera_vmd(), self.wav("inst.wav")
         code, doc, err = self.in_process("import", "--library", str(self.library.root), "--character", "fixture", "--source", str(body),
                                          "--morph", str(face), "--camera", str(camera), "--bgm", str(song), "--bgm-start", "-0.633",
-                                         "--title", "サンプル · Sample", "--project", "サンプル", "--role", "SampleDancerA",
-                                         "--validate-with", str(self.host()))
+                                         "--title", "サンプル · Sample", "--project", "サンプル", "--role", "SampleDancerA")
         self.assertEqual(code, 0, err)
         index = self.mmd_index(); check_mmd_index(index); [entry] = index["entries"]
         self.assertEqual((entry["id"], entry["title"], entry["morph"]["name"], entry["camera"]["name"], entry["bgm"]["name"], entry["bgm"]["offset_s"]),
@@ -843,14 +725,14 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_media_swaps_the_music_of_the_entry_and_its_row_without_a_new_bake(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host(), "--title", "舞", "--no-foot-lock", "--bgm", str(self.wav("song.wav"))))["action"]["id"]
+        action = self.success(self.run_import(self.vmd(), "--title", "舞", "--no-foot-lock", "--bgm", str(self.wav("song.wav"))))["action"]["id"]
         created = self.mmd_index()["entries"][0]["created_at"]
         pack = lambda: next(p for p in self.library.packages() if p.id == "fixture").root / "runtime"
         wav = lambda: pack() / "animation/music" / (action[len("mmd_"):] + ".wav")
         blend = lambda: json.loads((pack() / "interaction/blend-times.json").read_text(encoding="utf-8"))["clips"]["imported_vmd_" + action[4:]]["blend_in_s"]
         before = wav().read_bytes()
         media = lambda *extra: self.in_process("mmd-media", "--library", str(self.library.root), "--character", "fixture",
-                                               "--action", action, *extra, "--validate-with", str(self.host()))
+                                               "--action", action, *extra)
         patch, calls = self.recording_importer()
         with patch: code, doc, err = media("--bgm", str(self.tone("other.wav")), "--bgm-start", "0.25")
         self.assertEqual(code, 0, err)
@@ -870,7 +752,7 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual((entry["id"], entry["bgm"], entry["removed_at"]), (action, None, None))
         self.assertEqual(calls, [])
         self.assertEqual(self.failure(tool_command("motion_tool.py", "mmd-media", "--library", str(self.library.root), "--character", "fixture",
-                                                   "--action", "mmd_nope", "--no-bgm", "--validate-with", str(self.host())))["reason"], "unknown_action")
+                                                   "--action", "mmd_nope", "--no-bgm"))["reason"], "unknown_action")
 
     def unkeepable_music(self):
         """Music paths no import may keep: no file, a folder, no audio, a link to a wav."""
@@ -896,14 +778,13 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_media_refuses_music_it_cannot_keep_for_a_dance_the_character_has_not_baked(self):
         self.install(); self.shared_dance("0123456789abcdef", bgm=False)
         self.refused_music(lambda song: self.in_process("mmd-media", "--library", str(self.library.root), "--character", "fixture",
-                                                        "--action", "mmd_0123456789abcdef", "--bgm", str(song), "--validate-with", str(self.host())),
+                                                        "--action", "mmd_0123456789abcdef", "--bgm", str(song)),
                            self.unkeepable_music())
 
     def test_import_refuses_music_it_cannot_keep_before_reading_the_motion(self):
         self.install()
         self.refused_music(lambda song: self.in_process("import", "--library", str(self.library.root), "--character", "fixture",
-                                                        "--source", str(self.root / "unread.vmd"), "--bgm", str(song),
-                                                        "--validate-with", str(self.host())),
+                                                        "--source", str(self.root / "unread.vmd"), "--bgm", str(song)),
                            self.unkeepable_music())
 
     def tone(self, name):
@@ -921,22 +802,22 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_sync_swaps_only_the_music_of_a_dance_another_character_gave_new_music(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host(), "--bgm", str(self.wav("song.wav"))))["action"]["id"]
-        self.assertEqual(self.sync(self.host())["baked"], [action])
+        action = self.success(self.run_import(self.vmd(), "--bgm", str(self.wav("song.wav"))))["action"]["id"]
+        self.assertEqual(self.sync()["baked"], [action])
         patch, calls = self.recording_importer()
         with patch:
             code, doc, err = self.in_process("mmd-media", "--library", str(self.library.root), "--character", "fixture", "--action", action,
-                                             "--bgm", str(self.tone("other.wav")), "--validate-with", str(self.host()))
+                                             "--bgm", str(self.tone("other.wav")))
             self.assertEqual(code, 0, err)
             self.assertEqual([e["characters"] for e in self.mmd_list()["entries"]],
                              [[dict(id="fixture", state="baked", reason=None), dict(id="second", state="pending", reason=None)]])
-            code, synced, err = self.in_process(*self.sync_command(self.host()))
+            code, synced, err = self.in_process(*self.sync_command())
         self.assertEqual(code, 0, err)
         self.assertEqual(calls, [])
         self.assertEqual((synced["music"], synced["baked"], synced["renamed"], synced["failed"], synced["version"]), ([action], [], [], [], "1.0.2"))
         self.assertEqual(self.music_of("second", action), self.music_of("fixture", action))
         self.assertEqual(self.mmd_list()["entries"][0]["characters"][1]["state"], "baked")
-        again = self.sync(self.host())
+        again = self.sync()
         self.assertEqual((again["music"], again["version"]), ([], "1.0.2"))
 
     @needs_numpy
@@ -944,11 +825,11 @@ class MotionToolTests(unittest.TestCase):
     def test_mmd_sync_bakes_a_dance_given_new_music_before_its_bake_under_the_same_id(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
-        action = self.success(self.run_import(self.vmd(), self.host(), "--bgm", str(self.wav("song.wav"))))["action"]["id"]
+        action = self.success(self.run_import(self.vmd(), "--bgm", str(self.wav("song.wav"))))["action"]["id"]
         song = self.tone("other.wav")
         self.success(tool_command("motion_tool.py", "mmd-media", "--library", str(self.library.root), "--character", "fixture", "--action", action,
-                                  "--bgm", str(song), "--validate-with", str(self.host())))
-        result = self.sync(self.host())
+                                  "--bgm", str(song)))
+        result = self.sync()
         self.assertEqual((result["baked"], result["failed"]), ([action], []))
         self.assertEqual(self.music_of("second", action), self.music_of("fixture", action))
         second = next(p for p in self.library.packages() if p.id == "second")
@@ -1088,18 +969,18 @@ class MotionToolTests(unittest.TestCase):
         self.library.install(self.root / "graphed")
         return self.library.packages()[0]
 
-    def chain(self, package, host, edits, *extra):
+    def chain(self, package, edits, *extra):
         path = self.root / "proposal.json"
         path.write_text(json.dumps(dict(schema="endfield-motion-chain-proposal/v1", character="fixture", package_sha256=package.sha256, edits=edits)), encoding="utf-8")
         return tool_command("motion_tool.py", "chain", "--library", str(self.library.root), "--character", "fixture", "--proposal", str(path),
-                            *extra, "--validate-with", str(host))
+                            *extra)
 
     @needs_numpy
     def test_chain_check_reports_problems_and_graph_changes_without_writing(self):
         package = self.install_chains(); before = self.files()
-        doc = self.success(self.chain(package, self.host(), [dict(op="insert", chain="wave_start", index=1, clip="nod")], "--check"))
+        doc = self.success(self.chain(package, [dict(op="insert", chain="wave_start", index=1, clip="nod")], "--check"))
         self.assertEqual(doc, dict(ok=True, problems=[], graph_changes=dict(chains_added=[], chains_removed=["nod"], chains_changed=["wave_start"])))
-        doc = self.success(self.chain(package, self.host(), [dict(op="set", clip="wave_end", next="wave_start"), dict(op="blend", clip="nod", seconds=3)], "--check"))
+        doc = self.success(self.chain(package, [dict(op="set", clip="wave_end", next="wave_start"), dict(op="blend", clip="nod", seconds=3)], "--check"))
         self.assertEqual((doc["ok"], doc["problems"]), (False, [dict(edit=1, reason="bad_blend")]))
         self.assertEqual(self.files(), before)
 
@@ -1108,14 +989,14 @@ class MotionToolTests(unittest.TestCase):
     def test_chain_publishes_the_rebuilt_character_and_then_its_proposal_is_stale(self):
         package = self.install_chains()
         edits = [dict(op="insert", chain="wave_start", index=1, clip="nod")]
-        doc = self.success(self.chain(package, self.host(), edits))
+        doc = self.success(self.chain(package, edits))
         self.assertEqual(doc, dict(ok=True, character="fixture", version="1.0.2"))
         new = Library(self.library.root).packages()[0]
         self.assertEqual(json.loads((new.root / "runtime/animation/intent-motion-map.json").read_text(encoding="utf-8"))["clips"]["wave_start"]["next"], "nod")
         self.assertEqual([p.name for p in (self.library.root / ".vmd-stage").iterdir()], [".lock"])
-        doc = self.failure(self.chain(package, self.host(), edits))
+        doc = self.failure(self.chain(package, edits))
         self.assertEqual((doc["reason"], json.loads(doc["detail"])), ("stale", [dict(edit=None, reason="stale")]))
-        doc = self.failure(self.chain(new, self.host(), [dict(op="set", clip="wave_end", next="wave_start")]))
+        doc = self.failure(self.chain(new, [dict(op="set", clip="wave_end", next="wave_start")]))
         self.assertEqual(doc["reason"], "chain_refused"); self.assertIn(dict(edit=None, reason="cycle:wave_start"), json.loads(doc["detail"]))
         self.assertEqual(Library(self.library.root).packages()[0].sha256, new.sha256)
 
@@ -1128,7 +1009,7 @@ class MotionToolTests(unittest.TestCase):
         for name, use in uses.items():
             with self.subTest(use=name):
                 self.install_walk(name, **use); before = self.published()
-                doc = self.failure(self.edit("remove", self.host(), self.WALK))
+                doc = self.failure(self.edit("remove", self.WALK))
                 self.assertEqual(doc["reason"], "linked_motion")
                 self.assertEqual(self.published(), before)
                 self.assertEqual([p.name for p in (self.library.root / ".vmd-stage").iterdir()], [".lock"])
@@ -1164,7 +1045,7 @@ class MotionToolTests(unittest.TestCase):
         from test_vmd_import import authored_rig
         from agentic_complex_build.motion_import import formats, gltf
         self.install(rig=authored_rig())
-        doc = self.success(self.run_import(self.vrma(), self.host()))
+        doc = self.success(self.run_import(self.vrma()))
         self.assertEqual(doc["format"], "vrma")
         [entry] = json.loads((self.library.root / "motion-imports/fixture/imports.json").read_text(encoding="utf-8"))["imports"]
         (self.root / "anim.bin").unlink()
@@ -1177,7 +1058,7 @@ class MotionToolTests(unittest.TestCase):
     def test_extras_import_the_suggested_body_and_warn_of_the_files_left_out(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
-        doc = self.success(self.run_import(self.vmd(), self.host(), "--extra", str(self.vmd(seconds=2, name="long.vmd")),
+        doc = self.success(self.run_import(self.vmd(), "--extra", str(self.vmd(seconds=2, name="long.vmd")),
                                            "--extra", str(self.camera_vmd())))
         self.assertEqual((doc["source"]["name"], doc["action"]["duration_s"], doc["warnings"]), ("long.vmd", 2.0, ["ignored_file: dance.vmd"]))
         self.assertIsNotNone(doc["tracks"]["camera"])
@@ -1264,15 +1145,14 @@ class MotionToolTests(unittest.TestCase):
     @needs_numpy
     @unittest.skipUnless(sys.platform == "win32", "macOS decodes with afconvert: test_zip_with_vmd_and_wav_imports_with_bgm")
     def test_zip_with_vmd_and_mp3_imports_with_bgm_on_windows(self):
-        """music-decode decodes the song; a .cmd file that exits 0 stands in for the renderer that validates the package."""
+        """music-decode decodes the song."""
         from test_music_decode import FIXTURES, music_tool
         from test_vmd_import import authored_rig
         music_tool()
         self.install(rig=authored_rig())
-        host = self.root / "host.cmd"; host.write_text("@exit /b 0\r\n", encoding="utf-8")
         archive = self.root / "set.zip"
         with zipfile.ZipFile(archive, "w") as z: z.write(self.vmd(), "set/dance.vmd"); z.write(FIXTURES / "tone-44k1-stereo.mp3", "set/song.mp3")
-        doc = self.success(self.run_import(archive, host))
+        doc = self.success(self.run_import(archive))
         self.assertIs(doc["action"]["has_bgm"], True); self.assertIsNotNone(doc["tracks"]["audio"])
         [entry] = self.mmd_index()["entries"]
         self.assertEqual(entry["bgm"]["name"], "song.mp3")

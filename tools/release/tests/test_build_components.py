@@ -122,14 +122,6 @@ class BuildComponentsTests(unittest.TestCase):
         return {path.relative_to(root).as_posix(): path.read_bytes()
                 for path in root.rglob('*') if path.is_file()}
 
-    def test_catalog_definition_is_checked_before_character_staging(self):
-        library = self.root / 'library'
-        shutil.copytree(LIBRARY, library)
-        definition = library / json.loads((library / 'current.json').read_text())['characters'][0]['definition']['file']
-        definition.write_bytes(definition.read_bytes() + b' ')
-        with self.assertRaisesRegex(ValueError, 'definition_sha_mismatch'):
-            self.stage_components(library)
-
     def test_character_payload_is_the_package_without_file_manager_files(self):
         library = self.root / 'library'
         shutil.copytree(ROOT / 'characters/sample-library', library)

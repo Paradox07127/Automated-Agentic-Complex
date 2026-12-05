@@ -117,8 +117,6 @@ export interface OpsContext {
     characterName: string;
     /** The command that installs session hooks, without `--target`. */
     hookCommand: string;
-    /** The Metal host the tools validate with; throws the reason when there is none. */
-    validationHost(): string;
     /** Runs `<python> <agentd_dir>/<script> <args>` in the agentd directory; `progress` gets each progress line as it comes. */
     runTool(script: string, args: string[], progress?: (p: ImportProgress) => void): Promise<ToolResult>;
     /** The library's characters changed: reads again the roster the renderer launches from. */

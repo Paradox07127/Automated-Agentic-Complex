@@ -13,7 +13,6 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import shutil
 import stat
-import subprocess
 import tempfile
 from types import SimpleNamespace
 from uuid import uuid4
@@ -61,8 +60,6 @@ def skip_file_manager_files(directory, names):
 def zip_file_manager_entry(name):
     """An archive member Finder's zips or a browsed folder add: under __MACOSX/, or a file_manager_file."""
     return name.split("/", 1)[0] == "__MACOSX" or file_manager_file(name.rstrip("/").rsplit("/", 1)[-1])
-# Seconds the host may take to load a package's native bundle.
-VALIDATE_TIMEOUT = 300
 
 
 class PackageError(ValueError):
@@ -148,50 +145,19 @@ def relative(value):
     return value
 
 
-def safe_extract_zip(source: Path, stage: Path, *, max_files: int, max_bytes: int, decode_cp932: bool = False, skip=None) -> list[Path]:
-    """Every entry checked before any is written; returns the files written under stage, skipping names skip(name) accepts."""
+def extract_zip(source: Path, stage: Path, *, decode_cp932: bool = False, skip=None) -> list[Path]:
+    """The files of the archive at source extracted under stage, leaving out names skip(name) accepts."""
+    files = []
     with zipfile.ZipFile(source) as archive:
-        infos = archive.infolist()
-        need(0 < len(infos) <= max_files, "archive_file_limit")
-        members = []; total = 0; folded = set()
-        for item in infos:
-            name = item.filename
+        for item in archive.infolist():
             # zipfile reads a name without the UTF-8 flag as cp437; Japanese archivers write cp932.
             if decode_cp932 and not item.flag_bits & 0x800:
-                try: name = name.encode("cp437").decode("cp932")
+                try: item.filename = item.filename.encode("cp437").decode("cp932")
                 except UnicodeError: pass
-            if item.is_dir(): name = name.rstrip("/")
-            target = stage / relative(name)
-            need(stage in target.parents, "escaping_path")
-            need(name.casefold() not in folded, "duplicate_archive_path"); folded.add(name.casefold())
-            mode = item.external_attr >> 16
-            need(not (stat.S_ISLNK(mode) or (not item.is_dir() and mode & 0o111) or item.flag_bits & 1), "archive_executable_or_link")
-            need(item.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED), "unsupported_archive_compression")
-            total += item.file_size; need(total <= max_bytes, "archive_byte_limit")
-            members.append((item, name, target))
-        files = []
-        for item, name, target in members:
-            if skip is not None and skip(name): continue
-            if item.is_dir(): target.mkdir(parents=True, exist_ok=True); continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with archive.open(item) as src, target.open("xb") as dst:
-                shutil.copyfileobj(src, dst, 1024 * 1024)
-            need(target.stat().st_size == item.file_size, "archive_length_mismatch")
-            files.append(target)
-        return files
-
-
-def contained(root, value):
-    # relative() refuses "..", so with no link below root the file cannot resolve outside it.
-    relative(value)
-    path = str(root)
-    for part in value.split("/"):
-        path += os.sep + part
-        try: mode = os.lstat(path).st_mode
-        except (FileNotFoundError, NotADirectoryError): raise PackageError("missing_or_escaping_file: " + value) from None
-        need(not stat.S_ISLNK(mode), "runtime_symlink")
-    need(stat.S_ISREG(mode), "missing_or_escaping_file: " + value)
-    return root / value
+            if skip is not None and skip(item.filename): continue
+            target = Path(archive.extract(item, stage))
+            if not item.is_dir(): files.append(target)
+    return files
 
 
 def referenced(root, ref):
@@ -1057,25 +1023,6 @@ class Library:
             need(self.snapshot() == before, "invalid_package: catalog changed during publication")
         write_json(self.root / CURRENT_CATALOG, snapshot)
         return snapshot
-
-
-def validate_pack(host, package):
-    """The renderer must load the package's native bundle; the last line of its stderr, `[error: ]<code>: <detail>`, is the
-    failure reason, else load_failed with its exit status and stderr."""
-    if not package.render_enabled: return
-    try:
-        result = subprocess.run([str(host), "--validate-pack", str(package.resolve(package.native_ref))],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                                timeout=VALIDATE_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        # Not a PackageError: a host that cannot answer says nothing about the package.
-        raise TimeoutError(f"import_check_timeout: host validation timed out after {VALIDATE_TIMEOUT} s") from None
-    if result.returncode == 0: return
-    lines = result.stderr.strip().splitlines()
-    line = lines[-1].strip().removeprefix("error: ") if lines else ""
-    if line.partition(":")[0] in ERRORS: raise PackageError(line)
-    said = " ".join(result.stderr.split())
-    raise PackageError(f"load_failed: host validation exited {result.returncode}" + (": " + said if said else ""))
 
 
 def without_voice_model(package):

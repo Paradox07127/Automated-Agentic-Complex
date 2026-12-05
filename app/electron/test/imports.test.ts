@@ -36,12 +36,12 @@ test('a file of a type the panel did not offer is unsupported_format with its na
   assert.throws(() => motionFiles(['/m/a.zip'], ['bvh']), motionFailure('unsupported_format', 'a.zip'));
 });
 
-test('motion_tool import takes the extras, then the BGM, then the host', () => {
-  assert.deepEqual(motionImportArgs('/lib', 'si', '/m/a.vmd', ['/m/b.vmd', '/m/c.vmd'], '/m/s.mp3', '/host'),
+test('motion_tool import takes the extras, then the BGM', () => {
+  assert.deepEqual(motionImportArgs('/lib', 'si', '/m/a.vmd', ['/m/b.vmd', '/m/c.vmd'], '/m/s.mp3'),
     ['import', '--library', '/lib', '--character', 'si', '--source', '/m/a.vmd', '--extra', '/m/b.vmd', '--extra', '/m/c.vmd',
-      '--bgm', '/m/s.mp3', '--validate-with', '/host']);
-  assert.deepEqual(motionImportArgs('/lib', 'si', '/m/a.vmd', [], null, '/host'),
-    ['import', '--library', '/lib', '--character', 'si', '--source', '/m/a.vmd', '--validate-with', '/host']);
+      '--bgm', '/m/s.mp3']);
+  assert.deepEqual(motionImportArgs('/lib', 'si', '/m/a.vmd', [], null),
+    ['import', '--library', '/lib', '--character', 'si', '--source', '/m/a.vmd']);
 });
 
 test('motion_tool import\'s result line is the action; format defaults to vmd and warnings to none', () => {
@@ -59,11 +59,11 @@ test('a motion result line that is not ok or lacks an action field is internal',
   }
 });
 
-test('outfit_tool import and remove take the library, character, source or appearance, and host', () => {
-  assert.deepEqual(outfitImportArgs('/lib', 'si', '/mods/Red', '/host'),
-    ['import', '--library', '/lib', '--character', 'si', '--source', '/mods/Red', '--validate-with', '/host']);
-  assert.deepEqual(outfitRemoveArgs('/lib', 'si', 'mod_1', '/host'),
-    ['remove', '--library', '/lib', '--character', 'si', '--appearance', 'mod_1', '--validate-with', '/host']);
+test('outfit_tool import and remove take the library, character, source or appearance', () => {
+  assert.deepEqual(outfitImportArgs('/lib', 'si', '/mods/Red'),
+    ['import', '--library', '/lib', '--character', 'si', '--source', '/mods/Red']);
+  assert.deepEqual(outfitRemoveArgs('/lib', 'si', 'mod_1'),
+    ['remove', '--library', '/lib', '--character', 'si', '--appearance', 'mod_1']);
 });
 
 test('outfit_tool import\'s result line is the appearance and its warnings', () => {
@@ -131,24 +131,22 @@ test('an mmd-scan line that is not ok, lacks a list or has a field of the wrong 
 
 test('motion_tool import of a scanned body takes its face, camera, music and offset, its title, the song and the role', () => {
   assert.deepEqual(mmdImportArgs('/lib', 'si', { source: '/u/a.vmd', morph: '/u/lip.vmd', camera: '/u/cam.vmd', bgm: '/u/inst.wav',
-    bgmStartS: -0.633, title: 'サンプル · Sample', project: 'サンプル', role: 'Sample' }, '/host'),
+    bgmStartS: -0.633, title: 'サンプル · Sample', project: 'サンプル', role: 'Sample' }),
   ['import', '--library', '/lib', '--character', 'si', '--source', '/u/a.vmd', '--morph', '/u/lip.vmd', '--camera', '/u/cam.vmd',
-    '--bgm', '/u/inst.wav', '--bgm-start=-0.633', '--title=サンプル · Sample', '--project=サンプル', '--role=Sample', '--validate-with', '/host']);
+    '--bgm', '/u/inst.wav', '--bgm-start=-0.633', '--title=サンプル · Sample', '--project=サンプル', '--role=Sample']);
   // An offset without music says nothing.
   assert.deepEqual(mmdImportArgs('/lib', 'si', { source: '/u/a.vmd', morph: null, camera: null, bgm: null, bgmStartS: 2,
-    title: '-x', project: '-p', role: '-r' }, '/host'),
-  ['import', '--library', '/lib', '--character', 'si', '--source', '/u/a.vmd', '--title=-x', '--project=-p', '--role=-r',
-    '--validate-with', '/host']);
+    title: '-x', project: '-p', role: '-r' }),
+  ['import', '--library', '/lib', '--character', 'si', '--source', '/u/a.vmd', '--title=-x', '--project=-p', '--role=-r']);
 });
 
 test('motion_tool mmd-media takes the new music and offset, or --no-bgm', () => {
-  assert.deepEqual(mmdMediaArgs('/lib', 'si', 'mmd_1', '/m/song.mp3', 1.5, '/host'),
-    ['mmd-media', '--library', '/lib', '--character', 'si', '--action=mmd_1', '--bgm', '/m/song.mp3', '--bgm-start=1.5',
-      '--validate-with', '/host']);
-  assert.deepEqual(mmdMediaArgs('/lib', 'si', 'mmd_1', '/m/song.mp3', null, '/host'),
-    ['mmd-media', '--library', '/lib', '--character', 'si', '--action=mmd_1', '--bgm', '/m/song.mp3', '--validate-with', '/host']);
-  assert.deepEqual(mmdMediaArgs('/lib', 'si', 'mmd_1', null, 1.5, '/host'),
-    ['mmd-media', '--library', '/lib', '--character', 'si', '--action=mmd_1', '--no-bgm', '--validate-with', '/host']);
+  assert.deepEqual(mmdMediaArgs('/lib', 'si', 'mmd_1', '/m/song.mp3', 1.5),
+    ['mmd-media', '--library', '/lib', '--character', 'si', '--action=mmd_1', '--bgm', '/m/song.mp3', '--bgm-start=1.5']);
+  assert.deepEqual(mmdMediaArgs('/lib', 'si', 'mmd_1', '/m/song.mp3', null),
+    ['mmd-media', '--library', '/lib', '--character', 'si', '--action=mmd_1', '--bgm', '/m/song.mp3']);
+  assert.deepEqual(mmdMediaArgs('/lib', 'si', 'mmd_1', null, 1.5),
+    ['mmd-media', '--library', '/lib', '--character', 'si', '--action=mmd_1', '--no-bgm']);
 });
 
 test('motion_tool mmd-media\'s result line is the action, its id unchanged, with its new music', () => {

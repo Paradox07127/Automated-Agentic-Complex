@@ -22,7 +22,7 @@ import sys
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import Library, Package, PackageError, read_json, validate_pack, write_json
+from character_library import Library, Package, PackageError, read_json, write_json
 from resource_store import digest
 from infra.platform import MUSIC_TOOL, lock_file
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
@@ -35,10 +35,10 @@ SOURCE_REASONS = ("unsupported_format", "bad_source", "bad_vmd", "no_animation",
 FBX_SOURCES = ("build.sh", "fbx_motion.c", "ufbx.c", "ufbx.h")
 MUSIC_SOURCES = ("build_music.bat", "music_decode.cpp")
 # Each stage's share of the progress bar, in order: roughly its share of a timed dance import.
-VMD_STAGES = (("read", .05), ("sample", .05), ("retarget", .35), ("write", .3), ("validate", .1), ("publish", .15))
-TAKE_STAGES = (("read", .05), ("retarget", .45), ("write", .3), ("validate", .1), ("publish", .1))
-MEDIA_STAGES = (("read", .05), ("write", .6), ("validate", .15), ("publish", .2))
-# mmd-sync: the entries share this much of the bar; validate and publish the rest.
+VMD_STAGES = (("read", .05), ("sample", .05), ("retarget", .35), ("write", .3), ("publish", .25))
+TAKE_STAGES = (("read", .05), ("retarget", .45), ("write", .3), ("publish", .2))
+MEDIA_STAGES = (("read", .05), ("write", .6), ("publish", .35))
+# mmd-sync: the entries share this much of the bar; publishing takes the rest.
 SYNC_ENTRIES = .85
 # mmd-detail: the dance's lanes cut it into this many equal slices.
 MMD_BINS = 600
@@ -245,7 +245,7 @@ def entry_paths(library, entry):
 
 
 def bumped(package, current):
-    """current, chained from package, as package's next patch version, ready to validate and publish."""
+    """current, chained from package, as package's next patch version, ready to publish."""
     definition = read_json(current.root / "character.json")
     major, minor, patch = map(int, package.version.split("."))
     definition["version"] = f"{major}.{minor}.{patch + 1}"
@@ -332,8 +332,6 @@ def mmd_detail(args):
 
 
 def mmd_sync(args):
-    host = args.validate_with.resolve()
-    if not (host.is_file() and os.access(host, os.X_OK)): fail("validate_failed", "host executable is missing or not executable: " + str(host))
     library = Library(args.library)
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
@@ -406,10 +404,7 @@ def mmd_sync(args):
             if current is not package:
                 current = bumped(package, current)
                 for entry in failed: entry["failures"][package.id]["package_sha256"] = current.sha256
-                bar.show("validate", SYNC_ENTRIES)
-                try: validate_pack(host, current)
-                except (PackageError, TimeoutError) as error: fail("validate_failed", error)
-                bar.show("publish", SYNC_ENTRIES + .05)
+                bar.show("publish", SYNC_ENTRIES)
                 library.upgrade(current.root, package.sha256)
                 result["version"] = current.version
             if json.dumps(doc, sort_keys=True) != original: save_mmd(library, doc)
@@ -421,8 +416,6 @@ def mmd_sync(args):
 
 
 def run(args):
-    host = args.validate_with.resolve()
-    if not (host.is_file() and os.access(host, os.X_OK)): fail("validate_failed", "host executable is missing or not executable: " + str(host))
     finite(args.bgm_start)
     bar = Progress(); bar.show("read", 0)
     library = Library(args.library)
@@ -461,10 +454,7 @@ def run(args):
             except ValueError as error:
                 if "motion_already_imported" in str(error): fail("already_imported", error)
                 source_failure(error)
-            progress("validate", 0)
             staged = Package(stage)
-            try: validate_pack(host, staged)
-            except (PackageError, TimeoutError) as error: fail("validate_failed", error)
             progress("publish", 0)
             shared = load_mmd(library) if fmt == "vmd" else None
             sources = library.root / "mmd-library/sources" if fmt == "vmd" else library.root / "motion-imports" / package.id
@@ -520,8 +510,6 @@ def mmd_scan(args):
 def mmd_media(args):
     """mmd-media: a library entry given other music under its own id, without a new bake: the current character's row gets it in
     one publish when that character has baked the entry, the others on their next mmd-sync."""
-    host = args.validate_with.resolve()
-    if not (host.is_file() and os.access(host, os.X_OK)): fail("validate_failed", "host executable is missing or not executable: " + str(host))
     finite(args.bgm_start)
     bgm = music(args.bgm)
     progress = Progress().span(MEDIA_STAGES); progress("read", 0)
@@ -546,10 +534,7 @@ def mmd_media(args):
                 except PackageError as error:
                     if str(error) in ("unknown_action", "not_imported", "outside_package"): fail(str(error), error)
                     raise
-                progress("validate", 0)
                 staged = Package(stage)
-                try: validate_pack(host, staged)
-                except (PackageError, TimeoutError) as error: fail("validate_failed", error)
                 progress("publish", 0)
                 library.upgrade(stage, package.sha256)
                 version = staged.version
@@ -573,8 +558,6 @@ def reclaim(sources, imports):
 
 def edit(args, remove):
     """rename and remove: the package rebuilt without the motion or with its new title, published as import publishes."""
-    host = args.validate_with.resolve()
-    if not (host.is_file() and os.access(host, os.X_OK)): fail("validate_failed", "host executable is missing or not executable: " + str(host))
     library = Library(args.library)
     package = find(library, args.character)
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
@@ -603,8 +586,6 @@ def edit(args, remove):
                 if str(error) in ("unknown_action", "not_imported", "bad_title", "linked_motion", "outside_package"): fail(str(error), error)
                 raise
             staged = Package(stage)
-            try: validate_pack(host, staged)
-            except (PackageError, TimeoutError) as error: fail("validate_failed", error)
             library.upgrade(stage, package.sha256)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
@@ -634,8 +615,6 @@ def chain(args):
     except PackageError as error: fail("bad_proposal", error)
     chain_edit = motion_import(".chain_edit")
     if args.check: return chain_edit.check(package.root, proposal)
-    host = args.validate_with.resolve()
-    if not (host.is_file() and os.access(host, os.X_OK)): fail("validate_failed", "host executable is missing or not executable: " + str(host))
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
@@ -648,8 +627,6 @@ def chain(args):
                 reason = error.problems[0]["reason"]
                 fail(reason if reason in ("stale", "bad_proposal") else "chain_refused", json.dumps(error.problems, ensure_ascii=False))
             staged = Package(stage)
-            try: validate_pack(host, staged)
-            except (PackageError, TimeoutError) as error: fail("validate_failed", error)
             library.upgrade(stage, package.sha256)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
@@ -693,7 +670,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     sub = commands.add_parser("import")
-    for name in ("library", "source", "validate-with"): sub.add_argument("--" + name, type=Path, required=True)
+    for name in ("library", "source"): sub.add_argument("--" + name, type=Path, required=True)
     sub.add_argument("--character", required=True)
     sub.add_argument("--bgm", type=Path); sub.add_argument("--title")
     # The importer, not argparse, refuses a format it does not know, so that reports unsupported_format.
@@ -706,7 +683,7 @@ def main():
     for name in ("source", "unpack-to"): sub.add_argument("--" + name, type=Path, required=True)
     sub.add_argument("--extra", type=Path, action="append", default=[])
     sub = commands.add_parser("mmd-media")
-    for name in ("library", "validate-with"): sub.add_argument("--" + name, type=Path, required=True)
+    sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--character", required=True); sub.add_argument("--action", required=True)
     music = sub.add_mutually_exclusive_group(required=True)
     music.add_argument("--bgm", type=Path); music.add_argument("--no-bgm", action="store_true")
@@ -722,15 +699,15 @@ def main():
     sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--character", required=True); sub.add_argument("--action", required=True)
     sub = commands.add_parser("mmd-sync")
-    for name in ("library", "validate-with"): sub.add_argument("--" + name, type=Path, required=True)
+    sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--character", required=True)
     for command in ("rename", "remove"):
         sub = commands.add_parser(command)
-        for name in ("library", "validate-with"): sub.add_argument("--" + name, type=Path, required=True)
+        sub.add_argument("--library", type=Path, required=True)
         sub.add_argument("--character", required=True); sub.add_argument("--action", required=True)
         if command == "rename": sub.add_argument("--title", required=True)
     sub = commands.add_parser("chain")
-    for name in ("library", "proposal", "validate-with"): sub.add_argument("--" + name, type=Path, required=True)
+    for name in ("library", "proposal"): sub.add_argument("--" + name, type=Path, required=True)
     sub.add_argument("--character", required=True); sub.add_argument("--check", action="store_true")
     args = parser.parse_args()
     try:

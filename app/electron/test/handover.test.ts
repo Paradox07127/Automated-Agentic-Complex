@@ -133,7 +133,7 @@ function importContext(o: { linked: boolean }) {
         setTimeout(() => { (link as { hello: unknown }).hello = hello; }, 20);
       } },
     library: { catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: '',
-      validationHost: () => 'host-bin', rosterChanged: () => {},
+      rosterChanged: () => {},
       runTool: async (script: string, args: string[]) => {
         tools.push([script, ...args]);
         return { last: JSON.stringify({ ok: true, action: { id: 'mmd_dance', title: 'dance', duration_s: 3, has_bgm: false } }), status: 0,

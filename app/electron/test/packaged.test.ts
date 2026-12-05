@@ -154,8 +154,7 @@ test('a new build migrates through distribution_seed.py and drops the superseded
   assert.equal(migrate.tool, 'distribution_seed.py');
   assert.equal(migrate.log, join(app.support, 'seed-migration.log'));
   assert.deepEqual(migrate.args.slice(1), ['--seed-catalog', join(tools.calls.at(-2)!.args.at(-1)!, 'current.json'), '--seed-build', '20261127.1',
-    '--existing-catalog', first, '--existing-sha256', prior, '--output', next,
-    '--validate-with', join(app.contents, 'MacOS/AgenticComplexMetalAvatar')]);
+    '--existing-catalog', first, '--existing-sha256', prior, '--output', next]);
   assert.deepEqual(readdirSync(join(app.support, 'character-libraries')), [basename(next)]);
   assert.deepEqual(readdirSync(app.support).filter((n) => n.startsWith('.characters-')), []);
 });

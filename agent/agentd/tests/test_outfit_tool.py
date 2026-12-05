@@ -61,28 +61,18 @@ class OutfitToolTests(unittest.TestCase):
         # The synthetic mod's second texture fits two slots; the mapping picks one.
         self.map = write_map(self.root / "outfit-map.json", textures={"1": "_ClearCoatMask"})
 
-    def host(self, reject=False):
-        host = self.root / "host"
-        host.write_text("#!" + sys.executable + "\nimport json, pathlib, sys\n"
-            "assert sys.argv[1] == '--validate-pack'\n"
-            "assert json.loads(pathlib.Path(sys.argv[2]).read_text())['schema'] == 'metal-native-character-bundle/v1'\n"
-            + ("print('pack_rejected: fixture', file=sys.stderr)\nsys.exit(78)\n" if reject else ""), encoding="utf-8")
-        host.chmod(0o700)
-        return host
-
-    def import_args(self, host, *extra):
+    def import_args(self, *extra):
         return ["import", "--library", str(self.library.root), "--character", "fixture", "--source", str(self.mod),
-                "--map", str(self.map), "--validate-with", str(host), *extra]
+                "--map", str(self.map), *extra]
 
-    def remove_args(self, host, appearance):
-        return ["remove", "--library", str(self.library.root), "--character", "fixture", "--appearance", appearance,
-                "--validate-with", str(host)]
+    def remove_args(self, appearance):
+        return ["remove", "--library", str(self.library.root), "--character", "fixture", "--appearance", appearance]
 
     def success(self, result):
         """The result line; an import's progress lines before it are checked, and remove prints none."""
         self.assertEqual(result.returncode, 0, result.stderr)
         *progress, last = [json.loads(line) for line in result.stdout.splitlines()]
-        if progress: check_progress(self, progress, ["read", "compose", "write", "validate", "publish"])
+        if progress: check_progress(self, progress, ["read", "compose", "write", "publish"])
         return last
 
     def failure(self, result):
@@ -112,7 +102,7 @@ class OutfitToolTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_import_publishes_the_appearance_in_place_and_records_it(self):
-        doc = self.success(tool_command("outfit_tool.py", *self.import_args(self.host(), "--name", "水墨")))
+        doc = self.success(tool_command("outfit_tool.py", *self.import_args("--name", "水墨")))
         aid = doc["appearance"]["id"]
         self.assertRegex(aid, r"^mod_[0-9a-f]{8}$")
         self.assertEqual(doc, dict(ok=True, character="fixture", version="1.0.1", appearance=dict(id=aid, name="水墨"),
@@ -130,16 +120,16 @@ class OutfitToolTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_import_prints_each_stage_before_the_result(self):
-        result = tool_command("outfit_tool.py", *self.import_args(self.host()))
+        result = tool_command("outfit_tool.py", *self.import_args())
         self.success(result)
         stages = [json.loads(line)["stage"] for line in result.stdout.splitlines()[:-1]]
-        self.assertEqual(list(dict.fromkeys(stages)), ["read", "compose", "write", "validate", "publish"])
+        self.assertEqual(list(dict.fromkeys(stages)), ["read", "compose", "write", "publish"])
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_import_line_carries_the_report_warnings(self):
         ini = next(self.mod.glob("*.ini"))
         ini.write_text(ini.read_text(encoding="utf-8") + "\n[ResourceGone]\nfilename = Textures/gone.dds\n\n[CommandListGone]\nps-t1 = ResourceGone\n", encoding="utf-8")
-        doc = self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))
+        doc = self.success(tool_command("outfit_tool.py", *self.import_args()))
         [package] = Library(self.library.root).packages()
         report = read_json(package.root / "provenance" / ("outfit-" + doc["appearance"]["id"] + ".json"))
         self.assertIn("file_missing:Textures/gone.dds", report["warnings"])
@@ -149,14 +139,12 @@ class OutfitToolTests(unittest.TestCase):
     def test_import_line_carries_the_switch_warnings(self):
         package_fixture(self.root / "atlas", atlas=True)
         library = Library(self.root / "switch-library"); library.install(self.root / "atlas")
-        args = ["import", "--library", str(library.root), "--character", "fixture", "--source", str(switch_mod(self.root / "switch", panties=True)),
-                "--validate-with", str(self.host())]
+        args = ["import", "--library", str(library.root), "--character", "fixture", "--source", str(switch_mod(self.root / "switch", panties=True))]
         self.assertIn("setting_fixed:panties", self.success(tool_command("outfit_tool.py", *args))["warnings"])
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_import_of_an_eff_mod_publishes_its_appearance(self):
-        args = ["import", "--library", str(self.library.root), "--character", "fixture", "--source", str(eff_mod_fixture(self.root / "eff")),
-                "--validate-with", str(self.host())]
+        args = ["import", "--library", str(self.library.root), "--character", "fixture", "--source", str(eff_mod_fixture(self.root / "eff"))]
         doc = self.success(tool_command("outfit_tool.py", *args))
         [package] = Library(self.library.root).packages()
         appearance = self.pack(package)["appearances"][-1]
@@ -168,7 +156,7 @@ class OutfitToolTests(unittest.TestCase):
         stages = self.library.root / ".outfit-stage"; stages.mkdir()
         with (stages / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
-            doc = self.failure(tool_command("outfit_tool.py", *self.import_args(self.host())))
+            doc = self.failure(tool_command("outfit_tool.py", *self.import_args()))
         self.assertEqual(doc["reason"], "busy")
         self.assertEqual(self.library.snapshot(), snapshot)
 
@@ -193,7 +181,7 @@ class OutfitToolTests(unittest.TestCase):
                               (ValueError("invalid_mod_settings:segment_overlap"), "invalid_mod_settings"),
                               (ValueError("some_new_failure"), "unsupported_mod"),
                               (KeyError("draws"), "internal")]:
-            doc = self.failure(self.in_process(self.import_args(self.host()), raising(error)))
+            doc = self.failure(self.in_process(self.import_args(), raising(error)))
             self.assertEqual(doc["reason"], reason, doc)
             self.assertIn(str(error).strip("'"), doc["detail"])
             self.assertEqual(self.stage_names(), [".lock"])
@@ -201,36 +189,11 @@ class OutfitToolTests(unittest.TestCase):
         self.assertFalse((self.library.root / "outfit-imports").exists())
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_host_rejection_leaves_the_library_and_removes_the_stage(self):
-        snapshot = self.library.snapshot()
-        doc = self.failure(tool_command("outfit_tool.py", *self.import_args(self.host(reject=True))))
-        self.assertEqual(doc["reason"], "validate_failed"); self.assertIn("pack_rejected", doc["detail"])
-        self.assertEqual(self.library.snapshot(), snapshot)
-        self.assertEqual(self.stage_names(), [".lock"])
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_an_installed_file_changed_after_install_fails_the_import_and_publishes_nothing(self):
-        """Rewritten by the import or read and cloned: each changed file fails the import."""
-        [package] = self.library.packages(); snapshot = self.library.snapshot()
-        for name in ("runtime/source/source.json", "runtime/rig.json"):
-            with self.subTest(name=name):
-                path = package.root / name; data = path.read_bytes()
-                # Same length, so only the SHA-256 tells.
-                path.write_bytes(data[:-1] + b" ")
-                doc = self.failure(tool_command("outfit_tool.py", *self.import_args(self.host())))
-                path.write_bytes(data)
-                self.assertIn("mismatch", doc["detail"])
-                self.assertEqual(self.library.snapshot(), snapshot)
-                self.assertEqual([p.name for p in (self.library.root / "packages/fixture").iterdir()], [package.root.name])
-                self.assertEqual(self.stage_names(), [".lock"])
-        self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))
-
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_remove_takes_the_appearance_its_draws_and_its_textures_out(self):
         [original] = self.library.packages()
         before = {p.relative_to(original.root).as_posix() for p in original.root.rglob("*") if p.is_file()}
-        aid = self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))["appearance"]["id"]
-        doc = self.success(tool_command("outfit_tool.py", *self.remove_args(self.host(), aid)))
+        aid = self.success(tool_command("outfit_tool.py", *self.import_args()))["appearance"]["id"]
+        doc = self.success(tool_command("outfit_tool.py", *self.remove_args(aid)))
         self.assertEqual(doc, dict(ok=True, character="fixture", version="1.0.2", appearance=dict(id=aid)))
         [package] = Library(self.library.root).packages()
         Package(package.root)
@@ -256,8 +219,7 @@ class OutfitToolTests(unittest.TestCase):
         before = files(original.root)
         plain = self.root / "plain.endfield-character"
         self.success(tool_command("character_tool.py", "export", str(original.root), "--output", str(plain)))
-        args = ["import", "--library", str(library.root), "--character", "fixture", "--source", str(geometry_mod(self.root / "geo")),
-                "--validate-with", str(self.host())]
+        args = ["import", "--library", str(library.root), "--character", "fixture", "--source", str(geometry_mod(self.root / "geo"))]
         aid = self.success(tool_command("outfit_tool.py", *args))["appearance"]["id"]
         [package] = Library(library.root).packages()
         self.assertGreater(len(files(package.root) - before), 1)
@@ -265,8 +227,7 @@ class OutfitToolTests(unittest.TestCase):
         self.success(tool_command("character_tool.py", "export", str(package.root), "--output", str(exported)))
         with zipfile.ZipFile(plain) as a, zipfile.ZipFile(exported) as b:
             self.assertEqual({n for n in b.namelist() if "/Files/" in n}, {n for n in a.namelist() if "/Files/" in n})
-        self.success(tool_command("outfit_tool.py", "remove", "--library", str(library.root), "--character", "fixture", "--appearance", aid,
-                                  "--validate-with", str(self.host())))
+        self.success(tool_command("outfit_tool.py", "remove", "--library", str(library.root), "--character", "fixture", "--appearance", aid))
         [package] = Library(library.root).packages()
         self.assertEqual(files(package.root), before)
 
@@ -279,8 +240,7 @@ class OutfitToolTests(unittest.TestCase):
         before, data = files(original.root), self.pack(original)["interaction"]["data"]
         plain = self.root / "plain.endfield-character"
         self.success(tool_command("character_tool.py", "export", str(original.root), "--output", str(plain)))
-        args = ["import", "--library", str(library.root), "--character", "fixture", "--source", str(switch_mod(self.root / "switch")),
-                "--validate-with", str(self.host())]
+        args = ["import", "--library", str(library.root), "--character", "fixture", "--source", str(switch_mod(self.root / "switch"))]
         aid = self.success(tool_command("outfit_tool.py", *args))["appearance"]["id"]
         [package] = Library(library.root).packages()
         self.assertIn("runtime/interaction/mod-settings.json", files(package.root))
@@ -289,8 +249,7 @@ class OutfitToolTests(unittest.TestCase):
         self.success(tool_command("character_tool.py", "export", str(package.root), "--output", str(exported)))
         with zipfile.ZipFile(plain) as a, zipfile.ZipFile(exported) as b:
             self.assertEqual(set(b.namelist()) - {"character.json"}, set(a.namelist()) - {"character.json"})
-        self.success(tool_command("outfit_tool.py", "remove", "--library", str(library.root), "--character", "fixture", "--appearance", aid,
-                                  "--validate-with", str(self.host())))
+        self.success(tool_command("outfit_tool.py", "remove", "--library", str(library.root), "--character", "fixture", "--appearance", aid))
         [package] = Library(library.root).packages()
         self.assertEqual(files(package.root), before)
         self.assertEqual(self.pack(package)["interaction"]["data"], data)
@@ -303,8 +262,7 @@ class OutfitToolTests(unittest.TestCase):
                 package_fixture(self.root / (name + "-base"), atlas=True)
                 library = Library(self.root / (name + "-library")); library.install(self.root / (name + "-base"))
                 [original] = library.packages()
-                args = ["import", "--library", str(library.root), "--character", "fixture", "--source", str(mod(self.root / name)),
-                        "--validate-with", str(self.host())]
+                args = ["import", "--library", str(library.root), "--character", "fixture", "--source", str(mod(self.root / name))]
                 aid = self.success(tool_command("outfit_tool.py", *args))["appearance"]["id"]
                 [imported] = Library(library.root).packages()
                 grafted = outfit_tool.graft(original.root, imported.root, self.root / (name + "-grafted"), [aid], "1.0.1")
@@ -315,14 +273,14 @@ class OutfitToolTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_strip_requires_both_weapon_appearances_to_show_the_default_clip(self):
         import native_bundle, outfit_tool
-        aid = self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))["appearance"]["id"]
+        aid = self.success(tool_command("outfit_tool.py", *self.import_args()))["appearance"]["id"]
         [package] = Library(self.library.root).packages(); copy = self.root / "weapon"; shutil.copytree(package.root, copy)
         definition = read_json(copy / "character.json"); definition["capabilities"].append("render.weapon_toggle")
         definition["components"]["render"]["weapon_visibility"] = dict(meshes=[TWIN], shown_appearance="top", hidden_appearance="default")
         (copy / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
         calls, original = [], native_bundle.verify
-        def verify(root, known=None, required=None):
-            calls.append(required); return original(root, known, required)
+        def verify(root, required=None):
+            calls.append(required); return original(root, required)
         with mock.patch.object(native_bundle, "verify", verify): outfit_tool.strip(copy, self.root / "stripped", [aid], True)
         self.assertEqual(calls, [{"fixture": ["top", "default"]}])
 
@@ -333,10 +291,10 @@ class OutfitToolTests(unittest.TestCase):
             path = package.root / "runtime" / package.native_entry["graph"]["file"]
             native_bundle.require_emitted(path.read_bytes())
             return read_json(path)["passes"][0]["draws"]
-        aid = self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))["appearance"]["id"]
+        aid = self.success(tool_command("outfit_tool.py", *self.import_args()))["appearance"]["id"]
         [package] = Library(self.library.root).packages()
         self.assertEqual(draws(package), [0, 1, 2, 3, 4])
-        self.success(tool_command("outfit_tool.py", *self.remove_args(self.host(), aid)))
+        self.success(tool_command("outfit_tool.py", *self.remove_args(aid)))
         [package] = Library(self.library.root).packages()
         self.assertEqual(draws(package), [0, 1, 2, 3])
 
@@ -344,9 +302,9 @@ class OutfitToolTests(unittest.TestCase):
     def test_an_outfit_import_lists_no_file_finder_dropped_into_the_installed_package(self):
         [package] = self.library.packages()
         for name in (".DS_Store", "runtime/._bundle.json"): (package.root / name).write_bytes(b"\0")
-        self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))
+        self.success(tool_command("outfit_tool.py", *self.import_args()))
         [package] = Library(self.library.root).packages()
-        self.assertEqual([f for f in package.inventory if f.rsplit("/", 1)[-1] in (".DS_Store", "._bundle.json")], [])
+        self.assertEqual([p for p in package.root.rglob("*") if p.name in (".DS_Store", "._bundle.json")], [])
 
     def test_clone_copies_the_package_without_a_shell_copy(self):
         import outfit_tool
@@ -368,12 +326,12 @@ class OutfitToolTests(unittest.TestCase):
         import outfit_tool
         from motion.zip_import import Failure
         [original] = self.library.packages()
-        aid = self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))["appearance"]["id"]
+        aid = self.success(tool_command("outfit_tool.py", *self.import_args()))["appearance"]["id"]
         [imported] = Library(self.library.root).packages()
         # The imported package rebuilt with one of the appearance's draws naming a file three folders above the copy.
-        evil = self.root / "evil" / "package"; evil.parent.mkdir(); d, reference = outfit_tool.clone(imported.root, evil)
+        evil = self.root / "evil" / "package"; evil.parent.mkdir(); d = outfit_tool.clone(imported.root, evil)
         next(x for x in d.source["draws"] if x["mesh"].startswith("outfit:" + aid + "/"))["file"] = "../../../sentinel.txt"
-        outfit_tool.finish(evil, d, read_json(evil / "character.json"), reference)
+        outfit_tool.finish(evil, d, read_json(evil / "character.json"))
         for name, call in (("strip", lambda out: outfit_tool.strip(evil, out, [aid], bump=True)),
                            ("graft", lambda out: outfit_tool.graft(original.root, evil, out, [aid], "1.0.1"))):
             with self.subTest(name=name):
@@ -392,8 +350,7 @@ class OutfitToolTests(unittest.TestCase):
         def library(name):
             lib = Library(self.root / name); lib.install(self.root / "windows"); return lib
         def add(lib, mod):
-            args = ["import", "--library", str(lib.root), "--character", "fixture", "--source", str(mod), "--map", str(mapping),
-                    "--validate-with", str(self.host())]
+            args = ["import", "--library", str(lib.root), "--character", "fixture", "--source", str(mod), "--map", str(mapping)]
             return self.success(tool_command("outfit_tool.py", *args))["appearance"]["id"]
         both, alone = library("windows-library"), library("alone-library")
         [original] = both.packages()
@@ -404,14 +361,13 @@ class OutfitToolTests(unittest.TestCase):
         def files(root): return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
         self.assertEqual(files(grafted.root), files(imported.root))
         second = add(both, other); self.assertEqual(add(alone, other), second)
-        self.success(tool_command("outfit_tool.py", "remove", "--library", str(both.root), "--character", "fixture", "--appearance", first,
-                                  "--validate-with", str(self.host())))
+        self.success(tool_command("outfit_tool.py", "remove", "--library", str(both.root), "--character", "fixture", "--appearance", first))
         [removed], [expected] = Library(both.root).packages(), Library(alone.root).packages()
         self.assertEqual(frame(removed), frame(expected))
 
     def test_remove_of_an_original_appearance_is_not_imported(self):
         snapshot = self.library.snapshot()
-        doc = self.failure(tool_command("outfit_tool.py", *self.remove_args(self.host(), "top")))
+        doc = self.failure(tool_command("outfit_tool.py", *self.remove_args("top")))
         self.assertEqual(doc["reason"], "not_imported")
         self.assertEqual(self.library.snapshot(), snapshot)
 
@@ -421,7 +377,7 @@ class OutfitToolTests(unittest.TestCase):
         plain = self.root / "plain.endfield-character"
         doc = self.success(tool_command("character_tool.py", "export", str(original.root), "--output", str(plain)))
         self.assertEqual(doc, dict(file=str(plain), stripped_appearances=[]))
-        aid = self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))["appearance"]["id"]
+        aid = self.success(tool_command("outfit_tool.py", *self.import_args()))["appearance"]["id"]
         [package] = Library(self.library.root).packages()
         exported = self.root / "out.endfield-character"
         doc = self.success(tool_command("character_tool.py", "export", str(package.root), "--output", str(exported)))
@@ -431,7 +387,7 @@ class OutfitToolTests(unittest.TestCase):
             self.assertEqual({n for n in b.namelist() if "/Files/" in n}, {n for n in a.namelist() if "/Files/" in n})
             self.assertFalse([n for n in b.namelist() if n.startswith("provenance/outfit-")])
         other = Library(self.root / "other")
-        other.import_path(exported, validate_with=self.host())
+        other.import_path(exported)
         [copy] = other.packages()
         self.assertEqual([a["id"] for a in self.pack(copy)["appearances"]], ["default", "top"])
         # The installed package keeps its appearance.

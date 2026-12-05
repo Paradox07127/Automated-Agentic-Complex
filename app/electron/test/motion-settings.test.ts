@@ -85,9 +85,9 @@ test('chain proposal: each edit has exactly its op\'s keys and types', () => {
 });
 
 test('chain tool: arguments, the failure line of stderr, and the reply a check or an apply prints', () => {
-  assert.deepEqual(chainArgs('/lib', 'si', '/tmp/p.json', true, '/host'),
-    ['chain', '--library', '/lib', '--character', 'si', '--proposal', '/tmp/p.json', '--check', '--validate-with', '/host']);
-  assert.equal(chainArgs('/lib', 'si', '/tmp/p.json', false, '/host').includes('--check'), false);
+  assert.deepEqual(chainArgs('/lib', 'si', '/tmp/p.json', true),
+    ['chain', '--library', '/lib', '--character', 'si', '--proposal', '/tmp/p.json', '--check']);
+  assert.equal(chainArgs('/lib', 'si', '/tmp/p.json', false).includes('--check'), false);
   const failure = (stderr: string) => { const f = chainFailure(stderr); return [f.code, f.detail]; };
   assert.deepEqual(failure('warn\n{"reason": "chain_refused", "detail": "[]"}\n'), ['chain_refused', '[]']);
   assert.deepEqual(failure('{"reason": "busy"}'), ['busy', '']);

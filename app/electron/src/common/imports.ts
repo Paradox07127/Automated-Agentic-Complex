@@ -50,10 +50,9 @@ export function firstMissingComponent(missing: unknown): string | null {
   return firstMissingFrom(missing) ?? null;
 }
 
-export function motionImportArgs(library: string, character: string, source: string, extras: string[], bgm: string | null,
-  host: string): string[] {
+export function motionImportArgs(library: string, character: string, source: string, extras: string[], bgm: string | null): string[] {
   return ['import', '--library', library, '--character', character, '--source', source, ...extras.flatMap((e) => ['--extra', e]),
-    ...(bgm === null ? [] : ['--bgm', bgm]), '--validate-with', host];
+    ...(bgm === null ? [] : ['--bgm', bgm])];
 }
 
 const noResult = (line: string) => new MotionFailureError({ reason: 'internal', detail: `motion_tool printed no result: ${line}` });
@@ -181,18 +180,17 @@ export interface MmdImportItem {
 }
 
 /** motion_tool import of one scanned body; the offset goes only with music. `=` keeps a value that starts with `-` a value. */
-export function mmdImportArgs(library: string, character: string, item: MmdImportItem, host: string): string[] {
+export function mmdImportArgs(library: string, character: string, item: MmdImportItem): string[] {
   return ['import', '--library', library, '--character', character, '--source', item.source,
     ...(item.morph === null ? [] : ['--morph', item.morph]), ...(item.camera === null ? [] : ['--camera', item.camera]),
     ...(item.bgm === null ? [] : ['--bgm', item.bgm, ...(item.bgmStartS === null ? [] : [`--bgm-start=${item.bgmStartS}`])]),
-    `--title=${item.title}`, `--project=${item.project}`, `--role=${item.role}`, '--validate-with', host];
+    `--title=${item.title}`, `--project=${item.project}`, `--role=${item.role}`];
 }
 
 /** motion_tool mmd-media: the entry `action` with new music (`--no-bgm` for none) and its offset. */
-export function mmdMediaArgs(library: string, character: string, action: string, bgm: string | null, bgmStartS: number | null,
-  host: string): string[] {
+export function mmdMediaArgs(library: string, character: string, action: string, bgm: string | null, bgmStartS: number | null): string[] {
   return ['mmd-media', '--library', library, '--character', character, `--action=${action}`,
-    ...(bgm === null ? ['--no-bgm'] : ['--bgm', bgm, ...(bgmStartS === null ? [] : [`--bgm-start=${bgmStartS}`])]), '--validate-with', host];
+    ...(bgm === null ? ['--no-bgm'] : ['--bgm', bgm, ...(bgmStartS === null ? [] : [`--bgm-start=${bgmStartS}`])])];
 }
 
 /** motion_tool mmd-media's result line: the entry's action, its id unchanged, with its new music. */
@@ -202,12 +200,12 @@ export function mediaChanged(line: string): Json {
   return action;
 }
 
-export function outfitImportArgs(library: string, character: string, source: string, host: string): string[] {
-  return ['import', '--library', library, '--character', character, '--source', source, '--validate-with', host];
+export function outfitImportArgs(library: string, character: string, source: string): string[] {
+  return ['import', '--library', library, '--character', character, '--source', source];
 }
 
-export function outfitRemoveArgs(library: string, character: string, appearance: string, host: string): string[] {
-  return ['remove', '--library', library, '--character', character, '--appearance', appearance, '--validate-with', host];
+export function outfitRemoveArgs(library: string, character: string, appearance: string): string[] {
+  return ['remove', '--library', library, '--character', character, '--appearance', appearance];
 }
 
 export interface ImportedOutfit { id: string; name: string; warnings: string[] }

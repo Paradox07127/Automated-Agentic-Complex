@@ -43,9 +43,8 @@ function editHolds(e: Record<string, unknown>): boolean {
 }
 
 /** motion_tool's arguments for `chain`: `check` only checks the proposal, else it rebuilds the installed pack with it. */
-export function chainArgs(library: string, character: string, proposal: string, check: boolean, host: string): string[] {
-  return ['chain', '--library', library, '--character', character, '--proposal', proposal, ...(check ? ['--check'] : []),
-    '--validate-with', host];
+export function chainArgs(library: string, character: string, proposal: string, check: boolean): string[] {
+  return ['chain', '--library', library, '--character', character, '--proposal', proposal, ...(check ? ['--check'] : [])];
 }
 
 /** The failure reasons `chain` prints; any other failure is `internal`. */
