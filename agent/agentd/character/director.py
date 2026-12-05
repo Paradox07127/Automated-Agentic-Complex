@@ -679,7 +679,14 @@ class Director:
             # behavior's lifetime already covers, unless a level above her routine or a hard think keeps her seat
             if (_key(spec) in keys or seat and behavior["type"] == "sit") \
                     and not self.port.busy_on(behavior["type"], behavior["target"], now, _key(spec)):
-                self.port.submit(spec, s, now, renews=record)  # same channels: it replaces the old one
+                admitted, _, renewal = self.port.submit(spec, s, now, renews=record)  # it replaces the old one
+                old = behavior["behavior_id"]
+                if admitted:  # the renewal stands in for the old behavior in her routine's plan and in her rows
+                    if self._plan is not None and old in self._plan["ids"]:
+                        self._plan["ids"] = [renewal if i == old else i for i in self._plan["ids"]]
+                    if old in self._rows:
+                        self._rows.discard(old)
+                        self._rows.add(renewal)
 
     def _free(self, s, now, kind, target):
         if not self.port.capable(kind, target) or self.port.forbidden(kind, target, s["typing"]) \

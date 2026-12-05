@@ -5,6 +5,7 @@ import random
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 
 import support  # noqa: F401
 
@@ -124,6 +125,16 @@ class SeatTest(DirectedCase):
         self.facts.update(focus_state="thinking", busy_since=self.now)
         self.seated(300, **THINKING)
         self.assertEqual(self.registry.activity, "think")
+        self.assertValid()
+
+    def test_seated_through_a_busy_session_her_renewed_sit_keeps_her_routine_from_starting_another(self):
+        self.sit()
+        self.facts.update(focus_state="thinking", busy_since=self.now)
+        routine = self.spatial.director.routine
+        with unittest.mock.patch.object(routine, "end", wraps=routine.end) as end:
+            self.seated(700, **THINKING)  # past the sit's renewal 30 s before its 600 s lifetime
+        self.assertGreaterEqual(len([m for m in self.sent if m["type"] == "sit"]), 2)
+        self.assertEqual(end.call_args_list, [])  # the renewed sit is still her routine's: no next one is drawn
         self.assertValid()
 
     def test_seated_with_an_air_posture_a_long_busy_session_does_not_fly(self):
