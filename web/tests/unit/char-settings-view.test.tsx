@@ -141,7 +141,7 @@ describe('CharGroup', () => {
     save.mockRestore();
     fireEvent.pointerUp(window);
     await waitFor(() => expect(within(row).queryByText('未能保存「水平旋转」：应用设置服务无响应')).toBeNull());
-    expect(toast).toHaveBeenCalledWith('已保存 │ 立即生效');
+    expect(toast).toHaveBeenCalledWith('已保存 │ 立即生效', { action: expect.objectContaining({ label: '撤销' }) });
   });
 
   it('R20-12: puts a slider back on the stored value when the shell refuses the value it was moved to', async () => {

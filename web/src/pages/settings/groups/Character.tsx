@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { getBridge, type SettingValue } from '../../../bridge';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
-import { toast } from '../../../shell/toast';
+import { toast, type PushToast } from '../../../shell/toast';
 import { Btn, ErrBar, Skel, Slider, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
 import type { Toast } from '../../../features/character/feedback';
@@ -70,6 +70,9 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   const sent = useRef(0);
   const merged = useRef<Record<string, number>>({});
   const n = q.data;
+  // The saved values as they are now: an undo from an older render's toast reads these.
+  const now = useRef(n);
+  now.current = n;
 
   const loaded = n != null;
   useEffect(() => {
@@ -112,12 +115,12 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         () => toast('未能重启角色进程：角色渲染进程无响应', { severity: 'danger' }),
       );
   // `quiet`: a slider value sent mid-drag; the released value is saved again with its toast, a failure stays on the row.
-  const save = (changes: Record<string, SettingValue>, fail: string, quiet = false) => {
+  const save = (changes: Record<string, SettingValue>, fail: string, quiet = false, say: PushToast = toast) => {
     const ids = Object.keys(changes);
     const k = ++sent.current;
     const onRow = (message: string) => setFailed((f) => ({ ...f, ...Object.fromEntries(ids.map((id) => [id, message])) }));
     setSaving((c) => c + 1);
-    return saveSettings(changes, { ok: '已保存', fail }, n.rows, quiet ? (message, o) => o?.severity === 'danger' && onRow(message) : toast).then((ok) => {
+    return saveSettings(changes, { ok: '已保存', fail }, n.rows, quiet ? (message, o) => o?.severity === 'danger' && onRow(message) : say).then((ok) => {
       setSaving((c) => c - 1);
       if (!ok) return false;
       setFailed((f) => Object.fromEntries(Object.entries(f).filter(([id]) => !ids.includes(id))));
@@ -129,7 +132,13 @@ export function CharGroup({ tab }: { tab: CharTab }) {
       return true;
     });
   };
-  const set = (id: string, v: SettingValue, quiet?: boolean) => save({ [id]: v }, `未能保存「${n.rows[id]?.label ?? id}」`, quiet);
+  const set = (id: string, v: SettingValue, quiet?: boolean): Promise<boolean> => {
+    const label = n.rows[id]?.label ?? id;
+    const old = n.saved[id] ?? n.rows[id]!.default;
+    const undo = () => (now.current?.saved[id] === v ? void set(id, old) : toast(`「${label}」已经又改过，没有撤销`));
+    const say: PushToast = (message, o) => (o?.severity ? toast(message, o) : toast(message, { action: { label: '撤销', onClick: undo } }));
+    return save({ [id]: v }, `未能保存「${label}」`, quiet, say);
+  };
   const changed = ids.filter((id) => isChanged(n, id));
   const reset = () => save(Object.fromEntries(changed.map((id) => [id, n.rows[id]!.default])), '未能恢复本页默认设置');
 
