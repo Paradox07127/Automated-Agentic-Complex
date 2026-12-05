@@ -44,6 +44,24 @@ class ChooserTest(unittest.TestCase):
         for c in tier:
             self.assertLessEqual(sum(1 for d in tier if 0 <= c["t_s"] - d["t_s"] < 60 - FRAME), 2, c)
 
+    def test_after_the_highest_tier_a_long_idle_climbs_the_tiers_again(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = Path(root) / "tiers"
+        shutil.copytree(PACK, pack)
+        path = pack / "animation" / "intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["idle_tiers"] = [{"after_s": after, "interval_s": interval, "no_repeat": 0,
+                                "pool": [{"clip": a}, {"clip": b}]}
+                               # each tier's enter time at least 30 s after the last: the budget's two starts a minute
+                               for after, interval, (a, b) in (([30, 31], [60, 60], ("nod", "shrug")),
+                                                               ([60, 61], [60, 60], ("stretch", "tap")),
+                                                               ([90, 91], [5, 10], ("wave", "look_left")))]
+        path.write_text(json.dumps(table), encoding="utf-8")
+        whys = [c["why"] for c in replay(MotionChooser(pack), 900)]
+        for tier in ("idle.t1", "idle.t2", "idle.t3"):
+            self.assertGreaterEqual(whys.count(tier), 2, (tier, whys))
+
     def test_a_clip_the_manifest_lacks_is_never_drawn(self):
         self.assertNotIn("ghost", {c["clip"] for c in replay(MotionChooser(PACK), 240)})
 
@@ -89,7 +107,7 @@ class ChooserTest(unittest.TestCase):
             "sys.path[:0] = sys.argv[1:3]",
             "from test_motion_chooser import replay",
             "from daemon.character_switch import CharacterSwitchMixin",
-            "package = types.SimpleNamespace(root=Path(sys.argv[3]))",
+            "package = types.SimpleNamespace(root=Path(sys.argv[3]), sha256='0' * 64)",
             "server = types.SimpleNamespace(characters=types.SimpleNamespace(package=lambda cid: package))",
             "print(json.dumps(replay(CharacterSwitchMixin.motion_chooser(server, 'demo'), 120)))"])
         here = Path(__file__).resolve().parent

@@ -580,6 +580,7 @@ class MotionChooser:
     def __init__(self, character_dir, seeds=SEEDS):
         """seeds: stream -> the 32-bit value it starts at, here and at each `restart`."""
         self.pack = Pack(character_dir)
+        self.package_sha256 = None  # the SHA-256 of the library package's character.json it was built from, set by agentd
         self.seeds = dict(seeds)
         self.t_s = 0.0
         self.choices = []
@@ -2201,6 +2202,10 @@ class MotionChooser:
         pick = self._draw(clips, weights, no_repeat, "tier", strict=True)
         if pick:
             self.tier_last[i] = pick
+            same = [j for j, posture in enumerate(p.tier_postures) if posture == p.tier_postures[i]]
+            if len(same) > 1 and i == same[-1]:  # the highest tier of its posture: the next idle stretch climbs again
+                self.idle_total = 0.0
+                self.tier, self.tier_enter = -1, None
         return pick
 
     def _advance_tiers(self, dt):

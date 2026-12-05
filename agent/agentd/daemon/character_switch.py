@@ -23,6 +23,7 @@ class CharacterSwitchMixin:
     rebuild_voice = None  # main(): cid -> cid's voice provider made server.voice and speech; None keeps the voice
     voice_kind = None  # the binding provider server.voice was built for
     _voice_lock = threading.Lock()  # one voice rebuild at a time; agentd runs one server
+    _motion_tried = None  # the package SHA-256 _motion_package_due last built a chooser for
 
     def character_state(self):
         """GET /character/state and the /diag/state block: her real values, whatever affects_behavior says."""
@@ -115,9 +116,31 @@ class CharacterSwitchMixin:
         character or a package without one."""
         if cid is None:
             return None
-        root = self.characters.package(cid).root / "runtime" / "characters" / cid
+        package = self.characters.package(cid)
+        root = package.root / "runtime" / "characters" / cid
         seeds = {stream: secrets.randbits(32) for stream in SEEDS}
-        return MotionChooser(root, seeds) if (root / "presentation.json").is_file() else None
+        if not (root / "presentation.json").is_file():
+            return None
+        chooser = MotionChooser(root, seeds)
+        chooser.package_sha256 = package.sha256
+        return chooser
+
+    def _motion_package_due(self):
+        """One tick: a new version of the current character's package (the character page's chain edit publishes one in
+        place) gets a chooser of its own without a character switch, and its reaction table goes out."""
+        with self._switch_lock:
+            chooser, cid = self.spatial.chooser, self.character
+            if self.switch is not None or chooser is None or cid is None:
+                return
+            try:
+                sha = self.characters.package(cid).sha256
+            except (ValueError, OSError):
+                return  # unavailable now: her chooser stays until the library has her again
+            if sha in (chooser.package_sha256, self._motion_tried):
+                return
+            self._motion_tried = sha  # a package whose chooser fails to build is not tried every tick
+            LOG.info("motion package of %s: %s -> %s", cid, (chooser.package_sha256 or "")[:12], sha[:12])
+            self.spatial.reload_motion(self.motion_chooser(cid))
 
     def _swap_held(self, cid, card, mouth, *, switch_id=None):
         """Prepare the new role, then publish it and its receipt under the mouth and switch locks."""

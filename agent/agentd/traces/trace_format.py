@@ -179,6 +179,7 @@ KINDS = {
     "motion.clock": {"frames": _int},
     "motion.prefs": {"action_switches": _table(_bool), "motion_overrides": _table(lambda x: isinstance(x, dict))},
     "motion.return": {"row": _opt_str, "away_s": _number, "ended": _int, "why": _opt_str},
+    "motion.returned": {"row": _opt_str, "played": lambda v: _list(v) and all(map(_str, v)), "why": _opt_str},
     "window.decided": {"why": _str, "peek": lambda v: _number(v) and -1 <= v <= 1, "push": _int,
                        "covered": lambda v: v is None or _int(v), "mask": lambda v: _list(v) and all(map(_int, v))},
     "behavior.switches": {"switches": _table(_bool)},

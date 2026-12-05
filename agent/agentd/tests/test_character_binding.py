@@ -3,6 +3,7 @@ from argparse import Namespace
 import io
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,7 @@ import support
 import test_server as helpers
 import test_speech as speech_helpers
 
+MOTION_PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a runtime character directory
 VOICES = {"cedar": None, "birch": ("si", "zh"), "aster": ("voice_a", "zh"),
           "dahlia": None, "elder": None}
 
@@ -418,6 +420,52 @@ class BindingRoutesTest(BindingCase):
             self.server._swap_held("birch", self.server.characters.load_card("birch"), None)
         self.assertEqual((self.server.speech.character, self.server.speech.language), ("custom", "ja"))
         self.assertTrue(self.server.character_voice_enabled)
+
+
+class MotionPackageTest(BindingCase):
+    """The character page's chain edit publishes a new version of her package in place, with no character switch."""
+
+    def test_a_new_version_of_her_package_gets_its_own_chooser_and_reaction_table(self):
+        from brain.characters import Repository
+        from character_library import Library, Package
+        library = Library(self.state_dir / "library")
+        package = library.root / "packages" / "aster" / "1.0.0"
+        shutil.copytree(Path(__file__).resolve().parent / "fixtures" / "characters" / "packages" / "aster" / "1.0.0",
+                        package)
+        shutil.copytree(MOTION_PACK, package / "runtime" / "characters" / "aster")
+        library.publish([Package(package)], default="aster")
+        self.server.characters = Repository(library.root / "current.json")
+        with self.server._mouth_lock, self.server._switch_lock:
+            self.server._swap_held("aster", self.server.characters.load_card("aster"), None)
+        old = library.package("aster").sha256
+        self.assertEqual(self.server.spatial.diag()["motion_package"], old)
+        self.assertNotIn("chain", self.click("tap"))
+        self.assertEqual({r["clip"] for r in self.server.spatial.reactions()["click"]}, {"tap", "nod"})
+        self.server.spatial.set_motion_prefs({}, {"chains": {}, "pools": {"click.single": [{"clip": "tap", "weight": 1}]},
+                                                  "blend_in": {}})
+        self.server._motion_package_due()  # nothing changed
+        self.assertEqual(self.server.spatial.diag()["motion_package"], old)
+        stage = self.state_dir / "stage"  # what motion_tool.py chain stages and upgrades
+        shutil.copytree(package, stage)
+        for name, change in (("character.json", lambda d: d.update(version="1.0.1")),
+                             ("runtime/characters/aster/animation/intent-motion-map.json",
+                              lambda d: d["clips"]["tap"].update(next="nod"))):
+            doc = json.loads((stage / name).read_text(encoding="utf-8"))
+            change(doc)
+            (stage / name).write_text(json.dumps(doc), encoding="utf-8")
+        library.upgrade(stage)
+        seq = self.server.registry.intent_seq
+        self.server._motion_package_due()
+        self.assertEqual(self.click("tap").get("chain"), ["nod"])
+        [snapshot] = [i for i in self.server.registry.intents_since(seq) if i.get("event") == "snapshot"]
+        # her motion overrides hold on the new chooser
+        self.assertEqual([(r["clip"], r.get("chain")) for r in snapshot["reactions"]["click"]], [("tap", ["nod"])])
+        self.assertEqual(self.server.spatial.diag()["motion_package"], library.package("aster").sha256)
+        self.assertNotEqual(library.package("aster").sha256, old)
+        self.assertEqual(self.server.character, "aster")
+
+    def click(self, clip):
+        return next(r for r in self.server.spatial.reactions()["click"] if r["clip"] == clip)
 
 
 if __name__ == "__main__":

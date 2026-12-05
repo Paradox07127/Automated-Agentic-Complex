@@ -294,6 +294,47 @@ class NoPerformanceTest(ReturnCase):
         self.assertEqual((self.last()["row"], self.last()["why"]), ("look_welcome", "greet_off"))
 
 
+class NotReadyTest(ReturnCase):
+    """The chooser is not ready when the user comes back: a session loop or a pending change holds her body."""
+
+    def returned_not_ready(self):
+        self.leave()
+        self.ready, self.spatial.chooser.ready = self.spatial.chooser.ready, lambda: False
+        self.jump(self.left + 600)
+        self.stage = "engaged"
+        self.mark = len(self.sent)
+        self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
+                                 "data": {"absence_id": "a-1", "away_s": 600}})
+        self.flush()
+
+    def played(self):
+        return [(m["type"], m["clip"]["id"]) for m in self.sent[self.mark:] if m["trigger"]["source"] == "user"]
+
+    def test_the_welcome_plays_once_the_chooser_is_ready(self):
+        self.returned_not_ready()
+        self.run_clock(1)
+        self.assertEqual(self.played(), [])
+        self.spatial.chooser.ready = self.ready
+        self.run_clock(5)
+        self.assertEqual(self.played(), [("perform", "wave")])
+        self.assertEqual(self.last(), {"row": "welcome", "away_s": 600, "ended": 0, "played": ["welcome"], "why": None})
+        self.assertValid()
+
+    def test_a_chooser_never_ready_ends_the_return_not_ready_after_5_s(self):
+        written = test_spatial.traced(self.spatial)
+        self.returned_not_ready()
+        self.run_clock(4.9)
+        self.assertEqual(self.last()["why"], None)
+        self.run_clock(0.2)
+        self.assertEqual(self.last()["why"], "not_ready")
+        self.spatial.chooser.ready = self.ready
+        self.run_clock(10)
+        self.assertEqual(self.played(), [])
+        self.assertEqual([e["attrs"] for e in written if e["kind"] == "motion.returned"],
+                         [{"row": "welcome", "played": [], "why": "not_ready"}])
+        self.assertValid()
+
+
 class LogTest(ReturnCase):
     @staticmethod
     def return_lines(logs):

@@ -26,10 +26,12 @@ FIRST_TICK = (60.0, 120.0)  # seconds from begin() to the first random tick, uni
 RENEW = 30.0  # accompany and sit are renewed this many seconds before they expire
 RENEWED = ("accompany", "sit", "listen", "attend_session")
 BLOCKED_FOR = 60.0  # seconds a target that got `blocked` is not chosen again
-UNSUPPORTED_FOR = 1800.0  # seconds a type that got `rejected` / `unsupported` is not sent again
+# seconds a type, for a perform its clip, action or motion, that got `rejected` / `unsupported` is not sent again
+UNSUPPORTED_FOR = 1800.0
 BUSY_FOR = 10.0  # seconds at most a proposal of hers that got `rejected` / `busy` waits for a sign her body came free
 EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the renderer's terminal receipt
 LOCAL_BUSY_MAX = 15.0  # seconds her local reaction holds the chosen performs after its last busy motion_state
+RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready before it is over with not_ready
 WANDER = (180.0, 600.0)  # seconds from a short walk sent to the earliest next random one, uniform
 WALK_BIAS = {"more": 0.5, "normal": 1.0, "less": 2.0, "stay": 1.0}  # walk_bias hint -> factor on the WANDER gap
 SESSION_SETTLE = 1.5  # inferred session poses wait for a stable state; direct user signals do not
@@ -169,11 +171,21 @@ def _waits_for_exit(behavior):
     return behavior["type"] == "sit" and behavior["target"] is None
 
 
-def _unsupported_key(kind, target, variant=None):
-    """`sit` without a target, `sit@window` on a window, `sit/read` as a reading sit: the avatar host may run one and reject
-    the other."""
+def _unsupported_key(kind, target, variant=None, asked=None):
+    """`sit` without a target, `sit@window` on a window, `sit/read` as a reading sit, `perform:clip:wave` as a perform of
+    the clip wave (asked: _asked's): the avatar host may run one and reject the other."""
+    if asked is not None:
+        return f"{kind}:{asked}"
     key = kind if target is None else f"{kind}@{target['kind']}"
     return key if variant is None else f"{key}/{variant}"
+
+
+def _asked(spec):
+    """What a perform asks the renderer to play, as payload:id (`clip:wave`, `action:...`, `motion:gm-...`); None for
+    any other behavior."""
+    if spec["type"] != "perform":
+        return None
+    return next(f"{key}:{spec[key]['id']}" for key in c1.PAYLOADS if key in spec)
 
 
 def _target_key(kind, target):
@@ -351,10 +363,12 @@ class Spatial:
         self._variant = None  # and the variant of the sit she sits in
         self._clauses = OrderedDict()  # clause key -> the intent of its clause_intent, until its clause_end
         self._reactions = None  # the chooser's snapshot reaction table
+        self._prefs = None  # (action switches, motion overrides) the current character's chooser last took
         # what that table was built for: her body's posture is stand and no sit, walk or window hold runs; that posture
         self._standing, self._body_posture = True, "stand"
         self._seen = None  # the latest observe(), which chosen performs are admitted against
         self._return = None  # while the return performance plays: {steps, part, clip, intent, semantic}
+        self._return_wait = None  # while it waits for the chooser to be ready: (clock time of the return, welcome, report)
         self._returned = []  # behavior ids of its clips; once it is over they lapse for the chooser's next clip
         self.last_return = None  # the last return decision with what of it played and why the rest did not
         self._began = False  # begin() has run: from then on the lane gets the inputs a replay needs
@@ -727,8 +741,8 @@ class Spatial:
                 if self._steps(record) is not None:  # the renderer may still play one clip per perform
                     self._chains_off = True
                 else:
-                    self._unsupported[_unsupported_key(behavior["type"], behavior["target"],
-                                                       behavior.get("variant"))] = now + UNSUPPORTED_FOR
+                    self._unsupported[_unsupported_key(behavior["type"], behavior["target"], behavior.get("variant"),
+                                                       _asked(record["spec"]))] = now + UNSUPPORTED_FOR
             spec = record["spec"]
             # the Performer's asked-for motion or action is not proposed again
             if phase == "rejected" and body.get("reason") == "busy" \
@@ -807,7 +821,8 @@ class Spatial:
                     "refused": dict(self._refused), "consumed": len(self.consumed.ids()),
                     "parked": bool(self._edge and self._edge["parked"]),
                     "edge_pending": bool(self._edge and self._edge["pending"]),
-                    "return": self.last_return and {**self.last_return, "played": list(self.last_return["played"])}}
+                    "return": self.last_return and {**self.last_return, "played": list(self.last_return["played"])},
+                    "motion_package": self.chooser and self.chooser.package_sha256}
 
     def admit(self, spec, s, now, lapsed=()):
         """Whether a proposal may run now: (True, None), or (False, the first check that fails): stale (its
@@ -828,7 +843,7 @@ class Spatial:
                 return False, "stale"
             if not self._capable(kind, target):
                 return False, "unsupported"
-            if self._unsupported.get(_unsupported_key(kind, target, spec.get("variant")), 0) > now:
+            if self._unsupported.get(_unsupported_key(kind, target, spec.get("variant"), _asked(spec)), 0) > now:
                 return False, "unsupported"
             if self._forbidden(kind, target, False):
                 return False, "switch_off"
@@ -889,6 +904,10 @@ class Spatial:
             if self._return is not None and name in ("stage.quiet", "stage.offstage"):
                 self.last_return["why"] = "stage"
                 self._return_over()
+            if self._return_wait is not None and name in ("stage.quiet", "stage.offstage"):
+                self._return_wait = None
+                self.last_return["why"] = "stage"
+                self._log_return()
             if name == "stage.quiet":
                 self._motion({"kind": "quiet"})
             self._stage_revision += 1
@@ -913,7 +932,7 @@ class Spatial:
                 reactions = self.prepare_motion(chooser)
             replaced = chooser is not None or self.chooser is not None
             self.chooser, self._motion_at, self._chosen, self._base_id = chooser, None, [], None
-            self._overlay = self._staged = self._return = None
+            self._overlay = self._staged = self._return = self._return_wait = None
             self._returned = []
             self._hold_at, self._seated, self._voice, self._held = 0.0, False, False, False
             self._enter, self._within, self._variant, self._user_play = chooser is not None, None, None, False
@@ -925,12 +944,25 @@ class Spatial:
             self._intents.clear()
             self._clauses.clear()
             self._standing, self._body_posture = True, "stand"
-            self._reactions = reactions
+            self._reactions, self._prefs = reactions, None
             self._trace_chooser(None)
             if replaced:
                 self.publish("snapshot", {"behaviors": self.running(), "reactions": self._reactions or {},
                                           "stage": self.stage_level(),
                                           "consumed": self.consumed.ids(), "turn_generation": self.generation()})
+
+    def reload_motion(self, chooser):
+        """A new version of the current character's package: its chooser replaces hers without a character switch and
+        takes the action switches and motion overrides hers took; behaviors the old one chose end the normal way."""
+        with self._lock:
+            prefs = self._prefs if chooser is not None else None
+            if prefs is not None:
+                chooser.set_action_switches(prefs[0])
+                chooser.set_motion_overrides(prefs[1]["chains"], prefs[1]["pools"], prefs[1]["blend_in"])
+            self.use_motion(chooser, reactions=self.prepare_motion(chooser))
+            if prefs is not None:  # a replay's new chooser takes them after its motion.chooser
+                self._trace_input("motion.prefs", {"action_switches": prefs[0], "motion_overrides": prefs[1]})
+                self._prefs = prefs
 
     def keep(self, path):
         """main gives it its state-dir file, which carries the stage revision and the base loop over an agentd
@@ -980,6 +1012,7 @@ class Spatial:
             if chooser is None:
                 return None
             self._trace_input("motion.prefs", {"action_switches": dict(switches), "motion_overrides": overrides})
+            self._prefs = (dict(switches), overrides)
             switched = chooser.set_action_switches(switches)
             adjusted = chooser.set_motion_overrides(overrides["chains"], overrides["pools"], overrides["blend_in"])
             self._publish_reactions()
@@ -1081,21 +1114,39 @@ class Spatial:
             elif self._seated:
                 record["why"] = "seated"
             elif not self.chooser.ready():
-                record["why"] = "busy"  # a session loop or a pending change holds the body: no welcome over it
+                # a session loop or a pending change holds the body: no welcome over it until the chooser is ready
+                self._return_wait = (now, welcome, report)
+                return record
             else:
-                self._advance(now)
-                self._propose(s, now)
-                steps = deque(self._return_steps(welcome, report))
-                self._return = {"steps": steps, "part": None, "clip": None, "intent": None,
-                                "semantic": self.chooser.semantic}
-                if self._return_next():
-                    self._propose(s, now)
-                    return record
-                record["why"] = "no_clip"
-                self._return_over()
+                self._return_start(s, now, welcome, report)
                 return record
             self._log_return()
             return record
+
+    def _return_start(self, s, now, welcome, report):
+        """Under the lock, the chooser ready: the return's first step goes to the chooser, or it is over with
+        no_clip."""
+        self._advance(now)
+        self._propose(s, now)
+        steps = deque(self._return_steps(welcome, report))
+        self._return = {"steps": steps, "part": None, "clip": None, "intent": None, "semantic": self.chooser.semantic}
+        if self._return_next():
+            self._propose(s, now)
+            return
+        self.last_return["why"] = "no_clip"
+        self._return_over()
+
+    def _return_due(self, s, now):
+        """Under the lock, at a motion step: a return that waits starts once the chooser is ready, and is over with
+        not_ready RETURN_WAIT after it came."""
+        at, welcome, report = self._return_wait
+        if self.chooser.ready() and not self._seated:
+            self._return_wait = None
+            self._return_start(s, now, welcome, report)
+        elif now - at >= RETURN_WAIT:
+            self._return_wait = None
+            self.last_return["why"] = "not_ready"
+            self._log_return()
 
     def _return_steps(self, welcome, report):
         """(part, chooser input) of each clip the return plays, by what the pack maps: the small welcome is the
@@ -1132,9 +1183,12 @@ class Spatial:
         self._log_return()
 
     def _log_return(self):
-        """One agentd log line for the return performance's outcome, once it is over or did not start."""
+        """One agentd log line and one motion.returned for the return performance's outcome, once it is over or did not
+        start."""
         r = self.last_return
         LOG.info("return performance row=%s played=%s why=%s", r["row"], ",".join(r["played"]) or "none", r["why"])
+        self.lane.write("motion.returned", self.trace_id(), None,
+                        {"row": r["row"], "played": list(r["played"]), "why": r["why"]})
 
     def _lapsed(self):
         """The return's clips that still run once it is over: the chooser's next clip replaces them."""
@@ -1152,7 +1206,10 @@ class Spatial:
                 else (self.trace_id(), None)
             freed = body["origin"] == "local" and self._local_busy and not body["busy"]
             steps = None if record is None or body["origin"] != "agent" else self._steps(record)
-            if body["origin"] == "user" and body["phase"] != "started" and not body["busy"] and self._user_play \
+            # the user's play is over at the end of its clip, a busy one too: a next clip sends its own started
+            over = body["origin"] == "user" and (body["phase"] == "ended"
+                                                 or body["phase"] != "started" and not body["busy"])
+            if over and self._user_play \
                     or record is not None and record["spec"].get("chosen") and body["phase"] in ("cycle_end", "ended") \
                     or steps is not None and body["phase"] == "started" or freed:
                 self._trace_clock()
@@ -1176,7 +1233,7 @@ class Spatial:
             if body["origin"] == "user":
                 if body["phase"] == "started":
                     self._user_play, self._user_clip = True, body["clip"]
-                elif not body["busy"]:  # a busy end of one clip: the user's next one follows
+                elif over:
                     self._busy.clear()
                     self._user_play_over()
                 return
@@ -1268,6 +1325,8 @@ class Spatial:
             if self._enter and not self._seated and self.stage() not in BLOCKING:
                 self._enter = False
                 self._input({"kind": "event", "key": "character.enter"}, None)
+            if self._return_wait is not None:
+                self._return_due(self._seen, now)
             self._propose(self._seen, now)
             self._hold(self._seen, now)
 

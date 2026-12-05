@@ -71,7 +71,8 @@ class SpatialCase(unittest.TestCase):
         self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, 7,
                                clock=lambda: self.now, rng=self.rng, session_settle=0, session_min_hold=0, recovery_delay=0)
         self.log, self.seen, self.unity, self.sent = [], 0, {}, []
-        self.unsupported = set()  # types (or "type@target kind") the fake renderer answers with rejected / unsupported
+        # types (or "type@target kind") or perform clips the fake renderer answers with rejected / unsupported
+        self.unsupported = set()
         self.busy = set()  # perform clips or types the fake renderer answers with rejected / busy
 
     def use(self, rng):
@@ -96,7 +97,8 @@ class SpatialCase(unittest.TestCase):
                     self.receipt(message["behavior_id"], "rejected", "busy")
                     continue
                 on = message["target"] and f"{message['type']}@{message['target']['kind']}"
-                if message["type"] in self.unsupported or on in self.unsupported:
+                if message["type"] in self.unsupported or on in self.unsupported \
+                        or (message.get("clip") or {}).get("id") in self.unsupported:
                     self.receipt(message["behavior_id"], "rejected", "unsupported")
                     continue
                 renewal = old is not None and (old["type"], old["target"]) == (message["type"], message["target"])
@@ -2208,7 +2210,25 @@ class ChooserTest(SpatialCase):
     def test_a_perform_the_renderer_rejects_unsupported_is_not_sent_again_until_its_time_is_over(self):
         self.unsupported = {"perform"}
         self.run_clock(60)
-        self.assertEqual(len(self.performs()), 1, [m["clip"] for m in self.performs()])
+        clips = [m["clip"]["id"] for m in self.performs()]
+        self.assertEqual(len(clips), len(set(clips)), clips)
+
+    def test_a_clip_the_renderer_rejects_unsupported_keeps_only_that_clip_out(self):
+        self.unsupported = {"base_loop"}
+        self.run_clock(30)
+        loops = [m for m in self.performs() if m["clip"] == {"id": "base_loop"}]
+        self.assertEqual(len(loops), 1)
+        self.assertEqual(self.receipts(loops[0]["behavior_id"]), [("rejected", "unsupported")])
+        others = [m for m in self.performs() if m["clip"] != {"id": "base_loop"}]
+        self.assertTrue(others)  # her idle tier clips still go out
+        self.assertIn(("running", None), self.receipts(others[0]["behavior_id"]))
+        self.unsupported = set()
+        self.now += spatial.UNSUPPORTED_FOR - 40
+        self.run_clock(5)
+        self.assertEqual([m for m in self.performs() if m["clip"] == {"id": "base_loop"}], loops)
+        self.now += 10
+        self.run_clock(10)
+        self.assertGreater(len([m for m in self.performs() if m["clip"] == {"id": "base_loop"}]), 1)
 
     def test_a_new_chooser_s_first_loop_takes_up_the_phase_the_renderer_plays(self):
         self.run_clock(120)
@@ -2324,18 +2344,27 @@ class ChooserTest(SpatialCase):
     def base_performs(self):
         return [m for m in self.performs() if m["layer"] == "base"]
 
-    def test_the_busy_end_of_one_clip_of_a_user_play_holds_her_base_clips_until_its_free_end(self):
+    def test_a_user_play_whose_last_clip_ends_busy_gives_her_base_clips_back(self):
         self.run_clock(1)
         [loop] = self.performs()
         self.receipt(loop["behavior_id"], "cancelled", "user_play")
         self.user_play("started")
-        self.user_play("ended", busy=True)  # its next clip follows
+        self.user_play("ended", busy=True)
         self.sent.clear()
-        self.run_clock(2)
-        self.assertEqual(self.base_performs(), [])
+        self.run_clock(spatial.HOLD_RETRY)  # her loop's retry is due
+        self.assertEqual([m["clip"] for m in self.base_performs()], [{"id": "base_loop"}])
+        self.assertValid()
+
+    def test_a_long_user_play_without_motion_states_holds_her_base_clips_until_its_end(self):
+        self.run_clock(1)
+        [loop] = self.performs()
+        self.receipt(loop["behavior_id"], "cancelled", "user_play")
         self.user_play("started")
-        self.user_play("ended")
-        self.run_clock(spatial.MOTION_WAKE)
+        self.sent.clear()
+        self.run_clock(300)  # a dance or a pose scene sends no state until it ends
+        self.assertEqual(self.base_performs(), [])
+        self.user_play("ended", busy=True)
+        self.run_clock(1 + spatial.MOTION_WAKE)
         self.assertEqual([m["clip"] for m in self.base_performs()], [{"id": "base_loop"}])
         self.assertValid()
 

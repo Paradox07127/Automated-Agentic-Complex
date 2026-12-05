@@ -234,6 +234,13 @@ class TraceFormatTest(unittest.TestCase):
             {**base, "kind": "situation.observed",
              "attrs": {k: v for k, v in good["situation.observed"].items() if k != "typing"}}))
 
+    def test_the_return_s_outcome(self):
+        base = {k: v for k, v in sample()[16].items() if k != "text"}
+        good = {"row": "welcome", "played": ["welcome"], "why": None}
+        self.assertEqual(validate_event({**base, "kind": "motion.returned", "attrs": good}), [])
+        self.assertIn("bad attrs.played: 'welcome'",
+                      validate_event({**base, "kind": "motion.returned", "attrs": {**good, "played": "welcome"}}))
+
     def test_stream_rules_reject(self):
         events = sample()
         events[2]["event_id"] = events[1]["event_id"]
