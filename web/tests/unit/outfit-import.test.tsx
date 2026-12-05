@@ -199,7 +199,7 @@ describe('角色页 · 导入外观', () => {
 });
 
 describe('角色页 · 导入进度', () => {
-  it('shows the folder, the six stages and the percent while an outfit imports, and nothing for another kind', async () => {
+  it('shows the folder, the five stages and the percent while an outfit imports, and nothing for another kind', async () => {
     const bridge = use(true);
     vi.spyOn(bridge.character, 'importState').mockResolvedValue({ running: true, kind: 'outfit', title: 'FieldWear_v2', stage: 'write', fraction: 0.58 });
     await mount();
@@ -211,7 +211,6 @@ describe('角色页 · 导入进度', () => {
       ['读取文件', 'done'],
       ['合成外观', 'done'],
       ['写入角色包', 'cur'],
-      ['校验', ''],
       ['发布', ''],
       ['载入角色', ''],
     ]);

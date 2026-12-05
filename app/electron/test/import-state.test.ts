@@ -12,7 +12,7 @@ const line = (o: Record<string, unknown>) => JSON.stringify(o);
 
 test('parseProgress: a progress line\'s stage and fraction; an unknown stage is null and the fraction is clamped to 0–1', () => {
   assert.deepEqual(parseProgress(line({ event: 'progress', stage: 'retarget', fraction: 0.25 })), { stage: 'retarget', fraction: 0.25 });
-  for (const stage of ['read', 'sample', 'retarget', 'compose', 'write', 'validate', 'publish']) {
+  for (const stage of ['read', 'sample', 'retarget', 'compose', 'write', 'publish']) {
     assert.equal(parseProgress(line({ event: 'progress', stage, fraction: 0 }))?.stage, stage);
   }
   assert.deepEqual(parseProgress(line({ event: 'progress', stage: 'reload', fraction: 1.5 })), { stage: null, fraction: 1 });

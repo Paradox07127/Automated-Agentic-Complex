@@ -88,10 +88,10 @@ describe('导入 pane', () => {
     const sink = pushes();
     await mount('');
     const plus = (await screen.findByRole('button', { name: '导入角色包' })) as HTMLButtonElement;
-    await act(async () => sink.push({ running: true, kind: 'package', title: 'jsspsi', stage: 'validate', fraction: 0.35 }));
+    await act(async () => sink.push({ running: true, kind: 'package', title: 'jsspsi', stage: 'write', fraction: 0.35 }));
     const run = screen.getByRole('status', { name: '导入进度' });
     expect(run.textContent).toContain('jsspsi');
-    expect(run.textContent).toContain('导入角色 │ 校验');
+    expect(run.textContent).toContain('导入角色 │ 写入角色包');
     expect(run.textContent).toContain('35%');
     expect(plus.disabled).toBe(true);
     await act(async () => sink.push(IDLE));
@@ -148,7 +148,7 @@ describe('fake bridge', () => {
     expect((await bridge.character.importState()).kind).toBe('motion');
     expect((await running).ok).toBe(true);
     off();
-    expect(seen).toEqual(['read', 'sample', 'retarget', 'write', 'validate', 'publish', 'reload', null]);
+    expect(seen).toEqual(['read', 'sample', 'retarget', 'write', 'publish', 'reload', null]);
     expect(await bridge.character.importState()).toEqual(IDLE);
   });
 
@@ -157,6 +157,6 @@ describe('fake bridge', () => {
     const off = bridge.character.onImport((s) => seen.push(s.running ? s.stage : null));
     await bridge.character.importOutfit();
     off();
-    expect(seen).toEqual(['read', 'compose', 'write', 'validate', 'publish', 'reload', null]);
+    expect(seen).toEqual(['read', 'compose', 'write', 'publish', 'reload', null]);
   });
 });

@@ -767,7 +767,7 @@ test('a fake tool\'s progress lines reach character.onImport in order through ru
 test('character.importPackage: the folder\'s name, the tool\'s stages, reload, then idle; a failed tool ends idle without reload', async () => {
   const f = fixture();
   try {
-    const lines = ['read', 'validate', 'write', 'publish'].map((stage, i) => JSON.stringify({ event: 'progress', stage, fraction: i / 4 }));
+    const lines = ['read', 'write', 'publish'].map((stage, i) => JSON.stringify({ event: 'progress', stage, fraction: i / 4 }));
     f.tool = async (_script, _args, progress) => {
       for (const line of lines) progress?.(parseProgress(line)!);
       return { last: JSON.stringify({ revision: 'r', ids: ['si'] }), status: 0, stderr: '' };
@@ -776,7 +776,7 @@ test('character.importPackage: the folder\'s name, the tool\'s stages, reload, t
     f.picks = [join(f.dir, 'jsspsi-1.2.105')];
     assert.deepEqual(await f.call('character.importPackage'), { ok: true });
     assert.deepEqual(f.pushed, [state('package', 'jsspsi-1.2.105', null, 0), state('package', 'jsspsi-1.2.105', 'read', 0),
-      state('package', 'jsspsi-1.2.105', 'validate', 0.25), state('package', 'jsspsi-1.2.105', 'write', 0.5), state('package', 'jsspsi-1.2.105', 'publish', 0.75),
+      state('package', 'jsspsi-1.2.105', 'write', 0.25), state('package', 'jsspsi-1.2.105', 'publish', 0.5),
       state('package', 'jsspsi-1.2.105', 'reload', 1), IDLE]);
     f.pushed.length = 0;
     f.tool = async () => ({ last: '', status: 2, stderr: 'progress line\narchive_unindexed_payload: runtime/extra.bin\n' });
