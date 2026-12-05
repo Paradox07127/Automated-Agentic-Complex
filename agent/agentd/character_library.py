@@ -309,14 +309,6 @@ def _file_lock(path, blocking=True, *, create=False):
         yield
 
 
-def _directory_identity(root):
-    try:
-        st = root.lstat()
-    except FileNotFoundError:
-        return None
-    return [st.st_dev, st.st_ino, st.st_ctime_ns]
-
-
 class Library:
     def __init__(self, root, catalog_name=CURRENT_CATALOG):
         self.root = Path(root).resolve()
@@ -515,16 +507,6 @@ class Library:
                 raise  # denied or transient I/O is not evidence of damage
             return None, self.damaged_root(entry)
 
-    def damage_selection(self, entry, root):
-        """Bind removal to the catalog reference and directory at the time the user saw the damage."""
-        return hashlib.sha256(json_bytes([entry['definition'], _directory_identity(root)])).hexdigest()
-
-    def _repair_selection(self, cid):
-        target = next((entry for entry in self.snapshot()["characters"] if entry["id"] == cid), None)
-        _, damaged = self.load_or_damage(target) if target is not None else (None, None)
-        need(damaged is not None, "invalid_package: the selected package is no longer damaged")
-        return self.damage_selection(target, damaged)
-
     def _retained_publication(self, entry, root):
         """The part of an untouched package needed to republish."""
         cid, ref = entry["id"], entry["definition"]
@@ -564,8 +546,7 @@ class Library:
             try:
                 _, damaged = self.load_or_damage(entry)
                 if damaged is not None:
-                    result.append({'id': entry['id'], 'definition': entry['definition']['file'],
-                                   'selection': self.damage_selection(entry, damaged)})
+                    result.append({'id': entry['id'], 'definition': entry['definition']['file']})
             except (PackageError, OSError): continue  # an unreadable or unowned path is not a recovery target
         return result
 
@@ -617,7 +598,6 @@ class Library:
             need((source / "character.json").stat().st_size <= MAX_DEFINITION_BYTES, "character_definition_too_large")
             return self.install(source, progress, replace=replace, repair=repair)
         need(source.is_file() and source.suffix.lower() == ".endfield-character", "unsupported_package_file")
-        selection = self._repair_selection(self.check(source)["id"]) if repair else None
         # In the library's own directory: the install links the stage's files there, which needs one volume.
         with self._import_stage() as stage:
             read_share = 0.6
@@ -634,13 +614,12 @@ class Library:
             staged = stage / "character.json"
             need(not staged.is_file() or staged.stat().st_size <= MAX_DEFINITION_BYTES, "character_definition_too_large")
             package = Package(stage)
-            return self.install(stage, progress, verified=package, replace=replace, repair=repair, _selection=selection)
+            return self.install(stage, progress, verified=package, replace=replace, repair=repair)
 
-    def install(self, source, progress=None, verified=None, replace=False, repair=False, *, _selection=None):
+    def install(self, source, progress=None, verified=None, replace=False, repair=False):
         # verified: source's Package, read from a private stage nothing else writes.
         # replace: the installed package of the same ID gives way to this one, whatever its version; without it that ID is refused.
         package = verified or Package(source)
-        selection = (_selection or self._repair_selection(package.id)) if repair else None
         self.root.mkdir(parents=True, exist_ok=True)
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
@@ -648,11 +627,9 @@ class Library:
             entries = before['characters']
             target = next((entry for entry in entries if entry['id'] == package.id), None)
             current, damaged = self.load_or_damage(target) if target is not None else (None, None)
-            damage_selection = self.damage_selection(target, damaged) if damaged is not None and repair else None
             if repair:
                 need(damaged is not None, 'invalid_package: the selected package is no longer damaged')
                 need(replace, 'character_installed_requires_replace')
-                need(damage_selection == selection, 'invalid_package: the selected package has changed')
             old, retained = self._survivors(before, target)
             if current is not None:
                 old.append(current)
@@ -677,7 +654,7 @@ class Library:
             if previous is not None: shutil.rmtree(previous, ignore_errors=True)
             return snapshot
 
-    def remove(self, character, cleanup=None, *, damaged_selection=None):
+    def remove(self, character, cleanup=None, *, damaged=False):
         """Publish the catalog without character and delete its package; the default moves to another character."""
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
@@ -685,12 +662,10 @@ class Library:
             entries = before['characters']
             target = next((entry for entry in entries if entry['id'] == character), None)
             need(target is not None, 'unknown_character: ' + character)
-            if damaged_selection is not None:
+            if damaged:
                 need(cleanup is None, 'invalid_payload')
                 _, root = self.load_or_damage(target)
                 need(root is not None, 'invalid_package: the selected package is no longer damaged')
-                need(self.damage_selection(target, root) == damaged_selection,
-                     'invalid_package: the selected package has changed')
             else:
                 self.load_entry(target)
                 root = self.root / 'packages' / character
@@ -707,7 +682,7 @@ class Library:
             snapshot = self.publish(remaining, before=before, retained=retained)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             shutil.rmtree(root, ignore_errors=True)
-            if damaged_selection is not None:
+            if damaged:
                 with suppress(OSError): root.parent.rmdir()
             return snapshot
 

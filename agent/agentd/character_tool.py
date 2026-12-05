@@ -66,7 +66,7 @@ def main():
     sub.add_argument('--character')
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
-    sub.add_argument('--damaged-selection', metavar='SELECTION')
+    sub.add_argument('--damaged', action='store_true', help='remove the damaged package of character')
     sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources); writes nothing")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser("compose")
@@ -92,7 +92,7 @@ def main():
             repository = Repository(args.catalog, isolate_damage=True)
             result = {'character': repository.startup(args.character)}
         elif args.command == "remove":
-            doc = Library(args.library).remove(args.character, args.cleanup, damaged_selection=args.damaged_selection)
+            doc = Library(args.library).remove(args.character, args.cleanup, damaged=args.damaged)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "check":
             library, result, seen = Library(args.library), [], set()

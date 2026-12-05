@@ -455,7 +455,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   let held = false;
   /** The last package check, until its install or the next check. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
-  type Damage = { definition: string; selection: string };
+  type Damage = { definition: string };
   let damaged = new Map<string, Damage>();
   let checkingDamage: Promise<Map<string, Damage>> | null = null;
   /** Package sizes by catalog revision and definition: an install, even at the same path, changes the revision. */
@@ -484,8 +484,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (basename(catalog) !== 'current.json' || typeof ctx.library?.runTool !== 'function') return Promise.resolve(new Map());
     checkingDamage = ctx.library.runTool('character_tool.py', ['damage', '--library', dirname(catalog)]).then((reply) => {
       if (reply.status !== 0) throw new ToolError(reply.stderr);
-      const rows = JSON.parse(reply.last) as { id: string; definition: string; selection: string }[];
-      return new Map(rows.map((row) => [row.id, { definition: row.definition, selection: row.selection }]));
+      const rows = JSON.parse(reply.last) as { id: string; definition: string }[];
+      return new Map(rows.map((row) => [row.id, { definition: row.definition }]));
     }).finally(() => { checkingDamage = null; });
     return checkingDamage;
   }
@@ -869,14 +869,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         }
         const args = ['remove', id, '--library', dirname(catalog)];
         if (removingDamage) {
-          const selected = (await scanDamage(catalog)).get(id);
-          if (selected === undefined || selected.selection !== selectedDamage?.selection) {
+          if (!(await scanDamage(catalog)).has(id)) {
             return { ok: false, reason: 'invalid_package', detail: '请重新读取角色目录后再卸载' };
           }
           if (!await ctx.confirm(`移除损坏的角色包 ${id}？\n只移除这个角色包，保留记忆、状态和会话。也可取消后重新导入。`)) {
             return { ok: false, reason: 'cancelled' };
           }
-          args.push('--damaged-selection', selected.selection);
+          args.push('--damaged');
         }
         if (intent !== null) args.push('--cleanup', dirname(runtime!), intent);
         const reply = await ctx.library!.runTool('character_tool.py', args);

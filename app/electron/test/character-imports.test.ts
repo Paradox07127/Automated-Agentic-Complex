@@ -978,9 +978,8 @@ function catalog(f: Fixture, ids: string[], def: string) {
 const removed = (ids: string[]): ToolResult => ({ last: JSON.stringify({ revision: 'r', ids }), status: 0, stderr: '' });
 
 const DAMAGED_DEFINITION = 'packages/si/1.0.0/character.json';
-const DAMAGED_SELECTION = '0'.repeat(64);
 const foundDamage = (present: boolean): ToolResult => ({
-  last: JSON.stringify(present ? [{ id: 'si', definition: DAMAGED_DEFINITION, selection: DAMAGED_SELECTION }] : []), status: 0, stderr: '',
+  last: JSON.stringify(present ? [{ id: 'si', definition: DAMAGED_DEFINITION }] : []), status: 0, stderr: '',
 });
 
 test('character.removePackage of another character runs character_tool remove while holding the switch, refreshes the roster and the preview', async () => {
@@ -1559,7 +1558,7 @@ for (const damaged of [false, true]) {
       f.switcher.emptied = () => { emptied++; };
       f.tool = (_script, args) => {
         if (args[0] === 'damage') return foundDamage(true);
-        assert.ok(args.includes(damaged ? '--damaged-selection' : '--cleanup'));
+        assert.ok(args.includes(damaged ? '--damaged' : '--cleanup'));
         publishFixture(f, []);
         return failedToolReply();
       };
