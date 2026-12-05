@@ -34,6 +34,9 @@ export interface PanelOptions {
   log(line: string): void;
   /** The page's navigation, edit menu and error log guards; absent leaves them off. */
   guard?: WebGuardPorts;
+  /** The windows she is drawn behind, in the placement space: the page is cut out under them and passes clicks there.
+   *  Absent, the panel stays in front. */
+  covers?(): Rect[];
 }
 
 const FREEZE_SLOP = 12;
@@ -100,6 +103,9 @@ export class DesktopPanel implements FollowPanel {
   private replaying = false;
   private lastPollKey: string | null = null;
   private glideTimer: ReturnType<typeof setInterval> | null = null;
+  /** The cut-out path in the page now, and its insertCSS key. */
+  private clipPath = '';
+  private clipCss: Promise<string> | null = null;
 
   constructor(options: PanelOptions) {
     this.o = options;
@@ -148,6 +154,11 @@ export class DesktopPanel implements FollowPanel {
       if (!e.isMainFrame || e.isSameDocument) return;
       page.end();
       this.alive = false;
+    });
+    // A new document has none of the old one's inserted CSS.
+    contents.on('dom-ready', () => {
+      this.clipPath = '';
+      this.clipCss = null;
     });
     // A crashed page loads again; until it reports regions and the owner's frame, the panel is hidden.
     contents.on('render-process-gone', () => {
@@ -386,12 +397,14 @@ export class DesktopPanel implements FollowPanel {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
     const b = win.getBounds(), m = this.o.cursor(), passAll = this.o.passAll();
+    const holes = this.holes(b);
+    this.clip(win.webContents, holes);
     const regionsKey = this.regions.map((r) => `${r.x},${r.y},${r.width},${r.height}`).join(';');
-    const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${regionsKey},${this.isKey ? 1 : 0},${this.pressedInRegion ? 1 : 0},${passAll ? 1 : 0}`;
+    const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${regionsKey},${this.isKey ? 1 : 0},${this.pressedInRegion ? 1 : 0},${passAll ? 1 : 0},${this.clipPath}`;
     if (keyNow === this.lastPollKey && this.thawFrom === null) return;
     this.lastPollKey = keyNow;
     const x = m.x - b.x, y = m.y - b.y;
-    const inside = this.regions.some((r) => within(r, x, y));
+    const inside = this.regions.some((r) => within(r, x, y)) && !holes.some((h) => within(h, x, y));
     const interactive = !passAll && (inside || this.pressedInRegion);
     if (this.ignoring === interactive) {
       this.ignoring = !interactive;
@@ -413,6 +426,38 @@ export class DesktopPanel implements FollowPanel {
       this.frozen = false;
       this.lastPollKey = null;
     }
+  }
+
+  /** The parts of the window `b` (DIPs) under `covers`, in its page's CSS px from its top-left. */
+  private holes(b: Rectangle): { x: number; y: number; width: number; height: number }[] {
+    return (this.o.covers?.() ?? []).flatMap((c) => {
+      const d = this.o.toDip(c);
+      const x = Math.max(d.x - b.x, 0), y = Math.max(d.y - b.y, 0);
+      const width = Math.min(d.x + d.width - b.x, b.width) - x, height = Math.min(d.y + d.height - b.y, b.height) - y;
+      return width > 0 && height > 0 ? [{ x, y, width, height }] : [];
+    });
+  }
+
+  /** Cuts the page out under `holes`, as her renderer cuts her out under the same windows. */
+  private clip(contents: WebContents, holes: { x: number; y: number; width: number; height: number }[]): void {
+    // Under evenodd two overlapping holes would show again where they overlap: they go in as disjoint bands.
+    const ys = [...new Set(holes.flatMap((h) => [h.y, h.y + h.height]))].sort((a, b) => a - b);
+    let path = '';
+    for (let j = 1; j < ys.length; j += 1) {
+      const top = ys[j - 1]!, h = ys[j]! - top;
+      const runs = holes.filter((r) => r.y <= top && r.y + r.height > top).map((r) => [r.x, r.x + r.width] as const).sort((a, b) => a[0] - b[0]);
+      for (let i = 0; i < runs.length;) {
+        const lo = runs[i]![0];
+        let hi = runs[i]![1];
+        for (i += 1; i < runs.length && runs[i]![0] <= hi; i += 1) hi = Math.max(hi, runs[i]![1]);
+        path += `M${lo} ${top}h${hi - lo}v${h}h${lo - hi}Z`;
+      }
+    }
+    if (path === this.clipPath) return;
+    this.clipPath = path;
+    const old = this.clipCss;
+    this.clipCss = path ? contents.insertCSS(`html { clip-path: path(evenodd, 'M0 0H99999V99999H0Z${path}') !important; }`).catch(() => '') : null;
+    if (old) void old.then((key) => contents.removeInsertedCSS(key)).catch(() => {});
   }
 
   /** `pointer`: where the pointer was at the press. */

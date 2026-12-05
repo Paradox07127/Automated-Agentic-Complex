@@ -397,6 +397,8 @@ export class HostLink {
   get characterSwitching(): boolean { return this.characterRequest !== null; }
   /** `hit` of the last C3 `cursor` sent on the current connection; false before one. */
   get lastCursorHit(): boolean { return this.conn?.lastCursor?.hit === true; }
+  /** The windows she is drawn behind (setHitExclusions' `above`), in global points; none without a handshaken avatar. */
+  get coveredBy(): readonly Box[] { return this.conn?.hello != null ? this.conn.above : []; }
 
   on(listener: (e: LinkEvent) => void): () => void {
     this.listeners.add(listener);

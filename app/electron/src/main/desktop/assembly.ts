@@ -70,6 +70,8 @@ export interface DesktopOptions {
   avatarHidden(): boolean;
   /** The front app is fullscreen in the attention sampler's last sample. */
   frontFullscreen(): boolean;
+  /** The windows she is drawn behind, in the placement space; the bubble and chip go behind them with her. */
+  covers?(): Rect[];
   /** The bust framing her last pipeline report has in effect; null or left out, her full figure. */
   bust?(): Bust | null;
   /** Her character and appearance. */
@@ -200,6 +202,7 @@ export class DesktopAssembly {
         kind, route, url: options.url(route), aliveOn, makeWindow: () => options.makeWindow(kind), toDip: options.toDip,
         cursor: options.cursorDip, mouse: options.mouse, register: (contents, page) => options.register(contents, page, this.ops(p)),
         unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll,
+        ...(options.covers && (kind === 'bubble' || kind === 'chip') && { covers: options.covers }),
       });
       p.onVisibility = () => {
         this.kick();
