@@ -115,8 +115,8 @@ test('characters: empty, fallback on unknown selection, and the library errors',
     renderEnabled: false });
 });
 
-/** A library of `aster` (bundle entry with `vulkan_frame`), `birch` (unless `framed` names it, only the old name `d3d11_frame`
- * and a stale `vulkan/frame.bin` on disk) and text-only `aide`. */
+/** A library of `aster` (bundle entry with `vulkan_frame`), `birch` (unless `framed` names it, no `vulkan_frame`, only a stale
+ * `vulkan/frame.bin` on disk) and text-only `aide`. */
 function writeVulkanLibrary(dir: string, framed = ['aster']): { catalog: string; aster: string; birch: string } {
   const library = join(dir, 'library');
   const write = (file: string, value: unknown) => {
@@ -130,8 +130,7 @@ function writeVulkanLibrary(dir: string, framed = ['aster']): { catalog: string;
     write(`packages/${id}/${id[0]!.repeat(64)}/character.json`, { id, display: { name: { 'zh-Hans': id } },
       components: { render: { native_bundle: ref('runtime/bundle.json') } } });
     write(`packages/${id}/${id[0]!.repeat(64)}/runtime/bundle.json`, { schema: 'metal-native-character-bundle/v1', characters: [{ id,
-      graph: ref(`characters/${id}/graph/frame-graph.json`), ...(framed.includes(id) ? { vulkan_frame: ref(`characters/${id}/vulkan/frame.bin`) }
-        : { d3d11_frame: ref(`characters/${id}/d3d11/frame.bin`) }) }] });
+      graph: ref(`characters/${id}/graph/frame-graph.json`), ...(framed.includes(id) ? { vulkan_frame: ref(`characters/${id}/vulkan/frame.bin`) } : {}) }] });
   }
   write(`packages/birch/${'birch'[0]!.repeat(64)}/runtime/characters/birch/vulkan/frame.bin`, 'stale');
   write(`packages/aide/${'a'.repeat(64)}/character.json`, { id: 'aide', display: { name: { 'zh-Hans': 'aide' } }, components: {} });

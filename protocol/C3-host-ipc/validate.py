@@ -1503,7 +1503,7 @@ def main():
         return 1 if bad else 0
     examples = Path(__file__).resolve().parent / "examples"
     failures = passed = 0
-    # pending/: examples of rules the bridge and Companion do not handle yet, kept out of the host-link and Swift example tests.
+    # pending/: examples of rules the renderer and the shell do not handle yet; no host-link run sends them.
     for f in sorted(examples.glob("*.ndjson")) + sorted((examples / "pending").glob("*.ndjson")):
         errors = check_lines(f.read_bytes(), direction_of(f), session=True)
         if errors:

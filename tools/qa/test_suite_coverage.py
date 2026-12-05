@@ -26,6 +26,12 @@ class SuiteCoverageTest(unittest.TestCase):
         tracked = subprocess.run(['git', 'ls-files', '-z'], cwd=REPO, capture_output=True, text=True, check=True).stdout.split('\0')
         self.assertEqual(unplaced(tracked, suites, REPO, ALLOWED), [])
 
+    @unittest.skipUnless((REPO / 'private/suites.json').exists(), 'a public checkout lacks the private suites')
+    def test_every_tracked_private_test_file_has_a_suite(self):
+        listed = subprocess.run(['git', '-C', str(REPO / 'private'), 'ls-files', '-z'], capture_output=True, text=True, check=True).stdout
+        tracked = [Path('private', f).as_posix() for f in listed.split('\0') if f]
+        self.assertEqual(unplaced(tracked, gate.load_suites()['suites'], REPO, ALLOWED), [])
+
     def test_a_suite_names_the_repo_files_its_tests_read_by_relative_path(self):
         # --changed and the result cache see only `paths`; a test reading '../../x' outside them goes stale silently.
         # Files the installer under test reads for it (install_hooks.py's imports) are not found here.
