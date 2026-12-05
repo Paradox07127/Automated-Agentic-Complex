@@ -98,7 +98,7 @@ def _motion_prefs_ok(body):
 MAX_COORDINATE = 100000  # C3's bound on a global point
 SCENE_WINDOWS, SCENE_SEGMENTS = 16, 8
 SCENE_KEYS = {"display_id", "y_down", "play", "body", "visual", "her", "attached_visible", "window_drag", "front", "windows"}
-WINDOW_KEYS = {"window_id", "generation", "display_id", "order", "frame", "edges", "changed"}
+WINDOW_KEYS = {"window_id", "generation", "display_id", "order", "frame", "edges"}
 
 
 def _finite(value, bound=MAX_COORDINATE):
@@ -143,8 +143,7 @@ def _scene_ok(scene):
         and isinstance(windows, list) and len(windows) <= SCENE_WINDOWS and all(
             isinstance(w, dict) and set(w) == WINDOW_KEYS and _id31(w["window_id"]) and _id31(w["generation"])
             and type(w["display_id"]) is int and 0 <= w["display_id"] < 2**32
-            and type(w["order"]) is int and 0 <= w["order"] < 2**31 and _box_ok(w["frame"]) and _edges_ok(w["edges"])
-            and w["changed"] in ("new", "raised", "moved", None) for w in windows)
+            and type(w["order"]) is int and 0 <= w["order"] < 2**31 and _box_ok(w["frame"]) and _edges_ok(w["edges"]) for w in windows)
 
 
 class CharacterMixin:

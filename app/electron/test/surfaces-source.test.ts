@@ -171,7 +171,7 @@ test('a reply\'s mask ids follow the window\'s frame on later reads; a drag show
   s.moved([{ id: 640, x: 260, y: 100, w: 900, h: 700 }]);
   await s.step(100);
   assert.deepEqual(s.pose()?.rects, [{ x: 260, y: 100, w: 900, h: 700 }]);
-  assert.deepEqual(s.scenes.slice(posted).map((p) => p.scene?.windows[0]?.changed), ['moved']);
+  assert.deepEqual(s.scenes.slice(posted).map((p) => p.scene?.windows[0]?.frame.x), [260], 'one scene tells the move');
   s.message({ type: 'drag', phase: 'begin' });
   await s.step(20);
   assert.deepEqual(s.pose()?.rects, []);

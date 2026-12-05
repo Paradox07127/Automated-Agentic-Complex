@@ -405,7 +405,7 @@ export class SurfaceSource {
     const key = sceneKey(scene), last = this.sceneQueued;
     const due = scene !== null && (c.recheckDue && fresh || now - last.at >= SCENE.heartbeat);
     // While only she moves, at most every SCENE.walkGap.
-    const gap = scene !== null && (scene.window_drag || scene.windows.some((w) => w.changed !== null)) ? SCENE.gap : SCENE.walkGap;
+    const gap = scene !== null && (scene.window_drag || c.changes.size > 0) ? SCENE.gap : SCENE.walkGap;
     const changed = key !== last.key && (now - last.at >= gap || (scene?.her ?? null) !== last.her);
     if (due || changed) {
       c.recheckDue = false;
@@ -433,7 +433,7 @@ export class SurfaceSource {
       attached_visible: attached ? visibleShare(body, c.tracking?.attachedAbove ?? []) : null,
       window_drag: pressed !== null && c.pressMoved,
       front: this.front(c, input, body),
-      windows: sceneWindows(c.coverSurfaces.all, c.changes, body, visual),
+      windows: sceneWindows(c.coverSurfaces.all, body, visual),
     };
   }
 
@@ -464,11 +464,8 @@ export class SurfaceSource {
     this.posting = true;
     const c = next.conn, scene = next.scene;
     if (c && scene) {
-      // What this scene tells goes out once.
-      for (const [id, change] of c.changes) {
-        const w = scene.windows.find((x) => x.window_id === id);
-        if (!w || w.changed === change) c.changes.delete(id);
-      }
+      // The window changes since the last post shorten the gap to the next one only.
+      c.changes.clear();
       if (scene.her === 'dropped') c.dropped = false;
     }
     this.sceneSeq += 1;

@@ -18,9 +18,7 @@ export const restWindowPose: WindowPose = { rects: [], peek: 0, push: 0, climb: 
 export type WindowChange = 'new' | 'raised' | 'moved';
 export type Her = 'free' | 'dragging' | 'dropped' | 'attached';
 
-export interface SceneWindow extends Pick<SurfaceWindow, 'window_id' | 'generation' | 'display_id' | 'order' | 'frame' | 'edges'> {
-  changed: WindowChange | null;
-}
+export type SceneWindow = Pick<SurfaceWindow, 'window_id' | 'generation' | 'display_id' | 'order' | 'frame' | 'edges'>;
 
 export interface WindowScene {
   display_id: number | null;
@@ -102,12 +100,11 @@ export function visibleShare(body: Box, rects: readonly Box[]): number {
   return Math.min(1, Math.max(0, 1 - unionArea(parts) / (body.w * body.h)));
 }
 
-/** The listed windows near her, front to back, at most SCENE.maxWindows; `changed` keyed by window id. */
-export function sceneWindows(windows: readonly SurfaceWindow[], changed: ReadonlyMap<number, WindowChange>, body: Box, visual: Box): SceneWindow[] {
+/** The listed windows near her, front to back, at most SCENE.maxWindows. */
+export function sceneWindows(windows: readonly SurfaceWindow[], body: Box, visual: Box): SceneWindow[] {
   const reach = boxGrow(boxUnion(body, visual), 0.7 * body.w);
   return windows.filter(w => boxIntersection(w.frame, reach)).slice(0, SCENE.maxWindows).map(w => ({
-    window_id: w.window_id, generation: w.generation, display_id: w.display_id, order: w.order, frame: w.frame, edges: w.edges,
-    changed: changed.get(w.window_id) ?? null }));
+    window_id: w.window_id, generation: w.generation, display_id: w.display_id, order: w.order, frame: w.frame, edges: w.edges }));
 }
 
 /** What decides whether a scene changed: geometry on a SCENE.keyGrid grid; only `her` while she is dragged. */
