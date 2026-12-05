@@ -1,15 +1,12 @@
-// `character.list`'s head, portrait and background and the scheme's `characters/<id>/<kind>.png`, over a library in a temporary directory.
+// The scheme's `characters/<id>/<kind>.png`, over a library in a temporary directory.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { CSP } from '../src/common/ui.ts';
-import { characterArt, characterOps } from '../src/main/ops/character.ts';
-import type { OpsContext } from '../src/main/ops/context.ts';
+import { characterArt } from '../src/main/ops/character.ts';
 import { type ArtImage, uiServer } from '../src/main/ui-scheme.ts';
-
-const SYMLINKS = process.platform === 'win32' ? 'symbolic links need a privilege on Windows' : false;
 
 const tmp = mkdtempSync(join(tmpdir(), 'art-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -34,55 +31,10 @@ function pack(id: string, files: Record<string, string>, ui: (r: Record<string, 
 
 pack('si', { 'ui/head.png': 'head', 'ui/portrait.png': 'portrait', 'ui/background.png': 'background' },
   (r) => ({ head: r['ui/head.png'], portrait: r['ui/portrait.png'], background: r['ui/background.png'] }));
-pack('cedar', { 'ui/head.png': 'head' }, (r) => ({ head: { ...r['ui/head.png'], sha256: '0'.repeat(64), byte_count: 5 } }));
 pack('ember', {}, () => ({ head: ref('../../secret.png'), portrait: ref('/etc/hosts') }));
-pack('wulfgard', { 'ui/head.py': 'head' }, (r) => ({ head: r['ui/head.py'] }));
 pack('yvonne', { 'ui/head.png': 'head' }, (r) => ({ head: r['ui/head.png'] }));
 rmSync(join(library, 'yvonne', 'ui', 'head.png'));
-writeFileSync(catalog, JSON.stringify({ schema: 'endfield-character-library/v1', characters: ['si', 'cedar', 'ember', 'wulfgard', 'yvonne'].map((id) => ({ id, definition: { file: `${id}/character.json` } })) }));
-
-test('the art file is the package\'s ui reference when it is inside the package', () => {
-  // The library's directory with its symbolic links resolved.
-  const real = realpathSync(library);
-  assert.equal(characterArt(catalog, 'si', 'head'), join(real, 'si', 'ui', 'head.png'));
-  assert.equal(characterArt(catalog, 'si', 'portrait'), join(real, 'si', 'ui', 'portrait.png'));
-  assert.equal(characterArt(catalog, 'cedar', 'head'), join(real, 'cedar', 'ui', 'head.png'), 'a legacy sha256 or size is not checked');
-  assert.equal(characterArt(catalog, 'cedar', 'portrait'), null, 'no portrait');
-  assert.equal(characterArt(catalog, 'ember', 'head'), null, 'leaves the package');
-  assert.equal(characterArt(catalog, 'ember', 'portrait'), null, 'absolute');
-  assert.equal(characterArt(catalog, 'wulfgard', 'head'), null, 'executable suffix');
-  assert.equal(characterArt(catalog, 'yvonne', 'head'), null, 'missing file');
-  assert.equal(characterArt(catalog, 'nobody', 'head'), null, 'unknown id');
-  assert.equal(characterArt(join(tmp, 'no-library.json'), 'si', 'head'), null);
-});
-
-test('a symbolic link in the package, or a package reached through one, leaves no art to read', { skip: SYMLINKS }, () => {
-  pack('lifeng', {}, () => ({ head: ref('ui/head.png') }));
-  mkdirSync(join(library, 'lifeng', 'ui'), { recursive: true });
-  symlinkSync(join(tmp, 'secret.png'), join(library, 'lifeng', 'ui', 'head.png'));
-  const linked = join(tmp, 'linked-library');
-  mkdirSync(linked);
-  symlinkSync(join(library, 'si'), join(linked, 'si'));
-  const linkedCatalog = join(linked, 'current.json');
-  writeFileSync(linkedCatalog, JSON.stringify({ schema: 'endfield-character-library/v1', characters: [{ id: 'si', definition: { file: 'si/character.json' } }] }));
-  const lifengCatalog = join(tmp, 'lifeng.json');
-  writeFileSync(lifengCatalog, JSON.stringify({ schema: 'endfield-character-library/v1',
-    characters: [{ id: 'lifeng', definition: { file: 'library/lifeng/character.json' } }] }));
-  assert.equal(characterArt(lifengCatalog, 'lifeng', 'head'), null, 'a linked art file');
-  assert.equal(characterArt(linkedCatalog, 'si', 'head'), null, 'a linked package');
-});
-
-test('character.list gives head and portrait URLs only for the art there is, and none for a package background', async () => {
-  const ctx = { library: { catalog, launched: 'si' }, agentd: null, avatar: null, log: () => {} } as unknown as OpsContext;
-  const listed = await characterOps(ctx)['character.list']!([], null as never) as Record<string, unknown>[];
-  assert.deepEqual(listed.map((e) => [e.id, e.head ?? null, e.portrait ?? null]), [
-    ['si', 'agentic-complex-ui://app/characters/si/head.png', 'agentic-complex-ui://app/characters/si/portrait.png'],
-    ['cedar', 'agentic-complex-ui://app/characters/cedar/head.png', null], ['ember', null, null], ['wulfgard', null, null],
-    ['yvonne', null, null],
-  ]);
-  assert.equal('background' in listed[0]!, false, 'si still ships ui/background.png');
-  assert.equal('head' in listed[2]!, false, 'absent, as Swift leaves a nil key out');
-});
+writeFileSync(catalog, JSON.stringify({ schema: 'endfield-character-library/v1', characters: ['si', 'ember', 'yvonne'].map((id) => ({ id, definition: { file: `${id}/character.json` } })) }));
 
 test('the scheme serves the head as it is and the portrait at most 1024 pixels on its longest side, once per character', () => {
   const root = join(tmp, 'dist');

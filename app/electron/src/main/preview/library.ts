@@ -19,7 +19,7 @@ type Json = Record<string, unknown>;
 class MotionError extends Error {}
 
 /** The library entry's package, or null when the catalog has no such character. */
-export function loadMotionLibrary(catalog: string, characterID: string, platform: ShellPlatform = 'mac'): MotionLibrary | null {
+export function loadMotionLibrary(catalog: string, characterID: string, platform: ShellPlatform): MotionLibrary | null {
   const onEscape = () => new MotionError('motion_path_escape');
   const onDocument = () => new MotionError('motion_document');
   const character = loadCatalogCharacter(catalog, characterID, { realpath: true, onEscape, onNonObject: onDocument });

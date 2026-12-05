@@ -126,7 +126,6 @@
   {"row": "character-library", "token": "character.json", "files": ["characters/agentic_complex_build/motion_graph.py"]},
   {"row": "character-library", "token": "actions.json", "files": ["characters/agentic_complex_build/motion_import/prune.py"]},
   {"row": "character-library", "token": "blend-times.json", "files": ["characters/agentic_complex_build/motion_import/prune.py"]},
-  {"row": "character-library", "token": "character.json", "files": ["characters/agentic_complex_build/motion_import/prune.py"]},
   {"row": "character-library", "token": "composites.json", "files": ["characters/agentic_complex_build/motion_import/prune.py"]},
   {"row": "character-library", "token": "intent-motion-map.json", "files": ["characters/agentic_complex_build/motion_import/prune.py"]},
   {"row": "character-library", "token": "motion-metadata.json", "files": ["characters/agentic_complex_build/motion_import/prune.py"]},

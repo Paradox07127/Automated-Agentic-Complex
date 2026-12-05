@@ -15,7 +15,6 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_character_library import fixture, tool_command
-from character_library import write_json
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO / "characters/packaging"), str(REPO / "characters"),
@@ -25,15 +24,10 @@ NUMPY = importlib.util.find_spec("numpy") is not None
 needs_numpy = unittest.skipUnless(NUMPY, "the importer needs numpy; run with .local/venvs/pipeline/bin/python3")
 
 
-def motion_fixture(root, cid="fixture", rows=1, rig=None, imported=(), motion=None, stale=()):
+def motion_fixture(root, cid="fixture", rows=1, rig=None):
     """test_character_library's package with a runtime the importer can extend: a rig, one idle clip and the action files.
 
-    imported: (actions.json row, provenance report) pairs written as an earlier import would have left them.
-    motion: {"clips": {name: (length, loop)}} archive clips after idle, {"animation"|"interaction": {file: document}} data files
-    that replace or follow the default ones, a None document leaving that file out, {"metadata": {name: fields}} replacing
-    fields of a clip's metadata. A rig with nodes gets test_vmd_import's humanoid.json of it by default.
-    stale: runtime paths of packaged files that no runtime document names."""
-    motion = motion or {}
+    A rig with nodes gets test_vmd_import's humanoid.json of it."""
     doc = fixture(root, cid)
     shutil.rmtree(root / "runtime"); runtime = root / "runtime"
     def put(path, value, base=""):
@@ -41,10 +35,9 @@ def motion_fixture(root, cid="fixture", rows=1, rig=None, imported=(), motion=No
         target = runtime / path; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(data)
         return dict(file=path[len(base):], sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
     source = put("render/source.json", {"schema": "endfield-native-character-manifest-v1", "draws": []})
-    lengths = {"idle": (1.0, True), **motion.get("clips", {})}
+    lengths = {"idle": (1.0, True)}
     clips = [dict(put("clips/%s.json" % name, {"schema": "metal-actor-clip-v1", "name": name,
-        "keys": put("clips/%s.keys" % name, b"EFKEY001"), "oracle": put("clips/%s.oracle" % name, b"EFPOSE01"),
-        **motion.get("metadata", {}).get(name, {})}),
+        "keys": put("clips/%s.keys" % name, b"EFKEY001"), "oracle": put("clips/%s.oracle" % name, b"EFPOSE01")}),
         name=name, length=length, loop=loop) for name, (length, loop) in lengths.items()]
     archive = put("actor.json", {"schema": "metal-actor-source-export-v1", "source_bundle_sha256": "0" * 64,
         "rig": put("rig.json", rig or {"schema": "metal-actor-rig-v1", "nodes": []}),
@@ -55,11 +48,9 @@ def motion_fixture(root, cid="fixture", rows=1, rig=None, imported=(), motion=No
     if rig and rig["nodes"]:
         from test_vmd_import import humanoid_map
         humanoid = {"humanoid.json": humanoid_map(rig)}
-    animation = {"actions.json": actions([row(i) for i in range(rows)] + [x for x, _ in imported]),
-                 "intent-motion-map.json": {"clips": {"idle": {}}}, **humanoid, **motion.get("animation", {})}
-    interaction = {"actions.json": actions([]), "motion-metadata.json": {"clips": {}}, "blend-times.json": {"clips": {}},
-                   **motion.get("interaction", {})}
-    animation, interaction = ({k: v for k, v in data.items() if v is not None} for data in (animation, interaction))
+    animation = {"actions.json": actions([row(i) for i in range(rows)]),
+                 "intent-motion-map.json": {"clips": {"idle": {}}}, **humanoid}
+    interaction = {"actions.json": actions([]), "motion-metadata.json": {"clips": {}}, "blend-times.json": {"clips": {}}}
     named = lambda path, value, base: {"file": put(path, value, base)["file"]}
     pack = put("pack.json", {"schema": "endfield-character-pack/v1", "id": cid, "render": {"manifest": {"file": "source.json"}},
         "appearances": [{"id": "default"}],
@@ -71,11 +62,7 @@ def motion_fixture(root, cid="fixture", rows=1, rig=None, imported=(), motion=No
         library=put("programs.json", {"schema": "metal-program-library-v1", "programs": []}),
         graph=put("graph.json", {"schema": "metal-frame-graph-v1", "manifest_sha256": source["sha256"], "passes": []}),
         lighting=put("lighting.json", {"schema": "metal-product-lighting/v1", "sphere_source": put("sphere.json", {})}))
-    for path in stale: put(path, b"stale")
     put("bundle.json", {"schema": "metal-native-character-bundle/v1", "characters": [entry]})
-    for action, report in imported:
-        path = root / "provenance" / ("vmd-%s.json" % action["id"][len("mmd_"):]); path.parent.mkdir(exist_ok=True)
-        write_json(path, report)
 
 
 class MotionToolTests(unittest.TestCase):

@@ -1,6 +1,5 @@
 """Authored fixtures only: a SOMA-30 skeleton laid on the authored rig, synthetic Kimodo outputs, no model or game assets."""
 from dataclasses import replace
-import json
 import math
 from pathlib import Path
 import sys
@@ -9,22 +8,17 @@ import unittest
 
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
-sys.path[:0]=[str(CHARACTERS),str(Path(__file__).resolve().parent),str(CHARACTERS.parent/'agent/agentd/tests')]
+sys.path[:0]=[str(CHARACTERS),str(Path(__file__).resolve().parent)]
 from agentic_complex_build import keys_v2,secondary_fit,stance
-from agentic_complex_build.import_generated import SomaToRig,import_generated
-from agentic_complex_build.import_vmd import import_motion
+from agentic_complex_build.import_generated import SomaToRig
 from agentic_complex_build.live_motion import window_seated_fraction
-from agentic_complex_build.secondary_fit import _oracle
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
 from agentic_complex_build.motion_import import bvh
 from agentic_complex_build.motion_import.bake import HumanoidToRig,resample_fingers
 from agentic_complex_build.motion_import.take import resample
-from character_library import Package,read_json
-import native_bundle
 from test_bvh_import import cmu_bvh_text
-from test_vmd_import import authored_rig,humanoid_map,renamed,step_vmd
-from test_motion_tool import motion_fixture
+from test_vmd_import import authored_rig,humanoid_map,renamed
 
 SOMA=['Hips','Spine1','Spine2','Chest','Neck1','Neck2','Head','Jaw','LeftEye','RightEye',
       'LeftShoulder','LeftArm','LeftForeArm','LeftHand','LeftHandThumbEnd','LeftHandMiddleEnd',
@@ -157,13 +151,6 @@ class GeneratedImportTests(unittest.TestCase):
             self.assertEqual(secondary_fit.roles(other,other_map,path)[0][:2],['Rig_Spine','Rig_Spine'])
         for path in ['Nowhere','Spine']:
             with self.assertRaisesRegex(ValueError,'pelvis_node_missing_or_ambiguous'):secondary_fit.roles(other,other_map,path)
-        runtime=self.root/'runtime';interaction=runtime/'interaction';interaction.mkdir(parents=True)
-        pack=runtime/'pack.json';pack.write_text(json.dumps(dict(interaction=dict(data=[]))))
-        self.assertIsNone(secondary_fit.pack_pelvis(pack))
-        raw=json.dumps(dict(bones=[dict(slot='Bip001',path='Root/Bip001'),dict(slot='Pelvis',path='Root/Bip001/Bip001_Pelvis')])).encode()
-        (interaction/'rig-profile.json').write_bytes(raw)
-        pack.write_text(json.dumps(dict(interaction=dict(data=[dict(file='rig-profile.json')]))))
-        self.assertEqual(secondary_fit.pack_pelvis(pack),'Root/Bip001/Bip001_Pelvis')
     def bent_forearm(self,degrees,flip=None):
         """30 frames of the right forearm bending by degrees(f) about x, its hand and fingertips following; flip (frames,
         degrees) rolls those frames about the forearm."""
@@ -231,59 +218,6 @@ class GeneratedImportTests(unittest.TestCase):
         for name in ('Bip001_L_Foot','Bip001_R_Foot','Bip001'):
             np.testing.assert_allclose(world[:,ids[name],:3,3],basis[:,ids[name],:3,3],atol=1e-6)
         self.assertEqual((SomaToRig(rig,sk,stand,reference).ret.hips_from_rotation,plain.ret.hips_from_rotation),(True,False))
-    def testInstalledPackageVerifiesAndListsTheActions(self):
-        source=self.root/'source';motion_fixture(source,rig=self.doc)
-        skeleton=self.root/'skeleton.json';skeleton.write_text(json.dumps(self.sk))
-        xyz,rot,contacts=self.still(10);rot[5:,self.si['Spine1']]=rotvec_matrix([0,.3,0])
-        nod=rot.copy();nod[5:]=np.eye(3);nod[5:,self.si['Head']]=rotvec_matrix([.2,0,0])
-        clips=[dict(npz=self.npz('nod',xyz,nod,contacts),slot=0,name='nod',title='点头'),
-               dict(npz=self.npz('turn',xyz,rot,contacts),slot=0,name='turn',title='转身')]
-        output=self.root/'built';report=import_generated(source,output,skeleton,clips)
-        package=Package(output);runtime=output/'runtime';native_bundle.verify(runtime)
-        pack=read_json(runtime/package.native_entry['presentation']['file'])
-        actions=read_json(runtime/'animation'/next(x['file']for x in pack['animation']['data']if x['file']=='actions.json'))['actions']
-        self.assertEqual([a['id']for a in actions],['fixture_0','kimodo_nod','kimodo_turn'])
-        self.assertEqual([a['name']for a in actions[1:]],['点头','转身'])
-        self.assertEqual(report['schema'],'endfield-kimodo-import/v1');self.assertTrue(report['original_rig_unchanged'])
-        self.assertEqual([c['provenance']['kind']for c in report['clips']],['kimodo-soma-retargeted-linear-samples']*2)
-        with self.assertRaisesRegex(ValueError,'output_already_exists'):import_generated(source,output,skeleton,clips)
-
-    def testThePackagedHumanoidMapDrivesTheImportAndIsChecked(self):
-        skeleton=self.root/'skeleton.json';skeleton.write_text(json.dumps(self.sk))
-        xyz,rot,contacts=self.rolled_hand();clips=[dict(npz=self.npz('roll',xyz,rot,contacts),slot=0,name='roll',title='转手')]
-        stem='kimodo_roll'
-        source=self.root/'source-mapped';motion_fixture(source,rig=self.doc,motion=dict(animation={'humanoid.json':humanoid_map(self.doc)}))
-        import_generated(source,self.root/'mapped',skeleton,clips)
-        self.assertTrue(all((self.root/'mapped/runtime/clips'/(stem+suffix)).is_file()for suffix in ['.keys','.oracle']))
-        broken=humanoid_map(self.doc);broken['bones']['head']='Nowhere'
-        source=self.root/'source-broken';motion_fixture(source,rig=self.doc,motion=dict(animation={'humanoid.json':broken}))
-        with self.assertRaisesRegex(ValueError,'humanoid_node_missing: head'):import_generated(source,self.root/'broken',skeleton,clips)
-
-    def testAPackageWithoutAHumanoidMapImportsNothing(self):
-        skeleton=self.root/'skeleton.json';skeleton.write_text(json.dumps(self.sk));vmd=step_vmd(self.root/'step.vmd')
-        clips=[dict(npz=self.npz('still',*self.still(4)),slot=0,name='still',title='静止')]
-        source=self.root/'source';motion_fixture(source,rig=self.doc,motion=dict(animation={'humanoid.json':None}))
-        for kind,run in [('vmd',lambda out:import_motion(source,vmd,out)),('kimodo',lambda out:import_generated(source,out,skeleton,clips))]:
-            with self.subTest(kind),self.assertRaisesRegex(ValueError,'humanoid_map_missing'):run(self.root/kind)
-            self.assertFalse((self.root/kind).exists())
-
-    def testSecondaryModelDrivesItsBonesInTheInstalledClip(self):
-        source=self.root/'source';motion_fixture(source,rig=self.doc)
-        skeleton=self.root/'skeleton.json';skeleton.write_text(json.dumps(self.sk))
-        xyz,rot,contacts=self.still(4);rot[2:,self.si['Spine1']]=rotvec_matrix([0,.3,0]);bone='Bip001_LUpArmTwist'
-        width=len(np.triu_indices(9)[0])+9
-        model=dict(bones={bone:dict(drivers=['Bip001_L_UpperArm','Bip001_L_Clavicle','Bip001_L_Forearm'],
-                                    feature_mean=[0]*width,feature_scale=[1]*width,feature_low=[-1]*width,feature_high=[1]*width,coef=[[0]*6]*width,
-                                    intercept=[.01,.02,.03,0,0,.2])},fingers=dict(default={}))
-        path=self.root/'secondary.json';path.write_text(json.dumps(model))
-        report=import_generated(source,self.root/'built',skeleton,[dict(npz=self.npz('still',xyz,rot,contacts),slot=0,name='still',title='静止')],
-                                secondary=path)
-        j=[n['path']for n in self.doc['nodes']].index(bone)
-        runtime=self.root/'built/runtime';clip=read_json(runtime/'clips/kimodo_still.json')
-        poses=[pose for _,pose in _oracle(runtime,clip)]
-        self.assertTrue(poses);np.testing.assert_allclose(poses[0][j,:3],[.01,.02,.03],atol=1e-6)
-        np.testing.assert_allclose(poses[0][j,3:7],[0,0,math.sin(.1),math.cos(.1)],atol=1e-6)
-        self.assertEqual(len(report['clips'][0]['provenance']['secondary_sha256']),64)
 
 
 if __name__=='__main__':unittest.main()

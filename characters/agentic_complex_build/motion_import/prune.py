@@ -1,4 +1,4 @@
-"""Rebuild a character package without the clips nothing plays, as edit.py rebuilds one; the source package keeps them all.
+"""Which clips of a character package nothing plays, and its runtime documents without them.
 
 A clip stays when a pool draws it (a reviewed motion_library row's contexts, an event, idle tier, activity, fidget, speech
 gesture or click reaction list, an intent, point_clip), when an action row that is neither default_enabled false (unless
@@ -8,15 +8,8 @@ prepare_clips, idle_variants, auto_return_clip, family, source_clip_name, its vi
 default-off or unavailable action row with a clip that stays keeps every clip it names; one whose clips all go is removed.
 RECORDS name clips as provenance only. prune() does this on documents in memory, which the chain's prune stage builds with.
 """
-from pathlib import Path
-
-from character import pack_rows
-from character_library import Package, need, read_json, relative, write_json
-import native_bundle
-from ..common import canonical_json, sha256_bytes
-from ..motion_graph import FILE as GRAPH, pack_graph, text
-from ..package_copy import bump_patch, finish, new_output, staged
-from .edit import EDIT_SCHEMA, write_document
+from character_library import need
+from ..motion_graph import FILE as GRAPH
 
 ARCHIVE = 'actor/manifest.json'
 MAP = 'animation/intent-motion-map.json'
@@ -192,50 +185,3 @@ def doomed_files(clip_docs, kept, pruned):
     shared = set().union(*(files(clip_docs[c]) for c in kept if c in clip_docs))
     return set().union(*(files(clip_docs[c]) for c in pruned)) - shared
 
-
-def prune_package(package_root, output):
-    """Clone the package to the NEW directory output without the clips kept_clips leaves out, the version's patch bumped;
-    it is not published. Returns the provenance/edit-<16hex>.json document, which names each removed clip and action row."""
-    package = Package(package_root); output = new_output(package, output)
-    with staged(package, output, '.prune-') as stage:
-        definition = read_json(stage/'character.json'); runtime = stage/Path(package.native_ref['file']).parent
-        native_path = stage/package.native_ref['file']; native = read_json(native_path); entry = native['characters'][0]
-        archive_path = runtime/relative(entry['actor_archive']['file']); base = archive_path.parent
-        pack_path = runtime/relative(entry['presentation']['file']); pack = read_json(pack_path); presentation_dir = pack_path.parent
-        palette = pack_rows.single(pack, 'animation', 'palette_contract')
-        paths = {f'{s}/{n}': pack_rows.resolve(presentation_dir/s, n) for s in ('animation', 'interaction') for n in pack_rows.names(pack, s)}
-        # ENTRIES knows the palette contract by this key whatever its file name.
-        paths['animation/palette-contract.json'] = pack_rows.resolve(presentation_dir/'animation', palette); paths[ARCHIVE] = archive_path
-        docs = {k: read_json(p) for k, p in paths.items()}
-        archive = docs[ARCHIVE]; files = {c['name']: c['file'] for c in archive['clips']}
-        clip_docs = {c['name']: read_json(base/relative(c['file'])) for c in archive['clips']}
-        kept, pruned, changed, removed = prune(docs, clip_docs, entry['default_clip'])
-        need(pruned, 'nothing_to_prune')
-        # The Windows frame table names clip keys and oracles of its own; they stay until it is built again without them.
-        framed = set()
-        if native_bundle.VULKAN[0] in entry:
-            frame = entry[native_bundle.VULKAN[0]]['file']; folder = (runtime/relative(frame)).parent.parent
-            framed = {(folder/n).relative_to(base).as_posix() for n, _, _ in native_bundle.vulkan_blobs((runtime/relative(frame)).read_bytes())
-                      if (folder/n).is_relative_to(base)}
-        doomed = [base/relative(f) for f in (doomed_files(clip_docs, kept, pruned) - framed) | {files[c] for c in pruned}]
-        # A release package ships without oracle files.
-        for p in doomed: p.unlink(missing_ok=True)
-        for key in changed: write_document(paths[key], docs[key])
-        if 'animation/palette-contract.json' in changed and 'animation/supplemental-clips.json' in docs:
-            # It hashes the palette contract this rewrote.
-            supplemental = docs['animation/supplemental-clips.json']
-            if supplemental.pop('base_contract_sha256', None) is not None: write_json(paths['animation/supplemental-clips.json'], supplemental)
-        if 'animation/' + GRAPH in paths:
-            graph = paths['animation/' + GRAPH]
-            graph.write_text(text(pack_graph(package.id, pack_path, archive_path, previous=read_json(graph))), encoding='utf-8')
-        write_json(pack_path, pack); entry['presentation'] = dict(file=pack_path.relative_to(runtime).as_posix())
-        entry['actor_archive'] = dict(file=archive_path.relative_to(runtime).as_posix())
-        native_bundle.prune(runtime, native)
-        write_json(native_path, native); native_bundle.verify(runtime)
-        definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
-        definition['version'] = bump_patch(definition['version'])
-        report = dict(schema=EDIT_SCHEMA, character=package.id, op='prune', previous_version=package.version,
-                      previous_package_sha256=package.sha256, clips=sorted(pruned), actions_removed=removed)
-        write_json(stage/'provenance'/('edit-'+sha256_bytes(canonical_json(report))[:16]+'.json'), report)
-        finish(stage, definition, output)
-        return report

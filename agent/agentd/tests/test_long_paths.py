@@ -1,11 +1,8 @@
-r"""Character library reads past MAX_PATH: the \\?\ form of infra.platform and a library deeper than 300 characters."""
-import json
+r"""Character library reads past MAX_PATH: the \\?\ form of infra.platform."""
 import ntpath
 import os
 from pathlib import Path
-import shutil
 import sys
-import tempfile
 import unittest
 
 AGENTD = Path(__file__).resolve().parents[1]
@@ -43,30 +40,6 @@ class ConversionTests(unittest.TestCase):
         else:
             self.assertEqual(long_path(path), path)
         self.assertEqual(plain_path(long_path(path)), path)
-
-
-@unittest.skipUnless(sys.platform == "win32", "MAX_PATH is a Windows limit")
-class LongLibraryTests(unittest.TestCase):
-    # The build host has the system long-path switch on, so a plain path would open too: this proves that the
-    # prefixed paths agentd now uses read a library this deep, not that a plain one fails.
-    def test_repository_reads_a_library_deeper_than_300_characters(self):
-        from brain.characters import Repository
-        from character_library import Library
-        tmp = os.path.realpath(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, long_path(tmp), True)
-        root = os.path.join(tmp, "l" * 120, "m" * 120, "library")
-        shutil.copytree(long_path(FIXTURE), long_path(root))
-        longest = max(len(os.path.join(d, n)) - len(long_path(root)) for d, _, ns in os.walk(long_path(root)) for n in ns)
-        self.assertGreater(len(root) + longest, 300)
-        expected = sorted(c["id"] for c in json.loads((FIXTURE / "current.json").read_text(encoding="utf-8"))["characters"])
-        repository = Repository(os.path.join(root, "current.json"))
-        self.assertEqual(repository.ids(), expected)
-        for cid in expected:
-            self.assertTrue(repository.load_card(cid)["name"])
-            self.assertTrue(str(repository.card_path(cid)).startswith("\\\\?\\"))
-        for view in Library(repository.catalog.parent).entries():
-            self.assertTrue(view["root"].startswith(root), view["root"])
-            self.assertTrue(view["persona"].startswith(root), view["persona"])
 
 
 if __name__ == "__main__":

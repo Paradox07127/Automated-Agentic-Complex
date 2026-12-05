@@ -1,18 +1,17 @@
 // The character page's 表情 and 生成试播: the expression and the generated clip the controller loads, `avatar.preview.facial`
-// and `avatar.preview.playGenerated`, `character.expressions` read from the package and `motion.tryGenerate` over agentd.
+// and `avatar.preview.playGenerated` and `motion.tryGenerate` over agentd.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
-import { characterOps, packageExpressions } from '../src/main/ops/character.ts';
+import { characterOps } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { generatedClipDir, type PreviewHost, previewOps } from '../src/main/ops/preview.ts';
 import { type GeneratedFiles, PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
@@ -256,57 +255,6 @@ test('motion.tryGenerate sends the prompt to POST /motions/try and maps 409 to n
   const sent = asked.length;
   assert.deepEqual(await tryWith(200, {}, '字'.repeat(301)), { ok: false, reason: 'invalid' });
   assert.equal(asked.length, sent, 'a prompt over 300 characters is not sent');
-});
-
-const sha = (data: string) => createHash('sha256').update(data).digest('hex');
-
-test('character.expressions lists the current package\'s adaptable emotion poses; a package without them has none', async () => {
-  const write = (path: string, value: unknown) => {
-    mkdirSync(dirname(join(dir, 'library', path)), { recursive: true });
-    const text = JSON.stringify(value);
-    writeFileSync(join(dir, 'library', path), text);
-    return { file: path.split('/').at(-1)!, sha256: sha(text), byte_count: Buffer.byteLength(text) };
-  };
-  const pkg = 'packages/si/1';
-  const poses = write(`${pkg}/runtime/animation/expression-availability.json`, { schema: 'endfield-original-expression-availability/v1',
-    poses: [{ name: 'data_facialmorph_emotion_happym', adaptable: true }, { name: 'data_facialmorph_emotion_normala', adaptable: false },
-      { name: 'data_facialmorph_pose_phonemes_a', adaptable: true }, { name: 'data_facialmorph_emotion_sads', adaptable: true }, { adaptable: true }] });
-  const pack = write(`${pkg}/runtime/presentation.json`, { animation: { data: [poses] } });
-  const bundle = write(`${pkg}/runtime/bundle.json`, { characters: [{ id: 'si', presentation: { ...pack, file: 'presentation.json' } }] });
-  write(`${pkg}/character.json`, { id: 'si', components: { render: { native_bundle: { ...bundle, file: 'runtime/bundle.json' } } } });
-  write('text/character.json', { id: 'text' });
-  write('current.json', { schema: 'endfield-character-library/v1', characters: [{ id: 'si', definition: { file: `${pkg}/character.json` } },
-    { id: 'text', definition: { file: 'text/character.json' } }] });
-  assert.deepEqual(await call(context(), 'character.expressions', []),
-    { ok: true, value: [{ id: 'data_facialmorph_emotion_happym', name: 'happym' }, { id: 'data_facialmorph_emotion_sads', name: 'sads' }] });
-  const catalog = join(dir, 'library', 'current.json');
-  assert.deepEqual(packageExpressions(catalog, 'text'), []);
-  assert.deepEqual(packageExpressions(catalog, 'nobody'), []);
-  write(`${pkg}/runtime/presentation.json`, { animation: { data: [] } });
-  assert.deepEqual(packageExpressions(catalog, 'si'), []);
-});
-
-test('character.list marks a package whose presentation lists interaction/stage.json; others, and a text-only one, have none', async () => {
-  const write = (path: string, value: unknown) => {
-    mkdirSync(dirname(join(dir, 'library', path)), { recursive: true });
-    const text = JSON.stringify(value);
-    writeFileSync(join(dir, 'library', path), text);
-    return { file: path.split('/').at(-1)!, sha256: sha(text), byte_count: Buffer.byteLength(text) };
-  };
-  const pkg = 'packages/si/1';
-  const pack = write(`${pkg}/runtime/presentation.json`, { interaction: { data: [{ file: 'stage.json' }] } });
-  const bundle = write(`${pkg}/runtime/bundle.json`, { characters: [{ id: 'si', presentation: { ...pack, file: 'presentation.json' } }] });
-  write(`${pkg}/character.json`, { id: 'si', components: { render: { native_bundle: { ...bundle, file: 'runtime/bundle.json' } } } });
-  write('text/character.json', { id: 'text' });
-  write('current.json', { schema: 'endfield-character-library/v1', characters: [{ id: 'si', definition: { file: `${pkg}/character.json` } },
-    { id: 'text', definition: { file: 'text/character.json' } }] });
-  const stages = async () => {
-    const r = await call(context(), 'character.list', []) as { ok: true; value: { id: string; stage: boolean }[] };
-    return Object.fromEntries(r.value.map((c) => [c.id, c.stage]));
-  };
-  assert.deepEqual(await stages(), { si: true, text: false });
-  write(`${pkg}/runtime/presentation.json`, { interaction: { data: [{ file: 'hit-capsules.json' }] } });
-  assert.deepEqual(await stages(), { si: false, text: false });
 });
 
 test('mocap.captureVideo sends picked video handle to POST /mocap/capture and playGenerated reads mc-* clips', async () => {

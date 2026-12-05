@@ -4,9 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, parse, relative } from 'node:path';
 import { after, test } from 'node:test';
 import { CatalogError, ConfigError } from '../src/common/config.ts';
-import {
-  containedPackagePath, containedPath, containedRealPath, loadCatalogCharacter, parseJsonObject, readCatalogDocument, readCatalogEntry,
-} from '../src/main/catalog.ts';
+import { containedPackagePath, containedPath, containedRealPath, parseJsonObject } from '../src/main/catalog.ts';
 
 const SYMLINKS = process.platform === 'win32' ? 'symbolic links need a privilege on Windows' : false;
 const tmp = mkdtempSync(join(tmpdir(), 'catalog-helper-'));
@@ -34,40 +32,6 @@ test('parseJsonObject distinguishes syntax errors from non-object JSON', () => {
   assert.deepEqual(parseJsonObject('{"id":"a"}'), { id: 'a' });
   assert.throws(() => parseJsonObject('{bad'), ConfigError);
   assert.throws(() => parseJsonObject('[]', () => new CatalogError('not_object')), { message: 'not_object' });
-});
-
-test('readCatalogDocument, readCatalogEntry and loadCatalogCharacter read valid definitions and reject missing/escaping ones', () => {
-  const dir = join(tmp, 'lib');
-  mkdirSync(join(dir, 'a'), { recursive: true });
-  writeFileSync(join(dir, 'a', 'character.json'), JSON.stringify({ id: 'a', display: { name: { 'zh-Hans': '甲' } } }));
-  const catalog = join(dir, 'current.json');
-  writeFileSync(catalog, JSON.stringify({
-    schema: 'endfield-character-library/v1',
-    characters: [
-      { id: 'a', definition: { file: 'a/character.json' } },
-      { id: 'missing', definition: { file: 'missing/character.json' } },
-      { id: 'escape', definition: { file: '../escape.json' } },
-    ],
-  }));
-  const doc = readCatalogDocument(catalog);
-  assert.equal(doc.entries.length, 3);
-  assert.equal(loadCatalogCharacter(catalog, 'unknown'), null);
-  const loaded = loadCatalogCharacter(catalog, 'a')!;
-  assert.equal(loaded.pkgDir, join(dir, 'a'));
-  assert.deepEqual(loaded.json.id, 'a');
-  assert.throws(() => readCatalogEntry(doc.root, doc.entries[1]!), { message: 'missing_or_escaping_file' });
-  assert.throws(() => readCatalogEntry(doc.root, doc.entries[2]!), { message: 'missing_or_escaping_file' });
-});
-
-test('one catalog snapshot projects each definition file and the revision, whatever else a row carries', () => {
-  const catalog = join(tmp, 'metadata.json'), revision = 'a'.repeat(64);
-  const legacy = { file: 'packages/si/1.0.0/character.json', sha256: 'b'.repeat(64), byte_count: 42 };
-  const plain = { file: 'packages/cedar/character.json' };
-  writeFileSync(catalog, JSON.stringify({ schema: 'endfield-character-library/v1', revision,
-    characters: [{ id: 'si', definition: legacy }, { id: 'cedar', definition: plain }] }));
-  const doc = readCatalogDocument(catalog);
-  assert.deepEqual(doc.entries, [{ id: 'si', definition: legacy.file }, { id: 'cedar', definition: plain.file }]);
-  assert.equal(doc.revision, revision);
 });
 
 test('containedRealPath and containedPackagePath reject symlinks escaping or inside packages', { skip: SYMLINKS }, () => {

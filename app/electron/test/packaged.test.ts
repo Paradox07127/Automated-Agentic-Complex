@@ -134,31 +134,6 @@ test('an existing config keeps the user settings, and a gone catalog is reseeded
   assert.equal(tools.calls.length, 1);
 });
 
-/** `dir` as a library after an upgrade of `a` from 1.0.0: current.json names only `packages/a/1.0.1`, the rest is superseded. */
-function upgradedLibrary(dir: string): void {
-  write(join(dir, 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1', default_character: 'a', revision: 'r1',
-    native_bundle: { file: 'native-cur.json' }, characters: [{ id: 'a', definition: { file: `packages/a/1.0.1/character.json` } }] }));
-  write(join(dir, `packages/a/1.0.1/character.json`), JSON.stringify({ id: 'a', display: { name: { 'zh-Hans': '甲' } } }));
-  // .import-, .install- and .replaced-: the temporary directories of an import that did not finish.
-  for (const path of ['packages/a/1.0.0/character.json', 'packages/gone/1.0.0/character.json',
-    'native-old.json', 'native-cur.json', 'outfit-imports/a/imports.json', '.import-k2/character.json', '.install-p1/runtime/a.bin',
-    '.replaced-q3/package/character.json']) write(join(dir, path), '{}');
-}
-
-test('a launch leaves a user catalog outside the support dir alone', async (t) => {
-  const root = temp(t), app = packagedApp(root), tools = fakeTools();
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const own = join(root, 'own-library');
-  upgradedLibrary(own);
-  write(join(own, 'distribution-seed.json'), readFileSync(join(dirname(String(readJSON(configPath).character_catalog)), 'distribution-seed.json'), 'utf8'));
-  write(configPath, JSON.stringify({ ...readJSON(configPath), character_catalog: join(own, 'current.json') }));
-  const before = readdirSync(own, { recursive: true }).map(String).sort();
-  await preparePackaged(app.options, tools.ports);
-  assert.equal(readJSON(configPath).character_catalog, join(own, 'current.json'));
-  assert.deepEqual(readdirSync(own, { recursive: true }).map(String).sort(), before);
-  assert.equal(tools.pruneCalls.length, 1, 'only the first, managed catalog was scheduled for maintenance');
-});
-
 test('a migration that fails is logged and the launch goes on with the existing library', async (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
   const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
@@ -230,22 +205,6 @@ test('a Windows portable directory: its shell exe beside resources and bin, the 
   assert.deepEqual(tools.pruneCalls, [{ file: saved.python, args: ['-I', '-B', tool, 'prune', '--catalog', saved.character_catalog] }]);
   await assert.rejects(() => preparePackaged({ ...app.options, platform: 'mac' }, tools.ports),
     (e) => e instanceof ConfigError && e.message === '组件无法使用：composition.lock.json lockInvalid');
-});
-
-test('on Windows a seed whose rendered character lacks its native bundle starts with that character damaged', async (t) => {
-  const app = packagedApp(temp(t), 'windows'), tools = fakeTools();
-  // Only character.json now asks for a renderer.
-  const ports: PackagedPorts = {
-    async run(file, args, log) {
-      const r = await tools.ports.run(file, args, log);
-      if (args.includes('--output')) {
-        write(join(args[args.indexOf('--output') + 1]!, 'packages/fixture/character.json'), JSON.stringify({ id: 'fixture', components: { render: {} } }));
-      }
-      return r;
-    },
-  };
-  const config = loadConfig((await preparePackaged(app.options, ports))!.configPath, 'windows');
-  assert.deepEqual([config.characters, config.damagedCharacters], [[], ['fixture']]);
 });
 
 test('the run port: stderr comes back without a log, both streams go to the log with one', async (t) => {

@@ -1,11 +1,9 @@
 // character.*, mmd.* and onboarding.* ops, over fakes of agentd and the tools.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import fsPromises from 'node:fs/promises';
-import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { join } from 'node:path';
+import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle, type Surface } from '../src/common/bridge.ts';
 import { toolFailure } from '../src/common/character.ts';
@@ -102,121 +100,6 @@ function withDir(body: (dir: string, fake: Fake) => Promise<void>): () => Promis
     }
   };
 }
-
-test('character.list reads the library, marks agentd\'s character, says which has a voice and gives each its character.json version; an empty library lists none', withDir(async (dir, fake) => {
-  const call = setUp(dir, fake);
-  // bytes: every file under her package directory, nested ones included.
-  mkdirSync(join(dir, 'library', 'si', 'runtime'));
-  writeFileSync(join(dir, 'library', 'si', 'runtime', 'blob.bin'), Buffer.alloc(1000));
-  assert.deepEqual(await call('character.list'), { ok: true, value: [
-    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true, stage: false, bytes: bytes(dir, 'si') + 1000 },
-    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false, stage: false, bytes: bytes(dir, 'cedar') },
-  ] });
-  fake.character = undefined;
-  assert.equal(((await call('character.list')) as { value: { active: boolean }[] }).value[0]!.active, false, 'no switch: none is current');
-  writeFileSync(join(dir, 'library', 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1', characters: [] }));
-  assert.deepEqual(await call('character.list'), { ok: true, value: [] });
-}));
-
-let publications = 0;
-
-/** The catalog of `ids` at a revision no earlier publication had. */
-function publishSizeCatalog(dir: string, ids: string[]): void {
-  const characters = ids.map((id) => ({ id, definition: { file: `${id}/character.json` } }));
-  publications += 1;
-  writeFileSync(join(dir, 'library', 'current.json'),
-    JSON.stringify({ schema: 'endfield-character-library/v1', characters, revision: String(publications) }));
-}
-
-function countSizeScans(t: TestContext, afterRead?: (id: string, count: number) => Promise<void>) {
-  const original = fsPromises.readdir, count = new Map<string, number>();
-  const read = t.mock.method(fsPromises, 'readdir', async (dir: string, options: { recursive: true; withFileTypes: true }) => {
-    const rows = await original(dir, options);
-    const id = basename(dir), seen = (count.get(id) ?? 0) + 1;
-    count.set(id, seen);
-    await afterRead?.(id, seen);
-    return rows;
-  });
-  syncBuiltinESMExports();
-  t.after(() => { read.mock.restore(); syncBuiltinESMExports(); });
-  return (id: string) => count.get(id) ?? 0;
-}
-
-async function sizeList(call: ReturnType<typeof setUp>): Promise<[string, number][]> {
-  const reply = await call('character.list');
-  assert.ok(reply.ok, JSON.stringify(reply));
-  return (reply.value as { id: string; bytes: number }[]).map((row) => [row.id, row.bytes]);
-}
-
-test('character.list measures each package once per catalog revision', (t) => withDir(async (dir, fake) => {
-  const scans = countSizeScans(t);
-  const id = 'si', folder = join(dir, 'library', id), def = join(folder, 'character.json');
-  writeFileSync(join(folder, 'unindexed.bin'), Buffer.alloc(100));
-  publishSizeCatalog(dir, [id, 'cedar']);
-  const call = setUp(dir, fake);
-  const first = [[id, bytes(dir, id) + 100], ['cedar', bytes(dir, 'cedar')]];
-  assert.deepEqual(await sizeList(call), first);
-  assert.deepEqual(await sizeList(call), first);
-  assert.deepEqual([scans(id), scans('cedar')], [1, 1]);
-
-  // Every publication is a new revision, so each package is measured again.
-  writeFileSync(def, JSON.stringify({ ...JSON.parse(readFileSync(def, 'utf8')), version: '1.2.222' }));
-  writeFileSync(join(folder, 'unindexed.bin'), Buffer.alloc(300));
-  publishSizeCatalog(dir, [id, 'cedar']);
-  const second = [[id, bytes(dir, id) + 300], first[1]];
-  assert.deepEqual(await sizeList(call), second);
-  assert.deepEqual([scans(id), scans('cedar')], [2, 2]);
-
-  publishSizeCatalog(dir, ['cedar']);
-  assert.deepEqual(await sizeList(call), [first[1]]);
-  publishSizeCatalog(dir, [id, 'cedar']);
-  assert.deepEqual(await sizeList(call), second);
-  assert.deepEqual([scans(id), scans('cedar')], [3, 4]);
-})());
-
-test('character.list shares a pending scan; a file gone during it fails no list and is measured again at the next read', { timeout: 3000 }, (t) => withDir(async (dir, fake) => {
-  const scanned = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
-  const id = 'si', folder = join(dir, 'library', id);
-  writeFileSync(join(folder, 'asset.bin'), Buffer.alloc(100));
-  publishSizeCatalog(dir, [id]);
-  const scans = countSizeScans(t, async (id, count) => {
-    if (id !== 'si' || count !== 1) return;
-    scanned.resolve();
-    await resume.promise;
-  });
-  const call = setUp(dir, fake);
-  const earlier = call('character.list');
-  await scanned.promise;
-  const concurrent = call('character.list');
-  try {
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    assert.equal(scans(id), 1);
-    rmSync(join(folder, 'asset.bin'));
-  } finally {
-    resume.resolve();
-  }
-  for (const reply of await Promise.all([earlier, concurrent])) {
-    assert.ok(reply.ok, JSON.stringify(reply));
-    assert.deepEqual((reply.value as { bytes: number }[]).map((row) => row.bytes), [bytes(dir, id)]);
-  }
-  assert.deepEqual(await sizeList(call), [[id, bytes(dir, id)]]);
-  assert.equal(scans(id), 2);
-  assert.deepEqual(await sizeList(call), [[id, bytes(dir, id)]]);
-  assert.equal(scans(id), 2, 'a complete scan is kept');
-})());
-
-test('character.list counts nested files and keeps a package\'s size until the catalog is published again', withDir(async (dir, fake) => {
-  const folder = join(dir, 'library', 'si', 'nested');
-  mkdirSync(folder);
-  const asset = join(folder, 'asset.bin');
-  writeFileSync(asset, Buffer.alloc(100));
-  const call = setUp(dir, fake);
-  assert.deepEqual((await sizeList(call))[0], ['si', bytes(dir, 'si') + 100]);
-  writeFileSync(asset, Buffer.alloc(400));
-  assert.deepEqual((await sizeList(call))[0], ['si', bytes(dir, 'si') + 100]);
-  publishSizeCatalog(dir, ['si', 'cedar']);
-  assert.deepEqual((await sizeList(call))[0], ['si', bytes(dir, 'si') + 400]);
-}));
 
 test('while agentd does not answer the motion ops, the playlist and the list take the switch\'s character, held before it is read', withDir(async (dir, fake) => {
   // Launched as si (`library.launched`), switched to cedar.

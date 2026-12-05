@@ -291,7 +291,7 @@ function hasStage(root: string, def: Record<string, unknown>, id: string): boole
 
 /** The emotion poses of the package's `animation/expression-availability.json` (beside its presentation document) that her face can show, as
  *  `{id: pose name, name: its emotion key}` in its order; none for a package without a native bundle or the file, or an id the catalog does not list. */
-export function packageExpressions(catalog: string, id: string): { id: string; name: string }[] {
+function packageExpressions(catalog: string, id: string): { id: string; name: string }[] {
   const character = loadCatalogCharacter(catalog, id, { realpath: true });
   if (character === null) return [];
   const { pkgDir: root, json: def } = character;

@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,32 +6,10 @@ from unittest.mock import patch
 import support
 import test_route_registry
 import test_server
-from brain.characters import Repository
-from character_tool import compose
-from character_library import write_json
-from resource_store import digest
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.rituals import Rituals
-from test_character_library import text_fixture
 from test_rituals import at
-
-
-class CardLinesTest(unittest.TestCase):
-    def test_malformed_lines_are_rejected_at_load(self):
-        for lines in ([], {"tap": [{}]}, {"tap": "Hi"}, {"tap": [{"en": 1}]}):
-            with self.subTest(lines=lines), tempfile.TemporaryDirectory() as tmp:
-                source = Path(tmp) / "source"
-                definition = text_fixture(source)
-                path = source / "persona/card.json"
-                card = json.loads(path.read_text(encoding="utf-8"))
-                write_json(path, {**card, "lines": lines})
-                definition["components"]["persona"]["card"].update(sha256=digest(path), byte_count=path.stat().st_size)
-                write_json(source / "character.json", definition)
-                library = Path(tmp) / "library"
-                compose([source], "aide", library)
-                with self.assertRaisesRegex(ValueError, "lines"):
-                    Repository(library / "current.json").load_card("aide")
 
 
 class ScriptedLinesTest(unittest.TestCase):

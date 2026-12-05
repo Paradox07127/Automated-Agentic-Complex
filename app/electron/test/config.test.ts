@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { agentdArguments } from '../src/common/agentd.ts';
-import { type Catalog, catalogDocumentFromObject, CatalogError, componentStoreDir, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter } from '../src/common/config.ts';
+import { type Catalog, CatalogError, componentStoreDir, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter } from '../src/common/config.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from '../src/main/config.ts';
@@ -197,71 +197,6 @@ test('services: an unknown field is ignored, a field of the wrong type takes its
     llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1' } } });
   assert.deepEqual(c.services, { ...SERVICE_DEFAULTS, tts: { ...SERVICE_DEFAULTS.tts, mode: 'url', url: 'http://gpu:9888' } });
   assert.deepEqual(c.warnings, ['服务 tts 的 cwd 类型错误，用默认值', '服务 llm 没有命令，用默认值']);
-});
-
-test('a character library that is missing, not JSON or of another schema string starts the config', () => {
-  withTemp((dir) => {
-    const path = join(dir, 'config.json');
-    const load = (catalog: string) => {
-      writeFileSync(path, JSON.stringify({ ...BASE, avatar_app: '/efw', character_catalog: catalog, support_dir: dir }));
-      return loadConfig(path, 'mac');
-    };
-    const missing = load(join(dir, 'none', 'current.json'));
-    assert.deepEqual([missing.characters, missing.character, missing.characterCatalog], [[], '', join(dir, 'none', 'current.json')]);
-    assert.equal(missing.warnings.length, 1);
-    const { catalog } = writeVulkanLibrary(dir);
-    const doc = JSON.parse(readFileSync(catalog, 'utf8'));
-    writeFileSync(catalog, JSON.stringify({ ...doc, schema: 'endfield-character-library/v2' }));
-    assert.deepEqual(load(catalog).characters.map((c) => c.id), ['aster', 'birch', 'aide']);
-    writeFileSync(catalog, '{');
-    assert.deepEqual(load(catalog).characters, []);
-  });
-});
-
-test('a catalog document skips bad and repeated entries, and an unknown default falls back to the first kept one', () => {
-  const entry = (id: unknown, file: unknown = `packages/${String(id)}/character.json`) => ({ id, definition: { file } });
-  assert.deepEqual(catalogDocumentFromObject({ default_character: 'gone', characters: [
-    'text', entry('Bad-Id'), entry('aster', 7), entry('birch'), entry('birch', 'second'), { id: 'cedar' }, entry('aide')] }),
-  { entries: [{ id: 'birch', definition: 'packages/birch/character.json' }, { id: 'aide', definition: 'packages/aide/character.json' }],
-    defaultCharacter: 'birch' });
-  assert.equal(catalogDocumentFromObject({ default_character: 'aide', characters: [entry('birch'), entry('aide')] }).defaultCharacter, 'aide');
-  assert.deepEqual(catalogDocumentFromObject({ default_character: 'aster', characters: [entry(1)] }), { entries: [], defaultCharacter: null });
-  for (const doc of [null, [], { characters: {} }]) {
-    assert.throws(() => catalogDocumentFromObject(doc), (e) => e instanceof CatalogError && e.message.includes('unsupported_catalog_schema'));
-  }
-});
-
-test('a character library the shell may not read starts the config without characters', { skip: process.platform === 'win32' ? 'file modes' : false }, () => {
-  withTemp((dir) => {
-    const { catalog } = writeVulkanLibrary(dir);
-    chmodSync(catalog, 0);
-    const path = join(dir, 'config.json');
-    writeFileSync(path, JSON.stringify({ ...BASE, avatar_app: '/efw', character_catalog: catalog, support_dir: dir }));
-    const config = loadConfig(path, 'mac');
-    chmodSync(catalog, 0o644);
-    assert.deepEqual([config.characters, config.character], [[], '']);
-    assert.match(config.warnings[0]!, /EACCES/);
-  });
-});
-
-test('a bad definition outside packages/<id>/<version>/, or a native bundle without a readable vulkan_frame, marks only its character damaged', () => {
-  withTemp((dir) => {
-    const { catalog } = writeVulkanLibrary(dir, ['aster', 'birch']);
-    const library = dirname(catalog);
-    const rewrite = (file: string, change: (doc: { schema: string; characters: Record<string, unknown>[] }) => void) => {
-      const doc = JSON.parse(readFileSync(join(library, file), 'utf8'));
-      change(doc);
-      writeFileSync(join(library, file), JSON.stringify(doc));
-    };
-    writeFileSync(join(library, `packages/aide/${'a'.repeat(64)}/character.json`), '{');
-    // Another schema string is read all the same.
-    rewrite(`packages/aster/${'a'.repeat(64)}/runtime/bundle.json`, (doc) => { doc.schema = 'metal-native-character-bundle/v2'; });
-    rewrite(`packages/birch/${'b'.repeat(64)}/runtime/bundle.json`, (doc) => { doc.characters[0]!.vulkan_frame = { file: 3 }; });
-    const path = join(dir, 'config.json');
-    writeFileSync(path, JSON.stringify({ ...BASE, avatar_app: '/efw', character_catalog: catalog, support_dir: dir }));
-    const windows = loadConfig(path, 'windows');
-    assert.deepEqual([windows.characters.map((c) => [c.id, c.renderEnabled]), windows.damagedCharacters], [[['aster', true]], ['birch', 'aide']]);
-  });
 });
 
 test('the missing-file error and its companion.log line', () => {

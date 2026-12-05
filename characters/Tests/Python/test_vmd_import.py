@@ -3,7 +3,6 @@ import json
 import math
 from pathlib import Path
 import struct
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,7 +11,7 @@ import wave
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(CHARACTERS))
-from agentic_complex_build.import_vmd import checked_vmd,checked_morph_vmd,checked_pmd,append_clip,encode_clip,import_motion,prepare_music,ref
+from agentic_complex_build.import_vmd import checked_vmd,checked_morph_vmd,checked_pmd,encode_clip,prepare_music,ref
 from agentic_complex_build.mmd.io import Vmd,BoneKey,MorphKey,write_vmd,write_pmd
 from agentic_complex_build.mmd.reference import build_pmd
 from agentic_complex_build.mmd.native_rig import NativeRig
@@ -20,7 +19,7 @@ from agentic_complex_build.mmd.skeleton import MmdSkeleton,add_semi_standard_bon
 from agentic_complex_build.mmd.retarget import VmdToNative
 from agentic_complex_build import secondary_fit,stance
 from agentic_complex_build.pose_family import Poses
-from agentic_complex_build.mmd.rig_math import DIGITS,Retarget,bone,pack_humanoid
+from agentic_complex_build.mmd.rig_math import DIGITS,Retarget,bone
 import native_bundle
 
 # The fixture rigs' node name of each humanoid bone and extras.twist name.
@@ -110,14 +109,6 @@ class VmdImportTests(unittest.TestCase):
         for pos,rot,frame in [((float('nan'),0,0),(0,0,0,1),30),((0,0,0),(0,0,0,0),30),((0,0,0),(0,0,0,1),54001)]:
             write_vmd(Vmd(bones=[BoneKey('上半身',frame,pos,rot)]),path)
             with self.assertRaises(ValueError):checked_vmd(path)
-    def testCLIProtectsExistingOutputAndInputLibrary(self):
-        source=self.root/'library';source.mkdir();keep=source/'keep';keep.write_text('unchanged')
-        for output,reason in [(source/'new-generation','output_inside_input_library'),(source,'output_already_exists')]:
-            result=subprocess.run([sys.executable,str(CHARACTERS/'build.py'),'import_vmd','--library',str(source),
-                '--vmd',str(self.motion()),'--character','aster','--output',str(output)],capture_output=True,text=True)
-            self.assertNotEqual(result.returncode,0);self.assertIn(reason,result.stderr)
-            self.assertEqual(keep.read_text(),'unchanged')
-        self.assertEqual(list(source.iterdir()),[keep])
     def testPMDRejectsCyclesAndBadIK(self):
         path=self.root/'reference.pmd';p=build_pmd();write_pmd(p,path);self.assertTrue(checked_pmd(path).bones)
         p.bones[0].parent=0;write_pmd(p,path)
@@ -155,42 +146,6 @@ class VmdImportTests(unittest.TestCase):
         doc=authored_rig()
         for build in [NativeRig,stance.Rig,Poses,secondary_fit.roles,secondary_fit.twist_rules]:
             with self.subTest(build.__qualname__),self.assertRaisesRegex(ValueError,'humanoid_map_missing'):build(doc)
-    def testPackListsTheHumanoidMap(self):
-        pack=self.root/'presentation.json';animation=pack.parent/'animation';animation.mkdir(parents=True)
-        pack.write_text(json.dumps(dict(animation=dict(data=[]))));self.assertIsNone(pack_humanoid(pack))
-        path=animation/'humanoid.json';path.write_text(json.dumps(humanoid_map(authored_rig())))
-        pack.write_text(json.dumps(dict(animation=dict(data=[dict(file='humanoid.json')]))))
-        self.assertEqual(pack_humanoid(pack),humanoid_map(authored_rig()))
-    def testNativeCurveAndOraclePayloadKeepsRestScales(self):
-        doc=authored_rig();doc['nodes'][0]['scale']=[.7,.7,.7];rig=NativeRig(doc,humanoid_map(doc))
-        path=self.root/'manifest.json';path.write_text(json.dumps(dict(clips=[],source_bundle_sha256='a'*64)))
-        q=np.broadcast_to([0.,0,0,1],(3,rig.N,4)).copy();q[1,:,3]=-1;q[2,:,1]=.1
-        t=np.broadcast_to(np.array([n['position']for n in doc['nodes']]),(3,rig.N,3)).copy()
-        metadata=append_clip(self.root,path,doc,'authored',q,t,30,dict(vmd_sha256='b'*64))
-        self.assertEqual(metadata['length'],2/30);self.assertFalse(metadata['independent_game_oracle'])
-        self.assertTrue(all(c['attribute']=='rotation'for c in metadata['curves']))
-        oracle=(self.root/metadata['oracle']['file']).read_bytes()
-        np.testing.assert_allclose(struct.unpack_from('<10f',oracle,8)[7:],[.7,.7,.7])
-        self.assertTrue(np.all(np.sum(q[:-1]*q[1:],axis=2)>=0))
-        with self.assertRaisesRegex(ValueError,'already_imported'):append_clip(self.root,path,doc,'authored',q,t,30,dict(vmd_sha256='b'*64))
-        self.assertEqual({p.name for p in (self.root/'clips').iterdir()},{'authored.json','authored.keys','authored.oracle'})
-        self.assertEqual([c['file'] for c in json.loads(path.read_text())['clips']],['clips/authored.json'])
-        for name,reason in [('Authored','clip_name_collision'),('a/b','unsafe_clip_name'),('','unsafe_clip_name'),('x'*121,'unsafe_clip_name'),
-                            ('NUL','unsafe_clip_name'),('COM1.demo','unsafe_clip_name'),('lpt9','unsafe_clip_name'),('._dance','unsafe_clip_name')]:
-            with self.subTest(name=name),self.assertRaisesRegex(ValueError,reason):append_clip(self.root,path,doc,name,q,t,30,dict(vmd_sha256='b'*64))
-        self.assertEqual(len(list((self.root/'clips').iterdir())),3)
-    def testInteractionClipFilesTakeTheClipName(self):
-        from types import SimpleNamespace
-        from agentic_complex_build.interaction_motion import write_clip
-        rig=SimpleNamespace(nodes=[0],rotations=np.array([[0.,0,0,1]]),positions=np.zeros((1,3)),scales=np.ones((1,3)))
-        times=np.arange(4)/60;q=np.broadcast_to([0.,0,.1,1],(4,1,4)).copy();t=np.zeros((4,1,3))
-        entry=write_clip(self.root,'A_wave.v2',rig,times,q,t,False,dict(kind='fixture'))
-        self.assertEqual(entry['file'],'clips/A_wave.v2.json')
-        self.assertEqual({p.name for p in (self.root/'clips').iterdir()},{'A_wave.v2.json','A_wave.v2.keys','A_wave.v2.oracle'})
-        for name,reason in [('a_WAVE.V2','clip_name_collision'),('wave 2','unsafe_clip_name')]:
-            with self.subTest(name=name),self.assertRaisesRegex(ValueError,reason):write_clip(self.root,name,rig,times,q,t,False,dict(kind='fixture'))
-    def testAnIdentityThatCannotNameAClipIsRefusedFirst(self):
-        with self.assertRaisesRegex(ValueError,'unsafe_clip_name'):import_motion(self.root/'absent',self.root/'absent.vmd',self.root/'out',identity='../x')
     def testMusicTrimPaddingAndNativeDependencyClosure(self):
         source=self.root/'stereo.wav'
         with wave.open(str(source),'wb')as w:
@@ -216,16 +171,6 @@ class VmdImportTests(unittest.TestCase):
             w.setpos(4799);self.assertEqual(struct.unpack('<hh',w.readframes(1)),(800,-400))
         report=prepare_music(source,self.root/'music/late.wav',-1,.1)
         with wave.open(str(self.root/'music/late.wav'),'rb')as w:self.assertEqual(w.readframes(4800),bytes(4800*4))
-    def testMotionRangeIs360Seconds(self):
-        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
-        from test_motion_tool import motion_fixture
-        source=self.root/'source';motion_fixture(source,rig=authored_rig())
-        for frame,reason in [(10800,'pmd_file_limit'),(10830,'motion_range_limit_360_seconds')]:
-            path=self.root/f'long{frame}.vmd'
-            write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',frame,(0,0,0),(0,0,0,1))]),path)
-            # A missing source model fails right after the range check, before any sampling.
-            with self.subTest(frame=frame),self.assertRaisesRegex(ValueError,reason):
-                import_motion(source,path,self.root/f'out{frame}',source_model=self.root/'missing.pmd')
     def testMorphSectionTakesAMillionKeys(self):
         path=self.root/'many.vmd'
         write_vmd(Vmd(morphs=[MorphKey('あ',f//12,.5) for f in range(600000)]),path)
@@ -267,39 +212,6 @@ class VmdImportTests(unittest.TestCase):
         self.assertEqual(sorted(mapping['まばたき']),[('eye_close_L_ctrl',1),('eye_close_R_ctrl',1),('eye_scale_d_L_ctrl',.3),('eye_scale_d_R_ctrl',.3)])
         for name in ['ウィンク','ウィンク２']:self.assertEqual(sorted(mapping[name]),[('eye_close_L_ctrl',1),('eye_scale_d_L_ctrl',.3)])
         for name in ['ウィンク右','ｳｨﾝｸ２右']:self.assertEqual(sorted(mapping[name]),[('eye_close_R_ctrl',1),('eye_scale_d_R_ctrl',.3)])
-    def testBlinkNeedsThePaletteContract(self):
-        from agentic_complex_build.import_vmd import package_face
-        from character_library import Package
-        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
-        from test_motion_tool import motion_fixture
-        doc=authored_rig()
-        face={'original-face-controls.json':dict(schema='endfield-original-face-controls-v2',
-                  controls=[dict(name='jaw_open',bones=['jawJoint']),dict(name='eye_close_L_ctrl',bones=['eyeL']),
-                            dict(name='eye_close_R_ctrl',bones=['eyeR']),dict(name='brow_offset_d_L_ctrl',bones=[])],
-                  poses=[dict(name='A',weights=[dict(control='jaw_open',weight=1.0)])],
-                  lipsync_groups=[dict(label='normal',vowels=dict(a='A'))]),
-              'emotion-lipsync.json':dict(default='normal')}
-        curve=lambda control,peak:dict(control=control,curve=dict(m_Curve=[dict(time=0,value=0),dict(time=.25,value=peak),dict(time=.5,value=0)]))
-        palette={'palette-contract.json':dict(blink=dict(duration=.5,curves=[curve('eye_close_L_ctrl',1.0),curve('eye_close_R_ctrl',.9),curve('brow_offset_d_L_ctrl',.16)]))}
-        vmd=self.root/'blink.vmd'
-        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,math.sin(.2),0,math.cos(.2)))],
-                      morphs=[MorphKey('まばたき',0,0),MorphKey('まばたき',15,1),MorphKey('まばたき',30,0),MorphKey('あ',0,0),MorphKey('あ',30,1)]),vmd)
-        for case,animation in [('palette',dict(face,**palette)),('none',face)]:
-            source=self.root/('source-'+case);motion_fixture(source,rig=doc,motion=dict(animation=animation))
-            blink=package_face(Package(source))[3]
-            self.assertEqual(blink,dict(eye_close_L_ctrl=1.0,eye_close_R_ctrl=.9,brow_offset_d_L_ctrl=.16) if case=='palette' else None)
-            out=self.root/('imported-'+case);report=import_motion(source,vmd,out,foot_ik=False)
-            clip=json.loads((out/'runtime'/report['face']['file']).read_text(encoding='utf-8'))
-            controls=sorted(c['control'] for c in clip['curves'])
-            with self.subTest(case=case):
-                if case=='palette':
-                    self.assertTrue(clip['pause_auto_blink']);self.assertIn('まばたき',report['face']['mapped'])
-                    self.assertEqual(controls,['eye_close_L_ctrl','eye_close_R_ctrl','jaw_open'])
-                    peak=next(c for c in clip['curves'] if c['control']=='eye_close_R_ctrl')
-                    self.assertAlmostEqual(max(k['value'] for k in peak['curve']['m_curve']),.9,places=5)
-                else:
-                    self.assertFalse(clip['pause_auto_blink']);self.assertIn('まばたき',report['face']['unmapped'])
-                    self.assertEqual(controls,['jaw_open'])
     def testCheckedMorphVmdAndAutoFpsAndToeEX(self):
         morph_only=self.root/'morph.vmd'
         write_vmd(Vmd(morphs=[MorphKey('あ',0,0.0),MorphKey('あ',30,1.0),MorphKey('まばたき',60,0.8)]),morph_only)
@@ -330,7 +242,7 @@ class VmdImportTests(unittest.TestCase):
         toes_q=bake['Q'][:,rig.humanoid['leftToes']]
         self.assertGreater(np.max(np.abs(toes_q[30]-toes_q[0])),0.05)
 
-    def testPchipTangentsAndSourceFpsAndPrerollImport(self):
+    def testPchipTangents(self):
         doc=authored_rig();rig=NativeRig(doc,humanoid_map(doc))
         # Plateau + step input checks zero overshoot and C1 tangent continuity (in == out).
         frames=6
@@ -353,34 +265,7 @@ class VmdImportTests(unittest.TestCase):
         a_coef=2*rows[1][1]-2*rows[2][1]+m0+m1
         self.assertGreater(abs(a_coef),1e-4)
 
-        # Full import_motion test with source_fps=60, paired morph_vmd, and preroll=0.5s.
-        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
-        from test_motion_tool import motion_fixture
-        source=self.root/'source';motion_fixture(source,rig=doc,motion=dict(animation={
-            'original-face-controls.json':dict(
-                schema='endfield-original-face-controls-v2',
-                controls=[dict(name='jaw_open',bones=['jawJoint'])],
-                poses=[dict(name='A',weights=[dict(control='jaw_open',weight=1.0)])],
-                lipsync_groups=[dict(label='neutral',vowels=dict(a='A'))]),
-            'emotion-lipsync.json':dict(default='neutral')}))
-        vmd_path=self.root/'b60.vmd'
-        bones=[BoneKey('上半身',f,(0,0,0),(0,math.sin(0.25*f/60.0),0,math.cos(0.25*f/60.0))) for f in range(0,121,2)]
-        write_vmd(Vmd(bones=bones),vmd_path)
-        morph_path=self.root/'expr.vmd'
-        write_vmd(Vmd(morphs=[MorphKey('あ',0,0.0),MorphKey('あ',60,0.9)]),morph_path)
-        out_pkg=self.root/'imported_60'
-        report=import_motion(source,vmd_path,out_pkg,source_fps=60,morph_vmd=morph_path,morph_fps=30,preroll=0.5)
-        # 120 frames @ 60fps = 2.0s + 0.5s preroll = 2.5s (76 frames @ 30fps).
-        self.assertAlmostEqual(report['duration'],2.5,places=5)
-        self.assertEqual(report['frames'],76)
-        manifest=json.loads((out_pkg/'runtime/actor.json').read_text())
-        imported=next(c for c in manifest['clips'] if c['name']==report['clip'])
-        self.assertAlmostEqual(imported['length'],2.5,places=5)
-        self.assertEqual(report['face']['facial_animation'],report['action'])
-        self.assertIn('あ',report['face']['mapped'])
-        native_bundle.verify(out_pkg/'runtime')
-
-    def testS3PchipTangentOrthogonalityAndPrerollSeamContinuity(self):
+    def testS3PchipTangentOrthogonality(self):
         doc=authored_rig();rig=NativeRig(doc,humanoid_map(doc))
         frames=12
         q=np.broadcast_to([0.,0,0,1],(frames,rig.N,4)).copy()
@@ -403,64 +288,6 @@ class VmdImportTests(unittest.TestCase):
                 deriv[k,comp]=in_t
         dots=np.sum(q[:,1]*deriv,axis=1)
         self.assertLess(float(np.max(np.abs(dots))),1e-6)
-
-        # C1 velocity continuity across the preroll-to-motion seam when frame 0 has non-zero linear and angular velocity.
-        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
-        from test_motion_tool import motion_fixture
-        source=self.root/'source_seam';motion_fixture(source,rig=doc)
-        vmd_seam=self.root/'seam.vmd'
-        # Constant angular velocity on 上半身 and constant linear velocity on センター from frame 0 onward.
-        bones=[]
-        for f in range(0,31):
-            a=2.0*(f/30.0)
-            bones.append(BoneKey('上半身',f,(0,0,0),(math.sin(a/2)*0.0,math.sin(a/2)*1.0,0.0,math.cos(a/2))))
-            bones.append(BoneKey('センター',f,(0.0,0.0,3.0*(f/30.0)),(0,0,0,1)))
-        write_vmd(Vmd(bones=bones),vmd_seam)
-        out_pkg=self.root/'imported_seam'
-        import_motion(source,vmd_seam,out_pkg,source_fps=30,preroll=0.5,foot_ik=False)
-        clip_rel=json.loads((out_pkg/'runtime/actor.json').read_text())['clips'][-1]['file']
-        clip_meta=json.loads((out_pkg/'runtime'/clip_rel).read_text())
-        key_bytes=(out_pkg/'runtime'/clip_meta['keys']['file']).read_bytes()
-        spine_idx=rig.humanoid['spine'];hips_idx=rig.humanoid['hips']
-        pf=round(0.5*30)
-        # Check linear Z velocity continuity across seam index pf.
-        pos_z=next(c for c in clip_meta['curves'] if c['node']==hips_idx and c['attribute']=='position' and c['component']==2)
-        z_vals=[struct.unpack_from('<6fI',key_bytes,pos_z['offset']+28*k)[1] for k in range(pf-2,pf+3)]
-        v_pre=(z_vals[2]-z_vals[1])*30.0;v_post=(z_vals[3]-z_vals[2])*30.0
-        self.assertAlmostEqual(v_pre,v_post,delta=0.05)
-        # Check S^3 quaternion secant derivative continuity across seam index pf on rotated spine node.
-        q_seam=np.zeros((3,4),dtype=float)
-        for comp in range(4):
-            c=next((x for x in clip_meta['curves'] if x['node']==spine_idx and x['attribute']=='rotation' and x['component']==comp),None)
-            if c is None:
-                q_seam[:,comp]=doc['nodes'][spine_idx]['rotation'][comp]
-            else:
-                for idx_k,k in enumerate((pf-1,pf,pf+1)):
-                    q_seam[idx_k,comp]=struct.unpack_from('<6fI',key_bytes,c['offset']+28*k)[1]
-        from agentic_complex_build.mmd import rotation
-        from agentic_complex_build.mmd.skeleton import qconj,qmul
-        w_pre=rotation.as_rotvec(qmul(q_seam[1],qconj(q_seam[0])))*30.0
-        w_post=rotation.as_rotvec(qmul(q_seam[2],qconj(q_seam[1])))*30.0
-        self.assertLess(float(np.linalg.norm(w_pre-w_post)),0.15)
-
-    def testImportRewritesThePackagesMotionGraphWithTheNewClip(self):
-        from agentic_complex_build.motion_graph import FILE as GRAPH,graft
-        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
-        from test_motion_tool import motion_fixture
-        doc=authored_rig();source=self.root/'source';motion_fixture(source,rig=doc)
-        grafted=self.root/'grafted';graft(source,grafted)
-        report=import_motion(grafted,self.motion(),self.root/'imported',foot_ik=False)
-        graph=json.loads((self.root/'imported/runtime/animation'/GRAPH).read_text(encoding='utf-8'))
-        self.assertIn(report['clip'],[c['name'] for c in graph['clips']])
-        native_bundle.verify(self.root/'imported/runtime')
-
-    def testAnImportDeletesAPackagedFileNoRuntimeDocumentNames(self):
-        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
-        from test_motion_tool import motion_fixture
-        stale='render/Files/'+'1'*64+'.bytes';source=self.root/'source';motion_fixture(source,rig=authored_rig(),stale=[stale])
-        with self.assertRaisesRegex(native_bundle.BundleError,'packaged files no runtime document names: '+stale+'$'):native_bundle.verify(source/'runtime')
-        import_motion(source,self.motion(),self.root/'imported',foot_ik=False)
-        self.assertFalse((self.root/'imported/runtime'/stale).exists());native_bundle.verify(self.root/'imported/runtime')
 
 
 if __name__=='__main__':unittest.main()

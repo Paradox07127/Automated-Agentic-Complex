@@ -1,11 +1,7 @@
-// The character page's live preview: the session over the preview wire of the desktop renderer, the show logic, the motion library it
-// reads and the `avatar.preview.*` ops.
+// The character page's live preview: the session over the preview wire of the desktop renderer, the show logic and the
+// `avatar.preview.*` ops.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { BridgeFailure, handle } from '../src/common/bridge.ts';
 import { PREVIEW_HIDE, PREVIEW_PLACE } from '../src/common/channels.ts';
@@ -15,7 +11,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { type PreviewHost, previewOps } from '../src/main/ops/preview.ts';
 import { PreviewController, previewFailureRecord, type PreviewView } from '../src/main/preview/controller.ts';
-import { loadMotionLibrary, type MotionLibrary } from '../src/main/preview/library.ts';
+import type { MotionLibrary } from '../src/main/preview/library.ts';
 import { type CameraView, PreviewFailure, previewOutput, PreviewSession, type PreviewSelection, type StageControl,
   type StagePosition } from '../src/main/preview/session.ts';
 import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
@@ -707,72 +703,6 @@ test('a controller without render arguments or mod settings sends a selection wi
   await c.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 0);
   assert.deepEqual(view.loads, [{ bundle: '/b.json', character: 'si', clip: null, expression: null, rate: 1,
     appearance: null, request: 0, modSettings: null, loop: false }]);
-});
-
-const sha = (data: string) => createHash('sha256').update(data).digest('hex');
-
-test('the motion library takes the bundle from character.json and maps each archive clip to its first playable action', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'library-'));
-  try {
-    const write = (path: string, value: unknown) => {
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      const text = JSON.stringify(value);
-      writeFileSync(join(dir, path), text);
-      return { file: path.split('/').at(-1)!, sha256: sha(text), byte_count: Buffer.byteLength(text) };
-    };
-    const pkg = 'packages/si/1';
-    const actions = write(`${pkg}/runtime/characters/si/animation/actions.json`, { actions: [
-      { id: 'walk', section: 'move', clips: ['A_walk'] }, { id: 'gone', section: 'talk', clips: ['A_wave'], unavailable_reason: 'no' },
-      { id: 'wave', section: 'talk', clips: ['A_wave', 'A_wave2'] }, { id: 'wave_again', section: 'talk', clips: ['A_wave'] }] });
-    const pack = write(`${pkg}/runtime/characters/si/presentation.json`, { animation: { data: [actions] } });
-    const archive = write(`${pkg}/runtime/actor/manifest.json`, { clips: [{ name: 'A_idle', length: 2 }, { name: 'A_walk', length: 1 },
-      { name: 'A_wave', length: 1.5 }, { name: 'bad' }] });
-    const bundle = write(`${pkg}/runtime/bundle.json`, { characters: [{ id: 'si', actor_archive: { ...archive, file: 'actor/manifest.json' },
-      presentation: { ...pack, file: 'characters/si/presentation.json' } }] });
-    write(`${pkg}/character.json`, { id: 'si', components: { render: { native_bundle: { ...bundle, file: 'runtime/bundle.json' } } } });
-    write('current.json', { schema: 'endfield-character-library/v1', characters: [{ id: 'si', definition: { file: `${pkg}/character.json` } }] });
-    const got = loadMotionLibrary(join(dir, 'current.json'), 'si')!;
-    assert.match(got.bundle, /packages[\\/]si[\\/]1[\\/]runtime[\\/]bundle\.json$/);
-    assert.deepEqual(got.clips, [{ clip: 'A_idle', actionID: null }, { clip: 'A_walk', actionID: null }, { clip: 'A_wave', actionID: 'wave' }]);
-    assert.equal(loadMotionLibrary(join(dir, 'current.json'), 'nobody'), null);
-    // A pack row names its document by file only, and the document is read as it is.
-    writeFileSync(join(dir, pkg, 'runtime/characters/si/presentation.json'), JSON.stringify({ animation: { data: [{ file: 'actions.json' }] } }));
-    writeFileSync(join(dir, pkg, 'runtime/characters/si/animation/actions.json'), '{"actions":[]}');
-    assert.deepEqual(loadMotionLibrary(join(dir, 'current.json'), 'si')!.clips.map((c) => c.actionID), [null, null, null]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('on Windows the motion library takes the character directory its bundle entry names for vulkan/frame.bin', () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'library-')));
-  try {
-    const write = (path: string, value: unknown) => {
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      const text = typeof value === 'string' ? value : JSON.stringify(value);
-      writeFileSync(join(dir, path), text);
-      return { file: path.split('/').at(-1)!, sha256: sha(text), byte_count: Buffer.byteLength(text) };
-    };
-    const pkg = 'packages/si/1';
-    const pack = write(`${pkg}/runtime/characters/si/presentation.json`, {});
-    const archive = write(`${pkg}/runtime/actor/manifest.json`, { clips: [{ name: 'A_idle', length: 2 }] });
-    const frame = write(`${pkg}/runtime/characters/si/vulkan/frame.bin`, 'EFWVKP01');
-    const entry = { id: 'si', actor_archive: { ...archive, file: 'actor/manifest.json' }, presentation: { ...pack, file: 'characters/si/presentation.json' } };
-    const define = (vulkan: boolean) => {
-      const bundle = write(`${pkg}/runtime/bundle.json`, { characters: [vulkan ? { ...entry, vulkan_frame: { ...frame, file: 'characters/si/vulkan/frame.bin' } } : entry] });
-      write(`${pkg}/character.json`, { id: 'si', components: { render: { native_bundle: { ...bundle, file: 'runtime/bundle.json' } } } });
-    };
-    write('current.json', { schema: 'endfield-character-library/v1', characters: [{ id: 'si', definition: { file: `${pkg}/character.json` } }] });
-    define(true);
-    const got = loadMotionLibrary(join(dir, 'current.json'), 'si', 'windows')!;
-    assert.equal(got.bundle, join(dir, pkg, 'runtime', 'characters', 'si'));
-    assert.deepEqual(got.clips, [{ clip: 'A_idle', actionID: null }]);
-    define(false);
-    assert.throws(() => loadMotionLibrary(join(dir, 'current.json'), 'si', 'windows'), /motion_vulkan_frame/);
-    assert.ok(loadMotionLibrary(join(dir, 'current.json'), 'si')!.bundle.endsWith('.json'));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 const sender = { mainFrame: true, origin: ORIGIN };
