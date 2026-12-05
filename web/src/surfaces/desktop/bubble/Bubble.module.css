@@ -171,10 +171,13 @@
   white-space: nowrap;
 }
 
+/* Bottom and right padding hold the button's shadow (2px 6px 8px -1px reaches 13px down, 9px right): the card body scrolls and clips it. */
 .btns {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ef-sp-8);
+  margin-top: var(--ef-sp-6);
+  padding: 0 var(--ef-sp-12) var(--ef-sp-16) 0;
 }
 
 .btns > button {
