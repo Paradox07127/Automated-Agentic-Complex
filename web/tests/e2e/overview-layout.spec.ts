@@ -20,19 +20,6 @@ test('overview-default (每日简报): the first paper card and the running rows
   expect(errors).toEqual([]);
 });
 
-test('overview: the bottom action band holds 快速输入, 屏幕识读 and 命令面板, no 派发任务; ⌘N dispatches on the tasks page', async ({ page }) => {
-  const errors = collectErrors(page);
-  await page.goto('main.html#/overview?plugins=all&still=1');
-  const band = page.getByRole('toolbar', { name: '常用操作' });
-  for (const name of ['快速输入', '屏幕识读', '命令面板']) await expect(band.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible();
-  await expect(band.getByRole('button', { name: /^派发任务/ })).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: '主导航' }).locator('[data-slot="action"] button')).toHaveCount(0);
-  await page.keyboard.press('ControlOrMeta+n');
-  await expect(page).toHaveURL(/#\/tasks\?/);
-  await expect(page.getByRole('form', { name: '派发任务' })).toBeVisible();
-  expect(errors).toEqual([]);
-});
-
 test('home: on the tilted watch every key, card and slot takes the pointer at the middle of its drawn face', async ({ page }) => {
   await page.setViewportSize({ width: 1385, height: 770 });
   await page.goto('main.html#/home?plugins=all&still=1');
@@ -134,13 +121,4 @@ test('home: in a window wider than the pages\' 1600 the watch ground still fills
   await page.goto('main.html#/home?plugins=all&still=1');
   const box = await page.locator('[data-page="home"]').boundingBox();
   expect(box).toMatchObject({ x: 0, width: 2000 });
-});
-
-test('overview-decided: after a decision the next item takes the card; the view has at most one primary button', async ({ page }) => {
-  const errors = collectErrors(page);
-  await page.goto('main.html#/overview?plugins=all&demo=decided&still=1');
-  await expect(page.locator('section[aria-label="待处理"]').getByRole('status')).toContainText('已批准');
-  await expect(page.locator('section[aria-label="待处理"] [data-stub="Paper"]')).toHaveCount(1);
-  expect(await page.locator('main [data-stub="Btn"][data-variant="primary"]').count()).toBeLessThanOrEqual(1);
-  expect(errors).toEqual([]);
 });

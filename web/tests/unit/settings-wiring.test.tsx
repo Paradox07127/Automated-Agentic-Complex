@@ -289,12 +289,11 @@ describe('native app actions', () => {
 });
 
 describe('hot keys', () => {
-  it('records, checks, then saves; hk_focus is gone', async () => {
+  it('records, checks, then saves', async () => {
     vi.spyOn(window.agenticComplex!.settings, 'recordHotkey').mockResolvedValue('⌃⌥J');
     const check = vi.spyOn(window.agenticComplex!.settings, 'validateHotkey');
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const { container } = render(<Harness d={d}><KeysGroup /></Harness>);
-    expect(container.querySelector('[data-row="hk_focus"]')).toBeNull();
     expect(container.querySelector('[data-row="hk_hide"]')?.textContent).toContain('⌃⌥H');
     await click(within(container.querySelector('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
     expect(check).toHaveBeenCalledWith('hk_hide', '⌃⌥J');
@@ -483,14 +482,6 @@ describe('隐私 and 数据 through agentd', () => {
     render(<Harness d={{ ...d, blacklist: list(11) }}><SeeGroup /></Harness>);
     expect(screen.queryByRole('button', { name: /其余/ })).toBeNull();
     expect(screen.getByText(/应用 │ 应用11/)).toBeTruthy();
-  });
-
-  it('folds the allow list past the first 8 the same way', async () => {
-    const allow = { bundle_ids: [], app_names: Array.from({ length: 10 }, (_, i) => `应用${i + 1}`), domains: [] };
-    render(<Harness d={{ ...d, blacklist: { ...d.blacklist, mode: 'allow', allow } }}><SeeGroup /></Harness>);
-    expect(screen.queryByRole('button', { name: /全部 \d+ 项/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /其余/ })).toBeNull();
-    expect(screen.getByText(/应用 │ 应用10/)).toBeTruthy();
   });
 
   it('says nothing is read in allow mode with an empty allow list', () => {

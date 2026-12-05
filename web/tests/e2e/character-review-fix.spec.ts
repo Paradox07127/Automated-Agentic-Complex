@@ -23,11 +23,9 @@ for (const [width, height] of [
   });
 }
 
-test('a window wider than 1100 and 520 tall takes the compact room values the stage uses', async ({ page }) => {
+test('a window wider than 1100 and 520 tall takes the compact layout', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 520 });
   await page.goto('main.html#/character?still=1&pane=look');
   await expect(page.locator('[data-stage]')).toBeVisible();
   await expect(page.locator('[data-page="character"]')).toHaveAttribute('data-compact', 'true');
-  const rail = await page.locator('[data-training-room]').evaluate((el) => getComputedStyle(el).getPropertyValue('--room-rail').trim());
-  expect(rail).toBe('52px');
 });

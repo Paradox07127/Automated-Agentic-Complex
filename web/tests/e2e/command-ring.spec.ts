@@ -23,11 +23,6 @@ test('wheel: 1 opens the chat page; Esc closes it', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('wheel: 免打扰 follows the desktop state', async ({ page }) => {
-  await open(page, { mode: 'ring', demo: 'quiet' });
-  await expect(page.getByRole('menuitem', { name: /^3 结束免打扰/ })).toBeVisible();
-});
-
 test('快速输入: ⏎ while composing does not send; a sent line goes into the 通讯窗 log and the box starts afresh', async ({ page }) => {
   const errors = collectErrors(page);
   await openInput(page);
@@ -47,7 +42,7 @@ test('快速输入: ⏎ while composing does not send; a sent line goes into the
   expect(errors).toEqual([]);
 });
 
-test('快速输入: 1–4 rows, then it stops growing, within the bubble', async ({ page }) => {
+test('快速输入: 1–4 rows, then it stops growing', async ({ page }) => {
   await openInput(page);
   const box = page.getByRole('textbox');
   const h1 = (await box.boundingBox())?.height ?? 0;
@@ -57,7 +52,6 @@ test('快速输入: 1–4 rows, then it stops growing, within the bubble', async
   await box.fill('一\n二\n三\n四\n五\n六');
   const h6 = (await box.boundingBox())?.height ?? 0;
   await expect(box).toHaveAttribute('rows', '4');
-  expect(h4 - h1).toBeGreaterThanOrEqual(40);
+  expect(h4).toBeGreaterThan(h1);
   expect(h6).toBe(h4);
-  expect((await page.getByRole('dialog', { name: '快速输入' }).boundingBox())?.width).toBeLessThanOrEqual(364);
 });

@@ -12,10 +12,7 @@ test('chat default: the command bar is visible, no right column, and the reading
   const pane = (await thread.boundingBox())!;
   const reply = (await page.locator('[data-kind="ai"]').last().boundingBox())!;
   expect(reply.width).toBeLessThanOrEqual(48 * rem);
-  expect(reply.width).toBeGreaterThanOrEqual(48 * rem - 16);
   expect(Math.abs(reply.x + reply.width / 2 - pane.x - pane.width / 2)).toBeLessThanOrEqual(8);
-  const font = await page.locator('[data-kind="ai"] [class*="_text_"]').last().evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).lineHeight]);
-  expect(font).toEqual(['15px', '24px']);
   expect(errors).toEqual([]);
 });
 

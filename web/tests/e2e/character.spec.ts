@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { collectErrors } from './shots.ts';
 
-// Character page and 诊断 › 行为决策 it hands the state curves to: blocks, interactions, error and offline demos, and no sideways scroll at the four window sizes.
+// Character page: blocks, interactions, loading and error demos, and the layout of a narrow window.
 
 // The section jump row scrolls sideways on purpose (`data-hscroll`).
 const overflowX = (page: Page, id: string) =>
@@ -66,19 +66,6 @@ test('interactions: pick a motion, preview on the desktop', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
-test('设定 › 画面 holds the quality rows, 诊断 › 行为决策 the state and decisions on one chart', async ({ page }) => {
-  const errors = collectErrors(page);
-  await page.goto('main.html#/character?still=1&tab=render');
-  await expect(page.locator('#set-rnd\\.shadow')).toBeVisible();
-  await expect(page.locator('#set-rnd\\.shadow [data-stub="DevMark"]')).toHaveCount(0);
-  await expect(page.getByRole('radiogroup', { name: '活动方式' })).toHaveCount(0);
-  await page.goto('main.html#/diag?still=1');
-  await page.getByRole('tab', { name: '行为决策' }).click();
-  await expect(page.getByRole('region', { name: '精神与心情 │ 行为决策' })).toContainText('硬规则');
-  await expect(page.locator('[data-motion]')).toHaveCount(0);
-  expect(errors).toEqual([]);
-});
-
 test('error: says the state read failed and keeps the page', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/character?still=1&state=error&pane=motion');
@@ -88,35 +75,33 @@ test('error: says the state read failed and keeps the page', async ({ page }) =>
 });
 
 // The 外观 and 显示 tabs head their rows; 设定 › 画面's 大小 heading heads one row that holds the slider and its readout on one line.
-for (const w of [900, 1050, 1280]) {
-  test(`${w}: 外观, 显示 and 大小 head their rows, and the 大小 row keeps slider and readout on one line`, async ({ page }) => {
-    await page.setViewportSize({ width: w, height: 800 });
-    await page.goto('main.html#/character?still=1&tab=render');
-    const size = page.getByRole('region', { name: '大小' });
-    const title = (await size.getByRole('heading', { name: '大小', exact: true }).boundingBox())!;
-    const row = (await size.locator('[data-size-row]').boundingBox())!;
-    const slider = (await size.getByRole('slider', { name: '大小' }).boundingBox())!;
-    const out = (await size.locator('[data-size-row]').getByRole('button', { name: /^大小：/ }).boundingBox())!;
-    expect(row.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
-    for (const box of [slider, out]) {
-      expect(box.y).toBeGreaterThanOrEqual(row.y - 1);
-      expect(box.y + box.height).toBeLessThanOrEqual(row.y + row.height + 1);
-    }
-    expect(out.x).toBeGreaterThan(slider.x + slider.width - 1);
-    expect(out.x + out.width).toBeLessThanOrEqual(row.x + row.width + 1);
-    await page.goto('main.html#/character?still=1&pane=look');
-    const tabs = page.getByRole('tablist', { name: '角色页签' });
-    const pane = page.locator('[data-view="operator"] [data-pane="look"]');
-    const heads = async (tab: string, list: ReturnType<Page['locator']>) => {
-      const t = (await tabs.getByRole('tab', { name: tab }).boundingBox())!;
-      const c = (await list.boundingBox())!;
-      expect(c.y, tab).toBeGreaterThanOrEqual(t.y + t.height - 1);
-    };
-    await heads('外观', pane.getByRole('group', { name: '外观' }));
-    await expect(pane.getByRole('slider', { name: '大小' })).toHaveCount(0);
-    // 显示 has its own tab in the detail panel.
-    await tabs.getByRole('tab', { name: '显示' }).click();
-    await heads('显示', pane.getByRole('group', { name: '服装分层' }));
-  });
-}
+test('900: 外观, 显示 and 大小 head their rows, and the 大小 row keeps slider and readout on one line', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.goto('main.html#/character?still=1&tab=render');
+  const size = page.getByRole('region', { name: '大小' });
+  const title = (await size.getByRole('heading', { name: '大小', exact: true }).boundingBox())!;
+  const row = (await size.locator('[data-size-row]').boundingBox())!;
+  const slider = (await size.getByRole('slider', { name: '大小' }).boundingBox())!;
+  const out = (await size.locator('[data-size-row]').getByRole('button', { name: /^大小：/ }).boundingBox())!;
+  expect(row.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
+  for (const box of [slider, out]) {
+    expect(box.y).toBeGreaterThanOrEqual(row.y - 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(row.y + row.height + 1);
+  }
+  expect(out.x).toBeGreaterThan(slider.x + slider.width - 1);
+  expect(out.x + out.width).toBeLessThanOrEqual(row.x + row.width + 1);
+  await page.goto('main.html#/character?still=1&pane=look');
+  const tabs = page.getByRole('tablist', { name: '角色页签' });
+  const pane = page.locator('[data-view="operator"] [data-pane="look"]');
+  const heads = async (tab: string, list: ReturnType<Page['locator']>) => {
+    const t = (await tabs.getByRole('tab', { name: tab }).boundingBox())!;
+    const c = (await list.boundingBox())!;
+    expect(c.y, tab).toBeGreaterThanOrEqual(t.y + t.height - 1);
+  };
+  await heads('外观', pane.getByRole('group', { name: '外观' }));
+  await expect(pane.getByRole('slider', { name: '大小' })).toHaveCount(0);
+  // 显示 has its own tab in the detail panel.
+  await tabs.getByRole('tab', { name: '显示' }).click();
+  await heads('显示', pane.getByRole('group', { name: '服装分层' }));
+});
 

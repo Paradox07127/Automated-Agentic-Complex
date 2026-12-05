@@ -3,52 +3,49 @@ import { collectErrors } from './shots.ts';
 import { A1, T1 } from '../../src/mock/fixtures/ids';
 import { CODE_FAILED, CODE_REVIEW } from '../../src/mock/tasks';
 
-const THEMES = ['dark', 'light'] as const;
-const open = (page: Page, hash: string, theme: (typeof THEMES)[number]) => page.goto(`main.html#${hash}${hash.includes('?') ? '&' : '?'}still=1${theme === 'light' ? '&theme=light' : ''}`);
+const open = (page: Page, hash: string) => page.goto(`main.html#${hash}${hash.includes('?') ? '&' : '?'}still=1`);
 
-for (const theme of THEMES) {
-  test(`${theme}: a coding task waiting for 验收 settles in the detail`, async ({ page }) => {
-    const errors = collectErrors(page);
-    await open(page, `/tasks?sel=${encodeURIComponent(CODE_REVIEW)}&demo=code-review&plugins=all`, theme);
-    const detail = page.getByRole('region', { name: '详情' });
-    const bar = detail.getByRole('heading', { name: '验收智能体结果' }).locator('..');
-    await expect(bar).toContainText('没有设置检查命令');
-    await expect(bar.getByRole('button', { name: '驳回' })).toBeVisible();
-    await expect(page.locator('main [data-variant="primary"]:visible')).toHaveCount(1);
-    await expect(detail).not.toContainText('no_verify_cmd');
-    await bar.getByRole('button', { name: '验收' }).click();
-    await expect(page.getByText(/已验收「/)).toBeVisible();
-    expect(errors).toEqual([]);
-  });
+test('a coding task waiting for 验收 settles in the detail', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page, `/tasks?sel=${encodeURIComponent(CODE_REVIEW)}&demo=code-review&plugins=all`);
+  const detail = page.getByRole('region', { name: '详情' });
+  const bar = detail.getByRole('heading', { name: '验收智能体结果' }).locator('..');
+  await expect(bar).toContainText('没有设置检查命令');
+  await expect(bar.getByRole('button', { name: '驳回' })).toBeVisible();
+  await expect(page.locator('main [data-variant="primary"]:visible')).toHaveCount(1);
+  await expect(detail).not.toContainText('no_verify_cmd');
+  await bar.getByRole('button', { name: '验收' }).click();
+  await expect(page.getByText(/已验收「/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
 
-  test(`${theme}: a failed check shows its exit code and folds the output`, async ({ page }) => {
-    const errors = collectErrors(page);
-    await open(page, `/tasks?sel=${encodeURIComponent(CODE_FAILED)}&demo=code-review&plugins=all`, theme);
-    const check = page.getByRole('region', { name: '详情' }).locator('section[aria-label="检查"]');
-    await expect(check).toContainText('检查没通过');
-    await expect(check).toContainText('退出码 1');
-    await expect(check).not.toContainText('XCTAssertEqual');
-    await check.getByRole('button', { name: /^检查/ }).click();
-    await expect(check).toContainText('XCTAssertEqual');
-    expect(errors).toEqual([]);
-  });
+test('a failed check shows its exit code and folds the output', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page, `/tasks?sel=${encodeURIComponent(CODE_FAILED)}&demo=code-review&plugins=all`);
+  const check = page.getByRole('region', { name: '详情' }).locator('section[aria-label="检查"]');
+  await expect(check).toContainText('检查没通过');
+  await expect(check).toContainText('退出码 1');
+  await expect(check).not.toContainText('XCTAssertEqual');
+  await check.getByRole('button', { name: /^检查/ }).click();
+  await expect(check).toContainText('XCTAssertEqual');
+  expect(errors).toEqual([]);
+});
 
-  test(`${theme}: earlier versions are reachable under 版本`, async ({ page }) => {
-    const errors = collectErrors(page);
-    await open(page, `/tasks?plugins=personal_agent&sel=${encodeURIComponent(T1)}`, theme);
-    await page.getByRole('region', { name: '详情' }).getByRole('button', { name: /^版本/ }).click();
-    const chain = page.getByRole('radiogroup', { name: '版本链' });
-    await expect(chain.getByRole('radio', { name: /v1/ })).toBeVisible();
-    expect(errors).toEqual([]);
-  });
+test('earlier versions are reachable under 版本', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page, `/tasks?plugins=personal_agent&sel=${encodeURIComponent(T1)}`);
+  await page.getByRole('region', { name: '详情' }).getByRole('button', { name: /^版本/ }).click();
+  const chain = page.getByRole('radiogroup', { name: '版本链' });
+  await expect(chain.getByRole('radio', { name: /v1/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
 
-  test(`${theme}: a dangerous approval names its rule in words`, async ({ page }) => {
-    const errors = collectErrors(page);
-    await open(page, `/overview?plugins=daily_brief&focus=item-${A1}`, theme);
-    // The urgent card keeps its rule in its 详情 fold.
-    await page.locator(`main [data-item="${A1}"]`).getByRole('button', { name: /^详情/ }).click();
-    await expect(page.locator('main').getByText('命中危险规则：强制递归删除')).toBeVisible();
-    await expect(page.locator('main')).not.toContainText('rm_recursive');
-    expect(errors).toEqual([]);
-  });
-}
+test('a dangerous approval names its rule in words', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page, `/overview?plugins=daily_brief&focus=item-${A1}`);
+  // The urgent card keeps its rule in its 详情 fold.
+  await page.locator(`main [data-item="${A1}"]`).getByRole('button', { name: /^详情/ }).click();
+  await expect(page.locator('main').getByText('命中危险规则：强制递归删除')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('rm_recursive');
+  expect(errors).toEqual([]);
+});

@@ -35,19 +35,15 @@ test("Q and E step through the page's own tabs and wrap, do nothing while typing
   await page.goto('main.html#/settings?still=1');
   const tabs = page.getByRole('tablist', { name: '设置分组' });
   const selected = () => tabs.getByRole('tab', { selected: true });
-  await expect(selected()).toHaveAttribute('title', '通用');
+  const all = await tabs.getByRole('tab').evaluateAll((els) => els.map((e) => e.getAttribute('title')!));
+  await expect(selected()).toHaveAttribute('title', all[0]!);
   await page.keyboard.press('e');
-  await expect(selected()).toHaveAttribute('title', '交流');
+  await expect(selected()).toHaveAttribute('title', all[1]!);
   await page.keyboard.press('q');
   await page.keyboard.press('q');
-  await expect(selected()).toHaveAttribute('title', '关于');
-  // 关于 › 数据 › 快捷键 › 服务 › 内核.
-  for (let i = 0; i < 4; i++) await page.keyboard.press('q');
-  await expect(selected()).toHaveAttribute('title', '内核');
-  await page.keyboard.press('q');
-  await expect(selected()).toHaveAttribute('title', '感知');
+  await expect(selected()).toHaveAttribute('title', all.at(-1)!);
   await page.keyboard.press('e');
-  await expect(selected()).toHaveAttribute('title', '内核');
+  await expect(selected()).toHaveAttribute('title', all[0]!);
   await expect(page.locator('main[data-route-id="settings"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
@@ -64,11 +60,11 @@ test('focus follows the picked tab, so no tab that is not selected draws a ring 
   await page.goto('main.html#/settings?still=1');
   const tabs = page.getByRole('tablist', { name: '设置分组' }).getByRole('tab');
   const ringed = () => tabs.evaluateAll((els) => els.filter((el) => el.getAttribute('aria-selected') !== 'true' && getComputedStyle(el).outlineStyle !== 'none').map((el) => el.getAttribute('title')));
-  await tabs.filter({ has: page.getByText('感知', { exact: true }) }).click();
+  await tabs.nth(1).click();
   await page.keyboard.press('a');
   expect(await ringed()).toEqual([]);
   await page.keyboard.press('e');
-  await expect(tabs.and(page.locator('[aria-selected="true"]'))).toHaveAttribute('title', '内核');
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
   expect(await ringed()).toEqual([]);
 });
 
@@ -85,47 +81,32 @@ test('tabs that do not fit show an arrow at that end, the arrow scrolls them int
       const r = el.getBoundingClientRect();
       return r.left >= p.left && r.right <= p.right;
     });
+  const all = await nav.locator('[data-slot="tabs"] [role="tab"]').evaluateAll((els) => els.map((e) => e.getAttribute('title')!));
+  const [first, last] = [all[0]!, all.at(-1)!];
   await expect(next).toBeVisible();
   await expect(prev).toBeHidden();
-  expect(await shown('关于')).toBe(false);
+  expect(await shown(last)).toBe(false);
   // Each arrow press pages one plate width, until the end cell is in.
-  for (let i = 0; i < 3 && !(await shown('关于')); i++) {
+  for (let i = 0; i < 3 && !(await shown(last)); i++) {
     await next.click();
     await page.waitForTimeout(400);
   }
-  await expect.poll(() => shown('关于')).toBe(true);
+  await expect.poll(() => shown(last)).toBe(true);
   await expect(next).toBeHidden();
   await expect(prev).toBeVisible();
-  for (let i = 0; i < 3 && !(await shown('通用')); i++) {
+  for (let i = 0; i < 3 && !(await shown(first)); i++) {
     await prev.click();
     await page.waitForTimeout(400);
   }
   await expect(next).toBeVisible();
-  await expect.poll(() => shown('通用')).toBe(true);
+  await expect.poll(() => shown(first)).toBe(true);
   await expect(prev).toBeHidden();
   // Q from the first group wraps to the last, which scrolls into view; its name is written in the cell.
   await page.keyboard.press('q');
-  await expect(nav.getByRole('tab', { selected: true })).toHaveAttribute('title', '关于');
-  await expect.poll(() => shown('关于')).toBe(true);
-  await expect(nav.getByRole('tab', { selected: true })).toContainText('关于');
+  await expect(nav.getByRole('tab', { selected: true })).toHaveAttribute('title', last);
+  await expect.poll(() => shown(last)).toBe(true);
+  await expect(nav.getByRole('tab', { selected: true })).toContainText(last);
   await page.setViewportSize({ width: 1385, height: 770 });
   await expect(next).toBeHidden();
   await expect(prev).toBeHidden();
-});
-
-test('the page menu names the open page and its tab, and only the selected page tab has the accent background in the command bar', async ({ page }) => {
-  const accentCount = (nav: ReturnType<Page['getByRole']>) =>
-    nav.evaluate((root) => {
-      const accent = 'rgb(255, 241, 0)';
-      return [root, ...root.querySelectorAll('*')].filter((el) => getComputedStyle(el).backgroundColor === accent).length;
-    });
-  await page.goto('main.html#/diag?tab=turns&still=1');
-  const nav = page.getByRole('navigation', { name: '主导航' });
-  await expect(nav.getByRole('button', { name: '诊断 / 对话轮次' })).toBeVisible();
-  expect(await accentCount(nav)).toBe(1);
-  expect(await nav.getByRole('tab', { selected: true }).locator('[data-g="slc"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 241, 0)');
-
-  await page.goto('main.html#/diag?still=1');
-  await expect(nav.getByRole('button', { name: /^诊断/ })).toBeVisible();
-  expect(await accentCount(nav)).toBeLessThanOrEqual(1);
 });

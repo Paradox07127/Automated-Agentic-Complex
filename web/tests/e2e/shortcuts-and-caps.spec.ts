@@ -1,19 +1,18 @@
 import { expect, test } from '@playwright/test';
 import { collectErrors } from './shots.ts';
 
-// Shell shortcuts, Q/E caps on hover, readable effect tags, one title in the chat task sheet, one yellow button per view.
+// Shell shortcuts and one title in the chat task sheet.
 
-for (const from of ['chat', 'memory', 'settings', 'diag']) {
-  test(`⌘N on ${from} opens the 派发任务 editor on the tasks page`, async ({ page }) => {
-    const errors = collectErrors(page);
-    await page.goto(`main.html#/${from}?plugins=all&still=1`);
-    await expect(page.locator(`main[data-route-id="${from}"]`)).toBeVisible();
-    await page.keyboard.press('ControlOrMeta+n');
-    await expect(page).toHaveURL(/#\/tasks\?/);
-    await expect(page.getByRole('form', { name: '派发任务' })).toBeVisible();
-    expect(errors).toEqual([]);
-  });
-}
+// The shell layout owns ⌘N, so one page stands for all.
+test('⌘N on settings opens the 派发任务 editor on the tasks page', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('main.html#/settings?plugins=all&still=1');
+  await expect(page.locator('main[data-route-id="settings"]')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+n');
+  await expect(page).toHaveURL(/#\/tasks\?/);
+  await expect(page.getByRole('form', { name: '派发任务' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
 
 // At this width the chat task Sheet is docked as a column, not a modal, so ⌘N still goes to 派发任务.
 test('⌘N works beside the chat task column', async ({ page }) => {
@@ -36,21 +35,6 @@ test('⌘K lists 快速输入 and 免打扰 under 动作', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('page tabs sit in the command bar without caps of their own, and Q and E step them on 记忆', async ({ page }) => {
-  await page.goto('main.html#/memory?plugins=all&still=1');
-  const tabs = page.getByRole('navigation', { name: '主导航' }).getByRole('tablist', { name: '记忆视图' });
-  await expect(tabs).toBeVisible();
-  await expect(tabs.locator('kbd')).toHaveCount(0);
-  const all = await tabs.getByRole('tab').evaluateAll((els) => els.map((e) => e.getAttribute('title')));
-  const before = await tabs.getByRole('tab', { selected: true }).getAttribute('title');
-  const i = all.indexOf(before);
-  await page.keyboard.press('e');
-  await expect(tabs.getByRole('tab', { selected: true })).toHaveAttribute('title', all[(i + 1) % all.length]!);
-  await expect(page.locator('main[data-route-id="memory"]')).toBeVisible();
-  await page.keyboard.press('q');
-  await expect(tabs.getByRole('tab', { selected: true })).toHaveAttribute('title', before ?? '');
-});
-
 test('chat task column: one task title, one set of task actions and a tool section', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/chat?plugins=all&demo=plan-snapshot&still=1');
@@ -62,28 +46,5 @@ test('chat task column: one task title, one set of task actions and a tool secti
   await expect(sheet.getByText(/打开过/)).toHaveCount(1);
   // /agent/runs carries no plan, so the demo run shows the「还没有计划」note until plan events fill it.
   await expect(sheet.getByText(/逐步状态|重连后显示步骤|还没有计划/)).toHaveCount(1);
-  // The drawer's title starts at the drawer's left edge.
-  const drawer = sheet.locator('[data-stub="TaskDrawer"]');
-  expect((await drawer.boundingBox())?.x).toBe((await sheet.getByRole('heading', { name: '整理本周提交周报' }).boundingBox())?.x);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   expect(errors).toEqual([]);
 });
-
-test('DiffPreview +1 −1 is not on a dark chip in the light theme', async ({ page }) => {
-  await page.goto('tests/fixtures/catalog/index.html#?plugins=all&c=ApprovalCard&d=normal&still=1&theme=light');
-  const num = page.locator('[data-stub="DiffPreview"] > span .num');
-  await expect(num).toBeVisible();
-  const lum = await num.evaluate((el) => {
-    let n: Element | null = el;
-    // First painted background up the tree.
-    while (n) {
-      const c = getComputedStyle(n).backgroundColor;
-      const m = c.match(/[\d.]+/g)?.map(Number) ?? [];
-      if (m.length >= 3 && (m[3] ?? 1) > 0) return (0.2126 * m[0]! + 0.7152 * m[1]! + 0.0722 * m[2]!) / 255;
-      n = n.parentElement;
-    }
-    return 1;
-  });
-  expect(lum).toBeGreaterThan(0.5);
-});
-

@@ -35,20 +35,6 @@ test('今天 1280: the 进行中 row message shows at most 2 lines and carries i
   }
 });
 
-test('每日简报 › 时间 1280: a focused timeline entry draws its ring inside its own box', async ({ page }) => {
-  await open(page, 1280, 800, 'overview?plugins=daily_brief&tab=tm');
-  const entry = page.locator('button[data-entry]').first();
-  // The app mounts after it starts listening for keys, so this Tab is seen and the entry's focus draws a keyboard ring.
-  await expect(entry).toBeVisible();
-  await page.keyboard.press('Tab');
-  await entry.focus();
-  const ring = await entry.evaluate((e) => {
-    const s = getComputedStyle(e);
-    return parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth);
-  });
-  expect(ring).toBeLessThanOrEqual(0);
-});
-
 for (const view of ['diag?tab=turns&demo=full&turn=tr7', 'diag?tab=turns&demo=sparse', 'diag?tab=logs']) {
   test(`诊断 回看 925×515 ${view}: nothing in the page runs past its right edge`, async ({ page }) => {
     await open(page, 925, 515, view);

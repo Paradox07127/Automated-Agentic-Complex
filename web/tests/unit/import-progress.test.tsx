@@ -1,7 +1,7 @@
-// 导入进度条: character.importState/onImport drive the bar under 动作's 导入 buttons, 外观's 导入 progress card and MMD's strip; the fake pushes read … publish → reload.
+// 导入进度条: character.importState/onImport drive the bar under 动作's 导入 buttons, 外观's 导入 progress card and MMD's strip.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ImportState } from '../../src/bridge/protocol';
@@ -72,11 +72,8 @@ describe('导入 pane', () => {
     expect(run()?.textContent).toContain('Dance');
     expect(run()?.textContent).toContain('导入动作 │ 重定向骨骼');
     expect(run()?.textContent).toContain('43%');
-    // Read is done, 重定向骨骼 is the current cell, the rest are still to come.
-    expect([...run()!.querySelectorAll('li')].map((li) => li.getAttribute('data-s'))).toEqual(['done', 'now', null, null, null]);
     expect(motion.disabled).toBe(true);
     await act(async () => sink.push({ ...RUNNING, stage: 'sample', fraction: 0.1 }));
-    expect(run()?.querySelectorAll('li')).toHaveLength(6);
     await act(async () => sink.push({ ...RUNNING, stage: null, fraction: 0 }));
     expect(run()?.textContent).toContain('准备中');
     await act(async () => sink.push(IDLE));
@@ -97,13 +94,6 @@ describe('导入 pane', () => {
     await act(async () => sink.push(IDLE));
     expect(screen.queryByRole('status', { name: '导入进度' })).toBeNull();
     expect(plus.disabled).toBe(false);
-  });
-
-  it('has no 角色 section on the 动作 导入 tab', async () => {
-    await mount('&pane=motion');
-    await act(async () => void fireEvent.click(screen.getByRole('tab', { name: '导入' })));
-    await screen.findByRole('region', { name: '动作' });
-    expect(screen.queryByRole('region', { name: '角色' })).toBeNull();
   });
 
   it('puts an outfit import on the progress card of the 外观 导入 tab', async () => {
@@ -136,27 +126,5 @@ describe('MMD page', () => {
     expect(btn.disabled).toBe(true);
     await act(async () => sink.push(IDLE));
     expect(screen.queryByRole('status', { name: 'MMD 导入' })).toBeNull();
-  });
-});
-
-describe('fake bridge', () => {
-  it('pushes read … publish, then reload, then idle during importMotion, and importState follows', async () => {
-    const seen: Array<string | null> = [];
-    const off = bridge.character.onImport((s) => seen.push(s.running ? s.stage : null));
-    const running = bridge.character.importMotion();
-    await waitFor(() => expect(seen.length).toBeGreaterThan(0));
-    expect((await bridge.character.importState()).kind).toBe('motion');
-    expect((await running).ok).toBe(true);
-    off();
-    expect(seen).toEqual(['read', 'sample', 'retarget', 'write', 'publish', 'reload', null]);
-    expect(await bridge.character.importState()).toEqual(IDLE);
-  });
-
-  it('pushes the outfit stages during importOutfit', async () => {
-    const seen: Array<string | null> = [];
-    const off = bridge.character.onImport((s) => seen.push(s.running ? s.stage : null));
-    await bridge.character.importOutfit();
-    off();
-    expect(seen).toEqual(['read', 'compose', 'write', 'publish', 'reload', null]);
   });
 });

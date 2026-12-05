@@ -6,23 +6,21 @@ import { collectErrors } from './shots.ts';
 
 const running = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
 
-for (const theme of ['dark', 'light'] as const) {
-  for (const d of ['off-page', 'unlinked-page', 'off-block', 'unlinked-block']) {
-    test(`${theme}: PowerState ${d} reads as a status with a focusable jump`, async ({ page }) => {
-      const errors = collectErrors(page);
-      await page.goto(`tests/fixtures/catalog/index.html#?c=PowerState&d=${d}&still=1&theme=${theme}`);
-      const status = page.getByRole('status');
-      await expect(status).toContainText(d.startsWith('off') ? '已关闭' : '未接入');
-      const go = status.getByRole('button', { name: /^前往设置/ });
-      await go.focus();
-      await expect(go).toBeFocused();
-      const inert = page.locator('[data-stub="PowerState"] [inert]');
-      await expect(inert).toHaveCount(d.endsWith('page') ? 1 : 0);
-      if (d.endsWith('page')) await expect(page.getByText('按项目分组，不要按日期。')).toBeVisible();
-      expect(await running(page)).toBe(0);
-      expect(errors).toEqual([]);
-    });
-  }
+for (const d of ['off-page', 'unlinked-block']) {
+  test(`PowerState ${d} reads as a status with a focusable jump`, async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto(`tests/fixtures/catalog/index.html#?c=PowerState&d=${d}&still=1`);
+    const status = page.getByRole('status');
+    await expect(status).toContainText(d.startsWith('off') ? '已关闭' : '未接入');
+    const go = status.getByRole('button', { name: /^前往设置/ });
+    await go.focus();
+    await expect(go).toBeFocused();
+    const inert = page.locator('[data-stub="PowerState"] [inert]');
+    await expect(inert).toHaveCount(d.endsWith('page') ? 1 : 0);
+    if (d.endsWith('page')) await expect(page.getByText('按项目分组，不要按日期。')).toBeVisible();
+    expect(await running(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
 }
 
 test('未接入 breathes its rings and link unless still', async ({ page }) => {

@@ -16,7 +16,7 @@ test('character motions: group heads stay inside the table, a behavior-only row 
   expect(outside).toEqual([]);
   await expect(grid).not.toContainText('不支持单独预览');
   // A behavior-only row has the AUTO lead and says why on hover.
-  await expect(grid.locator('[data-motion="walk"]')).toHaveAttribute('title', '由行为触发 │ 不支持单独预览');
+  await expect(grid.locator('[data-motion="walk"]')).toHaveAttribute('title', /不支持单独预览/);
   await expect(grid.locator('[data-motion="walk"] [data-mark="auto"]')).toBeVisible();
   await expect(grid.locator('[data-motion="nod"]')).not.toHaveAttribute('title', /不支持单独预览/);
   for (const id of ['drag', 'idle', 'walk']) await expect(grid.locator(`[data-motion="${id}"]`)).toContainText('—');

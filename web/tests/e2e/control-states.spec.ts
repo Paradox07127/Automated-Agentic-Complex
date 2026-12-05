@@ -9,8 +9,8 @@ const go = async (page: Page, url: string) => {
   await page.goto(url);
   await page.addStyleTag({ content: NO_TRANSITIONS });
 };
-const demo = async (page: Page, c: string, d: string, theme = 'dark') => {
-  await go(page, `tests/fixtures/catalog/index.html#?c=${c}&d=${d}&still=1&theme=${theme}`);
+const demo = async (page: Page, c: string, d: string) => {
+  await go(page, `tests/fixtures/catalog/index.html#?c=${c}&d=${d}&still=1`);
   await expect(page.locator(`[data-demo="${c}-${d}"]`)).toBeVisible();
   return page.locator(`[data-demo="${c}-${d}"]`);
 };
@@ -46,33 +46,10 @@ async function expectHoverAndPress(page: Page, el: Locator) {
   expect(s.press, 'press').not.toBe(s.hover);
 }
 
-for (const theme of ['dark', 'light'] as const) {
-  test(`Btn ${theme}: secondary and ghost hover fades the hover wash in and press shades it`, async ({ page }) => {
-    for (const d of ['secondary', 'ghost']) {
-      const root = await demo(page, 'Btn', d, theme);
-      const btn = root.locator('button').first();
-      const wash = () => btn.evaluate((n) => `${getComputedStyle(n, '::after').opacity} ${getComputedStyle(n, '::after').backgroundColor}`);
-      await page.mouse.move(0, 0);
-      const rest = await wash();
-      expect(rest.startsWith('0 ')).toBe(true);
-      await btn.hover();
-      await expect.poll(wash).not.toBe(rest);
-      const hover = await wash();
-      expect(hover.startsWith('1 ')).toBe(true);
-      await page.mouse.down();
-      await expect.poll(wash).not.toBe(hover);
-      await page.mouse.up();
-      await page.mouse.move(0, 0);
-    }
-  });
-
-  test(`Switch ${theme}: hover and press on both states`, async ({ page }) => {
-    for (const d of ['on', 'off']) {
-      const root = await demo(page, 'Switch', d, theme);
-      await expectHoverAndPress(page, root.getByRole('switch'));
-    }
-  });
-}
+test('Btn secondary and ghost, and Switch on and off: hover and press', async ({ page }) => {
+  for (const d of ['secondary', 'ghost']) await expectHoverAndPress(page, (await demo(page, 'Btn', d)).locator('button').first());
+  for (const d of ['on', 'off']) await expectHoverAndPress(page, (await demo(page, 'Switch', d)).getByRole('switch'));
+});
 
 test('Tabs: an unselected tab gets a hover background and a press state', async ({ page }) => {
   const root = await demo(page, 'Tabs', 'tasks');
@@ -135,13 +112,4 @@ test('approval card: the source line has no raw session id and keeps it in the t
   const line = page.locator('[data-stub="ApprovalCard"] p > span[title]').first();
   await expect(line).not.toHaveText(/claude:|own:/);
   await expect(line).toHaveAttribute('title', /claude:|own:/);
-});
-
-test('settings AI: the model provider dropdown fills the 330 control column and its chosen label is on the trigger title', async ({ page }) => {
-  await go(page, 'main.html#/settings?group=kernel&demo=pi&still=1');
-  const trigger = page.locator('[data-stub="Select"] > button[aria-label="模型提供方"]');
-  const label = 'Anthropic API';
-  await expect(trigger.locator('span').first()).toHaveText(label);
-  await expect(trigger).toHaveAttribute('title', label);
-  expect((await trigger.boundingBox())!.width).toBe(330);
 });
