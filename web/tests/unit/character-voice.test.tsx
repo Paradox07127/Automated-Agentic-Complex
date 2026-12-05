@@ -265,9 +265,9 @@ describe('声线包', () => {
     const press = () => act(async () => void fireEvent.click(within(packRow()).getByRole('button', { name: '导入' })));
     for (const [reason, text] of [
       ['invalid_pack', '声线包无效'],
-      ['base_mismatch', '语音服务缺少这个声线需要的底模'],
+      ['base_mismatch', 'GPT-SoVITS 服务缺少这个声线需要的底模'],
       ['voice_id_mismatch', '声线包与上传目标不符'],
-      ['disk_full', '语音服务磁盘空间不足'],
+      ['disk_full', 'GPT-SoVITS 服务磁盘空间不足'],
       ['unreachable', '无法连接'],
     ]) {
       importPack.mockResolvedValueOnce({ ok: false, reason: reason! });
@@ -291,7 +291,7 @@ describe('声线包', () => {
     await act(async () => void (await importPack.mock.results[0]!.value));
     cleanup();
     await open({}, [voiceOf([])]);
-    await screen.findByText('语音服务上没有这个声线');
+    await screen.findByText('GPT-SoVITS 服务上没有这个声线');
     expect(screen.getByRole('button', { name: '导入声线包' })).toBeTruthy();
     expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
   });

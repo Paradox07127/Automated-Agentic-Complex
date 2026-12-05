@@ -170,7 +170,7 @@ function Legend() {
   const rows: Array<[NodeState, string]> = [
     ['ok', '近 1 小时内经过且无失败'],
     ['fail', '红色角标表示失败次数'],
-    ['att', '语音服务连接失败或存在待处理确认'],
+    ['att', '语音合成连接失败或存在待处理确认'],
     ['idle', '近 1 小时内未经过'],
   ];
   return (

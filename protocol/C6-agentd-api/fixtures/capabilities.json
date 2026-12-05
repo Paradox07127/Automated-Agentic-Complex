@@ -1,6 +1,7 @@
 {
   "plugins": {
     "light_ai": true,
+    "voice": true,
     "screen_awareness": false,
     "screen_reading": false,
     "daily_brief": false,

@@ -47,7 +47,7 @@ export function voiceFailure(reason: string | null): string {
   const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
   if (reason === 'http_401') return '令牌无效';
   if (status) return `服务返回状态码 ${status}`;
-  const text: Record<string, string> = { unreachable: '无法连接', bad_stream: '返回值非有效语音流', timeout: '请求超时', no_voice: '当前角色没有声线', no_tts: '语音服务未启用' };
+  const text: Record<string, string> = { unreachable: '无法连接', bad_stream: '返回值非有效语音流', timeout: '请求超时', no_voice: '当前角色没有声线', no_tts: '语音合成未启用' };
   return text[reason ?? ''] ?? '试听未通过';
 }
 
@@ -55,9 +55,9 @@ const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? null;
 
 const PACK_FAILURE: Record<string, string> = {
   invalid_pack: '声线包无效',
-  base_mismatch: '语音服务缺少这个声线需要的底模',
+  base_mismatch: 'GPT-SoVITS 服务缺少这个声线需要的底模',
   voice_id_mismatch: '声线包与上传目标不符',
-  disk_full: '语音服务磁盘空间不足',
+  disk_full: 'GPT-SoVITS 服务磁盘空间不足',
   offline: '后台服务未运行',
   internal_error: '后台服务回复异常',
 };
@@ -191,7 +191,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
   ) : q.data.service.reason === 'no_voice' ? (
     empty('当前角色没有声线')
   ) : q.data.service.reason == null && q.data.service.profiles.length === 0 ? (
-    empty('语音服务上没有这个声线')
+    empty('GPT-SoVITS 服务上没有这个声线')
   ) : (
     <VoiceBody
       key={character}
@@ -503,7 +503,7 @@ function VoiceBody({ character, voice, tab, toast, pack, onSaved }: VoiceBodyPro
   return reason == null ? (
     content
   ) : (
-    <PowerState state="unlinked" mode="block" title="语音服务" reason={voiceFailure(reason)} action={{ label: '前往配置', onClick: () => navigate({ page: 'settings', group: 'services', item: 'svc_tts' }) }}>
+    <PowerState state="unlinked" mode="block" title="语音合成" reason={voiceFailure(reason)} action={{ label: '前往配置', onClick: () => navigate({ page: 'settings', group: 'services', item: 'svc_tts' }) }}>
       {content}
     </PowerState>
   );

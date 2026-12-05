@@ -17,7 +17,7 @@ type Supervised = Partial<Record<ProcKey, ProcessState>>;
 
 /** The services' rows: name and what the shell's process is for. */
 export const SERVICE_ROWS: readonly [ServiceId, string, string][] = [
-  ['tts', '语音服务', '连接语音服务'],
+  ['tts', '语音合成', '连接语音合成'],
   ['motion', '动作服务', '连接动作生成服务'],
   ['mocap', '动捕服务', '连接视频动捕服务'],
   ['llm', '模型服务', '连接兼容模型服务'],
