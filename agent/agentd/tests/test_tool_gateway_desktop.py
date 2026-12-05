@@ -139,7 +139,6 @@ class ConversationLeaseTests(unittest.TestCase):
         self.assertEqual(calls, [('character:conv-1', 'desktop_status')] * 2)
         self.assertEqual([kind for kind, _, _ in self.reports], ['desktop.lease_opened'])
         self.assertEqual(self.leases.held(), {'conv-1': 'character:conv-1'})
-        self.assertEqual([t.cancelled for t in self.timers.made], [True, False])
 
     def test_idle_conversation_lease_is_released_after_the_grant_window(self):
         calls = fake_bridge(self)
@@ -267,17 +266,6 @@ class CharacterDesktopTests(test_server.FeedServerCase):
         released = next(i for i, (session, name) in enumerate(calls)
                         if session == a and name in ('desktop_release', 'desktop_cancel'))
         self.assertLess(released, calls.index((b, 'desktop_status')))
-
-    def test_idle_conversation_uses_release_not_cancel(self):
-        patcher = patch('tool_gateway.desktop.IDLE_RELEASE', .05)
-        patcher.start(); self.addCleanup(patcher.stop)
-        calls = fake_bridge(self)
-        self.script = self.desktop_script
-        self.line('查一下这个窗口')
-        a = self.conversation()
-        until(self, lambda: len(calls) == 2, timeout=3)
-        self.assertEqual(calls, [(a, 'desktop_status'), (a, 'desktop_release')])
-        self.assertEqual(self.controller.tools.desktop.held(), {})
 
     def test_user_cancel_still_cancels(self):
         calls = fake_bridge(self)

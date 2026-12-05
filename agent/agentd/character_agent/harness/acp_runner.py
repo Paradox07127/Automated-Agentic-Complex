@@ -330,13 +330,7 @@ class AcpRunner(Runner):
             raise RunnerFailure("already_initialized")
         config = self.config = message.get("config", {})
         sys.path[:0] = config.get("site_dirs", [])
-        argv, agent_env, state_dir = config.get("agent_command"), config.get("agent_env") or {}, config.get("state_dir")
-        if not isinstance(argv, list) or not argv or not all(isinstance(a, str) for a in argv) or not os.path.isabs(argv[0]):
-            raise RunnerFailure("invalid_agent_command")
-        if not isinstance(agent_env, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in agent_env.items()):
-            raise RunnerFailure("invalid_agent_env")
-        if not isinstance(state_dir, str) or not os.path.isabs(state_dir):
-            raise RunnerFailure("invalid_state_dir")
+        argv, agent_env, state_dir = config["agent_command"], config.get("agent_env") or {}, config["state_dir"]
         definitions = message.get("tools", [])
         if not isinstance(definitions, list) or len(definitions) > 128:
             raise RunnerFailure("invalid_tool_definitions")

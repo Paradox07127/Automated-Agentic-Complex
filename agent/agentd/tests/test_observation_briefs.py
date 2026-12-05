@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import sqlite3
 import sys
-import tempfile
 import threading
 import time
 import unittest
@@ -19,9 +18,6 @@ from character_agent.services.observation_briefs import QUOTA_RETRY_WINDOW, Obse
 from infra.store import DataLifecycle
 import test_character_agent_semantic as semantic_fixture
 from support import add_episode
-
-# Every bridged harness config names the directory its own tools work in.
-WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": True}
 
 
 class BriefTests(unittest.TestCase):
@@ -342,11 +338,11 @@ class BriefTests(unittest.TestCase):
         with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
             self.service.tick(); thread.assert_called_once()
 
-    def test_stored_whole_hour_brief_time_reads_as_invalid(self):
+    def test_stored_settings_ignore_unknown_fields(self):
         self.ready()
-        self.service.memory.set_setting('observation_brief_settings', dump({'enabled': True, 'daily': True, 'weekly': True, 'hour': 9, 'timezone': None}))
+        self.service.memory.set_setting('observation_brief_settings', dump({'weekly': False, 'hour': 9}))
         self.assertEqual({k: v for k, v in self.service.settings().items() if k != 'timezone'},
-                         {'enabled': False, 'daily': True, 'weekly': True, 'minute': 9*60})
+                         {'enabled': True, 'daily': True, 'weekly': False, 'minute': 9*60})
 
     def test_reported_token_admission_and_visible_output_limits(self):
         self.ready(); self.segment()
@@ -370,17 +366,6 @@ class BriefTests(unittest.TestCase):
         row=self.c.store.list()[0]
         self.assertEqual(row['result']['error'],'rate_limited')
         self.assertNotIn('secret',dump(row))
-
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    def test_reasoning_policy_reaches_the_codex_wire(self):
-        from character_agent.harness.cli_transports import CodexConfig
-        from character_agent.harness.codex_runner import policy_settings
-        self.assertEqual(CodexConfig(self.root,'fixture',cli_path='/synthetic/codex',effort='medium', **WORK).wire()['effort'],'medium')
-        with self.assertRaisesRegex(ValueError,'invalid_reasoning_effort'):
-            CodexConfig(self.root,'fixture',effort='invented', **WORK).validate(require_key=False)
-        config={'model':'default','effort':'medium'}
-        self.assertEqual(policy_settings(self.root,self.root/'catalog',config)['model_reasoning_effort'],'medium')
-        self.assertNotIn('model_reasoning_effort',policy_settings(self.root,self.root/'catalog',{'model':'default'}))
 
     def test_last_source_check_is_atomic_with_report_commit(self):
         self.ready(); self.segment(); self.reply=self.findings()

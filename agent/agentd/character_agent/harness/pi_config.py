@@ -1,6 +1,5 @@
 """Pi SDK configuration. Provider credentials only cross the private pipe."""
 from dataclasses import dataclass, field
-import math
 import os
 from pathlib import Path
 import re
@@ -12,7 +11,7 @@ from infra.urls import api_url_problem, is_loopback
 from models.usage import UNPRICED_USD_PER_MTOK
 from tool_gateway.policy import POLICY
 
-from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, check_budget, check_budget_cap
+from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT
 
 PI_VERSION = "1.4.0"
 PI_NODE_MINIMUM = "22.19.0"
@@ -77,20 +76,6 @@ class PiConfig:
             raise ValueError("unsupported_auth_source")
         if not isinstance(self.provider, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}", self.provider):
             raise ValueError("invalid_provider")
-        if not isinstance(self.model, str) or not self.model.strip() or len(self.model) > 256 or any(ord(c) < 32 for c in self.model):
-            raise ValueError("invalid_model")
-        if self.api not in (None, "openai-completions", "openai-responses", "anthropic-messages"):
-            raise ValueError("unsupported_pi_api")
-        if type(self.supports_images) is not bool:
-            raise ValueError('invalid_supports_images')
-        if self.effort is not None and self.effort not in THINKING_LEVELS:
-            raise ValueError("invalid_reasoning_effort")
-        if type(self.max_output_tokens) is not int or not 128 <= self.max_output_tokens <= 32768:
-            raise ValueError("invalid_output_budget")
-        if type(self.context_window) is not int or not 1024 <= self.context_window <= 10_000_000:
-            raise ValueError("invalid_context_window")
-        if type(self.reasoning) is not bool:
-            raise ValueError("invalid_reasoning")
         if self.base_url and api_url_problem(self.base_url):
             raise ValueError("invalid_api_url")
         if self.auth_source == "none" and not (self.base_url and is_loopback(self.base_url)):
@@ -99,21 +84,9 @@ class PiConfig:
             raise ValueError("native_login_requires_native_provider")
         if require_key and self.auth_source != "none" and (not isinstance(self.api_key, str) or not self.api_key.strip()):
             raise ValueError("credentials_missing")
-        if isinstance(self.max_turns, bool) or not isinstance(self.max_turns, int) or not 1 <= self.max_turns <= 100:
-            raise ValueError("invalid_max_turns")
-        if type(self.native_tools) is not bool or type(self.tool_approval) is not bool:
-            raise ValueError("invalid_native_tools")
-        check_budget(self.max_budget_usd, self.startup_timeout, self.tool_timeout, self.permission_timeout)
-        check_budget_cap(self.max_budget_usd, 100.0)
-        rate = self.unpriced_usd_per_mtok
-        if not isinstance(rate, dict) or set(rate) != {"input", "output"} or any(
-                type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in rate.values()):
-            raise ValueError("invalid_unpriced_usd_per_mtok")
         for path in (self.node, self.runtime_dir, self.workspace_dir, self.user_agent_dir, *self.skill_dirs):
             if path is not None and not Path(path).is_absolute():
                 raise ValueError("pi_path_must_be_absolute")
-        if self.runtime_source not in ("bundled", "local"):
-            raise ValueError("invalid_runtime_source")
         return self
 
     def wire(self):

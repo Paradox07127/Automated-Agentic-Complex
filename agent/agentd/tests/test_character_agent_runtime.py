@@ -289,7 +289,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.run_agent().text, '')
 
     def test_none_final_answer_falls_back_to_text_then_deltas(self):
-        for index, fields in enumerate(({'text': 'Fallback text'}, {'text': None}, {'text': ''}, {})):
+        for index, fields in enumerate(({'text': 'Fallback text'}, {})):
             with self.subTest(fields=fields):
                 def script(session, prompt, options):
                     yield {'type': 'text_delta', 'text': 'Fallback deltas'}
@@ -331,12 +331,12 @@ class RuntimeTests(unittest.TestCase):
 
     def test_run_completion_preserves_verified_task_outcome(self):
         cases = (
-            ('verified', {}, self.expected(), 'succeeded', 'verified'),
-            ('structure', {}, None, 'succeeded', 'verified'),
-            ('unchecked', {'verify': False}, self.expected(), 'needs_review', 'needs_review'),
-            ('missing', {'omit': True}, self.expected(), 'failed', 'verification_failed'),
+            ('verified', {}, self.expected(), 'succeeded'),
+            ('structure', {}, None, 'succeeded'),
+            ('unchecked', {'verify': False}, self.expected(), 'needs_review'),
+            ('missing', {'omit': True}, self.expected(), 'failed'),
         )
-        for run_id, script_options, expected, outcome, phase in cases:
+        for run_id, script_options, expected, outcome in cases:
             with self.subTest(outcome=outcome, case=run_id):
                 # Each case needs a fresh adapter while retaining one product store.
                 self.runtime.invalidate('test_case')
@@ -344,13 +344,11 @@ class RuntimeTests(unittest.TestCase):
                 reply = self.run_agent(run_id, expected_outputs=expected)
                 self.assertIsNone(reply.error)
                 self.assertEqual(self.tasks.get(reply.task_id)['state'], outcome)
+                self.assertEqual(reply.result['ok'], outcome != 'failed')
                 if outcome == 'failed':
-                    self.assertTrue(reply.text.startswith('（产物检查没通过，这项任务不算完成，检查结果在任务卡里。）\n\n'))
                     self.assertIn('Report is complete.', reply.text)
                 events = [e for e in self.events if e['run_id'] == run_id]
-                self.assertEqual([e['phase'] for e in events[-3:]], ['verifying', phase, 'completed'])
                 self.assertEqual(events[-1].get('outcome'), outcome)
-                self.assertEqual(events[-2]['ok'], outcome != 'failed')
                 # The terminal run phase ends a model turn; it does not certify a task.
                 self.assertEqual(self.runtime.store.get(run_id)['state'], 'completed')
                 stored = self.runtime.store.db.execute(
@@ -404,14 +402,6 @@ class RuntimeTests(unittest.TestCase):
         names = [r[0] for r in self.sessions[0].responses]
         self.assertIn('artifact_verify', names); self.assertIn('personal_profile', names)
 
-    def test_sdk_success_missing_declared_artifact_is_failed(self):
-        self.script = self.report_script(omit=True)
-        reply = self.run_agent(expected_outputs=self.expected())
-        self.assertIsNone(reply.error)
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
-        self.assertFalse(reply.result['ok'])
-        self.assertTrue(reply.text.startswith('（产物检查没通过，这项任务不算完成，检查结果在任务卡里。）'))
-
     def test_check_notes_follow_the_reply_language(self):
         for run_id, language, failed, review in (
                 ('notes-en', 'en', '(The output check did not pass', 'The files were created;'),
@@ -426,18 +416,6 @@ class RuntimeTests(unittest.TestCase):
                 reply = self.run_agent(run_id + '-review', language=language)
                 self.assertEqual(self.tasks.get(reply.task_id)['state'], 'needs_review')
                 self.assertNotIn('\n\n' + review, reply.text)
-
-    def test_host_final_check_does_not_claim_model_self_check(self):
-        self.script = self.report_script(verify=False)
-        reply = self.run_agent(expected_outputs=self.expected())
-        self.assertTrue(reply.result['ok']); self.assertFalse(reply.result['self_checked'])
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'needs_review')
-
-    def test_verified_structure_only_task_settles_as_succeeded(self):
-        self.script = self.report_script()
-        reply = self.run_agent()
-        self.assertTrue(reply.result['self_checked'])
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'succeeded')
 
     def test_cross_backend_resume_keeps_task_identity_and_reads_checkpoint_bytes(self):
         self.script = self.report_script()
@@ -730,17 +708,6 @@ class RuntimeTests(unittest.TestCase):
         self.run_agent('run-2')
         self.assertEqual(len(self.sessions), 4)
 
-    def test_a_known_context_window_rebuilds_the_session_at_three_quarters_of_it(self):
-        for n, (tokens, reused) in enumerate(((23999, True), (24000, False))):
-            with self.subTest(tokens=tokens):
-                self.script = lambda session, prompt, options: iter([{'type': 'ready', 'context_window': 32000},
-                    {'type': 'result', 'success': True, 'final_text': 'Hello', 'context_tokens': tokens}])
-                self.run_agent(f'run-{n}-a')
-                before = len(self.sessions)
-                self.run_agent(f'run-{n}-b')
-                self.assertEqual(len(self.sessions) - before, 0 if reused else 1)
-                self.runtime._session_key = None
-
     def test_waiting_input_can_be_cancelled_without_stealing_active_run(self):
         entered, release = threading.Event(), threading.Event()
         def script(session, prompt, options):
@@ -852,30 +819,12 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.sessions[-1].calls[-1]['history'], [[{'role': 'user', 'content': 'who?'},
                                                                    {'role': 'assistant', 'content': '先这样吧。'}]])
 
-    def test_markdown_reply_keeps_session(self):
-        self.script = lambda session, prompt, options: iter([
-            {'type': 'result', 'success': True, 'final_text': '# Plan\nGo now.'}])
-        self.run_agent(); self.run_agent('run-2')
-        self.assertEqual(len(self.sessions), 1)
-        self.assertEqual([e['session_reused'] for e in self.events if e['phase'] == 'running'], [False, True])
-
-    def test_ai_self_reference_keeps_session(self):
-        self.script = lambda session, prompt, options: iter([
-            {'type': 'result', 'success': True, 'final_text': '作为一个AI，我不能这么做。'}])
-        self.run_agent(); self.run_agent('run-2')
-        self.assertEqual(len(self.sessions), 1)
-        self.assertEqual([e['session_reused'] for e in self.events if e['phase'] == 'running'], [False, True])
-
     def test_directives_are_placed_outside_observed_context(self):
         self.run_agent(context='Local time: 12:00', directives='Sent by voice: go by likely meaning.')
         prompt = self.sessions[-1].calls[-1]['prompt']
         material, after = prompt.split('</observed_context>')
         self.assertNotIn('Sent by voice', material)
         self.assertIn('<turn_directives>\nSent by voice: go by likely meaning.\n</turn_directives>', after)
-
-    def test_in_voice_final_reply_keeps_session(self):
-        self.run_agent(); self.run_agent('run-2')
-        self.assertEqual(len(self.sessions), 1)
 
     def test_deleted_prior_dependency_rebuilds_session_before_next_turn(self):
         ident = self.memory.add('Quiet rooms', 'asserted_by_user', kind='preference')

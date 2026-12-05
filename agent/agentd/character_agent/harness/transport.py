@@ -6,7 +6,6 @@ separate write lock lets interrupt bypass a tool waiting for native consent.
 import contextvars
 import json
 import logging
-import math
 import os
 from pathlib import Path
 import queue
@@ -58,30 +57,10 @@ STARTUP_TIMEOUT = 30.0
 TOOL_TIMEOUT = 210.0
 
 
-def check_budget(*values):
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-            raise ValueError("invalid_budget")
-
-
-def check_budget_cap(value, maximum):
-    if value > maximum:
-        raise ValueError("invalid_budget")
-
-
-def check_local_config(config, *budgets):
-    """The checks every local CLI or ACP agent Config shares; budgets are its timeouts. An empty model: the kernel's own."""
-    if config.effort not in (None, "low", "medium", "high", "xhigh", "max"):
-        raise ValueError("invalid_reasoning_effort")
-    if config.runtime_source != "local":
-        raise ValueError("invalid_runtime_source")
-    if not isinstance(config.model, str) or len(config.model) > 256:
-        raise ValueError("invalid_model")
+def check_local_config(config):
+    """The checks every local CLI or ACP agent Config shares."""
     if not isinstance(config.workspace_dir, str) or not Path(config.workspace_dir).is_absolute():
         raise ValueError("workspace_dir_must_be_absolute")
-    if type(config.native_tools) is not bool:
-        raise ValueError("invalid_native_tools")
-    check_budget(*budgets)
     if not Path(config.python).is_absolute():
         raise ValueError("python_path_must_be_absolute")
 

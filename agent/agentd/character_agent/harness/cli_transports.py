@@ -36,7 +36,7 @@ class ClaudeConfig:
     native_tools: bool = field(kw_only=True)
 
     def validate(self, require_key=True):
-        check_local_config(self, self.startup_timeout, self.tool_timeout)
+        check_local_config(self)
         if self.auth_mode not in ("existing_login", "product_login"):
             raise ValueError("unsupported_auth_source")
         check_cli_path(self.cli_path)
@@ -86,7 +86,7 @@ class CodexConfig:
     native_tools: bool = field(kw_only=True)
 
     def validate(self, require_key=True):
-        check_local_config(self, self.startup_timeout, self.tool_timeout)
+        check_local_config(self)
         if self.auth_mode not in ("api_key", "existing_login", "product_login"):
             raise ValueError("unsupported_auth_source")
         if require_key and self.auth_mode == "api_key" and (not isinstance(self.api_key, str) or not self.api_key.strip()):
@@ -174,21 +174,9 @@ class AcpConfig:
     native_tools: bool = field(kw_only=True)
 
     def validate(self, require_key=True):
-        check_local_config(self, self.startup_timeout, self.tool_timeout, self.permission_timeout)
-        if not isinstance(self.agent_id, str) or not self.agent_id:
-            raise ValueError("acp_agent_missing")
-        command = self.agent_command
-        if not isinstance(command, (list, tuple)) or not command or not all(isinstance(a, str) for a in command):
-            raise ValueError("invalid_agent_command")
-        if not Path(command[0]).is_absolute():
+        check_local_config(self)
+        if not Path(self.agent_command[0]).is_absolute():
             raise ValueError("agent_command_must_be_absolute")
-        if not isinstance(self.agent_env, dict) or not all(
-                isinstance(k, str) and isinstance(v, str) for k, v in self.agent_env.items()):
-            raise ValueError("invalid_agent_env")
-        if self.session_meta is not None and not isinstance(self.session_meta, dict):
-            raise ValueError("invalid_session_meta")
-        if self.mode is not None and not isinstance(self.mode, str):
-            raise ValueError("invalid_acp_mode")
         return self
 
     def wire(self):

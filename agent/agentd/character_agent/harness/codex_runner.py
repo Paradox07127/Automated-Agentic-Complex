@@ -344,7 +344,6 @@ def policy_settings(root, catalog, config, mcp_names=()):
     if config["model"] == "default":
         settings.pop("model", None)
     if config.get('effort') is not None:
-        if config['effort'] not in ('low','medium','high','xhigh','max'): raise RunnerFailure('invalid_reasoning_effort')
         settings['model_reasoning_effort'] = config['effort']
     return settings
 

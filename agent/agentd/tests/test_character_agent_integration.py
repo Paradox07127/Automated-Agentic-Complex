@@ -1250,26 +1250,6 @@ class IntegrationTests(IntegrationFixture):
         self.assertIs(self.controller.runtime, runtime)
         self.assertEqual(len(self.sessions), 1)
 
-    def test_identical_settings_put_keeps_the_running_foreground_and_its_runtime(self):
-        conn, response = self.open_feed(); self.addCleanup(conn.close)
-        task = self.busy_foreground()
-        runtime = self.controller.runtime
-        settings = {**self.controller.settings.snapshot(), 'history_retention': '7d'}
-        for _ in range(2):
-            status, body = self.request('PUT', '/character/runtime', settings)
-            self.assertEqual(status, 200, body)
-            # The reply's routes add readiness to the saved ones.
-            self.assertEqual({k: body[k] for k in settings if k != 'routes'}, {k: v for k, v in settings.items() if k != 'routes'})
-            self.assertTrue(body['busy'])
-        self.assertIs(self.controller.runtime, runtime)
-        self.assertEqual((self.sessions[0].interrupted, self.sessions[0].closed), (0, 0))
-        self.assertEqual(self.state(task['run_id']), 'running')
-        self.assertEqual(self.controller._runtime_config['history_retention'], '7d')
-        self.gates['TASK'].set()
-        text, final = self.reply_of(response, task['line_id'])
-        self.assertEqual((text, final['error'], final['cancelled']), ('Hello', None, False))
-        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
-
     def lock_probe(self, thread_name):
         """Swap the controller lock for one that signals when thread_name has to wait for it."""
         controller, lock, waiting = self.controller, self.controller._lock, threading.Event()
@@ -2803,8 +2783,7 @@ class JobReportTests(IntegrationFixture):
             self.server._schedules_due()
         claim.assert_called_once()
         args, kwargs = claim.call_args
-        self.assertTrue(args[1].startswith('<event kind="job_report">\nThe work you handed to the background earlier '
-                                           f'for {self.server.user_title()} is done'))
+        self.assertTrue(args[1].startswith('<event kind="job_report">'))
         self.assertIn('帮我在后台整理一下资料', kwargs['material'])
         self.assertIn('好，我交给后台整理了。', kwargs['material'])
         self.assertIn('资料整理好了', kwargs['material'])

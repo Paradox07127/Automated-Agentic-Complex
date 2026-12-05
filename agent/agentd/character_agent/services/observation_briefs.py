@@ -103,8 +103,8 @@ class ObservationBriefs:
 
     def _stored_settings(self):
         raw = self.memory.setting('observation_brief_settings')
-        try: return self.validate_settings(json.loads(raw) if raw else {})
-        except (ValueError, TypeError): return dict(DEFAULTS, enabled=False)
+        try: return self.validate_settings({k: v for k, v in (json.loads(raw) if raw else {}).items() if k in DEFAULTS})
+        except (ValueError, TypeError, AttributeError): return dict(DEFAULTS, enabled=False)
 
     @staticmethod
     def validate_settings(value):
