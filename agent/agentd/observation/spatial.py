@@ -333,6 +333,7 @@ class Spatial:
         self._hold_at = 0.0  # clock time the chooser's loop that does not run may be proposed again
         self._held = False  # whether the current chooser has had a base loop sent
         self._user_play = False  # the user's own play or pose scene holds the base layer: no base clip goes out
+        self._user_clip = None  # the clip the user's play last started, which her body's posture follows; None for none
         self._local_busy = False  # the renderer's local reaction chain holds her body: no chosen perform goes out
         self._local_at = 0.0  # clock time of her local reaction's last busy motion_state
         self._giving_way = False  # the last poll saw the fullscreen give-way hold
@@ -921,6 +922,7 @@ class Spatial:
             self._returned = []
             self._hold_at, self._seated, self._voice, self._held = 0.0, False, False, False
             self._enter, self._within, self._variant, self._user_play = chooser is not None, None, None, False
+            self._user_clip = None
             self._local_busy, self._waiting, self._refused_local = False, None, []
             self._window_climb = None
             self.window_scene.reset()
@@ -1178,7 +1180,7 @@ class Spatial:
                 return
             if body["origin"] == "user":
                 if body["phase"] == "started":
-                    self._user_play = True
+                    self._user_play, self._user_clip = True, body["clip"]
                 elif not body["busy"]:  # a busy end of one clip: the user's next one follows
                     self._busy.clear()
                     self._user_play_over()
@@ -1219,7 +1221,7 @@ class Spatial:
         """The user's play gave the body back: the chooser goes on from what the base layer plays, her rest loop, and a
         row or posture it kept from her is sent again."""
         if self._user_play:
-            self._user_play = False
+            self._user_play, self._user_clip = False, None
             self._event_key = self._posture_key = None
             if self.chooser is not None:
                 self.chooser.interrupt(*self._played())
@@ -1262,7 +1264,7 @@ class Spatial:
             self._variant = sit and sit.get("variant")
             # her body's posture from the clip her base layer plays, which a choice the renderer refused is not; while
             # told she sits it stays, and the table takes the chooser's seat
-            posture = self._body_posture if self._seated else self.chooser.pack.posture(self._played()[0])
+            posture = self._body_posture if self._seated else self.chooser.pack.posture(self._user_clip or self._played()[0])
             # running only: a snapshot that lists a behavior the renderer rejected meanwhile would resume it; so a sent
             # sit decides once it runs, not the chooser that plays her seat from the start
             standing = (self._seated or posture == "stand") \

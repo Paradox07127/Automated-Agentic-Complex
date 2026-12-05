@@ -3141,6 +3141,19 @@ class LocalMotionsTest(SpatialCase):
         self.assertEqual(self.published_hover(), (whole_body("nod"), whole_body("nod")))
         self.assertValid()
 
+    def test_a_user_play_that_seats_her_closes_the_standing_reactions_until_it_ends(self):
+        self.start(enter=False)
+        published = lambda: next(m for m in reversed(self.log) if m["event"] == "snapshot")["reactions"]  # noqa: E731
+        self.assertIn("attention_left", published())
+        user = {"behavior_id": None, "origin": "user", "resting": False, "clip": "sit_think"}
+        self.spatial.motion_state({**user, "phase": "started", "busy": True})
+        self.run_clock(1)
+        self.assertNotIn("attention_left", published())
+        self.spatial.motion_state({**user, "phase": "ended", "busy": False})
+        self.run_clock(1)
+        self.assertIn("attention_left", published())
+        self.assertValid()
+
     def test_reactions_play_on_her_whole_body_while_she_stands_and_on_her_upper_body_while_she_sits(self):
         self.start(enter=False)
         layers = lambda: {t: {e["layer"] for e in rows} for t, rows in self.spatial.reactions().items()}  # noqa: E731
