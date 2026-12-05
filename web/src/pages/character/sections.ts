@@ -22,11 +22,10 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   { tab: 'behavior', id: 'behavior/touch', title: '触碰与注视', rows: ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse'] },
   { tab: 'behavior', id: 'behavior/show', title: '表现', rows: ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood'] },
   { tab: 'behavior', id: 'behavior/overlay', title: '桌面浮层', rows: ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint'] },
-  // The preview takes rnd.aa and rnd.shadow but not the frame rate rows or rnd.size: no 「仅桌面」 on the mixed section.
-  { tab: 'render', id: 'render/quality', title: '画质与性能', rows: ['rnd.quality', 'rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.sharpen', 'rnd.size'] },
+  // The preview takes rnd.aa and rnd.shadow but not the frame rate rows: no 「仅桌面」 on the mixed section.
+  { tab: 'render', id: 'render/quality', title: '画质与性能', rows: ['rnd.quality', 'rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.sharpen'] },
   { tab: 'render', id: 'render/light', title: '主光与轮廓', rows: ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline'] },
   { tab: 'render', id: 'render/ground', title: '阴影与景深', rows: ['rnd.ground', 'rnd.dof'] },
-  { tab: 'render', id: 'render/ambient', title: '环境光', rows: ['rnd.ambient', 'rnd.wrap'], desktopOnly: true },
   // rnd.closeup is not a launch argument: camera/closeup.ts pushes it to the desktop renderer only. SHOWN_WHEN keeps one framing's camera.
   {
     tab: 'render',
@@ -58,9 +57,6 @@ const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
 /** Drawn only while `shown` holds for the saved values by web id. 半身 frames without 呼吸微动 or 自动近景. */
 export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
   'rnd.weatherLevel': (saved) => saved['rnd.weather'] !== 'clear',
-  // Light wrap takes its color from the ambient sample; 渲染尺寸 sizes the small window only, fullscreen draws at screen pixels.
-  'rnd.wrap': (saved) => saved['rnd.ambient'] !== 'off',
-  'rnd.size': (saved) => saved['beh.range'] === 'window',
   'rnd.yaw': full,
   'rnd.pitch': full,
   'rnd.zoom': full,

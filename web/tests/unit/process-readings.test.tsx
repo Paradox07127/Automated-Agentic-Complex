@@ -28,7 +28,6 @@ const SUSPENDED: AvatarDetails = {
     ssaa: 2,
     shadowResolution: 2048,
     outline: 'on',
-    displayResolution: false,
     unsupported: ['ssaa'],
     fpsRequested: 60,
     fpsTarget: 60,

@@ -105,7 +105,7 @@ The Electron shell manages windows, the tray, and child processes, and the main 
 
 When debugging rendering issues, unwired controls, kernel errors, or unexpected token consumption (ideally alongside an AI Agent):
 
-- **Developer mode**: enable **开发者模式 (Developer mode)** in Settings › 关于 › 排障 to unlock the **Diagnostics** (`诊断`) page and the Memory page's **Pipeline** (`管线`) tab, plus internal metrics (2× SSAA, render dimensions, turn generations); you can also re-run **首次设置 (Onboarding)** in the same group.
+- **Developer mode**: enable **开发者模式 (Developer mode)** in Settings › 关于 › 排障 to unlock the **Diagnostics** (`诊断`) page and the Memory page's **Pipeline** (`管线`) tab, plus internal metrics (2× SSAA, turn generations); you can also re-run **首次设置 (Onboarding)** in the same group.
 - **Diagnostics (`诊断`)**: shown in the top bar in developer mode (also reachable from the Home page's right-hand tool keys) to inspect subprocess health, connections, today's model call counts and estimated cost, recent turns and failure events, and the source of a dev deployment; its 对话轮次, 事件线 and 日志 tabs hold the record of each model run and its tool calls.
 - **Settings › 关于 › 排障**: in developer mode, restart `agentd` when it is not running (while it runs, use the restart menu on Diagnostics) and open `config.json`; opening the logs directory and copying the diagnostics summary (version, platform, process states and error-code counts only; no log text, chat or memory) need no developer mode. Reset settings to defaults (the kernel and credentials stay) is in Settings › 数据.
 

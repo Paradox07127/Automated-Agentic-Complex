@@ -213,7 +213,6 @@ export function liveRenderPayload(s: Record<string, unknown>): Record<string, un
     outline: v.render_outline,
     facing: v.render_facing_mode,
     grounding: { mode: v.render_ground_shadow },
-    ambient: { mode: v.render_ambient, light_wrap: v.render_light_wrap },
     dof: { mode: v.render_dof },
   };
 }

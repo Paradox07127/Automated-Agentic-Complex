@@ -137,15 +137,6 @@ describe('SettingRows', () => {
     for (const label of ['2× SSAA', '自阴影精度']) expect(shown(label)).toBe(true);
   });
 
-  it('draws 渲染尺寸 only for the small window and 边缘环境光 only with 环境光照取色 on', async () => {
-    const n = await demoNative(null);
-    draw({ ...n, saved: { ...n.saved, 'beh.range': 'fullscreen', 'rnd.ambient': 'off' } }, 'render');
-    expect([shown('渲染尺寸'), shown('边缘环境光')]).toEqual([false, false]);
-    cleanup();
-    draw({ ...n, saved: { ...n.saved, 'beh.range': 'window', 'rnd.ambient': 'wallpaper' } }, 'render');
-    expect([shown('渲染尺寸'), shown('边缘环境光')]).toEqual([true, true]);
-  });
-
   it('draws no row the schema lacks', async () => {
     const n = await demoNative(null);
     const { ['rnd.outline']: _gone, ...rows } = n.rows;

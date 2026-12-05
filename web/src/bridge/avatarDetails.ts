@@ -10,7 +10,6 @@ export interface AvatarPipelineDetails {
   ssaa: number;
   shadowResolution: number;
   outline: string;
-  displayResolution: boolean;
   /** Render settings the host could not apply, by key. */
   unsupported: string[];
   fpsRequested: number;

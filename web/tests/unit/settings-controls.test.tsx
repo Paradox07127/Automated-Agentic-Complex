@@ -235,7 +235,9 @@ describe('Switch', () => {
     expect(set).toHaveBeenLastCalledWith('rnd.dof', 'closeup', undefined);
     expect(screen.getByRole('switch', { name: '自动近景切换' })).toBeTruthy();
     expect(screen.getByText('总览任务进行时')).toBeTruthy();
-    expect(screen.getByRole('radiogroup', { name: '渲染尺寸' })).toBeTruthy();
+    cleanup();
+    render(<SettingRows n={n} tab="behavior" set={set} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} />);
+    expect(screen.getByRole('radiogroup', { name: '活动范围' })).toBeTruthy();
   });
 });
 

@@ -104,7 +104,7 @@ export function avatarDetails(host: AvatarHost): Record<string, unknown> {
     const render = obj(p.render), fps = obj(p.fps), fallback = obj(p.appearance_fallback);
     pipeline = { character: p.character ?? '', appearance: p.appearance ?? '', fallbackRequested: fallback.requested ?? null,
       ssaa: num(render.ssaa), shadowResolution: num(render.shadow_resolution), outline: render.outline ?? '',
-      displayResolution: render.display_resolution === true, unsupported: Array.isArray(render.unsupported) ? render.unsupported : [],
+      unsupported: Array.isArray(render.unsupported) ? render.unsupported : [],
       fpsRequested: num(fps.requested), fpsTarget: num(fps.target), suspended: p.suspended ?? null,
       gpuAllocatedMB: num(obj(p.gpu).allocated_mb), framesSubmitted: num(obj(p.frames).submitted), clip: p.clip ?? null,
       error: p.error ?? null };

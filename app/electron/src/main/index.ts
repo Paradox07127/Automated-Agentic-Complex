@@ -49,8 +49,6 @@ import { AgentdClient, FeedClient } from './agentd/client.ts';
 import { agentdForwarding } from './agentd/forward.ts';
 import { AgentStore } from './agentd/store.ts';
 import { AgentdSupervisor } from './agentd/supervisor.ts';
-import type { AmbientSampler } from './ambient/sampler.ts';
-import { ambientOffers, shellAmbient } from './ambient/shell.ts';
 import { AxWatchMux } from './attention/ax-watch.ts';
 import { BlacklistFile } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
@@ -64,7 +62,7 @@ import { composedConfig, type Composition, prepareComponents } from './component
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
-import { agentdLook, agentdPost, anyOwnCapture, lookReceipt, shellContext, type ShellContext } from './context/shell.ts';
+import { agentdLook, agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { CONTROL_PANEL_WINDOW, ControlPanel } from './control/panel.ts';
 import { shellControl } from './control/shell.ts';
 import { HOST_KEYS, macHostKeys, manifestDirs, regExe, syncBrowserHost } from './browser-host.ts';
@@ -376,7 +374,7 @@ const hostLink = config && new HostLink({
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   remembered: config ? rememberedLooks(config.supportDir, configPath) : undefined,
   ...surfaceOptions,
-  offers: [...(surfaceOptions.offers ?? []), ...ambientOffers(process.argv), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose'],
+  offers: [...(surfaceOptions.offers ?? []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose'],
 });
 if (reports) hostLink?.on(reports.linkEvent);
 if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
@@ -448,7 +446,6 @@ const renderer = config && new RendererSupervisor({
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined,
   onStatus: (state) => {
     rendererState = state;
-    syncAmbient();
     syncAttentionDemand();
     runtimeChanged();
   },
@@ -713,7 +710,6 @@ const helper = config && new HelperSupervisor({
     attention?.event(e.event, e.data);
     watchers?.event(e.event, e.data);
     recorders?.event(e.event, e.data);
-    ambient?.event(e.event, e.data);
     control?.event(e.event, e.data);
   },
 });
@@ -758,7 +754,6 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
     log: (line) => appendLog(config!.supportDir, 'companion', line),
   });
 })() : null;
-const baseOwnCapture = anyOwnCapture((): AmbientSampler | null => ambient, (): ShellContext | null => context);
 let mocapLiveActive = false;
 let mocapLiveEndedAt = 0;
 /** AttentionSampler over the helper; none with `--no-attention`. */
@@ -780,7 +775,7 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
     context?.sampled(s, freshWorkspace);
   },
   helperY: helperYFor(shellPlatform()),
-  ownCaptureRecent: () => baseOwnCapture() || mocapLiveActive || (Date.now() - mocapLiveEndedAt < 3000),
+  ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || mocapLiveActive || (Date.now() - mocapLiveEndedAt < 3000),
   nearClicks: (): number | null => watchers?.nearClicks10s() ?? null,
 }) : null;
 function attentionMediaNeeded(): boolean {
@@ -823,26 +818,6 @@ const recorders = config && helper && agentdClient !== null && workspaceWatch &&
   attention: () => attention,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
 }) : null;
-/** Ambient colours from the helper (src/main/ambient/shell.ts); none with `--no-attention`. */
-const ambient = config && hostLink && helper && sharedBlacklist ? shellAmbient({
-  argv: process.argv, platform: shellPlatform(), helper, link: hostLink, blacklist: sharedBlacklist,
-  settings: () => readObject(configPath), attention: () => attention,
-  ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
-  excludePids: () => (renderer?.pid === undefined ? [process.pid] : [process.pid, renderer.pid]),
-  visual: () => c3Rect(placer?.anchorSample().visual ?? null),
-  // HostLink.avatarFigureFrame: her visual rect, else her body's, else her hit capsules' box; none without them.
-  figure: () => {
-    const s = placer?.anchorSample();
-    const f = hostLink.avatarBodyBox;
-    return c3Rect(s?.visual ?? s?.body ?? null) ?? (f && { x: f.x, y: f.y, width: f.w, height: f.h });
-  },
-  log: (line) => appendLog(config!.supportDir, 'companion', line),
-}) : null;
-function syncAmbient(): void {
-  const mode = readObject(configPath).render_ambient;
-  if (rendererState.kind === 'running' && !hostLink?.hidden && (mode === 'screen' || mode === 'wallpaper')) ambient?.start();
-  else ambient?.stop();
-}
 /** ContextCapturer over the helper (src/main/context/shell.ts), running while agentd runs with `context` in the plan; none
  *  with `--no-attention`. */
 const context = config && helper && agentdClient !== null && axWatch && sharedBlacklist ? shellContext({
@@ -910,7 +885,6 @@ let hotkeysReading: boolean | null = null;
 /** `settings.onChange`: config.json keys something other than a settings page changed. */
 const settingsChanges = new SettingsChanges();
 settingsChanges.subscribe(null, () => {
-  syncAmbient();
   attention?.refresh();
   // The desktop panels' rows (状态图标, 对话气泡 and others) take effect now, not at the next presence poll.
   desktop?.pushState();
@@ -1329,7 +1303,6 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   reports?.visibility(hidden, reason);
   if (!['fullscreen', 'fullscreen_exit'].includes(reason)) watchers?.userSetHidden();
   renderer?.setEnabled(!hidden);
-  syncAmbient();
   syncAttentionDemand();
   attention?.refresh();
   runtimeChanged();
@@ -1620,7 +1593,6 @@ app.on('will-quit', (e) => {
   sharedBlacklist?.stop();
   watchers?.stop();
   recorders?.stop();
-  ambient?.stop();
   context?.stop();
   if (mocapLiveActive) {
     mocapLiveActive = false;

@@ -39,7 +39,6 @@
         "ssaa": 2,
         "shadowResolution": 1024,
         "outline": "on",
-        "displayResolution": false,
         "unsupported": [],
         "fpsRequested": 60,
         "fpsTarget": 60,

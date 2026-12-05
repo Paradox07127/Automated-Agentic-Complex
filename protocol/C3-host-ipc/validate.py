@@ -73,9 +73,6 @@ MOTION_GEOMETRY = {"turn": ("yaw",), "walk": ("to", "end_yaw"), "window_loop": (
                    "sit_loop": ("seat",), "sit_exit": ("seat",), "lean": ("hand", "grip")}
 FACING_MODES = ("auto", "front", "side", "back")
 GROUNDING_MODES = ("off", "contact", "cast")
-AMBIENT_MODES = ("off", "wallpaper", "screen")
-AMBIENT_SOURCES = ("screen", "wallpaper", "appearance")
-AMBIENT_REGIONS = ("mean", "top", "bottom", "left", "right")
 TOUCH_REGIONS = {"head_top", "head", "face", "cheek_l", "cheek_r", "hair", "accessory", "chest", "waist", "arm",
                  "hand_l", "hand_r", "leg", "skirt", "body"}
 TOUCH_REGION = re.compile(r"[a-z_]{1,32}")
@@ -1032,7 +1029,6 @@ SET_RENDER_GROUPS = {
     "outline": one_of(PIPELINE_OUTLINES),
     "facing": one_of(FACING_MODES),
     "grounding": {"mode": one_of(GROUNDING_MODES)},
-    "ambient": {"mode": one_of(AMBIENT_MODES), "light_wrap": lambda x: isinstance(x, bool)},
     "dof": {"mode": one_of(DOF_MODES)},
     "photo": {"active": is_bool, "aperture": within(1.4, 32), "focus": lambda x: x == "auto" or within(0.1, 10)(x)},
 }
@@ -1045,7 +1041,6 @@ PIPELINE_RENDER_GROUPS = {
     "light": {"yaw": is_num, "pitch": is_num, "strength": is_num},
     "facing": one_of(FACING_MODES),
     "grounding": {"mode": one_of(GROUNDING_MODES)},
-    "ambient": {"mode": one_of(AMBIENT_MODES), "light_wrap": lambda x: isinstance(x, bool)},
     "dof": {"mode": one_of(DOF_MODES)},
     "photo": {"active": is_bool},
 }
@@ -1074,18 +1069,6 @@ def check_set_render(m, _):
     if not any(k in m for k in SET_RENDER_GROUPS):
         errors.append(f"set_render needs at least one of {list(SET_RENDER_GROUPS)}")
     return errors + check_render_groups(m, "set_render", SET_RENDER_GROUPS) + check_req(m)
-
-
-def check_ambient_sample(m, _):
-    """No req; five linear sRGB colours, each three numbers in 0-1."""
-    errors = [] if one_of(AMBIENT_SOURCES)(m.get("source")) else [f"ambient_sample.source must be one of {list(AMBIENT_SOURCES)}"]
-    if "req" in m:
-        errors.append("ambient_sample takes no req")
-    c = m.get("colors")
-    if not (isinstance(c, dict) and set(c) == set(AMBIENT_REGIONS)
-            and all(isinstance(v, list) and len(v) == 3 and all(within(0, 1)(x) for x in v) for v in c.values())):
-        errors.append(f"ambient_sample.colors must have exactly {list(AMBIENT_REGIONS)}, each [r, g, b] within 0-1")
-    return errors
 
 
 def check_live_pose(m, _):
@@ -1146,9 +1129,9 @@ def check_pipeline(m, _):
     r = m["render"]
     if not (isinstance(r, dict) and r.get("ssaa") in (1, 2) and is_int(r.get("ssaa"))
             and is_int(r.get("shadow_resolution")) and r["shadow_resolution"] >= 0
-            and r.get("outline") in PIPELINE_OUTLINES and isinstance(r.get("display_resolution"), bool)
+            and r.get("outline") in PIPELINE_OUTLINES
             and isinstance(r.get("unsupported"), list) and all(is_str(x) for x in r["unsupported"])):
-        errors.append("pipeline.render needs ssaa 1 or 2, shadow_resolution >= 0, outline, display_resolution and unsupported")
+        errors.append("pipeline.render needs ssaa 1 or 2, shadow_resolution >= 0, outline and unsupported")
     elif isinstance(r, dict):
         errors += check_render_groups(r, "pipeline.render", PIPELINE_RENDER_GROUPS)
     fps = m["fps"]
@@ -1291,7 +1274,7 @@ CAPABILITY_OF = {("c2a", "window_play"): "window_play", ("a2c", "attach"): "laye
                  ("c2a", "pointer"): "pointer", ("a2c", "pipeline"): "pipeline",
                  ("a2c", "motion_request"): "motion_requests", ("c2a", "pass_through"): "pass_through", ("c2a", "keep_clear"): "keep_clear",
                  ("c2a", "get_presentation"): "presentation", ("c2a", "set_presentation"): "presentation", ("a2c", "presentation_state"): "presentation",
-                 ("c2a", "set_render"): "render_live", ("c2a", "ambient_sample"): "ambient", ("c2a", "touch_settings"): "touch",
+                 ("c2a", "set_render"): "render_live", ("c2a", "touch_settings"): "touch",
                  ("c2a", "stop_action"): "action_loop", ("c2a", "set_layers"): "layers", ("a2c", "layers_changed"): "layers",
                  ("a2c", "layers_change_failed"): "layers", ("c2a", "set_pose"): "poses", ("a2c", "pose_state"): "poses",
                  ("c2a", "capture"): "capture", ("a2c", "captured"): "capture", ("a2c", "camera_gesture"): "camera_gesture",
@@ -1505,7 +1488,7 @@ CHECKS = {
             "window_play": check_window_play, "set_opacity": check_set_opacity, "covered": check_covered, "pointer": check_pointer,
             "get_presentation": check_presentation_request, "set_presentation": check_presentation_request,
             "attention_side": check_attention_side, "present": check_present, "pass_through": check_pass_through,
-            "keep_clear": check_keep_clear, "set_render": check_set_render, "ambient_sample": check_ambient_sample, "live_pose": check_live_pose,
+            "keep_clear": check_keep_clear, "set_render": check_set_render, "live_pose": check_live_pose,
             "touch_settings": check_touch_settings, "stop_action": check_stop_action, "set_layers": check_set_layers,
             "set_pose": check_set_pose, "capture": check_capture, "set_motion_overrides": check_set_motion_overrides,
             "play_chain": check_play_chain, "set_mod_settings": check_set_mod_settings, "control_action": check_control_action},

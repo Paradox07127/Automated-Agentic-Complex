@@ -11,7 +11,7 @@ const SUSPENDED: Readonly<Record<string, string>> = {
 /** 画面暂停中 with its reason when the host gave a known one. */
 export const suspendedText = (code: string): string => (SUSPENDED[code] ? `画面暂停中 │ ${SUSPENDED[code]}` : '画面暂停中');
 
-const UNSUPPORTED: Readonly<Record<string, string>> = { ssaa: 'SSAA 已关闭', display_resolution: '按显示器分辨率' };
+const UNSUPPORTED: Readonly<Record<string, string>> = { ssaa: 'SSAA 已关闭' };
 
 export const rendererName =(r: string | null): string => (r == null ? '未知' : r === 'metal' ? 'Metal' : r);
 
@@ -24,7 +24,7 @@ export function detailRaw(d: AvatarDetails): string {
   const p = d.pipeline;
   if (p) {
     rows.push(['角色', `${p.character} │ ${p.appearance}${p.fallbackRequested ? `（${p.fallbackRequested} 不可用）` : ''}`]);
-    rows.push(['画质', `SSAA ${p.ssaa}× │ 阴影 ${p.shadowResolution} │ 描边 ${p.outline}${p.displayResolution ? ' │ 显示器分辨率' : ''}`]);
+    rows.push(['画质', `SSAA ${p.ssaa}× │ 阴影 ${p.shadowResolution} │ 描边 ${p.outline}`]);
     if (p.unsupported.length) rows.push(['未生效设置', p.unsupported.map((k) => UNSUPPORTED[k] ?? k).join('、')]);
     rows.push(['帧率', p.suspended != null ? suspendedText(p.suspended) : `目标 ${p.fpsTarget} / 请求 ${p.fpsRequested}`]);
     rows.push(['显存', `${Math.round(p.gpuAllocatedMB)} MB`]);

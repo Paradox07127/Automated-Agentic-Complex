@@ -12,7 +12,7 @@ import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
-import { agentdLook, anyOwnCapture, shellContext } from '../src/main/context/shell.ts';
+import { agentdLook, shellContext } from '../src/main/context/shell.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
@@ -297,12 +297,11 @@ test('the attention sampler does not count a screenshot of the context capturer 
     await s.beat();
     await s.request('image', 'r1');
     assert.equal(s.ops().at(-1), 'capture.window');
-    // The ambient sampler has captured nothing; the context capturer's screenshot is in flight.
-    const recent = anyOwnCapture(() => ({ ownCaptureRecent: false }), () => s.context);
+    // The context capturer's screenshot is in flight.
+    const recent = () => s.context!.ownCaptureRecent();
     assert.equal(recent(), true);
     assert.equal(await beat(recent), undefined);
-    assert.equal(await beat(anyOwnCapture(() => ({ ownCaptureRecent: true }), () => null)), undefined, 'the ambient sampler\'s still counts');
-    assert.equal(await beat(anyOwnCapture(() => null, () => null)), true);
+    assert.equal(await beat(() => false), true);
   } finally {
     release();
     s.context!.stop();

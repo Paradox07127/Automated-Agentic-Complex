@@ -92,6 +92,13 @@ test('a stored 主光 value outside its slider\'s range, or of another type, rea
   assert.deepEqual([old.render_light_yaw, old.render_light_strength], [0, 1]);
 });
 
+test('a stored key no row reads is ignored: the page and the values are those of the same config without it', () => {
+  const kept = { render_outline: 'subtle' }, stored = { ...kept, render_ambient: 'screen', render_light_wrap: true, render_resolution: 'display' };
+  assert.deepEqual(current(stored, null).values, current(kept, null).values);
+  assert.deepEqual(snapshot(stored, null, true), snapshot(kept, null, true));
+  assert.equal(planSave(stored, null, { render_outline: 'contrast' }).error, undefined);
+});
+
 test('desktop.onState carries 对话气泡 and its opacity; a stored opacity out of range reads as the default', () => {
   assert.deepEqual(desktopBubble({}), { showBubble: true, bubbleOpacity: 0.9 });
   assert.deepEqual(desktopBubble({ desktop_bubble: false, desktop_bubble_opacity: 0.6 }), { showBubble: false, bubbleOpacity: 0.6 });

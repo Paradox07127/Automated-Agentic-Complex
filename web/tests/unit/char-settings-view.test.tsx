@@ -61,7 +61,6 @@ describe('CharacterSettings', () => {
       ['画质与性能', false],
       ['主光与轮廓', false],
       ['阴影与景深', false],
-      ['环境光', true],
       ['镜头', true],
       ['天气', true],
       ['场景', true],
@@ -97,12 +96,12 @@ describe('CharacterSettings', () => {
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
       fireEvent.click(screen.getByRole('switch', { name: '景深效果' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
-      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改2/ 21 项'));
+      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改2/ 20 项'));
       expect(within(bar).getByRole('tab', { name: '画面（有改动）' }).querySelector('[class*="draft"]')).not.toBeNull();
       expect(within(bar).getByRole('tab', { name: '行为' }).querySelector('[class*="draft"]')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '恢复本页默认' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.dof': 'off' }));
-      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改0/ 21 项'));
+      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改0/ 20 项'));
     } finally {
       save.mockRestore();
     }

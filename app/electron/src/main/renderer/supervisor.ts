@@ -73,8 +73,8 @@ export function lookArguments(s: Record<string, unknown>): string[] {
   ];
 }
 
-/** From config.json's settings: lookArguments, then what only the desktop window takes (its resolution and frame rate, where
- *  her camera looks and she faces, the ambient sampled behind her, speech, captures). */
+/** From config.json's settings: lookArguments, then what only the desktop window takes (its frame rate, where her camera
+ *  looks and she faces, speech, captures). */
 export function renderArguments(s: Record<string, unknown>, captureDir: string): string[] {
   // The camera angles to the nearest 0.5 before their rows' range check.
   const half = (v: unknown) => (typeof v === 'number' ? Math.round(v * 2) / 2 : v);
@@ -84,14 +84,11 @@ export function renderArguments(s: Record<string, unknown>, captureDir: string):
   const bust = option('framing') === 'bust', camera = (key: string) => option(bust ? `bust_camera_${key}` : `render_camera_${key}`);
   return [
     ...lookArguments(s),
-    '--agentic-complex-display-resolution', String(option('render_resolution') === 'display'),
     '--agentic-complex-render-fps', option('render_fps'),
     '--agentic-complex-sharpen', option('render_sharpen'),
     '--agentic-complex-camera-yaw', camera('yaw'),
     '--agentic-complex-camera-pitch', camera('pitch'),
     '--agentic-complex-facing-mode', option('render_facing_mode'),
-    '--agentic-complex-ambient', option('render_ambient'),
-    '--agentic-complex-light-wrap', flag('render_light_wrap') ? '1' : '0',
     '--agentic-complex-speech-expressions', flag('speech_expressions') ? 'on' : 'off',
     ...(bust ? [] : ['--agentic-complex-camera-zoom', camera('zoom')]),
     '--agentic-complex-camera-sway', flag('render_camera_sway') ? '1' : '0',

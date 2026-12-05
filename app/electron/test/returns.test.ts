@@ -78,7 +78,7 @@ const avatar: AvatarHost = {
   hidden: false, currentCharacter: 'si', currentAppearance: 'default', appearances: [], layers: [], hiddenLayers: [], lastStats: null,
   lastPlacement: { v: 1, type: 'placement', x: 0, y: 0, scale: 1 },
   lastPipeline: { v: 1, type: 'pipeline', renderer: 'metal', character: 'si', appearance: 'default', appearance_fallback: null,
-    render: { ssaa: 2, shadow_resolution: 1024, outline: 'on', display_resolution: false, unsupported: [] }, fps: { requested: 60, target: 60 },
+    render: { ssaa: 2, shadow_resolution: 1024, outline: 'on', unsupported: [] }, fps: { requested: 60, target: 60 },
     suspended: null, gpu: { allocated_mb: 1 }, frames: { submitted: 1, completed: 1 }, clip: 'idle', error: null },
   setVisible: () => true, stopSpeech: () => true, stopAction: () => {}, playAction: async () => {},
   actions: async () => ({ v: 1, type: 'actions', character: 'si', switches: { talk: true },

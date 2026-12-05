@@ -23,10 +23,10 @@ function examples(prefix: 'avatar-to-companion' | 'companion-to-avatar', types: 
 }
 
 const ALL_AVATAR = ['ack', 'actions', 'touch', 'presentation', 'drop', 'surfaces', 'opacity', 'layering', 'poses', 'capture', 'camera_gesture',
-  'motion_overrides', 'play_chain', 'pass_through', 'render_live', 'ambient', 'camera_free', 'camera_track', 'camera_bust', 'camera_lens', 'photo',
+  'motion_overrides', 'play_chain', 'pass_through', 'render_live', 'camera_free', 'camera_track', 'camera_bust', 'camera_lens', 'photo',
   'playback'];
-/** index.ts's offers besides the surface and ambient ones. */
-const OFFERS: OfferedCapability[] = ['pass_through', 'ambient', ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS];
+/** index.ts's offers besides the surface ones. */
+const OFFERS: OfferedCapability[] = ['pass_through', ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS];
 const BASE = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'];
 
 async function withLink(extra: Partial<LinkOptions>, body: (link: HostLink, lines: string[]) => Promise<void>): Promise<void> {
@@ -61,7 +61,7 @@ test('hello: without the new callbacks it is the same line as before; with them 
     onMotionStroke: none, onPoseState: none, onCameraGesture: none, offers: OFFERS,
     touchSettings: () => ({ regions: true, pat: true, pinch: false, greet: true }) }, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: ['touch'] });
-    assert.deepEqual(a.got[0]!.capabilities, [...BASE, 'presentation', 'drop', 'pass_through', 'render_live', 'ambient', 'touch', 'poses',
+    assert.deepEqual(a.got[0]!.capabilities, [...BASE, 'presentation', 'drop', 'pass_through', 'render_live', 'touch', 'poses',
       'camera_free', 'camera_track', 'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'photo', 'camera_bust',
       'camera_lens', 'surfaces', 'opacity', 'layering', 'window_play']);
     // touch_settings comes right after the fps tier.
@@ -254,7 +254,6 @@ function sendExample(link: HostLink, m: C3Message, touch: { value: Record<string
     case 'pass_through': return link.sendPassThrough(m.rects as never);
     case 'attention_side': return link.sendAttentionSide(m.source as string, m.kind as string, m.side as string);
     case 'present': return link.sendPresent(m.token as string, m.side as string, m.phase as string);
-    case 'ambient_sample': return link.sendAmbientSample(m.source as string, m.colors as never);
     case 'touch_settings':
       touch.value = body as Record<string, boolean>;
       return link.touchSettingsChanged();
@@ -266,7 +265,7 @@ function sendExample(link: HostLink, m: C3Message, touch: { value: Record<string
     default: throw new Error(m.type);
   }
 }
-const OUTBOUND = ['surfaces', 'surface', 'covered', 'pass_through', 'attention_side', 'present', 'ambient_sample', 'touch_settings', 'set_render',
+const OUTBOUND = ['surfaces', 'surface', 'covered', 'pass_through', 'attention_side', 'present', 'touch_settings', 'set_render',
   'set_pose', 'set_motion_overrides', 'play_chain', 'capture'];
 const withoutReq = (m: C3Message | undefined) => {
   if (m === undefined) return undefined;
@@ -274,7 +273,7 @@ const withoutReq = (m: C3Message | undefined) => {
   return rest;
 };
 
-test('outbound: every valid example of the thirteen messages goes out as written', { skip: UNIX_LINK }, async () => {
+test('outbound: every valid example of the twelve messages goes out as written', { skip: UNIX_LINK }, async () => {
   const touch = { value: { regions: false, pat: false, pinch: false, greet: false } };
   await withLink({ offers: OFFERS, onSurfaceTrack: () => {}, onPoseState: () => {}, touchSettings: () => touch.value as never, timeScale: 0.001 },
     async (link, log) => {

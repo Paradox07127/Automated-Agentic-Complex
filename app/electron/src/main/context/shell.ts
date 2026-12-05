@@ -78,12 +78,6 @@ export function lookReceipt(stack: () => { addLookReceipt(title: string): void }
   };
 }
 
-/** A screen capture by the ambient sampler or the context capturer is running or just ended. */
-export function anyOwnCapture(ambient: () => { readonly ownCaptureRecent: boolean } | null,
-  context: () => { ownCaptureRecent(): boolean } | null): () => boolean {
-  return () => (ambient()?.ownCaptureRecent ?? false) || (context()?.ownCaptureRecent() ?? false);
-}
-
 /** Idle until agentd runs; null with `--no-attention`. */
 export function shellContext(o: ShellContextOptions): ShellContext | null {
   if (o.argv.includes('--no-attention')) return null;

@@ -116,12 +116,10 @@ export type CommandResult = { ok: true } | { ok: false; reason: string };
 export interface SurfaceWindow { window_id: number; generation: number; display_id: number; frame: Box; order: number;
   edges: { side: string; segments: [number, number][] }[]; above?: Box[] }
 export type SurfaceUpdate = { track_id: string; state: 'tracking'; window: SurfaceWindow } | { track_id: string; state: 'gone'; reason: string };
-/** Each colour is linear sRGB `[r, g, b]`. */
-export type AmbientColors = Record<'mean' | 'top' | 'bottom' | 'left' | 'right', [number, number, number]>;
 export interface MotionOverrides { chains: Record<string, boolean>; pools: Record<string, { clip: string; weight: number }[]>;
   blend_in: Record<string, number> }
 /** The capabilities this shell lists only when its caller says it sends their messages. */
-export type OfferedCapability = 'pass_through' | 'render_live' | 'ambient' | 'camera_free' | 'camera_track' | 'capture'
+export type OfferedCapability = 'pass_through' | 'render_live' | 'camera_free' | 'camera_track' | 'capture'
   | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport' | 'live_pose';
 export interface LivePosePayload {
   active: boolean;
@@ -373,7 +371,7 @@ export class HostLink {
     const given: Record<string, unknown> = { presentation: o.onPresentationState, drop: o.onDrop, reactions: o.onReaction, touch: o.touchSettings,
       poses: o.onPoseState, camera_gesture: o.onCameraGesture, surfaces: o.onSurfaceTrack, opacity: o.onSurfaceTrack, layering: o.onSurfaceTrack, window_play: o.onSurfaceTrack,
       right_drag: o.onRightDrag, moving: o.onMoving };
-    const later = ['presentation', 'drop', 'reactions', 'pass_through', 'render_live', 'ambient', 'touch', 'poses', 'camera_free', 'camera_track',
+    const later = ['presentation', 'drop', 'reactions', 'pass_through', 'render_live', 'touch', 'poses', 'camera_free', 'camera_track',
       'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'live_pose', 'photo', 'camera_bust', 'camera_lens',
       'surfaces', 'opacity',
       'layering', 'window_play',
@@ -1645,12 +1643,6 @@ export class HostLink {
   sendPresent(token: string, side: string, phase: string): boolean {
     const c = this.conn;
     return c?.hello != null && this.write(c, { v: 1, type: 'present', token, side, phase });
-  }
-
-  /** Without `req`; the caller keeps it at 2 Hz or less. */
-  sendAmbientSample(source: string, colors: AmbientColors): boolean {
-    const c = this.listing('ambient');
-    return c !== null && this.write(c, { v: 1, type: 'ambient_sample', source, colors });
   }
 
   /** Streams a real-time retargeted skeletal/face pose frame over C3 without `req`. */

@@ -112,10 +112,10 @@ describe('render settings (rnd.*)', () => {
   });
 
   it('drops a control the schema does not have', async () => {
-    vi.spyOn(bridge.settings, 'schema').mockResolvedValue(DEMO_SCHEMA.filter((r) => r.id !== 'rnd.size'));
+    vi.spyOn(bridge.settings, 'schema').mockResolvedValue(DEMO_SCHEMA.filter((r) => r.id !== 'rnd.sharpen'));
     await tune();
     await screen.findByRole('radiogroup', { name: '自阴影精度' });
-    expect(screen.queryByText('渲染尺寸')).toBeNull();
+    expect(screen.queryByText('锐化')).toBeNull();
     expect(screen.getByText('2× SSAA')).toBeTruthy();
   });
 

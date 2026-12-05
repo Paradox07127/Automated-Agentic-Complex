@@ -139,7 +139,6 @@ function fakeDetails(suspended: boolean): AvatarDetails {
       ssaa: 2,
       shadowResolution: 2048,
       outline: 'on',
-      displayResolution: false,
       unsupported: [],
       fpsRequested: PIPELINE.fps_target,
       fpsTarget: PIPELINE.fps_target,

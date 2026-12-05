@@ -682,8 +682,8 @@ test("each show takes the desktop renderer's look arguments and her mod settings
     renderArgs: () => lookArguments(settings), modSettings: () => mods });
   const desktop = renderArguments(settings, '/p'), look = lookArguments(settings);
   assert.deepEqual(desktop.slice(0, look.length), look, 'the desktop starts with the same list');
-  for (const flag of ['--agentic-complex-camera-yaw', '--agentic-complex-render-fps', '--agentic-complex-display-resolution',
-    '--agentic-complex-capture-dir', '--agentic-complex-ambient', '--agentic-complex-speech-expressions']) {
+  for (const flag of ['--agentic-complex-camera-yaw', '--agentic-complex-render-fps', '--agentic-complex-capture-dir',
+    '--agentic-complex-speech-expressions']) {
     assert.ok(desktop.includes(flag) && !look.includes(flag), flag);
   }
   const rect = { x: 0, y: 0, w: 256, h: 307 };
