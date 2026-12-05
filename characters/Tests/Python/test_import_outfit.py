@@ -13,7 +13,7 @@ import zlib
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent/'agent/agentd/tests'), str(Path(__file__).resolve().parent)]
 from agentic_complex_build import eff_mod, efmi_geometry, efmi_mod, import_outfit, mesh_codec, outfit_compose, texture_dhash, texture_mips
-from character_library import Package, check_mod_settings, read_json
+from character_library import Package, read_json
 import native_bundle
 import package_format
 import vulkan_outfit
@@ -818,7 +818,6 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual([(g['vertices'], g['groups']) for g in report['geometry']], [(6, 2)])
         [ref] = [r for r in pack['interaction']['data'] if r['file'] == 'mod-settings.json']
         table = read_json(runtime/'interaction'/ref['file'])
-        check_mod_settings(table, {a['id'] for a in pack['appearances']}, source)
         new = 'outfit:'+report['appearance']['id']+'/'+CLOTH
         return report, table['appearances'][report['appearance']['id']], [d['indices']['sha256'] for d in source['draws'] if d['mesh'] == new]
 

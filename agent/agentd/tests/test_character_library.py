@@ -154,5 +154,27 @@ class CharacterLibraryTests(unittest.TestCase):
                 write_json(src / "character.json", doc)
                 with self.assertRaisesRegex(PackageError, reason): Package(src)
 
+    def test_runtime_marks_only_a_role_with_an_escaping_or_unreadable_file_unavailable(self):
+        from brain.characters import Repository
+
+        library = Library(self.root / "library")
+        for cid in ("one", "two"):
+            src = self.root / cid; fixture(src, cid); library.install(src)
+        definition = library.package("two").root / "character.json"
+        good = definition.read_bytes()
+        escaping = json.loads(good); escaping["components"]["persona"]["card"]["file"] = "../../outside.json"
+        cases = [("escaping_path", lambda: write_json(definition, escaping))]
+        if sys.platform != "win32": cases.append(("invalid_json", lambda: definition.chmod(0)))
+        for code, damage in cases:
+            with self.subTest(code):
+                damage(); self.addCleanup(definition.chmod, 0o644)
+                repository = Repository(library.root / "current.json", isolate_damage=True)
+                self.assertEqual(repository.ids(), ["one", "two"])
+                self.assertEqual((repository.available("one"), repository.available("two")), (True, False))
+                self.assertEqual(repository.startup("one"), "one")
+                self.assertIsNone(repository.startup("two"))
+                with self.assertRaisesRegex(PackageError, code): repository.package("two")
+                definition.chmod(0o644); definition.write_bytes(good)
+
 
 if __name__ == "__main__": unittest.main()

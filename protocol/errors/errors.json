@@ -17,7 +17,6 @@
     {"code": "startup_timeout", "component": "renderer", "user_reason": "角色渲染程序没有在限定时间内完成启动", "user_next": "重新打开 app；仍失败时查看日志", "severity": "error"},
 
     {"code": "unknown_character", "component": "library", "user_reason": "角色库里没有这个角色", "user_next": "重新导入这个角色包", "severity": "error"},
-    {"code": "unsupported_character_schema", "component": "library", "user_reason": "角色定义的格式版本不受当前 app 支持", "user_next": "更新 app，或导入与当前 app 版本配套的角色包", "severity": "error"},
     {"code": "file_sha_mismatch", "component": "library", "user_reason": "角色包里的文件校验不一致，包可能已损坏", "user_next": "重新导入这个角色包", "severity": "error"},
     {"code": "file_length_mismatch", "component": "library", "user_reason": "角色包里的文件大小与清单不一致，包可能已损坏", "user_next": "重新导入这个角色包", "severity": "error"},
     {"code": "catalog_character_identity_mismatch", "component": "library", "user_reason": "角色库条目指向的是另一个角色的包", "user_next": "重新导入这个角色包", "severity": "error"},

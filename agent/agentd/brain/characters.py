@@ -1,6 +1,7 @@
 """Character data by id.The app passes a character library (Repository with a catalog); without one,
 development and tests read $AGENTD_DEV_CATALOG, else there is no library and no character.
 The id is also the TTS service's character unless the card's tts block says otherwise."""
+from contextlib import suppress
 import copy
 import hashlib
 import json
@@ -138,20 +139,14 @@ class Repository:
                                                 package.resolve(package.card_ref), package.resolve(package.lore_ref))))
                     seen = _stamps(watch)
                     self._read_package_card(package, preparing=True)
-                except (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError) as caught:
-                    if str(caught).partition(":")[0] in {"runtime_symlink", "escaping_path", "invalid_path", "executable_payload",
-                                                          "invalid_reference", "catalog_character_identity_mismatch"}:
-                        raise
-                    if isinstance(caught.__cause__, OSError) and not isinstance(caught.__cause__, (FileNotFoundError, NotADirectoryError)):
-                        raise
-                    # Supported packages use load_entry's containment and identity checks. Only a managed generation can
-                    # be treated as an owned, unavailable role after a package check fails.
-                    root = library.damaged_root(entry)
+                except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as caught:
                     if not watch:
-                        watch = [root / "character.json"]
+                        # An entry outside the library's own layout has nothing to watch; the catalog changes with it.
+                        with suppress(PackageError, OSError):
+                            watch = [library.damaged_root(entry) / "character.json"]
                         seen = _stamps(watch)
                     code, detail = package_failure(caught)
-                    if isinstance(caught, (FileNotFoundError, NotADirectoryError)):
+                    if isinstance(caught, OSError):
                         code = "missing_or_escaping_file"
                     elif not isinstance(caught, PackageError):
                         code = "invalid_persona_or_lore"

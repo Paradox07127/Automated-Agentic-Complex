@@ -139,8 +139,8 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.assertEqual(repository.startup(), "aster")
         card = repository.card_path("aster")
         card.write_bytes(b"{")
-        with self.assertRaisesRegex(PackageError, "not in the selected character directory"):
-            repository.startup()
+        self.assertIsNone(repository.startup())
+        self.assertEqual(repository.startup("birch"), "birch")
         with self.assertRaisesRegex(PackageError, "not in the selected character directory"):
             library.remove("aster", damaged_selection="stale")
         self.assertTrue(root.is_dir())

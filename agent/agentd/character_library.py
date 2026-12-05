@@ -18,7 +18,6 @@ from types import SimpleNamespace
 from uuid import uuid4
 import zipfile
 import fsutil
-from character import pack_rows
 from infra.errors_generated import DETAIL_MAX, ERRORS
 from infra.platform import lock_file, open_private_file, plain_path, sync_directory
 from resource_store import ResourceRepository, clone_or_copy, digest
@@ -165,103 +164,6 @@ def referenced(root, ref):
     return root / relative(ref["file"])
 
 
-SETTING_ID = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
-SETTING_CATEGORIES = ("clothing", "accessory", "hair", "color", "other")
-# A setting's `icon`: a PNG data URL of at most ICON_BYTES characters.
-ICON_PREFIX, ICON_BYTES = "data:image/png;base64,", 32768
-TEXTURE_FORMAT = ("dimension", "rd_format_name", "storage_color_space_raw")
-TEXTURE_SIZE = ("width", "height", "depth", "mip_count", "face_count", "array_length")
-
-
-def check_mod_settings(table, appearances, source):
-    """endfield-mod-settings/v1 against the source manifest's draws and texture_variants."""
-    def ok(value, reason): need(value, "invalid_mod_settings:" + reason)
-    def label(x): return isinstance(x, str) and 0 < len(x.encode()) <= 64
-    ok(isinstance(table, dict) and table.get("schema") == "endfield-mod-settings/v1", "schema")
-    ok(isinstance(table.get("appearances"), dict), "shape")
-    draws = [d for d in source.get("draws", []) if isinstance(d, dict)]
-    variants = source.get("texture_variants", [])
-    ok(isinstance(variants, list) and all(isinstance(v, dict) for v in variants), "shape")
-    by_id = {v.get("id"): v for v in variants}
-    ok(len(by_id) == len(variants), "shape")
-    def slots(mesh, names, block=None):
-        return [r["texture"] for d in draws if d.get("mesh") == mesh and block in (None, (d.get("indices") or {}).get("sha256"))
-                for r in d.get("resources", [])
-                if isinstance(r, dict) and r.get("category") == "separate_images" and isinstance(r.get("texture"), dict) and
-                isinstance(r.get("names"), list) and set(names).intersection(x for x in r["names"] if isinstance(x, str))]
-    for appearance, entry in table["appearances"].items():
-        ok(appearance in appearances, "unknown_appearance")
-        ok(isinstance(entry, dict) and all(isinstance(entry.get(k), list) for k in ("settings", "segments", "textures")), "shape")
-        ok(len(entry["settings"]) <= 64, "limit")
-        settings = {}
-        for s in entry["settings"]:
-            ok(isinstance(s, dict) and isinstance(s.get("id"), str) and SETTING_ID.fullmatch(s["id"]) and s["id"] not in settings and
-               label(s.get("name")) and isinstance(s.get("values"), list) and s["values"] and
-               ("origin" not in s or isinstance(s["origin"], dict)) and s.get("category", "other") in SETTING_CATEGORIES and
-               ("icon" not in s or isinstance(s["icon"], str) and s["icon"].startswith(ICON_PREFIX) and len(s["icon"]) <= ICON_BYTES), "shape")
-            ok(len(s["values"]) <= 16, "limit")
-            values = [v.get("value") if isinstance(v, dict) and label(v.get("name")) else None for v in s["values"]]
-            ok(all(type(v) is int and 0 <= v <= 255 for v in values) and len(set(values)) == len(values), "shape")
-            ok(type(s.get("default")) is int and s["default"] in values, "default_not_in_values")
-            settings[s["id"]] = set(values)
-        def condition(when):
-            ok(isinstance(when, dict), "shape")
-            for key, allowed in when.items():
-                ok(key in settings, "unknown_setting")
-                ok(isinstance(allowed, list) and allowed and all(type(v) is int for v in allowed) and len(set(allowed)) == len(allowed), "shape")
-                ok(settings[key].issuperset(allowed), "unknown_value")
-        ok(len(entry["segments"]) <= 1024, "limit")
-        runs = {}
-        for g in entry["segments"]:
-            ok(isinstance(g, dict) and isinstance(g.get("mesh"), str) and isinstance(g.get("indices_sha256"), str) and
-               type(g.get("first")) is int and type(g.get("count")) is int and ("origin" not in g or isinstance(g["origin"], dict)), "shape")
-            meshes = [d for d in draws if d.get("mesh") == g["mesh"]]
-            ok(meshes, "unknown_mesh")
-            counts = {d.get("index_count") for d in meshes if isinstance(d.get("indices"), dict) and d["indices"].get("sha256") == g["indices_sha256"]}
-            ok(counts, "unknown_indices")
-            # Every pass sharing the index block draws the same runs, so they must agree on its length.
-            ok(len(counts) == 1, "index_count_mismatch")
-            total = counts.pop()
-            ok(type(total) is int and g["first"] >= 0 and g["count"] > 0 and g["first"] % 3 == 0 and g["count"] % 3 == 0 and
-               g["first"] + g["count"] <= total, "segment_out_of_range")
-            condition(g.get("visible_when"))
-            runs.setdefault((g["mesh"], g["indices_sha256"]), []).append((g["first"], g["count"]))
-        for spans in runs.values():
-            spans.sort()
-            ok(all(a[0] + a[1] <= b[0] for a, b in zip(spans, spans[1:])), "segment_overlap")
-        targets, count = set(), 0
-        for t in entry["textures"]:
-            ok(isinstance(t, dict) and isinstance(t.get("mesh"), str) and isinstance(t.get("resource"), str) and
-               isinstance(t.get("indices_sha256", ""), str) and (t["mesh"], t.get("indices_sha256"), t["resource"]) not in targets and
-               isinstance(t.get("variants"), list) and t["variants"], "shape")
-            targets.add((t["mesh"], t.get("indices_sha256"), t["resource"])); count += len(t["variants"])
-            ok(count <= 64, "limit")
-            ok(any(d.get("mesh") == t["mesh"] for d in draws), "unknown_mesh")
-            ok("indices_sha256" not in t or any(d.get("mesh") == t["mesh"] and isinstance(d.get("indices"), dict) and
-                                                d["indices"].get("sha256") == t["indices_sha256"] for d in draws), "unknown_indices")
-            ok(slots(t["mesh"], [t["resource"]], t.get("indices_sha256")), "unknown_resource")
-            picked = set()
-            for v in t["variants"]:
-                ok(isinstance(v, dict) and isinstance(v.get("variant"), str) and v["variant"] not in picked, "shape")
-                picked.add(v["variant"])
-                condition(v.get("when"))
-                variant = by_id.get(v["variant"])
-                ok(variant is not None, "unknown_variant")
-                names = variant.get("resource_names")
-                ok(isinstance(names, list) and names and all(isinstance(x, str) for x in names) and isinstance(variant.get("texture"), dict) and
-                   isinstance(variant.get("file"), str), "shape")
-                ok(variant.get("mesh") == t["mesh"] and variant.get("indices_sha256") == t.get("indices_sha256") and t["resource"] in names,
-                   "variant_mesh_mismatch")
-                for slot in slots(t["mesh"], names, t.get("indices_sha256")):
-                    ok(all(slot.get(k) == variant["texture"].get(k) for k in TEXTURE_FORMAT), "variant_format_mismatch")
-                    ok(all(slot.get(k) == variant["texture"].get(k) for k in TEXTURE_SIZE), "variant_size_mismatch")
-
-
-def definition_schema(d):
-    need(isinstance(d, dict) and d.get("schema") == "endfield-character-definition" and
-         type(d.get("schema_version")) is int and d["schema_version"] == 1, "unsupported_character_schema")
-
-
 def _aliases(doc, cid):
     aliases = doc.get("aliases", [])
     need(isinstance(aliases, list) and all(isinstance(x, str) and ID.fullmatch(x) and x != cid for x in aliases)
@@ -279,8 +181,8 @@ def _check_aliases(packages):
 
 def _native_entry(native, cid):
     entries = native.get("characters") if isinstance(native, dict) else None
-    need(isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict) and entries[0].get("id") == cid
-         and native.get("schema") == "metal-native-character-bundle/v1", "native_character_identity_mismatch")
+    need(isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict) and entries[0].get("id") == cid,
+         "native_character_identity_mismatch")
     return entries[0]
 
 
@@ -288,15 +190,11 @@ class Package:
     def __init__(self, root):
         self.root = Path(root).resolve()
         self.document = d = read_json(self.root / "character.json")
-        definition_schema(d)
-        self.render_enabled = isinstance(d.get("components"), dict) and "render" in d["components"]
-        need((isinstance(d.get("game"), str) or not self.render_enabled) and
+        self.render_enabled = isinstance(d, dict) and isinstance(d.get("components"), dict) and "render" in d["components"]
+        need(isinstance(d, dict) and (isinstance(d.get("game"), str) or not self.render_enabled) and
              isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
         need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
         self.id, self.version = d["id"], d["version"]
-        source = d.get("source_identity")
-        need(isinstance(source, dict) and isinstance(source.get("character_id"), str) and source["character_id"] and
-             isinstance(source.get("snapshot"), str) and source["snapshot"], "missing_source_identity")
         display = d.get("display")
         names = display.get("name") if isinstance(display, dict) else None
         need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
@@ -317,10 +215,9 @@ class Package:
             self.head_ref = ui["head"] if "head" in ui else None
         except (KeyError, TypeError) as error:
             raise PackageError("missing_base_component") from error
-        need((ui.get('portrait') is not None) == ('ui.portrait' in d['capabilities']), 'portrait_capability_mismatch')
         card, game = self.card(), self.game_data() if self.game_ref is not None else None
-        need(card.get("name") == self.name and (game is None or game.get("id") == self.id and
-             game.get("source_character_id") == source["character_id"] and game.get("name") == self.name), "component_identity_mismatch")
+        need(card.get("name") == self.name and (game is None or game.get("id") == self.id and game.get("name") == self.name),
+             "component_identity_mismatch")
         from brain.persona import render_persona
         try:
             render_persona(card)
@@ -345,75 +242,6 @@ class Package:
         if not self.render_enabled: return
         self.native = n = read_json(self.resolve(self.native_ref))
         self.native_entry = _native_entry(n, self.id)
-        native_prefix = PurePosixPath(self.native_ref["file"]).parent
-        archive = read_json(self.resolve(dict(self.native_entry["actor_archive"], file=str(native_prefix / self.native_entry["actor_archive"]["file"]))))
-        need(self.native_entry.get("default_clip") in [x.get("name") for x in archive.get("clips", [])], "missing_default_clip")
-        pack = read_json(self.resolve(dict(self.native_entry["presentation"], file=str(native_prefix / self.native_entry["presentation"]["file"]))))
-        need(pack.get("id") == self.id, "presentation_identity_mismatch")
-        appearance=self.native_entry.get('default_appearance')
-        need(appearance in [a.get('id') for a in pack.get('appearances',[])], "missing_default_appearance")
-        weapon=c['render'].get('weapon_visibility')
-        need((weapon is not None)==('render.weapon_toggle' in d['capabilities']), 'weapon_capability_mismatch')
-        if weapon is not None:
-            need(isinstance(weapon,dict) and isinstance(weapon.get('meshes'),list) and weapon['meshes'] and
-                 all(isinstance(x,str) and x for x in weapon['meshes']) and len(set(weapon['meshes']))==len(weapon['meshes']), 'invalid_weapon_visibility')
-            shown,hidden=weapon.get('shown_appearance'),weapon.get('hidden_appearance')
-            ids={a['id'] for a in pack['appearances']}
-            need(shown in ids and hidden in ids and shown!=hidden,'weapon_appearance_missing')
-            meshes=read_json(self.named(native_prefix/PurePosixPath(self.native_entry['presentation']['file']).parent/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']
-            need(set(weapon['meshes']).issubset({m['mesh'] for m in meshes}), 'weapon_mesh_missing')
-            for mesh in meshes:
-                show=mesh.get('appearances') is None or shown in mesh['appearances']
-                hide=mesh.get('appearances') is None or hidden in mesh['appearances']
-                need((show and not hide) if mesh['mesh'] in weapon['meshes'] else show==hide,'weapon_visibility_changes_body')
-        # Same rules as the local build tool appearance_layers.py; agentd cannot import the pipeline.
-        appearance_ids=[a.get('id') for a in pack.get('appearances',[])]
-        layers=pack.get('layers')
-        if layers is not None:
-            palette={m['mesh']:m for m in read_json(self.named(native_prefix/PurePosixPath(self.native_entry['presentation']['file']).parent/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']}
-            need(isinstance(layers,list) and len(layers)<=16,'invalid_layers')
-            layer_ids,used=set(),set()
-            for layer in layers:
-                need(isinstance(layer,dict) and isinstance(layer.get('id'),str) and re.fullmatch(r'[a-z][a-z0-9_]{0,31}',layer['id']) and
-                     layer['id']!='weapon' and layer['id'] not in layer_ids and isinstance(layer.get('name'),str) and
-                     0<len(layer['name'].encode())<=64 and isinstance(layer.get('meshes'),list) and layer['meshes'],'invalid_layers')
-                layer_ids.add(layer['id'])
-                for mesh in layer['meshes']:
-                    need(isinstance(mesh,str) and mesh in palette and mesh not in used and
-                         'visible_with_clips' not in palette[mesh] and 'particle_palette' not in palette[mesh],'invalid_layers')
-                    used.add(mesh)
-                need('appearances' not in layer or isinstance(layer['appearances'],list) and
-                     all(isinstance(x,str) and x in appearance_ids for x in layer['appearances']),'invalid_layers')
-        for a in pack.get('appearances',[]):
-            source=a.get('source')
-            need(('kind' not in a or a['kind'] in ('original','imported')) and
-                 ('desc' not in a or isinstance(a['desc'],str) and len(a['desc'].encode())<=200) and
-                 (a.get('kind')!='imported' or 'source' in a) and
-                 ('source' not in a or isinstance(source,dict) and source.get('format') in ('efmi','eff','clone') and
-                  isinstance(source.get('fingerprint'),str) and SHA.fullmatch(source['fingerprint']) and
-                  isinstance(source.get('imported_at'),str)),'invalid_appearances')
-        presentation_dir=native_prefix/PurePosixPath(self.native_entry['presentation']['file']).parent
-        if 'palette_contract' in pack.get('animation',{}):
-            for mesh in read_json(self.named(presentation_dir/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']:
-                need('scene' not in mesh or isinstance(mesh['scene'],str) and mesh['scene'],'invalid_palette_scene')
-        if pack_row(pack_rows.listed,pack,'interaction','stage.json'):
-            stage=read_json(self.named(presentation_dir/'interaction','stage.json'))
-            number=lambda x:type(x) in (int,float)
-            need(isinstance(stage,dict) and stage.get('schema')=='endfield-character-stage/v1' and isinstance(stage.get('id'),str) and stage['id'] and
-                 isinstance(stage.get('display'),dict) and isinstance(stage['display'].get('name'),str) and stage['display']['name'] and
-                 isinstance(stage.get('box'),dict) and all(number(stage['box'].get(k)) for k in ('aspect','height_fraction','floor_v')) and
-                 isinstance(stage.get('meshes'),list) and stage['meshes'] and all(isinstance(x,str) and x for x in stage['meshes']) and
-                 isinstance(stage.get('camera_hint'),dict) and all(isinstance(stage['camera_hint'].get(k),list) and len(stage['camera_hint'][k])==3 and
-                     all(number(v) for v in stage['camera_hint'][k]) for k in ('position','look_at')) and
-                 isinstance(stage.get('limits'),dict) and all(number(stage['limits'].get(k)) for k in ('min_camera_height_m','max_camera_distance_m')) and
-                 isinstance(stage.get('excluded'),list) and all(isinstance(x,dict) and isinstance(x.get('node'),str) and
-                     isinstance(x.get('reason'),str) for x in stage['excluded']) and
-                 isinstance(stage.get('source_identity'),dict),'invalid_stage')
-        if pack_row(pack_rows.listed,pack,'interaction','mod-settings.json'):
-            table=read_json(self.named(presentation_dir/'interaction','mod-settings.json'))
-            source_ref=self.native_entry['source']
-            source=read_json(self.resolve(dict(source_ref,file=str(native_prefix/source_ref['file']))))
-            check_mod_settings(table,appearance_ids,source)
 
     def _voice_model(self, model, language):
         """The files of a voice component's model part; none is read."""
@@ -707,8 +535,7 @@ class Library:
         """The part of an untouched package needed to republish."""
         cid, ref = entry["id"], entry["definition"]
         doc = read_json(referenced(self.root, ref))
-        definition_schema(doc)
-        need(doc.get("id") == cid, "catalog_character_identity_mismatch")
+        need(isinstance(doc, dict) and doc.get("id") == cid, "catalog_character_identity_mismatch")
         components = doc.get("components")
         need(isinstance(components, dict), "missing_components")
         aliases = _aliases(doc, cid)
@@ -733,7 +560,7 @@ class Library:
                 survivors.append(self.load_entry(entry))
             except (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError) as error:
                 code = str(error).partition(":")[0]
-                if code in {"runtime_symlink", "escaping_path", "invalid_path", "executable_payload", "invalid_reference",
+                if code in {"runtime_symlink", "escaping_path", "invalid_path", "executable_payload",
                             "catalog_character_identity_mismatch"} or (
                         isinstance(error.__cause__, OSError) and not isinstance(error.__cause__, (FileNotFoundError, NotADirectoryError))):
                     raise
@@ -786,8 +613,7 @@ class Library:
                 data = archive.read(info)
         try: d = json.loads(data, object_pairs_hook=unique_pairs, parse_constant=nonfinite)
         except (json.JSONDecodeError, UnicodeDecodeError): raise PackageError("invalid_json: character.json") from None
-        definition_schema(d)
-        need(isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
+        need(isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
         need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
         display = d.get("display")
         names = display.get("name") if isinstance(display, dict) else None
