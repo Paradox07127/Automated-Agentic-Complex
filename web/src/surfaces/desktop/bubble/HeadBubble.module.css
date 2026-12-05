@@ -104,6 +104,9 @@
   flex: 0 1 auto;
   min-width: 0;
   min-height: 0;
+  /* The scroll box clips on x too: the left bleed keeps a flush-left button's edge and shadow without moving the text. */
+  margin-left: calc(-1 * var(--ef-sp-8));
+  padding-left: var(--ef-sp-8);
   overflow-y: auto;
   animation: hb-text 120ms var(--ef-ease-g-fade) both;
 }
