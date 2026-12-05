@@ -262,7 +262,7 @@ test('the attention sampler does not count a screenshot of the context capturer 
       plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true }),
       agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-        return { status: 200, body: {} };
+        return { status: 200, body: path === '/user/coarse' ? NO_ANSWER : {} };
       } },
       ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, ownCaptureRecent: recent });
     sampler!.helper(true);

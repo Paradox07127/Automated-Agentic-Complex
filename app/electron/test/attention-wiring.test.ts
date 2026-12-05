@@ -113,8 +113,9 @@ test('the helper says hello and agentd runs: beats POST /context/attention and /
     const front = posts[0]!.front as Record<string, unknown>;
     assert.equal(front.title, 'notes.txt');
     assert.equal(posts[0]!.user_speaking, true);
-    assert.deepEqual(ops().find((m) => m.op === 'attention.sample')!.params,
-      { include_titles: true, include_input: false, include_audio: true, signals_only: false, include_media: true });
+    assert.deepEqual(ops().filter((m) => m.op === 'attention.sample').slice(0, 2).map((m) => m.params),
+      [{ include_titles: false, include_input: false, include_audio: true, signals_only: false, include_media: true },
+        { include_titles: true, include_input: false, include_audio: false, signals_only: false, include_media: false }]);
     writeFileSync(join(state, 'blacklist.json'), JSON.stringify({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }));
     const before = posts.length;
     assert.ok(await until(5, () => posts.length > before));
@@ -143,7 +144,7 @@ test('our own screen capture is not the user recording the screen: ownCaptureRec
       axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile('/nonexistent/blacklist.json'), settings: () => ({}), plan: () => AWARE,
       agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-        return { status: 200, body: {} };
+        return { status: 200, body: path === '/user/coarse' ? ANSWER : {} };
       } },
       ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, ...(ownCaptureRecent && { ownCaptureRecent }) });
     sampler!.helper(true);
@@ -202,7 +203,7 @@ test('the clicks near her reach the beat as `near_clicks_10s`; without the port 
       axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile('/nonexistent/blacklist.json'), settings: () => ({}), plan: () => AWARE,
       agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-        return { status: 200, body: {} };
+        return { status: 200, body: path === '/user/coarse' ? ANSWER : {} };
       } },
       ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, ...(nearClicks && { nearClicks }) });
     sampler!.helper(true);
@@ -235,7 +236,7 @@ test('redact_sensitive is read from the saved settings at each beat, as the sens
       axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), settings: () => saved, plan: () => AWARE,
     agentd: { json: async (_method, path, json) => {
       if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-      return { status: 200, body: {} };
+      return { status: 200, body: path === '/user/coarse' ? ANSWER : {} };
     } },
     ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {} });
   const title = () => (posts.at(-1)!.front as Record<string, unknown>).title;

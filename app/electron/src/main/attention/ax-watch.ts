@@ -35,7 +35,7 @@ export class AxWatchMux {
     return this.sync();
   }
 
-  /** AttentionSampler.user.paused: while true no watch is installed, and the next set() stops the one there is. Ending it
+  /** AttentionSampler's: agentd's intake is paused or not yet known. While true no watch is installed, and the next set() stops the one there is. Ending it
    *  installs nothing until a subscriber's next set(). */
   pause(paused: boolean): void {
     this.paused = paused;

@@ -421,17 +421,22 @@ class Pass {
     return p.side === 'left' || p.side === 'right' ? p : this.above(r, k, head);
   }
 
-  /** The chip's card `GAP` above her keep-out `k` and over a bubble above her, centred on her head, kept in the visible frame. */
+  /** The chip's card `GAP` above her keep-out `k` and over a bubble above her, centred on her head, kept in the visible frame.
+   *  One that the visible frame pushes onto her or the bubble goes below her, else to a corner. */
   above(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
     const { w, h } = r.size, v = this.v, i = r.cardInsets, by = this.out.bubble;
     const clamp = (n: number, lo: number, hi: number) => Math.max(Math.min(n, hi), lo);
+    const b = this.input.requests.find((x) => x.kind === 'bubble');
+    const bubbleCard = by && by.docked === null ? cardIn(b?.cardInsets ?? ZERO_INSETS, by.frame) : null;
     let y = maxY(k) + GAP - i.bottom;
-    if (by && by.docked === null && by.side === 'above') {
-      const b = this.input.requests.find((x) => x.kind === 'bubble');
-      y = Math.max(y, maxY(cardIn(b?.cardInsets ?? ZERO_INSETS, by.frame)) + (ACTS_ROW + GAP) * (b?.pixelsPerCss ?? 1) - i.bottom);
+    if (bubbleCard && by!.side === 'above') {
+      y = Math.max(y, maxY(bubbleCard) + (ACTS_ROW + GAP) * (b?.pixelsPerCss ?? 1) - i.bottom);
     }
+    const covers = (f: Rect) => overlaps(cardIn(i, f), k) || (bubbleCard !== null && overlaps(cardIn(i, f), bubbleCard));
     const f = { x: clamp(midX(head) - (w - i.left - i.right) / 2 - i.left, v.x, maxX(v) - w), y: clamp(y, v.y, maxY(v) - h), w, h };
-    return this.placed(f, 'above', r);
+    if (!covers(f)) return this.placed(f, 'above', r);
+    const under = Pass.beside('below', r.size, i, k, v, 0, midX(head), 0);
+    return under && !covers(under) ? this.placed(under, 'below', r) : this.noRoom(r);
   }
 
   /** The card of a bubble beside her on the dock's side meeting the dock's (a split dock's column on its side) moves up to

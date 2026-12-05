@@ -279,6 +279,17 @@ test('the chip goes above her head, kept on screen, only when neither side has i
   assert.equal(overlaps(cardIn(chip.cardInsets, p.chip!.frame), cardIn(withBubble.cardInsets, p.bubble!.frame)), false);
 });
 
+test('a chip kept on screen above her that would cover her face goes below her, else to a corner', () => {
+  // 382 a side beside her face, short of the chip's 386; 28 over her head top (450, 696), short of its 246.
+  const short: ScreenInfo = { id: 6, frame: r(0, 0, 900, 740), visibleFrame: r(0, 0, 900, 740) };
+  for (const [body, side, docked] of [[r(350, 296, 200, 400), 'below', null], [r(350, 50, 200, 646), 'corner', 'noroom']] as const) {
+    const { placements: p } = layout(body, { screens: [short], requests: [chip] });
+    const card = cardIn(chip.cardInsets, p.chip!.frame);
+    assert.equal(overlaps(card, keepOutOf('chip', body, r(450, 696, 0, 0), 1)), false, `card ${JSON.stringify(card)}`);
+    assert.deepEqual([p.chip?.side, p.chip?.docked], [side, docked]);
+  }
+});
+
 test('with no room for the chip opposite the bubble or above her, it stands under the bubble\'s card, both on screen', () => {
   const wide: ScreenInfo = { id: 4, frame: r(0, 0, 1440, 900), visibleFrame: r(0, 0, 1440, 900) };
   const text = { ...bubble, size: { w: 352, h: 280 }, cardInsets: fallbackInsets('bubble') };

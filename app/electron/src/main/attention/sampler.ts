@@ -128,6 +128,7 @@ export class AttentionSampler {
     this.ports = ports;
     this.reflexes = new Reflex(ports.helperY);
     this.beats = new AttentionBeats(() => this.tick(true), () => { void this.pollLock(); }, ports.every, SIGNALS_MS);
+    ports.axWatch.pause(true);
   }
 
   /** The last beat's sample. */
@@ -139,6 +140,11 @@ export class AttentionSampler {
    *  with the last answer's `paused`. */
   get user(): UserAnswer {
     return this.answer ?? NO_ANSWER;
+  }
+
+  /** agentd's last answer says its screen intake is on: only then are titles read and the AX watch installed. */
+  private get reading(): boolean {
+    return this.answer !== null && !this.answer.paused;
   }
 
   /** The front window covers a whole display. */
@@ -200,7 +206,7 @@ export class AttentionSampler {
       this.coarseEdges = [];
       this.polledLocked = null;
       this.answer = null;
-      this.ports.axWatch.pause(false);
+      this.ports.axWatch.pause(true);
     }
   }
 
@@ -307,8 +313,9 @@ export class AttentionSampler {
     const generation = this.beatGeneration, revision = this.workspaceRevision;
     let posted = false;
     let coarseSent = false;
+    let opened = false;
     try {
-      const aware = this.ports.aware() && !this.user.paused;
+      const aware = this.ports.aware() && this.reading;
       const sampled = await this.sample(aware, mediaDue);
       if (sampled === null || generation !== this.beatGeneration || revision !== this.workspaceRevision) return;
       const { sample: current, raw, coarse, mainHeight, videoRect, full } = sampled;
@@ -344,13 +351,14 @@ export class AttentionSampler {
       posted = true;
       const [{ status, body: answer }] = await Promise.all([this.ports.postCoarse(coarseBody), body && this.ports.post(body)]);
       if (generation !== this.beatGeneration) return;
-      const ok = status >= 200 && status < 300, wasPaused = this.user.paused;
+      const ok = status >= 200 && status < 300, wasReading = this.reading, known = this.answer !== null;
       const decoded = ok ? decodeAnswer(answer) : null;
       // agentd may still be paused: reading resumes only once it says it is not.
       this.answer = decoded ?? (this.answer && { ...NO_ANSWER, paused: this.answer.paused });
-      if (this.user.paused !== wasPaused) this.ports.axWatch.pause(this.user.paused);
-      if (this.user.paused && !wasPaused) void this.ports.axWatch.set('attention', null);
-      else if (!this.user.paused && wasPaused) this.workspaceDirty = true;
+      opened = !known && this.reading && this.ports.aware();
+      if (this.reading !== wasReading) this.ports.axWatch.pause(!this.reading);
+      if (!this.reading && wasReading) void this.ports.axWatch.set('attention', null);
+      else if (this.reading && !wasReading) this.workspaceDirty = true;
       if (ok) {
         if (coarse.edge !== null) this.coarseEdges.shift();
         coarseSent = true;
@@ -362,8 +370,9 @@ export class AttentionSampler {
     } finally {
       this.sending = false;
       // A failed coarse POST keeps its edge for the next beat rather than retrying at once.
-      if (this.workspaceDirty && (posted || revision !== this.workspaceRevision)) this.queueRefresh();
-      if (posted && (this.pendingEdges.length > 0 || (coarseSent && this.coarseEdges.length > 0))) this.tick();
+      // agentd's first answer that allows reading has the window read at once.
+      if (this.workspaceDirty && !opened && (posted || revision !== this.workspaceRevision)) this.queueRefresh();
+      if (posted && (opened || this.pendingEdges.length > 0 || (coarseSent && this.coarseEdges.length > 0))) this.tick();
       else if (this.mediaDue && this.beats.running && !this.paused) this.tick();
     }
   }
@@ -403,7 +412,7 @@ export class AttentionSampler {
       this.workspaceSample = signals;
       this.workspaceTitled = aware;
       const pid = signals.front?.pid;
-      void this.ports.axWatch.set('attention', pid && !this.user.paused ? {
+      void this.ports.axWatch.set('attention', pid && this.reading ? {
         pid, notifications: ['focus', 'window', 'title', 'geometry'], onNotification: (data) => {
           if (['focus', 'window', 'title', 'geometry'].includes(String(data.notification))) this.refresh();
         },

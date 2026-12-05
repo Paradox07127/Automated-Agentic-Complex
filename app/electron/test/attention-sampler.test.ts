@@ -131,18 +131,19 @@ test('the posted front title is the focused window\'s AX title when the helper g
   assert.equal((windows.posts[0]!.front as Record<string, unknown>).title, 'notes.txt', 'no focused_window_title (Windows)');
 });
 
-test('the sample asks for titles and audio always, input counts only while sense_input_counts is on', async () => {
+test('the sample asks for titles only once agentd answered it is not paused, at once; input counts only while sense_input_counts is on', async () => {
   const on = setup();
   on.sampler.agentd(true);
   await on.second();
-  assert.deepEqual(on.requests.find(([op]) => op === 'attention.sample')![1],
-    { include_titles: true, include_input: true, include_audio: true, signals_only: false, include_media: true });
+  assert.deepEqual(on.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p),
+    [{ include_titles: false, include_input: true, include_audio: true, signals_only: false, include_media: true },
+      { include_titles: true, include_input: true, include_audio: false, signals_only: false, include_media: false }]);
   const off = setup({ sensing: { input: false, redact: true },
     helper: { 'attention.sample': ok(sampleResult({ audio_clients: [{ pid: 9, app_id: 'us.zoom.xos', name: 'zoom', running_input: true, running_output: null }] })) } });
   off.sampler.agentd(true);
   await off.second();
   assert.deepEqual(off.requests.find(([op]) => op === 'attention.sample')![1],
-    { include_titles: true, include_input: false, include_audio: true, signals_only: false, include_media: true });
+    { include_titles: false, include_input: false, include_audio: true, signals_only: false, include_media: true });
   assert.equal('input' in off.posts[0]!, false);
 });
 
@@ -170,10 +171,10 @@ test('heartbeats during a beat in flight start one beat right after it, not one 
   await t.second();
   await t.second();
   await t.second();
-  assert.equal(t.ops().filter((op) => op === 'attention.sample').length, 1);
+  assert.equal(t.ops().filter((op) => op === 'attention.sample').length, 2);
   post.resolve(200);
   await settle(20);
-  assert.equal(t.ops().filter((op) => op === 'attention.sample').length, 2);
+  assert.equal(t.ops().filter((op) => op === 'attention.sample').length, 3);
 });
 
 test('agentd not answering does not stop the beats (the attention post returns 0)', async () => {
@@ -331,7 +332,7 @@ test('stopping drops the edges not yet sent', async () => {
   first.resolve(200);
   await settle(20);
   assert.equal(t.posts.length, 1);
-  assert.equal(t.coarse.length, 1);
+  assert.equal(t.coarse.length, 2);
 });
 
 test('Safari and Chrome are asked for their tab; another app is not', async () => {
@@ -341,7 +342,7 @@ test('Safari and Chrome are asked for their tab; another app is not', async () =
   await t.second();
   assert.deepEqual(t.requests.find(([op]) => op === 'browser.front_tab'), ['browser.front_tab', { app_id: 'com.google.Chrome' }]);
   assert.equal((t.posts[0]!.front as Record<string, unknown>).title, null);
-  assert.equal(t.samples[0]!.frontIncognito, true);
+  assert.equal(t.samples.at(-1)!.frontIncognito, true);
   const other = setup();
   other.sampler.agentd(true);
   await other.second();
@@ -370,8 +371,8 @@ test('fullscreen, the last sample and the system pause are readable; onSample se
   await t.second();
   assert.equal(t.sampler.frontFullscreen, true);
   assert.equal(t.posts[0]!.fullscreen, true);
-  assert.equal(t.samples.length, 1);
-  assert.equal(t.sampler.lastSample, t.samples[0]);
+  assert.equal(t.samples.length, 2);
+  assert.equal(t.sampler.lastSample, t.samples[1]);
   assert.equal(t.sampler.systemPaused, false);
 });
 
@@ -390,7 +391,7 @@ test('screen awareness on: each beat goes to both /context/attention and /user/c
   await t.second();
   await t.second();
   assert.equal(t.posts.length, 2);
-  assert.equal(t.coarse.length, 2);
+  assert.equal(t.coarse.length, 3);
   assert.equal('front' in t.coarse[0]!, false);
   assert.equal(t.coarse[0]!.locked, false);
 });
@@ -405,7 +406,7 @@ test('screen awareness off: no titles, no browser tab, no audio app ids, and eac
   await t.second();
   assert.deepEqual(t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p),
     [{ include_titles: false, include_input: true, include_audio: true, signals_only: false, include_media: true },
-      { include_titles: false, include_input: true, include_audio: true, signals_only: true, include_media: true }]);
+      { include_titles: false, include_input: true, include_audio: true, signals_only: false, include_media: true }]);
   assert.equal(t.ops().includes('browser.front_tab'), false);
   assert.equal(t.posts.length, 0);
   assert.equal(t.coarse.length, 2);
@@ -421,7 +422,7 @@ test('while agentd\'s answer says paused: no titles, no browser tab, no audio ap
   const titles = () => t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p.include_titles);
   t.sampler.agentd(true);
   await t.second();
-  assert.deepEqual([titles(), t.posts.length, t.coarse.length], [[true], 1, 1]);
+  assert.deepEqual([titles(), t.posts.length, t.coarse.length], [[false, true], 1, 2]);
   paused = true;
   await t.second();
   assert.equal(t.sampler.user.paused, true);
@@ -429,14 +430,14 @@ test('while agentd\'s answer says paused: no titles, no browser tab, no audio ap
   t.sampler.refresh();
   await sleep(180);
   await t.second();
-  assert.deepEqual(titles().slice(2), [false, false]);
+  assert.deepEqual(titles().slice(3), [false, false]);
   assert.equal(t.ops().filter((op) => op === 'browser.front_tab').length, tabs);
-  assert.deepEqual([t.posts.length, t.coarse.length], [2, 4]);
+  assert.deepEqual([t.posts.length, t.coarse.length], [2, 5]);
   paused = false;
   await t.second();
   await t.second();
-  assert.deepEqual(titles().slice(4), [false, true]);
-  assert.deepEqual([t.posts.length, t.coarse.length], [3, 6]);
+  assert.deepEqual(titles().slice(5), [false, true]);
+  assert.deepEqual([t.posts.length, t.coarse.length], [3, 7]);
   assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'Bank');
   t.sampler.agentd(false);
 });
@@ -451,7 +452,7 @@ test('an edge stays pending until a coarse POST that carried it succeeded', asyn
   fail = false;
   t.advance(3000);
   await t.edge('display_wake');
-  assert.deepEqual(t.coarse.map((b) => b.edge), [null, 'sleep', 'sleep', 'wake']);
+  assert.deepEqual(t.coarse.map((b) => b.edge), [null, null, 'sleep', 'sleep', 'wake']);
   assert.deepEqual(t.posts.slice(0, 3).map((p) => p.edge), [undefined, 'sleep', 'wake']);
 });
 
@@ -476,7 +477,7 @@ test('user is the last /user/coarse answer; before one, after a failed or malfor
   answer = { ...LOCKED, presence: 'present', stage: 'engaged', absence: null, revision: 3, paused: true };
   await t.second();
   assert.deepEqual(t.sampler.user, answer);
-  assert.equal(t.coarse.length, 9, 'one POST a beat, no other request');
+  assert.equal(t.coarse.length, 10, 'one POST a beat and the read after the first answer, no other request');
   t.sampler.agentd(false);
   assert.deepEqual(t.sampler.user, NO_ANSWER);
 });
@@ -522,6 +523,29 @@ test('while agentd\'s answer says paused the attention watch is off; once it is 
   await t.second();
   await sleep(180);
   assert.deepEqual(watches(), [702, null, 702]);
+  t.sampler.agentd(false);
+});
+
+test('after agentd restarts nothing reads titles or installs an AX watch until its answer says it is not paused', async () => {
+  let paused = true;
+  const t = setup({ answer: () => ({ ...LOCKED, paused }), helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
+  const titles = () => t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p.include_titles);
+  const watches = () => t.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
+  t.sampler.agentd(true);
+  await t.second();
+  assert.equal(t.sampler.user.paused, true);
+  t.sampler.agentd(false);
+  t.sampler.agentd(true);
+  await t.axWatch.set('activity', { pid: 702, notifications: ['value'], readValue: true, onNotification: () => {} });
+  await sleep(180);
+  await t.second();
+  assert.ok(titles().length >= 3);
+  assert.deepEqual([titles().filter((x) => x !== false), watches(), t.posts.length], [[], [], 0]);
+  paused = false;
+  await t.second();
+  await sleep(180);
+  assert.equal(titles().at(-1), true);
+  assert.deepEqual(watches(), [702]);
   t.sampler.agentd(false);
 });
 
@@ -590,15 +614,15 @@ test('workspace events refresh the full window snapshot; quiet beats query signa
   t.sampler.agentd(true);
   try {
     await sleep(180);
-    assert.deepEqual(queries(), [false]);
+    assert.deepEqual(queries(), [false, false]);
     await t.second();
     await t.second();
-    assert.deepEqual(queries(), [false, true, true]);
+    assert.deepEqual(queries(), [false, false, true, true]);
     assert.equal(t.samples.at(-1)?.front?.windowId, 640);
     t.sampler.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
     t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 702 });
     await sleep(180);
-    assert.deepEqual(queries(), [false, true, true, false]);
+    assert.deepEqual(queries(), [false, false, true, true, false]);
   } finally {
     t.sampler.agentd(false);
   }
@@ -617,7 +641,7 @@ test('window events reuse recent device data and never carry GPU activity across
   t.sampler.agentd(true);
   try {
     await sleep(180);
-    assert.deepEqual(probes(), [true]);
+    assert.deepEqual(probes(), [true, false]);
     t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 702 });
     await sleep(180);
     assert.equal(t.samples.at(-1)?.frontGpu, 0.4);
@@ -626,15 +650,15 @@ test('window events reuse recent device data and never carry GPU activity across
     await sleep(180);
     assert.equal(t.samples.at(-1)?.cameraActive, true);
     assert.equal(t.samples.at(-1)?.frontGpu, null);
-    assert.deepEqual(probes(), [true, false, false]);
+    assert.deepEqual(probes(), [true, false, false, false]);
     await t.second();
-    assert.deepEqual(probes(), [true, false, false, true]);
+    assert.deepEqual(probes(), [true, false, false, false, true]);
     assert.equal(t.samples.at(-1)?.frontGpu, 0.4);
     t.advance(4001);
     t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 703 });
     await sleep(180);
     assert.equal(t.samples.at(-1)?.cameraActive, null);
-    assert.deepEqual(probes(), [true, false, false, true, false]);
+    assert.deepEqual(probes(), [true, false, false, false, true, false]);
   } finally {
     t.sampler.agentd(false);
   }
