@@ -518,6 +518,27 @@ class ManagedClaudeSession:
             self.close()
             raise
 
+    def prewarm(self):
+        """Start the runner and have it start its CLI (C8 prewarm); the first query's init, which needs that query's
+        system prompt and tools, finishes the start. A runner already running, or a run, is warm already."""
+        if not self._stream_lock.acquire(blocking=False):
+            return
+        try:
+            self.config.validate(require_key=False)
+            with self._state_lock:
+                if self._proc is not None and self._proc.poll() is None:
+                    return
+            self.close()
+            proc = self._spawn(None)
+            try:
+                self._write({"type": "prewarm", "config": self.config.wire()}, proc)
+            except BaseException:
+                self.close()
+                raise
+            self._schedule_idle()
+        finally:
+            self._stream_lock.release()
+
     def probe(self, system_prompt="You are a personal assistant."):
         """Start and initialize the actual SDK; does not query a model."""
         with self._stream_lock:

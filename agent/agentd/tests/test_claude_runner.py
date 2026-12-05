@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import queue
 import subprocess
+import signal
 import sys
 import tempfile
 import threading
@@ -41,6 +42,10 @@ def fake_cli(directory, script="normal", **env):
 def cli_log(log, event):
     with open(log, encoding="utf-8") as f:
         return [r for r in map(json.loads, f) if r["event"] == event]
+
+
+def control_requests(log):
+    return [r["message"]["request"] for r in cli_log(log, "stdin") if r["message"]["type"] == "control_request"]
 
 
 class RunnerProcess:
@@ -107,7 +112,7 @@ class ClaudeRunnerTest(unittest.TestCase):
     def test_cli_argv_starts_the_cli_itself_without_a_turn_limit(self):
         sys.path.insert(0, str(AGENTD))
         from character_agent.harness.claude_runner import cli_argv
-        argv = cli_argv("/fixture/claude", {"max_turns": 8}, SYSTEM_PROMPT, {"mcpServers": {}}, {"fixture_read"})
+        argv = cli_argv("/fixture/claude", {"max_turns": 8})
         self.assertEqual(argv[0], "/fixture/claude")
         self.assertNotIn("sandbox-exec", " ".join(argv))
         self.assertNotIn("--max-turns", argv)
@@ -115,23 +120,22 @@ class ClaudeRunnerTest(unittest.TestCase):
     def test_cli_argv_for_background_tasks_keeps_only_endfield_tools(self):
         sys.path.insert(0, str(AGENTD))
         from character_agent.harness.claude_runner import cli_argv
-        argv = cli_argv("/fixture/claude", {"native_tools": False}, SYSTEM_PROMPT, {"mcpServers": {}}, {"fixture_read"})
+        argv = cli_argv("/fixture/claude", {"native_tools": False})
         self.assertEqual(argv, ["/fixture/claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
-            "--verbose", "--include-partial-messages", "--tools", "", "--mcp-config", '{"mcpServers": {}}',
+            "--verbose", "--include-partial-messages", "--tools", "",
             "--strict-mcp-config", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--setting-sources", "",
             "--no-session-persistence", "--no-chrome", "--disable-slash-commands",
-            "--allowedTools", "mcp__agentic_complex__fixture_read", "--system-prompt=" + SYSTEM_PROMPT])
+            "--allowedTools", "mcp__agentic_complex"])
 
     def test_cli_argv_with_native_tools_loads_the_users_config_and_asks_endfield(self):
         sys.path.insert(0, str(AGENTD))
         from character_agent.harness.claude_runner import PERMISSION_TOOL, cli_argv
-        argv = cli_argv("/fixture/claude", {"native_tools": True}, SYSTEM_PROMPT, {"mcpServers": {}}, {"fixture_read"})
+        argv = cli_argv("/fixture/claude", {"native_tools": True})
         for flag in ("--tools", "--strict-mcp-config", "--setting-sources", "--allowedTools", "--disable-slash-commands",
-                     "--permission-mode", "--permission-prompts", "--system-prompt=" + SYSTEM_PROMPT):
+                     "--permission-mode", "--permission-prompts", "--mcp-config"):
             self.assertNotIn(flag, argv)
         self.assertEqual(argv[argv.index("--permission-prompt-tool") + 1], "mcp__agentic_complex__" + PERMISSION_TOOL)
-        self.assertEqual(argv[argv.index("--mcp-config") + 1], '{"mcpServers": {}}')
-        self.assertIn("--append-system-prompt=" + SYSTEM_PROMPT, argv)
+        self.assertFalse([a for a in argv if "system-prompt" in a])
 
     @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
     def test_turn_streams_text_calls_an_endfield_tool_and_validates_as_c8(self):
@@ -143,16 +147,18 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertEqual((ready["tool_names"], ready["tool_inventory_verified"]), (["fixture_read"], True))
         self.assertEqual((ready["protocol"], ready["cli_version"]), ("claude-stream-json", "2.1.327-fake"))
         argv = cli_log(runner.log, "argv")[0]["argv"]
-        mcp = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]["agentic_complex"]
+        initialize, servers = control_requests(runner.log)
+        self.assertEqual((initialize["subtype"], initialize["systemPrompt"]), ("initialize", SYSTEM_PROMPT))
+        self.assertEqual((servers["subtype"], list(servers["servers"])), ("mcp_set_servers", ["agentic_complex"]))
+        mcp = servers["servers"]["agentic_complex"]
         self.assertEqual((mcp["command"], mcp["args"][:5]), (sys.executable, ["-I", "-B", "-X", "utf8", str(BRIDGE)]))
-        for flag, value in (("--tools", ""), ("--setting-sources", ""), ("--allowedTools", "mcp__agentic_complex__fixture_read"),
+        for flag, value in (("--tools", ""), ("--setting-sources", ""), ("--allowedTools", "mcp__agentic_complex"),
                             ("--permission-mode", "dontAsk"), ("--permission-prompts", "none"),
                             ("--input-format", "stream-json"), ("--output-format", "stream-json")):
             self.assertEqual(argv[argv.index(flag) + 1], value, flag)
-        for flag in ("-p", "--strict-mcp-config", "--include-partial-messages", "--verbose", "--no-session-persistence",
-                     "--system-prompt=" + SYSTEM_PROMPT):
+        for flag in ("-p", "--strict-mcp-config", "--include-partial-messages", "--verbose", "--no-session-persistence"):
             self.assertIn(flag, argv)
-        self.assertFalse([a for a in argv if a.startswith(("--model", "--effort"))])
+        self.assertFalse([a for a in argv if a.startswith(("--model", "--effort", "--system-prompt"))])
 
         runner.query("run-1")
         request, before = runner.next("tool_request")
@@ -241,6 +247,7 @@ class ClaudeRunnerTest(unittest.TestCase):
                          (["fixture_read"], False, True))
         self.assertEqual(ready["capabilities"]["builtin_tools"], "unverified")
         self.assertEqual(cli_log(runner.log, "argv")[0]["cwd"], os.path.realpath(workspace.name))
+        self.assertEqual(control_requests(runner.log)[0]["appendSystemPrompt"], SYSTEM_PROMPT)
         self.assertEqual(runner.close(), 0)
         self.assertTrue(os.path.isdir(workspace.name))
         self.assertFalse(os.path.exists(os.path.join(runner.config["state_dir"], "workspace")))
@@ -325,6 +332,65 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertEqual(runner.close(), 0)
         self.assertEqual(len(self.user_messages(runner)), 1)
         self.assertIsNone(c8.check(runner.lines))
+
+
+@unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
+class ClaudePrewarmTest(unittest.TestCase):
+    def test_prewarm_starts_the_runner_and_the_cli_the_first_init_uses(self):
+        sys.path.insert(0, str(AGENTD))
+        from character_agent.harness.cli_transports import ClaudeConfig, ManagedClaudeCodeSession
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        cli, log = fake_cli(directory.name)
+        session = ManagedClaudeCodeSession(ClaudeConfig(Path(directory.name) / "state", "", cli_path=cli,
+                                                        workspace_dir=directory.name, native_tools=False), TOOLS)
+        self.addCleanup(session.close)
+        written, write = [], session._write
+        session._write = lambda message, proc=None: (written.append(message), write(message, proc))[1]
+        session.prewarm()
+        spare = session.pid
+        self.assertIsNotNone(spare)
+        deadline = time.monotonic() + 10
+        while not (os.path.exists(log) and cli_log(log, "argv")) and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertEqual(len(cli_log(log, "argv")), 1)
+        # Started, but no request has reached the CLI: no prompt, no tools, no model call.
+        self.assertEqual(cli_log(log, "stdin"), [])
+        session.prewarm()
+        self.assertEqual(session.pid, spare)
+        ready = session.probe(SYSTEM_PROMPT)
+        self.assertEqual((session.pid, len(cli_log(log, "argv"))), (spare, 1))
+        self.assertEqual(ready["tool_names"], ["fixture_read"])
+        self.assertEqual([message["type"] for message in written], ["prewarm", "init"])
+        self.assertEqual([r["subtype"] for r in control_requests(log)], ["initialize", "mcp_set_servers"])
+        self.assertEqual(control_requests(log)[0]["systemPrompt"], SYSTEM_PROMPT)
+        self.assertFalse([r for r in cli_log(log, "stdin") if r["message"]["type"] == "user"])
+        self.assertIsNone(c8.check([json.dumps({"v": 1, **message}) + "\n" for message in written]))
+
+
+    def test_a_prewarmed_cli_that_exits_before_the_first_init_is_started_again(self):
+        sys.path.insert(0, str(AGENTD))
+        from character_agent.harness.cli_transports import ClaudeConfig, ManagedClaudeCodeSession
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        cli, log = fake_cli(directory.name)
+        session = ManagedClaudeCodeSession(ClaudeConfig(Path(directory.name) / "state", "", cli_path=cli,
+                                                        workspace_dir=directory.name, native_tools=False), TOOLS)
+        self.addCleanup(session.close)
+        session.prewarm()
+        deadline = time.monotonic() + 10
+        while not (os.path.exists(log) and cli_log(log, "argv")) and time.monotonic() < deadline:
+            time.sleep(.02)
+        children = subprocess.run(["pgrep", "-P", str(session.pid)], capture_output=True, text=True).stdout.split()
+        self.assertEqual(len(children), 1)
+        os.kill(int(children[0]), signal.SIGKILL)
+        deadline = time.monotonic() + 10
+        while session._proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertIsNotNone(session._proc.poll(), "the runner ends with its CLI")
+        ready = session.probe(SYSTEM_PROMPT)
+        self.assertEqual(ready["tool_names"], ["fixture_read"])
+        self.assertEqual(len(cli_log(log, "argv")), 2)
 
 class PermissionPreviewTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_large_tool_input_reaches_the_card_cut_with_its_path_whole(self):

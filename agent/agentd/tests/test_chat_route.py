@@ -65,22 +65,22 @@ class ChatRouteTests(unittest.TestCase):
         self.assertIn('早上好 0', request_text)
         self.assertIn('Hello', request_text)
 
-    def test_prewarm_answers_on_every_kernel_and_only_pi_and_codex_start_sessions(self):
+    def test_prewarm_answers_on_every_kernel_and_all_but_acp_start_sessions(self):
         expected = json.loads((Path(__file__).resolve().parents[3] / 'protocol/C6-agentd-api/fixtures/chat-prewarm.json').read_text(encoding='utf-8'))
         self.assertEqual(request(self.server, 'POST', '/chat/prewarm', {}), (200, expected))
         # This fixture's Codex: the chat session, and the spare a side line takes.
         self.assertEqual([session.prewarm.call_count for session in self.sessions], [1, 1])
-        for config in ({'backend': 'claude', 'runtime_source': 'local'},
-                       {'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose'}):
-            with self.subTest(config['backend']):
-                self.c.configure(config)
-                self.c.prewarm()
+        self.c.configure({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose'})
+        self.c.prewarm()
         self.assertEqual(len(self.sessions), 2)
-        self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
-        for _ in range(2):
-            self.c.prewarm()
-        self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [2, 1])
-        self.assertEqual([session.calls for session in self.sessions], [[]] * 4)
+        for config in ({'backend': 'claude', 'runtime_source': 'local'}, {'backend': 'pi', 'runtime_source': 'bundled'}):
+            with self.subTest(config['backend']):
+                started = len(self.sessions)
+                self.c.configure(config)
+                for _ in range(2):
+                    self.c.prewarm()
+                self.assertEqual([session.prewarm.call_count for session in self.sessions[started:]], [2, 1])
+        self.assertEqual([session.calls for session in self.sessions], [[]] * 6)
 
     def test_the_first_turn_after_prewarm_takes_over_the_warm_session(self):
         self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
@@ -141,6 +141,20 @@ class ChatRouteTests(unittest.TestCase):
         self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [1, 1])
         self.assertIs(self.c.runtime._session, self.sessions[2])
         self.assertEqual(self.c._side_spare[1], 'birch')
+
+    def test_claude_code_prewarms_at_agentd_start_and_again_after_a_character_switch(self):
+        from daemon import main as daemon
+        self.c.configure({'backend': 'claude', 'runtime_source': 'local'})
+        daemon.warm_chat(self.c).join(5)
+        self.assertEqual([session.prewarm.call_count for session in self.sessions], [1, 1])
+        started, start = [], self.c.on_configured
+        self.c.on_configured = lambda: started.append(start()) or started[-1]
+        self.assertTrue(self.server.set_character('birch'))
+        self.assertTrue(all(session.closed for session in self.sessions[:2]))
+        started[0].join(5)
+        self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [1, 1])
+        self.assertIs(self.c.runtime._session, self.sessions[2])
+        self.assertEqual([session.calls for session in self.sessions], [[]] * 4)
 
     def test_a_character_switch_closes_the_runtime_her_own_lines_share(self):
         self.c.on_configured = None

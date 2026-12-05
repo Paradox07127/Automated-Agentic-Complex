@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Scripted stand-in for `claude -p --input-format stream-json --output-format stream-json`; stdout is stream-json only.
 
-It starts the --mcp-config server, sends system/init (model claude-fake-1, the MCP tools, plus FAKE_CLAUDE_EXTRA_TOOLS
-comma-separated) and answers control requests. FAKE_CLAUDE_SCRIPT picks the turn:
+It answers control requests; mcp_set_servers starts its agentic_complex server and sends system/init (model
+claude-fake-1, the MCP tools, plus FAKE_CLAUDE_EXTRA_TOOLS comma-separated) before its reply. FAKE_CLAUDE_SCRIPT picks
+the turn:
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
 auth    the CLI's authentication_failed notice and an is_error result;
 rate    the CLI's rate_limit notice and an is_error result with api_error_status 429;
@@ -10,7 +11,7 @@ permission  asks the --permission-prompt-tool about a Bash call and answers with
 hook    sends a PostToolUse hook_callback for the first hook initialize registered (or "hook_0") and answers with the
         reply's additionalContext, or "refused" when the reply is an error.
 FAKE_CLAUDE_LOG names a JSON-lines file that records argv and cwd, the MCP tool replies and each stdin message.
-Without --mcp-config it starts no MCP server. The initialize reply lists MODELS and an account whose tokenSource is
+Without mcp_set_servers it starts no MCP server. The initialize reply lists MODELS and an account whose tokenSource is
 FAKE_CLAUDE_TOKEN_SOURCE (unset: none given, as a signed-in CLI answers; "none": signed out).
 """
 import json
@@ -150,28 +151,28 @@ def turn(prompt):
 def main():
     argv = state["argv"] = sys.argv[1:]
     log("argv", argv=argv, cwd=os.getcwd())
-    if "--mcp-config" in argv:
-        config = json.loads(argv[argv.index("--mcp-config") + 1])
-        server = config["mcpServers"]["agentic_complex"]
-        state["mcp"] = Mcp(server)
-        state["mcp"].call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                         "clientInfo": {"name": "fake-claude", "version": "0.1.0"}})
-        state["tools"] = state["mcp"].call("tools/list")["result"]["tools"]
-    send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1", "permissionMode": "dontAsk",
-          "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + EXTRA_TOOLS,
-          "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none"})
     for line in sys.stdin:
         message = json.loads(line)
         log("stdin", message=message)
         if message.get("type") == "control_response":
             state["replies"].put(message["response"])
         elif message.get("type") == "control_request":
-            if message["request"].get("subtype") == "initialize":
+            subtype = message["request"].get("subtype")
+            if subtype == "initialize":
                 state["hooks"] = message["request"].get("hooks")
             account = {"apiProvider": "firstParty", "tokenSource": os.environ.get("FAKE_CLAUDE_TOKEN_SOURCE")}
             response = {"commands": [], "models": MODELS, "account": account, "pid": os.getpid(),
-                        "claude_code_version": "2.1.327-fake"} \
-                if message["request"].get("subtype") == "initialize" else {}
+                        "claude_code_version": "2.1.327-fake"} if subtype == "initialize" else {}
+            if subtype == "mcp_set_servers":
+                state["mcp"] = Mcp(message["request"]["servers"]["agentic_complex"])
+                state["mcp"].call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                                 "clientInfo": {"name": "fake-claude", "version": "0.1.0"}})
+                state["tools"] = state["mcp"].call("tools/list")["result"]["tools"]
+                send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1",
+                      "permissionMode": "dontAsk",
+                      "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + EXTRA_TOOLS,
+                      "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none"})
+                response = {"added": ["agentic_complex"], "removed": [], "errors": {}}
             send({"type": "control_response", "response": {"subtype": "success", "request_id": message["request_id"],
                                                            "response": response}})
         elif message.get("type") == "user":

@@ -31,7 +31,8 @@ else:
     from .tool_bridge import BridgeServer
     from .transport import MAX_FRAME, classify_failure, history_prompt
 
-TOOL_PREFIX = "mcp__agentic_complex__"
+SERVER = "agentic_complex"
+TOOL_PREFIX = f"mcp__{SERVER}__"
 CLI_EXITED = "claude_cli_exited"
 CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1"}
 ISOLATED_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "ENABLE_TOOL_SEARCH": "false"}
@@ -47,25 +48,22 @@ USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache
 WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
 
 
-def cli_argv(cli, config, system_prompt, mcp_config, tool_names):
+def cli_argv(cli, config):
+    """Without the system prompt and Endfield's MCP server: initialize and mcp_set_servers give those, so a CLI can
+    start before its first init."""
     native = config.get("native_tools") is True
     argv = [cli, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages"]
     if native:
-        argv += ["--mcp-config", json.dumps(mcp_config), "--permission-prompt-tool", TOOL_PREFIX + PERMISSION_TOOL,
-                 "--no-session-persistence", "--no-chrome"]
+        argv += ["--permission-prompt-tool", TOOL_PREFIX + PERMISSION_TOOL, "--no-session-persistence", "--no-chrome"]
         blocked = WEB_DISALLOWED[config.get("web_access", "off")]
         if blocked:
             argv += ["--disallowedTools", ",".join(blocked)]
     else:
-        argv += ["--tools", "", "--mcp-config", json.dumps(mcp_config), "--strict-mcp-config",
+        # The server serves only the init's tools.
+        argv += ["--tools", "", "--strict-mcp-config",
                  "--permission-mode", "dontAsk", "--permission-prompts", "none", "--setting-sources", "",
-                 "--no-session-persistence", "--no-chrome", "--disable-slash-commands"]
-        if tool_names:
-            argv += ["--allowedTools", ",".join(TOOL_PREFIX + name for name in sorted(tool_names))]
-    # The = form keeps a value that starts with "-" from reading as an option.
-    if system_prompt:
-        argv.append(("--append-system-prompt=" if native else "--system-prompt=") + system_prompt)
+                 "--no-session-persistence", "--no-chrome", "--disable-slash-commands", "--allowedTools", "mcp__" + SERVER]
     if config.get("model"):
         argv.append("--model=" + config["model"])
     if config.get("effort"):
@@ -211,10 +209,14 @@ class ClaudeRunner(Runner):
                 "system_prompt": "native", "usage": "usd", "event_scope": "session", "native_questions": False,
                 "steer": "native"}
 
-    async def initialize(self, message):
+    async def prewarm(self, message):
+        """Start the CLI for this config; the init that follows gives it that init's system prompt and tools."""
         if self.client is not None:
             raise RunnerFailure("already_initialized")
-        config = self.config = message.get("config", {})
+        await self.start_cli(message.get("config", {}))
+
+    async def start_cli(self, config):
+        self.config = config
         cli, state_dir = config.get("cli_path"), config.get("state_dir")
         self.native = config.get("native_tools") is True
         if not isinstance(cli, str) or not os.path.isabs(cli):
@@ -223,6 +225,25 @@ class ClaudeRunner(Runner):
             raise RunnerFailure("invalid_state_dir")
         if self.native and (not isinstance(config.get("workspace_dir"), str) or not os.path.isabs(config["workspace_dir"])):
             raise RunnerFailure("invalid_workspace_dir")
+        if self.native:
+            # The user's Workspace outlives this runner.
+            cwd = Path(config["workspace_dir"]).resolve()
+        else:
+            cwd = self.workspace = Path(state_dir).resolve() / "workspace" / secrets.token_hex(8)
+            cwd.mkdir(mode=0o700, parents=True)
+        env = {**os.environ, **CLI_ENV, **({} if self.native else ISOLATED_ENV)}
+        self.client = ClaudeCli(cli_argv(str(Path(cli).resolve()), config), env, str(cwd), self.cli_message,
+                                self.cli_exited, self.hook)
+        await self.client.start()
+
+    async def initialize(self, message):
+        if self.bridge is not None:
+            raise RunnerFailure("already_initialized")
+        if self.client is None:
+            await self.start_cli(message.get("config", {}))
+        elif message.get("config", {}) != self.config:
+            raise RunnerFailure("prewarm_config_mismatch")
+        config = self.config
         definitions = message.get("tools", [])
         if not isinstance(definitions, list) or len(definitions) > 128:
             raise RunnerFailure("invalid_tool_definitions")
@@ -238,24 +259,20 @@ class ClaudeRunner(Runner):
             self.tools.append({"name": name, "description": definition.get("description", name), "inputSchema": schema})
         self.model = config.get("model") or ""
 
-        if self.native:
-            # The user's Workspace outlives this runner.
-            cwd = Path(config["workspace_dir"]).resolve()
-        else:
-            cwd = self.workspace = Path(state_dir).resolve() / "workspace" / secrets.token_hex(8)
-            cwd.mkdir(mode=0o700, parents=True)
         bridged = self.tools + ([{"name": PERMISSION_TOOL, "description": "Ask the Agentic Complex user to approve a tool call",
                                   "inputSchema": PERMISSION_SCHEMA}] if self.native else [])
         self.bridge = BridgeServer(bridged, self.mcp_call)
         await self.bridge.start("efclaude-")
         command, args = self.bridge.command()
-        mcp = {"mcpServers": {"agentic_complex": {"type": "stdio", "command": command, "args": args, "env": {}}}}
-        env = {**os.environ, **CLI_ENV, **({} if self.native else ISOLATED_ENV)}
-        argv = cli_argv(str(Path(cli).resolve()), config, message.get("system_prompt", ""), mcp, self.allowed_names)
-        self.client = ClaudeCli(argv, env, str(cwd), self.cli_message, self.cli_exited, self.hook)
-        await self.client.start()
         request = {"subtype": "initialize"}
+        if message.get("system_prompt"):
+            request["appendSystemPrompt" if self.native else "systemPrompt"] = message["system_prompt"]
         info = await self.client.control(request, timeout=120)
+        # Answered once the server is connected and its tools listed.
+        servers = await self.client.control({"subtype": "mcp_set_servers", "servers": {
+            SERVER: {"type": "stdio", "command": command, "args": args, "env": {}}}}, timeout=120)
+        if SERVER not in (servers.get("added") or []) or (servers.get("errors") or {}).get(SERVER):
+            raise RunnerFailure("claude_mcp_unavailable")
         if self.failure:
             raise RunnerFailure(self.failure)
         extra = {"effort_applied": True} if config.get("effort") else {}
@@ -385,7 +402,12 @@ class ClaudeRunner(Runner):
                        "phase": "final", "status": "completed"})
 
     def cli_exited(self, code):
-        if self.shutdown or not self.ready_sent:
+        if self.shutdown:
+            return
+        if not self.ready_sent:
+            # A prewarmed CLI that ends before its first init takes the runner with it, so the next query starts both.
+            if self.bridge is None:
+                self._accept({"type": "close"})
             return
         if self.active:
             done = self.active.get("done")

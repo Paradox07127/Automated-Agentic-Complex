@@ -141,7 +141,7 @@ HARNESSES = {
         cost_limit_supported=False, warm_start=False, native_web=frozenset(), session=_acp_session),
     # The local CLI over stream-json; an empty model is the CLI's own.
     "claude": Harness(title="Claude Code", default_model="", provider="anthropic", discovery_name="claude",
-        login_suffix=" auth login", cost_limit_supported=False, warm_start=False,
+        login_suffix=" auth login", cost_limit_supported=False, warm_start=True,
         native_web=frozenset({"search", "fetch"}), session=_claude_session),
 }
 

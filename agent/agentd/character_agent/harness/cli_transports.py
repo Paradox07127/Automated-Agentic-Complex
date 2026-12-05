@@ -126,27 +126,6 @@ class ManagedCodexSession(ManagedClaudeSession):
         super().__init__(config, tool_definitions, tool_handler, permission_handler,
                          runner_path=runner_path or Path(__file__).with_name("codex_runner.py"))
 
-    def prewarm(self):
-        """Start the runner and have it start app-server (C8 prewarm); the first query's init, which needs that query's
-        system prompt and tools, only starts the thread. A runner already running, or a run, is warm already."""
-        if not self._stream_lock.acquire(blocking=False):
-            return
-        try:
-            self.config.validate(require_key=False)
-            with self._state_lock:
-                if self._proc is not None and self._proc.poll() is None:
-                    return
-            self.close()
-            proc = self._spawn(None)
-            try:
-                self._write({"type": "prewarm", "config": self.config.wire()}, proc)
-            except BaseException:
-                self.close()
-                raise
-            self._schedule_idle()
-        finally:
-            self._stream_lock.release()
-
 
 @dataclass(frozen=True)
 class AcpConfig:
