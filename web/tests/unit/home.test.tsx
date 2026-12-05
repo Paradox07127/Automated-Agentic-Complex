@@ -1,4 +1,5 @@
 // 主页：手表菜单的按键取自路由表，圆盘取自每日简报的待处理和今日任务，每个可点元素跳到对应页面或位置。
+import { RIGHT as RIGHT_SPECS } from '../../src/pages/home/rightKeys';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -50,18 +51,23 @@ const TODAY_READS = ['/agent/snapshot', '/sessions', '/agent/runs', '/trace/turn
 const names = (group: HTMLElement) => within(group).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
 /** The left keys. */
 const LEFT = (...ids: string[]) => ids.map(title);
-const ACTIONS = ['派发任务', '搜索', '快速输入', '屏幕识读', '停止语音输出'];
+const ACTIONS = ['派发任务', '搜索', '快速输入', '屏幕识读', '停止语音'];
 /** The right-hand list with every plug-in on, outside 开发者模式; 时间 goes with 屏幕感知. */
-const RIGHT = [...ACTIONS, '定时', '档案', '回顾', '外观', '动作表', 'MMD', '角色当日动态', '时间', '能力', '感知'];
+const RIGHT = [...ACTIONS, '定时', '档案', '回顾', '外观', '动作表', 'MMD', '当日动态', '时间', '能力', '感知'];
 /** Appended in 开发者模式. */
 const RIGHT_DEV = ['诊断', '对话轮次', '日志', '管线'];
 const noTime = RIGHT.filter((n) => n !== '时间');
 /** `list` with the keys of switched-off plug-ins moved to its end, as the home lists them. */
 const offLast = (list: string[], off: string[]) => [...list.filter((n) => !off.includes(n)), ...list.filter((n) => off.includes(n))];
 /** The keys each default-off plug-in owns. */
-const OWNED = { personal_agent: ['派发任务', '定时'], screen_reading: ['屏幕识读'], screen_awareness: ['回顾'], daily_brief: ['角色当日动态'] };
+const OWNED = { personal_agent: ['派发任务', '定时'], screen_reading: ['屏幕识读'], screen_awareness: ['回顾'], daily_brief: ['当日动态'] };
 
 describe('home tiles', () => {
+  it('names each right-hand key in at most four characters, all a square key holds', () => {
+    expect(RIGHT_SPECS.filter((k) => [...k.title].length > 4).map((k) => k.title)).toEqual([]);
+  });
+
+
   it('names the keys by the registry and lists devOnly pages only in 开发者模式', async () => {
     setDevMode(true);
     mount();

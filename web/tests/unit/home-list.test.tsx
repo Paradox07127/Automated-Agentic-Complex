@@ -193,7 +193,7 @@ describe('home right list keys', () => {
       ['外观', 'character', { pane: 'look' }],
       ['动作表', 'character', { pane: 'motion' }],
       ['MMD', 'mmd', {}],
-      ['角色当日动态', 'overview', { tab: 'char' }],
+      ['当日动态', 'overview', { tab: 'char' }],
       ['时间', 'overview', { tab: 'tm' }],
       ['能力', 'settings', { group: 'perm' }],
       ['感知', 'settings', { group: 'privacy' }],
@@ -215,7 +215,7 @@ describe('home right list keys', () => {
     setDevMode(false);
     const list = await mount();
     const all = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-    for (const name of ['定时', '回顾', '角色当日动态']) {
+    for (const name of ['定时', '回顾', '当日动态']) {
       const b = key(list, name);
       expect(b.hasAttribute('disabled'), name).toBe(false);
       expect(b.hasAttribute('data-dormant'), name).toBe(true);
