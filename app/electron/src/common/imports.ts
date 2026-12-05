@@ -1,11 +1,10 @@
 // The motion, MMD and outfit imports' rules: which files the panels offer, the tools' command lines after the script, their result and failure lines.
 import { BridgeFailure } from './bridge.ts';
-import { MotionFailureError, motionTitle } from './character.ts';
+import { MotionFailureError, motionTitle, resultLine } from './character.ts';
 import { firstMissingFrom } from './config.ts';
 import { isObject } from './json.ts';
 
 type Json = Record<string, unknown>;
-const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
 
 export const MOTION_EXTENSIONS = ['vmd', 'bvh', 'glb', 'gltf', 'vrma', 'fbx'];
 /** The shared MMD library's. */
@@ -55,34 +54,21 @@ export function motionImportArgs(library: string, character: string, source: str
     ...(bgm === null ? [] : ['--bgm', bgm])];
 }
 
-const noResult = (line: string) => new MotionFailureError({ reason: 'internal', detail: `motion_tool printed no result: ${line}` });
+const noResult = (line: string, tool = 'motion_tool') =>
+  new MotionFailureError({ reason: 'internal', detail: `${tool} printed no result: ${line}` });
 
-/** The action of a motion_tool import result `o`; null when a field is missing or of the wrong type. */
-function actionOf(o: unknown): Json | null {
-  const action = isObject(o) ? o.action : undefined;
-  if (isObject(o) && o.ok === true && isObject(action) && typeof action.id === 'string' && typeof action.title === 'string'
-    && typeof action.duration_s === 'number' && typeof action.has_bgm === 'boolean'
-    && (o.format === undefined || o.format === null || typeof o.format === 'string')
-    && (o.warnings === undefined || o.warnings === null || isStrings(o.warnings))) {
-    return { id: action.id, title: action.title, durationS: action.duration_s, hasBgm: action.has_bgm, format: o.format ?? 'vmd',
-      warnings: o.warnings ?? [] };
-  }
-  return null;
+/** The action of a motion_tool import or mmd-media result line. */
+function actionOf(line: string): Json {
+  const o = resultLine(line);
+  if (o.ok !== true) throw noResult(line);
+  const action = o.action as Json;
+  return { id: action.id, title: action.title, durationS: action.duration_s, hasBgm: action.has_bgm, format: o.format ?? 'vmd',
+    warnings: o.warnings ?? [] };
 }
-
-const parsed = (line: string): unknown => {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return undefined;
-  }
-};
 
 /** motion_tool import's result line as `character.importMotion` and `mmd.importScan` send the action. */
 export function importedMotion(line: string): Json {
-  const action = actionOf(parsed(line));
-  if (action === null) throw noResult(line);
-  return action;
+  return actionOf(line);
 }
 
 /** MMD files the import panel offers: VMD, a ZIP of them, and the music. */
@@ -109,43 +95,32 @@ const isIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number
 const orNull = (ok: (v: unknown) => boolean) => (v: unknown) => v === null || ok(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
 
-/** `list`'s items, each read by `item`; null when it is no array or an item does not read. */
-function listOf<T>(list: unknown, item: (o: Json) => T | null): T[] | null {
-  if (!Array.isArray(list)) return null;
-  const out: T[] = [];
-  for (const o of list) {
-    const read = isObject(o) ? item(o) : null;
-    if (read === null) return null;
-    out.push(read);
-  }
-  return out;
-}
-
-/** The object of `o`'s fields when each passes its check, else null. */
-function fields<T>(o: Json, checks: Record<string, (v: unknown) => boolean>, made: (o: Json) => T): T | null {
-  return Object.entries(checks).every(([k, ok]) => ok(o[k])) ? made(o) : null;
+/** motion_tool mmd-scan's result line, snake_case. */
+interface ScanLine {
+  ok: boolean; title: string; root: string;
+  bodies: { path: string; name: string; label: string; model: string; duration_s: number; place_frame: number | null; has_morph: boolean }[];
+  faces: { path: string; name: string; duration_s: number; morphs: number }[];
+  cameras: { path: string; name: string; duration_s: number; place_frame: number | null }[];
+  audio: { path: string; name: string }[];
+  ignored: { name: string; reason: string }[];
+  suggested: { body: number; face: number | null; camera: number | null; audio: number | null; bgm_start_s: number | null };
 }
 
 /** motion_tool mmd-scan's result line in camelCase. */
 export function scannedMmd(line: string): MmdScan {
-  const o = parsed(line);
-  if (!isObject(o) || o.ok !== true || !isString(o.title) || !isString(o.root) || !isObject(o.suggested)) throw noResult(line);
-  const bodies = listOf(o.bodies, (b) => fields(b, { path: isString, name: isString, label: isString, model: isString, duration_s: isNumber,
-    place_frame: orNull(Number.isInteger), has_morph: (v) => typeof v === 'boolean' }, (b): MmdScanBody => ({ path: b.path as string,
-    name: b.name as string, label: b.label as string, model: b.model as string, durationS: b.duration_s as number,
-    placeFrame: b.place_frame as number | null, hasMorph: b.has_morph as boolean })));
-  const faces = listOf(o.faces, (f) => fields(f, { path: isString, name: isString, duration_s: isNumber, morphs: Number.isInteger },
-    (f) => ({ path: f.path as string, name: f.name as string, durationS: f.duration_s as number, morphs: f.morphs as number })));
-  const cameras = listOf(o.cameras, (c) => fields(c, { path: isString, name: isString, duration_s: isNumber, place_frame: orNull(Number.isInteger) },
-    (c) => ({ path: c.path as string, name: c.name as string, durationS: c.duration_s as number, placeFrame: c.place_frame as number | null })));
-  const audio = listOf(o.audio, (a) => fields(a, { path: isString, name: isString }, (a) => ({ path: a.path as string, name: a.name as string })));
-  const ignored = listOf(o.ignored, (i) => fields(i, { name: isString, reason: isString }, (i) => ({ name: i.name as string, reason: i.reason as string })));
+  const o = resultLine(line) as unknown as ScanLine;
+  if (o.ok !== true) throw noResult(line);
   const s = o.suggested;
-  const suggested = fields(s, { body: isIndex, face: orNull(isIndex), camera: orNull(isIndex), audio: orNull(isIndex), bgm_start_s: orNull(isNumber) },
-    (s) => ({ body: s.body as number, face: s.face as number | null, camera: s.camera as number | null, audio: s.audio as number | null,
-      bgmStartS: s.bgm_start_s as number | null }));
-  if (bodies === null || faces === null || cameras === null || audio === null || ignored === null || suggested === null) throw noResult(line);
-  return { title: o.title, root: o.root, bodies, faces, cameras, audio, ignored, suggested };
+  return {
+    title: o.title, root: o.root,
+    bodies: o.bodies.map((b) => ({ path: b.path, name: b.name, label: b.label, model: b.model, durationS: b.duration_s,
+      placeFrame: b.place_frame, hasMorph: b.has_morph })),
+    faces: o.faces.map((f) => ({ path: f.path, name: f.name, durationS: f.duration_s, morphs: f.morphs })),
+    cameras: o.cameras.map((c) => ({ path: c.path, name: c.name, durationS: c.duration_s, placeFrame: c.place_frame })),
+    audio: o.audio.map((a) => ({ path: a.path, name: a.name })),
+    ignored: o.ignored.map((i) => ({ name: i.name, reason: i.reason })),
+    suggested: { body: s.body, face: s.face, camera: s.camera, audio: s.audio, bgmStartS: s.bgm_start_s },
+  };
 }
 
 export interface MmdImportPlan {
@@ -195,9 +170,7 @@ export function mmdMediaArgs(library: string, character: string, action: string,
 
 /** motion_tool mmd-media's result line: the entry's action, its id unchanged, with its new music. */
 export function mediaChanged(line: string): Json {
-  const action = actionOf(parsed(line));
-  if (action === null) throw noResult(line);
-  return action;
+  return actionOf(line);
 }
 
 export function outfitImportArgs(library: string, character: string, source: string): string[] {
@@ -211,16 +184,10 @@ export function outfitRemoveArgs(library: string, character: string, appearance:
 export interface ImportedOutfit { id: string; name: string; warnings: string[] }
 
 export function importedOutfit(line: string): ImportedOutfit {
-  let o: unknown;
-  try {
-    o = JSON.parse(line);
-  } catch { /* no result */ }
-  const appearance = isObject(o) ? o.appearance : undefined;
-  if (isObject(o) && o.ok === true && isObject(appearance) && typeof appearance.id === 'string' && typeof appearance.name === 'string'
-    && (o.warnings === undefined || o.warnings === null || isStrings(o.warnings))) {
-    return { id: appearance.id, name: appearance.name, warnings: o.warnings ?? [] };
-  }
-  throw new BridgeFailure('internal', `outfit_tool printed no result: ${line}`);
+  const o = resultLine(line, 'outfit_tool');
+  if (o.ok !== true) throw noResult(line, 'outfit_tool');
+  const appearance = o.appearance as { id: string; name: string };
+  return { id: appearance.id, name: appearance.name, warnings: (o.warnings ?? []) as string[] };
 }
 
 /** outfit_tool's last stderr line `{reason, detail}` with any reason, else `internal` with the stderr's end; an import's detail

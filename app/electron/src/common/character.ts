@@ -49,13 +49,13 @@ export function toolFailure(stderr: string): MotionFailure {
   return { reason: 'internal', detail: stderr.slice(-2000).trim() };
 }
 
-/** The tool's result line as an object; an `internal` failure when it printed none. */
-export function resultLine(line: string): Json {
+/** The tool's result line; an `internal` failure with the line when it is not JSON, as when the tool died mid-print. */
+export function resultLine(line: string, tool = 'motion_tool'): Json {
   try {
-    const o: unknown = JSON.parse(line);
-    if (isObject(o)) return o;
-  } catch { /* falls through */ }
-  throw new MotionFailureError({ reason: 'internal', detail: `motion_tool printed no result: ${line}` });
+    return JSON.parse(line) as Json;
+  } catch {
+    throw new MotionFailureError({ reason: 'internal', detail: `${tool} printed no result: ${line}` });
+  }
 }
 
 export class MotionFailureError extends Error {
@@ -74,17 +74,15 @@ export function motionReply(result: Json | MotionFailure, ok: boolean): Json {
 
 /** motion_tool `list`'s motions as `character.listImportedMotions` sends them. */
 export function importedMotions(line: Json): Json[] {
-  if (!Array.isArray(line.motions)) throw new MotionFailureError({ reason: 'internal', detail: `motion_tool printed no result: ${JSON.stringify(line)}` });
-  return line.motions.map((m: Json) => ({ id: m.id, clip: m.clip, title: m.title, format: m.format, durationS: m.duration_s,
+  return (line.motions as Json[]).map((m: Json) => ({ id: m.id, clip: m.clip, title: m.title, format: m.format, durationS: m.duration_s,
     hasBgm: m.has_bgm, createdAt: m.created_at ?? null, warnings: m.warnings }));
 }
 
 /** motion_tool `mmd-list`'s entries as `mmd.list` sends them. */
 export function mmdEntries(line: Json): Json[] {
-  if (!Array.isArray(line.entries)) throw new MotionFailureError({ reason: 'internal', detail: `motion_tool printed no result: ${JSON.stringify(line)}` });
-  return line.entries.map((e: Json) => ({ id: e.id, title: e.title, durationS: e.duration_s, hasBgm: e.has_bgm, hasCamera: e.has_camera,
+  return (line.entries as Json[]).map((e: Json) => ({ id: e.id, title: e.title, durationS: e.duration_s, hasBgm: e.has_bgm, hasCamera: e.has_camera,
     hasFace: e.has_face === true, project: e.project ?? null, role: e.role ?? null, createdAt: e.created_at,
-    characters: (Array.isArray(e.characters) ? e.characters : []).map((c: Json) => ({ id: c.id, state: c.state, reason: c.reason ?? null })) }));
+    characters: (e.characters as Json[]).map((c: Json) => ({ id: c.id, state: c.state, reason: c.reason ?? null })) }));
 }
 
 /** The files `characters/<id>/<kind>.png` may name. */

@@ -95,9 +95,8 @@ test('chain tool: arguments, the failure line of stderr, and the reply a check o
   assert.deepEqual(failure(`${'x'.repeat(3000)}\n`), ['internal', 'x'.repeat(1999)]);
   assert.deepEqual(chainReply('{"ok": false, "problems": [], "graph_changes": {}}', true), { ok: false, problems: [], graph_changes: {} });
   assert.deepEqual(chainReply('{"ok": true, "character": "si", "version": "1"}', false), { ok: true, character: 'si', version: '1' });
-  assert.throws(() => chainReply('{"ok": true, "character": "si", "version": "1"}', true), (e) => e instanceof BridgeFailure && e.code === 'internal');
   assert.throws(() => chainReply('{"ok": false, "character": "si", "version": "1"}', false), BridgeFailure);
-  assert.throws(() => chainReply('progress 50%', false), BridgeFailure);
+  assert.throws(() => chainReply('progress 50%', true), (e) => e instanceof BridgeFailure && e.code === 'internal');
 });
 
 test('play_chain: argument, and the codes of a rejected play and an ack error', () => {

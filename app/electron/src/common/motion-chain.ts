@@ -63,15 +63,13 @@ export function chainFailure(stderr: string): BridgeFailure {
   return new BridgeFailure('internal', stderr.slice(-2000).trim());
 }
 
-/** The tool's reply: a check's `{ok, problems, graph_changes}`, an apply's `{ok: true, character, version}`. */
+/** The tool's reply: a check's `{ok, problems, graph_changes}`, an apply's `{ok: true, character, version}`. A BridgeFailure
+ *  for a line that is not JSON, since the caller answers any other error `failed`. */
 export function chainReply(line: string, check: boolean): Record<string, unknown> {
-  let reply: unknown = null;
+  let reply: Record<string, unknown> | null = null;
   try { reply = JSON.parse(line); } catch { /* checked below */ }
-  const holds = isObject(reply) && typeof reply.ok === 'boolean' && (check
-    ? Array.isArray(reply.problems) && isObject(reply.graph_changes)
-    : reply.ok === true && typeof reply.character === 'string' && typeof reply.version === 'string');
-  if (!holds) throw new BridgeFailure('internal', `motion_tool printed no result: ${line}`);
-  return reply as Record<string, unknown>;
+  if (reply === null || (!check && reply.ok !== true)) throw new BridgeFailure('internal', `motion_tool printed no result: ${line}`);
+  return reply;
 }
 
 /** `avatar.playChain`'s argument: a chain key of 1–128 bytes and speed 0.5, 1 or 2, 1 when absent. */

@@ -357,8 +357,10 @@ test('avatar.motionChain.*: the tool failure line is the code, a bad proposal is
     assert.deepEqual(await f.call('avatar.motionChain.check', PROPOSAL), err('stale', 'package changed'));
     reply = { last: '', status: 2, stderr: 'usage: motion_tool.py\n' };
     assert.deepEqual(await f.call('avatar.motionChain.apply', PROPOSAL), err('internal', 'usage: motion_tool.py'));
-    reply = { last: '{"ok": true}', status: 0, stderr: '' };
-    assert.deepEqual(await f.call('avatar.motionChain.apply', PROPOSAL), err('internal', 'motion_tool printed no result: {"ok": true}'));
+    reply = { last: '{"ok": tr', status: 0, stderr: '' };
+    assert.deepEqual(await f.call('avatar.motionChain.apply', PROPOSAL), err('internal', 'motion_tool printed no result: {"ok": tr'));
+    reply = { last: '{"ok": false}', status: 0, stderr: '' };
+    assert.deepEqual(await f.call('avatar.motionChain.apply', PROPOSAL), err('internal', 'motion_tool printed no result: {"ok": false}'));
     const detail = '{schema, character, package_sha256, edits: 1+ of set, replace, insert or blend}';
     for (const value of [undefined, { ...PROPOSAL, edits: [] }, { ...PROPOSAL, package_sha256: 'ABC' },
       { ...PROPOSAL, edits: [{ op: 'set', clip: 'a' }] }, { ...PROPOSAL, edits: [{ op: 'insert', chain: 'a', index: 0, clip: 'b' }] },

@@ -51,10 +51,8 @@ test('motion_tool import\'s result line is the action; format defaults to vmd an
     { id: 'a', title: 't', durationS: 1.5, hasBgm: true, format: 'bvh', warnings: ['w'] });
 });
 
-test('a motion result line that is not ok or lacks an action field is internal', () => {
-  for (const line of ['', 'done', '{"ok": false, "action": {"id": "a", "title": "t", "duration_s": 3, "has_bgm": false}}',
-    '{"ok": true, "action": {"id": "a", "title": "t", "duration_s": "3", "has_bgm": false}}',
-    '{"ok": true, "action": {"id": "a", "title": "t", "duration_s": 3, "has_bgm": false}, "warnings": [1]}']) {
+test('a motion result line that is not JSON or not ok is internal', () => {
+  for (const line of ['', 'done', '{"ok": false, "action": {"id": "a", "title": "t", "duration_s": 3, "has_bgm": false}}']) {
     assert.throws(() => importedMotion(line), motionFailure('internal', `motion_tool printed no result: ${line}`));
   }
 });
@@ -70,8 +68,8 @@ test('outfit_tool import\'s result line is the appearance and its warnings', () 
   assert.deepEqual(importedOutfit('{"ok": true, "appearance": {"id": "mod_1", "name": "Red"}, "warnings": ["texture_unbound:a.dds"]}'),
     { id: 'mod_1', name: 'Red', warnings: ['texture_unbound:a.dds'] });
   assert.deepEqual(importedOutfit('{"ok": true, "appearance": {"id": "mod_1", "name": "Red"}}'), { id: 'mod_1', name: 'Red', warnings: [] });
-  for (const line of ['', '{"ok": false, "appearance": {"id": "mod_1", "name": "Red"}}', '{"ok": true, "appearance": {"id": "mod_1"}}']) {
-    assert.throws(() => importedOutfit(line), bridgeFailure('internal', `outfit_tool printed no result: ${line}`));
+  for (const line of ['', '{"ok": false, "appearance": {"id": "mod_1", "name": "Red"}}']) {
+    assert.throws(() => importedOutfit(line), motionFailure('internal', `outfit_tool printed no result: ${line}`));
   }
 });
 
@@ -119,12 +117,8 @@ test('motion_tool mmd-scan\'s result line in camelCase', () => {
   });
 });
 
-test('an mmd-scan line that is not ok, lacks a list or has a field of the wrong type is internal', () => {
-  const { faces: _, ...noFaces } = SCAN_LINE;
-  for (const line of ['', 'done', JSON.stringify({ ...SCAN_LINE, ok: false }), JSON.stringify(noFaces),
-    JSON.stringify({ ...SCAN_LINE, bodies: [{ ...SCAN_LINE.bodies[0], duration_s: '223' }] }),
-    JSON.stringify({ ...SCAN_LINE, cameras: [{ ...SCAN_LINE.cameras[0], place_frame: 'x' }] }),
-    JSON.stringify({ ...SCAN_LINE, suggested: { ...SCAN_LINE.suggested, body: null } })]) {
+test('an mmd-scan line that is not JSON or not ok is internal', () => {
+  for (const line of ['', 'done', JSON.stringify({ ...SCAN_LINE, ok: false })]) {
     assert.throws(() => scannedMmd(line), motionFailure('internal', `motion_tool printed no result: ${line}`));
   }
 });
@@ -152,8 +146,6 @@ test('motion_tool mmd-media takes the new music and offset, or --no-bgm', () => 
 test('motion_tool mmd-media\'s result line is the action, its id unchanged, with its new music', () => {
   assert.deepEqual(mediaChanged('{"ok": true, "character": "si", "version": "1.0.2", "action": {"id": "mmd_1", "title": "t", "duration_s": 3, "has_bgm": true}}'),
     { id: 'mmd_1', title: 't', durationS: 3, hasBgm: true, format: 'vmd', warnings: [] });
-  const line = '{"ok": true, "action": {"id": "mmd_1", "title": "t", "duration_s": 3}}';
-  assert.throws(() => mediaChanged(line), motionFailure('internal', `motion_tool printed no result: ${line}`));
 });
 
 test('mmd.importScan\'s plan: indices into the scan, 1–64-character titles, a finite offset; anything else is bad_args', () => {

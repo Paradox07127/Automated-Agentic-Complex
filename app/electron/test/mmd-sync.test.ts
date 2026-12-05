@@ -113,12 +113,11 @@ test('a switch cancels the running sync and starts the next once it has exited; 
   assert.equal(f.states.at(-1)!.running, false);
 });
 
-test('mmd-sync\'s result line is checked as MmdSyncResult decodes it', () => {
+test('mmd-sync\'s result line decodes as MmdSyncResult; a line that is not JSON is internal', () => {
   assert.deepEqual(mmdSyncResult(JSON.stringify({ ...RESULT, failed: [{ id: 'a', reason: 'r', detail: 'd' }] })),
     { ...RESULT, failed: [{ id: 'a', reason: 'r', detail: 'd' }] });
   assert.deepEqual(mmdSyncResult(JSON.stringify({ ...RESULT, baked: [], music: ['mmd_a'] })).music, ['mmd_a']);
-  for (const line of ['', '{}', JSON.stringify({ ...RESULT, baked: [1] }), JSON.stringify({ ...RESULT, failed: [{ id: 'a' }] }),
-    JSON.stringify({ ...RESULT, music: undefined }), JSON.stringify({ ...RESULT, music: [1] })]) {
+  for (const line of ['', '{"character": "si"']) {
     assert.throws(() => mmdSyncResult(line), (e: unknown) => e instanceof MotionFailureError
       && e.failure.reason === 'internal' && e.failure.detail === `motion_tool printed no result: ${line}`);
   }

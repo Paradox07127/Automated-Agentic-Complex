@@ -218,9 +218,9 @@ test('character.importMotion passes on motion_tool\'s failure line and does not 
     f.tool = () => ({ last: '', status: 1, stderr: 'log\n{"reason": "bad_vmd", "detail": "header"}\n' });
     assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'bad_vmd', detail: 'header' });
     f.picks = [[join(f.dir, 'a.vmd'), join(f.dir, 'b.vmd')]];
-    f.tool = () => ({ last: '{"ok": true}', status: 0, stderr: '' });
+    f.tool = () => ({ last: '{"ok": tr', status: 0, stderr: '' });
     assert.deepEqual(await f.call('character.importMotion'),
-      { ok: false, reason: 'internal', detail: 'motion_tool printed no result: {"ok": true}' });
+      { ok: false, reason: 'internal', detail: 'motion_tool printed no result: {"ok": tr' });
     assert.deepEqual(f.calls.filter((c) => c.startsWith('restartAvatar')), []);
     assert.equal(f.switcher.held, false);
   } finally {

@@ -1,7 +1,6 @@
 // The shared MMD library's bake into the current character: `mmd.syncState`, the `mmd.onSync` events, and the `busy` the imports, renames and removals answer meanwhile.
-import { MotionFailureError } from './character.ts';
+import { MotionFailureError, resultLine } from './character.ts';
 import { type ImportProgress, moves } from './import-state.ts';
-import { isObject } from './json.ts';
 
 /** `mmd.syncState`: `character` and `stage` are null while idle; `total`, `done`, `failed` (dances that did not bake) and
  *  `fraction` stay from the last run. */
@@ -30,26 +29,16 @@ export interface MmdSyncResult {
   failed: { id: string; reason: string; detail: string }[];
 }
 
-const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
-
 /** The sync's arguments after the script. */
 export function mmdSyncArgs(library: string, character: string): string[] {
   return ['mmd-sync', '--library', library, '--character', character];
 }
 
-/** The line decoded as MmdSyncResult; an `internal` failure when it is not one. */
+/** The line decoded as MmdSyncResult. */
 export function mmdSyncResult(line: string): MmdSyncResult {
-  let o: unknown = null;
-  try {
-    o = JSON.parse(line);
-  } catch { /* falls through to the failure */ }
-  if (isObject(o) && typeof o.character === 'string' && typeof o.version === 'string' && strings(o.baked) && strings(o.renamed)
-    && strings(o.music) && strings(o.removed) && Array.isArray(o.failed)
-    && o.failed.every((f) => isObject(f) && typeof f.id === 'string' && typeof f.reason === 'string' && typeof f.detail === 'string')) {
-    return { character: o.character, version: o.version, baked: o.baked, renamed: o.renamed, music: o.music, removed: o.removed,
-      failed: (o.failed as Record<string, string>[]).map((f) => ({ id: f.id!, reason: f.reason!, detail: f.detail! })) };
-  }
-  throw new MotionFailureError({ reason: 'internal', detail: `motion_tool printed no result: ${line}` });
+  const o = resultLine(line) as unknown as MmdSyncResult;
+  return { character: o.character, version: o.version, baked: o.baked, renamed: o.renamed, music: o.music, removed: o.removed,
+    failed: o.failed.map((f) => ({ id: f.id, reason: f.reason, detail: f.detail })) };
 }
 
 export interface MmdSyncPorts {
