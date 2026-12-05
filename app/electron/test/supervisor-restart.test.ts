@@ -193,7 +193,7 @@ process.exit(2);`);
     assert.equal((supervisor.state as { code?: string }).code, 'local_data_newer_version');
   } finally {
     await supervisor.stop();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   }
 });
 
