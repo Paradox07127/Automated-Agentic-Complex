@@ -13,4 +13,14 @@ export const demos: Demo[] = [
   { name: 'switchfail', params: { demo: 'switchfail' } }, // 切换被拒绝，停在那一格写原因
   { name: 'switch-confirm', params: { demo: 'switch-confirm' } }, // 切换前确认
   { name: 'state-none', params: { demo: 'state-none' } }, // 状态还没开始记录
+  { name: 'voice-builtin', params: { pane: 'voice', tab: 'cfg', demo: 'voice-builtin' } }, // 声线：GPT-SoVITS 接口应用内置，角色包自带模型
+  { name: 'voice-builtin-light', params: { pane: 'voice', tab: 'cfg', demo: 'voice-builtin', theme: 'light' } },
+  { name: 'voice-builtin-base', params: { pane: 'voice', tab: 'cfg', demo: 'voice-builtin-base' } }, // 声线：应用内置，底模下载中
+  { name: 'voice-api', params: { pane: 'voice', tab: 'cfg', demo: 'voice-api' } }, // 声线：GPT-SoVITS 接口，权重与参考音频已填
+  { name: 'voice-api-light', params: { pane: 'voice', tab: 'cfg', demo: 'voice-api', theme: 'light' } },
+  { name: 'voice-api-empty', params: { pane: 'voice', tab: 'cfg', demo: 'voice-api-empty' } }, // 声线：GPT-SoVITS 接口什么都没填，不支持
+  { name: 'voice-openai', params: { pane: 'voice', tab: 'cfg', demo: 'voice-openai' } }, // 声线：OpenAI 兼容接口，模型与音色
+  { name: 'voice-openai-light', params: { pane: 'voice', tab: 'cfg', demo: 'voice-openai', theme: 'light' } },
+  { name: 'voice-sync', params: { pane: 'voice', tab: 'cfg', demo: 'voice-sync' } }, // 声线：口型同步接口，声线包与档位
+  { name: 'voice-sync-light', params: { pane: 'voice', tab: 'cfg', demo: 'voice-sync', theme: 'light' } },
 ];

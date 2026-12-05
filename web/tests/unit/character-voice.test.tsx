@@ -3,7 +3,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -46,9 +46,16 @@ class FakeAudio {
 const sent = (method: string, path: string) =>
   vi.mocked(window.agenticComplex!.agentd.request).mock.calls.filter(([m, p]) => m === method && String(p).startsWith(path)).map(([, , body]) => body);
 
-async function open(over: Partial<OperatorProps> = {}, routes: MockRoute[] = [], setup?: (b: AgenticComplexBridge) => void) {
+/** The pane on `provider` (config.json's voiceProvider), the 口型同步接口 unless said. */
+async function open(over: Partial<OperatorProps> = {}, routes: MockRoute[] = [], setup?: (b: AgenticComplexBridge) => void, provider = 'gsv_remote') {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
   vi.spyOn(window.agenticComplex.agentd, 'request');
+  const settings = window.agenticComplex.settings;
+  const read = settings.read.bind(settings);
+  vi.spyOn(settings, 'read').mockImplementation(async () => {
+    const r = await read();
+    return { ...r, saved: { ...r.saved, voiceProvider: provider } };
+  });
   setup?.(window.agenticComplex);
   render(
     <StrictMode>
@@ -265,9 +272,9 @@ describe('声线包', () => {
     const press = () => act(async () => void fireEvent.click(within(packRow()).getByRole('button', { name: '导入' })));
     for (const [reason, text] of [
       ['invalid_pack', '声线包无效'],
-      ['base_mismatch', 'GPT-SoVITS 服务缺少这个声线需要的底模'],
+      ['base_mismatch', '口型同步接口的服务缺少这个声线需要的底模'],
       ['voice_id_mismatch', '声线包与上传目标不符'],
-      ['disk_full', 'GPT-SoVITS 服务磁盘空间不足'],
+      ['disk_full', '口型同步接口的服务磁盘空间不足'],
       ['unreachable', '无法连接'],
     ]) {
       importPack.mockResolvedValueOnce({ ok: false, reason: reason! });
@@ -291,8 +298,83 @@ describe('声线包', () => {
     await act(async () => void (await importPack.mock.results[0]!.value));
     cleanup();
     await open({}, [voiceOf([])]);
-    await screen.findByText('GPT-SoVITS 服务上没有这个声线');
+    await screen.findByText('口型同步接口上没有这个声线');
     expect(screen.getByRole('button', { name: '导入声线包' })).toBeTruthy();
     expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
+  });
+});
+
+describe('声线 tab on each voice interface', () => {
+  /** The pane opened by URL on 声线 with `demo`, which picks the fake voice the GET returns. */
+  const openCfg = async (provider: string, demo: string) => {
+    window.location.hash = `#/character?pane=voice&tab=cfg&demo=${demo}`;
+    onTestFinished(() => {
+      window.location.hash = '';
+    });
+    await open({}, [], undefined, provider);
+    return screen.findByRole('group', { name: '接口' });
+  };
+  const rowIds = () => [...document.querySelectorAll('[data-voice-cfg] [role="group"][id^="set-voice_"]')].map((r) => r.id.slice(4));
+  const lamp = (row: HTMLElement) => row.querySelector('[data-stub="StatusLamp"]')?.textContent;
+  const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement;
+
+  it('built in: the package\'s model and its reference in her language, read only, then 高级参数', async () => {
+    const iface = await openCfg('gsv_cpp', 'voice-builtin');
+    expect(iface.textContent).toContain('GPT-SoVITS 接口 │ 应用内置');
+    await waitFor(() => expect(lamp(iface)).toBe('能念'));
+    expect(rowIds()).toEqual(['voice_interface', 'voice_model', 'voice_reference']);
+    expect(screen.getByRole('group', { name: '声音模型' }).textContent).toBe('声音模型角色包自带 │ v5turbo │ 中文、日文');
+    expect(screen.getByRole('group', { name: '参考音频' }).textContent).toContain('平静地说完这一句，语气放松一点就好。');
+    expect(screen.queryByRole('button', { name: '参考音频' })).toBeNull();
+    expect(screen.getByRole('button', { name: '高级参数' })).toBeTruthy();
+    await act(async () => void fireEvent.click(within(iface).getByRole('button', { name: '前往服务' })));
+    expect(window.location.hash).toContain('#/settings?group=services&item=svc_tts');
+  });
+
+  it('GPT-SoVITS 接口: her weights, reference and its language as text, saved with the tuning', async () => {
+    const iface = await openCfg('gsv_api', 'voice-api');
+    await waitFor(() => expect(lamp(iface)).toBe('能念'));
+    expect(rowIds()).toEqual(['voice_interface', 'voice_gpt_weights', 'voice_sovits_weights', 'voice_ref_audio_path', 'voice_prompt_text', 'voice_prompt_lang']);
+    expect(box('GPT 权重').value).toBe('GPT_weights_v2/si-e15.ckpt');
+    expect(box('SoVITS 权重').placeholder).toBe('服务器上的文件路径，或 gsv.cpp/MLX 的声线名');
+    expect(box('参考音频').placeholder).toBe('服务器上的 wav 路径');
+    expect(within(screen.getByRole('radiogroup', { name: '参考音语言' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['中文', '日文']);
+    expect(screen.getByRole('button', { name: '高级参数' })).toBeTruthy();
+    await act(async () => void fireEvent.change(box('GPT 权重'), { target: { value: 'GPT_weights_v2/si-e20.ckpt' } }));
+    await act(async () => void fireEvent.click(screen.getByRole('radio', { name: '日文' })));
+    expect(screen.getByRole('group', { name: '声线改动' }).textContent).toContain('2');
+    await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await waitFor(() => expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull());
+    expect(sent('PUT', '/characters/si/voice')).toEqual([{
+      tuning: { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null },
+      gsv_api: { gpt_weights: 'GPT_weights_v2/si-e20.ckpt', sovits_weights: 'SoVITS_weights_v2/si_e8_s400.pth', ref_audio_path: '/data/ref/si_calm.wav', prompt_text: '平静地说完这一句，语气放松一点就好。', prompt_lang: 'ja' },
+    }]);
+  });
+
+  it('GPT-SoVITS 接口 with nothing named for her says it cannot read her out', async () => {
+    const iface = await openCfg('gsv_api', 'voice-api-empty');
+    await waitFor(() => expect(lamp(iface)).toBe('不支持：还没指定 GPT-SoVITS 接口下的声线'));
+    expect(box('GPT 权重').value).toBe('');
+  });
+
+  it('OpenAI 兼容接口: the model and a voice from the service\'s list, without 高级参数', async () => {
+    const iface = await openCfg('openai_speech', 'voice-openai');
+    await waitFor(() => expect(lamp(iface)).toBe('能念'));
+    expect(iface.textContent).toContain('OpenAI 兼容接口');
+    expect(rowIds()).toEqual(['voice_interface', 'voice_openai_model', 'voice_openai_voice']);
+    expect(box('模型').value).toBe('kokoro');
+    expect(screen.queryByRole('button', { name: '高级参数' })).toBeNull();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '音色' })));
+    expect(within(screen.getByRole('listbox', { name: '音色' })).getAllByRole('option').map((o) => [o.textContent, o.getAttribute('aria-selected')])).toEqual([
+      ['af_heart', 'false'], ['zf_xiaoxiao', 'true'], ['jf_alpha', 'false'],
+    ]);
+  });
+
+  it('口型同步接口: the voice pack, 档位, 尾音处理 and the reference list as before', async () => {
+    const iface = await openCfg('gsv_remote', 'voice-sync');
+    expect(iface.textContent).toContain('口型同步接口');
+    await waitFor(() => expect(lamp(iface)).toBe('能念'));
+    expect(rowIds()).toEqual(['voice_interface', 'voice_pack', 'voice_profile', 'voice_postprocess', 'voice_reference']);
+    expect(screen.getByRole('button', { name: '参考音频' })).toBeTruthy();
   });
 });

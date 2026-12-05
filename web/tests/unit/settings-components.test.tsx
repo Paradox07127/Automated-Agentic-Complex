@@ -9,7 +9,7 @@ import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
-import { ComponentsSection } from '../../src/pages/settings/groups/Components';
+import { ComponentLine, ComponentsSection, useComponents, VOICE_ENGINE } from '../../src/pages/settings/groups/Components';
 import type { Native } from '../../src/pages/settings/native';
 import { useSettingsModel } from '../../src/pages/settings/model';
 
@@ -25,6 +25,18 @@ function Harness({ children }: { children: ReactNode }) {
   return <SettingsCtx.Provider value={ctx}>{children}</SettingsCtx.Provider>;
 }
 
+/** 组件 and, as the voice card shows it, the voice engine's row, on one read. */
+function Page() {
+  const c = useComponents();
+  const engine = c.rows.find((r) => r.id === VOICE_ENGINE);
+  return (
+    <>
+      <ComponentsSection c={c} />
+      {engine && <ComponentLine c={c} row={engine} />}
+    </>
+  );
+}
+
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 const row = (title: string) => screen.getByRole('group', { name: title });
 const section = () => screen.getByRole('region', { name: '组件' });
@@ -34,7 +46,7 @@ async function draw(routes: MockRoute[] = [], used?: ComponentInUse[]) {
   if (used) vi.spyOn(window.agenticComplex.components, 'list').mockResolvedValue(used);
   const restart = vi.spyOn(window.agenticComplex.supervisor, 'restart');
   const request = vi.spyOn(window.agenticComplex.agentd, 'request');
-  render(<Harness><ComponentsSection /></Harness>);
+  render(<Harness><Page /></Harness>);
   await settle();
   return { restart, request };
 }
@@ -60,7 +72,7 @@ describe('settings › 服务 › 组件', () => {
     delete window.agenticComplex;
   });
 
-  it('lists the bundled, installable, downloading, failed and revoked components of the mock', async () => {
+  it('lists the bundled, downloading, failed and revoked components of the mock', async () => {
     await draw();
     const at = new Date('2026-12-04T03:20:00Z');
     const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
@@ -75,8 +87,8 @@ describe('settings › 服务 › 组件', () => {
     expect(within(row('GPT-SoVITS 引擎')).getByRole('meter', { name: 'GPT-SoVITS 引擎 下载进度' }).getAttribute('aria-valuenow')).toBe('42');
     expect(row('GPT-SoVITS 引擎').textContent).toContain('42%');
     expect(within(row('GPT-SoVITS 引擎')).queryByRole('button')).toBeNull();
-    // Installable and not installed.
-    expect(within(row('声线权重 · Si')).getByRole('button', { name: '安装声线权重 · Si' })).toBeTruthy();
+    // The voice engine sits on the voice card, not in 组件.
+    expect(within(section()).queryByRole('group', { name: 'GPT-SoVITS 引擎' })).toBeNull();
     // A failed install says why and can be tried again.
     expect(row('视频动捕引擎').textContent).toContain('安装失败：校验不符');
     expect(within(row('视频动捕引擎')).getByRole('button', { name: '安装视频动捕引擎' })).toBeTruthy();
@@ -87,8 +99,8 @@ describe('settings › 服务 › 组件', () => {
 
   it('安装 posts the entry\'s id and version', async () => {
     const { request } = await draw();
-    await act(async () => void fireEvent.click(within(row('声线权重 · Si')).getByRole('button', { name: '安装声线权重 · Si' })));
-    expect(request).toHaveBeenCalledWith('POST', '/components/install', { id: 'weights.si-voice', version: '20261130.1' });
+    await act(async () => void fireEvent.click(within(row('视频动捕引擎')).getByRole('button', { name: '安装视频动捕引擎' })));
+    expect(request).toHaveBeenCalledWith('POST', '/components/install', { id: 'engine.mocap', version: '2.0.0' });
   });
 
   it('a job that reaches done restarts the backend exactly once', async () => {

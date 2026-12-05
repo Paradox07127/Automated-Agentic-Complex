@@ -1,6 +1,7 @@
 // agentd's component catalog for the fake bridge (GET /components and its POSTs), and the shell's `components.list`: a bundled
-// voice engine with a newer version downloading, a weights entry to install, an engine whose install failed, and a revoked runtime.
+// voice engine with a newer version downloading, an engine whose install failed, and a revoked runtime.
 import type { ComponentInUse, WireComponentEntry, WireComponents } from '../bridge/components';
+import { demoParam } from './diagDemo';
 import type { MockRoute } from './types';
 
 export const COMPONENTS_IN_USE: readonly ComponentInUse[] = [
@@ -15,19 +16,20 @@ const entry = (e: Pick<WireComponentEntry, 'id' | 'version' | 'kind' | 'title' |
 
 const AVAILABLE: readonly WireComponentEntry[] = [
   entry({ id: 'voice.gsv', version: '1.1.0', kind: 'engine', title: 'GPT-SoVITS 引擎', bytes: 398_458_880 }),
-  entry({ id: 'weights.si-voice', version: '20261130.1', kind: 'weights', title: '声线权重 · Si', bytes: 734_003_200 }),
   entry({ id: 'engine.mocap', version: '2.0.0', kind: 'engine', title: '视频动捕引擎', bytes: 1_288_490_188 }),
   entry({ id: 'runtime.cuda', version: '12.4', kind: 'runtime', title: 'CUDA 运行时', bytes: 2_147_483_648, revoked: '签名密钥已轮换', installable: false }),
 ];
 
-/** GET /components: the index read at 11:20 local, the voice engine's update at 42 % and the mocap engine's install failed. */
+/** GET /components: the index read at 11:20 local, the voice engine's update at 42 % and the mocap engine's install failed.
+ *  The voice demos (`demo=voice-…`) show the engine with its update offered, not downloading. */
 export function componentsBody(): WireComponents {
+  const voiceDemo = demoParam()?.startsWith('voice-') === true;
   return {
     store: { installed: [] },
     index: { state: 'ready', reason: null, at: '2026-12-04T03:20:00Z', url_set: true },
     available: AVAILABLE.map((e) => ({ ...e, requires: { ...e.requires } })),
     jobs: [
-      { id: 'voice.gsv', version: '1.1.0', op: 'install', state: 'downloading', fraction: 0.42, reason: null },
+      ...(voiceDemo ? [] : [{ id: 'voice.gsv', version: '1.1.0', op: 'install' as const, state: 'downloading' as const, fraction: 0.42, reason: null }]),
       { id: 'engine.mocap', version: '2.0.0', op: 'install', state: 'failed', fraction: null, reason: 'sha256' },
     ],
   };

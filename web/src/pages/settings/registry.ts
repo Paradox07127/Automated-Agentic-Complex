@@ -51,7 +51,7 @@ export const DRAFT_SECTION: Record<string, string> = {
   ...Object.fromEntries(ROUTES.flatMap((p) => Object.values(routeIds(p)).map((id) => [id, 'kernel']))),
   maxCost: 'kernel', piApproval: 'kernel',
   svc: 'm_acct', piProvider: 'm_acct', apiBase: 'm_acct', chatModel: 'm_chat', ctxWindow: 'm_chat', maxOut: 'm_chat', images: 'm_chat', reasoning: 'm_chat', think: 'm_chat',
-  svc_tts: 'services', svc_motion: 'services', svc_mocap: 'services', svc_llm: 'services',
+  svc_tts: 'services', svc_tts_api: 'services', svc_tts_openai: 'services', svc_motion: 'services', svc_mocap: 'services', svc_llm: 'services',
 };
 
 /** Which group a draft section belongs to (the tab's draft mark). */
@@ -90,7 +90,7 @@ type Raw = [id: string, group: RegEntry['group'], section: string, label: string
 const RAW: Raw[] = [
   ['plugins.voice', 'speak', '语音', '语音', '语音插件 念出回答 朗读 按住语音输入 麦克风 TTS'],
   ['mute', 'speak', '语音', '语音输出', '静音 只显示文字 仅文字 语音 语音播报'],
-  ['tts', 'speak', '语音', '语音合成', 'tts TTS 语音服务 GPT-SoVITS 引擎 本机引擎 提供方 令牌 测试 无法连接 重新连接'],
+  ['tts', 'speak', '语音', '语音合成', 'tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接'],
   ['replyLang', 'general', '语言', '回复语言', '回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言'],
   ['speakWhen', 'speak', '主动交互', '主动交互', '主动发言 主动提示 仅响应对话 自动触发'],
   ['proactive', 'speak', '主动交互', '主动交互频率', '主动程度 频率 均衡 高频 静默'],
@@ -175,8 +175,8 @@ const RAW: Raw[] = [
   ['unpricedOut', 'kernel', '用量上限', '未计价模型输出单价', '估价 单价 价格 用量 unpriced_usd_per_mtok'],
   ['workspace', 'kernel', '运行', '工作区', 'workspace 工作目录 文件夹 AgenticComplex'],
   ['exe', 'kernel', '运行', '可执行文件', '路径'],
-  ['voiceProvider', 'services', '服务', '语音合成', '语音服务 TTS GPT-SoVITS 引擎 服务 本机引擎 提供方 声音模型 底模'],
-  ['svc_tts', 'services', '服务', '语音合成', 'tts TTS 语音 语音服务 GPT-SoVITS 地址 ssh 隧道 本机 命令 启动脚本 日志 令牌 测试'],
+  ['voiceProvider', 'services', '服务', '语音合成', '语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模'],
+  ['svc_tts', 'services', '服务', '语音合成', 'tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 ssh 隧道 本机 命令 启动脚本 日志 令牌 API Key 测试'],
   ['svc_motion', 'services', '服务', '动作服务', 'Kimodo 动作 地址 ssh 隧道 本机 命令 启动脚本 日志'],
   ['motionToken', 'services', '服务', '动作服务令牌', 'Kimodo 动作 令牌 token'],
   ['svc_mocap', 'services', '服务', '动捕服务', '视频 动捕 地址 ssh 隧道 本机 命令 启动脚本 日志'],

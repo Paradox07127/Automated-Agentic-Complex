@@ -59,7 +59,7 @@ describe('diag service rows', () => {
     );
     expect(rows.map((r) => r.key)).toEqual(['agentd', 'avatar', 'tts', 'llm']);
     const tts = rows.find((r) => r.key === 'tts');
-    expect([tts?.name, tts?.status_text, tts?.restartable, tts?.pid]).toEqual(['语音合成', '运行中', false, 3]);
+    expect([tts?.name, tts?.status_text, tts?.restartable, tts?.pid]).toEqual(['口型同步接口', '运行中', false, 3]);
     const llm = rows.find((r) => r.key === 'llm');
     expect([llm?.name, llm?.status_text, llm?.backoff_s]).toEqual(['模型服务', '重启中', 4]);
     const { container } = render(

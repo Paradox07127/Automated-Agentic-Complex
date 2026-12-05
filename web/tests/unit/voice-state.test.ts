@@ -82,8 +82,10 @@ describe('voiceText', () => {
 
 describe('voiceSource', () => {
   it.each([
-    ['remote-ws', 'GPT-SoVITS 服务'],
-    ['local-gsv', 'GPT-SoVITS 引擎'],
+    ['remote-ws', '口型同步接口'],
+    ['local-gsv', 'GPT-SoVITS 接口 │ 应用内置'],
+    ['gsv-api', 'GPT-SoVITS 接口'],
+    ['openai-speech', 'OpenAI 兼容接口'],
     ['none', null],
   ] as const)('%s -> %s', (provider, label) => {
     expect(voiceSource(provider)).toBe(label);

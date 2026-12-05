@@ -44,6 +44,8 @@ function snapshot(current: string | null, agentd: RuntimeProcess, avatar: Runtim
     tts: { provider: 'none', state: 'off', reason: null, retry_after_s: null },
     services: {
       tts: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
+      tts_api: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
+      tts_openai: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
       motion: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
       mocap: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
       llm: { mode: 'off', state: null, pid: null, detail: null, reachable: null },

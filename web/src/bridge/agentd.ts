@@ -3,7 +3,7 @@ import { AGENTD_ROUTES } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod } from './protocol';
 import type { WireComponents } from './components';
-import type { WireCharacterVoice, WireVoice, WireVoiceBase, WireVoicePreview, WireVoiceReference, WireVoiceTest, WireVoiceTuning } from '../domain/wire';
+import type { WireCharacterVoice, WireCharacterVoiceSave, WireVoice, WireVoiceBase, WireVoicePreview, WireVoiceReference, WireVoiceTest, WireVoiceTuning } from '../domain/wire';
 
 /** 409 codes meaning someone else changed the row first; reload and show CONFLICT_TEXT. agentd's other 409 codes are refusals. */
 const CONFLICT_CODES: ReadonlySet<string> = new Set([
@@ -108,8 +108,8 @@ export const retryVoiceBase = () => post<WireVoiceBase>('/voice/base/retry');
 /** Synthesizes a short line on `url` (or the running address) without playing it (main surface only). */
 export const testVoice = (body: { url?: string; token?: string }) => post<WireVoiceTest>('/voice/test', body);
 
-/** Stores the external voice service's token for the running agentd and later starts (main surface only). */
-export const saveVoiceToken = (token: string) => post<{ ok: true }>('/voice/token', { token });
+/** Stores a voice interface's token for the running agentd and later starts: the 口型同步接口's without `service` (main surface only). */
+export const saveVoiceToken = (token: string, service?: 'tts_api' | 'tts_openai') => post<{ ok: true }>('/voice/token', service ? { token, service } : { token });
 
 /** The voice a character speaks with, from her effective binding; null when neither her package nor the user names one (main surface only). */
 export const readVoiceBinding = (character: string) =>
@@ -118,8 +118,9 @@ export const readVoiceBinding = (character: string) =>
 /** Her voice tuning, its language and the TTS profiles she can speak with (main surface only). */
 export const readCharacterVoice = (character: string) => get<WireCharacterVoice>(`/characters/${seg(character)}/voice`);
 
-/** Saves her voice tuning (main surface only). */
-export const saveCharacterVoice = (character: string, tuning: WireVoiceTuning) => put<{ tuning: WireVoiceTuning }>(`/characters/${seg(character)}/voice`, { tuning });
+/** Saves her voice tuning, and her voice on the GPT-SoVITS or OpenAI 兼容接口 when sent (main surface only). */
+export const saveCharacterVoice = (character: string, body: WireCharacterVoiceSave) =>
+  put<Pick<WireCharacterVoice, 'tuning' | 'gsv_api' | 'openai_speech'>>(`/characters/${seg(character)}/voice`, body);
 
 /** Synthesizes `text` (1–200 characters) in her voice with `tuning`, returned as PCM without playing it (main surface only). */
 export const previewVoice = (body: { character: string; text: string; tuning: WireVoiceTuning }) => post<WireVoicePreview>('/voice/preview', body);

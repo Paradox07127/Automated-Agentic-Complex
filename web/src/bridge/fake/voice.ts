@@ -1,5 +1,5 @@
 // agentd's voice tuning routes for the fake bridge: GET/PUT /characters/:id/voice, POST /voice/preview, GET /voice/reference.
-import type { WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
+import type { WireCharacterVoice, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
 import { NO_VOICE } from '../../mock/fixtures';
 import type { MockRoute } from '../../mock/types';
 
@@ -19,6 +19,32 @@ const PROFILES: WireVoiceProfile[] = [
   { id: 'dev', variant: 'v5dev', postprocess: null, defaults: { temperature: 0.7, top_k: 5, sample_steps: 32, cfg_rate: 0.7 }, default_reference_id: 'calm', references: REFERENCES, version: '20261130.1' },
 ];
 
+/** The package's own model for the built-in engine: one reference per language, its id the language. */
+const PACKAGE_PROFILES: WireVoiceProfile[] = [
+  {
+    id: '', variant: 'v5turbo', postprocess: null, defaults: { temperature: 1, top_k: 15, sample_steps: 4, cfg_rate: 0 }, default_reference_id: 'zh', version: '20261130.1',
+    references: [
+      { id: 'zh', duration_s: 5.9, text: '平静地说完这一句，语气放松一点就好。' },
+      { id: 'ja', duration_s: 4.8, text: '落ち着いて、この一言を最後まで言ってみて。' },
+    ],
+  },
+];
+
+/** `demo=voice-api`: her voice on the GPT-SoVITS 接口, as a server's weights and reference clip. */
+const GSV_API: WireGsvApiVoice = {
+  gpt_weights: 'GPT_weights_v2/si-e15.ckpt',
+  sovits_weights: 'SoVITS_weights_v2/si_e8_s400.pth',
+  ref_audio_path: '/data/ref/si_calm.wav',
+  prompt_text: '平静地说完这一句，语气放松一点就好。',
+  prompt_lang: 'zh',
+};
+
+/** `demo=voice-openai`: her voice on the OpenAI 兼容接口. */
+const OPENAI: WireOpenaiVoice = { model: 'kokoro', voice: 'zf_xiaoxiao' };
+
+/** The OpenAI 兼容接口's voices, as a Kokoro server lists them. */
+const OPENAI_VOICES = ['af_heart', 'zf_xiaoxiao', 'jf_alpha'];
+
 /** `seconds` of a 440 Hz sine, s16le mono, as base64. */
 function sine(rate: number, seconds: number): string {
   const n = Math.round(rate * seconds);
@@ -30,10 +56,13 @@ function sine(rate: number, seconds: number): string {
   return btoa(bin);
 }
 
-/** The voice routes; `demo` reads the page's `demo=` parameter. Saved tunings live as long as the bridge. */
+type Saved = Pick<WireCharacterVoice, 'tuning' | 'gsv_api' | 'openai_speech'>;
+
+/** The voice routes; `demo` reads the page's `demo=` parameter. Saved voices live as long as the bridge. */
 export function voiceRoutes(demo: () => string | null): MockRoute[] {
-  const saved = new Map<string, WireVoiceTuning>();
+  const saved = new Map<string, Saved>();
   const reason = (id: string) => VOICE_DEMO[demo() ?? ''] ?? (NO_VOICE.has(id) ? 'no_voice' : null);
+  const initial = (): Saved => ({ tuning: UNSET, gsv_api: demo() === 'voice-api' ? GSV_API : null, openai_speech: demo() === 'voice-openai' ? OPENAI : null });
   return [
     {
       method: 'GET',
@@ -41,16 +70,27 @@ export function voiceRoutes(demo: () => string | null): MockRoute[] {
       handler: ({ params }) => {
         const id = params.character_id ?? '';
         const why = reason(id);
-        return { status: 200, body: { tuning: saved.get(id) ?? UNSET, language: why === 'no_voice' ? null : 'zh', service: { profiles: why ? [] : PROFILES, reason: why } } };
+        const profiles = demo()?.startsWith('voice-builtin') ? PACKAGE_PROFILES : PROFILES;
+        const body: WireCharacterVoice = {
+          ...(saved.get(id) ?? initial()), language: why === 'no_voice' ? null : 'zh', service: { profiles: why ? [] : profiles, reason: why }, openai_voices: OPENAI_VOICES,
+        };
+        return { status: 200, body };
       },
     },
     {
       method: 'PUT',
       path: '/characters/:character_id/voice',
       handler: ({ params, body }) => {
-        const tuning = { ...UNSET, ...(body as { tuning?: Partial<WireVoiceTuning> } | null)?.tuning };
-        saved.set(params.character_id ?? '', tuning);
-        return { status: 200, body: { tuning } };
+        const id = params.character_id ?? '';
+        const sent = (body ?? {}) as Partial<{ tuning: Partial<WireVoiceTuning>; gsv_api: WireGsvApiVoice | null; openai_speech: WireOpenaiVoice | null }>;
+        const before = saved.get(id) ?? initial();
+        const next: Saved = {
+          tuning: { ...UNSET, ...sent.tuning },
+          gsv_api: sent.gsv_api !== undefined ? sent.gsv_api : before.gsv_api,
+          openai_speech: sent.openai_speech !== undefined ? sent.openai_speech : before.openai_speech,
+        };
+        saved.set(id, next);
+        return { status: 200, body: next };
       },
     },
     {

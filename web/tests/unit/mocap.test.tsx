@@ -11,7 +11,7 @@ const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' });
 const mocapService = (mode: ServiceRecord['mode']) =>
-  vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), motion: record('off'), mocap: record(mode), llm: record('off') });
+  vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), motion: record('off'), mocap: record(mode), llm: record('off') });
 
 beforeEach(() => {
   pluginsOn('motion_capture');

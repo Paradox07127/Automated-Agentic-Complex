@@ -34,6 +34,8 @@ const TTS_RESULT: Readonly<Record<string, string>> = {
   base_failed: '底模下载失败',
   'unsupported:no_model': '当前角色没带声音模型',
   'unsupported:no_voice': '当前角色没有声线',
+  'unsupported:no_api_voice': '还没指定 GPT-SoVITS 接口下的声线',
+  'unsupported:no_openai_voice': '还没选 OpenAI 兼容接口下的音色',
   plugin_off: '语音已关闭',
 };
 
@@ -41,16 +43,28 @@ const TTS_RESULT: Readonly<Record<string, string>> = {
 const UNSUPPORTED: Readonly<Record<string, string>> = {
   'unsupported:no_model': TTS_RESULT['unsupported:no_model']!,
   'unsupported:no_voice': TTS_RESULT['unsupported:no_voice']!,
-  not_configured: 'GPT-SoVITS 服务未填写地址',
+  'unsupported:no_api_voice': TTS_RESULT['unsupported:no_api_voice']!,
+  'unsupported:no_openai_voice': TTS_RESULT['unsupported:no_openai_voice']!,
+  not_configured: '口型同步接口未填写地址',
   'not_configured:gsv_cpp': 'GPT-SoVITS 引擎未安装',
+  'not_configured:gsv_api': 'GPT-SoVITS 接口未填写地址',
+  'not_configured:openai_speech': 'OpenAI 兼容接口未填写地址',
 };
+
+/** Why a character cannot be read out, as 不支持 says it; null for a reason that is not a refusal. */
+export const voiceUnsupported = (reason: string): string | null => UNSUPPORTED[reason] ?? null;
 /** speech.py also reports `http_<status>` when the TTS answers with an error; the startup probe's reason is `probe:<code>`. */
 export const ttsText = (code: string): string => {
   const c = code.startsWith('probe:') ? code.slice(6) : code.startsWith('base_failed:') ? 'base_failed' : code;
   return TTS_RESULT[c] ?? (/^http_\d+$/.test(c) ? `服务返回错误 ${c.slice(5)}` : '其他原因');
 };
 
-const SOURCE: Partial<Record<WireVoice['provider'], string>> = { 'remote-ws': 'GPT-SoVITS 服务', 'local-gsv': 'GPT-SoVITS 引擎' };
+const SOURCE: Partial<Record<WireVoice['provider'], string>> = {
+  'local-gsv': 'GPT-SoVITS 接口 │ 应用内置',
+  'gsv-api': 'GPT-SoVITS 接口',
+  'openai-speech': 'OpenAI 兼容接口',
+  'remote-ws': '口型同步接口',
+};
 
 /** The label of agentd's voice `provider`; null for none. */
 export function voiceSource(provider: WireVoice['provider']): string | null {
@@ -59,9 +73,28 @@ export function voiceSource(provider: WireVoice['provider']): string | null {
 
 /** The `voice_provider` setting's values and their names. */
 export const VOICE_PROVIDERS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: 'gsv_cpp', label: 'GPT-SoVITS 引擎' },
-  { value: 'gsv_remote', label: 'GPT-SoVITS 服务' },
+  { value: 'gsv_cpp', label: SOURCE['local-gsv']! },
+  { value: 'gsv_api', label: SOURCE['gsv-api']! },
+  { value: 'openai_speech', label: SOURCE['openai-speech']! },
+  { value: 'gsv_remote', label: SOURCE['remote-ws']! },
 ];
+
+export type VoiceInterface = 'gsv' | 'openai' | 'sync';
+
+/** The interfaces the user picks between; the GPT-SoVITS one runs built in (gsv_cpp) or as a service (gsv_api). */
+export const VOICE_INTERFACES: ReadonlyArray<{ value: VoiceInterface; label: string }> = [
+  { value: 'gsv', label: 'GPT-SoVITS 接口' },
+  { value: 'openai', label: 'OpenAI 兼容接口' },
+  { value: 'sync', label: '口型同步接口' },
+];
+
+/** The interface a `voice_provider` value speaks through; null for an unknown value. */
+export function voiceInterface(provider: unknown): VoiceInterface | null {
+  if (provider === 'gsv_cpp' || provider === 'gsv_api') return 'gsv';
+  if (provider === 'openai_speech') return 'openai';
+  if (provider === 'gsv_remote') return 'sync';
+  return null;
+}
 
 /** The synthesis' lamp: ready or cold is ok, a probe or the base model download waits, anything that keeps it silent is broken. */
 export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, string] {

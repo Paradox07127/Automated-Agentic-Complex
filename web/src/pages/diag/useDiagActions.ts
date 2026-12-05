@@ -16,13 +16,13 @@ export type RowAction = { kind: 'restart'; phase: 'busy' | 'done'; at: number; t
 const NAME: Record<'agentd' | 'avatar', string> = { agentd: '后台服务', avatar: '角色' };
 
 /** The 日志 tab's source of a process row; voice runs inside agentd, the services share one log. */
-const LOG_OF: Record<ProcessKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voiceText', tts: 'services', motion: 'services', mocap: 'services', llm: 'services' };
+const LOG_OF: Record<ProcessKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voiceText', tts: 'services', tts_api: 'services', tts_openai: 'services', motion: 'services', mocap: 'services', llm: 'services' };
 
 /** 查看日志 opens that process's log on the 日志 tab. */
 export const viewLogs = (key: ProcessKey) => navigate({ page: 'diag', tab: 'logs', src: LOG_OF[key] });
 
-/** A service's row in 设置 › 服务. */
-export const serviceSettings = (key: ServiceId) => navigate({ page: 'settings', group: 'services', item: `svc_${key}` });
+/** A service's row in 设置 › 服务; the voice interfaces' services share the voice card. */
+export const serviceSettings = (key: ServiceId) => navigate({ page: 'settings', group: 'services', item: `svc_${key.startsWith('tts') ? 'tts' : key}` });
 
 export const CONFIRM: Record<RestartTarget, { title: string; note: string; danger: boolean; label: string }> = {
   all: { title: '全部重启？', note: '依次重启后台服务与角色进程。进行中的任务将中断，重启后不会自动重新运行。', danger: true, label: '全部重启' },

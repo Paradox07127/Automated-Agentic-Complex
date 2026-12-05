@@ -3,6 +3,7 @@
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { SettingValue } from '../bridge/protocol';
 import { isoWithOffset } from '../domain/units';
+import { VOICE_PROVIDERS } from '../domain/voiceState';
 import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin, WireSummaryRun } from '../domain/wire';
 import type { Native, SchemaRow } from '../pages/settings/native';
 import { labelOf } from '../pages/settings/registry';
@@ -57,7 +58,7 @@ const ROWS: Row[] = [
   ['mask', 'privacy', '发送前脱敏敏感信息', true, 'none'],
   ['login', 'about', '登录后自动启动', true, 'none'],
   ['proxy', 'services', '代理', '', 'backend'],
-  ['voiceProvider', 'services', '语音合成', 'gsv_cpp', 'backend', [['gsv_cpp', 'GPT-SoVITS 引擎'], ['gsv_remote', 'GPT-SoVITS 服务']]],
+  ['voiceProvider', 'services', '语音合成', 'gsv_cpp', 'backend', VOICE_PROVIDERS.map((p): [string, string] => [p.value, p.label])],
   ['appTheme', 'display', '界面主题', 'system', 'none', [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']]],
   ['winBg', 'display', '窗口背景', 'glass', 'none', [['glass', '磨砂'], ['opaque', '不透明']]],
   ['glassAlpha', 'display', '磨砂强度', 55, 'none', { min: 35, max: 75, step: 1, format: 'points' }],
@@ -115,10 +116,19 @@ export const DEMO_SCHEMA: SchemaRow[] = ROWS.map(([id, group, label, def, restar
 /** What the demo user changed from the defaults: reads text from windows and pages, attaches screenshots. */
 const DEMO_SAVED: Record<string, SettingValue> = { wintext: true, web: true, shot: true };
 
+/** The voice provider each voice demo speaks through. */
+const DEMO_VOICE: Readonly<Record<string, string>> = {
+  'voice-builtin': 'gsv_cpp', 'voice-builtin-base': 'gsv_cpp', 'voice-builtin-nomodel': 'gsv_cpp',
+  'voice-api': 'gsv_api', 'voice-api-empty': 'gsv_api', 'voice-openai': 'openai_speech', 'voice-sync': 'gsv_remote',
+};
+
 /** The native settings a shell would serve; `configerr` fails like an unreadable config.json. */
 export async function demoNative(demo: string | null): Promise<Native> {
   if (demo === 'configerr') throw { code: 'config_unreadable', detail: 'config.json' };
-  const saved = { ...Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r.default])), ...DEMO_SAVED, ...(demo === 'pending' ? { web: false } : {}) };
+  const voice = DEMO_VOICE[demo ?? ''];
+  const saved = {
+    ...Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r.default])), ...DEMO_SAVED, ...(demo === 'pending' ? { web: false } : {}), ...(voice ? { voiceProvider: voice } : {}),
+  };
   return { rows: Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r])), saved, statuses: {} };
 }
 

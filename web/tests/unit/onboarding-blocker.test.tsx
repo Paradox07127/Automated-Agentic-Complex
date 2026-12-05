@@ -109,8 +109,8 @@ describe('onboarding voice without a service', () => {
     mount();
     await toStep(3);
     const tts = await waitFor(() => document.querySelector('[data-row="tts"]') as HTMLElement);
-    await waitFor(() => expect(tts.textContent).toContain('不支持：GPT-SoVITS 服务未填写地址'));
-    expect(document.querySelector('[data-row="mute"]')?.textContent).toContain('不支持：GPT-SoVITS 服务未填写地址');
+    await waitFor(() => expect(tts.textContent).toContain('不支持：口型同步接口未填写地址'));
+    expect(document.querySelector('[data-row="mute"]')?.textContent).toContain('不支持：口型同步接口未填写地址');
     expect(document.querySelector('[data-row="ttsToken"]')).toBeNull();
   });
 });

@@ -6,7 +6,7 @@ import { Region, type RegionSource } from '../../../ui';
 import { readServices } from '../api';
 import { useSettings } from '../ctx';
 import { SERVICE_NAME } from '../servicesDraft';
-import { ComponentsSection } from './Components';
+import { ComponentsSection, useComponents } from './Components';
 import { NetworkSection } from './Network';
 import { ServicesGroup } from './Services';
 
@@ -21,6 +21,9 @@ const ACT_REASON: Record<Extract<ServiceActionResult, { ok: false }>['error'], s
 };
 
 const NO_REPLY = '客户端无响应';
+
+/** A voice interface's record the shell does not send reads as off with no address. */
+const NO_RECORD: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '', command: [], cwd: '' };
 
 /** app.runtime's `services`, kept current, and a read again after an op; null until read. */
 function useServiceRuntimes(): [RuntimeSnapshot['services'] | null, () => void] {
@@ -43,23 +46,24 @@ function useServiceRuntimes(): [RuntimeSnapshot['services'] | null, () => void] 
 }
 
 /** 服务: config.json's `services` through the shell's `services.*`, with each one's state from app.runtime; read again after each 应用.
- *  Then 组件 and 网络, which do not wait for the services' read. */
+ *  Then 组件 and 网络, which do not wait for the services' read; the voice card shows the built-in engine of 组件's read. */
 export function ServicesData() {
   const { model, ro, goPage } = useSettings();
   const [records, setRecords] = useState<RegionSource<Record<ServiceId, ServiceRecord>>>({ status: 'pending', data: undefined });
   const [busy, setBusy] = useState(false);
   const [runtimes, rereadRuntimes] = useServiceRuntimes();
+  const components = useComponents();
 
   const read = useCallback(
     () =>
       readServices().then(
-        (data) => setRecords({ status: 'success', data, dataUpdatedAt: Date.now() }),
+        (data) => setRecords({ status: 'success', data: { ...data, tts_api: data.tts_api ?? NO_RECORD, tts_openai: data.tts_openai ?? NO_RECORD }, dataUpdatedAt: Date.now() }),
         (error: unknown) => setRecords((q) => ({ ...q, status: 'error', error })),
       ),
     [],
   );
   // The bottom bar's 应用 writes what it saved into the model: the record and its state are read again.
-  const applied = [model.vals.svc_tts, model.vals.svc_motion, model.vals.svc_mocap, model.vals.svc_llm].join('\n');
+  const applied = [model.vals.svc_tts, model.vals.svc_tts_api, model.vals.svc_tts_openai, model.vals.svc_motion, model.vals.svc_mocap, model.vals.svc_llm].join('\n');
   useEffect(() => {
     void read();
     rereadRuntimes();
@@ -86,7 +90,11 @@ export function ServicesData() {
         {(data) => (
           <ServicesGroup
             records={data}
-            runtimes={{ tts: runtimes?.tts ?? null, motion: runtimes?.motion ?? null, mocap: runtimes?.mocap ?? null, llm: runtimes?.llm ?? null }}
+            runtimes={{
+              tts: runtimes?.tts ?? null, tts_api: runtimes?.tts_api ?? null, tts_openai: runtimes?.tts_openai ?? null,
+              motion: runtimes?.motion ?? null, mocap: runtimes?.mocap ?? null, llm: runtimes?.llm ?? null,
+            }}
+            components={components}
             onStart={(id) => void run('start')(id)}
             onStop={(id) => void run('stop')(id)}
             onRestart={(id) => void run('restart')(id)}
@@ -95,7 +103,7 @@ export function ServicesData() {
           />
         )}
       </Region>
-      <ComponentsSection />
+      <ComponentsSection c={components} />
       <NetworkSection />
     </>
   );

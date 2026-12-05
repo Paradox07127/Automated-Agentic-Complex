@@ -5,6 +5,8 @@ import type { ServiceId, ServiceRecord, ServicesOps } from '../services';
 
 const DEFAULTS: Record<ServiceId, ServiceRecord> = {
   tts: { mode: 'off', url: 'http://127.0.0.1:9888', ssh_host: '', start_script: '', command: [], cwd: '' },
+  tts_api: { mode: 'off', url: 'http://127.0.0.1:9880', ssh_host: '', start_script: '', command: [], cwd: '' },
+  tts_openai: { mode: 'off', url: 'http://127.0.0.1:8880', ssh_host: '', start_script: '', command: [], cwd: '' },
   motion: { mode: 'off', url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' },
   mocap: { mode: 'off', url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' },
   llm: { mode: 'off', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' },
@@ -13,8 +15,18 @@ const DEFAULTS: Record<ServiceId, ServiceRecord> = {
 const copy = (r: Record<ServiceId, ServiceRecord>) =>
   Object.fromEntries(Object.entries(r).map(([id, x]) => [id, { ...x, command: [...x.command] }])) as Record<ServiceId, ServiceRecord>;
 
-export function fakeServices(): { ops: ServicesOps; runtime: () => RuntimeSnapshot['services'] } {
+/** `demo=voice-api` / `voice-api-empty`, `voice-openai`, `voice-sync`: that voice interface's service on 地址. */
+const DEMO_ON: Readonly<Record<string, ServiceId>> = { 'voice-api': 'tts_api', 'voice-api-empty': 'tts_api', 'voice-openai': 'tts_openai', 'voice-sync': 'tts' };
+
+export function fakeServices(demo: string | null = null): { ops: ServicesOps; runtime: () => RuntimeSnapshot['services'] } {
   const records = copy(DEFAULTS);
+  // The shell's contract (protocol/ui-bridge) has no GPT-SoVITS or OpenAI voice service yet; only the voice demos carry them.
+  if (!demo?.startsWith('voice-')) {
+    delete (records as Partial<typeof records>).tts_api;
+    delete (records as Partial<typeof records>).tts_openai;
+  }
+  const on = DEMO_ON[demo ?? ''];
+  if (on) records[on].mode = 'url';
   const supervised = (id: ServiceId) => records[id].mode === 'ssh' || records[id].mode === 'local';
   const act = async (id: ServiceId) => (supervised(id) ? { ok: true as const, line: null } : { ok: false as const, error: 'not_supervised' as const, line: null });
   return {

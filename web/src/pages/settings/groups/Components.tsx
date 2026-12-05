@@ -94,13 +94,16 @@ export function indexText(body: WireComponents | null): string {
 
 const VERB = { install: '安装', update: '更新', remove: '移除' } as const;
 
+/** The built-in voice engine: shown on the voice card under GPT-SoVITS 接口's 应用内置, not in 组件. */
+export const VOICE_ENGINE = 'voice.gsv';
+
 /**
- * 组件: the components the shell runs with, merged with agentd's catalog and store. GET /components is read on mount, after
+ * The components the shell runs with, merged with agentd's catalog and store. GET /components is read on mount, after
  * each action and every second while a job runs. An install that reaches done, or a removal, restarts the backend once, so its
- * next launch resolves the new composition.
+ * next launch resolves the new composition. One per page: 组件 and the voice card share it.
  */
-export function ComponentsSection() {
-  const { model, ro } = useSettings();
+export function useComponents() {
+  const { model } = useSettings();
   const [used, setUsed] = useState<ComponentInUse[]>([]);
   const [body, setBody] = useState<WireComponents | null>(null);
   const [failed, setFailed] = useState(false);
@@ -151,74 +154,92 @@ export function ComponentsSection() {
     setBusy(null);
   };
 
-  const rows = componentRows(used, body);
-  const urlSet = body?.index.url_set ?? false;
+  return { rows: componentRows(used, body), body, failed, busy, act, restart };
+}
+
+export type Components = ReturnType<typeof useComponents>;
+
+/** A download's bar and whole percent. */
+export function Progress({ pct, label }: { pct: number; label: string }) {
+  return (
+    <span className={styles.progress}>
+      <LoadBar fraction={pct / 100} variant="port" label={label} />
+      <span className={styles.pct}>{pct}%</span>
+    </span>
+  );
+}
+
+/** One component's row: its version and size, then its progress, or 安装, 更新 or 移除. */
+export function ComponentLine({ c, row, info }: { c: Components; row: ComponentRow; info?: string }) {
+  const { ro } = useSettings();
+  const what = row.action && `${VERB[row.action.kind]}${row.title}`;
+  const pct = row.job?.state === 'downloading' && row.job.fraction !== null ? Math.round(row.job.fraction * 100) : null;
+  return (
+    <SetRow
+      id={`comp_${row.id}`}
+      title={row.title}
+      desc={row.note?.text}
+      descTone={row.note ? (row.note.bad ? 'bad' : 'attention') : undefined}
+      info={info}
+      control={
+        <span className={styles.ctl}>
+          <span className={styles.meta}>
+            {row.version && <span>{row.version}</span>}
+            {row.bytes !== null && <span>{Math.max(1, Math.round(row.bytes / MB))} MB</span>}
+          </span>
+          {row.job ? (
+            pct !== null ? (
+              <Progress pct={pct} label={`${row.title} 下载进度`} />
+            ) : (
+              <span className={styles.job}>{RUNNING[row.job.state]}</span>
+            )
+          ) : row.action && what ? (
+            <Btn
+              size="sm"
+              variant={row.action.kind === 'remove' ? 'danger' : 'ghost'}
+              label={what}
+              loading={c.busy === what}
+              disabled={ro || c.busy !== null}
+              disabledReason="当前不可操作"
+              onClick={() => {
+                const action = row.action!;
+                if (action.kind === 'remove') void c.act(what, () => removeComponent(row.id), c.restart);
+                else void c.act(what, () => installComponent(row.id, action.version));
+              }}
+            >
+              {VERB[row.action.kind]}
+            </Btn>
+          ) : null}
+        </span>
+      }
+    />
+  );
+}
+
+/** 组件: every component but the voice engine, with the index state and 刷新 on the head. */
+export function ComponentsSection({ c }: { c: Components }) {
+  const { ro } = useSettings();
+  const urlSet = c.body?.index.url_set ?? false;
   return (
     <SetSection
       title="组件"
       right={
         <span className={styles.head}>
-          <span className={styles.state} data-bad={failed || body?.index.state === 'failed' || undefined}>{failed ? '读取失败' : indexText(body)}</span>
+          <span className={styles.state} data-bad={c.failed || c.body?.index.state === 'failed' || undefined}>{c.failed ? '读取失败' : indexText(c.body)}</span>
           <Btn
             size="sm"
             icon="refresh"
-            loading={busy === '刷新'}
-            disabled={ro || busy !== null || !urlSet}
+            loading={c.busy === '刷新'}
+            disabled={ro || c.busy !== null || !urlSet}
             disabledReason={!urlSet ? '未配置组件目录' : '当前不可操作'}
-            onClick={() => void act('刷新', refreshComponents)}
+            onClick={() => void c.act('刷新', refreshComponents)}
           >
             刷新
           </Btn>
         </span>
       }
     >
-      {rows.map((row) => {
-        const what = row.action && `${VERB[row.action.kind]}${row.title}`;
-        const pct = row.job?.state === 'downloading' && row.job.fraction !== null ? Math.round(row.job.fraction * 100) : null;
-        return (
-          <SetRow
-            key={row.id}
-            id={`comp_${row.id}`}
-            title={row.title}
-            desc={row.note?.text}
-            descTone={row.note ? (row.note.bad ? 'bad' : 'attention') : undefined}
-            control={
-              <span className={styles.ctl}>
-                <span className={styles.meta}>
-                  {row.version && <span>{row.version}</span>}
-                  {row.bytes !== null && <span>{Math.max(1, Math.round(row.bytes / MB))} MB</span>}
-                </span>
-                {row.job ? (
-                  pct !== null ? (
-                    <span className={styles.progress}>
-                      <LoadBar fraction={pct / 100} variant="port" label={`${row.title} 下载进度`} />
-                      <span className={styles.pct}>{pct}%</span>
-                    </span>
-                  ) : (
-                    <span className={styles.job}>{RUNNING[row.job.state]}</span>
-                  )
-                ) : row.action && what ? (
-                  <Btn
-                    size="sm"
-                    variant={row.action.kind === 'remove' ? 'danger' : 'ghost'}
-                    label={what}
-                    loading={busy === what}
-                    disabled={ro || busy !== null}
-                    disabledReason="当前不可操作"
-                    onClick={() => {
-                      const action = row.action!;
-                      if (action.kind === 'remove') void act(what, () => removeComponent(row.id), restart);
-                      else void act(what, () => installComponent(row.id, action.version));
-                    }}
-                  >
-                    {VERB[row.action.kind]}
-                  </Btn>
-                ) : null}
-              </span>
-            }
-          />
-        );
-      })}
+      {c.rows.filter((row) => row.id !== VOICE_ENGINE).map((row) => <ComponentLine key={row.id} c={c} row={row} />)}
     </SetSection>
   );
 }

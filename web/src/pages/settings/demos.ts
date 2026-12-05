@@ -9,11 +9,19 @@ export const demos: Demo[] = [
   { name: 'agentdoff', params: { demo: 'agentdoff' } }, // 后台未连接：依赖 agentd 的组只读
   { name: 'configerr', params: { demo: 'configerr' } }, // config.json 读取失败 [打开配置文件]
   { name: 'speak', params: { group: 'speak' } },
-  { name: 'speak-local', params: { group: 'speak', demo: 'voice-local' } }, // GPT-SoVITS 引擎就绪
-  { name: 'speak-local-base', params: { group: 'speak', demo: 'voice-local-base' } }, // GPT-SoVITS 引擎：底模下载中
-  { name: 'speak-unsupported', params: { group: 'speak', demo: 'voice-unsupported' } }, // 语音输出：不支持：当前角色没带声音模型
-  { name: 'services-local', params: { group: 'services', demo: 'voice-local' } }, // 语音合成卡片：GPT-SoVITS 引擎就绪
-  { name: 'services-voice', params: { group: 'services', demo: 'voice-unsupported' } }, // 语音合成卡片：选了引擎，当前角色没带声音模型
+  { name: 'speak-builtin', params: { group: 'speak', demo: 'voice-builtin' } }, // GPT-SoVITS 接口应用内置就绪
+  { name: 'speak-builtin-base', params: { group: 'speak', demo: 'voice-builtin-base' } }, // 应用内置引擎：底模下载中
+  { name: 'speak-unsupported', params: { group: 'speak', demo: 'voice-builtin-nomodel' } }, // 语音输出：不支持：当前角色没带声音模型
+  { name: 'voice-builtin', params: { group: 'services', demo: 'voice-builtin' } }, // 语音合成卡片：GPT-SoVITS 接口，应用内置就绪
+  { name: 'voice-builtin-light', params: { group: 'services', demo: 'voice-builtin', theme: 'light' } },
+  { name: 'voice-builtin-base', params: { group: 'services', demo: 'voice-builtin-base' } }, // 应用内置：底模下载 42%
+  { name: 'voice-builtin-nomodel', params: { group: 'services', demo: 'voice-builtin-nomodel' } }, // 应用内置：当前角色没带声音模型
+  { name: 'voice-api', params: { group: 'services', demo: 'voice-api' } }, // GPT-SoVITS 接口，地址 http://127.0.0.1:9880 已连接
+  { name: 'voice-api-light', params: { group: 'services', demo: 'voice-api', theme: 'light' } },
+  { name: 'voice-openai', params: { group: 'services', demo: 'voice-openai' } }, // OpenAI 兼容接口，地址 http://127.0.0.1:8880 已连接
+  { name: 'voice-openai-light', params: { group: 'services', demo: 'voice-openai', theme: 'light' } },
+  { name: 'voice-sync', params: { group: 'services', demo: 'voice-sync' } }, // 口型同步接口已连接
+  { name: 'voice-sync-light', params: { group: 'services', demo: 'voice-sync', theme: 'light' } },
   { name: 'keys', params: { group: 'keys' } },
   { name: 'kernel', params: { group: 'kernel' } },
   { name: 'model', params: { group: 'kernel', demo: 'pi' } }, // Pi 用 Anthropic 的 API Key：模型提供方、模型、测试连接

@@ -532,8 +532,8 @@ describe('语音状态', () => {
   it('says on 语音合成 why a build with no TTS reads nothing out, without a 未接入 strip or the token row', () => {
     render(<Harness d={withTts(WIRE_TTS.off, { voiceProvider: 'gsv_remote' })}><SpeakGroup /></Harness>);
     expect(row()?.closest('[data-stub="PowerState"]')).toBeNull();
-    expect(row()?.textContent).toContain('GPT-SoVITS 服务');
-    expect(row()?.textContent).toContain('不支持：GPT-SoVITS 服务未填写地址');
+    expect(row()?.textContent).toContain('口型同步接口');
+    expect(row()?.textContent).toContain('不支持：口型同步接口未填写地址');
     expect(document.querySelector('[data-row="ttsToken"]')).toBeNull();
   });
 
@@ -548,7 +548,7 @@ describe('语音状态', () => {
   it('names the provider in use on 语音合成 with its state, and leads to 服务', async () => {
     const goRow = vi.fn();
     const { unmount } = render(<Harness d={withTts(WIRE_TTS.ready)} goRow={goRow}><SpeakGroup /></Harness>);
-    expect(row()?.textContent).toContain('GPT-SoVITS 服务');
+    expect(row()?.textContent).toContain('口型同步接口');
     expect(row()?.textContent).toContain('就绪');
     await click(within(row() as HTMLElement).getByRole('button', { name: '前往服务' }));
     expect(goRow).toHaveBeenCalledWith('svc_tts', 'services');
@@ -557,9 +557,9 @@ describe('语音状态', () => {
     expect(row()?.textContent).toContain('无法连接：连接断开');
   });
 
-  it('names GPT-SoVITS 引擎 for a character that speaks through it', () => {
+  it('names the built-in GPT-SoVITS 接口 for a character that speaks through it', () => {
     const { unmount } = render(<Harness d={withTts(WIRE_TTS_LOCAL.ready)}><SpeakGroup /></Harness>);
-    expect(row()?.textContent).toContain('GPT-SoVITS 引擎');
+    expect(row()?.textContent).toContain('GPT-SoVITS 接口 │ 应用内置');
     unmount();
     render(<Harness d={withTts(WIRE_TTS_LOCAL.base_downloading)}><SpeakGroup /></Harness>);
     expect(row()?.textContent).toContain('底模下载中');
@@ -601,14 +601,17 @@ describe('语音输出状态灯', () => {
   const tone = (k: VisualStateKey) => stateVisual(k).tone;
 
   it.each([
-    ['a ready service', WIRE_TTS.ready, 'ok', '会出声 │ GPT-SoVITS 服务'],
-    ['a cold service', WIRE_TTS.cold, 'ok', '会出声 │ GPT-SoVITS 服务'],
-    ['a ready engine', WIRE_TTS_LOCAL.ready, 'ok', '会出声 │ GPT-SoVITS 引擎'],
+    ['a ready service', WIRE_TTS.ready, 'ok', '会出声 │ 口型同步接口'],
+    ['a cold service', WIRE_TTS.cold, 'ok', '会出声 │ 口型同步接口'],
+    ['a ready engine', WIRE_TTS_LOCAL.ready, 'ok', '会出声 │ GPT-SoVITS 接口 │ 应用内置'],
+    ['a ready GPT-SoVITS 接口', { ...WIRE_TTS.ready, provider: 'gsv-api' }, 'ok', '会出声 │ GPT-SoVITS 接口'],
+    ['a ready OpenAI 兼容接口', { ...WIRE_TTS.ready, provider: 'openai-speech' }, 'ok', '会出声 │ OpenAI 兼容接口'],
     ['a probe', WIRE_TTS.probing, 'waiting', '检测中'],
     ['the base model downloading', WIRE_TTS_LOCAL.base_downloading, 'waiting', '底模下载中'],
     ['a package without a voice model', off('unsupported:no_model'), 'broken', '不支持：当前角色没带声音模型'],
     ['a character without a voice', off('unsupported:no_voice'), 'broken', '不支持：当前角色没有声线'],
-    ['a service without an address', WIRE_TTS.off, 'broken', '不支持：GPT-SoVITS 服务未填写地址'],
+    ['a service without an address', WIRE_TTS.off, 'broken', '不支持：口型同步接口未填写地址'],
+    ['a GPT-SoVITS 接口 with no voice for her', off('unsupported:no_api_voice'), 'broken', '不支持：还没指定 GPT-SoVITS 接口下的声线'],
     ['an engine not installed', off('not_configured:gsv_cpp'), 'broken', '不支持：GPT-SoVITS 引擎未安装'],
     ['an unreachable service', WIRE_TTS.unreachable, 'broken', '无法连接：连接断开'],
   ] as const)('says %s beside 语音输出', (_what, tts, state, text) => {

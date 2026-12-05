@@ -269,7 +269,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // `motion.tryGenerate`'s clips so far.
   let tries = 0;
   const saved: Record<SettingId, SettingValue> = {};
-  const services = fakeServices();
+  const services = fakeServices(hashQuery().get('demo'));
   // The plug-ins of the URL the app opened on stay on while it navigates.
   const plugins = demoPlugins(hashQuery().get('plugins'));
   const permissions: Record<PermissionKind, PermissionState> = {

@@ -4,6 +4,7 @@ import { Btn, Field } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
+import { SERVICE_NAME } from '../servicesDraft';
 import { SetRow } from '../SetRow';
 
 /** POST /voice/test `reason` → what the test row says. */
@@ -50,33 +51,34 @@ export function VoiceTestRow({ token, pending = false, indent }: { token: string
 }
 
 /**
- * The voice service card's token and test: the token goes to agentd and is never read back; the test may try the one on screen.
- * Both act on the running address, so they wait while the card has a draft.
+ * A voice interface's token (the OpenAI one's API Key) and test: the token goes to agentd and is never read back; the test may
+ * try the one on screen. Both act on the running address, so they wait while the card has a draft.
  */
-export function TtsSecretRows({ pending }: { pending: boolean }) {
+export function TtsSecretRows({ pending, service = 'tts' }: { pending: boolean; service?: 'tts' | 'tts_api' | 'tts_openai' }) {
   const { model, agentdOff, diag, reload } = useSettings();
   const [token, setToken] = useState('');
+  const what = service === 'tts_openai' ? 'API Key' : '令牌';
 
   const saveToken = () =>
-    void saveVoiceToken(token.trim()).then(
+    void saveVoiceToken(token.trim(), service === 'tts' ? undefined : service).then(
       () => {
         setToken('');
         reload('diag');
-        model.notify({ message: '令牌已保存', severity: 'success' });
+        model.notify({ message: `${what}已保存`, severity: 'success' });
       },
-      (e) => model.notify({ message: `未能保存令牌：${failure(e).text}`, severity: 'danger', persistent: true }),
+      (e) => model.notify({ message: `未能保存${what}：${failure(e).text}`, severity: 'danger', persistent: true }),
     );
 
   return (
     <>
       <SetRow
         id="ttsToken"
-        title="令牌"
-        desc={diag.voiceTokenSet ? '令牌已保存' : '令牌仅保存于后台服务，不予回显'}
-        info="令牌仅保存于后台服务；更改 GPT-SoVITS 服务地址后将自动清除旧令牌。"
+        title={what}
+        desc={diag.voiceTokenSet ? `${what}已保存` : `${what}仅保存于后台服务，不予回显`}
+        info={`${what}仅保存于后台服务；更改${SERVICE_NAME[service]}地址后将自动清除旧${what}。`}
         control={
           <>
-            <Field type="password" label="令牌" placeholder="粘贴令牌" value={token} disabled={agentdOff} onChange={setToken} />
+            <Field type="password" label={what} placeholder={`粘贴${what}`} value={token} disabled={agentdOff} onChange={setToken} />
             <Btn disabled={agentdOff || !token.trim() || pending} disabledReason={pending ? '请先点击底部「应用」保存上方更改' : undefined} onClick={saveToken}>
               保存
             </Btn>

@@ -241,7 +241,7 @@ export type WireDiagHooks = { claude: { installed: boolean | null; last_at: stri
 
 /** voice_provider.py VoiceState.wire; POST /voice/reset answers `{tts: WireVoice}`. retry_after_s: seconds left of the TTS negative cache, null when none. */
 export interface WireVoice {
-  provider: 'remote-ws' | 'local-gsv' | 'none';
+  provider: 'remote-ws' | 'local-gsv' | 'gsv-api' | 'openai-speech' | 'none';
   state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
   reason: string | null;
   retry_after_s: number | null;
@@ -289,12 +289,34 @@ export interface WireVoiceProfile {
   version: string | null;
 }
 
-/** GET /characters/:id/voice. service.reason: no_voice, no_tts, unreachable, timeout or http_<n>; null when the profiles were read. */
+/** A character's voice on the GPT-SoVITS 接口: weights and reference clip as the server names them (paths, or gsv.cpp/MLX voice names). */
+export interface WireGsvApiVoice {
+  gpt_weights: string;
+  sovits_weights: string;
+  ref_audio_path: string;
+  prompt_text: string;
+  prompt_lang: 'zh' | 'ja';
+}
+
+/** A character's voice on the OpenAI 兼容接口: the service's model and one of its voices. */
+export interface WireOpenaiVoice {
+  model: string;
+  voice: string;
+}
+
+/** GET /characters/:id/voice. service.reason: no_voice, no_tts, unreachable, timeout or http_<n>; null when the profiles were read.
+ *  gsv_api and openai_speech: her voice on those interfaces, null when never set; openai_voices: the OpenAI 兼容接口's voices. */
 export interface WireCharacterVoice {
   tuning: WireVoiceTuning;
   language: string | null;
   service: { profiles: WireVoiceProfile[]; reason: string | null };
+  gsv_api: WireGsvApiVoice | null;
+  openai_speech: WireOpenaiVoice | null;
+  openai_voices: string[];
 }
+
+/** PUT /characters/:id/voice: the tuning, and her voice on the interface in use when that is the GPT-SoVITS or OpenAI 兼容接口. */
+export type WireCharacterVoiceSave = Pick<WireCharacterVoice, 'tuning'> & Partial<Pick<WireCharacterVoice, 'gsv_api' | 'openai_speech'>>;
 
 /** POST /voice/preview: times in ms, pcm_base64 s16le mono at sample_rate, null when it failed. */
 export interface WireVoicePreview {
