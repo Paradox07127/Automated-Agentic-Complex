@@ -6,6 +6,7 @@
    "t_ms": 0,
    "c1": {
     "event": "snapshot",
+    "epoch": 1,
     "seq": 1,
     "turn_generation": 5,
     "behaviors": [],
