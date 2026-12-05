@@ -79,7 +79,7 @@ class LiveSettingsTest(unittest.TestCase):
     def state(self):
         s = self.server
         return {"interaction": (s.interaction, s.gate.interaction, s.gate.enabled, s.gate.same_cooldown,
-                                s.spatial.interaction, s.facing_decisions.interval),
+                                s.spatial.director.interaction, s.facing_decisions.interval),
                 "muted": s.muted,
                 "redact": s.egress.observed("a@b.example"), "consent": s.consent.snapshot()[0],
                 "vision": s.capture.vision}
@@ -112,7 +112,7 @@ class LiveSettingsTest(unittest.TestCase):
             with self.subTest(name):
                 self.put(interaction_preset=name)
                 s = self.server
-                self.assertEqual([s.interaction.name, s.gate.interaction.name, s.spatial.interaction.name], [name] * 3)
+                self.assertEqual([s.interaction.name, s.gate.interaction.name, s.spatial.director.interaction.name], [name] * 3)
                 self.assertEqual(s.diag_state()["interaction"]["name"], name)
                 self.assertEqual((s.gate.same_cooldown, s.gate.enabled), (same_cooldown, proactive))
                 self.assertEqual(s.facing_decisions.interval, 30)
@@ -132,7 +132,7 @@ class LiveSettingsTest(unittest.TestCase):
         spatial.set_interaction("quiet")
         spatial.set_interaction("quiet")
         self.assertEqual([attrs for kind, attrs in events if kind == "interaction.preset"], [{"preset": "quiet"}])
-        self.assertEqual(spatial.interaction.name, "quiet")
+        self.assertEqual(spatial.director.interaction.name, "quiet")
 
     def test_proactive_speech_off_and_on(self):
         gate = self.server.gate

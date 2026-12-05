@@ -147,7 +147,7 @@ class FullCoverTest(WindowSceneCase):
         self.assertEqual(self.post(5.0, scene([COVER]))["mask"], [], "dropped on a window she stands in front of it")
 
     def test_attached_full_cover_ends_the_seat(self):
-        self.sp.routine = Routine(rng=random.Random(3))
+        self.sp.director.routine = Routine(rng=random.Random(3))
         self.sp.capabilities = {"climb_window_top": None}
         self.sp.window_climb({"window_id": 202, "generation": 1})
         for _ in range(2):
@@ -372,24 +372,24 @@ class ClimbTest(WindowSceneCase):
         self.post(2, scene([{**over, "changed": "new"}], body=body))
         self.assertEqual(self.post(2.31, scene([over], body=body))["why"], "full_cover_give_way")
         self.post(2.4, scene([{**reach, "changed": "moved"}], body=body))
-        self.assertIsNone(self.sp._window_climb)
+        self.assertIsNone(self.sp.director._window_climb)
         self.post(2.4 + window_scene.NO_CLIMB_AFTER_GIVE_WAY, scene([reach], body=body))
-        self.assertEqual(self.sp._window_climb[0], (640, 1))
+        self.assertEqual(self.sp.director._window_climb[0], (640, 1))
 
     def test_a_reachable_window_she_stands_behind_is_the_climb_hint(self):
         body = {"x": 160, "y": 100, "w": 80, "h": 200}
         reach = window(640, 200, 0, 600, 400)
         self.post(1, scene([], body=body))
         self.post(2, scene([{**reach, "changed": "new"}], body=body))
-        self.assertEqual(self.sp._window_climb[0], (640, 1))
+        self.assertEqual(self.sp.director._window_climb[0], (640, 1))
         self.switches(stay_in_place=True)
         self.post(3, scene([reach], body=body))
-        self.assertIsNone(self.sp._window_climb)
+        self.assertIsNone(self.sp.director._window_climb)
         self.switches()
         self.post(4, scene([reach], body=body, window_drag=True))
-        self.assertIsNone(self.sp._window_climb)
+        self.assertIsNone(self.sp.director._window_climb)
         self.post(5, None)
-        self.assertIsNone(self.sp._window_climb)
+        self.assertIsNone(self.sp.director._window_climb)
 
     def test_switches_reduce_motion_and_window_push_pass_check_switches(self):
         good = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}

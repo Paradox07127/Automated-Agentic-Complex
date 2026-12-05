@@ -44,6 +44,7 @@ from observation.user_now import UserNow  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import parse_args  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
+from character import director  # noqa: E402
 from observation import spatial  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation import user_state  # noqa: E402
@@ -478,7 +479,7 @@ class ServerTest(unittest.TestCase):
         state = self.server.state = SayTest.her_state(self, 1, walks=2)  # 01:00, energy 0.2: tired
         state.on_event("dispatch_done")
         state.on_event("dispatch_done")  # valence 0.5: well above the baseline
-        view, kinds = self.server.state_view, list(spatial.TICK_TYPES)
+        view, kinds = self.server.state_view, list(director.TICK_TYPES)
         neutral = ([1.0] * len(kinds), 1.0, (0.4, 0.7), 1.0, "normal")
         read = lambda: (view.weights(kinds), view.walk_scale(), view.intensity_range(),  # noqa: E731
                         view.comment_scale(), view.mood_label("normal"))
@@ -2986,7 +2987,7 @@ class CharacterSwitchTest(FeedServerCase):
                                   "project": "/repo", "session_id": session, "detail": None})
         stop = threading.Event()
         self.addCleanup(stop.set)
-        self.server.spatial._next_tick = 0  # the first random tick is due now, not 60-120 s after run()
+        self.server.spatial.director._next_tick = 0  # the first random tick is due now, not 60-120 s after run()
         with unittest.mock.patch.object(spatial, "POLL", 0.01):
             loop = threading.Thread(target=self.server.spatial.run, args=(stop, self.server.polls_paused),
                                     daemon=True)

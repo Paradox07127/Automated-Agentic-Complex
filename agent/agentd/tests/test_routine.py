@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character import behavior, routine  # noqa: E402
+from character import behavior, director, routine  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
 from character.routine import ACTS, NO_REPEAT, Routine  # noqa: E402
 from observation import spatial  # noqa: E402
@@ -95,12 +95,12 @@ class SitVariantTest(unittest.TestCase):
         rng = random.Random(2)
         for activity in ("editing_code", "reading", "watching_video", "typing", None):
             with self.subTest(activity=activity):
-                seen = {spatial.sit_variant(activity, rng) for _ in range(200)}
+                seen = {director.sit_variant(activity, rng) for _ in range(200)}
                 self.assertEqual(seen, {"tea", "read", "still", None})
 
     def test_the_activity_still_weighs_its_own_variant_up(self):
         rng = random.Random(2)
-        reading = [spatial.sit_variant("reading", rng) for _ in range(400)]
+        reading = [director.sit_variant("reading", rng) for _ in range(400)]
         self.assertGreater(reading.count("read"), reading.count("tea"))
 
 
@@ -223,7 +223,7 @@ class DayTest(unittest.TestCase):
         climb, = sp.running()
         self.assertEqual((climb["type"], climb["target"]["window_id"], climb["trigger"]["event"]),
                          ("climb_window_top", 202, "window_rim"))
-        self.assertLess(self.now, sp._next_tick)
+        self.assertLess(self.now, sp.director._next_tick)
 
     def test_climb_hint_expires_changes_generation_and_respects_user_activity(self):
         for barrier in ("typing", "fullscreen", "user_speaking", "closed", "expired", "reopened", "disabled"):
@@ -237,7 +237,7 @@ class DayTest(unittest.TestCase):
                 elif barrier == "closed":
                     sp.window_climb(None)
                 elif barrier == "expired":
-                    self.now += spatial.CLIMB_LEASE
+                    self.now += director.CLIMB_LEASE
                 elif barrier == "reopened":
                     sp.window_climb({"window_id": 202, "generation": 2})
                 elif barrier == "disabled":
@@ -260,7 +260,7 @@ class DayTest(unittest.TestCase):
     def test_night_quiet_is_a_rest_and_no_routine(self):
         sp = self.spatial(random.Random(3))
         self.now = local(23, 30)
-        sp._next_tick = self.now
+        sp.director._next_tick = self.now
         self.s.update(activity="unknown", idle_s=spatial.QUIET)
         for _ in range(120):
             self.now += 5.0

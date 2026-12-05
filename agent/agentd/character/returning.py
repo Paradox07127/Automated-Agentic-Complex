@@ -6,7 +6,7 @@ import logging
 import threading
 import time
 
-from observation.spatial import RETURN_ROWS
+from character.director import RETURN_ROWS
 
 LOG = logging.getLogger(__name__)
 SHORT = 120.0  # seconds away under which a return plays nothing

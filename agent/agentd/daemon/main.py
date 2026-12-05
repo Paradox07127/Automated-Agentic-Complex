@@ -507,7 +507,7 @@ def main(secret_store=None):
     server.load_receipts(store_db, lock=store_lock)
     server.trace = TraceStore(store_db, lock=store_lock, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
-    server.spatial.parked = lambda on: server.desk.span("edge", on)
+    server.spatial.director.parked = lambda on: server.desk.span("edge", on)
     from motion.performer import Performer
     from mocap.service import MocapService
     generation = plugins.on("motion_generation")
@@ -534,7 +534,7 @@ def main(secret_store=None):
         server.state = CharacterState(store_db, lambda cid: repository.load_card(cid).get("state_profile"))
         server.state.retention = server.history_retention
         server.state.use(args.character)
-    server.spatial.state = server.state_view
+    server.spatial.director.state = server.state_view
     server.spatial.stage = lambda: server.user_now.snapshot()["stage"]
     server.spatial.avatar_visible = lambda: server.avatar["visible"]
     server.spatial.keep(paths.spatial(state_dir))
@@ -666,7 +666,7 @@ def main(secret_store=None):
                                  report_time=server.rituals.report_time, egress=egress,
                                  work_allowed=lambda row: work_row_allowed(server, row),
                                  absent=lambda: server.user_now.snapshot()["absence"] is not None)
-    server.behavior = Behavior(server.situation, server.registry.set_activity, routine=server.spatial.routine,
+    server.behavior = Behavior(server.situation, server.registry.set_activity, routine=server.spatial.director.routine,
                                speaking=lambda: server.speech is not None and server.speech.busy(),
                                state=server.state_view)
     server.behavior.on_decision = server._decision

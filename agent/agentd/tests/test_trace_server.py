@@ -596,7 +596,7 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
     def test_automatic_text_turn_motion_receipts_share_the_original_trace_and_settle(self):
         generation = self.server.turn_generation
         trace = self.server._open_trace("turn-think", generation, "text", "核对预算")
-        self.server.spatial._next_tick = self.server.clock() + 600
+        self.server.spatial.director._next_tick = self.server.clock() + 600
         self.server.busy = lambda: True
         self.server.spatial.poll()
         [think] = self.server.spatial.running()

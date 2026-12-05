@@ -8,7 +8,8 @@ import support  # noqa: F401
 from character.desk_log import TICK, DeskLog
 from character.routine import Routine
 from infra.store import DataLifecycle, open_store
-from observation.spatial import EDGE, Spatial
+from character.director import EDGE
+from observation.spatial import Spatial
 from sessions.registry import Registry
 
 
@@ -88,8 +89,8 @@ class EdgeParkingTest(unittest.TestCase):
                      'typing': False, 'session': None, 'state': 'idle', 'related': [], 'window_id': 101}
         self.spatial = Spatial(lambda: dict(situation), self.registry.publish_event, lambda: 3, 7, clock=lambda: self.now,
                                stage=lambda: self.stage, routine=Routine())
-        self.spatial.parked = lambda on: self.desk.span('edge', on)
-        self.spatial._next_tick = self.now + 10_000
+        self.spatial.director.parked = lambda on: self.desk.span('edge', on)
+        self.spatial.director._next_tick = self.now + 10_000
 
     def behaviors(self):
         return [m for m in self.registry.intents_since(0) if m.get('event') == 'behavior']

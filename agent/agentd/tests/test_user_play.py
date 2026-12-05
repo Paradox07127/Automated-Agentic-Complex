@@ -5,6 +5,7 @@ import unittest.mock
 
 import support  # noqa: F401
 
+from character import director  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_server import EVENTS, HOOK  # noqa: E402
 from test_spatial import T0, ServerCase, SpatialCase, local  # noqa: E402
@@ -15,7 +16,7 @@ USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting"
 class UserPlayTest(SpatialCase):
     def setUp(self):
         super().setUp()
-        self.spatial._next_tick = T0 + 10_000  # no random tick unless a test asks for one
+        self.spatial.director._next_tick = T0 + 10_000  # no random tick unless a test asks for one
 
     def sits(self):
         return [m for m in self.sent if m["type"] == "sit"]
@@ -28,7 +29,7 @@ class UserPlayTest(SpatialCase):
         """Her rest on a quiet desk the user left, running."""
         self.now = local(14)
         self.step(0, idle_s=0.0, absence={"id": "1-1", "since": self.now})
-        self.step(spatial.AWAY_REST, idle_s=spatial.AWAY_REST)
+        self.step(director.AWAY_REST, idle_s=director.AWAY_REST)
         [sit] = self.sits()
         self.assertEqual(self.receipts(sit["behavior_id"])[-1], ("running", None))
         return sit
@@ -44,7 +45,7 @@ class UserPlayTest(SpatialCase):
         self.assertEqual(self.holding(self.sent), [sit["behavior_id"]], "no sit, walk or hold while the user's action plays")
         self.assertEqual(self.holding(self.spatial.running()), [])
         s = self.spatial.observe()
-        for spec in (self.spatial._posture(s, self.now), spatial._spec("short_walk", None, "tick", None, 0, ("full_body",),
+        for spec in (self.spatial.director._posture(s, self.now), spatial._spec("short_walk", None, "tick", None, 0, ("full_body",),
                                                                         ("user_drag",), 0.3, 20.0)):
             self.assertEqual(self.spatial.admit(spec, s, self.now), (False, "user_play"))
         self.assertValid()

@@ -366,7 +366,7 @@ class PresetTest(unittest.TestCase):
                 spatial = Spatial(lambda: dict(situation), registry.publish_event, lambda: 1, 7,
                                   clock=lambda: now[0], interaction_preset=name, routine=Routine())
                 spatial.begin()
-                left = spatial._next_tick - now[0]
+                left = spatial.director._next_tick - now[0]
                 self.assertGreaterEqual(left, 60 * preset(name).random_tick_scale)
                 self.assertLessEqual(left, 120 * preset(name).random_tick_scale)
                 spatial.poll()
@@ -377,7 +377,7 @@ class PresetTest(unittest.TestCase):
     def test_server_echoes_effective_preset_and_wires_spatial(self):
         server = AgentdServer(("127.0.0.1", 0), "hook", "ui", interaction_preset="active")
         try:
-            self.assertEqual(server.spatial.interaction.name, "active")
+            self.assertEqual(server.spatial.director.interaction.name, "active")
             self.assertEqual(server.gate.same_cooldown, 300)
             block = server.diag_state()["interaction"]
             self.assertEqual(block["name"], "active")
