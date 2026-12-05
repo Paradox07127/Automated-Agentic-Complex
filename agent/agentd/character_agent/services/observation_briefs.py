@@ -388,7 +388,7 @@ class ObservationBriefs:
                                   (ident,self.server.character)).fetchone()
         return {'id':ident,'state':raw[0],'period':raw[1],'date':raw[2]} if raw else None
 
-    def _run_once(self, period, date, *, manual_retry=False):
+    def _run_once(self, period, date, *, manual_retry=False, automatic=False):
         if not self.allowed() or self.memory.paused() or not self.settings()['enabled']: return {'state':'disabled'}
         config = self.settings()
         now = self.clock()
@@ -405,8 +405,10 @@ class ObservationBriefs:
         validation_sources=list({s['source_id']:s for s in [*sources,*getattr(self,'_event_sources',[])]}.values())
         deps = [{'kind':s['kind'],'id':s['id'],'hash':digest(s),'stored_hash':s['stored_hash']} for s in validation_sources]
         def valid():
+            # A scheduled brief stops when she is hidden or observation pauses; one the user asked for does not.
             return self.allowed() and self.server.character==character and self.server.consent.snapshot()[1]==consent \
-                and self.epoch==epoch and self.memory.content_epoch==memory_epoch
+                and self.epoch==epoch and self.memory.content_epoch==memory_epoch \
+                and not (automatic and self.server.screen_paused())
         with self.lock:
             old = self.db.execute('SELECT state,attempts,updated_at FROM observation_briefs WHERE id=?',(ident,)).fetchone()
             if old and old[0]=='dismissed': return {'id':ident,'state':'dismissed'}
@@ -504,10 +506,10 @@ class ObservationBriefs:
         def work():
             try:
                 for period,date,deferred in periods:
-                    if self.server.character!=character or self.epoch!=epoch: break
+                    if self.server.character!=character or self.epoch!=epoch or self.server.screen_paused(): break
                     if deferred and meter is not None and not meter.admit('observation_brief'):
                         break
-                    try: self._run_once(period,date)
+                    try: self._run_once(period,date,automatic=True)
                     except Exception: LOG.exception('observation_brief_failed')  # persisted bounded retry; never stop the registry ticker
             finally: self.worker_lock.release()
         threading.Thread(target=work,name='role-observation-brief',daemon=True).start()

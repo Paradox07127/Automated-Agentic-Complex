@@ -1096,6 +1096,17 @@ class ObservationTests(unittest.TestCase):
             self.assertEqual(self.o.interval(),600);self.assertIsNone(self.o.next_scope(0))
         finally: self.db.set_trace_callback(None);self.o.clock=time.time
 
+    def test_a_return_to_an_earlier_screen_is_read_again(self):
+        self.ready();failed=self.source();self.reply=self.finding(failed)
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        built=self.source(self.BUILT);self.reply=self.finding(built,'Build succeeded',state='result_observed')
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        again=self.source();self.assertNotEqual(again,failed)
+        self.assertIsNotNone(self.db.execute(CHANGED_PENDING,(self.o.character,)).fetchone())
+        self.reply=self.finding(again)
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        self.assertEqual(self.o.context()['tasks'][0]['state'],'blocked')
+
     LOG='Compile failed: missing RenderTarget declaration\n'+'build step ok\n'*40
     # Differs from source()'s default text by more than SMALL_CHANGE_CHARS.
     BUILT='Build succeeded\n'+'test passed\n'*20
@@ -1152,20 +1163,21 @@ class ObservationTests(unittest.TestCase):
         self.source(self.LOG+'tiny',key='xcode')
         self.o.clock=lambda:now+116;self.assertTrue(due())
 
-    def test_a_text_already_read_from_its_window_makes_no_model_call(self):
-        # A window going back to what it showed before (Claude's bare focused prompt between its full views) is not new.
+    def test_a_window_back_at_an_earlier_text_is_read_again(self):
+        # Only the text last read from the window counts as seen: a failure that returns after a success is new.
         now=time.time();due=self.interpreted(now)
         self.o.clock=lambda:now+70;built=self.source(self.BUILT)
         self.reply=self.finding(built,'Build succeeded',state='result_observed');self.o.run_once()
         self.assertEqual(self.attempts(),2)
-        self.o.clock=lambda:now+200;self.source(self.LOG)
+        self.o.clock=lambda:now+200;again=self.source(self.LOG)
         self.assertEqual(self.o.backlog_count(),1)
+        self.reply=self.finding(again)
         self.o.clock=lambda:now+1000;self.tick()
-        self.assertEqual(self.attempts(),2)
+        self.assertEqual(self.attempts(),3)
         self.o.clock=lambda:now+1010;self.source(self.LOG+'new failure: linker error in Renderer.swift\n'*5)
         self.o.clock=lambda:now+1100;self.assertTrue(due())
 
-    def test_an_input_value_already_read_makes_no_model_call(self):
+    def test_an_input_value_typed_again_after_another_is_read_again(self):
         now=time.time();self.ready();self.o.clock=lambda:now
         typed=lambda text,n:self.o.ingest('input_event',text,source_key='prompt',
             metadata={'app':'Xcode','bundle_id':'fixture.editor','window_id':7,'kind':'value','label':'Prompt','id':n})
@@ -1174,7 +1186,7 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.attempts(),2)
         self.o.clock=lambda:now+140;typed('fix the build',3)
         self.o.clock=lambda:now+1000;self.tick()
-        self.assertEqual(self.attempts(),2)
+        self.assertEqual(self.attempts(),3)
 
     def test_a_control_tree_change_runs_but_a_changed_value_waits(self):
         now=time.time();due=self.interpreted(now,nodes=[{'role':'AXStaticText','value':'a'}])

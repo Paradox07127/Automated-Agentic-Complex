@@ -338,6 +338,15 @@ class BriefTests(unittest.TestCase):
         with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
             self.service.tick(); thread.assert_called_once()
 
+    def test_hiding_during_a_due_brief_discards_it_and_starts_no_other(self):
+        self.ready(); self.segment(); self.segment('week', date='2026-10-21'); self.reply = self.findings()
+        self.during = lambda: self.server.set_avatar(False, 'user')
+        with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
+            self.service.tick()
+            thread.call_args.kwargs['target']()
+        self.assertEqual(len(self.sessions), 1)
+        self.assertEqual(self.service.list(), [])
+
     def test_stored_settings_ignore_unknown_fields(self):
         self.ready()
         self.service.memory.set_setting('observation_brief_settings', dump({'weekly': False, 'hour': 9}))

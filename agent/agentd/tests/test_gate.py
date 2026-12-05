@@ -346,13 +346,15 @@ class GateDayStoreTest(unittest.TestCase):
         self.assertEqual((again.quiet_settings, again.quiet), ((False, [[23 * 60, 7 * 60]]), []))
         self.assertIsNone(again.check("comment", NOON.replace(hour=23)))
 
-    def test_stored_whole_hour_quiet_ranges_read_as_the_default(self):
-        with contextlib.closing(open_store(self.path)) as db, db:
-            db.executemany("INSERT INTO proactive_settings (key, value) VALUES (?, ?)",
-                           [("quiet_enabled", "true"), ("quiet_ranges", "[[23, 7]]")])
-        g = self.gate()
-        self.assertEqual((g.quiet_settings, g.quiet), ((False, [[22 * 60, 8 * 60]]), []))
-        self.assertIsNone(g.check("comment", NOON.replace(hour=23)))
+    def test_stored_whole_hour_quiet_ranges_read_as_the_default_and_keep_the_switch(self):
+        for enabled, quiet, reason in (("true", [[22 * 60, 8 * 60]], "quiet_hours"), ("false", [], None)):
+            with self.subTest(enabled=enabled):
+                with contextlib.closing(open_store(self.path)) as db, db:
+                    db.executemany("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES (?, ?)",
+                                   [("quiet_enabled", enabled), ("quiet_ranges", "[[23, 7]]")])
+                g = self.gate()
+                self.assertEqual((g.quiet_settings, g.quiet), ((enabled == "true", [[22 * 60, 8 * 60]]), quiet))
+                self.assertEqual(g.check("comment", NOON.replace(hour=23)), reason)
 
     def test_only_the_last_seven_days_are_kept(self):
         g, now = self.gate(), datetime.datetime.now()

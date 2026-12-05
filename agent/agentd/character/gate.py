@@ -83,9 +83,11 @@ class Gate:
                 return self._quiet
             rows = dict(self.db.execute("SELECT key, value FROM proactive_settings"
                                         " WHERE key IN ('quiet_enabled', 'quiet_minute_ranges')").fetchall())
-        if len(rows) < 2:
+        if "quiet_enabled" not in rows:
             return self._quiet
-        return rows["quiet_enabled"] == "true", json.loads(rows["quiet_minute_ranges"])
+        # Old whole-hour ranges are not migrated; their switch still holds.
+        ranges = json.loads(rows["quiet_minute_ranges"]) if "quiet_minute_ranges" in rows else self._quiet[1]
+        return rows["quiet_enabled"] == "true", ranges
 
     @property
     def quiet(self):

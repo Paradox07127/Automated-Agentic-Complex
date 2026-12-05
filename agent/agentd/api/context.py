@@ -262,6 +262,8 @@ class ContextInputMixin:
                      or body["type"] == "page" and isinstance(body.get("text"), str)
                      or body["type"] == "selection" and isinstance(body.get("text"), str) and body["text"].strip())):
             return self._json(400, {"error": "invalid_browser"})
+        if self.server.paused_at(body["ts"]):
+            return self._json(200, {})
         generation = store.context_generation  # before consent, so a revocation in between drops the text
         # Enforce the switch again: an older extension or a policy response in flight cannot bypass it.
         if body["type"] in ("page", "selection") and not self.server.page_text_allowed():
