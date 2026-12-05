@@ -156,12 +156,12 @@ test('input counts come from the helper counters, and restart from zero when the
   await t.second();
   keys = 1004;
   await t.second();
-  assert.equal((t.posts[1]!.input as Record<string, unknown>).keys_10s, 4);
+  assert.equal((t.posts.at(-1)!.input as Record<string, unknown>).keys_10s, 4);
   t.sampler.helper(false);
   t.sampler.helper(true);
   keys = 3;
   await t.second();
-  assert.equal((t.posts[2]!.input as Record<string, unknown>).keys_10s, 0);
+  assert.equal((t.posts.at(-1)!.input as Record<string, unknown>).keys_10s, 0);
 });
 
 test('heartbeats during a beat in flight start one beat right after it, not one each', async () => {
