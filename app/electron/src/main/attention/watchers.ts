@@ -305,8 +305,8 @@ export interface RecorderOptions {
   ownPids(): readonly number[];
   /** shellPlan of the plug-ins agentd runs with, read each time agentd starts. */
   plan(): ReadonlySet<Subsystem>;
-  /** The attention sampler, whose `user.paused` stops both recorders; null without one. */
-  attention(): { readonly user: UserAnswer } | null;
+  /** The attention sampler: both recorders run only while its `reading` says agentd confirmed its intake is on; null without one. */
+  attention(): { readonly reading: boolean } | null;
   log(line: string): void;
   /** Tests drive the timers. */
   clock?: { every(ms: number, fn: () => void): () => void };
@@ -327,7 +327,8 @@ export interface ShellRecorders {
 export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
   if (o.argv.includes('--no-attention')) return null;
   const clock = o.clock ?? { every };
-  const intakePaused = () => o.attention()?.user.paused ?? false;
+  // Until agentd answers, its intake may be paused: the recorders wait.
+  const intakePaused = () => !(o.attention()?.reading ?? false);
   const timeline = new TimelineRecorder({
     helper: o.helper,
     post: async (body) => {

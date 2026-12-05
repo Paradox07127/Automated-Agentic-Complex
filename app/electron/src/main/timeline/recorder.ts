@@ -17,7 +17,7 @@ export interface TimelinePorts {
   blacklist(): BlacklistRules;
   /** Read at each record and tick. */
   policy(): TimelinePolicy;
-  /** AttentionSampler.user.paused, read at each tick, action, read and window change: agentd's screen intake is off, so
+  /** Not AttentionSampler.reading, read at each tick, action, read and window change: intake off or unconfirmed, so
    *  `input.actions` is off. */
   intakePaused(): boolean;
   /** This shell's processes (main and helper), never recorded. */

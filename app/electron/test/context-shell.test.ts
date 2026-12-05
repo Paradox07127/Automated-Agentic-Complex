@@ -42,7 +42,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
   let clock = 1_763_539_200_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const state = { settings: o.settings ?? { share_window_text: true, share_screenshots: true },
-    attention: null as { user: UserAnswer } | null };
+    attention: null as { user: UserAnswer; reading: boolean } | null };
   const requests: [string, Record<string, unknown>][] = [];
   const posts: [string, Record<string, unknown>][] = [];
   const logs: string[] = [];
@@ -203,7 +203,7 @@ test('the automatic reads follow the attention sampler\'s answer; without a samp
   const s = setup({ settings: { share_window_text: true } });
   const reads = () => s.ops().filter((op) => op === 'ax.window_text').length;
   try {
-    s.state.attention = { user: { ...NO_ANSWER, presence: 'locked', stage: 'offstage', absence: { id: '1795280400000-1', since: 0 } } };
+    s.state.attention = { user: { ...NO_ANSWER, presence: 'locked', stage: 'offstage', absence: { id: '1795280400000-1', since: 0 } }, reading: true };
     s.context!.agentd(true);
     await s.beat();
     await s.beat();
@@ -211,6 +211,23 @@ test('the automatic reads follow the attention sampler\'s answer; without a samp
     s.state.attention = null;
     await s.beat();
     assert.equal(reads(), 1, 'no sampler: present, and the absence it saw is over');
+  } finally {
+    s.context!.stop();
+    s.done();
+  }
+});
+
+test('before agentd answers whether its intake is paused, a feed request is refused and no window is read', async () => {
+  const s = setup();
+  try {
+    s.state.attention = { user: NO_ANSWER, reading: false };
+    s.context!.agentd(true);
+    await s.request('image', 'r1');
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }]);
+    assert.equal(s.ops().includes('capture.window'), false);
+    s.state.attention = { user: NO_ANSWER, reading: true };
+    await s.request('image', 'r2');
+    assert.equal(imagePosts(s.posts).at(-1)!.jpeg_base64, 'SlBFRw==');
   } finally {
     s.context!.stop();
     s.done();

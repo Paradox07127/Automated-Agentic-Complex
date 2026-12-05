@@ -21,8 +21,9 @@ export interface ShellContextOptions {
   agentd: Pick<AgentdApi, 'json'>;
   /** config.json as saved now; `{}` when it cannot be read. */
   settings(): Record<string, unknown>;
-  /** The attention sampler, whose `user` the automatic reads follow; null without one. */
-  attention(): { readonly user: UserAnswer } | null;
+  /** The attention sampler, whose `user` the automatic reads follow, paused until `reading` says agentd confirmed its intake
+   *  is on; null without one. */
+  attention(): { readonly user: UserAnswer; readonly reading: boolean } | null;
   /** Asks the attention sampler for a beat now; the capturer reads on beats and AX notifications. */
   refreshAttention(): void;
   ownPids(): readonly number[];
@@ -97,7 +98,10 @@ export function shellContext(o: ShellContextOptions): ShellContext | null {
     helper: o.helper, axWatch: o.axWatch, post: agentdPost(o.agentd), blacklist: () => o.blacklist.rules(),
     // `store.saved()` nil is the default policy, `contextPolicy({})`.
     policy: () => contextPolicy(o.settings()),
-    user: () => o.attention()?.user ?? NO_ANSWER,
+    user: () => {
+      const a = o.attention();
+      return a === null ? NO_ANSWER : a.reading ? a.user : { ...a.user, paused: true };
+    },
     refreshAttention: o.refreshAttention,
     ownPids: o.ownPids, newId: () => randomUUID().toUpperCase(), now: clock.now, after: clock.after, log: o.log,
   });

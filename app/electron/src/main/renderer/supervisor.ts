@@ -167,8 +167,9 @@ export function rendererArguments(o: LaunchInput): string[] {
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
   args.push(...renderArguments(settings, o.captureDir));
   args.push(...sceneArguments(settings, viewport, config.supportDir));
-  // efw excludes itself from capture only when passed 1; macOS hides her while the screen is recorded.
-  if (o.platform === 'windows') args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture === true ? '1' : '0');
+  // efw excludes itself from capture only when passed 1; unsaved is on, as the settings page shows it. macOS hides her while
+  // the screen is recorded.
+  if (o.platform === 'windows') args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture !== false ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));
   if (o.socketPath !== null) args.push('--agentic-complex-host-socket', o.socketPath);
   if (o.previewRendezvous !== undefined) args.push('--agentic-complex-preview-rendezvous', o.previewRendezvous);

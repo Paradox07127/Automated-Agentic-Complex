@@ -95,14 +95,15 @@ test("the renderer's command line: fixed head, remembered state, render settings
   }
 });
 
-test('on Windows the renderer always gets --agentic-complex-hide-on-screen-capture, off unless the setting is on; macOS never', () => {
+test('on Windows the renderer always gets --agentic-complex-hide-on-screen-capture, on unless the setting is off; macOS never', () => {
   const s = setup('', { characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app', avatar_args: ['--package', 'C:\\p'] }] });
   try {
     const args = (platform: 'mac' | 'windows', settings: Record<string, unknown>) => rendererArguments({ config: s.config, character: 'aster',
       parentPid: 42, startupPath: '/x', socketPath: '\\\\.\\pipe\\p', captureDir: '/p', settings, state: {}, platform });
     const flag = '--agentic-complex-hide-on-screen-capture';
     const value = (a: string[]) => (a.includes(flag) ? a[a.indexOf(flag) + 1] : null);
-    assert.equal(value(args('windows', {})), '0');
+    // Unsaved, the setting is on, as the settings page shows it.
+    assert.equal(value(args('windows', {})), '1');
     assert.equal(value(args('windows', { hide_on_screen_capture: false })), '0');
     assert.equal(value(args('windows', { hide_on_screen_capture: true })), '1');
     assert.equal(value(args('mac', { hide_on_screen_capture: true })), null);

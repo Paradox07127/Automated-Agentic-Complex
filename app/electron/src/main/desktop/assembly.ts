@@ -188,6 +188,8 @@ export class DesktopAssembly {
   private unlisten: Cancel[] = [];
   private stopOutsideClicks: Cancel | null = null;
   private presenceWanted = false;
+  /** `showPresence` at the last `pushState`; null before the first. */
+  private presenceShown: boolean | null = null;
 
   constructor(options: DesktopOptions) {
     this.o = options;
@@ -322,7 +324,12 @@ export class DesktopAssembly {
     this.syncPresenceDemand();
     const dock = this.dockView();
     this.dockSent = JSON.stringify(dock);
-    this.state.send({ ...this.o.state(), dock, unread: this.unread.view() });
+    const state = this.o.state(), presenceShown = state.showPresence !== false;
+    // 状态图标 turned off closes the status column; turned on, it comes back while she shows.
+    if (!presenceShown && this.panels.chip.loaded) this.panels.chip.stop();
+    else if (presenceShown && this.presenceShown === false && this.started && !this.o.avatarHidden()) this.panels.chip.start();
+    this.presenceShown = presenceShown;
+    this.state.send({ ...state, dock, unread: this.unread.view() });
   }
 
   /** `desktop.onRecent` goes out with 最近播报's rows now. */
@@ -502,7 +509,7 @@ export class DesktopAssembly {
 
   private wakeForLine(event: StreamEvent): void {
     for (const kind of ['bubble', 'chip'] as const) {
-      if (kind === 'chip' && this.o.avatarHidden()) continue;
+      if (kind === 'chip' && !this.chipWanted()) continue;
       if (!this.panels[kind].loaded) {
         this.openingFeed[kind] = [];
         if (kind === 'bubble') this.wakeBubble();
@@ -573,7 +580,7 @@ export class DesktopAssembly {
       this.failingSince ??= now;
       if (this.started && now - this.failingSince >= PRESENCE_OFFLINE_MS) {
         this.presence.send({ offline: true });
-        if (!this.o.avatarHidden()) this.panels.chip.start();
+        if (this.chipWanted()) this.panels.chip.start();
       }
     } finally {
       this.presenceInFlight = false;
@@ -587,7 +594,12 @@ export class DesktopAssembly {
   private presentPresence(p: Record<string, unknown>): void {
     if (p.thought && p.proactive_speech !== false) this.wakeBubble();
     // The status column always holds her face: a reaped chip comes back with the next presence.
-    if (!this.o.avatarHidden() && !this.panels.chip.loaded) this.panels.chip.start();
+    if (!this.panels.chip.loaded && this.chipWanted()) this.panels.chip.start();
+  }
+
+  /** The status column runs while she shows and 状态图标 (`desktop.onState`'s `showPresence`) is on. */
+  private chipWanted(): boolean {
+    return !this.o.avatarHidden() && this.o.state().showPresence !== false;
   }
 
   /** The presence poll timer runs, between start and stop, only while there is no feed or the feed is failing. */
@@ -752,7 +764,7 @@ export class DesktopAssembly {
       }],
       ['desktop.unread', ([item]) => {
         this.unread.add(parseUnread(item));
-        if (!this.o.avatarHidden()) this.panels.chip.start();
+        if (this.chipWanted()) this.panels.chip.start();
         this.pushState();
         return null;
       }],

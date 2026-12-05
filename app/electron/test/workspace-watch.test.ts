@@ -119,7 +119,7 @@ test('shellWatchers and shellRecorders share one workspace.watch registration an
     ...common,
     axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(STATE_DIR, 'blacklist.json')),
     agentd: { request: async () => ({ status: 202, body: Buffer.alloc(0) }) },
-    attention: () => ({ user: NO_ANSWER }),
+    attention: () => ({ reading: true }),
   })!;
   watchers.helper(true);
   recorders.helper(true);

@@ -23,7 +23,7 @@ export interface ActivityPorts {
   blacklist(): BlacklistRules;
   /** Read at each notification and tick: `share_typed_text`, `sense_input_counts`, `redact_sensitive`. */
   policy(): ActivityPolicy;
-  /** AttentionSampler.user.paused, read at each tick and notification: agentd's screen intake is off, so nothing is watched. */
+  /** Not AttentionSampler.reading, read at each tick and notification: agentd's screen intake is off or not yet confirmed on, so nothing is watched. */
   intakePaused(): boolean;
   /** This shell's processes (main and helper), never watched. */
   ownPids(): readonly number[];

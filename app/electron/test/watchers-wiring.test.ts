@@ -57,10 +57,10 @@ const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 
 function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; platform?: 'mac' | 'windows'; frontFullscreen?: boolean;
   observation?: Observed | null; helper?: Record<string, HelperAnswer>; plan?: ReadonlySet<Subsystem>;
-  user?: Partial<UserAnswer> } = {}) {
+  user?: Partial<UserAnswer> | null } = {}) {
   let clock = 0;
-  /** The sampler's last `/user/coarse` answer. */
-  let user: UserAnswer = { ...NO_ANSWER, ...o.user };
+  /** The sampler's last `/user/coarse` answer; null before agentd's first. */
+  let user: UserAnswer | null = o.user === null ? null : { ...NO_ANSWER, ...o.user };
   const answers = { ...HELPER, ...o.helper };
   let cursor = { x: 0, y: 0 };
   let lastCursorHit = false;
@@ -96,7 +96,8 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
     plan: () => o.plan ?? AWARE,
     cursor: () => cursor,
     ownPids: () => [77],
-    attention: () => ({ reflex: null, systemPaused: false, frontFullscreen: o.frontFullscreen ?? false, user }),
+    attention: () => ({ reflex: null, systemPaused: false, frontFullscreen: o.frontFullscreen ?? false, user: user ?? NO_ANSWER,
+      reading: user !== null && !user.paused }),
     keyIdle: () => 60,
     avatarHidden: () => hidden,
     setHidden: (h, reason) => { hides.push([h, reason]); hidden = h; },
@@ -213,6 +214,19 @@ test('the sampler\'s paused answer stops both recorders at their next tick, and 
   assert.deepEqual([last('ax.watch')?.pid, last('input.actions')], [null, { enabled: false }]);
   t.answer({ paused: false });
   await t.step(600);
+  assert.deepEqual([last('ax.watch')?.pid, last('input.actions')], [702, { enabled: true }]);
+  t.recorders!.stop();
+});
+
+test('before agentd first answers neither recorder watches or turns actions on; its answer that intake is on starts them', async () => {
+  const t = setup({ saved: { share_actions: true }, user: null });
+  t.recorders!.helper(true);
+  t.recorders!.agentd(true);
+  await t.step(600);
+  assert.deepEqual(t.requests.filter(([op, p]) => (op === 'ax.watch' && p.pid !== null) || (op === 'input.actions' && p.enabled === true)), []);
+  t.answer({ paused: false });
+  await t.step(600);
+  const last = (op: string) => t.requests.filter(([name]) => name === op).at(-1)?.[1];
   assert.deepEqual([last('ax.watch')?.pid, last('input.actions')], [702, { enabled: true }]);
   t.recorders!.stop();
 });

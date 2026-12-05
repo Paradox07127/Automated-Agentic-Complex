@@ -55,7 +55,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['text']; marks?: TurnMarks; mouse?: () => { x: number; y: number };
   mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; noteLine?: () => void; makeWindow?: (kind: string) => void;
   toDip?: (f: Rect) => Rectangle; screens?: () => ScreenInfo[]; hovered?: boolean; talk?: (phase: 'start' | 'stop') => void;
-  recent?: DesktopOptions['recent']; dockChanged?: () => void } = {}) {
+  recent?: DesktopOptions['recent']; dockChanged?: () => void; state?: () => Record<string, unknown> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ hotkey_quick_input: 'control+option+k' }));
   shortcuts.length = 0;
@@ -94,7 +94,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
       placement: null, dragging: false }),
     avatarHidden: () => false, frontFullscreen: () => false, figure: () => 'si/default',
     hover: () => ({ present: o.hovered === true, hovered: o.hovered === true, hints: true }),
-    state: () => ({ n: ++state }),
+    state: o.state ?? (() => ({ n: ++state })),
     actions: { look() {}, setHidden() {}, setQuiet: async () => {}, resetPosition() {},
       quit() {}, ...(o.talk && { talk: o.talk }) },
     ...(o.present === false ? {} : { present: (token: string, side: string, phase: string) => {
@@ -306,6 +306,29 @@ test('an idle presence starts the chip once, and again after the hidden chip was
   feedListener!({ event: 'presence', id: null, data: '{}' });
   await settle();
   assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip', 'chip']);
+  h.done();
+});
+
+test('with 状态图标 off neither a presence nor an unread starts the chip; turned on it starts, turned off it closes', async () => {
+  const kinds: string[] = [];
+  let showPresence = false;
+  const idle = JSON.stringify({ role: { state: 'idle', body: { activity: 'idle', mood: 'happy' } }, pending: {}, sessions: [] });
+  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: idle }),
+    state: () => ({ showPresence }) });
+  h.desktop.start();
+  h.desktop.pushState();
+  await settle();
+  h.desktop.notice('开始');
+  assert.equal(await h.call('/bubble', 'desktop.unread', [{ kind: 'line', id: 'l1', text: '第一句。' }]), null);
+  assert.deepEqual(kinds.filter((k) => k === 'chip'), []);
+  showPresence = true;
+  h.desktop.pushState();
+  assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip']);
+  showPresence = false;
+  h.desktop.pushState();
+  showPresence = true;
+  h.desktop.pushState();
+  assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip', 'chip'], 'the chip closed while off, so on loads it again');
   h.done();
 });
 

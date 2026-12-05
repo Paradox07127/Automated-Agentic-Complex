@@ -142,8 +142,9 @@ export class AttentionSampler {
     return this.answer ?? NO_ANSWER;
   }
 
-  /** agentd's last answer says its screen intake is on: only then are titles read and the AX watch installed. */
-  private get reading(): boolean {
+  /** agentd's last answer says its screen intake is on: only then are titles read, the AX watch installed and the
+   *  recorders run. */
+  get reading(): boolean {
     return this.answer !== null && !this.answer.paused;
   }
 
