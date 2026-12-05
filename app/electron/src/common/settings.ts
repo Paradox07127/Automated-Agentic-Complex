@@ -88,7 +88,7 @@ const ITEMS: Item[] = [
   toggle('hide_on_screen_capture', '屏幕录制或共享时隐藏', true),
   toggle('switch_title', '切换角色时显示标题动画', true),
   dropdown('interaction_preset', '主动交互频率', [['quiet', '静默'], ['balanced', '均衡'], ['active', '高频']], 'balanced'),
-  dropdown('render_quality', '画质总档', [['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低'], ['custom', '自定义']], 'ultra'),
+  dropdown('render_quality', '画质总档', [['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低'], ['custom', '自定义']], 'high'),
   toggle('render_ssaa', '2× SSAA', true, 'avatar'),
   slider('render_sharpen', '锐化', 0, 1, 0.05, 'percent', 0, 'avatar'),
   dropdown('render_shadow', '自阴影精度', [['2048', '极高（2048）'], ['1024', '高（1024）'], ['512', '中（512）'], ['256', '低（256）']], '1024', 'avatar'),
@@ -211,12 +211,12 @@ export const ROWS: Row[] = [...REGISTRY_ROWS, ...CHARACTER_ROWS.map(([id, key]):
 const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = { mac: {}, windows: { voice_hotkey: 'right_control' } };
 const defaultOf = (item: Item, platform: ShellPlatform): SettingValue => PLATFORM_DEFAULTS[platform][item.key] ?? item.control.value;
 export type QualityTier = 'ultra' | 'high' | 'medium' | 'low';
-/** 画质总档: the 2× SSAA, 自阴影精度 and 锐化 each tier writes. The game keeps 锐化 at 0 on every tier; 极高 is the rows'
- *  defaults. */
+/** 画质总档: the 2× SSAA, 自阴影精度 and 锐化 each tier writes. The game keeps 锐化 at 0 on every tier; 高 is the rows' defaults.
+ *  Only 低 drops 2× SSAA: on a Mac frame 1× changed 15% of her pixels, each shadow step about 3.5%. */
 const QUALITY_TIERS: Readonly<Record<QualityTier, Record<string, SettingValue>>> = {
-  ultra: { render_ssaa: true, render_shadow: '1024', render_sharpen: 0 },
-  high: { render_ssaa: true, render_shadow: '512', render_sharpen: 0 },
-  medium: { render_ssaa: false, render_shadow: '512', render_sharpen: 0 },
+  ultra: { render_ssaa: true, render_shadow: '2048', render_sharpen: 0 },
+  high: { render_ssaa: true, render_shadow: '1024', render_sharpen: 0 },
+  medium: { render_ssaa: true, render_shadow: '512', render_sharpen: 0 },
   low: { render_ssaa: false, render_shadow: '256', render_sharpen: 0 },
 };
 const QUALITY_KEYS = Object.keys(QUALITY_TIERS.ultra);
@@ -233,14 +233,14 @@ export function gpuDevices(info: unknown): Machine['gpus'] {
     .map((d) => ({ vendorId: d.vendorId! >>> 0, deviceId: d.deviceId! >>> 0 }));
 }
 
-/** The tier a machine starts at: Apple M1 高, a later Apple chip 极高; on Windows 极高 with a discrete GPU (NVIDIA; AMD Polaris
- *  to RDNA, 0x6600–0x7fff; Intel Arc A and B, 0x56xx and 0xe20x–0xe21x), else 高. No default drops below 2× SSAA, which
- *  only battery, low power and heat take to 1×. */
+/** The tier a machine starts at: Apple M1 中, a later Apple chip 高; on Windows 高 with a discrete GPU (NVIDIA; AMD Polaris
+ *  to RDNA, 0x6600–0x7fff; Intel Arc A and B, 0x56xx and 0xe20x–0xe21x), else 中. 极高 is the user's to pick. No default drops
+ *  below 2× SSAA, which only battery, low power and heat take to 1×. */
 export function machineQuality(platform: ShellPlatform, machine: Machine): QualityTier {
-  if (platform === 'mac') return /^Apple M1\b/.test(machine.cpu) ? 'high' : /^Apple M\d/.test(machine.cpu) ? 'ultra' : 'high';
+  if (platform === 'mac') return /^Apple M1\b/.test(machine.cpu) ? 'medium' : /^Apple M\d/.test(machine.cpu) ? 'high' : 'medium';
   const discrete = ({ vendorId: v, deviceId: d }: Machine['gpus'][number]) => v === 0x10de || (v === 0x1002 && d >= 0x6600 && d < 0x8000)
     || (v === 0x8086 && ((d & 0xff00) === 0x5600 || (d & 0xffe0) === 0xe200));
-  return machine.gpus.some(discrete) ? 'ultra' : 'high';
+  return machine.gpus.some(discrete) ? 'high' : 'medium';
 }
 
 /** What a first launch writes: `tier` and its rows, or nothing once config.json holds 画质总档 or one of its rows. */
@@ -417,8 +417,9 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
       values[key] = stored !== undefined && accepts(row.item, stored) ? stored : fallback;
     }
   }
-  // 画质总档 never saved reads as the tier its rows match.
-  if (saved.render_quality === undefined || !accepts(rowByKey('render_quality')!.item, saved.render_quality)) values.render_quality = tierOf(values);
+  // 画质总档 never saved, or a stored tier its rows no longer match, reads as the tier its rows match.
+  if (saved.render_quality === undefined || !accepts(rowByKey('render_quality')!.item, saved.render_quality)
+    || (values.render_quality !== 'custom' && tierOf(values) !== values.render_quality)) values.render_quality = tierOf(values);
   if (login !== null) values.launch_at_login = login;
   return { values, broken, unregistered, loginFromSystem: login !== null };
 }

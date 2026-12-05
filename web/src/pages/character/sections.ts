@@ -57,6 +57,7 @@ const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
 /** Drawn only while `shown` holds for the saved values by web id. 半身 frames without 呼吸微动 or 自动近景. */
 export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
   'rnd.weatherLevel': (saved) => saved['rnd.weather'] !== 'clear',
+  'rnd.sharpen': (saved) => saved['rnd.quality'] === 'custom',
   'rnd.yaw': full,
   'rnd.pitch': full,
   'rnd.zoom': full,

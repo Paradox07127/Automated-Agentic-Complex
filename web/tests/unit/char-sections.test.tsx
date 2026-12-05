@@ -53,6 +53,15 @@ describe('SettingRows', () => {
     expect(within(screen.getByRole('region', { name: '天气' })).getByRole('group', { name: '强度' })).toBeTruthy();
   });
 
+  it('draws 锐化 only under 画质总档 自定义', async () => {
+    const n = await demoNative(null);
+    draw({ ...n, saved: { ...n.saved, 'rnd.quality': 'high' } }, 'render');
+    expect(screen.queryByRole('group', { name: '锐化' })).toBeNull();
+    cleanup();
+    draw({ ...n, saved: { ...n.saved, 'rnd.quality': 'custom' } }, 'render');
+    expect(screen.getByRole('group', { name: '锐化' })).toBeTruthy();
+  });
+
   it('draws 主光水平 and 主光俯仰 as one direction ball over ±180° and ±60° by 1°, and saves both values in one go', async () => {
     const n = await demoNative(null);
     const setMany = vi.fn(() => new Promise<boolean>(() => {}));
