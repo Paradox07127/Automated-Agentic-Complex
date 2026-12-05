@@ -45,7 +45,7 @@
     "live_pose": {"mac": "yes", "windows": "no"}
   },
   "render_settings": {
-    "--agentic-complex-ssaa": {"mac": "applied", "windows": "fixed"},
+    "--agentic-complex-ssaa": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-shadow-resolution": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-outline": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-light-yaw": {"mac": "applied", "windows": "applied"},
