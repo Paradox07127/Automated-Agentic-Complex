@@ -5,7 +5,7 @@ import { Slab } from './Slab';
 import { placeAt, type Box } from './WatchKey';
 import styles from './CharCard.module.css';
 
-/** 角色卡：深色斜切卡，左缘黄竖条，带框的头像，大号名字、英文名、她在做什么，再一行外观和帧率；点了去她的页面。紧凑款头像 44、名字小一号（菜单栏弹窗）。 */
+/** 角色卡：深色圆角卡，左缘黄竖条，带框的头像，大号名字、英文名、她在做什么，再一行外观和帧率；点了去她的页面。紧凑款头像 44、名字小一号（菜单栏弹窗）。 */
 export interface CharCardProps {
   /** 在舞台上的位置和大小 */
   box: Box;
@@ -24,11 +24,11 @@ export interface CharCardProps {
 }
 
 export function CharCard({ box, name, en, head, doing, meta, compact, onClick }: CharCardProps) {
-  const notch = [[0, 0], [box.width - 14, 0], [box.width, 14], [box.width, box.height], [0, box.height]] as const;
+  const rect = [[0, 0], [box.width, 0], [box.width, box.height], [0, box.height]] as const;
   const size = compact ? 44 : 56;
   return (
     <button type="button" className={styles.char} {...placeAt(box)} aria-label={`角色：${name}`} onClick={onClick} data-g="home" data-compact={compact || undefined} data-stub="CharCard">
-      <Slab pts={notch} w={box.width} h={box.height} depth={8} tone="dark">
+      <Slab pts={rect} w={box.width} h={box.height} depth={8} tone="dark">
         <span className={styles.charIn}>
           <span className={styles.charHead} aria-hidden="true">
             <CharacterArt src={head ?? undefined} kind="head" w={size} h={size} fallback={<Icon name="user" size={24} />} />

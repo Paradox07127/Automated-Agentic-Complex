@@ -1,4 +1,4 @@
-/* The chain strip: stance, arrow wedges coloured by the gap, slanted segment plates sized by time, stance. */
+/* The chain strip: stance, arrow wedges coloured by the gap, rounded segment plates sized by time, stance. */
 .strip {
   display: flex;
   align-items: stretch;
@@ -173,13 +173,14 @@ button.jt:focus-visible {
   justify-content: center;
   gap: 2px;
   min-width: 70px;
+  overflow: hidden;
   padding: 6px 8px 16px 12px;
   border: 0;
+  border-radius: var(--ef-r-card);
   background: linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-ink) 16%, transparent), color-mix(in srgb, var(--ef-hud-ink) 7%, transparent));
   color: var(--ef-hud-ink);
   font: inherit;
   text-align: left;
-  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
 
 button.sg {

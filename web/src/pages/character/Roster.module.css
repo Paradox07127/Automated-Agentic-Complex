@@ -39,8 +39,8 @@
   background: linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-ink) 14%, transparent), color-mix(in srgb, var(--ef-hud-ink) 4%, transparent));
   color: var(--ef-hud-ink);
   text-align: left;
+  border-radius: var(--ef-r-card);
   cursor: pointer;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
   transition: background-color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 

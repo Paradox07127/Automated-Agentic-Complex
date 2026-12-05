@@ -121,12 +121,13 @@
   flex-direction: column;
   width: 150px;
   height: 90px;
+  overflow: hidden;
   padding: 8px 12px;
   box-sizing: border-box;
   background: color-mix(in srgb, var(--ef-g-frost) 92%, transparent);
   color: var(--ef-text-1);
+  border-radius: var(--ef-r-card);
   cursor: grab;
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
   transition: background-color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 

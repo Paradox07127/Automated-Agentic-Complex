@@ -1,4 +1,4 @@
-/* 全部角色 above the keys: a dark frosted panel, its top right corner cut. */
+/* 全部角色 above the keys: a dark frosted rounded panel. */
 .pop {
   position: absolute;
   bottom: 42px;
@@ -11,7 +11,7 @@
   padding: 14px 14px 12px;
   background: rgb(40 40 40 / 86%);
   color: var(--ef-hud-ink);
-  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+  border-radius: var(--ef-r-card);
   backdrop-filter: blur(14px);
 }
 

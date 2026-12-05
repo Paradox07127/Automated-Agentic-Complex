@@ -90,8 +90,8 @@ export interface Report {
 }
 
 const REPORT = { w: 272, h: 58 } as const;
-/** The plaque's ends cut like the game's level plaque. */
-const REPORT_PTS = [[0.04, 0], [0.96, 0], [1, 0.5], [0.96, 1], [0.04, 1], [0, 0.5]] as const;
+/** A rounded rectangle, as every key in the app. */
+const REPORT_PTS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 
 /** The report plaque at the disc's foot, as the game's 探索等级 plaque over its stamina bar: done / total and a bar. */
 function ReportPlate({ done, total, running, onClick }: Report & { onClick: () => void }) {

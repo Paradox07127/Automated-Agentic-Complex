@@ -1,4 +1,4 @@
-/* Game stepper ◀ value ▶: a dark chamfered well, arrow cells at both ends, position ticks under the value. */
+/* Game stepper ◀ value ▶: a dark capsule well, arrow cells at both ends, position ticks under the value. */
 .wrap {
   --st-well: rgb(0 0 0 / 30%);
   --st-list: #1e1e1e;
@@ -15,13 +15,16 @@
 }
 
 .step {
+  --st-h: 36px;
+
   display: flex;
   align-items: stretch;
   width: 210px;
-  height: 36px;
+  height: var(--st-h);
+  overflow: hidden;
+  border-radius: calc(var(--st-h) / 2);
   background: var(--st-well);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 13%);
-  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
 }
 
 .step[data-open] {
@@ -257,8 +260,9 @@ button.val {
 
 /* Number款: a typed number between the arrows, sized to its digits; changed draws a yellow frame and a yellow number. */
 .step[data-num] {
+  --st-h: 28px;
+
   width: auto;
-  height: 28px;
 }
 
 .step[data-num] .ar {
@@ -304,9 +308,9 @@ button.val {
 
 /* Compact (925 and alike): lower and narrower. */
 .wrap[data-size='compact'] .step {
+  --st-h: 28px;
+
   width: 150px;
-  height: 28px;
-  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
 
 .wrap[data-size='compact'] .ar {
@@ -322,8 +326,9 @@ button.val {
 }
 
 .wrap[data-size='compact'] .step[data-num] {
+  --st-h: 22px;
+
   width: auto;
-  height: 22px;
 }
 
 .wrap[data-size='compact'] .step[data-num] .ar {
