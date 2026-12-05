@@ -74,10 +74,10 @@ test('error: says the state read failed and keeps the page', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-// The 外观 and 显示 tabs head their rows; 设定 › 画面's 大小 heading heads one row that holds the slider and its readout on one line.
+// The 外观 and 显示 tabs head their rows; 设置 › 画面's 大小 heading heads one row that holds the slider and its readout on one line.
 test('900: 外观, 显示 and 大小 head their rows, and the 大小 row keeps slider and readout on one line', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 });
-  await page.goto('main.html#/character?still=1&tab=render');
+  await page.goto('main.html#/settings?still=1&group=render');
   const size = page.getByRole('region', { name: '大小' });
   const title = (await size.getByRole('heading', { name: '大小', exact: true }).boundingBox())!;
   const row = (await size.locator('[data-size-row]').boundingBox())!;

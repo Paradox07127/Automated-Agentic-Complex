@@ -137,10 +137,8 @@ describe('detail pages', () => {
       [{ pane: 'motion' }, 'wide'],
       [{ pane: 'look' }, 'wide'],
       [{ pane: 'import' }, 'wide'],
-      [{ side: { of: 'set', tab: 'behavior', tabs: ['behavior'], node: <div /> } }, 'wide'],
     ];
     for (const [over, tier] of cases) {
-      // 设定's tab bar reads the settings for its change dots.
       render(
         <QueryClientProvider client={createQueryClient()}>
           <Operator {...props} {...over} />

@@ -8,6 +8,7 @@ import type { AgenticComplexBridge, SettingsSaveResult } from '../../src/bridge/
 import { createQueryClient } from '../../src/data/queryClient';
 import { DEMO_SCHEMA } from '../../src/mock/settings';
 import { CharacterPage } from '../../src/pages/character/Page';
+import { SettingsPage } from '../../src/pages/settings/Page';
 import { setNavRouter } from '../../src/shell/nav';
 import { toast as pushToast } from '../../src/shell/toast';
 
@@ -30,11 +31,11 @@ async function mount(search = '', component: RouteComponent = CharacterPage) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(document.querySelector('[data-page]')).not.toBeNull());
+  await waitFor(() => expect(document.querySelector('[data-page], [data-group]')).not.toBeNull());
 }
 
-/** The developer quality rows live on 设定 › 画面 (开发者模式 is on in tests). */
-const tune = () => mount('&tab=render');
+/** The developer quality rows live on 设置 › 画面 (开发者模式 is on in tests). */
+const tune = () => mount('&group=render', SettingsPage);
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 /** 导入 opened from 动作 imports motions only. */

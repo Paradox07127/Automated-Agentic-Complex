@@ -107,7 +107,7 @@ describe('角色页 · 总览', () => {
     const steps: Array<[string, Record<string, string>]> = [
       ['外观', { pane: 'look' }],
       ['动作', { pane: 'motion' }],
-      ['设定', { tab: 'behavior' }],
+      ['声线', { pane: 'voice' }],
       ['总览', {}],
     ];
     for (const [name, want] of steps) {
@@ -125,13 +125,12 @@ describe('角色页 · 总览', () => {
   });
 
   it('moves the stage beside the panel on a detail page', async () => {
-    const router = await mount('&tab=render');
+    const router = await mount('&pane=motion');
     const op = document.querySelector('[data-view="operator"]') as HTMLElement;
     expect(op.getAttribute('data-mode')).toBe('detail');
     const bar = screen.getByRole('tablist', { name: '角色页签' });
-    expect(within(bar).getAllByRole('tab').map((t) => t.getAttribute('data-tab'))).toEqual(['behavior', 'render']);
     expect(document.querySelector('[data-stage]')?.getAttribute('data-mode')).toBe('detail');
-    await click(within(bar).getByRole('tab', { name: '行为' }));
-    await waitFor(() => expect(params(router)).toEqual({ tab: 'behavior' }));
+    await click(within(bar).getByRole('tab', { name: /表情/ }));
+    await waitFor(() => expect(params(router)).toEqual({ pane: 'motion' }));
   });
 });

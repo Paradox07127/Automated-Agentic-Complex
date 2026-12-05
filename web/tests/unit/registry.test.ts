@@ -14,11 +14,11 @@ describe('route registry', () => {
 });
 
 describe('character settings search', () => {
-  it('finds every character row under 角色 › 行为 or 角色 › 画面', () => {
+  it('finds every character row under 行为 or 画面 and its section', () => {
     expect(searchSettings('描边')).toContainEqual(
-      expect.objectContaining({ id: 'rnd.outline', group: '@character', section: '角色 › 画面' }),
+      expect.objectContaining({ id: 'rnd.outline', group: 'render', section: '主光与轮廓' }),
     );
-    expect(searchSettings('原地待机').find((r) => r.id === 'beh.stay')?.section).toBe('角色 › 行为');
+    expect(searchSettings('原地待机').find((r) => r.id === 'beh.stay')).toMatchObject({ group: 'behavior', section: '常用' });
     expect(searchSettings('舞蹈').find((r) => r.id === 'rnd.track')?.group).toBe('@mmd');
   });
 });

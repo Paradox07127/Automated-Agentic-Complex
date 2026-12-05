@@ -86,11 +86,11 @@ afterEach(() => {
 });
 
 describe('声线 on the rail', () => {
-  it('sits between 动作 and 设定, and is the current item on the voice pane', async () => {
+  it('sits last, after 动作, and is the current item on the voice pane', async () => {
     await open();
     const rail = screen.getByRole('navigation', { name: '角色分区' });
     const cells = within(rail).getAllByRole('button');
-    expect(cells.map((b) => b.textContent?.match(/总览|外观|动作|声线|设定/)?.[0])).toEqual(['总览', '外观', '动作', '声线', '设定']);
+    expect(cells.map((b) => b.textContent?.match(/总览|外观|动作|声线|设定/)?.[0])).toEqual(['总览', '外观', '动作', '声线']);
     expect(cells[3]?.getAttribute('aria-current')).toBe('page');
     expect(document.querySelector('[data-view="operator"]')?.getAttribute('data-panel')).toBe('wide');
   });

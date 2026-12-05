@@ -1,4 +1,4 @@
-// Review 11-22 on the character page's panes: 外观's import banner and progress, 设定's deep link, the name block's voice, 模组设置's chips, 动作表's 只看导入.
+// Review 11-22 on the character page's panes: 外观's import banner and progress, 设置 › 画面's deep link, the name block's voice, 模组设置's chips, 动作表's 只看导入.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,13 +6,14 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ImportedMotionEntry, ImportState } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
-import { CharacterSettings, SizeSection } from '../../src/pages/character/CharacterSettings';
 import { LookPane } from '../../src/pages/character/LookPane';
 import { ModSettings } from '../../src/pages/character/ModSettings';
 import { outfitImportWarning } from '../../src/features/character/labels';
 import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
 import { MotionTable, type MotionTableProps } from '../../src/pages/character/MotionTable';
 import { useVoiceBinding } from '../../src/pages/character/NameBlock';
+import { CharGroup, SizeSection } from '../../src/pages/settings/groups/Character';
+import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { setDevMode } from '../../src/shell/devMode';
 import { useOutfitImport, type OutfitImport } from '../../src/pages/character/useOutfitImport';
 
@@ -93,7 +94,7 @@ describe('外观 · 导入进度 (5220#7)', () => {
   });
 });
 
-describe('设定 · 画面 · 大小 (R20-10)', () => {
+describe('设置 · 画面 · 大小 (R20-10)', () => {
   it('keeps the newer size when an older size request fails, and rolls back only the newest one', async () => {
     const asks: Array<{ resolve: () => void; reject: (e: unknown) => void }> = [];
     vi.spyOn(bridge.avatar, 'setScale').mockImplementation(() => new Promise<void>((resolve, reject) => asks.push({ resolve, reject })));
@@ -150,11 +151,11 @@ describe('外观 · 导入提示', () => {
   });
 });
 
-describe('设定 · 画面 · 大小 sits on 画面 only', () => {
+describe('设置 · 画面 · 大小 sits on 画面 only', () => {
   it('draws 大小 first on 画面 with an avatar host, and not on 行为', async () => {
     const ui = render(
       <QueryClientProvider client={client()}>
-        <CharacterSettings tab="render" offline={false} onRestart={noop} avatar onTab={noop} toast={noop} />
+        <CharGroup tab="render" />
       </QueryClientProvider>,
     );
     await screen.findByRole('switch', { name: '景深效果' });
@@ -162,25 +163,28 @@ describe('设定 · 画面 · 大小 sits on 画面 only', () => {
     expect(sections[0]).toBe('大小');
     ui.rerender(
       <QueryClientProvider client={client()}>
-        <CharacterSettings tab="behavior" offline={false} onRestart={noop} avatar onTab={noop} toast={noop} />
+        <CharGroup tab="behavior" />
       </QueryClientProvider>,
     );
     await waitFor(() => expect(screen.queryByRole('slider', { name: '大小' })).toBeNull());
   });
 });
 
-describe('设定 · 画面 · 大小 while she is not running', () => {
+describe('设置 · 画面 · 大小 while she is not running', () => {
   it('holds the slider: a size sent then reaches no renderer and is not kept for her restart', async () => {
+    const s = await bridge.app.runtime();
+    vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } } });
     render(
       <QueryClientProvider client={client()}>
-        <CharacterSettings tab="render" offline onRestart={noop} avatar onTab={noop} toast={noop} />
+        <CharGroup tab="render" />
       </QueryClientProvider>,
     );
-    expect((await screen.findByRole('slider', { name: '大小' }) as HTMLInputElement).disabled).toBe(true);
+    await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');
+    expect((screen.getByRole('slider', { name: '大小' }) as HTMLInputElement).disabled).toBe(true);
   });
 });
 
-describe('设定 · deep link (5220#24)', () => {
+describe('设置 › 画面 · deep link (5220#24)', () => {
   it('brings the linked row into view once, not again after each save', async () => {
     setDevMode(false);
     const into = vi.fn();
@@ -189,7 +193,9 @@ describe('设定 · deep link (5220#24)', () => {
     try {
       render(
         <QueryClientProvider client={client()}>
-          <CharacterSettings tab="render" row="rnd.dof" offline={false} onRestart={noop} avatar={false} onTab={noop} toast={noop} />
+          <SettingsCtx.Provider value={{ item: 'rnd.dof' } as SettingsCtxValue}>
+            <CharGroup tab="render" />
+          </SettingsCtx.Provider>
         </QueryClientProvider>,
       );
       await screen.findByRole('switch', { name: '景深效果' });

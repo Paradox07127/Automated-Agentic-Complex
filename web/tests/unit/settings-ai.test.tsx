@@ -377,7 +377,7 @@ describe('settings › AI tab and old links', () => {
   it('has one 内核 tab, and group=kernel lands on it', async () => {
     await mount('&group=kernel');
     const nav = await screen.findByRole('tablist', { name: '设置分组' });
-    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '交流', '能力', '感知', '内核', '服务', '快捷键', '数据', '关于']);
+    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '行为', '画面', '交流', '能力', '感知', '内核', '服务', '快捷键', '数据', '关于']);
     expect(within(nav).getByRole('tab', { name: /内核/ }).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('region', { name: '选择内核' })).toBeTruthy();
   });

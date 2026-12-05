@@ -262,7 +262,6 @@ describe('inspection on the character page', () => {
 
   it.each([
     ['动作', { pane: 'motion' as const }],
-    ['设定', { side: { of: 'set' as const, tab: 'behavior' as const, tabs: ['behavior' as const], node: <div /> } }],
     ['总览 without 只看模型', {}],
   ])('takes the drag on %s', (_name, extra) => {
     const { ui, done } = inShell({ ...props, ...extra });

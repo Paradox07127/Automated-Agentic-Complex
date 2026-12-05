@@ -12,7 +12,7 @@ import { loadPending } from '../../src/data/tasksBase';
 import { composeHealth } from '../../src/domain/adapt';
 import { WIRE_DIAG_CONNECTIONS, PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
-import { CharacterSettings } from '../../src/pages/character/CharacterSettings';
+import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { ChatGate } from '../../src/pages/chat/Gate';
 import { renderWhy } from '../../src/pages/diag/renderWhy';
 import { MemoryPage } from '../../src/pages/memory/Page';
@@ -204,11 +204,14 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
     expect(wipe).toHaveBeenCalledTimes(1);
   });
 
-  it('CharacterSettings allows editing config rows while offline and keeps 调整镜头 disabled', async () => {
+  it('画面 allows editing config rows while she is offline and keeps 调整镜头 disabled', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const save = vi.spyOn(bridge.settings, 'save');
+    const s = await bridge.app.runtime();
+    vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } } });
     window.agenticComplex = bridge;
-    mountWithRouter(<CharacterSettings tab="render" offline onRestart={() => {}} avatar={false} onTab={() => {}} toast={() => {}} />);
+    mountWithRouter(<CharGroup tab="render" />);
+    await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');
     const adj = await screen.findByRole('button', { name: '调整镜头' });
     const sw = screen.getAllByRole('switch')[0]!;
     expect(adj.getAttribute('aria-disabled')).toBe('true');

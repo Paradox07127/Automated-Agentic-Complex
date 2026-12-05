@@ -6,20 +6,15 @@ import { formatClock, type CharacterProfile } from '../../domain';
 import { CATALOG_SYNC_UNCONFIRMED, CATALOG_SYNC_WARNING, failureLine, parseFailure } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { navigate as navTo } from '../../shell/nav';
 import { Btn, ErrBar, Menu, Spinner, Switch } from '../../ui';
 import { PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
-import { CharacterSettings } from './CharacterSettings';
 import { demo as slot } from './demoSlot';
 import { pageNow, useFeedback, usePageParams, type Toast } from '../../features/character/feedback';
 import { MotionSettings } from './motions/MotionSettings';
 import { usePackageImport } from './PackageImport';
 import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
-import { CHAR_TABS, isCharTab } from './sections';
-import { useCharSettings } from './settings';
-import { presentTabs } from './SettingRows';
 import { SWITCH_STAGES } from '../../features/character/tables';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
 import { useMotionImport } from './useMotionImport';
@@ -75,12 +70,11 @@ function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchS
   return { phase: 'idle' };
 }
 
-/** 角色：训练场上的实机舞台。默认（`?pane=overview`）是总览；`?pane=motion|chain|look|import` 是外观、动作的详情，`?tab=behavior|render|scene` 是「设定」；她的状态曲线在诊断 › 行为决策。 */
+/** 角色：训练场上的实机舞台。默认（`?pane=overview`）是总览；`?pane=motion|chain|look|import|voice` 是外观、动作、声线的详情；她的状态曲线在诊断 › 行为决策。 */
 export function CharacterPage() {
   const { state, demo } = useDemo();
   const fb = useFeedback();
   const params = usePageParams();
-  const tab = params.get('tab');
   const row = params.get('row');
   const pane = params.get('pane');
   const bridge = getBridge();
@@ -214,9 +208,6 @@ export function CharacterPage() {
         },
         (e: unknown) => fb.toast(`导出未完成：${opFailure(e)}`, { severity: 'danger' }),
       );
-  // 设定's tab bar has the tabs CharacterSettings draws rows for, and lights the one it falls back to.
-  const setN = useCharSettings(isCharTab(tab)).q.data;
-  const setTabs = setN ? presentTabs(setN) : CHAR_TABS.map((t) => t.id);
   const motionsError = motions.isError ? (codeOf(motions.error) === 'not_implemented' ? '当前版本暂不支持该功能' : '角色渲染进程无响应') : null;
 
   let body;
@@ -267,15 +258,12 @@ export function CharacterPage() {
           {...(demo === 'ok' ? { seed: OK_SEED } : {})}
           playing={demo === 'playing' ? 'nod' : null}
           toast={fb.toast}
-          {...(isCharTab(tab)
-            ? { side: { of: 'set' as const, tab: setTabs.includes(tab) ? tab : (setTabs[0] ?? tab), tabs: setTabs, node: <CharacterSettings tab={tab} row={row ?? undefined} offline={offline} onRestart={restart} avatar={canAvatar} onTab={(t) => navTo({ page: 'character', tab: t })} menu={false} toast={fb.toast} /> } }
-            : {})}
         />
       </div>
     );
 
   // Where the stage stands, for the room's floor and rings (Stage.module.css): 总览 is the room's default span; the deck is the one the stage stands on.
-  const stage = isCharTab(tab) ? 'set' : isPane(pane) && pane !== 'overview' ? (scene.deck ? 'deck' : 'wide') : undefined;
+  const stage = isPane(pane) && pane !== 'overview' ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (
     <div className={styles.page} data-page="character" data-stage-span={stage} data-compact={scene.compact || undefined}>
       <TrainingRoom stage={her?.stage} />

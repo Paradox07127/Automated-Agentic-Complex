@@ -57,8 +57,8 @@ function stateCells(s: CharacterState | null, offline: boolean, compact: boolean
         <span className={styles.aff}>
           <StatusLamp state={on ? 'ok' : 'idle'} label={`状态影响行为 ${on ? '开' : '关'}`} />
           {!compact && (
-            <Btn size="sm" onClick={() => navigate({ page: 'character', tab: 'behavior', row: 'beh.mood' })}>
-              角色页
+            <Btn size="sm" onClick={() => navigate({ page: 'settings', group: 'behavior', item: 'beh.mood' })}>
+              设置
             </Btn>
           )}
         </span>

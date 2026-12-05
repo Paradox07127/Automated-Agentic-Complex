@@ -1,19 +1,13 @@
 // 行的位置表。加一行设置的完整步骤见 notes/design/app-depth-20261115/settings/DESIGN.md §5.1；不在 schema 里的 id 不显示；没排位的 @character 行按 id 前缀落到该页的「其他」。
 
+/** The settings page group a row is drawn in. */
 export type CharTab = 'behavior' | 'render';
-
-export const CHAR_TABS: ReadonlyArray<{ id: CharTab; title: string; en: string }> = [
-  { id: 'behavior', title: '行为', en: 'Behavior' },
-  { id: 'render', title: '画面', en: 'Render' },
-];
 
 export interface CharSection {
   tab: CharTab;
   id: string;
   title: string;
   rows: readonly string[];
-  /** The live preview does not take these rows (they are not in supervisor.ts lookArguments): the head says 「仅桌面」. */
-  desktopOnly?: true;
 }
 
 export const CHAR_SECTIONS: readonly CharSection[] = [
@@ -22,21 +16,18 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   { tab: 'behavior', id: 'behavior/touch', title: '触碰与注视', rows: ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse'] },
   { tab: 'behavior', id: 'behavior/show', title: '表现', rows: ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood'] },
   { tab: 'behavior', id: 'behavior/overlay', title: '桌面浮层', rows: ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint'] },
-  // The preview takes rnd.aa and rnd.shadow but not the frame rate rows: no 「仅桌面」 on the mixed section.
   { tab: 'render', id: 'render/quality', title: '画质与性能', rows: ['rnd.quality', 'rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.sharpen'] },
   { tab: 'render', id: 'render/light', title: '主光与轮廓', rows: ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline'] },
   { tab: 'render', id: 'render/ground', title: '阴影与景深', rows: ['rnd.ground', 'rnd.dof'] },
-  // rnd.closeup is not a launch argument: camera/closeup.ts pushes it to the desktop renderer only. SHOWN_WHEN keeps one framing's camera.
+  // SHOWN_WHEN keeps one framing's camera.
   {
     tab: 'render',
     id: 'render/camera',
     title: '镜头',
     rows: ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov'],
-    desktopOnly: true,
   },
-  // Not launch arguments: renderer/weather.ts sends them to the desktop renderer only.
-  { tab: 'render', id: 'render/weather', title: '天气', rows: ['rnd.weather', 'rnd.weatherLevel'], desktopOnly: true },
-  { tab: 'render', id: 'render/scene', title: '场景', rows: ['scn.mode'], desktopOnly: true },
+  { tab: 'render', id: 'render/weather', title: '天气', rows: ['rnd.weather', 'rnd.weatherLevel'] },
+  { tab: 'render', id: 'render/scene', title: '场景', rows: ['scn.mode'] },
 ];
 
 /** Kept in the schema, the bridge and the renderer, but drawn nowhere and left out of the search. */
@@ -93,10 +84,6 @@ export const ROW_DESC: Readonly<Record<string, string>> = {
 };
 
 export const OTHER_TITLE = '其他';
-
-export function isCharTab(v: string | null | undefined): v is CharTab {
-  return CHAR_TABS.some((t) => t.id === v);
-}
 
 export function placedTab(id: string): CharTab | null {
   return CHAR_SECTIONS.find((s) => s.rows.includes(id))?.tab ?? null;

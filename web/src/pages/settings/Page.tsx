@@ -19,6 +19,7 @@ import { runtimeView, SettingsCtx, type Reloadable, type SettingsCtxValue } from
 import type { Target } from './fields';
 import { AboutGroup } from './groups/About';
 import { ActGroup } from './groups/Act';
+import { BehaviorGroup, RenderGroup } from './groups/Character';
 import { DataGroup } from './groups/Data';
 import { GeneralGroup } from './groups/General';
 import { KernelGroup } from './groups/Kernel';
@@ -36,11 +37,13 @@ import { SetNav, SetSearch } from './SetNav';
 import { SettingsOverlays } from './SettingsOverlays';
 import { LeaveGuard } from './LeaveGuard';
 import { useSettingsData } from './useSettingsData';
-import { DEV_ONLY_ROWS, SHOWN_WHEN, tabOf } from '../character/sections';
+import { DEV_ONLY_ROWS, SHOWN_WHEN } from '../character/sections';
 import styles from './Page.module.css';
 
 const GROUPS: Record<GroupId, ComponentType> = {
   general: GeneralGroup,
+  behavior: BehaviorGroup,
+  render: RenderGroup,
   speak: SpeakGroup,
   perm: ActGroup,
   privacy: SeeGroup,
@@ -81,7 +84,7 @@ function carry(prev: Record<string, unknown>, next: Record<string, string>): Rec
   return out;
 }
 
-/** 设置: nine group tabs and the search in the top bar, one list column, the bottom bar, white confirm cards. */
+/** 设置: eleven group tabs and the search in the top bar, one list column, the bottom bar, white confirm cards. */
 export function SettingsPage() {
   const { demo } = useDemo();
   return <SettingsBody key={demo ?? 'none'} />;
@@ -177,7 +180,6 @@ function SettingsBody() {
   );
   const goPage = navTo;
   const pickResult = (r: RegEntry) => {
-    if (r.group === '@character') return goPage({ page: 'character', tab: tabOf(r.id), row: r.id });
     if (r.group === '@memory') return goPage({ page: 'memory', view: 'about' });
     if (r.group === '@overview') return goPage({ page: 'overview' });
     if (r.group === '@mmd') return goPage({ page: 'mmd' });
@@ -223,7 +225,7 @@ function SettingsBody() {
   };
   const pi = model.value('kernel') === 'pi';
   const results = q.trim()
-    ? searchSettings(q).filter((r) => !(r.group === '@character' && ((DEV_ONLY_ROWS.has(r.id) && !isDevMode()) || SHOWN_WHEN[r.id]?.(model.vals) === false)) && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
+    ? searchSettings(q).filter((r) => !((DEV_ONLY_ROWS.has(r.id) && !isDevMode()) || SHOWN_WHEN[r.id]?.(model.vals) === false) && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
       && (r.section !== '系统权限' || r.id === 'perms' || perms.some((p) => p.kind === r.id)))
     : null;
   const view = results ? 'search' : group;

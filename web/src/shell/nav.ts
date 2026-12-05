@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import type { AnyRouter } from '@tanstack/react-router';
-import type { CharTab } from '../pages/character/sections';
 import type { BriefTab } from '../pages/overview/briefTabs';
 
 /**
@@ -40,7 +39,7 @@ export type NavTarget =
       focus?: string;
     }
   | { page: 'home'; focus?: string }
-  | { page: 'character'; tab?: CharTab; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice'; row?: string; focus?: string }
+  | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice'; row?: string; focus?: string }
   /** `sel`: the dance (an `mmd_` id) to select. */
   | { page: 'mmd'; sel?: string; focus?: string }
   | {

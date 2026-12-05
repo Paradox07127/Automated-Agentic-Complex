@@ -1,15 +1,17 @@
-// One 「设定」 page: its sections from sections.ts, then 「其他」 for unplaced @character rows; each section the settings page's SetSection, each row the shared SRow.
+// The settings page's 行为 or 画面 group: its sections from sections.ts, then 「其他」 for unplaced @character rows; each section the settings page's SetSection, each row the shared SRow.
+import { useContext } from 'react';
 import type { SettingValue } from '../../bridge';
 import { isDevMode, useDevMode } from '../../shell/devMode';
 import { getBridge } from '../../bridge';
 import type { Toast } from '../../features/character/feedback';
 import { Btn, DevMark, EffectTag, IconBtn, OrbitPad, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
+import { SettingsCtx } from '../settings/ctx';
 import { SetSection } from '../settings/SetSection';
-import { CHAR_SECTIONS, CHAR_TABS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, OPTION_SLIDERS, OTHER_TITLE, placedTab, ROW_DESC, SHOWN_WHEN, SWITCH_ROWS, tabOf, DEV_ONLY_ROWS,
+import { CHAR_SECTIONS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, OPTION_SLIDERS, OTHER_TITLE, placedTab, ROW_DESC, SHOWN_WHEN, SWITCH_ROWS, tabOf, DEV_ONLY_ROWS,
   type CharTab } from './sections';
-import { useCompact } from './compact';
 import { gameControl, valueText } from './settings';
+import rowStyles from '../settings/rows.module.css';
 import styles from './SettingRows.module.css';
 
 export interface SettingRowsProps {
@@ -57,23 +59,6 @@ export function tabRows(n: Native, tab: CharTab): string[] {
 
 export const isChanged = (n: Native, id: string) => n.saved[id] !== n.rows[id]?.default;
 
-/** Pages with at least one visible row, in CHAR_TABS order. */
-export function presentTabs(n: Native): CharTab[] {
-  return CHAR_TABS.map((t) => t.id).filter((tab) => tabRows(n, tab).length > 0);
-}
-
-/** 「仅桌面」 at the head's right end: the preview does not follow these rows. */
-function DesktopOnly() {
-  return (
-    <span className={styles.desk} title="只作用在桌面上的角色，预览不跟随">
-      <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" focusable="false">
-        <path fill="currentColor" d="M2 3h20v13H2zm2.5 2.5v8h15v-8zM8 19h8v2.5H8z" />
-      </svg>
-      仅桌面
-    </span>
-  );
-}
-
 /** A row as a direction ball axis: a slider row takes any value in its range, an option row with numeric values only its options. */
 function axisOf(r: SchemaRow, v: SettingValue | undefined, label: string): OrbitAxis {
   const value = Number(v ?? r.default);
@@ -86,7 +71,8 @@ function axisOf(r: SchemaRow, v: SettingValue | undefined, label: string): Orbit
 const savedOf = (r: SchemaRow, x: number): SettingValue => (r.kind === 'slider' ? x : (r.options?.find((o) => Number(o.value) === x)?.value ?? String(x)));
 
 export function SettingRows({ n, tab, set, setMany, pending, failed, offline, toast }: SettingRowsProps) {
-  const compact = useCompact();
+  // The row a settings search or link landed on flashes, as on the page's other groups.
+  const hl = useContext(SettingsCtx)?.hl;
   // Re-renders when 开发者模式 flips; visible() reads it.
   useDevMode();
   const row = (id: string) => {
@@ -104,9 +90,11 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         <SRow
           id={id}
           title={r.label}
-          className={styles.row}
+          className={hl === id ? rowStyles.hl : undefined}
           disabled={held}
           data-changed={changed || undefined}
+          data-row={id}
+          data-nav-target={`set-${id}`}
           marks={
             (DEV_ONLY_ROWS.has(id) || r.restart === 'avatar') && (
               <span className={styles.marks}>
@@ -121,7 +109,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
           control={
             <>
               {changed && <IconBtn icon="refresh" size="sm" label={`恢复「${r.label}」默认值`} disabled={off} onClick={() => set(id, n.rows[id]!.default)} />}
-              {gameControl(r, value, off, save, OPTION_SLIDERS[id], compact)}
+              {gameControl(r, value, off, save, OPTION_SLIDERS[id])}
             </>
           }
         />
@@ -138,9 +126,11 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         key="pad"
         id={LIGHT_PAD.yaw}
         title="主光方向"
-        className={styles.row}
+        className={hl === LIGHT_PAD.yaw || hl === LIGHT_PAD.pitch ? rowStyles.hl : undefined}
         data-changed={changed || undefined}
         data-pad=""
+        data-row={LIGHT_PAD.yaw}
+        data-nav-target={`set-${LIGHT_PAD.yaw}`}
         desc={changed ? `默认：${valueText(yaw, yaw.default)}（正中）` : '拖动圆点调整主光方向，双击归位'}
         modified={changed}
         control={
@@ -163,7 +153,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
   const adjustCamera = () =>
     getBridge().app.action('adjust_camera').catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), { severity: 'danger' }));
 
-  const section = (key: string, title: string, ids: string[], desktopOnly = false) => {
+  const section = (key: string, title: string, ids: string[]) => {
     if (ids.length === 0) return null;
     const both = ids.includes(LIGHT_PAD.yaw) && ids.includes(LIGHT_PAD.pitch);
     return (
@@ -171,15 +161,10 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         key={key}
         title={title}
         right={
-          (key === 'render/camera' || desktopOnly) && (
-            <>
-              {key === 'render/camera' && (
-                <Btn size="sm" disabled={offline} onClick={adjustCamera}>
-                  调整镜头
-                </Btn>
-              )}
-              {desktopOnly && <DesktopOnly />}
-            </>
+          key === 'render/camera' && (
+            <Btn size="sm" disabled={offline} onClick={adjustCamera}>
+              调整镜头
+            </Btn>
           )
         }
       >
@@ -190,14 +175,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
 
   return (
     <>
-      {CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) =>
-        section(
-          s.id,
-          s.title,
-          s.rows.filter((id) => visible(n, id)),
-          s.desktopOnly,
-        ),
-      )}
+      {CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => section(s.id, s.title, s.rows.filter((id) => visible(n, id))))}
       {section('other', OTHER_TITLE, others(n, tab))}
     </>
   );

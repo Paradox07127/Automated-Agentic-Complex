@@ -6,7 +6,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
-import { CharacterSettings } from '../../src/pages/character/CharacterSettings';
+import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { DgFlow } from '../../src/pages/diag/DgFlow';
 import { demoShotRuns } from '../../src/mock/settings';
 import { flowOf } from '../../src/pages/diag/flow';
@@ -98,7 +98,7 @@ describe('点击角色 row', () => {
     window.agenticComplex = fake;
     render(
       <QueryClientProvider client={client()}>
-        <CharacterSettings tab="behavior" offline={false} onRestart={() => {}} avatar={false} onTab={() => {}} toast={() => {}} />
+        <CharGroup tab="behavior" />
       </QueryClientProvider>,
     );
     const seg = await screen.findByRole('radiogroup', { name: '点击角色' });
@@ -115,7 +115,7 @@ describe('点击角色 row', () => {
     }
     const row = (await fake.settings.schema()).find((r) => r.id === 'avatar_click');
     expect(row).toMatchObject({ group: '@character', default: 'interact', restart: 'none' });
-    expect(searchSettings('点击角色')).toEqual([expect.objectContaining({ id: 'avatar_click', group: '@character', section: '角色 › 行为', effect: 'instant' })]);
+    expect(searchSettings('点击角色')).toEqual([expect.objectContaining({ id: 'avatar_click', group: 'behavior', section: '常用', effect: 'instant' })]);
     expect(searchSettings('快速输入').some((r) => r.id === 'avatar_click')).toBe(true);
   });
 });

@@ -1,6 +1,5 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { CharTab } from '../../src/pages/character/sections';
 import { useLandingFocus, type NavTarget } from '../../src/shell/nav';
 
 beforeEach(() => {
@@ -24,8 +23,8 @@ const row = (attrs: Record<string, string>) => {
 };
 
 describe('character jump', () => {
-  it('names only the 设定 tabs the character page opens', () => {
-    expectTypeOf<NonNullable<Extract<NavTarget, { page: 'character' }>['tab']>>().toEqualTypeOf<CharTab>();
+  it('has no 设定 tab: its rows are the settings page\'s 行为 and 画面 groups', () => {
+    expectTypeOf<Extract<NavTarget, { page: 'character' }>>().not.toHaveProperty('tab');
   });
 });
 

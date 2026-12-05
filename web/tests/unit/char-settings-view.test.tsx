@@ -1,20 +1,24 @@
-// 角色页「设定」: its own game tab bar when standalone, the panel's bar on the character page; desktop-only sections say so; a failed mid-drag save stays on its row;
+// 设置 › 行为 / 画面 (the rows the character page's 设定 had): the render sections in order; a failed mid-drag save stays on its row;
 // a refused slider value, a reset during a save, the restart marker and the light pad's out-of-order answers.
 import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
-import { CharacterSettings } from '../../src/pages/character/CharacterSettings';
-import { CharacterPage } from '../../src/pages/character/Page';
 import type { CharTab } from '../../src/pages/character/sections';
+import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { setDevMode } from '../../src/shell/devMode';
+import { toast as shellToast } from '../../src/shell/toast';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
-beforeEach(() => localStorage.clear());
+const toast = vi.mocked(shellToast);
+
+beforeEach(() => {
+  localStorage.clear();
+  toast.mockClear();
+});
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -23,59 +27,29 @@ afterEach(() => {
 
 const client = () => createQueryClient();
 
-function view(tab: CharTab, onTab = vi.fn(), toast = vi.fn()) {
+function view(tab: CharTab) {
   render(
     <QueryClientProvider client={client()}>
-      <CharacterSettings tab={tab} offline={false} onRestart={vi.fn()} avatar={false} onTab={onTab} toast={toast} />
-    </QueryClientProvider>,
-  );
-  return onTab;
-}
-
-function mountAt(component: RouteComponent, search = '') {
-  const root = createRootRoute({ component });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  render(
-    <QueryClientProvider client={client()}>
-      <RouterProvider router={router} />
+      <CharGroup tab={tab} />
     </QueryClientProvider>,
   );
 }
 
-async function character(search: string) {
-  window.location.hash = `#/character?still=1${search}`;
-  mountAt(CharacterPage, search);
-  await screen.findByRole('navigation', { name: '角色分区' });
-}
-
-describe('CharacterSettings', () => {
-  it('lists the pages that have rows in its tab bar and draws the render sections, 画质与性能 first and 场景 last', async () => {
+describe('CharGroup', () => {
+  it('draws 大小, then the render sections, 画质与性能 first and 场景 last', async () => {
     setDevMode(true);
     view('render');
-    const menu = await screen.findByRole('tablist', { name: '设定' });
-    expect(within(menu).getByRole('tab', { name: '行为' })).toBeTruthy();
-    expect(within(menu).getByRole('tab', { name: '画面' }).getAttribute('aria-selected')).toBe('true');
-    expect(within(menu).queryByRole('tab', { name: '场景' })).toBeNull();
-    const secs = screen.getAllByRole('region').map((r) => [r.getAttribute('aria-label'), within(r).queryByText('仅桌面') !== null]);
-    expect(secs).toEqual([
-      ['画质与性能', false],
-      ['主光与轮廓', false],
-      ['阴影与景深', false],
-      ['镜头', true],
-      ['天气', true],
-      ['场景', true],
-    ]);
+    await screen.findByRole('button', { name: '恢复本页默认' });
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['大小', '画质与性能', '主光与轮廓', '阴影与景深', '镜头', '天气', '场景']);
     expect(screen.queryByText('舞蹈播放')).toBeNull();
     expect(screen.queryByText('镜头、帧率、环境光和光线包裹只作用在桌面上的角色，预览不跟随')).toBeNull();
   });
 
   it('opens 调整镜头 from the camera section and toasts the shell\'s refusal', async () => {
     const action = vi.spyOn(getBridge().app, 'action').mockResolvedValueOnce().mockRejectedValueOnce(new Error('角色未显示或当前角色不支持调整镜头'));
-    const toast = vi.fn();
     try {
-      view('render', vi.fn(), toast);
+      view('render');
       const btn = await screen.findByRole('button', { name: '调整镜头' });
-      expect(within(btn.closest('section')!).getByText('仅桌面')).toBeTruthy();
       fireEvent.click(btn);
       await waitFor(() => expect(action).toHaveBeenCalledWith('adjust_camera'));
       expect(toast).not.toHaveBeenCalled();
@@ -86,19 +60,17 @@ describe('CharacterSettings', () => {
     }
   });
 
-  it('counts the changed rows of the page, dots the tabs with changes, and puts the page back with 恢复原作', async () => {
+  it('counts the changed rows of the group and puts the group back with 恢复本页默认', async () => {
     setDevMode(false);
     const save = vi.spyOn(getBridge().settings, 'save');
     try {
       view('render');
-      const bar = await screen.findByRole('tablist', { name: '设定' });
+      await screen.findByRole('button', { name: '恢复本页默认' });
       fireEvent.keyDown(screen.getByRole('slider', { name: '主光方向' }), { key: 'ArrowUp' });
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
       fireEvent.click(screen.getByRole('switch', { name: '景深效果' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
       await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改2/ 19 项'));
-      expect(within(bar).getByRole('tab', { name: '画面（有改动）' }).querySelector('[class*="draft"]')).not.toBeNull();
-      expect(within(bar).getByRole('tab', { name: '行为' }).querySelector('[class*="draft"]')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '恢复本页默认' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.dof': 'off' }));
       await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改0/ 19 项'));
@@ -107,18 +79,14 @@ describe('CharacterSettings', () => {
     }
   });
 
-  it('draws the behavior rows and asks for another page through onTab', async () => {
-    const onTab = view('behavior');
-    const menu = await screen.findByRole('tablist', { name: '设定' });
-    expect(screen.getAllByText('允许坐在窗口顶部').length).toBeGreaterThan(0);
-    fireEvent.click(within(menu).getByRole('tab', { name: '画面' }));
-    expect(onTab).toHaveBeenCalledWith('render');
+  it('draws the behavior rows', async () => {
+    view('behavior');
+    expect((await screen.findAllByText('允许坐在窗口顶部')).length).toBeGreaterThan(0);
   });
 
   it('draws the quality rows on 画面 even outside developer mode, without DEV', async () => {
     setDevMode(false);
     view('render');
-    await screen.findByRole('tablist', { name: '设定' });
     for (const id of ['rnd.aa', 'rnd.shadow']) {
       await waitFor(() => expect(document.getElementById(`set-${id}`)).not.toBeNull());
       expect(document.getElementById(`set-${id}`)!.querySelector('[data-stub="DevMark"]')).toBeNull();
@@ -134,8 +102,7 @@ describe('CharacterSettings', () => {
   });
 
   it('saves a dragged slider without toasts and toasts once for the value it is released at', async () => {
-    const toast = vi.fn();
-    view('render', vi.fn(), toast);
+    view('render');
     const yaw = await screen.findByRole('slider', { name: '水平旋转' });
     const save = vi.spyOn(getBridge().settings, 'save');
     const drag = async (values: string[]) => {
@@ -163,8 +130,7 @@ describe('CharacterSettings', () => {
   });
 
   it('writes a save that fails mid-drag on its row, and clears it once a save of the row goes through', async () => {
-    const toast = vi.fn();
-    view('render', vi.fn(), toast);
+    view('render');
     const yaw = await screen.findByRole('slider', { name: '水平旋转' });
     const row = document.getElementById('set-rnd.yaw')!;
     const save = vi.spyOn(getBridge().settings, 'save').mockRejectedValue(new Error('down'));
@@ -179,8 +145,7 @@ describe('CharacterSettings', () => {
   });
 
   it('R20-12: puts a slider back on the stored value when the shell refuses the value it was moved to', async () => {
-    const toast = vi.fn();
-    view('render', vi.fn(), toast);
+    view('render');
     const pitch = (await screen.findByRole('slider', { name: '俯仰角度' })) as HTMLInputElement;
     const stored = pitch.value;
     const save = vi.spyOn(getBridge().settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'refused' });
@@ -197,8 +162,7 @@ describe('CharacterSettings', () => {
   it('R20-11: greys 恢复原作 while a row save is out, so the reset cannot miss that row', async () => {
     setDevMode(false);
     view('render');
-    await screen.findByRole('tablist', { name: '设定' });
-    fireEvent.click(screen.getByRole('switch', { name: '景深效果' }));
+    fireEvent.click(await screen.findByRole('switch', { name: '景深效果' }));
     const reset = () => screen.getByRole('button', { name: '恢复本页默认' }) as HTMLButtonElement;
     await waitFor(() => expect(reset().getAttribute('aria-disabled')).toBeNull());
     let done!: (r: { restart: 'none'; notApplied: string[] }) => void;
@@ -256,18 +220,6 @@ describe('CharacterSettings', () => {
     } finally {
       save.mockRestore();
     }
-  });
-});
-
-describe('角色 page 设定 view', () => {
-  it('/character?tab=render names the 设定 pages in the panel tab bar, without its own menu', async () => {
-    await character('&tab=render');
-    const bar = await screen.findByRole('tablist', { name: '角色页签' });
-    expect(within(bar).getAllByRole('tab').map((t) => t.getAttribute('data-tab'))).toEqual(['behavior', 'render']);
-    expect(within(bar).getByRole('tab', { name: /^画面/ }).getAttribute('aria-selected')).toBe('true');
-    await screen.findByRole('slider', { name: '水平旋转' });
-    expect(screen.queryByRole('tablist', { name: '设定' })).toBeNull();
-    expect(document.querySelector('[data-character-preview]')).not.toBeNull();
   });
 });
 

@@ -128,7 +128,7 @@ describe('settings rows of a plug-in', () => {
     expect(rows.map((r) => r.getAttribute('data-row'))).toEqual(['keys', 'mask']);
     expect(screen.getByText(/^开启后可设置：窗口文本/)).toBeTruthy();
     const nav = screen.getByRole('tablist', { name: '设置分组' });
-    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '交流', '能力', '感知', '内核', '服务', '快捷键', '数据', '关于']);
+    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '行为', '画面', '交流', '能力', '感知', '内核', '服务', '快捷键', '数据', '关于']);
   });
 
   it('keep developer rows out of 开发者模式 off', async () => {

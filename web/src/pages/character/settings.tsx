@@ -152,7 +152,7 @@ function SettingSlider({ row, value, disabled, options, onChange }: SettingSlide
   );
 }
 
-/** 设定 rows, with the settings page's controls: 开 | 关 for a toggle row, a slider for a slider row or for an option row given
+/** 行为 and 画面 rows, with the settings page's controls: 开 | 关 for a toggle row, a slider for a slider row or for an option row given
  *  `slider`, segments for up to three options, else a dropdown. Sends the option value, never the label. */
 export function gameControl(
   row: SchemaRow,
@@ -160,15 +160,13 @@ export function gameControl(
   disabled: boolean,
   onChange: (v: SettingValue, quiet?: boolean) => Promise<boolean>,
   slider?: { format?: 'percent' },
-  compact = false,
 ): ReactNode {
-  const size = compact ? 'compact' : 'normal';
   if (row.kind === 'toggle')
     return <Switch label={row.label} checked={value === true} disabled={disabled} onChange={onChange} />;
   if (row.kind === 'slider' || slider) return <SettingSlider row={row} value={value} disabled={disabled} {...(slider ? { options: slider } : {})} onChange={onChange} />;
   const options = row.options ?? [];
   if (options.length <= 3)
-    return <GameSeg variant="setting" label={row.label} size={size} value={String(value)} options={options} disabled={disabled} onChange={onChange} />;
+    return <GameSeg variant="setting" label={row.label} value={String(value)} options={options} disabled={disabled} onChange={onChange} />;
   return <Select label={row.label} value={String(value)} defaultValue={String(row.default)} options={options} disabled={disabled} onChange={onChange} />;
 }
 

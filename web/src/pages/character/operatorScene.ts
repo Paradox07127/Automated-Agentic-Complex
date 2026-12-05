@@ -3,7 +3,6 @@ import type { AvatarAction } from '../../bridge';
 import { useCompactScene } from './compact';
 import type { Toast } from '../../features/character/feedback';
 import type { Pane } from './Operator';
-import type { Side } from './Side';
 
 /** What the page under the scene lays the room out by: the stage's action bar and the compact layout. */
 export interface SceneReport {
@@ -12,13 +11,12 @@ export interface SceneReport {
 }
 
 /** Detail panel width per view: one width for every section. */
-export const PANEL: Record<Exclude<Pane, 'overview'> | Side['of'], 'wide'> = {
+export const PANEL: Record<Exclude<Pane, 'overview'>, 'wide'> = {
   motion: 'wide',
   chain: 'wide',
   look: 'wide',
   import: 'wide',
   voice: 'wide',
-  set: 'wide',
 };
 
 /** First motion worth showing: not required, playable, present. */

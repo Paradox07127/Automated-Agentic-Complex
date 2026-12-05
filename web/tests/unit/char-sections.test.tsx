@@ -1,9 +1,9 @@
-// 「设定」 placement table (sections.ts) and the shared row list (SettingRows).
+// 行为 and 画面 placement table (sections.ts) and the shared row list (SettingRows).
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_SCHEMA, demoNative } from '../../src/mock/settings';
-import { CHAR_SECTIONS, HIDDEN_ROWS, isCharTab, placedTab, tabOf } from '../../src/pages/character/sections';
-import { presentTabs, SettingRows } from '../../src/pages/character/SettingRows';
+import { CHAR_SECTIONS, HIDDEN_ROWS, placedTab, tabOf } from '../../src/pages/character/sections';
+import { SettingRows } from '../../src/pages/character/SettingRows';
 import type { CharTab } from '../../src/pages/character/sections';
 import type { Native } from '../../src/pages/settings/native';
 import { setDevMode } from '../../src/shell/devMode';
@@ -22,7 +22,7 @@ describe('sections', () => {
     expect(new Set(CHAR_SECTIONS.map((s) => s.id)).size).toBe(CHAR_SECTIONS.length);
   });
 
-  it('places every @character row of the demo schema on a 设定 page, except the hidden ones', () => {
+  it('places every @character row of the demo schema in 行为 or 画面, except the hidden ones', () => {
     for (const r of DEMO_SCHEMA.filter((r) => r.group === '@character' && !HIDDEN_ROWS.has(r.id))) expect(placedTab(r.id) !== null, r.id).toBe(true);
     for (const id of HIDDEN_ROWS) expect(placedTab(id), id).toBeNull();
   });
@@ -35,9 +35,6 @@ describe('sections', () => {
     expect(tabOf('scn.x')).toBe('render');
     expect(tabOf('zzz')).toBe('behavior');
     expect(placedTab('rnd.newThing')).toBeNull();
-    expect(isCharTab('render')).toBe(true);
-    expect(isCharTab('look')).toBe(false);
-    expect(isCharTab('tune')).toBe(false);
   });
 });
 
@@ -219,10 +216,6 @@ describe('SettingRows', () => {
     const n = await demoNative(null);
     draw({ ...n, statuses: { 'beh.framing': '当前版本角色暂不支持半身固定模式' } }, 'behavior');
     expect(within(document.getElementById('set-beh.framing')!).getByText('当前版本角色暂不支持半身固定模式')).toBeTruthy();
-  });
-
-  it('lists the pages that have a row', async () => {
-    expect(presentTabs(await demoNative(null))).toEqual(['behavior', 'render']);
   });
 
   it('draws 场景模式 as the 展示台 switch at the end of 画面, saving 展示台 or 关闭', async () => {

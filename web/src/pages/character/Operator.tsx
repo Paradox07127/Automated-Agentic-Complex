@@ -19,7 +19,7 @@ import { useVoiceBinding } from './NameBlock';
 import { Panel } from './Panel';
 import { Rail, type RailItem } from './Rail';
 import { failed, firstPick, PANEL, useSceneReport, type SceneReport } from './operatorScene';
-import { GO, go, SidePanel, type Side } from './Side';
+import { GO, go } from './Side';
 import { Stage, StageSkel, type StageMode } from './Stage';
 import { VoicePane } from './VoicePane';
 import { Transport, useActionTransport } from '../../features/character/Transport';
@@ -72,8 +72,6 @@ export interface OperatorProps {
   /** Motion a demo shows as playing on the desktop. */
   playing?: string | null;
   toast: Toast;
-  /** 设定 (with its tab) or 拍照 in the panel in place of the panes. */
-  side?: Side;
   /** A switch runs, the page's own or one from the tray or menu bar; absent, the page's own. */
   switching?: boolean;
   /** Gets the drawn scene's deck and compact layout, for the room under it. */
@@ -92,7 +90,7 @@ export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v
 const NO_ACTIONS: AvatarAction[] = [];
 const NO_LOOKS: Readonly<Record<string, unknown>> = {};
 
-/** 角色页：训练场上的实机舞台。总览是头像条、名字块、舞台和竖栏；外观 / 动作 / 设定 / 拍照没有头像条和名字块，舞台在左，右边是按页取宽的面板。 */
+/** 角色页：训练场上的实机舞台。总览是头像条、名字块、舞台和竖栏；外观 / 动作 / 声线没有头像条和名字块，舞台在左，右边是按页取宽的面板。 */
 export function Operator(p: OperatorProps) {
   const actions = p.actions ?? NO_ACTIONS;
   // `mmd_` dances belong to the shared MMD library, not to her own actions.
@@ -146,12 +144,11 @@ export function Operator(p: OperatorProps) {
   useEffect(() => () => void (held.current && getBridge().avatar.preview.facial(null).catch(failed('停止表情', p.toast))), []);
   // 导入 sits under both 外观 (outfit mods) and 动作 (motions); the rail lights the one it was opened from, 动作 for a URL that opens it.
   const [importOf, setImportOf] = useState<'look' | 'motion'>('motion');
-  const side = p.side;
-  const at: RailItem = side ? side.of : pane === 'overview' ? 'overview' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
+  const at: RailItem = pane === 'overview' ? 'overview' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
   const modTable = useModTable(p.current, at === 'look');
   // An import opens 模组设置 only while the user is still where they started it.
   const place = useRef('');
-  place.current = `${side?.of ?? ''}/${at}/${pane}`;
+  place.current = `${at}/${pane}`;
   const importedFrom = useRef<string | null>(null);
   /** True once she has it on. */
   const wear = (l: { id: string; name: string }) =>
@@ -197,18 +194,18 @@ export function Operator(p: OperatorProps) {
   const lookId = lookRow?.id ?? '';
   const { layers, setLayer, showAll } = useLayers(ch, p.current, p.toast);
 
-  const mode: StageMode = !side && pane === 'overview' ? 'overview' : 'detail';
+  const mode: StageMode = pane === 'overview' ? 'overview' : 'detail';
   const overview = mode === 'overview';
   // Only 总览 has the head strip, so only there a key brings the UI back.
   const isBare = bare && overview;
-  const panel = side ? PANEL[side.of] : pane === 'overview' ? undefined : PANEL[pane];
+  const panel = pane === 'overview' ? undefined : PANEL[pane];
   const voice = useVoiceBinding(p.current, overview);
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   const lt = (lookTab === 'mod' && !mods) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
   const changes = rows.filter((r) => Object.hasOwn(m.changed, r.a.id)).map((r) => ({ label: r.a.label, on: m.changed[r.a.id] === true }));
   // 动作表 always has its action bar; another detail page only while switches wait to be saved (总览 has no room; 编排 has its own commit bar).
   // Outside 开发者模式 a switch saves as it flips, so there is no bar.
-  const deck = dev && !side && mode === 'detail' && pane !== 'chain' && ((pane === 'motion' && motionTab === 'motion') || changes.length > 0);
+  const deck = dev && mode === 'detail' && pane !== 'chain' && ((pane === 'motion' && motionTab === 'motion') || changes.length > 0);
   const play = m.play;
   const asked = previewAction?.character === p.current ? previewAction : undefined;
 
@@ -308,9 +305,7 @@ export function Operator(p: OperatorProps) {
           listRef={listRef}
         />
       ),
-      right: overview ? null : side ? (
-        <SidePanel side={side} />
-      ) : pane === 'voice' ? (
+      right: overview ? null : pane === 'voice' ? (
         <VoicePane character={p.current} toast={p.toast} />
       ) : (
         <Panel tabs={tabs} value={tab} onTab={onTab} icons={at === 'look'} tail={at === 'look' ? 'Agentic Complex / Appearance' : 'Agentic Complex / Motion'} pane={pane}>
@@ -433,7 +428,7 @@ export function Operator(p: OperatorProps) {
         />
       </div>
       {view.parts && s.right}
-      <Rail value={at} sub={!side && pane === 'import'} onGo={(item) => GO[item]()} />
+      <Rail value={at} sub={pane === 'import'} onGo={(item) => GO[item]()} />
       {view.parts && s.commit}
     </div>
   );

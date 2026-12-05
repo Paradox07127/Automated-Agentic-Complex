@@ -1,4 +1,4 @@
-// Settings search over 角色 › 设定 rows: a result lands on its own tab and row; developer-only rows stay out of a normal search.
+// Settings search over the 行为 and 画面 rows: a result lands on its own group and row; developer-only rows stay out of a normal search.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -25,12 +25,6 @@ async function search(q: string) {
   fireEvent.change(await screen.findByRole('textbox', { name: '搜索设置' }), { target: { value: q } });
 }
 
-function hashQuery(): URLSearchParams {
-  const hash = window.location.hash;
-  const i = hash.indexOf('?');
-  return new URLSearchParams(i < 0 ? '' : hash.slice(i + 1));
-}
-
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
@@ -38,13 +32,13 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-describe('settings search · 角色 rows', () => {
-  it('opens 描边 on the 画面 tab at its row', async () => {
+describe('settings search · 行为 and 画面 rows', () => {
+  it('opens 描边 in 画面 at its row', async () => {
     await search('描边');
     fireEvent.click(await screen.findByRole('button', { name: /角色描边/ }));
-    expect(window.location.hash.startsWith('#/character?')).toBe(true);
-    expect(hashQuery().get('tab')).toBe('render');
-    expect(hashQuery().get('row')).toBe('rnd.outline');
+    expect(await screen.findByRole('group', { name: '角色描边' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /画面/ }).getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('[data-row="rnd.outline"]')?.className).toMatch(/hl/);
   });
 
   it('lists the 画面 quality rows even outside developer mode', async () => {
@@ -57,12 +51,12 @@ describe('settings search · 角色 rows', () => {
     expect(await screen.findByRole('button', { name: /2× SSAA/ })).toBeTruthy();
   });
 
-  it('finds 角色 › 设定 rows for the words people use for display settings, with developer mode off', async () => {
+  it('finds 画面 rows for the words people use for display settings, with developer mode off', async () => {
     setDevMode(false);
     for (const q of ['渲染', '分辨率', '画质', '显示', '帧率', '阴影']) {
       await search(q);
-      const away = await screen.findByRole('list', { name: '在别的页' }).catch(() => null);
-      expect(away?.querySelectorAll('li').length ?? 0, q).toBeGreaterThan(0);
+      const list = await screen.findByRole('list', { name: /搜索结果/ });
+      expect([...list.querySelectorAll('li')].some((li) => li.textContent?.includes('设置 › 画面 ›')), q).toBe(true);
       cleanup();
     }
   });
@@ -76,7 +70,7 @@ describe('settings search · rows the destination draws', () => {
     expect(await screen.findByText(/^未找到「视场角」，/)).toBeTruthy();
     cleanup();
     await search('水平旋转');
-    await screen.findByRole('list', { name: '在别的页' });
+    await screen.findByRole('list', { name: /搜索结果/ });
     expect(titles().filter((t) => t === '水平旋转')).toHaveLength(1);
   });
 

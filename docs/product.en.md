@@ -63,8 +63,9 @@ The **Character** (`角色`) page switches character packages and browses the av
 - **总览 (Overview)**: the character roster, to switch characters and to import, export and uninstall character packages; each card shows its package size. An export leaves out the appearances imported on this machine. Uninstalling deletes only the package by default and keeps her memory and settings; the confirm can also delete her memory and state.
 - **外观 (Appearance)**: switch outfits and the part/color toggles that EFMI mods provide; its 导入 (Import) tab imports EFMI mod outfits.
 - **动作 (Motion)**: Browse, preview and toggle motions included in the package. Live 3D preview is available when the connected renderer supports it. Its 编排 (Chain) tab (shown when the character has chains) inspects and composes motion chains, and its 导入 (Import) tab imports external motion files (VMD, BVH, glTF, GLB, VRMA, FBX; when you drop files directly onto the character, only VMD and ZIP are imported as motions).
-- **设定 (Setup)**: adjust character-specific behavior, rendering parameters, and stage/scene settings.
 - **MMD** (in the rail only when a character renderer is available): opens the **MMD** page, the shared MMD dance library for playing, renaming, and deleting imported VMD/ZIP dances with optional background music; the timeline's 舞蹈播放 (dance playback) picks whether the desktop plays a dance in place or centered on the full screen.
+
+The desktop character's behavior (how she moves, window interaction, touch and gaze, desktop overlays) and rendering (quality and frame rate, key light and outline, shadow and depth of field, camera, weather, showcase stage) apply to every character; adjust them in Settings › 行为 (Behavior) and Settings › 画面 (Render), and a change takes effect on the desktop character at once.
 
 If switching the character or appearance from the menu bar fails, the desktop shows a notice that says why.
 

@@ -14,7 +14,7 @@ import { Processes } from '../../src/pages/diag/Processes';
 import { cpuText, memText } from '../../src/pages/diag/procText';
 import { renderWhy } from '../../src/pages/diag/renderWhy';
 import { Resources } from '../../src/pages/diag/Resources';
-import { CharacterPage } from '../../src/pages/character/Page';
+import { RenderGroup } from '../../src/pages/settings/groups/Character';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { processesOf } from '../../src/pages/diag/status';
 
@@ -140,10 +140,10 @@ describe('settings.onChange', () => {
     await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(before));
   });
 
-  it('the 设定 › 画面 rows read the native values again when the menu flips beh.stay', async () => {
+  it('the 设置 › 画面 rows read the native values again when the menu flips beh.stay', async () => {
     const { bridge, push } = installPush();
     const read = vi.spyOn(bridge.settings, 'read');
-    await mountPage(CharacterPage, '&tab=render');
+    await mountPage(RenderGroup, '');
     await waitFor(() => expect(read).toHaveBeenCalled());
     const before = read.mock.calls.length;
     await act(async () => push()({ ids: ['beh.stay'] }));

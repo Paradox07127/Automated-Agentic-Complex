@@ -8,15 +8,17 @@ import { useDevMode } from '../../shell/devMode';
 import { pluginKey, usePlugins, type PluginId, type PluginState } from '../../shell/plugins';
 import type { IconName } from '../../ui';
 
-export type GroupId = 'general' | 'speak' | 'perm' | 'privacy' | 'kernel' | 'services' | 'keys' | 'data' | 'about';
+export type GroupId = 'general' | 'behavior' | 'render' | 'speak' | 'perm' | 'privacy' | 'kernel' | 'services' | 'keys' | 'data' | 'about';
 
 // 能力, 感知 and 内核 keep the ids 'perm', 'privacy' and 'kernel' that other pages and agentd actions link to.
-export const GROUP_IDS: GroupId[] = ['general', 'speak', 'perm', 'privacy', 'kernel', 'services', 'keys', 'data', 'about'];
+export const GROUP_IDS: GroupId[] = ['general', 'behavior', 'render', 'speak', 'perm', 'privacy', 'kernel', 'services', 'keys', 'data', 'about'];
 
 export const DEFAULT_GROUP: GroupId = 'general';
 
 export const GROUP_ICON: Record<GroupId, IconName> = {
   general: 'settings',
+  behavior: 'hand',
+  render: 'sun',
   speak: 'voice',
   perm: 'tool',
   privacy: 'eye',
@@ -68,7 +70,7 @@ export const DELETE_WHAT: Record<string, string> = {
 export type SettingEffect = 'instant' | 'restartBackend' | 'restartAvatar' | 'groupApply' | 'action';
 
 /** Pages a search result can live on besides this one. */
-export type ElsewhereGroup = '@character' | '@memory' | '@overview' | '@mmd';
+export type ElsewhereGroup = '@memory' | '@overview' | '@mmd';
 
 /** One searchable setting. Groups starting with `@` live on another page. Restart marks come from the native schema. */
 export interface RegEntry {
@@ -209,54 +211,54 @@ const RAW: Raw[] = [
   ['devparams', 'about', '排障', '启动参数', 'agentd_port 配置文件 开发者参数'],
   ['pause', '@overview', '每日简报 › 暂停', '暂停观察 1 小时', '暂停 观察 截图', true],
   ['dnd_quiet', '@overview', '每日简报 › 免打扰', '免打扰（30 分钟 / 1 小时 / 至次日 / 会议中）', '免打扰 会议 共享屏幕 勿扰 静音', true],
-  ['beh.stay', '@character', '角色 › 行为', '活动模式', '行为 原地待机 自由活动'],
-  ['beh.framing', '@character', '角色 › 行为', '展示方式', '画面 镜头 半身固定 半身 上半身 全身 机位 展示'],
-  ['beh.range', '@character', '角色 › 行为', '活动范围', '行为'],
-  ['avatar_click', '@character', '角色 › 行为', '点击角色', '角色互动 摸头 问候 打开快速输入 打字'],
-  ['rnd.fps', '@character', '角色 › 画面', '帧率上限', 'fps 画面 渲染 显示 画质 分辨率 性能'],
-  ['scn.mode', '@character', '角色 › 画面', '展示台', '场景 展示台 背景 显示'],
-  ['beh.sit', '@character', '角色 › 行为', '允许坐在窗口顶部', '行为 窗口 坐 倚坐 窗顶'],
-  ['beh.depth', '@character', '角色 › 行为', '窗口遮挡与探身', '窗口 遮挡 纵深 探头'],
-  ['beh.push', '@character', '角色 › 行为', '允许角色轻推窗口', '行为 窗口 推动 拖动'],
-  ['beh.lean', '@character', '角色 › 行为', '允许扶靠窗口边缘', '行为 窗沿 扶 扶靠 边缘'],
-  ['beh.inertia', '@character', '角色 › 行为', '拖动惯性', '拖动 滑行 惯性'],
-  ['beh.watch', '@character', '角色 › 行为', '伴随朝向', '朝向 侧身 转身 面向 注视'],
-  ['beh.mouse', '@character', '角色 › 行为', '注视鼠标指针', '视线 注视 光标 鼠标 跟随'],
-  ['beh.touch', '@character', '角色 › 行为', '分区域触碰响应', '触摸 触碰 部位 区域 点击 反应'],
-  ['beh.pat', '@character', '角色 › 行为', '头部抚摸互动', '摸头 抚摸 触摸'],
-  ['beh.pinch', '@character', '角色 › 行为', '脸颊捏持互动（按住脸颊拖动）', '捏脸 捏持 脸颊 触摸'],
-  ['beh.greet', '@character', '角色 › 行为', '唤醒或解锁时问候', '迎接 问候 锁屏 睡眠 唤醒'],
-  ['beh.mood', '@character', '角色 › 行为', '角色状态影响行为表现', '精神 心情 状态 联动 行为'],
-  ['beh.face', '@character', '角色 › 行为', '语音同步表情', '表情 说话 语气 对话 联动'],
-  ['beh.rail', '@character', '角色 › 行为', '状态图标', '头顶 任务 状态 图标 浮层 浮条'],
-  ['beh.bubble', '@character', '角色 › 行为', '对话气泡', '气泡 对话 台词 想法 头顶 浮层'],
-  ['beh.bubbleOpacity', '@character', '角色 › 行为', '气泡透明度', '气泡 透明 透明度 不透明 浮层'],
-  ['beh.hint', '@character', '角色 › 行为', '悬浮快捷键提示', '悬浮 提示 快捷键'],
-  ['rnd.yaw', '@character', '角色 › 画面', '水平旋转', '镜头 绕转 水平 旋转 朝向 yaw'],
-  ['rnd.pitch', '@character', '角色 › 画面', '俯仰角度', '镜头 俯仰 角度 朝向 pitch'],
-  ['rnd.lightYaw', '@character', '角色 › 画面', '主光源水平角度', '主光 主光源 光照 水平 角度 微调'],
-  ['rnd.lightPitch', '@character', '角色 › 画面', '主光源俯仰角度', '主光 主光源 光照 俯仰 角度 微调'],
-  ['rnd.lightStrength', '@character', '角色 › 画面', '主光源强度', '主光 主光源 光照 亮度 强度 渲染'],
-  ['rnd.outline', '@character', '角色 › 画面', '角色描边', '描边 轮廓 外轮廓 边界 渲染 画质'],
-  ['rnd.ground', '@character', '角色 › 画面', '地面阴影', '阴影 接触阴影 实时投影 落地 脚下 渲染 画质'],
-  ['rnd.dof', '@character', '角色 › 画面', '景深效果', '景深 虚化 近景 焦点 光圈 渲染 画质'],
-  ['rnd.weather', '@character', '角色 › 画面', '环境天气', '天气 天气效果 下雨 下雪 雨 雪 晴 湿身 积雪'],
-  ['rnd.weatherLevel', '@character', '角色 › 画面', '强度', '天气 强度 雨量 雪量 大雨 小雨'],
-  ['rnd.idle', '@character', '角色 › 画面', '空闲时降至 30 fps', '帧率 节能 空闲 降帧 fps 渲染 性能'],
-  ['rnd.batt', '@character', '角色 › 画面', '使用电池供电时降低帧率', '帧率 电池 节能 降帧 fps 渲染 性能'],
-  ['rnd.aa', '@character', '角色 › 画面', '2× SSAA', '抗锯齿 超采样 ssaa 画质'],
-  ['rnd.shadow', '@character', '角色 › 画面', '自阴影精度', '阴影 精度 画质'],
-  ['rnd.quality', '@character', '角色 › 画面', '画质总档', '画质 档位 极高 高 中 低 自定义 预设'],
-  ['rnd.sharpen', '@character', '角色 › 画面', '锐化', '锐化 清晰度 锐度 画质'],
-  ['beh.physics', '@character', '角色 › 行为', '头发与衣物物理模拟', '物理 头发 衣物 裙摆 摆动'],
-  ['rnd.zoom', '@character', '角色 › 画面', '镜头缩放', '镜头 缩放 放大 近景 取景'],
-  ['rnd.sway', '@character', '角色 › 画面', '呼吸微动', '镜头 晃动 呼吸 微动 手持'],
-  ['rnd.closeup', '@character', '角色 › 画面', '自动近景切换', '镜头 近景 自动 对话 会话 推近'],
+  ['beh.stay', 'behavior', '常用', '活动模式', '行为 原地待机 自由活动'],
+  ['beh.framing', 'behavior', '常用', '展示方式', '画面 镜头 半身固定 半身 上半身 全身 机位 展示'],
+  ['beh.range', 'behavior', '常用', '活动范围', '行为'],
+  ['avatar_click', 'behavior', '常用', '点击角色', '角色互动 摸头 问候 打开快速输入 打字'],
+  ['rnd.fps', 'render', '画质与性能', '帧率上限', 'fps 画面 渲染 显示 画质 分辨率 性能'],
+  ['scn.mode', 'render', '场景', '展示台', '场景 展示台 背景 显示'],
+  ['beh.sit', 'behavior', '窗口互动', '允许坐在窗口顶部', '行为 窗口 坐 倚坐 窗顶'],
+  ['beh.depth', 'behavior', '窗口互动', '窗口遮挡与探身', '窗口 遮挡 纵深 探头'],
+  ['beh.push', 'behavior', '窗口互动', '允许角色轻推窗口', '行为 窗口 推动 拖动'],
+  ['beh.lean', 'behavior', '窗口互动', '允许扶靠窗口边缘', '行为 窗沿 扶 扶靠 边缘'],
+  ['beh.inertia', 'behavior', '窗口互动', '拖动惯性', '拖动 滑行 惯性'],
+  ['beh.watch', 'behavior', '表现', '伴随朝向', '朝向 侧身 转身 面向 注视'],
+  ['beh.mouse', 'behavior', '触碰与注视', '注视鼠标指针', '视线 注视 光标 鼠标 跟随'],
+  ['beh.touch', 'behavior', '触碰与注视', '分区域触碰响应', '触摸 触碰 部位 区域 点击 反应'],
+  ['beh.pat', 'behavior', '触碰与注视', '头部抚摸互动', '摸头 抚摸 触摸'],
+  ['beh.pinch', 'behavior', '触碰与注视', '脸颊捏持互动（按住脸颊拖动）', '捏脸 捏持 脸颊 触摸'],
+  ['beh.greet', 'behavior', '触碰与注视', '唤醒或解锁时问候', '迎接 问候 锁屏 睡眠 唤醒'],
+  ['beh.mood', 'behavior', '表现', '角色状态影响行为表现', '精神 心情 状态 联动 行为'],
+  ['beh.face', 'behavior', '表现', '语音同步表情', '表情 说话 语气 对话 联动'],
+  ['beh.rail', 'behavior', '桌面浮层', '状态图标', '头顶 任务 状态 图标 浮层 浮条'],
+  ['beh.bubble', 'behavior', '桌面浮层', '对话气泡', '气泡 对话 台词 想法 头顶 浮层'],
+  ['beh.bubbleOpacity', 'behavior', '桌面浮层', '气泡透明度', '气泡 透明 透明度 不透明 浮层'],
+  ['beh.hint', 'behavior', '桌面浮层', '悬浮快捷键提示', '悬浮 提示 快捷键'],
+  ['rnd.yaw', 'render', '镜头', '水平旋转', '镜头 绕转 水平 旋转 朝向 yaw'],
+  ['rnd.pitch', 'render', '镜头', '俯仰角度', '镜头 俯仰 角度 朝向 pitch'],
+  ['rnd.lightYaw', 'render', '主光与轮廓', '主光源水平角度', '主光 主光源 光照 水平 角度 微调'],
+  ['rnd.lightPitch', 'render', '主光与轮廓', '主光源俯仰角度', '主光 主光源 光照 俯仰 角度 微调'],
+  ['rnd.lightStrength', 'render', '主光与轮廓', '主光源强度', '主光 主光源 光照 亮度 强度 渲染'],
+  ['rnd.outline', 'render', '主光与轮廓', '角色描边', '描边 轮廓 外轮廓 边界 渲染 画质'],
+  ['rnd.ground', 'render', '阴影与景深', '地面阴影', '阴影 接触阴影 实时投影 落地 脚下 渲染 画质'],
+  ['rnd.dof', 'render', '阴影与景深', '景深效果', '景深 虚化 近景 焦点 光圈 渲染 画质'],
+  ['rnd.weather', 'render', '天气', '环境天气', '天气 天气效果 下雨 下雪 雨 雪 晴 湿身 积雪'],
+  ['rnd.weatherLevel', 'render', '天气', '强度', '天气 强度 雨量 雪量 大雨 小雨'],
+  ['rnd.idle', 'render', '画质与性能', '空闲时降至 30 fps', '帧率 节能 空闲 降帧 fps 渲染 性能'],
+  ['rnd.batt', 'render', '画质与性能', '使用电池供电时降低帧率', '帧率 电池 节能 降帧 fps 渲染 性能'],
+  ['rnd.aa', 'render', '画质与性能', '2× SSAA', '抗锯齿 超采样 ssaa 画质'],
+  ['rnd.shadow', 'render', '画质与性能', '自阴影精度', '阴影 精度 画质'],
+  ['rnd.quality', 'render', '画质与性能', '画质总档', '画质 档位 极高 高 中 低 自定义 预设'],
+  ['rnd.sharpen', 'render', '画质与性能', '锐化', '锐化 清晰度 锐度 画质'],
+  ['beh.physics', 'behavior', '表现', '头发与衣物物理模拟', '物理 头发 衣物 裙摆 摆动'],
+  ['rnd.zoom', 'render', '镜头', '镜头缩放', '镜头 缩放 放大 近景 取景'],
+  ['rnd.sway', 'render', '镜头', '呼吸微动', '镜头 晃动 呼吸 微动 手持'],
+  ['rnd.closeup', 'render', '镜头', '自动近景切换', '镜头 近景 自动 对话 会话 推近'],
   ['rnd.track', '@mmd', 'MMD', '舞蹈播放', '舞蹈 MMD 全屏 居中 原地 镜头 相机轨 舞台'],
-  ['rnd.bustYaw', '@character', '角色 › 画面', '水平旋转', '半身 镜头 绕转 水平 旋转 朝向 yaw'],
-  ['rnd.bustPitch', '@character', '角色 › 画面', '俯仰角度', '半身 镜头 俯仰 角度 朝向 pitch'],
-  ['rnd.bustDistance', '@character', '角色 › 画面', '镜头距离', '半身 镜头 距离 远近 推近 缩放 取景'],
-  ['rnd.bustFov', '@character', '角色 › 画面', '视场角', '半身 镜头 视场角 广角 长焦 透视 fov'],
+  ['rnd.bustYaw', 'render', '镜头', '水平旋转', '半身 镜头 绕转 水平 旋转 朝向 yaw'],
+  ['rnd.bustPitch', 'render', '镜头', '俯仰角度', '半身 镜头 俯仰 角度 朝向 pitch'],
+  ['rnd.bustDistance', 'render', '镜头', '镜头距离', '半身 镜头 距离 远近 推近 缩放 取景'],
+  ['rnd.bustFov', 'render', '镜头', '视场角', '半身 镜头 视场角 广角 长焦 透视 fov'],
   ['about-you', '@memory', '记忆 › 用户档案', '称呼、生日等基本信息', '用户档案'],
 ];
 

@@ -8,7 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { CHARACTER_LAYERS, CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
-import { SizeSection } from '../../src/pages/character/CharacterSettings';
+import { SizeSection } from '../../src/pages/settings/groups/Character';
 
 const lookChanged = vi.hoisted(() => vi.fn());
 vi.mock('../../src/features/character/usePreview', async (actual) => ({
@@ -179,7 +179,7 @@ describe('角色页 · 服装分层', () => {
   });
 });
 
-describe('设定 · 画面 · 大小', () => {
+describe('设置 · 画面 · 大小', () => {
   const slider = () => screen.getByRole('slider', { name: '大小' }) as HTMLInputElement;
 
   it('sets her size from the slider or a typed number, and reads it out once beside the slider', async () => {

@@ -1,17 +1,4 @@
-/* 设定 rows: the settings page's sections and rows (SetSection, SRow); `.row` is the character pane's SRow, also on 外观 and 模组设置. */
-.desk {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 9px 0 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ef-text-1) 12%, transparent);
-  color: var(--ef-text-1);
-  font: 500 12px / 1 var(--ef-font-sans);
-  white-space: nowrap;
-}
+/* `.row` is the character pane's SRow on 外观, 声线 and 模组设置; `.marks` the 行为 and 画面 rows' marks on the settings page. */
 
 /* The settings page's 330 control column; a narrower panel narrows it and keeps the title at least 140 px. */
 .row {
@@ -43,10 +30,6 @@
 
   .row [data-stub='Switch'] {
     --w: 150px;
-  }
-
-  .row [data-stub='OrbitPad'] > [aria-hidden='true'] {
-    display: none;
   }
 }
 
