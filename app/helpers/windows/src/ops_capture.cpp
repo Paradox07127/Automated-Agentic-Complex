@@ -1,35 +1,28 @@
-// The capture ops. capture.window takes one frame of the window through Windows.Graphics.Capture;
-// capture.ambient takes one frame of the display with another process's windows left out (the display session's
-// window exclusion list), or decodes the wallpaper file. WIC scales and encodes; no pixel leaves the process except
-// in the answer.
+// The capture op. capture.window takes one frame of the window through Windows.Graphics.Capture; WIC scales and
+// encodes; no pixel leaves the process except in the answer.
 #define NOMINMAX
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
 #include <inspectable.h>
 #include <roapi.h>
-#include <shobjidl.h>
 #include <wincodec.h>
 #include <windows.foundation.h>
 #include <windows.graphics.capture.h>
 #include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
 #include <wrl/client.h>
-#include <wrl/ftm.h>
-#include <wrl/implements.h>
 #include <wrl/wrappers/corewrappers.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "json.h"
 #include "ops.h"
-#include "win32.h"
 
 namespace {
 
@@ -40,80 +33,6 @@ namespace wgc = ABI::Windows::Graphics::Capture;
 constexpr ULONGLONG kFrameWaitMs = 2000;  // inside capture.window's timeout_ms of 5000
 // capture.window's max_bytes when the request gives none: base64 of it leaves 64 KiB of max_line_bytes for the rest.
 constexpr int64_t kDefaultMaxBytes = (16777216 - 65536) / 4 * 3;
-constexpr const char* kNoExclusion = "window exclusion unavailable";
-
-// The SDK headers lack IDisplayGraphicsCaptureSession and IDirect3D11CaptureFrame3, so these declare them with the
-// metadata's IIDs and the collections of WindowId with the IIDs derived for them; a Windows.UI.WindowId travels as its
-// one UINT64 field, the HWND.
-MIDL_INTERFACE("ba0a30a1-c082-5671-ac07-7aaa4f269670")  // IIterator<Windows.UI.WindowId>
-IWindowIdIterator : public IInspectable {
-    virtual HRESULT STDMETHODCALLTYPE get_Current(UINT64* current) = 0;
-    virtual HRESULT STDMETHODCALLTYPE get_HasCurrent(boolean* has) = 0;
-    virtual HRESULT STDMETHODCALLTYPE MoveNext(boolean* has) = 0;
-    virtual HRESULT STDMETHODCALLTYPE GetMany(UINT32 capacity, UINT64* items, UINT32* actual) = 0;
-};
-MIDL_INTERFACE("745698bf-22ad-5c0d-b0e0-07d35a1c9719")  // IIterable<Windows.UI.WindowId>
-IWindowIdIterable : public IInspectable {
-    virtual HRESULT STDMETHODCALLTYPE First(IWindowIdIterator** first) = 0;
-};
-MIDL_INTERFACE("bb91f61b-218a-587d-8580-2701a74c0525")
-IDisplayGraphicsCaptureSession : public IInspectable {
-    virtual HRESULT STDMETHODCALLTYPE SetWindowExclusionList(IWindowIdIterable* windows, UINT64* iteration) = 0;
-    virtual HRESULT STDMETHODCALLTYPE GetWindowExclusionList(IInspectable** windows) = 0;
-};
-MIDL_INTERFACE("71616dc8-fea5-5741-a3d8-591acc39a9ee")
-IDirect3D11CaptureFrame3 : public IInspectable {
-    virtual HRESULT STDMETHODCALLTYPE get_ConfigurationIteration(UINT64* iteration) = 0;
-};
-
-class WindowIdCursor
-    : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::WinRt>, IWindowIdIterator,
-                                          Microsoft::WRL::FtmBase> {
-    InspectableClass(L"Windows.Foundation.Collections.IIterator`1<Windows.UI.WindowId>", BaseTrust)
-
-public:
-    explicit WindowIdCursor(std::vector<UINT64> ids) : ids_(std::move(ids)) {}
-    IFACEMETHODIMP get_Current(UINT64* current) override {
-        if (at_ >= ids_.size()) return E_BOUNDS;
-        *current = ids_[at_];
-        return S_OK;
-    }
-    IFACEMETHODIMP get_HasCurrent(boolean* has) override {
-        *has = at_ < ids_.size();
-        return S_OK;
-    }
-    IFACEMETHODIMP MoveNext(boolean* has) override {
-        if (at_ < ids_.size()) ++at_;
-        return get_HasCurrent(has);
-    }
-    IFACEMETHODIMP GetMany(UINT32 capacity, UINT64* items, UINT32* actual) override {
-        UINT32 n = 0;
-        while (n < capacity && at_ < ids_.size()) items[n++] = ids_[at_++];
-        *actual = n;
-        return S_OK;
-    }
-
-private:
-    std::vector<UINT64> ids_;
-    size_t at_ = 0;
-};
-
-class WindowIds
-    : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::WinRt>, IWindowIdIterable,
-                                          Microsoft::WRL::FtmBase> {
-    InspectableClass(L"Windows.Foundation.Collections.IIterable`1<Windows.UI.WindowId>", BaseTrust)
-
-public:
-    explicit WindowIds(std::vector<UINT64> ids) : ids_(std::move(ids)) {}
-    IFACEMETHODIMP First(IWindowIdIterator** first) override {
-        ComPtr<WindowIdCursor> cursor = Microsoft::WRL::Make<WindowIdCursor>(ids_);
-        *first = cursor.Detach();
-        return *first ? S_OK : E_OUTOFMEMORY;
-    }
-
-private:
-    std::vector<UINT64> ids_;
-};
 
 // COM for one op thread, joined to the multithreaded apartment; declare it before the objects it outlives.
 class Com {
@@ -243,11 +162,8 @@ bool encode(IWICImagingFactory* factory, const Pixels& pixels, bool jpeg, std::v
     return true;
 }
 
-// One frame of item (size big) without the cursor, premultiplied BGRA, cut to crop (frame pixels) when given. excluded,
-// when given, is left out through the display session's exclusion list; empty on success, else why not (kNoExclusion
-// when this Windows cannot leave windows out).
-std::string grab_item(wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::SizeInt32 size,
-                      const std::vector<HWND>* excluded, const RECT* crop, Pixels& out) {
+// One frame of item (size big) without the cursor, premultiplied BGRA; empty on success, else why not.
+std::string grab_item(wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::SizeInt32 size, Pixels& out) {
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
     ComPtr<IDXGIDevice> dxgi;
@@ -280,31 +196,11 @@ std::string grab_item(wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::S
     // Where the OS lacks IsBorderRequired or refuses it, the yellow border stays.
     ComPtr<wgc::IGraphicsCaptureSession3> border;
     if (SUCCEEDED(session.As(&border))) border->put_IsBorderRequired(false);
-    UINT64 iteration = 0;
-    if (excluded) {
-        std::vector<UINT64> ids;
-        for (HWND hwnd : *excluded) ids.push_back(static_cast<UINT64>(reinterpret_cast<uintptr_t>(hwnd)));
-        ComPtr<WindowIds> list = Microsoft::WRL::Make<WindowIds>(std::move(ids));
-        ComPtr<IDisplayGraphicsCaptureSession> display;
-        if (!list || FAILED(session.As(&display)) || FAILED(display->SetWindowExclusionList(list.Get(), &iteration))) {
-            return kNoExclusion;
-        }
-    }
     if (FAILED(session->StartCapture())) return "the capture session did not start";
-    // A frame composed before the exclusion list took effect still shows the excluded windows.
-    auto usable = [&](wgc::IDirect3D11CaptureFrame* frame) {
-        ComPtr<IDirect3D11CaptureFrame3> configured;
-        UINT64 at = 0;
-        return !excluded || (SUCCEEDED(frame->QueryInterface(IID_PPV_ARGS(&configured))) &&
-                             SUCCEEDED(configured->get_ConfigurationIteration(&at)) && at >= iteration);
-    };
     ComPtr<wgc::IDirect3D11CaptureFrame> frame;
     ULONGLONG until = GetTickCount64() + kFrameWaitMs;
-    while (SUCCEEDED(pool->TryGetNextFrame(&frame)) && !(frame && usable(frame.Get())) && GetTickCount64() < until) {
-        Closing skipped{frame};  // gives the pool's one buffer back
-        Sleep(10);
-    }
-    if (!frame || !usable(frame.Get())) return "no frame came within the wait";
+    while (SUCCEEDED(pool->TryGetNextFrame(&frame)) && !frame && GetTickCount64() < until) Sleep(10);
+    if (!frame) return "no frame came within the wait";
     Closing frame_closing{frame};
     ABI::Windows::Graphics::SizeInt32 content{};
     ComPtr<ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DSurface> surface;
@@ -319,7 +215,6 @@ std::string grab_item(wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::S
     // The pool's buffer keeps the size at the start; a window that has shrunk since fills only part of it.
     RECT cut{0, 0, static_cast<LONG>(std::min(desc.Width, static_cast<UINT>(std::max(content.Width, 1)))),
              static_cast<LONG>(std::min(desc.Height, static_cast<UINT>(std::max(content.Height, 1))))};
-    if (crop && !IntersectRect(&cut, &cut, crop)) return "the rect is outside the frame";
     UINT width = cut.right - cut.left, height = cut.bottom - cut.top;
     desc.Width = width;
     desc.Height = height;
@@ -358,7 +253,7 @@ std::string grab_window(HWND hwnd, Pixels& out) {
         size.Width <= 0 || size.Height <= 0) {
         return "Windows.Graphics.Capture cannot capture the window";
     }
-    return grab_item(item.Get(), size, nullptr, nullptr, out);
+    return grab_item(item.Get(), size, out);
 }
 
 // The long side scaled down to max_long_side when it is longer, the other side rounded to nearest (as on macOS).
@@ -418,161 +313,4 @@ std::string grab_window_frame(void* hwnd, unsigned& width, unsigned& height, std
     height = frame.height;
     bgra = std::move(frame.data);
     return problem;
-}
-
-namespace {
-
-// display_id's monitor, or the primary one when it is absent; nullptr when no monitor has that id.
-HMONITOR monitor_of(const json::Value* display_id) {
-    if (!display_id) return MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
-    std::pair<int64_t, HMONITOR> search{display_id->i, nullptr};
-    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM into) -> BOOL {
-        auto* s = reinterpret_cast<std::pair<int64_t, HMONITOR>*>(into);
-        if (static_cast<int64_t>(reinterpret_cast<uintptr_t>(monitor)) != s->first) return TRUE;
-        s->second = monitor;
-        return FALSE;
-    }, reinterpret_cast<LPARAM>(&search));
-    return search.second;
-}
-
-// The wallpaper file IDesktopWallpaper names for the monitor, else the one SPI_GETDESKWALLPAPER names; empty when
-// the desktop is a plain colour.
-std::wstring wallpaper_path(HMONITOR monitor) {
-    MONITORINFO info{};
-    info.cbSize = sizeof info;
-    GetMonitorInfoW(monitor, &info);
-    std::wstring path;
-    ComPtr<IDesktopWallpaper> desktop;
-    UINT count = 0;
-    if (SUCCEEDED(CoCreateInstance(CLSID_DesktopWallpaper, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&desktop))) &&
-        SUCCEEDED(desktop->GetMonitorDevicePathCount(&count))) {
-        for (UINT i = 0; i < count && path.empty(); ++i) {
-            LPWSTR id = nullptr, file = nullptr;
-            RECT bounds{};
-            if (SUCCEEDED(desktop->GetMonitorDevicePathAt(i, &id)) && SUCCEEDED(desktop->GetMonitorRECT(id, &bounds)) &&
-                EqualRect(&bounds, &info.rcMonitor) && SUCCEEDED(desktop->GetWallpaper(id, &file)) && file) {
-                path = file;
-            }
-            CoTaskMemFree(file);
-            CoTaskMemFree(id);
-        }
-    }
-    if (path.empty()) {
-        wchar_t file[MAX_PATH] = {};
-        if (SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, file, 0)) path = file;
-    }
-    return path;
-}
-
-// The visible top-level windows of pids.
-std::vector<HWND> windows_of(const std::set<DWORD>& pids) {
-    std::pair<const std::set<DWORD>*, std::vector<HWND>> search{&pids, {}};
-    EnumWindows([](HWND hwnd, LPARAM into) -> BOOL {
-        auto* s = reinterpret_cast<std::pair<const std::set<DWORD>*, std::vector<HWND>>*>(into);
-        if (IsWindowVisible(hwnd) && s->first->count(win32::owner_pid(hwnd))) s->second.push_back(hwnd);
-        return TRUE;
-    }, reinterpret_cast<LPARAM>(&search));
-    return search.second;
-}
-
-// The screen inside area, cut to the display its centre is on, with the windows of pids left out; empty on success,
-// else why not (kNoExclusion when this Windows cannot leave windows out).
-std::string grab_screen(const RECT& area, const std::set<DWORD>& pids, Pixels& out) {
-    HMONITOR monitor = MonitorFromPoint(POINT{area.left + (area.right - area.left) / 2,
-                                              area.top + (area.bottom - area.top) / 2},
-                                        MONITOR_DEFAULTTONEAREST);
-    MONITORINFO info{};
-    info.cbSize = sizeof info;
-    ComPtr<IGraphicsCaptureItemInterop> interop;
-    ComPtr<wgc::IGraphicsCaptureItem> item;
-    ABI::Windows::Graphics::SizeInt32 size{};
-    if (!GetMonitorInfoW(monitor, &info) ||
-        FAILED(RoGetActivationFactory(HStringReference(RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureItem).Get(),
-                                      IID_PPV_ARGS(&interop))) ||
-        FAILED(interop->CreateForMonitor(monitor, IID_PPV_ARGS(&item))) || FAILED(item->get_Size(&size)) ||
-        size.Width <= 0 || size.Height <= 0) {
-        return "Windows.Graphics.Capture cannot capture the display";
-    }
-    RECT crop = area;
-    OffsetRect(&crop, -info.rcMonitor.left, -info.rcMonitor.top);
-    std::vector<HWND> excluded = windows_of(pids);
-    return grab_item(item.Get(), size, &excluded, &crop, out);
-}
-
-// rect in physical pixels clipped to the virtual screen, else the whole of display_id's (or the primary) monitor;
-// false when nothing is left.
-bool screen_area(const json::Value& params, RECT& area) {
-    if (const json::Value* rect = params.get("rect")) {
-        double x = rect->get("x")->n, y = rect->get("y")->n;
-        RECT asked{static_cast<LONG>(std::floor(x)), static_cast<LONG>(std::floor(y)),
-                   static_cast<LONG>(std::ceil(x + rect->get("width")->n)),
-                   static_cast<LONG>(std::ceil(y + rect->get("height")->n))};
-        int left = GetSystemMetrics(SM_XVIRTUALSCREEN), top = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        RECT screen{left, top, left + GetSystemMetrics(SM_CXVIRTUALSCREEN), top + GetSystemMetrics(SM_CYVIRTUALSCREEN)};
-        return IntersectRect(&area, &asked, &screen) != 0;
-    }
-    HMONITOR monitor = monitor_of(params.get("display_id"));
-    MONITORINFO info{};
-    info.cbSize = sizeof info;
-    if (!monitor || !GetMonitorInfoW(monitor, &info)) return false;
-    area = info.rcMonitor;
-    return !IsRectEmpty(&area);
-}
-
-}  // namespace
-
-Outcome capture_ambient(const json::Value& params) {
-    UINT side = static_cast<UINT>(params.get("side")->i);
-    Com com;
-    ComPtr<IWICImagingFactory> factory = wic_factory();
-    if (!factory) return failure("internal", "cannot create a WIC imaging factory");
-    Pixels sampled;
-    if (params.get("source")->s == "wallpaper") {
-        HMONITOR monitor = monitor_of(params.get("display_id"));
-        if (!monitor) return failure("capture_failed", "no display has that display_id");
-        std::wstring path = wallpaper_path(monitor);
-        if (path.empty()) {
-            COLORREF colour = GetSysColor(COLOR_DESKTOP);
-            sampled.width = sampled.height = side;
-            sampled.data.resize(static_cast<size_t>(side) * side * 4);
-            for (size_t p = 0; p < sampled.data.size(); p += 4) {
-                sampled.data[p] = GetBValue(colour);
-                sampled.data[p + 1] = GetGValue(colour);
-                sampled.data[p + 2] = GetRValue(colour);
-                sampled.data[p + 3] = 255;
-            }
-        } else {
-            ComPtr<IWICBitmapDecoder> decoder;
-            ComPtr<IWICBitmapFrameDecode> frame;
-            if (FAILED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
-                                                          WICDecodeMetadataCacheOnDemand, &decoder)) ||
-                FAILED(decoder->GetFrame(0, &frame)) || !fit(factory.Get(), frame.Get(), side, side, sampled)) {
-                return failure("capture_failed", "the wallpaper file could not be decoded");
-            }
-        }
-    } else {
-        RECT area{};
-        if (!screen_area(params, area)) return failure("capture_failed", "the rect is off every display");
-        std::set<DWORD> pids;
-        if (const json::Value* exclude = params.get("exclude_pids")) {
-            for (const json::Value& pid : exclude->values) pids.insert(static_cast<DWORD>(pid.i));
-        }
-        Pixels screen;
-        std::string problem = grab_screen(area, pids, screen);
-        if (!problem.empty()) return failure(problem == kNoExclusion ? "unsupported" : "capture_failed", problem);
-        ComPtr<IWICBitmap> bitmap;
-        if (FAILED(factory->CreateBitmapFromMemory(screen.width, screen.height, GUID_WICPixelFormat32bppBGR,
-                                                   screen.width * 4, static_cast<UINT>(screen.data.size()),
-                                                   screen.data.data(), &bitmap)) ||
-            !fit(factory.Get(), bitmap.Get(), side, side, sampled)) {
-            return failure("capture_failed", "the screen could not be scaled");
-        }
-    }
-    // BGRA to RGBA.
-    for (size_t p = 0; p < sampled.data.size(); p += 4) std::swap(sampled.data[p], sampled.data[p + 2]);
-    json::Value result = json::object();
-    result.set("width", json::integer(side));
-    result.set("height", json::integer(side));
-    result.set("rgba", json::str(base64(sampled.data)));
-    return success(std::move(result));
 }

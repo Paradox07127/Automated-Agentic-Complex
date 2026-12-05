@@ -52,7 +52,6 @@ enum C12Ops {
         Op(name: "ax.video_rect", platforms: .both, params: [("pid", "int+")], optional: [], oneOf: []),
         Op(name: "ax.watch", platforms: .both, params: [("pid", "int+?"), ("notifications", "arr<enum(focus|window|title|value|selection|geometry)>")], optional: [("read_selected_text", "bool"), ("read_value", "bool"), ("manual_accessibility", "bool"), ("watch_id", "str+")], oneOf: []),
         Op(name: "capture.window", platforms: .both, params: [("window_id", "int+")], optional: [("format", "enum(png|jpeg)"), ("max_long_side", "int+"), ("max_bytes", "int+")], oneOf: []),
-        Op(name: "capture.ambient", platforms: .both, params: [("source", "enum(screen|wallpaper)"), ("side", "int+")], optional: [("rect", "rect"), ("exclude_pids", "arr<int+>"), ("display_id", "uint")], oneOf: []),
         Op(name: "ocr.recognize", platforms: .both, params: [], optional: [("window_id", "int+"), ("image", "image")], oneOf: ["window_id", "image"]),
         Op(name: "mic.start", platforms: .both, params: [("session", "str+"), ("locale", "str+")], optional: [("transcribe", "bool"), ("level_events", "bool")], oneOf: []),
         Op(name: "mic.stop", platforms: .both, params: [("session", "str+")], optional: [("discard", "bool")], oneOf: []),

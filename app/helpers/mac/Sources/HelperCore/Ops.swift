@@ -64,7 +64,6 @@ enum Ops {
             "ax.video_rect": Handler(onMain: false, cancellable: AXOps.videoRect),
             "ax.watch": Handler(onMain: false, committing: AXWatch.watch, answered: AXWatch.answered),
             "capture.window": Handler(onMain: false, cancellable: Capture.window),
-            "capture.ambient": Handler(onMain: false, cancellable: Capture.ambient),
             "ocr.recognize": Handler(onMain: false, cancellable: OCR.recognize),
             "ptt.register": Handler(onMain: true, run: PushToTalk.register),
             "ptt.unregister": Handler(onMain: true, run: PushToTalk.unregister),

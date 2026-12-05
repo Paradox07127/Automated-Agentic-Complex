@@ -42,7 +42,7 @@ enum ScreenGrant {
     static let denied = Outcome.failure(code: "permission_denied", message: "the helper lacks the Screen Recording grant")
 }
 
-/// `capture.window` and `capture.ambient`.
+/// `capture.window`.
 enum Capture {
     /// Under the ops' 5 s timeout_ms.
     static let limit: TimeInterval = 4
@@ -137,95 +137,5 @@ enum Capture {
         CGImageDestinationAddImage(destination, output, options)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return (data as Data, width, height)
-    }
-
-    /// `side`×`side` sRGB RGBA8 of `image`, rows top to bottom.
-    static func rgba(_ image: CGImage, side: Int) -> [UInt8]? {
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.interpolationQuality = .medium
-        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
-        guard let data = context.data else { return nil }
-        return Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: side * side * 4))
-    }
-
-    /// `rect` (CG global points) on the display of `frame`, in the display's own top-left points; nil when they miss.
-    static func sourceRect(_ rect: CGRect, displayFrame frame: CGRect) -> CGRect? {
-        let part = rect.intersection(frame)
-        guard !part.isNull, !part.isEmpty else { return nil }
-        return part.offsetBy(dx: -frame.minX, dy: -frame.minY)
-    }
-
-    static func ambient(_ params: [String: Any], _ cancelled: @escaping () -> Bool) -> Outcome {
-        let side = JSON.int(params["side"])!
-        let given = JSON.int(params["display_id"])
-        let display = given.flatMap { CGDirectDisplayID(exactly: $0) }
-        if given != nil && display == nil { return .failure(code: "capture_failed", message: "no display has that display_id") }
-        let pixels: [UInt8]
-        if params["source"] as? String == "wallpaper" {
-            guard let got = wallpaper(display ?? CGMainDisplayID(), side: side) else {
-                return .failure(code: "capture_failed", message: "the wallpaper of that display could not be read")
-            }
-            pixels = got
-        } else {
-            guard ScreenGrant.granted else { return ScreenGrant.denied }
-            _ = connected
-            let pids = Set(((params["exclude_pids"] as? [Any]) ?? []).compactMap(JSON.int))
-            let got = waitFor(limit, cancelled: cancelled) {
-                try await screen(rect: rectParam(params["rect"]), display: display, excluding: pids, side: side)
-            }
-            switch got {
-            case nil:
-                return .failure(code: "timeout", message: "the capture took longer than 4 s", retryable: true)
-            case let .failure(error)?:
-                return .failure(code: "capture_failed", message: "ScreenCaptureKit failed: \(error)")
-            case .success(nil)?:
-                return .failure(code: "capture_failed", message: "no display holds that rect")
-            case let .success(found?)?:
-                pixels = found
-            }
-        }
-        return .success(["width": side, "height": side, "rgba": Data(pixels).base64EncodedString()])
-    }
-
-    /// The display (`display`, else the one holding most of `rect`, else the main one) without the windows of `pids`.
-    private static func screen(rect: CGRect?, display: CGDirectDisplayID?, excluding pids: Set<Int>,
-                               side: Int) async throws -> [UInt8]? {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        try Task.checkCancellation()
-        let displays = content.displays.filter { display == nil || $0.displayID == display }
-        let chosen: (SCDisplay, CGRect?)?
-        if let rect {
-            chosen = displays.compactMap { d in sourceRect(rect, displayFrame: d.frame).map { (d, Optional($0)) } }
-                .max { $0.1!.width * $0.1!.height < $1.1!.width * $1.1!.height }
-        } else {
-            chosen = (displays.first { display != nil || $0.displayID == CGMainDisplayID() }).map { ($0, nil) }
-        }
-        guard let (target, source) = chosen else { return nil }
-        let excluded = content.windows.filter { $0.owningApplication.map { pids.contains(Int($0.processID)) } == true }
-        let configuration = SCStreamConfiguration()
-        configuration.width = side
-        configuration.height = side
-        if let source { configuration.sourceRect = source }
-        configuration.showsCursor = false
-        let image = try await SCScreenshotManager.captureImage(
-            contentFilter: SCContentFilter(display: target, excludingWindows: excluded), configuration: configuration)
-        return rgba(image, side: side)
-    }
-
-    /// The display's wallpaper through a 256 px thumbnail, so a 6K picture is never decoded in full.
-    private static func wallpaper(_ display: CGDirectDisplayID, side: Int) -> [UInt8]? {
-        let url = DispatchQueue.main.sync { () -> URL? in
-            let screen = NSScreen.screens.first {
-                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display
-            }
-            return screen.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }
-        }
-        guard let url, let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 256,
-                  kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }
-        return rgba(image, side: side)
     }
 }

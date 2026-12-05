@@ -71,7 +71,6 @@ bool keyboard_watched();
 
 // ops_capture.cpp
 Outcome capture_window(const json::Value& params);
-Outcome capture_ambient(const json::Value& params);
 // One frame of the window hwnd (an HWND) without the cursor, top-down premultiplied BGRA rows of width * 4 bytes;
 // empty on success, else why not. The calling thread has joined COM.
 std::string grab_window_frame(void* hwnd, unsigned& width, unsigned& height, std::vector<unsigned char>& bgra);

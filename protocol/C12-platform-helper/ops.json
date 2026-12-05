@@ -244,13 +244,6 @@
       "result": {"image": "image", "scale": "num"},
       "errors": ["permission_denied", "window_gone", "capture_failed", "too_large"]
     },
-    "capture.ambient": {
-      "group": "capture", "platforms": ["macos", "windows"], "timeout_ms": 5000,
-      "params": {"source": "enum(screen|wallpaper)", "side": "int+"},
-      "params_optional": {"rect": "rect", "exclude_pids": "arr<int+>", "display_id": "uint"},
-      "result": {"width": "int+", "height": "int+", "rgba": "b64"},
-      "errors": ["permission_denied", "capture_failed"]
-    },
     "ocr.recognize": {
       "group": "ocr", "platforms": ["macos", "windows"], "timeout_ms": 10000,
       "params": {},

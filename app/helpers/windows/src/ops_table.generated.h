@@ -65,7 +65,6 @@ inline const std::vector<Op>& ops() {
         {"ax.video_rect", Platforms::both, {{"pid", "int+"}}, {}, {}},
         {"ax.watch", Platforms::both, {{"pid", "int+?"}, {"notifications", "arr<enum(focus|window|title|value|selection|geometry)>"}}, {{"read_selected_text", "bool"}, {"read_value", "bool"}, {"manual_accessibility", "bool"}, {"watch_id", "str+"}}, {}},
         {"capture.window", Platforms::both, {{"window_id", "int+"}}, {{"format", "enum(png|jpeg)"}, {"max_long_side", "int+"}, {"max_bytes", "int+"}}, {}},
-        {"capture.ambient", Platforms::both, {{"source", "enum(screen|wallpaper)"}, {"side", "int+"}}, {{"rect", "rect"}, {"exclude_pids", "arr<int+>"}, {"display_id", "uint"}}, {}},
         {"ocr.recognize", Platforms::both, {}, {{"window_id", "int+"}, {"image", "image"}}, {"window_id", "image"}},
         {"mic.start", Platforms::both, {{"session", "str+"}, {"locale", "str+"}}, {{"transcribe", "bool"}, {"level_events", "bool"}}, {}},
         {"mic.stop", Platforms::both, {{"session", "str+"}}, {{"discard", "bool"}}, {}},

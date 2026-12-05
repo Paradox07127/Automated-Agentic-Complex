@@ -8,9 +8,8 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
 - bad-*.ndjson the helper can trigger (request before hello, unknown op, missing param, one-of, wrong v): the
   helper's error code or exit code; plus an overlong line, a line of exactly max_line_bytes, a non-JSON line and a
   protocol mismatch, which have no fixture.
-- session rules with no fixture: a repeated or lower request id and a final line without a newline exit 2; an answer
-  over max_line_bytes (a capture.ambient wallpaper of a large side) becomes a short internal error; an enum value
-  joined from two choices is bad_request; a request cancelled in the same write as itself never runs its handler
+- session rules with no fixture: a repeated or lower request id and a final line without a newline exit 2; an enum
+  value joined from two choices is bad_request; a request cancelled in the same write as itself never runs its handler
   (the helper's CPU time stays flat).
 - every op of ops.json sent with empty params: never unknown_op, bad_request exactly when the op has required params.
 - permissions.request of the four kinds without a Windows switch answers notApplicable.
@@ -44,9 +43,8 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   INPUT_MARKER, then the same untagged; only the untagged ones give input.activity and count in input_counters.
 Requests that would act on or read other programs' windows are aimed at a window this script opens itself. A
 microphone permissions.request is never sent (not_sent): it opens the microphone, which may show a system prompt.
-capture.window and capture.ambient are aimed at
-the test window (the screen rect, excluding the helper's pid) and the primary display's wallpaper; their images must
-decode to the size they claim; without a desktop they may fail with one of their op's codes. The attention ops are checked for shape and for
+capture.window is aimed at
+the test window; its images must decode to the size they claim; without a desktop it may fail with one of its op's codes. The attention ops are checked for shape and for
 the fields Windows always answers the same way: from ssh the helper runs in session 0, with no desktop and no input.
 The ax.* requests are aimed at the replay's pid and the test window; each must succeed or fail with one of its op's
 codes, ax.watch answers watching, pid, watch_id, element and window (no doc) and manual_accessibility false when asked
@@ -56,9 +54,9 @@ that is no browser (null fields); browser_tab checks the replay's own app id and
 With a desktop (winhost.py test helper-win --interactive) one more session checks real readings, and one helper
 whose models directory is empty must download the model during mic.start, sending speech.download before it answers: the test window has
 a solid COLOUR, capture.window's PNG and JPEG decode (GDI+, in memory) to it at their centre, max_long_side and
-max_bytes hold, a window of random pixels too big for one line answers a short too_large without max_bytes, a closed
-window answers window_gone; capture.ambient screen over the window averages to COLOUR and,
-with the replay's pid excluded, does not; a second test window taking the foreground gives workspace.changed;
+max_bytes hold, a window of random pixels too big for one line answers a short too_large without max_bytes and, with
+a max_bytes above it, a short internal error (an answer over max_line_bytes), after which the session goes on, a closed
+window answers window_gone; a second test window taking the foreground gives workspace.changed;
 attention.sample's front is that window; with one English and one Chinese line painted in the test window,
 ocr.recognize by its window_id and by its capture.window PNG as image reads both lines, in that order. presence.edge and
 input.activity need a session lock or real input, which the replay never makes: only their watches are checked. With the
@@ -113,6 +111,7 @@ import sys
 import tempfile
 import threading
 import time
+import zlib
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
@@ -123,7 +122,7 @@ CONTROL = {'control.observe', 'control.act', 'control.read'}
 AX = {'ax.focused', 'ax.dialog_buttons', 'ax.overlays', 'ax.hit_chain', 'ax.window_text', 'ax.window_tree',
       'ax.selected_text', 'ax.video_rect', 'ax.watch'}
 # Without a desktop (session 0) these may fail, with one of their op's own codes.
-CAPTURES = {'capture.window', 'capture.ambient'}
+CAPTURES = {'capture.window'}
 WATCHES = {'workspace.watch', 'presence.watch', 'input.watch', 'input.actions'}
 # attention.sample fields the Windows helper always answers null.
 NULL_ON_WINDOWS = ('video_pids', 'capture_indicator')
@@ -541,11 +540,6 @@ class TestWindow:
         invalidate.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
         invalidate(self.hwnd, None, True)
 
-    def topmost(self, on):
-        """The first window above every other non-topmost window, or back among them; never activated."""
-        # HWND_TOPMOST or HWND_NOTOPMOST; SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOMOVE
-        user32().SetWindowPos(self.hwnd, ctypes.c_void_p(-1 if on else -2), 0, 0, 0, 0, 0x0010 | 0x0001 | 0x0002)
-
     def cover(self, on):
         """Puts the second window over the middle of the first, above it and not activated, or back at SECOND_RECT."""
         r = WINDOW_RECT if on else SECOND_RECT
@@ -553,11 +547,6 @@ class TestWindow:
         # HWND_TOP and SWP_SHOWWINDOW | SWP_NOACTIVATE, or SWP_NOACTIVATE | SWP_NOZORDER
         user32().SetWindowPos(self.second, None, x, y, 120 if on else r['width'], 80 if on else r['height'],
                               0x0040 | 0x0010 if on else 0x0010 | 0x0004)
-
-    def shown(self, on):
-        """Shows or hides the first window; never activated."""
-        # SWP_SHOWWINDOW or SWP_HIDEWINDOW; SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE | SWP_NOMOVE
-        user32().SetWindowPos(self.hwnd, None, 0, 0, 0, 0, (0x0040 if on else 0x0080) | 0x0010 | 0x0004 | 0x0001 | 0x0002)
 
     def close(self):
         if self.second:
@@ -710,15 +699,6 @@ def find_test_window(exe, window, checks):
     return found
 
 
-def primary_display():
-    """The primary monitor's HMONITOR, the display_id the helper gives it."""
-    from ctypes import wintypes
-    user32 = ctypes.WinDLL('user32')
-    user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
-    user32.MonitorFromPoint.restype = wintypes.HANDLE
-    return user32.MonitorFromPoint(wintypes.POINT(0, 0), 1)  # MONITOR_DEFAULTTOPRIMARY
-
-
 def aim(request, helper, target, window):
     """The request with every pid, point, window, rect, display and app id that could reach another program's window
     pointed at ours; capture.window's id that no window has stays gone (a destroyed window of ours)."""
@@ -728,11 +708,6 @@ def aim(request, helper, target, window):
                                else (target or {}).get('window_id', window.hwnd))
     elif op == 'ocr.recognize' and 'window_id' in params:
         params['window_id'] = (target or {}).get('window_id', window.hwnd)
-    elif op == 'capture.ambient' and params['source'] == 'screen':
-        params['rect'] = (target or {}).get('bounds', WINDOW_RECT)
-        params['exclude_pids'] = [helper.proc.pid]
-    elif op == 'capture.ambient':
-        params['display_id'] = primary_display()
     elif op == 'apps.activate':
         if 'pid' in params:
             params['pid'] = os.getpid()
@@ -1376,12 +1351,6 @@ def near(rgb, colour=COLOUR, tolerance=16):
     return rgb is not None and colour is not None and all(abs(a - b) <= tolerance for a, b in zip(rgb, colour))
 
 
-def average(rgba):
-    """The mean (r, g, b) of RGBA bytes."""
-    count = len(rgba) // 4
-    return tuple(round(sum(rgba[c::4]) / count) for c in range(3)) if count else None
-
-
 def check_image(checks, name, got, kind, bounds, longest=None):
     """A capture.window answer of the test window: a whole PNG or JPEG of the size it claims, COLOUR at its centre,
     its long side longest or else within 64 px of the window's bounds."""
@@ -1455,42 +1424,6 @@ def desktop(exe, checks, window, target):
     checks.expect(got.get('error', {}).get('code') == 'too_large', 'desktop capture.window over max_bytes is too_large',
                   f'answer {got!r:.300}')
 
-    # The middle of the test window, which is client area whatever its frame; on top while it is read.
-    inner = {'x': bounds['x'] + bounds['width'] // 4, 'y': bounds['y'] + bounds['height'] // 4,
-             'width': bounds['width'] // 2, 'height': bounds['height'] // 2}
-    window.topmost(True)
-    try:
-        time.sleep(0.3)  # one DWM frame or more after the z-order change
-        shown = ask('capture.ambient', source='screen', side=4, rect=inner)
-        hidden = ask('capture.ambient', source='screen', side=4, rect=inner, exclude_pids=[os.getpid()])
-        window.shown(False)
-        time.sleep(0.3)
-        under = ask('capture.ambient', source='screen', side=4, rect=inner)
-    finally:
-        window.shown(True)
-        window.topmost(False)
-    seen = {}
-    for label, got in (('shown', shown), ('excluded', hidden), ('under', under)):
-        result = got.get('result', {})
-        rgba = base64.b64decode(result.get('rgba', ''))
-        seen[label] = average(rgba)
-        checks.expect(got.get('ok') is True and result.get('width') == result.get('height') == 4 and len(rgba) == 64,
-                      f'desktop capture.ambient screen {label} is 4 x 4 RGBA', f'answer {got!r:.300}')
-    print(f'note: capture.ambient screen averages {seen["shown"]}, {seen["excluded"]} with the replay excluded, '
-          f'{seen["under"]} with the test window hidden; colour {COLOUR}', flush=True)
-    checks.expect(near(seen['shown']), 'desktop capture.ambient screen averages to the test window\'s colour',
-                  f'average {seen["shown"]}, colour {COLOUR}')
-    checks.expect(seen['excluded'] is not None and not near(seen['excluded']),
-                  'desktop capture.ambient screen leaves out the windows of exclude_pids', f'average {seen["excluded"]}')
-    checks.expect(near(seen['excluded'], seen['under']),
-                  'desktop capture.ambient screen with exclude_pids reads what is under the left-out window',
-                  f'average {seen["excluded"]}, with the window hidden {seen["under"]}')
-    got = ask('capture.ambient', source='wallpaper', side=2, display_id=primary_display())
-    result = got.get('result', {})
-    checks.expect(got.get('ok') is True and result.get('width') == result.get('height') == 2
-                  and len(base64.b64decode(result.get('rgba', ''))) == 16, 'desktop capture.ambient wallpaper is 2 x 2 RGBA',
-                  f'answer {got!r:.300}')
-
     window.label(OCR_LINES)
     try:
         time.sleep(0.5)  # painted and composed
@@ -1514,13 +1447,20 @@ def desktop(exe, checks, window, target):
     try:
         time.sleep(0.5)  # painted and composed
         got = ask('capture.window', window_id=noise.hwnd)
+        size = len(helper.transcript[-1].encode('utf-8'))
+        over = ask('capture.window', window_id=noise.hwnd, max_bytes=2 * SPEC['max_line_bytes'])
+        over_size = len(helper.transcript[-1].encode('utf-8'))
     finally:
         noise.close()
-    size = len(helper.transcript[-1].encode('utf-8'))
     print(f'note: capture.window of the noise window answers {size} bytes: {got.get("error")!r:.200}', flush=True)
     checks.expect(got.get('error', {}).get('code') == 'too_large' and size < 4096,
                   'desktop capture.window without max_bytes of an image too big for one line is a short too_large',
                   f'{size} bytes, answer {got!r:.300}')
+    checks.expect(over.get('error', {}).get('code') == 'internal' and over_size < 4096,
+                  'desktop capture.window with a max_bytes over max_line_bytes: the answer over max_line_bytes is a short internal error',
+                  f'{over_size} bytes, error {over.get("error")!r:.200}')
+    got = ask('screens.list')
+    checks.expect(got.get('ok') is True, 'desktop: the session goes on after an answer over max_line_bytes', f'answer {got!r:.200}')
 
     # While the replay still has the foreground, which the first window then takes from the second.
     desktop_ax(exe, checks, window, target)
@@ -2443,6 +2383,15 @@ def edge_cases(exe, checks):
                   'hello with another protocol answers protocol_mismatch and exits 3', f'answer {got!r:.200}, exit {exit_code}')
 
 
+def blank_png(width, height):
+    """A white RGB PNG of width x height pixels, a few dozen KiB."""
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    rows = (b'\x00' + b'\xff' * (width * 3)) * height
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+
+
 def session_rules(exe, checks):
     for label, ids in [('a repeated request id', (2, 2)), ('a request id below an earlier one', (3, 2))]:
         helper = Helper(exe)
@@ -2465,26 +2414,10 @@ def session_rules(exe, checks):
 
     helper = Helper(exe)
     helper.request(HELLO)
-    got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'capture.ambient', 'params': {'source': 'screen|wallpaper', 'side': 2}})
+    got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'capture.window', 'params': {'window_id': 1, 'format': 'png|jpeg'}})
     checks.expect(got and got.get('error', {}).get('code') == 'bad_request',
-                  'capture.ambient source screen|wallpaper is bad_request', f'answer {got!r:.200}')
-    checks.expect(helper.exit_code() == 0, 'bad source session exit', '')
-
-    helper = Helper(exe)
-    helper.request(HELLO)
-    # 2100 x 2100 RGBA is over 16 MiB once base64 encoded.
-    got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'capture.ambient', 'params': {'source': 'wallpaper', 'side': 2100}},
-                         timeout=30)
-    size = len(helper.transcript[-1].encode('utf-8')) if got else None
-    checks.expect(got and got.get('error', {}).get('code') == 'internal' and size < 4096,
-                  'an answer over max_line_bytes is a short internal error',
-                  f'{size} bytes, error {(got or {}).get("error")!r:.200}')
-    got = helper.request({'v': PROTOCOL, 'id': 4, 'op': 'screens.list', 'params': {}})
-    checks.expect(got and got.get('ok') is True, 'the session goes on after an answer over max_line_bytes',
-                  f'answer {got!r:.200}')
-    checks.expect(helper.exit_code() == 0, 'max_line_bytes session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'max_line_bytes session validate.check', problem)
+                  'capture.window format png|jpeg is bad_request', f'answer {got!r:.200}')
+    checks.expect(helper.exit_code() == 0, 'bad format session exit', '')
 
     helper = Helper(exe)
     helper.request(HELLO)
@@ -2494,9 +2427,10 @@ def session_rules(exe, checks):
         return next((u['cpu_time_ns'] for u in got.get('result', {}).get('usage', [])), None)
 
     before = cpu_ns(2)
-    # A wallpaper of 4000 x 4000 costs the handler far more CPU than the session layer spends on four requests.
+    # Decoding an image of 4000 x 4000 costs the handler far more CPU than the session layer spends on four requests.
+    image = {'format': 'png', 'width': 4000, 'height': 4000, 'data': base64.b64encode(blank_png(4000, 4000)).decode('ascii')}
     lines = [json.dumps(m, separators=(',', ':')) + '\n' for m in (
-        {'v': PROTOCOL, 'id': 3, 'op': 'capture.ambient', 'params': {'source': 'wallpaper', 'side': 4000}},
+        {'v': PROTOCOL, 'id': 3, 'op': 'ocr.recognize', 'params': {'image': image}},
         {'v': PROTOCOL, 'id': 4, 'op': 'cancel', 'params': {'target': 3}})]
     helper.transcript.extend(lines)
     helper.send(''.join(lines).encode('utf-8'))

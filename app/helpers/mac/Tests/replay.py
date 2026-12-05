@@ -11,8 +11,7 @@ imported); this file holds the macOS replay of examples/ok-*.ndjson and its answ
   windows.at_point with titles and ax.hit_chain look off every screen; every other ax.* op names the replay, which has
   no window; attention.sample reads no titles; browser.front_tab names an app id nobody has; clipboard.read reads a
   private pasteboard (AC_HELPER_PASTEBOARD), never the user's clipboard; capture.window and ocr.recognize name a window
-  nobody has; capture.ambient answers side×side pixels only; every helper records a synthetic tone in place of the
-  microphone (AC_HELPER_MIC_SYNTHETIC); ptt.register takes right_option or a combo nobody uses, never the fixtures';
+  nobody has; every helper records a synthetic tone in place of the microphone (AC_HELPER_MIC_SYNTHETIC); ptt.register takes right_option or a combo nobody uses, never the fixtures';
 - the AX ops and input.watch answer permission_denied when the helper lacks the Accessibility grant (read first with
   permissions.status), and otherwise succeed or answer one of their own errors; the screen and right_option ops follow
   the Screen Recording and Input Monitoring grants the same way;
@@ -173,8 +172,6 @@ def wanted_error(op, params, trusted, helper=None):
         return 'process_gone'
     if op in ('capture.window', 'ocr.recognize') and 'window_id' in params:
         return 'window_gone' if granted('screenRecording') else 'permission_denied'
-    if op == 'capture.ambient' and params['source'] == 'screen' and not granted('screenRecording'):
-        return 'permission_denied'
     if op == 'ptt.register':
         if not combo_ok(params['combo']):
             return 'bad_hotkey'
@@ -211,10 +208,6 @@ def aim(request, helper):
         params['app_id'] = ABSENT_APP
     elif op in ('capture.window', 'ocr.recognize') and 'window_id' in params:
         params['window_id'] = ABSENT_WINDOW
-    elif op == 'capture.ambient':
-        # Only side×side pixels come back; the main display stands in for the fixture's.
-        params.pop('display_id', None)
-        params['exclude_pids'] = [helper.proc.pid]
     elif op == 'mic.start':
         params['transcribe'] = False  # the synthetic tone, with no recognizer behind it
     elif op == 'ptt.register' and params['combo'] != 'right_option' and combo_ok(params['combo']):
@@ -335,11 +328,6 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
     elif op == 'ax.window_text':
         checks.expect(result.get('matched') is False and result.get('nodes') == [] and result.get('text') == '',
                       f'{name} finds no window of the replay', f'result {shape(result)}')
-    elif op == 'capture.ambient':
-        side = params['side']
-        checks.expect(result.get('width') == side == result.get('height')
-                      and len(base64.b64decode(result.get('rgba', ''))) == side * side * 4,
-                      f'{name} answers side×side RGBA', f'result {shape(result)}')
     elif op == 'ocr.recognize':
         checks.expect(result == {'text': '', 'lines': [], 'languages': OCR_DEFAULTS},
                       f'{name} reads nothing in one pixel, in the default languages', f'result {shape(result)}')
@@ -479,8 +467,7 @@ def media_checks(exe, checks):
     helper = Helper(exe)
     helper.request(win.HELLO)
     for n, (op, params) in enumerate([
-            ('capture.window', {'window_id': 1, 'format': 'gif'}), ('capture.ambient', {'source': 'window', 'side': 2}),
-            ('capture.ambient', {'source': 'screen', 'side': 0}), ('ocr.recognize', {'window_id': 1, 'image': ONE_PIXEL}),
+            ('capture.window', {'window_id': 1, 'format': 'gif'}), ('ocr.recognize', {'window_id': 1, 'image': ONE_PIXEL}),
             ('ocr.recognize', {'image': dict(ONE_PIXEL, data='not base64')}), ('ocr.recognize', {'image': dict(ONE_PIXEL, data='AAAA')}),
             ('mic.start', {'session': '', 'locale': 'en-US'}), ('mic.start', {'session': 'm'}), ('mic.stop', {}),
             ('ptt.register', {'combo': ''})], start=2):
@@ -515,9 +502,6 @@ def media_checks(exe, checks):
         got = ask('capture.window', {'window_id': windows[0]['window_id'], 'format': 'jpeg', 'max_long_side': 64, 'max_bytes': 1})
         checks.expect(code(got) == ('too_large' if screen else 'permission_denied'), 'capture.window over max_bytes',
                       f'answer {shape(got)!r:.200}')
-    got = ask('capture.ambient', {'source': 'screen', 'side': 2, 'rect': {'x': -100000, 'y': -100000, 'width': 10, 'height': 10}})
-    checks.expect(code(got) == ('capture_failed' if screen else 'permission_denied'), 'capture.ambient off every screen',
-                  f'answer {shape(got)!r:.200}')
 
     got = ask('mic.start', {'session': 'm-1', 'locale': 'zh-CN', 'transcribe': False, 'level_events': True})
     checks.expect(got.get('result') == {'session': 'm-1', 'locale': 'zh-CN', 'sample_rate': 16000}, 'mic.start of the synthetic tone',
@@ -580,8 +564,8 @@ def media_checks(exe, checks):
 
 def first_capture_checks(exe, checks):
     """A capture as a fresh helper's first request after hello, with no screens.list or windows.list before it:
-    capture.window of the replay's own window (ac-helper-testwindow) and capture.ambient of a rect on the main display,
-    each in its own helper, answer and leave the helper running. The pixels are checked for their size only."""
+    capture.window of the replay's own window (ac-helper-testwindow) answers and leaves the helper running. The pixels are
+    checked for their size only."""
     screen = granted('screenRecording')
     window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
@@ -608,15 +592,6 @@ def first_capture_checks(exe, checks):
         window.stdin.close()
         window.wait(10)
 
-    helper = Helper(exe)
-    helper.request(win.HELLO)
-    got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'capture.ambient',
-                          'params': {'source': 'screen', 'side': 2, 'rect': {'x': 0, 'y': 0, 'width': 10, 'height': 10}}}) or {}
-    checks.expect(got.get('result', {}).get('width') == 2 if screen else got.get('error', {}).get('code') == 'permission_denied',
-                  'capture.ambient with a rect as a fresh helper\'s first request', f'answer {shape(got)!r:.200}')
-    status = helper.exit_code()
-    checks.expect(status == 0, 'first capture.ambient session exit', f'exit {status}, stderr {b"".join(helper.stderr)[-200:]!r}')
-
 
 DENIED = ('AC_HELPER_AX_DENIED', 'AC_HELPER_SCREEN_DENIED', 'AC_HELPER_MIC_DENIED', 'AC_HELPER_INPUT_DENIED')
 
@@ -640,8 +615,7 @@ def denied_checks(exe, checks):
             ('ax.hit_chain', {'point': OFF_SCREEN}), ('ax.window_text', {'pid': me, 'level': 'focused'}),
             ('ax.selected_text', {'pid': me}), ('ax.video_rect', {'pid': me}),
             ('ax.watch', {'pid': me, 'notifications': ['focus']}), ('input.watch', {'enabled': True}),
-            ('capture.window', {'window_id': ABSENT_WINDOW}), ('capture.ambient', {'source': 'screen', 'side': 2}),
-            ('ocr.recognize', {'window_id': ABSENT_WINDOW}), ('mic.start', {'session': 'denied', 'locale': 'en-US'}),
+            ('capture.window', {'window_id': ABSENT_WINDOW}), ('ocr.recognize', {'window_id': ABSENT_WINDOW}), ('mic.start', {'session': 'denied', 'locale': 'en-US'}),
             ('ptt.register', {'combo': 'right_option'}), ('control.observe', {'pid': me, 'window_id': ABSENT_WINDOW}),
             ('control.act', {'snapshot_id': 'o-none-1', 'action': 'click', 'x': 1, 'y': 1})]
     for n, (op, params) in enumerate(asks, start=2):

@@ -30,15 +30,11 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual(Array(jpeg.data.prefix(2)), [0xFF, 0xD8])
         // Transparent pixels go on white.
         let decoded = try XCTUnwrap(CGImageSourceCreateWithData(jpeg.data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
-        let pixels = try XCTUnwrap(Capture.rgba(decoded, side: 2))
-        XCTAssertTrue(pixels.count == 16 && pixels.allSatisfy { $0 > 240 })
-    }
-
-    func testAmbientRectsAreCutToTheDisplay() {
-        let second = CGRect(x: 1512, y: -200, width: 1920, height: 1080)
-        XCTAssertEqual(Capture.sourceRect(CGRect(x: 1400, y: 0, width: 300, height: 100), displayFrame: second),
-                       CGRect(x: 0, y: 200, width: 188, height: 100))
-        XCTAssertNil(Capture.sourceRect(CGRect(x: 0, y: 0, width: 100, height: 100), displayFrame: second))
+        let pixels = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 8, space: space,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        pixels.draw(decoded, in: CGRect(x: 0, y: 0, width: 2, height: 2))
+        let bytes = UnsafeBufferPointer(start: try XCTUnwrap(pixels.data).assumingMemoryBound(to: UInt8.self), count: 16)
+        XCTAssertTrue(bytes.allSatisfy { $0 > 240 })
     }
 
     func testOCRLinesRunTopToBottomThenLeftToRightWithTopLeftBounds() {

@@ -192,8 +192,6 @@ final class SessionTests: XCTestCase {
         try XCTSkipUnless(ScreenGrant.granted, "the capture checks run only with the Screen Recording grant")
         let window = Ops.handler("capture.window")!.run(["window_id": 2147483000], cancelledRequest)
         XCTAssertEqual(code(window), "timeout", "capture.window went on after its cancel")
-        let ambient = Ops.handler("capture.ambient")!.run(["source": "screen", "side": 2, "exclude_pids": [Int(getpid())]], cancelledRequest)
-        XCTAssertEqual(code(ambient), "timeout", "capture.ambient went on after its cancel")
     }
 
     func testOCRStopsWhenCancelled() throws {
@@ -251,23 +249,6 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(int("-9223372036854775808"), Int.min)
         XCTAssertNil(int("9223372036854775808"))
         XCTAssertNil(int("18446744073709551615"), "UInt64.max wraps to -1")
-    }
-
-    func testADisplayIdOutsideCGDirectDisplayIDIsNoDisplay() throws {
-        // The wallpaper is looked up on the main thread, as on the ops queue.
-        func wallpaper(_ display: Int) -> String? {
-            var got: Outcome?
-            let done = DispatchSemaphore(value: 0)
-            DispatchQueue.global().async {
-                got = Capture.ambient(["source": "wallpaper", "side": 1, "display_id": display], { false })
-                done.signal()
-            }
-            while done.wait(timeout: .now()) == .timedOut { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-            return code(got!)
-        }
-        let main = Int(CGMainDisplayID())
-        try XCTSkipIf(wallpaper(main) != nil, "the main display's wallpaper cannot be read here")
-        XCTAssertEqual(wallpaper(main + (1 << 32)), "capture_failed", "the main display id plus 2^32 reads the main display")
     }
 
     func testTwoAcknowledgementsKeepTheHeldEventsInOrder() {

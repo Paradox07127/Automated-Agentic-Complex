@@ -133,9 +133,9 @@ void hello(int64_t id, const json::Value& params) {
 // The ops without side effects, which a cancel stops until they answer, and those whose handler
 // commit()s right before its side effect. Every other op commits as it starts.
 bool commits_itself(const std::string& op) {
-    static const char* const names[] = {"ax.window_text",  "ax.window_tree", "capture.window", "capture.ambient",
-                                        "ocr.recognize",   "control.observe", "control.read",  "control.act",
-                                        "control.listen", "ax.watch",        "mic.start", "windows.nudge"};
+    static const char* const names[] = {"ax.window_text",  "ax.window_tree", "capture.window", "ocr.recognize",
+                                        "control.observe", "control.read",  "control.act",    "control.listen",
+                                        "ax.watch",        "mic.start",     "windows.nudge"};
     for (const char* name : names) {
         if (op == name) return true;
     }
