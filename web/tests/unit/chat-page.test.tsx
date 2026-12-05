@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { PLUGINS } from '../../src/bridge/plugins.generated';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { MockRoute } from '../../src/mock';
 import { NOW, WIRE_RUNS } from '../../src/mock/fixtures';

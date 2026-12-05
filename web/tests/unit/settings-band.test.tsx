@@ -5,7 +5,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { PLUGINS } from '../../src/bridge/plugins.generated';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
 import { offText } from '../../src/pages/tasks/create';
 import { SettingsPage } from '../../src/pages/settings/Page';

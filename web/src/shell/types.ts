@@ -1,5 +1,5 @@
 import type { RouteComponent } from '@tanstack/react-router';
-import type { PluginId } from '../bridge/plugins.generated';
+import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { IconName } from '../ui/Icon';
 
 /** A screenshot-able state of a page: name plus the hash query that opens it. */

@@ -3,7 +3,7 @@ import { SettingsCtx } from './ctx';
 import { ROUTES, routeIds } from './fields';
 import { SETTING_GROUPS } from './groups';
 import type { Capabilities } from '../../bridge';
-import { PLUGINS } from '../../bridge/plugins.generated';
+import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { useDevMode } from '../../shell/devMode';
 import { pluginKey, usePlugins, type PluginId, type PluginState } from '../../shell/plugins';
 import type { IconName } from '../../ui';

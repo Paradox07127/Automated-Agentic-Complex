@@ -1,6 +1,6 @@
 // Plug-in switches for tests that need a plug-in's pages, keys or settings rows.
 import { getBridge } from '../../src/bridge';
-import { PLUGINS, type PluginId } from '../../src/bridge/plugins.generated';
+import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import { getPlugins, pluginKey, setPlugins } from '../../src/shell/plugins';
 
 /** Turns these plug-ins on (all when none are named); the rest keep their manifest defaults. */

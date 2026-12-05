@@ -14,6 +14,7 @@ import unittest.mock
 import support
 
 import c1  # noqa: E402
+import c1_files  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -150,7 +151,7 @@ class SpatialCase(unittest.TestCase):
 
     def assertValid(self):
         self.flush()
-        self.assertEqual(c1.check_file({"description": self.id(), "messages": self.log}), [])
+        self.assertEqual(c1_files.check_file({"description": self.id(), "messages": self.log}), [])
 
 
 def window(window_id, side=None):

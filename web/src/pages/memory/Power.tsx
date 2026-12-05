@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { getBridge } from '../../bridge';
-import type { PluginId } from '../../bridge/plugins.generated';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import { PowerState } from '../../ui/game';

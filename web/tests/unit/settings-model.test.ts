@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { kernelBreak, kernelNodes } from '../../src/features/kernel';
 import { fromRuntimePublic } from '../../src/domain';
 import { pick, RUNTIMES, SETTING_GROUPS, WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { PLUGINS } from '../../src/bridge/plugins.generated';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { DEMO_SCHEMA } from '../../src/mock/settings';
 import { ARCHIVE, KERNEL_LABEL, RUNTIME_ERROR, runtimeBody } from '../../src/pages/settings/fields';
 import { deleteConfirm } from '../../src/pages/settings/model';

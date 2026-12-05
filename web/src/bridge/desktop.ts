@@ -1,5 +1,5 @@
 // Desktop panel types and the `desktop` ops of the bridge, re-exported by protocol.ts.
-import type { PluginId } from './plugins.generated';
+import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { AnchorState, ProcessState, Rect, Unsubscribe } from './protocol';
 
 /** `hud` is the stack cards' page, which native no longer opens as a panel. */

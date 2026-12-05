@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import c1  # noqa: E402
+import c1_files  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parents[3] / "protocol" / "C1-agent-events" / "fixtures"
 
@@ -27,7 +28,7 @@ class FixtureTest(unittest.TestCase):
         self.assertGreaterEqual(len(files), 8)
         for path in files:
             with self.subTest(path.name):
-                self.assertEqual(c1.check_file(json.loads(path.read_text(encoding="utf-8"))), [])
+                self.assertEqual(c1_files.check_file(json.loads(path.read_text(encoding="utf-8"))), [])
 
 
 class MessageTest(unittest.TestCase):
@@ -155,7 +156,7 @@ class MessageTest(unittest.TestCase):
         cancel = {"event": "behavior_cancel", "seq": 9, "behavior_id": "b-e1-1", "reason": "character_switch",
                   "turn_generation": 4}
         self.assertEqual(c1.check_message(cancel), [])
-        self.assertEqual(c1.check_file({"description": "x", "messages": [HOLD, cancel]}), [])
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": [HOLD, cancel]}), [])
         self.assertTrue(self.broken(lambda m: m.update(reason="character_change"), cancel))
 
     def test_snapshot_carries_every_running_behavior(self):
@@ -172,19 +173,19 @@ class MessageTest(unittest.TestCase):
     def test_a_snapshot_replaces_what_runs(self):
         cleared = {"event": "snapshot", "seq": 8, "turn_generation": 3, "behaviors": []}
         again = {**HOLD, "seq": 9, "behavior_id": "b-e1-2"}
-        self.assertEqual(c1.check_file({"description": "x", "messages": [HOLD, cleared, again]}), [])
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": [HOLD, cleared, again]}), [])
         kept = {**cleared, "behaviors": [HOLD]}
         self.assertIn("#2: b-e1-1 with the same type and target still runs; renew it with replaces",
-                      c1.check_file({"description": "x", "messages": [HOLD, kept, again]}))
+                      c1_files.check_file({"description": "x", "messages": [HOLD, kept, again]}))
 
     def test_a_snapshot_never_resumes_an_ended_behavior(self):
         lost = {"event": "receipt", "behavior_id": "b-e1-1", "phase": "cancelled", "reason": "connection_lost",
                 "at_ms": 1760900000500, "turn_generation": 3}
         running = {**lost, "phase": "running", "reason": None}
         snapshot = {"event": "snapshot", "seq": 12, "turn_generation": 3, "behaviors": [HOLD]}
-        self.assertTrue(c1.check_file({"description": "x", "messages": [HOLD, running, lost, snapshot]}))
+        self.assertTrue(c1_files.check_file({"description": "x", "messages": [HOLD, running, lost, snapshot]}))
         renewed = {**snapshot, "behaviors": [{**HOLD, "behavior_id": "b-e1-2", "seq": 11}]}
-        self.assertEqual(c1.check_file({"description": "x", "messages": [HOLD, running, lost, renewed]}), [])
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": [HOLD, running, lost, renewed]}), [])
 
     def test_lost_connection_is_its_own_cancel_reason(self):
         lost = {"event": "receipt", "behavior_id": "b-e1-1", "phase": "cancelled", "reason": "connection_lost",
@@ -214,38 +215,38 @@ class MessageTest(unittest.TestCase):
     def test_a_running_behavior_is_renewed_not_resent(self):
         sit = {**HOLD, "type": "sit", "target": None, "channels": ["full_body", "contact"]}
         again = {**sit, "seq": 8, "behavior_id": "b-e1-2"}
-        self.assertTrue(c1.check_file({"description": "x", "messages": [sit, again]}))
+        self.assertTrue(c1_files.check_file({"description": "x", "messages": [sit, again]}))
         renewal = {**again, "replaces": "b-e1-1"}
-        self.assertEqual(c1.check_file({"description": "x", "messages": [sit, renewal]}), [])
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": [sit, renewal]}), [])
         ended = {"event": "receipt", "behavior_id": "b-e1-1", "phase": "completed", "reason": None,
                  "at_ms": 1760900000500, "turn_generation": 3}
         prepared = {**ended, "phase": "prepared"}
-        self.assertEqual(c1.check_file({"description": "x", "messages": [sit, prepared, ended, again]}), [])
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": [sit, prepared, ended, again]}), [])
 
     def test_receipts_start_prepared_running_or_rejected_and_stop_at_a_terminal_phase(self):
         def receipt(phase, reason=None):
             return {"event": "receipt", "behavior_id": "b-e1-1", "phase": phase, "reason": reason,
                     "at_ms": 1760900000500, "turn_generation": 3}
         good = [HOLD, receipt("prepared"), receipt("running"), receipt("completed")]
-        self.assertEqual(c1.check_file({"description": "x", "messages": good}), [])
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": good}), [])
         # A target already in place starts running in the same frame.
-        self.assertEqual(c1.check_file({"description": "x", "messages": [HOLD, receipt("running")]}), [])
-        self.assertTrue(c1.check_file({"description": "x", "messages": [HOLD, receipt("completed")]}))
-        self.assertTrue(c1.check_file({"description": "x", "messages": good + [receipt("cancelled")]}))
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": [HOLD, receipt("running")]}), [])
+        self.assertTrue(c1_files.check_file({"description": "x", "messages": [HOLD, receipt("completed")]}))
+        self.assertTrue(c1_files.check_file({"description": "x", "messages": good + [receipt("cancelled")]}))
         rejected = [HOLD, receipt("rejected", "busy")]
-        self.assertEqual(c1.check_file({"description": "x", "messages": rejected}), [])
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": rejected}), [])
 
     def test_one_clause_intent_per_clause_and_revision(self):
         clause = {"event": "clause_intent", "seq": 1, "line_id": "l1", "utterance_id": "u1", "clause_id": "c1",
                   "spoken_text_revision": 1, "intent": "explain", "emotion": None, "turn_generation": 3,
                   "trace_id": "t-2"}
         twice = [clause, {**clause, "seq": 2, "intent": "greet"}]
-        self.assertTrue(c1.check_file({"description": "x", "messages": twice}))
+        self.assertTrue(c1_files.check_file({"description": "x", "messages": twice}))
         rewritten = [clause, {**clause, "seq": 2, "spoken_text_revision": 2}]
-        self.assertEqual(c1.check_file({"description": "x", "messages": rewritten}), [])
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": rewritten}), [])
 
     def file(self, *messages):
-        return c1.check_file({"description": "x", "messages": list(messages)})
+        return c1_files.check_file({"description": "x", "messages": list(messages)})
 
     @staticmethod
     def receipt(phase, at_ms, reason=None, behavior_id="b-e1-1", gen=3):
@@ -332,9 +333,9 @@ class MessageTest(unittest.TestCase):
     def test_a_file_checks_order_and_references(self):
         receipt = {"event": "receipt", "behavior_id": "b-e1-9", "phase": "running", "reason": None,
                    "at_ms": 1760900000500, "turn_generation": 3}
-        self.assertTrue(c1.check_file({"description": "x", "messages": [HOLD, receipt]}))  # unknown behavior_id
+        self.assertTrue(c1_files.check_file({"description": "x", "messages": [HOLD, receipt]}))  # unknown behavior_id
         later = {**HOLD, "behavior_id": "b-e1-2", "seq": 7}
-        self.assertTrue(c1.check_file({"description": "x", "messages": [HOLD, later]}))  # seq not increasing
+        self.assertTrue(c1_files.check_file({"description": "x", "messages": [HOLD, later]}))  # seq not increasing
 
 
 class PerformActionTest(unittest.TestCase):
@@ -353,8 +354,8 @@ class PerformActionTest(unittest.TestCase):
         return c1.check_message(bad)
 
     def test_the_v2_6_fixture_passes_and_its_invalid_sample_fails(self):
-        self.assertEqual(c1.check_file(json.loads((FIXTURES / "14b-perform-action.json").read_text(encoding="utf-8"))), [])
-        self.assertTrue(c1.check_file(json.loads((FIXTURES / "invalid" / "14b-perform-motion-and-action.json")
+        self.assertEqual(c1_files.check_file(json.loads((FIXTURES / "14b-perform-action.json").read_text(encoding="utf-8"))), [])
+        self.assertTrue(c1_files.check_file(json.loads((FIXTURES / "invalid" / "14b-perform-motion-and-action.json")
                                                  .read_text(encoding="utf-8"))))
 
     def test_an_action_perform_passes(self):
@@ -510,9 +511,9 @@ class PlayerPrimitivesTest(unittest.TestCase):
         walk = {**HOLD, "type": "short_walk", "channels": ["full_body"], "exit": ["user_drag"],
                 "target": {"kind": "edge", "side": "nearest"}}
         at = HOLD["expires_at_ms"] - 1000
-        self.assertEqual(c1.check_file({"description": "x", "messages": [
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": [
             walk, MessageTest.receipt("rejected", at, "unsupported")]}), [])
-        self.assertTrue(c1.check_file({"description": "x", "messages": [
+        self.assertTrue(c1_files.check_file({"description": "x", "messages": [
             walk, MessageTest.receipt("prepared", at - 10), MessageTest.receipt("blocked", at, "unsupported")]}))
 
     def test_click_and_give_way_cancel_a_behavior(self):
@@ -521,19 +522,19 @@ class PlayerPrimitivesTest(unittest.TestCase):
             self.assertEqual(c1.check_message(receipt), [], reason)
 
     def test_an_overlay_runs_beside_a_base_perform(self):
-        self.assertEqual(c1.check_file({"description": "x", "messages": [self.LOOP, self.WAVE]}), [])
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": [self.LOOP, self.WAVE]}), [])
         other = {**self.LOOP, "seq": 5, "behavior_id": "b-e7-3", "clip": {"id": "idle_stand_b"}}
-        self.assertTrue(c1.check_file({"description": "x", "messages": [self.LOOP, other]}))  # both full_body
-        self.assertEqual(c1.check_file({"description": "x", "messages": [self.LOOP, {**other, "replaces": "b-e7-1"}]}),
+        self.assertTrue(c1_files.check_file({"description": "x", "messages": [self.LOOP, other]}))  # both full_body
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": [self.LOOP, {**other, "replaces": "b-e7-1"}]}),
                          [])
 
     def test_a_ttl_expires_a_perform_before_expires_at(self):
         at = self.LOOP["expires_at_ms"] - 60000
         receipts = [MessageTest.receipt("running", at, behavior_id="b-e7-1", gen=2),
                     MessageTest.receipt("expired", at + 30000, behavior_id="b-e7-1", gen=2)]
-        self.assertEqual(c1.check_file({"description": "x", "messages": [self.LOOP, *receipts]}), [])
+        self.assertEqual(c1_files.check_file({"description": "x", "messages": [self.LOOP, *receipts]}), [])
         no_ttl = {k: v for k, v in self.LOOP.items() if k != "ttl_s"}
-        self.assertTrue(c1.check_file({"description": "x", "messages": [no_ttl, *receipts]}))
+        self.assertTrue(c1_files.check_file({"description": "x", "messages": [no_ttl, *receipts]}))
 
 
 class LocalMotionsTest(unittest.TestCase):
@@ -585,7 +586,7 @@ class LocalMotionsTest(unittest.TestCase):
                 self.assertTrue(self.table({"pat": [{**self.PAT, "hold_s": hold_s}]}))
 
     def test_a_clip_within_a_running_sit_passes_beside_it(self):
-        file = lambda *m: c1.check_file({"description": "x", "messages": list(m)})  # noqa: E731
+        file = lambda *m: c1_files.check_file({"description": "x", "messages": list(m)})  # noqa: E731
         self.assertEqual(c1.check_message(self.WITHIN), [])
         self.assertEqual(file(self.SIT, self.WITHIN), [])
         climb = {**self.SIT, "type": "climb_window_top", "target": {"kind": "window", "window_id": 7, "side": None}}
@@ -599,7 +600,7 @@ class LocalMotionsTest(unittest.TestCase):
         self.assertEqual(c1.check_message(MessageTest.receipt("rejected", 1760900000500, "target_gone")), [])
 
     def test_a_clip_within_a_sit_ends_with_it(self):
-        file = lambda *m: c1.check_file({"description": "x", "messages": list(m)})  # noqa: E731
+        file = lambda *m: c1_files.check_file({"description": "x", "messages": list(m)})  # noqa: E731
         stand = {**{k: v for k, v in self.WITHIN.items() if k != "within"}, "behavior_id": "b-e8-3", "seq": 5,
                  "replaces": None}
         cancel = {"event": "behavior_cancel", "seq": 4, "behavior_id": "b-e8-1", "reason": "expired",
@@ -640,7 +641,7 @@ class ChainPerformTest(unittest.TestCase):
         return c1.check_message(bad)
 
     def file(self, *messages):
-        return c1.check_file({"description": "x", "messages": list(messages)})
+        return c1_files.check_file({"description": "x", "messages": list(messages)})
 
     def test_a_chain_perform_passes(self):
         self.assertEqual(c1.check_message(self.CHAIN), [])
@@ -732,7 +733,7 @@ class PlayerFixtureTest(unittest.TestCase):
         self.assertGreaterEqual(len(files), 6)
         for path in files:
             with self.subTest(path.name):
-                self.assertEqual(c1.check_player_fixture(json.loads(path.read_text(encoding="utf-8"))), [])
+                self.assertEqual(c1_files.check_player_fixture(json.loads(path.read_text(encoding="utf-8"))), [])
 
 
 class InvalidFixtureTest(unittest.TestCase):
@@ -741,7 +742,7 @@ class InvalidFixtureTest(unittest.TestCase):
         self.assertGreaterEqual(len(files), 8)
         for path in files:
             with self.subTest(path.name):
-                self.assertTrue(c1.check_file(json.loads(path.read_text(encoding="utf-8"))))
+                self.assertTrue(c1_files.check_file(json.loads(path.read_text(encoding="utf-8"))))
 
     def test_each_player_primitive_sample_fails_on_its_rule(self):
         words = {"perform-overlay-on-full-body": "overlay", "perform-two-payloads": "exactly one",
@@ -756,7 +757,7 @@ class InvalidFixtureTest(unittest.TestCase):
                  "cancel-request-end-not-in-exit": "request_end"}
         for name, word in words.items():
             with self.subTest(name):
-                problems = c1.check_file(json.loads((INVALID / f"{name}.json").read_text(encoding="utf-8")))
+                problems = c1_files.check_file(json.loads((INVALID / f"{name}.json").read_text(encoding="utf-8")))
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(word, problems[0])
 

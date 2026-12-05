@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { hotkeyText, keyText, revealText } from '../../src/bridge/platformText';
 import { helperLacks, rowShown } from '../../src/pages/settings/registry';
-import { PLUGINS } from '../../src/bridge/plugins.generated';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { PluginState } from '../../src/shell/plugins';
 
 describe('platform wording', () => {

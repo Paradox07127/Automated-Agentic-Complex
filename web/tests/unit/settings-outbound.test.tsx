@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { PLUGINS } from '../../src/bridge/plugins.generated';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative, routes } from '../../src/mock/settings';

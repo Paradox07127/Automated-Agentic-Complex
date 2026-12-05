@@ -12,8 +12,7 @@ from unittest import mock
 
 PROTOCOL = Path(__file__).resolve().parents[2]
 MANIFEST = json.loads((PROTOCOL / "plugins" / "plugins.json").read_text(encoding="utf-8"))
-OUTPUTS = ("agent/agentd/infra/plugins_generated.py", "web/src/bridge/plugins.generated.ts",
-           "app/electron/src/common/plugins.generated.ts")
+OUTPUTS = ("agent/agentd/infra/plugins_generated.py", "protocol/plugins/plugins.generated.mts")
 
 
 def load():

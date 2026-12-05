@@ -34,7 +34,8 @@ import { demoNative, demoPlugins } from '../../mock/settings';
 import { stackPush } from '../../mock/stack';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
-import { BRIDGE_OPS, SURFACE_CAPABILITIES, SURFACE_OPS, SYNC_OPS } from '../surfaces.generated';
+import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
+import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { createDispatcher } from './agentd';
 import { createFakeDesktop } from './desktop';
 import { exampleRoutes } from './endpoints';
@@ -51,6 +52,15 @@ import { voiceRoutes } from './voice';
 pinClock(NOW);
 // Page demo fillers: each file in ./demos sets up its page's demo data when the fake bridge loads.
 import.meta.glob('./demos/*.ts', { eager: true });
+
+/** Every op of `AgenticComplexBridge`, from protocol/ui-bridge/ops.json and onboarding-ops.json. */
+export const BRIDGE_OPS: readonly string[] = [...ops.ops, ...onboardingOps.ops];
+/** Ops each surface may send. */
+export const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = ops.surfaces;
+/** Void ops sent without waiting for the reply. */
+export const SYNC_OPS: readonly string[] = ops.kinds.sync;
+/** A `'host:…'` bit is on only when the native host has what it names. */
+export const SURFACE_CAPABILITIES: Readonly<Record<Surface, Readonly<Record<string, boolean | string>>>> = ops.capabilities;
 
 export interface FakeBridgeOptions {
   surface: Surface;

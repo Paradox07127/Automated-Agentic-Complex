@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { AgenticComplexBridge, SettingValue } from '../bridge';
-import { PLUGINS, type PluginId } from '../bridge/plugins.generated';
+import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 
 export type { PluginId };
 

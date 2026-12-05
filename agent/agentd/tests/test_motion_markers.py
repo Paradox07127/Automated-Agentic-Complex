@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import c1  # noqa: E402
+import c1_files  # noqa: E402
 from brain import characters, persona  # noqa: E402
 from brain.markers import MarkerStream  # noqa: E402
 
@@ -138,8 +139,8 @@ class PerformBehaviorTest(unittest.TestCase):
         self.assertEqual(c1.check_message(idle), [])
 
     def test_the_shared_fixture_passes_and_the_invalid_sample_fails(self):
-        self.assertEqual(c1.check_file(json.loads((FIXTURES / "14-perform.json").read_text(encoding="utf-8"))), [])
-        self.assertTrue(c1.check_file(json.loads((FIXTURES / "invalid" / "14-perform-bad-motion.json").read_text(encoding="utf-8"))))
+        self.assertEqual(c1_files.check_file(json.loads((FIXTURES / "14-perform.json").read_text(encoding="utf-8"))), [])
+        self.assertTrue(c1_files.check_file(json.loads((FIXTURES / "invalid" / "14-perform-bad-motion.json").read_text(encoding="utf-8"))))
 
 
 if __name__ == "__main__":

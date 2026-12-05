@@ -1,6 +1,6 @@
 // The plug-ins config.json's `plugins` turns on and off (protocol/plugins/plugins.json), and the subsystems this shell
 // starts for them.
-import { PLUGINS, type PluginId } from './plugins.generated.ts';
+import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 export type { PluginId };
 

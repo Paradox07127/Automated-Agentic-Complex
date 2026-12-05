@@ -7,7 +7,7 @@ import { stackSessions } from '../../mock/stack';
 import { NOW } from '../../mock/fixtures/clock';
 import { C1 } from '../../mock/fixtures/ids';
 import { pluginState } from '../../shell/plugins';
-import { PLUGINS } from '../plugins.generated';
+import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 
 const HASH_PANELS: Record<string, DesktopPanel> = { '/cmd': 'cmd', '/console': 'console', '/bubble': 'bubble', '/chip': 'chip', '/dock': 'dock', '/hud': 'hud' };
 

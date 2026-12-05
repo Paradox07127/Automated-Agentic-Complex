@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createFakeBridge } from '../../src/bridge/fake';
+import { BRIDGE_OPS, createFakeBridge, SURFACE_OPS } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, Surface } from '../../src/bridge/protocol';
-import { BRIDGE_OPS, SURFACE_OPS } from '../../src/bridge/surfaces.generated';
 import { kind, mismatches } from './shape';
 
 interface ReturnCase {

@@ -1,6 +1,6 @@
 // Settings page reads and writes in agentd's shapes, plus the demo stand-in for the native settings schema.
 // `?demo=…` reaches these handlers only from the fake bridge.
-import { PLUGINS } from '../bridge/plugins.generated';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { SettingValue } from '../bridge/protocol';
 import { isoWithOffset } from '../domain/units';
 import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin, WireSummaryRun } from '../domain/wire';

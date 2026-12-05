@@ -40,7 +40,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 - `server.py`：入口；`app/Resources/agentd_launcher.py` 按路径启动它。
 - `codex_hook_forward.py`：hook 转发器；`tools/install_hooks.py` 写进用户 Claude Code 设置的命令按路径调它。
-- `c1.py`：C1 消息校验；`python3 -I agent/agentd/c1.py protocol/C1-agent-events/fixtures` 校验夹具。
+- `c1.py`：C1 消息校验。
 - `route_registry.py`：HTTP 路由登记；`protocol/tools/gen_routes.py` 导入它，生成 `protocol/ui-bridge/routes.json` 和网页的 `agentd-routes.generated.ts`。
 - `control_panel.py`：对话与自有会话的控制面板路由（`/conversations*`、`PUT/DELETE /sessions/<id>`）。
 - `character_tool.py`、`motion_tool.py`、`outfit_tool.py`、`distribution_seed.py`：外壳按脚本路径运行的角色包、动作、外观和发行角色库工具。发行版 Python 带 `-I`，这些脚本自己把所在目录加进 `sys.path`。

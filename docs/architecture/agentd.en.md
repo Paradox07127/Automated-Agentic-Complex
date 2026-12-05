@@ -40,7 +40,7 @@ The root has 13 `.py` files; something outside the package finds each one by pat
 
 - `server.py`: the entry point; `app/Resources/agentd_launcher.py` starts it by path.
 - `codex_hook_forward.py`: the hook forwarder; the command `tools/install_hooks.py` writes into the user's Claude Code settings calls it by path.
-- `c1.py`: C1 message checks; `python3 -I agent/agentd/c1.py protocol/C1-agent-events/fixtures` checks the fixtures.
+- `c1.py`: C1 message checks.
 - `route_registry.py`: the HTTP route registry; `protocol/tools/gen_routes.py` imports it to generate `protocol/ui-bridge/routes.json` and the web UI's `agentd-routes.generated.ts`.
 - `control_panel.py`: control-panel routes for conversations and own sessions (`/conversations*`, `PUT/DELETE /sessions/<id>`).
 - `character_tool.py`, `motion_tool.py`, `outfit_tool.py`, `distribution_seed.py`: the character package, motion, outfit and bundled-library tools that the shell runs by script path. The release Python runs with `-I`, so these scripts add their own directory to `sys.path`.

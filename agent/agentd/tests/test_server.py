@@ -34,6 +34,7 @@ from brain import characters  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from brain.language import ReplyLanguage  # noqa: E402
 import c1  # noqa: E402
+import c1_files  # noqa: E402
 from character import character_state  # noqa: E402
 import codex_hook_forward  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
@@ -2439,7 +2440,7 @@ class ClauseIntentTest(FeedServerCase):
         self.assertEqual(events, self.expected(line_id, (events[0]["seq"], 0, "greet"), (events[-1]["seq"], 1, "explain")))
         for event in events:
             self.assertEqual(c1.check_message(event), [])
-        self.assertEqual(c1.check_file({"description": "clause intents", "messages": events}), [])
+        self.assertEqual(c1_files.check_file({"description": "clause intents", "messages": events}), [])
 
     def test_a_clause_with_two_markers_sends_the_first(self):
         line_id, events = self.line(["[intent:greet]你好，[intent:explain]管理员。今天先看构建。"])
@@ -2557,7 +2558,7 @@ class ClauseIntentTest(FeedServerCase):
         self.assertGreater(names.index(("text_line", "ended")), final)
         self.assertEqual([n for n in names if n[0] == "clause_intent"], [("clause_intent", "greet")])
         events = [e for e in self.server.registry.intents_since(0) if e.get("event") in ("text_line", "clause_intent")]
-        self.assertEqual(c1.check_file({"description": "t1", "messages": events}), [])
+        self.assertEqual(c1_files.check_file({"description": "t1", "messages": events}), [])
 
     def test_a_voiced_line_sends_no_text_line(self):
         self.line(["[intent:greet]你好，管理员。"])

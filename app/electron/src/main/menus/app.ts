@@ -3,7 +3,7 @@
 import type { Input } from 'electron';
 import type { ShellPlatform } from '../../common/config.ts';
 import type { Plugins } from '../../common/plugins.ts';
-import { PLUGINS } from '../../common/plugins.generated.ts';
+import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { isOverlay } from '../platform/index.ts';
 import { item, type MenuItem, type MenuPorts, SEPARATOR } from './items.ts';
 import type { TrayPorts } from './tray.ts';

@@ -55,7 +55,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--version', required=True, help='The version vpk packed, as in pack-receipt.json or release-receipt.json')
+    parser.add_argument('--version', required=True, help='The version vpk packed, as in release-receipt.json or the receipt package_windows.py prints')
     parser.add_argument('--releases', type=Path, action='append', required=True,
                         help="A releases directory vpk pack wrote; repeat for each platform's")
     parser.add_argument('--dmg', type=Path, help="release.py's DMG, uploaded to the same release after the macOS feed")

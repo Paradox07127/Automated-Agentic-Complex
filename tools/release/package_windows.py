@@ -6,7 +6,7 @@ Takes the official Electron win32-x64 root, app/electron after `npm run build`, 
 (efw.exe and its product .spv), fbx-motion.exe, music-decode.exe, the web build, the prepared harness runtime, a CPython 3.12 base prefix,
 a character library, vpk, the release profile whose content_overrides apply and, optionally, the UI art (as release.py's ui_art: the pages' art and the
 exe's icon). `vpk pack` turns the directory into <output>/releases/ (Setup.exe, .nupkg, portable zip, feed files); no
-signing. Prints one JSON line, the receipt, also written to <output>/pack-receipt.json.
+signing. Prints one JSON line, the receipt.
 """
 import argparse
 import json
@@ -284,7 +284,6 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
                    ui_art=ui_art and dict(files=sum(path.is_file() for path in shipped.rglob('*')),
                                           manifest_sha256=digest(Path(ui_art) / 'art-manifest.json')),
                    pack_id=PACK_ID, version=version, releases=releases)
-    write_json(output / 'pack-receipt.json', receipt)
     return receipt
 
 

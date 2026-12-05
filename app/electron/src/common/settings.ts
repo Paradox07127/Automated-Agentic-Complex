@@ -2,7 +2,7 @@
 // the caller's.
 import type { ShellPlatform } from './config.ts';
 import { isObject } from './json.ts';
-import { PLUGINS, type PluginId } from './plugins.generated.ts';
+import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 
 /** A config.json value a setting stores. */

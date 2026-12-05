@@ -6,7 +6,7 @@ import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { AgentdCallError, isConflict } from '../../src/bridge/agentd';
-import { PLUGINS, type PluginId } from '../../src/bridge/plugins.generated';
+import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
 import { OverviewPage } from '../../src/pages/overview/Page';
 import { TasksPage } from '../../src/pages/tasks/Page';

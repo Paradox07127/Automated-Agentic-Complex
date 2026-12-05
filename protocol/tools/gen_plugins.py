@@ -1,4 +1,4 @@
-"""Write or check the daemon, web and shell copies of the static plug-in registry."""
+"""Write or check the daemon's Python copy and the web and shell's TypeScript copy of the static plug-in registry."""
 import argparse
 from functools import reduce
 import json
@@ -104,8 +104,7 @@ def main():
     ts = f"// {notice}\nexport const PLUGINS = " + json.dumps(entries, indent=2) + " as const;\n\nexport type PluginId = typeof PLUGINS[number]['id'];\n"
     outputs = {
         "agent/agentd/infra/plugins_generated.py": f"# {notice}\nPLUGINS = " + pprint.pformat(entries, sort_dicts=False, width=110) + "\n",
-        "web/src/bridge/plugins.generated.ts": ts,
-        "app/electron/src/common/plugins.generated.ts": ts,
+        "protocol/plugins/plugins.generated.mts": ts,
     }
     stale = False
     for name, content in outputs.items():

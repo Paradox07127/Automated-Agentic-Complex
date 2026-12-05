@@ -9,7 +9,7 @@ import { constants } from 'node:os';
 import { win32 } from 'node:path';
 import { Backoff, crashState, launchFailure, stateText } from '../../common/agentd.ts';
 import { type Config, firstMissingComponent, type ServiceId, type ServiceRecord, servicePort, type ShellPlatform } from '../../common/config.ts';
-import { PLUGINS } from '../../common/plugins.generated.ts';
+import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import type { ServiceView, SlotState } from '../../common/runtime.ts';
 import { portAvailable } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
