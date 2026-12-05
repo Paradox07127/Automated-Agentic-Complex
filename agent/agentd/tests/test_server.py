@@ -82,7 +82,7 @@ class UserRoutesTest(unittest.TestCase):
         with unittest.mock.patch.dict("infra.plugins.resolved", screen_awareness=False):
             self.assertEqual(self.request("POST", "/user/coarse", {"ts": time.time(), "idle_s": 0, "mic_active": True}),
                              (200, {"presence": "present", "stage": "quiet", "doing": "meeting", "absence": None, "revision": 1,
-                                    "typing": True}))
+                                    "typing": True, "paused": False}))
             body = self.now()
         self.assertEqual((body["snapshot"]["revision"], body["snapshot"]["presence"], body["snapshot"]["doing"]),
                          (1, "present", "meeting"))
@@ -147,7 +147,7 @@ class UserRoutesTest(unittest.TestCase):
         frozen = self.now()["snapshot"]
         self.assertTrue(frozen["paused"])
         self.assertEqual(beat(edge="unlock"), (200, {**{k: frozen[k] for k in ("presence", "stage", "doing", "absence", "revision")},
-                                                     "typing": False}))
+                                                     "typing": False, "paused": True}))
         self.assertEqual(self.now()["snapshot"], frozen)
         self.request("PUT", "/observation/paused", {"minutes": 0})
         self.assertFalse(self.now()["snapshot"]["paused"])
@@ -183,11 +183,24 @@ class UserNowReadersTest(unittest.TestCase):
 
     def test_the_answer_is_the_snapshots_presence_stage_absence_revision_and_typing(self):
         self.assertEqual(self.beat(), (200, {"presence": "present", "stage": "normal", "doing": "idle", "absence": None, "revision": 1,
-                                             "typing": True}))
+                                             "typing": True, "paused": False}))
         status, body = self.beat(edge="lock")
         self.assertEqual((status, body["presence"], body["stage"], body["revision"], body["typing"]),
                          (200, "locked", "offstage", 2, False))
         self.assertEqual(set(body["absence"]), {"id", "since"})
+
+    def test_the_answer_says_paused_while_observation_is_paused_or_she_is_hidden(self):
+        support.enable_plugins(self, "screen_awareness")
+        shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
+        self.assertIs(self.beat()[1]["paused"], False)
+        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 5})[0], 200)
+        self.assertIs(self.beat()[1]["paused"], True)
+        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0})[0], 200)
+        self.assertIs(self.beat()[1]["paused"], False)
+        self.assertEqual(shown(False), 200)
+        self.assertIs(self.beat()[1]["paused"], True)
+        self.assertEqual(shown(True), 200)
+        self.assertIs(self.beat()[1]["paused"], False)
 
     def test_the_gate_takes_meeting_fullscreen_speaking_and_typing_from_user_now(self):
         self.counts()

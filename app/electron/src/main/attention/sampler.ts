@@ -23,20 +23,25 @@ export interface UserAnswer {
   absence: { id: string; since: number } | null;
   revision: number;
   typing: boolean;
+  /** agentd's screen intake is off: the user paused observation, or she is hidden. */
+  paused: boolean;
 }
 
 /** What every consumer reads while there is no answer (agentd not up, or the last POST failed). */
-export const NO_ANSWER: UserAnswer = Object.freeze({ presence: 'present', stage: 'normal', doing: 'idle', absence: null, revision: 0, typing: false });
+export const NO_ANSWER: UserAnswer = Object.freeze({ presence: 'present', stage: 'normal', doing: 'idle', absence: null, revision: 0, typing: false,
+  paused: false });
 
 /** The answer, or null when a field is missing or of another type. */
 function decodeAnswer(v: unknown): UserAnswer | null {
   const obj = (x: unknown) => (typeof x === 'object' && x !== null ? x as Record<string, unknown> : null);
   const o = obj(v), a = obj(o?.absence);
   if (!o || typeof o.presence !== 'string' || typeof o.stage !== 'string' || typeof o.doing !== 'string' || typeof o.revision !== 'number'
-    || typeof o.typing !== 'boolean') return null;
-  if (o.absence === null) return { presence: o.presence, stage: o.stage, doing: o.doing, absence: null, revision: o.revision, typing: o.typing };
+    || typeof o.typing !== 'boolean' || typeof o.paused !== 'boolean') return null;
+  if (o.absence === null) return { presence: o.presence, stage: o.stage, doing: o.doing, absence: null, revision: o.revision, typing: o.typing,
+    paused: o.paused };
   if (!a || typeof a.id !== 'string' || typeof a.since !== 'number') return null;
-  return { presence: o.presence, stage: o.stage, doing: o.doing, absence: { id: a.id, since: a.since }, revision: o.revision, typing: o.typing };
+  return { presence: o.presence, stage: o.stage, doing: o.doing, absence: { id: a.id, since: a.since }, revision: o.revision,
+    typing: o.typing, paused: o.paused };
 }
 
 export interface AttentionPorts {

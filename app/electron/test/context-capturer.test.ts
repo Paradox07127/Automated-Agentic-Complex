@@ -518,6 +518,40 @@ test('automatic: no reads while agentd\'s answer says the user is away; the abse
   assert.equal(s.reads(), 1, 'back');
 });
 
+test('automatic: while agentd\'s answer says paused the watch stops and nothing is read; reads again once it is not', async () => {
+  const s = await running();
+  s.state.user = { ...NO_ANSWER, paused: true };
+  await s.beat();
+  assert.deepEqual(s.requests.at(-1), ['ax.watch', { watch_id: 'shared', pid: null, notifications: [] }]);
+  s.notify({ pid: 702, notification: 'value' });
+  await s.advance(5000);
+  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
+  await s.advance(5000);
+  assert.equal(s.reads(), 0);
+  s.state.user = NO_ANSWER;
+  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
+  assert.equal(s.reads(), 1, 'resumed');
+});
+
+test('automatic: a scheduled read does not fire and a read in flight is not posted once agentd\'s answer says paused', async () => {
+  const s = await running();
+  s.notify({ pid: 702, notification: 'value' });
+  s.state.user = { ...NO_ANSWER, paused: true };
+  await s.advance(5000);
+  assert.equal(s.reads(), 0, 'scheduled read');
+  s.state.user = NO_ANSWER;
+  let release: (a: HelperAnswer) => void = () => {};
+  s.helper['ax.window_text'] = () => new Promise((resolve) => { release = resolve; });
+  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
+  assert.equal(s.reads(), 1);
+  s.state.user = { ...NO_ANSWER, paused: true };
+  release(axText('secret'));
+  await settle(30);
+  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
+  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
+  assert.equal(textPosts(s.posts).length, 0, 'in flight');
+});
+
 test('automatic: nothing without window text consent, locked, or for a blocked front window', async () => {
   for (const [o, s0] of [
     [{ policy: DEFAULT_CONTEXT_POLICY }, sample()],

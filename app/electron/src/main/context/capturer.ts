@@ -26,7 +26,8 @@ export interface ContextPorts {
   blacklist(): BlacklistRules;
   /** Read at each tick, request and send: config.json's screen context settings (`contextPolicy`). */
   policy(): ContextPolicy;
-  /** AttentionSampler.user: whether the user is away, and when an absence ends, for the automatic reads. */
+  /** AttentionSampler.user: whether the user is away, when an absence ends and whether agentd's screen intake is paused,
+   *  for the automatic reads. */
   user(): UserAnswer;
   /** Requests a fresh window snapshot from the shared sampler for capture validation. */
   refreshAttention(): void;
@@ -95,7 +96,7 @@ export class ContextCapturer {
     const previous = this.policy;
     this.refreshPolicy();
     const key = JSON.stringify([sample.front?.pid, sample.front?.windowId, sample.front?.title, sample.focusRole,
-      sample.frontIncognito, sample.secureInput, sample.locked, sample.asleep, this.ports.user().absence]);
+      sample.frontIncognito, sample.secureInput, sample.locked, sample.asleep, this.ports.user().absence, this.ports.user().paused]);
     if (key !== this.sampleKey || previous !== this.policy) {
       this.sampleKey = key;
       this.tick();
@@ -325,7 +326,8 @@ export class ContextCapturer {
     if (!this.active) return;
     this.refreshPolicy();
     const p = this.policy, sample = this.sample, front = sample?.front ?? null;
-    if (!p.allowText || p.level === 'status' || !sample || sample.locked || sample.asleep || !front || front.windowId === null) {
+    if (!p.allowText || p.level === 'status' || this.ports.user().paused || !sample || sample.locked || sample.asleep || !front
+      || front.windowId === null) {
       void this.observe(null);
       return;
     }
@@ -351,11 +353,11 @@ export class ContextCapturer {
     this.reading = true;
     try {
       const observation = await this.axText(front.pid, level);
-      if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true) || !observation) return;
+      if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true) || !observation || this.ports.user().paused) return;
       this.serially(async () => {
         if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true)) return;
         const target = await this.frontAfterRead(window, '-');
-        if (!target) return;
+        if (!target || this.ports.user().paused) return;
         const result = await this.sendText(target, observation.text, 'ax', null, observation);
         this.ports.log(`CAPTURE text window=${windowId} source=ax chars=${scalarCount(observation.text)} result=${resultText(result)}`);
       });

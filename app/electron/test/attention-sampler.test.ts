@@ -46,7 +46,7 @@ function later<T>() {
 
 
 /** C6 `fixtures/user-coarse-reply.json`. */
-const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'idle', absence: { id: '1795280400000-1', since: 1795280400 }, revision: 2, typing: false };
+const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'idle', absence: { id: '1795280400000-1', since: 1795280400 }, revision: 2, typing: false, paused: false };
 
 /** `postCoarse` gives the status, `answer` the body of a 200 (LOCKED when absent). */
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; postCoarse?: () => Promise<number>; answer?: () => unknown;
@@ -443,7 +443,7 @@ test('user is the last /user/coarse answer; before one, after a failed or malfor
   let status = 200;
   let answer: unknown = LOCKED;
   const t = setup({ postCoarse: async () => status, answer: () => answer });
-  assert.deepEqual(NO_ANSWER, { presence: 'present', stage: 'normal', doing: 'idle', absence: null, revision: 0, typing: false });
+  assert.deepEqual(NO_ANSWER, { presence: 'present', stage: 'normal', doing: 'idle', absence: null, revision: 0, typing: false, paused: false });
   assert.deepEqual(t.sampler.user, NO_ANSWER);
   t.sampler.agentd(true);
   await t.second();
@@ -452,15 +452,15 @@ test('user is the last /user/coarse answer; before one, after a failed or malfor
   await t.second();
   assert.deepEqual(t.sampler.user, NO_ANSWER);
   status = 200;
-  for (const bad of [{ ...LOCKED, typing: null }, { ...LOCKED, absence: { id: 1, since: 0 } }, { presence: 'present' }, null]) {
+  for (const bad of [{ ...LOCKED, typing: null }, { ...LOCKED, paused: 'yes' }, { ...LOCKED, paused: undefined }, { ...LOCKED, absence: { id: 1, since: 0 } }, { presence: 'present' }, null]) {
     answer = bad;
     await t.second();
     assert.deepEqual(t.sampler.user, NO_ANSWER, JSON.stringify(bad));
   }
-  answer = { ...LOCKED, presence: 'present', stage: 'engaged', absence: null, revision: 3 };
+  answer = { ...LOCKED, presence: 'present', stage: 'engaged', absence: null, revision: 3, paused: true };
   await t.second();
   assert.deepEqual(t.sampler.user, answer);
-  assert.equal(t.coarse.length, 7, 'one POST a beat, no other request');
+  assert.equal(t.coarse.length, 9, 'one POST a beat, no other request');
   t.sampler.agentd(false);
   assert.deepEqual(t.sampler.user, NO_ANSWER);
 });

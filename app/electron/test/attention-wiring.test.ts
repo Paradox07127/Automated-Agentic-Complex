@@ -58,7 +58,7 @@ process.stdin.on('end', () => process.exit(0));
 
 const unused = { json: async () => { throw new Error('not reached'); } };
 /** agentd's `/user/coarse` answer the fake agentd gives. */
-const ANSWER = { presence: 'present', stage: 'quiet', doing: 'idle', absence: null, revision: 4, typing: true };
+const ANSWER = { presence: 'present', stage: 'quiet', doing: 'idle', absence: null, revision: 4, typing: true, paused: false };
 /** The plan with screen awareness on: the beats go to agentd. */
 const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 

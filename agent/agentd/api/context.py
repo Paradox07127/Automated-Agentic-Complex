@@ -62,7 +62,7 @@ class ContextInputMixin:
         gate.meeting, gate.typing = now["doing"] in ("meeting", "sharing"), typing(now)
         self._json(200, {"presence": now["presence"], "stage": now["stage"], "doing": now["doing"],
                          "absence": now["absence"] and dict(now["absence"]), "revision": now["revision"],
-                         "typing": gate.typing})
+                         "typing": gate.typing, "paused": self.server.screen_paused()})
 
     def _user_now(self):
         user_now = self.server.user_now
