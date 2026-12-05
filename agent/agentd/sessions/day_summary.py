@@ -18,7 +18,7 @@ LINE_MAX = 200  # characters of an own session's last_line shown, as sessions.ow
 # Harness event ledger lines (read by /day/segments and the day summary).
 # Ledger layout: <root>/<project key>/<local date>/<session>[.<writer>].jsonl.
 def parse(raw):
-    """One ledger line -> {ts, event_name, severity, attributes}; None if unreadable."""
+    """One ledger line -> {ts, event_name, attributes}; None if unreadable."""
     try:
         record = json.loads(raw)
     except ValueError:
@@ -32,7 +32,6 @@ def parse(raw):
     except ValueError:
         ts = None
     return {"ts": ts, "event_name": record["event_name"],
-            "severity": record.get("severity_text") or "INFO",
             "attributes": attributes if isinstance(attributes, dict) else {}}
 
 

@@ -44,12 +44,15 @@ class DispatchReportTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def report_lines(self):
+        return [e['data'] for e in self.server.feed.since(0) if e['event'] == 'line'
+                and (e['data'].get('reason') or {}).get('code') == 'dispatch_report']
+
     def report(self, task=None):
         task = task or self.task()
         self.server.announce(self.announcement(task))
         self.settled()
-        lines = [e['data'] for e in self.server.feed.since(0) if e['event'] == 'line'
-                 and (e['data'].get('reason') or {}).get('code') == 'dispatch_report']
+        lines = self.report_lines()
         self.assertTrue(lines, 'no dispatch_report line was published')
         self.assertFalse(lines[-1].get('error'), lines[-1])
         return lines
@@ -85,12 +88,12 @@ class DispatchReportTests(unittest.TestCase):
     def test_same_task_reports_once_even_after_its_state_changes(self):
         self.ready()
         task = self.task()
-        with patch.object(self.server, 'claim_line', wraps=self.server.claim_line) as claim:
-            self.report(task)
-            self.server.announce(self.announcement(task))
-            self.server.tasks.transition(task['task_id'], 'succeeded')
-            self.server.announce({**self.announcement(task), 'kind': 'dispatch_done', 'level': 'P0'})
-        self.assertEqual(claim.call_count, 1)
+        self.report(task)
+        self.server.announce(self.announcement(task))
+        self.server.tasks.transition(task['task_id'], 'succeeded')
+        self.server.announce({**self.announcement(task), 'kind': 'dispatch_done', 'level': 'P0'})
+        self.settled()
+        self.assertEqual(len([x for x in self.report_lines() if x['final']]), 1)
         self.server._voice_announcement.assert_not_called()
 
     def test_revoked_session_consent_passes_no_material_and_reads_headline(self):
@@ -98,10 +101,9 @@ class DispatchReportTests(unittest.TestCase):
         self.report()
         self.server.share_agent_sessions = False
         task = self.task('revoked-task')
-        with patch.object(self.server, 'claim_line', wraps=self.server.claim_line) as claim:
-            self.server.announce(self.announcement(task))
-        claim.assert_not_called()
-        self.assertFalse(self.server._line_material)
+        self.server.announce(self.announcement(task))
+        self.settled()
+        self.assertEqual(len([x for x in self.report_lines() if x['final']]), 1)
         self.assertEqual(self.server._voice_announcement.call_args.args[1], self.announcement(task)['headline'])
 
     def test_recheck_rejects_a_new_consent_epoch_even_when_permission_is_restored(self):

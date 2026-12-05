@@ -1018,9 +1018,6 @@ class Library:
                        native_bundle=dict(file=native_file),
                        **(dict(default_character=default) if default is not None else {}))
         snapshot = dict(payload, revision=hashlib.sha256(json_bytes(payload)).hexdigest())
-        if before is not None:
-            # Every publisher holds the library lock; only a writer outside it can have changed the catalog.
-            need(self.snapshot() == before, "invalid_package: catalog changed during publication")
         write_json(self.root / CURRENT_CATALOG, snapshot)
         return snapshot
 

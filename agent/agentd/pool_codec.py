@@ -2,7 +2,7 @@
 
 Layout (little endian): magic 'EFPOOL01', codec u32 (1 LZFSE), raw byte count u64, raw SHA-256 (32 bytes), then one LZFSE
 stream that decodes to exactly the raw bytes. A stored file that starts with the magic is a container; any other holds the
-raw bytes. encode and decode need macOS's libcompression; raw_identity reads the header only and runs everywhere.
+raw bytes. encode and decode need macOS's libcompression.
 """
 import ctypes
 import functools
@@ -28,18 +28,6 @@ def _code(function, data, capacity):
     target = ctypes.create_string_buffer(capacity)
     size = function(target, capacity, bytes(data), len(data), None, COMPRESSION_LZFSE)
     return ctypes.string_at(target, size)
-
-
-def raw_identity(path):
-    """(raw sha256 hex, raw byte count) of the container at path."""
-    with open(path, 'rb') as file:
-        head = file.read(HEADER.size)
-    if len(head) < HEADER.size:
-        raise ValueError('invalid_pool_container')
-    magic, codec, raw_bytes, raw_sha256 = HEADER.unpack(head)
-    if magic != MAGIC or codec != LZFSE:
-        raise ValueError('invalid_pool_container')
-    return raw_sha256.hex(), raw_bytes
 
 
 def encode(raw):
