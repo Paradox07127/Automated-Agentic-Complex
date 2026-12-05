@@ -9,9 +9,9 @@ SECTIONS = ("identity", "personality", "relationship", "knowledge", "tone_rules"
             "canon", "examples")
 PROMPT_USER = "the user"  # what English prompt text calls the user of a card without user_title
 USER_SLOT = "{user_title}"  # the placeholder a semantic task's instructions hold for it; addressed fills it in
-_SPARING = ("Motions give a line weight, so use them rarely: only when the line carries a clear feeling or gesture, "
-            "such as a greeting, good news, comfort, embarrassment or a goodbye; ordinary answers, explanations and reports "
-            "get none, and most replies have none. Match the motion to the feeling of the line. ")
+_SPARING = ("Motions give a line weight: give one to a line that carries a clear feeling or gesture, such as a greeting, "
+            "good news, comfort, embarrassment or a goodbye, and match it to that feeling; ordinary answers, explanations "
+            "and reports get none. ")
 # The <markers> section; INTENTS is the whitelist the marker parser passes, sorted so the prompt stays byte-stable.
 INTENT_RULE = ("Start every reply with one intent marker [intent:name], the name one of: " + ", ".join(sorted(INTENTS))
                + ". The text follows it directly; write no other bracket marker unless a rule below gives one.")
@@ -34,9 +34,11 @@ MOTION_PHRASES = (" Motions you already know: {}. When the one you want means th
                   "into [motion:] exactly; it plays most naturally. Otherwise describe your own in English.")
 # Follows INTENT_RULE while the driver is game and the character has game gestures: {0} the first phrase, {1} all.
 GAME_MOTION_RULE = ("You also have a body on the desktop: a marker [motion:phrase|seconds] makes your whole body play one of "
-                    "your ready motions, e.g. [motion:{0}|3] (this shows the format; pick the act from this line's feeling). "
+                    "your ready motions. A whole greeting with one reads [intent:greet][emotion:happy][motion:{0}|3] and then "
+                    "the words (this shows the format; pick the act from this line's feeling). "
                     + _SPARING + "Copy the phrase exactly from this list, without rewording or describing any other act; "
-                    "if none fits, write none: {1}. Seconds 1 to 6, at most one per reply, after the intent marker.")
+                    "if none fits the feeling, leave the marker out: {1}. Seconds 1 to 6, at most one per reply, after the "
+                    "intent marker.")
 
 
 # The language the cards are written in (brain.language code), and the fields an `i18n` entry may give per reply language.

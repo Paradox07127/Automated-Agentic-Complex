@@ -971,6 +971,15 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual({name: result['error']['code'] for name, result in results.items()},
                          {name: 'tool_not_allowed_in_mode' if name in names else 'tool_not_available' for name in results})
 
+    def test_a_proactive_line_may_move_her_body_and_takes_no_other_action(self):
+        results = self.calling('avatar_motions_list', 'task_plan')
+        conn, response = self.open_feed()
+        self.server.start_line('proactive-body', '轻声问候', source='proactive')
+        events = self.lines_until_final(response); conn.close()
+        self.assertFalse(events[-1].get('error'), events)
+        self.assertNotEqual(results['avatar_motions_list'].get('error', {}).get('code'), 'tool_not_allowed_in_mode')
+        self.assertEqual(results['task_plan']['error']['mode'], 'embodied_only')
+
     def test_temporary_conversation_uses_selected_harness_without_persistent_words_or_actions(self):
         results = self.calling('task_plan')
         body, _ = self.line('search private-synthetic-turn', no_memory=True)
@@ -1589,6 +1598,18 @@ class TurnContextTests(unittest.TestCase):
         self.assertEqual(reader.execute('SELECT job_id,run_id FROM personal_jobs').fetchone(), (job.hex, 'bg-' + run.hex))
         self.assertEqual(reply, {'job_id': job.hex, 'run_id': 'bg-' + run.hex, 'state': 'queued'})
         self.assertEqual(self.c.jobs.store.get(reply['job_id'])['run_id'], reply['run_id'])
+
+    def test_the_motion_reminder_comes_with_the_style_note_only_while_she_has_gestures(self):
+        self.prepare('你好')
+        self.assertNotIn('[motion:', self.sessions[-1].calls[-1]['prompt'])
+        self.server.mouth.motion_phrases = ['waves her hand', 'bows slightly']
+        self.prepare('又见面了')
+        before_style = self.sessions[-1].calls[-1]['prompt'].split('\n<reply_style>', 1)[0].rsplit('\n', 1)[-1]
+        self.assertIn('[motion:', before_style)
+
+    def test_the_main_session_says_when_to_call_avatar_motion(self):
+        self.prepare('你好')
+        self.assertRegex(self.sessions[-1].calls[-1]['system_prompt'], r'avatar_motion\b')
 
     def test_turn_context_refreshes_local_date_at_midnight(self):
         from datetime import datetime, timedelta, timezone

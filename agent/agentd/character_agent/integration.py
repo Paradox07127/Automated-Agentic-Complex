@@ -1968,7 +1968,7 @@ class CharacterAgentController:
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, directives=directives, unheard=unheard, before_input=before_input, language=self.semantic.reply(),
                     cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,
                     allow_actions=main_session and source in ("text", "voice") and trace.get("remember", True),
-                    mode='embodied_only' if not side and trace.get('remember', True) and source in ('gift', 'ritual', 'tap') else None,
+                    mode='embodied_only' if not side and trace.get('remember', True) and source in ('gift', 'ritual', 'tap', 'proactive') else None,
                     remember=trace.get("remember", True),
                     knowledge_service=knowledge, memory_session=memory_session, harness_tools=native,
                     orchestration_session=OrchestrationTurn(self, egress.user_text(text), self.settings.snapshot(), server.character,

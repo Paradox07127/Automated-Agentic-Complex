@@ -103,6 +103,12 @@ class MotionPromptTest(unittest.TestCase):
         self.assertNotIn(persona.MOTION_RULE, markers)
         self.assertNotIn("English description", rule)  # no free description under the game driver
 
+    def test_the_game_driver_shows_a_whole_reply_with_its_first_gesture(self):
+        text = persona.render_persona(self.card, motion="game", motion_phrases=["bows slightly", "waves her hand"])
+        rule = text.split("<markers>\n", 1)[1].split("\n</markers>", 1)[0]
+        self.assertIn("[intent:greet][emotion:happy][motion:bows slightly|3]", rule)
+        self.assertNotIn("most replies have none", rule)
+
     def test_the_game_driver_without_gestures_has_no_motion_text(self):
         for phrases in (None, []):
             with self.subTest(phrases=phrases):

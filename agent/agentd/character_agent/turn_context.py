@@ -25,6 +25,10 @@ SIDE_INSTRUCTIONS = (
 STEER_NOTE = ("The user said this while you were working. A separate reply has already answered them aloud, so do not "
               "answer it again. If it changes what you are doing, adjust the work; otherwise continue.\n\n")
 
+# Leads the turn's last instructions while the system prompt carries a motion rule.
+MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker when this line carries a clear feeling or "
+                   "gesture: a greeting, good news, comfort, embarrassment or a goodbye.")
+
 FOREGROUND_INSTRUCTIONS = (
     "<main_session>\n"
     "Main session: you answer the user directly; where these rules are silent, reason from them.\n"
@@ -39,6 +43,8 @@ FOREGROUND_INSTRUCTIONS = (
     "warranted, giving it goal, material, deliverable and done criteria. Use dispatch_session for separate coding sessions or code and commands in "
     "the user's own project (with their confirmation, or when they ask for Claude Code or Codex), passing the symptoms, project and done criteria. "
     "Earlier work to continue: task_continue, not a new task_plan.\n"
+    "- When the user asks you to do a motion or pose, or a motion outside your [motion:] list fits, call avatar_motions_list, "
+    "then avatar_motion.\n"
     "- Verify by receipt (artifact_verify, desktop_verify; avatar_facing_status); fix and recheck, or say it failed.\n"
     "- No folder scope but files needed: ask the user to pick folders in settings.\n"
     "- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
@@ -218,7 +224,8 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
                        source, side, resume_run_id, scope_id, setting, card, motion, embodied, mouth,
                        history, lore, unheard, egress):
     """Assemble system_prompt, before_input, egressed history, unheard text, context, knowledge, and directives."""
-    system = render_persona(card, motion, getattr(mouth, "motion_phrases", None), embodied=embodied) + "\n\n" + \
+    phrases = getattr(mouth, "motion_phrases", None)
+    system = render_persona(card, motion, phrases, embodied=embodied) + "\n\n" + \
         persona_personal_instructions(card) + "\n" + (SIDE_INSTRUCTIONS if side else FOREGROUND_INSTRUCTIONS)
     if not trace.get("remember", True):
         system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "
@@ -228,7 +235,8 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         system += "\n" + SYSTEM_RULE
     # The card's style note, the reply language and her state come last, right before the user's words.
     mine = server.state_view.summary(server.user_title())  # "" with affects_behavior off or no character
-    before_input = "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \
+    before_input = (MOTION_REMINDER + "\n" if motion and (motion != "game" or phrases) else "") + \
+        "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \
         ("\n" + controller.reply_language.tag(setting) if setting != "harness" else "") + ("\n" + mine if mine else "")
     history = _egressed(history, egress)
     missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
