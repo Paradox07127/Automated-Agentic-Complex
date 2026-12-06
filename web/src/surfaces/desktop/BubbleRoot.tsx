@@ -488,9 +488,10 @@ export function BubbleRoot() {
   const close = onClose && <CloseAct onClose={onClose} />;
   // Her line keeps one key from thinking to its end, so the card stays as it grows.
   const textKey = pick ?? 'none';
-  // The width is taken once per text: a final text on one row of 288 px gets its own, anything else 320.
+  // The width is taken once per text: a final text on one row of 288 px gets its own, anything else 320; what joins it later
+  // (a side answer under her line) widens it.
   const tier = useRef({ key: '', width: CARD_W });
-  if (said && tier.current.key !== textKey) {
+  if (said && (tier.current.key !== textKey || (wide && tier.current.width < CARD_W))) {
     let width = CARD_W;
     const ctx = wide || text.includes('\n') ? null : document.createElement('canvas').getContext('2d');
     if (ctx) {

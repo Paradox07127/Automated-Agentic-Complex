@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 // interruption times, the docked subtitle, and the size the page reports.
 
 type Call = { op: string; arg: unknown };
-type Anchor = { docked: string | null; side: string };
+type Anchor = { docked: string | null; side: string; toHead?: { dx: number; dy: number } | null };
 
 /**
  * A native-like `window.agenticComplex` that the test drives: `__line(data)` sends a `/feed` line event; `__calls` records what
@@ -46,7 +46,7 @@ async function nativeBridge(page: Page, anchor: Anchor = { docked: null, side: '
         },
       }),
       window: deep({
-        onAnchor: once({ panel: 'bubble', state: a.docked ? 'docked' : 'settled', side: a.side, docked: a.docked, far: false, toHead: null, room: { width: 456, height: 820 } }),
+        onAnchor: once({ panel: 'bubble', state: a.docked ? 'docked' : 'settled', side: a.side, docked: a.docked, far: false, toHead: a.toHead ?? null, room: { width: 456, height: 820 } }),
         openMain: (route: string) => calls.push({ op: 'window.openMain', arg: route }),
         setContentSize: (size: unknown) => calls.push({ op: 'window.setContentSize', arg: size }),
         setInteractiveRegions: (regions: unknown) => calls.push({ op: 'window.setInteractiveRegions', arg: regions }),
@@ -108,4 +108,43 @@ test('展开全文 opens her long line whole in the 通讯窗, not the main wind
   expect(await log.evaluate((el) => el.querySelector('[data-phase]')!.scrollHeight <= el.querySelector('[data-phase]')!.clientHeight + 1)).toBe(true);
   expect(await native.calls('desktop.action')).toEqual(['quickInput']);
   expect(await native.calls('window.openMain')).toEqual([]);
+});
+
+test('a short line that a side answer with a long address joins, hovered at either edge: the card widens, its row stays on one line, all inside the panel', async ({ page }) => {
+  const long = '旁路会话的回答：https://example.com/a/very/long/path/that/does/not/break/anywhere';
+  // Beside her on her left the card keeps to the panel's right edge, with or without a head to point at; on her right, to its left edge.
+  const anchors: Anchor[] = [{ docked: null, side: 'left' }, { docked: null, side: 'left', toHead: { dx: 60, dy: 30 } }, { docked: null, side: 'right', toHead: { dx: -60, dy: 30 } }];
+  for (const anchor of anchors) {
+    const name = `${anchor.side}${anchor.toHead ? ' toward her head' : ''}`;
+    const p = await page.context().newPage();
+    const native = await nativeBridge(p, anchor);
+    await openBubble(p);
+    const card = p.locator('[data-bubble]');
+    const inside = async (what: string) => {
+      await card.hover();
+      await expect(card.getByRole('button', { name: '减少此类提示', exact: true })).toBeVisible();
+      const panel = ((await native.calls('window.setContentSize')) as { width: number; height: number }[]).at(-1)!;
+      const at = await p.locator('[data-surface-root="bubble"]').evaluate((root) => {
+        const shown = [...root.querySelectorAll('*')].filter((el) => !(el instanceof SVGElement) && getComputedStyle(el).visibility !== 'hidden' && el.getBoundingClientRect().width > 0);
+        const rects = shown.map((el) => el.getBoundingClientRect());
+        const buttons = [...root.querySelectorAll('[data-bubble-acts] button')].map((b) => b.getBoundingClientRect());
+        const row = { left: Math.min(...buttons.map((r) => r.left)), right: Math.max(...buttons.map((r) => r.right)) };
+        return { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)), bottom: Math.max(...rects.map((r) => r.bottom)), rows: new Set(buttons.map((r) => r.top)).size, row };
+      });
+      expect(at.rows, what).toBe(1);
+      // The row keeps within the cards' column, off the panel's 16 px side margins (BubbleRoot's PAD_X).
+      expect(at.row.left, what).toBeGreaterThanOrEqual(16);
+      expect(at.row.right, what).toBeLessThanOrEqual(panel.width - 16);
+      expect(at.left, what).toBeGreaterThanOrEqual(0);
+      expect(at.right, what).toBeLessThanOrEqual(panel.width);
+      expect(at.bottom, what).toBeLessThanOrEqual(panel.height);
+    };
+    await native.line({ line_id: 'short', text_delta: '好的。', final: true, reason: { code: 'idle' } });
+    await expect(card).toBeVisible();
+    await inside(`${name}, alone`);
+    await native.line({ line_id: 'side', lane: 'side', text_delta: long, final: true });
+    await expect(card).toContainText('example.com');
+    await expect.poll(() => card.evaluate((el) => el.getBoundingClientRect().width), name).toBe(320);
+    await inside(`${name}, with the side answer`);    await p.close();
+  }
 });

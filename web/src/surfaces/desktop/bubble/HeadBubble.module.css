@@ -150,11 +150,14 @@
   z-index: 5;
   top: 100%;
   left: 0;
+  width: max-content;
   padding-top: 8px;
   white-space: nowrap;
 }
 
-.bubble[data-tail='right'] .acts {
+/* On one row wider than a narrow card, the row keeps to the card's edge at the panel's edge (BubbleRoot's data-side). */
+.bubble[data-tail='right'] .acts,
+:global([data-side='left']) .bubble:not([data-tail]) .acts {
   right: 0;
   left: auto;
 }
