@@ -968,6 +968,20 @@ test('StackSourceTests.testTheRecognitionModelAskStaysUntil下载Or以后再说,
   assert.equal(h.history[0]!.title, '要下载语音识别模型');
 });
 
+test('StackSourceTests.testATimedCardLeavesOnTimeWhileTheFeedHasNothingLiveToPoll', async (c) => {
+  const h = new Harness();
+  h.listen();
+  h.source.start(h.feed);
+  await until(() => h.transport.count('GET', '/approvals') === 1, 'the first read');
+  c.mock.timers.enable({ apis: ['setTimeout'] });
+  h.source.setVoiceHint({ kind: 'downloaded' });
+  h.now += 2_500;
+  c.mock.timers.tick(2_500);
+  assert.equal(h.card('voice-hint'), undefined);
+  assert.equal(h.history[0]!.title, '已下载');
+  h.source.stop();
+});
+
 test('StackSourceTests.testAVoiceResultStaysTwoAndAHalfSecondsAndMicDeniedStaysUntilClosed', () => {
   const h = new Harness();
   h.listen();

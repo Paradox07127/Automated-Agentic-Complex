@@ -237,6 +237,8 @@ export class StackSource implements EventSource {
   /** Bumped by every new poll, so the one it replaces does not schedule another. */
   private pollGen = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Sweeps when the first card with a time is up: the polls stop while a feed has nothing live, and agentd may be gone. */
+  private sweepTimer: ReturnType<typeof setTimeout> | null = null;
   private running = false;
   private systemPaused = false;
   private feedCancel: Cancel | null = null;
@@ -980,6 +982,17 @@ export class StackSource implements EventSource {
     this.publish();
   }
 
+  private armSweep(): void {
+    let first = Infinity;
+    for (const e of this.entries.values()) if (e.until !== null && e.until < first) first = e.until;
+    if (this.sweepTimer !== null) clearTimeout(this.sweepTimer);
+    this.sweepTimer = first === Infinity ? null : setTimeout(() => {
+      this.sweepTimer = null;
+      this.sweep();
+    }, Math.max(0, first - this.clock()));
+    this.sweepTimer?.unref?.();  // a card's time keeps no process alive
+  }
+
   snapshot(): { now: number; cards: Json[]; history: Json[] } {
     return { now: this.clock(), cards: this.order.flatMap((id) => { const e = this.entries.get(id); return e ? [this.render(e)] : []; }),
       history: this.history };
@@ -996,6 +1009,7 @@ export class StackSource implements EventSource {
   /** While agentd is gone only the cards the shell raised itself are left (`stop` dropped agentd's): they still push, marked
    *  `offline`; with none the offline error stands. */
   private publish(): void {
+    this.armSweep();
     this.updateCount();
     if (this.offline && this.order.length === 0) {
       if (this.lastBody === null) return;
