@@ -99,6 +99,23 @@ class ChooserTest(unittest.TestCase):
         cheer = next(c for c in choices if c["clip"] == "cheer")
         self.assertGreaterEqual(cheer["t_s"], 2.0 + 2.0 - 0.25 - FRAME, choices)
 
+    def test_a_repeated_session_intent_keeps_the_loop_it_queued(self):
+        """A session state that arrives while the base blends back queues its held loop; the registry's identical
+        repeat before the loop starts still lets it play."""
+        think = {"kind": "intent", "intent": "think", "state": "thinking", "display_session": "s1"}
+        plays = []
+        for repeat in (False, True):
+            chooser = MotionChooser(PACK)
+            while not chooser.choices or chooser.choices[-1]["why"] != "return to base":
+                chooser.tick(FRAME)
+            chooser.send(dict(think))
+            replay(chooser, 0.05)
+            if repeat:
+                self.assertEqual(chooser.send(dict(think)), [])
+            plays.append([(c["clip"], c["why"]) for c in replay(chooser, 6)])
+        self.assertEqual(plays[0], [("think_loop", "session.thinking")])
+        self.assertEqual(plays[1], plays[0])
+
     def test_each_agentd_process_draws_its_own_opening_idle_clips(self):
         """The chooser agentd builds for a character does not start at SEEDS: an agentd restart does not play the
         opening idle clips again in the order the last process played them."""

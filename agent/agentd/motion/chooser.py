@@ -2131,6 +2131,10 @@ class MotionChooser:
             self.intent_held = False
             self.play_event(key)
             return True
+        # A repeat of the state whose held loop waits to start keeps that wait.
+        if key is not None and not edge and key == self.session_key and intent == self.session_intent \
+                and self.pending and self.pending[0] == "held" and self.pending[2] == ("session", key):
+            return True
         if (self.requested or self.pending) and intent in INTENTS:
             self.semantic = intent
             self._request(("semantic", *self.last_input))
