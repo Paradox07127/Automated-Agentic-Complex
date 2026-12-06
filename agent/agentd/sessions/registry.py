@@ -489,7 +489,13 @@ class Registry:
             self._signature = signature
             self._emit(focus)
         elif (body["session"], body["state"]) != self._fed and self.current_intent is not None:
-            self._feed(self.current_intent, False)
+            self._feed(self.current_intent)
+
+    def feed_again(self):
+        """on_intent has a new consumer (her new chooser), which gets the session her body follows now."""
+        with self.cv:
+            if self.current_intent is not None:
+                self._feed(self.current_intent)
 
     def _focus_dict(self):
         external = self._external_focus_dict()
@@ -543,21 +549,22 @@ class Registry:
         if occurrence is not None:
             self.intents[-1]["occurrence_id"] = occurrence
         self.current_intent = self.intents[-1]
-        self._feed(self.current_intent, withheld)
+        self._feed(self.current_intent)
         self.cv.notify_all()
 
-    def _feed(self, intent, withheld):
-        """on_intent with the session her body follows: an intent of another session or state goes with that one's,
-        withheld as a terminal of its own would be."""
+    def _feed(self, intent):
+        """on_intent with the session her body follows: an intent of another session or state goes with that one's;
+        either is withheld when its terminal is consumed, whenever her body comes to show it."""
         body = self.session_focus.view
         self._fed = (body["session"], body["state"])
+        occurrence = intent.get("occurrence_id")
         if (intent["display_session"], intent["state"]) != self._fed:
             session = next((s for s in self.sessions.values()
                             if s.display_id == body["session"] and s.state == body["state"]), None)
             occurrence = self.occurrence_of(session) if session is not None and body["state"] in TERMINAL else None
-            withheld = occurrence is not None and self.withheld(occurrence)
             intent = {**{k: v for k, v in intent.items() if k != "occurrence_id"}, "display_session": body["session"],
                       "state": body["state"], "intent": INTENTS[body["state"]]}
+        withheld = occurrence is not None and self.withheld(occurrence)
         if self.on_intent is not None:
             self.on_intent(intent, withheld)
 

@@ -1,5 +1,6 @@
 """Regression scenarios found in the 2026-10-31 personal-agent audit."""
 import copy
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -8,7 +9,6 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
-import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -225,19 +225,14 @@ class AuditProtocolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
             db = open_store(Path(tmp) / 'trace.sqlite')
             self.addCleanup(db.close)
-            trace = TraceStore(db, 1)
             first, second = new_trace_id(), new_trace_id()
-            base = json.loads(Path(__file__).with_name('trace-sample.ndjson').read_text(encoding='utf-8').splitlines()[0])
-            events = []
-            for seq, (ident, wall, source) in enumerate((
-                (first, '2026-10-19T09:00:00.000-04:00', 'text'),
-                (second, '2026-10-19T13:30:00.000+00:00', 'voice'),
-                (first, '2026-10-19T14:00:00.000+00:00', 'voice')), 1):
-                event = copy.deepcopy(base)
-                event.update(producer='companion', event_id=str(uuid.uuid4()), trace_id=ident, seq=seq, t_wall=wall)
-                event['attrs']['source'] = source
-                events.append(event)
-            self.assertEqual(trace.ingest(events)['accepted'], 3)
+            rows = ((first, '2026-10-19T09:00:00.000-04:00', 'text'), (second, '2026-10-19T13:30:00.000+00:00', 'voice'),
+                    (first, '2026-10-19T14:00:00.000+00:00', 'voice'))
+            now = [0.0]
+            trace = TraceStore(db, 1, clock=lambda: now[0])
+            for ident, wall, source in rows:  # agentd writes input.received; Companion may not post it
+                now[0] = datetime.fromisoformat(wall).timestamp()
+                trace.emit('input.received', ident, turn_id='t1', turn_generation=1, attrs={'source': source, 'text': None})
             self.assertEqual([r['trace_id'] for r in trace.turns()], [second, first])
             self.assertEqual([r['trace_id'] for r in trace.turns(source='voice')], [second])
             self.assertEqual([r['trace_id'] for r in trace.turns(since='2026-10-19T13:15:00+00:00')], [second])

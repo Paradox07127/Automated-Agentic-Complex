@@ -15,13 +15,14 @@ TURN_TRACE = contextvars.ContextVar("turn_trace", default=None)
 BATCH_MAX = 200
 PAGE_MAX = 200
 REMOTE_PRODUCERS = ("companion", "avatar")
+# What Companion and Avatar may post (POST /trace/events); every other kind is agentd's own.
+REMOTE_KINDS = frozenset({"playback.started", "playback.ended", "playback.interrupted", "playback.buffering",
+                          "playback.resumed", "playback.degraded", "motion.started", "motion.ended", "ui.submitted",
+                          "ui.ack", "ui.first_text", "trace.dropped"})
 # the motion lane's inputs a replay rebuilds Spatial from (see tools/motion_replay.py)
 REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.chooser", "motion.intent", "motion.input",
                            "motion.clock", "motion.prefs", "motion.return", "behavior.switches",
                            "behavior.capabilities", "behavior.cancel_all", "interaction.preset", "body.state"})
-DAEMON_EVENTS = frozenset({"tool.started", "tool.settled", "turn.settled", "behavior.dispatched", "behavior.receipt",
-                           "behavior.refused", "behavior.refused_repeats", "behavior.cancelled", "signal.changed", "stage.changed", "motion.chosen", "motion.state",
-                           "motion.core", "motion.returned", "steer.settled", *REPLAY_INPUTS})
 LOCAL_PRODUCERS = ("agentd", "tts")  # tts: the speech relay's lines, written by agentd
 PURGE_EVERY = 3600
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit
@@ -29,6 +30,11 @@ FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit
 KEPT_KINDS = {"input.received", "gate.decided", "judge.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
               "proactive.feedback", "signal.changed", "stage.changed", *REPLAY_INPUTS}
 KEPT_PREFIXES = ("dispatch.", "approval.", "cancel.")
+# The kinds stored past the cap take none of it; by kind only, so the count reads the (day, kind) index alone.
+_UNCAPPED_KINDS = sorted({*KEPT_KINDS, *ENDS})
+_UNCAPPED = " OR ".join([f"kind IN ({', '.join('?' * len(_UNCAPPED_KINDS))})",
+                         *["(kind >= ? AND kind < ?)"] * len(KEPT_PREFIXES)])
+_UNCAPPED_ARGS = (*_UNCAPPED_KINDS, *(bound for prefix in KEPT_PREFIXES for bound in (prefix, prefix[:-1] + "/")))
 DECISION_KINDS = ("gate.decided", "judge.decided", "behavior.ticked", "proactive.feedback")
 DECISION_PREFIXES = ("dispatch", "approval")
 COLUMNS = ("event_id", "trace_id", "turn_id", "producer", "producer_epoch", "seq", "kind", "status", "t_wall",
@@ -159,7 +165,7 @@ class TraceStore:
                     error = errors[0]
                 elif event["producer"] not in REMOTE_PRODUCERS:
                     error = "producer_not_allowed"
-                elif event["kind"] in DAEMON_EVENTS:
+                elif event["kind"] not in REMOTE_KINDS:
                     error = "kind_not_allowed"
                 elif self.db.execute("SELECT 1 FROM trace_events WHERE event_id = ?",
                                      (event["event_id"],)).fetchone():
@@ -188,10 +194,9 @@ class TraceStore:
             self.purged_at = now
         if not _kept(event):
             # motion.* comes about once a second all day; its own daily_cap keeps it from crowding out every other kind.
-            # motion.clock, kept past any cap, takes none of it.
             motion = event["kind"].startswith("motion.")
-            stored = self.db.execute("SELECT COUNT(*) FROM trace_events WHERE day = ? AND (kind >= 'motion.' AND kind < 'motion/') = ? AND kind != 'motion.clock'",
-                                     (day, motion)).fetchone()[0]
+            stored = self.db.execute("SELECT COUNT(*) FROM trace_events WHERE day = ? AND (kind >= 'motion.' AND kind < 'motion/') = ?"
+                                     f" AND NOT ({_UNCAPPED})", (day, motion, *_UNCAPPED_ARGS)).fetchone()[0]
             if stored >= self.daily_cap:
                 if not self.dropped:
                     self.dropped_since, self.dropped_day = wall(now), day

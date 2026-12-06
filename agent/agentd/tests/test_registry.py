@@ -570,6 +570,17 @@ class ConsumedTest(unittest.TestCase):
         self.reg.set_role_focus(role_done("r2", 100.0), generation=2)
         self.assertEqual((heard[-1][0]["outcome"], heard[-1][1]), ("succeeded", False))
 
+    def test_a_consumed_done_stays_withheld_when_her_body_settles_on_it(self):
+        heard = []
+        self.reg.on_intent = lambda intent, withheld: heard.append((intent["state"], withheld))
+        self.reg.ingest(claude("UserPromptSubmit", 100.0))
+        self.reg.tick(101.6)
+        self.reg.ingest(claude("Stop", 102.0))
+        self.now = 102.5
+        self.leave_quiet()
+        self.reg.tick(104.7)  # done settled and thinking held its minimum
+        self.assertEqual(heard[-1], ("done", True))
+
     def test_the_consumed_list_keeps_the_newest_64(self):
         for n in range(70):
             self.assertTrue(self.consumed.take(f"o-{n}"))

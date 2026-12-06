@@ -972,13 +972,15 @@ class IntegrationTests(IntegrationFixture):
                          {name: 'tool_not_allowed_in_mode' if name in names else 'tool_not_available' for name in results})
 
     def test_a_proactive_line_may_move_her_body_and_takes_no_other_action(self):
-        results = self.calling('avatar_motions_list', 'task_plan')
+        results = self.calling('avatar_motions_list', 'task_plan', 'avatar_outfit')
         conn, response = self.open_feed()
         self.server.start_line('proactive-body', '轻声问候', source='proactive')
         events = self.lines_until_final(response); conn.close()
         self.assertFalse(events[-1].get('error'), events)
         self.assertNotEqual(results['avatar_motions_list'].get('error', {}).get('code'), 'tool_not_allowed_in_mode')
         self.assertEqual(results['task_plan']['error']['mode'], 'embodied_only')
+        # what she wears is saved as the user's own choice: only a turn of the user's may change it
+        self.assertEqual(results['avatar_outfit']['error']['code'], 'tool_not_allowed_in_mode')
 
     def test_temporary_conversation_uses_selected_harness_without_persistent_words_or_actions(self):
         results = self.calling('task_plan')

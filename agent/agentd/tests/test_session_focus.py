@@ -60,6 +60,13 @@ class SessionFocusTest(unittest.TestCase):
         self.at(40.0)
         self.assertEqual(self.sessions()[-1], "claude:B")
 
+    def test_a_new_consumer_of_her_body_gets_the_session_her_body_follows_again(self):
+        self.at(0.0, hook("UserPromptSubmit", 0.0, "A"))
+        self.at(2.0)
+        self.fed.clear()
+        self.registry.feed_again()
+        self.assertEqual(self.fed, [("claude:A", "thinking")])
+
     def test_a_focus_that_goes_idle_passes_to_the_longest_busy_session(self):
         self.at(0.0, hook("UserPromptSubmit", 0.0, "A"))
         self.at(1.0, hook("UserPromptSubmit", 1.0, "B"))
@@ -79,9 +86,9 @@ class HeldStateTest(unittest.TestCase):
         return self.focus.update(rows, role, now)["state"]
 
     def test_rapid_flapping_shows_only_the_final_state(self):
-        for now, state in ((0.1, "thinking"), (0.4, "error"), (0.7, "running_tool"), (1.0, "awaiting_approval")):
+        for now, state in ((0.1, "thinking"), (0.4, "done"), (0.7, "running_tool"), (1.0, "stale")):
             self.assertEqual(self.show(now, A=state), "idle")
-        self.assertEqual(self.show(1.0 + session_focus.SETTLE, A="awaiting_approval"), "awaiting_approval")
+        self.assertEqual(self.show(1.0 + session_focus.SETTLE, A="stale"), "stale")
 
     def test_tool_chatter_keeps_the_state_its_family_began_with(self):
         self.show(0.1, A="thinking")
@@ -89,16 +96,14 @@ class HeldStateTest(unittest.TestCase):
         for i, state in enumerate(("running_tool", "compacting", "subagent", "thinking")):
             self.assertEqual(self.show(1.8 + .2 * i, A=state), "thinking")
         self.assertEqual(self.focus.view["current"], "thinking")
-        self.show(3.0, A="error")
-        self.assertEqual(self.show(6.1, A="error"), "error")
-        self.assertEqual(self.show(6.2, A="done"), "error")  # error and done are one attend family
+        self.assertEqual(self.show(3.0, A="error"), "error")
 
-    def test_a_shown_family_holds_its_minimum_but_idle_ends_it_at_once(self):
+    def test_a_shown_state_holds_its_minimum_but_idle_ends_it_at_once(self):
         self.show(0.1, A="thinking")
         self.assertEqual(self.show(1.6, A="thinking"), "thinking")
-        self.show(1.7, A="error")
-        self.assertEqual(self.show(3.2, A="error"), "thinking", "settled, but the shown family holds its minimum")
-        self.assertEqual(self.show(4.7, A="error"), "error")
+        self.show(1.7, A="done")
+        self.assertEqual(self.show(3.2, A="done"), "thinking", "settled, but the shown state holds its minimum")
+        self.assertEqual(self.show(4.7, A="done"), "done")
         self.assertEqual(self.show(4.8, A="idle"), "idle")
 
     def test_another_session_drops_the_shown_state_and_waits_its_own_settle(self):
@@ -113,6 +118,27 @@ class HeldStateTest(unittest.TestCase):
         role = {"display_session": "role:r1", "state": "running_tool"}
         self.assertEqual(self.show(0.0, role=role, A="thinking"), "running_tool")
         self.assertEqual((self.focus.view["session"], self.focus.view["tool_since"]), ("role:r1", 0.0))
+
+    def test_a_state_that_needs_the_user_shows_at_once_over_a_shown_done(self):
+        self.show(0.0, A="done")
+        self.assertEqual(self.show(1.6, A="done"), "done")
+        self.assertEqual(self.show(2.0, A="awaiting_approval"), "awaiting_approval")
+        self.assertEqual(self.show(2.1, A="awaiting_input"), "awaiting_input")
+        self.assertEqual(self.show(2.2, A="done"), "awaiting_input", "done waits its settle and the shown minimum")
+        self.assertEqual(self.show(5.2, A="done"), "done")
+
+    def test_a_new_session_that_needs_the_user_shows_its_state_at_once(self):
+        self.show(0.0, A="thinking")
+        self.show(1.6, A="thinking")
+        rows = {"A": ("thinking", PRIORITY["thinking"], 0.0), "B": ("awaiting_approval", PRIORITY["awaiting_approval"], 3.0)}
+        view = self.focus.update(rows, None, 3.0)
+        self.assertEqual((view["session"], view["state"], view["needs_user"]), ("B", "awaiting_approval", True))
+
+    def test_a_stale_session_shows_stale(self):
+        self.show(0.0, A="thinking")
+        self.show(1.6, A="thinking")
+        self.show(700.0, A="stale")
+        self.assertEqual(self.show(701.5, A="stale"), "stale")
 
 
 if __name__ == "__main__":

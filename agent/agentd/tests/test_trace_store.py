@@ -135,9 +135,9 @@ class TraceStoreTest(unittest.TestCase):
         bad["event_id"] = "d0d0d0d0-0000-4000-8000-000000000001"
         del bad["trace_id"]
         companion = copy.deepcopy(events[0])
-        companion.update(producer="companion", producer_epoch=1, seq=1,
+        companion.update(producer="companion", producer_epoch=1, seq=1, kind="ui.submitted",
                          event_id="d0d0d0d0-0000-4000-8000-000000000002")
-        companion["attrs"]["text"] = {"len": 4100, "head": "一" * 8}
+        companion["attrs"] = {"text": {"len": 4100, "head": "一" * 8}}
         companion["text"] = {"text": "一" * 4100}
         result = self.trace.ingest([avatar, own, avatar, bad, "x", companion])
         self.assertEqual(result, {"accepted": 2, "rejected": [
@@ -210,6 +210,7 @@ class TraceStoreTest(unittest.TestCase):
     def test_past_the_cap_the_motion_lane_keeps_its_inputs_and_only_agentd_writes_it(self):
         self.trace = self.make(daily_cap=1, dropped_every=1000)
         trace_id = new_trace_id()
+        self.trace.emit("model.started", trace_id, attrs={"model": "m", "call": "character_agent"})
         self.trace.emit("signal.changed", trace_id,
                         attrs={"source": "coarse", "key": "presence", "value": "present", "revision": 1})
         self.trace.emit("stage.changed", trace_id, attrs={"from": "normal", "to": "quiet", "revision": 1})
@@ -220,11 +221,35 @@ class TraceStoreTest(unittest.TestCase):
         self.trace.emit("behavior.refused", trace_id, attrs={
             "behavior_type": "perform", "trigger_source": "tick", "trigger_event": "idle.t1", "priority": 0,
             "channels": ["full_body"], "reason": "busy"})
-        self.assertEqual(self.kinds(), ["signal.changed", "stage.changed", "motion.chosen"])
+        self.assertEqual(self.kinds(), ["model.started", "signal.changed", "stage.changed", "motion.chosen"])
         state = {**sample()[10], "event_id": "d0d0d0d0-0000-4000-8000-000000000003", "kind": "motion.state",
                  "attrs": {"origin": "local", "phase": "started", "clip": "c", "behavior_id": None}}
         self.assertEqual(self.trace.ingest([state]), {"accepted": 0, "rejected": [{"index": 0,
                                                                                     "error": "kind_not_allowed"}]})
+
+    def test_rows_kept_past_the_cap_take_no_room_in_it(self):
+        self.trace = self.make(daily_cap=2, dropped_every=1000)
+        trace_id = new_trace_id()
+        body = {"rev": 1, "at_ms": 1, "holder": None, "blocks": [], "places": {}}
+        for _ in range(3):
+            self.trace.emit("body.state", trace_id, attrs=body)
+        self.trace.emit("behavior.dispatched", trace_id, attrs={"behavior_id": "b1", "behavior_type": "perform"})
+        self.assertEqual(self.kinds(), ["body.state"] * 3 + ["behavior.dispatched"])
+
+    def test_companion_and_avatar_post_only_their_own_kinds(self):
+        base = sample()[9]
+        own = {"playback.started": {"speech_id": "s", "clause_id": None}, "motion.started": {"behavior_id": None, "clip": "c"},
+               "ui.submitted": {}, "trace.dropped": {"count": 1, "since": base["t_wall"]}}
+        agentd = {"motion.blend": {"from": "dialog", "to": "relax", "from_clip": "a", "to_clip": "b", "gap_cm": None,
+                                   "blend_s": 0.3, "skipped": False},
+                  "window.decided": {"why": "w", "peek": 0, "push": 0, "covered": None, "mask": []},
+                  "gate.decided": {"kind": "comment", "level": "P2", "speak": False, "reason": None}}
+        events = [{**base, "event_id": f"d0d0d0d0-0000-4000-8000-{n:012d}", "seq": n + 1, "kind": kind, "attrs": attrs}
+                  for n, (kind, attrs) in enumerate({**own, **agentd}.items())]
+        for event in events:
+            event.pop("duration_ms", None)
+        self.assertEqual(self.trace.ingest(events), {"accepted": len(own), "rejected": [
+            {"index": index, "error": "kind_not_allowed"} for index in range(len(own), len(events))]})
 
     def test_rows_are_kept_by_default_whatever_their_age(self):
         self.input()

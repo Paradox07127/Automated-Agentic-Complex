@@ -45,7 +45,9 @@ BUILTIN = {
     **_family("embodied", ("actions", "embodied_only"), _FOREGROUND, [
         ("avatar_face", "embodied", "none", False), ("avatar_facing_status", "read", "none", False),
         ("avatar_motions_list", "read", "none", False), ("avatar_motion", "embodied", "none", False),
-        ("avatar_outfits_list", "read", "none", False), ("avatar_outfit", "embodied", "none", False)]),
+        ("avatar_outfits_list", "read", "none", False)]),
+    # Companion saves what she wears as the user's own choice: only the user's own turn may change it.
+    **_family("embodied", ("actions",), _FOREGROUND, [("avatar_outfit", "write", "none", False)]),
     **_family("workspace", ("actions", "background"), _WORK, [
         ("artifact_write", "write", "scope", False), ("artifact_read", "read", "scope", False), ("artifact_verify", "read", "scope", False),
         ("document_read", "read", "scope", False)]),

@@ -175,6 +175,12 @@ export function rendererReports(o: ReportPorts) {
     /** The latest utterances' playback by utterance_id, for `desktop.onState`. */
     playback: (): Record<string, UtterancePlayback> => Object.fromEntries(utterances),
     linkEvent: (e: LinkEvent) => {
+      // agentd forgets her body at each PUT, so the renderer that connects next puts its table even if it is the same.
+      if (e.kind === 'lost') {
+        latest = null;
+        delivered = null;
+        return;
+      }
       if (e.kind !== 'message' || e.message.type !== 'actions') return;
       if (e.message.error === undefined && typeof e.message.character === 'string') {
         character = e.message.character;

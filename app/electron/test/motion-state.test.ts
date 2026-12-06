@@ -194,3 +194,63 @@ test('her latest body_state goes to agentd again once her capabilities arrive th
     fw.stop();
   }
 });
+
+test('a body_state still waiting in the queue when the renderer link is lost is not posted', async () => {
+  const posts: string[] = [];
+  let release: (() => void) | null = null;
+  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path) => {
+    posts.push(path);
+    if (path === '/behavior/receipts') await new Promise<void>((r) => { release = r; });
+    return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
+  } });
+  try {
+    fw.onBehaviorReceipt({ behavior_id: 'b1', phase: 'running' });
+    fw.onBodyState({ rev: 7, at_ms: 1, holder: 'drag', blocks: [],
+      places: { floor_seat: false, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } });
+    assert.ok(await until(1, () => release !== null));
+    fw.linkLost();
+    release!();
+    await sleep(20);
+    assert.deepEqual(posts, ['/behavior/receipts']);
+  } finally {
+    fw.stop();
+  }
+});
+
+test('a body_state agentd refused is posted again while it is her latest', async () => {
+  const statuses = [503, 503, 204], posts: unknown[] = [], waits: number[] = [];
+  let resume: (() => void) | null = null, hold = false;
+  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path, body) => {
+    if (path === '/behavior/body_state') posts.push(body);
+    return { status: statuses.shift() ?? 204, body: null };
+  }, wait: async (ms) => {
+    waits.push(ms);
+    if (hold) await new Promise<void>((r) => { resume = r; });
+  } });
+  const state = (rev: number, holder: BodyState['holder']): BodyState => ({ rev, at_ms: rev, holder, blocks: [],
+    places: { floor_seat: false, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } });
+  try {
+    fw.onBodyState(state(1, null));
+    assert.ok(await until(1, () => posts.length === 3));
+    await sleep(20);
+    assert.deepEqual(posts, [state(1, null), state(1, null), state(1, null)]);
+    assert.equal(waits.length, 2);
+    // a newer one replaces a refused one
+    statuses.push(503);
+    fw.onBodyState(state(2, 'drag'));
+    fw.onBodyState(state(3, null));
+    await sleep(20);
+    assert.deepEqual(posts.slice(3), [state(2, 'drag'), state(3, null)]);
+    // a lost link ends it
+    statuses.push(503);
+    hold = true;
+    fw.onBodyState(state(4, 'drag'));
+    assert.ok(await until(1, () => resume !== null));
+    fw.linkLost();
+    resume!();
+    await sleep(20);
+    assert.deepEqual(posts.slice(5), [state(4, 'drag')]);
+  } finally {
+    fw.stop();
+  }
+});

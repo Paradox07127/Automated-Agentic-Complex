@@ -395,3 +395,17 @@ test('capabilitiesDelivered follows each 2xx PUT /behavior/capabilities, not a 4
   // It follows the 13th PUT, the first that answered 2xx.
   assert.equal(calls.slice(0, delivered[0]).filter((c) => c[1] === '/behavior/capabilities').length, 13);
 });
+
+test('a renderer that connects after the link was lost puts its capabilities again, the same table too; none while it is gone', async () => {
+  const { reports, calls, delivered } = setup();
+  const puts = () => calls.filter((c) => c[1] === '/behavior/capabilities').length;
+  reports.linkEvent(actions({ short_walk: null }));
+  assert.ok(await until(1, () => delivered.length === 1));
+  reports.linkEvent({ kind: 'lost', reason: 'eof' });
+  reports.agentdReady();
+  await sleep(50);
+  assert.equal(puts(), 1);
+  reports.linkEvent(actions({ short_walk: null }));
+  assert.ok(await until(1, () => delivered.length === 2));
+  assert.equal(puts(), 2);
+});

@@ -5,6 +5,7 @@
 // `POST /interaction/record`.
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { BodyAction, BodyState, ReactionTrigger } from '../../common/c3.ts';
+import { sleep } from '../../common/sleep.ts';
 import type { Mark } from '../../common/turn-marks.ts';
 
 /** `flushAfter` in seconds. */
@@ -134,7 +135,12 @@ export interface ForwardPorts {
   post(path: string, body: unknown): Promise<{ status: number; body: unknown }>;
   /** The hostlink log. */
   log(line: string): void;
+  /** The pause before a refused body_state is posted again; tests skip it. */
+  wait?(ms: number): Promise<void>;
 }
+
+/** ms between posts of a body_state agentd refused. */
+export const BODY_STATE_RETRY_MS = 1000;
 
 /** HostLink's `onTrace`, `onBehaviorReceipt`, `onMotionState`, `onBodyState`, `onBodyAction`, `onMotionRequest`, `onReaction`
  *  and `onDragBegin`. */
@@ -150,12 +156,22 @@ export function agentdForwarding(o: ForwardPorts) {
   });
   let tail: Promise<void> = Promise.resolve();
   // The renderer link's latest body_state: agentd forgets her body_state when her capabilities arrive, and the
-  // renderer sends one only when it changes.
+  // renderer sends one only when it changes, so one agentd refused goes again while it is the latest.
   let body: BodyState | null = null;
+  // One more at each lost link: what a lost link's renderer sent no longer holds.
+  let link = 0;
+  const wait = o.wait ?? sleep;
   const postBody = (state: BodyState) => {
+    const sentLink = link;
     tail = tail.then(async () => {
+      if (sentLink !== link) return;
       const { status } = await o.post('/behavior/body_state', state);
-      if (status !== 204) o.log(`body_state forward rev=${state.rev} status=${status}`);
+      if (status === 204) return;
+      o.log(`body_state forward rev=${state.rev} status=${status}`);
+      // 400 is the state's own fault; agentd unreachable (0) gets it again once its capabilities arrive
+      if (status !== 400 && status !== 0) {
+        void wait(BODY_STATE_RETRY_MS).then(() => { if (body === state && sentLink === link) postBody(state); });
+      }
     });
   };
   const record = (kind: ReactionTrigger | 'drag') => {
@@ -190,6 +206,7 @@ export function agentdForwarding(o: ForwardPorts) {
     /** The renderer link is lost: its body_state no longer holds. */
     linkLost: () => {
       body = null;
+      link += 1;
     },
     onBodyAction: (body: BodyAction) => {
       tail = tail.then(async () => {

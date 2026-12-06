@@ -85,7 +85,7 @@ class TraceServerCase(test_server.FeedServerCase):
 
 class TypedTurnTest(TraceServerCase):
     def test_trace_cap_keeps_the_root_and_terminal_without_dangling_cause(self):
-        self.server.trace.daily_cap = 1
+        self.server.trace.daily_cap = 0  # the rows kept past it take none of it
         said = self.line("到达 trace 容量上限")
         events = self.events(said["trace_id"])
         self.assertEqual([e["kind"] for e in events], ["input.received", "turn.settled"])

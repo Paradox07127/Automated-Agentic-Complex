@@ -516,6 +516,54 @@ class MotionPackageTest(BindingCase):
         self.assertNotEqual(library.package("aster").sha256, old)
         self.assertEqual(self.server.character, "aster")
 
+    def publish(self, motion):
+        """The library with aster's package, its runtime character directory only when motion; the package dir."""
+        from brain.characters import Repository
+        from character_library import Library, Package
+        self.library = Library(self.state_dir / "library")
+        package = self.library.root / "packages" / "aster" / "1.0.0"
+        shutil.copytree(Path(__file__).resolve().parent / "fixtures" / "characters" / "packages" / "aster" / "1.0.0",
+                        package)
+        if motion:
+            shutil.copytree(MOTION_PACK, package / "runtime" / "characters" / "aster")
+        self.library.publish([Package(package)], default="aster")
+        self.server.characters = Repository(self.library.root / "current.json")
+        with self.server._mouth_lock, self.server._switch_lock:
+            self.server._swap_held("aster", None)
+        return package
+
+    def upgrade(self, package, motion):
+        stage = self.state_dir / "stage"
+        shutil.copytree(package, stage)
+        doc = json.loads((stage / "character.json").read_text(encoding="utf-8"))
+        doc.update(version="1.0.1")
+        (stage / "character.json").write_text(json.dumps(doc), encoding="utf-8")
+        shutil.rmtree(stage / "runtime" / "characters" / "aster", ignore_errors=True)
+        if motion:
+            shutil.copytree(MOTION_PACK, stage / "runtime" / "characters" / "aster")
+        self.library.upgrade(stage)
+        shutil.rmtree(stage)
+
+    def test_a_package_that_gains_its_motion_gets_a_chooser_without_a_switch(self):
+        package = self.publish(motion=False)
+        self.assertIsNone(self.server.spatial.chooser)
+        self.server._motion_package_due()
+        self.upgrade(package, motion=True)
+        self.server._motion_package_due()
+        self.assertEqual(self.server.spatial.diag()["motion_package"], self.library.package("aster").sha256)
+
+    def test_her_new_chooser_gets_the_session_her_body_follows(self):
+        from sessions.events import normalize_claude
+        package = self.publish(motion=True)
+        now = self.server.registry.clock()
+        self.server.registry.ingest(normalize_claude({"hook_event_name": "UserPromptSubmit", "session_id": "A",
+                                                      "cwd": "/a"}, now=now))
+        self.server.registry.tick(now + 2.0)
+        self.upgrade(package, motion=True)
+        self.server._motion_package_due()
+        self.assertEqual([(item["display_session"], item["state"]) for _, item in self.server.spatial._intents],
+                         [("claude:A", "thinking")])
+
     def click(self, clip):
         return next(r for r in self.server.spatial.reactions()["click"] if r["clip"] == clip)
 
