@@ -12,7 +12,7 @@ index 6d6f22a..e6618b5 100644
      "Win32_UI_Shell_PropertiesSystem",
      "Win32_UI_WindowsAndMessaging",
 diff --git a/src/bins/src/commands/install.rs b/src/bins/src/commands/install.rs
-index f242e5c..8077073 100644
+index f242e5c..fbb179d 100644
 --- a/src/bins/src/commands/install.rs
 +++ b/src/bins/src/commands/install.rs
 @@ -1,16 +1,17 @@
@@ -82,7 +82,7 @@ index f242e5c..8077073 100644
      // does this app support this OS / architecture?
      if !app.os_min_version.is_empty() && !windows::is_os_version_or_greater(&app.os_min_version)? {
          return Err(SetupError::OsVersionRequired {
-@@ -89,54 +52,34 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
+@@ -89,108 +52,105 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
          .into());
      }
 
@@ -148,8 +148,9 @@ index f242e5c..8077073 100644
 +            app.version.to_string(),
              splash_bytes,
              windows::splash::SplashOptions {
-                 splash_progress_color: Some(manifest.splash_progress_color),
-@@ -144,53 +87,70 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
+-                splash_progress_color: Some(manifest.splash_progress_color),
++                splash_progress_color: Some(app.splash_progress_color.clone()),
+             },
          )
      };
 
