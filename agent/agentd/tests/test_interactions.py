@@ -360,7 +360,7 @@ class PresetTest(unittest.TestCase):
             with self.subTest(preset=name):
                 now = [100.0]
                 situation = {"fullscreen": False, "user_speaking": True, "speaking": False, "voicing": False,
-                             "line_id": None, "typing": False, "session": None, "state": "idle", "related": [],
+                             "line_id": None, "typing": False, "session": None, "state": "idle", "needs_user": False, "related": [],
                              "window_id": 1}
                 registry = Registry(epoch=7)
                 spatial = Spatial(lambda: dict(situation), registry.publish_event, lambda: 1, 7,
