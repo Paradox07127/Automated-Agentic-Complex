@@ -28,6 +28,7 @@ LASTING = ("unsupported", "switch_off")
 EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the renderer's terminal receipt
 LOCAL_BUSY_MAX = 15.0  # seconds her local reaction holds the chosen performs after its last busy motion_state
 RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready before it is over with not_ready
+RETURN_PARTS = ("face", "welcome", "report")  # a return's parts in the order it sends them, which played keeps
 RECOVERY_DELAY = 3.0  # seconds after a body behavior ends before another random body attempt
 BUSY_FOR = 10.0  # seconds at most a proposal refused busy waits for a sign her body came free, without a body_state
 TAKEN = ("drag", "user", "local", "pose")  # body_state holders that keep every body behavior of agentd's off her body
@@ -258,6 +259,7 @@ class Spatial:
         self._return_wait = None  # while it waits for the chooser to be ready: (clock time of the return, welcome, report)
         self._returned = []  # behavior ids of its clips; once it is over they lapse for the chooser's next clip
         self.last_return = None  # the last return decision with what of it played and why the rest did not
+        self._return_played = None  # perform_return's played, which the receipts of the last return's parts call
         self._began = False  # begin() has run: from then on the lane gets the inputs a replay needs
         self._observed = None  # the observe() fields the last situation.observed wrote
         self._lock = threading.RLock()
@@ -559,6 +561,8 @@ class Spatial:
             record["phase"] = phase
             if phase == "running":
                 record.setdefault("running_at", now)
+            if "return" in record:
+                self._return_receipt(record["return"], phase, body.get("reason"))
             self.last_receipt = {"behavior_id": body["behavior_id"], "phase": phase, "reason": body.get("reason"),
                                  "detail": body.get("detail"), "at": now}
             if phase in c1.ENDED:
@@ -958,14 +962,16 @@ class Spatial:
             if intent is not None:
                 self.motion({"kind": "clause_end", "intent": intent})
 
-    def perform_return(self, decision):
+    def perform_return(self, decision, played):
         """Return's decision on a user.return, {row, away_s, ended, why}: with why None the row (RETURN_ROWS) plays, a
         face toward the user, then the welcome, then the report gesture, each a clip the chooser picks and admit lets
         run, the next once the chooser leaves the one before. Returns the record diag() shows, which the later parts
-        update: the decision with played, the parts sent so far, and why the last part refused did not play."""
+        and their receipts update: the decision with played, the parts the renderer runs, and why the last part refused
+        or rejected did not play. played(part) is called under the lock once a part runs."""
         with self._lock:
             self._trace_input("motion.return", {k: decision[k] for k in ("row", "away_s", "ended", "why")})
             record = self.last_return = {**decision, "played": []}
+            self._return_played = played
             s, now = self._seen, self.clock()  # the motion clock's first step observes
             if decision["why"] is not None or s is None:
                 record["why"] = record["why"] or "no_motion"
@@ -975,7 +981,7 @@ class Spatial:
             if look is not None:
                 face = self._face(s, *look, "user", "user_return", {})
                 if face["accepted"]:
-                    record["played"].append("face")
+                    self._return_part(face["behavior_id"], "face")
                     self._enter = False
                 else:
                     record["why"] = face["reason"]
@@ -1055,6 +1061,22 @@ class Spatial:
         if ret["intent"] is not None and self.chooser.semantic == ret["intent"]:
             self.chooser.send({"kind": "semantic", "intent": ret["semantic"]})
         self._log_return()
+
+    def _return_part(self, behavior_id, part):
+        """Under the lock: the last return's part that the behavior sent for it plays, which its receipts account for."""
+        self.records[behavior_id]["return"] = (self.last_return, part, self._return_played)
+
+    @staticmethod
+    def _return_receipt(returned, phase, reason):
+        """A receipt of a behavior a return sent: its part played once one of its behaviors runs; a rejected one leaves
+        why it did not."""
+        record, part, played = returned
+        if phase == "running" and part not in record["played"]:
+            record["played"].append(part)
+            record["played"].sort(key=RETURN_PARTS.index)  # the receipts of parts sent together come in any order
+            played(part)
+        elif phase == "rejected":
+            record["why"] = reason
 
     def _log_return(self):
         """One agentd log line and one motion.returned for the return performance's outcome, once it is over or did not
@@ -1376,8 +1398,7 @@ class Spatial:
             admitted, refused, behavior_id = self._send(spec, s, now, self._lapsed(), chosen)
         if ret is not None and admitted:
             self._returned.append(behavior_id)
-            if ret["part"] not in self.last_return["played"]:
-                self.last_return["played"].append(ret["part"])
+            self._return_part(behavior_id, ret["part"])
             self._enter = False
         elif ret is not None:
             self.last_return["why"] = refused

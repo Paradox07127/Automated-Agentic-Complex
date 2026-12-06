@@ -6,8 +6,6 @@ import logging
 import threading
 import time
 
-from character.director import RETURN_ROWS
-
 LOG = logging.getLogger(__name__)
 SHORT = 120.0  # seconds away under which a return plays nothing
 LONG = 600.0  # seconds away from which she welcomes fully
@@ -21,7 +19,7 @@ class Return:
         greet_on_resume switch."""
         self.spatial, self.greet, self.clock = spatial, greet, clock
         self._ended = OrderedDict()  # occurrence id -> clock time it was first seen
-        self._welcomes = []  # (local date, Spatial's record) of the latest day's returns with a welcome row
+        self._welcomed = None  # the local date of the latest return whose welcome the renderer ran
         self._lock = threading.Lock()  # nothing else is locked under it
 
     def ended(self, occurrence_id):
@@ -32,10 +30,10 @@ class Return:
                 while len(self._ended) > ENDED_KEPT:
                     self._ended.popitem(last=False)
 
-    def returned(self, event):
+    def returned(self, event, greeted):
         """user_now's user.return: the row by its away_s and the terminals since the absence began, played unless the
-        return was short, greet_on_resume is off or the stage is offstage. Returns Spatial's record, which
-        its later parts update."""
+        return was short, greet_on_resume is off or the stage is offstage. greeted() is called once its welcome runs,
+        under Spatial's lock. Returns Spatial's record, which its later parts and their receipts update."""
         ts, away = event["ts"], event["data"]["away_s"]
         with self._lock:
             ended = sum(1 for at in self._ended.values() if ts - away <= at <= ts)
@@ -48,15 +46,17 @@ class Return:
         why = "short" if row is None else "greet_off" if not self.greet() \
             else "stage" if self.spatial.stage() in BLOCKING else None
         LOG.info("user.return away_s=%.0f ended=%s row=%s why=%s", away, ended, row, why)
-        record = self.spatial.perform_return({"row": row, "away_s": away, "ended": ended, "why": why})
-        if why is None and RETURN_ROWS[row][1] is not None:
-            day = datetime.date.fromtimestamp(ts)
-            with self._lock:
-                self._welcomes = [w for w in self._welcomes if w[0] == day] + [(day, record)]
-        return record
+        day = datetime.date.fromtimestamp(ts)
+
+        def played(part):
+            if part == "welcome":
+                with self._lock:
+                    self._welcomed = day
+                greeted()
+
+        return self.spatial.perform_return({"row": row, "away_s": away, "ended": ended, "why": why}, played)
 
     def welcomed_on(self, day):
-        """Whether a return's welcome played on local date day; a welcome the chooser starts after a base clip
-        counts once it is sent."""
+        """Whether a return's welcome played on local date day: the renderer ran it."""
         with self._lock:
-            return any(at == day and "welcome" in record["played"] for at, record in self._welcomes)
+            return self._welcomed == day

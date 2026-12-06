@@ -14,7 +14,7 @@ from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from test_server import HOOK, UI, FakeMouth, FakeRelay, KernelLines  # noqa: E402
-from test_return import greeting_pack  # noqa: E402
+from test_return import greeting_pack, run_sent  # noqa: E402
 from test_spatial import situation  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from brain.persona import PROMPT_USER  # noqa: E402
@@ -258,8 +258,10 @@ class ReturnWelcomeTapTest(unittest.TestCase):
 
     def back(self, stage):
         self.server.spatial.stage = lambda: stage
+        since = self.server.registry.intent_seq
         self.server.user_event({"revision": 1, "ts": self.now - 60, "name": "user.return",
                                 "data": {"absence_id": "a-1", "away_s": 900}})
+        run_sent(self.server, since)
 
     def tap(self):
         kind = support.request(self, "POST", "/interaction/tap", {"at": "2026-10-22T08:00:00+08:00"})[1]["kind"]

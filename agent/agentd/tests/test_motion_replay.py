@@ -63,7 +63,7 @@ class Recording:
         self.user_now.subscribe(lambda e: e["name"].startswith("stage.") and self.spatial.stage_event(e["name"]))
         self.spatial.use_motion(MotionChooser(FIXTURES / "demo", SEEDS))
         self.spatial.begin()
-        self.seen, self.running, self.mic = 0, {}, False
+        self.seen, self.running, self.mic, self.hidden = 0, {}, False, False
         # the motion clock's wakes: late by a few ms each, as a thread's are
         self.wakes = {8 + 100 * k + (3 + 5 * k % 7 if k else 0) for k in range(1000)}
 
@@ -83,12 +83,22 @@ class Recording:
             if self.ms in inputs:
                 inputs[self.ms]()
                 self.flush()
-            if self.ms % 1000 == 503:
+            if self.ms % 1000 == 503 and not self.hidden:
                 self.spatial.poll()
                 self.flush()
-            if self.ms in self.wakes:
+            if self.ms in self.wakes and self.hidden:
+                with self.spatial._lock:
+                    self.spatial._motion_at = None  # as the motion loop does while she is hidden
+            elif self.ms in self.wakes:
                 self.spatial.motion_step()
                 self.flush()
+
+    def hide(self, hidden):
+        """The shell hides or shows her: no poll and no frames while she is hidden."""
+        def call():
+            self.hidden = hidden
+            self.user_now.set_overrides(hidden=hidden)
+        return call
 
     def flush(self):
         while True:
@@ -376,6 +386,22 @@ class ReloadReplayTest(unittest.TestCase):
         reload = max(i for i, e in enumerate(events) if e["kind"] == "motion.chooser")
         # an idle tier's one-shot and its return to the base, both on the new chooser's frames
         self.assertIn("return to base", [e["attrs"].get("why") for e in events[reload:] if e["kind"] == "motion.chosen"])
+        result = motion_replay.replay(events, str(FIXTURES))
+        self.assertEqual((result["differences"], result["replayed_decisions"]), ([], result["recorded"]))
+
+
+class HiddenReplayTest(unittest.TestCase):
+    def test_her_frames_replay_from_the_first_wake_after_she_is_shown_through_a_clip_end(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        r = Recording(root)
+        self.addCleanup(r.store.db.close)
+        r.run(50, {12041: r.hide(True), 19777: r.hide(False)})
+        r.export(root / "recorded.ndjson")
+        events = motion_replay.read(root / "recorded.ndjson")
+        shown = next(i for i, e in enumerate(events) if e["kind"] == "signal.changed" and e["attrs"]["key"] == "hidden"
+                     and e["attrs"]["value"] is False)
+        self.assertIn("return to base", [e["attrs"].get("why") for e in events[shown:] if e["kind"] == "motion.chosen"])
         result = motion_replay.replay(events, str(FIXTURES))
         self.assertEqual((result["differences"], result["replayed_decisions"]), ([], result["recorded"]))
 

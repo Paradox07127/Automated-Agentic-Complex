@@ -2110,9 +2110,10 @@ class ChooserTest(SpatialCase):
                 decision = {"row": "welcome", "away_s": 600, "ended": None, "why": None}
                 if waits:  # as while a session loop holds the chooser
                     record = self.spatial.last_return = {**decision, "played": []}
+                    self.spatial._return_played = lambda part: None
                     self.spatial._return_wait = (self.now, "full", False)
                 else:
-                    record = self.spatial.perform_return(decision)
+                    record = self.spatial.perform_return(decision, lambda part: None)
                     self.run_clock(0.2)
                     self.assertIsNotNone(self.spatial._return)
                 self.stage = "quiet"

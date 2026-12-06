@@ -130,6 +130,8 @@ class Replay:
                                 mono=lambda: self.now)
         self.lane = MotionLane(self.emit)
         self.moment, self.ran = None, set()
+        # the recording's motion clock runs no frames while she is hidden; shown: she was shown since its frames stopped
+        self.hidden = self.shown = False
 
     def emit(self, kind, trace_id, **fields):
         event_id = self.store.emit(kind, trace_id, **fields)
@@ -201,6 +203,9 @@ class Replay:
                 self.entry("step", self.step)
         elif kind == "signal.changed":
             self.lane.write(kind, new_trace_id(), None, a, input=True)
+            if a["key"] == "hidden":
+                self.hidden = a["value"]
+                self.shown = self.shown or not a["value"]
         elif kind == "stage.changed":
             self.stage = a["to"]
             trace_id, cause = self.lane.newest if self.lane.newest else (new_trace_id(), None)
@@ -211,7 +216,7 @@ class Replay:
         elif kind == "motion.input":
             self.entry("speech", lambda: sp.motion(a["item"]))
         elif kind == "motion.return":
-            self.entry("return", lambda: sp.perform_return(dict(a)))
+            self.entry("return", lambda: sp.perform_return(dict(a), lambda part: None))
             self.ran.add("speech")
         elif kind == "motion.clock":
             self.catch_up(a["frames"])
@@ -286,17 +291,21 @@ class Replay:
 
     def catch_up(self, frames):
         """The motion clock's frames up to the count the recording's chooser had run when an input read it; a chooser
-        whose frames have not started starts them here, where the recording's did."""
+        whose frames have not started starts them here, where the recording's did. Hidden, the recording's ran none: the
+        first clock after she is shown starts them again, past the frames she had run before she was hidden."""
         sp = self.spatial
         with sp._lock:
             if sp.chooser is None:
                 return
-            if sp._motion_at is None:
+            if sp._motion_at is not None:
+                missing = frames - round(sp.chooser.t_s / spatial.FRAME)
+                if missing > 0:
+                    sp._advance(sp._motion_at + (missing + 0.5) * spatial.FRAME)
+                if self.shown:
+                    sp._motion_at = None
+            if sp._motion_at is None and not self.hidden:
+                self.shown = False
                 sp._advance(self.now)
-                return
-            missing = frames - round(sp.chooser.t_s / spatial.FRAME)
-            if missing > 0:
-                sp._advance(sp._motion_at + (missing + 0.5) * spatial.FRAME)
 
     def replayed(self, recorded_id):
         """The replayed behavior that stands for a recorded one: the same place among the dispatched, else the same

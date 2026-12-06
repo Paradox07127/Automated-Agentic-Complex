@@ -86,6 +86,10 @@ class ReturnCase(test_spatial.SpatialCase):
         self.spatial.consumed.seen = self.returning.ended
         self.run_clock(1)
         self.absences = 0
+        self.greets = []  # clock times each return's welcome counted as a greeting
+
+    def greeted(self):
+        self.greets.append(self.now)
 
     def flush(self):
         super().flush()
@@ -125,7 +129,7 @@ class ReturnCase(test_spatial.SpatialCase):
         self.absences += 1
         mark = len(self.sent)
         self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
-                                 "data": {"absence_id": f"a-{self.absences}", "away_s": away_s}})
+                                 "data": {"absence_id": f"a-{self.absences}", "away_s": away_s}}, self.greeted)
         self.flush()
         self.run_clock(10)
         self.played = [m for m in self.sent[mark:] if m["trigger"]["source"] == "user"]
@@ -226,7 +230,7 @@ class IntroductionTest(ReturnCase):
         self.stage = "engaged"
         mark = len(self.sent)
         self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
-                                 "data": {"absence_id": "a-1", "away_s": 900}})
+                                 "data": {"absence_id": "a-1", "away_s": 900}}, self.greeted)
         self.registry.set_quiet(False)  # stage.engaged follows user.return: the focus intent goes out again
         self.flush()
         self.run_clock(10)
@@ -313,6 +317,25 @@ class NoWelcomeTest(ReturnCase):
         self.assertEqual((self.last()["played"], self.last()["why"]), (["face"], "no_clip"))
 
 
+class ReceiptTest(ReturnCase):
+    def test_a_welcome_the_renderer_rejects_did_not_play_and_says_why(self):
+        self.busy = {"wave"}
+        self.leave()
+        self.assertEqual(self.back(900), [("perform", "wave")])
+        self.assertEqual((self.last()["played"], self.last()["why"]), ([], "busy"))
+        self.assertFalse(self.returning.welcomed_on(datetime.date.fromtimestamp(self.now)))
+        self.assertEqual(self.greets, [])
+
+    def test_a_welcome_counts_one_greeting_once_the_renderer_runs_it(self):
+        self.leave()
+        self.done("r1")
+        self.assertEqual(self.back(1800), [("perform", "wave"), ("perform", "point")])
+        [wave] = [m for m in self.played if m["clip"]["id"] == "wave"]
+        self.assertEqual(self.greets, [self.at[wave["behavior_id"]]])
+        self.assertEqual(self.last()["played"], ["welcome", "report"])
+        self.assertTrue(self.returning.welcomed_on(datetime.date.fromtimestamp(self.now)))
+
+
 class NoPerformanceTest(ReturnCase):
     def test_offstage_at_the_return_plays_nothing(self):
         self.leave()
@@ -342,7 +365,7 @@ class NotReadyTest(ReturnCase):
         self.stage = "engaged"
         self.mark = len(self.sent)
         self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
-                                 "data": {"absence_id": "a-1", "away_s": 600}})
+                                 "data": {"absence_id": "a-1", "away_s": 600}}, self.greeted)
         self.flush()
 
     def played(self):
@@ -424,7 +447,7 @@ class AbsenceTest(ReturnCase):
 
     def test_one_absence_of_lock_and_sleep_returns_once(self):
         user = UserNow(clock=lambda: self.now)
-        user.subscribe(lambda event: event["name"] == "user.return" and self.returning.returned(event))
+        user.subscribe(lambda event: event["name"] == "user.return" and self.returning.returned(event, self.greeted))
         self.spatial.stage = lambda: user.snapshot()["stage"]
         mark = len(self.sent)
 
@@ -466,10 +489,22 @@ class ServerCase(unittest.TestCase):
         self.server.spatial.motion_step()
         self.config = Path(tmp.name) / "config.json"
 
-    def back(self, away_s=900, ts=None):
+    def back(self, away_s=900, ts=None, run=True):
+        """The user comes back; run: the renderer runs what the return sent."""
+        since = self.server.registry.intent_seq
         self.server.user_event({"revision": 1, "ts": time.time() if ts is None else ts, "name": "user.return",
                                 "data": {"absence_id": "a-1", "away_s": away_s}})
+        if run:
+            run_sent(self.server, since)
         return self.server.spatial.diag()["return"]
+
+
+def run_sent(server, since):
+    """The renderer runs each behavior agentd sent after intent seq since: its running receipt."""
+    for message in server.registry.intents_since(since):
+        if message.get("event") == "behavior":
+            server.spatial.receipt({"behavior_id": message["behavior_id"], "phase": "running", "reason": None,
+                                    "at_ms": int(time.time() * 1000), "turn_generation": message["turn_generation"]})
 
 
 class GreetSettingTest(ServerCase):
@@ -491,7 +526,11 @@ class GreetSettingTest(ServerCase):
         self.back(away_s=60)
         self.server.desk.count.assert_not_called()
         self.config.write_text("{}", encoding="utf-8")
-        self.back()
+        since = self.server.registry.intent_seq
+        self.assertEqual(self.back(run=False)["played"], [])  # sent, not yet run
+        self.server.desk.count.assert_not_called()
+        run_sent(self.server, since)
+        run_sent(self.server, since)  # a running receipt again
         self.server.desk.count.assert_called_once_with("greet")
 
     def test_a_terminal_while_away_picks_the_report_row(self):
@@ -556,7 +595,7 @@ class ReviewTest(ReturnCase):
         self.stage = "engaged"
         mark = len(self.sent)
         self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
-                                 "data": {"absence_id": "a-1", "away_s": 600}})
+                                 "data": {"absence_id": "a-1", "away_s": 600}}, self.greeted)
         seq = self.registry.intent_seq
         self.registry.set_quiet(False)  # stage.engaged follows user.return in one user_now commit
         self.assertGreater(self.registry.intent_seq, seq)
@@ -568,7 +607,7 @@ class ReviewTest(ReturnCase):
         self.jump(self.left + away_s)
         self.stage = "engaged"
         self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
-                                 "data": {"absence_id": "a-1", "away_s": away_s}})
+                                 "data": {"absence_id": "a-1", "away_s": away_s}}, self.greeted)
         self.flush()
 
     def test_the_offstage_stage_mid_return_ends_it_without_the_report(self):
@@ -590,7 +629,7 @@ class ReviewTest(ReturnCase):
         self.run_clock(spatial.MOTION_WAKE)
         mark = len(self.sent)
         self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
-                                 "data": {"absence_id": "a-1", "away_s": 900}})
+                                 "data": {"absence_id": "a-1", "away_s": 900}}, self.greeted)
         self.run_clock(10)
         waves = [m for m in self.sent[mark:] if m.get("clip") == {"id": "wave"}]
         played = "welcome" in self.last()["played"]

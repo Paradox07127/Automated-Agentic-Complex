@@ -205,12 +205,16 @@ class SwitchesMixin:
             self.refresh_quiet()
             self.spatial.stage_event(event["name"])
         elif event["name"] == "user.return":
-            if "welcome" in self.returning.returned(event)["played"] and self.desk is not None:
-                self.desk.count("greet")  # counted in the daily brief as /character/greeting's line is
+            self.returning.returned(event, self._greeted)
             if self.proactive is not None:
                 self.proactive.back(event["data"]["away_s"])
             if self.signals is not None:
                 self.signals.returned()
+
+    def _greeted(self):
+        """A return's welcome runs: counted in the daily brief as /character/greeting's line is."""
+        if self.desk is not None:
+            self.desk.count("greet")
 
     def load_pause(self):
         """At start: a saved quiet, and a saved pause, that has not ended yet holds again."""
