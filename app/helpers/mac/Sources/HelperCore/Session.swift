@@ -130,18 +130,21 @@ public final class Session: @unchecked Sendable {
         exit(2)
     }
 
+    /// In its own autorelease pool: the stdin thread's never drains.
     func handleLine(_ line: ArraySlice<UInt8>) {
-        if line.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) { return }
-        guard let value = JSON.parse(line) else { protocolError("a line is not JSON") }
-        guard let message = value as? [String: Any] else { protocolError("a line is not a JSON object") }
-        guard let v = JSON.int(message["v"]), v == C12Ops.protocolVersion else { protocolError("a message has no \"v\": 1") }
-        guard let op = message["op"] as? String, message["ok"] == nil, message["event"] == nil else {
-            protocolError("a message from the main process is not a request")
+        autoreleasepool {
+            if line.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) { return }
+            guard let value = JSON.parse(line) else { protocolError("a line is not JSON") }
+            guard let message = value as? [String: Any] else { protocolError("a line is not a JSON object") }
+            guard let v = JSON.int(message["v"]), v == C12Ops.protocolVersion else { protocolError("a message has no \"v\": 1") }
+            guard let op = message["op"] as? String, message["ok"] == nil, message["event"] == nil else {
+                protocolError("a message from the main process is not a request")
+            }
+            guard let id = JSON.int(message["id"]), id > 0 else { protocolError("a request id is not a positive integer") }
+            guard id > lastId else { protocolError("a request id is not above every earlier one") }
+            lastId = id
+            dispatch(id, op, message["params"])
         }
-        guard let id = JSON.int(message["id"]), id > 0 else { protocolError("a request id is not a positive integer") }
-        guard id > lastId else { protocolError("a request id is not above every earlier one") }
-        lastId = id
-        dispatch(id, op, message["params"])
     }
 
     private func dispatch(_ id: Int, _ name: String, _ params: Any?) {

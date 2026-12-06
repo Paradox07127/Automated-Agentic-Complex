@@ -251,6 +251,29 @@ final class SessionTests: XCTestCase {
         XCTAssertNil(int("18446744073709551615"), "UInt64.max wraps to -1")
     }
 
+    /// The stdin thread's pool never drains, so a line must leave nothing in it.
+    func testRequestLinesLeaveNothingInTheReadersAutoreleasePool() {
+        let session = Session(output: open("/dev/null", O_WRONLY), handlers: { _ in nil })
+        func line(_ message: [String: Any]) -> ArraySlice<UInt8> { ArraySlice([UInt8](JSON.dump(message)!)) }
+        let lines = (2...20_001).map { line(["v": 1, "id": $0, "op": "no.such_op", "params": ["pid": $0, "name": "attention"]]) }
+        func inUse() -> Int {
+            var stats = malloc_statistics_t()
+            malloc_zone_statistics(nil, &stats)
+            return stats.size_in_use
+        }
+        var grew = 0
+        let done = DispatchSemaphore(value: 0)
+        Thread {
+            session.handleLine(line(["v": 1, "id": 1, "op": "hello", "params": ["protocol": 1, "client": "tests"]]))
+            let before = inUse()
+            for l in lines { session.handleLine(l) }
+            grew = inUse() - before
+            done.signal()
+        }.start()
+        done.wait()
+        XCTAssertLessThan(grew, 2_000_000, "20 000 lines kept \(grew) bytes")
+    }
+
     func testTwoAcknowledgementsKeepTheHeldEventsInOrder() {
         let lock = NSLock()
         var sent: [String] = []
