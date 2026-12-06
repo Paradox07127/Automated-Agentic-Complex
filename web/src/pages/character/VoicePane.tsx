@@ -35,7 +35,7 @@ const TABS: GameTab[] = [
 const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null };
 const KEYS = Object.keys(UNSET) as Array<keyof WireVoiceTuning>;
 
-const VARIANT: Record<WireVoiceProfile['variant'], string> = { v5turbo: '快速', v5dev: '细腻' };
+const VARIANT: Record<WireVoiceProfile['variant'], string> = { v5turbo: '快速 turbo', v5dev: '细腻 dev' };
 
 type Param = 'temperature' | 'top_k' | 'sample_steps' | 'cfg_rate';
 const PARAMS: Array<{ key: Param; label: string; min: number; max: number; step: number }> = [

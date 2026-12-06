@@ -107,7 +107,7 @@ describe('声线 tabs', () => {
     expect(tab('声线').getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
     const seg = screen.getByRole('radiogroup', { name: '档位' });
-    expect(within(seg).getAllByRole('radio').map((r) => r.textContent)).toEqual(['快速', '细腻']);
+    expect(within(seg).getAllByRole('radio').map((r) => r.textContent)).toEqual(['快速 turbo', '细腻 dev']);
     expect(screen.getByRole('switch', { name: '尾音处理' }).getAttribute('aria-checked')).toBe('true');
     // 高级参数 opens on demand.
     expect(screen.queryByRole('slider', { name: '随机性' })).toBeNull();
@@ -169,7 +169,7 @@ describe('声线 draft', () => {
     await act(async () => void fireEvent.change(screen.getByRole('slider', { name: '采样步数' }), { target: { value: '10' } }));
     await act(async () => void fireEvent.change(screen.getByRole('slider', { name: '引导强度' }), { target: { value: '1.5' } }));
     expect(screen.getByRole('group', { name: '声线改动' }).textContent).toContain('3');
-    await act(async () => void fireEvent.click(screen.getByRole('radio', { name: '细腻' })));
+    await act(async () => void fireEvent.click(screen.getByRole('radio', { name: '细腻 dev' })));
     // The new profile's own steps and guidance.
     expect((screen.getByRole('slider', { name: '采样步数' }) as HTMLInputElement).value).toBe('32');
     expect((screen.getByRole('slider', { name: '引导强度' }) as HTMLInputElement).value).toBe('0.7');
@@ -323,7 +323,7 @@ describe('声线 tab on each voice interface', () => {
     expect(iface.textContent).toContain('GPT-SoVITS 接口 │ 应用内置');
     await waitFor(() => expect(lamp(iface)).toBe('能念'));
     expect(rowIds()).toEqual(['voice_interface', 'voice_model', 'voice_reference']);
-    expect(screen.getByRole('group', { name: '声音模型' }).textContent).toBe('声音模型角色包自带 │ 快速 │ 中文、日文');
+    expect(screen.getByRole('group', { name: '声音模型' }).textContent).toBe('声音模型角色包自带 │ 快速 turbo │ 中文、日文');
     expect(screen.getByRole('group', { name: '参考音频' }).textContent).toContain('平静地说完这一句，语气放松一点就好。');
     expect(screen.queryByRole('button', { name: '参考音频' })).toBeNull();
     expect(screen.getByRole('button', { name: '高级参数' })).toBeTruthy();

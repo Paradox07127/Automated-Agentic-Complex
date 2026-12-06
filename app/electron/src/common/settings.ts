@@ -130,7 +130,7 @@ const ITEMS: Item[] = [
   text('proxy_url', '代理', ''),
   choice('voice_provider', '语音合成', [['gsv_cpp', 'GPT-SoVITS 接口 │ 应用内置'], ['gsv_api', 'GPT-SoVITS 接口'],
     ['openai_speech', 'OpenAI 兼容接口'], ['gsv_remote', '口型同步接口']], 'gsv_cpp', 'backend'),
-  choice('gsv_variant', '合成档位', [['v5turbo', '快速'], ['v5dev', '细腻']], 'v5turbo', 'backend'),
+  choice('gsv_variant', '合成档位', [['v5turbo', '快速 turbo'], ['v5dev', '细腻 dev']], 'v5turbo', 'backend'),
   dropdown('screen_context_level', '屏幕读取粒度', [['status', '仅应用状态'], ['focused', '焦点内容'], ['window', '窗口摘要']], 'focused'),
   toggle('share_page_text', '允许读取网页正文', false),
   toggle('share_window_text', '允许读取窗口文本', false),

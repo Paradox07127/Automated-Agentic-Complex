@@ -50,7 +50,7 @@ const SERVICE_MODES = MODES.filter((m) => m.value !== 'off');
 /** The GPT-SoVITS 接口 also runs on the built-in engine. */
 const BUILTIN = 'builtin';
 const GSV_MODES = [{ value: BUILTIN, label: '应用内置' }, ...SERVICE_MODES];
-const GSV_VARIANTS = [{ value: 'v5turbo', label: '快速' }, { value: 'v5dev', label: '细腻' }];
+const GSV_VARIANTS = [{ value: 'v5turbo', label: '快速 turbo' }, { value: 'v5dev', label: '细腻 dev' }];
 const MODE_LABEL = Object.fromEntries(MODES.map((m) => [m.value, m.label])) as Record<ServiceMode, string>;
 
 const STATE: Record<string, [VisualStateKey, string]> = {
