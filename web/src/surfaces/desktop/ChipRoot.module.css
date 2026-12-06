@@ -89,13 +89,15 @@
   translate: 0 -1px;
 }
 
+/* By `transform`, not `scale`: the same picture, without the two extra render passes per frame Chromium draws for the
+   `scale` property here. */
 @keyframes chip-breathe {
   0%,
   100% {
-    scale: 0.97;
+    transform: scale(0.97);
   }
   50% {
-    scale: 1.03;
+    transform: scale(1.03);
   }
 }
 
