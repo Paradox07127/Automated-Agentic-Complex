@@ -390,6 +390,29 @@ describe('角色内核 → PUT /character/runtime patches', () => {
     await click(within(screen.getByRole('radiogroup', { name: '历史记录保留时长' })).getByRole('radio', { name: '30 天' }));
     expect(sent('PUT', '/character/runtime')).toMatchObject({ history_retention: '30d' });
   });
+
+  it('saves 怎么称呼你 on the general page trimmed, and an emptied field as null (each character its own way)', async () => {
+    render(<Harness d={d}><GeneralGroup /></Harness>);
+    const row = document.querySelector('[data-row="userTitle"]') as HTMLElement;
+    expect(within(row).getByText('怎么称呼你')).toBeTruthy();
+    const field = within(row).getByRole('textbox', { name: '怎么称呼你' }) as HTMLInputElement;
+    expect(field.value).toBe('');
+    await act(async () => {
+      fireEvent.change(field, { target: { value: '  小林 ' } });
+      fireEvent.blur(field);
+    });
+    expect(sent('PUT', '/character/runtime')).toEqual({ user_title: '小林' });
+    cleanup();
+    request.mockClear();
+    render(<Harness d={{ ...d, runtime: { ...d.runtime, user_title: '小林' } }}><GeneralGroup /></Harness>);
+    const filled = screen.getByRole('textbox', { name: '怎么称呼你' }) as HTMLInputElement;
+    expect(filled.value).toBe('小林');
+    await act(async () => {
+      fireEvent.change(filled, { target: { value: '' } });
+      fireEvent.blur(filled);
+    });
+    expect(sent('PUT', '/character/runtime')).toEqual({ user_title: null });
+  });
 });
 
 describe('pi 账号与凭据', () => {

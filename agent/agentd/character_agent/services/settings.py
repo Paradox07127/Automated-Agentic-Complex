@@ -19,11 +19,14 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "search",
             "routes": {}, "acp_agent": None, "acp_launcher": "local", "workspace_dir": None,
             "reply_language": "auto", "pi_tool_approval": True,
+            # How every character addresses the user; None: each card's own user_title.
+            "user_title": None,
             # Daily caps over every kernel's calls (None: none) and the USD per million tokens of an unpriced call.
             **NO_LIMITS}
 # Purposes `routes` may give their own kernel; a purpose without an entry runs on the main config.
 ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
 EFFORTS = (None, "inherit", "low", "medium", "high", "xhigh", "max")
+USER_TITLE_MAX = 10  # characters of user_title; the settings field shows this many at the smallest window
 
 
 def _acp_registry_ids():
@@ -156,6 +159,12 @@ class RuntimeSettings:
             raise ValueError("invalid_history_retention")
         if not isinstance(result["reply_language"], str) or result["reply_language"] not in language.SETTINGS:
             raise ValueError("invalid_reply_language")
+        title = result["user_title"]
+        if title is not None:
+            if not isinstance(title, str) or not 1 <= len(title.strip()) <= USER_TITLE_MAX \
+                    or not title.strip().isprintable():
+                raise ValueError("invalid_user_title")
+            result["user_title"] = title.strip()
         budget = result["max_budget_usd"]
         if type(budget) not in (int, float) or not math.isfinite(budget) or not 0 < budget <= 100:
             raise ValueError("invalid_max_budget_usd")

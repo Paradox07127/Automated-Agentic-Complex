@@ -92,6 +92,7 @@ const RUNTIME_KEYS = [
   'workspace_dir',
   'reply_language',
   'pi_tool_approval',
+  'user_title',
   'daily_budget_usd',
   'daily_token_cap',
   'unpriced_usd_per_mtok',

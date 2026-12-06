@@ -72,6 +72,7 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
   workspace_dir: null,
   reply_language: 'auto',
   pi_tool_approval: true,
+  user_title: null,
   daily_budget_usd: null,
   daily_token_cap: null,
   unpriced_usd_per_mtok: { input: 3, output: 15 },

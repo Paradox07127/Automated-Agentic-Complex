@@ -15,7 +15,7 @@ import uuid
 
 from brain.egress import redact
 from brain.markers import MarkerStream
-from brain.persona import localized, render_brief_persona
+from brain.persona import called, localized, render_brief_persona
 from character.binding import bound, effective
 from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.interactions import InteractionService, QuestionTurn, approved
@@ -349,7 +349,7 @@ class CharacterAgentController:
             and self.jobs.store.get(job['job_id']) is not None
         card, motion = bound(s.characters.load_card(cid), effective(s, cid))
         setting = self.settings.snapshot()['reply_language']
-        card = localized(card, self.reply_language.current(setting))
+        card = called(localized(card, self.reply_language.current(setting)), self.settings.snapshot()['user_title'])
         system = render_brief_persona(card) + '\n' + persona_personal_instructions(card)
         system += ('\n<background_job>\n'
                    'Background job: the user handed you this work and is not waiting on your words; they will read your result directly and '
@@ -905,10 +905,10 @@ class CharacterAgentController:
             config = RuntimeSettings.validate({**old, **carried, **data})
             if config["scope_id"] and self.workspace is not None:
                 self.workspace.validate_scope(config["scope_id"])
-            # Unchanged, or retention (read at each cleanup) and reply language (read at each turn) only: the running
-            # runtime keeps going. Compared and saved under the lock, so a PUT read before another change cannot write
-            # back stale settings.
-            kept = ("history_retention", "reply_language")
+            # Unchanged, or retention (read at each cleanup), reply language and user title (read at each turn) only:
+            # the running runtime keeps going. Compared and saved under the lock, so a PUT read before another change
+            # cannot write back stale settings.
+            kept = ("history_retention", "reply_language", "user_title")
             keep = {**old, **{key: config[key] for key in kept}} == config
             if keep:
                 self.settings.save(config)
@@ -1945,7 +1945,7 @@ class CharacterAgentController:
         if not current():
             return PreparedReply(mouth, "", runtime.model, error="cancelled")
         egress = server.egress or mouth.egress
-        card = localized(card, self.reply_language.current(setting))
+        card = called(localized(card, self.reply_language.current(setting)), self.settings.snapshot()['user_title'])
         system, before_input, history, unheard, context, knowledge, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, scope_id, setting, card, motion, embodied, mouth,

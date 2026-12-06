@@ -116,6 +116,8 @@ export interface WireRuntimeSettings {
   reply_language: 'auto' | 'zh-Hans' | 'en' | 'ja' | 'harness';
   /** Pi only: an approval card before Pi's own bash, powershell, write and edit calls. */
   pi_tool_approval: boolean;
+  /** How every character calls the user; null: each character's own way. */
+  user_title: string | null;
   /** Every kernel's cost (USD, unpriced calls estimated) or tokens a day before background calls stop; null is no cap. */
   daily_budget_usd: number | null;
   daily_token_cap: number | null;

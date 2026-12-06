@@ -1466,6 +1466,7 @@ export interface CharacterRuntimeResponse {
   workspace_dir: string | null;
   reply_language: string;
   pi_tool_approval: boolean;
+  user_title: string | null;
   daily_budget_usd: number | null;
   daily_token_cap: number | null;
   unpriced_usd_per_mtok: { input: number; output: number };

@@ -3,7 +3,7 @@ import { hotkeyText } from '../../../bridge/platformText';
 import { Btn, RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { REPLY_LANGUAGE } from '../fields';
+import { REPLY_LANGUAGE, USER_TITLE_MAX } from '../fields';
 import { optionsOf } from '../native';
 import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
@@ -79,6 +79,16 @@ export function GeneralGroup() {
           desc="角色回复、念出回复和识别你说话都用这种语言"
           info="跟随对话：按你最近一条消息的语言回复、念出和识别，还没有对话时用简体中文。按内核设置：回复语言交由执行内核自身配置决定，识别说话用系统语言。"
           control={c.select('replyLang', REPLY_LANGUAGE)}
+        />
+      </SetSection>
+
+      <SetSection title="称呼">
+        <SetRow
+          id="userTitle"
+          title={labelOf('userTitle')}
+          desc="所有角色都这样称呼你；留空时各按各的习惯"
+          info={`从下一句话起生效。只改角色怎么叫你，角色故事里的身份称谓和事先写好的固定台词不变。最多 ${USER_TITLE_MAX} 个字。`}
+          control={c.text('userTitle', labelOf('userTitle'), '按角色习惯', false, USER_TITLE_MAX)}
         />
       </SetSection>
 

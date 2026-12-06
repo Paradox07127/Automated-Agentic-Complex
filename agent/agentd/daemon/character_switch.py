@@ -35,8 +35,12 @@ class CharacterSwitchMixin:
                 "affects_behavior": self.state_affects}
 
     def user_title(self):
-        """How the prompts name the user: the shown character's card's user_title in the reply language, else "the user"."""
-        return persona.prompt_user(persona.localized(self.characters.load_card(self.character), self.reply_language_code()))
+        """How the prompts name the user: the user's own setting, else the shown character's card's user_title in the
+        reply language, else "the user"."""
+        agent = self.character_agent
+        title = None if agent is None else agent.settings.snapshot().get("user_title")
+        card = persona.localized(self.characters.load_card(self.character), self.reply_language_code())
+        return persona.prompt_user(persona.called(card, title))
 
     def history_retention(self):
         """Seconds trace events and her state log are kept (history_retention); None keeps them all."""
