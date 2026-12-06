@@ -216,7 +216,7 @@ AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/pytho
 
 - [Pi](https://github.com/earendil-works/pi)：默认的智能体内核，内置于应用。
 - [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)：外部语音合成服务的基础，由用户自行部署，应用不携带模型权重。
-- [SenseVoice](https://github.com/FunAudioLLM/SenseVoice)：Windows 端按住说话使用的语音识别模型，首次使用时下载。
+- [SenseVoice](https://github.com/FunAudioLLM/SenseVoice)：Windows 端按住说话使用的语音识别模型，首次使用时问过你再下载。
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)（华为）：界面字体，许可证见 `web/public/licenses/HarmonyOS-Sans-LICENSE.txt`。
 
 ## 非官方同人声明

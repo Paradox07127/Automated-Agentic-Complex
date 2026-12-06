@@ -39,12 +39,8 @@ enum Mic {
     /// The replay's switches: the no-grant path, and a synthetic tone in place of the microphone.
     private static let deniedForTests = environment["AC_HELPER_MIC_DENIED"] != nil
     static let synthetic = environment["AC_HELPER_MIC_SYNTHETIC"] != nil
-    /// The replay's switch: mic.start sends one speech.download before its answer, as a download would.
-    private static let downloadProbe = environment["AC_HELPER_DOWNLOAD_PROBE"] != nil
     /// At most 20 mic.level a second.
     static let levelInterval: TimeInterval = 0.05
-    /// The download's progress is read every 250 ms.
-    static let downloadInterval: Duration = .milliseconds(250)
 
     private static let lock = NSLock()
     private static var current: Recording?
@@ -102,23 +98,12 @@ enum Mic {
 
     private static func live(_ recording: Recording) -> Bool { lock.withLock { current === recording && recording.answered } }
 
-    /// speech.download goes only while mic.start has not answered, also not as cancelled.
-    private static func downloading(_ recording: Recording, _ cancelled: () -> Bool) -> Bool {
-        !cancelled() && lock.withLock { current === recording && !recording.answered }
-    }
-
-    private static func progress(_ recording: Recording, _ p: Progress, _ cancelled: @escaping () -> Bool) {
-        Events.emit("speech.download", ["session": recording.id, "fraction": min(1, max(0, p.fractionCompleted)),
-                                        "completed": max(0, Int(p.completedUnitCount)), "total": max(0, Int(p.totalUnitCount))],
-                    live: { downloading(recording, cancelled) })
-    }
-
     private static func asrUnavailable(_ why: String, retryable: Bool = false) -> Outcome {
         .failure(code: "asr_unavailable", message: why, retryable: retryable)
     }
 
     private enum Failure: Error {
-        case localeUnsupported, noFormat, noConverter, noDevice
+        case localeUnsupported, modelMissing, noFormat, noConverter, noDevice
     }
 
     static func start(_ params: [String: Any], _ request: Request) -> Outcome {
@@ -141,7 +126,7 @@ enum Mic {
         }
         if transcribe, !SpeechTranscriber.isAvailable { return asrUnavailable("SpeechTranscriber is not available") }
         let got = waitFor(115, cancelled: request.cancelled) {
-            try await begin(recording, locale: asked, transcribe: transcribe, levels: levels, cancelled: request.cancelled)
+            try await begin(recording, locale: asked, transcribe: transcribe, levels: levels)
         }
         switch got {
         case nil:
@@ -153,6 +138,8 @@ enum Mic {
             switch error {
             case Failure.localeUnsupported:
                 return .failure(code: "locale_unsupported", message: "SpeechTranscriber has no locale like \(asked)")
+            case Failure.modelMissing:
+                return .failure(code: "model_missing", message: "the speech assets are not installed; speech.fetch installs them")
             case Failure.noDevice:
                 return .failure(code: "no_audio_device", message: "the audio input has no format")
             case Failure.noFormat, Failure.noConverter:
@@ -175,18 +162,13 @@ enum Mic {
         return false
     }
 
-    /// Prepares the transcriber (downloading its assets when they are missing) and opens the input.
+    /// Prepares the transcriber, whose assets only speech.fetch installs, and opens the input.
     private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool,
-                              levels: Bool, cancelled: @escaping () -> Bool) async throws -> (locale: String, sampleRate: Int) {
+                              levels: Bool) async throws -> (locale: String, sampleRate: Int) {
         // A start that was cancelled or timed out meanwhile closes what this task opened, also when it then throws.
         defer { if !isCurrent(recording) { teardown(recording) } }
         var locale = Locale(identifier: asked).identifier(.bcp47)
         var analyzerFormat: AVAudioFormat?
-        if downloadProbe {
-            let probe = Progress(totalUnitCount: 2)
-            probe.completedUnitCount = 1
-            progress(recording, probe, cancelled)
-        }
         if transcribe {
             guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: asked)) else {
                 throw Failure.localeUnsupported
@@ -194,16 +176,7 @@ enum Mic {
             locale = supported.identifier(.bcp47)
             let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults],
                                                 attributeOptions: [])
-            if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                let reader = Task {
-                    while !Task.isCancelled {
-                        progress(recording, request.progress, cancelled)
-                        try? await Task.sleep(for: downloadInterval, tolerance: .milliseconds(10))
-                    }
-                }
-                defer { reader.cancel() }
-                try await request.downloadAndInstall()
-            }
+            guard await AssetInventory.status(forModules: [transcriber]) == .installed else { throw Failure.modelMissing }
             guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
                 throw Failure.noFormat
             }
@@ -377,6 +350,97 @@ enum Mic {
             }
         }
         return .success(["session": id, "text": said, "duration_ms": max(0, duration)])
+    }
+}
+
+/// `speech.model` and `speech.fetch`: the system's speech assets of the locale's SpeechTranscriber, which mic.start needs.
+/// The system decides their size, so `bytes` is null.
+@available(macOS 26, *)
+enum SpeechModel {
+    /// The replay's switch: speech.fetch sends one speech.download before it looks for assets, as a download would.
+    private static let downloadProbe = ProcessInfo.processInfo.environment["AC_HELPER_DOWNLOAD_PROBE"] != nil
+    /// The download's progress is read every 250 ms.
+    static let downloadInterval: Duration = .milliseconds(250)
+    /// Under speech.fetch's timeout_ms.
+    static let fetchSeconds: TimeInterval = 1790
+
+    /// One speech.fetch until it answers; its speech.download goes only while it is open.
+    final class Answering: @unchecked Sendable {
+        private let lock = NSLock()
+        private var open = true
+
+        var isOpen: Bool { lock.withLock { open } }
+        func end() { lock.withLock { open = false } }
+    }
+
+    /// The `state` of the assets' status.
+    static func state(_ status: AssetInventory.Status) -> String {
+        switch status {
+        case .installed: "ready"
+        case .supported, .downloading: "missing"
+        default: "unsupported"
+        }
+    }
+
+    /// mic.start's transcriber for `asked`, or nil when SpeechTranscriber has no locale like it.
+    private static func transcriber(_ asked: String) async -> SpeechTranscriber? {
+        guard SpeechTranscriber.isAvailable,
+              let supported = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: asked)) else { return nil }
+        return SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+    }
+
+    static func progress(_ session: String, _ p: Progress, _ fetch: Answering) {
+        Events.emit("speech.download", ["session": session, "fraction": min(1, max(0, p.fractionCompleted)),
+                                        "completed": max(0, Int(p.completedUnitCount)), "total": max(0, Int(p.totalUnitCount))],
+                    live: { fetch.isOpen })
+    }
+
+    static func model(_ params: [String: Any], _ cancelled: @escaping () -> Bool) -> Outcome {
+        let asked = params["locale"] as! String
+        let got = waitFor(8, cancelled: cancelled) { () async -> AssetInventory.Status in
+            guard let transcriber = await transcriber(asked) else { return .unsupported }
+            return await AssetInventory.status(forModules: [transcriber])
+        }
+        guard case let .success(status)? = got else {
+            return cancelled() ? .cancelled
+                : .failure(code: "timeout", message: "the speech assets' status did not come within 8 s", retryable: true)
+        }
+        return .success(["state": state(status), "bytes": NSNull(), "source": "apple"])
+    }
+
+    static func fetch(_ params: [String: Any]) -> Outcome {
+        let session = params["session"] as! String, asked = params["locale"] as! String
+        let fetch = Answering()
+        defer { fetch.end() }
+        let got = waitFor(fetchSeconds) { () async throws -> Bool in
+            if downloadProbe {
+                let probe = Progress(totalUnitCount: 2)
+                probe.completedUnitCount = 1
+                progress(session, probe, fetch)
+            }
+            guard let transcriber = await transcriber(asked) else { return false }
+            if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                let reader = Task {
+                    while !Task.isCancelled {
+                        progress(session, request.progress, fetch)
+                        try? await Task.sleep(for: downloadInterval, tolerance: .milliseconds(10))
+                    }
+                }
+                defer { reader.cancel() }
+                try await request.downloadAndInstall()
+            }
+            return true
+        }
+        switch got {
+        case nil:
+            return .failure(code: "timeout", message: "the speech assets did not install within \(Int(fetchSeconds)) s", retryable: true)
+        case .success(false)?:
+            return .failure(code: "locale_unsupported", message: "SpeechTranscriber has no locale like \(asked)")
+        case let .failure(error)?:
+            return .failure(code: "download_failed", message: "the speech assets did not install: \(error)", retryable: true)
+        case .success(true)?:
+            return .success(["session": session])
+        }
     }
 }
 

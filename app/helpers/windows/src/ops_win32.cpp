@@ -570,6 +570,8 @@ Handler find_handler(const std::string& name) {
         {"control.read", control_read},
         {"control.listen", control_listen},
         {"control.respond", control_respond},
+        {"speech.model", speech_model},
+        {"speech.fetch", speech_fetch},
         {"mic.start", mic_start},
         {"mic.stop", mic_stop},
         {"ptt.register", ptt_register},

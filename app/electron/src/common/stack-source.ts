@@ -200,6 +200,8 @@ export class StackSource implements EventSource {
   onCount: (n: number) => void = () => {};
   /** The ids of the stack page's cards (no chat window cards) on each push; once stopped only the shell's own. */
   onPush: (ids: string[]) => void = () => {};
+  /** 下载 or 重试 on the voice hint's recognition model ask or failed download. */
+  onVoiceDownload: () => void = () => {};
 
   private readonly options: StackSourceOptions;
   private readonly clock: () => number;
@@ -791,8 +793,9 @@ export class StackSource implements EventSource {
     this.put(id, { kind: 'computerUse' }, card, '电脑操作');
   }
 
-  /** P3 push-to-talk hint. A result stays `VOICE_RESULT_LIFE_MS`; 麦克风被拒 stays until the user closes it. null ends a
-   *  recording or download, which then leaves without history. */
+  /** P3 push-to-talk hint. A result stays `VOICE_RESULT_LIFE_MS`; 麦克风被拒, the recognition model's ask and its failed
+   *  download stay until the user closes it, 以后再说 or 下载 (`onVoiceDownload`). null ends a recording or download, which then
+   *  leaves without history. */
   setVoiceHint(hint: VoiceHint | null): void {
     const id = VOICE_HINT_ID, record = this.entries.get(id)?.record;
     const shown = record?.kind === 'voiceHint' ? record.hint : null;
@@ -803,7 +806,7 @@ export class StackSource implements EventSource {
     if (shown && JSON.stringify(shown) === JSON.stringify(hint)) return;
     const card = voiceCard(hint);
     this.put(id, { kind: 'voiceHint', hint }, card, card.title as string,
-      hint.kind === 'sent' || hint.kind === 'discarded' ? VOICE_RESULT_LIFE_MS : null);
+      hint.kind === 'sent' || hint.kind === 'discarded' || hint.kind === 'downloaded' ? VOICE_RESULT_LIFE_MS : null);
   }
 
   /** P3 base model card from agentd's voice state (`voice_state`, `/diag/state` connections.tts): the ask before its
@@ -1090,6 +1093,8 @@ export class StackDecisions {
         if (d.task_id !== `task:${r.task.task_id}`) throw invalid('not this card\'s task');
         await this.post(id, `/tasks/${seg(r.task.task_id)}/${kind}`, undefined);
         await this.settleReview(id, kind === 'accept', d.note, () => null);
+      } else if (kind === 'download' && r.kind === 'voiceHint' && (r.hint.kind === 'downloadAsk' || r.hint.kind === 'downloadFailed')) {
+        this.source.onVoiceDownload();
       } else throw invalid(`${kind} does not fit card ${id}`);
     } finally {
       this.inFlight.delete(id);

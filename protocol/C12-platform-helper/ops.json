@@ -257,8 +257,8 @@
       "params": {"session": "str+", "locale": "str+"},
       "params_optional": {"transcribe": "bool", "level_events": "bool"},
       "result": {"session": "str+", "locale": "str", "sample_rate": "int+"},
-      "errors": ["permission_denied", "mic_busy", "no_audio_device", "locale_unsupported", "asr_unavailable"],
-      "events": ["mic.level", "speech.partial", "speech.download"]
+      "errors": ["permission_denied", "mic_busy", "no_audio_device", "locale_unsupported", "asr_unavailable", "model_missing"],
+      "events": ["mic.level", "speech.partial"]
     },
     "mic.stop": {
       "group": "voice", "platforms": ["macos", "windows"], "timeout_ms": 10000,
@@ -266,6 +266,19 @@
       "params_optional": {"discard": "bool"},
       "result": {"session": "str+", "text": "str", "duration_ms": "uint"},
       "errors": ["not_recording"]
+    },
+    "speech.model": {
+      "group": "voice", "platforms": ["macos", "windows"], "timeout_ms": 10000,
+      "params": {"locale": "str+"},
+      "result": {"state": "enum(ready|missing|unsupported)", "bytes": "uint?", "source": "str+"},
+      "errors": []
+    },
+    "speech.fetch": {
+      "group": "voice", "platforms": ["macos", "windows"], "timeout_ms": 1800000,
+      "params": {"session": "str+", "locale": "str+"},
+      "result": {"session": "str+"},
+      "errors": ["locale_unsupported", "download_failed"],
+      "events": ["speech.download"]
     },
     "ptt.register": {
       "group": "voice", "platforms": ["macos", "windows"], "timeout_ms": 2000,
@@ -398,7 +411,7 @@
     "ptt.down": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},
     "ptt.up": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},
     "ptt.typed": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},
-    "speech.download": {"platforms": ["macos", "windows"], "after": [], "during": ["mic.start"],
+    "speech.download": {"platforms": ["macos", "windows"], "after": [], "during": ["speech.fetch"],
                         "data": {"session": "str+", "fraction": "num", "completed": "uint", "total": "uint"}},
     "control.request": {"platforms": ["macos", "windows"], "after": ["control.listen"], "data": {"conn": "int+", "request": "obj"}}
   }

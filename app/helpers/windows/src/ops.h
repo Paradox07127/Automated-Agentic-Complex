@@ -84,6 +84,8 @@ Outcome control_respond(const json::Value& params);
 void control_stop();
 
 // ops_voice.cpp
+Outcome speech_model(const json::Value& params);
+Outcome speech_fetch(const json::Value& params);
 Outcome mic_start(const json::Value& params);
 Outcome mic_stop(const json::Value& params);
 Outcome ptt_register(const json::Value& params);

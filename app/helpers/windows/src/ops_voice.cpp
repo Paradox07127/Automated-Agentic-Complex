@@ -1,7 +1,7 @@
-// The voice ops (mic.start, mic.stop, ptt.register, ptt.unregister) and their events.
+// The voice ops (speech.model, speech.fetch, mic.start, mic.stop, ptt.register, ptt.unregister) and their events.
 // The hot key reads the keyboard Raw Input of ops_attention.cpp's watch window; the microphone is a WASAPI
 // shared-mode capture that Windows converts to 16 kHz mono float; recognition is sherpa-onnx's offline SenseVoice
-// recognizer from the DLLs beside ac-helper.exe (third_party.ps1), with a model the first mic.start downloads.
+// recognizer from the DLLs beside ac-helper.exe (third_party.ps1), with a model only speech.fetch downloads.
 #define NOMINMAX
 #include <windows.h>
 #include <mmreg.h>
@@ -43,7 +43,6 @@ using namespace win32;
 
 constexpr int kSampleRate = 16000;
 constexpr uint64_t kMaxSessionSamples = 60ull * kSampleRate;  // neither the contract nor the shell caps a session
-constexpr uint64_t kStartBudgetMs = 110000;                    // under mic.start's timeout_ms of 120 s
 constexpr DWORD kLevelMs = 50;                                 // at most 20 mic.level a second
 constexpr DWORD kPartialMs = 600;
 constexpr DWORD kDownloadMs = 250;
@@ -215,8 +214,7 @@ private:
     BCRYPT_HASH_HANDLE hash_ = nullptr;
 };
 
-// The download the first mic.start that needs the model starts; it goes on when that mic.start has to answer, and a
-// later mic.start waits for the same one.
+// The download speech.fetch (or --transcribe) starts; a speech.fetch while it runs waits for the same one.
 struct Download {
     std::mutex lock;
     std::condition_variable ended;
@@ -322,7 +320,7 @@ void download_thread(std::wstring dir) {
 
 // Empty once the model is in dir, else why not; retryable when a later try may succeed. While the download runs it
 // sends speech.download every 250 ms for session, unless session is null.
-std::string ensure_model(const std::wstring& dir, uint64_t deadline, const std::string* session, bool& retryable) {
+std::string ensure_model(const std::wstring& dir, const std::string* session, bool& retryable) {
     if (dir.empty()) return "there is no local application data directory for the model";
     if (model_present(dir)) return {};
     {
@@ -342,7 +340,7 @@ std::string ensure_model(const std::wstring& dir, uint64_t deadline, const std::
             }
         }
     }
-    // Only this mic.start sends, until it is answered or cancelled.
+    // Only this speech.fetch sends, until it is answered.
     std::shared_ptr<Request> request = session ? this_request() : nullptr;
     for (;;) {
         std::unique_lock<std::mutex> hold(g_download.lock);
@@ -361,10 +359,6 @@ std::string ensure_model(const std::wstring& dir, uint64_t deadline, const std::
             data.set("completed", json::integer(static_cast<int64_t>(completed)));
             data.set("total", json::integer(static_cast<int64_t>(total)));
             send_event("speech.download", std::move(data), request->open);
-        }
-        if (GetTickCount64() >= deadline) {
-            retryable = true;
-            return "the model download is still running";
         }
     }
     return model_present(dir) ? std::string() : "the model download ended without the model";
@@ -778,8 +772,35 @@ void ptt_probe_answered() {
 
 }  // namespace
 
+Outcome speech_model(const json::Value& params) {
+    std::wstring dir = model_dir();
+    if (dir.empty()) return failure("internal", "there is no local application data directory for the model");
+    json::Value result = json::object();
+    uint64_t missing = 0;
+    for (const ModelFile& file : kModel) {
+        if (!file_size_is(dir + L"\\" + file.name, file.size)) missing += file.size;
+    }
+    bool covered = !match_locale(params.get("locale")->s).empty();
+    result.set("state", json::str(!covered ? "unsupported" : missing ? "missing" : "ready"));
+    result.set("bytes", covered && missing ? json::integer(static_cast<int64_t>(missing)) : json::null());
+    result.set("source", json::str("huggingface.co"));
+    return success(std::move(result));
+}
+
+Outcome speech_fetch(const json::Value& params) {
+    const std::string& session = params.get("session")->s;
+    if (match_locale(params.get("locale")->s).empty()) {
+        return failure("locale_unsupported", "SenseVoice has no language like the locale");
+    }
+    bool retryable = false;
+    std::string problem = ensure_model(model_dir(), &session, retryable);
+    if (!problem.empty()) return failure("download_failed", problem, retryable);
+    json::Value result = json::object();
+    result.set("session", json::str(session));
+    return success(std::move(result));
+}
+
 Outcome mic_start(const json::Value& params) {
-    uint64_t deadline = GetTickCount64() + kStartBudgetMs;
     const json::Value* transcribe_param = params.get("transcribe");
     auto s = std::make_shared<Session>();
     s->id = params.get("session")->s;
@@ -790,6 +811,13 @@ Outcome mic_start(const json::Value& params) {
     const Sherpa* api = s->transcribe ? sherpa() : nullptr;
     if (s->transcribe && !api) {
         return asr_unavailable("the sherpa-onnx DLLs beside ac-helper.exe are missing or do not load");
+    }
+    std::wstring dir = s->transcribe ? model_dir() : std::wstring();
+    if (s->transcribe && dir.empty()) {
+        return asr_unavailable("there is no local application data directory for the model");
+    }
+    if (s->transcribe && !model_present(dir)) {
+        return failure("model_missing", "the model is not downloaded; speech.fetch downloads it");
     }
     if (!s->go || !s->done) return failure("internal", "cannot create the session's events");
     {
@@ -806,14 +834,6 @@ Outcome mic_start(const json::Value& params) {
     }
     Opened open = opened.get();
     if (!open.code.empty()) return abandon(s, failure(open.code, open.message));
-    std::wstring dir = s->transcribe ? model_dir() : std::wstring();
-    if (s->transcribe) {
-        bool retryable = false;
-        std::string problem = ensure_model(dir, deadline, &s->id, retryable);
-        if (!problem.empty()) return abandon(s, asr_unavailable(problem, retryable));
-    }
-    // A cancel during the download leaves the microphone unstarted.
-    if (!this_request()->open) return abandon(s, failure("cancelled", "the request was answered before recording"));
     // Recording starts before the recognizer's first load, which takes seconds.
     SetEvent(s->go);
     if (s->transcribe) {
@@ -936,7 +956,7 @@ int transcribe_file(const wchar_t* wav) {
     if (!api) return fail("the sherpa-onnx DLLs beside ac-helper.exe are missing or do not load");
     std::wstring dir = model_dir();
     bool retryable = false;
-    std::string problem = ensure_model(dir, UINT64_MAX, nullptr, retryable);
+    std::string problem = ensure_model(dir, nullptr, retryable);
     if (problem.empty()) problem = load_recognizer(*api, dir);
     if (!problem.empty()) return fail(problem);
     const SherpaOnnxWave* wave = api->read_wave(utf8(std::wstring(wav)).c_str());

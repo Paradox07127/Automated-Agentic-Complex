@@ -20,6 +20,7 @@ function pushToTalkState(hint: VoiceHint | null): { phase: string; partial?: str
     case 'sent': return { phase: 'sent', partial: hint.text };
     case 'discarded': return { phase: 'error', error: hint.reason };
     case 'micDenied': return { phase: 'error', error: 'mic_denied' };
+    case 'downloadAsk': case 'downloaded': case 'downloadFailed': return null;
   }
 }
 
@@ -48,6 +49,8 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
   const helper: Record<string, Answer> = {
     'ptt.register': ok({ registered: true }), 'ptt.unregister': ok({ unregistered: true }),
     'permissions.status': ok({ microphone: 'granted' }),
+    'speech.model': ok({ state: 'ready', bytes: null, source: 'apple' }),
+    'speech.fetch': (p) => ok({ session: p.session }),
     'mic.start': (p) => ok({ session: p.session, locale: 'zh-CN', sample_rate: 48000 }),
     'mic.stop': (p) => ok({ session: p.session, text: '  明天 下午\n三点 开会 ', duration_ms: 900 }),
     ...o.helper,
@@ -204,7 +207,8 @@ test('the hot key registers once agentd and the helper run, again after each hel
 
 test('a helper whose hello.ops lacks the hot key or recording ops gets no registration, and voice is off', async () => {
   const windows = ['hello', 'cancel', 'shutdown', 'permissions.status', 'permissions.request', 'capture.window'];
-  for (const ops of [windows, [...windows, 'ptt.register', 'ptt.unregister'], [...windows, 'mic.start', 'mic.stop']]) {
+  for (const ops of [windows, [...windows, 'ptt.register', 'ptt.unregister'], [...windows, 'mic.start', 'mic.stop'],
+    [...windows, 'ptt.register', 'ptt.unregister', 'mic.start', 'mic.stop']]) {
     const s = setup({ ops });
     await s.up();
     assert.deepEqual(s.ops(), [], `requests with ops ${ops.join(' ')}`);
@@ -557,36 +561,127 @@ test('a speech grant the helper cannot ask for, or does not report, records at o
   assert.ok(s.ops().includes('mic.start') && !s.ops().includes('permissions.request'));
 });
 
-test('speech.download while mic.start runs shows the download in MB, logged once; then the recording', async () => {
-  const started = later<HelperAnswer>();
-  const s = setup({ helper: { 'mic.start': () => started.promise } });
-  await s.up();
-  await s.event('ptt.down');
-  const session = s.requests.find(([op]) => op === 'mic.start')![1].session;
-  await s.event('speech.download', { session, fraction: 0.25, completed: 52_000_000, total: 208_000_000 });
-  await s.event('speech.download', { session: 'other', fraction: 0.9, completed: 1, total: 2 });
-  await s.event('speech.download', { session, fraction: 0.5, completed: 104_000_000, total: 208_000_000 });
-  assert.deepEqual(s.hints.at(-1), { kind: 'downloading', fraction: 0.5, receivedMB: 104, totalMB: 208 });
-  assert.equal(s.logs.filter((l) => l === 'VOICE asset_download').length, 1);
-  started.resolve(ok({ session, locale: 'zh-CN', sample_rate: 48000 }));
-  await s.settle(20);
-  assert.deepEqual(s.last(), { phase: 'listening', partial: '' });
-});
+const MISSING = ok({ state: 'missing', bytes: 239_549_735, source: 'huggingface.co' });
+const ASK: VoiceHint = { kind: 'downloadAsk', bytes: 239_549_735, source: 'huggingface.co' };
 
-test('a release during the download drops the hint once it is done and sends nothing', async () => {
-  const started = later<HelperAnswer>();
-  const s = setup({ helper: { 'mic.start': () => started.promise } });
+test('a missing model asks before it downloads: no mic.start, and the ask stays past the release until the user acts', async () => {
+  const s = setup({ helper: { 'speech.model': MISSING } });
   await s.up();
   await s.event('ptt.down');
-  const session = s.requests.find(([op]) => op === 'mic.start')![1].session;
-  await s.event('speech.download', { session, fraction: 0.5, completed: 1, total: 2 });
+  assert.deepEqual(s.requests.find(([op]) => op === 'speech.model'), ['speech.model', { locale: 'zh-CN' }]);
+  assert.ok(!s.ops().includes('mic.start') && !s.ops().includes('speech.fetch'));
+  assert.deepEqual(s.hints.at(-1), ASK);
   await s.advance(800);
   await s.event('ptt.up');
-  started.resolve(ok({ session, locale: 'zh-CN', sample_rate: 48000 }));
+  await s.advance(60_000);
+  assert.deepEqual(s.hints.at(-1), ASK, 'neither the release nor time takes the ask away');
+  assert.ok(!s.ops().includes('mic.stop') && !s.posts.some(([p]) => p === 'POST /say'));
+  // 以后再说 leaves the model missing: the next press asks again.
+  await s.hold(800);
+  assert.equal(s.ops().filter((op) => op === 'speech.model').length, 2);
+  assert.deepEqual(s.hints.at(-1), ASK);
+});
+
+test('说话 on the hover buttons, the guide\'s try, asks the same way when the model is missing', async () => {
+  const s = setup({ helper: { 'speech.model': MISSING } });
+  await s.up();
+  s.ptt.talk('start');
   await s.settle(20);
-  assert.deepEqual(s.requests.find(([op]) => op === 'mic.stop')![1], { session, discard: true });
-  assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
-  assert.deepEqual(s.last(), { phase: 'idle' });
+  s.ptt.talk('stop');
+  await s.settle(20);
+  assert.ok(!s.ops().includes('mic.start'));
+  assert.deepEqual(s.hints.at(-1), ASK);
+});
+
+test('下载 fetches the model with the download hint in MB; done says so for 1.5 s, and the next press records without asking', async () => {
+  const fetched = later<HelperAnswer>();
+  const s = setup({ helper: { 'speech.model': MISSING, 'speech.fetch': () => fetched.promise } });
+  await s.up();
+  await s.hold(800);
+  s.ptt.download();
+  await s.settle(20);
+  const fetch = s.requests.find(([op]) => op === 'speech.fetch')!;
+  assert.deepEqual(fetch[1], { session: fetch[1].session, locale: 'zh-CN' });
+  assert.deepEqual(s.hints.at(-1), { kind: 'downloading', fraction: 0, receivedMB: 0, totalMB: 239.549735 });
+  const session = fetch[1].session;
+  await s.event('speech.download', { session, fraction: 0.25, completed: 59_887_434, total: 239_549_735 });
+  await s.event('speech.download', { session: 'other', fraction: 0.9, completed: 1, total: 2 });
+  assert.deepEqual(s.hints.at(-1), { kind: 'downloading', fraction: 0.25, receivedMB: 59.887434, totalMB: 239.549735 });
+  assert.equal(s.logs.filter((l) => l === 'VOICE asset_download').length, 1);
+  // A press while it downloads records nothing and keeps the download hint.
+  await s.hold(800);
+  assert.ok(!s.ops().includes('mic.start'));
+  assert.equal(s.hints.at(-1)?.kind, 'downloading');
+  s.ptt.download();
+  await s.settle(20);
+  assert.equal(s.ops().filter((op) => op === 'speech.fetch').length, 1, 'one download at a time');
+  fetched.resolve(ok({ session }));
+  await s.settle(20);
+  assert.deepEqual(s.hints.at(-1), { kind: 'downloaded' });
+  assert.ok(s.logs.includes('VOICE model_fetched'), s.logs.join('\n'));
+  await s.advance(1500);
+  assert.equal(s.hints.at(-1), null);
+  const asked = s.ops().filter((op) => op === 'speech.model').length;
+  await s.hold(800);
+  assert.equal(s.ops().filter((op) => op === 'speech.model').length, asked, 'ready now, so not read again');
+  assert.ok(s.ops().includes('mic.start') && s.posts.some(([p]) => p === 'POST /say'));
+});
+
+test('a download that fails says why and stays; 重试 fetches again', async () => {
+  let fetches = 0;
+  const s = setup({ helper: { 'speech.model': MISSING,
+    'speech.fetch': (p) => (++fetches === 1 ? err('download_failed') : ok({ session: p.session })) } });
+  await s.up();
+  await s.hold(800);
+  s.ptt.download();
+  await s.settle(20);
+  assert.deepEqual(s.hints.at(-1), { kind: 'downloadFailed', reason: '下载没有完成' });
+  assert.ok(s.logs.includes('VOICE failed speech.fetch download_failed'), s.logs.join('\n'));
+  await s.advance(60_000);
+  assert.equal(s.hints.at(-1)?.kind, 'downloadFailed');
+  s.ptt.download();
+  await s.settle(20);
+  assert.equal(fetches, 2);
+  assert.deepEqual(s.hints.at(-1), { kind: 'downloaded' });
+});
+
+test('a ready model records as before; speech.model is read once per helper run', async () => {
+  const s = setup();
+  await s.up();
+  await s.hold(800);
+  await s.hold(800);
+  assert.deepEqual(s.ops().filter((op) => op === 'speech.model' || op === 'mic.start'), ['speech.model', 'mic.start', 'mic.start']);
+  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 2);
+  s.ptt.helper(false);
+  s.ptt.helper(true);
+  await s.settle(20);
+  await s.hold(800);
+  assert.equal(s.ops().filter((op) => op === 'speech.model').length, 2, 'a new helper run reads it again');
+});
+
+test('model_missing from mic.start (the model went meanwhile) shows the same ask', async () => {
+  let reads = 0;
+  const s = setup({ helper: { 'speech.model': () => (++reads === 1 ? ok({ state: 'ready', bytes: null, source: 'huggingface.co' }) : MISSING),
+    'mic.start': err('model_missing') } });
+  await s.up();
+  await s.event('ptt.down');
+  assert.deepEqual(s.ops().filter((op) => op === 'speech.model' || op === 'mic.start'), ['speech.model', 'mic.start', 'speech.model']);
+  assert.deepEqual(s.hints.at(-1), ASK);
+  assert.ok(s.logs.includes('VOICE failed mic.start model_missing'), s.logs.join('\n'));
+});
+
+test('a locale without a model says so for 1.5 s and records nothing; a failed read says the voice input did not start', async () => {
+  for (const [answer, shown] of [[ok({ state: 'unsupported', bytes: null, source: 'apple' }), '当前语言不支持语音识别'],
+    [err('internal'), HINT.notStarted]] as const) {
+    const s = setup({ helper: { 'speech.model': answer } });
+    await s.up();
+    await s.event('ptt.down');
+    assert.ok(!s.ops().includes('mic.start'));
+    assert.deepEqual(s.last(), { phase: 'error', error: shown });
+    await s.event('ptt.up');
+    await s.advance(1500);
+    assert.deepEqual(s.last(), { phase: 'idle' });
+  }
 });
 
 test('a key typed in right Option\'s window is Option typing: nothing starts and its release shows nothing (PushToTalkPress.decide)', async () => {

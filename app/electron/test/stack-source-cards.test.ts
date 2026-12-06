@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Cancel, EventSource, StreamEvent } from '../src/common/page.ts';
-import { voiceBaseCard } from '../src/common/stack-cards.ts';
+import { voiceBaseCard, voiceCard } from '../src/common/stack-cards.ts';
 import { type Notify, type SystemNote, StackDecisions, StackSource } from '../src/common/stack-source.ts';
 
 type Json = Record<string, unknown>;
@@ -921,6 +921,50 @@ test('StackSourceTests.testTheVoiceBaseAskSaysSizeAndSourcesAndStaysAwayOnceClos
   // 下载 turns it into the download.
   h.source.setVoiceBase({ provider: 'local-gsv', state: 'cold', reason: 'base_downloading', retry_after_s: null, fraction: 0 });
   assert.equal(h.card('voice-base')!.phase, 'downloading');
+});
+
+test('StackSourceTests.testTheRecognitionModelAskStaysUntil下载Or以后再说, its result leaves like the others', async () => {
+  const h = new Harness();
+  h.listen();
+  let downloads = 0;
+  h.source.onVoiceDownload = () => { downloads += 1; };
+  // The card keeps its arrival time through its phases.
+  const at = h.now;
+  h.source.setVoiceHint({ kind: 'downloadAsk', bytes: 239_549_735, source: 'huggingface.co' });
+  assert.deepEqual(h.card('voice-hint'), { id: 'voice-hint', kind: 'notice', variant: 'voice', phase: 'download_ask',
+    title: '要下载语音识别模型', text: '约 240 MB，来自 Hugging Face。下载后才能按住说话。', at });
+  assert.equal(voiceCard({ kind: 'downloadAsk', bytes: null, source: 'apple' }).text, '由 Apple 提供，大小由系统决定。下载后才能按住说话。');
+  assert.equal(voiceCard({ kind: 'downloadAsk', bytes: 1_200_000_000, source: 'huggingface.co' }).text,
+    '约 1.2 GB，来自 Hugging Face。下载后才能按住说话。');
+  h.now += 600_000;
+  h.source.sweep();
+  h.source.setVoiceHint(null);
+  assert.equal(h.card('voice-hint')!.phase, 'download_ask', 'it stays until the user acts');
+  // 下载 reaches push-to-talk through the stack's decision.
+  await h.decisions().decide('voice-hint', { kind: 'download' });
+  assert.equal(downloads, 1);
+  h.source.setVoiceHint({ kind: 'downloading', fraction: 0, receivedMB: 0, totalMB: 239.549735 });
+  await assert.rejects(h.decisions().decide('voice-hint', { kind: 'download' }), /download does not fit/);
+  h.source.setVoiceHint({ kind: 'downloadFailed', reason: '下载没有完成' });
+  assert.deepEqual(h.card('voice-hint'), { id: 'voice-hint', kind: 'notice', variant: 'voice', phase: 'download_failed',
+    title: '语音识别模型下载失败', text: '下载没有完成', at });
+  h.now += 600_000;
+  h.source.sweep();
+  assert.equal(h.card('voice-hint')!.phase, 'download_failed');
+  await h.decisions().decide('voice-hint', { kind: 'download' });
+  assert.equal(downloads, 2, '重试');
+  h.source.setVoiceHint({ kind: 'downloaded' });
+  assert.deepEqual(h.card('voice-hint'), { id: 'voice-hint', kind: 'notice', variant: 'voice', phase: 'downloaded', title: '已下载',
+    text: '识别模型已下载，按住说话即可', at });
+  h.now += 2_500;
+  h.source.sweep();
+  assert.equal(h.card('voice-hint'), undefined);
+  assert.equal(h.history[0]!.title, '已下载');
+  // 以后再说 sends the ask to history.
+  h.source.setVoiceHint({ kind: 'downloadAsk', bytes: null, source: 'apple' });
+  assert.ok(h.source.collapse('voice-hint'));
+  assert.equal(h.card('voice-hint'), undefined);
+  assert.equal(h.history[0]!.title, '要下载语音识别模型');
 });
 
 test('StackSourceTests.testAVoiceResultStaysTwoAndAHalfSecondsAndMicDeniedStaysUntilClosed', () => {

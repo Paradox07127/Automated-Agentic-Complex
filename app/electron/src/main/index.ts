@@ -1482,6 +1482,7 @@ function startDesktop(): void {
   drops?.desktopReady();
   desktop.start();
   desktop.source.onCount = (n) => menus.pendingApprovalsChanged(n);
+  desktop.source.onVoiceDownload = () => void pushToTalk?.download();
   if (agentdState.kind === 'running') desktop.agentd(true);
   // The renderer starts before the panels.
   if (renderer) showAvatarLoading(renderer.loading);

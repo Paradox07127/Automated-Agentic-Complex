@@ -32,7 +32,8 @@ process.stdin.on('data', (chunk) => {
     if (op === 'hello') {
       send({ id, ok: true, result: { protocol: 1, platform: 'macos', helper_version: 'fake', os_version: 'x', arch: 'arm64', pid: process.pid,
         ops: advertised ? JSON.parse(advertised)
-          : ['hello', 'cancel', 'shutdown', 'ptt.register', 'ptt.unregister', 'permissions.status', 'mic.start', 'mic.stop'],
+          : ['hello', 'cancel', 'shutdown', 'ptt.register', 'ptt.unregister', 'permissions.status', 'speech.model', 'speech.fetch',
+            'mic.start', 'mic.stop'],
         events: ['ptt.down', 'ptt.up', 'mic.level', 'speech.partial'] } });
     } else if (op === 'ptt.register') {
       send({ id, ok: true, result: { registered: true } });
@@ -40,6 +41,8 @@ process.stdin.on('data', (chunk) => {
     } else if (op === 'permissions.status') {
       send({ id, ok: true, result: { accessibility: 'granted', screenRecording: 'granted', microphone: 'granted', automation: 'granted',
         inputMonitoring: 'granted' } });
+    } else if (op === 'speech.model') {
+      send({ id, ok: true, result: { state: 'ready', bytes: null, source: 'apple' } });
     } else if (op === 'mic.start') {
       send({ id, ok: true, result: { session: params.session, locale: params.locale, sample_rate: 48000 } });
       event('mic.level', { session: params.session, rms: 0.05 });
@@ -100,7 +103,7 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
     helper.start();
     assert.ok(await until(10, () => said.length === 1), `${logs.join('\n')}\n${JSON.stringify(hints)}`);
     const ops = readFileSync(received, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { op: string }).op);
-    assert.deepEqual(ops, ['hello', 'ptt.register', 'permissions.status', 'permissions.status', 'mic.start', 'mic.stop']);
+    assert.deepEqual(ops, ['hello', 'ptt.register', 'permissions.status', 'permissions.status', 'speech.model', 'mic.start', 'mic.stop']);
     assert.deepEqual(cancels, [{ reason: 'barge_in' }]);
     assert.deepEqual(stops, [undefined, 3]);
     const sent = said[0] as { text: string; source: string; voice_timing: Record<string, number> };

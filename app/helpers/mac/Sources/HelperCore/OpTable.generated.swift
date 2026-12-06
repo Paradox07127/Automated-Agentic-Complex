@@ -55,6 +55,8 @@ enum C12Ops {
         Op(name: "ocr.recognize", platforms: .both, params: [], optional: [("window_id", "int+"), ("image", "image")], oneOf: ["window_id", "image"]),
         Op(name: "mic.start", platforms: .both, params: [("session", "str+"), ("locale", "str+")], optional: [("transcribe", "bool"), ("level_events", "bool")], oneOf: []),
         Op(name: "mic.stop", platforms: .both, params: [("session", "str+")], optional: [("discard", "bool")], oneOf: []),
+        Op(name: "speech.model", platforms: .both, params: [("locale", "str+")], optional: [], oneOf: []),
+        Op(name: "speech.fetch", platforms: .both, params: [("session", "str+"), ("locale", "str+")], optional: [], oneOf: []),
         Op(name: "ptt.register", platforms: .both, params: [("combo", "str+")], optional: [], oneOf: []),
         Op(name: "ptt.unregister", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "control.observe", platforms: .both, params: [("pid", "int+"), ("window_id", "int+")], optional: [("include_text", "bool"), ("include_image", "bool"), ("max_elements", "int+"), ("max_text_scalars", "int+")], oneOf: []),
@@ -90,7 +92,7 @@ enum C12Ops {
         Event(name: "ptt.down", platforms: .both, op: "ptt.register"),
         Event(name: "ptt.up", platforms: .both, op: "ptt.register"),
         Event(name: "ptt.typed", platforms: .both, op: "ptt.register"),
-        Event(name: "speech.download", platforms: .both, op: "mic.start"),
+        Event(name: "speech.download", platforms: .both, op: "speech.fetch"),
         Event(name: "control.request", platforms: .both, op: "control.listen"),
     ]
 

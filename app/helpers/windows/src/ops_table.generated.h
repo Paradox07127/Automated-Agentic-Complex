@@ -68,6 +68,8 @@ inline const std::vector<Op>& ops() {
         {"ocr.recognize", Platforms::both, {}, {{"window_id", "int+"}, {"image", "image"}}, {"window_id", "image"}},
         {"mic.start", Platforms::both, {{"session", "str+"}, {"locale", "str+"}}, {{"transcribe", "bool"}, {"level_events", "bool"}}, {}},
         {"mic.stop", Platforms::both, {{"session", "str+"}}, {{"discard", "bool"}}, {}},
+        {"speech.model", Platforms::both, {{"locale", "str+"}}, {}, {}},
+        {"speech.fetch", Platforms::both, {{"session", "str+"}, {"locale", "str+"}}, {}, {}},
         {"ptt.register", Platforms::both, {{"combo", "str+"}}, {}, {}},
         {"ptt.unregister", Platforms::both, {}, {}, {}},
         {"control.observe", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}}, {{"include_text", "bool"}, {"include_image", "bool"}, {"max_elements", "int+"}, {"max_text_scalars", "int+"}}, {}},
@@ -109,7 +111,7 @@ inline const std::vector<Event>& events() {
         {"ptt.down", Platforms::both, "ptt.register"},
         {"ptt.up", Platforms::both, "ptt.register"},
         {"ptt.typed", Platforms::both, "ptt.register"},
-        {"speech.download", Platforms::both, "mic.start"},
+        {"speech.download", Platforms::both, "speech.fetch"},
         {"control.request", Platforms::both, "control.listen"},
     };
     return table;

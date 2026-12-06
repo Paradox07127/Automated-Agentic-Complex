@@ -19,6 +19,8 @@ export type CardAction =
   | { type: 'collapse'; id: string }
   | { type: 'dismiss'; id: string }
   | { type: 'archive'; id: string }
+  /** 下载 or 重试 on the voice hint's recognition model card. */
+  | { type: 'download'; id: string }
   | { type: 'snooze'; id: string; commitment: string; minutes: 5 | 15 | 60 }
   | { type: 'complete'; id: string; commitment: string }
   /** Opens the main window at a target (shell/nav.ts). */

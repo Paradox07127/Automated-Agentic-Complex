@@ -35,7 +35,8 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   during it, which gives ptt.typed once, and a hold without one, which does not;
   mic.start answers locale_unsupported, mic_busy and not_recording where
   due, and records (no_audio_device or permission_denied where the machine has no usable microphone) with mic.level
-  for level_events. A Chinese and an English sentence spoken to 16 kHz WAVs by Windows' SAPI voices (System.Speech)
+  for level_events. With an empty models directory speech.model says missing with the model's bytes (unsupported for a
+  language SenseVoice lacks), mic.start answers model_missing and speech.fetch locale_unsupported for such a language. A Chinese and an English sentence spoken to 16 kHz WAVs by Windows' SAPI voices (System.Speech)
   go through the recognizer (ac-helper.exe --transcribe) and must come back with their words; the Chinese one played
   as the microphone (AC_HELPER_MIC_WAV) must give mic.level, speech.partial and mic.stop's text. Every helper of the
   replay keeps the model in MODELS (AC_HELPER_MODELS_DIR), under the checkout, so the first run downloads it.
@@ -52,7 +53,7 @@ for, ax.window_tree is a tree of its line count or no window, ax.focused has no 
 attention.sample's focus roles come in pairs, a window's being AXWindow. browser.front_tab of the fixtures names an app id
 that is no browser (null fields); browser_tab checks the replay's own app id and an absent chrome.exe (process_gone).
 With a desktop (winhost.py test helper-win --interactive) one more session checks real readings, and one helper
-whose models directory is empty must download the model during mic.start, sending speech.download before it answers: the test window has
+whose models directory is empty must download the model with speech.fetch, sending speech.download before it answers: the test window has
 a solid COLOUR, capture.window's PNG and JPEG decode (GDI+, in memory) to it at their centre, max_long_side and
 max_bytes hold, a window of random pixels too big for one line answers a short too_large without max_bytes and, with
 a max_bytes above it, a short internal error (an answer over max_line_bytes), after which the session goes on, a closed
@@ -128,7 +129,7 @@ WATCHES = {'workspace.watch', 'presence.watch', 'input.watch', 'input.actions'}
 NULL_ON_WINDOWS = ('video_pids', 'capture_indicator')
 FOCUS_FIELDS = ('focus_role', 'focus_native_role', 'focus_window_role', 'focus_window_native_role',
                 'focus_window_subrole')
-VOICE = {'mic.start', 'mic.stop', 'ptt.register', 'ptt.unregister'}
+VOICE = {'speech.model', 'speech.fetch', 'mic.start', 'mic.stop', 'ptt.register', 'ptt.unregister'}
 MODELS = REPO / '.local/cache/helper-models'
 MODEL_FILES = {'model.int8.onnx': 239233841, 'tokens.txt': 315894}  # ops_voice.cpp's kModel
 # (SAPI culture, sentence, words the recognizer must return) for the TTS check.
@@ -993,6 +994,13 @@ def check_voice(checks, name, request, got):
                       f'answer {got!r:.300}')
     elif op == 'ptt.unregister':
         checks.expect(isinstance((result or {}).get('unregistered'), bool), f'{name} succeeds', f'answer {got!r:.300}')
+    elif op == 'speech.model':
+        result = result or {}
+        checks.expect(result.get('source') == 'huggingface.co'
+                      and (result.get('state'), result.get('bytes') is None) in (('ready', True), ('missing', False)),
+                      f'{name} is ready, or missing with its bytes', f'answer {got!r:.300}')
+    elif op == 'speech.fetch':
+        checks.expect(result == {'session': params['session']}, f'{name} has the model in MODELS', f'answer {got!r:.300}')
     elif op == 'mic.start':
         if error:
             print(f'note: {name} answers {error.get("code")} ({error.get("message")})', flush=True)
@@ -1056,6 +1064,41 @@ def voice(exe, checks):
     checks.expect(helper.exit_code() == 0, 'voice session exit', '')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'voice session validate.check', problem)
+
+
+def voice_model(exe, checks):
+    """With an empty models directory: speech.model says missing with the model's bytes, and unsupported for a language
+    SenseVoice lacks; mic.start answers model_missing, speech.fetch locale_unsupported for that language. Downloads
+    nothing."""
+    empty = REPO / '.local/cache' / f'helper-models-none-{os.getpid()}'
+    shutil.rmtree(empty, ignore_errors=True)
+    empty.mkdir(parents=True)
+    try:
+        helper = Helper(exe, env=dict(os.environ, AC_HELPER_MODELS_DIR=str(empty)))
+        ids = iter(range(2, 1000))
+
+        def ask(op, **params):
+            return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+        helper.request(HELLO)
+        got = ask('speech.model', locale='zh-CN')
+        checks.expect(got.get('result') == {'state': 'missing', 'bytes': sum(MODEL_FILES.values()), 'source': 'huggingface.co'},
+                      'voice speech.model without the model is missing with its bytes', f'answer {got!r:.300}')
+        got = ask('speech.model', locale='fr-FR')
+        checks.expect(got.get('result') == {'state': 'unsupported', 'bytes': None, 'source': 'huggingface.co'},
+                      'voice speech.model fr-FR is unsupported', f'answer {got!r:.300}')
+        got = ask('mic.start', session='m-1', locale='zh-CN')
+        checks.expect(got.get('error', {}).get('code') == 'model_missing', 'voice mic.start without the model is model_missing',
+                      f'answer {got!r:.300}')
+        got = ask('speech.fetch', session='m-2', locale='fr-FR')
+        checks.expect(got.get('error', {}).get('code') == 'locale_unsupported', 'voice speech.fetch fr-FR is locale_unsupported',
+                      f'answer {got!r:.300}')
+        checks.expect(helper.exit_code() == 0, 'voice model session exit', '')
+        problem = validate.check(helper.transcript, SPEC)
+        checks.expect(problem is None, 'voice model session validate.check', problem)
+        checks.expect(not any(empty.iterdir()), 'voice model session downloads nothing', f'files {list(empty.iterdir())}')
+    finally:
+        shutil.rmtree(empty, ignore_errors=True)
 
 
 def taken(ask, checks):
@@ -1189,10 +1232,9 @@ def recognizer(exe, checks, wavs):
                       f'recognizer: the {culture} sentence comes back with {words}', f'text {text!a}')
 
 
-def spoken_session(exe, checks, wav, words, env, label, attempts=1):
-    """One helper whose microphone is wav (AC_HELPER_MIC_WAV): mic.start zh-CN with level_events, up to attempts
-    times while it answers asr_unavailable retryable; then mic.level and speech.partial while it plays, and mic.stop's
-    text with words. Returns the helper's events."""
+def spoken_session(exe, checks, wav, words, env, label):
+    """One helper whose microphone is wav (AC_HELPER_MIC_WAV): mic.start zh-CN with level_events; then mic.level and
+    speech.partial while it plays, and mic.stop's text with words."""
     helper = Helper(exe, env=dict(env, AC_HELPER_MIC_WAV=str(wav)))
     ids = iter(range(2, 1000))
 
@@ -1200,13 +1242,8 @@ def spoken_session(exe, checks, wav, words, env, label, attempts=1):
         return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
 
     helper.request(HELLO)
-    started, got = time.monotonic(), {}
-    for n in range(attempts):
-        got = ask('mic.start', session=f'{label}-{n}', locale='zh-CN', level_events=True)
-        error = got.get('error', {})
-        if error.get('code') != 'asr_unavailable' or not error.get('retryable'):
-            break
-        print(f'note: {label} mic.start {label}-{n} answers asr_unavailable ({error.get("message")})', flush=True)
+    started = time.monotonic()
+    got = ask('mic.start', session=f'{label}-0', locale='zh-CN', level_events=True)
     print(f'note: {label} mic.start took {time.monotonic() - started:.1f} s: {got!r:.200}', flush=True)
     session = got.get('result', {}).get('session')
     if checks.expect(got.get('result', {}).get('sample_rate') == 16000 and got['result'].get('locale') == 'zh-CN',
@@ -1228,7 +1265,6 @@ def spoken_session(exe, checks, wav, words, env, label, attempts=1):
     checks.expect(helper.exit_code() == 0, f'{label} session exit', '')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, f'{label} session validate.check', problem)
-    return helper.events
 
 
 def voice_spoken(exe, checks, wavs):
@@ -1284,26 +1320,45 @@ def voice_cancel(exe, checks, wavs):
 
 
 def voice_download(exe, checks, wavs):
-    """From an empty models directory mic.start downloads the model: speech.download only before its answer (each
-    mic.start that has to answer first is asr_unavailable, retryable, and the next joins the download), then the files
-    under their names and nothing else."""
+    """From an empty models directory speech.fetch downloads the model: speech.download for its session only before
+    its answer, then speech.model says ready, the files are there under their names and nothing else, and the Chinese
+    sentence as the microphone comes back with its words."""
     culture, _, words = SPEECH[0]
     if culture not in wavs:
         return
     empty = REPO / '.local/cache' / f'helper-models-empty-{os.getpid()}'
     shutil.rmtree(empty, ignore_errors=True)
     empty.mkdir(parents=True)
+    env = dict(os.environ, AC_HELPER_MODELS_DIR=str(empty))
     try:
-        events = spoken_session(exe, checks, wavs[culture], words, dict(os.environ, AC_HELPER_MODELS_DIR=str(empty)),
-                                'download', attempts=8)
-        downloads = [e['data'] for e in events if e['event'] == 'speech.download']
+        helper = Helper(exe, env=env)
+        ids = iter(range(2, 1000))
+
+        def ask(op, **params):
+            return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+        helper.request(HELLO)
+        started = time.monotonic()
+        got = ask('speech.fetch', session='download-fetch', locale='zh-CN')
+        print(f'note: download speech.fetch took {time.monotonic() - started:.1f} s: {got!r:.200}', flush=True)
+        checks.expect(got.get('result') == {'session': 'download-fetch'}, 'download speech.fetch downloads the model',
+                      f'answer {got!r:.300}')
+        downloads = [e['data'] for e in helper.events if e['event'] == 'speech.download']
         completed = [d['completed'] for d in downloads]
         print(f'note: download sent {len(downloads)} speech.download, last {downloads[-1:]}', flush=True)
         checks.expect(bool(downloads) and completed == sorted(completed) and
-                      all(d['total'] == sum(MODEL_FILES.values()) and 0 <= d['fraction'] <= 1 for d in downloads),
+                      all(d['session'] == 'download-fetch' and d['total'] == sum(MODEL_FILES.values())
+                          and 0 <= d['fraction'] <= 1 for d in downloads),
                       'download speech.download counts the model\'s bytes', f'events {downloads[-3:]!r}')
+        got = ask('speech.model', locale='zh-CN')
+        checks.expect(got.get('result') == {'state': 'ready', 'bytes': None, 'source': 'huggingface.co'},
+                      'download speech.model says ready', f'answer {got!r:.300}')
+        checks.expect(helper.exit_code() == 0, 'download session exit', '')
+        problem = validate.check(helper.transcript, SPEC)
+        checks.expect(problem is None, 'download session validate.check', problem)
         present = {p.relative_to(empty).name: p.stat().st_size for p in empty.rglob('*') if p.is_file()}
         checks.expect(present == MODEL_FILES, 'download leaves the model files and nothing else', f'files {present}')
+        spoken_session(exe, checks, wavs[culture], words, env, 'download')
     finally:
         shutil.rmtree(empty, ignore_errors=True)
 
@@ -2488,6 +2543,7 @@ def main(argv=None):
             voice_download(args.exe, checks, wavs)
         browser_tab(args.exe, checks, target)
         voice(args.exe, checks)
+        voice_model(args.exe, checks)
         voice_typed(args.exe, checks)
         input_probe(args.exe, checks)
         # Before replay_ok and voice_spoken, which then find the model in MODELS.

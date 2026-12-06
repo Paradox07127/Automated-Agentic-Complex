@@ -511,9 +511,9 @@ async function trialRun(levels: number[], ms: number, text: string) {
   const trials: VoiceTrial[] = [];
   const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
   const answers: Record<string, HelperAnswer> = { 'ptt.register': ok({}), 'permissions.status': ok({ microphone: 'granted' }),
-    'mic.start': ok({}), 'mic.stop': ok({ text }) };
+    'speech.model': ok({ state: 'ready', bytes: null, source: 'apple' }), 'mic.start': ok({}), 'mic.stop': ok({ text }) };
   const ptt = new PushToTalk('control+option+space', {
-    helper: { hello: { ops: ['ptt.register', 'ptt.unregister', 'permissions.status', 'mic.start', 'mic.stop'] },
+    helper: { hello: { ops: ['ptt.register', 'ptt.unregister', 'permissions.status', 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'] },
       request: async (op) => answers[op] ?? { ok: false, error: { code: 'unsupported' } } },
     agentd: async () => ({ status: 202, body: JSON.stringify({ line_id: 'l1' }) }),
     stopSpeech: () => {}, onHint: () => {}, onTrial: (t) => trials.push(t), locale: async () => 'zh-CN', now: () => clock,

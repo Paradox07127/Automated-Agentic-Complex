@@ -82,6 +82,8 @@ enum Ops {
         ]
         // SpeechAnalyzer is macOS 26 and later; below it hello leaves these ops out and they answer unsupported.
         if #available(macOS 26, *) {
+            table["speech.model"] = Handler(onMain: false, cancellable: SpeechModel.model)
+            table["speech.fetch"] = Handler(onMain: false, run: SpeechModel.fetch)
             table["mic.start"] = Handler(onMain: false, committing: Mic.start, answered: Mic.answered)
             table["mic.stop"] = Handler(onMain: false, run: Mic.stop)
         }

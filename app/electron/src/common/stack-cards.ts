@@ -161,8 +161,13 @@ export function voiceCard(hint: VoiceHint): Json {
   if (hint.kind === 'listening') Object.assign(card, { phase: 'listening', title: '正在录音', text: hint.text, elapsed_s: Math.trunc(hint.elapsed) });
   else if (hint.kind === 'sent') Object.assign(card, { phase: 'sent', title: '已发送', text: hint.text });
   else if (hint.kind === 'discarded') Object.assign(card, { phase: 'discarded', title: '未发送', text: hint.reason });
+  else if (hint.kind === 'downloadAsk') Object.assign(card, { phase: 'download_ask', title: '要下载语音识别模型',
+    text: hint.source === 'apple' ? '由 Apple 提供，大小由系统决定。下载后才能按住说话。'
+      : `约 ${baseSize(hint.bytes ?? 0)}，来自 ${BASE_SOURCES[hint.source] ?? hint.source}。下载后才能按住说话。` });
   else if (hint.kind === 'downloading') Object.assign(card, { phase: 'downloading', title: '首次使用需下载语音识别模型', fraction: hint.fraction,
     received_mb: hint.receivedMB, total_mb: hint.totalMB });
+  else if (hint.kind === 'downloaded') Object.assign(card, { phase: 'downloaded', title: '已下载', text: '识别模型已下载，按住说话即可' });
+  else if (hint.kind === 'downloadFailed') Object.assign(card, { phase: 'download_failed', title: '语音识别模型下载失败', text: hint.reason });
   else Object.assign(card, { phase: 'mic_denied', title: '未授予麦克风权限', text: 'Agentic Complex 尚未获得麦克风权限，无法使用按住语音输入' });
   return card;
 }
@@ -174,7 +179,7 @@ const BASE_FAILURES: Record<string, string> = {
   disk_space: '磁盘空间不足', download: '网络下载失败', sha256: '文件校验未通过', unpack: '解压失败',
 };
 
-/** The base model's download hosts (agentd's `sources`) in words; any other host as is. */
+/** The models' download hosts (agentd's `sources`, the helper's `speech.model` source) in words; any other host as is. */
 const BASE_SOURCES: Record<string, string> = { 'huggingface.co': 'Hugging Face', 'github.com': 'GitHub' };
 
 /** `bytes` as 约 2.6 GB, or whole MB under 1 GB. */

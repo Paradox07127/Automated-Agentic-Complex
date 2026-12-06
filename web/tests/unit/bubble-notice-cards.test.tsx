@@ -161,6 +161,50 @@ describe('the notice strip draws native voice and loading cards', () => {
     expect(card.textContent).toContain('下载失败：');
   });
 
+  it('asks before the recognition model downloads: 下载 asks the shell, not agentd; 以后再说 puts the card away', async () => {
+    const b = mountBubble();
+    const request = vi.spyOn(b.bridge.agentd, 'request');
+    const decide = vi.spyOn(b.bridge.stack, 'decide').mockResolvedValue(undefined);
+    const collapse = vi.spyOn(b.bridge.stack, 'collapse').mockResolvedValue(undefined);
+    await b.cards([voice({ phase: 'download_ask', title: '要下载语音识别模型', text: '约 240 MB，来自 Hugging Face。下载后才能按住说话。' })]);
+    const card = screen.getByRole('status', { name: '语音：要下载语音识别模型' });
+    within(card).getByText('约 240 MB，来自 Hugging Face。下载后才能按住说话。');
+    expect(within(card).queryByRole('meter')).toBeNull();
+    await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '下载' })));
+    expect(decide).toHaveBeenCalledWith('voice-hint', { kind: 'download' });
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.click(within(card).getByRole('button', { name: '以后再说' }));
+    expect(collapse).toHaveBeenCalledWith('voice-hint');
+  });
+
+  it("shows the recognition model's failed download; 重试 asks the shell again and 关闭 puts it away", async () => {
+    const b = mountBubble();
+    const decide = vi.spyOn(b.bridge.stack, 'decide').mockResolvedValue(undefined);
+    const collapse = vi.spyOn(b.bridge.stack, 'collapse').mockResolvedValue(undefined);
+    await b.cards([voice({ phase: 'download_failed', title: '语音识别模型下载失败', text: '下载没有完成' })]);
+    const card = screen.getByRole('status', { name: '语音：语音识别模型下载失败' });
+    within(card).getByText('下载没有完成');
+    await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '重试' })));
+    expect(decide).toHaveBeenCalledWith('voice-hint', { kind: 'download' });
+    fireEvent.click(within(card).getByRole('button', { name: '关闭' }));
+    expect(collapse).toHaveBeenCalledWith('voice-hint');
+  });
+
+  it('shows no MB readout while the size of the recognition model download is not known yet', async () => {
+    const b = mountBubble();
+    await b.cards([voice({ phase: 'downloading', title: '首次使用需下载语音识别模型', fraction: 0, received_mb: 0, total_mb: 0 })]);
+    const card = screen.getByRole('status', { name: '语音：首次使用需下载语音识别模型' });
+    expect(card.textContent).not.toContain('MB');
+  });
+
+  it('says the recognition model is downloaded', async () => {
+    const b = mountBubble();
+    await b.cards([voice({ phase: 'downloaded', title: '已下载', text: '识别模型已下载，按住说话即可' })]);
+    const card = screen.getByRole('status', { name: '语音：已下载' });
+    within(card).getByText('识别模型已下载，按住说话即可');
+    expect(within(card).queryByRole('button', { name: /下载|重试/ })).toBeNull();
+  });
+
   it('does not draw a collapsed voice card', async () => {
     const b = mountBubble();
     await b.cards([voice({ collapsed: true })]);

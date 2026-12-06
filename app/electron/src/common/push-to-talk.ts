@@ -1,6 +1,7 @@
 // 按住说话 over the platform helper: the helper registers the hot key and
-// sends ptt.down and ptt.up, this barges in, reads the microphone grant, records with mic.start and mic.stop, keeps the
-// recording hint and hands the transcript to agentd's POST /say.
+// sends ptt.down and ptt.up, this barges in, reads the microphone grant and whether the recognition model is there (asking
+// before speech.fetch downloads it), records with mic.start and mic.stop, keeps the recording hint and hands the transcript
+// to agentd's POST /say.
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
 import { asObject } from './json.ts';
@@ -11,10 +12,14 @@ import { markNow, type TurnMarks } from './turn-marks.ts';
 /** A helper reply as `HelperSupervisor.request` gives it. */
 export type HelperAnswer = { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string } };
 
-/** `elapsed` in seconds, `levels` 0–1, newest last. */
+/** `elapsed` in seconds, `levels` 0–1, newest last. `downloadAsk` is the recognition model's `speech.model` answer: its
+ *  size in bytes (null when the system decides it) and where it comes from (a host, or `apple`). */
 export type VoiceHint =
   | { kind: 'listening'; levels: number[]; elapsed: number; text: string }
+  | { kind: 'downloadAsk'; bytes: number | null; source: string }
   | { kind: 'downloading'; fraction: number; receivedMB: number; totalMB: number }
+  | { kind: 'downloaded' }
+  | { kind: 'downloadFailed'; reason: string }
   | { kind: 'sent'; text: string; elapsed: number }
   | { kind: 'discarded'; reason: string; elapsed: number }
   | { kind: 'micDenied' };
@@ -38,6 +43,9 @@ const START_FAILED: Record<string, string> = {
   asr_unavailable: '语音识别不可用',
 };
 
+/** C12 `speech.fetch` errors in words. */
+const FETCH_FAILED: Record<string, string> = { download_failed: '下载没有完成', locale_unsupported: '当前语言不支持语音识别' };
+
 /** Right Option alone counts as push-to-talk once held this long. */
 const PRESS_WINDOW_MS = 150;
 /** How long the sent or discarded hint stays. */
@@ -50,8 +58,9 @@ const HINT_BARS = 12;
 const TRIAL_BARS = 40;
 const TRIAL_BAR_HEIGHT = 20;
 
-/** The ops push-to-talk calls on the hot key and the microphone; a helper whose `hello.ops` lacks one has no push-to-talk. */
-const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'mic.start', 'mic.stop'];
+/** The ops push-to-talk calls on the hot key, the model and the microphone; a helper whose `hello.ops` lacks one has no
+ *  push-to-talk. */
+const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'];
 
 export interface PushToTalkPorts {
   /** `hello` is the running helper's last hello answer, null while none runs. */
@@ -167,6 +176,12 @@ class HintTracker {
 
   micDenied(): void { this.state = { kind: 'micDenied' }; }
 
+  ask(bytes: number | null, source: string): void { this.state = { kind: 'downloadAsk', bytes, source }; }
+
+  downloaded(): void { this.state = { kind: 'downloaded' }; }
+
+  downloadFailed(reason: string): void { this.state = { kind: 'downloadFailed', reason }; }
+
   downloading(fraction: number, receivedMB: number, totalMB: number): void {
     this.state = { kind: 'downloading', fraction, receivedMB, totalMB };
   }
@@ -245,8 +260,12 @@ export class PushToTalk {
   private releasedAt: number | null = null;
   /** `ptt.typed` came while right Option recorded or started to. */
   private typedWhileHeld = false;
-  /** The helper reported a speech.download for this session. */
-  private downloaded = false;
+  /** speech.model said ready in this helper run. */
+  private modelReady = false;
+  /** The locale and size of the model the ask shows. */
+  private asked: { locale: string; bytes: number | null } | null = null;
+  /** The speech.fetch session downloading the model; null while none runs. */
+  private fetching: string | null = null;
   private _held = false;
   private session: string | null = null;
   private sessions = 0;
@@ -276,6 +295,7 @@ export class PushToTalk {
     this.helperCapable = running && Array.isArray(ops) && NEEDED_OPS.every((op) => ops.includes(op));
     if (!running) {
       this.helperEpoch += 1;
+      this.modelReady = false;
       if (this.registered !== null) {
         this.registered = null;
         // Neither the release nor the recording outlives the helper.
@@ -320,22 +340,43 @@ export class PushToTalk {
     void this.begin();
   }
 
+  /** 下载 or 重试 on the model's ask or failure: speech.fetch for the locale asked about, the download hint while it runs,
+   *  then the result. Nothing while one runs or no ask is shown. */
+  async download(): Promise<void> {
+    const asked = this.asked, shown = this.hint.state?.kind;
+    if (this.fetching !== null || asked === null || (shown !== 'downloadAsk' && shown !== 'downloadFailed')) return;
+    const session = `ptt-${++this.sessions}`;
+    this.fetching = session;
+    this.ports.log('VOICE asset_download');
+    this.emit((h) => h.downloading(0, 0, (asked.bytes ?? 0) / 1e6));
+    const reply = await this.ports.helper.request('speech.fetch', { session, locale: asked.locale });
+    this.fetching = null;
+    this.cancelDismissal?.();
+    if (!reply.ok) {
+      this.ports.log(`VOICE failed speech.fetch ${reply.error.code}`);
+      return this.emit((h) => h.downloadFailed(FETCH_FAILED[reply.error.code] ?? '下载出错'));
+    }
+    this.ports.log('VOICE model_fetched');
+    this.modelReady = true;
+    this.asked = null;
+    this.emit((h) => h.downloaded());
+    this.dismissLater();
+  }
+
   /** A helper event. */
   event(name: string, data: Record<string, unknown>): void {
     if (name === 'ptt.down') return this.pressed();
     if (name === 'ptt.up') return this.released();
     if (name === 'ptt.typed') return this.typed();
+    if (name === 'speech.download' && data.session === this.fetching && this.fetching !== null && typeof data.fraction === 'number'
+      && typeof data.completed === 'number' && typeof data.total === 'number') {
+      // Read as bytes: the system's progress does not name its unit.
+      return this.emit((h) => h.downloading(data.fraction as number, data.completed as number / 1e6, data.total as number / 1e6));
+    }
     if (data.session !== this.session || this.session === null) return;
     const now = this.ports.now();
     if (name === 'mic.level' && typeof data.rms === 'number') this.emit((h) => h.level(data.rms as number, now));
     else if (name === 'speech.partial' && typeof data.text === 'string') this.emit((h) => h.transcript(data.text as string, now));
-    else if (name === 'speech.download' && typeof data.fraction === 'number' && typeof data.completed === 'number'
-      && typeof data.total === 'number') {
-      if (!this.downloaded) this.ports.log('VOICE asset_download');
-      this.downloaded = true;
-      // Read as bytes: the system's progress does not name its unit.
-      this.emit((h) => h.downloading(data.fraction as number, data.completed as number / 1e6, data.total as number / 1e6));
-    }
   }
 
   private sync(): void {
@@ -483,12 +524,16 @@ export class PushToTalk {
   }
 
   private async record(): Promise<void> {
+    // The model is still downloading: the press records nothing and the download hint stays.
+    if (this.fetching !== null) {
+      this.phase = 'idle';
+      return;
+    }
     this.phase = 'starting';
     this.cancelDismissal?.();
     this.emit((h) => h.press(this.pressedAt));
     const session = `ptt-${++this.sessions}`;
     this.session = session;
-    this.downloaded = false;
     const locale = await this.ports.locale();
     const releasedAt = this.releasedAt;
     if (releasedAt !== null) {
@@ -499,18 +544,19 @@ export class PushToTalk {
       this.emit((h) => h.discarded(HINT.tooShort, releasedAt));
       return this.dismissLater();
     }
+    if (!this.modelReady && !(await this.modelThere(locale))) {
+      this.session = null;
+      return;
+    }
     const reply = await this.ports.helper.request('mic.start', { session, locale, level_events: true });
     if (!reply.ok) {
       this.session = null;
-      return this.failed('mic.start', reply.error.code);
-    }
-    if (this.downloaded && this.releasedAt !== null) {
-      // Let go during the download, so nothing was meant to be recorded.
-      this.phase = 'stopping';
-      await this.ports.helper.request('mic.stop', { session, discard: true });
-      this.session = null;
-      this.phase = 'idle';
-      return this.emit((h) => h.dismiss());
+      if (reply.error.code !== 'model_missing') return this.failed('mic.start', reply.error.code);
+      // The model went after speech.model said ready: the same ask.
+      this.modelReady = false;
+      if (await this.modelThere(locale)) this.failed('mic.start', 'model_missing');
+      else this.ports.log('VOICE failed mic.start model_missing');
+      return;
     }
     this.phase = 'recording';
     this.emit((h) => h.recording(this.ports.now()));
@@ -583,6 +629,28 @@ export class PushToTalk {
       this.emit((h) => h.discarded(rejectedHint(error, runtime), releasedAt));
     }
     this.dismissLater();
+  }
+
+  /** speech.model for `locale`: true when the model is there. Else the press ends with the ask before its download, which
+   *  stays until 下载 or 以后再说, or with why it cannot record. */
+  private async modelThere(locale: string): Promise<boolean> {
+    const reply = await this.ports.helper.request('speech.model', { locale });
+    if (!reply.ok) {
+      this.failed('speech.model', reply.error.code);
+      return false;
+    }
+    const { state, bytes, source } = reply.result;
+    if (state === 'ready') return (this.modelReady = true);
+    if (state !== 'missing') {
+      this.failed('speech.model', 'locale_unsupported');
+      return false;
+    }
+    const asked = { locale, bytes: typeof bytes === 'number' ? bytes : null };
+    this.phase = 'idle';
+    this.asked = asked;
+    this.cancelDismissal?.();
+    this.emit((h) => h.ask(asked.bytes, typeof source === 'string' ? source : ''));
+    return false;
   }
 
   /** `op` failed before recording: `permission_denied` is the denied card, any other code a reason for `RESULT_LINGER_MS`. */

@@ -216,7 +216,7 @@ Join the QQ group "终末地集成智能体系统" to discuss usage and developm
 
 - [Pi](https://github.com/earendil-works/pi): the default agent kernel, built into the app.
 - [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS): the basis of the external speech synthesis service, which you deploy yourself; the app ships no model weights.
-- [SenseVoice](https://github.com/FunAudioLLM/SenseVoice): the speech recognition model behind push-to-talk on Windows, downloaded on first use.
+- [SenseVoice](https://github.com/FunAudioLLM/SenseVoice): the speech recognition model behind push-to-talk on Windows, downloaded on first use once you agree.
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/) (Huawei): the UI font; its licence is in `web/public/licenses/HarmonyOS-Sans-LICENSE.txt`.
 
 ## Unofficial fan project notice

@@ -9,8 +9,8 @@ import { priorityOf, type DesktopStackCard } from '../model';
 import body from './NoticeBody.module.css';
 import styles from './DesktopNotice.module.css';
 
-/** 语音提示卡（P3，stk）：按住说话的录音、结果（2.5 秒后自己走）和模型下载；语音合成模型下载前先问你，一直留着等你下载或以后再说；麦克风被拒、
- *  语音合成模型下载失败时一直留着，等你关掉、去设置或重试。 */
+/** 语音提示卡（P3，stk）：按住说话的录音、结果（2.5 秒后自己走）和模型下载；语音识别和语音合成模型下载前先问你，一直留着等你下载或以后再说；
+ *  麦克风被拒、模型下载失败时一直留着，等你关掉、去设置或重试。识别模型的下载由外壳去做，合成模型的由后台。 */
 export interface VoiceHintStackCardProps {
   card: Extract<DesktopStackCard, { variant: 'voice' }>;
   act: Act;
@@ -23,14 +23,17 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
   const denied = card.phase === 'mic_denied';
   const failed = card.phase === 'download_failed';
   const ask = card.phase === 'download_ask';
+  // The base model's download is agentd's; the recognition model's (`voice-hint`) the shell's.
+  const base = card.id === 'voice-base';
   const fraction = Math.max(0, Math.min(1, card.fraction ?? 0));
   const meta =
     card.phase === 'listening' && card.elapsed_s != null
       ? `${pad(Math.floor(card.elapsed_s / 60))}:${pad(card.elapsed_s % 60)}`
-      : card.phase === 'downloading' && card.total_mb != null
+      : card.phase === 'downloading' && card.total_mb
         ? `${Math.round(card.received_mb ?? 0)} / ${Math.round(card.total_mb)} MB`
         : undefined;
   const onRetry = () => {
+    if (!base) return act({ type: 'download', id: card.id });
     setRetry({ state: 'busy' });
     retryVoiceBase().then(
       () => setRetry({ state: 'idle' }),
@@ -41,7 +44,7 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
     <CardFrame cardId={card.id}>
       <HudCard
         title={card.title}
-        state={denied || failed ? 'failed' : card.phase === 'discarded' ? 'warning' : card.phase === 'sent' ? 'done' : 'running'}
+        state={denied || failed ? 'failed' : card.phase === 'discarded' ? 'warning' : card.phase === 'sent' || card.phase === 'downloaded' ? 'done' : 'running'}
         label={`语音：${card.title}`}
         eyebrow="Voice"
         priority={priorityOf(card)}

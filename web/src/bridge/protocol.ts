@@ -138,7 +138,9 @@ export type StackDecision =
   | { kind: 'cancel-question'; expected_version: number }
   | { kind: 'accept'; task_id: string; delivery_id: string; expected_revision: number; generation: number }
   /** agentd's reject takes no note: the native side sends `note` as a separate resume or continue. */
-  | { kind: 'reject'; task_id: string; delivery_id: string; expected_revision: number; generation: number; note?: string };
+  | { kind: 'reject'; task_id: string; delivery_id: string; expected_revision: number; generation: number; note?: string }
+  /** 下载 or 重试 on the voice hint's recognition model ask or failed download: the native side downloads it. */
+  | { kind: 'download' };
 
 /** One-time opaque handle; never a path string. */
 export interface PickedHandle {

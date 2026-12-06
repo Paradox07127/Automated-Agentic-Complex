@@ -84,6 +84,8 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
         if (kind === 'error' || kind === 'notice' || kind === 'delivery') void bridge.stack.collapse(a.id).catch(() => {});
         return;
       }
+      case 'download':
+        return void send(a.id, { kind: 'download' });
       case 'snooze':
         snoozeReminder(a.commitment, a.minutes).then(
           (due) => {

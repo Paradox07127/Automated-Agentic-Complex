@@ -11,7 +11,7 @@ imported); this file holds the macOS replay of examples/ok-*.ndjson and its answ
   windows.at_point with titles and ax.hit_chain look off every screen; every other ax.* op names the replay, which has
   no window; attention.sample reads no titles; browser.front_tab names an app id nobody has; clipboard.read reads a
   private pasteboard (AC_HELPER_PASTEBOARD), never the user's clipboard; capture.window and ocr.recognize name a window
-  nobody has; every helper records a synthetic tone in place of the microphone (AC_HELPER_MIC_SYNTHETIC); ptt.register takes right_option or a combo nobody uses, never the fixtures';
+  nobody has; speech.fetch names a locale SpeechTranscriber lacks, so no speech assets are downloaded; every helper records a synthetic tone in place of the microphone (AC_HELPER_MIC_SYNTHETIC); ptt.register takes right_option or a combo nobody uses, never the fixtures';
 - the AX ops and input.watch answer permission_denied when the helper lacks the Accessibility grant (read first with
   permissions.status), and otherwise succeed or answer one of their own errors; the screen and right_option ops follow
   the Screen Recording and Input Monitoring grants the same way;
@@ -20,7 +20,7 @@ imported); this file holds the macOS replay of examples/ok-*.ndjson and its answ
   checked, mic.start twice, mic.stop twice, the same combo twice and a combo another helper holds), and an op-table
   sweep that knows which ops need the grant;
 - each watch's first event follows its answer (AC_HELPER_WATCH_PROBE); ptt.typed comes inside a right_option hold
-  (AC_HELPER_PTT_PROBE, a scripted key state) and speech.download before mic.start's answer (AC_HELPER_DOWNLOAD_PROBE);
+  (AC_HELPER_PTT_PROBE, a scripted key state) and speech.download before speech.fetch's answer (AC_HELPER_DOWNLOAD_PROBE);
 - control.listen and control.respond over a socket in a temporary directory the replay connects to itself, and
   control.observe, control.act and control.read on the replay's own window (ac-helper-testwindow, a panel that never
   takes focus) under AC_HELPER_INPUT_RECORD, so that no input is posted; ax.watch's watch ids, reads at subscription,
@@ -170,6 +170,8 @@ def wanted_error(op, params, trusted, helper=None):
         return 'conn_gone'  # nothing connects to the fixture's endpoint
     if op == 'browser.front_tab':
         return 'process_gone'
+    if op == 'speech.fetch':
+        return 'locale_unsupported'
     if op in ('capture.window', 'ocr.recognize') and 'window_id' in params:
         return 'window_gone' if granted('screenRecording') else 'permission_denied'
     if op == 'ptt.register':
@@ -210,6 +212,8 @@ def aim(request, helper):
         params['window_id'] = ABSENT_WINDOW
     elif op == 'mic.start':
         params['transcribe'] = False  # the synthetic tone, with no recognizer behind it
+    elif op == 'speech.fetch':
+        params['locale'] = 'xx-YY'  # SpeechTranscriber has none: nothing is downloaded
     elif op == 'ptt.register' and params['combo'] != 'right_option' and combo_ok(params['combo']):
         params['combo'] = REPLAY_COMBO
     elif op == 'control.observe':
@@ -337,6 +341,9 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
     elif op == 'mic.stop':
         checks.expect(result.get('session') == params['session'] and result.get('text') == ''
                       and result.get('duration_ms', -1) >= 0, f'{name} answers without a transcript', f'result {shape(result)}')
+    elif op == 'speech.model':
+        checks.expect(result.get('state') in ('ready', 'missing', 'unsupported') and result.get('bytes') is None
+                      and result.get('source') == 'apple', f'{name} answers the system\'s assets', f'result {result}')
     elif op == 'ptt.register':
         checks.expect(result == {'registered': True}, f'{name} registers', f'result {result}')
     elif op == 'ptt.unregister':
@@ -525,13 +532,20 @@ def media_checks(exe, checks):
     checks.expect(code(got) == 'not_recording', 'a second mic.stop answers not_recording', f'answer {shape(got)!r:.200}')
     got = ask('mic.start', {'session': 'm-3', 'locale': 'xx-YY'})
     checks.expect(code(got) == 'locale_unsupported', 'mic.start in a locale SpeechTranscriber lacks', f'answer {shape(got)!r:.200}')
+    got = ask('speech.model', {'locale': 'xx-YY'})
+    checks.expect(got.get('result') == {'state': 'unsupported', 'bytes': None, 'source': 'apple'},
+                  'speech.model in a locale SpeechTranscriber lacks', f'answer {shape(got)!r:.200}')
+    model = ask('speech.model', {'locale': 'en-US'})
+    ready = model.get('result', {}).get('state') == 'ready'
     got = ask('mic.start', {'session': 'm-4', 'locale': 'en-US'})
-    checks.expect(got.get('result', {}).get('locale') == 'en-US', 'mic.start with the recognizer on the tone',
-                  f'answer {shape(got)!r:.200}')
-    helper.events_named('speech.partial', 0.5)
-    got = ask('mic.stop', {'session': 'm-4'})
-    checks.expect(got.get('ok') is True and isinstance(got['result'].get('text'), str), 'mic.stop waits for the transcript',
-                  f'answer {shape(got)!r:.200}')
+    checks.expect(got.get('result', {}).get('locale') == 'en-US' if ready else code(got) == 'model_missing',
+                  'mic.start with the recognizer on the tone, or model_missing while speech.model says the assets are not',
+                  f'speech.model {model.get("result")}, answer {shape(got)!r:.200}')
+    if ready:
+        helper.events_named('speech.partial', 0.5)
+        got = ask('mic.stop', {'session': 'm-4'})
+        checks.expect(got.get('ok') is True and isinstance(got['result'].get('text'), str), 'mic.stop waits for the transcript',
+                      f'answer {shape(got)!r:.200}')
     got = ask('attention.sample', {})
     checks.expect(got.get('result', {}).get('mic_active') in (True, False, None), 'attention.sample after the recording',
                   f'answer {shape(got)!r:.200}')
@@ -1150,8 +1164,8 @@ def watch_order_checks(exe, checks, trusted):
 
 def voice_probe_checks(exe, checks):
     """ptt.typed and speech.download without a key pressed or a model downloaded: with AC_HELPER_PTT_PROBE right_option's
-    poll reads a scripted hold with a key typed inside it; with AC_HELPER_DOWNLOAD_PROBE mic.start sends one
-    speech.download before its answer, and none after it."""
+    poll reads a scripted hold with a key typed inside it; with AC_HELPER_DOWNLOAD_PROBE speech.fetch, of a locale
+    SpeechTranscriber lacks, sends one speech.download before its answer, and none after it."""
     os.environ.update(AC_HELPER_PTT_PROBE='1', AC_HELPER_DOWNLOAD_PROBE='1')
     try:
         helper = Helper(exe)
@@ -1167,7 +1181,7 @@ def voice_probe_checks(exe, checks):
     checks.expect(got.get('result') == {'registered': True} and names == ['ptt.down', 'ptt.typed', 'ptt.up'],
                   'ptt.typed comes once between ptt.down and ptt.up of a right_option hold with a key typed', f'events {names}')
     helper.request({'v': PROTOCOL, 'id': 3, 'op': 'ptt.unregister', 'params': {}})
-    line = json.dumps({'v': PROTOCOL, 'id': 4, 'op': 'mic.start', 'params': {'session': 'd-1', 'locale': 'en-US', 'transcribe': False}},
+    line = json.dumps({'v': PROTOCOL, 'id': 4, 'op': 'speech.fetch', 'params': {'session': 'd-1', 'locale': 'xx-YY'}},
                       separators=(',', ':'))
     helper.transcript.append(line + '\n')
     helper.send(line.encode('utf-8') + b'\n')
@@ -1182,10 +1196,9 @@ def voice_probe_checks(exe, checks):
         else:
             answer = message
     after = helper.events_named('speech.download', 0.5)
-    checks.expect(bool(answer and answer.get('ok')) and after == []
+    checks.expect((answer or {}).get('error', {}).get('code') == 'locale_unsupported' and after == []
                   and [(m['event'], m['data']) for m in before] == [('speech.download', {'session': 'd-1', 'fraction': 0.5, 'completed': 1, 'total': 2})],
-                  'speech.download comes before mic.start\'s answer and not after it', f'before {before}, {len(after)} after')
-    helper.request({'v': PROTOCOL, 'id': 5, 'op': 'mic.stop', 'params': {'session': 'd-1', 'discard': True}})
+                  'speech.download comes before speech.fetch\'s answer and not after it', f'before {before}, {len(after)} after')
     checks.expect(helper.exit_code() == 0, 'voice probe session exit', '')
     problem = win.validate.check(helper.transcript, win.SPEC)
     checks.expect(problem is None, 'voice probe session validate.check', problem)

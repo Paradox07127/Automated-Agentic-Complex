@@ -169,4 +169,41 @@ final class MediaTests: XCTestCase {
         XCTAssertTrue(Mic.isCurrent(second))
         Mic.release(second)
     }
+
+    /// The system's speech assets as speech.model words them: installed is ready, one it can fetch or is fetching is
+    /// missing, of no size the helper knows, from Apple.
+    @available(macOS 26, *)
+    func testSpeechModelWordsTheAssetStatus() {
+        XCTAssertEqual(SpeechModel.state(.installed), "ready")
+        XCTAssertEqual(SpeechModel.state(.supported), "missing")
+        XCTAssertEqual(SpeechModel.state(.downloading), "missing")
+        XCTAssertEqual(SpeechModel.state(.unsupported), "unsupported")
+        guard case let .success(result) = SpeechModel.model(["locale": "xx-YY"], { false }) else {
+            return XCTFail("speech.model of a locale SpeechTranscriber lacks did not answer")
+        }
+        XCTAssertEqual(result["state"] as? String, "unsupported")
+        XCTAssertTrue(result["bytes"] is NSNull)
+        XCTAssertEqual(result["source"] as? String, "apple")
+    }
+
+    /// speech.fetch of a locale SpeechTranscriber lacks fetches nothing; its speech.download goes only until it answers.
+    @available(macOS 26, *)
+    func testSpeechFetchSendsItsDownloadOnlyUntilItAnswers() {
+        guard case let .failure(code, _, _) = SpeechModel.fetch(["session": "f-none", "locale": "xx-YY"]) else {
+            return XCTFail("speech.fetch of a locale SpeechTranscriber lacks succeeded")
+        }
+        XCTAssertEqual(code, "locale_unsupported")
+        let sent = Recorder()
+        Events.connect { name, data, live in
+            if name == "speech.download", live() { sent.add(data["session"] as? String ?? "") }
+        }
+        defer { Events.connect { _, _, _ in } }
+        let fetch = SpeechModel.Answering()
+        let progress = Progress(totalUnitCount: 4)
+        progress.completedUnitCount = 1
+        SpeechModel.progress("f-1", progress, fetch)
+        fetch.end()
+        SpeechModel.progress("f-1", progress, fetch)
+        XCTAssertEqual(sent.names, ["f-1"])
+    }
 }
