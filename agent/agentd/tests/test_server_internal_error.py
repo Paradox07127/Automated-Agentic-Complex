@@ -1,5 +1,8 @@
 import http.client
 import io
+import socket
+import struct
+import time
 import unittest
 import unittest.mock
 
@@ -53,6 +56,19 @@ class InternalErrorTest(unittest.TestCase):
         second.read()
         conn.close()
         self.assertEqual((first.status, second.status), (500, 200))
+
+    def test_a_client_resetting_a_kept_alive_connection_logs_no_traceback(self):
+        with unittest.mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+            conn.request("GET", "/state", headers={"Authorization": f"Bearer {UI}"})
+            conn.getresponse().read()
+            # SO_LINGER 0 closes with a reset, as Windows clients drop an idle kept-alive connection.
+            conn.sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            conn.close()
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and "Exception occurred" not in stderr.getvalue():
+                time.sleep(0.05)
+            self.assertNotIn("Traceback", stderr.getvalue())
 
 
 if __name__ == "__main__":

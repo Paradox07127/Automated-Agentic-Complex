@@ -73,7 +73,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
   const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roles?.some((c) => c.active);
   const ch = inactive ? undefined : currentOf(roles, host.current);
   const current = ch?.id ?? '';
-  const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null });
+  const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null && host.shown != null });
   const offline = host.avatar?.state != null && RUNTIME_DOWN.has(host.avatar.state);
   const switching = host.switching || shell?.sw.phase === 'running';
   const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: () => getBridge().mmd.list(), enabled: canAvatar });

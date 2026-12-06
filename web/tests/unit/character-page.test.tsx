@@ -229,6 +229,28 @@ describe('character · availability and refetches', () => {
     await waitFor(() => expect(screen.queryByText('角色未运行')).toBeNull());
   });
 
+  it('reads her motions once the renderer shows her, not while it is still connecting', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    const connected = await bridge.app.runtime();
+    vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...connected, character: { ...connected.character, shown: null } });
+    let push: (s: RuntimeSnapshot) => void = () => {};
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => {
+      push = cb;
+      return () => {};
+    });
+    // The shell refuses the read until the renderer has said hello.
+    let shown = false;
+    const read = bridge.avatar.actions;
+    vi.spyOn(bridge.avatar, 'actions').mockImplementation(() => (shown ? read() : Promise.reject({ code: 'failed', detail: '角色还没连上' })));
+    await mount('&demo=ok&pane=motion');
+    await screen.findByRole('group', { name: '角色头像' });
+    shown = true;
+    await act(async () => push(connected));
+    expect(await screen.findByRole('grid', { name: '全部动作' })).toBeTruthy();
+    expect(screen.queryByText(/读取动作失败/)).toBeNull();
+  });
+
   it('keeps the operator and its unsaved switches when a roster reread fails, and says so', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = bridge;

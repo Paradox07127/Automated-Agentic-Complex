@@ -150,7 +150,7 @@ export function CharacterPage() {
   const her = inactive ? undefined : currentOf(roster?.filter((c) => !c.damaged), host.current);
   const cur = her?.id ?? '';
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
-  const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null });
+  const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null && host.shown != null });
   const qc = useQueryClient();
   // An imported motion added, renamed or removed rebuilt her pack: 编排 reads its graph and pools again.
   const packRebuilt = () => {

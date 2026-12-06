@@ -2,6 +2,7 @@
 from collections import OrderedDict, deque
 from http.server import ThreadingHTTPServer
 import json
+import sys
 import threading
 import time
 
@@ -106,6 +107,11 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
     # A page opens several independent reads at once. Buffer that burst until accept() catches up.
     request_queue_size = max(32, ThreadingHTTPServer.request_queue_size)
     no_character = False  # main(): the library has no character; api.handler.CHARACTER_ROUTES answer 409 no_character
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, ConnectionAbortedError)):
+            return  # the client dropped the connection; Windows clients reset idle kept-alive ones
+        super().handle_error(request, client_address)
 
     @property
     def trace(self):
