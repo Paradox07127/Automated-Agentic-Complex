@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from agentic_complex_build.motion_graph import graph  # noqa: E402
 
 CLIPS = {  # name -> (length, loop, stance start, stance end, intent-motion-map row)
