@@ -19,7 +19,8 @@
 
 .fact {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  /* As wide as the longest label, 未映射表情, on one line. */
+  grid-template-columns: 60px minmax(0, 1fr);
   align-items: baseline;
   gap: 12px;
   padding: 8px 0;
@@ -140,7 +141,6 @@
   }
 
   .fact {
-    grid-template-columns: 40px minmax(0, 1fr);
     padding: 4px 0;
   }
 

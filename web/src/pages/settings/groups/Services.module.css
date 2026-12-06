@@ -49,7 +49,7 @@
 /* 接法 keeps one width on every card, whatever else the head holds. */
 .ctl > [data-variant='setting'] {
   flex: none;
-  width: 240px;
+  width: 256px;
 }
 
 .pid {

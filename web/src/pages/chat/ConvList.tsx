@@ -87,8 +87,8 @@ function Row({ c, on, now, icon, editing, onOpen, onMenu, onKey, onDone }: {
     <>
       <Icon name={icon} size={20} />
       <span className={styles.col}>
-        {editing ? <TitleBox c={c} onDone={onDone} /> : <span className={styles.title}>{c.title}</span>}
-        <span className={styles.pv}>{c.preview}</span>
+        {editing ? <TitleBox c={c} onDone={onDone} /> : <span className={styles.title} title={c.title}>{c.title}</span>}
+        <span className={styles.pv} title={c.preview}>{c.preview}</span>
       </span>
       <span className={styles.when}>{c.pinned ? <span className={styles.pin}>置顶</span> : whenOf(c.updated_at, now)}</span>
     </>

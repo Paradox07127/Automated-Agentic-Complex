@@ -352,6 +352,14 @@
   height: 26px;
 }
 
+/* A long name ends in an ellipsis; the cell's title holds it whole. */
+.tabs[data-variant='avatar'] .name {
+  display: block;
+  max-width: 8em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Step cells: a diamond at the top right, white done, hollow not reached, orange needs you, dashed skipped. */
 .step {
   position: absolute;

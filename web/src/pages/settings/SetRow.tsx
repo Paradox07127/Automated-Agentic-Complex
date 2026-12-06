@@ -86,14 +86,15 @@ function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, dis
             </span>
           )}
           {DEV.has(id) && <DevMark />}
+          {/* With the marks, so the control keeps its width while it shows. */}
+          {model.ok === id && (
+            <div className={styles.saved}>
+              <Receipt>已保存</Receipt>
+            </div>
+          )}
         </>
       }
-      control={
-        <>
-          {model.ok === id && <Receipt>已保存</Receipt>}
-          {control}
-        </>
-      }
+      control={control}
       indent={indent}
       tall={tall}
       wrap={wrap}

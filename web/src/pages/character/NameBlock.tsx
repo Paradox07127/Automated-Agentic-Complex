@@ -129,7 +129,9 @@ export function NameBlock(p: NameBlockProps) {
         <div className={styles.tags} data-g="tags">
           <span className={styles.tag}>
             <span className={styles.tagK}>当前状态</span>
-            {p.activity}
+            <span className={styles.tagV} title={p.activity}>
+              {p.activity}
+            </span>
           </span>
         </div>
       )}

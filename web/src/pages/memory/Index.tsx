@@ -22,10 +22,10 @@ export function Plate({ plate, selected, onClick }: { plate: PlateData | null; s
       <span className={styles.halo} aria-hidden="true" />
       <MicroLabel>You / Profile</MicroLabel>
       <span className={styles.who}>
-        <b>{plate == null ? '—' : (plate.name ?? '尚未记录您的称呼')}</b>
+        <b title={plate?.name ?? undefined}>{plate == null ? '—' : (plate.name ?? '尚未记录您的称呼')}</b>
         {plate?.name != null && <small>当前使用的称呼</small>}
       </span>
-      <span className={styles.pkv}>{none ? '在对话中提及一次即可自动记录' : fields}</span>
+      <span className={styles.pkv} title={none ? undefined : fields}>{none ? '在对话中提及一次即可自动记录' : fields}</span>
     </button>
   );
 }

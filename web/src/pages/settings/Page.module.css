@@ -62,9 +62,9 @@
   padding: var(--ef-sp-16) var(--ef-space-page) var(--ef-sp-32);
 }
 
-/* The smallest window (925×515): a 230 control column, the descriptions folded into ⓘ. */
+/* A narrow window: a 272 control column, wide enough for 本机命令 among four segments and 搜索并读网页 among three; the descriptions folded into ⓘ. */
 @container setp (max-width: 1040px) {
   .inner {
-    --cw: 230px;
+    --cw: 272px;
   }
 }

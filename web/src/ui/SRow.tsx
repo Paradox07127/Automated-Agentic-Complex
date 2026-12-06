@@ -73,7 +73,7 @@ export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 
           {modified && <ModLine id={modId} />}
         </div>
         {desc != null && (
-          <div id={descId} className={styles.d} data-tone={descTone}>
+          <div id={descId} className={styles.d} data-tone={descTone} title={typeof desc === 'string' ? desc : undefined}>
             {desc}
           </div>
         )}

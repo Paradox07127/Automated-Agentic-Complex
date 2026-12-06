@@ -34,7 +34,7 @@ export function CharCard({ box, name, en, head, doing, meta, compact, onClick }:
             <CharacterArt src={head ?? undefined} kind="head" w={size} h={size} fallback={<Icon name="user" size={24} />} />
           </span>
           <span className={styles.charText}>
-            <b className={styles.charName}>{name}</b>
+            <b className={styles.charName} title={name}>{name}</b>
             {en !== false && <span className={styles.charEn}>{en || 'Operator'}</span>}
             {doing && (
               <span className={styles.charDoing} title={doing}>

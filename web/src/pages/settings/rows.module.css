@@ -115,6 +115,10 @@
   transform: rotate(45deg);
 }
 
+.saved {
+  flex: none;
+}
+
 .hl {
   animation: flash 1.6s var(--ef-ease-g-fade) both;
 }

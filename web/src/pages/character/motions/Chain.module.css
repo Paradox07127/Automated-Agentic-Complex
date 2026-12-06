@@ -23,11 +23,13 @@
   font-size: 13px;
 }
 
+/* A narrow pane puts the legend on its own line under the switch. */
 .mode {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: var(--ef-sp-6) 14px;
 }
 
 .legend {

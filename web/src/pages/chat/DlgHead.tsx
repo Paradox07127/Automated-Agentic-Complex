@@ -11,7 +11,7 @@ export function DlgHead({ title }: { title: string }) {
         <i />
         <i />
       </span>
-      <span className={styles.who}>{title}</span>
+      <span className={styles.who} title={title}>{title}</span>
       <span className={styles.band} aria-hidden="true">
         <svg viewBox="0 0 420 58" preserveAspectRatio="xMaxYMid slice">
           <defs>

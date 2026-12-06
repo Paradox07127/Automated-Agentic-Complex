@@ -104,14 +104,17 @@
   border-radius: 50%;
 }
 
+/* A long name keeps the line; 当前使用的称呼 moves under it. */
 .who {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  column-gap: 8px;
   align-items: baseline;
   min-width: 0;
 }
 
 .who b {
+  max-width: 100%;
   overflow: hidden;
   font: 700 24px / 30px var(--ef-font-sans);
   white-space: nowrap;
