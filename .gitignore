@@ -99,6 +99,8 @@ module-cache/
 # Local data and runtime state
 /.local/
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.sqlite3
 *.db
 
