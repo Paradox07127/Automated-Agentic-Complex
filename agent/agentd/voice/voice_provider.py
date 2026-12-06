@@ -234,7 +234,7 @@ class EngineVoice(VoiceProvider):
         self._apply(lambda s, now: step(s, event, now, reason=why, retry_after=retry_after))
 
     def voiced(self):
-        """Until the base model is ready a line is text only; only retry_base starts its download."""
+        """Until the base model is ready a line is text only; only retry_base or import_base starts its download."""
         if self.base is None:
             return True
         return self._base_name() == "ready"
@@ -243,6 +243,11 @@ class EngineVoice(VoiceProvider):
         """Starts the base model's download, the user's ask, when it is absent or failed."""
         if self.base.state().name in ("absent", "failed"):
             self._fetch_base()
+
+    def import_base(self, folder):
+        """Starts copying the base model's files from folder, the user's ask, when it is absent or failed."""
+        if self.base.state().name in ("absent", "failed"):
+            self._fetch_base(folder)
 
     def _base_name(self):
         """The base model's state name; while it is absent the voice state asks for its download."""
@@ -253,12 +258,15 @@ class EngineVoice(VoiceProvider):
             self._apply(lambda s, now: step(s, "base_absent", now, bytes_total=total, sources=sources))
         return name
 
-    def _fetch_base(self):
+    def _fetch_base(self, folder=None):
         with self._base_lock:
             running = self.base.state().name in ("downloading", "verifying")
             if running and self._base_watch is not None and self._base_watch.is_alive():
                 return
-            self.base.start()
+            if folder is None:
+                self.base.start()
+            else:
+                self.base.start(source=folder)
             self._base_watch = threading.Thread(target=self._watch_base, name="voice-base-watch", daemon=True)
             self._base_watch.start()
 

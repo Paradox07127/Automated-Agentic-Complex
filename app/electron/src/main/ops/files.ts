@@ -7,7 +7,7 @@ import { agentdError, isExportPath } from '../../common/routes.ts';
 import type { Ops, OpsContext } from './context.ts';
 
 const FILE_PURPOSES = ['runtime_executable', 'scope_file', 'mocap_video'];
-const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd'];
+const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base'];
 
 export function filesOps(ctx: OpsContext): Ops {
   const pick = (file: boolean): Ops[string] => async ([options], page) => {

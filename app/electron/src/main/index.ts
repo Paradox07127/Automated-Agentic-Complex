@@ -1031,11 +1031,13 @@ async function confirm(text: string): Promise<boolean> {
 
 /** workspace.py READ_SUFFIXES: agentd reads no other type. */
 const FOLDER_PROMPTS: Record<string, string> = { scope_root: '选择角色可以读取的文件夹', scope_output: '选择角色写入产物的文件夹',
-  session_cwd: '选择会话的工作目录' };
+  session_cwd: '选择会话的工作目录', voice_base: '选择放着底模文件的文件夹' };
 
 async function pick(properties: ('openFile' | 'openDirectory')[], message: string, filters?: { name: string; extensions: string[] }[]) {
   const options = { properties, message, buttonLabel: '选择', filters };
-  const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+  // A sheet on a hidden main window never shows; a desktop card asks while the main window may be hidden.
+  const parent = mainWindow?.isVisible() ? mainWindow : null;
+  const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
   return result.canceled ? null : result.filePaths[0] ?? null;
 }
 

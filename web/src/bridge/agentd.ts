@@ -1,7 +1,7 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
 import { AGENTD_ROUTES } from './agentd-routes.generated';
 import { getBridge } from './index';
-import type { AgentdHeaders, AgentdResponse, HttpMethod } from './protocol';
+import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
 import type { WireComponents } from './components';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireVoice, WireVoiceBase, WireVoicePreview, WireVoiceReference, WireVoiceTest, WireVoiceTuning } from '../domain/wire';
 
@@ -104,6 +104,9 @@ export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
 
 /** Downloads the TTS base model again after a failure (main and stack). */
 export const retryVoiceBase = () => post<WireVoiceBase>('/voice/base/retry');
+
+/** Copies the TTS base model's files from a picked folder, checked like a download (main and stack). */
+export const importVoiceBase = (folder: PickedHandle) => post<WireVoiceBase>('/voice/base/import', { folder });
 
 /** Synthesizes a short line on `url` (or the running address) without playing it (main surface only). */
 export const testVoice = (body: { url?: string; token?: string }) => post<WireVoiceTest>('/voice/test', body);

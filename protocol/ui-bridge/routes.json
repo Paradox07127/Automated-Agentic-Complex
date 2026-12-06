@@ -117,6 +117,7 @@
   {"method": "POST", "path": "/speech/playback", "class": "host_only", "surfaces": [], "plugin": "voice"},
   {"method": "POST", "path": "/voice/reset", "class": "write", "surfaces": ["main", "onboarding"], "plugin": "voice"},
   {"method": "POST", "path": "/voice/base/retry", "class": "write", "surfaces": ["main", "stack"], "plugin": "voice"},
+  {"method": "POST", "path": "/voice/base/import", "class": "write", "surfaces": ["main", "stack"], "plugin": "voice"},
   {"method": "POST", "path": "/components/refresh", "class": "write", "surfaces": ["main"]},
   {"method": "POST", "path": "/components/install", "class": "write", "surfaces": ["main"]},
   {"method": "POST", "path": "/components/remove", "class": "write", "surfaces": ["main"]},

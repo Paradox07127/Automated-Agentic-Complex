@@ -124,7 +124,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - 所有声线跑在设置「合成档位」（`--gsv-variant`）选的底模上，角色包里的 AR 两档通用。流式 `/tts` 按档位带步数和 cfg：v5turbo 4 步、cfg 0；v5dev 32 步、cfg 1.3。v5dev 用底模里自己的 cond、DiT 和参考编码器（`gsv-v5dev-*.gguf`），这三个文件只在选 v5dev 时下载。agentd 在一句开始前和流结束时各读一次 `gsv_server` 的 `GET /metrics`，失败计数变了就把这句判为 `synthesis_failed`。
 - 每个角色的声线注册为 `<底模目录>/voices/<角色>-<语言>/manifest.json`：AR 用包里文件的绝对路径，其余模型用底模里的文件。
 - 共用底模按 `voice/gsv_base_manifest.json`（钉在 gsv.cpp 作者 Hugging Face 仓库的一个提交上）下载到 `<支持目录>/voice-base/<清单版本>/`。支持目录是默认 agentd 状态目录的上一级，Windows 上在 `%LOCALAPPDATA%` 下。第一次要朗读时才开始下载：断点续传，逐个文件校验 sha256，`tar.gz` 解到同一目录。下载完成前回复只出文字，桌面卡片显示进度。
-- `GET /voice/base` 返回 `{state, fraction, bytes_done, bytes_total, reason}`；`POST /voice/base/retry` 重新下载缺失或失败的文件。当前声音不用底模时两者都回 404 `no_base`。
+- `GET /voice/base` 返回 `{state, fraction, bytes_done, bytes_total, reason}`；`POST /voice/base/retry` 重新下载缺失或失败的文件；`POST /voice/base/import {folder}` 不联网，从该文件夹（最多往下 4 层）按文件名和大小找底模文件，复制后像下载一样核对 sha256，仍缺的文件让状态以 `import_missing:<个数>` 失败。当前声音不用底模时三者都回 404 `no_base`。
 
 ## 组件
 

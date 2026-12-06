@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { retryVoiceBase } from '../../../bridge/agentd';
+import { getBridge } from '../../../bridge';
+import { importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../bridge/services';
@@ -298,6 +299,20 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
       () => reload('diag'),
       (e) => model.notify({ message: `下载底模失败：${failure(e).text}`, severity: 'danger', persistent: true }),
     );
+  const importBase = async () => {
+    const folder = await getBridge().files.pickFolder({ purpose: 'voice_base' });
+    if (!folder) return;
+    await importVoiceBase(folder).then(
+      () => reload('diag'),
+      (e) => model.notify({ message: `导入底模失败：${failure(e).text}`, severity: 'danger', persistent: true }),
+    );
+  };
+  const missing = diag.voice?.reason?.match(/^base_failed:import_missing:(\d+)$/)?.[1];
+  const importBtn = (
+    <Btn disabled={run.disabled} disabledReason={OFF_REASON} onClick={() => void importBase()}>
+      从文件夹导入
+    </Btn>
+  );
 
   return (
     <Card
@@ -359,10 +374,14 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
                 id="voiceBase"
                 title="底模"
                 desc={`未下载 │ ${diag.voiceBaseAsk}`}
+                info="也可以先用别的方式下载这些文件放进一个文件夹再导入：Hugging Face 上 KakaruHayate/GSV.CPP 仓库里的文件，和 GitHub 上 r9y9/open_jtalk 发布的 open_jtalk_dic_utf_8-1.11.tar.gz。"
                 control={
-                  <Btn disabled={run.disabled} disabledReason={OFF_REASON} onClick={retryBase}>
-                    下载
-                  </Btn>
+                  <>
+                    {importBtn}
+                    <Btn disabled={run.disabled} disabledReason={OFF_REASON} onClick={retryBase}>
+                      下载
+                    </Btn>
+                  </>
                 }
               />
             )}
@@ -373,12 +392,15 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
               <SetRow
                 id="voiceBase"
                 title="底模"
-                desc="底模下载失败"
+                desc={missing ? `文件夹里缺 ${missing} 个底模文件` : '底模下载失败'}
                 descTone="bad"
                 control={
-                  <Btn disabled={run.disabled} disabledReason={OFF_REASON} onClick={retryBase}>
-                    重试
-                  </Btn>
+                  <>
+                    {importBtn}
+                    <Btn disabled={run.disabled} disabledReason={OFF_REASON} onClick={retryBase}>
+                      重试
+                    </Btn>
+                  </>
                 }
               />
             )}

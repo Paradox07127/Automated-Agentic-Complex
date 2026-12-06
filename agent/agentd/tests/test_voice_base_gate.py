@@ -1,6 +1,6 @@
 """An engine that runs from the shared TTS base model: until the base is ready her lines are text only, the voice state
 asks for its download while it is absent and reports its progress or failure, and GET /voice/base and
-POST /voice/base/retry read and start it."""
+POST /voice/base/retry and /voice/base/import read and start it."""
 from argparse import Namespace
 import http.client
 import json
@@ -25,17 +25,18 @@ MANIFEST = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", "0"
 
 
 class FakeBase:
-    """A BaseModel double whose state the test sets; start() counts and begins a download at 0."""
+    """A BaseModel double whose state the test sets; start() counts, records its source and begins a download at 0."""
     manifest = MANIFEST
 
     def __init__(self, name="absent"):
-        self.now, self.starts = State(name), 0
+        self.now, self.starts, self.sources = State(name), 0, []
 
     def state(self):
         return self.now
 
-    def start(self):
+    def start(self, source=None):
         self.starts += 1
+        self.sources.append(source)
         self.now = State("downloading", fraction=0.0)
 
 
@@ -99,6 +100,23 @@ class BaseGateTest(unittest.TestCase):
         base.now = State("failed", reason="sha256:b.bin")
         wire = support.until(self, lambda: (w := voice.state().wire(voice.clock()))["reason"] != "base_downloading" and w)
         self.assertEqual((wire["state"], wire["reason"]), ("unreachable", "base_failed:sha256:b.bin"))
+
+    def test_an_import_starts_from_the_folder_and_reports_what_is_missing(self):
+        base = FakeBase()
+        voice = base_voice(base)
+        voice.import_base("/picked")
+        self.assertEqual((base.starts, base.sources), (1, ["/picked"]))
+        voice.import_base("/again")
+        self.assertEqual(base.starts, 1, "a running import is not started twice")
+        base.now = State("failed", reason="import_missing:2")
+        wire = support.until(self, lambda: (w := voice.state().wire(voice.clock()))["reason"] != "base_downloading" and w)
+        self.assertEqual((wire["state"], wire["reason"]), ("unreachable", "base_failed:import_missing:2"))
+        voice.import_base("/third")
+        self.assertEqual(base.sources, ["/picked", "/third"])
+        base.now = State("ready")
+        support.until(self, lambda: voice.state().reason is None)
+        voice.import_base("/fourth")
+        self.assertEqual(base.starts, 2, "a ready base is not imported again")
 
     def test_the_base_wire(self):
         base = FakeBase()
@@ -229,6 +247,19 @@ class ServerBaseGateTest(FeedServerCase):
         self.assertEqual(self.request("GET", "/voice/base")[1]["reason"], "download:a.bin")
         status, body = self.request("POST", "/voice/base/retry")
         self.assertEqual((status, body["state"], self.base.starts), (200, "downloading", 1))
+        self.assertEqual(self.base.sources, [None])
+
+    def test_the_import_route_checks_the_folder_and_starts_the_import(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        (Path(folder.name) / "file").write_bytes(b"x")
+        for body in ({}, {"folder": 1}, {"folder": str(Path(folder.name) / "none")},
+                     {"folder": str(Path(folder.name) / "file")}):
+            with self.subTest(body=body):
+                self.assertEqual(self.request("POST", "/voice/base/import", body), (400, {"error": "invalid_payload"}))
+        self.assertEqual(self.base.starts, 0)
+        status, body = self.request("POST", "/voice/base/import", {"folder": folder.name})
+        self.assertEqual((status, body["state"], self.base.sources), (200, "downloading", [folder.name]))
 
     def test_routes_without_a_base_are_404(self):
         for voice in (NoVoice(), EngineVoice(FakeRelay())):
@@ -236,6 +267,8 @@ class ServerBaseGateTest(FeedServerCase):
             with self.subTest(voice=type(voice).__name__):
                 self.assertEqual(self.request("GET", "/voice/base"), (404, {"error": "no_base"}))
                 self.assertEqual(self.request("POST", "/voice/base/retry"), (404, {"error": "no_base"}))
+                self.assertEqual(self.request("POST", "/voice/base/import", {"folder": str(Path.cwd())}),
+                                 (404, {"error": "no_base"}))
 
 
 if __name__ == "__main__":

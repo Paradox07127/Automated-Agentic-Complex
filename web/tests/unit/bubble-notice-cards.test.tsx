@@ -152,6 +152,32 @@ describe('the notice strip draws native voice and loading cards', () => {
     expect(collapse).toHaveBeenCalledWith('voice-base');
   });
 
+  it('从文件夹导入 on the base model cards picks a folder and asks agentd to import it; a cancelled pick sends nothing', async () => {
+    const b = mountBubble();
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'downloading' } });
+    const pick = vi.spyOn(b.bridge.files, 'pickFolder').mockResolvedValueOnce(null).mockResolvedValue({ handle: 'H1', displayName: 'gsv' });
+    await b.cards([voice({ id: 'voice-base', phase: 'download_ask', title: '要下载语音合成模型', text: '约 2.6 GB' })]);
+    const card = screen.getByRole('status', { name: '语音：要下载语音合成模型' });
+    await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '从文件夹导入' })));
+    expect(request).not.toHaveBeenCalled();
+    await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '从文件夹导入' })));
+    expect(pick).toHaveBeenCalledWith({ purpose: 'voice_base' });
+    expect(request.mock.calls.map((c) => [c[0], c[1], c[2]])).toEqual([['POST', '/voice/base/import', { folder: { handle: 'H1', displayName: 'gsv' } }]]);
+  });
+
+  it('offers 从文件夹导入 after the base model failed, says when the import failed, and never on the recognition model card', async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 404, body: { error: 'no_base' } });
+    vi.spyOn(b.bridge.files, 'pickFolder').mockResolvedValue({ handle: 'H1', displayName: 'gsv' });
+    await b.cards([voice({ id: 'voice-base', phase: 'download_failed', title: '语音合成模型下载失败', text: '文件夹里缺 3 个底模文件' })]);
+    const base = screen.getByRole('status', { name: '语音：语音合成模型下载失败' });
+    await flush(async () => fireEvent.click(within(base).getByRole('button', { name: '从文件夹导入' })));
+    expect(base.textContent).toContain('导入失败：');
+    await b.cards([voice({ id: 'voice-hint', phase: 'download_failed', title: '语音识别模型下载失败', text: '网络下载失败' })]);
+    const hint = screen.getByRole('status', { name: '语音：语音识别模型下载失败' });
+    expect(within(hint).queryByRole('button', { name: '从文件夹导入' })).toBeNull();
+  });
+
   it("says why 下载 failed on the ask", async () => {
     const b = mountBubble();
     vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 503, body: { error: 'no_tts' } });

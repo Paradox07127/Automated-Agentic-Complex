@@ -75,6 +75,8 @@ describe('voiceText', () => {
     expect(voiceText('unreachable', null, 'http_401')).toBe('无法连接：令牌无效');
     expect(voiceText('unreachable', 9, 'probe:http_503')).toBe('无法连接：服务暂不可用或模型未就绪 │ 9 秒后可重试');
     expect(voiceText('unreachable', null, 'connection_lost')).toBe('无法连接：连接断开');
+    expect(voiceText('unreachable', null, 'base_failed:download:gsv-ar-q8.gguf')).toBe('无法连接：底模下载失败');
+    expect(voiceText('unreachable', null, 'base_failed:import_missing:3')).toBe('无法连接：文件夹里缺 3 个底模文件');
     expect(voiceState(wire('off')).reason).toBeNull();
     expect(voiceState({ ...wire('off'), reason: 'start_failed' }).reason).toBe('start_failed');
   });

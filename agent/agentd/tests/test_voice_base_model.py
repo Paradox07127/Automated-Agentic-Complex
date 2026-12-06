@@ -91,6 +91,17 @@ class FileServer:
         self.server.server_close()
 
 
+class NoRequests:
+    """An opener that records each request an import must not make and fails it."""
+
+    def __init__(self):
+        self.requests = []
+
+    def open(self, request, **kwargs):
+        self.requests.append(request.full_url)
+        raise AssertionError(f"the import requested {request.full_url}")
+
+
 class BaseModelTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -120,10 +131,18 @@ class BaseModelTest(unittest.TestCase):
         (self.served / name).write_bytes(data)
         self.blobs[name] = data
 
-    def model(self, manifest=None, **kwargs):
+    def model(self, manifest=None, opener=None, **kwargs):
         manifest = manifest or self.manifest()
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}))
         return BaseModel(base_model.root_for(self.support, manifest), manifest, opener=opener, **kwargs)
+
+    def folder(self, name, files):
+        """A folder under the test's temp directory holding files {relative path: data}."""
+        folder = self.support.parent / name
+        for path, data in files.items():
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / path).write_bytes(data)
+        return folder
 
     def finish(self, model):
         return until(self, lambda: model.state().name in ("ready", "failed") and model.state(), timeout=10)
@@ -413,6 +432,90 @@ class BaseModelTest(unittest.TestCase):
         state = self.finish(model)
         self.assertEqual((state.name, state.reason), ("failed", "error:OSError"))
         self.assertEqual(list(outside.iterdir()), [])
+
+    def test_import_from_a_folder_laid_out_like_the_repo_unpacks_without_a_request(self):
+        self.serve("frontend/dic.tar.gz", tar_gz(({"name": "dic/sys.dic"}, b"dic"),))
+        self.serve("frontend/g2pw/config.py", b"x = 1\n")
+        manifest = self.manifest(unpack={"frontend/dic.tar.gz": "frontend/open_jtalk_dic"})
+        folder = self.folder("source", {f"downloads/GSV.CPP/{name}": data for name, data in self.blobs.items()})
+        progress, opener = [], NoRequests()
+        model = self.model(manifest, opener=opener, on_progress=lambda done, total: progress.append((done, total)))
+
+        model.start(source=folder)
+
+        self.assertEqual(self.finish(model).name, "ready")
+        self.assert_files(model)
+        self.assertEqual((model.root / "frontend/open_jtalk_dic/sys.dic").read_bytes(), b"dic")
+        total = sum(len(d) for d in self.blobs.values())
+        self.assertEqual(progress[-1], (total, total))
+        self.assertEqual((opener.requests, self.server.requests), ([], []))
+        self.assertEqual(self.model(manifest).state().name, "ready")
+
+    def test_import_from_a_flat_folder_matches_by_basename(self):
+        self.serve("frontend/g2pw/config.py", b"x = 1\n")
+        folder = self.folder("flat", {name.rsplit("/", 1)[-1]: data for name, data in self.blobs.items()})
+        model = self.model(opener=NoRequests())
+
+        model.start(source=folder)
+
+        self.assertEqual(self.finish(model).name, "ready")
+        self.assert_files(model)
+
+    def test_wrong_bytes_count_as_missing_and_a_second_import_fills_the_rest(self):
+        wrong = bytes(reversed(self.blobs["model.bin"]))
+        first = self.folder("first", {"model.bin": wrong, "config.json": self.blobs["config.json"]})
+        model = self.model(opener=NoRequests())
+
+        model.start(source=first)
+
+        state = self.finish(model)
+        self.assertEqual((state.name, state.reason), ("failed", "import_missing:1"))
+        self.assertFalse((model.root / "model.bin").exists())
+        self.assertEqual([p.name for p in model.root.rglob("*.partial")], [])
+        second = self.folder("second", {"a/model.bin": wrong, "b/model.bin": self.blobs["model.bin"]})
+        again = self.model(opener=NoRequests())
+        self.assertEqual(again.state().name, "absent")
+
+        again.start(source=second)
+
+        self.assertEqual(self.finish(again).name, "ready")
+        self.assert_files(again)
+
+    def test_import_looks_four_directory_levels_deep(self):
+        folder = self.folder("deep", {"1/2/3/4/model.bin": self.blobs["model.bin"],
+                                      "1/2/3/4/5/config.json": self.blobs["config.json"]})
+        model = self.model(opener=NoRequests())
+
+        model.start(source=folder)
+
+        state = self.finish(model)
+        self.assertEqual((state.name, state.reason), ("failed", "import_missing:1"))
+        self.assertEqual((model.root / "model.bin").read_bytes(), self.blobs["model.bin"])
+
+    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
+    def test_import_follows_no_link(self):
+        outside = self.folder("outside", dict(self.blobs))
+        folder = self.folder("linked", {})
+        folder.mkdir()
+        (folder / "model.bin").symlink_to(outside / "model.bin")
+        (folder / "dir").symlink_to(outside)
+        model = self.model(opener=NoRequests())
+
+        model.start(source=folder)
+
+        state = self.finish(model)
+        self.assertEqual((state.name, state.reason), ("failed", "import_missing:2"))
+
+    def test_import_space_check_counts_only_the_files_it_copies(self):
+        folder = self.folder("partly", {"config.json": self.blobs["config.json"]})
+        model = self.model(opener=NoRequests(),
+                           free_space=lambda path: base_model.SPACE_MARGIN + len(self.blobs["config.json"]))
+
+        model.start(source=folder)
+
+        state = self.finish(model)
+        self.assertEqual((state.name, state.reason), ("failed", "import_missing:1"))
+        self.assertEqual((model.root / "config.json").read_bytes(), self.blobs["config.json"])
 
 
 class GsvManifestTest(unittest.TestCase):

@@ -153,6 +153,8 @@ export function swapHandles(method: string, route: string, json: Record<string, 
     }
   } else if (key === 'POST /sessions') {
     if (body.cwd != null) body.cwd = path(body.cwd, 'session_cwd', 'cwd');
+  } else if (key === 'POST /voice/base/import') {
+    body.folder = path(body.folder, 'voice_base', 'folder');
   } else if (key === 'POST /say') {
     if ('cwd' in body) throw new HandleRequired('cwd');
   }

@@ -51,7 +51,7 @@
 ### Voice
 
 - **Voice input / Push-to-talk (macOS)**: Hold the right `Option` key to speak and release to send; speech recognition runs locally via macOS speech frameworks.
-- **Voice output (TTS)**: Replies are read aloud by the provider picked in Settings › 服务 › 语音合成 (Services › Speech synthesis), shared by all characters and switched to each character's voice: 「GPT-SoVITS 引擎」 synthesizes on this computer from the voice model in the character package (the first time it is needed, it asks you before it downloads a base model of about 2.6 GB), 「GPT-SoVITS 服务」 connects to a GPT-SoVITS you deploy. **When nothing can read a reply, it is shown as text only, with the reason under Settings › 交流 › 语音输出 (no system text-to-speech fallback).**
+- **Voice output (TTS)**: Replies are read aloud by the provider picked in Settings › 服务 › 语音合成 (Services › Speech synthesis), shared by all characters and switched to each character's voice: 「GPT-SoVITS 引擎」 synthesizes on this computer from the voice model in the character package (the first time it is needed, it asks you before it downloads a base model of about 2.6 GB; you can also get the files another way, put them in a folder and import that folder in Settings), 「GPT-SoVITS 服务」 connects to a GPT-SoVITS you deploy. **When nothing can read a reply, it is shown as text only, with the reason under Settings › 交流 › 语音输出 (no system text-to-speech fallback).**
 
 ### Awareness, privacy and computer use
 

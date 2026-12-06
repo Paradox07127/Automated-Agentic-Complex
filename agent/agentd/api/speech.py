@@ -1,5 +1,6 @@
-"""POST /say, /speech/cancel, /speech/playback, /turn/cancel, /feedback, /voice/reset, /voice/preview, /voice/packs and
-/voice/base/retry, GET /speech, /voice/reference and /voice/base, and GET and PUT /characters/<id>/voice."""
+"""POST /say, /speech/cancel, /speech/playback, /turn/cancel, /feedback, /voice/reset, /voice/preview, /voice/packs,
+/voice/base/retry and /voice/base/import, GET /speech, /voice/reference and /voice/base, and GET and PUT
+/characters/<id>/voice."""
 import json
 import os
 import secrets
@@ -275,6 +276,17 @@ class SpeechMixin:
         if voice.base is None:
             return self._json(404, {"error": "no_base"})
         voice.retry_base()
+        self._json(200, base_wire(voice.base))
+
+    def _voice_base_import(self, body):
+        """POST /voice/base/import {"folder"}: copy an absent or failed base model's files from a folder the user
+        picked; base_wire after."""
+        if not isinstance(body, dict) or not _is_dir(body.get("folder")):
+            return self._json(400, {"error": "invalid_payload"})
+        voice = self.server.voice
+        if voice.base is None:
+            return self._json(404, {"error": "no_base"})
+        voice.import_base(body["folder"])
         self._json(200, base_wire(voice.base))
 
     def _voice_test(self, body):

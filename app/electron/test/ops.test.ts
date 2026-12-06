@@ -9,7 +9,7 @@ import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json'
 import { handle } from '../src/common/bridge.ts';
 import { type EventFeed, FeedSource, silentSource } from '../src/common/feed.ts';
 import { type Cancel, PageSession, type StreamEvent } from '../src/common/page.ts';
-import { checkRequest, isExportPath, isWellFormed, RouteTable, swapHandles } from '../src/common/routes.ts';
+import { checkRequest, HandleRequired, isExportPath, isWellFormed, RouteTable, swapHandles } from '../src/common/routes.ts';
 import { canonicalHotkey, current, desktopHotkeys, hotkeyName, parseChanges, planSave, Rejection, schema, snapshot, webHotkey } from '../src/common/settings.ts';
 import type { HandedItem } from '../src/common/stack-cards.ts';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -113,6 +113,12 @@ test('agentd.request refuses before sending', () => {
     { workspace_dir: '/work' });
   assert.throws(() => swapHandles('PUT', '/character/runtime', { workspace_dir: '/work' }, picked));
   assert.throws(() => swapHandles('POST', '/say', { cwd: null }, picked));
+  const base = new Map([['h2', { purpose: 'voice_base', path: '/downloads/GSV.CPP' }], ...picked]);
+  assert.deepEqual(swapHandles('POST', '/voice/base/import', { folder: { handle: 'h2' } }, base).body,
+    { folder: '/downloads/GSV.CPP' });
+  for (const folder of ['/downloads/GSV.CPP', { handle: 'h1' }, undefined]) {
+    assert.throws(() => swapHandles('POST', '/voice/base/import', { folder }, base), HandleRequired);
+  }
 });
 
 test('agentd.request and an export check the path the client sends: one that URL parsing changes is refused', () => {
@@ -392,6 +398,9 @@ test('a picked folder reaches agentd.request only as its handle, once', async ()
     assert.deepEqual(page.picked.get(h), { purpose: 'session_cwd', path: '/picked' });
     assert.deepEqual(await handle('main', page0, { op: 'files.pickFolder', args: [{ purpose: 'scope_file' }] }, ops, page),
       { ok: false, error: { code: 'invalid_args', detail: 'purpose' } });
+    const base = await handle('main', page0, { op: 'files.pickFolder', args: [{ purpose: 'voice_base' }] }, ops, page);
+    assert.ok(base.ok);
+    assert.deepEqual(page.picked.get((base.value as { handle: string }).handle), { purpose: 'voice_base', path: '/picked' });
     page.end();
     assert.equal(page.picked.size, 0);
   } finally {

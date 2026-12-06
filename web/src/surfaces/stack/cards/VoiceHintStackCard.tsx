@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { retryVoiceBase } from '../../../bridge/agentd';
+import { getBridge } from '../../../bridge';
+import { importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game/LoadBar';
 import type { Act } from '../actions';
@@ -19,7 +20,7 @@ export interface VoiceHintStackCardProps {
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
-  const [retry, setRetry] = useState<{ state: 'idle' | 'busy' } | { state: 'failed'; text: string }>({ state: 'idle' });
+  const [retry, setRetry] = useState<{ state: 'idle' | 'busy' } | { state: 'failed'; what: string; text: string }>({ state: 'idle' });
   const denied = card.phase === 'mic_denied';
   const failed = card.phase === 'download_failed';
   const ask = card.phase === 'download_ask';
@@ -37,9 +38,23 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
     setRetry({ state: 'busy' });
     retryVoiceBase().then(
       () => setRetry({ state: 'idle' }),
-      (e: unknown) => setRetry({ state: 'failed', text: e instanceof Error ? e.message : String(e) }),
+      (e: unknown) => setRetry({ state: 'failed', what: ask ? '下载' : '重试', text: e instanceof Error ? e.message : String(e) }),
     );
   };
+  const onImport = async () => {
+    const folder = await getBridge().files.pickFolder({ purpose: 'voice_base' });
+    if (!folder) return;
+    setRetry({ state: 'busy' });
+    importVoiceBase(folder).then(
+      () => setRetry({ state: 'idle' }),
+      (e: unknown) => setRetry({ state: 'failed', what: '导入', text: e instanceof Error ? e.message : String(e) }),
+    );
+  };
+  const importBtn = base && (
+    <Btn variant="secondary" size="sm" disabled={retry.state === 'busy'} onClick={() => void onImport()}>
+      从文件夹导入
+    </Btn>
+  );
   return (
     <CardFrame cardId={card.id}>
       <HudCard
@@ -60,15 +75,19 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
               <Btn variant="primary" size="sm" loading={retry.state === 'busy'} onClick={onRetry}>
                 下载
               </Btn>
+              {importBtn}
               <Btn variant="secondary" size="sm" onClick={() => act({ type: 'archive', id: card.id })}>
                 以后再说
               </Btn>
             </>
           ) : (
             failed && (
-              <Btn variant="secondary" size="sm" icon="refresh" loading={retry.state === 'busy'} onClick={onRetry}>
-                重试
-              </Btn>
+              <>
+                <Btn variant="secondary" size="sm" icon="refresh" loading={retry.state === 'busy'} onClick={onRetry}>
+                  重试
+                </Btn>
+                {importBtn}
+              </>
             )
           )
         }
@@ -81,7 +100,7 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
         ) : (
           <p className={body.t}>{card.text || '正在录音…'}</p>
         )}
-        {retry.state === 'failed' && <p className={styles.err}>{ask ? '下载' : '重试'}失败：{retry.text}</p>}
+        {retry.state === 'failed' && <p className={styles.err}>{retry.what}失败：{retry.text}</p>}
       </HudCard>
     </CardFrame>
   );

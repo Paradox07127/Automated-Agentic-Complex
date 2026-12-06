@@ -201,9 +201,9 @@ export function voiceBaseCard(wire: unknown): Json | null {
       text: '下载完成前以文字回复', fraction: typeof v.fraction === 'number' ? v.fraction : 0 };
   }
   if (typeof v.reason === 'string' && v.reason.startsWith('base_failed:')) {
-    const why = v.reason.slice('base_failed:'.length).split(':')[0]!;
+    const [why, detail] = v.reason.slice('base_failed:'.length).split(':');
     return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_failed', title: '语音合成模型下载失败',
-      text: BASE_FAILURES[why] ?? '下载出错' };
+      text: why === 'import_missing' ? `文件夹里缺 ${detail} 个底模文件` : BASE_FAILURES[why!] ?? '下载出错' };
   }
   return null;
 }

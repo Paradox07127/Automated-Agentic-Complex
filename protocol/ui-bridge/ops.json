@@ -298,6 +298,7 @@
       "character.list",
       "character.switchTo",
       "character.getPlaylist",
+      "files.pickFolder",
       "open.revealInFinder",
       "open.jumpToSession",
       "clipboard.writeText",

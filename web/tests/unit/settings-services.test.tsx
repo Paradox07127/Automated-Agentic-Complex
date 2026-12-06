@@ -478,4 +478,47 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(await tip('GPT-SoVITS 引擎')).toContain('第一次需要时会先问你，再下载约 2.6 GB 的底模。');
     expect(await tip('合成档位')).toContain('细腻第一次使用前会先问你，再另外下载约 0.8 GB 的底模。显卡较弱时');
   });
+
+  it('imports the absent base model from a picked folder, and posts nothing when the pick is cancelled', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
+    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS_LOCAL.base_absent } } as WireDiagSlice;
+    const request = vi.spyOn(bridge().agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'downloading' } });
+    const folder = { handle: 'base-handle', displayName: 'GSV.CPP' };
+    const pick = vi.spyOn(bridge().files, 'pickFolder').mockResolvedValueOnce(null).mockResolvedValueOnce(folder);
+    await mount();
+    const row = within(card(VOICE)).getByRole('group', { name: '底模' });
+    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent)).toEqual(['说明', '从文件夹导入', '下载']);
+    const imports = () => request.mock.calls.filter((c) => c[1] === '/voice/base/import');
+    await click(within(row).getByRole('button', { name: '从文件夹导入' }));
+    expect(pick).toHaveBeenCalledWith({ purpose: 'voice_base' });
+    expect(imports()).toEqual([]);
+    await click(within(row).getByRole('button', { name: '从文件夹导入' }));
+    expect(imports().map((c) => [c[0], c[2]])).toEqual([['POST', { folder }]]);
+    request.mockResolvedValue({ status: 404, body: null, error: { code: 'no_base' } });
+    pick.mockResolvedValueOnce(folder);
+    await click(within(row).getByRole('button', { name: '从文件夹导入' }));
+    await vi.waitFor(() => expect(toast()).toMatch(/^导入底模失败：/));
+    await click(within(row).getByRole('button', { name: '说明' }));
+    expect([...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join('\n')).toContain(
+      '也可以先用别的方式下载这些文件放进一个文件夹再导入：Hugging Face 上 KakaruHayate/GSV.CPP 仓库里的文件，和 GitHub 上 r9y9/open_jtalk 发布的 open_jtalk_dic_utf_8-1.11.tar.gz。');
+  });
+
+  it('says how many files the folder lacked after a failed import and offers the import again beside 重试', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
+    const failed = (reason: string) => ({ ...WIRE_TTS_LOCAL.base_absent, state: 'unreachable', reason });
+    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: failed('base_failed:import_missing:3') } } as WireDiagSlice;
+    const request = vi.spyOn(bridge().agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'downloading' } });
+    const folder = { handle: 'base-handle', displayName: 'GSV.CPP' };
+    vi.spyOn(bridge().files, 'pickFolder').mockResolvedValueOnce(folder);
+    await mount();
+    const row = within(card(VOICE)).getByRole('group', { name: '底模' });
+    expect(row.textContent).toContain('文件夹里缺 3 个底模文件');
+    expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(['从文件夹导入', '重试']);
+    await click(within(row).getByRole('button', { name: '从文件夹导入' }));
+    expect(request.mock.calls.map((c) => [c[0], c[1], c[2]])).toContainEqual(['POST', '/voice/base/import', { folder }]);
+    cleanup();
+    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: failed('base_failed:download:gsv-ar-q8.gguf') } } as WireDiagSlice;
+    await mount();
+    expect(within(card(VOICE)).getByRole('group', { name: '底模' }).textContent).toContain('底模下载失败');
+  });
 });

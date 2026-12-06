@@ -1,6 +1,6 @@
-"""The TTS base model all characters share: the files of a manifest, downloaded on first use only by start(), resumed
-from <name>.partial, checked by sha256, kept under <support dir>/voice-base/<manifest version>/ and, for a tar.gz
-with "unpack", extracted beside it."""
+"""The TTS base model all characters share: the files of a manifest, downloaded on first use only by start() (or copied
+from a folder the user picked), resumed from <name>.partial, checked by sha256, kept under
+<support dir>/voice-base/<manifest version>/ and, for a tar.gz with "unpack", extracted beside it."""
 from dataclasses import dataclass
 import errno
 import hashlib
@@ -31,6 +31,7 @@ RETRIES = 5  # failed attempts per file before the download fails
 BACKOFF_S = 1.0  # the wait after the first failed attempt, doubled after each further one
 TIMEOUT_S = 30
 CHUNK = 1 << 20
+IMPORT_DEPTH = 4  # directory levels below an import's folder that it searches
 
 _NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")  # one path component; the leading character rules out "." and ".."
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -55,7 +56,9 @@ class Manifest:
 class State:
     name: str  # "absent" | "downloading" | "verifying" | "ready" | "failed"
     fraction: float | None = None  # downloading: bytes on disk over all bytes
-    reason: str | None = None  # failed: "disk_space" | "sha256:<name>" | "download:<name>" | "error:<exception type>"
+    # failed: "disk_space" | "sha256:<name>" | "download:<name>" | "unpack:<name>" | "import_missing:<count>" |
+    # "error:<exception type>"
+    reason: str | None = None
 
 
 def _relative(path):
@@ -154,6 +157,21 @@ def _remove_tree(path):
         shutil.rmtree(path, ignore_errors=True)
 
 
+def _candidates(folder, files):
+    """{f: [path, ...]} of the regular files under folder, at most IMPORT_DEPTH directory levels down and reached
+    through no link, whose basename and size are f's."""
+    by_name = {f.name.rsplit("/", 1)[-1]: f for f in files}
+    found = {}
+    for top, dirs, names in os.walk(folder):
+        depth = len(Path(top).relative_to(folder).parts)
+        dirs[:] = sorted(d for d in dirs if depth < IMPORT_DEPTH and _real_dir(Path(top) / d))
+        for name in sorted(names):
+            f = by_name.get(name)
+            if f is not None and _size(Path(top) / name) == f.bytes:
+                found.setdefault(f, []).append(Path(top) / name)
+    return found
+
+
 def _range_start(content_range):
     """The first byte of a Content-Range "bytes <first>-<last>/<total>"; None when it is not one."""
     match = re.fullmatch(r"bytes (\d+)-\d+/(\d+|\*)", content_range or "")
@@ -188,24 +206,25 @@ class BaseModel:
                 return self._phase
         return State("ready") if all(self._done(f) for f in self.manifest.files) else State("absent")
 
-    def start(self):
-        """Downloads the missing files on a background thread; does nothing while one runs."""
+    def start(self, source=None):
+        """Downloads the missing files on a background thread, or with source (a folder) copies them from the files
+        found under it without any request; does nothing while one runs."""
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 return
             self._phase = State("downloading", fraction=0.0)
-            self._thread = threading.Thread(target=self._run, name="voice-base-model", daemon=True)
+            self._thread = threading.Thread(target=self._run, args=(source,), name="voice-base-model", daemon=True)
             self._thread.start()
 
-    def _run(self):
+    def _run(self, source):
         try:
-            phase = self._download_all()
+            phase = self._download_all(source)
         except Exception as e:
             phase = State("failed", reason=f"error:{type(e).__name__}")
         with self._lock:
             self._phase = phase
 
-    def _download_all(self):
+    def _download_all(self, source):
         if all(self._done(f) for f in self.manifest.files):
             return None
         self.root.mkdir(parents=True, exist_ok=True)
@@ -215,28 +234,34 @@ class BaseModel:
             verified = self._read_marker()  # what another process finished while this one waited
             with self._lock:
                 self._verified = verified
-            return self._download_missing()
+            return self._download_missing(source)
         finally:
             os.close(lock)
 
-    def _download_missing(self):
+    def _download_missing(self, source):
         missing = [f for f in self.manifest.files if not self._done(f)]
         if not missing:
             return None
         fetch = [f for f in missing if not self._fetched(f)]
-        short = sum(f.bytes - min(_size(self._partial(f)), f.bytes) for f in fetch)
+        found = None if source is None else _candidates(Path(source), fetch)
+        short = sum(f.bytes - min(_size(self._partial(f)), f.bytes) for f in fetch if found is None or f in found)
         if self._free_space(self.root) < short + SPACE_MARGIN:
             return State("failed", reason="disk_space")
+        lost = 0
         for f in missing:
             if f in fetch:
                 _make_parents(self.root, f.name)
-                if not self._fetch(f):
-                    return State("failed", reason=f"download:{f.name}")
-                self._set(State("verifying"))
                 partial = self._partial(f)
-                if _sha256(partial) != f.sha256:
-                    partial.unlink()
-                    return State("failed", reason=f"sha256:{f.name}")
+                if found is None:
+                    if not self._fetch(f):
+                        return State("failed", reason=f"download:{f.name}")
+                    self._set(State("verifying"))
+                    if _sha256(partial) != f.sha256:
+                        partial.unlink()
+                        return State("failed", reason=f"sha256:{f.name}")
+                elif not self._copy(f, found.get(f, ())):
+                    lost += 1
+                    continue
                 os.replace(partial, self.root / f.name)
                 self._record(f, None)
             if f.unpack:
@@ -246,7 +271,7 @@ class BaseModel:
                 except (tarfile.TarError, ValueError):
                     return State("failed", reason=f"unpack:{f.name}")
                 self._record(f, f.unpack)
-        return None
+        return State("failed", reason=f"import_missing:{lost}") if lost else None
 
     def _record(self, f, unpacked):
         with self._lock:
@@ -319,6 +344,24 @@ class BaseModel:
                 if _size(partial) != f.bytes:
                     failures += 1
         return True
+
+    def _copy(self, f, paths):
+        """Copies the first of paths whose sha256 is f's into f's partial; False when none is."""
+        partial = self._partial(f)
+        for path in paths:
+            partial.unlink(missing_ok=True)
+            with open(path, "rb") as source, \
+                    os.fdopen(open_private_file(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL), "wb") as out:
+                done = 0
+                while done < f.bytes and (block := source.read(min(CHUNK, f.bytes - done))):
+                    out.write(block)
+                    done += len(block)
+                    self._progress(f, done)
+            self._set(State("verifying"))
+            if _sha256(partial) == f.sha256:
+                return True
+            partial.unlink()
+        return False
 
     def _progress(self, current, current_bytes):
         done = current_bytes + sum(f.bytes for f in self.manifest.files if f is not current and self._done(f))

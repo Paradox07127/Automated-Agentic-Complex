@@ -878,6 +878,7 @@ test('StackSourceTests.testTheVoiceBaseCardFollowsTheVoiceState', () => {
     title: '语音合成模型下载失败', text: '网络下载失败', at: h.now });
   h.source.setVoiceBase(wire('base_failed:error:OSError'));
   assert.equal(h.card('voice-base')!.text, '下载出错');
+  assert.equal(voiceBaseCard(wire('base_failed:import_missing:3'))!.text, '文件夹里缺 3 个底模文件');
   // A failure stays until closed, then goes to history.
   h.now += 600_000;
   h.source.sweep();

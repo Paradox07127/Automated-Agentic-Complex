@@ -55,6 +55,8 @@ const UNSUPPORTED: Readonly<Record<string, string>> = {
 export const voiceUnsupported = (reason: string): string | null => UNSUPPORTED[reason] ?? null;
 /** speech.py also reports `http_<status>` when the TTS answers with an error; the startup probe's reason is `probe:<code>`. */
 export const ttsText = (code: string): string => {
+  const missing = /^base_failed:import_missing:(\d+)$/.exec(code)?.[1];
+  if (missing) return `文件夹里缺 ${missing} 个底模文件`;
   const c = code.startsWith('probe:') ? code.slice(6) : code.startsWith('base_failed:') ? 'base_failed' : code;
   return TTS_RESULT[c] ?? (/^http_\d+$/.test(c) ? `服务返回错误 ${c.slice(5)}` : '其他原因');
 };
