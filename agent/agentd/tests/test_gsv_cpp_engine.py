@@ -44,7 +44,7 @@ from voice.providers import gsv_cpp  # noqa: E402
 from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
 from voice.providers.gsv_api import GsvApiEngine  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine, register, voice_model  # noqa: E402
-from voice.providers.gsv_cpp_proc import READY, STOPPED, GsvCppProcesses, GsvCppStatus  # noqa: E402
+from voice.providers.gsv_cpp_proc import READY, STARTING, STOPPED, GsvCppProcesses, GsvCppStatus  # noqa: E402
 from voice.providers.gsv_remote import GsvRemoteEngine  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY, VoiceTuning, request_fields  # noqa: E402
@@ -183,6 +183,31 @@ class Ready:
 
     def wait_for(self, predicate, timeout):
         return self.status() if predicate(self.status()) else None
+
+
+class Starting(Ready):
+    """A GsvCppProcesses double that starts and turns ready at url on ready(); waiting holds the threads in wait_for."""
+
+    def __init__(self, url):
+        super().__init__(url)
+        self.state, self.waiting = STARTING, set()
+        self.cond = threading.Condition()
+
+    def ready(self):
+        with self.cond:
+            self.state = READY
+            self.cond.notify_all()
+
+    def status(self):
+        return GsvCppStatus(self.state, None, self.url if self.state == READY else None, None, "cpu", 1, 2)
+
+    def wait_for(self, predicate, timeout):
+        with self.cond:
+            self.waiting.add(threading.get_ident())
+            try:
+                return self.status() if self.cond.wait_for(lambda: predicate(self.status()), timeout) else None
+            finally:
+                self.waiting.discard(threading.get_ident())
 
 
 def clause(voice="voiced"):
@@ -459,6 +484,21 @@ class StreamTest(Case):
         self.assertEqual(processes.starts, 0, "no supervisor start")
         self.assertEqual(server.requests, [("GET", f"/set_gpt_weights?weights_path={self.voice_name()}"),
                                            ("GET", "/metrics"), ("POST", "/tts"), ("GET", "/metrics")])
+
+    def test_a_warm_that_finds_a_clause_waiting_for_the_processes_leaves_the_engine_to_it(self):
+        server = Server(self, wav_header() + bytes(4800))
+        processes = Starting(server.url)
+        engine = GsvCppEngine(self.base, processes, self.repository, "v5turbo")
+        stream = self.stream(engine)
+        line = threading.Thread(target=list, args=(stream,), daemon=True)
+        line.start()
+        warm = threading.Thread(target=engine.warm, args=("voiced", "zh", "voiced"), daemon=True)
+        warm.start()
+        support.until(self, lambda: len(processes.waiting) == 2)
+        processes.ready()
+        for thread in (warm, line):
+            thread.join(10)
+        self.assertEqual(server.requests.count(("POST", "/tts")), 1, "only the clause's")
 
     def stream(self, engine):
         stream = engine.synthesize_clause(clause())

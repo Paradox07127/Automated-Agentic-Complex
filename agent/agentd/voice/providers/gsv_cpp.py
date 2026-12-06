@@ -157,10 +157,14 @@ class GsvCppEngine:
     def warm(self, voice, language, package):
         """Once the processes started ahead of a line are ready, one short line in voice and language of package's
         voice model whose audio is dropped, so the first real line finds the voice loaded, its reference encoded and
-        the GPU pipelines built. Starts nothing; returns when the processes stop or fail first, or the line fails."""
+        the GPU pipelines built. Starts nothing; returns when the processes stop or fail first, or the line fails, and
+        speaks nothing when a clause already waits for them, which warms the engine itself and would share it."""
         status = self.processes.wait_for(lambda s: s.state in (READY, FAILED, STOPPED), None)
         if status.state != READY:
             return
+        with self._lock:
+            if self._active:
+                return
         model = voice_model(self.repository, package, language, self.variant)
         if model is None:
             return
