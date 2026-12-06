@@ -92,10 +92,13 @@ describe('render settings (rnd.*)', () => {
     await tune();
     const shadow = await screen.findByRole('radiogroup', { name: '自阴影精度' });
     expect(within(shadow).getAllByRole('radio').map((r) => r.textContent)).toEqual(['高（1024）', '中（512）', '低（256）']);
-    const aa = screen.getByRole('switch', { name: '2× SSAA' });
-    expect(aa.getAttribute('aria-checked')).toBe('true');
+    const aa = screen.getByRole('button', { name: '画面增强' });
+    expect(aa.textContent).toBe('超采样 SSAA');
     await click(aa);
-    expect(save).toHaveBeenLastCalledWith({ 'rnd.aa': false });
+    const picks = screen.getByRole('listbox', { name: '画面增强' });
+    expect(within(picks).getAllByRole('option').map((o) => o.textContent)).toEqual(['超采样 SSAA', '时域 TAA', '关闭']);
+    await click(within(picks).getByRole('option', { name: '时域 TAA' }));
+    expect(save).toHaveBeenLastCalledWith({ 'rnd.aa': 'taa' });
     await click(within(shadow).getByRole('radio', { name: '低（256）' }));
     expect(save).toHaveBeenLastCalledWith({ 'rnd.shadow': '256' });
     expect(toasts()).toEqual(['已保存 │ 正在重载角色进程', '已保存 │ 正在重载角色进程']);
@@ -117,7 +120,7 @@ describe('render settings (rnd.*)', () => {
     await tune();
     await screen.findByRole('radiogroup', { name: '自阴影精度' });
     expect(screen.queryByText('锐化')).toBeNull();
-    expect(screen.getByText('2× SSAA')).toBeTruthy();
+    expect(screen.getByText('画面增强')).toBeTruthy();
   });
 
   it('a failed read says why instead of showing made-up values', async () => {

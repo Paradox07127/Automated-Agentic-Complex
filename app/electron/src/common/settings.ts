@@ -89,7 +89,7 @@ const ITEMS: Item[] = [
   toggle('switch_title', '切换角色时显示标题动画', true),
   dropdown('interaction_preset', '主动交互频率', [['quiet', '静默'], ['balanced', '均衡'], ['active', '高频']], 'balanced'),
   dropdown('render_quality', '画质总档', [['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低'], ['custom', '自定义']], 'high'),
-  toggle('render_ssaa', '2× SSAA', true, 'avatar'),
+  dropdown('render_aa', '画面增强', [['ssaa', '超采样 SSAA'], ['taa', '时域 TAA'], ['off', '关闭']], 'ssaa', 'avatar'),
   slider('render_sharpen', '锐化', 0, 1, 0.05, 'percent', 0, 'avatar'),
   dropdown('render_shadow', '自阴影精度', [['2048', '极高（2048）'], ['1024', '高（1024）'], ['512', '中（512）'], ['256', '低（256）']], '1024', 'avatar'),
   dropdown('render_fps', '帧率上限', [['120', '120 fps'], ['60', '60 fps'], ['45', '45 fps'], ['30', '30 fps']], '60'),
@@ -189,7 +189,7 @@ const CHARACTER_ROWS: [string, string][] = [
   ['beh.inertia', 'drag_inertia'], ['beh.mood', 'state_affects_behavior'], ['beh.face', 'speech_expressions'], ['beh.watch', 'render_facing_mode'],
   ['beh.rail', 'desktop_presence'], ['beh.bubble', 'desktop_bubble'], ['beh.bubbleOpacity', 'desktop_bubble_opacity'],
   ['beh.hint', 'desktop_hover_hints'],
-  ['rnd.yaw', 'render_camera_yaw'], ['rnd.pitch', 'render_camera_pitch'], ['rnd.aa', 'render_ssaa'],
+  ['rnd.yaw', 'render_camera_yaw'], ['rnd.pitch', 'render_camera_pitch'], ['rnd.aa', 'render_aa'],
   ['rnd.shadow', 'render_shadow'], ['rnd.idle', 'idle_low_fps'],
   ['rnd.batt', 'battery_low_fps'], ['rnd.outline', 'render_outline'], ['rnd.lightYaw', 'render_light_yaw'],
   ['rnd.lightPitch', 'render_light_pitch'], ['rnd.lightStrength', 'render_light_strength'],
@@ -212,13 +212,13 @@ export const ROWS: Row[] = [...REGISTRY_ROWS, ...CHARACTER_ROWS.map(([id, key]):
 const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = { mac: {}, windows: { voice_hotkey: 'right_control' } };
 const defaultOf = (item: Item, platform: ShellPlatform): SettingValue => PLATFORM_DEFAULTS[platform][item.key] ?? item.control.value;
 export type QualityTier = 'ultra' | 'high' | 'medium' | 'low';
-/** 画质总档: the 2× SSAA, 自阴影精度 and 锐化 each tier writes. The game keeps 锐化 at 0 on every tier; 高 is the rows' defaults.
- *  Only 低 drops 2× SSAA: on a Mac frame 1× changed 15% of her pixels, each shadow step about 3.5%. */
+/** 画质总档: the 画面增强, 自阴影精度 and 锐化 each tier writes. The game keeps 锐化 at 0 on every tier; 高 is the rows' defaults.
+ *  Only 低 turns 画面增强 off: on a Mac frame 1× changed 15% of her pixels, each shadow step about 3.5%. */
 const QUALITY_TIERS: Readonly<Record<QualityTier, Record<string, SettingValue>>> = {
-  ultra: { render_ssaa: true, render_shadow: '2048', render_sharpen: 0 },
-  high: { render_ssaa: true, render_shadow: '1024', render_sharpen: 0 },
-  medium: { render_ssaa: true, render_shadow: '512', render_sharpen: 0 },
-  low: { render_ssaa: false, render_shadow: '256', render_sharpen: 0 },
+  ultra: { render_aa: 'ssaa', render_shadow: '2048', render_sharpen: 0 },
+  high: { render_aa: 'ssaa', render_shadow: '1024', render_sharpen: 0 },
+  medium: { render_aa: 'ssaa', render_shadow: '512', render_sharpen: 0 },
+  low: { render_aa: 'off', render_shadow: '256', render_sharpen: 0 },
 };
 const QUALITY_KEYS = Object.keys(QUALITY_TIERS.ultra);
 const tierOf = (values: Record<string, SettingValue>): string =>

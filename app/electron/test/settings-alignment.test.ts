@@ -53,7 +53,7 @@ test('代理 is empty, or an http(s)/socks5(h) proxy URL with host and port, no 
 });
 
 test('a change of any avatar-restart row restarts the renderer; viewport only when where she may go changes', () => {
-  for (const [key, value] of [['scene_mode', 'box'], ['scene_parallax', false], ['render_ssaa', false], ['speech_expressions', false]] as const) {
+  for (const [key, value] of [['scene_mode', 'box'], ['scene_parallax', false], ['render_aa', 'taa'], ['speech_expressions', false]] as const) {
     const plan = planSave({}, null, { [key]: value });
     assert.ok(plan.effects.some((e) => e.kind === 'restartAvatar'), key);
     assert.equal(plan.restart, 'avatar', key);

@@ -44,11 +44,11 @@ describe('settings search · 行为 and 画面 rows', () => {
   it('lists the 画面 quality rows even outside developer mode', async () => {
     setDevMode(false);
     await search('抗锯齿');
-    expect(await screen.findByRole('button', { name: /2× SSAA/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /画面增强/ })).toBeTruthy();
     cleanup();
     setDevMode(true);
     await search('抗锯齿');
-    expect(await screen.findByRole('button', { name: /2× SSAA/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /画面增强/ })).toBeTruthy();
   });
 
   it('finds 画面 rows for the words people use for display settings, with developer mode off', async () => {

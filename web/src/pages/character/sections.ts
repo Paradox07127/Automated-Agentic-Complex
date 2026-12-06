@@ -39,6 +39,9 @@ export const SWITCH_ROWS: Readonly<Record<string, { on: string; off: string }>> 
 /** 主光方向: one direction ball for these two rows. */
 export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch' } as const;
 
+/** Option rows drawn as a dropdown whatever their option count: 画面增强's three labels do not fit segments at 900 px. */
+export const DROPDOWN_ROWS: ReadonlySet<string> = new Set(['rnd.aa']);
+
 /** Option rows with numeric values drawn as a slider that snaps to the options; `percent` reads the value ×100. */
 export const OPTION_SLIDERS: Readonly<Record<string, { format?: 'percent' }>> = {};
 
@@ -79,8 +82,15 @@ export const ROW_DESC: Readonly<Record<string, string>> = {
   avatar_click: '角色互动：触发摸头、问候等交互；快速输入：点击角色即可输入文本',
   'rnd.dof': '半身、近景或镜头放大到脚部出画时，虚化焦点外区域',
   'rnd.sway': '镜头放大到脚部出画后，画面缓慢轻微浮动',
-  'rnd.quality': '一次设定 2× SSAA、自阴影精度与锐化；单独改其中一项即为自定义',
+  'rnd.quality': '一次设定画面增强、自阴影精度与锐化；单独改其中一项即为自定义',
+  'rnd.aa': '抚平角色边缘与发丝的锯齿；时域 TAA 更省 GPU',
   'rnd.sharpen': '最终合成前加强边缘清晰度，0 与游戏默认一致',
+};
+
+/** The row's ⓘ. */
+export const ROW_TIP: Readonly<Record<string, string>> = {
+  'rnd.aa':
+    '超采样 SSAA 以两倍分辨率绘制再缩小，边缘与发丝最平滑，GPU 占用最高；时域 TAA 以原分辨率绘制，每帧微移镜头并与前几帧混合，GPU 占用更低，快速动作时边缘可能略有拖影；关闭后边缘可见锯齿。修改后角色重新载入。',
 };
 
 export const OTHER_TITLE = '其他';

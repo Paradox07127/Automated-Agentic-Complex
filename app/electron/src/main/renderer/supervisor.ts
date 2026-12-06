@@ -60,8 +60,10 @@ const settingReaders = (s: Record<string, unknown>) => {
 /** The settings that decide how she is drawn, which the character page's preview takes as its `load.render_args` too. */
 export function lookArguments(s: Record<string, unknown>): string[] {
   const { flag, option } = settingReaders(s);
+  const aa = option('render_aa');
   return [
-    '--agentic-complex-ssaa', flag('render_ssaa') ? '2' : '1',
+    '--agentic-complex-ssaa', aa === 'ssaa' ? '2' : '1',
+    '--agentic-complex-temporal-aa', aa === 'taa' ? '1' : '0',
     '--agentic-complex-shadow-resolution', option('render_shadow'),
     '--agentic-complex-outline', option('render_outline'),
     '--agentic-complex-light-yaw', option('render_light_yaw'),

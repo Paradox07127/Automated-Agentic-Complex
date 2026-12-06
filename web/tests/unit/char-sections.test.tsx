@@ -168,7 +168,7 @@ describe('SettingRows', () => {
     draw(await demoNative(null), 'render');
     expect(shown('舞蹈播放')).toBe(false);
     expect(shown('角色描边')).toBe(true);
-    for (const label of ['2× SSAA', '自阴影精度']) expect(shown(label)).toBe(true);
+    for (const label of ['画面增强', '自阴影精度']) expect(shown(label)).toBe(true);
   });
 
   it('draws no row the schema lacks', async () => {

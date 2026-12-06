@@ -4,12 +4,12 @@ import type { SettingValue } from '../../bridge';
 import { isDevMode, useDevMode } from '../../shell/devMode';
 import { getBridge } from '../../bridge';
 import type { Toast } from '../../features/character/feedback';
-import { Btn, DevMark, EffectTag, IconBtn, OrbitPad, SRow, type OrbitAxis } from '../../ui';
+import { Btn, DevMark, EffectTag, IconBtn, OrbitPad, Select, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { SetSection } from '../settings/SetSection';
-import { CHAR_SECTIONS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, OPTION_SLIDERS, OTHER_TITLE, placedTab, ROW_DESC, SHOWN_WHEN, SWITCH_ROWS, tabOf, DEV_ONLY_ROWS,
-  type CharTab } from './sections';
+import { CHAR_SECTIONS, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, OPTION_SLIDERS, OTHER_TITLE, placedTab, ROW_DESC, ROW_TIP, SHOWN_WHEN, SWITCH_ROWS, tabOf,
+  DEV_ONLY_ROWS, type CharTab } from './sections';
 import { gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
 import styles from './SettingRows.module.css';
@@ -90,6 +90,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         <SRow
           id={id}
           title={r.label}
+          tip={ROW_TIP[id]}
           className={hl === id ? rowStyles.hl : undefined}
           disabled={held}
           data-changed={changed || undefined}
@@ -109,7 +110,11 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
           control={
             <>
               {changed && <IconBtn icon="refresh" size="sm" label={`恢复「${r.label}」默认值`} disabled={off} onClick={() => set(id, n.rows[id]!.default)} />}
-              {gameControl(r, value, off, save, OPTION_SLIDERS[id])}
+              {DROPDOWN_ROWS.has(id) ? (
+                <Select label={r.label} value={String(value)} options={r.options ?? []} disabled={off} onChange={save} />
+              ) : (
+                gameControl(r, value, off, save, OPTION_SLIDERS[id])
+              )}
             </>
           }
         />

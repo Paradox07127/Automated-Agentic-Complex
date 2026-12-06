@@ -1,23 +1,23 @@
-// 画质总档 (settings.ts): a tier writes 2× SSAA, 自阴影精度 and 锐化; one of those changed alone makes it 自定义; a first launch
+// 画质总档 (settings.ts): a tier writes 画面增强, 自阴影精度 and 锐化; one of those changed alone makes it 自定义; a first launch
 // starts at the machine's tier.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { current, firstQuality, gpuDevices, machineQuality, planSave, type SettingValue } from '../src/common/settings.ts';
 
-const HIGH = { render_quality: 'high', render_ssaa: true, render_shadow: '1024', render_sharpen: 0 };
+const HIGH = { render_quality: 'high', render_aa: 'ssaa', render_shadow: '1024', render_sharpen: 0 };
 
 test('a tier writes its three rows and restarts her', () => {
   assert.deepEqual(planSave(HIGH, null, { render_quality: 'medium' }, 'mac'),
     { write: { render_quality: 'medium', render_shadow: '512' }, effects: [{ kind: 'restartAvatar' }], restart: 'avatar' });
   assert.deepEqual(planSave(HIGH, null, { render_quality: 'ultra' }, 'mac').write, { render_quality: 'ultra', render_shadow: '2048' });
   assert.deepEqual(planSave(HIGH, null, { render_quality: 'low', render_sharpen: 0.4 }, 'windows').write,
-    { render_quality: 'low', render_ssaa: false, render_shadow: '256' });
+    { render_quality: 'low', render_aa: 'off', render_shadow: '256' });
   assert.deepEqual(planSave({ ...HIGH, render_quality: 'custom', render_shadow: '512', render_sharpen: 0.4 }, null, { render_quality: 'high' }, 'mac').write,
     { render_quality: 'high', render_shadow: '1024', render_sharpen: 0 });
 });
 
 test('one of the three rows changed alone makes 画质总档 自定义; 自定义 picked changes no row', () => {
-  for (const change of [{ render_ssaa: false }, { render_shadow: '2048' }, { render_sharpen: 0.25 }] as Record<string, SettingValue>[]) {
+  for (const change of [{ render_aa: 'taa' }, { render_shadow: '2048' }, { render_sharpen: 0.25 }] as Record<string, SettingValue>[]) {
     assert.deepEqual(planSave(HIGH, null, change, 'mac').write, { ...change, render_quality: 'custom' }, JSON.stringify(change));
   }
   assert.deepEqual(planSave(HIGH, null, { render_shadow: '1024' }, 'mac').write, {});
@@ -28,17 +28,17 @@ test('without a stored 画质总档 it reads as the tier its rows match, else �
   assert.equal(current({}, null).values.render_quality, 'high');
   assert.equal(current({ render_shadow: '512' }, null).values.render_quality, 'medium');
   assert.equal(current({ render_sharpen: 0.5 }, null).values.render_quality, 'custom');
-  assert.equal(current({ render_quality: 'low', render_ssaa: false, render_shadow: '256' }, null).values.render_quality, 'low');
+  assert.equal(current({ render_quality: 'low', render_aa: 'off', render_shadow: '256' }, null).values.render_quality, 'low');
 });
 
 test('a stored tier its rows no longer match reads as the tier they do match; 自定义 stays', () => {
   // A config from when 极高 meant 2× + 1024.
-  assert.equal(current({ render_quality: 'ultra', render_ssaa: true, render_shadow: '1024', render_sharpen: 0 }, null).values.render_quality, 'high');
-  assert.equal(current({ render_quality: 'high', render_ssaa: true, render_shadow: '512' }, null).values.render_quality, 'medium');
-  assert.equal(current({ render_quality: 'custom', render_ssaa: true, render_shadow: '1024' }, null).values.render_quality, 'custom');
+  assert.equal(current({ render_quality: 'ultra', render_aa: 'ssaa', render_shadow: '1024', render_sharpen: 0 }, null).values.render_quality, 'high');
+  assert.equal(current({ render_quality: 'high', render_aa: 'ssaa', render_shadow: '512' }, null).values.render_quality, 'medium');
+  assert.equal(current({ render_quality: 'custom', render_aa: 'ssaa', render_shadow: '1024' }, null).values.render_quality, 'custom');
 });
 
-test('the machine\'s tier: Apple M1 中, later Apple chips 高; Windows 高 with a discrete GPU, else 中: every default keeps 2× SSAA', () => {
+test('the machine\'s tier: Apple M1 中, later Apple chips 高; Windows 高 with a discrete GPU, else 中: every default keeps SSAA', () => {
   const mac = (cpu: string) => machineQuality('mac', { cpu, gpus: [] });
   assert.deepEqual(['Apple M1', 'Apple M1 Pro', 'Apple M2', 'Apple M3 Max', 'Apple M4'].map(mac), ['medium', 'medium', 'high', 'high', 'high']);
   const win = (...gpus: [number, number][]) => machineQuality('windows', { cpu: '', gpus: gpus.map(([vendorId, deviceId]) => ({ vendorId, deviceId })) });
@@ -50,7 +50,7 @@ test('the machine\'s tier: Apple M1 中, later Apple chips 高; Windows 高 with
 });
 
 test('the first launch writes the machine\'s tier and its rows only when none of them is stored', () => {
-  assert.deepEqual(firstQuality({}, 'medium'), { render_quality: 'medium', render_ssaa: true, render_shadow: '512', render_sharpen: 0 });
+  assert.deepEqual(firstQuality({}, 'medium'), { render_quality: 'medium', render_aa: 'ssaa', render_shadow: '512', render_sharpen: 0 });
   assert.deepEqual(firstQuality({ render_shadow: '256' }, 'medium'), {});
   assert.deepEqual(firstQuality({ render_quality: 'custom' }, 'ultra'), {});
 });

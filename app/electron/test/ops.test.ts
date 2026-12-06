@@ -797,8 +797,8 @@ test('isWellFormed applies .., // and ; checks only to pathname, allowing them i
 });
 
 test('a save that needs a new renderer restarts it on macOS too; frame-rate caps and hot keys reach the running shell', async () => {
-  assert.deepEqual(planSave({}, null, { render_ssaa: false }, 'mac'),
-    { write: { render_ssaa: false, render_quality: 'custom' }, effects: [{ kind: 'restartAvatar' }], restart: 'avatar' });
+  assert.deepEqual(planSave({}, null, { render_aa: 'taa' }, 'mac'),
+    { write: { render_aa: 'taa', render_quality: 'custom' }, effects: [{ kind: 'restartAvatar' }], restart: 'avatar' });
   // The renderer reads 说话时有表情 only from its launch arguments.
   assert.deepEqual(planSave({}, null, { speech_expressions: false }, 'mac'),
     { write: { speech_expressions: false }, effects: [{ kind: 'restartAvatar' }], restart: 'avatar' });
@@ -818,7 +818,7 @@ test('a save that needs a new renderer restarts it on macOS too; frame-rate caps
     const saved = { fps: () => { calls.push('fps'); }, hotkey: (key: string, name: string) => { calls.push(`${key}=${name}`); } };
     const ops = registry({ ...context(dir), supervisor, saved }), page = new PageSession(() => {});
     const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
-    assert.deepEqual(await call('settings.save', { 'rnd.aa': false }), { ok: true, value: { restart: 'avatar', notApplied: [] } });
+    assert.deepEqual(await call('settings.save', { 'rnd.aa': 'taa' }), { ok: true, value: { restart: 'avatar', notApplied: [] } });
     assert.deepEqual(await call('settings.save', { 'rnd.fps': '45', hk_quick: '⌃⌥K' }), { ok: true, value: { restart: 'none', notApplied: [] } });
     assert.deepEqual(calls, ['restart', 'fps', 'hotkey_quick_input=control+option+k']);
   } finally {
@@ -844,7 +844,7 @@ test('a save of the touch switches or of live render settings reaches the runnin
   assert.deepEqual(planSave({}, null, { bust_camera_yaw: 10, bust_camera_pitch: -25, bust_camera_distance: 2, bust_camera_fov: 50 }, 'mac'), {
     write: { bust_camera_yaw: 10, bust_camera_pitch: -25, bust_camera_distance: 2, bust_camera_fov: 50 }, restart: 'none',
     effects: [{ kind: 'renderLive', keys: ['bust_camera_yaw', 'bust_camera_pitch', 'bust_camera_distance', 'bust_camera_fov'] }] });
-  assert.deepEqual(planSave({}, null, { render_outline: 'subtle', render_ssaa: false }, 'mac').effects, [{ kind: 'restartAvatar' }]);
+  assert.deepEqual(planSave({}, null, { render_outline: 'subtle', render_aa: 'taa' }, 'mac').effects, [{ kind: 'restartAvatar' }]);
   assert.deepEqual(planSave({}, null, { render_dof: 'closeup', cheek_pinch: true, greet_on_resume: false }, 'mac').effects,
     [{ kind: 'renderLive', keys: ['render_dof'] }, { kind: 'touch' }]);
   const dir = mkdtempSync(join(tmpdir(), 'settings-'));

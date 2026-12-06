@@ -154,12 +154,12 @@ describe(' 开发者模式 off', () => {
     expect(screen.queryByRole('tab', { name: '行为与画面' })).toBeNull();
   });
 
-  it('opens 设置 › 画面 with the 2× SSAA row even in user mode', async () => {
+  it('opens 设置 › 画面 with the 画面增强 row even in user mode', async () => {
     mountAt(SettingsPage, '&group=render');
     const menu = await screen.findByRole('tablist', { name: '设置分组' });
     expect(within(menu).getByRole('tab', { name: /画面/ }).getAttribute('aria-selected')).toBe('true');
     expect((await screen.findAllByText('角色描边')).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText('2× SSAA')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('画面增强')).length).toBeGreaterThan(0);
   });
 
   it('drops the turn tag from a reply', () => {
@@ -195,10 +195,10 @@ describe(' 开发者模式 on', () => {
     expect(screen.queryByRole('tab', { name: '行为与画面' })).toBeNull();
   });
 
-  it('opens 设置 › 画面 with the 2× SSAA row', async () => {
+  it('opens 设置 › 画面 with the 画面增强 row', async () => {
     mountAt(SettingsPage, '&group=render');
     expect((await screen.findAllByText('角色描边')).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText('2× SSAA')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('画面增强')).length).toBeGreaterThan(0);
   });
 });
 

@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { behaviorSwitches } from '../src/common/settings.ts';
 import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
 
-const LOOK_BASE = ['--agentic-complex-ssaa', '2', '--agentic-complex-shadow-resolution', '1024', '--agentic-complex-outline', 'original',
+const LOOK_BASE = ['--agentic-complex-ssaa', '2', '--agentic-complex-temporal-aa', '0', '--agentic-complex-shadow-resolution', '1024',
+  '--agentic-complex-outline', 'original',
   '--agentic-complex-light-yaw', '0', '--agentic-complex-light-pitch', '0', '--agentic-complex-light-strength', '1',
   '--agentic-complex-secondary-motion', '1', '--agentic-complex-ground-shadow', 'cast', '--agentic-complex-dof', 'off'];
 const RENDER_BASE = [...LOOK_BASE, '--agentic-complex-render-fps', '60',
@@ -18,7 +19,9 @@ const RENDER_BASE = [...LOOK_BASE, '--agentic-complex-render-fps', '60',
  *  RENDER_BASE lacks comes after its flags, a null one is left out. */
 const CASES: [Record<string, unknown>, Record<string, string>, Record<string, string | null>][] = [
   [{}, {}, {}],
-  [{ render_ssaa: false }, { 'ssaa': '1' }, { 'ssaa': '1' }],
+  [{ render_aa: 'off' }, { 'ssaa': '1' }, { 'ssaa': '1' }],
+  // Temporal AA takes the place of the SSAA: one sample.
+  [{ render_aa: 'taa' }, { 'ssaa': '1', 'temporal-aa': '1' }, { 'ssaa': '1', 'temporal-aa': '1' }],
   [{ render_shadow: '512' }, { 'shadow-resolution': '512' }, { 'shadow-resolution': '512' }],
   [{ render_shadow: '256' }, { 'shadow-resolution': '256' }, { 'shadow-resolution': '256' }],
   [{ render_outline: 'subtle' }, { 'outline': 'subtle' }, { 'outline': 'subtle' }],
@@ -67,19 +70,19 @@ const CASES: [Record<string, unknown>, Record<string, string>, Record<string, st
   [{ framing: 'bust', bust_camera_distance: 0.5, bust_camera_fov: 60 }, {},
     { 'camera-zoom': null, 'camera-framing': 'bust', 'camera-distance': '0.5', 'camera-fov': '60' }],
   [{ render_camera_pitch: 25, bust_camera_yaw: 40 }, {}, {}],
-  [{ render_ssaa: false, render_shadow: '256', render_outline: 'subtle', render_light_yaw: -15, render_light_pitch: 10,
+  [{ render_aa: 'taa', render_shadow: '256', render_outline: 'subtle', render_light_yaw: -15, render_light_pitch: 10,
     render_light_strength: 0.75, render_secondary_motion: false, render_ground_shadow: 'contact', render_dof: 'closeup',
     render_fps: '30', bust_camera_yaw: -90.5, bust_camera_pitch: 12.3,
     render_facing_mode: 'side', speech_expressions: false, bust_camera_distance: 2.5,
     render_camera_sway: true, render_camera_track: 'off', framing: 'bust', bust_camera_fov: 22 },
-  { 'ssaa': '1', 'shadow-resolution': '256', 'outline': 'subtle', 'light-yaw': '-15', 'light-pitch': '10', 'light-strength': '0.75',
-    'secondary-motion': '0', 'ground-shadow': 'contact', 'dof': 'closeup' },
-  { 'ssaa': '1', 'shadow-resolution': '256', 'outline': 'subtle', 'light-yaw': '-15', 'light-pitch': '10', 'light-strength': '0.75',
-    'secondary-motion': '0', 'ground-shadow': 'contact', 'dof': 'closeup', 'render-fps': '30',
+  { 'ssaa': '1', 'temporal-aa': '1', 'shadow-resolution': '256', 'outline': 'subtle', 'light-yaw': '-15', 'light-pitch': '10',
+    'light-strength': '0.75', 'secondary-motion': '0', 'ground-shadow': 'contact', 'dof': 'closeup' },
+  { 'ssaa': '1', 'temporal-aa': '1', 'shadow-resolution': '256', 'outline': 'subtle', 'light-yaw': '-15', 'light-pitch': '10',
+    'light-strength': '0.75', 'secondary-motion': '0', 'ground-shadow': 'contact', 'dof': 'closeup', 'render-fps': '30',
     'camera-yaw': '-90.5', 'camera-pitch': '12.5', 'facing-mode': 'side',
     'speech-expressions': 'off', 'camera-zoom': null, 'camera-sway': '1', 'camera-track': 'off', 'camera-framing': 'bust',
     'camera-distance': '2.5', 'camera-fov': '22' }],
-  [{ render_ssaa: 'bogus', render_shadow: 'bogus', render_outline: 'bogus', render_light_yaw: 'bogus', render_light_pitch: 'bogus',
+  [{ render_aa: 'bogus', render_shadow: 'bogus', render_outline: 'bogus', render_light_yaw: 'bogus', render_light_pitch: 'bogus',
     render_light_strength: 'bogus', render_secondary_motion: 'bogus', render_ground_shadow: 'bogus', render_dof: 'bogus',
     render_fps: 'bogus', render_camera_yaw: 'bogus', render_camera_pitch: 'bogus',
     render_facing_mode: 'bogus', speech_expressions: 'bogus',

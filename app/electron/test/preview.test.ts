@@ -676,7 +676,7 @@ test('the output rounds the rect in device pixels up to a height bucket, the wid
 
 test("each show takes the desktop renderer's look arguments and her mod settings as they are then", async () => {
   const view = new FakeView();
-  let settings: Record<string, unknown> = { render_ssaa: false, render_shadow: '512', render_outline: 'subtle', render_camera_yaw: 30 };
+  let settings: Record<string, unknown> = { render_aa: 'off', render_shadow: '512', render_outline: 'subtle', render_camera_yaw: 30 };
   let mods: Record<string, Record<string, number>> = {};
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library,
     renderArgs: () => lookArguments(settings), modSettings: () => mods });
@@ -690,7 +690,7 @@ test("each show takes the desktop renderer's look arguments and her mod settings
   await c.show(rect, 'wave', true, 1);
   assert.deepEqual(view.loads.at(-1)?.renderArgs, look);
   assert.equal(view.loads.at(-1)?.modSettings, null);
-  settings = { ...settings, render_ssaa: true };
+  settings = { ...settings, render_aa: 'ssaa' };
   mods = { summer: { coat: 0 } };
   await c.show(rect, 'wave', true, 1);
   assert.deepEqual(view.loads[1], { ...view.loads[0], renderArgs: lookArguments(settings), modSettings: mods });

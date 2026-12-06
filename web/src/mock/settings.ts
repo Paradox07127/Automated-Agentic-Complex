@@ -78,7 +78,7 @@ const ROWS: Row[] = [
   ['beh.rail', '@character', '状态图标', true, 'none'], ['beh.bubble', '@character', '对话气泡', true, 'none'],
   ['beh.bubbleOpacity', '@character', '气泡透明度', 0.9, 'none', { min: 0.6, max: 1, step: 0.05, format: 'percent' }],
   ['beh.hint', '@character', '悬浮快捷键提示', true, 'none'],
-  ['rnd.yaw', '@character', '水平旋转', 0, 'none', DEG(180)], ['rnd.pitch', '@character', '俯仰角度', 0, 'none', DEG(20)], ['rnd.aa', '@character', '2× SSAA', true, 'avatar'],
+  ['rnd.yaw', '@character', '水平旋转', 0, 'none', DEG(180)], ['rnd.pitch', '@character', '俯仰角度', 0, 'none', DEG(20)], ['rnd.aa', '@character', '画面增强', 'ssaa', 'avatar', [['ssaa', '超采样 SSAA'], ['taa', '时域 TAA'], ['off', '关闭']]],
   ['rnd.shadow', '@character', '自阴影精度', '1024', 'avatar', [['1024', '高（1024）'], ['512', '中（512）'], ['256', '低（256）']]],
   ['rnd.quality', '@character', '画质总档', 'high', 'none', [['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低'], ['custom', '自定义']]],
   ['rnd.sharpen', '@character', '锐化', 0, 'avatar', { min: 0, max: 1, step: 0.05, format: 'percent' }],

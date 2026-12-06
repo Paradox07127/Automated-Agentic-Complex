@@ -246,7 +246,7 @@ const RAW: Raw[] = [
   ['rnd.weatherLevel', 'render', '天气', '强度', '天气 强度 雨量 雪量 大雨 小雨'],
   ['rnd.idle', 'render', '画质与性能', '空闲时降至 30 fps', '帧率 节能 空闲 降帧 fps 渲染 性能'],
   ['rnd.batt', 'render', '画质与性能', '使用电池供电时降低帧率', '帧率 电池 节能 降帧 fps 渲染 性能'],
-  ['rnd.aa', 'render', '画质与性能', '2× SSAA', '抗锯齿 超采样 ssaa 画质'],
+  ['rnd.aa', 'render', '画质与性能', '画面增强', '抗锯齿 锯齿 超采样 时域 ssaa taa 边缘 发丝 画质'],
   ['rnd.shadow', 'render', '画质与性能', '自阴影精度', '阴影 精度 画质'],
   ['rnd.quality', 'render', '画质与性能', '画质总档', '画质 档位 极高 高 中 低 自定义 预设'],
   ['rnd.sharpen', 'render', '画质与性能', '锐化', '锐化 清晰度 锐度 画质'],
