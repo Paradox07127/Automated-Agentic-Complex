@@ -1,27 +1,28 @@
-# Documentation
+# Documentation Index
 
 [简体中文](README.md) · [Project README](../README.en.md)
 
-## Using the app
+This directory holds public, current-state documentation organized into end-user guides, architecture & contracts, and source development.
 
-- [Product guide](product.en.md) covers desktop interaction, conversations, tasks, memory, observation, and permissions.
-- [Release components](components.en.md) explains the release components, installation, updates, what happens when a component is missing, and the packaging tools, Electron runtime, entitlements and Windows portable directory.
-- [Importing external motion](guides/motion-import.en.md) covers importing VMD, BVH, glTF, GLB, VRMA, FBX and other external motions, the retargeting limits, and MMD dances with BGM sync.
-- [Browser extension](guides/browser-extension.en.md) covers Chrome tab status, optional page text, privacy controls, and setup.
-- [Computer use](architecture/tool-gateway.en.md#computer-use) explains how supported sessions can request access to a specific native app window.
-- [Deploying the voice service](guides/tts-deploy.en.md) covers self-hosting GPT-SoVITS and connecting it to the app.
+## Using the App
 
-## Developing the app
+- [Product guide](product.en.md): control panel pages, all 12 modular plug-ins, desktop interaction, kernels, memory, voice, privacy, and troubleshooting.
+- [Release components and installation](components.en.md): bundle components, installation and upgrades, missing-component behavior, downloadable components, and macOS/Windows packaging layouts.
+- [Importing external motion](guides/motion-import.en.md): VMD, BVH, glTF, GLB, VRMA, and FBX import and retargeting limits, MMD project import, and desktop window-edge interactions.
+- [Deploying the voice service](guides/tts-deploy.en.md): self-hosting the GPT-SoVITS lip-sync voice service, uploading voice packs, and URL/SSH/local connections.
+- [Browser extension](guides/browser-extension.en.md): Chrome MV3 tab status, opt-in page text, privacy boundaries, and setup steps.
 
-- [Repository and runtime architecture](architecture/overview.en.md) maps the source tree and communication between processes.
-- [Electron shell and platform helper](architecture/shell.en.md) covers the main process, desktop panels, `ac-helper`, permission and privacy rules, and Windows differences. The renderer (the Metal host and the Windows `efw.exe`) is a private component whose source is not in the public repository.
-- [Tool gateway](architecture/tool-gateway.en.md) describes how agentd authorizes, tracks, and revokes tool calls.
-- [Development and releases](development.en.md) lists prerequisites, the dev console, build and test commands, Windows builds, and release steps.
-- [agentd](architecture/agentd.en.md) describes the Python packages, conventions, the main character conversation, and swappable kernels.
-- [Web UI](architecture/web-ui.en.md) covers the frontend layout, design rules, mocks, and verification.
-- [Character package tools and motion generation](architecture/characters.en.md) covers the build tools, the character library, native bundle packing, and the motion generation service.
+## Architecture & Contracts
 
-## Runtime integration
+- [Repository and runtime architecture](architecture/overview.en.md): public directory layout, process topology, external services, and release structure.
+- [Electron shell and platform helper](architecture/shell.en.md): main process, transparent desktop overlays, `ac-helper`, privacy and computer-use rules, hotkeys, and Windows specifics (the 3D renderer is a closed-source component not included in the public repository).
+- [agentd daemon](architecture/agentd.en.md): Python package layering, character sessions, swappable kernels, built-in `gsv.cpp` voice engine, downloadable components, and observation briefs.
+- [Web UI](architecture/web-ui.en.md): React frontend layout, visual guidelines, URL demo states, fake bridge, and automated checks.
+- [Tool gateway and authorization](architecture/tool-gateway.en.md): approval policies, native computer-use authorization panel, leases, and revocation.
+- [Character packages, motion generation & mocap](architecture/characters.en.md): character package tooling, native bundle format, text-to-motion service, and video motion capture service.
+- [Speech synthesis service](architecture/voice.en.md): external GPT-SoVITS service endpoints, voice-pack format, lip-sync cues, and cancellation.
 
-- [Speech synthesis service](architecture/voice.en.md) covers the GPT-SoVITS service files, token, mouth cues, and cancellation.
-- [Harness packaging](components.en.md#harness-runtime) covers the bundled Pi runtime; Codex, Claude Code and ACP agents use the versions installed on the Mac.
+## Development & Packaging
+
+- [Development and releases](development.en.md): public source setup, local Dev Console, component build and test commands, Windows builds, macOS hot-deploy (`dev_deploy.py`), verification gates, and release packaging.
+- [Harness runtime packaging](components.en.md#harness-runtime): bundled Pi runtime and lockfiles (Codex, Claude Code, and ACP use local installations).

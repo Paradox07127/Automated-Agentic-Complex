@@ -18,7 +18,7 @@ For character-specific performances, share semantic torso, head, arm and leg slo
 
 ### Giving characters distinct window interactions
 
-For a peek, establish which side of the window is exposed and how much of the body should appear. Yvonne's catalog has start, loop and end clips for `dialog_state_peek`. They provide a reference for her individual performance. The shared procedural pose leans the spine and head toward the exposed side while the feet stay planted. A character can glance first or hesitate before pulling back. The timing of the shoulders, neck and hold gives each performance a different feel.
+For a peek, establish which side of the window is exposed and how much of the body should appear. Dedicated start, loop, and end peek clips inside a character package preserve individual character personality as a reference. The shared procedural pose leans the spine and head toward the exposed side while the feet stay planted. A character can glance first or hesitate before pulling back. The timing of the shoulders, neck and hold gives each performance a different feel.
 
 For climbing and pushing, block the rhythm on a reference humanoid, then retarget to each character. Mark which hand touches the rim, which foot bears weight and when each contact releases. Check a short-armed character and characters with long sleeves or weapons against the same rim. External clips can supply reference for weight transfer and exertion. Check their terms before distributing them in a product.
 

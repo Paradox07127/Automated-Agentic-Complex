@@ -1,113 +1,212 @@
-# Product guide
+# Product Guide
 
-[简体中文](product.md) · [Documentation index](README.en.md) · [Project README](../README.en.md)
+[简体中文](product.md) · [Documentation Index](README.en.md) · [Project README](../README.en.md)
 
-**Agentic Complex** is an experimental desktop character app primarily targeting Apple Silicon macOS (with Windows x64 support in active development) that brings character interaction, a personal agent, and activity review into one app. The desktop character handles quick interactions, while the main window serves as the control panel: it opens on the watch-style **Home** hub (`主页`): a tilted 3D watch face: page keys on the left, tool keys on the right, a centre disc with 待处理 (pending) and 进行中 (in progress) pages that you switch by tab or by swiping sideways, today's task progress below it, a character card with what she is doing, her outfit and the render frame rate, and the clock, connection state and reminder banner at the top right. The top command bar switches across **Briefing** (`每日简报`, `⌘1`), **Chat** (`对话`, `⌘2`), **Memory** (`记忆`, `⌘3`), **Character** (`角色`), **MMD**, and **Settings** (`设置`, `⌘,`); developer mode adds **Diagnostics** (`诊断`, which now holds the former Trace page). **Pipeline** (`管线`) is a developer-mode tab of the Memory page, and the **Tasks** (`任务`) page, which holds schedules, is in the page menu and is also reachable from the Daily Briefing page. The Home pages 待处理 / 进行中 pages and today's task progress need the Daily Brief feature to be on; with it off the whole block is unavailable. This guide follows the feature order of the [README](../README.en.md) and explains usage and operational details.
+**Agentic Complex** is an experimental desktop character companion and modular personal agent app for Apple Silicon macOS and Windows x64. The desktop character handles live companionship and spatial interaction, while the main window serves as the control panel. It opens to the 3D watch-face **Home** (`主页`, `⌘0` / `Ctrl+0`: page keys on the left, tool keys on the right, a center disc switching between Pending and Running, today's task progress below, a character card showing current status, outfit, and render FPS, and the clock, connection status, and reminder banner at the top right).
+
+The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), **Chat** (`对话`, `⌘2`), **Memory** (`记忆`, `⌘3`), **Character** (`角色`, `⌘4`), **Tasks** (`任务`), and **Settings** (`设置`, `⌘,`) (`Ctrl+0`–`Ctrl+4` and `Ctrl+,` on Windows). Press `⌘K` / `Ctrl+K` for the global command palette and `Esc` to return Home. Enabling **Developer mode** adds **Diagnostics** (`诊断`) to the top bar, **Pipeline** (`管线`) to Memory, and **Chain** (`编排`) to Character › Motion. The Home disc's Pending/Running views and today's task progress require the **Daily Brief** plug-in to be enabled.
 
 > [!CAUTION]
 > **Experimental & Early-Stage Notice**
 >
-> This project is still in early development and intended solely for development and learning. You may encounter rendering glitches, unexpected token consumption, partially wired or non-functional features, and rough or broken page layouts. We strongly recommend running and troubleshooting it **with the help of an AI Agent**, using **Diagnostics** and logs to inspect errors and keep an eye on model routing and privacy switches.
+> This project is still in early development and intended solely for development and learning. You may encounter rendering glitches, unexpected API/token usage, partially wired controls, or layout issues. We recommend operating and troubleshooting it with an **AI coding assistant**, using **Diagnostics** and logs to inspect runtime state, model routing, and usage caps.
 
-## Personal agent
+---
 
-| What you want to do | How it works |
+## Modular Plug-ins & Settings Layout
+
+Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory)** and **Voice** are enabled by default; all heavier features start off, do zero background polling or model calls while disabled, and show their settings rows dimmed. Changing a plug-in switch takes effect after restarting the background service.
+
+### All 12 Plug-ins
+
+- **Enabled by default**:
+  - **Light AI (Chat & Memory)** (`Settings › 内核`): character conversations, memory, and proactive interaction.
+  - **Voice** (`Settings › 交流`): spoken replies and push-to-talk voice input.
+- **Opt-in (off by default)**:
+  - **Screen Awareness** (`Settings › 感知`): local foreground window and activity summaries for proactive companionship and briefings.
+  - **Screen Reading** (`Settings › 感知`): reads the screen, selected text, or clipboard only when triggered by hotkey.
+  - **Agent Sessions** (`Settings › 感知`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
+  - **Daily Brief** (`Settings › 感知`): generates scheduled daily and weekly briefings from screen awareness records.
+  - **External Kernel Bridge** (`Settings › 内核`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
+  - **Tasks & Schedules** (`Settings › 能力`): background tasks and recurring schedules scoped to user-authorized folders.
+  - **Computer Use** (`Settings › 能力`): per-window authorized inspection, reading, screenshots, and UI actions on native windows.
+  - **External Access** (`Settings › 能力`): allows other local agents to talk to the character via MCP or CLI.
+  - **Motion Generation** (`Settings › 能力`): calls an external motion service to synthesize character animations from text prompts.
+  - **Motion Capture** (`Settings › 能力`): calls an external video mocap service to extract body, 3D fingers, face, and gaze onto the character.
+
+### Settings Groups Overview
+
+| Group | What It Controls |
 | --- | --- |
-| Chat for a moment | Use quick input (`⌃⌥Space`), push-to-talk (macOS), or open or resume a character conversation on the **Chat** (`对话`, `⌘2`) page. |
-| Give the character a task | Describe the goal, constraints, and expected result. Check **Briefing** (`每日简报`, `⌘1`) for run status, follow-up questions, approval requests, and deliverables; inspect raw step details under 对话轮次 on **Diagnostics** (developer mode). |
-| Dispatch a coding task | Choose Claude Code or Codex, a working directory, and a permission mode from the task entry on Briefing or Home. **Briefing** aggregates both character tasks and coding sessions. |
-| Set reminders and schedules | Ask the character to note a reminder. A due reminder shows as a desktop bubble; once the card appears it counts as seen and a non-repeating reminder is then done. To snooze it or change its time, tell the character in the conversation, or snooze, complete or cancel it from the reminders on the main window's **Briefing** page. Configure recurring tasks on **Schedules** (`定时任务`, opened from Briefing) to run daily, weekly, or when a matching coding session ends. |
+| **通用 (General)** | Light/dark theme, glass opacity, reduce motion, UI zoom, reply language, desktop display (hide while recording, switch banner), launch at login, and notification delivery |
+| **行为 (Behavior)** | Character movement & framing (full/bust, roam range, click action), window interaction, touch & gaze, expression/physics toggles, and desktop overlays (shared across characters) |
+| **画面 (Render)** | Quality presets, FPS & battery/idle caps, anti-aliasing (SSAA / temporal TAA / off), key light & outline, ground shadow & depth of field, camera, weather, and showcase stage (shared across characters) |
+| **交流 (Communication)** | Voice plug-in toggle, text-only vs. spoken output, global speech volume, TTS status, proactive frequency, and quiet hours |
+| **能力 (Capabilities)** | Question card toggle, web access mode & search backend, computer use / tasks / external access / motion generation / video mocap plug-ins, and system permissions |
+| **感知 (Awareness)** | Outbound data overview, screen awareness, screen reading, agent sessions, daily brief plug-ins, sensitive redaction, and allow/exclude lists |
+| **内核 (Kernel)** | Light AI & external kernel plug-ins, accounts & API keys, model & per-purpose routing (developer mode), Pi per-run cap, and global daily usage caps |
+| **服务 (Services)** | Speech synthesis (built-in `gsv.cpp` engine or external providers), motion service, mocap service, OpenAI-compatible LLM service, and downloadable components |
+| **快捷键 (Shortcuts)** | Global shortcut bindings and conflict indicators |
+| **数据 (Data)** | Retention periods, storage locations, local data cleanup, and reset to defaults |
+| **关于 (About)** | Version info, copy structured diagnostic summary, open log directory, re-run first-run setup, font licenses, and developer mode toggle |
 
-**Kernels, routing, and models.** Settings › 内核 (Kernel) lists available execution kernels:
+---
 
-- Bundled **Pi** (default, using the included Node SDK runtime).
-- Locally installed **Codex** or **Claude Code**.
-- Another local agent tool connected through **ACP** (local commands or `npx`/`uvx` agents).
+## Personal Agent
 
-Local kernel executables are detected automatically by default or can be chosen manually. The account source is the CLI tool's own login by default; Codex can also use API credentials. Pi's providers are configured in Settings › 内核 › 账号 (Kernel › Account), supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback), additional providers from Pi's offline catalog (**其他（Pi 目录）**), and **ChatGPT subscriptions**.
+| Goal | How It Works |
+| --- | --- |
+| Chat casually | Use quick input (`⌃⌥Space` / `Ctrl+Alt+Space`), push-to-talk, or open/resume conversations on **Chat** (`对话`, `⌘2` / `Ctrl+2`). |
+| Delegate a task | Enable **Tasks & Schedules** and authorize at least one folder, then state your goal, constraints, and expected output. Track run status, questions, approvals, and text deliverables on **Tasks** or **Briefing**; inspect step details under **Diagnostics** (developer mode). |
+| Dispatch an agent session | Launch Claude Code or Codex with a chosen working directory and permission mode from **Tasks**, **Briefing**, or **Home** quick actions. |
+| Reminders & schedules | Ask the character to set a reminder; due reminders pop up as desktop bubbles (appearing marks a one-shot reminder seen/done). Snooze, edit, or cancel via chat or **Briefing**. Configure recurring or session-triggered schedules on **Tasks**. |
 
-With developer mode on and 外部执行内核接入 (external kernel access) on in Settings › 内核, Settings › 内核 › 模型 shows 按用途分配执行内核 (Route kernels by purpose), where you can assign separate kernels, models, and reasoning efforts for **对话 (chat)**, **后台任务 (background tasks)**, **主动判断 (proactive judge)**, **屏幕理解 (screen understanding)**, **记忆与日志 (memory and journal)**, and **电脑操控 (computer control)**. Reply language is configured in Settings › 交流 › 语音与播报 › 回复语言 (跟随对话 / 简体中文 / English / 日本語 / 按内核设置).
+### Kernels, Accounts & Per-Purpose Routing
 
-Character persona, tone, and performance come from the character package, while the app manages tasks, memory, tool calls, and authorizations, and keeps them across kernel switches. See the [character conversation and runtime guide](architecture/agentd.en.md#character-kernels).
+Configure the active execution kernel under **Settings › 内核 (Kernel)**:
 
-**Token & cost notice.** Enabling activity observation, daily/weekly briefs, proactive speech, or multi-step background tasks continuously triggers model calls. During experimentation:
-- Monitor call counts, estimated costs, and turn context sizes in **Diagnostics** (`诊断`, developer mode);
-- Configure Pi's per-run cost cap (`单次运行费用上限`) in Settings › 内核 › Pi 运行; with developer mode and 外部执行内核接入 on, also route lightweight tasks (judge, screen understanding) to smaller models or low effort under 按用途分配执行内核;
-- Turn off the observation brief and proactive speech toggles when you do not use them.
+- **Pi** (default, bundled Node SDK runtime): configure providers under **Settings › 内核 › 账号**, supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback servers, also manageable under **Settings › 服务**), Pi's offline provider catalog, and **ChatGPT subscriptions**.
+- **Local Codex / Claude Code / ACP agents** (requires **External Kernel Bridge**): executables are auto-detected or chosen manually; accounts reuse each CLI's own login by default (Codex can also use API credentials).
 
-**Memory.** The **Memory** (`记忆`, `⌘3`) page stores user-confirmed facts, project work tasks, and sourced records. You can add, confirm, edit, or delete memories and open source links on supported entries. Facts extracted automatically from observed activity appear as candidates for review first.
+With **Developer mode** and **External Kernel Bridge** both enabled, **Settings › 内核 › 模型** unlocks per-purpose routing to assign distinct kernels, models, and reasoning efforts for **chat**, **background tasks**, **proactive judge**, **screen understanding**, **memory & journal**, and **computer control**. Reply language is configured globally under **Settings › 通用 › 语言** (follow conversation / Simplified Chinese / English / Japanese / kernel default).
 
-## Companionship and awareness
+Persona and performance come from the character package; history, tasks, memory, tool calls, and authorizations stay in the app across kernel switches. See [Character kernels](architecture/agentd.en.md#character-kernels).
 
-- **Activity observation** is turned on in Settings › 感知 › 屏幕感知 (off by default). It reads the front app, windows, and recent activity per settings and permissions, and can be paused for 1 hour.
-- **Filter modes**: Settings › 感知 › 遮蔽与排除 supports **allow-list mode** (`只读名单里的`, the default) by app name, bundle ID, or domain, and **exclude mode** (`名单外都读`), which can also exclude by window title regex. Incognito/private browser windows are always excluded.
-- **Briefs** summarize observed activity. **Briefing** (`每日简报`) shows the day's timeline and daily report; daily and weekly briefs are toggled in Settings › 感知.
-- **Proactive speech** is adjusted in Settings › 交流 › 主动交互: 主动交互 chooses between 仅响应对话 (answer only when asked) and 自动触发 (speak up), 主动交互频率 sets how often she speaks and moves, and 免打扰时段 (quiet hours), once on, takes several ranges in which she stays quiet. Break and water reminders are built into the character; 关闭此类 (Mute this kind) in the bubble menu turns one kind off.
-- **Do not disturb** is in the menu on the **Briefing** page: **Quiet** pauses observation and shows reminder cards silently, and stays on until its end time even after the backend restarts; **Meeting** keeps reminders active during screen sharing. Notification methods per event kind are configured in Settings › 交流 › 通知送达.
-- **Coding sessions**: when Read coding sessions is on, your own local Claude Code and Codex sessions are observed read-only: progress and "waiting for confirmation in X" show up, and approvals stay in the CLI. Only coding sessions the app dispatched produce approval cards and completion notices.
-- **Proactive sharing**: `⌃⌥S` reads the selected text (or clipboard when nothing is selected) into quick input; `⌃⌥L` triggers screen reading.
-- **The browser extension** is installed separately and reports regular Chrome tab status; page text and selection collection require separate toggles. See the [browser extension guide](guides/browser-extension.en.md).
+### Web Access
 
-## Desktop and rendering
+Configure online access under **Settings › 能力 › 联网**:
 
-- **Desktop panels** carry short replies, due reminders, and pending approval/question cards; you can handle them directly or look at them later.
-- The character has no window frame and can be dragged anywhere. When covered by a window, she steps aside; she stays put when **自由活动 (Free roam)** is unchecked in the first level of the right-click command ring or in the menu-bar menu.
-- When the front app is full screen, she hides by default, or remains at the screen edge for full-screen video or games.
-- **Hide character while recording** is on by default on macOS (she hides once when recording or sharing starts; press `⌃⌥H` to show her again) and off by default on Windows; change it in Settings › 显示 › 桌面显示.
-- `⌃⌥P` temporarily passes all clicks through the character and desktop panels.
+- **Off**: no web search or page fetching.
+- **Search only (default)**: enables web search. Uses the active kernel's native search when available; otherwise connects to **Brave**, **Tavily**, **Exa**, or self-hosted **SearXNG**.
+- **Search & fetch**: also allows fetching web pages (each new host requires per-call approval).
 
-## Characters, appearance and motion
+### Token & Cost Controls
 
-The **Character** (`角色`) page switches character packages and browses the available motions and appearances through the rail on its right:
+Background observation, daily/weekly briefings, proactive speech, background tasks, and computer use trigger recurring model requests:
 
-- **总览 (Overview)**: the character roster, to switch characters and to import, export and uninstall character packages; each card shows its package size. An export leaves out the appearances imported on this machine. Uninstalling deletes only the package by default and keeps her memory and settings; the confirm can also delete her memory and state.
-- **外观 (Appearance)**: switch outfits and the part/color toggles that EFMI mods provide; its 导入 (Import) tab imports EFMI mod outfits.
-- **动作 (Motion)**: Browse, preview and toggle motions included in the package. Live 3D preview is available when the connected renderer supports it. Its 编排 (Chain) tab (shown when the character has chains) inspects and composes motion chains, and its 导入 (Import) tab imports external motion files (VMD, BVH, glTF, GLB, VRMA, FBX; when you drop files directly onto the character, only VMD and ZIP are imported as motions).
-- **MMD** (in the rail only when a character renderer is available): opens the **MMD** page, the shared MMD dance library for playing, renaming, and deleting imported VMD/ZIP dances with optional background music; the timeline's 舞蹈播放 (dance playback) picks whether the desktop plays a dance in place or centered on the full screen.
+- Set daily cost and token caps for all model calls under **Settings › 内核 › 用量上限**; when using Pi, also configure the per-run cost cap under **Settings › 内核 › Pi 运行**.
+- Review today's call counts, verifiable estimated costs, and turn context sizes in **Diagnostics** (developer mode).
+- Route lighter jobs (proactive judge, screen understanding) to smaller models or lower reasoning effort, and turn off unused plug-ins.
 
-The desktop character's behavior (how she moves, window interaction, touch and gaze, desktop overlays) and rendering (quality and frame rate, key light and outline, shadow and depth of field, camera, weather, showcase stage) apply to every character; adjust them in Settings › 行为 (Behavior) and Settings › 画面 (Render), and a change takes effect on the desktop character at once.
+### Memory
 
-If switching the character or appearance from the menu bar fails, the desktop shows a notice that says why.
+**Memory** (`记忆`, `⌘3` / `Ctrl+3`) holds user-confirmed facts, project notes, and sourced records that you can add, confirm, edit, delete, or trace back to their source. Facts extracted automatically from activity enter as candidates until you confirm them.
 
-Photos of the character (transparent-background captures) are on the desktop character's quick wheel: pick 拍照 (Photo), set aperture and focus in the bar under her, then press the shutter.
+---
 
-Renderable character packages supply models and assets; text-only packages can still be used for conversations. The persona and setting come with the package. See [motion import](guides/motion-import.en.md) for supported formats and limits.
+## Companionship & Awareness
+
+- **Screen awareness** (off by default): once enabled in **Settings › 感知**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations without sending data externally.
+- **Filter modes**: **Settings › 感知 › 遮蔽与排除** supports **allow-list mode** (default: filter by app name, bundle ID, or domain) and **exclude mode** (plus window-title regex). Incognito/private browser windows and secure/password inputs are never read.
+- **Daily & weekly briefs** (off by default): when **Daily Brief** is on, summarizes the previous day or completed week at your configured time (to the minute) on the **Briefing** page.
+- **Proactive interaction & Do Not Disturb**: choose answer-only vs. proactive mode, frequency, and minute-precision quiet-hour ranges under **Settings › 交流 › 主动交互**. Built-in break/water reminders can be muted per category from the bubble menu. In **Briefing**, Do Not Disturb offers **Quiet** (pauses observation and shows reminders silently, persisting across backend restarts until the end time) and **Meeting** (keeps reminders active for screen sharing). Per-event notification delivery is configured under **Settings › 通用 › 通知送达**.
+- **Agent sessions** (off by default): enabling **Read agent sessions** reads local Claude Code and Codex logs to show progress and waiting states; installing one optional sync hook from a terminal enables desktop approval of Claude Code permission prompts (Codex stays in Codex). Sessions dispatched by the app surface approval cards and completion notices.
+- **On-demand screen reading** (off by default): `⌃⌥S` / `Ctrl+Alt+S` pulls selected text (or clipboard) into quick input; `⌃⌥L` / `Ctrl+Alt+L` reads the current screen (screenshot attachments obey a daily quota).
+- **Browser extension**: optional Chrome MV3 extension reporting regular tab status; page text and selection require a separate opt-in toggle. See [Browser extension guide](guides/browser-extension.en.md).
+
+---
+
+## Desktop & Rendering
+
+- **Transparent desktop overlays**: the borderless character pairs with floating speech bubbles, card stack, hover icon ring, radial command menu, tray console, and status chip for replies, reminders, approvals, and questions. Panels can be dragged to remember custom offsets.
+- **Movement & window interaction**: configure full-body vs. half-body framing, roam range, and click behavior (character interaction vs. quick input) under **Settings › 行为**. Supports automatic step-aside when covered (uncheck Free Roam in the context/tray menu to pin position), window occlusion & peeking past edges, climbing and sitting on top of moving windows, edge leaning, and optional gentle window nudging (see [Desktop window motion](guides/motion-import.en.md#desktop-window-motion)).
+- **Fullscreen & recording protection**: hides automatically behind fullscreen apps while staying along the edge for fullscreen video or games. Under **Settings › 通用 › 桌面显示**, toggle **Hide character while recording** (macOS hides once when recording/sharing starts—press `⌃⌥H` to restore; Windows enables renderer capture protection so the character stays visible to you while hidden from captures/shares).
+- **Click-through & Photo Mode**: `⌃⌥P` / `Ctrl+Alt+P` temporarily lets all clicks pass through the character and overlays. Choose **Photo** from the character's radial wheel to adjust aperture and focus and capture transparent-background PNGs.
+- **Live visual tuning**: under **Settings › 画面**, adjust quality presets, FPS & idle/battery caps, anti-aliasing (SSAA / temporal TAA / off), key light direction & outline, ground shadow & depth of field, camera orbit/zoom/closeup/sway, weather effects, and showcase stage—applied live across all characters.
+
+---
+
+## Characters, Appearance, Motion & MMD
+
+The **Character** page (`角色`, `⌘4` / `Ctrl+4`) shows a top head strip for rapid switching, with a right-hand rail and management views:
+
+- **Overview & Character Management**: view profile details, outfit, and package size; open **角色管理 (Manage)** to import, export, multi-select, and batch-uninstall character packages. Exports exclude locally imported appearances and voice overrides; uninstalling keeps memories and state by default unless you opt to delete them.
+- **Appearance (`外观`)**: switch built-in outfits, import EFMI appearance mods, and toggle individual parts and colors live.
+- **Motion (`动作`)**: browse, preview in live 3D (when the renderer is connected), and toggle character motions and expressions.
+  - **Import**: import VMD, BVH, glTF, GLB, VRMA, FBX, and motion ZIP archives (or drag VMD/ZIP files onto the desktop character). See [Importing external motion](guides/motion-import.en.md).
+  - **Generate** (requires **Motion Generation** plug-in): test text-to-motion synthesis live.
+  - **Chain** (developer mode): inspect and edit motion orchestration chains.
+- **Voice (`声线`)**: check voice binding status, import or replace standalone voice packs, and adjust per-character loudness compensation.
+- **MMD** (shown when a renderer is available):
+  - **Dance Library (`舞蹈库`)**: shared across all characters; supports multi-file MMD project import (body, facial/lip-sync, camera VMD, and audio with `[fN]` offset alignment), audio swapping, renaming, deletion, per-character setlists, and in-place or centered fullscreen playback.
+  - **Video Motion Capture (`视频复刻`)** (requires **Motion Capture** plug-in): extract body, 3D finger, facial, and gaze motion from video via a local or remote mocap service.
+
+Renderable packages supply 3D models and motion assets; text-only packages still work for conversations.
+
+---
 
 ## Voice
 
-- **Push-to-talk**: hold the right `Option` key (right `Alt` on Windows) to speak and release to send; select the recognition language in Settings › 交流 › 语音与播报. If recording cannot start, the desktop shows a notice that says why.
-- **Speech synthesis**: replies are read aloud in the character's voice when an external TTS service is configured. **Without an external TTS service configured, replies are shown as text only (no speech).** When a line cannot be read aloud (invalid token, service unavailable or unreachable), the desktop shows a notice that says why. Choose the connection in Settings › 服务 (Services); see [deploying the voice service](guides/tts-deploy.en.md).
+### Push-to-Talk (Voice Input)
 
-## Privacy and data
+- **macOS**: hold right `Option` to speak and release to send (runs locally via Apple Speech frameworks).
+- **Windows**: hold right `Ctrl` to speak and release to send (runs locally via SenseVoice + sherpa-onnx; prompts for consent before downloading on first use, not bundled in the installer).
+- Recognition and reply language follow **Settings › 通用 › 语言**. Starting to speak interrupts any active character speech; if recording cannot start, the desktop shows why.
 
-- Window text, page text, typed text, coding sessions, screenshots, input counts, and microphone-using apps each have independent switches, plus outbound sensitive-content redaction.
-- Configuration and run records stay in the local support directory (on macOS `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`); manage stored records and the archive retention under Settings › 数据.
-- When a model backend or external TTS service is enabled, the required request context or spoken text is sent to the configured endpoint.
+### Speech Synthesis (Voice Output)
 
-## Window actions and permissions
+Replies are spoken by the provider chosen under **Settings › 服务 › 语音合成**, shared across all characters and automatically switching to each character's voice:
 
-Computer use is off by default. When enabled, supported sessions can request to inspect controls, read text, capture a screenshot, or act within a specified native app window; each capability is authorized individually in the floating permission prompt and can be stopped or expire. The computer-use bridge covers native app windows; the Chrome extension provides browser context. See the [computer-use guide](architecture/tool-gateway.en.md#computer-use) and [tool gateway](architecture/tool-gateway.en.md).
+- **Built-in GPT-SoVITS engine (`gsv.cpp`)**: synthesizes locally from the voice model inside a character package (`v5turbo` fast / `v5dev` detailed modes). Asks before downloading the ~2.6 GB shared base model on first use, or imports the files offline from a local folder.
+- **External / self-hosted TTS services**: connects to standard GPT-SoVITS `/tts` APIs, OpenAI-compatible `/v1/audio/speech` endpoints, or the self-hosted NVIDIA GPU lip-sync TTS service ([Deploying the voice service](guides/tts-deploy.en.md)) via direct URL, SSH tunnel (with optional on-demand start script), or local command.
+- **Volume & downloadable components**: adjust global speech volume and text-only mode in **Settings › 交流**, per-character loudness compensation in **Character › 声线**, and optional downloadable engine/runtime/weight components in **Settings › 服务 › 组件**.
+- **No silent fallback**: when speech cannot play, replies appear as text only with the exact reason stated under **Settings › 交流**—never falling back silently to OS text-to-speech.
 
-Check system permissions in Settings › 能力 › 系统权限 (grantable on demand when a feature is used):
+---
 
-| Permission | Use |
-| --- | --- |
-| Microphone, Speech Recognition, Input Monitoring | Push-to-talk (macOS) |
-| Accessibility | Reading window text, operating the computer |
-| Screen Recording | Screen reading and screenshots |
-| Automation | Jumping to coding sessions in terminal apps |
-| Notifications | When using macOS system notifications |
+## Privacy, Computer Use & Permissions
 
-System permissions control what the app can read; the in-app settings then control what it reads and shares.
+### Privacy & Local Storage
 
-## Runtime and diagnostics (early-stage troubleshooting)
+- Window text, page text, typed text, agent sessions, screenshots, input counts, and microphone-using apps each have independent switches, plus outbound sensitive-data redaction.
+- Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\Agentic Complex\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention, cleanup, and reset-to-defaults (preserving kernel and credentials) under **Settings › 数据**.
+- API keys, OAuth tokens, and service tokens are stored in the OS credential store (macOS Keychain / Windows DPAPI) and never returned in plaintext to the UI.
 
-The Electron shell manages windows, the tray, and child processes, and the main window and desktop panels are its web windows; the native helper `ac-helper` provides platform services such as system permissions; Python `agentd` manages conversations, tasks, memory, and tool calls; and the Metal host (or WIP Windows `efw.exe`) renders the character and plays its motions. External TTS provides the voice, and the character package provides the performance assets.
+### Computer Use & External Access
 
-When debugging rendering issues, unwired controls, kernel errors, or unexpected token consumption (ideally alongside an AI Agent):
+- **Computer use** (off by default): requests per-session, per-window, per-capability (observe / read / screenshot / act) authorization via a native prompt, with strict action-count and duration limits; any user keyboard/mouse input pauses the task and invalidates snapshots immediately. See [Tool gateway & computer use](architecture/tool-gateway.en.md).
+- **External access** (off by default): lets other local agents talk to the character via MCP or CLI using the active model configuration.
 
-- **Developer mode**: enable **开发者模式 (Developer mode)** in Settings › 关于 › 排障 to unlock the **Diagnostics** (`诊断`) page and the Memory page's **Pipeline** (`管线`) tab, plus advanced items such as 画面增强 (Image enhancement) and turn generations; you can also re-run **首次设置 (Onboarding)** in the same group.
-- **Diagnostics (`诊断`)**: shown in the top bar in developer mode (also reachable from the Home page's right-hand tool keys) to inspect subprocess health, connections, today's model call counts and estimated cost, recent turns and failure events, and the source of a dev deployment; its 对话轮次, 事件线 and 日志 tabs hold the record of each model run and its tool calls.
-- **Settings › 关于 › 排障**: in developer mode, restart `agentd` when it is not running (while it runs, use the restart menu on Diagnostics) and open `config.json`; opening the logs directory and copying the diagnostics summary (version, platform, process states and error-code counts only; no log text, chat or memory) need no developer mode. Reset settings to defaults (the kernel and credentials stay) is in Settings › 数据.
+### System Permissions
 
-A release is one app that bundles every component; see [runtime architecture](architecture/overview.en.md) and [release components](components.en.md).
+All permissions are requested on demand and inspectable under **Settings › 能力 › 系统权限** (showing only items applicable to your platform):
+
+| Permission | Purpose | Platform |
+| --- | --- | --- |
+| Microphone (plus Speech Recognition & Input Monitoring) | Push-to-talk voice input | macOS / Windows (platform-specific items) |
+| Accessibility | Window text reading, gentle window nudging, computer use | macOS (UI Automation on Windows) |
+| Screen Recording | Screen awareness, screen reading, and screenshots | macOS |
+| Automation | Terminal jump & browser integration | macOS |
+| Notifications | When using native OS notifications | macOS / Windows |
+
+OS permissions bound what the app can access; in-app plug-ins and privacy switches further control what is actually collected and sent.
+
+---
+
+## Keyboard Shortcuts
+
+All global shortcuts can be customized under **Settings › 快捷键 (Shortcuts)**:
+
+| macOS | Windows | Action |
+| --- | --- | --- |
+| Hold right `Option` | Hold right `Ctrl` | Push-to-talk voice input |
+| `⌃⌥Space` | `Ctrl+Alt+Space` | Quick input |
+| `⌃⌥H` | `Ctrl+Alt+H` | Show or hide desktop character |
+| `⌃⌥L` | `Ctrl+Alt+L` | Trigger screen reading (requires Screen Reading plug-in) |
+| `⌃⌥S` | `Ctrl+Alt+S` | Send selected text (or clipboard) into quick input |
+| `⌃⌥P` | `Ctrl+Alt+P` | Temporarily toggle click-through on character & overlays |
+| `⌃⌥R` | `Ctrl+Alt+R` | Open or close the character radial menu |
+| `⌘0`–`⌘4` / `⌘,` | `Ctrl+0`–`Ctrl+4` / `Ctrl+,` | Switch main window pages / open Settings |
+| `⌘K` / `Q` `E` / `Esc` | `Ctrl+K` / `Q` `E` / `Esc` | Command palette / switch page tabs / return Home |
+
+---
+
+## Runtime & Diagnostics (Early-Stage Troubleshooting)
+
+When diagnosing rendering issues, unwired controls, kernel errors, or unexpected token usage (ideally alongside an AI coding assistant):
+
+- **Developer mode**: enable under **Settings › 关于 › 排障** to unlock **Diagnostics** (`诊断`), **Memory › Pipeline** (`管线`), **Character › Motion › Chain** (`编排`), and per-purpose kernel routing. You can also re-run **First-run setup** from the same section.
+- **Diagnostics (`诊断`)** (developer mode): inspect subprocess health, connections, today's model call counts and estimated cost, recent turns, failures, and detailed turn/event/log views.
+- **Standard troubleshooting tools** (no developer mode required): open the logs directory or **Copy diagnostic summary** (version, platform, process states, and error-code counts only—no raw logs, chat text, or memories) under **Settings › 关于 › 排障**.
+
+See [Release components and installation](components.en.md) and [Repository and runtime architecture](architecture/overview.en.md) for bundle layout, upgrades, and degraded behavior.
