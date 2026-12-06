@@ -219,10 +219,6 @@ class CharacterState:
         with self._lock:
             return (INTENSITY[0], 0.5) if self.energy < TIRED else INTENSITY
 
-    def walk_scale(self):
-        with self._lock:
-            return 2.0 if self.energy < TIRED else 0.8 if self.energy > LIVELY else 1.0
-
     def comment_scale(self):
         """Proactive comment cooldown factor, 1–1.5: her state only ever makes her talk less."""
         with self._lock:

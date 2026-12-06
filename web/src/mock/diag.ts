@@ -93,7 +93,7 @@ export const DIAG_STATE: WireDiagState = {
     body_state: { rev: 12, holder: 'agent', blocks: [], floor_seat: true, window_tops: { usable: 1, total: 2 }, edges: { usable: 2, total: 2 } },
   }, isoAt(14, 2)),
   character_state: stamp(WIRE_CHARACTER_STATE, isoAt(14, 22)),
-  interaction: stamp({ name: 'balanced', model_every: 180, proactive_speech: true, threshold: 0.5, random_tick_scale: 1, wander_scale: 1, focus_walk_probability: 0.5 }, isoAt(13, 20)),
+  interaction: stamp({ name: 'balanced', model_every: 180, proactive_speech: true, threshold: 0.5, need_rate: 1, focus_walk_probability: 0.5 }, isoAt(13, 20)),
   rituals: stamp({ pending: ['report'], today: [{ kind: 'morning', line_id: 'line-morning', at: isoAt(9, 2) }] }, isoAt(9, 2)),
   stages: stamp({ window_s: 3600, nodes: { ctx: { p50_ms: 38, n: 6 }, judge: { p50_ms: 410, n: 3 }, model: { p50_ms: 3120, n: 6 }, tts: { p50_ms: 640, n: 5 }, play: { p50_ms: 2400, n: 5 } } }, isoAt(14, 31, 58)),
 };

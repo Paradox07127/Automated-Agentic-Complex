@@ -414,8 +414,7 @@
     "model_every": 180.0,
     "proactive_speech": true,
     "threshold": 0.5,
-    "random_tick_scale": 1.0,
-    "wander_scale": 1.0,
+    "need_rate": 1.0,
     "focus_walk_probability": 0.5,
     "updated_at": "2026-11-03T04:32:36.371-05:00"
   },

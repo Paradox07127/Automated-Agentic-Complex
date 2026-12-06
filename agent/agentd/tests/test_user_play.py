@@ -16,7 +16,6 @@ USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting"
 class UserPlayTest(SpatialCase):
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = T0 + 10_000  # no random tick unless a test asks for one
 
     def sits(self):
         return [m for m in self.sent if m["type"] == "sit"]

@@ -3,16 +3,19 @@ from pathlib import Path
 import random
 import sys
 import time
+import types
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character import director, routine  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
-from character.routine import ACTS, NO_REPEAT, Routine  # noqa: E402
+from character.interactions import preset  # noqa: E402
+from character.routine import ACTS, Routine  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
+from test_spatial import Quiet  # noqa: E402
 
 KINDS = ("idle", "observe", "short_walk", "sit", "hold_window_edge", "climb_window_top")
 
@@ -62,15 +65,15 @@ class RoutineTest(unittest.TestCase):
                 self.assertGreater(morning, 0)
                 self.assertGreater(afternoon, morning)
 
-    def test_no_activity_twice_within_twenty_minutes(self):
+    def test_an_activity_starts_only_while_the_need_that_drives_it_is_up(self):
         r, now, starts = Routine(rng=random.Random(3)), local(9), {}
         r.advance(now, False)
         for _ in range(300):
+            needs = {**r.needs, "unrest": 1.0 - r.needs["comfort"]}
             name, act, duration = r.choose(now, KINDS, {"activity": "editing_code", "working": False})
             if name in ACTS:
-                for before in starts.get(name, []):
-                    self.assertGreaterEqual(now - before, NO_REPEAT, name)
-                starts.setdefault(name, []).append(now)
+                self.assertGreaterEqual(needs[act.need], routine.NEED_FLOOR, name)
+                starts[name] = starts.get(name, 0) + 1
             self.assertLessEqual(len(r.recent()), routine.RECENT)
             now += duration
             r.advance(now, act.sitting)
@@ -100,7 +103,7 @@ class RoutineTest(unittest.TestCase):
             now += duration
             r.advance(now, act.sitting)
             r.end(now)
-        self.assertGreaterEqual(len(guards), 12 // 2)  # 12 hours, about one an hour
+        self.assertGreaterEqual(len(guards), 2)  # 12 hours: now and then, as her boredom comes back
         self.assertLessEqual(len(guards), 12 * 2)
         for context in ({"activity": "away"}, {"present": False}, {"seated": True}, {"guard": False}):
             away = Routine(rng=random.Random(11))
@@ -110,6 +113,19 @@ class RoutineTest(unittest.TestCase):
                 away.end(local(15))
 
 
+
+    def test_the_interaction_preset_sets_how_soon_her_boredom_calls_for_a_walk(self):
+        def minutes_until_walk(rate):
+            made, start = Routine(rng=random.Random(0)), local(10)
+            made.needs["boredom"] = 0.0
+            made.advance(start, False, rate=rate)
+            for minute in range(1, 120):
+                made.advance(start + minute * 60, False, rate=rate)
+                if made.wants(start + minute * 60, "walk"):
+                    return minute
+        quiet, balanced, active = (minutes_until_walk(preset(name).need_rate) for name in ("quiet", "balanced", "active"))
+        self.assertLess(active, balanced)
+        self.assertLess(balanced, quiet)
 class SitVariantTest(unittest.TestCase):
     def test_every_variant_under_any_activity(self):
         rng = random.Random(2)
@@ -169,13 +185,15 @@ class HardScheduleTest(unittest.TestCase):
             t += step
         return seen
 
-    def test_a_long_busy_session_flies_once_per_gap_while_she_stands_on_a_pack_with_air(self):
-        start = local(15)
-        seen = self.run_busy(Routine(rng=random.Random(1)), start, routine.FLY_AFTER + routine.FLY_GAP + 60)
+    def test_a_long_busy_session_flies_once_per_busy_run_while_she_stands_on_a_pack_with_air(self):
+        start, r = local(15), Routine(rng=random.Random(1))
+        seen = self.run_busy(r, start, 3600)
         flying = [t for t, name in seen if name == "fly"]
         self.assertEqual(flying[0], routine.FLY_AFTER)
-        self.assertLess(flying[-1], routine.FLY_AFTER + routine.FLY_LONGEST)  # once, and not again within FLY_GAP
+        self.assertLess(flying[-1], routine.FLY_AFTER + routine.FLY_LONGEST)  # once, however long the run
         self.assertEqual({name for t, name in seen if name != "fly"}, {"think"})
+        again = self.run_busy(r, start + 3600, 600)  # the next busy run
+        self.assertEqual([t for t, name in again if name == "fly"][0], routine.FLY_AFTER)
         for offers, seated in ((GROUNDED, False), (ANY, True)):
             with self.subTest(air=offers is ANY, seated=seated):
                 seen = self.run_busy(Routine(rng=random.Random(1)), start, 900, seated, offers)
@@ -239,22 +257,24 @@ class HardScheduleTest(unittest.TestCase):
         needs = dict(r.needs)
         name, _, _ = r.choose(now, KINDS, {"activity": "editing_code", "working": False})
         r.end(now, name)
-        self.assertEqual((r.plan, r.recent(), r.needs, r._ended), (None, [], needs, {}))
+        self.assertEqual((r.plan, r.recent(), r.needs), (None, [], needs))
         name, _, duration = r.choose(now, KINDS, {"activity": "editing_code", "working": False})
         r.end(now + duration, name)
-        self.assertIn(name, r._ended)
+        self.assertEqual(r.recent(), [name])
 
 
 class ActivityTest(unittest.TestCase):
     """The Director's body activity on a Spatial without a chooser, as her Behavior publishes it to the registry."""
 
-    def make(self, hour=15):
+    def make(self, hour=15, energy=None):
+        """energy: her state's energy; None follows the clock."""
         self.registry, self.now, self.s, self.facts = Registry(epoch=7), local(hour), situation(), facts()
-        rng = random.Random(3)
+        self.routine = Quiet()  # her routine starts nothing
+        if energy is not None:
+            self.routine.state = types.SimpleNamespace(snapshot=lambda: {"energy": energy})
         self.sp = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
-                          rng=rng, recovery_delay=0, routine=Routine(rng=rng))
+                          rng=random.Random(3), routine=self.routine)
         self.sp.begin()
-        self.sp.director._next_tick = self.now + 10 ** 6  # her routine starts nothing
         self.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
         self.sp.director.behavior, self.sp.director.facts = self.behavior, lambda: dict(self.facts)
 
@@ -284,26 +304,45 @@ class ActivityTest(unittest.TestCase):
         self.assertEqual((self.poll(), self.registry.mood), ("react", "happy"))
         self.assertEqual(self.poll(), "think")  # no chooser plays a clip for it: it shows for one poll
 
-    def test_a_yawn_comes_late_once_per_gap_and_a_fidget_after_a_long_relax(self):
-        self.make(hour=23)
-        shown = [self.poll() for _ in range(int(director.YAWN_GAP / 10))]
-        self.assertEqual(shown[0], "yawn")
-        self.assertEqual(shown.count("yawn"), 1)  # one yawn, for one poll without a chooser
+    def first_yawn(self, hour, energy=None, polls=1080):
+        """Seconds to her first yawn over polls 10 s apart, None for none."""
+        self.make(hour, energy)
+        shown = [self.poll(10.0) for _ in range(polls)]
+        return 10 * (shown.index("yawn") + 1) if "yawn" in shown else None
+
+    def test_a_yawn_comes_from_her_energy_and_the_hour(self):
+        self.assertIsNone(self.first_yawn(15), "a lively afternoon has no yawn")
+        tired, very = self.first_yawn(15, energy=0.3), self.first_yawn(15, energy=0.1)
+        self.assertIsNotNone(tired, "tired in the afternoon she yawns")
+        self.assertLess(very, tired, "the more tired, the sooner")
+        self.assertIsNotNone(self.first_yawn(23), "late at night she yawns")
+        self.make(23)
+        shown = [self.poll(10.0) for _ in range(1080)]
+        self.assertGreater(shown.count("yawn"), 1)
+        self.assertNotIn("yawn", shown[:6], "drowsiness builds up before the first one")
+
+    def test_a_fidget_comes_as_her_comfort_falls_while_she_stands_and_none_while_she_sits(self):
         self.make()
-        shown = [self.poll() for _ in range(int(director.FIDGET_AFTER + 2))]
-        self.assertEqual(shown.index("fidget"), director.FIDGET_AFTER)
+        shown = [self.poll() for _ in range(1800)]
+        first = shown.index("fidget")
+        self.assertGreater(first, 300, "standing lowers her comfort over minutes")
         self.assertEqual(set(shown), {"relax", "fidget"})
+        self.assertGreater(shown.count("fidget"), 1, "each fidget eases her comfort only a little")
+        self.make()
+        sit = spatial._spec("sit", None, "tick", "routine:tea", 0, director.POSTURE, ("user_drag",), 0.3, 3600.0)
+        self.assertEqual(self.sp.offer(sit), (True, None))
+        self.assertNotIn("fidget", [self.poll() for _ in range(1800)])
 
 
 class DayTest(unittest.TestCase):
     """A day with an injected clock: Spatial plays her routine; the host is a no-op that lets behaviors run out."""
 
-    def spatial(self, rng):
+    def spatial(self, rng, made_routine=None):
+        """made_routine: her routine; None draws hers from rng."""
         self.registry, self.now = Registry(epoch=7), local(9)
         self.s = situation()
         made = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
-                       rng=rng, recovery_delay=0,
-                       routine=Routine(rng=rng))
+                       rng=rng, routine=made_routine or Routine(rng=rng))
         made.begin()
         return made
 
@@ -332,8 +371,9 @@ class DayTest(unittest.TestCase):
         self.assertLessEqual(share, 0.55)
         self.assertTrue({"sit", "short_walk", "observe", "climb_window_top"} <= kinds, kinds)
 
-    def test_a_reachable_cover_gets_a_free_climb_before_the_regular_tick(self):
-        sp = self.spatial(random.Random(3))
+    def test_a_reachable_cover_gets_a_climb_that_is_her_routine_s_window_top(self):
+        quiet = Quiet()
+        sp = self.spatial(random.Random(3), quiet)
         sp.capabilities = {"climb_window_top": None}
         sp.body_state.update(body_state())
         sp.window_climb({"window_id": 202, "generation": 1})
@@ -345,10 +385,32 @@ class DayTest(unittest.TestCase):
         climb, = sp.running()
         self.assertEqual((climb["type"], climb["target"]["window_id"], climb["trigger"]["event"]),
                          ("climb_window_top", 202, "window_rim"))
-        self.assertLess(self.now, sp.director._next_tick)
+        self.assertEqual(quiet.doing(self.now), "window_top")
+
+    def test_after_a_climb_she_climbs_again_only_once_her_boredom_rose_again(self):
+        quiet = Quiet()
+        sp = self.spatial(random.Random(3), quiet)
+        sp.capabilities = {"climb_window_top": None}
+        sp.body_state.update(body_state())
+        quiet.needs["boredom"] = 0.5
+        climbs, boredom, seen = [], [], set()
+        for second in range(1800):
+            self.now += 1
+            boredom.append(quiet.needs["boredom"])
+            sp.window_climb({"window_id": 202, "generation": 1})  # she stands behind it all along
+            sp.poll()
+            for b in sp.running():
+                if b["type"] == "climb_window_top" and b["behavior_id"] not in seen:
+                    seen.add(b["behavior_id"])
+                    climbs.append(second)
+        self.assertGreaterEqual(len(climbs), 2)
+        first, again = climbs[:2]
+        self.assertGreater(again - first, 300, "each climb lasts 90 s; boredom takes longer to come back")
+        self.assertLess(boredom[again - 1], routine.NEED_FLOOR, "not while boredom was still down")
+        self.assertGreaterEqual(boredom[again], routine.NEED_FLOOR, "as soon as it was up")
 
     def test_without_a_body_state_a_cover_climb_goes_and_is_her_own(self):
-        sp = self.spatial(random.Random(3))
+        sp = self.spatial(random.Random(3), Quiet())
         sp.capabilities = {"climb_window_top": None}
         sp.window_climb({"window_id": 202, "generation": 1})
         for _ in range(3):
@@ -395,7 +457,6 @@ class DayTest(unittest.TestCase):
     def test_night_quiet_is_a_rest_and_no_routine(self):
         sp = self.spatial(random.Random(3))
         self.now = local(23, 30)
-        sp.director._next_tick = self.now
         self.s.update(activity="unknown", idle_s=spatial.QUIET)
         for _ in range(120):
             self.now += 5.0

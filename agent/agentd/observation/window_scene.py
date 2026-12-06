@@ -23,8 +23,6 @@ GAP = 16  # points between her body and the side of the window she gives way to:
 # share of her body behind the window she walked behind past which she turns back; over half, so she can peek. Walk out:
 DEEP = 0.6  # 0.6 x 0.4 m wide + kGap 16 pt (0.05 m) + kLeeway 0.3 m < the 1.37 m shortest walk, 0.94 s at 1.453 m/s
 PARTIAL_ENTER, PARTIAL_LEAVE, PARTIAL_DWELL = 0.15, 0.05, 0.3  # the front app's window over her: share, share, seconds
-FRONT_HOLD = 30.0  # seconds a window she came in front of or turned back from cannot take her behind it again
-NO_CLIMB_AFTER_GIVE_WAY = 600.0  # seconds the window she gave way to is no climb candidate
 
 
 def _key(window):
@@ -95,8 +93,14 @@ class WindowScene:
         self._traced = None
         self._lock = threading.Lock()
         self._session, self._seq = None, None
-        self._front_hold = {}  # window id -> clock time until which it cannot take her behind it
-        self._no_climb = {}  # window id -> clock time until which it is no climb candidate
+        # window id -> {key: (generation, frame), front, rev} of the last scene's windows; rev is new when the window
+        # appears, moves, changes generation or becomes the front window again
+        self._windows, self._rev = {}, 0
+        self._moved, self._dragged = 0, False  # how many times the user took her up; whether the last scene had her so
+        # holds keyed to a window's state (_state): she does not go behind a window she came in front of or turned back
+        # from, nor climb one she gave way to, while it stays as it was (window id -> its _state then)
+        self._front_hold = {}
+        self._no_climb = {}
         self._sent = None  # window id of the last reply's covered
         self._answer = None  # the renderer's last give-way report for _sent: {phase, at}
         self.reset()
@@ -112,6 +116,33 @@ class WindowScene:
         self._anchor, self._behind, self._last = None, True, None
         self._contact = self._brace = self._full_since = self._giving = self._giving_why = None
         self._was = None  # her middle line's x in the last observation in play
+
+    def state(self, window_id):
+        """What a hold on window_id (None: on no window) is keyed to: the window's revision, None once it is gone, and
+        how many times the user took her up. Spatial calls it under its lock."""
+        with self._lock:
+            return self._state(window_id)
+
+    def _state(self, window_id):
+        window = self._windows.get(window_id)
+        return window and window["rev"], self._moved
+
+    def _track(self, scene):
+        """Each window's revision and the user's drags of her from one scene."""
+        front = scene["front"] and scene["front"]["window_id"]
+        seen = {}
+        for w in scene["windows"]:
+            frame, last = w["frame"], self._windows.get(w["window_id"])
+            key = (w["generation"], (frame["x"], frame["y"], frame["w"], frame["h"]))
+            if last is None or last["key"] != key or w["window_id"] == front and not last["front"]:
+                self._rev += 1
+                last = {"rev": self._rev}
+            seen[w["window_id"]] = {"key": key, "front": w["window_id"] == front, "rev": last["rev"]}
+        self._windows = seen
+        dragged = scene["her"] == "dragging"
+        if dragged and not self._dragged:
+            self._moved += 1
+        self._dragged = dragged
 
     def covering(self):
         """Whether the last reply asked the renderer to give way to a window that covers her. Spatial calls it under its
@@ -158,6 +189,10 @@ class WindowScene:
     def _decide(self, scene, ctx, now):
         """(reply, climb hint or None, whether her seat on a window ends)."""
         quiet = ctx["reduce_motion"] or ctx["typing"]
+        if scene is not None:
+            self._track(scene)
+            self._front_hold = {k: v for k, v in self._front_hold.items() if v == self._state(k)}
+            self._no_climb = {k: v for k, v in self._no_climb.items() if v == self._state(k)}
         if scene is None or scene["her"] == "dragging":
             self._clear_play()
             self._partial, self._partial_since, self._partial_sent = False, None, None
@@ -168,8 +203,6 @@ class WindowScene:
         if scene["her"] == "attached":
             return self._seated(scene, now)
         self._seat_since, self._seat_ended = None, False
-        self._front_hold = {k: v for k, v in self._front_hold.items() if v > now}
-        self._no_climb = {k: v for k, v in self._no_climb.items() if v > now}
         reply, body, windows = _rest(), scene["body"], scene["windows"]
         recheck = []
         anchor = None
@@ -193,7 +226,7 @@ class WindowScene:
             self._peek(scene, ctx, now, anchor, reply, recheck)
         climb = None  # whether she reaches its top is the body_state's window_tops[].climb, which the Director reads
         if scene["play"] and anchor is not None and scene["her"] == "free" and self._behind and not scene["window_drag"] \
-                and not ctx["stay"] and not ctx["reduce_motion"] and self._no_climb.get(anchor["window_id"], 0) <= now:
+                and not ctx["stay"] and not ctx["reduce_motion"] and anchor["window_id"] not in self._no_climb:
             climb = {"window_id": anchor["window_id"], "generation": anchor["generation"]}
         return self._done(reply, recheck), climb, False
 
@@ -285,7 +318,8 @@ class WindowScene:
         return best and best[1]
 
     def _turn_back(self, scene, ctx, now, anchor):
-        """Behind a window past DEEP of her body she gives way to it and does not go behind it again for FRONT_HOLD."""
+        """Behind a window past DEEP of her body she gives way to it, and neither goes behind it again nor climbs it
+        while it stays as it was."""
         if anchor is None or not self._behind or self._giving is not None or ctx["stay"] or ctx["bust"]:
             return
         body = scene["body"]
@@ -293,8 +327,8 @@ class WindowScene:
         if overlap is not None and overlap["w"] * overlap["h"] > DEEP * body["w"] * body["h"]:
             self._giving, self._giving_why = _key(anchor), "deep_give_way"
             self._stop_walk = True
-            self._front_hold[anchor["window_id"]] = now + FRONT_HOLD
-            self._no_climb[anchor["window_id"]] = now + NO_CLIMB_AFTER_GIVE_WAY
+            state = self._state(anchor["window_id"])
+            self._front_hold[anchor["window_id"]] = self._no_climb[anchor["window_id"]] = state
 
     def _full(self, scene, ctx, now, mask, reply, recheck):
         """The covered rule: True when it decides this reply. Her give-way lasts until the renderer refuses or ends it,
@@ -329,7 +363,7 @@ class WindowScene:
                 if self._giving != _key(target):
                     self._stop_walk = True
                 self._giving, self._giving_why = _key(target), "full_cover_give_way"
-                self._no_climb[target["window_id"]] = now + NO_CLIMB_AFTER_GIVE_WAY
+                self._no_climb[target["window_id"]] = self._state(target["window_id"])
                 reply["covered"] = _covered(target)
                 answer = self._answer if self._sent == target["window_id"] else None
                 if answer is None and elapsed < FULL_LIMIT:
@@ -350,7 +384,7 @@ class WindowScene:
         # in front of every window
         self._anchor = None
         for w in mask:
-            self._front_hold[w["window_id"]] = now + FRONT_HOLD
+            self._front_hold[w["window_id"]] = self._state(w["window_id"])
         self._full_since = self._contact = None
         reply["mask"], reply["pose"]["peek"], reply["why"] = [], 0, "full_cover_front"
         return True
@@ -370,7 +404,7 @@ class WindowScene:
         answer = self._answer if self._sent == window["window_id"] else None
         if answer is not None and (answer["phase"] != "started" or now - answer["at"] >= GIVE_WAY_WAIT):
             self._giving = self._anchor = self._contact = None
-            self._front_hold[window["window_id"]] = now + FRONT_HOLD
+            self._front_hold[window["window_id"]] = self._state(window["window_id"])
             reply["mask"], reply["why"] = [], "full_cover_front"
             return
         reply["covered"] = _covered(window)

@@ -19,7 +19,7 @@ from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.body_state import BodyState  # noqa: E402
 from test_motion_chooser import transitions_pack  # noqa: E402
-from test_spatial import T0, Prefer, SpatialCase, local_pack, situation  # noqa: E402
+from test_spatial import T0, Prefer, Quiet, SpatialCase, local_pack, situation  # noqa: E402
 
 THINKING = {"session": "codex:A", "state": "thinking"}
 
@@ -29,7 +29,6 @@ class DirectedCase(SpatialCase):
         super().setUp()
         self.stage = "normal"
         self.spatial.stage = lambda: self.stage
-        self.spatial.director._next_tick = T0 + 10_000  # no random tick unless a test asks for one
 
     def directed(self, **over):
         """The Director's activity layer on: her facts are self.facts, her Behavior publishes to the registry."""
@@ -373,6 +372,7 @@ class Port:
         self.active, self.records, self.capabilities = {}, {}, None
         self.switches = dict(spatial.DEFAULT_SWITCHES)
         self.stage_now, self.taken, self.refuse = "normal", False, None
+        self.one_shot = False  # a one-shot perform of the chooser plays on her base layer
         self.busy = set()  # _key of the proposals refused busy that still wait
         self.body_state = BodyState()
         self.submits = []
@@ -399,8 +399,11 @@ class Port:
     def forbidden(self, kind, target, typing):
         return False
 
-    def unsupported_until(self, kind, target, variant=None):
-        return 0
+    def unsupported(self, kind, target, variant=None):
+        return False
+
+    def window_state(self, window_id):
+        return None, 0
 
     def busy_on(self, kind, target, now, key=None):
         return any(k[0] == kind and key in (None, k) for k in self.busy)
@@ -413,6 +416,9 @@ class Port:
 
     def returning(self):
         return False
+
+    def performing(self):
+        return self.one_shot
 
     def posture(self):
         return "stand"
@@ -435,9 +441,7 @@ class RefusalTest(unittest.TestCase):
 
     def make(self, reason, **over):
         self.port, self.now = Port(), T0
-        self.director = director.Director(self.port, random.Random(0), Routine(rng=random.Random(0)), None,
-                                          "balanced", 0.0)
-        self.director._next_tick = T0 + 10 ** 6
+        self.director = director.Director(self.port, random.Random(0), Quiet(), None, "balanced")
         self.s = situation(**{**THINKING, **over})
         self.port.refuse = reason
 
@@ -460,22 +464,24 @@ class RefusalTest(unittest.TestCase):
         def stage():
             self.port.stage_now = "quiet"
 
-        cases = [("busy", {}, busy, 0.0), ("unsupported", {}, lambda: None, director.UNSUPPORTED_FOR),
-                 ("user_play", {}, user_play, 0.0), ("local", {}, user_play, 0.0),
-                 ("speech", {"voicing": True}, lambda: self.s.update(voicing=False), 0.0),
-                 ("switch_off", {}, switches, 0.0), ("stage", {}, stage, 0.0)]
-        for reason, over, clear, wait in cases:
-            with self.subTest(reason=reason, wait=wait), \
+        def switch():
+            self.director.forget()  # a character or package switch
+
+        cases = [("busy", {}, busy), ("unsupported", {}, switch), ("user_play", {}, user_play),
+                 ("local", {}, user_play), ("speech", {"voicing": True}, lambda: self.s.update(voicing=False)),
+                 ("switch_off", {}, switches),
+                 ("stage", {}, stage), ("stale", {}, lambda: self.s.update(session="codex:B"))]
+        for reason, over, clear in cases:
+            with self.subTest(reason=reason), \
                     self.assertLogs("character.director", "WARNING") if reason == "stage" else nullcontext():
                 self.make(reason, **over)
                 self.assertEqual(self.poll(), 1)
-                for _ in range(5):
-                    self.assertEqual(self.poll(), 1, "inputs unchanged")
-                if wait:
-                    self.assertEqual(self.poll(wait - 6.5), 1)
+                for _ in range(3600):
+                    self.assertEqual(self.poll(), 1, "inputs unchanged, however long")
                 clear()
-                self.assertEqual(self.poll(wait or 1.0), 2)
-                self.assertEqual(self.port.submits[0], self.port.submits[1])
+                self.assertEqual(self.poll(), 2)
+                if reason != "stale":  # a refusal without a condition waits for another intent
+                    self.assertEqual(self.port.submits[0], self.port.submits[1])
 
     def test_an_admitted_row_is_not_sent_again_while_it_holds(self):
         self.make(None)
@@ -511,20 +517,19 @@ class BodyStateTest(DirectedCase):
                 self.do("walk")
                 self.assertEqual([m["type"] for m in self.sent], ["short_walk"])
 
-    def test_a_walk_refused_busy_waits_for_the_body_state_to_report_her_free_however_long(self):
+    def test_a_walk_refused_busy_goes_again_at_the_poll_the_body_state_reports_her_free(self):
         self.spatial.body_state.update(body("seat"))
         self.busy = {"short_walk"}
         self.do("walk")
         self.assertEqual(self.receipts(self.sent[0]["behavior_id"]), [("rejected", "busy")])
         self.busy = set()
-        for _ in range(30):
-            self.spatial.director._wander_at = None  # the wander gap a sent walk starts is not what is tested here
-            self.do("walk")
-        self.assertEqual(len(self.sent), 1, "not again after 10 s while she is held")
+        self.routine.wanted = "walk"
+        for _ in range(60):
+            self.step()
+        self.assertEqual(len(self.sent), 1, "nothing is offered while she is held, however long")
         self.spatial.body_state.update(body(None, rev=2))
-        self.spatial.director._wander_at = None
-        self.do("walk")
-        self.assertEqual([m["type"] for m in self.sent], ["short_walk"] * 2)
+        self.step()
+        self.assertEqual([m["type"] for m in self.sent], ["short_walk"] * 2, "at the first poll she is free")
         self.assertValid()
 
     def test_edge_holds_climbs_and_sits_go_only_where_the_body_state_says_she_reaches(self):
@@ -553,33 +558,57 @@ class BodyStateTest(DirectedCase):
         self.assertEqual([m["type"] for m in self.sent], ["short_walk"])
 
 
-class BlockedTargetTest(DirectedCase):
-    def test_a_blocked_target_is_not_chosen_again_for_ten_minutes(self):
+def scene(x=400, front=None, her="free"):
+    """A Companion window scene: windows 101 and 202 away from her, 101 at x; front: the focused one's id."""
+    windows = [{"window_id": w, "generation": 1, "display_id": 1, "order": n, "edges": [],
+                "frame": {"x": x if w == 101 else 1200, "y": 0, "w": 300, "h": 200}} for n, w in enumerate((101, 202))]
+    her_box = {"x": 2000, "y": 350, "w": 100, "h": 300}
+    return {"display_id": 1, "y_down": False, "play": True, "body": dict(her_box), "visual": dict(her_box), "her": her,
+            "attached_visible": None, "window_drag": False, "windows": windows,
+            "front": front and {"window_id": front, "generation": 1, "fraction": 0.0}}
+
+
+class WindowHoldCase(DirectedCase):
+    def look(self, **over):
+        """The Companion's next window scene."""
+        self.seq = getattr(self, "seq", 0) + 1
+        self.spatial.window_scene.post(self.seq, scene(**over), "companion")
+
+
+class BlockedTargetTest(WindowHoldCase):
+    def test_a_blocked_target_is_held_while_its_window_stays_and_lifts_once_it_moves_or_she_is_moved(self):
         for reason in ("no_room", "target_gone"):
-            with self.subTest(reason=reason):
-                self.setUp()
-                self.use(Prefer("window"))
-                self.do("observe")
-                [observe] = self.sent
-                self.receipt(observe["behavior_id"], "blocked", reason)
-                count = len(self.sent)
-                self.do("observe", 61)
-                self.assertNotIn(observe["target"], [m["target"] for m in self.sent[count:] if m["type"] == "observe"])
-                self.routine.wanted = None
-                self.do("observe", director.BLOCKED_FOR)
-                self.assertEqual((self.sent[-1]["type"], self.sent[-1]["target"]), ("observe", observe["target"]))
+            for lift in ({"x": 500}, {"her": "dragging"}):
+                with self.subTest(reason=reason, lift=lift):
+                    self.setUp()
+                    self.use(Prefer("window"))
+                    self.look()
+                    self.do("observe")
+                    [observe] = self.sent
+                    self.receipt(observe["behavior_id"], "blocked", reason)
+                    count = len(self.sent)
+                    for _ in range(900):
+                        self.look()
+                        self.do("observe")
+                    self.assertNotIn(observe["target"],
+                                     [m["target"] for m in self.sent[count:] if m["type"] == "observe"])
+                    self.look(**lift)
+                    self.do("observe")
+                    self.assertEqual((self.sent[-1]["type"], self.sent[-1]["target"]), ("observe", observe["target"]))
 
 
-class CoveredWalkTest(DirectedCase):
+class CoveredWalkTest(WindowHoldCase):
     def stay(self, seconds, **over):
+        self.look(front=over.get("window_id", self.s["window_id"]))
         self.step(**over)
         for _ in range(seconds - 1):
+            self.look(front=self.s["window_id"])
             self.step()
 
     def walks(self, window_id):
         return [m for m in self.sent if m["type"] == "short_walk" and m["target"]["window_id"] == window_id]
 
-    def test_a_walk_a_window_covered_keeps_its_window_from_another_walk_for_ten_minutes(self):
+    def test_a_walk_a_window_covered_keeps_its_window_until_it_is_focused_again(self):
         self.use(Prefer("idle", fraction=0.0))  # every focus-walk draw wins
         self.stay(15, window_id=101)
         self.stay(11, window_id=202)
@@ -589,12 +618,13 @@ class CoveredWalkTest(DirectedCase):
             self.spatial._end(record, "covered")
             self.spatial._cancel(record, "covered", "end_walk_for_cover")
         self.flush()
+        self.assertTrue(self.spatial.director._target_held("short_walk", record["behavior"]["target"]))
+        self.stay(900)
+        self.assertTrue(self.spatial.director._target_held("short_walk", record["behavior"]["target"]),
+                        "held while the window stays as it was")
         self.stay(15, window_id=101)
-        self.stay(120, window_id=202)
-        self.assertEqual(self.walks(202), [walk])
-        self.stay(round(director.BLOCKED_FOR), window_id=101)
         self.stay(11, window_id=202)
-        self.assertEqual(len(self.walks(202)), 2)
+        self.assertEqual(len(self.walks(202)), 2, "the user focused it again")
 
 
 class TransitionWaitTest(SpatialCase):
@@ -604,7 +634,6 @@ class TransitionWaitTest(SpatialCase):
         super().setUp()
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
-        self.spatial.director._next_tick = self.now + 10 ** 6
         self.spatial.stage = lambda: "normal"
         self.spatial.use_motion(MotionChooser(transitions_pack(root)))
         self.spatial._enter = False  # no entrance
@@ -820,7 +849,6 @@ class NightRestTest(DirectedCase):
     def setUp(self):
         super().setUp()
         self.now = local(1)
-        self.spatial.director._next_tick = self.now + 10_000
 
     def test_on_the_quiet_stage_she_rests_after_the_walk_to_the_edge(self):
         self.step(0, idle_s=10.0)
@@ -846,7 +874,6 @@ class SleepTest(DirectedCase):
 
     def test_tired_and_away_her_sleep_and_her_rest_go_together(self):
         self.now = local(2)  # her energy is under TIRED at this hour
-        self.spatial.director._next_tick = self.now + 10_000
         away = routine.SLEEP_AFTER_TIRED + 100
         self.directed(presence="afk", presence_s=away)
         self.step(1, absence={"id": "1-1", "since": self.now - away})
@@ -862,17 +889,41 @@ class SleepTest(DirectedCase):
 
 
 class RoutineRefusalTest(unittest.TestCase):
-    def test_an_activity_refused_before_it_started_gets_no_cooldown(self):
+    def test_an_activity_refused_before_it_started_leaves_her_needs_as_they_were(self):
         port, now = Port(), T0
         port.refuse = "busy"
-        made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced", 0.0)
-        made._next_tick = None
-        s = situation()
-        for _ in range(2):
+        made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
+        needs = dict(made.routine.needs)
+        made.poll(situation(), now + 1, False)
+        self.assertGreaterEqual(len(port.submits), 1)
+        self.assertEqual((made.routine.plan, made.routine.recent()), (None, []))
+        self.assertEqual(made.routine.needs["social"], needs["social"])
+
+    def test_a_refused_activity_is_not_offered_again_until_what_she_saw_changes(self):
+        port, now = Port(), T0
+        port.refuse = "stale"  # a refusal that names no condition
+        made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
+        s = situation(activity="editing_code")
+        for _ in range(60):
             now += 1
             made.poll(dict(s), now, False)
-        self.assertGreaterEqual(len(port.submits), 1)
-        self.assertEqual((made.routine.plan, made.routine.recent(), made.routine._ended), (None, [], {}))
+        self.assertEqual(len(port.submits), 1, "no retry on a clock")
+        made.poll(dict(s, activity="reading"), now + 1, False)
+        self.assertEqual(len(port.submits), 2, "the user's activity changed")
+
+
+class EntranceWaitTest(unittest.TestCase):
+    def test_her_routine_starts_nothing_until_her_entrance_has_played(self):
+        port, now = Port(), T0
+        port.one_shot = True  # her entrance plays
+        made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
+        for _ in range(30):
+            now += 1
+            made.poll(situation(), now, False)
+        self.assertEqual(port.submits, [])
+        port.one_shot = False
+        made.poll(situation(), now + 1, False)
+        self.assertEqual(len(port.submits), 1)
 
 
 class CoveredSeatTest(DirectedCase):
@@ -926,7 +977,7 @@ class ReactionTest(DirectedCase):
     def test_an_answer_held_back_gives_way_to_the_next(self):
         sit = director._spec("sit", None, "user", "activity:reading", 1, director.POSTURE, ("target_gone", "user_drag"),
                              0.2, 300.0, variant="read")
-        self.spatial.director._latch(sit, "stale", self.now)
+        self.spatial.director._latch(sit, "stale")
         for _ in range(8):
             self.step(1, activity="reading")
         self.assertIn("observe", [m["type"] for m in self.sent])

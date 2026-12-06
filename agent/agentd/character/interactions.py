@@ -12,8 +12,7 @@ class InteractionPreset:
     model_every: float
     proactive_speech: bool
     threshold: float  # the value a proactive line must reach (Gate.bar)
-    random_tick_scale: float
-    wander_scale: float
+    need_rate: float  # how fast her boredom and social needs grow, as a multiple of routine.py's base rates
     focus_walk_probability: float
 
     def describe(self):
@@ -21,9 +20,9 @@ class InteractionPreset:
 
 
 PRESETS = MappingProxyType({
-    "quiet": InteractionPreset("quiet", 600.0, False, 1.0, 2.0, 2.0, .15),
-    "balanced": InteractionPreset("balanced", 180.0, True, .5, 1.0, 1.0, .5),
-    "active": InteractionPreset("active", 120.0, True, .3, .75, .75, .65),
+    "quiet": InteractionPreset("quiet", 600.0, False, 1.0, .5, .15),
+    "balanced": InteractionPreset("balanced", 180.0, True, .5, 1.0, .5),
+    "active": InteractionPreset("active", 120.0, True, .3, 1.33, .65),
 })
 
 

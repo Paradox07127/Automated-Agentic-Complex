@@ -72,7 +72,6 @@ class ReturnCase(test_spatial.SpatialCase):
 
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
         self.stage, self.greet = "normal", True
         self.spatial.stage = lambda: self.stage
         self.registry.consumed = self.spatial.consumed

@@ -84,8 +84,6 @@ class Quiet(Routine):
             return None
         act = ACTS.get(name, FILLER_ACT)
         with self._lock:
-            if self.plan is not None:
-                self._close(min(now, self.plan["until"]))
             self.wanted = None
             self._start(name, act, now, act.duration[1])
         return name, act, act.duration[1]
@@ -101,7 +99,7 @@ class SpatialCase(unittest.TestCase):
         self.rng = random.Random(1)
         self.routine = Quiet()
         self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, 7,
-                               clock=lambda: self.now, rng=self.rng, recovery_delay=0,
+                               clock=lambda: self.now, rng=self.rng, 
                                routine=self.routine)
         self.log, self.seen, self.unity, self.sent = [], 0, {}, []
         # types (or "type@target kind") or perform clips the fake renderer answers with rejected / unsupported
@@ -174,7 +172,7 @@ class SpatialCase(unittest.TestCase):
     def do(self, wanted, seconds=1.0, **over):
         """A poll `seconds` from now at which her routine starts `wanted` (Quiet.wanted) once its type is free."""
         self.routine.wanted = wanted
-        self.spatial.director._next_tick = None
+        self.spatial.director._waiting = None
         self.step(seconds, **over)
 
     def live(self, seed, state=None):
@@ -224,7 +222,6 @@ class StableInteractionTest(SpatialCase):
         super().setUp()
         self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, 7,
                                clock=lambda: self.now, rng=self.rng, routine=self.routine)
-        self.spatial.director._next_tick = T0 + 10_000
 
     def test_user_listen_typing_and_fullscreen_are_not_debounced(self):
         self.step(.1, session="codex:A", state="thinking", user_speaking=True)
@@ -236,7 +233,7 @@ class StableInteractionTest(SpatialCase):
         self.spatial.cancel_all("character_switch")
         self.assertEqual(self.spatial.running(), [])
 
-    def test_terminal_body_receipt_cools_random_body_recovery_not_listen(self):
+    def test_a_blocked_body_may_look_and_her_routine_goes_on_at_the_next_poll(self):
         self.use(Prefer("idle"))
         self.do("idle", .1)
         first = self.ids()[0]
@@ -248,13 +245,10 @@ class StableInteractionTest(SpatialCase):
                                                "at_ms": int(self.now * 1000), "turn_generation": self.generation}),
                          (False, "after_terminal"))
         self.assertEqual(len(self.sent), before)
-        self.do(("idle", "walk"), spatial.RECOVERY_DELAY - .1)  # the blocked idle's type waits BLOCKED_FOR
-        self.assertEqual(len(self.sent), before)
-        self.spatial.director._next_tick = None
-        self.step(.2)
-        self.assertIn("full_body", self.sent[-1]["channels"], "recovery permits a new body action after the delay")
+        self.do(("idle", "walk"), .1)  # the blocked idle's spot is held, a walk is not
+        self.assertEqual(self.sent[-1]["type"], "short_walk")
         self.step(0, user_speaking=True)
-        self.assertEqual(self.sent[-1]["type"], "listen", "safety/direct input bypass recovery")
+        self.assertEqual(self.sent[-1]["type"], "listen")
         self.assertValid()
 
 
@@ -284,32 +278,6 @@ class ScenarioTest(SpatialCase):
         self.assertNotIn("short_walk", [b["type"] for b in self.spatial.running()])
         self.assertValid()
 
-    def test_the_first_random_tick_waits_60_to_120_s(self):
-        self.routine.wanted = "idle"
-        self.spatial.begin()
-        for _ in range(59):
-            self.step()
-        self.assertEqual(self.sent, [])
-        for _ in range(61):
-            self.step()
-        self.assertEqual([m["trigger"]["source"] for m in self.sent], ["tick"])
-        self.assertValid()
-
-    def test_walk_gaps_are_random_between_3_and_10_minutes(self):
-        rng = Prefer("short_walk")
-        rng.uniform = random.Random(2).uniform
-        self.use(rng)
-        starts = []
-        while len(starts) < 6:
-            self.do("walk")  # a walk goes as soon as it may
-            if self.sent[-1]["type"] == "short_walk" and self.sent[-1]["behavior_id"] in self.unity:
-                starts.append(self.now)
-                self.receipt(self.ids()[-1], "completed")
-        gaps = [b - a for a, b in zip(starts, starts[1:])]
-        self.assertTrue(all(180.0 <= gap <= 600.0 for gap in gaps), gaps)
-        self.assertGreater(len(set(gaps)), 1)
-        self.assertValid()
-
     def test_02_user_speaks_listen(self):
         self.do("idle")
         self.step(user_speaking=True)
@@ -329,7 +297,6 @@ class ScenarioTest(SpatialCase):
     def test_03_session_thinking_accompany_renewed_before_it_expires(self):
         self.use(Prefer("idle", fraction=1.0))
         self.s.update(window_id=None, session="claude:A", state="thinking")
-        self.spatial.director._next_tick = T0 + 10_000  # no random tick in this scenario
         self.step()
         first = self.sent[0]
         self.step()
@@ -350,7 +317,6 @@ class ScenarioTest(SpatialCase):
     def test_a_renewal_s_dispatch_names_what_it_renews(self):
         written = traced(self.spatial)
         self.s.update(window_id=None, session="claude:A", state="thinking")
-        self.spatial.director._next_tick = T0 + 10_000
         self.step()
         first = self.sent[0]
         self.step(first["expires_at_ms"] / 1000 - self.now - director.RENEW + 1)
@@ -361,7 +327,6 @@ class ScenarioTest(SpatialCase):
         self.assertValid()
 
     def test_her_own_background_run_gets_the_thinking_accompany(self):
-        self.spatial.director._next_tick = T0 + 10_000
         self.step(window_id=None, session="role:run-1", state="background")
         [background] = self.sent
         self.assertEqual((background["type"], background["channels"], background["priority"], background["exit"]),
@@ -371,7 +336,6 @@ class ScenarioTest(SpatialCase):
         self.assertValid()
 
     def test_04_session_states_attend_the_right_session(self):
-        self.spatial.director._next_tick = T0 + 10_000
         self.step(session="codex:B", state="awaiting_approval", needs_user=True, related=["codex:B"], window_id=3101)
         self.step(session="claude:A", state="error", needs_user=True, related=["claude:A"], window_id=3202)
         self.step(state="error", needs_user=True)
@@ -387,7 +351,6 @@ class ScenarioTest(SpatialCase):
         self.assertValid()
 
     def test_04_a_session_without_a_window_is_blocked_and_left(self):
-        self.spatial.director._next_tick = T0 + 10_000
         self.step(session="codex:C", state="done", related=[], window_id=None)
         attend = self.sent[0]
         self.assertEqual(attend["target"], {"kind": "session", "display_session": "codex:C", "window_id": None})
@@ -427,7 +390,6 @@ class ScenarioTest(SpatialCase):
         self.assertValid()
 
     def test_a_lower_priority_row_ends_the_higher_one_it_follows(self):
-        self.spatial.director._next_tick = T0 + 10_000
         self.s.update(session="claude:A", state="thinking")
         self.step(typing=True)
         typing = self.sent[-1]
@@ -483,7 +445,6 @@ class ExitTest(SpatialCase):
 
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = T0 + 10_000  # no random tick unless a test asks for one
 
     def test_listen_ends_one_poll_after_the_user_stops_speaking(self):
         self.step(user_speaking=True)
@@ -554,7 +515,6 @@ class ExitTest(SpatialCase):
         self.routine.wanted = "walk"
         self.step(typing=True)
         self.step(typing=False)  # the typing accompany keeps running: it ends on focus_change only
-        self.spatial.director._next_tick = self.now + 1
         self.step()
         accompany, walk = self.ids()
         self.assertEqual(self.shape(), [("accompany", None, ("user", "typing"), None),
@@ -706,11 +666,9 @@ class SwitchTest(SpatialCase):
         self.assertEqual([b["behavior_id"] for b in self.spatial.running()], [walk["behavior_id"]])
         self.receipt(walk["behavior_id"], "completed")
         for _ in range(20):
-            self.spatial.director._wander_at = None
             self.do("walk")
         self.assertEqual([m for m in self.sent if m["type"] == "short_walk"], [walk])
         self.spatial.set_switches(SWITCHES)
-        self.spatial.director._wander_at = None
         self.do("walk")
         self.assertEqual(self.sent[-1]["type"], "short_walk")
         self.assertValid()
@@ -754,7 +712,7 @@ class UnsupportedTest(SpatialCase):
     def types(self):
         return [m["type"] for m in self.sent]
 
-    def test_an_unsupported_tick_type_is_not_chosen_until_its_time_is_over(self):
+    def test_an_unsupported_tick_type_is_not_chosen_again_until_a_character_switch(self):
         self.unsupported = {"short_walk"}
         self.tick()
         self.assertEqual(self.receipts(self.ids()[0]), [("rejected", "unsupported")])
@@ -762,8 +720,12 @@ class UnsupportedTest(SpatialCase):
             self.tick()
         self.assertEqual(len(self.sent), 51)
         self.assertNotIn("short_walk", self.types()[1:])
-        self.assertEqual(self.spatial.diag()["unsupported"], {"short_walk": spatial.UNSUPPORTED_FOR - 50})
-        self.now += spatial.UNSUPPORTED_FOR
+        self.assertEqual(self.spatial.diag()["unsupported"], {"short_walk": 50})  # seconds since its answer
+        self.now += 7200
+        self.tick()
+        self.assertNotIn("short_walk", self.types()[1:], "however long")
+        self.unsupported = set()
+        self.spatial.cancel_all("character_switch")
         self.tick()
         self.assertEqual(self.types()[-1], "short_walk")
         self.assertValid()
@@ -775,7 +737,6 @@ class UnsupportedTest(SpatialCase):
         self.assertEqual(self.types(), ["short_walk", "idle"])
         self.unsupported = set()  # another Avatar
         self.receipt(self.ids()[-1], "cancelled", "connection_lost")
-        self.now += director.WANDER[1]  # past the rejected walk's cooldown, well within UNSUPPORTED_FOR
         self.tick()
         self.assertEqual(self.types()[-1], "short_walk")
         self.assertEqual(self.spatial.diag()["unsupported"], {})
@@ -788,7 +749,6 @@ class UnsupportedTest(SpatialCase):
         self.assertEqual(self.types(), ["short_walk", "idle"])
         self.unsupported = set()
         self.spatial.cancel_all("character_switch")
-        self.now += director.WANDER[1]  # past the rejected walk's cooldown, well within UNSUPPORTED_FOR
         self.tick()
         self.assertEqual(self.types()[-1], "short_walk")
         self.assertValid()
@@ -806,16 +766,15 @@ class UnsupportedTest(SpatialCase):
         sits = [m["target"] for m in self.sent[2:] if m["type"] == "sit"]
         self.assertIn(None, sits)
         self.assertEqual(set(map(json.dumps, sits)), {"null"})
-        self.assertEqual(self.spatial.diag()["unsupported"], {"sit@window/still": spatial.UNSUPPORTED_FOR - 51,
-                                                              "sit@window": spatial.UNSUPPORTED_FOR - 50})
-        self.now += spatial.UNSUPPORTED_FOR
+        self.assertEqual(self.spatial.diag()["unsupported"], {"sit@window/still": 51, "sit@window": 50})
+        self.unsupported = set()
+        self.spatial.cancel_all("character_switch")
         self.tick("quiet_sit")
         self.assertEqual((self.sent[-1]["type"], self.sent[-1]["target"]), ("sit", window(101)))
         self.assertValid()
 
     def test_an_unsupported_event_type_is_not_sent_for_the_next_events(self):
         self.unsupported = {"attend_session"}
-        self.spatial.director._next_tick = T0 + 10_000
         self.step(session="codex:B", state="awaiting_approval", needs_user=True, related=["codex:B"], window_id=3101)
         self.step(state="error", needs_user=True)
         self.step(session="claude:A", state="done", related=["claude:A"], window_id=3202)
@@ -827,10 +786,9 @@ class UnsupportedTest(SpatialCase):
     def test_busy_and_stale_rejections_leave_the_type_choosable(self):
         self.tick()
         self.receipt(self.ids()[-1], "rejected", "busy")
-        self.now += director.WANDER[1]  # past each rejected walk's cooldown
+        self.now += spatial.BUSY_FOR  # without a body_state no sign that her body came free comes
         self.tick()
         self.receipt(self.ids()[-1], "rejected", "stale")
-        self.now += director.WANDER[1]
         self.tick()
         self.assertEqual(self.types(), ["short_walk"] * 3)
 
@@ -840,7 +798,6 @@ class FocusWalkTest(SpatialCase):
 
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = T0 + 10_000  # no random tick
         self.use(Prefer("idle", fraction=0.0))  # every draw wins
         self.stay(15, window_id=101)  # the first window agentd sees is no change
 
@@ -895,16 +852,6 @@ class FocusWalkTest(SpatialCase):
         self.spatial.set_switches(SWITCHES)
         self.step()
         self.assertEqual([m["target"] for m in self.walks()], [window(202)])
-        self.assertValid()
-
-    def test_a_focus_walk_waits_60_s_after_the_last_walk(self):
-        self.stay(11, window_id=202)
-        walked = self.now
-        self.stay(15, window_id=303)
-        self.stay(int(walked + director.FOCUS_WALK_GAP - self.now) - 1)
-        self.assertEqual(len(self.walks()), 1)
-        self.step()
-        self.assertEqual([m["target"] for m in self.walks()], [window(202), window(303)])
         self.assertValid()
 
     def test_no_focus_walk_while_hidden_fullscreen_typing_or_busy(self):
@@ -1011,7 +958,6 @@ class UserActivityTest(SpatialCase):
 
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = T0 + 10_000  # no random tick unless a test asks for one
         self.spatial.set_capabilities("birch", dict(self.CAPS))
 
     def reactions(self):
@@ -1138,7 +1084,6 @@ class PostureTest(SpatialCase):
 
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = T0 + 10_000  # no random tick unless a test asks for one
 
     def sits(self):
         return [m for m in self.sent if m["type"] == "sit"]
@@ -1177,7 +1122,6 @@ class PostureTest(SpatialCase):
             with self.subTest(hour=hour):
                 self.setUp()
                 self.now = local(hour) + 1800
-                self.spatial.director._next_tick = self.now + 10_000
                 self.step(0, idle_s=0.0)
                 self.step(spatial.QUIET - 1, idle_s=spatial.QUIET - 1)
                 self.assertEqual(self.sits(), [])
@@ -1194,7 +1138,6 @@ class PostureTest(SpatialCase):
             with self.subTest(wake=wake):
                 self.setUp()
                 self.now = local(14)
-                self.spatial.director._next_tick = self.now + 10_000
                 self.step(0, idle_s=0.0, **self.away())
                 self.step(routine.SLEEP_AFTER, idle_s=routine.SLEEP_AFTER)
                 [rest] = self.sits()
@@ -1327,7 +1270,7 @@ def perform(generation):
 class ObserveRoutine:
     """A routine that picks an observe whenever one may start."""
 
-    def advance(self, now, sitting, away=False):
+    def advance(self, now, sitting, away=False, rate=1.0):
         pass
 
     def doing(self, now):
@@ -1347,7 +1290,6 @@ class AdmitTest(SpatialCase):
         super().setUp()
         self.stage = "normal"
         self.spatial.stage = lambda: self.stage
-        self.spatial.director._next_tick = T0 + 10_000  # no random tick unless a test asks for one
 
     def propose(self, spec):
         self.spatial.offer(spec)
@@ -1413,7 +1355,6 @@ class QuietEdgeTest(SpatialCase):
         super().setUp()
         self.stage = "normal"
         self.spatial.stage = lambda: self.stage
-        self.spatial.director._next_tick = T0 + 10_000  # no random tick unless a test asks for one
 
     def enter(self, stage="quiet"):
         self.stage = stage
@@ -1444,12 +1385,12 @@ class QuietEdgeTest(SpatialCase):
         self.receipt(walk["behavior_id"], "completed")
         self.assertTrue(self.spatial.diag()["parked"])
         for _ in range(3):
-            self.do(("walk", "window_top", "window_edge"), ROUND * director.QUIET_SLOW)
+            self.do(("walk", "window_top", "window_edge"), ROUND * 2)
         self.assertFalse([m for m in self.sent[1:] if m["type"] in ("short_walk", "climb_window_top",
                                                                     "hold_window_edge")])
         self.enter("normal")
         self.assertFalse(self.spatial.diag()["parked"])
-        self.spatial.director._wander_at, self.spatial.director._recovery_at = None, 0.0
+        self.spatial.director._waiting = None
         self.do("walk")
         self.assertEqual(self.sent[-1]["type"], "short_walk")
         self.assertNotEqual(self.sent[-1]["target"], EDGE)  # leaving quiet does not walk her back
@@ -1821,7 +1762,6 @@ class ConsumedServerTest(ServerCase):
         self.assertEqual(c1.check_message({**again, "event": "snapshot"}), [])
 
     def test_a_quiet_stage_event_walks_her_to_the_edge(self):
-        self.server.spatial.director._next_tick = time.time() + 10_000
         self.server.spatial.stage = lambda: "quiet"
         self.server.user_event({"revision": 1, "ts": time.time(), "name": "stage.quiet", "data": {}})
         self.server.spatial.poll()
@@ -1850,12 +1790,10 @@ class HostCapabilityTest(SpatialCase):
         self.unsupported = set()
         self.spatial.set_capabilities('aster', {'short_walk': None})
         self.assertEqual(self.spatial.diag()['unsupported'], {})
-        self.now += director.WANDER[1]  # past the rejected walk's cooldown, well within UNSUPPORTED_FOR
         self.do('walk')
         self.assertEqual(self.sent[-1]['type'], 'short_walk')
         self.spatial.set_capabilities('birch', {'short_walk': 'no gait'})
         self.receipt(self.ids()[-1], 'completed')
-        self.now += director.WANDER[1]
         self.do(('walk', 'idle'))
         self.assertNotEqual(self.sent[-1]['type'], 'short_walk')
         self.spatial.cancel_all('character_switch')
@@ -1864,7 +1802,6 @@ class HostCapabilityTest(SpatialCase):
 
     def test_session_event_path_obeys_capability_report(self):
         self.spatial.set_capabilities('birch', {'attend_session': 'no turn roots'})
-        self.spatial.director._next_tick = self.now + 10000
         self.step(session='codex:B', state='awaiting_approval', needs_user=True, related=['codex:B'], window_id=3101)
         self.assertNotIn('attend_session', [m['type'] for m in self.sent])
         self.spatial.set_capabilities('aster', {'attend_session': None})
@@ -1930,7 +1867,6 @@ class ChooserTest(SpatialCase):
 
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
         self.stage = "normal"
         self.spatial.stage = lambda: self.stage
         self.registry.consumed = self.spatial.consumed
@@ -1997,10 +1933,10 @@ class ChooserTest(SpatialCase):
         self.assertTrue(others)  # her idle tier clips still go out
         self.assertIn(("running", None), self.receipts(others[0]["behavior_id"]))
         self.unsupported = set()
-        self.now += spatial.UNSUPPORTED_FOR - 40
+        self.now += 7200
         self.run_clock(5)
-        self.assertEqual([m for m in self.performs() if m["clip"] == {"id": "base_loop"}], loops)
-        self.now += 10
+        self.assertEqual([m for m in self.performs() if m["clip"] == {"id": "base_loop"}], loops, "however long")
+        self.spatial.reload_motion(MotionChooser(PACK))  # a new version of her package
         self.run_clock(10)
         self.assertGreater(len([m for m in self.performs() if m["clip"] == {"id": "base_loop"}]), 1)
 
@@ -2327,7 +2263,6 @@ class MotionLaneTest(SpatialCase):
         super().setUp()
         self.written = []
         self.lane = self.spatial.lane = MotionLane(self.emit)
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
         self.spatial.stage = lambda: "normal"
         self.registry.on_intent = self.spatial.motion_intent
         self.at = {}
@@ -2453,8 +2388,7 @@ class RestartTest(SpatialCase):
         self.registry, self.seen, self.sent, self.log = Registry(epoch=epoch), 0, [], []
         self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, epoch,
                                clock=lambda: self.now, rng=self.rng,
-                               recovery_delay=0, routine=Quiet())
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
+                               routine=Quiet())
         self.spatial.stage = lambda: self.stage
         self.spatial.use_motion(MotionChooser(PACK))
         self.spatial.keep(self.path)
@@ -2554,7 +2488,6 @@ class MotionPrefsTest(SpatialCase):
         super().setUp()
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
         self.spatial.stage = lambda: "normal"
         self.pack = prefs_pack(root)
         self.spatial.use_motion(MotionChooser(self.pack))
@@ -2749,7 +2682,6 @@ class LocalMotionsTest(SpatialCase):
         super().setUp()
         self.root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.root)
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
         self.stage, self.at = "normal", {}
         self.spatial.stage = lambda: self.stage
         self.pack = local_pack(self.root)
@@ -2961,7 +2893,7 @@ class LocalMotionsTest(SpatialCase):
         self.run_clock(10)
         self.assertEqual(len(self.entrances()), 1)
         self.spatial.motion_state({**ChooserTest.USER, "phase": "started"})
-        self.spatial._unsupported["perform:clip:nod"] = self.now + spatial.UNSUPPORTED_FOR
+        self.spatial._unsupported["perform:clip:nod"] = self.now
         self.spatial.reload_motion(MotionChooser(self.pack))
         self.assertTrue(self.spatial.body_taken(), "the user's play holds on")
         self.assertEqual(self.spatial.diag()["unsupported"], {})
@@ -3454,7 +3386,6 @@ class HandoverTest(SpatialCase):
 
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
         self.stage, self.at = "normal", {}
         self.spatial.stage = lambda: self.stage
         self.registry.on_intent = self.spatial.motion_intent
@@ -4280,7 +4211,6 @@ class BodyHolderTest(SpatialCase):
 
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
         self.stage, self.at = "normal", {}
         self.spatial.stage = lambda: self.stage
         self.spatial.use_motion(MotionChooser(PACK))
@@ -4366,7 +4296,6 @@ class FacingPollTest(SpatialCase):
 
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
         self.stage = "normal"
         self.spatial.stage = lambda: self.stage
         self.spatial.set_capabilities("demo", {"face": None})
@@ -4424,7 +4353,6 @@ class WhyTest(SpatialCase):
         draws a pick staged at another base, a timed chain played as a chain perform, a clause's overlay, her seat's own
         clips and detours, and a session's loop and its done; scramble: each choice's why is other text."""
         self.setUp()
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
         self.spatial.stage = lambda: "normal"
         self.registry.on_intent = self.spatial.motion_intent
         self.spatial.set_capabilities("families", {"perform": None, "perform/chain": None, "sit": None})
@@ -4481,14 +4409,12 @@ class BusyTest(SpatialCase):
     """A proposal of her own the renderer rejects busy waits for her body to come free before it goes out again."""
 
     def test_a_routine_walk_rejected_busy_while_her_sit_holds_her_goes_out_once(self):
-        self.spatial.director._next_tick = T0 + 10_000
         sit = spatial._spec("sit", None, "tick", "routine:tea", 0, director.POSTURE, ("user_drag",), 0.3, 600.0)
         self.assertEqual(self.spatial.offer(sit), (True, None))
         self.flush()
         self.busy = {"short_walk"}  # the renderer does not let the walk take her out of the sit
-        self.spatial.director.routine, self.spatial.director._next_tick = WalkRoutine(), None
+        self.spatial.director.routine = WalkRoutine()
         for _ in range(10):
-            self.spatial.director._wander_at = None  # the wander gap a sent walk starts is not what is tested here
             self.step()
         walks = [m for m in self.sent if m["type"] == "short_walk"]
         self.assertEqual(len(walks), 1)
@@ -4502,7 +4428,6 @@ class ExitingSitTest(SpatialCase):
 
     def setUp(self):
         super().setUp()
-        self.spatial.director._next_tick = T0 + 10_000  # no random tick unless a test asks for one
 
     def exiting(self, within=False):
         """A floor sit past its time that the renderer still stands her up from, with a perform within it when within;
@@ -4526,9 +4451,8 @@ class ExitingSitTest(SpatialCase):
         self.spatial.set_capabilities("birch", {"sit": None, "observe": None})
         sit = self.exiting()
         self.use(Prefer("short_walk"))
-        self.spatial.director._next_tick = None  # a tick at this poll
+        self.spatial.director._waiting = None  # a tick at this poll
         self.step(0, window_id=None)
-        self.spatial.director._next_tick = T0 + 10_000
         for _ in range(6):
             self.step(1, activity="reading", window_id=101)
         self.assertNotIn("busy", self.spatial.diag()["refused"])
@@ -4612,7 +4536,6 @@ class PanelLookTest(SpatialCase):
         super().setUp()
         self.root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.root)
-        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
         self.spatial.stage = lambda: "normal"
         self.written = traced(self.spatial)
         self.spatial.use_motion(MotionChooser(look_pack(self.root)))

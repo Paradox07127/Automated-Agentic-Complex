@@ -11,7 +11,7 @@ import time
 
 import c1
 from fsutil import atomic_write_json, read_json
-from character.director import QUIET, SEATED, UNSUPPORTED_FOR, Director, _key, _spec, _speech
+from character.director import QUIET, SEATED, Director, _key, _spec, _speech
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
@@ -29,7 +29,6 @@ EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the rend
 LOCAL_BUSY_MAX = 15.0  # seconds her local reaction holds the chosen performs after its last busy motion_state
 RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready before it is over with not_ready
 RETURN_PARTS = ("face", "welcome", "report")  # a return's parts in the order it sends them, which played keeps
-RECOVERY_DELAY = 3.0  # seconds after a body behavior ends before another random body attempt
 BUSY_FOR = 10.0  # seconds at most a proposal refused busy waits for a sign her body came free, without a body_state
 TAKEN = ("drag", "user", "local", "pose")  # body_state holders that keep every body behavior of agentd's off her body
 KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
@@ -181,7 +180,7 @@ class Consumed:
 
 class Spatial:
     def __init__(self, observe, publish, generation, epoch, clock=time.time, rng=None, trace_id=new_trace_id,
-                 state=None, recovery_delay=RECOVERY_DELAY, interaction_preset="balanced", trace_epoch=lambda: None, routine=None,
+                 state=None, interaction_preset="balanced", trace_epoch=lambda: None, routine=None,
                  stage=lambda: "normal", lane=None, monotonic=time.monotonic):
         """observe() -> {fullscreen, user_speaking, speaking, voicing, line_id, typing, absence, session, state,
         needs_user, related, window_id, activity, idle_s, face_user}: the gate flags, whether the mouth generates or
@@ -198,7 +197,7 @@ class Spatial:
         stage() -> user_now's stage: offstage, quiet, normal or engaged.
         lane: the MotionLane her proposals, the chooser's choices and the renderer's motion_state go to.
         monotonic: the clock of window_scene's timers.
-        The Director makes her body decisions from rng, routine, state, interaction_preset and recovery_delay."""
+        The Director makes her body decisions from rng, routine, state and interaction_preset."""
         self.observe, self.publish, self.generation, self.epoch = observe, publish, generation, epoch
         self.lane = lane or MotionLane()
         self.stage = stage
@@ -209,8 +208,7 @@ class Spatial:
         # her own draws start from a seed spatial.began records, unless the caller gives the RNG
         self.seed = None if rng is not None else secrets.randbits(32)
         self.clock, self.trace_id = clock, trace_id
-        self.director = Director(self, rng or random.Random(self.seed), routine, state, interaction_preset,
-                                 recovery_delay)
+        self.director = Director(self, rng or random.Random(self.seed), routine, state, interaction_preset)
         self.trace_epoch = trace_epoch
         self.switches = dict(DEFAULT_SWITCHES)
         self.active = OrderedDict()  # behavior_id -> record of a behavior that still runs, oldest first
@@ -219,7 +217,8 @@ class Spatial:
         self.capability_character = None
         self.last_receipt = None
         self._count = 0
-        self._unsupported = {}  # _unsupported_key the renderer does not run -> clock time it may be sent again
+        # _unsupported_key the renderer does not run for the character loaded now -> clock time it answered so
+        self._unsupported = {}
         # _key of a proposal refused busy -> what it waits for (_busy_wait); busy_on reads it
         self._busy = {}
         # signs that her body came free: a terminal receipt, the end of the user's play or of her local reaction, a
@@ -296,18 +295,17 @@ class Spatial:
         self._wake.set()
 
     def begin(self):
-        """The Director's begin, after spatial.began and the inputs that hold now, which a replay starts from."""
+        """spatial.began and the inputs that hold now, which a replay starts from."""
         with self._lock:
             self._began, self._observed = True, None
             self._trace_input("spatial.began", {
-                "seed": self.seed, "epoch": self.epoch, "preset": self.director.interaction.name, "stage": self.stage(),
-                "recovery_delay": self.director.recovery_delay})
+                "seed": self.seed, "epoch": self.epoch, "preset": self.director.interaction.name,
+                "stage": self.stage()})
             self._trace_chooser(None if self._held else self._kept_base)
             self._trace_input("behavior.switches", {"switches": dict(self.switches)})
             if self.capabilities is not None:
                 self._trace_input("behavior.capabilities", {"character": self.capability_character,
                                                             "capabilities": dict(self.capabilities)})
-            self.director.begin(self.clock())
 
     def window_climb(self, target):
         """WindowScene's climb hint for the Director."""
@@ -596,7 +594,7 @@ class Spatial:
                     self._chains_off = True
                 else:
                     self._unsupported[_unsupported_key(behavior["type"], behavior["target"], behavior.get("variant"),
-                                                       _asked(record["spec"]))] = now + UNSUPPORTED_FOR
+                                                       _asked(record["spec"]))] = now
             spec = record["spec"]
             # the Performer's asked-for motion or action is not proposed again
             if phase == "rejected" and body.get("reason") == "busy" \
@@ -667,7 +665,7 @@ class Spatial:
                         "target": record["behavior"]["target"], "since": record["since"]}
                        for record in self.active.values()]
             now = self.clock()
-            unsupported = {kind: until - now for kind, until in self._unsupported.items() if until > now}
+            unsupported = {kind: now - at for kind, at in self._unsupported.items()}  # seconds since it was answered
             return {"running": running, "switches": dict(self.switches),
                     "last_receipt": self.last_receipt and dict(self.last_receipt), "unsupported": unsupported,
                     "capability_character": self.capability_character, "capabilities": self.capabilities,
@@ -694,7 +692,7 @@ class Spatial:
                 return False, "stale"
             if not self.capable(kind, target):
                 return False, "unsupported"
-            if self._unsupported.get(_unsupported_key(kind, target, spec.get("variant"), _asked(spec)), 0) > now:
+            if _unsupported_key(kind, target, spec.get("variant"), _asked(spec)) in self._unsupported:
                 return False, "unsupported"
             if self.forbidden(kind, target, False):
                 return False, "switch_off"
@@ -1793,9 +1791,14 @@ class Spatial:
         self._busy = {key: wait for key, wait in self._busy.items() if self._waits(wait, now)}
         self._busy[_key(spec)] = self._busy_wait(now, detail)
 
-    def unsupported_until(self, kind, target, variant=None):
-        """Clock time until which the renderer's unsupported keeps kind on target (as variant) from going out."""
-        return self._unsupported.get(_unsupported_key(kind, target, variant), 0)
+    def unsupported(self, kind, target, variant=None):
+        """Whether the renderer answered kind on target (as variant) unsupported for the character loaded now: until a
+        character, package or capability report changes or the renderer is lost."""
+        return _unsupported_key(kind, target, variant) in self._unsupported
+
+    def window_state(self, window_id):
+        """What a hold on window_id is keyed to (WindowScene.state)."""
+        return self.window_scene.state(window_id)
 
     def body_taken(self):
         """The user's drag, own play or locked pose or her local reaction holds her body: with a body_state its holder,
@@ -1813,6 +1816,11 @@ class Spatial:
     def returning(self):
         """The return performance plays or waits for the chooser."""
         return self._return is not None or self._return_wait is not None
+
+    def performing(self):
+        """A one-shot perform of the chooser (her entrance, a greeting) plays on her base layer."""
+        return any(r["spec"].get("chosen") and r["spec"]["layer"] == "base" and not r["spec"].get("loop")
+                   for r in self.active.values())
 
     def _came_free(self):
         """A sign that her body came free: what was refused busy may be proposed again, but while the body_state's

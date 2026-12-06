@@ -240,8 +240,7 @@ class Replay:
         # agentd's routine draws are not recorded: the replay's routine draws from the recorded seed too
         self.spatial = spatial.Spatial(
             lambda: dict(self.situation), self.publish, lambda: GENERATION, a["epoch"], clock=lambda: self.now,
-            rng=rng, routine=Routine(rng=rng), lane=self.lane, stage=lambda: self.stage, interaction_preset=a["preset"],
-            recovery_delay=a["recovery_delay"])
+            rng=rng, routine=Routine(rng=rng), lane=self.lane, stage=lambda: self.stage, interaction_preset=a["preset"])
         self.spatial.begin()
 
     def pack(self, pack_id):

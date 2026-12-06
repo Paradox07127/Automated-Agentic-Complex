@@ -479,8 +479,7 @@ export interface WireDiagState {
     model_every: number;
     proactive_speech: boolean;
     threshold: number;
-    random_tick_scale: number;
-    wander_scale: number;
+    need_rate: number;
     focus_walk_probability: number;
   }>;
   rituals: Stamped<WireDiagRituals>;

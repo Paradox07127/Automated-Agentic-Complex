@@ -351,7 +351,7 @@ class PresetTest(unittest.TestCase):
         self.assertEqual(active.admit("comment", "P2", noon, subject="s", value=.3), (True, None))
         self.assertEqual(active.check("comment", noon, subject="s"), "said")
 
-    def test_presets_scale_autonomous_ticks_without_changing_local_listen_or_stop(self):
+    def test_presets_leave_local_listen_and_stop_as_they_are(self):
         for name in PRESETS:
             with self.subTest(preset=name):
                 now = [100.0]
@@ -362,9 +362,6 @@ class PresetTest(unittest.TestCase):
                 spatial = Spatial(lambda: dict(situation), registry.publish_event, lambda: 1, 7,
                                   clock=lambda: now[0], interaction_preset=name, routine=Routine())
                 spatial.begin()
-                left = spatial.director._next_tick - now[0]
-                self.assertGreaterEqual(left, 60 * preset(name).random_tick_scale)
-                self.assertLessEqual(left, 120 * preset(name).random_tick_scale)
                 spatial.poll()
                 self.assertEqual([b["type"] for b in spatial.running()], ["listen"])
                 spatial.cancel_all("character_switch")

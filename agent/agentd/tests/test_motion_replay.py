@@ -53,7 +53,7 @@ class Recording:
         lane = MotionLane(lambda kind, trace_id, **fields: self.store.emit(kind, trace_id, **fields))
         self.s = {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
                   "typing": False, "absence": None, "session": None, "state": "idle", "needs_user": False, "related": [], "window_id": 101,
-                  "activity": None, "idle_s": None}
+                  "activity": "switching", "idle_s": None}  # her routine starts nothing while the user switches
         self.registry = Registry(epoch=7)
         self.user_now = UserNow(clock=self.clock, lane=lane)
         self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 3, 7, clock=self.clock,
@@ -265,8 +265,7 @@ class ChainAnswerTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root)
         self.replay = run = motion_replay.Replay([{"kind": "spatial.began", "producer_epoch": 7, "attrs": {}}], None, root)
         self.addCleanup(run.store.db.close)
-        run.begin({"seed": 1, "epoch": 7, "preset": "balanced", "stage": "normal",
-                   "recovery_delay": 0})
+        run.begin({"seed": 1, "epoch": 7, "preset": "balanced", "stage": "normal"})
         self.sp, self.registry, self.answers = run.spatial, Registry(epoch=7), []
         self.sp.set_capabilities("think", {"perform": None, "perform/chain": None})
         self.sp.use_motion(MotionChooser(think_pack(root, clips)))
@@ -324,7 +323,7 @@ class BodyStateReplayTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root)
         run = motion_replay.Replay([{"kind": "spatial.began", "producer_epoch": 7, "attrs": {}}], None, root)
         self.addCleanup(run.store.db.close)
-        run.begin({"seed": 1, "epoch": 7, "preset": "balanced", "stage": "normal", "recovery_delay": 0})
+        run.begin({"seed": 1, "epoch": 7, "preset": "balanced", "stage": "normal"})
         refused = {"behavior_type": "perform", "trigger_source": "routine", "trigger_event": "idle.t1", "priority": 2,
                    "channels": ["body"], "reason": "busy"}
         run.lane.write("behavior.refused", new_trace_id(), None, refused)

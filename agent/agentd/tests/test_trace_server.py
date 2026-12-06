@@ -22,6 +22,7 @@ import test_capture  # noqa: E402
 import test_character_agent_integration  # noqa: E402
 import test_server  # noqa: E402
 from test_server import EVENTS, UI, Script, ScriptedMouth  # noqa: E402
+from test_spatial import Quiet  # noqa: E402
 from test_turn import relay_for, wait_for  # noqa: E402
 from traces.trace_format import validate_stream  # noqa: E402
 from traces.trace_store import TraceStore, new_span_id  # noqa: E402
@@ -596,7 +597,7 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
     def test_automatic_text_turn_motion_receipts_share_the_original_trace_and_settle(self):
         generation = self.server.turn_generation
         trace = self.server._open_trace("turn-think", generation, "text", "核对预算")
-        self.server.spatial.director._next_tick = self.server.clock() + 600
+        self.server.spatial.director.routine = Quiet()  # her routine starts nothing
         self.server.busy = lambda: True
         self.server.spatial.poll()
         [think] = self.server.spatial.running()

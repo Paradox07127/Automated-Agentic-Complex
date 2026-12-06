@@ -14,6 +14,7 @@ from observation import spatial, window_scene  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
+from test_spatial import Quiet  # noqa: E402
 
 BODY = {"x": 150, "y": 350, "w": 100, "h": 300}  # y up: her feet at 350
 
@@ -62,7 +63,7 @@ class WindowSceneCase(unittest.TestCase):
         rng = random.Random(3)
         self.sp = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
                           monotonic=lambda: self.now, rng=rng,
-                          recovery_delay=0, routine=Routine(rng=rng))
+                          routine=Routine(rng=rng))
         self.sp.begin()
         self.seq = 0
 
@@ -244,7 +245,7 @@ class FullCoverTest(WindowSceneCase):
         self.assertEqual(self.post(5.0, scene([COVER, REAR]))["mask"], [], "dropped on a window she stands in front of it")
 
     def test_attached_full_cover_ends_the_seat(self):
-        self.sp.director.routine = Routine(rng=random.Random(3))
+        self.sp.director.routine = Quiet()  # her routine starts nothing of its own
         self.sp.capabilities = {"climb_window_top": None}
         tops = [{"window_id": 202, "generation": 1, "sit": False, "climb": True, "why": None}]
         self.sp.body_state.update({"rev": 1, "at_ms": 1, "holder": None, "blocks": [], "places": {
@@ -513,18 +514,27 @@ class ClimbTest(WindowSceneCase):
         self.post(2, scene([tall], body=body))
         self.assertEqual(self.sp.director._window_climb[0], (640, 1))
 
-    def test_give_way_suppresses_climb_on_that_window_for_ten_minutes(self):
+    def test_a_window_she_gave_way_to_is_no_climb_while_it_stays_put_and_is_one_once_it_moves_or_is_focused(self):
         body = {"x": 160, "y": 100, "w": 80, "h": 200}
         reach = window(640, 200, 0, 600, 400)
         over = window(640, 100, 0, 200, 400)
-        self.post(1.8, scene([reach], body={**body, "x": 60}))
-        self.post(1.9, scene([reach], body={**body, "x": 110}))  # within reach of its left side
-        self.post(2, scene([over], body=body))
-        self.assertEqual(self.post(2.31, scene([over], body=body))["why"], "full_cover_give_way")
-        self.post(2.4, scene([reach], body=body))
-        self.assertIsNone(self.sp.director._window_climb)
-        self.post(2.4 + window_scene.NO_CLIMB_AFTER_GIVE_WAY, scene([reach], body=body))
-        self.assertEqual(self.sp.director._window_climb[0], (640, 1))
+        for lift in (window(640, 100, 0, 201, 400), "focus"):
+            with self.subTest(lift=lift):
+                self.setUp()
+                self.post(1.8, scene([reach], body={**body, "x": 60}))
+                self.post(1.9, scene([reach], body={**body, "x": 110}))  # within reach of its left side
+                self.post(2, scene([over], body=body))
+                self.assertEqual(self.post(2.31, scene([over], body=body))["why"], "full_cover_give_way")
+                self.post(2.4, scene([over], body={**body, "x": 320}))  # she walked clear of it
+                for n in range(300):  # back behind its right side, where it stands for five minutes
+                    self.post(2.5 + n, scene([over], body={**body, "x": 290}))
+                    self.assertIsNone(self.sp.director._window_climb, n)
+                if lift == "focus":
+                    self.post(303, scene([over], body={**body, "x": 290},
+                                         front={"window_id": 640, "generation": 1, "fraction": 0.0}))
+                else:
+                    self.post(303, scene([lift], body={**body, "x": 290}))
+                self.assertEqual(self.sp.director._window_climb[0], (640, 1))
 
     def test_a_window_she_stands_behind_is_the_climb_hint(self):
         body = {"x": 160, "y": 100, "w": 80, "h": 200}

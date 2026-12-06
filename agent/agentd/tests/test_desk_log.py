@@ -90,7 +90,6 @@ class EdgeParkingTest(unittest.TestCase):
         self.spatial = Spatial(lambda: dict(situation), self.registry.publish_event, lambda: 3, 7, clock=lambda: self.now,
                                stage=lambda: self.stage, routine=Routine())
         self.spatial.director.parked = lambda on: self.desk.span('edge', on)
-        self.spatial.director._next_tick = self.now + 10_000
 
     def behaviors(self):
         return [m for m in self.registry.intents_since(0) if m.get('event') == 'behavior']

@@ -86,9 +86,6 @@ class StateView:
     def intensity_range(self):
         return self.server.state.intensity_range() if self.affects else INTENSITY
 
-    def walk_scale(self):
-        return self.server.state.walk_scale() if self.affects else 1.0
-
     def comment_scale(self):
         return self.server.state.comment_scale() if self.affects else 1.0
 

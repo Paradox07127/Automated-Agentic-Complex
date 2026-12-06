@@ -57,7 +57,6 @@ class CharacterStateTest(unittest.TestCase):
         state = self.make()
         self.assertAlmostEqual(state.snapshot()["energy"], 0.8)
         self.assertEqual(state.labels()["energy"], "lively")
-        self.assertEqual(state.walk_scale(), 0.8)
         state.on_event("behavior_sent", behavior_id="b1", type="short_walk", priority=0)
         state.on_event("behavior_ended", behavior_id="b1", type="short_walk", outcome="done")
         self.assertAlmostEqual(state.snapshot()["energy"], 0.75)
@@ -75,7 +74,7 @@ class CharacterStateTest(unittest.TestCase):
         energy = state.snapshot()["energy"]
         self.assertAlmostEqual(energy, 0.3, delta=0.01)
         self.assertEqual(state.labels()["energy"], "sleepy")
-        self.assertEqual((state.walk_scale(), state.intensity_range()), (2.0, (0.4, 0.5)))
+        self.assertEqual(state.intensity_range(), (0.4, 0.5))
         self.assertEqual(state.weights(["idle", "observe", "short_walk", "sit", "climb_window_top"]),
                          [2.0, 1.0, 0.1, 2.0, 0.1])
         # a sit that runs gives back 0.01 a minute on top of the pull to the target, never past the hour's target
