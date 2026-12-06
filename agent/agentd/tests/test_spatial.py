@@ -2722,6 +2722,24 @@ class LocalMotionsTest(SpatialCase):
         self.assertIn(child, [b["behavior_id"] for b in self.spatial.running()])
         self.assertValid()
 
+    def test_a_rejected_sit_renewal_leaves_the_clip_she_plays_within_the_sit_that_runs_on(self):
+        self.start(enter=False)
+        self.sit()
+        sit = self.sent[-1]
+        perform = spatial._spec("perform", None, "tick", "idle.t1", 0, ("full_body",), (), 0.5, 60.0)
+        perform.update(clip={"id": "sit_nod"}, layer="base", within=sit["behavior_id"])
+        self.assertEqual(self.spatial.offer(perform), (True, None))
+        self.flush()
+        child = self.sent[-1]["behavior_id"]
+        record = self.spatial.active[sit["behavior_id"]]
+        self.busy = {"sit"}
+        self.assertTrue(self.spatial.submit(record["spec"], self.s, self.now, renews=record)[0])
+        self.flush()
+        self.assertEqual(self.receipts(self.sent[-1]["behavior_id"]), [("rejected", "busy")])
+        self.assertIn(sit["behavior_id"], self.spatial.active)
+        self.assertEqual(self.spatial.active[child]["spec"]["within"], sit["behavior_id"])
+        self.assertIn(child, [b["behavior_id"] for b in self.spatial.running()])
+
     def test_the_table_holds_the_chains_of_pat_look_present_and_the_lift_times_the_others_and_names_the_new_triggers(
             self):
         self.start()
@@ -2935,7 +2953,7 @@ class LocalMotionsTest(SpatialCase):
         self.run_clock(1)
         self.step(0, fullscreen=True)
         self.run_expiring(60, fullscreen=True)
-        self.assertNotIn("fullscreen", self.spatial.diag()["refused"])
+        self.assertNotIn("give_way", self.spatial.diag()["refused"])
         self.assertTrue(self.within())
         self.assertValid()
 
@@ -3907,10 +3925,10 @@ class HandoverTest(SpatialCase):
         chooser, count = self.spatial.chooser, len(self.performs())
         self.spatial.motion({"kind": "event", "key": "user.greet"})
         self.flush()
-        self.assertEqual(self.spatial.diag()["refused"], {"fullscreen": 1})
+        self.assertEqual(self.spatial.diag()["refused"], {"give_way": 1})
         self.assertEqual(chooser.playhead()[0], "wave")
         self.run_clock(5)
-        self.assertEqual(self.spatial.diag()["refused"], {"fullscreen": 1})
+        self.assertEqual(self.spatial.diag()["refused"], {"give_way": 1})
         self.assertEqual({m["clip"]["id"] for m in self.performs()[count:]} - {"base_loop"}, set())
         self.assertValid()
 
@@ -3947,7 +3965,7 @@ class HandoverTest(SpatialCase):
             self.run_clock(1)
         during = [m for m in self.performs()[count:] if m["layer"] == "base"]
         self.assertEqual({m["clip"]["id"] for m in during} - {"base_loop"}, set())
-        self.assertEqual(set(self.spatial.diag()["refused"]), {"fullscreen"})
+        self.assertEqual(set(self.spatial.diag()["refused"]), {"give_way"})
         self.assertEqual(self.spatial.chooser.requested.start, "think1_start")  # her session still thinks
         self.step(0, fullscreen=False)
         self.run_clock(2)
@@ -4039,6 +4057,81 @@ class HandoverTest(SpatialCase):
         [start] = self.performs()
         self.assertEqual((start["clip"]["id"], start["layer"]), ("think1_start", "base"))
         self.assertEqual(chooser.playhead()[:2], ("think1_start", 0.0))
+        self.assertValid()
+
+    def refused_start(self, body=False):
+        """Her local reaction takes the base layer, named in a body_state when body, and refuses the think chain's
+        start, which the chooser still plays."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.use_motion(MotionChooser(think_pack(root)))
+        self.run_clock(1)
+        [loop] = self.performs()
+        if body:
+            self.spatial.body_report({**BODY, "rev": 1, "holder": "local", "blocks": ["local_holds"]})
+        self.local("started", True)
+        self.receipt(loop["behavior_id"], "cancelled", "user_click")  # the reaction took the base layer
+        self.sent.clear()
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(spatial.MOTION_WAKE)
+        self.run_clock(0.3)
+        self.assertEqual(self.performs(), [])
+        self.assertEqual(self.spatial.chooser.playhead()[0], "think1_start")
+
+    def test_a_chain_start_her_local_reaction_refused_goes_out_when_the_reaction_ends_within_that_start(self):
+        self.refused_start()
+        self.local("ended", False)
+        self.flush()
+        [start] = self.performs()
+        self.assertEqual((start["clip"]["id"], start["layer"]), ("think1_start", "base"))
+        self.assertValid()
+
+    def test_a_chain_start_her_local_reaction_refused_goes_out_once_the_body_state_hands_her_body_back(self):
+        self.refused_start(body=True)
+        self.local("ended", False)  # her reaction's last state, while the body_state still names it
+        self.flush()
+        self.assertEqual(self.performs(), [])
+        self.spatial.body_report({**BODY, "rev": 2})
+        self.flush()
+        [start] = self.performs()
+        self.assertEqual((start["clip"]["id"], start["layer"]), ("think1_start", "base"))
+        self.assertEqual(self.spatial._refused_local, [])
+        self.assertValid()
+
+    def test_a_body_state_without_her_local_reaction_ends_its_hold_on_the_chosen_performs(self):
+        self.run_clock(1)
+        [loop] = self.performs()
+        self.spatial.body_report({**BODY, "rev": 1, "holder": "local", "blocks": ["local_holds"]})
+        self.local("started", True)
+        self.receipt(loop["behavior_id"], "cancelled", "user_click")  # the reaction took the base layer
+        self.sent.clear()
+        self.run_clock(1)
+        self.spatial.body_report({**BODY, "rev": 2})  # her reaction's last motion_state got lost
+        self.flush()
+        self.choose("wave", "user.greet")
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertIn({"id": "wave"}, [m["clip"] for m in self.performs()])
+        self.assertNotIn("local", self.spatial.diag()["refused"])
+        self.assertValid()
+
+    def test_a_held_chain_perform_is_not_a_one_shot_she_performs(self):
+        self.think(HELD_THINK)
+        self.run_clock(60)
+        self.assertFalse(self.spatial.performing())
+
+    def test_a_package_update_without_a_step_of_the_chain_she_plays_hands_the_base_layer_to_the_new_chooser(self):
+        start = self.think(HELD_THINK)
+        chain = start["behavior_id"]
+        self.run_clock(2)
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.reload_motion(MotionChooser(think_pack(root)))  # no think1_end
+        self.run_clock(2)
+        after = self.after(start)
+        self.assertTrue(after)
+        self.assertEqual(after[0]["replaces"], chain)
+        self.assertNotIn("chain", after[0]["clip"])
+        self.assertNotIn(chain, self.spatial.active)
         self.assertValid()
 
     def test_an_expired_sit_holds_the_body_until_the_renderer_s_terminal_receipt(self):
@@ -4264,6 +4357,14 @@ class BodyHolderTest(SpatialCase):
         self.assertEqual(len(self.waves()), 2)
         self.assertValid()
 
+    def test_a_chosen_perform_the_renderer_s_give_way_holds_back_is_refused_give_way(self):
+        self.run_clock(1)
+        self.body("give_way", ["body_locked:give_way"])
+        self.choose("wave", "user.greet")
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertEqual(self.waves(), [])
+        self.assertEqual(self.spatial.diag()["refused"], {"give_way": 1})
+
     def test_a_locked_pose_takes_her_body(self):
         self.body("pose", ["body_locked:pose"])
         self.assertTrue(self.spatial.body_taken())
@@ -4427,6 +4528,26 @@ class BusyTest(SpatialCase):
         self.assertEqual(len(walks), 1)
         self.assertEqual(self.receipts(walks[0]["behavior_id"]), [("rejected", "busy")])
         self.assertValid()
+
+    def test_a_proposal_refused_busy_by_a_behavior_that_ends_without_its_receipt_frees_her_body_may_go_out_again(self):
+        for end in ("rejected", "expired"):
+            with self.subTest(end=end):
+                self.setUp()
+                self.spatial.body_state.update({"rev": 1, "at_ms": int(self.now * 1000), "holder": None, "blocks": [],
+                                                "places": BodyHolderTest.PLACES})
+                walk = spatial._spec("short_walk", None, "user", "test", 2, ("full_body",), ("user_drag",), 0.5, 5.0)
+                self.assertEqual(self.spatial.offer(walk), (True, None))  # not flushed: the renderer has not answered
+                blocker = next(reversed(self.spatial.active))
+                idle = spatial._spec("idle", None, "tick", "routine:test", 0, ("full_body",), (), 0.3, 60.0)
+                self.assertEqual(self.spatial.submit(idle, self.s, self.now)[:2], (False, "busy"))
+                if end == "rejected":
+                    self.spatial.receipt({"behavior_id": blocker, "phase": "rejected", "reason": "target_gone",
+                                          "at_ms": int(self.now * 1000), "turn_generation": self.generation})
+                else:
+                    self.now += 6  # it runs out here before the renderer says so
+                    self.spatial.poll()
+                self.assertNotIn(blocker, self.spatial.active)
+                self.assertFalse(self.spatial.busy_on("idle", None, self.now))
 
 
 class ExitingSitTest(SpatialCase):
@@ -4623,6 +4744,16 @@ class PanelLookTest(SpatialCase):
         self.assertEqual(self.looks(), [])
         self.assertEqual(self.panels(), [(None, "no_facing"), (None, "no_facing")])
 
+    def test_an_intent_queued_before_the_panel_opens_goes_in_before_the_chooser_s_readiness_is_read(self):
+        self.registry.on_intent = self.spatial.motion_intent
+        self.facing(0)
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)  # queued: no motion step yet
+        self.spatial.panel("comm", True, "right")
+        self.flush()
+        self.assertEqual(self.panels(), [("look.left", "not_ready")])
+        self.assertEqual(self.looks(), [])
+        self.assertFalse(self.spatial.chooser.requested.stopping)
+
 
 class TypingGlanceTest(SpatialCase):
     """The user starts typing: one glance of her eyes and head at the window the user types in."""
@@ -4638,6 +4769,12 @@ class TypingGlanceTest(SpatialCase):
 
     def test_without_a_focus_window_no_glance(self):
         self.s["window_id"] = None
+        self.spatial.user_typing()
+        self.flush()
+        self.assertEqual(self.sent, [])
+
+    def test_while_she_is_hidden_no_glance(self):
+        self.spatial.avatar_visible = lambda: False
         self.spatial.user_typing()
         self.flush()
         self.assertEqual(self.sent, [])

@@ -445,7 +445,7 @@ class Spatial:
         if not self.facing_available() or self.forbidden('face', None, False):
             return {'accepted':False,'reason':'facing_unavailable'}
         if self._gives_way(s):
-            return {'accepted':False,'reason':'fullscreen'}
+            return {'accepted':False,'reason':'give_way'}
         if self.body_taken() or any(_holds_body(r['behavior']) for r in self.active.values()):
             return {'accepted':False,'reason':'body_busy'}
         exits = ('user_drag','focus_change') if source=='decision' else ('user_drag',)
@@ -575,7 +575,12 @@ class Spatial:
                 self.active.pop(body["behavior_id"], None)
                 self.records.move_to_end(body["behavior_id"])
             if phase == "rejected" and record["ended"] is None:
-                self._restore(record["behavior"]["replaces"], now)
+                replaced = record["behavior"]["replaces"]
+                self._restore(replaced, now)
+                if replaced in self.active:  # what played within a rejected renewal plays on within the one it renewed
+                    for kept in self.active.values():
+                        if kept["spec"].get("within") == body["behavior_id"]:
+                            kept["spec"]["within"] = kept["behavior"]["within"] = replaced
                 if body["behavior_id"] == self._base_id and not record["spec"].get("loop"):
                     self._unchoose(record, phase, body.get("reason"))
                 elif self.chooser is not None and (record["spec"].get("layer") == "overlay" or "within" in record["spec"]) \
@@ -600,8 +605,10 @@ class Spatial:
             if phase == "rejected" and body.get("reason") == "busy" \
                     and not (spec["type"] == "perform" and "clip" not in spec):
                 self._wait_busy(spec, now, body.get("detail"))
-            elif phase in c1.ENDED and phase != "rejected":
-                self._came_free()  # before the choice that waited for this end goes out
+            elif phase in c1.ENDED and (phase != "rejected"
+                                        or record["ended"] is None and body.get("reason") != "busy"):
+                # before the choice that waited for this end goes out; one rejected but busy frees what it kept off here
+                self._came_free()
             if phase in c1.ENDED:  # what it restored and what now waits are in place
                 self.director.on_ended(record, body.get("reason"), now)
             if phase in ("completed", "cancelled", "expired") and record["ended"] is None \
@@ -678,7 +685,7 @@ class Spatial:
         turn_generation is not the current one; a character switch moves it too), unsupported, switch_off, user_play
         (one that holds her body while the user's own
         play is asked for or plays), local (a chosen perform while the renderer's local reaction holds her body),
-        fullscreen (a chosen base perform but the rest loop while the fullscreen give-way holds), stage, typing,
+        give_way (a chosen base perform but the rest loop while she gives way, _gives_way), stage, typing,
         speech, posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
         chosen perform takes no channel another owner holds; an expired sit owns its channels and its within until the
         renderer has stood her up; or the renderer rejected its key busy and her body has not come free since).
@@ -702,7 +709,7 @@ class Spatial:
                 return False, "local"
             if spec.get("chosen") and spec["layer"] == "base" and not spec.get("rest") and "within" not in spec \
                     and self._gives_way(s):
-                return False, "fullscreen"
+                return False, "give_way"
             stage = self.stage()
             edge = target is not None and target["kind"] == "edge"
             # offstage keeps base rest only; quiet keeps task behaviors off the body but its own walk to the edge
@@ -777,12 +784,13 @@ class Spatial:
             chooser, now, choices = self.chooser, self.clock(), []
             if not opened and chooser is not None:
                 chooser.look_away()
+            if look is not None and chooser is not None:
+                self._advance(now)  # a queued intent goes in before ready() is read
+                self._propose(s, now)
             why = "closed" if not opened else "no_facing" if look is None else "no_motion" if chooser is None \
                 else "seated" if self._seated else "not_ready" if not chooser.ready() \
                 else "speech" if s["speaking"] or s["voicing"] or chooser.speaking else None
             if why is None:
-                self._advance(now)
-                self._propose(s, now)
                 choices = chooser.send({"kind": "event", "key": look})
                 if not choices:
                     chooser.drop_event(look)  # a look that would wait does not start later
@@ -794,7 +802,9 @@ class Spatial:
                 self._propose(s, now)
 
     def user_typing(self):
-        """A user_now user.typing: the Director's glance at the window the user types in."""
+        """A user_now user.typing: the Director's glance at the window the user types in; none while she is hidden."""
+        if not self.avatar_visible():
+            return
         s = self.observe()
         with self._lock:
             self._trace_observed(s, "typing")
@@ -856,6 +866,10 @@ class Spatial:
                 for record in self.active.values():
                     if "step" in record:
                         record["step"] = (record["step"][0], record["step"][1] + shift)
+                base = self.active.get(self._base_id)
+                if base is not None and any(c not in chooser.pack.lengths
+                                            for c in self._steps(base) or [base["spec"]["clip"]["id"]]):
+                    self._base_id = None  # it plays on until the new chooser's next base perform replaces it
                 self.chooser, self._motion_at, self._chosen = chooser, None, []
                 self._overlay = self._staged = self._waiting = None
                 self._refused_local = []
@@ -1012,6 +1026,13 @@ class Spatial:
         or rejected did not play. played(part) is called under the lock once a part runs."""
         with self._lock:
             self._trace_input("motion.return", {k: decision[k] for k in ("row", "away_s", "ended", "why")})
+            if self.returning():  # the last return is over in its own record before this one takes its place
+                self.last_return["why"] = self.last_return["why"] or "replaced"
+                if self._return is not None:
+                    self._return_over()
+                else:
+                    self._return_wait = None
+                    self._log_return()
             record = self.last_return = {**decision, "played": []}
             self._return_played = played
             s, now = self._seen, self.clock()  # the motion clock's first step observes
@@ -1161,12 +1182,7 @@ class Spatial:
                     self._local_at = self.clock()
                 if freed:
                     self._came_free()
-                if freed and self.chooser is not None and self._seen is not None:
-                    current = self.chooser.playhead()[0]
-                    refused, self._refused_local = self._refused_local, []
-                    if not self._from_start([r for r in refused if r[0]["clip"] != current]):
-                        self._hold_at = 0.0  # now, not at the next retry
-                        self._hold(self._seen, self.clock())
+                    self._local_over()
                 return
             if body["origin"] == "user":
                 if body["phase"] == "started":
@@ -1196,7 +1212,7 @@ class Spatial:
         """POST /behavior/body_state, checked: the latest body_state, one that says something new a motion-lane input
         when traced. The user's play the renderer held her body for is over once another holder or none has it."""
         with self._lock:
-            before = self.body_state.holder
+            before, taken = self.body_state.holder, self._taken_from_chooser()
             if not self.body_state.update(state):
                 return
             if traced:
@@ -1205,6 +1221,11 @@ class Spatial:
                 self._trace_clock()
                 self._came_free()
                 self._user_play_over()
+            if before in TAKEN and state["holder"] not in TAKEN:
+                self._local_busy = False  # the renderer's word, also when her reaction's last motion_state got lost
+            if taken and not self._taken_from_chooser():
+                self._trace_clock()
+                self._local_over()
 
     def user_play(self, playing):
         """POST /behavior/user_play: the shell asks the renderer for the user's own play (playing) or no user play is
@@ -1219,6 +1240,16 @@ class Spatial:
                 if _holds_body(record["behavior"]):
                     self._end(record, "replaced")
                     self._cancel(record, "replaced", "user_play")
+
+    def _local_over(self):
+        """Under the lock: once nothing keeps the chooser's performs off her body, the base choices refused meanwhile go
+        out from their chain's start, else the chooser's loop goes out now."""
+        if self._taken_from_chooser() or self.chooser is None or self._seen is None:
+            return
+        refused, self._refused_local = self._refused_local, []
+        if not self._from_start(refused):
+            self._hold_at = 0.0  # now, not at the next retry
+            self._hold(self._seen, self.clock())
 
     def _user_play_over(self):
         """The user's play gave the body back: the chooser goes on from what the base layer plays, her rest loop, and a
@@ -1246,6 +1277,7 @@ class Spatial:
                 # the renderer drops motion states over its rate limit and on a lost connection; the host still
                 # rejects a perform busy that its reaction holds her body against
                 self._local_busy = False
+                self._local_over()
             self._advance(now)
             sit = next((r["behavior"] for r in self.active.values() if r["behavior"]["type"] in SEATED), None)
             if (sit is not None) != self._seated:
@@ -1440,7 +1472,8 @@ class Spatial:
             admitted, refused, behavior_id = self._send(spec, s, now, self._lapsed(), chosen)
         if ret is not None and admitted:
             self._returned.append(behavior_id)
-            self._return_part(behavior_id, ret["part"])
+            if not (choice.get("stage") or choice.get("toward")):  # a clip on the way to the part is not the part
+                self._return_part(behavior_id, ret["part"])
             self._enter = False
         elif ret is not None:
             self.last_return["why"] = refused
@@ -1451,7 +1484,7 @@ class Spatial:
                 self._refused_local.append((choice, source, kind, blend, cause))
             elif refused in LASTING:
                 self.chooser.interrupt(*self._played())
-            elif refused not in ("local", "fullscreen"):
+            elif refused not in ("local", "give_way"):
                 self.chooser.refused(choice["plan"], refused, *self._played())
         elif overlay:
             self._overlay, self._staged = clip, None
@@ -1521,7 +1554,7 @@ class Spatial:
         the chooser's loop when the base layer does not play it (at the start, after another owner or the stage took the
         body), with the playhead's blend. Nothing while her local reaction or the renderer's exit from a sit holds the
         body, and no proposal while a chain perform the chooser plays or released holds the base layer or, but for a
-        rest loop, while the fullscreen give-way holds."""
+        rest loop, while she gives way."""
         if self._user_play or self._taken_from_chooser() or any(r.get("exiting") for r in self.active.values()):
             return
         base = self.active.get(self._base_id)
@@ -1821,9 +1854,10 @@ class Spatial:
         return self._return is not None or self._return_wait is not None
 
     def performing(self):
-        """A one-shot perform of the chooser (her entrance, a greeting) plays on her base layer."""
+        """A one-shot perform of the chooser (her entrance, a greeting) plays on her base layer; a chain perform that
+        holds a loop counts as the loop it holds."""
         return any(r["spec"].get("chosen") and r["spec"]["layer"] == "base" and not r["spec"].get("loop")
-                   for r in self.active.values())
+                   and "hold" not in r["spec"]["clip"] for r in self.active.values())
 
     def _came_free(self):
         """A sign that her body came free: what was refused busy may be proposed again, but while the body_state's
@@ -2045,4 +2079,6 @@ class Spatial:
         record["ended"] = why
         self.active.pop(record["behavior"]["behavior_id"], None)
         self.records.move_to_end(record["behavior"]["behavior_id"])
+        if why != "replaced":  # a replaced one hands her body to what replaces it
+            self._came_free()
         self.director.on_dropped(record, why, self.clock())

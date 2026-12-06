@@ -335,6 +335,23 @@ class ReceiptTest(ReturnCase):
         self.assertEqual(self.last()["played"], ["welcome", "report"])
         self.assertTrue(self.returning.welcomed_on(datetime.date.fromtimestamp(self.now)))
 
+    def test_a_bridge_toward_the_welcome_that_runs_is_not_the_welcome(self):
+        chooser = self.spatial.chooser
+        send = chooser.send
+
+        def bridged(item):  # the chooser reaches the welcome's clip through a bridge
+            choices = send(item)
+            if item.get("key") == "user.greet" and choices:
+                wave = choices[0]
+                return [{**wave, "clip": "shrug", "kind": "bridge", "toward": wave["clip"], "plan": None}] + choices
+            return choices
+        chooser.send = bridged
+        self.busy = {"wave"}
+        self.leave()
+        self.assertEqual(self.back(900), [("perform", "shrug"), ("perform", "wave")])
+        self.assertEqual((self.last()["played"], self.last()["why"]), ([], "busy"))
+        self.assertEqual(self.greets, [])
+
 
 class NoPerformanceTest(ReturnCase):
     def test_offstage_at_the_return_plays_nothing(self):
@@ -394,6 +411,19 @@ class NotReadyTest(ReturnCase):
         self.assertEqual([e["attrs"] for e in written if e["kind"] == "motion.returned"],
                          [{"row": "welcome", "played": [], "why": "not_ready"}])
         self.assertValid()
+
+    def test_a_second_return_while_the_first_waits_ends_the_first_in_its_own_record(self):
+        written = test_spatial.traced(self.spatial)
+        self.returned_not_ready()
+        first = self.spatial.last_return
+        self.run_clock(1)
+        second = self.spatial.perform_return({"row": None, "away_s": 30, "ended": 0, "why": "short"}, self.greeted)
+        self.run_clock(10)
+        self.assertEqual((first["why"], second["why"]), ("replaced", "short"))
+        self.assertFalse(self.spatial.returning())
+        self.assertEqual([e["attrs"] for e in written if e["kind"] == "motion.returned"],
+                         [{"row": "welcome", "played": [], "why": "replaced"},
+                          {"row": None, "played": [], "why": "short"}])
 
 
 class LogTest(ReturnCase):
