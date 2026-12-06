@@ -72,33 +72,15 @@
   --mm-bg: var(--chip-light), var(--chip-fill);
 }
 
-/* At rest the marks breathe (±3 % over 3.6 s, each a little out of step); under the pointer one rises 1 px. */
+/* Under the pointer a mark rises 1 px. */
 .hit > *,
 .face > * {
   transition: translate 150ms var(--ef-ease-g-fade);
-  animation: chip-breathe 3600ms ease-in-out infinite;
-}
-
-.slot:nth-child(2n) :is(.hit, .face) > *,
-.row > .hit:nth-child(2n) > * {
-  animation-delay: -1200ms;
 }
 
 .hit:hover > *,
 .face:hover > * {
   translate: 0 -1px;
-}
-
-/* By `transform`, not `scale`: the same picture, without the two extra render passes per frame Chromium draws for the
-   `scale` property here. */
-@keyframes chip-breathe {
-  0%,
-  100% {
-    transform: scale(0.97);
-  }
-  50% {
-    transform: scale(1.03);
-  }
 }
 
 /* Up to two lines on the bubble's plate (radius 10, its fill and 1 px inner rim), on the side away from her; it fades in
