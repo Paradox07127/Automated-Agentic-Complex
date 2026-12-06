@@ -316,6 +316,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         # _mouth_lock makes (see _apply_window_ops); guarded by _write_lock
         self._window_ops = []
         self._voiced = None  # (turn_id, utterance_id, interrupt_policy) of the latest line or announcement voiced
+        self._played_turn = None  # turn_id of the latest speech the renderer reported started
         self.egress = None  # the EgressPolicy every model call shares; its redactions feed the diagnostics
         self.usage = None  # UsageMeter every model call records into; None shows null in /diag/state
         self.trace = None  # TraceStore (T1); None emits nothing and answers /trace/* with 503

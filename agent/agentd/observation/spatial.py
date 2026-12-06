@@ -1783,6 +1783,8 @@ class Spatial:
                      or behavior["trigger"]["event"] == "fullscreen" and not s["fullscreen"],
                      "user_typing": s["typing"]}
             if behavior["trigger"]["event"] == "turn_start":
+                # her think lasts until the renderer plays the turn's voice, not while it is only synthesized
+                holds["speech_start"] = bool(s.get("voice_started"))
                 holds["session_state"] = not s["speaking"] or s["line_id"] != behavior["turn_id"]
             if behavior["type"] == "sit" and behavior["trigger"]["event"] == "rest":
                 # user_typing stands for any input here, or the quiet that let her rest being over
@@ -2060,7 +2062,8 @@ class Spatial:
             return
         idle, absence = s.get("idle_s"), s.get("absence")
         observed = {"fullscreen": bool(s["fullscreen"]), "user_speaking": bool(s["user_speaking"]),
-                    "speaking": bool(s["speaking"]), "voicing": bool(s["voicing"]), "typing": bool(s["typing"]),
+                    "speaking": bool(s["speaking"]), "voicing": bool(s["voicing"]),
+                    "voice_started": bool(s.get("voice_started")), "typing": bool(s["typing"]),
                     "line_id": s["line_id"], "absence_since": absence and absence["since"], "session": s["session"],
                     "state": s["state"], "needs_user": bool(s["needs_user"]), "related": list(s["related"]),
                     "window_id": s["window_id"],

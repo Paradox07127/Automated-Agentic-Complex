@@ -69,6 +69,7 @@ class ContextMixin:
         situation = {"fullscreen": self.gate.fullscreen, "user_speaking": self.gate.user_speaking,
                 "speaking": self.busy() or bool(self._live_lines),
                 "voicing": self.speech is not None and self.speech.busy(), "line_id": trace and trace["turn_id"],
+                "voice_started": trace is not None and self._played_turn == trace["turn_id"],
                 "typing": typing(user), "absence": user["absence"] and dict(user["absence"]),
                 "session": focus["session"], "needs_user": focus["needs_user"],
                 "state": focus["state"], "related": scene["related_session_ids"] if scene is not None else [],

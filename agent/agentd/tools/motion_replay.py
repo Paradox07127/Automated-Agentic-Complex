@@ -37,8 +37,9 @@ TOLERANCE = 0.05  # seconds a replayed decision may lie from the recorded one
 # t_wall cuts the clock to the ms: each event replays at the end of its ms, so the motion clock runs the frames it had
 SHIFT = 0.0009
 GENERATION = 1  # the turn generation is no motion-lane input: every behavior gets this one
-QUIET_SITUATION = {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
-                   "typing": False, "absence": None, "session": None, "state": "idle", "needs_user": False, "related": [],
+QUIET_SITUATION = {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False,
+                   "voice_started": False, "line_id": None, "typing": False, "absence": None, "session": None,
+                   "state": "idle", "needs_user": False, "related": [],
                    "window_id": None, "activity": None, "idle_s": None}  # observe() before the first situation
 CHOOSER_ENTRIES = {"step", "speech", "completed", "body", "panel"}  # the calls that can make the chooser's decisions
 BODY_ENTRIES = {"poll", "receipt", "return", "body", "typing"}  # the calls that can make the other ones

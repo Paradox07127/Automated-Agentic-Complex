@@ -551,11 +551,34 @@ class ExitTest(SpatialCase):
         [think] = self.ids()
         self.assertEqual(self.sent[0]["exit"], ["speech_start", "session_state"])
         self.step()
-        self.step(voicing=True)
+        self.step(voicing=True)  # her speech is requested and synthesized: she still thinks
+        self.step()
+        self.assertEqual(self.cancels(), [])
+        self.step(voice_started=True)  # the renderer started playing it
         self.assertEqual(self.cancels(), [(think, "exit", "speech_start")])
         self.assertEqual(self.receipts(think)[-1], ("cancelled", None))
         self.step()  # the think row still holds: not sent again, not cancelled again
         self.assertEqual((self.ids(), len(self.cancels())), ([think], 1))
+        self.assertValid()
+
+    def test_a_text_only_turn_ends_think_when_it_settles(self):
+        self.step(speaking=True, line_id="l-1")
+        [think] = self.ids()
+        self.step()
+        self.step(speaking=False)
+        self.assertEqual(self.cancels(), [(think, "exit", "session_state")])
+        self.assertEqual(self.receipts(think)[-1], ("completed", None))
+        self.assertValid()
+
+    def test_a_speech_that_fails_or_is_cancelled_before_it_plays_ends_think(self):
+        for turn in ("failed", "cancelled"):
+            with self.subTest(turn=turn):
+                self.step(speaking=True, voicing=False, line_id=turn)
+                think = self.ids()[-1]
+                self.step(voicing=True)
+                self.step(speaking=False, voicing=False)  # it ended with nothing played
+                self.assertEqual(self.cancels()[-1], (think, "exit", "session_state"))
+                self.step()
         self.assertValid()
 
     def test_text_turn_finishes_its_motion_and_a_new_turn_has_its_own_trace(self):
@@ -1536,6 +1559,32 @@ class SituationServerTest(ServerCase):
         self.assertFalse(self.server.spatial_situation()["voicing"])
         relay.playing = True
         self.assertTrue(self.server.spatial_situation()["voicing"])
+
+    def test_voice_started_is_the_turns_first_playback_start(self):
+        class Relay:
+            turns = {"s-old": "l-0", "s-1": "l-1"}
+
+            def receipt(self, speech_id, state, sample, rate, reason=None):
+                return True, None
+
+            def turn_of(self, speech_id):
+                return self.turns[speech_id]
+
+            def busy(self):
+                return True
+
+            utterance_of = clause_ref = lambda self, speech_id: None
+        self.server.speech = Relay()
+        self.server._turn_trace = {"turn_id": "l-1", "done": True}
+        self.assertFalse(self.server.spatial_situation()["voice_started"])  # requested and streaming, not played
+        self.server.playback("s-old", "started", 0, 32000, None)  # an earlier turn's speech
+        self.assertFalse(self.server.spatial_situation()["voice_started"])
+        self.server.spatial._wake.clear()
+        self.server.playback("s-1", "started", 0, 32000, None)
+        self.assertTrue(self.server.spatial_situation()["voice_started"])
+        self.assertTrue(self.server.spatial._wake.is_set())  # the poll that ends her think runs now
+        self.server._turn_trace = {"turn_id": "l-2", "done": True}  # the next turn
+        self.assertFalse(self.server.spatial_situation()["voice_started"])
 
 
 class MotionWakeServerTest(ServerCase):

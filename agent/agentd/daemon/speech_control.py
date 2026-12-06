@@ -49,6 +49,9 @@ class SpeechControlMixin:
             if clause is not None:
                 self.spatial.motion_clause_end((clause["utterance_id"], clause["clause_id"]))
             self.spatial.motion({"kind": "voice", "on": self.speech.busy()})
+            if state == "started":
+                self._played_turn = self.speech.turn_of(speech_id)
+                self.spatial.wake()  # its next poll ends the think of the turn whose voice plays now
         utterance_id = self.speech.utterance_of(speech_id)
         if applied and state == "ended" and utterance_id is not None \
                 and (any(clause["state"] == "cancelled" for clause in self.speech.utterance(utterance_id))
