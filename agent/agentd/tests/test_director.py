@@ -833,6 +833,22 @@ class SentRowTest(DirectedCase):
         self.assertEqual([m["type"] for m in self.sent], ["accompany", "accompany"])
 
 
+class BlockedRowTest(WindowHoldCase):
+    def test_a_row_blocked_on_its_window_goes_again_once_the_window_moves(self):
+        self.look()
+        self.step(1, **NEEDS)
+        [attend] = [m for m in self.sent if m["type"] == "attend_session"]
+        self.assertEqual(attend["target"]["window_id"], 101)
+        self.receipt(attend["behavior_id"], "blocked", "target_gone")
+        for _ in range(30):
+            self.look()
+            self.step(1)
+        self.assertEqual(len([m for m in self.sent if m["type"] == "attend_session"]), 1, "while the window stays")
+        self.look(x=500)
+        self.step(1)
+        self.assertEqual(len([m for m in self.sent if m["type"] == "attend_session"]), 2)
+
+
 class OffstageRowTest(DirectedCase):
     def test_offstage_renews_no_event_row(self):
         self.step(1, typing=True)
@@ -910,6 +926,49 @@ class RoutineRefusalTest(unittest.TestCase):
         self.assertEqual(len(port.submits), 1, "no retry on a clock")
         made.poll(dict(s, activity="reading"), now + 1, False)
         self.assertEqual(len(port.submits), 2, "the user's activity changed")
+
+    def test_an_activity_refused_busy_is_drawn_again_once_her_body_is_free(self):
+        port, now = Port(), T0
+        port.refuse = "busy"
+        made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
+        for _ in range(60):
+            now += 1
+            made.poll(situation(), now, False)
+        self.assertEqual(len(port.submits), 1, "no retry while her body is busy")
+        port.busy.clear()
+        port.refuse = None
+        made.poll(situation(), now + 1, False)
+        self.assertEqual(len(port.submits), 2)
+
+    def test_a_routine_with_nothing_on_offer_draws_again_once_a_need_is_up(self):
+        port, now = Port(), T0
+        port.busy.add(("idle",))  # her idle is held back: nothing but her needs puts an activity on offer
+        made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
+        made.routine.needs.update(boredom=0.0, comfort=1.0, social=0.0)
+        for _ in range(5):
+            now += 60
+            made.poll(situation(), now, False)
+        self.assertEqual(port.submits, [])
+        for _ in range(25):
+            now += 60
+            made.poll(situation(), now, False)
+        self.assertTrue(port.submits, "a need rose to its floor")
+
+
+class RoutineClockTest(unittest.TestCase):
+    def test_each_poll_charges_her_needs_with_what_she_did_since_the_last(self):
+        port, now = Port(), T0
+        made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
+        made.poll(situation(), now, False)
+        comfort = made.routine.needs["comfort"]
+        port.taken = True  # her body is held, seated, for an hour
+        port.active = {"b-held": {"behavior": {"type": "sit"}}}
+        for _ in range(60):
+            now += 60
+            made.poll(situation(), now, False)
+        port.taken, port.active = False, {}
+        made.poll(situation(), now + 1, False)
+        self.assertGreater(made.routine.needs["comfort"], comfort, "an hour seated eases her unrest")
 
 
 class EntranceWaitTest(unittest.TestCase):
@@ -1032,6 +1091,95 @@ class ReceiptLevelTest(DirectedCase):
         self.spatial.body_state.update(body("drag"))
         self.receipt(walk["behavior_id"], "blocked", "no_room")
         self.assertEqual(self.sent, [walk])
+
+    def test_a_blocked_walk_sends_nothing_in_its_place_while_a_window_covers_her(self):
+        self.use(Prefer("window"))
+        self.do("walk")
+        [walk] = self.sent
+        self.spatial.window_scene.covering = lambda: True  # a window covered her since the last poll
+        self.receipt(walk["behavior_id"], "blocked", "no_room")
+        self.assertEqual(self.sent, [walk])
+
+
+class RoutineOutcomeTest(DirectedCase):
+    """An activity whose behavior the renderer refused or blocked never ran: her needs and recent ones are as before."""
+
+    def test_a_walk_rejected_busy_or_blocked_is_withdrawn(self):
+        for phase, reason in (("rejected", "busy"), ("blocked", "no_room")):
+            with self.subTest(phase=phase):
+                self.setUp()
+                self.use(Prefer("window"))
+                self.busy = {"short_walk"} if phase == "rejected" else set()
+                self.do("walk")
+                [walk] = self.sent
+                if phase == "blocked":
+                    self.receipt(walk["behavior_id"], phase, reason)
+                self.assertEqual(self.receipts(walk["behavior_id"])[-1], (phase, reason))
+                self.assertEqual((self.routine.plan, self.routine.recent()), (None, []))
+
+    def test_a_yawn_a_level_above_cut_leaves_her_drowsy_until_one_plays(self):
+        self.now = local(23)
+        self.directed()
+        self.routine.needs["drowsy"] = 1.0
+        self.step(1)
+        self.assertEqual(self.registry.activity, "yawn")
+        self.step(1, user_speaking=True)
+        self.assertNotEqual(self.registry.activity, "yawn")
+        self.assertEqual(self.routine.needs["drowsy"], 1.0, "the yawn never played")
+        self.step(1, user_speaking=False)
+        self.assertEqual(self.registry.activity, "yawn")
+        self.step(1)
+        self.assertLess(self.routine.needs["drowsy"], 0.1)
+
+
+class FocusWalkPlanTest(DirectedCase):
+    def test_her_routine_does_not_replace_the_focus_walk_of_the_same_poll(self):
+        self.use(Prefer("idle", fraction=0.0))  # every focus-walk draw wins
+        for _ in range(15):
+            self.step(1, window_id=101)
+        for _ in range(10):
+            self.step(1, window_id=202)
+        self.assertEqual(self.sent, [])
+        self.routine.wanted = "quiet_sit"
+        self.spatial.director._waiting = None
+        self.step(1)
+        [walk] = self.sent
+        self.assertEqual((walk["type"], walk["trigger"]["event"]), ("short_walk", "focus_change"))
+        self.assertIn(walk["behavior_id"], self.spatial.active)
+        self.step(1)
+        self.assertEqual(self.sent, [walk], "her routine plays the walk as its own")
+
+
+class UnplacedTargetTest(DirectedCase):
+    """A target on no window that the renderer blocked waits for where she can go to change."""
+
+    def test_an_edge_walk_blocked_in_one_quiet_segment_goes_in_the_next(self):
+        self.enter("quiet")
+        for _ in range(3):
+            self.step(1)
+        [walk] = self.sent
+        self.receipt(walk["behavior_id"], "blocked", "path_blocked")
+        self.assertTrue(self.spatial.diag()["parked"])
+        self.enter("normal")
+        self.step(1)
+        self.enter("quiet")
+        for _ in range(3):
+            self.step(1)
+        self.assertEqual([m["target"] for m in self.sent], [director.EDGE] * 2)
+        self.assertFalse(self.spatial.diag()["edge_pending"])
+
+    def test_a_floor_sit_blocked_goes_again_once_the_body_state_reports_other_places(self):
+        self.spatial.body_state.update(body())
+        self.do("quiet_sit")
+        [sit] = self.sent
+        self.assertEqual(sit["target"], None)
+        self.receipt(sit["behavior_id"], "blocked", "no_room")
+        for _ in range(5):
+            self.do("quiet_sit", 30)
+        self.assertEqual([m for m in self.sent if m["type"] == "sit"], [sit])
+        self.spatial.body_state.update(body(edges=[(101, "left", True)], rev=2))
+        self.do("quiet_sit", 30)
+        self.assertEqual(len([m for m in self.sent if m["type"] == "sit"]), 2)
 
 
 class NeedsUserTest(DirectedCase):

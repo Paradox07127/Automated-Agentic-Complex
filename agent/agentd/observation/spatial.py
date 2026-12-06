@@ -628,7 +628,7 @@ class Spatial:
                     self._trace_clock()
                 self._user_play_over()
             if phase == "blocked":
-                self.director.on_blocked(record, body["reason"], s, now)
+                self.director.on_blocked(record, body["reason"], s, now, self._gives_way(s))
             return True, None
 
     def _restore(self, behavior_id, now):

@@ -358,6 +358,13 @@ class BindingsTest(BindingCase):
             with self.subTest(cid=cid):
                 self.assertEqual(loaded.effective(cid), {**self.bindings.effective(cid), "revision": 2})
 
+    def test_a_motion_record_without_a_driver_is_dropped(self):
+        from character.binding import Bindings, bound
+        self.path.write_text(json.dumps({"revision": 2, "characters": {"aster": {"motion": {}}}}), encoding="utf-8")
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        self.assertEqual(loaded.effective("aster"), {**self.bindings.effective("aster"), "revision": 2})
+        self.assertEqual(bound({}, loaded.effective("aster")), ({}, "game"))
+
     def test_every_character_takes_the_global_provider_and_her_pack_voice_only_on_the_lip_sync_service(self):
         from character.binding import Bindings
         self.path.write_text(json.dumps({"revision": 1, "characters": {

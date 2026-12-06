@@ -1279,6 +1279,12 @@ class ObserveRoutine:
     def end(self, now, name):
         pass
 
+    def withdraw(self, name):
+        pass
+
+    def wants(self, now, name):
+        return False
+
     def choose(self, now, kinds, context):
         return ("look", types.SimpleNamespace(kind="observe", variant=None), 60.0) if "observe" in kinds else None
 

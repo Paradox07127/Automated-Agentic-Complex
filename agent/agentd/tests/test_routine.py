@@ -299,6 +299,13 @@ class HardScheduleTest(unittest.TestCase):
         r.withdraw("guard" if name != "guard" else "tea")
         self.assertEqual(r.recent(), [name], "only the activity she does now")
 
+    def test_a_yawn_eases_her_drowsiness_only_once_it_played(self):
+        r = Routine(rng=random.Random(3))
+        r.needs["drowsy"] = 1.0
+        self.assertEqual([r.urge(False), r.urge(False)], ["yawn", "yawn"])
+        r.yawned()
+        self.assertIsNone(r.urge(False))
+
     def test_drowsiness_from_the_night_is_gone_by_a_lively_morning(self):
         r = Routine(rng=random.Random(3))
         r.advance(local(1), False, away=True)
@@ -456,8 +463,9 @@ class DayTest(unittest.TestCase):
         self.assertGreaterEqual(len(climbs), 2)
         first, again = climbs[:2]
         self.assertGreater(again - first, 300, "each climb lasts 90 s; boredom takes longer to come back")
-        self.assertLess(boredom[again - 1], routine.NEED_FLOOR, "not while boredom was still down")
-        self.assertGreaterEqual(boredom[again], routine.NEED_FLOOR, "as soon as it was up")
+        # boredom[i] is read before poll i, which first adds the second since poll i - 1
+        self.assertLess(boredom[again], routine.NEED_FLOOR, "not while boredom was still down")
+        self.assertGreaterEqual(2 * boredom[again] - boredom[again - 1], routine.NEED_FLOOR, "as soon as it was up")
 
     def test_without_a_body_state_a_cover_climb_goes_and_is_her_own(self):
         sp = self.spatial(random.Random(3), Quiet())

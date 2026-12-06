@@ -56,7 +56,7 @@ def readable(record):
     voice, motion, persona = record.get("voice"), record.get("motion"), record.get("persona")
     return (voice is None or isinstance(voice, dict) and isinstance(voice.get("voice_id"), str)
             and isinstance(voice.get("language"), str) and isinstance(voice.get("provider", ""), str)) \
-        and (motion is None or isinstance(motion, dict)) \
+        and (motion is None or isinstance(motion, dict) and isinstance(motion.get("driver"), str)) \
         and (persona is None or isinstance(persona, dict) and isinstance(persona.get("overrides"), dict))
 
 

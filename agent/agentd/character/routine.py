@@ -161,17 +161,21 @@ class Routine:
             return plan["name"] if plan is not None and now < plan["until"] else None
 
     def urge(self, relaxing):
-        """The one-shot her needs call for now, which eases that need, or None: a yawn once her drowsiness is full, else
-        while she relaxes a fidget once her comfort is under FIDGET_AT."""
+        """The one-shot her needs call for now, or None: a yawn once her drowsiness is full, which yawned() eases once
+        it played, else while she relaxes a fidget once her comfort is under FIDGET_AT, which eases it at once."""
         with self._lock:
             needs = self.needs
             if needs["drowsy"] >= 1.0:
-                needs["drowsy"] = 0.0
                 return "yawn"
             if relaxing and needs["comfort"] < FIDGET_AT:
                 needs["comfort"] = _clamp(needs["comfort"] + FIDGET_EASE)
                 return "fidget"
             return None
+
+    def yawned(self):
+        """Her yawn played: her drowsiness is gone."""
+        with self._lock:
+            self.needs["drowsy"] = 0.0
 
     def wants(self, now, name):
         """Whether the need that drives activity name is up enough for it to start."""

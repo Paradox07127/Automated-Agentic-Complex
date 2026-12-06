@@ -28,7 +28,7 @@ FACING = ("speech", "attend", "hard", "routine")  # levels at which a face towar
 HOLDING = ("wait", "guard", "fly", "sleep")  # hard activities that hold her routine back; think only names her pool
 # admit's refusals whose intent waits for a condition to clear (Director._lasts); any other waits while the same intent
 # is offered
-LASTS = ("user_play", "local", "speech", "posture", "switch_off", "typing", "fullscreen", "stage")
+LASTS = ("user_play", "local", "speech", "posture", "switch_off", "typing", "stage")
 RENEW = 30.0  # accompany and sit are renewed this many seconds before they expire
 RENEWED = ("accompany", "sit", "listen", "attend_session")
 # reasons that hold a target back while its window stays as it was and the user does not move her (_place)
@@ -119,6 +119,11 @@ def _needs_user(s):
     return s["session"] is not None and s["needs_user"]
 
 
+def _window_of(target):
+    """The window target is on, None for none."""
+    return target.get("window_id") if target is not None else None
+
+
 def _identity(spec):
     """An intent's identity: its type, the activity or event that asks for it, its target and its variant."""
     return spec["type"], spec["trigger"]["event"], _target_key(spec["type"], spec["target"]), spec.get("variant")
@@ -207,7 +212,9 @@ class Director:
         self.parked = lambda on: None  # told True when she becomes parked at an edge, False when that ends
         self._rows = set()  # behavior ids the event rows sent and that still run
         self._plan = None  # {name, ids}: the routine activity she plays and the behaviors it sent for it
-        self._waiting = None  # the _moment her routine could start nothing in; it tries again once that changes
+        # (the _moment her routine could start nothing in, the draw refused busy or None); it tries again once that
+        # moment changes or her body is free for that draw
+        self._waiting = None
         # scope -> (key, why, context): an intent in scope is held back while its _key is key (any when None) and what
         # held when it was latched for why still holds (_lasts). Scopes: ("sent", slot) of the row or rest sent for its
         # inputs, ("intent", _identity), ("unsupported", type, target kind, variant) and ("target", _target_key) of a
@@ -259,9 +266,12 @@ class Director:
 
     def stage_event(self, name):
         """A user_now stage.* event: entering quiet asks for one walk to the nearest free edge; any other stage ends
-        the parking and leaves an edge walk in flight to finish."""
+        the parking and leaves an edge walk in flight to finish. A target on no window blocked on the last stage may be
+        tried again."""
         if self._edge is not None and self._edge["parked"]:
             self.parked(False)
+        self._latched = {scope: latch for scope, latch in self._latched.items()
+                         if scope[0] != "target" or _window_of(latch[2][0]) is not None}
         self._edge = {"pending": True, "walk": None, "parked": False} if name == "stage.quiet" else None
 
     def return_activity(self, row):
@@ -299,9 +309,10 @@ class Director:
     def on_ended(self, record, reason, now):
         """The renderer ended record's behavior for its receipt's reason, told once Spatial has taken that receipt: her
         state hears it ended, a rejected renewal hands her plan and rows back to the behavior it renews, which runs on
-        (Spatial._restore), a row or rest the renderer rejected, lost or let run out is sent again while it holds, a
-        seat on a window that a window or fullscreen covered keeps that target back as a covered walk does, and the edge
-        walk's end parks her unless it was lost or rejected busy, which sends it again."""
+        (Spatial._restore), a row or rest the renderer rejected, blocked, lost or let run out is sent again while it
+        holds, her routine's activity whose behavior was rejected or blocked never ran (Routine.withdraw), a seat on a
+        window that a window or fullscreen covered keeps that target back as a covered walk does, and the edge walk's
+        end parks her unless it was lost or rejected busy, which sends it again."""
         behavior_id, outcome = record["behavior"]["behavior_id"], record["outcome"]
         if self.state is not None and record["state_id"] is not None:
             self.state.on_event("behavior_ended", behavior_id=record["state_id"],
@@ -315,8 +326,10 @@ class Director:
                 self._rows.add(old)
             if self._plan is not None and behavior_id in self._plan["ids"]:
                 self._plan["ids"] = [old if i == behavior_id else i for i in self._plan["ids"]]
-        if outcome in ("rejected", "lost", "expired"):
+        if outcome in ("rejected", "blocked", "lost", "expired"):
             self._unsend(record)
+        if outcome in ("rejected", "blocked") and self._plan is not None and behavior_id in self._plan["ids"]:
+            self.routine.withdraw(self._plan["name"])
         target = record["behavior"]["target"]
         if outcome == "interrupted" and reason == "fullscreen" and record["behavior"]["type"] in SEATED \
                 and target is not None:
@@ -337,12 +350,12 @@ class Director:
             if latch is not None and latch[0] == _key(record["spec"]):
                 del self._latched[("sent", slot)]
 
-    def on_blocked(self, record, reason, s, now):
+    def on_blocked(self, record, reason, s, now, give_way):
         """The renderer answered record's behavior blocked / reason: its target is not chosen again while its window
         stays as it was (_place), and while her routine has her body one still running gets a random tick's behavior in
-        its place, of its type when it can be."""
+        its place, of its type when it can be. give_way: Spatial gives way now."""
         self._latch(record["spec"], reason)
-        if self.level in ("routine", "idle") and self._level(s, s["fullscreen"]) == "routine" \
+        if self.level in ("routine", "idle") and self._level(s, give_way) == "routine" \
                 and record.get("ended") is None:
             spec = self._pick(s, now, "receipt", f"blocked:{reason}", record["behavior"]["type"])
             if spec is not None:
@@ -351,8 +364,12 @@ class Director:
     def poll(self, s, now, give_way, facts=None):
         """One poll's body decisions on observe()'s s, once Spatial has ended what ran out; give_way: the fullscreen
         give-way holds; facts: what facts() read for this poll, None without it. Only the first level of LEVELS that
-        holds acts; seated, a level above her routine or a hard think keeps her sit."""
+        holds acts; seated, a level above her routine or a hard think keeps her sit. Her routine's needs take the time
+        since the last poll as she spent it."""
         self._track(s, now)
+        sitting = any(r["behavior"]["type"] in SEATED for r in self.port.active.values())
+        self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk",
+                             rate=self.interaction.need_rate)
         if s["typing"]:
             self._typing_off = None
         elif self._typing_off is None:
@@ -509,13 +526,17 @@ class Director:
         self._latched[("intent", _identity(spec))] = (_key(spec), reason, context)
 
     def _place(self, target):
-        """What a hold on target is keyed to: the state of its window, or of none for a target on no window."""
-        return self.port.window_state(target.get("window_id") if target is not None else None)
+        """What a hold on target is keyed to: the state of its window; for a target on no window the user's moves of
+        her and where the body_state says she can go."""
+        window_id = _window_of(target)
+        if window_id is not None:
+            return self.port.window_state(window_id)
+        return self.port.window_state(None), self.port.body_state.places
 
     def _lasts(self, why, context, s):
         """Whether what refused an intent for why still holds (context: what held then): user_play and local while her
-        body is taken, speech and posture while anyone speaks, switch_off until the switches change, typing and
-        fullscreen while they hold, stage until it changes, a blocked or covered target while its _place stays; any
+        body is taken, speech and posture while anyone speaks, switch_off until the switches change, typing while it
+        holds, stage until it changes, a blocked or covered target while its _place stays; any
         other, unsupported until forget(), while the same intent is offered."""
         if why in TARGET_GONE:
             return self._place(context[0]) == context[1]
@@ -525,7 +546,7 @@ class Director:
             return _speech(s) or s["speaking"]
         if why == "switch_off":
             return self.port.switches == context
-        if why in ("typing", "fullscreen"):
+        if why == "typing":
             return bool(s[why])
         if why == "stage":
             return self.port.stage() == context
@@ -545,6 +566,8 @@ class Director:
         mood = self.behavior.mood()
         shot = self._one_shot
         if shot is not None and (self.level not in SHOTS or not self.port.acting(shot["name"])):
+            if shot["name"] == "yawn" and self.level in SHOTS:  # it played out, not cut by a level above
+                self.routine.yawned()
             shot = self._one_shot = None  # her sustained activity shows for a poll before another one-shot
         elif shot is None and self.level in SHOTS:
             shot = self._trigger(now, name, hard is None)
@@ -856,12 +879,9 @@ class Director:
     def _follow_routine(self, s, now, paused, facts, seated, keep_seat=False):
         """Plays her routine: the next activity once the last ran its time or its behavior ended; paused (a level above
         her routine holds) starts none; keep_seat: a sit whose time ran out holds on. One that could start nothing, none
-        on offer or the one drawn refused, waits for its _moment to change. facts: this poll's, or None; seated: her
-        body's posture is a seated one."""
-        sitting = any(r["behavior"]["type"] in SEATED for r in self.port.active.values())
+        on offer or the one drawn refused, waits for its _moment to change, one refused busy also for her body to come
+        free for it. facts: this poll's, or None; seated: her body's posture is a seated one."""
         present = facts is None or facts["presence"] == "active"
-        self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk",
-                             rate=self.interaction.need_rate)
         plan = self._plan
         if plan is not None:
             active = self.port.active
@@ -876,8 +896,10 @@ class Director:
         if paused or s.get("activity") in ("switching", "meeting") or self.port.performing():
             return  # a one-shot perform ends by itself and changes port.active, which the next _moment sees
         working = s["session"] is not None and s["state"] in ACCOMPANY
-        moment = self._moment(s, working, seated, present)
-        if moment == self._waiting:
+        moment = self._moment(s, working, seated, present, now)
+        waiting = self._waiting
+        if waiting is not None and waiting[0] == moment and (waiting[1] is None or self.port.busy_on(
+                waiting[1]["type"], waiting[1]["target"], now, _key(waiting[1]))):
             return
         self._waiting = None
         if self.state is not None:
@@ -887,25 +909,26 @@ class Director:
                                      {"activity": s.get("activity"), "working": working, "seated": seated,
                                       "present": present, "guard": self.port.offers("guard")})
         if picked is None:
-            self._waiting = moment
+            self._waiting = moment, None
             return
         name, act, seconds = picked
         target = self.rng.choice(choices[act.kind])
-        admitted, _, behavior_id = self._offer(
-            self._tick_spec(act.kind, target, "tick", f"routine:{name}", seconds, act.variant, now), s, now)
+        spec = self._tick_spec(act.kind, target, "tick", f"routine:{name}", seconds, act.variant, now)
+        admitted, reason, behavior_id = self._offer(spec, s, now)
         if not admitted:  # ended the moment it started: her needs are as before
             self.routine.end(now, name)
-            self._waiting = moment
+            self._waiting = moment, spec if reason == "busy" else None
             return
         self._plan = {"name": name, "ids": [behavior_id]}
 
-    def _moment(self, s, working, seated, present):
-        """What decides whether her routine can start something, but her needs: who holds or blocks her body, what
-        runs, the stage, speech, the user's activity, typing, fullscreen, focus window and its state, the switches,
-        whether a session works, her posture and the user's presence."""
+    def _moment(self, s, working, seated, present, now):
+        """What decides whether her routine can start something: who holds or blocks her body, what runs, the stage,
+        speech, the user's activity, typing, fullscreen, focus window and its state, the switches, whether a session
+        works, her posture, the user's presence and which activities her needs put on offer."""
         return (self.port.body_state.read()[1], tuple(self.port.active), self.port.stage(), _speech(s) or s["speaking"],
                 s.get("activity"), s["typing"], s["fullscreen"], s["window_id"], self.port.window_state(s["window_id"]),
-                json.dumps(self.port.switches, sort_keys=True), working, seated, present)
+                json.dumps(self.port.switches, sort_keys=True), working, seated, present,
+                tuple(name for name in ACTS if self.routine.wants(now, name)))
 
     def _weighted(self, kinds):
         """One of kinds by the state's weights, drawn with uniform: the tests' scripted RNG has no choices()."""
@@ -936,5 +959,11 @@ class Director:
         run["moved"] = False
         if self.rng.random() < self.interaction.focus_walk_probability:
             channels, exits = TICKED["short_walk"]
-            self._offer(_spec("short_walk", target, "user", "focus_change", 0, channels, exits,
-                              round(self.rng.uniform(0.4, 0.7), 2), self.rng.uniform(60.0, 180.0)), s, now)
+            admitted, _, behavior_id = self._offer(
+                _spec("short_walk", target, "user", "focus_change", 0, channels, exits,
+                      round(self.rng.uniform(0.4, 0.7), 2), self.rng.uniform(60.0, 180.0)), s, now)
+            if admitted:  # her routine plays it as its walk, which it would otherwise replace
+                if self._plan is not None:
+                    self.routine.end(now, self._plan["name"])
+                self.routine.take(now, "walk")
+                self._plan = {"name": "walk", "ids": [behavior_id]}
