@@ -61,7 +61,7 @@ export class Updater {
 
   /** `manual` for 检查更新; a check while one runs joins it. */
   check(manual: boolean): Promise<void> {
-    if (!this.o.enabled) return Promise.resolve();
+    if (!this.o.enabled || this.stopped) return Promise.resolve();
     if (manual) this.manual = true;
     this.running ??= this.run().finally(() => {
       this.running = null;
@@ -93,17 +93,18 @@ export class Updater {
       // Downloaded and left for later: only 检查更新 asks again; otherwise it applies at the next launch.
       if (!this.manual) return;
     } else {
-      if (await this.o.ask(`发现新版本 ${version}`, '', ['下载', '以后再说']) !== 0) return;
+      if (await this.o.ask(`发现新版本 ${version}`, '', ['下载', '以后再说']) !== 0 || this.stopped) return;
       try {
         await manager.downloadUpdateAsync(found);
       } catch (e) {
         this.o.log(`update download failed: ${message(e)}`);
-        await this.o.ask('下载更新失败', message(e), ['好']);
+        if (!this.stopped) await this.o.ask('下载更新失败', message(e), ['好']);
         return;
       }
       this.downloaded = version;
       this.o.log(`update ${version} downloaded`);
     }
+    if (this.stopped) return;
     if (await this.o.ask(`新版本 ${version} 已下载`, '', ['立即重启更新', '下次打开时更新']) !== 0) return;
     try {
       manager.waitExitThenApplyUpdate(found);

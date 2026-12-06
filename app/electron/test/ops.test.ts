@@ -518,7 +518,7 @@ test('tts_api and tts_openai each delete their own token on a new address and le
   }
 });
 
-test('a voice token that cannot be set aside puts config.json back and answers token_not_cleared', async () => {
+test('a voice token that cannot be set aside leaves config.json as it was and answers token_not_cleared', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'services-'));
   try {
     const path = join(dir, 'config.json');
@@ -527,11 +527,14 @@ test('a voice token that cannot be set aside puts config.json back and answers t
     writeFileSync(join(dir, 'tts_openai-token.ref'), 'reference\n', { mode: 0o600 });
     // A directory in the way of the rename.
     mkdirSync(join(dir, 'tts_openai-token.revoked', 'x'), { recursive: true });
+    const ino = statSync(path).ino;
     const reply = await handle('main', page0, { op: 'services.save', args: ['tts_openai', { mode: 'url', url: 'http://192.168.1.20:8880' }] },
       registry(context(dir)), new PageSession(() => {}));
     assert.equal((reply as { ok: true; value: { error: string } }).value.error, 'token_not_cleared', JSON.stringify(reply));
     assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), JSON.parse(before));
     assert.ok(existsSync(join(dir, 'tts_openai-token.ref')));
+    // The token is set aside before config.json is written, so a stop between the two never pairs the new address with it.
+    assert.equal(statSync(path).ino, ino, 'config.json was never written');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1085,7 +1088,7 @@ test('config.json is written with its keys sorted at every level, a two-space in
   }
 });
 
-test('a TTS token is revoked only once config.json holds the new address', async () => {
+test('a TTS token set aside goes back when config.json cannot take the new address', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'services-'));
   try {
     const token = join(dir, 'tts-token.ref'), path = join(dir, 'config.json');
@@ -1098,6 +1101,7 @@ test('a TTS token is revoked only once config.json holds the new address', async
     assert.ok(reply.ok);
     assert.equal((reply.value as { error: string }).error, 'write_failed');
     assert.ok(existsSync(token), 'config.json still names the old service');
+    assert.ok(!existsSync(join(dir, 'tts-token.revoked')));
     assert.equal(JSON.parse(readFileSync(path, 'utf8')).services.tts.url, 'http://127.0.0.1:19888');
   } finally {
     rmSync(dir, { recursive: true, force: true });

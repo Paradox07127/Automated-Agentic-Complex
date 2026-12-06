@@ -183,11 +183,13 @@ async function onOutfit<T>(ctx: OpsContext, expected: string | null,
     if (!catalog) throw new BridgeFailure('internal', NO_LIBRARY);
     if (!link || !sw) throw new BridgeFailure('internal', NO_LINK);
     return await holdingMotions(link, sw, (character) => {
+      ctx.mmdSync?.sync.checkIdle();
       if (expected !== null && character !== expected) throw new BridgeFailure('character_changed', CHANGED);
       return body(dirname(catalog), character, link);
     });
   } catch (e) {
     if (e instanceof BridgeFailure) throw e;
+    if (e instanceof MotionFailureError) throw new BridgeFailure(e.failure.reason, e.failure.detail);
     throw new BridgeFailure('internal', e instanceof Error ? e.message : String(e));
   }
 }
@@ -314,6 +316,9 @@ const EMOTION = '_emotion_';
 
 /** `motion.tryGenerate`'s prompt limit in characters: agentd's performer.PROMPT_MAX. */
 const PROMPT_MAX = 300;
+/** `mocap.captureVideo`'s seconds without a byte: agentd answers once the clip is made, after the service's cold start (up to
+ *  200 s) and the analysis (up to 120 s). */
+const CAPTURE_IDLE_S = 360;
 
 /** character_tool `check`'s relation of a package to the installed one of its id. */
 export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
@@ -463,6 +468,8 @@ export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: P
 export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPicker): Ops {
   /** One motion_tool run on the current character at a time. */
   let held = false;
+  /** Bumped by each `mocap.stopLive` of a stream: a frame sent before it does not reach her after it. */
+  const liveStops = new Map<string, number>();
   /** The last package check, until its install or the next check. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
   type Damage = { definition: string };
@@ -1141,7 +1148,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (opts.maxSeconds !== undefined) payload.max_seconds = opts.maxSeconds;
       let reply: { status: number; body: Record<string, unknown> | null };
       try {
-        reply = await ctx.agentd.json('POST', '/mocap/capture', payload);
+        // Its one-line JSON reply read through `ndjson`, the request that takes its own idle timeout.
+        let made: Record<string, unknown> | null = null;
+        reply = await ctx.agentd.ndjson('/mocap/capture', payload, (line) => { made = line; }, CAPTURE_IDLE_S);
+        if (reply.status === 200) reply = { status: 200, body: made };
       } catch (e) {
         return { ok: false, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
       }
@@ -1192,6 +1202,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (opts.includeFace !== undefined) payload.include_face = opts.includeFace;
       if (opts.animeStyle !== undefined) payload.anime_style = opts.animeStyle;
       ctx.mocapLive?.setActive(true);
+      const stops = liveStops.get(streamId) ?? 0;
       let reply: { status: number; body: Record<string, unknown> | null };
       try {
         reply = await ctx.agentd.json('POST', '/mocap/live/frame', payload);
@@ -1201,7 +1212,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const { status, body } = reply;
       if (status === 200 && body) {
         const pose = isObject(body.pose) ? (body.pose as unknown as LivePosePayload) : null;
-        const delivered = pose ? (ctx.mocapLive?.sendLivePose(pose) ?? false) : false;
+        const delivered = pose && stops === (liveStops.get(streamId) ?? 0) ? (ctx.mocapLive?.sendLivePose(pose) ?? false) : false;
         const faceCount = pose && Array.isArray(pose.face) ? pose.face.length : 0;
         return {
           ok: true,
@@ -1234,6 +1245,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (opts?.streamId !== undefined && (typeof opts.streamId !== 'string' || !streamId || streamId.length > 64)) {
         throw new BridgeFailure('invalid_args', 'streamId: non-empty string (<= 64)');
       }
+      liveStops.set(streamId, (liveStops.get(streamId) ?? 0) + 1);
       ctx.mocapLive?.sendLivePose({ active: false });
       ctx.mocapLive?.setActive(false);
       if (ctx.agentd) {

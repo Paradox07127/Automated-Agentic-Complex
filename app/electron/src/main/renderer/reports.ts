@@ -61,20 +61,22 @@ export function rendererReports(o: ReportPorts) {
   let latest: { character: string; capabilities: Capabilities } | null = null;
   let run = 0;
   let delivered: { run: number; key: string } | null = null;
+  /** Bumped by each lost link: a PUT the old renderer sent is no delivery for the next. */
+  let linkGeneration = 0;
   let capabilityTail: Promise<void> = Promise.resolve();
   const key = (l: { character: string; capabilities: Capabilities }) =>
     JSON.stringify([l.character, Object.entries(l.capabilities).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))]);
   const deliver = () => {
     capabilityTail = capabilityTail.then(async () => {
       if (latest === null) return;
-      const sent = latest, sentRun = run;
+      const sent = latest, sentRun = run, sentLink = linkGeneration;
       if (delivered?.run === sentRun && delivered.key === key(sent)) return;
       let answer = 409;
       for (let i = 0; i < 12 && answer === 409; i++) {
         answer = await status('PUT', '/behavior/capabilities', { character_id: sent.character, capabilities: sent.capabilities });
         if (answer === 409) await wait(250);
       }
-      if (answer >= 200 && answer < 300) {
+      if (answer >= 200 && answer < 300 && sentLink === linkGeneration) {
         delivered = { run: sentRun, key: key(sent) };
         o.capabilitiesDelivered?.();
       }
@@ -179,6 +181,7 @@ export function rendererReports(o: ReportPorts) {
       if (e.kind === 'lost') {
         latest = null;
         delivered = null;
+        linkGeneration += 1;
         return;
       }
       if (e.kind !== 'message' || e.message.type !== 'actions') return;

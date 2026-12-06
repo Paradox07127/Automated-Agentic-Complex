@@ -8,7 +8,7 @@ const UPDATE = { TargetFullRelease: { Version: '0.3.0' } } as UpdateInfo;
 
 /** An updater whose dialogs answer from `answers` (by message) and whose calls land in `calls`. */
 function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Record<string, number>; manager?: () => Promise<UpdateManagerPort>;
-  checked?: Promise<void> } = {}) {
+  checked?: Promise<void>; download?: () => Promise<void> } = {}) {
   const calls: string[] = [];
   const manager: UpdateManagerPort = {
     checkForUpdatesAsync: async () => {
@@ -16,7 +16,10 @@ function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Re
       await o.checked;
       return o.found === undefined ? UPDATE : o.found;
     },
-    downloadUpdateAsync: async (u) => { calls.push(`download ${u.TargetFullRelease.Version}`); },
+    downloadUpdateAsync: async (u) => {
+      calls.push(`download ${u.TargetFullRelease.Version}`);
+      await o.download?.();
+    },
     waitExitThenApplyUpdate: (u) => { calls.push(`apply ${u.TargetFullRelease.Version}`); },
   };
   const updater = new Updater({
@@ -139,4 +142,21 @@ test('a check in flight when the updater stops shows no dialog when it returns',
   release();
   await pending;
   assert.deepEqual(h.calls.filter((c) => c.startsWith('ask') || c.startsWith('download')), []);
+});
+
+test('a download that ends after the updater stops shows no dialog and applies nothing; a check after stop does not run', async () => {
+  for (const fails of [false, true]) {
+    let release = () => {};
+    const h = harness({ answers: { '发现新版本 0.3.0': 0, '新版本 0.3.0 已下载': 0, '下载更新失败': 0 },
+      download: () => new Promise<void>((resolve, reject) => { release = () => (fails ? reject(new Error('offline')) : resolve()); }) });
+    const pending = h.updater.check(false);
+    for (let i = 0; i < 10 && !h.calls.includes('download 0.3.0'); i += 1) await new Promise((r) => setImmediate(r));
+    h.updater.stop();
+    release();
+    await pending;
+    assert.deepEqual(h.calls.filter((c) => c.startsWith('ask') || c.startsWith('apply') || c === 'quit'), ['ask 发现新版本 0.3.0 [下载/以后再说]'], String(fails));
+    h.calls.length = 0;
+    await h.updater.check(true);
+    assert.deepEqual(h.calls, [], String(fails));
+  }
 });

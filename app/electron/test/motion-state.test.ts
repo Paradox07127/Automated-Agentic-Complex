@@ -126,6 +126,21 @@ test('over the per-second limit shared with receipts the extra motion_state is d
   });
 });
 
+test('body_state has its own per-second limit: a burst of receipts and motion_state does not drop it', { skip: UNIX_LINK }, async () => {
+  const [state] = lines('avatar-to-companion-motion-state.ndjson').filter((m) => m.type === 'motion_state');
+  const body: BodyState = { rev: 1, at_ms: 1, holder: null, blocks: [],
+    places: { floor_seat: true, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } };
+  await linked(['behavior_receipt'], async (a, posted, log) => {
+    for (let i = 0; i < LINK_LIMITS.receiptRate; i += 1) a.send(state!);
+    a.send({ type: 'body_state', ...body });
+    assert.ok(await until(2, () => posted.some(([p]) => p === '/behavior/body_state')), log.join(' | '));
+    for (let i = 0; i < LINK_LIMITS.receiptRate; i += 1) a.send({ type: 'body_state', ...body, rev: i + 2 });
+    assert.ok(await until(2, () => log.includes('rejected type=body_state why=rate')), log.join(' | '));
+    await sleep(100);
+    assert.equal(posted.filter(([p]) => p === '/behavior/body_state').length, LINK_LIMITS.receiptRate);
+  });
+});
+
 test('forwarding keeps a receipt and a motion_state in one queue', async () => {
   const posts: string[] = [];
   let release: (() => void) | null = null;

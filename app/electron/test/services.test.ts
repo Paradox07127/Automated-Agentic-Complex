@@ -435,7 +435,7 @@ test('a service a plug-in owns runs only while that plug-in is on; a service no 
   }
 });
 
-test('with its plug-in off, begin runs no remote ensure and answers plugin_off', async () => {
+test('with its plug-in off, begin runs no remote ensure and again no remote stop; both answer plugin_off', async () => {
   const s = setup();
   const port = await freePort();
   const c = s.write({ mode: 'off' }, { motion: { mode: 'ssh', url: `http://127.0.0.1:${port}`, ssh_host: 'motion-box', start_script: '/srv/motion.sh' } });
@@ -448,7 +448,7 @@ test('with its plug-in off, begin runs no remote ensure and answers plugin_off',
     assert.deepEqual(await tunnel.begin(), { ok: false, error: 'plugin_off', line: null });
     assert.deepEqual(await tunnel.again(), { ok: false, error: 'plugin_off', line: null });
     await new Promise((r) => setTimeout(r, 100));
-    assert.deepEqual([asked.filter((a) => a.endsWith('ensure')), s.launches(), tunnel.state.kind], [[], [], 'stopped']);
+    assert.deepEqual([asked, s.launches(), tunnel.state.kind], [[], [], 'stopped']);
   } finally {
     await tunnel.stop();
     await s.cleanup();

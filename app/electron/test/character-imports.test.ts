@@ -1232,6 +1232,24 @@ test('character.removePackage of the last character empties the switch, so the n
   }
 });
 
+test('character.importOutfit and removeOutfit are busy while the shared MMD library bakes into her, and run nothing', async () => {
+  const b = baking();
+  const f = fixture({ mmdSync: b.mmd });
+  try {
+    const done = b.start();
+    await new Promise((r) => setImmediate(r));
+    f.picks = [join(f.dir, 'Red Coat')];
+    const SYNCING = err('busy', '正在为角色转换共享库中的 MMD 动作');
+    assert.deepEqual(await f.call('character.importOutfit'), SYNCING);
+    assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_1'), SYNCING);
+    assert.deepEqual([f.tools, f.asked, f.switcher.held], [[], [], false]);
+    b.end();
+    await done;
+  } finally {
+    await f.done();
+  }
+});
+
 test('character.removePackage is busy while the shared MMD library bakes into her, and runs nothing', async () => {
   const b = baking();
   const f = fixture({ mmdSync: b.mmd });

@@ -471,10 +471,11 @@ test('user is the last /user/coarse answer; before one, after a failed or malfor
   await t.second();
   assert.deepEqual(t.sampler.user, NO_ANSWER);
   status = 200;
-  for (const bad of [{ ...LOCKED, typing: null }, { ...LOCKED, paused: 'yes' }, { ...LOCKED, paused: undefined }, { ...LOCKED, absence: { id: 1, since: 0 } }, { presence: 'present' }, null]) {
+  for (const [i, bad] of [{ ...LOCKED, typing: null }, { ...LOCKED, paused: 'yes' }, { ...LOCKED, paused: undefined }, { ...LOCKED, absence: { id: 1, since: 0 } }, { presence: 'present' }, null].entries()) {
     answer = bad;
     await t.second();
-    assert.deepEqual(t.sampler.user, NO_ANSWER, JSON.stringify(bad));
+    // From the third failure in a row on, reading stops.
+    assert.deepEqual(t.sampler.user, { ...NO_ANSWER, paused: i >= 1 }, JSON.stringify(bad));
   }
   answer = { ...LOCKED, presence: 'present', stage: 'engaged', absence: null, revision: 3, paused: true };
   await t.second();
@@ -504,6 +505,47 @@ test('a failed or malformed coarse answer keeps the last answer\'s paused; befor
   answer = LOCKED;
   await t.second();
   assert.deepEqual(t.sampler.user, LOCKED);
+  t.sampler.agentd(false);
+});
+
+test('a pause the shell sees stops reading at once; the answer to a beat sent before it does not resume reading, the next does', async () => {
+  let held: ReturnType<typeof later<number>> | null = null;
+  const t = setup({ postCoarse: () => held?.promise ?? Promise.resolve(200),
+    helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
+  const watches = () => t.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
+  t.sampler.agentd(true);
+  await t.second();
+  assert.deepEqual([t.sampler.reading, watches()], [true, [702]]);
+  held = later<number>();
+  const inFlight = held;
+  await t.second();
+  t.sampler.pauseIntake();
+  await settle(5);
+  assert.deepEqual([t.sampler.reading, t.sampler.user.paused, watches()], [false, true, [702, null]]);
+  held = null;
+  inFlight.resolve(200);
+  await settle(5);
+  assert.equal(t.sampler.reading, false);
+  await t.second();
+  assert.equal(t.sampler.reading, true);
+  t.sampler.agentd(false);
+});
+
+test('three failed coarse answers in a row stop reading until agentd answers again', async () => {
+  let status = 200;
+  const t = setup({ postCoarse: async () => status });
+  t.sampler.agentd(true);
+  await t.second();
+  assert.equal(t.sampler.reading, true);
+  status = 503;
+  await t.second();
+  await t.second();
+  assert.equal(t.sampler.reading, true);
+  await t.second();
+  assert.equal(t.sampler.reading, false);
+  status = 200;
+  await t.second();
+  assert.equal(t.sampler.reading, true);
   t.sampler.agentd(false);
 });
 

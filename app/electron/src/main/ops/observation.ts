@@ -9,6 +9,8 @@ export interface ObservationPorts {
   request: AgentdApi['text'];
   /** Epoch milliseconds. */
   now(): number;
+  /** A read found observation paused or in a meeting, which turns agentd's screen intake off. */
+  paused?(): void;
 }
 
 const parse = (body: string): unknown => {
@@ -41,7 +43,9 @@ export class ObservationControl {
       return;
     }
     const s = reply.status === 200 ? observationState(parse(reply.body)) : null;
-    if (s) Object.assign(this.state, s);
+    if (!s) return;
+    Object.assign(this.state, s);
+    if (s.meeting || (s.pausedUntil !== null && s.pausedUntil > this.ports.now())) this.ports.paused?.();
   }
 
   /** `until` in epoch seconds, null to end quiet. agentd changes meeting and pause

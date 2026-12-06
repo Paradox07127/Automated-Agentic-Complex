@@ -144,8 +144,8 @@ test('the page\'s show that an expression or a generated clip superseded answers
 
 const sender = { mainFrame: true, origin: ORIGIN };
 let dir: string, server: Server;
-/** agentd's answers by `METHOD /path`. */
-const answers = new Map<string, { status: number; body: Buffer | object }>();
+/** agentd's answers by `METHOD /path`, each after `delayMs`. */
+const answers = new Map<string, { status: number; body: Buffer | object; delayMs?: number }>();
 const asked: { path: string; body: string }[] = [];
 /** Called with each request's `METHOD /path` as agentd gets it. */
 let onAsk: ((path: string) => void) | null = null;
@@ -160,8 +160,10 @@ before(async () => {
       onAsk?.(`${req.method} ${req.url}`);
       const answer = req.url === '/state' ? { status: 200, body: { character: 'si' } }
         : answers.get(`${req.method} ${req.url}`) ?? { status: 404, body: { error: 'not_found' } };
-      res.writeHead(answer.status, { 'Content-Type': 'application/octet-stream' });
-      res.end(Buffer.isBuffer(answer.body) ? answer.body : JSON.stringify(answer.body));
+      setTimeout(() => {
+        res.writeHead(answer.status, { 'Content-Type': 'application/octet-stream' });
+        res.end(Buffer.isBuffer(answer.body) ? answer.body : JSON.stringify(answer.body));
+      }, 'delayMs' in answer ? answer.delayMs : 0);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -177,8 +179,8 @@ after(() => {
   rmSync(generatedClipDir(dir), { recursive: true, force: true });
 });
 
-const context = (preview: PreviewHost | null = null) => ({
-  agentd: new AgentdClient(join(dir, 'agentd', 'ui-runtime.json')), config: { supportDir: dir }, preview, switcher: null,
+const context = (preview: PreviewHost | null = null, idleTimeout?: number) => ({
+  agentd: new AgentdClient(join(dir, 'agentd', 'ui-runtime.json'), idleTimeout), config: { supportDir: dir }, preview, switcher: null,
   library: { catalog: join(dir, 'library', 'current.json') },
 }) as unknown as OpsContext;
 const call = (ctx: OpsContext, op: string, args: unknown[], page = new PageSession(() => {})) =>
@@ -322,6 +324,18 @@ test('mocap.captureVideo sends picked video handle to POST /mocap/capture and pl
   assert.deepEqual(await call(ctx, 'mocap.captureVideo', [{ handle: 'vid-1' }], page), { ok: true, value: { ok: false, reason: 'plugin_off' } });
 });
 
+test('mocap.captureVideo waits past the usual idle timeout: agentd answers only once the clip is made', async () => {
+  const ctx = context(null, 0.2);
+  const page = new PageSession(() => {});
+  page.picked.set('vid-1', { path: '/tmp/dance.mp4', purpose: 'mocap_video' });
+  answers.set('POST /mocap/capture', { status: 409, body: { error: 'no_service' }, delayMs: 500 });
+  try {
+    assert.deepEqual(await call(ctx, 'mocap.captureVideo', [{ handle: 'vid-1' }], page), { ok: true, value: { ok: false, reason: 'no_service' } });
+  } finally {
+    answers.delete('POST /mocap/capture');
+  }
+});
+
 test('mocap live streaming lists sources, pushes frames to agentd + C3 live_pose, and stops cleanly', async () => {
   const sentPoses: Record<string, unknown>[] = [];
   const activeEvents: boolean[] = [];
@@ -387,4 +401,28 @@ test('mocap live streaming lists sources, pushes frames to agentd + C3 live_pose
   assert.deepEqual(stopped, { ok: true, value: { ok: true, streamId: 'live-1' } });
   assert.deepEqual(sentPoses.at(-1), { active: false });
   assert.deepEqual(activeEvents, [true, false]);
+});
+
+test('a frame agentd answers after mocap.stopLive does not reach her; the next session\'s frames do', async () => {
+  const sentPoses: unknown[] = [];
+  const ctx: OpsContext = { ...context(), mocapLive: { listSources: async () => [], sendLivePose: (pose) => { sentPoses.push(pose); return true; },
+    setActive: () => {} } };
+  const ops = new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })), page = new PageSession(() => {});
+  const run = (op: string, args: unknown[]) => handle('main', sender, { op, args }, ops, page) as Promise<{ value: { delivered?: boolean } }>;
+  const pose = { active: true, hips_node: 5, hips_pos: [0, 0.9, 0], bones: [] };
+  answers.set('POST /mocap/live/frame', { status: 200, body: { detected_person: true, pose } });
+  answers.set('POST /mocap/live/stop', { status: 200, body: { ok: true } });
+  let stopping: Promise<unknown> = Promise.resolve();
+  onAsk = (path) => { if (path === 'POST /mocap/live/frame') stopping = run('mocap.stopLive', [{ streamId: 'live-1' }]); };
+  try {
+    const late = await run('mocap.pushFrame', [{ imageBase64: 'AAAA', streamId: 'live-1' }]);
+    await stopping;
+    assert.equal(late.value.delivered, false);
+    assert.deepEqual(sentPoses, [{ active: false }]);
+  } finally {
+    onAsk = null;
+  }
+  const next = await run('mocap.pushFrame', [{ imageBase64: 'AAAA', streamId: 'live-1' }]);
+  assert.equal(next.value.delivered, true);
+  assert.deepEqual(sentPoses, [{ active: false }, pose]);
 });

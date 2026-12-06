@@ -415,10 +415,12 @@ export class ContextCapturer {
     }
   }
 
-  /** A feed request whose intake paused since it came is dropped before its next read or send, with nothing posted. */
-  private pausedSince(id: string): boolean {
+  /** A feed request whose intake paused since it came is dropped before its next read or send, and reported as `handle`
+   *  reports one that came paused. */
+  private pausedSince(request: FeedRequest, window: CaptureWindow): boolean {
     if (!this.ports.user().paused) return false;
-    this.ports.log(`CAPTURE request_dropped id=${id} reason=paused`);
+    this.ports.log(`CAPTURE request_dropped id=${request.requestId} reason=paused`);
+    this.reportFailure(request, window, 'permission_denied');
     return true;
   }
 
@@ -438,7 +440,7 @@ export class ContextCapturer {
     }
     if (this.reading) return log(`CAPTURE request_dropped id=${id} reason=read_busy`);
     const found = await this.windowNow(request.windowId);
-    if (this.pausedSince(id)) return;
+    if (this.pausedSince(request, found?.window ?? namedWindow(request.windowId))) return;
     if (!found) {
       log(`CAPTURE request_dropped id=${id} reason=no_window`);
       if (request.mode === 'image') this.reportFailure(request, namedWindow(request.windowId), 'window_gone');
@@ -476,9 +478,9 @@ export class ContextCapturer {
     this.reading = true;
     const generation = this.consent.generation, level = this.policy.level;
     try {
-      if (this.pausedSince(request.requestId)) return;
+      if (this.pausedSince(request, window)) return;
       const observation = await this.axText(pid, level);
-      if (this.pausedSince(request.requestId) || generation !== this.consent.generation || !allowsAutomaticText(this.policy, true)) return;
+      if (this.pausedSince(request, window) || generation !== this.consent.generation || !allowsAutomaticText(this.policy, true)) return;
       if (!observation) {
         // A failed AX read never silently broadens the requested content scope.
         this.ports.log(`CAPTURE request_blocked id=${request.requestId} reason=ax_empty`);
@@ -487,7 +489,7 @@ export class ContextCapturer {
       this.serially(async () => {
         if (!allowsAutomaticText(this.policy, true)) return;
         const target = await this.frontAfterRead(window, request.requestId);
-        if (!target || this.pausedSince(request.requestId)) return;
+        if (!target || this.pausedSince(request, window)) return;
         this.logRequest(request, await this.sendText(target, observation.text, 'ax', request.requestId, observation));
       });
     } finally {
@@ -500,9 +502,9 @@ export class ContextCapturer {
     this.reading = true;
     const generation = this.consent.generation, id = request.requestId;
     try {
-      if (this.pausedSince(id)) return;
+      if (this.pausedSince(request, window)) return;
       const shot = await this.capture('capture.window', { window_id: request.windowId, format: 'jpeg', max_long_side: 1280 });
-      if (this.pausedSince(id)) return;
+      if (this.pausedSince(request, window)) return;
       if (!shot.ok) {
         this.ports.log(`CAPTURE request_failed id=${id} mode=image error=${shot.error.code}`);
         this.reportFailure(request, window, captureFailure(shot.error.code));
@@ -517,7 +519,7 @@ export class ContextCapturer {
         return;
       }
       const after = (await this.windowNow(request.windowId))?.window ?? null;
-      if (this.pausedSince(id)) return;
+      if (this.pausedSince(request, window)) return;
       const change = captureTargetChange(window, after, this.ports.blacklist(), this.ports.ownPids());
       if (change !== null) {
         this.ports.log(`CAPTURE image_dropped id=${id} reason=${change}`);
@@ -528,7 +530,7 @@ export class ContextCapturer {
         if (!this.policy.allowImages) return;
         const now = (await this.windowNow(request.windowId))?.window ?? null;
         if (captureTargetChange(window, now, this.ports.blacklist(), this.ports.ownPids()) !== null) return;
-        if (this.pausedSince(id) || generation !== this.consent.generation) return;
+        if (this.pausedSince(request, window) || generation !== this.consent.generation) return;
         const body = contextImageBody(window, id, jpeg, this.ports.blacklist(), this.ports.ownPids());
         this.logRequest(request, body === null ? null : imageResult(await this.ports.post('/context/image', body), 202));
       });
@@ -542,9 +544,9 @@ export class ContextCapturer {
     this.reading = true;
     const generation = this.consent.generation, id = request.requestId;
     try {
-      if (this.pausedSince(id)) return;
+      if (this.pausedSince(request, window)) return;
       const r = await this.capture('ocr.recognize', { window_id: request.windowId });
-      if (this.pausedSince(id)) return;
+      if (this.pausedSince(request, window)) return;
       if (!r.ok) {
         this.ports.log(`CAPTURE request_failed id=${id} mode=${request.mode} error=${r.error.code}`);
         return;
@@ -553,7 +555,7 @@ export class ContextCapturer {
       const observation = ocrObservation(r.result, this.ports.newId(), this.policy.redact);
       // /context/text has no failure report, so a changed target only drops the text.
       const after = (await this.windowNow(request.windowId))?.window ?? null;
-      if (this.pausedSince(id)) return;
+      if (this.pausedSince(request, window)) return;
       const change = captureTargetChange(window, after, this.ports.blacklist(), this.ports.ownPids());
       if (change !== null) {
         this.ports.log(`CAPTURE text_dropped id=${id} reason=${change}`);
@@ -563,7 +565,7 @@ export class ContextCapturer {
         if (!allowsOCR(this.policy)) return;
         const now = (await this.windowNow(request.windowId))?.window ?? null;
         if (captureTargetChange(window, now, this.ports.blacklist(), this.ports.ownPids()) !== null) return;
-        if (this.pausedSince(id) || generation !== this.consent.generation) return;
+        if (this.pausedSince(request, window) || generation !== this.consent.generation) return;
         this.logRequest(request, await this.sendText(window, observation.text, 'ocr', id, observation));
       });
     } finally {
@@ -579,7 +581,7 @@ export class ContextCapturer {
     const window = found?.window ?? namedWindow(request.windowId);
     const plan = windowReadPlan(found !== null, this.policy, this.sample?.front?.windowId === request.windowId,
       found ? captureBlockReason(found.window, rules, ownPids) : null, await this.axTrusted());
-    if (this.pausedSince(id)) return;
+    if (this.pausedSince(request, window)) return;
     if (typeof plan === 'string' || !found) {
       const failure = typeof plan === 'string' ? plan : 'window_gone';
       this.ports.log(`CAPTURE request_blocked id=${id} reason=${failure}`);
@@ -587,13 +589,13 @@ export class ContextCapturer {
     }
     const generation = this.consent.generation;
     const read = await this.axWindowText(found.window.window.pid!, found.bounds, plan.level, this.policy.redact);
-    if (this.pausedSince(id)) return;
+    if (this.pausedSince(request, window)) return;
     let refusal: CaptureFailure | null;
     if (!read.matched) refusal = 'ax_unavailable';
     else if (read.observation === null || read.observation.text.trim() === '') refusal = 'ax_empty';
     else if (generation !== this.consent.generation || !allowsRequest(this.policy, 'text')) refusal = 'permission_denied';
     else refusal = captureTargetChange(window, (await this.windowNow(request.windowId))?.window ?? null, this.ports.blacklist(), this.ports.ownPids());
-    if (this.pausedSince(id)) return;
+    if (this.pausedSince(request, window)) return;
     const observation = read.observation;
     if (observation === null || refusal !== null) {
       const failure = refusal ?? 'ax_empty';
@@ -604,7 +606,7 @@ export class ContextCapturer {
       const change = allowsRequest(this.policy, 'text')
         ? captureTargetChange(window, (await this.windowNow(request.windowId))?.window ?? null, this.ports.blacklist(), this.ports.ownPids())
         : 'permission_denied';
-      if (this.pausedSince(id)) return;
+      if (this.pausedSince(request, window)) return;
       if (change !== null) {
         this.ports.log(`CAPTURE request_blocked id=${id} reason=${change}`);
         return this.reportFailure(request, window, change);

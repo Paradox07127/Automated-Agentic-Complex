@@ -12,6 +12,8 @@ import type { WorkspaceWatch } from '../helper/workspace.ts';
 const SIGNALS_MS = 2000;
 const WINDOW_EVENT_DEBOUNCE_MS = 120;
 const MEDIA_MAX_AGE_MS = 2 * SIGNALS_MS;
+/** Failed coarse answers in a row after which reading stops until agentd answers again. */
+const COARSE_FAILS_PAUSE = 3;
 type MediaSignals = Pick<RawAttention, 'audioClients' | 'cameraActive' | 'micActive' | 'videoPids' | 'frontGpuBusy' | 'captureIndicator'>;
 
 /** C6 `POST /user/coarse`'s answer: agentd's judgment of the user and her stage after the beat. */
@@ -107,6 +109,9 @@ export class AttentionSampler {
   private loggedFocus: string | null = null;
   private loggedFailure: string | null = null;
   private loggedCoarse: number | null = null;
+  private coarseFails = 0;
+  /** Bumped by `pauseIntake`. */
+  private pauseMark = 0;
   /** `presence.watch` answered; after a restart the supervisor asks for it again. */
   private presenceWatched = false;
   private workspaceDirty = true;
@@ -146,6 +151,16 @@ export class AttentionSampler {
    *  recorders run. */
   get reading(): boolean {
     return this.answer !== null && !this.answer.paused;
+  }
+
+  /** The shell saw agentd's screen intake pause (she is hidden, or observation is paused): reading stops now, not at the
+   *  next answer. */
+  pauseIntake(): void {
+    if (!this.reading) return;
+    this.answer = { ...this.answer!, paused: true };
+    this.pauseMark += 1;
+    this.ports.axWatch.pause(true);
+    void this.ports.axWatch.set('attention', null);
   }
 
   /** The front window covers a whole display. */
@@ -311,7 +326,7 @@ export class AttentionSampler {
   }
 
   private async beat(mediaDue: boolean): Promise<void> {
-    const generation = this.beatGeneration, revision = this.workspaceRevision;
+    const generation = this.beatGeneration, revision = this.workspaceRevision, pauseMark = this.pauseMark;
     let posted = false;
     let coarseSent = false;
     let opened = false;
@@ -354,8 +369,10 @@ export class AttentionSampler {
       if (generation !== this.beatGeneration) return;
       const ok = status >= 200 && status < 300, wasReading = this.reading, known = this.answer !== null;
       const decoded = ok ? decodeAnswer(answer) : null;
-      // agentd may still be paused: reading resumes only once it says it is not.
+      this.coarseFails = decoded ? 0 : this.coarseFails + 1;
+      // agentd may still be paused: reading resumes only once it says it is not, to a beat sent after the shell saw a pause.
       this.answer = decoded ?? (this.answer && { ...NO_ANSWER, paused: this.answer.paused });
+      if (this.answer && (pauseMark !== this.pauseMark || this.coarseFails >= COARSE_FAILS_PAUSE)) this.answer = { ...this.answer, paused: true };
       opened = !known && this.reading && this.ports.aware();
       if (this.reading !== wasReading) this.ports.axWatch.pause(!this.reading);
       if (!this.reading && wasReading) void this.ports.axWatch.set('attention', null);

@@ -82,6 +82,16 @@ test('setQuiet puts the end in epoch seconds or null, keeps agentd\'s quiet_unti
   assert.equal(e.state.quietUntil, null, 'the reply ends it even when /state cannot be read');
 });
 
+test('a /state read that says observation is paused or in a meeting tells paused at once', async () => {
+  for (const [observation, told] of [[{ paused_until: PAUSED }, 1], [{ meeting: true }, 1], [{}, 0], [{ paused_until: '2026-11-20T09:00:00.000+08:00' }, 0]] as const) {
+    let paused = 0;
+    const o = new ObservationControl({ request: agentd({ 'GET /state': { status: 200, body: { observation } } }).request,
+      now: () => Date.parse(PAUSED) - 60_000, paused: () => { paused += 1; } });
+    await o.load();
+    assert.equal(paused, told, JSON.stringify(observation));
+  }
+});
+
 test('setQuiet fails on an error status or a reply that is not an object, and leaves the state', async () => {
   for (const [reply, detail] of [[{ status: 409, body: { error: 'x' } }, 'HTTP 409'], [{ status: 200, body: '[1]' }, '后台的回包不是对象']] as const) {
     const a = agentd({ 'PUT /observation/quiet': reply });

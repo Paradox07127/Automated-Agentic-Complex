@@ -138,7 +138,11 @@ export class ActivityRecorder {
 
   /** NSWorkspace.frontmostApplication: the front of an `attention.sample` without titles, input or audio. */
   private async attachFront(): Promise<void> {
-    if (this.ports.intakePaused()) return;
+    if (this.ports.intakePaused()) {
+      // The first unpaused tick attaches.
+      this.intakeOff = true;
+      return;
+    }
     const generation = ++this.generation;
     const reply = await this.ports.helper.request('attention.sample', {});
     if (generation !== this.generation) return;

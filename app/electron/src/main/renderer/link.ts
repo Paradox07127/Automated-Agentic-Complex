@@ -128,8 +128,8 @@ export interface LivePosePayload {
   bones?: [number, number, number, number, number][];
   face?: [string, number][];
 }
-/** Queued output past this closes the connection; `trace` and `behavior_receipt` with `motion_state`, `body_state` and
- *  `body_action` lines a second. */
+/** Queued output past this closes the connection; `trace` and `behavior_receipt` with `motion_state` and `body_action` lines
+ *  a second, and `body_state` lines a second on their own. */
 export const LINK_LIMITS = { outputBytes: 256 * 1024, traceRate: 20, receiptRate: 20, traceEvents: 50 } as const;
 
 export interface LinkOptions {
@@ -235,10 +235,11 @@ class Connection {
   cameraLiveAt = -Infinity;
   cameraLivePending: C3Message | null = null;
   traceEpoch = 0;
-  /** Receive times of the last LINK_LIMITS.traceRate `trace` and receiptRate forwarded receipts, `motion_state`, `body_state`
-   *  and `body_action`. */
+  /** Receive times of the last LINK_LIMITS.traceRate `trace` and receiptRate forwarded receipts, `motion_state` and
+   *  `body_action`, and receiptRate `body_state`. */
   traceTimes: number[] = [];
   receiptTimes: number[] = [];
+  bodyStateTimes: number[] = [];
   /** `turn_generation` of each behavior whose last receipt was not terminal. */
   readonly openBehaviors = new Map<string, number>();
   /** The last `playback` of each speech `started` and not yet ended. */
@@ -571,7 +572,7 @@ export class HostLink {
       case 'behavior_receipt': if (!this.handleReceipt(m, c)) return; break;
       case 'motion_state': if (!this.handleReport(m, c, (b) => this.options.onMotionState?.(b))) return; break;
       // agentd checks their fields.
-      case 'body_state': if (!this.handleReport(m, c, (b) => this.options.onBodyState?.(b as unknown as BodyState))) return; break;
+      case 'body_state': if (!this.handleReport(m, c, (b) => this.options.onBodyState?.(b as unknown as BodyState), 'bodyStateTimes')) return; break;
       case 'body_action': if (!this.handleReport(m, c, (b) => this.options.onBodyAction?.(b as unknown as BodyAction))) return; break;
       case 'motion_request': if (!this.handleMotionRequest(m, c)) return; break;
       case 'placement': {
@@ -853,12 +854,14 @@ export class HostLink {
     return true;
   }
 
-  /** `motion_state`, `body_state` and `body_action` share the receipt rate limit. Excess reports are dropped. */
-  private handleReport(m: C3Message, c: Connection, deliver: (body: Record<string, unknown>) => void): boolean {
+  /** `motion_state` and `body_action` share the receipt rate limit; `body_state`, sent only on a change and never again,
+   *  has its own so a burst of the others cannot drop it. Excess reports are dropped. */
+  private handleReport(m: C3Message, c: Connection, deliver: (body: Record<string, unknown>) => void,
+    budget: 'receiptTimes' | 'bodyStateTimes' = 'receiptTimes'): boolean {
     if (!this.accepted(m, this.both(c, 'behavior_receipt') ? null : 'capability')) return false;
-    const t = now();
-    if (c.receiptTimes.length >= LINK_LIMITS.receiptRate && t - c.receiptTimes[0]! < 1) return this.accepted(m, 'rate');
-    c.receiptTimes = [...c.receiptTimes, t].slice(-LINK_LIMITS.receiptRate);
+    const t = now(), times = c[budget];
+    if (times.length >= LINK_LIMITS.receiptRate && t - times[0]! < 1) return this.accepted(m, 'rate');
+    c[budget] = [...times, t].slice(-LINK_LIMITS.receiptRate);
     const { v: _v, type: _type, ...body } = m;
     deliver(body);
     return true;

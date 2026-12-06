@@ -546,7 +546,7 @@ test('requests: while agentd\'s answer says paused none is executed; each is rep
   assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=paused'));
 });
 
-test('requests: a pause during the window lookup or a read drops the request before its next read and posts nothing', async () => {
+test('requests: a pause during the window lookup or a read drops the request before its next read; it is reported permission_denied', async () => {
   const PAUSED = { ...NO_ANSWER, paused: true };
   for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text'],
     ['text', 'look_window', 'ax.window_text']]) {
@@ -554,7 +554,7 @@ test('requests: a pause during the window lookup or a read drops the request bef
     s.helper['windows.list'] = () => { s.state.user = PAUSED; return list(TEXTEDIT, NOTES); };
     await s.request(mode!, 640, reason, 'r1');
     assert.ok(!s.ops().includes(read!), `${mode} ${reason}: ${s.ops()}`);
-    assert.deepEqual(s.posts, [], `${mode} ${reason}`);
+    assert.deepEqual(s.posts.map(([path, b]) => [path, b.request_id, b.error]), [['/context/image', 'r1', 'permission_denied']], `${mode} ${reason}`);
     assert.ok(s.logs.includes('CAPTURE request_dropped id=r1 reason=paused'), `${mode} ${reason}: ${s.logs}`);
   }
   for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text'],
@@ -567,7 +567,7 @@ test('requests: a pause during the window lookup or a read drops the request bef
     await s.beat();
     const ops = s.ops(), reads = ['windows.list', 'capture.window', 'ocr.recognize', 'ax.window_text'];
     assert.deepEqual(ops.slice(ops.indexOf(read!) + 1).filter((op) => reads.includes(op)), [], `${mode} ${reason}: ${ops}`);
-    assert.deepEqual(s.posts, [], `${mode} ${reason}`);
+    assert.deepEqual(s.posts.map(([path, b]) => [path, b.request_id, b.error]), [['/context/image', 'r2', 'permission_denied']], `${mode} ${reason}`);
     assert.ok(s.logs.includes('CAPTURE request_dropped id=r2 reason=paused'), `${mode} ${reason}: ${s.logs}`);
   }
 });

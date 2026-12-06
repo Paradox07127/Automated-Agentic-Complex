@@ -409,3 +409,22 @@ test('a renderer that connects after the link was lost puts its capabilities aga
   assert.ok(await until(1, () => delivered.length === 2));
   assert.equal(puts(), 2);
 });
+
+test('a PUT still in flight when the link is lost does not count for the next renderer: its same table is put again', async () => {
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  const puts: unknown[] = [];
+  const reports = rendererReports({ agentd: { request: async (_m, path, json) => {
+    if (path === '/behavior/capabilities') {
+      puts.push(json);
+      if (puts.length === 1) await held;
+    }
+    return { status: 200, body: Buffer.from('{}') };
+  } }, agentdRunning: () => true, settings: () => ({}), log: () => {}, companionLog: () => {}, stroke: () => {}, wait: async () => {} });
+  reports.linkEvent(actions({ short_walk: null }));
+  assert.ok(await until(1, () => puts.length === 1));
+  reports.linkEvent({ kind: 'lost', reason: 'eof' });
+  reports.linkEvent(actions({ short_walk: null }));
+  release();
+  assert.ok(await until(1, () => puts.length === 2), `puts=${puts.length}`);
+});

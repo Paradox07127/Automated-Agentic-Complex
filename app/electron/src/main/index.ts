@@ -859,6 +859,7 @@ const observation = agentdClient === null ? null : (() => {
   return new ObservationControl({
     request: client.text.bind(client),
     now: Date.now,
+    paused: () => attention?.pauseIntake(),
   });
 })();
 const diagStream = runtimePath === null ? null : new FeedClient(runtimePath, '/diag/stream');
@@ -1314,6 +1315,8 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   if (!['fullscreen', 'fullscreen_exit'].includes(reason)) watchers?.userSetHidden();
   renderer?.setEnabled(!hidden);
   syncAttentionDemand();
+  // agentd's intake is off while she is hidden.
+  if (hidden) attention?.pauseIntake();
   attention?.refresh();
   runtimeChanged();
   return sent || renderer != null;
@@ -1730,8 +1733,12 @@ void app.whenReady().then(async () => {
       ? await Promise.race([app.getGPUInfo('basic').then(gpuDevices, () => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))]) : [];
     const values = gpus === null ? {} : firstQuality(readObject(configPath), machineQuality(shellPlatform(), { cpu: cpus()[0]?.model ?? '', gpus }));
     if (Object.keys(values).length > 0) {
-      saveSettings(configPath, values);
-      log(`first launch quality ${String(values.render_quality)}`);
+      try {
+        saveSettings(configPath, values);
+        log(`first launch quality ${String(values.render_quality)}`);
+      } catch (e) {
+        log(`first launch quality not saved: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
   renderer?.start();

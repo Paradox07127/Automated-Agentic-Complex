@@ -218,6 +218,16 @@ test('while agentd\'s screen intake is paused the watch is detached and nothing 
   assert.deepEqual(t.posts.flat().slice(2).map((e) => [e.kind, e.label]), [['app', null], ['focus', 'After']]);
 });
 
+test('started while the intake reads as paused, the first unpaused tick attaches the watch', async () => {
+  const t = setup();
+  t.intakePaused = true;
+  await t.start();
+  assert.deepEqual(t.watches(), []);
+  t.intakePaused = false;
+  await t.run(0.5);
+  assert.deepEqual(t.watches().at(-1), watchOf(702));
+});
+
 test('edits gathered before the pause, or notified before a tick sees it, are dropped, not posted after it', async () => {
   const t = setup({ policy: { allowTypedText: true, senseCounts: true, redact: false } });
   await t.start();

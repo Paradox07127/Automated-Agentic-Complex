@@ -280,6 +280,8 @@ export class ServiceSupervisor {
   /** `services.restart`: `end`, then `begin`. */
   async again(): Promise<ServiceActionResult> {
     if (!this.supervised) return { ok: false, error: 'not_supervised', line: null };
+    // begin would refuse after end stopped it.
+    if (this.pluginOff) return { ok: false, error: 'plugin_off', line: null };
     await this.end();
     return this.begin();
   }

@@ -50,25 +50,32 @@ export function servicesOps(ctx: OpsContext): Ops {
       // config.json may have changed while the dialog was open.
       if (!read()) return { ok: false, error: 'config_unreadable' };
     }
+    // The token installed for the old voice service is not sent to another one: it is set aside before config.json names the
+    // new one, and put back when the write fails.
+    const ttsTokenCleared = (id === 'tts' || id === 'tts_api' || id === 'tts_openai') && old.mode !== 'off'
+      && (record.mode === 'off' || endpoint(old) !== endpoint(record));
+    let setAside: string | null = null;
+    if (ttsTokenCleared && ctx.config.supportDir !== null) {
+      try {
+        const token = serviceTokenFile(ctx.config.supportDir, id);
+        if (existsSync(token + '.ref')) {
+          renameSync(token + '.ref', token + '.revoked');
+          setAside = token;
+        }
+      } catch (e) {
+        return { ok: false, error: 'token_not_cleared', message: e instanceof Error ? e.message : String(e) };
+      }
+    }
     const services = isObject(raw.services) ? raw.services : {};
     try {
       writeObject(path, { ...raw, services: { ...services, [id]: record } });
     } catch (e) {
-      return { ok: false, error: 'write_failed', message: e instanceof Error ? e.message : String(e) };
-    }
-    // The token installed for the old voice service is not sent to another one; the old record goes back when it stays.
-    const ttsTokenCleared = (id === 'tts' || id === 'tts_api' || id === 'tts_openai') && old.mode !== 'off'
-      && (record.mode === 'off' || endpoint(old) !== endpoint(record));
-    if (ttsTokenCleared && ctx.config.supportDir !== null) {
-      try {
-        const token = serviceTokenFile(ctx.config.supportDir, id);
-        if (existsSync(token + '.ref')) renameSync(token + '.ref', token + '.revoked');
-      } catch (e) {
+      if (setAside !== null) {
         try {
-          writeObject(path, raw);
-        } catch { /* reported as not cleared */ }
-        return { ok: false, error: 'token_not_cleared', message: e instanceof Error ? e.message : String(e) };
+          renameSync(setAside + '.revoked', setAside + '.ref');
+        } catch { /* the old service starts without its token */ }
       }
+      return { ok: false, error: 'write_failed', message: e instanceof Error ? e.message : String(e) };
     }
     ctx.log(`services save ${id} mode=${record.mode}`);
     ctx.services?.saved(id);
