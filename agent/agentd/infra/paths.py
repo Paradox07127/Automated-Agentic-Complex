@@ -62,10 +62,10 @@ def runner(state_dir): return character_agent(state_dir) / RUNNER
 def character_files(state_dir): return character_agent(state_dir) / FILES
 
 
-def local_support_dir():
-    """Where large downloads live: the folder of the default agentd state dir, which on Windows is under %LOCALAPPDATA%;
-    %APPDATA% roams with the user's profile."""
-    return app_state_dir().parent
+def local_support_dir(state_dir):
+    """Where large downloads live: the folder of state_dir, so an agentd on its own state dir writes none into the app's.
+    The app's is app_state_dir()'s, which on Windows is under %LOCALAPPDATA%; %APPDATA% roams with the user's profile."""
+    return Path(state_dir).absolute().parent
 
 
 def app_state_dir():

@@ -628,7 +628,7 @@ class MakeLocalProviderTest(unittest.TestCase):
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"), gsv_variant="v5turbo")
         bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: ("voice_a", "zh"), package=lambda c: c,
                              repository=model_repository(tmp / "library" / "current.json"))
-        with mock.patch.object(voice_provider.paths, "local_support_dir", lambda: tmp):
+        with mock.patch.object(voice_provider.paths, "local_support_dir", lambda state_dir: tmp):
             voice = make_provider(args, bindings, "aster", 7, None)
         root = voice.base.root
         self.assertEqual(voice.processes.env, {

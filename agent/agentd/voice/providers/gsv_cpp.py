@@ -1,11 +1,13 @@
 """The local gsv.cpp engine: the gsv_server GsvCppProcesses runs from the base model, asked by POST /tts with
 stream: true for each clause, in the voice of the package whose voice component carries a model.
 
-A package voice is registered as <base>/voices/<character>-<language>/manifest.json: the package's AR by absolute
-path, the other models the base model's files. gsv_server keeps a voice it loaded under its name and looks under
-voices/ again only for a name it does not know (gsv_server.cpp:993-995, svc_core.h:681), so the name carries the
-package version."""
+A package voice is registered as <base>/voices/<character>-<language>-<key>/manifest.json: the package's AR by
+absolute path, the other models the base model's files. gsv_server keeps every voice it scanned under its name and looks
+under voices/ again only for a name it does not know (gsv_server.cpp:993-995, svc_core.h:681), so the name carries the
+package version and the key, a digest of the AR's path: a library elsewhere registers its own voice, and a server that
+scanned a since-deleted library's manifest is never asked for that name again."""
 from dataclasses import dataclass
+import hashlib
 import http.client
 import json
 from pathlib import Path
@@ -60,8 +62,12 @@ class VoiceModel:
     reference_text: str
 
     @property
+    def key(self):
+        return hashlib.sha256(plain_path(self.ar).encode()).hexdigest()[:12]
+
+    @property
     def name(self):
-        return f"{self.character}-{self.language}-{self.variant}-{self.package_version}"
+        return f"{self.character}-{self.language}-{self.variant}-{self.package_version}-{self.key}"
 
 
 def voice_model(repository, package, language, variant):
@@ -101,7 +107,7 @@ def package_profile(repository, package, language, variant):
 
 def register(base_root, model):
     """Writes model's voice manifest under base_root unless it is there as is; the voice's name."""
-    path = Path(base_root) / "voices" / f"{model.character}-{model.language}" / "manifest.json"
+    path = Path(base_root) / "voices" / f"{model.character}-{model.language}-{model.key}" / "manifest.json"
     document = {"name": model.name, "version": model.variant, "ar": plain_path(model.ar),
                 **{key: f"../../{name}" for key, name in VARIANT_FILES[model.variant].items()}}
     try:

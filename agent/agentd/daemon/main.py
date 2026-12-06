@@ -556,7 +556,7 @@ def main(secret_store=None):
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider)
     server.voice_tuning = VoiceTuning(state_dir)
     server.component_index = ComponentIndex(args.component_index, COMPONENT_PLATFORM)
-    server.component_store = ComponentStore(args.component_store or paths.local_support_dir() / "components")
+    server.component_store = ComponentStore(args.component_store or paths.local_support_dir(state_dir) / "components")
     start_optional(server, "components", server.component_store.clean)
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
     if mouth is not None:

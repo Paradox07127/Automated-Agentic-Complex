@@ -456,7 +456,7 @@ def make_provider(args, bindings, character, epoch, token, *, muted=False, local
     base = None
     if getattr(ENGINES[provider], "needs_base", False):
         manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()), args.gsv_variant)
-        base = BaseModel(root_for(paths.local_support_dir(), manifest), manifest)
+        base = BaseModel(root_for(paths.local_support_dir(args.state_dir), manifest), manifest)
     engine, processes = ENGINES[provider], None
     if local:
         repository = bindings.repository

@@ -10,7 +10,9 @@ in parallel with the gate's suites.
 
 Isolation: a temporary support dir (config.json, agentd state, the Chromium profile, logs) and a library of copied
 packages; the installed app's data is only read, and of it only `agentd/character-runtime.json` (kernel, model, effort;
-no credential file) is copied, with model haiku and effort low. agentd listens on --port (default 48815), Chromium's
+no credential file) is copied, with model haiku and effort low, and its voice base is cloned (APFS, `cp -c -R`) into the
+support dir, where the run's agentd looks for it (infra/paths.py local_support_dir); the run records whether the installed
+voice base's manifests changed (`voice_base_changed`, empty when isolated). agentd listens on --port (default 48815), Chromium's
 DevTools on --cdp-port (default 48816); both must be free, and the installed app's 48800 is refused. The pages are driven
 through `window.agenticComplex` over the DevTools protocol.
 
@@ -45,7 +47,7 @@ import time
 
 REPO = Path(__file__).resolve().parents[2]
 INSTALLED_STATE = Path.home() / 'Library/Application Support/AgenticComplex/agentd'
-# agentd's voice base is always the installed app's (infra/paths.py local_support_dir); the run registers its voices there.
+# The installed app's voice base: read only, cloned into the run's support dir.
 VOICE_BASE = INSTALLED_STATE.parent / 'voice-base'
 CHARACTERS = ('pelica', 'chen', 'arcane')
 FORBIDDEN_PORT = 48800
@@ -332,8 +334,8 @@ class Run:
         return {str(m): m.read_bytes() for m in VOICE_BASE.glob('*/voices/*/manifest.json') if m.is_file()}
 
     def voice_base_report(self):
-        """The voice manifests the run rewrote in the shared voice base: their AR then points into this run's library,
-        which is deleted after the run unless --keep."""
+        """The installed voice base's manifests the run changed, none when its agentd registered its voices in its own
+        clone; a changed AR into this run's library is lost with the run unless --keep."""
         changed = []
         for path, data in sorted(self.voice_manifests().items()):
             if self.voices_before.get(path) == data: continue
@@ -355,6 +357,8 @@ class Run:
         self.work = Path(os.path.realpath(tempfile.mkdtemp(prefix='ace2e-')))
         self.support = self.work / 'support'
         self.support.mkdir()
+        if VOICE_BASE.is_dir():
+            subprocess.run(['cp', '-c', '-R', str(VOICE_BASE), str(self.support / 'voice-base')], check=True)
         self.result['support_dir'] = str(self.support)
         self.result['kernel'] = kernel_settings(self.support / 'agentd')
         catalog = self.support / 'characters/current.json'
@@ -808,10 +812,15 @@ def readme(r):
         out.append('无。')
     rend = r.get('renderer') or {}
     changed = r.get('voice_base_changed') or []
+    out += ['', '## 已装 app 的语音底模', '']
     if changed:
-        out += ['', '## 共享语音底模被改写', '', 'agentd 的语音底模目录固定在已装 app 的 voice-base（不随临时状态目录），本轮在其中改写了下列声线清单，'
-                'ar 指向本轮的临时角色库；临时目录删除后这些路径失效：', '']
+        out += ['本轮改写了已装 app 的 voice-base 里下列声线清单（应在临时支持目录的克隆里注册），ar 指向本轮的临时角色库时，'
+                '临时目录删除后这些路径失效：', '']
         out += ['- `%s` → `%s`' % (c['manifest'], c['ar']) for c in changed]
+    elif 'voice_base_changed' in r:
+        out.append('未改动：本轮的声线注册在临时支持目录里的 voice-base 克隆中。')
+    else:
+        out.append('未检查。')
     out += ['', '## 渲染器', '', '退出 / 失败：' + ('；'.join('`%s`' % x for x in rend.get('exits', [])) or '无'),
             '', 'avatar.log 异常行：' + ('；'.join('`%s`' % x[:200] for x in rend.get('avatar_log_trouble', [])) or '无'),
             '', '错误记录（error.jsonl / agentd-error.jsonl）：%d 条' % len(rend.get('error_records', []))]

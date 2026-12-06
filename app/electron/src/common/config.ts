@@ -444,7 +444,7 @@ export function launchAgentdDir(config: Config): string {
 
 /**
  * agentd's `--component-store` and where the shell looks for installed components: `components` beside a state dir named
- * `agentd` or `agentd-<id>` (for the app's own that is agentd's default, `local_support_dir()/components`), else inside it,
+ * `agentd` or `agentd-<id>` (for the app's own that is agentd's default, `local_support_dir(state_dir)/components`), else inside it,
  * as agentd's start-up clean-up deletes every folder of the store its list does not name.
  */
 export function componentStoreDir(agentdStateDir: string, platform: ShellPlatform): string {

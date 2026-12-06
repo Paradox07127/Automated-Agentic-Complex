@@ -85,8 +85,14 @@ class Case(unittest.TestCase):
         package = self.repository.package("voiced")
         return package, package.components["voice"]["model"]["languages"]["zh"]
 
-    def voice_name(self, version="1.0.0", variant="v5turbo"):
-        return f"voiced-zh-{variant}-{version}"
+    def ar_key(self, cid="voiced"):
+        """The digest of the path of package cid's zh AR that keys its registered voice."""
+        package = self.repository.package(cid)
+        ar = package.resolve(package.components["voice"]["model"]["languages"]["zh"]["ar"])
+        return hashlib.sha256(plain_path(ar).encode()).hexdigest()[:12]
+
+    def voice_name(self, version="1.0.0", variant="v5turbo", cid="voiced"):
+        return f"{cid}-zh-{variant}-{version}-{self.ar_key(cid)}"
 
     def install_copy(self, change, replace=False):
         """Installs a copy of the fixture after change(definition, its directory)."""
@@ -339,7 +345,7 @@ class EngineTest(Case):
 
 class RegistrationTest(Case):
     def manifest(self):
-        return self.base.root / "voices" / "voiced-zh" / "manifest.json"
+        return self.base.root / "voices" / f"voiced-zh-{self.ar_key()}" / "manifest.json"
 
     def test_the_manifest_names_the_package_ar_and_the_base_files(self):
         package, entry = self.model_entry()
@@ -356,7 +362,7 @@ class RegistrationTest(Case):
         register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo"))
         self.assertEqual(self.manifest().stat().st_ino, written, "an unchanged voice is not written again")
 
-    def test_a_new_package_version_rewrites_the_manifest(self):
+    def test_a_new_package_version_registers_its_own_manifest(self):
         register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo"))
         before = json.loads(self.manifest().read_bytes())
         update = self.dir / "update"
@@ -371,6 +377,20 @@ class RegistrationTest(Case):
         self.assertEqual(after["name"], self.voice_name("1.0.1"))
         self.assertNotEqual(after["ar"], before["ar"])
         self.assertTrue(Path(after["ar"]).is_file())
+
+    def test_the_same_package_in_another_library_registers_its_own_voice(self):
+        other = Library(self.dir / "other-library")
+        other.install(FIXTURE)
+        others = Repository(other.root / "current.json")
+        mine = register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo"))
+        theirs = register(self.base.root, voice_model(others, "voiced", "zh", "v5turbo"))
+        self.assertNotEqual(mine, theirs, "gsv_server keeps a voice it scanned by name, so a name names one AR")
+        registered = {document["name"]: document["ar"] for document in
+                      (json.loads(path.read_bytes()) for path in (self.base.root / "voices").glob("*/manifest.json"))}
+        package = others.package("voiced")
+        self.assertEqual(registered, {
+            mine: plain_path(self.model_entry()[0].resolve(self.model_entry()[1]["ar"])),
+            theirs: plain_path(package.resolve(package.components["voice"]["model"]["languages"]["zh"]["ar"]))})
 
     def test_each_package_naming_the_same_voice_has_its_own_model(self):
         def change(definition, copy):
@@ -554,7 +574,7 @@ class ProviderTest(Case):
 
     def test_the_base_model_downloads_the_v5dev_files_only_under_v5dev(self):
         local = voice_provider.paths.local_support_dir
-        voice_provider.paths.local_support_dir = lambda: self.dir / "support"
+        voice_provider.paths.local_support_dir = lambda state_dir: self.dir / "support"
         self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
         names, asked = {}, {}
         for variant in ("v5turbo", "v5dev"):
@@ -573,7 +593,7 @@ class ProviderTest(Case):
 
     def test_gsv_cpp_runs_without_a_tts_url_from_the_base_model(self):
         local = voice_provider.paths.local_support_dir
-        voice_provider.paths.local_support_dir = lambda: self.dir / "support"
+        voice_provider.paths.local_support_dir = lambda state_dir: self.dir / "support"
         self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
         voice = make_provider(self.args(), self.bindings(), "voiced", 7, None)
         self.assertIsInstance(voice, EngineVoice)
@@ -682,7 +702,7 @@ class SwitchTest(Case):
         self.install_copy(another)
         self.install_copy(without_model("plain"))
         local = voice_provider.paths.local_support_dir
-        voice_provider.paths.local_support_dir = lambda: self.dir / "support"
+        voice_provider.paths.local_support_dir = lambda state_dir: self.dir / "support"
         self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
         with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
             self.server = AgentdServer(("127.0.0.1", 0), helpers.HOOK, support.UI, repository=self.repository,
@@ -771,11 +791,12 @@ class SwitchTest(Case):
         self.addCleanup(stream.close)
         next(stream)
         package = self.repository.package("another")
-        manifest = json.loads((self.server.voice.base.root / "voices" / "another-zh" / "manifest.json").read_bytes())
+        manifest = json.loads((self.server.voice.base.root / "voices" / f"another-zh-{self.ar_key('another')}"
+                               / "manifest.json").read_bytes())
         self.assertEqual(manifest["ar"], plain_path(package.resolve(package.components["voice"]["model"]["languages"]
                                                                     ["zh"]["ar"])))
         self.assertNotEqual(manifest["ar"], plain_path(self.model_entry()[0].resolve(self.model_entry()[1]["ar"])))
-        self.assertIn(("GET", "/set_gpt_weights?weights_path=another-zh-v5turbo-1.0.0"), server.requests)
+        self.assertIn(("GET", f"/set_gpt_weights?weights_path={self.voice_name(cid='another')}"), server.requests)
 
     def install_voice(self, cid, voice):
         """Installs a copy of the fixture as package cid whose voice is named voice."""
@@ -798,21 +819,21 @@ class SwitchTest(Case):
         self.install_voice("pelica", "perlica")
         self.start("pelica")
         self.assertEqual(self.server.bindings.voice("pelica"), ("perlica", "zh"), "the voice keeps its name")
-        self.assertEqual(self.loaded(), ["pelica-zh-v5turbo-1.0.0"])
+        self.assertEqual(self.loaded(), [self.voice_name(cid="pelica")])
 
     def test_two_packages_naming_one_voice_each_speak_their_own_model(self):
         self.install_voice("pelica", "perlica")
         self.install_voice("pelica_b", "perlica")
         self.start("pelica")
-        self.assertEqual(self.loaded(), ["pelica-zh-v5turbo-1.0.0"])
+        self.assertEqual(self.loaded(), [self.voice_name(cid="pelica")])
         self.assertTrue(self.server.set_character("pelica_b"))
-        self.assertEqual(self.loaded(), ["pelica_b-zh-v5turbo-1.0.0"])
+        self.assertEqual(self.loaded(), [self.voice_name(cid="pelica_b")])
 
     def test_a_package_whose_id_is_another_s_voice_name_does_not_take_its_voice(self):
         self.install_voice("pelica", "perlica")
         self.install_voice("perlica", "perlica")
         self.start("pelica")
-        self.assertEqual(self.loaded(), ["pelica-zh-v5turbo-1.0.0"])
+        self.assertEqual(self.loaded(), [self.voice_name(cid="pelica")])
 
     def test_a_switch_between_gsv_cpp_characters_keeps_the_voice(self):
         old = self.start("voiced")

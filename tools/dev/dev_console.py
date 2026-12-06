@@ -763,6 +763,13 @@ def main(argv=None):
     if check:
         sys.exit(run_check(tmp, args))
     RUN.mkdir(parents=True, exist_ok=True)
+    # agentd keeps the voice base beside its state dir (agentd infra/paths.py local_support_dir): an APFS clone of the
+    # installed app's shares its 2.6 GB instead of downloading it again.
+    voice_base = STATE_DIR.parent / 'voice-base'
+    ids = json.loads((ROOT / 'protocol/ids.json').read_text(encoding='utf-8'))['dirs']
+    installed_base = (Path.home() / ids['agentd_state']).parent / 'voice-base'
+    if sys.platform == 'darwin' and not voice_base.exists() and installed_base.is_dir():
+        subprocess.run(['cp', '-c', '-R', str(installed_base), str(voice_base)], check=True)
     server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     server.daemon_threads = True
     stop = lambda *_: threading.Thread(target=server.shutdown).start()  # noqa: E731

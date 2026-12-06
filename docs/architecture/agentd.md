@@ -122,8 +122,8 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - `voice/providers/gsv_cpp_proc.py` 在空闲的回环端口上先起文本 sidecar，等它的 `/health` 就绪，再起指向它的 `gsv_server`。任一进程退出，两个一起退避后重启；连续崩溃太多次、`/health` 一直不就绪或程序起不来时停在失败，直到下次启动。设备取 `gsv_server --list-devices` 里显存最大的独显，没有独显用第一块集显，都没有用 CPU。两个进程都带 agentd 的 `--parent-pid`，agentd 退出时它们也退出。
 - 声音提供者建好就起这两个进程。就绪后用当前声线说一句短句并丢掉音频（中文「你好。」，日文「こんにちは。」，其他语言用参考文本），第一句真话就不用再载入声线、编码参考音频和建 GPU 管线。本机引擎的状态不会因为空闲变成 `cold`。
 - 所有声线跑在设置「合成档位」（`--gsv-variant`）选的底模上，角色包里的 AR 两档通用。流式 `/tts` 按档位带步数和 cfg：v5turbo 4 步、cfg 0；v5dev 32 步、cfg 1.3。v5dev 用底模里自己的 cond、DiT 和参考编码器（`gsv-v5dev-*.gguf`），这三个文件只在选 v5dev 时下载。agentd 在一句开始前和流结束时各读一次 `gsv_server` 的 `GET /metrics`，失败计数变了就把这句判为 `synthesis_failed`。
-- 每个角色的声线注册为 `<底模目录>/voices/<角色>-<语言>/manifest.json`：AR 用包里文件的绝对路径，其余模型用底模里的文件。
-- 共用底模按 `voice/gsv_base_manifest.json`（钉在 gsv.cpp 作者 Hugging Face 仓库的一个提交上）下载到 `<支持目录>/voice-base/<清单版本>/`。支持目录是默认 agentd 状态目录的上一级，Windows 上在 `%LOCALAPPDATA%` 下。第一次要朗读时才开始下载：断点续传，逐个文件校验 sha256，`tar.gz` 解到同一目录。下载完成前回复只出文字，桌面卡片显示进度。
+- 每个角色的声线注册为 `<底模目录>/voices/<角色>-<语言>-<key>/manifest.json`：AR 用包里文件的绝对路径，其余模型用底模里的文件。key 取 AR 路径的摘要，声线名也带它和包版本：`gsv_server` 启动时按名字记下每条声线，只为不认识的名字重新扫描，所以别处角色库的同一个包注册成另一条声线。
+- 共用底模按 `voice/gsv_base_manifest.json`（钉在 gsv.cpp 作者 Hugging Face 仓库的一个提交上）下载到 `<支持目录>/voice-base/<清单版本>/`。支持目录是 agentd 状态目录的上一级；app 的状态目录在 Windows 上在 `%LOCALAPPDATA%` 下。用别的状态目录启动的 agentd 不写 app 的支持目录。第一次要朗读时才开始下载：断点续传，逐个文件校验 sha256，`tar.gz` 解到同一目录。下载完成前回复只出文字，桌面卡片显示进度。
 - `GET /voice/base` 返回 `{state, fraction, bytes_done, bytes_total, reason}`；`POST /voice/base/retry` 重新下载缺失或失败的文件；`POST /voice/base/import {folder}` 不联网，从该文件夹（最多往下 4 层）按文件名和大小找底模文件，复制后像下载一样核对 sha256，仍缺的文件让状态以 `import_missing:<个数>` 失败。当前声音不用底模时三者都回 404 `no_base`。
 
 ## 组件
