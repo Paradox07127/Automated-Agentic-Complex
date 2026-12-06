@@ -302,6 +302,18 @@ class CharacterLibraryTests(unittest.TestCase):
                 with self.assertRaisesRegex(PackageError, "escaping_path"):
                     Package(root)
 
+    def test_a_voice_model_of_an_unknown_variant_leaves_the_character_usable_without_a_local_voice(self):
+        root = self.root / "v9"; fixture(root, voice=True)
+        doc = read_json(root / "character.json")
+        doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v9", languages=dict(
+            zh=dict(ar=dict(file="voice/ar.gguf"), reference=dict(file="voice/ref.wav", text="你好"))))
+        write_json(root / "character.json", doc)
+        (root / "voice").mkdir(); (root / "voice/ar.gguf").write_bytes(b"ar"); (root / "voice/ref.wav").write_bytes(b"ref")
+        library = Library(self.root / "library"); library.install(root)
+        package = library.package("fixture")
+        self.assertEqual((package.voice_enabled, package.voice_model_usable), (True, False))
+        self.assertEqual(package.voice_files, {"voice/ar.gguf", "voice/ref.wav"}, "export still leaves the model out")
+
     def test_a_render_entry_missing_a_field_the_renderer_reads_is_refused(self):
         library = Library(self.root / "library")
         for field in ("lighting", "default_clip"):

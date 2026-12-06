@@ -267,10 +267,14 @@ class Package:
         self.voice_enabled = c.get("voice") is not None
         # The files of the voice model; export and the distribution seed leave them out.
         self.voice_files = set()
+        # Whether gsv.cpp can speak the voice model; a variant it does not know leaves only the local voice off.
+        self.voice_model_usable = False
         if self.voice_enabled:
             need(isinstance(c["voice"], dict) and all(isinstance(c["voice"].get(k), str) and c["voice"][k]
                  for k in ("character", "language")), "invalid_voice_profile")
-            if "model" in c["voice"]: self.voice_files = self._voice_model(c["voice"]["model"], c["voice"]["language"])
+            if "model" in c["voice"]:
+                self.voice_files = self._voice_model(c["voice"]["model"], c["voice"]["language"])
+                self.voice_model_usable = c["voice"]["model"].get("variant") in VOICE_VARIANTS
         self.native = self.native_entry = None
         if not self.render_enabled: return
         self.native = n = read_json(self.resolve(self.native_ref))
@@ -281,7 +285,6 @@ class Package:
         """The files of a voice component's model part; none is read."""
         need(isinstance(model, dict), "invalid_voice_model")
         need(model.get("engine") in VOICE_ENGINES, "unknown_voice_engine")
-        need(model.get("variant") in VOICE_VARIANTS, "unknown_voice_model_variant")
         languages = model.get("languages")
         need(isinstance(languages, dict) and languages and set(languages) <= set(VOICE_LANGUAGES), "invalid_voice_model")
         need(language in languages, "voice_language_not_in_model")

@@ -492,6 +492,11 @@ class LocalEngineTest(unittest.TestCase):
                 voice.probe().join(5)
                 self.assertEqual((voice.state().state, voice.state().reason), (expected, f"probe:{why}"))
 
+    def test_a_probe_while_its_processes_start_is_probing(self):
+        voice = self.voice((False, "engine_starting"))
+        voice.probe().join(5)
+        self.assertEqual(voice.state().state, "probing")
+
     def test_a_probe_leaves_a_base_reason_alone(self):
         base = FakeBase()
         voice = self.voice((False, "base_not_ready"), base)
@@ -554,8 +559,8 @@ class Processes:
 
 
 def model_repository(catalog):
-    """A character Repository double at catalog whose every package's voice component carries a model."""
-    return Namespace(catalog=catalog, package=lambda c: Namespace(components={"voice": {"model": {}}}))
+    """A character Repository double at catalog whose every package's voice component carries a model gsv.cpp speaks."""
+    return Namespace(catalog=catalog, package=lambda c: Namespace(voice_model_usable=True))
 
 
 class MakeLocalProviderTest(unittest.TestCase):

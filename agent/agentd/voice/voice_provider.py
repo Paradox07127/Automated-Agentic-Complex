@@ -14,7 +14,7 @@ from voice.base_model import BaseModel, load_manifest, root_for
 from voice.providers import gsv_api, openai_speech
 from voice.providers.gsv_api import GsvApiEngine
 from voice.providers.gsv_cpp import GsvCppEngine
-from voice.providers.gsv_cpp_proc import FAILED, STOPPED, GsvCppProcesses
+from voice.providers.gsv_cpp_proc import FAILED, STARTING, STOPPED, GsvCppProcesses
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine
 from voice.speech import SpeechRelay
@@ -309,8 +309,9 @@ class EngineVoice(VoiceProvider):
             self._base_name()
 
     def probe(self):
-        """The engine's health in a background thread, which it returns: ready when healthy; otherwise cold when the
-        ensurer, or a local engine that has not failed, can start the TTS, unreachable else. Leaves the ensurer's
+        """The engine's health in a background thread, which it returns: ready when healthy, probing while a local
+        engine's processes start; otherwise cold when the ensurer, or a local engine that has not failed, can start the
+        TTS, unreachable else. Leaves the ensurer's
         negative cache and a base_* reason alone."""
         self._apply(lambda s, now: _probed(s, "probe_started", now))
         thread = threading.Thread(target=self._probe, daemon=True)
@@ -320,7 +321,9 @@ class EngineVoice(VoiceProvider):
     def _probe(self):
         ok, why = self.speech.engine.health()
         startable = self.ensurer is not None or self.processes is not None and why != f"engine_{FAILED}"
-        event = "probe_ready" if ok else "probe_cold" if startable else "probe_unreachable"
+        starting = self.processes is not None and why == f"engine_{STARTING}"
+        event = ("probe_ready" if ok else "probe_started" if starting else "probe_cold" if startable
+                 else "probe_unreachable")
         self._apply(lambda s, now: _probed(s, event, now, reason=why))
 
     def _on_ensure(self, event, why, retry_after):
@@ -411,14 +414,13 @@ SERVICES = {"gsv_api": "tts_api", "openai_speech": "tts_openai", "gsv_remote": "
 
 def unsupported(bindings, character):
     """Why the provider cannot speak character: "unsupported:no_voice" when she has no voice, "unsupported:no_model"
-    under gsv_cpp when her package's voice component carries no model, "unsupported:no_api_voice" under gsv_api and
-    "unsupported:no_openai_voice" under openai_speech when her voice on that interface is incomplete or unset; None
-    when it can."""
+    under gsv_cpp when her package's voice component carries no model of a variant gsv.cpp knows,
+    "unsupported:no_api_voice" under gsv_api and "unsupported:no_openai_voice" under openai_speech when her voice on
+    that interface is incomplete or unset; None when it can."""
     if bindings.voice(character) is None:
         return "unsupported:no_voice"
     provider = bindings.provider(character)
-    if ENGINES.get(provider) is GsvCppEngine \
-            and "model" not in (bindings.repository.package(character).components.get("voice") or {}):
+    if ENGINES.get(provider) is GsvCppEngine and not bindings.repository.package(character).voice_model_usable:
         return "unsupported:no_model"
     if provider == "gsv_api" and not gsv_api.usable(bindings.api_voice(character)):
         return "unsupported:no_api_voice"

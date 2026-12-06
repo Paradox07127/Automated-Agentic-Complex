@@ -531,6 +531,18 @@ class ProviderTest(Case):
         remote = make_provider(self.args(tts_url="http://127.0.0.1:9"), self.bindings("gsv_remote"), "plain", 7, None)
         self.assertIsInstance(remote.relay().engine, GsvRemoteEngine, "the remote service needs no model")
 
+    def test_a_model_of_an_unknown_variant_is_no_model_and_the_character_stays_available(self):
+        def change(definition, copy):
+            definition["id"] = definition["components"]["voice"]["character"] = "future"
+            definition["source_identity"]["character_id"] = "future"
+            definition["components"]["voice"]["model"]["variant"] = "v9"
+        self.install_copy(change)
+        self.assertEqual(self.repository.package("future").id, "future")
+        self.assertIsNone(voice_model(self.repository, "future", "zh", "v5turbo"))
+        voice = make_provider(self.args(), self.bindings(), "future", 7, None)
+        self.assertIsInstance(voice, NoVoice)
+        self.assertEqual(voice.state().wire(0.0)["reason"], "unsupported:no_model")
+
     def test_gsv_cpp_without_its_programs_is_text_only_with_a_reason(self):
         for missing in ("gsv_server", "gsv_sidecar_python", "gsv_sidecar_script"):
             for url in (None, "http://127.0.0.1:9888"):

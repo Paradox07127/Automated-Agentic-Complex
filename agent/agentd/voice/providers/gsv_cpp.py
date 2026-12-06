@@ -66,15 +66,15 @@ class VoiceModel:
 
 def voice_model(repository, package, language, variant):
     """The VoiceModel on the variant's base model of the voice model in language of the available package whose id is
-    package, whatever its voice is named; None for package None or without such a model. Both variants run one AR
-    (their base models extract the same semantic tokens), so the package's own variant is not read."""
+    package, whatever its voice is named; None for package None, without such a model or with one of an unknown variant.
+    Both variants run one AR (their base models extract the same semantic tokens), so the package's own variant does
+    not pick the base model."""
     if package is None or not repository.available(package):
         return None
     found = repository.package(package)
-    component = found.components.get("voice")
-    if not component or "model" not in component:
+    if not found.voice_model_usable:
         return None
-    entry = component["model"]["languages"].get(language)
+    entry = found.components["voice"]["model"]["languages"].get(language)
     if entry is None:
         return None
     return VoiceModel(found.id, language, found.version, variant, found.resolve(entry["ar"]),
