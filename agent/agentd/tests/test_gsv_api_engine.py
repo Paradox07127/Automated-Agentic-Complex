@@ -35,6 +35,7 @@ class FakeService(ThreadingHTTPServer):
         self.statuses = {}  # path -> status other than 200
         self.parts = [wav_header(32000), b"\x01\x00\x02", b"\x00\x03\x00"]  # /tts's body, one write each
         self.hold = None  # an Event /tts waits on after its parts
+        self.length = None  # a Content-Length /tts declares instead of chunked, then it hangs up after its parts
         super().__init__(("127.0.0.1", 0), _Handler)
 
 
@@ -64,14 +65,23 @@ class _Handler(BaseHTTPRequestHandler):
             return self.reply(status)
         self.send_response(200)
         self.send_header("Content-Type", "audio/wav")
+        if self.server.length is not None:
+            self.send_header("Content-Length", str(self.server.length))
+            self.end_headers()
+            self.wfile.write(b"".join(self.server.parts))
+            self.close_connection = True
+            return
         self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
-        for part in self.server.parts:
-            self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
-            self.wfile.flush()
-        if self.server.hold is not None:
-            self.server.hold.wait(10)
-        self.wfile.write(b"0\r\n\r\n")
+        try:
+            for part in self.server.parts:
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+                self.wfile.flush()
+            if self.server.hold is not None:
+                self.server.hold.wait(10)
+            self.wfile.write(b"0\r\n\r\n")
+        except OSError:
+            self.close_connection = True  # the engine refused the stream and hung up
 
 
 def closed_port():
@@ -118,15 +128,16 @@ class RequestTest(Case):
         self.assertEqual(path, "/gsv/tts")
         self.assertEqual(body, {"text": "你好。", "text_lang": "zh", "ref_audio_path": "/data/ref/si.wav",
                                 "prompt_text": "平静地说完这一句。", "prompt_lang": "zh", "media_type": "wav",
-                                "stream": True, "streaming_mode": True, "temperature": 0.7, "top_k": 30,
-                                "sample_steps": 4, "cfg_rate": 0})
+                                "stream": True, "streaming_mode": True, "temperature": 0.7, "top_k": 30})
         self.assertEqual({auth for *_, auth in self.service.requests}, {"Bearer api-token"})
 
-    def test_set_tuning_steps_and_cfg_replace_the_defaults(self):
+    def test_only_the_set_tuning_goes_out_and_the_service_keeps_its_own_defaults(self):
         self.speak(request(tuning={"inference_overrides": {"sample_steps": 16, "cfg_rate": 1.5}}))
         body = self.calls("POST")[0][2]
         self.assertEqual((body["sample_steps"], body["cfg_rate"]), (16, 1.5))
         self.assertNotIn("temperature", body)
+        self.speak(request())
+        self.assertFalse({"sample_steps", "cfg_rate", "temperature", "top_k"} & set(self.calls("POST")[-1][2]))
 
     def test_the_text_language_is_the_clause_s_else_the_reference_s(self):
         self.voices["aster"]["prompt_lang"] = "ja"
@@ -163,6 +174,23 @@ class RequestTest(Case):
         del self.service.statuses["/gsv/set_gpt_weights"]
         self.speak()
         self.assertEqual([path for _, path, _ in self.calls("GET")].count("/gsv/set_gpt_weights"), 2)
+
+    def test_weights_are_set_again_after_a_failed_health_check(self):
+        self.speak()
+        for status in (500, None):
+            with self.subTest(status=status):
+                if status is None:
+                    self.engine.endpoint.port = closed_port()
+                    self.assertEqual(self.engine.health(), (False, "unreachable"))
+                    self.engine.endpoint.port = self.service.server_port
+                else:
+                    self.service.statuses["/gsv/control"] = status
+                    self.assertEqual(self.engine.health(), (False, f"http_{status}"))
+                    del self.service.statuses["/gsv/control"]
+                before = len(self.calls("GET"))
+                self.speak()
+                self.assertEqual([path for _, path, _ in self.calls("GET")[before:] if "weights" in path],
+                                 ["/gsv/set_gpt_weights", "/gsv/set_sovits_weights"])
 
     def test_a_tts_error_is_its_status(self):
         self.service.statuses["/gsv/tts"] = 400
@@ -206,6 +234,25 @@ class AudioTest(Case):
                     self.speak()
                 self.assertEqual(failed.exception.code, "bad_stream")
 
+    def test_a_sample_rate_no_one_plays_is_a_bad_stream(self):
+        for rate in (0, 1, 7999, 192001):
+            with self.subTest(rate=rate):
+                self.service.parts = [wav_header(rate), b"\x01\x00"]
+                with self.assertRaises(EngineError) as failed:
+                    self.speak()
+                self.assertEqual(failed.exception.code, "bad_stream")
+        self.service.parts = [wav_header(8000), b"\x01\x00"]
+        self.assertEqual(self.speak(), [AudioChunk(b"\x01\x00", 8000)])
+
+    def test_a_body_cut_short_of_its_length_is_a_bad_stream(self):
+        self.service.parts = [wav_header(32000), b"\x01\x00" * 500]
+        self.service.length = len(wav_header(32000)) + 100000
+        with self.assertRaises(EngineError) as failed:
+            self.speak()
+        self.assertEqual(failed.exception.code, "bad_stream")
+        self.service.length = len(wav_header(32000)) + 1000
+        self.assertEqual(b"".join(c.pcm for c in self.speak()), b"\x01\x00" * 500)
+
     def test_close_ends_a_waiting_stream_and_it_yields_no_more(self):
         self.service.hold = hold = threading.Event()
         self.addCleanup(hold.set)
@@ -227,6 +274,48 @@ class AudioTest(Case):
         self.assertFalse(stream.close())
         self.assertEqual(list(stream), [])
         self.assertEqual(self.service.requests, [])
+
+    def test_a_stream_closed_before_it_began_does_not_connect(self):
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        listener.settimeout(0.3)
+        self.engine = self.engine_at(f"http://127.0.0.1:{listener.getsockname()[1]}")
+        stream = self.engine.synthesize_clause(request())
+        stream.close()
+        self.assertEqual(list(stream), [])
+        with self.assertRaises(TimeoutError):
+            listener.accept()
+
+    def test_close_hangs_up_a_service_that_ends_its_body_by_closing(self):
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        seen = []
+
+        def serve():
+            conn, _ = listener.accept()
+            with conn:
+                conn.settimeout(2)
+                asked = b""
+                while not asked.endswith(b"}"):  # the /tts request's JSON body ends it
+                    asked += conn.recv(65536)
+                conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: audio/wav\r\n\r\n" + wav_header(32000) + b"\x01\x00")
+                try:
+                    seen.append(conn.recv(1))
+                except TimeoutError:
+                    seen.append("open")
+        server = threading.Thread(target=serve, daemon=True)
+        server.start()
+        self.engine = self.engine_at(f"http://127.0.0.1:{listener.getsockname()[1]}")
+        self.engine.weights.update(gpt=VOICE["gpt_weights"], sovits=VOICE["sovits_weights"])
+        stream = self.engine.synthesize_clause(request())
+        self.assertEqual(next(stream), AudioChunk(b"\x01\x00", 32000))
+        stream.close()
+        server.join(3)
+        self.assertEqual(seen, [b""])
 
 
 class HealthTest(Case):

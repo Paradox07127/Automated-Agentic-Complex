@@ -42,6 +42,21 @@ class GsvStreamTest(unittest.TestCase):
         reader.join(2)
         self.assertEqual(ended, ["end"])
 
+    def test_a_stream_closed_before_it_began_does_not_connect(self):
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        server.settimeout(0.3)
+        self.addCleanup(server.close)
+        relay = SpeechRelay(f"http://127.0.0.1:{server.getsockname()[1]}", epoch=1, character="voice_a",
+                            language="zh")
+        stream = relay.engine.synthesize_clause(ClauseRequest("你好", "voice_a", "zh", {"speech_id": "s1"}, None,
+                                                              0, {}))
+        self.assertFalse(stream.close())
+        self.assertEqual(list(stream), [])
+        with self.assertRaises(TimeoutError):
+            server.accept()
+
 
 if __name__ == "__main__":
     unittest.main()

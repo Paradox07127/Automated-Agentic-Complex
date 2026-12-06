@@ -10,13 +10,14 @@ from urllib.parse import quote
 
 from infra.platform import interrupt_socket
 from voice.providers.base import AudioChunk, ClauseStream, EngineError
-from voice.providers.gsv_cpp import STREAM_DEFAULTS, TUNING, WAV_HEADER
+from voice.providers.gsv_cpp import TUNING, WAV_HEADER
 from voice.speech import CUT_POLL, auth_headers, connect
 
 STREAM_S = 120  # seconds without a byte from the service before its stream counts as lost; a weights switch loads models
 HEALTH_S = 3.0
 CHUNK = 1 << 14
 LANGUAGES = ("zh", "ja")  # the text languages /tts is asked for
+RATES = range(8000, 192001)  # sample rates a header may name
 REQUIRED = ("gpt_weights", "sovits_weights", "ref_audio_path")
 
 
@@ -31,6 +32,8 @@ def pcm_chunks(response, rate):
     while True:
         data = response.read1(CHUNK)
         if not data:
+            if response.length:  # a Content-Length body that ended early
+                raise http.client.IncompleteRead(b"", response.length)
             return
         data, odd = odd + data, b""
         if len(data) % 2:
@@ -60,7 +63,13 @@ class GsvApiEngine:
 
     def health(self):
         """GET /control without a command, which api_v2 and gsv_server answer 400; gsv_mlx_server has no /control and
-        answers 404, so then GET /health."""
+        answers 404, so then GET /health. A failed check forgets the weights: the service may come back with its own."""
+        ok, why = self._health()
+        if not ok:
+            self.weights.clear()
+        return ok, why
+
+    def _health(self):
         endpoint = self.endpoint
         conn = connect(endpoint.scheme, endpoint.host, endpoint.port, HEALTH_S)
         try:
@@ -88,12 +97,13 @@ class HttpStream(ClauseStream):
         self._closed = False
         self._busy = False  # a next() is under way
         self._conn = None
+        self._response = None  # the last response, which holds the socket once the service ends its body by closing
         self._sock = None  # the connected socket close() shuts down
         self._chunks = None  # the clause's AudioChunks once requested
 
     def __next__(self):
         with self._lock:
-            if self._closed and self._chunks is not None:
+            if self._closed:
                 raise StopIteration
             self._busy = True
         try:
@@ -127,6 +137,9 @@ class HttpStream(ClauseStream):
     def _release(self):
         with self._lock:
             conn, self._conn = self._conn, None
+            response, self._response = self._response, None
+        if response is not None:
+            response.close()
         if conn is not None:
             conn.close()
 
@@ -141,6 +154,8 @@ class HttpStream(ClauseStream):
         endpoint = self.endpoint
         conn = endpoint._connection(endpoint.scheme, endpoint.host, endpoint.port)
         with self._lock:
+            if self._closed:
+                return None
             previous, self._conn = self._conn, conn
         if previous is not None:
             previous.close()
@@ -152,7 +167,10 @@ class HttpStream(ClauseStream):
         if body is not None:
             headers["Content-Type"] = "application/json"
         conn.request(method, f"{endpoint.base}{path}", body, headers)
-        return conn.getresponse()
+        response = conn.getresponse()
+        with self._lock:
+            self._response = response
+        return response
 
     def _ensured(self):
         ensurer = self.endpoint.ensurer
@@ -209,7 +227,7 @@ class _Stream(HttpStream):
                     "text_lang": request.text_language if request.text_language in LANGUAGES else record["prompt_lang"],
                     "ref_audio_path": record["ref_audio_path"], "prompt_text": record["prompt_text"],
                     "prompt_lang": record["prompt_lang"], "media_type": "wav", "stream": True, "streaming_mode": True,
-                    **STREAM_DEFAULTS["v5turbo"], **{key: overrides[key] for key in TUNING if key in overrides}}
+                    **{key: overrides[key] for key in TUNING if key in overrides}}
             response = self._send("POST", "/tts", json.dumps(body).encode())
         except OSError:
             engine.weights.clear()  # a service that comes back has loaded its own weights
@@ -227,6 +245,6 @@ class _Stream(HttpStream):
         # A streamed header's lengths are placeholders (api_v2 writes them for no frames), so only its format counts.
         _, pcm, channels, rate, _, _, bits = struct.unpack("<IHHIIHH", header[16:36])
         if header[:4] != b"RIFF" or header[8:16] != b"WAVEfmt " or header[36:40] != b"data" \
-                or (pcm, channels, bits) != (1, 1, 16):
+                or (pcm, channels, bits) != (1, 1, 16) or rate not in RATES:
             raise EngineError("bad_stream")
         return pcm_chunks(response, rate)

@@ -25,6 +25,8 @@ class FakeService(ThreadingHTTPServer):
         self.parts = [b"\x01\x00\x02", b"\x00\x03\x00"]  # the speech body, one write each
         self.listed = {"voices": ["af_heart", "zf_xiaoxiao"]}
         self.hold = None  # an Event the speech reply waits on after its parts
+        self.kind = "audio/pcm"  # the speech reply's Content-Type
+        self.stall = None  # an Event GET /v1/models waits on after its headers, its body never sent
         super().__init__(("127.0.0.1", 0), _Handler)
 
 
@@ -43,6 +45,13 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.requests.append(("GET", self.path, None, self.headers.get("Authorization")))
         status = self.server.statuses.get(self.path, 200)
+        if self.server.stall is not None and self.path.endswith("/models"):
+            self.send_response(200)
+            self.send_header("Content-Length", str(1 << 30))
+            self.end_headers()
+            self.wfile.flush()
+            self.server.stall.wait(10)
+            return
         listed = json.dumps(self.server.listed).encode() if self.path.endswith("/voices") else b'{"data":[]}'
         self.reply(status, listed if status == 200 else b"{}")
 
@@ -53,7 +62,7 @@ class _Handler(BaseHTTPRequestHandler):
         if status != 200:
             return self.reply(status)
         self.send_response(200)
-        self.send_header("Content-Type", "audio/pcm")
+        self.send_header("Content-Type", self.server.kind)
         self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
         for part in self.server.parts:
@@ -118,6 +127,16 @@ class SpeechTest(Case):
             self.speak()
         self.assertEqual(failed.exception.code, "http_422")
 
+    def test_a_page_or_json_in_place_of_audio_is_a_bad_stream(self):
+        for kind in ("text/html; charset=utf-8", "application/json"):
+            with self.subTest(kind=kind):
+                self.service.kind = kind
+                with self.assertRaises(EngineError) as failed:
+                    self.speak()
+                self.assertEqual(failed.exception.code, "bad_stream")
+        self.service.kind = "application/octet-stream"
+        self.assertEqual(b"".join(c.pcm for c in self.speak()), b"\x01\x00\x02\x00\x03\x00")
+
     def test_a_character_without_a_voice_is_no_openai_voice(self):
         for record in (None, {**VOICE, "voice": ""}):
             with self.subTest(record=record):
@@ -160,6 +179,13 @@ class HealthTest(Case):
         self.assertEqual(self.engine.health(), (False, "http_401"))
         self.assertEqual(self.engine_at(f"http://127.0.0.1:{closed_port()}").health(), (False, "unreachable"))
 
+    def test_the_status_decides_without_waiting_for_the_body(self):
+        self.service.stall = stall = threading.Event()
+        self.addCleanup(stall.set)
+        started = time.monotonic()
+        self.assertEqual(self.engine.health(), (True, None))
+        self.assertLess(time.monotonic() - started, 1)
+
 
 class VoicesTest(Case):
     def test_the_service_s_voices_with_the_token(self):
@@ -175,6 +201,10 @@ class VoicesTest(Case):
         self.assertEqual(voices(self.url, None), [])
         self.assertEqual(voices(f"http://127.0.0.1:{closed_port()}", None), [])
         self.assertEqual(voices("ftp://127.0.0.1", None), [])
+
+    def test_a_list_past_its_limit_is_none(self):
+        self.service.listed = {"voices": ["a" * (1 << 20)]}
+        self.assertEqual(voices(self.url, None), [])
 
 
 if __name__ == "__main__":

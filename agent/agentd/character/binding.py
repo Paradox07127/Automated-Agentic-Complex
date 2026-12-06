@@ -110,7 +110,8 @@ class Bindings:
             if not self.repository.available(cid):
                 raise ValueError("unknown_character")
             record = self._characters.get(cid, {})
-            voice = record.get("voice")
+            # The user's voice is a voice pack, which only the remote TTS service installs.
+            voice = record.get("voice") if self.voice_provider == DEFAULT_PROVIDER else None
             if voice is not None:
                 voice = {**voice, "provider": self.voice_provider, "source": "user"}
             else:

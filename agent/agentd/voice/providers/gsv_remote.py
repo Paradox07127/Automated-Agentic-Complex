@@ -7,7 +7,7 @@ import time
 from infra.platform import interrupt_socket
 from voice.packs import LANGUAGES as PACK_LANGUAGES
 from voice.providers.base import C2Line, ClauseStream, EngineError
-from voice.speech import CUT_POLL, connect, health, request_stream
+from voice.speech import CUT_POLL, auth_headers, connect, health, request_stream
 
 # Seconds without a byte from a connected TTS before its stream counts as lost.
 STREAM_S = 120
@@ -41,12 +41,13 @@ class GsvRemoteEngine:
 class _Stream(ClauseStream):
     def __init__(self, endpoint, request):
         self.endpoint = endpoint
+        self.fields = {"character": request.voice, "language": request.language, "text": request.text,
+                       "accelerated": True, **request.tuning, **request.ids, **(request.v2 or {}),
+                       "expires_at_ms": request.expires_at_ms}
         # The service reads text in the voice's language and takes no other; a reply in another language a voice
-        # pack can have asks for the voice in that one.
-        language = request.text_language if request.text_language in PACK_LANGUAGES else request.language
-        self.body = json.dumps({"character": request.voice, "language": language, "text": request.text,
-                                "accelerated": True, **request.tuning, **request.ids, **(request.v2 or {}),
-                                "expires_at_ms": request.expires_at_ms}).encode()
+        # pack can have asks for the voice in that one where the service has it.
+        self.other = request.text_language \
+            if request.text_language in PACK_LANGUAGES and request.text_language != request.language else None
         self.expires_at_ms = request.expires_at_ms
         self._lock = threading.Lock()
         self._closed = False
@@ -57,7 +58,7 @@ class _Stream(ClauseStream):
 
     def __next__(self):
         with self._lock:
-            if self._closed and self._lines is not None:
+            if self._closed:
                 raise StopIteration
             self._busy = True
         try:
@@ -114,11 +115,12 @@ class _Stream(ClauseStream):
         conn = self._connection()
         for retried in (False, True):
             try:
+                body = self._body(token)
                 conn.connect()
                 conn.sock.settimeout(STREAM_S)
                 if not self._attach(conn.sock):
                     return iter(())
-                response = request_stream(conn, endpoint.base, token, self.body)
+                response = request_stream(conn, endpoint.base, token, body)
                 break
             except OSError:
                 # Over ssh -L a stopped ws TTS shows up here, after connect() succeeded, as a dropped connection.
@@ -144,3 +146,27 @@ class _Stream(ClauseStream):
         if response.status != 200:
             raise EngineError(f"http_{response.status}")
         return iter(response)
+
+    def _body(self, token):
+        """The speech_stream body: in the reply's language when the service has the voice and profile in it, without
+        the reference clip chosen in her own language; else in her own."""
+        fields = self.fields
+        if self.other is not None:
+            profile = fields.get("model_profile")
+            if f"{fields['character']}:{self.other}" + (f"@{profile}" if profile else "") in self._registry(token):
+                fields = {**{k: v for k, v in fields.items() if k != "reference_id"}, "language": self.other}
+        return json.dumps(fields).encode()
+
+    def _registry(self, token):
+        """The voices GET /health lists as installed; {} when it lists none."""
+        endpoint = self.endpoint
+        conn = endpoint._connection(endpoint.scheme, endpoint.host, endpoint.port)
+        try:
+            conn.request("GET", f"{endpoint.base}/health", headers=auth_headers(token))
+            response = conn.getresponse()
+            registry = json.loads(response.read()).get("registry") if response.status == 200 else None
+        except (ValueError, AttributeError, http.client.HTTPException):
+            registry = None
+        finally:
+            conn.close()
+        return registry if isinstance(registry, dict) else {}

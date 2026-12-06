@@ -517,7 +517,8 @@ class ProviderTest(Case):
         bindings = self.bindings()
         bindings.set_voice("voiced", "uploaded", "zh")
         self.assertEqual(bindings.effective("voiced")["voice"],
-                         {"provider": "gsv_cpp", "voice_id": "uploaded", "language": "zh", "source": "user"})
+                         {"provider": "gsv_cpp", "voice_id": "voiced", "language": "zh", "source": "package",
+                          "package": "voiced"}, "a voice pack lives on the lip-sync service, not here")
 
     def test_gsv_cpp_is_text_only_with_a_reason_for_a_character_it_cannot_speak(self):
         self.install_copy(without_model("plain"))

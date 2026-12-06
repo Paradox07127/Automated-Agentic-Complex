@@ -286,5 +286,27 @@ class LocalEngineRouteTest(Case):
         check.assert_called_once_with("http://tts.example/tts", None, "voiced", "zh")
 
 
+class TypedTokenRouteTest(unittest.TestCase):
+    """POST /voice/test with only a token tests the running service with that token; the saved one stays."""
+
+    def setUp(self):
+        with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
+            self.server = AgentdServer(("127.0.0.1", 0), "hook-token", "ui-token", events_token="events-token")
+        self.addCleanup(self.server.server_close)
+        self.tts = VoiceCheckTest.tts(self)
+        self.server.speech = SpeechRelay(self.tts.url, epoch=1, character="voice_a", language="zh",
+                                         token="saved-token")
+
+    request = LocalEngineRouteTest.request
+
+    def test_the_token_on_screen_is_the_one_tested(self):
+        status, reply = self.request({"token": "typed-token"})
+        self.assertEqual((status, reply["ok"]), (200, True), reply)
+        self.assertEqual({auth for _, _, auth, _ in self.tts.requests}, {"Bearer typed-token"})
+        self.assertEqual(self.server.speech.token, "saved-token")
+        self.request({})
+        self.assertEqual(self.tts.requests[-1][2], "Bearer saved-token")
+
+
 if __name__ == "__main__":
     unittest.main()

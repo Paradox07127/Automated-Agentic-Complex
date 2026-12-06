@@ -358,22 +358,28 @@ class BindingsTest(BindingCase):
             with self.subTest(cid=cid):
                 self.assertEqual(loaded.effective(cid), {**self.bindings.effective(cid), "revision": 2})
 
-    def test_every_character_takes_the_global_provider_and_keeps_her_own_voice(self):
+    def test_every_character_takes_the_global_provider_and_her_pack_voice_only_on_the_lip_sync_service(self):
         from character.binding import Bindings
         self.path.write_text(json.dumps({"revision": 1, "characters": {
-            "aster": {"voice": {"provider": "piper", "voice_id": "custom", "language": "ja"}}}}), encoding="utf-8")
-        for provider in ("gsv_cpp", "gsv_remote"):
+            "aster": {"voice": {"provider": "piper", "voice_id": "custom", "language": "ja"}},
+            "cedar": {"voice": {"voice_id": "custom", "language": "zh"}}}}), encoding="utf-8")
+        for provider in ("gsv_cpp", "gsv_remote", "gsv_api", "openai_speech"):
             with self.subTest(provider=provider):
                 loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend,
                                   voice_provider=provider)
+                remote = provider == "gsv_remote"  # a voice pack is installed on the lip-sync service alone
                 self.assertEqual(loaded.effective("aster")["voice"],
-                                 {"provider": provider, "voice_id": "custom", "language": "ja", "source": "user"})
+                                 {"provider": provider, "voice_id": "custom", "language": "ja", "source": "user"}
+                                 if remote else {"provider": provider, "voice_id": "voice_a", "language": "zh",
+                                                 "source": "package", "package": "aster"})
                 self.assertEqual(loaded.effective("birch")["voice"],
                                  {"provider": provider, "voice_id": "si", "language": "zh", "source": "package",
                                   "package": "birch"})
                 self.assertEqual([loaded.provider(cid) for cid in ("aster", "birch", "cedar")], [provider] * 3)
-                self.assertEqual(loaded.voice("aster"), ("custom", "ja"))
-                self.assertEqual((loaded.package("aster"), loaded.package("birch")), (None, "birch"),
+                self.assertEqual(loaded.voice("aster"), ("custom", "ja") if remote else ("voice_a", "zh"))
+                self.assertEqual(loaded.voice("cedar"), ("custom", "zh") if remote else None)
+                self.assertEqual((loaded.package("aster"), loaded.package("birch")),
+                                 (None if remote else "aster", "birch"),
                                  "her package's model speaks only her package's voice, whatever it is named")
 
     def test_interface_voices_are_saved_per_character_as_the_next_revision(self):

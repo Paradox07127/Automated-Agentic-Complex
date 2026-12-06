@@ -1,6 +1,7 @@
 """POST /say, /speech/cancel, /speech/playback, /turn/cancel, /feedback, /voice/reset, /voice/preview, /voice/packs,
 /voice/base/retry and /voice/base/import, GET /speech, /voice/reference and /voice/base, and GET and PUT
 /characters/<id>/voice."""
+import copy
 import json
 import os
 import secrets
@@ -14,7 +15,7 @@ from voice.providers.base import ClauseRequest
 from voice.providers.gsv_cpp import package_profile, voice_model
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import voices
-from voice.speech import EXPIRES_MS, REASONS, endpoint, port
+from voice.speech import EXPIRES_MS, REASONS, SpeechRelay, endpoint, port
 from api.views import _is_dir
 from voice import packs
 from voice.tuning import PROFILE, profiles, reference_audio, request_fields, valid, wav_reply
@@ -52,14 +53,25 @@ def clause(relay, text, voice, language, tuning, character, package):
                          character=character, package=package)
 
 
-def engine_check(relay, character):
-    """check()'s result for the relay's own engine: one test clause synthesized through it for character."""
-    _, why = relay.engine.health()
+def engine_check(relay, character, engine):
+    """check()'s result for engine, the relay's own or one of its kind: one test clause synthesized through it for
+    character."""
+    _, why = engine.health()
     if why == "base_not_ready":  # the processes start with the clause; only a missing base model stops it
         return {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": why}
-    return synthesized(relay.engine, clause(relay, {"en": "Hello.", "ja": "こんにちは。"}.get(relay.language, "你好。"),
-                                            relay.character, relay.language, relay.tuning() if relay.tuning else {},
-                                            character, relay.package))
+    return synthesized(engine, clause(relay, {"en": "Hello.", "ja": "こんにちは。"}.get(relay.language, "你好。"),
+                                      relay.character, relay.language, relay.tuning() if relay.tuning else {},
+                                      character, relay.package))
+
+
+class WithToken:
+    """The relay as an engine's endpoint, with another token."""
+
+    def __init__(self, relay, token):
+        self.relay, self.token = relay, token
+
+    def __getattr__(self, name):
+        return getattr(self.relay, name)
 
 
 class SpeechMixin:
@@ -299,7 +311,11 @@ class SpeechMixin:
         if not self.server.character_voice_enabled:
             return self._json(200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "no_voice"})
         if "url" not in body:
-            return self._json(200, engine_check(relay, self.server.character))
+            engine = relay.engine
+            if "token" in body and engine.kind == "remote":  # the token on screen, before it is saved
+                engine = copy.copy(engine)
+                engine.endpoint = WithToken(relay, body["token"])
+            return self._json(200, engine_check(relay, self.server.character, engine))
         url = body["url"]
         try:
             parts = endpoint(url)
@@ -333,6 +349,19 @@ class SpeechMixin:
             return None
         return bindings, tuning
 
+    def _lip_sync_relay(self, bindings, cid):
+        """The running relay; under gsv_remote without one (the on-screen character has no voice) a relay to --tts-url
+        with the saved token that speaks for no one, so cid's voice can still be read and installed; None without that
+        address or when the token cannot be read."""
+        relay, url = self.server.speech, self.server.tts_urls.get("tts")
+        if relay is not None or url is None or bindings.provider(cid) != "gsv_remote":
+            return relay
+        try:
+            token = self.server.tts_credentials["tts"].get()
+        except ModelError:
+            return None
+        return SpeechRelay(url, self.server.registry.epoch, None, None, token=token)
+
     def _character_voice_get(self, cid):
         stores = self._voice_stores()
         if stores is None:
@@ -342,7 +371,7 @@ class SpeechMixin:
             voice = bindings.voice(cid)
         except ValueError:
             return self._json(404, {"error": "unknown_character"})
-        provider, relay = bindings.provider(cid), self.server.speech
+        provider = bindings.provider(cid)
         if voice is None:
             found, reason = [], "no_voice"
         elif provider == "gsv_cpp":
@@ -350,7 +379,7 @@ class SpeechMixin:
             found, reason = [] if profile is None else [profile], None
         elif provider != "gsv_remote":  # the interfaces list no profiles
             found, reason = [], None
-        elif relay is None:
+        elif (relay := self._lip_sync_relay(bindings, cid)) is None:
             found, reason = [], "no_tts"
         else:
             found, reason = started(relay, lambda: profiles(relay, *voice), lambda r: r[1] in ("unreachable", "timeout"))
@@ -386,6 +415,9 @@ class SpeechMixin:
                 or not valid(body["tuning"]) or any(body[key] is not None and interface_voice(key, body[key]) is None
                                                     for key in INTERFACE_FIELDS if key in body):
             return self._json(400, {"error": "invalid_payload"})
+        if body.get("openai_speech") is not None and not body["openai_speech"]["model"].strip():
+            return self._json(400, {"error": "invalid_payload", "field": "openai_speech",
+                                    "detail": "请填写模型名称：语音服务需要它才能发声"})
         try:
             bindings.voice(cid)
         except ValueError:
@@ -396,6 +428,7 @@ class SpeechMixin:
         if given:
             bindings.set_interface_voice(cid, **given)
             if cid == self.server.character:
+                self.server.character_voice_enabled = bindings.voice(cid) is not None
                 self.server._follow_voice()
         self._json(200, {"tuning": stores[1].get(cid), "gsv_api": bindings.api_voice(cid),
                          "openai_speech": bindings.openai_voice(cid)})
@@ -405,13 +438,13 @@ class SpeechMixin:
         if not isinstance(body, dict) or not isinstance(body.get("character"), str) or not isinstance(text, str) \
                 or not 1 <= len(text) <= 200 or not text.strip() or not valid(body.get("tuning")):
             return self._json(400, {"error": "invalid_payload"})
-        relay = self.server.speech
-        if relay is None:
-            return self._json(503, {"error": "no_tts"})
         stores = self._voice_stores()
         if stores is None:
             return
         bindings, cid = stores[0], body["character"]
+        relay = self._lip_sync_relay(bindings, cid)
+        if relay is None:
+            return self._json(503, {"error": "no_tts"})
         try:
             voice, provider = bindings.voice(cid), bindings.provider(cid)
         except ValueError:
@@ -434,15 +467,15 @@ class SpeechMixin:
                 or not isinstance(path, str) or not os.path.isabs(path) or not path.endswith(packs.SUFFIX) \
                 or not os.path.isfile(path):
             return self._json(400, {"error": "invalid_payload"})
-        relay = self.server.speech
-        if relay is None:
-            return self._json(503, {"error": "no_tts"})
-        if not isinstance(relay.engine, GsvRemoteEngine):  # only the lip-sync service installs voice packs
-            return self._json(409, {"error": "local_engine"})
         stores = self._voice_stores()
         if stores is None:
             return
         bindings, cid = stores[0], body["character"]
+        relay = self._lip_sync_relay(bindings, cid)
+        if relay is None:
+            return self._json(503, {"error": "no_tts"})
+        if not isinstance(relay.engine, GsvRemoteEngine):  # only the lip-sync service installs voice packs
+            return self._json(409, {"error": "local_engine"})
         try:
             current = bindings.voice(cid)
         except ValueError:
@@ -473,6 +506,8 @@ class SpeechMixin:
                 if cid == self.server.character:
                     relay.character, relay.language, relay.package = bound["voice_id"], bound["language"], None
                     self.server.character_voice_enabled = True
+            if cid == self.server.character and relay is not self.server.speech:  # she had no voice to retarget
+                self.server._follow_voice()
             result = {"event": "result", "ok": True, "voice_id": voice_id, "version": version, "languages": languages,
                       "bound": bound}
         emit(result)
@@ -485,7 +520,7 @@ class SpeechMixin:
         stores = self._voice_stores()
         if stores is None:
             return
-        bindings, relay = stores[0], self.server.speech
+        bindings = stores[0]
         try:
             voice, provider = bindings.voice(query["character"]), bindings.provider(query["character"])
         except ValueError:
@@ -500,7 +535,7 @@ class SpeechMixin:
             error, reply = wav_reply(model.reference.read_bytes())
         elif provider != "gsv_remote":
             return self._json(409, {"error": "local_engine"})
-        elif relay is None:
+        elif (relay := self._lip_sync_relay(bindings, query["character"])) is None:
             return self._json(503, {"error": "no_tts"})
         else:
             error, reply = started(relay, lambda: reference_audio(relay, *voice, profile, query["id"]),

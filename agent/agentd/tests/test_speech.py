@@ -72,6 +72,7 @@ class FakeTTS(ThreadingHTTPServer):
         that rewrites the lines sent."""
         self.segments, self.end, self.delay, self.cues, self.bodies = segments, end, delay, cues, []
         self.status, self.auth = status, []
+        self.registry = {}  # /health's installed voices, "<voice>:<language>[@<profile>]" -> entry
         self.fail = fail or {}
         self.lock = threading.Lock()
         self.active = self.max_active = 0  # requests synthesizing at once
@@ -81,6 +82,13 @@ class FakeTTS(ThreadingHTTPServer):
 class _TTSHandler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
+
+    def do_GET(self):
+        raw = json.dumps({"status": "running", "registry": self.server.registry}).encode()
+        self.send_response(200 if self.path.endswith("/health") else 404)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -577,11 +585,26 @@ class UtteranceTest(unittest.TestCase):
 
     def test_a_japanese_reply_asks_the_service_for_the_voice_in_japanese(self):
         tts, relay = self.relay()
+        tts.registry = {"voice_a:zh": {}, "voice_a:ja": {}}
         relay.text_language = lambda: "ja"
         utterance_id, _ = self.spoken(relay, ["こんにちは。"])
         self.states(relay, utterance_id, 1)
         self.assertEqual([(b["character"], b["language"], b["text"]) for _, b in tts.bodies],
                          [("voice_a", "ja", "こんにちは。")])
+
+    def test_a_reply_in_a_language_the_voice_lacks_is_asked_in_the_voice_s_own(self):
+        tts, relay = self.relay()
+        tts.registry = {"voice_a:zh": {}, "voice_a:zh@turbo": {}, "voice_a:ja": {}}
+        relay.text_language = lambda: "ja"
+        relay.tuning = lambda: {"model_profile": "turbo", "reference_id": "zh-calm"}
+        utterance_id, _ = self.spoken(relay, ["こんにちは。"])
+        self.assertEqual(self.states(relay, utterance_id, 1), ["ready"])
+        tts.registry["voice_a:ja@turbo"] = {}
+        utterance_id, _ = self.spoken(relay, ["さようなら。"])
+        self.assertEqual(self.states(relay, utterance_id, 1), ["ready"])
+        self.assertEqual([(b["language"], b["model_profile"], b.get("reference_id")) for _, b in tts.bodies],
+                         [("zh", "turbo", "zh-calm"), ("ja", "turbo", None)],
+                         "a reference clip belongs to one language")
 
     def test_a_bad_stream_line_ends_the_utterance_and_the_next_one_still_synthesizes(self):
         tts, relay = self.relay(fail={0: lambda lines: [lines[0], []]})

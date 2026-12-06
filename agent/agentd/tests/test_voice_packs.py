@@ -8,6 +8,7 @@ import socket
 import sys
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -186,6 +187,22 @@ class UploadTest(PackRouteCase):
         lines = self.request({"path": str(pack(self.dir)), "character": "birch"})[2]
         self.assertTrue(lines[-1]["ok"])
         self.assertEqual(ensurer.asked, 1)
+
+    def test_with_no_voice_on_screen_her_first_pack_goes_to_the_service_at_its_address(self):
+        from voice.voice_provider import NoVoice
+        self.server.speech = None  # cedar's package has no voice, so no relay was built
+        self.server.character, self.server.character_voice_enabled = "cedar", False
+        self.server.voice, self.server.voice_kind = NoVoice("unsupported:no_voice"), "gsv_remote"
+        self.server.tts_urls = {"tts": f"http://127.0.0.1:{self.tts.server_port}/tts"}
+        self.server.tts_credentials = {"tts": SimpleNamespace(get=lambda: "saved-token")}
+        followed = []
+        self.server.rebuild_voice = followed.append
+        lines = self.request({"path": str(pack(self.dir)), "character": "cedar"})[2]
+        self.assertTrue(lines[-1]["ok"], lines)
+        self.assertEqual({headers["Authorization"] for _, _, headers, _ in self.tts.requests}, {"Bearer saved-token"})
+        self.assertEqual(self.server.bindings.voice("cedar"), ("si2", "zh"))
+        self.assertTrue(self.server.character_voice_enabled)
+        self.assertEqual(followed, ["cedar"], "her voice is built at once")
 
 
 class FailureTest(PackRouteCase):

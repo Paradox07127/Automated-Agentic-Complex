@@ -9,6 +9,8 @@ from voice.speech import auth_headers, connect, endpoint as parse_endpoint, port
 
 HEALTH_S = 3.0
 LIST_S = 10.0  # seconds for GET /v1/audio/voices
+LIST_BYTES = 1 << 20  # a longer voice list is taken as none
+NOT_AUDIO = ("text/", "application/json")  # Content-Types of a page or an error in place of the speech
 SAMPLE_RATE = 24000  # OpenAI's response_format pcm: 24 kHz s16le mono
 
 
@@ -19,7 +21,7 @@ def usable(record):
 
 def voices(url, token):
     """The service's voice names, as GET <url>/v1/audio/voices answers them ({"voices": [...]}, Kokoro-FastAPI's
-    shape); [] when that fails or answers another shape."""
+    shape); [] when that fails, answers another shape or more than LIST_BYTES."""
     try:
         parts = parse_endpoint(url)
         conn = connect(parts.scheme, parts.hostname, port(parts), LIST_S)
@@ -28,7 +30,8 @@ def voices(url, token):
     try:
         conn.request("GET", f"{parts.path.rstrip('/')}/v1/audio/voices", headers=auth_headers(token))
         response = conn.getresponse()
-        listed = json.loads(response.read()) if response.status == 200 else None
+        raw = response.read(LIST_BYTES + 1) if response.status == 200 else b""
+        listed = json.loads(raw) if raw and len(raw) <= LIST_BYTES else None
     except (OSError, ValueError, http.client.HTTPException):
         return []
     finally:
@@ -49,13 +52,12 @@ class OpenAiSpeechEngine:
         return _Stream(self, request)
 
     def health(self):
-        """GET /v1/models: (True, None) on 200."""
+        """GET /v1/models: (True, None) on 200, its body left unread."""
         endpoint = self.endpoint
         conn = connect(endpoint.scheme, endpoint.host, endpoint.port, HEALTH_S)
         try:
             conn.request("GET", f"{endpoint.base}/v1/models", headers=auth_headers(endpoint.token))
             response = conn.getresponse()
-            response.read()
             return (True, None) if response.status == 200 else (False, f"http_{response.status}")
         except OSError:
             return False, "unreachable"
@@ -82,4 +84,6 @@ class _Stream(HttpStream):
             return iter(())
         if response.status != 200:
             raise EngineError(f"http_{response.status}")
+        if (response.getheader("Content-Type") or "").startswith(NOT_AUDIO):
+            raise EngineError("bad_stream")
         return pcm_chunks(response, SAMPLE_RATE)
