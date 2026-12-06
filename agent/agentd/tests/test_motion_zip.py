@@ -46,6 +46,19 @@ class ExtractTests(unittest.TestCase):
         self.assertEqual(zip_import.extract(path, self.dest), [self.dest / "set/dance.vmd"])
         self.assertEqual(sorted(p.relative_to(self.dest).as_posix() for p in self.dest.rglob("*")), ["set", "set/dance.vmd"])
 
+    def refused(self, path):
+        with self.assertRaises(zip_import.Failure) as caught: zip_import.extract(path, self.dest)
+        self.assertEqual(caught.exception.reason, "bad_zip")
+        self.assertFalse(self.dest.exists() and any(self.dest.iterdir()))
+
+    def test_a_zip_that_unpacks_past_the_byte_limit_writes_nothing(self):
+        with mock.patch.object(zip_import, "MAX_BYTES", 1000):
+            self.refused(self.archive([("a.vmd", bytes(600)), ("b.vmd", bytes(600))]))
+
+    def test_a_zip_with_more_than_the_file_limit_writes_nothing(self):
+        with mock.patch.object(zip_import, "MAX_FILES", 2):
+            self.refused(self.archive(["a.vmd", "b.vmd", "c.vmd"]))
+
 
 class WalkTests(unittest.TestCase):
     def setUp(self):
