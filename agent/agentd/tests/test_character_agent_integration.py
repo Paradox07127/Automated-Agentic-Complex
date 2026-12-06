@@ -2971,15 +2971,6 @@ class JobReportTests(IntegrationFixture):
     def test_a_finished_job_is_shown_not_said_in_quiet_hours(self):
         self.assert_shown_not_said(lambda: self.server.gate.set_quiet(True, [[0, 12], [12, 0]]))
 
-    def test_a_finished_job_is_said_past_the_proactive_budget(self):
-        def spent():
-            for _ in range(self.server.gate.daily_limit):
-                self.server.gate.commit('comment')
-            self.assertEqual(self.server.gate.check('comment'), 'daily_limit')
-        job, spoken, _ = self.report_while(spent)
-        self.assertTrue(spoken)
-        self.assertTrue(self.told(job))
-
 
 class RuntimeAutoSelectTests(test_server.FeedServerCase):
     def setUp(self):

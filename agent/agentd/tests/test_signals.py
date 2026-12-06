@@ -266,7 +266,7 @@ class SignalsTest(unittest.TestCase):
         self.back()
         self.assertEqual([p['reason'] for p in self.posts], ['signal.check_failed'])
 
-    def test_reset_drops_the_held_signal_and_what_the_cooldowns_remember(self):
+    def test_reset_drops_the_held_signal_and_the_failures_seen(self):
         self.gate.typing = True
         self.failed()
         self.signals.reset()
@@ -276,6 +276,7 @@ class SignalsTest(unittest.TestCase):
         self.assertEqual(self.posts, [])
         self.failed()
         self.signals.reset()
+        self.gate.user_turn()
         self.failed()
         self.assertEqual(len(self.posts), 2)
 
@@ -345,7 +346,7 @@ class SignalsTest(unittest.TestCase):
         for _ in range(3):
             self.hook('PreToolUse', 'B', tool_name='Read', tool_input={'file_path': '/tmp/a.py'})
             self.hook('PostToolUseFailure', 'B', tool_name='Read', error='missing')
-        self.assertEqual(len(self.posts), 3)
+        self.assertEqual(len(self.posts), 2)  # said once before the user's next turn
 
 
     def test_quiet_only_stale_work_and_once_per_turn(self):
@@ -381,9 +382,7 @@ class SignalsTest(unittest.TestCase):
         self.hook('Stop', last_assistant_message='sk-test-1234567890abcdefghij 已经配好。')
         self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：[已遮蔽:密钥] 已经配好。')
 
-    def test_failed_long_turn_has_no_done_message_and_daily_cap_is_separate(self):
-        self.gate._count = self.gate.daily_limit
-        self.gate._day = datetime.date.fromtimestamp(self.now)
+    def test_failed_long_turn_has_no_done_message_and_signals_keep_their_daily_cap(self):
         for i in range(13):
             self.failed(str(i))
         self.assertEqual(len(self.posts), 12)
@@ -393,40 +392,30 @@ class SignalsTest(unittest.TestCase):
         self.hook('Stop', 'long', last_assistant_message='结束了。')
         self.assertFalse(any(p['reason'] == 'signal.turn_done' for p in self.posts))
 
-    def test_mostly_dismissed_signal_doubles_its_cooldown(self):
-        self.logged('session_error', 'dismissed', 'dismissed', 'dismissed')
+    def test_a_session_signal_is_said_once_before_the_users_next_turn_whatever_time_passes(self):
         self.assertEqual(self.errors(0), 1)
-        self.assertEqual(self.errors(601), 0)
-        self.assertEqual(self.errors(600), 1)
+        self.assertEqual(self.errors(5, 3600, 86400), 0)
+        self.gate.user_turn()
+        self.assertEqual(self.errors(1), 1)
 
-    def test_accepted_signals_bring_the_cooldown_back(self):
-        self.logged('session_error', 'dismissed', 'dismissed', 'dismissed', 'accepted', 'replied', 'accepted')
-        self.assertEqual(self.errors(0, 601), 2)
-
-    def test_less_stretches_the_cooldown(self):
-        self.logged('session_error').set_less(1.5)
+    def test_a_dismissed_signal_is_not_offered_again_and_less_raises_the_bar_of_its_category(self):
         self.assertEqual(self.errors(0), 1)
-        self.assertEqual(self.errors(601), 0)
-        self.assertEqual(self.errors(300), 1)
-
-    def test_mostly_dismissed_cooldown_free_signal_rests_for_the_day(self):
-        self.now = datetime.datetime(2026, 11, 2, 23, 35).timestamp()
-        self.logged('run_quiet', 'dismissed', 'dismissed', 'dismissed')
-        for sid in ('A', 'B'):
-            self.hook('UserPromptSubmit', sid)
-            self.hook('PreToolUse', sid, tool_name='Bash', tool_input={'command': 'swift test'})
-        self.now += 900
-        self.signals.tick(self.now)
-        self.assertEqual([p['session_id'] for p in self.posts], ['claude:A'])
-        self.now += 300
-        self.signals.tick(self.now)
-        self.assertEqual(len(self.posts), 1)
-        self.now += 305  # the next day
-        self.signals.tick(self.now)
-        self.assertEqual([p['session_id'] for p in self.posts], ['claude:A', 'claude:B'])
+        self.gate.feedback(self.posts[-1]['id'], 'dismissed')
+        self.gate.user_turn()
+        self.assertEqual(self.errors(1), 0)
+        self.hook('UserPromptSubmit', 'B')
+        self.hook('StopFailure', 'B', error='rate_limit')
+        self.assertEqual(len(self.posts), 2)  # another session's error is its own subject
+        self.gate.feedback(self.posts[-1]['id'], 'less')
+        self.hook('UserPromptSubmit', 'C')
+        self.now += 600
+        self.hook('Stop', 'C', last_assistant_message='修好了。')  # worth .5: under the raised bar
+        self.hook('UserPromptSubmit', 'D')
+        self.hook('StopFailure', 'D', error='rate_limit')  # worth .7
+        self.assertEqual([p['session_id'] for p in self.posts], ['claude:A', 'claude:B', 'claude:D'])
 
     def test_approval_wait_ignores_feedback(self):
-        self.logged('approval_wait', *['dismissed'] * 5).set_less(4)
+        self.logged('approval_wait', *['dismissed'] * 5)
         for sid in ('A', 'B'):
             self.hook('UserPromptSubmit', sid)
             self.hook('PermissionRequest', sid, tool_name='Bash', tool_input={'command': 'ls'})
@@ -465,20 +454,21 @@ class WorkSignalsTest(unittest.TestCase):
                                agent='claude', session_key=ident)
                           for ident, day in (('a', '2026-10-31'), ('b', '2026-11-01'), ('c', '2026-11-02'))]
 
-    def test_stalled_after_presence_and_72_hour_cooldown(self):
+    def test_stalled_after_presence_and_once_before_the_users_next_turn(self):
         self.tick()
         self.tick(299)
         self.assertEqual(self.posts, [])
         self.tick(61)
         self.assertEqual([p['reason'] for p in self.posts], ['signal.task_stalled'])
         self.assertEqual(self.posts[0]['reply'], '提醒我明天9点接着做修渲染：检查材质')
-        self.tick(71 * 3600)
+        self.tick(4 * 86400)
         self.assertEqual(len(self.posts), 1)
-        self.tick(3600)
+        self.gate.user_turn()
+        self.tick(60)
         self.assertEqual(len(self.posts), 2)
         self.assertFalse(hasattr(self.signals, 'commitments'))
 
-    def test_a_restart_keeps_the_day_and_the_cooldown_of_a_stalled_task(self):
+    def test_a_restart_keeps_the_day_of_a_stalled_task(self):
         import tempfile
         from character.proactive_log import ProactiveLog
         from infra.store import open_store
@@ -507,10 +497,9 @@ class WorkSignalsTest(unittest.TestCase):
         restart()
         self.assertEqual(len(self.posts), 1, 'a restart the same day shows it again')
         self.now += 24 * 3600
+        self.gate.user_turn()
         restart()
-        self.assertEqual(len(self.posts), 1, 'a restart the next day drops the 72 hour cooldown')
-        self.tick(48 * 3600)
-        self.assertEqual(len(self.posts), 2)
+        self.assertEqual(len(self.posts), 2, 'the next day, after the user spoke, it may come up again')
 
     def test_task_status_progress_running_and_own_sessions(self):
         self.tick()
@@ -594,7 +583,7 @@ class WorkSignalsTest(unittest.TestCase):
                 self.tick(5)
                 self.assertEqual(len(self.posts), posted)
 
-    def test_repeat_report_time_daily_attempt_and_fourteen_day_cooldown(self):
+    def test_repeat_report_time_daily_attempt_and_once_before_the_users_next_turn(self):
         from personal.commitments import parse_reminder
         self.repeat_data()
         self.tick()
@@ -607,13 +596,15 @@ class WorkSignalsTest(unittest.TestCase):
         self.assertEqual(parse_reminder(self.posts[0]['reply'], self.now)[1:], ('整理日报', 'daily'))
         self.tick(60)
         self.assertEqual(len(self.client.calls), 1)
-        for days in (1, 13, 14):
+        for days in (1, 30, 31):
+            if days == 31:
+                self.gate.user_turn()
             self.now = T0 + days * 86400 + 6 * 3600
             today = datetime.date.fromtimestamp(self.now)
             for index, summary in enumerate(self.summaries):
                 summary['day'] = (today - datetime.timedelta(days=index)).isoformat()
             self.tick()
-            self.assertEqual(len(self.posts), 2 if days == 14 else 1)
+            self.assertEqual(len(self.posts), 2 if days == 31 else 1)
 
     def test_a_third_day_done_after_the_report_time_is_analyzed_that_day(self):
         self.repeat_data()

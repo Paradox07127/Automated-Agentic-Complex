@@ -17,7 +17,6 @@ from sessions.registry import own_app_wait
 from observation.user_state import MODE_NAMES
 
 LEVEL = "P2"
-ALERT_EVERY = 600.0  # seconds between alerts for the same window
 DWELL = 180  # seconds on one focus run before the judge is asked once
 UNKNOWN_DWELL = 2 * DWELL  # the same for an app the rules do not recognise
 UNKNOWN_IDLE = 60  # seconds since the last input within which the user counts as present at such an app
@@ -42,7 +41,6 @@ BEFORE_AWAY = 600  # away seconds after which a back line may name only what cam
 BEFORE_FRESH = 600  # seconds before leaving that before_away may have been last in effect
 STUCK_FOR = 120  # seconds the scene must stay stuck before the user is asked
 STUCK_MEMORY = 20  # blockers that are not asked about again
-STUCK_RETRY = 60  # seconds after a refused stuck line before the next try
 # A task the interpreter reported blocked counts as stuck once WORK_RUNS analyses (the reporting one included) found
 # it blocked or WORK_BLOCKED_FOR seconds passed; WORK_FRESH seconds after the last such analysis it is let go.
 WORK_RUNS = 2
@@ -56,8 +54,9 @@ WANT_RESULT = {"id": "want_comment", "type": "yes_no",
                        "meeting, watching video or a late-night push; with the result just in, a line that is glad for "
                        "them or mentions the next step in passing has value. Answer yes when the value is greater, else no."}
 MUTABLE = ("comment", "back", "break", "water", "stuck", "thought", "session", "task", "repeat")  # gate categories the user may mute; thought: character.thoughts
-LESS_STEP, LESS_MAX = 1.5, 4  # each 少说点 multiplies the shared line and thought factor by LESS_STEP, up to LESS_MAX
-SCALE_MAX = 3.0  # cap stacked comment cooldown multiplier (factor * less * state_scale)
+# How much each line matters when it comes up, against the 主动程度 bar (Gate.bar); a comment's is divided by factor.
+VALUES = {"back": .7, "break": .7, "water": .6, "stuck": .6, "result": .8, "comment": .75}
+ALERTED = 20  # dialog windows alerted since the user's last turn that are not alerted again
 # A line's "why now" text, shown with it, by reply language code; "harness" (None) takes the Chinese one.
 REASONS = {"zh-Hans": {"back": "检测到离开 {minutes} 分钟后返回", "break": "已连续使用电脑 {minutes} 分钟",
                        "water": "建议补充水分", "stuck": "当前任务疑似已停滞 {minutes} 分钟",
@@ -110,24 +109,22 @@ class Proactive:
         self.break_minutes, self.water_minutes = break_minutes, water_minutes
         self._water_s = 0.0  # active seconds since the last water reminder
         self._water_beat = None  # clock time of the last active heartbeat; None after an inactive one
-        self._water_retry_at = 0.0
+        self._water_round = 0  # water reminders said; each due one is its own subject
         self._water_line = None
-        self._break_line = None  # line_id of the last started break line; voiced() starts the break cooldown
-        self._break_retry_at = 0.0
+        self._break_line = None  # line_id of the last started break line; voiced() counts it
         self._active_since = None  # clock time the user's present run began; None while away
         self._break_due = None  # clock time the next break line is due
         self._stuck_line = None  # line_id of the last started stuck line; voiced() starts the stuck cooldown
         self._stuck_since = None  # clock time the scene became stuck on _stuck_key; None while it is not
         self._stuck_key = None  # (thread, blocker without digits) of the present stuck run
-        self._stuck_retry_at = None  # clock time a refused stuck line may be tried again
         self._stuck_asked = collections.deque(maxlen=STUCK_MEMORY)  # (thread, blocker without digits) asked about
         self._resets = 0  # each reset() adds 1, so a stuck line made before it is not asked
         self._work_states = {}  # task_key -> state in the interpreter's last analysis
         self._work_blocked = {}  # task_key -> {"title", "summary", "since", "runs", "seen"} reported blocked
-        gate.cooldown.update({"break": break_minutes * 60, "water": water_minutes * 60})
         self._lock = threading.Lock()
         self._rest_lock = threading.Lock()  # the break and water clocks and their minutes
-        self._alerted = {}  # window_id -> clock time of its last alert
+        self._alerted = collections.deque(maxlen=ALERTED)  # dialog window ids alerted since the user's last turn
+        self._seen = None  # what the last beat saw of the scene that decides whether she may interrupt
         self._asked = None  # start of the focus run the judge was asked about
         self._held_dwell = None  # (focus start, local hold reason), suppress repeated skip notices
         self._present = False  # the last heartbeat had input within UNKNOWN_IDLE seconds
@@ -137,17 +134,16 @@ class Proactive:
         self.misses = 0  # proactive lines in a row that got no answer
         self._open = None  # [line_id, clock time its speech ended or None] of a voiced line not yet settled
         self.log = log
-        if log is not None:
-            self._scale()
 
     @property
     def factor(self):
-        """The comment cooldown's multiplier."""
+        """What a comment's value is divided by: 2 for each 3 lines in a row that got no answer, up to 4."""
         return min(4, 2 ** (self.misses // 3))
 
     def voiced(self, line_id):
         """A proactive line was voiced; the one before it, still unanswered, is a miss. True when it was a back or
-        break line, which Proactive commits itself."""
+        break line, which Proactive commits itself. The gate takes the line's subject from now."""
+        self.gate.voiced(line_id)
         with self._lock:
             if self._open is not None:
                 self._missed()
@@ -174,9 +170,11 @@ class Proactive:
             return False
 
     def said(self, reply_to=None):
-        """A /say arrived while the open line is still within RESPONSE_WINDOW: it answers it, unless reply_to names
-        something else."""
+        """A /say arrived: the user's turn, after which what she said may come up again. While the open line is still
+        within RESPONSE_WINDOW it answers it, unless reply_to names something else."""
+        self.gate.user_turn()
         with self._lock:
+            self._alerted.clear()
             self._close()
             if self._open is not None and reply_to in (None, {"kind": "line", "id": self._open[0]}):
                 if reply_to is None and self.log is not None:  # the caller logs a reply_to
@@ -185,12 +183,11 @@ class Proactive:
 
     def feedback(self, line_id, value, channel="line"):
         """useful answers line_id; less settles it without a miss; dont_disturb and dismissed settle it as a miss
-        when it is the open line. useful and less, on a line or a thought (channel "thought", which touches no line), divide or multiply the 少说点 factor."""
+        when it is the open line. On a line or a thought (channel "thought", which touches no line) the gate takes
+        the answer: less raises the category's bar, and dismissing keeps the subject from coming up again."""
+        self.gate.feedback(line_id, value)
         with self._lock:
             self._close()
-            if self.log is not None and value in ("useful", "less"):
-                less = self.log.less()
-                self.log.set_less(min(LESS_MAX, less * LESS_STEP) if value == "less" else max(1, less / LESS_STEP))
             if channel == "line" and value == "useful":
                 self._answered(line_id)
             elif channel == "line" and self._open is not None and self._open[0] == line_id:
@@ -198,7 +195,6 @@ class Proactive:
                     self._open = None
                 else:
                     self._missed()
-            self._scale()
             judge_id = self._judge_lines.pop(line_id, None) if value in ("useful", "dont_disturb") else None
         if judge_id is not None and value in ("useful", "dont_disturb"):
             try:
@@ -217,7 +213,7 @@ class Proactive:
         with self._lock:
             self._resets += 1
             self._work_states, self._work_blocked = {}, {}
-            self._stuck_since = self._stuck_key = self._stuck_retry_at = None
+            self._stuck_since = self._stuck_key = None
             self._stuck_asked.clear()
 
     def _close(self):
@@ -235,21 +231,27 @@ class Proactive:
 
     def _missed(self):
         self.misses, self._open = self.misses + 1, None
-        self._scale()
 
     def _answered(self, line_id):
         if self._open is not None and self._open[0] == line_id:
             self._open = None
         self.misses = 0
-        self._scale()
 
-    def _scale(self):
-        self.gate.scale["comment"] = min(SCALE_MAX, self.factor * (self.log.less() if self.log is not None else 1))
+    def _value(self, kind):
+        """VALUES[kind]; a comment's or a result's divided by factor."""
+        return VALUES[kind] / (self.factor if kind in ("comment", "result") else 1)
 
     def beat(self, body):
-        """Called after each heartbeat is stored."""
+        """Called after each heartbeat is stored. Facts the gate has no setter for are read here: a changed scene
+        and the end of her speech wake the lines that wait for them."""
         with self._lock:
             self._close()
+        scene = self._scene() or {}
+        seen = tuple(scene.get(k) for k in ("activity", "subject", "focus_id", "can_interrupt", "holds"))
+        if seen != self._seen:
+            self._seen = seen
+            self.gate.wake("scene_changes")
+        self.gate.refresh(speaking=self.busy())
         self._alert(body)
         with self._rest_lock:
             self._break(body)
@@ -266,9 +268,12 @@ class Proactive:
         if self.break_minutes:
             self._break_reset()
         self._water_beat = None
-        if self.sessions is None:
-            return
-        now = self.clock()
+        if self.sessions is not None:
+            self._back_line(away_s, self.clock())
+
+    def _back_line(self, away_s, now):
+        """back()'s line on the return at now; a refused one is offered again, with what it knew then, when its
+        gate event comes."""
         since = now - away_s
         snapshot = self.sessions()
         names = {s["display_session"]: project(s["cwd"] or "") or s["display_session"] for s in snapshot["sessions"]}
@@ -323,19 +328,14 @@ class Proactive:
         def recheck():
             return _care(self._scene()) and self.gate.check("back") is None
 
-        if not _care(scene):
-            speak, reason = False, "cannot_interrupt"
-        elif self.claim is None and self.busy():
-            speak, reason = False, "busy"
-        else:
-            speak, reason = self.gate.admit("back", LEVEL, datetime.datetime.fromtimestamp(now), key=key,
-                                            commit=False)
-        if reason in ("cannot_interrupt", "busy"):
-            self.gate.report("back", LEVEL, reason, key)
+        subject = f"return:{round(since)}"
+        retry = lambda: self._back_line(away_s, now)  # noqa: E731
+        speak, reason = self._decide("back", key, subject, _care(scene), retry)
         if speak:
             self._back = key  # before the claim: its line may be voiced before claim returns
         if speak and self.claim is not None:
-            speak = self.claim(key, text, recheck, line_reason, material=material)
+            speak = self._claimed("back", key, subject, self.claim(key, text, recheck, line_reason, material=material),
+                                  retry)
             reason = None if speak else "busy"
         line_id = key if speak else None
         self._nudge("back", None, line_id, speak, reason)
@@ -358,19 +358,19 @@ class Proactive:
                 or counts.get("keys_60s", 0) + 6 * counts.get("clicks_10s", 0) < BREAK_INPUT:
             return
         minutes = round((now - self._active_since) / 60)
-        if body["idle_s"] < 3 or now < self._break_retry_at:
+        subject = f"break:{round(self._break_due)}"
+        if body["idle_s"] < 3 or self.gate.waiting("break", subject):
             return
-        self._break_retry_at = now + 30
         user = self.user()
         text = cue("break", f"{user} has been at the computer for {minutes} minutes straight.",
                    "Tell them this length of time in one caring sentence, like someone nearby mentioning it in "
                    "passing, not announcing the time; do not push, do not lecture.")
         line_reason = {"code": "break", "kind": "break", "text": self._reason("break", minutes=minutes),
                        "minutes": minutes}
-        if self._offer_rest(text, line_reason):
+        if self._offer_rest(text, line_reason, subject):
             self._break_due = now + self.break_minutes * 60
 
-    def _offer_rest(self, text, line_reason):
+    def _offer_rest(self, text, line_reason, subject):
         key = secrets.token_hex(6)
         scene = self._scene()
         kind = line_reason["kind"]
@@ -379,20 +379,14 @@ class Proactive:
             return _care(self._scene()) and self.gate.check(
                 kind, datetime.datetime.fromtimestamp(self.clock())) is None
 
-        if not _care(scene):
-            speak, reason = False, "cannot_interrupt"
-        elif self.claim is None and self.busy():
-            speak, reason = False, "busy"
-        else:
-            speak, reason = self.gate.admit(kind, LEVEL, datetime.datetime.fromtimestamp(self.clock()), key=key,
-                                            commit=False)
+        speak, reason = self._decide(kind, key, subject, _care(scene))
         if speak:
             if kind == "break":
                 self._break_line = key
             else:
                 self._water_line = key
         if speak and self.claim is not None:
-            speak = self.claim(key, text, recheck, line_reason)
+            speak = self._claimed(kind, key, subject, self.claim(key, text, recheck, line_reason))
             reason = None if speak else "busy"
         line_id = key if speak else None
         self._nudge(kind, None, line_id, speak, reason)
@@ -400,10 +394,30 @@ class Proactive:
             self.start_line(line_id, text, reason=line_reason)
         return speak
 
+    def _decide(self, kind, key, subject, interruptible, retry=None):
+        """(speak, reason) of a candidate of kind (a result is a comment to the gate): refused by its source while
+        the scene holds it or, without a claim, her mouth is busy, else as the gate decides. The gate holds every
+        refusal until the event it waits for."""
+        category = "comment" if kind == "result" else kind
+        if not interruptible:
+            reason = "cannot_interrupt"
+        elif self.claim is None and self.busy():
+            reason = "busy"
+        else:
+            return self.gate.admit(category, LEVEL, datetime.datetime.fromtimestamp(self.clock()), key=key,
+                                   commit=False, subject=subject, value=self._value(kind), retry=retry)
+        self.gate.refuse(category, LEVEL, reason, key, subject, retry)
+        return False, reason
+
+    def _claimed(self, kind, key, subject, claimed, retry=None):
+        """claimed: what claim() answered; a line it did not start waits, as busy, for her speech to end."""
+        if not claimed:
+            self.gate.refuse("comment" if kind == "result" else kind, LEVEL, "busy", key, subject, retry)
+        return claimed
+
     def _break_reset(self):
         """The user was away: the break clock starts over."""
         self._active_since = self._break_due = None
-        self._break_retry_at = 0.0
 
     def _water(self, body):
         """Active time between heartbeats adds up, across absences, to a water reminder every water_minutes."""
@@ -418,17 +432,18 @@ class Proactive:
         self._water_beat = now
         if self._water_s < self.water_minutes * 60:
             return
-        # Wait for a short pause in input and try at most once per cooldown interval.
-        if body["idle_s"] < 3 or now < self._water_retry_at:
+        subject = f"water:{self._water_round}"
+        # Wait for a short pause in input; a refused reminder waits for its gate event.
+        if body["idle_s"] < 3 or self.gate.waiting("water", subject):
             return
-        self._water_retry_at = now + 30
         user = self.user()
         text = cue("water", f"{user} has been sitting for quite a while, and you remember it is time they had some "
                             "water.",
                    "Gently remind them to drink water in one or two short sentences, like a passing word of care; do "
                    "not give the time, do not ask questions.")
-        if self._offer_rest(text, {"code": "water", "kind": "water", "text": self._reason("water")}):
+        if self._offer_rest(text, {"code": "water", "kind": "water", "text": self._reason("water")}, subject):
             self._water_s = 0.0
+            self._water_round += 1
 
     def _stuck(self):
         """One line asking whether to help, once per blocker, at a pause after the scene has been stuck for
@@ -457,9 +472,10 @@ class Proactive:
                 if work is None:
                     return
                 asked, since = ("work", work["task_key"]), work["since"]
-            if asked in self._stuck_asked or self._stuck_retry_at is not None and now < self._stuck_retry_at:
+            if asked in self._stuck_asked:
                 return
-        if self.gate.typing:
+        subject = repr(asked)
+        if self.gate.waiting("stuck", subject):
             return
         key = secrets.token_hex(6)
         # thread and blocker reach the model through the scene in the line's live context, as consent allows.
@@ -483,25 +499,17 @@ class Proactive:
 
         if self._resets != resets:
             return
-        if not interruptible(scene):
-            speak, reason = False, "cannot_interrupt"
-        elif self.claim is None and self.busy():
-            speak, reason = False, "busy"
-        else:
-            speak, reason = self.gate.admit("stuck", LEVEL, datetime.datetime.fromtimestamp(self.clock()), key=key,
-                                            commit=False)
+        speak, reason = self._decide("stuck", key, subject, interruptible(scene))
         if speak:
             self._stuck_line = key  # before the claim: its line may be voiced before claim returns
         if speak and self.claim is not None:
-            speak = self.claim(key, text, recheck, line_reason, material=material)
+            speak = self._claimed("stuck", key, subject, self.claim(key, text, recheck, line_reason, material=material))
             reason = None if speak else "busy"
         line_id = key if speak else None
         self._nudge("stuck", None, line_id, speak, reason)
         with self._lock:
-            if self._resets == resets:
-                self._stuck_retry_at = None if speak else now + STUCK_RETRY
-                if speak:
-                    self._stuck_asked.append(asked)
+            if self._resets == resets and speak:
+                self._stuck_asked.append(asked)
         if speak and self.claim is None:
             self.start_line(line_id, text, reason=line_reason, material=material)
 
@@ -547,12 +555,14 @@ class Proactive:
         now = self.clock()
         key = secrets.token_hex(6)
         scene = self._scene()
+        subject = f"result:{event['task_key']}"
         if scene is not None and not scene["can_interrupt"] and not self._unknown(scene):
             reason = "cannot_interrupt"
         elif self.claim is None and self.busy():
             reason = "busy"
         else:
-            reason = self.gate.check("comment", datetime.datetime.fromtimestamp(now))
+            reason = self.gate.check("comment", datetime.datetime.fromtimestamp(now), subject=subject,
+                                     value=self._value("result"))
         if reason == "companion_off":
             return
         if reason is not None:
@@ -581,21 +591,16 @@ class Proactive:
                    "name only that thing from the material, do not retell it, do not take credit.")
         material = f"Result continuous observation saw: {event['title']} — {event['summary']}"
         line_reason = {"code": "result", "kind": "comment", "text": self._reason("result")}
-        speak = False
-        if self.gate.user_speaking:
-            reason = "user_speaking"
-        elif self.claim is None and self.busy():
-            reason = "busy"
-        else:
-            speak, reason = self.gate.admit("comment", LEVEL, datetime.datetime.fromtimestamp(self.clock()), key=key,
-                                            commit=False)
+        now_scene = self._scene()
+        speak, reason = self._decide("result", key, subject, now_scene is None or now_scene["can_interrupt"]
+                                     or self._unknown(now_scene))
         if speak:
             with self._lock:
                 self._judge_lines[key] = judged["judge_id"]
                 while len(self._judge_lines) > 64:
                     self._judge_lines.popitem(last=False)
         if speak and self.claim is not None:
-            speak = self.claim(key, text, recheck, line_reason, material=material)
+            speak = self._claimed("result", key, subject, self.claim(key, text, recheck, line_reason, material=material))
             reason = None if speak else "busy"
         line_id = key if speak else None
         self._nudge("comment", None, line_id, speak, reason)
@@ -609,12 +614,10 @@ class Proactive:
         window_id = self.store.blacklist.scrub(body["front"]).get("window_id")
         if not isinstance(window_id, int) or isinstance(window_id, bool):
             return
-        now = self.monotonic()
         with self._lock:
-            self._alerted = {w: t for w, t in self._alerted.items() if now - t < ALERT_EVERY}
             if window_id in self._alerted:
                 return
-            self._alerted[window_id] = now
+            self._alerted.append(window_id)
         self._nudge("alert", window_id, None, False, None)
 
     def _unknown(self, scene):
@@ -631,7 +634,8 @@ class Proactive:
             return "same_subject"
         if self.busy():
             return "busy"
-        return self.gate.check("comment", datetime.datetime.fromtimestamp(now))
+        return self.gate.check("comment", datetime.datetime.fromtimestamp(now), subject=subject,
+                               value=self._value("comment"))
 
     def _hold_comment(self, start, data, reason):
         with self._lock:
@@ -739,20 +743,14 @@ class Proactive:
         speak, reason = False, None
         if not same_run():
             reason = "focus_changed"
-        elif self.gate.user_speaking:
-            reason = "user_speaking"
         elif _version(scene) != asked:
             reason = "activity_changed"
-        elif scene is not None and not scene["can_interrupt"] and not self._unknown(scene):
-            reason = "cannot_interrupt"
         elif subject is not None and subject in self._subjects:
             reason = "same_subject"
-        elif self.claim is None and self.busy():
-            reason = "busy"
         else:
             # Counted only once the line is voiced: a refused, failed or cancelled line takes nothing.
-            speak, reason = self.gate.admit("comment", LEVEL, datetime.datetime.fromtimestamp(self.clock()), key=key,
-                                            commit=False)
+            speak, reason = self._decide("comment", key, subject, scene is None or scene["can_interrupt"]
+                                         or self._unknown(scene))
         if speak:
             with self._lock:
                 self._judge_lines[key] = judged["judge_id"]
@@ -761,7 +759,7 @@ class Proactive:
         if speak and subject is not None:
             self._pending = (key, subject)  # before the claim: its line may be voiced before claim returns
         if speak and self.claim is not None:
-            speak = self.claim(key, text, recheck, line_reason)
+            speak = self._claimed("comment", key, subject, self.claim(key, text, recheck, line_reason))
             reason = None if speak else "busy"
         line_id = key if speak else None
         self._nudge("comment", data.get("window_id"), line_id, speak, reason)

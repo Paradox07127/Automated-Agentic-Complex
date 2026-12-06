@@ -91,21 +91,21 @@ test('a single click on her taps for a ritual 0.8 s after it, with the count and
   assert.deepEqual({ ...body, at: null }, { at: null, count: 1, region: 'head' });
   assert.deepEqual(h.lines, ['RITUAL tap status=202']);
   assert.deepEqual(h.calls, [], 'avatar_click interact opens nothing');
-  // A single click within 20 s of the last request asks nothing.
+  // A single click right after the answered tap taps again: agentd, not the shell, decides what it says.
   h.shell.click({ kind: 'left', at: { x: 10, y: 20 }, region: 'head' });
   await h.advance(4);
-  assert.equal(h.requests.length, 1);
-  // A run of clicks asks as it ends, within the 20 s too, without a region.
+  assert.equal(h.requests.length, 2);
+  // A run of clicks asks as it ends, without a region.
   h.shell.click({ kind: 'left', at: { x: 10, y: 20 }, region: 'head' });
   await h.advance(4.5);
   h.shell.click({ kind: 'left', at: { x: 10, y: 20 }, region: 'head' });
   await h.advance(5);
   h.shell.click({ kind: 'left', at: { x: 10, y: 20 }, region: 'head' });
   await h.advance(5.79);
-  assert.equal(h.requests.length, 1);
-  await h.advance(5.8);
   assert.equal(h.requests.length, 2);
-  assert.deepEqual({ ...(h.requests[1]!.json as Record<string, unknown>), at: null }, { at: null, count: 3 });
+  await h.advance(5.8);
+  assert.equal(h.requests.length, 3);
+  assert.deepEqual({ ...(h.requests[2]!.json as Record<string, unknown>), at: null }, { at: null, count: 3 });
   h.done();
 });
 

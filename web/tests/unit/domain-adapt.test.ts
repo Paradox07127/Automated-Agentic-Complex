@@ -6,7 +6,7 @@ import {
   fromCharacterState,
   fromCodingReview,
   fromConversation,
-  fromCooldowns,
+  fromWaiting,
   fromDelivery,
   fromDiagBudget,
   fromEpisode,
@@ -301,14 +301,14 @@ describe('character, diagnostics, kernel', () => {
     expect(failed?.result).toBe('failed');
   });
 
-  it('fromDiagBudget, fromCooldowns, fromTurnNow', () => {
+  it('fromDiagBudget, fromWaiting, fromTurnNow', () => {
     const b = fromDiagBudget(WIRE_DIAG_BUDGET, WIRE_DIAG_GATE);
-    expect(b.gate).toEqual({ today: 6, daily_limit: 12, blocked_today: 3 });
+    expect(b.gate).toEqual({ today: 6, blocked_today: 3 });
     expect(b.model?.by_call.mouth).toMatchObject({ label: '对话回复', cache_tokens: 388_000, cost_usd: 0.29, unpriced: 0 });
     expect(fromDiagBudget({ ...WIRE_DIAG_BUDGET, model: null, screenshots: null }, WIRE_DIAG_GATE)).toMatchObject({ model: null, screenshots: null });
-    expect(fromCooldowns(WIRE_DIAG_GATE)).toEqual([
-      { key: 'proactive', label: '主动发言', left_s: 180, total_s: null },
-      { key: 'rest', label: '休息提醒', left_s: 1440, total_s: null },
+    expect(fromWaiting(WIRE_DIAG_GATE)).toEqual([
+      { key: 'break', label: '休息提醒', waits: ['停止打字'] },
+      { key: 'comment', label: '评论', waits: ['你下次和角色说话'] },
     ]);
     const now = fromTurnNow(WIRE_DIAG_TURN);
     expect(now?.phases_ms.map((p) => p.label)).toEqual(['接收输入', '组装上下文', '调用模型']);

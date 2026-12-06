@@ -59,28 +59,11 @@ class ProactiveLog:
             return self.db.execute("SELECT trigger, subject, text, shown_at FROM proactive_log WHERE channel = 'thought'"
                                    " AND trigger LIKE ? ORDER BY shown_at", (prefix + '%',)).fetchall()
 
-    def outcomes(self, trigger, count):
-        """The outcomes of the `count` newest thoughts of trigger, newest first."""
-        with self._lock:
-            rows = self.db.execute("SELECT outcome FROM proactive_log WHERE channel = 'thought' AND trigger = ?"
-                                   " ORDER BY shown_at DESC LIMIT ?", (trigger, count)).fetchall()
-        return [outcome for (outcome,) in rows]
-
     def recent(self, channel, count):
         """(shown_at, text) of the `count` newest entries of channel, newest first."""
         with self._lock:
             return self.db.execute("SELECT shown_at, text FROM proactive_log WHERE channel = ? AND text IS NOT NULL"
                                    " ORDER BY shown_at DESC LIMIT ?", (channel, count)).fetchall()
-
-    def less(self):
-        """The 少说点 factor on line and thought gaps; 1 until set."""
-        with self._lock:
-            row = self.db.execute("SELECT value FROM proactive_settings WHERE key = 'less'").fetchone()
-        return 1 if row is None else float(row[0])
-
-    def set_less(self, factor):
-        with self._lock, self.db:
-            self.db.execute("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES ('less', ?)", (repr(factor),))
 
     def feedback(self, id, value, now=None):
         now = time.time() if now is None else now

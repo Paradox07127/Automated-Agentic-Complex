@@ -1,5 +1,6 @@
 """Tap rituals:what a click on the character says, one at a time by priority. A daily kind counts once its
-line completed; ritual_log keeps that across restarts."""
+line completed, and is not offered again once the user cut it off while it played; ritual_log keeps both across
+restarts. A line that failed or was cancelled before it was heard is offered on the next tap."""
 import calendar
 import datetime
 import random
@@ -11,7 +12,7 @@ from character.proactive import WAITING
 
 KINDS = ("birthday", "morning", "report")  # highest priority first
 MORNING_FROM = 5  # local hour the morning greeting opens; the report time closes it
-RETRY_AFTER = 60.0  # seconds a cancelled or failed ritual line waits before it is said again
+SETTLED = ("completed", "interrupted")  # line states after which a kind is not offered again that day
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 _MONTHS = {
     "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
@@ -93,13 +94,12 @@ class Rituals:
         self._lock = threading.RLock() if lock is None else lock
 
     def pending(self, now=None):
-        """The kinds a tap may say now, highest priority first; one waiting out RETRY_AFTER is still pending."""
+        """The kinds a tap may say now, highest priority first."""
         return [kind for kind, _ in self._due(self.clock() if now is None else now)]
 
     def pick(self, now=None):
-        """(kind, its template's fields) of the highest pending kind not waiting out RETRY_AFTER, or None."""
-        now = self.clock() if now is None else now
-        return next(((kind, data) for kind, data in self._due(now) if not self._held(kind, now)), None)
+        """(kind, its template's fields) of the highest pending kind, or None."""
+        return next(iter(self._due(self.clock() if now is None else now)), None)
 
     def begin(self, kind, line_id):
         """line_id says kind from now; it counts once settled(line_id, "completed")."""
@@ -110,7 +110,8 @@ class Rituals:
             self.db.commit()
 
     def settled(self, line_id, state):
-        """How line_id ended: "completed" counts; any other state waits out RETRY_AFTER and stays pending."""
+        """How line_id ended: "completed" counts, "interrupted" (the user cut it off) drops the kind for the day;
+        any other state leaves it pending for the next tap."""
         with self._lock:
             row = self.db.execute("SELECT kind FROM ritual_log WHERE line_id = ?", (line_id,)).fetchone()
             if row is None:
@@ -166,15 +167,8 @@ class Rituals:
 
     def _done(self, kind, day):
         with self._lock:
-            return self.db.execute("SELECT 1 FROM ritual_log WHERE day = ? AND kind = ? AND state = 'completed'",
-                                   (day, kind)).fetchone() is not None
-
-    def _held(self, kind, now):
-        """A line of kind that did not complete ended less than RETRY_AFTER ago."""
-        with self._lock:
-            at = self.db.execute("SELECT MAX(at) FROM ritual_log WHERE kind = ? AND state NOT IN ('started', 'completed')",
-                                 (kind,)).fetchone()[0]
-        return at is not None and now - at < RETRY_AFTER
+            return self.db.execute("SELECT 1 FROM ritual_log WHERE day = ? AND kind = ? AND state IN (?, ?)",
+                                   (day, kind, *SETTLED)).fetchone() is not None
 
 
 def _day(t):

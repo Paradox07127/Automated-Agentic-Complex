@@ -206,7 +206,8 @@ export interface WireDiagBudget {
   updated_at?: string;
 }
 
-/** server.py:2747-2762 /diag/state gate block. cooldown_s is {kind: seconds left}. */
+/** daemon/diagnostics.py `_diag_gate`. `threshold` is the 主动程度 bar a proactive line must reach; `waiting` is
+ *  {category: the events its refused lines wait for}, e.g. `typing_stops`. */
 export interface WireDiagGate {
   enabled: boolean;
   companion_mode: boolean;
@@ -215,10 +216,9 @@ export interface WireDiagGate {
   meeting: boolean;
   fullscreen: boolean;
   user_speaking: boolean;
-  cooldown_s: Record<string, number>;
-  cross_cooldown_s: number;
+  threshold: number;
+  waiting: Record<string, string[]>;
   today: number;
-  daily_limit: number;
   blocked_today: number;
   updated_at?: string;
 }
@@ -478,7 +478,7 @@ export interface WireDiagState {
     name: string;
     model_every: number;
     proactive_speech: boolean;
-    same_cooldown: number;
+    threshold: number;
     random_tick_scale: number;
     wander_scale: number;
     focus_walk_probability: number;

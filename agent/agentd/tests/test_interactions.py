@@ -341,19 +341,15 @@ class PresetTest(unittest.TestCase):
         quiet = Gate(enabled=True, interaction_preset="quiet")
         self.assertEqual(quiet.admit("comment", "P2", noon), (False, "disabled"))
         self.assertEqual(quiet.admit("approval", "P0", noon), (True, None))
-        tick = [0.0]
-        active = Gate(enabled=True, interaction_preset="active", monotonic=lambda: tick[0])
+        active = Gate(enabled=True, interaction_preset="active")
         active.set_companion(True)
-        self.assertEqual(active.same_cooldown, 300)
+        self.assertEqual(active.bar("comment"), .3)
         for flag, reason in (("meeting", "meeting"), ("user_speaking", "user_speaking"), ("fullscreen", "fullscreen")):
             setattr(active, flag, True)
             self.assertEqual(active.check("comment", noon), reason)
             setattr(active, flag, False)
-        self.assertEqual(active.admit("comment", "P2", noon), (True, None))
-        tick[0] = 299
-        self.assertEqual(active.check("comment", noon), "same_cooldown")
-        tick[0] = 300
-        self.assertIsNone(active.check("comment", noon))
+        self.assertEqual(active.admit("comment", "P2", noon, subject="s", value=.3), (True, None))
+        self.assertEqual(active.check("comment", noon, subject="s"), "said")
 
     def test_presets_scale_autonomous_ticks_without_changing_local_listen_or_stop(self):
         for name in PRESETS:
@@ -378,7 +374,7 @@ class PresetTest(unittest.TestCase):
         server = AgentdServer(("127.0.0.1", 0), "hook", "ui", interaction_preset="active")
         try:
             self.assertEqual(server.spatial.director.interaction.name, "active")
-            self.assertEqual(server.gate.same_cooldown, 300)
+            self.assertEqual(server.gate.bar("comment"), .3)
             block = server.diag_state()["interaction"]
             self.assertEqual(block["name"], "active")
             self.assertEqual(block["model_every"], 120)

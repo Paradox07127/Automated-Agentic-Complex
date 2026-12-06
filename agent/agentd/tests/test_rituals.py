@@ -133,16 +133,16 @@ class RitualsTest(unittest.TestCase):
         kind, data = self.r.pick()
         self.assertEqual((kind, data["arc"], data["sessions"]), ("report", "no record", 2))
 
-    def test_a_cancelled_line_stays_pending_and_waits_sixty_seconds(self):
+    def test_a_line_not_heard_is_offered_on_the_next_tap_and_one_the_user_cut_off_is_not(self):
         self.say("morning", "cancelled")
         self.assertEqual(self.r.pending(), ["morning"])
-        self.now += 59
-        self.assertIsNone(self.r.pick())
-        self.now += 1
-        self.say("morning", "failed", line_id="l-2")
-        self.now += 60
+        self.say("morning", "failed", line_id="l-2")  # the very next tap, no wait
         self.say("morning", line_id="l-3")
         self.assertEqual(self.r.pending(), [])
+        self.now = at(18)
+        self.say("report", "interrupted", line_id="l-4")  # heard in part and cut off: dismissed for today
+        self.assertEqual((self.r.pick(), self.r.pending()), (None, []))
+        self.assertEqual([entry["kind"] for entry in self.r.today()], ["morning"])
 
     def test_a_restart_reads_the_log_back(self):
         self.say("morning", line_id="l-m")
@@ -155,10 +155,9 @@ class RitualsTest(unittest.TestCase):
         self.assertEqual(self.r.pick()[0], "morning")
         self.assertEqual(self.r.today(), [])
 
-    def test_a_cancelled_line_is_held_across_a_restart(self):
-        self.say("morning", "cancelled")
+    def test_a_line_cut_off_is_not_offered_after_a_restart(self):
+        self.say("morning", "interrupted")
         self.r = self.rituals()
-        self.now += 30
         self.assertIsNone(self.r.pick())
 
     def test_clear_forgets_what_was_said(self):

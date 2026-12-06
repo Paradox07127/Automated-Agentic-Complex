@@ -11,7 +11,7 @@ from traces.trace_format import HEAD_MAX
 
 MAX_FACT = 500
 # Fields that change with the clock alone: they do not move a block's updated_at.
-DIAG_VOLATILE = {"phases_ms", "cooldown_s", "cross_cooldown_s", "dwell_s", "waited_ms"}
+DIAG_VOLATILE = {"phases_ms", "dwell_s", "waited_ms"}
 NO_PERMISSION = {"secure_input", "blacklisted", "incognito", "permission_denied"}
 RAW_COUNTS = ("value_len", "shrink", "edits")
 # POST /context/timeline: the record kinds, and the cap of each string field

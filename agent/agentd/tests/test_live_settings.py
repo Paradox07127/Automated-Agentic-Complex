@@ -78,7 +78,7 @@ class LiveSettingsTest(unittest.TestCase):
 
     def state(self):
         s = self.server
-        return {"interaction": (s.interaction, s.gate.interaction, s.gate.enabled, s.gate.same_cooldown,
+        return {"interaction": (s.interaction, s.gate.interaction, s.gate.enabled, s.gate.bar("comment"),
                                 s.spatial.director.interaction, s.facing_decisions.interval),
                 "muted": s.muted,
                 "redact": s.egress.observed("a@b.example"), "consent": s.consent.snapshot()[0],
@@ -108,21 +108,14 @@ class LiveSettingsTest(unittest.TestCase):
         self.assertEqual(self.state(), before)
 
     def test_the_preset_reaches_every_copy(self):
-        for name, same_cooldown, proactive in (("active", 300, True), ("quiet", 600, False), ("balanced", 600, True)):
+        for name, bar, proactive in (("active", .3, True), ("quiet", 1.0, False), ("balanced", .5, True)):
             with self.subTest(name):
                 self.put(interaction_preset=name)
                 s = self.server
                 self.assertEqual([s.interaction.name, s.gate.interaction.name, s.spatial.director.interaction.name], [name] * 3)
                 self.assertEqual(s.diag_state()["interaction"]["name"], name)
-                self.assertEqual((s.gate.same_cooldown, s.gate.enabled), (same_cooldown, proactive))
+                self.assertEqual((s.gate.bar("comment"), s.gate.enabled), (bar, proactive))
                 self.assertEqual(s.facing_decisions.interval, 30)
-        # Break and water keep their own minutes as the cooldown, whatever the preset's.
-        self.put(interaction_preset="active")
-        self.server.gate.commit("break", NOON)
-        self.tick = 59 * 60
-        before = self.server.gate.check("break", NOON)
-        self.tick = 60 * 60
-        self.assertEqual((before, self.server.gate.check("break", NOON)), ("same_cooldown", None))
 
     def test_a_changed_preset_is_a_replay_input(self):
         events = []

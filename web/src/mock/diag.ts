@@ -93,7 +93,7 @@ export const DIAG_STATE: WireDiagState = {
     body_state: { rev: 12, holder: 'agent', blocks: [], floor_seat: true, window_tops: { usable: 1, total: 2 }, edges: { usable: 2, total: 2 } },
   }, isoAt(14, 2)),
   character_state: stamp(WIRE_CHARACTER_STATE, isoAt(14, 22)),
-  interaction: stamp({ name: 'balanced', model_every: 180, proactive_speech: true, same_cooldown: 600, random_tick_scale: 1, wander_scale: 1, focus_walk_probability: 0.5 }, isoAt(13, 20)),
+  interaction: stamp({ name: 'balanced', model_every: 180, proactive_speech: true, threshold: 0.5, random_tick_scale: 1, wander_scale: 1, focus_walk_probability: 0.5 }, isoAt(13, 20)),
   rituals: stamp({ pending: ['report'], today: [{ kind: 'morning', line_id: 'line-morning', at: isoAt(9, 2) }] }, isoAt(9, 2)),
   stages: stamp({ window_s: 3600, nodes: { ctx: { p50_ms: 38, n: 6 }, judge: { p50_ms: 410, n: 3 }, model: { p50_ms: 3120, n: 6 }, tts: { p50_ms: 640, n: 5 }, play: { p50_ms: 2400, n: 5 } } }, isoAt(14, 31, 58)),
 };
@@ -223,7 +223,7 @@ function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
   const at = (f: number) => t0 + Math.round(d * f);
   const text = r.head != null ? { text: { len: r.len, head: r.head } } : { text: null };
   const out: Array<[string, number, Record<string, unknown>?, string?, number?]> = [['input.received', t0, { source: r.source, ...text }]];
-  if (r.result === 'blocked') out.push(['gate.decided', at(1), { kind: 'proactive', level: 'low', speak: false, reason: 'cross_cooldown' }, 'blocked']);
+  if (r.result === 'blocked') out.push(['gate.decided', at(1), { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked']);
   else {
     out.push(['context.assembled', at(0.05), { items: [] }], ['model.started', at(0.12), { model: 'claude-sonnet-4-5', call: 'character_agent' }]);
     if (r.result === 'failed') out.push(['model.finished', at(1), { model: 'claude-sonnet-4-5', input_tokens: 0, output_tokens: 0, stop_reason: 'timeout' }, 'failed', d - Math.round(d * 0.12)]);
@@ -262,7 +262,7 @@ const devent = (id: string, trace: string, turn: string | null, kind: string, at
 
 /** `/trace/decisions` events, newest first. */
 export const DECISIONS: WireTraceEvent[] = [
-  devent('d1', 'tr2', 'tr2', 'gate.decided', NOW - 68_000, { kind: 'proactive', level: 'low', speak: false, reason: 'cross_cooldown' }, 'blocked'),
+  devent('d1', 'tr2', 'tr2', 'gate.decided', NOW - 68_000, { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked'),
   devent('d2', 'tr2', 'tr2', 'judge.decided', NOW - 69_000, { backend: 'haiku', answers: { speak: 'yes' } }),
   devent('d3', 'tr4', 'tr4', 'dispatch.decided', NOW - 359_000, { request_id: 'rq-4', decision: 'allow' }),
   devent('d4', 'bh-tick', null, 'behavior.ticked', NOW - 1_810_000, { options: ['idle', 'fidget'], chosen: 'fidget', reason: null }),

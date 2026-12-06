@@ -413,17 +413,16 @@ class DiagStateTest(DiagCase):
             self.assertTrue(self.server.diag_state()["hooks"]["claude"]["installed"])
             self.assertEqual(reads, [path, path])
 
-    def test_gate_cooldown_includes_her_state_scale_as_the_gate_does(self):
-        self.server.gate = Gate(enabled=True, state_scale=lambda: 1.5)
+    def test_the_gate_block_shows_the_bar_and_what_refused_lines_wait_for(self):
+        self.server.gate = Gate(enabled=True, interaction_preset="active")
         self.server.gate.set_companion(True)
-        self.assertEqual(self.server.gate.admit("comment", "P2"), (True, None))
-        self.assertGreater(self.state()["gate"]["cooldown_s"]["comment"], 600 + 1)  # 600 s × 1.5
-
-    def test_gate_cooldown_caps_the_comment_scale_as_the_gate_does(self):
-        self.server.gate = Gate(enabled=True, state_scale=lambda: 10, monotonic=lambda: 0.0)
-        self.server.gate.set_companion(True)
-        self.assertEqual(self.server.gate.admit("comment", "P2"), (True, None))
-        self.assertEqual(self.state()["gate"]["cooldown_s"]["comment"], 600 * Gate.MAX_COMMENT_SCALE)
+        self.server.gate.typing = True
+        self.assertEqual(self.server.gate.admit("comment", "P2", subject="s"), (False, "typing"))
+        gate = self.state()["gate"]
+        self.assertEqual((gate["threshold"], gate["waiting"], gate["blocked_today"]),
+                         (.3, {"comment": ["typing_stops"]}, 1))
+        self.server.gate.typing = False
+        self.assertEqual(self.state()["gate"]["waiting"], {})
 
     def test_diag_state_has_a_character_state_block(self):
         empty = self.state()["character_state"]

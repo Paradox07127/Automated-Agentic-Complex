@@ -3,6 +3,7 @@ import collections
 import datetime
 from pathlib import PurePath
 import re
+import secrets
 import threading
 import time
 
@@ -10,7 +11,7 @@ from brain.egress import redact
 from brain.language import mismatch
 from character.reminder_offer import offer as reminder_offer
 from character.repeat_finder import find as find_repeat
-from character.thoughts import OWN_BUDGET, UNHEARD, _factor, _heard, _thread, _typing
+from character.thoughts import _thread, _typing
 from character_agent.services.semantic import room
 from sessions.check_result import parse
 from sessions.events import _clip
@@ -24,6 +25,9 @@ REPEAT_RECHECK = 300  # seconds between evidence counts once a day is short of t
 HOLD = 120  # seconds a signal held for typing waits for the pause; then it is dropped
 RUNNING = ('running_tool', 'thinking', 'compacting', 'subagent')
 CATEGORIES = {'task_stalled': 'task', 'repeat': 'repeat'}  # reason -> its once-a-day category
+# How much each signal matters, against the 主动程度 bar (Gate.bar).
+VALUES = {'approval_wait': .8, 'check_failed': .7, 'session_error': .7, 'run_quiet': .6, 'turn_done': .5,
+          'task_stalled': .55, 'repeat': .5}
 # Error code -> reason, by reply language code; "harness" (None) takes the Chinese ones.
 ERRORS = {'zh-Hans': {'rate_limit': '请求被限流', 'rate_limit_error': '请求被限流',
                       'authentication_failed': '认证失败', 'authentication_error': '认证失败',
@@ -103,7 +107,6 @@ class Signals:
         self._lock = threading.RLock()
         self._turns = {}
         self._seen = collections.OrderedDict()
-        self._cooldowns = {}
         self._held = None
         self._held_at = None  # clock time _held was held for typing; None when held for an absence
         self._day, self._count, self._tick_at = None, 0, None
@@ -117,23 +120,20 @@ class Signals:
         self._seed()
 
     def _seed(self):
-        """The cooldowns and day counts come back from the signal thoughts proactive_log kept; a row without a
-        session subject keys its cooldown by its shown text."""
+        """The once-a-day categories come back from the signal thoughts proactive_log kept."""
         log = self.thoughts.log
         if log is None:
             return
-        for trigger, subject, text, at in log.thoughts_from('signal.'):
-            reason, day = trigger.removeprefix('signal.'), datetime.date.fromtimestamp(at)
-            self._cooldowns[(reason, subject or text)] = at
-            self._category_days[CATEGORIES.get(reason, reason)] = self._category_days[reason] = day
+        for trigger, _, _, at in log.thoughts_from('signal.'):
+            reason = trigger.removeprefix('signal.')
+            self._category_days[CATEGORIES.get(reason, reason)] = datetime.date.fromtimestamp(at)
 
     def reset(self):
-        """POST /reset: the turns, the held signal and what the cooldowns and day counts remember go."""
+        """POST /reset: the turns, the held signal and what the day counts remember go."""
         with self._lock:
             self._generation += 1
             self._turns.clear()
             self._seen.clear()
-            self._cooldowns.clear()
             self._held = self._held_at = None
             self._day, self._count = None, 0
             self._category_days.clear()
@@ -200,19 +200,18 @@ class Signals:
                 handled = self._emit('check_failed', row, text, lines['check_offer'],
                                      lines['check_reply_n' if n is not None else 'check_reply_exit'].format(
                                          project=project, label=label, n=n),
-                                     subject=(row['display_session'], label, tuple(sorted(check['names']))), cooldown=600)
+                                     subject=(row['display_session'], label, tuple(sorted(check['names']))))
             if not handled and state == 'error' and was != 'error':
                 target = row.get('last_tool_target') or event.tool_target or event.tool_name or lines['tool']
                 detail = localized(ERRORS, language).get(turn['error'], lines['error_default']) \
                     if event.kind == 'stop_failure' else lines['error_tools'].format(target=target)
                 handled = self._emit('session_error', row, lines['error'].format(agent=agent, project=project, detail=detail),
-                                     lines['error_offer'], lines['error_reply'].format(project=project), cooldown=600)
+                                     lines['error_offer'], lines['error_reply'].format(project=project))
             if event.kind == 'stop' and not handled and not turn['sent'].intersection(('check_failed', 'session_error')) \
                     and event.ts - turn['start'] >= 600 and turn['message']:
                 sentence = re.split(r'(?<=[。！？.!?])\s*|\n', turn['message'].strip(), maxsplit=1)[0]
                 handled = self._emit('turn_done', row,
-                                     lines['done'].format(agent=agent, project=project, sentence=_clip(sentence, 40)),
-                                     cooldown=1800)
+                                     lines['done'].format(agent=agent, project=project, sentence=_clip(sentence, 40)))
             if event.kind in ('stop', 'stop_failure', 'interrupt', 'session_end'):
                 turn['ended'] = True
             return handled
@@ -335,7 +334,7 @@ class Signals:
                    'display_session': f"task:{card['id']}", 'observed_at': now, 'card': card, 'version': self._version()}
             offer, reply = reminder_offer(title, step, now, language=language) or (None, None)
             self._emit('task_stalled', row, lines['stalled' if step else 'stalled_bare'].format(title=title, step=step),
-                       offer, reply, cooldown=72 * 3600, now=now)
+                       offer, reply, now=now)
 
     def _work_valid(self, row, now):
         if self.worklog is None or row['version'] != self._version():
@@ -351,7 +350,7 @@ class Signals:
                 or (moment.hour, moment.minute) < self.report_time \
                 or self._repeat_checked is not None and now - self._repeat_checked < REPEAT_RECHECK:
             return
-        if any(self.gate.check(category, moment, 'P2') not in OWN_BUDGET for category in ('repeat', 'thought')):
+        if any(self.gate.check(category, moment, 'P2') is not None for category in ('repeat', 'thought')):
             return
         version, generation = self._version(), self._generation
         summaries = [s for n in range(7)
@@ -388,12 +387,14 @@ class Signals:
             text = localized(REPEAT, language).format(days=days, what=what)
             with self._lock:
                 if generation == self._generation:
-                    self._emit('repeat', row, text, offer, reply, cooldown=14 * 86400, now=now)
+                    self._emit('repeat', row, text, offer, reply, now=now)
         finally:
             with self._lock:
                 self._repeat_running = False
 
-    def _emit(self, reason, row, text, offer=None, reply=None, subject=None, cooldown=0, *, now=None):
+    def _emit(self, reason, row, text, offer=None, reply=None, subject=None, *, now=None):
+        """A signal thought is a gate candidate on its session (or task, or routine) and reason, or on subject when
+        given: said once before the user's next turn, and never again once dismissed."""
         now = self.clock() if now is None else now
         category = row.get('category', 'session')
         if not self.allowed(row) or (self._own(row['session_id']) if category == 'session'
@@ -403,18 +404,20 @@ class Signals:
         if category == 'session' and (turn is None or reason in ('approval_wait', 'run_quiet') and reason in turn['sent']):
             return False
         key = (reason, subject) if subject is not None else None
-        cool_key = (reason, row['display_session'])
+        candidate = repr(key or (reason, row['display_session']))
         most = 60 if self.semantic is None else room(60, self.semantic.reply())
         shown = _clip(text, most)
-        last = max(self._cooldowns.get(k, float('-inf')) for k in (cool_key, (reason, shown)))  # see _seed
-        if key in self._seen or now - last < cooldown:
+        if key in self._seen or self.gate.waiting(category, candidate):
             return False
         moment = datetime.datetime.fromtimestamp(now)
         away = self.absent()
         typing = not away and _typing(self.gate)
-        # An absence's offstage, or a quiet stage while the user types, holds the signal; its release rechecks.
-        held = ('offstage',) if away else ('quiet',) if typing else ()
-        if any(self.gate.check(kind, moment, 'P2') not in OWN_BUDGET + held for kind in (category, 'thought')):
+        # An absence's offstage, or the user typing, holds the signal; its release rechecks.
+        held = ('offstage',) if away else ('typing', 'quiet') if typing else ()
+        refused = self.gate.check(category, moment, 'P2', subject=candidate, value=VALUES[reason]) \
+            or self.gate.check('thought', moment, 'P2')
+        if refused is not None and refused not in held:
+            self.gate.refuse(category, 'P2', refused, subject=candidate)
             return False
         if self._day != moment.date():
             self._day, self._count = moment.date(), 0
@@ -422,22 +425,19 @@ class Signals:
             return False
         if category in ('task', 'repeat') and self._category_days.get(category) == moment.date():
             return False
-        log = self.thoughts.log
-        if log is not None and reason != 'approval_wait':  # a waiting approval reaches the user whatever the feedback
-            unheard = _heard(log, f'signal.{reason}', now)[1]
-            if now - last < cooldown * _factor(log, unheard):
-                return False
-            # A reason without a cooldown, mostly unheard, shows once a day.
-            if not cooldown and unheard >= UNHEARD and self._category_days.get(reason) == moment.date():
-                return False
         if held:
             if turn is not None:
                 turn['sent'].add(reason)
             if self._held is None or row['observed_at'] >= self._held[1]['observed_at']:
-                self._held = (reason, row, text, offer, reply, subject, cooldown)
+                self._held = (reason, row, text, offer, reply, subject)
                 self._held_at = None if away else now
             return True
-        self.thoughts.post({'text': shown, 'offer': offer, 'reply': reply,
+        thought_id = secrets.token_hex(6)
+        if not self.gate.admit(category, 'P2', moment, key=thought_id, commit=False, subject=candidate,
+                               value=VALUES[reason])[0]:
+            return False
+        self.gate.voiced(thought_id)
+        self.thoughts.post({'id': thought_id, 'text': shown, 'offer': offer, 'reply': reply,
                             'reason': f'signal.{reason}',
                             'session_id': row['display_session'] if category == 'session' else None})
         self._count += 1
@@ -445,9 +445,6 @@ class Signals:
             turn['sent'].add(reason)
         if category in ('task', 'repeat'):
             self._category_days[category] = moment.date()
-        if not cooldown:
-            self._category_days[reason] = moment.date()
-        self._cooldowns[cool_key] = now
         if key is not None:
             self._seen[key] = True
             while len(self._seen) > HISTORY:

@@ -804,10 +804,9 @@ export interface DiagStateResponse {
     meeting: boolean;
     fullscreen: boolean;
     user_speaking: boolean;
-    cooldown_s: Record<string, number>;
-    cross_cooldown_s: number;
+    threshold: number;
+    waiting: Record<string, string[]>;
     today: number;
-    daily_limit: number;
     blocked_today: number;
     updated_at: string;
   };
@@ -976,7 +975,7 @@ export interface DiagStateResponse {
     name: string;
     model_every: number;
     proactive_speech: boolean;
-    same_cooldown: number;
+    threshold: number;
     random_tick_scale: number;
     wander_scale: number;
     focus_walk_probability: number;

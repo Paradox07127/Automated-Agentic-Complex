@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character.gate import Gate  # noqa: E402
+from character.gate import LESS_STEP, Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 NOON = datetime.datetime(2026, 10, 18, 12, 0, 0)
@@ -49,8 +49,8 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.gate().admit("gate_fail", "P1", NOON), (True, None))
 
     def test_p0_passes_every_rule(self):
-        g = Gate(daily_limit=0)
-        g.meeting = g.user_speaking = g.fullscreen = True
+        g = Gate()
+        g.meeting = g.user_speaking = g.fullscreen = g.typing = True
         self.assertEqual(g.admit("approval", "P0", NOON), (True, None))
         self.assertEqual(g.admit("approval", "P0", NOON), (True, None))
 
@@ -79,70 +79,91 @@ class GateTest(unittest.TestCase):
             with self.subTest(hour=hour, minute=minute):
                 self.assertEqual(g.check("comment", NOON.replace(hour=hour, minute=minute)), reason)
 
-    def test_same_category_cooldown(self):
+    def test_the_same_subject_is_not_said_twice_before_the_users_next_turn_whatever_time_passes(self):
+        g = self.gate()
+        self.assertEqual(g.admit("comment", "P2", NOON, subject="build"), (True, None))
+        for later in (at(seconds=30), at(hours=3), at(days=2)):
+            with self.subTest(later=later):
+                self.assertEqual(g.admit("comment", "P2", later, subject="build"), (False, "said"))
+        self.assertEqual(g.admit("comment", "P2", at(days=2), subject="tests"), (True, None))  # a new subject passes
+        self.assertEqual(g.admit("stuck", "P2", at(days=2), subject="build"), (True, None))  # another category's own
+        g.user_turn()
+        self.assertEqual(g.admit("comment", "P2", at(days=2, seconds=1), subject="build"), (True, None))
+
+    def test_lines_of_other_subjects_or_none_follow_each_other_without_a_gap(self):
         g = self.gate()
         self.assertTrue(g.admit("gate_fail", "P1", NOON)[0])
-        self.assertEqual(g.admit("gate_fail", "P1", self.after(599)), (False, "same_cooldown"))
-        self.assertEqual(g.admit("gate_fail", "P1", self.after(600)), (True, None))
-
-    def test_cross_category_cooldown(self):
-        g = self.gate()
         self.assertTrue(g.admit("gate_fail", "P1", NOON)[0])
-        self.assertEqual(g.admit("guard_block", "P1", self.after(29)), (False, "cross_cooldown"))
-        self.assertEqual(g.admit("guard_block", "P1", self.after(30)), (True, None))
+        self.assertTrue(g.admit("guard_block", "P1", NOON)[0])
+        for n in range(40):
+            self.assertTrue(g.admit("comment", "P2", NOON, subject=f"s{n}")[0])
 
-    def test_a_thought_and_a_spoken_line_keep_the_bubble_gap_either_way(self):
-        g = self.gate(same_cooldown=0, cross_cooldown=0)
-        self.assertEqual(g.admit("back", "P2", NOON, commit=False), (True, None))
-        self.assertEqual(g.check("thought", self.after(4), "P2"), "bubble_gap")
-        self.assertIsNone(g.check("comment", self.after(4)))  # spoken lines keep their own cooldowns
-        g.commit("back", self.after(5))  # voiced a moment later: the gap counts from then
-        self.assertEqual(g.check("thought", self.after(49), "P2"), "bubble_gap")
-        self.assertIsNone(g.check("thought", self.after(50), "P2"))
-        g.thought_shown()
-        self.assertEqual(g.admit("comment", "P2", self.after(59)), (False, "bubble_gap"))
-        self.assertIsNone(g.check("guard_block", self.after(59), "P1"))
-        self.assertIsNone(g.check("comment", self.after(95)))
+    def test_a_dismissed_subject_is_not_offered_again_and_less_raises_the_bar_of_its_category(self):
+        g = self.gate()
+        self.assertTrue(g.admit("comment", "P2", NOON, key="line-1", subject="build", value=.6)[0])
+        g.feedback("line-1", "dismissed")
+        g.user_turn()
+        self.assertEqual(g.admit("comment", "P2", NOON, subject="build", value=.6), (False, "dismissed"))
+        self.assertTrue(g.admit("comment", "P2", NOON, key="line-2", subject="tests", value=.6)[0])
+        g.feedback("line-2", "less")
+        g.user_turn()
+        self.assertEqual(g.admit("comment", "P2", NOON, subject="tests", value=1.0), (False, "dismissed"))
+        self.assertEqual(g.bar("comment"), .5 + LESS_STEP)
+        self.assertEqual(g.admit("comment", "P2", NOON, subject="docs", value=.6), (False, "low_value"))
+        self.assertEqual(g.bar("stuck"), .5)  # other categories keep their bar
+        self.assertTrue(g.admit("stuck", "P2", NOON, subject="docs", value=.6)[0])
+        self.assertTrue(g.admit("comment", "P2", NOON, key="line-3", subject="lint", value=.7)[0])
+        g.feedback("line-3", "useful")
+        self.assertEqual(g.bar("comment"), .5)
+        self.assertTrue(g.admit("comment", "P2", NOON, subject="docs", value=.6)[0])
 
-    def test_cooldowns_after_rollback(self):
-        for category, seconds in (("comment", 1800), ("back", 600), ("break", 2700), ("water", 5400),
-                                  ("stuck", 600), ("other", 30)):
-            with self.subTest(category=category):
-                g = self.gate(state_scale=lambda: 1.5)
-                g.scale["comment"] = 2
-                g.cooldown.update({"break": 2700, "water": 5400})
-                g.commit("comment" if category == "other" else category, NOON)
-                reason = "cross_cooldown" if category == "other" else "same_cooldown"
-                rolled_back = at(hours=-1)
-                self.assertEqual(g.check(category, rolled_back), reason)
-                self.elapsed = seconds - 1
-                self.assertEqual(g.check(category, at(rolled_back, seconds=self.elapsed)), reason)
-                self.elapsed += 1
-                end = at(rolled_back, seconds=self.elapsed)
-                self.assertEqual(g.admit(category, "P2", end), (True, None))
+    def test_the_preset_sets_the_bar_quiet_admits_no_proactive_line_and_active_a_lower_value_than_balanced(self):
+        quiet, balanced, active = (Gate(enabled=True, interaction_preset=name) for name in ("quiet", "balanced", "active"))
+        for value in (.1, .5, 1.0):
+            self.assertEqual(quiet.admit("comment", "P2", NOON, subject=f"v{value}", value=value), (False, "disabled"))
+            self.assertEqual(quiet.admit("break", "P1", NOON, subject=f"v{value}", value=value), (False, "disabled"))
+        self.assertEqual(balanced.admit("thought", "P2", NOON, subject="a", value=.4), (False, "low_value"))
+        self.assertEqual(active.admit("thought", "P2", NOON, subject="a", value=.4), (True, None))
+        self.assertEqual(balanced.admit("thought", "P2", NOON, subject="b", value=.5), (True, None))
+        self.assertEqual(balanced.admit("job_report", "P1", NOON, value=0), (True, None))  # a P1 result has no bar
+        balanced.set_interaction(True, "active")
+        self.assertEqual(balanced.admit("thought", "P2", NOON, subject="a", value=.4), (True, None))
 
-    def test_bubble_gap_after_rollback(self):
-        for start in ("admitted", "voiced", "shown"):
-            with self.subTest(start=start):
-                g = self.gate()
-                if start == "admitted":
-                    g.admit("back", "P2", NOON, commit=False)
-                elif start == "voiced":
-                    g.commit("back", NOON)
-                else:
-                    g.thought_shown()
-                category = "comment" if start == "shown" else "thought"
-                self.elapsed = 44
-                self.assertEqual(g.check(category, at(hours=-1, seconds=self.elapsed)), "bubble_gap")
-                self.elapsed += 1
-                self.assertIsNone(g.check(category, at(hours=-1, seconds=self.elapsed)))
-
-    def test_daily_limit_resets_on_a_new_local_day(self):
-        g = self.gate(daily_limit=2, cross_cooldown=0)
-        self.assertTrue(g.admit("a", "P1", NOON)[0])
-        self.assertTrue(g.admit("b", "P1", at(minutes=1))[0])
-        self.assertEqual(g.admit("c", "P1", at(minutes=2)), (False, "daily_limit"))
-        self.assertEqual(g.admit("c", "P1", at(days=1)), (True, None))
+    def test_a_refusal_waits_for_its_event_and_the_trace_names_it(self):
+        g, seen, retried = self.gate(), [], []
+        g.on_decision = lambda kind, attrs, key: seen.append(attrs)
+        g.typing = True
+        self.assertEqual(g.admit("break", "P2", NOON, subject="b1", retry=lambda: retried.append("b1")),
+                         (False, "typing"))
+        self.assertEqual((seen[-1]["reason"], seen[-1]["waits_for"]), ("typing", "typing_stops"))
+        self.assertEqual(g.waiting("break", "b1"), "typing_stops")
+        self.assertEqual(g.held(), {"break": ["typing_stops"]})
+        g.typing = True  # no change: nothing wakes
+        self.assertEqual(retried, [])
+        g.typing = False
+        self.assertEqual((retried, g.waiting("break", "b1")), (["b1"], None))
+        for fact, value, free, event in (("user_speaking", True, False, "user_speech_ends"),
+                                         ("stage", "quiet", "normal", "stage_normal"),
+                                         ("meeting", True, False, "meeting_ends"),
+                                         ("fullscreen", True, False, "fullscreen_ends")):
+            with self.subTest(fact=fact):
+                setattr(g, fact, value)
+                self.assertFalse(g.admit("stuck", "P2", NOON, subject=fact, retry=lambda f=fact: retried.append(f))[0])
+                self.assertEqual((seen[-1]["waits_for"], g.waiting("stuck", fact)), (event, event))
+                setattr(g, fact, free)
+                self.assertEqual(retried[-1], fact)
+        self.assertTrue(g.admit("comment", "P2", NOON, subject="said")[0])
+        self.assertFalse(g.admit("comment", "P2", NOON, subject="said", retry=lambda: retried.append("turn"))[0])
+        self.assertEqual(seen[-1]["waits_for"], "user_turn")
+        g.user_turn()  # let go for its source to offer again, not said back at the user's words
+        self.assertEqual((retried[-1], g.waiting("comment", "said")), ("fullscreen", None))
+        g.refuse("back", "P2", "busy", key="line-9", subject="r1", retry=lambda: retried.append("speech"))
+        self.assertEqual(seen[-1], {"kind": "back", "level": "P2", "speak": False, "reason": "busy",
+                                    "waits_for": "speech_ends"})
+        g.refresh(speaking=True)
+        self.assertEqual(retried[-1], "fullscreen")
+        g.refresh(speaking=False)
+        self.assertEqual(retried[-1], "speech")
 
     def test_user_speaking_blocks(self):
         g = self.gate()
@@ -150,7 +171,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "user_speaking"))
 
     def test_fullscreen_blocks_p2_but_allows_p1_unless_offstage(self):
-        g = self.gate(same_cooldown=0, cross_cooldown=0)
+        g = self.gate()
         g.fullscreen = True
         self.assertEqual(g.admit("comment", "P2", NOON), (False, "fullscreen"))
         self.assertEqual(g.check("comment", NOON), "fullscreen")
@@ -174,7 +195,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
 
     def test_focus_blocks_all_but_p0_and_p1(self):
-        g = self.gate(same_cooldown=0, cross_cooldown=0)
+        g = self.gate()
         g.focus = True
         self.assertEqual(g.admit("comment", "P2", NOON), (False, "focus"))
         self.assertEqual(g.check("comment", NOON), "focus")
@@ -185,7 +206,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "meeting"))
 
     def test_muted_kind_is_blocked_until_unmuted(self):
-        g = self.gate(same_cooldown=0, cross_cooldown=0)
+        g = self.gate()
         g.set_muted({"comment"})
         self.assertEqual(g.admit("comment", "P2", NOON), (False, "muted"))
         self.assertEqual(g.check("comment", NOON), "muted")
@@ -200,32 +221,33 @@ class GateTest(unittest.TestCase):
         g.on_decision = lambda kind, attrs, key: seen.append((kind, attrs, key))
         g.report("back", "P2", "cannot_interrupt", key="line-1")
         self.assertEqual(seen, [("gate.decided", {"kind": "back", "level": "P2", "speak": False,
-                                                  "reason": "cannot_interrupt"}, "line-1")])
-        self.assertEqual((g._count, g._blocked, g._committed), (0, 0, {}))
+                                                  "reason": "cannot_interrupt", "waits_for": "scene_changes"},
+                                 "line-1")])
+        self.assertEqual((g._count, g._blocked, g._said), (0, 0, {}))
 
-    def test_rejected_attempts_do_not_start_cooldowns(self):
+    def test_a_refused_subject_is_not_taken(self):
         g = self.gate()
         g.fullscreen = True
-        g.admit("comment", "P2", NOON)
+        g.admit("comment", "P2", NOON, subject="s")
         g.fullscreen = False
-        self.assertEqual(g.admit("comment", "P2", self.after(1)), (True, None))
+        self.assertEqual(g.admit("comment", "P2", self.after(1), subject="s"), (True, None))
 
     def test_every_admit_is_reported_as_a_decision(self):
         g, seen = self.gate(), []
         g.on_decision = lambda kind, attrs, key: seen.append((kind, attrs, key))
-        g.admit("comment", "P2", NOON, key="line-1")
-        g.admit("comment", "P2", self.after(1))
+        g.admit("comment", "P2", NOON, key="line-1", subject="s")
+        g.admit("comment", "P2", self.after(1), subject="s")
         g.admit("approval", "P0", self.after(2))
         self.assertEqual(seen[0], ("gate.decided", {"kind": "comment", "level": "P2", "speak": True, "reason": None},
                                    "line-1"))
         self.assertEqual(seen[1][:2], ("gate.decided", {"kind": "comment", "level": "P2", "speak": False,
-                                                        "reason": "same_cooldown"}))
+                                                        "reason": "said", "waits_for": "user_turn"}))
         self.assertEqual(seen[2][1]["speak"], True)
         self.assertRegex(seen[1][2], r"^[0-9a-f]{16}$")
         self.assertNotEqual(seen[1][2], seen[2][2])
 
     def test_check_gives_the_reason_admit_would_without_counting_or_reporting(self):
-        g, seen = self.gate(daily_limit=2), []
+        g, seen = self.gate(), []
         g.set_quiet(True, [[22 * 60, 8 * 60]])
         g.on_decision = lambda *args: seen.append(args)
         cases = (({"enabled": False}, None, "disabled"), ({"meeting": True}, None, "meeting"),
@@ -237,44 +259,26 @@ class GateTest(unittest.TestCase):
                 for name, value in flags.items():
                     setattr(g, name, value)
                 self.assertEqual(g.check("comment", now or NOON), reason)
-        self.assertEqual((seen, g._count, g._committed, g._last_commit), ([], 0, {}, None))
-        self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
-        self.assertEqual(g.check("comment", self.after(1)), "same_cooldown")
-        self.assertEqual(g.check("other", self.after(1)), "cross_cooldown")
-        self.assertEqual(g.admit("other", "P2", self.after(30)), (True, None))
-        self.assertEqual((g.check("third", at(minutes=1)), g.admit("third", "P2", at(minutes=1))),
-                         ("daily_limit", (False, "daily_limit")))
-        self.assertEqual((len(seen), g._count), (3, 2))
+        self.assertEqual((seen, g._count, g._said, g._waiting), ([], 0, {}, {}))
+        self.assertEqual(g.admit("comment", "P2", NOON, subject="s"), (True, None))
+        self.assertEqual(g.check("comment", self.after(1), subject="s"), "said")
+        self.assertEqual(g.check("comment", self.after(1), subject="t", value=.4), "low_value")
+        self.assertEqual(g.waiting("comment", "t"), None)
+        self.assertEqual((len(seen), g._count), (1, 1))
 
     def test_a_failing_decision_callback_changes_nothing(self):
         g = self.gate()
         g.on_decision = lambda *_: 1 / 0
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
-        self.assertEqual(g.admit("gate_fail", "P1", self.after(1)), (False, "same_cooldown"))
+        self.assertEqual(g.admit("gate_fail", "P1", NOON, subject="s"), (True, None))
+        self.assertEqual(g.admit("gate_fail", "P1", self.after(1), subject="s"), (False, "said"))
 
-    def test_state_scale_only_lengthens_the_comment_cooldown(self):
+    def test_her_state_only_lowers_a_comments_value(self):
         scale = [1.5]
-        g = self.gate(state_scale=lambda: scale[0], cross_cooldown=0)
-        g.scale["comment"] = 2  # three unanswered lines
-        self.assertTrue(g.admit("comment", "P2", NOON)[0])
-        self.assertTrue(g.admit("gate_fail", "P1", NOON)[0])  # other categories keep their own cooldown
-        self.assertEqual(g.check("gate_fail", self.after(599)), "same_cooldown")
-        self.assertIsNone(g.check("gate_fail", self.after(600)))
+        g = self.gate(state_scale=lambda: scale[0])
+        self.assertEqual(g.check("comment", NOON, value=.7), "low_value")  # .7 / 1.5 is under .5
+        self.assertIsNone(g.check("stuck", NOON, value=.7))  # other categories keep their value
         scale[0] = 0.5  # below 1 counts as 1
-        self.assertEqual(g.check("comment", self.after(1199)), "same_cooldown")
-        self.assertIsNone(g.check("comment", self.after(1200)))
-        scale[0] = 1.5
-        self.assertEqual(g.check("comment", self.after(1799)), "same_cooldown")
-        self.assertIsNone(g.check("comment", self.after(1800)))
-        g2 = self.gate(state_scale=lambda: 1.5)
-        self.assertTrue(g2.admit("comment", "P2", NOON)[0])
-        self.assertEqual(g2.check("other", self.after(29)), "cross_cooldown")
-        self.assertIsNone(g2.check("other", self.after(30)))
-        g3 = self.gate(state_scale=lambda: 2.0, cross_cooldown=0)
-        g3.scale["comment"] = 2.5
-        self.assertTrue(g3.admit("comment", "P2", NOON)[0])
-        self.assertEqual(g3.check("comment", self.after(1799)), "same_cooldown")
-        self.assertIsNone(g3.check("comment", self.after(1800)))
+        self.assertIsNone(g.check("comment", NOON, value=.5))
 
 
 class GateDayStoreTest(unittest.TestCase):
@@ -304,7 +308,6 @@ class GateDayStoreTest(unittest.TestCase):
         self.assertEqual(g.admit("comment", "P2", now), (False, "meeting"))
         again = self.gate()
         self.assertEqual((again._day, again._count, again._blocked), (now.date(), 3, 1))
-        self.assertEqual((again._committed, again._last_commit), ({}, None))
         again.commit("comment", at(now, days=1))
         self.assertEqual((again._count, again._blocked), (1, 0))
 
@@ -312,6 +315,13 @@ class GateDayStoreTest(unittest.TestCase):
         self.gate().commit("comment", at(datetime.datetime.now(), days=-1))
         again = self.gate()
         self.assertEqual((again._day, again._count, again._blocked), (None, 0, 0))
+
+    def test_a_raised_bar_survives_a_restart(self):
+        g = self.gate()
+        g.set_companion(True)
+        self.assertTrue(g.admit("comment", "P2", key="line-1", subject="s")[0])
+        g.feedback("line-1", "less")
+        self.assertEqual(self.gate().bar("comment"), .5 + LESS_STEP)
 
     def test_mutes_survive_a_restart(self):
         self.gate().set_muted({"comment", "stuck"})

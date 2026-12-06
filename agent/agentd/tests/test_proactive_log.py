@@ -123,15 +123,6 @@ class ProactiveLogTest(unittest.TestCase):
         self.assertEqual(self.outcome("new"), (None, None))
         self.assertEqual(self.outcome(), (None, None))
 
-    def test_outcomes_lists_the_newest_thoughts_of_a_trigger(self):
-        for i in range(7):
-            self.shown(f"t{i}", "thought", at=NOW + i, trigger="finished")
-        self.shown("other", "thought", at=NOW + 8, trigger="error")
-        self.shown("line", at=NOW + 9, trigger="finished")
-        self.log.feedback("t6", "dismissed", NOW + 10)
-        self.assertEqual(self.log.outcomes("finished", 5), ["dismissed", "ignored", "ignored", "ignored", "ignored"])
-        self.assertEqual(self.log.outcomes("error", 5), [None])
-
     def test_entry_names_the_channel_and_outcome_of_an_id(self):
         self.shown()
         self.shown("thought", "thought")
@@ -139,11 +130,6 @@ class ProactiveLogTest(unittest.TestCase):
         self.assertEqual(self.log.entry("line"), ("line", None))
         self.assertEqual(self.log.entry("thought"), ("thought", "useful"))
         self.assertIsNone(self.log.entry("missing"))
-
-    def test_the_less_factor_starts_at_one_and_persists(self):
-        self.assertEqual(self.log.less(), 1)
-        self.log.set_less(2.25)
-        self.assertEqual(ProactiveLog(self.db).less(), 2.25)
 
     def test_prune_keeps_thirty_day_boundary(self):
         self.shown("old", at=NOW - 30 * 86400 - 1)

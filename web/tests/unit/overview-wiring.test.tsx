@@ -107,7 +107,7 @@ describe('overview reads', () => {
     serve();
     const s = withRuntime(await loadOverview(null, false), runtimeOf(WIRE_RUNTIME));
     expect(s.character.mood).toEqual({ energy: 0.31, valence: -0.1, engagement: 0.72, labels: { energy: 'sleepy', mood: 'low', engagement: 'absorbed' } });
-    expect(s.quota).toEqual({ screenshots: { used: 37, reserved: 1, released: 3, limit: 200 }, gate: { today: 6, daily_limit: 12, blocked_today: 3 } });
+    expect(s.quota).toEqual({ screenshots: { used: 37, reserved: 1, released: 3, limit: 200 }, gate: { today: 6, blocked_today: 3 } });
     expect(s.health?.runtime.name).toBe('Codex');
     expect(s.health?.voice.state).toBe('unreachable');
     expect(s.kernel?.runtime.id).toBe('codex');

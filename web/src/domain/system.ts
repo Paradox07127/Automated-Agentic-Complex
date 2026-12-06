@@ -88,7 +88,7 @@ export interface ModelCall {
 /** `/diag/state` budget block plus the gate counters. A meter without data is null. */
 export interface Budget {
   screenshots: { used: number; reserved: number; released: number; limit: number } | null;
-  gate: { today: number; daily_limit: number; blocked_today: number };
+  gate: { today: number; blocked_today: number };
   model: { by_call: Record<string, ModelCall>; cost_usd: number; unpriced: number } | null;
 }
 
@@ -101,12 +101,11 @@ export interface TurnNow {
   phases_ms: Array<{ key: string; label: string; ms: number }>;
 }
 
-/** Cooldown. agentd sends only what is left, so `total_s` is null. */
-export interface Cooldown {
+/** The proactive lines of one category the gate refused, and what each waits for, in words. */
+export interface HeldLines {
   key: string;
   label: string;
-  left_s: number;
-  total_s: number | null;
+  waits: string[];
 }
 
 /** Kernel runtime (`/character/runtime` installed_runtimes + available_backends). */

@@ -86,12 +86,12 @@ describe('主动提示 and developer proactive readout', () => {
   });
 
   it('shows proactive stats readout in GatePanel only when developer mode is on', async () => {
-    const { unmount } = render(<GatePanel cooldowns={[]} gate={WIRE_DIAG_GATE} />);
+    const { unmount } = render(<GatePanel waiting={[]} gate={WIRE_DIAG_GATE} />);
     expect(screen.queryByText(/有回应/)).toBeNull();
     unmount();
 
     setDevMode(true);
-    render(<GatePanel cooldowns={[]} gate={WIRE_DIAG_GATE} />);
+    render(<GatePanel waiting={[]} gate={WIRE_DIAG_GATE} />);
     const line = await screen.findByText(/近 7 天主动/);
     expect(line.textContent).toBe('近 7 天主动 10 条 │ 有回应 5（50%） │ 采纳建议 2');
     const table = screen.getByRole('table', { name: '近 7 天主动发言回应' });
@@ -107,7 +107,7 @@ describe('主动提示 and developer proactive readout', () => {
       .spyOn(window.agenticComplex!.agentd, 'request')
       .mockResolvedValue({ status: 200, body: { comment: { shown: 0, replied: 0, accepted: 0, feedback: 0 } } } as never);
 
-    render(<GatePanel cooldowns={[]} gate={WIRE_DIAG_GATE} />);
+    render(<GatePanel waiting={[]} gate={WIRE_DIAG_GATE} />);
     await act(async () => {
       await Promise.resolve();
     });

@@ -87,7 +87,7 @@ describe('诊断 jumps to where a problem is fixed', () => {
     expect(window.location.hash).toBe('#/settings?group=speak&item=speakWhen&focus=set-speakWhen');
     cleanup();
     window.location.hash = '';
-    render(<GatePanel cooldowns={[]} gate={{ ...DIAG_STATE.gate, enabled: false }} />);
+    render(<GatePanel waiting={[]} gate={{ ...DIAG_STATE.gate, enabled: false }} />);
     fireEvent.click(screen.getByRole('button', { name: '前往设置' }));
     expect(window.location.hash).toBe('#/settings?group=speak&item=speakWhen&focus=set-speakWhen');
   });

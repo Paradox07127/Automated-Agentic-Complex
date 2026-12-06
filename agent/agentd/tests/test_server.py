@@ -210,7 +210,7 @@ class UserNowReadersTest(unittest.TestCase):
         for fields, flag, reason in (({"mic_active": True}, "meeting", "meeting"),
                                      ({"fullscreen": True}, "fullscreen", "fullscreen"),
                                      ({"user_speaking": True}, "user_speaking", "user_speaking"),
-                                     ({"input": {"keys_10s": 12, "key_idle_s": 0}}, "typing", None)):
+                                     ({"input": {"keys_10s": 12, "key_idle_s": 0}}, "typing", "typing")):
             with self.subTest(fields=fields):
                 self.setUp()
                 self.counts()
@@ -1141,7 +1141,7 @@ class FeedTest(FeedServerCase):
         # With the gate's master switch off (Gate() default) the card still arrives, silently.
         self.assertEqual((data["speak"], data["gate"]), (False, "disabled"))
 
-    def test_enabled_gate_lets_announce_speak_once_per_cooldown(self):
+    def test_enabled_gate_lets_each_announcement_speak_with_no_cooldown_between(self):
         self.server.gate.enabled = True
         conn, response = self.open_feed()
         self.announce_dispatch("dispatch_failed")
@@ -1150,8 +1150,7 @@ class FeedTest(FeedServerCase):
         second = json.loads(self.next_event(response)["data"])
         conn.close()
         self.assertEqual((first["speak"], first["gate"]), (True, None))
-        self.assertEqual((second["kind"], second["speak"], second["gate"]),
-                         ("dispatch_done", False, "cross_cooldown"))
+        self.assertEqual((second["kind"], second["speak"], second["gate"]), ("dispatch_done", True, None))
 
     def test_feed_resumes_after_last_event_id(self):
         conn, response = self.open_feed()
@@ -2004,7 +2003,7 @@ class AnnounceSlotTest(unittest.TestCase):
 
     def setUp(self):
         support.enable_plugins(self)
-        gate = Gate(enabled=True, same_cooldown=0, cross_cooldown=0)
+        gate = Gate(enabled=True)
         # The ticker never runs by itself: each test runs the ticks it means.
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, gate=gate, tick_interval=3600)
         self.thread = support.serve_in_thread(self.server)
@@ -2116,7 +2115,6 @@ class AnnounceSlotTest(unittest.TestCase):
         self.assertEqual(self.spoken(), [(f"announce-{a['seq']}", "A 门禁失败")])
 
     def test_a_slot_is_dropped_when_the_gate_closes_before_it_is_voiced(self):
-        self.server.gate.same_cooldown = 600  # each slot's own admission starts its kind's cooldown
         a = self.announce("gate_fail", "A", "A 门禁失败")
         self.announce("ci_fail", "B", "B CI失败")
         self.server.speech.playing = False
@@ -2310,7 +2308,7 @@ class RitualTapTest(FeedServerCase):
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2, timeout=2.0))
         self.server.speech = None  # FakeRelay has no played() for /diag/state
         diag = self.request("GET", "/diag/state")[1]
-        self.assertEqual((diag["gate"]["today"], diag["gate"]["cooldown_s"]), (0, {}))
+        self.assertEqual((diag["gate"]["today"], diag["gate"]["waiting"]), (0, {}))
         today = diag["rituals"]
         self.assertEqual(today["pending"], [])
         self.assertEqual([(e["kind"], e["line_id"]) for e in today["today"]], [("morning", body["line_id"])])
@@ -2356,9 +2354,7 @@ class RitualTapTest(FeedServerCase):
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         self.assertEqual(self.rows[-1]["state"], "cancelled")
         self.assertEqual(self.server.rituals.pending(), ["morning"])
-        self.assertEqual(self.tap()[1]["kind"], "tap")  # waiting out RETRY_AFTER
-        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2, timeout=2.0))
-        self.now += 60
+        # The tap right after it: agentd's ritual store offers the unheard greeting again, with no wait.
         self.assertEqual(self.tap()[1]["kind"], "morning")
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
 
@@ -2404,7 +2400,7 @@ class RitualTapTest(FeedServerCase):
         self.assertEqual(self.tap()[1]["kind"], "tap")
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2, timeout=2.0))
         diag = self.request("GET", "/diag/state")[1]
-        self.assertEqual((diag["rituals"]["pending"], diag["gate"]["today"], diag["gate"]["cooldown_s"]), ([], 0, {}))
+        self.assertEqual((diag["rituals"]["pending"], diag["gate"]["today"], diag["gate"]["waiting"]), ([], 0, {}))
 
     def test_a_tap_tells_the_mouth_its_region_and_count(self):
         self.now = time.mktime(datetime.datetime.now().replace(hour=4, minute=0, second=0, microsecond=0).timetuple())
@@ -3000,7 +2996,7 @@ class CharacterSwitchTest(FeedServerCase):
 
     def test_nothing_new_starts_while_switching(self):
         gate = self.server.gate
-        gate.enabled, gate.same_cooldown, gate.cross_cooldown = True, 0, 0
+        gate.enabled = True
         self.server.spatial.observe = lambda: dict(self.QUIET)
         switch_id = self.prepare()[1]["switch_id"]
         self.assertFalse(self.server.claim_line("p-1", "嗯"))
@@ -4185,7 +4181,7 @@ class ObservationControlTest(FeedServerCase):
 
     def test_quiet_mutes_her_while_her_body_polls_on_and_the_screen_stays_unwatched(self):
         gate = self.server.gate
-        gate.enabled, gate.same_cooldown, gate.cross_cooldown = True, 0, 0
+        gate.enabled = True
         self.assertEqual(self.request("PUT", "/observation/quiet", {"until": self.now + 1800})[0], 200)
         self.assertEqual(gate.check("comment", level="P2"), "meeting")
         self.assertTrue(self.server.screen_paused())

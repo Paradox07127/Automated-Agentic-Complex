@@ -587,15 +587,6 @@ class ScheduleTests(unittest.TestCase):
     def test_result_is_shown_not_said_in_a_meeting(self):
         self.assert_shown_not_said('meeting', True)
 
-    def test_result_is_said_past_the_proactive_budget(self):
-        self.scheduled_result()
-        for _ in range(self.server.gate.daily_limit):
-            self.server.gate.commit('comment')
-        self.assertEqual(self.server.gate.check('comment'), 'daily_limit')
-        self.server._schedules_due()
-        self.server.claim_line.assert_called_once()
-        self.assertTrue(self.server.claim_line.call_args.args[2]())
-
     def test_startup_waits_for_the_background_controller_before_claiming(self):
         item = self.store().add('日报', '总结', DAILY, enabled=True)
         self.now = item['next_run_at']

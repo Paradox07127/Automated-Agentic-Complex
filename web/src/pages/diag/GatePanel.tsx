@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BracketMeter, CountdownRing } from '../../charts';
-import { formatDuration, type Cooldown, type WireDiagGate } from '../../domain';
-import { secToMs } from '../../domain/units';
+import { type HeldLines, type WireDiagGate } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { Btn } from '../../ui';
@@ -10,7 +8,7 @@ import { readProactiveStats, type ProactiveStats } from '../settings/api';
 import styles from './State.module.css';
 
 export interface GatePanelProps {
-  cooldowns: Cooldown[];
+  waiting: HeldLines[];
   gate: WireDiagGate;
 }
 
@@ -18,21 +16,20 @@ const STATS_REFRESH_MS = 60_000;
 /** The row that turns proactive speech back on. */
 export const SPEAK_WHEN: NavTarget = { page: 'settings', group: 'speak', item: 'speakWhen' };
 
-/** What currently holds proactive speech back (gate switches and the shared cooldown); empty when nothing does. */
+/** What currently holds proactive speech back (gate switches); empty when nothing does. */
 export function gateHolds(g: WireDiagGate): string[] {
   const out: string[] = [];
   if (!g.enabled) out.push('主动发言已关闭');
   if (g.meeting) out.push('会议中');
   if (g.fullscreen) out.push('前台全屏');
   if (g.user_speaking) out.push('用户正在语音输入');
-  if (g.cross_cooldown_s > 0) out.push(`处于发言冷却中，${formatDuration(secToMs(g.cross_cooldown_s))} 后可再次发言`);
   return out;
 }
 
 const pct = (n: number, total: number): string => (total > 0 ? `${Math.round((n / total) * 100)}%` : '—');
 
-/** One lamp per gate condition, one ring per cooling kind (agentd lists only those), today's meter with «被拦 N». */
-export function GatePanel({ cooldowns, gate }: GatePanelProps) {
+/** One lamp per gate condition, one row per category with lines waiting and what for, today's count with «被拦 N». */
+export function GatePanel({ waiting, gate }: GatePanelProps) {
   const dev = useDevMode();
   const [stats, setStats] = useState<ProactiveStats | null>(null);
 
@@ -81,18 +78,16 @@ export function GatePanel({ cooldowns, gate }: GatePanelProps) {
           )}
         </div>
       ))}
-      {cooldowns.map((c) => (
-        <div key={c.key} className={styles.gr} title={`${c.label}冷却 │ 还剩 ${formatDuration(secToMs(c.left_s))}`}>
-          <span className={styles.k}>{c.label}冷却</span>
-          <span className={styles.v}>
-            <CountdownRing secondsLeft={c.left_s} windowS={c.total_s} size="mini" label={`${c.label}冷却`} />
-          </span>
+      {waiting.map((w) => (
+        <div key={w.key} className={styles.gr}>
+          <span className={styles.k}>{w.label}</span>
+          <span className={styles.v}>等{w.waits.join('、')}</span>
         </div>
       ))}
       <div className={styles.gr}>
         <span className={styles.k}>今天主动发言</span>
         <span className={styles.v}>
-          <BracketMeter value={gate.today} max={gate.daily_limit} size="sm" label="今日主动发言" />
+          <b className="num">{gate.today}</b>
           <span className={styles.dim}>
             被拦 <b className="num">{gate.blocked_today}</b>
           </span>

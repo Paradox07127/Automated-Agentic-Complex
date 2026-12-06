@@ -141,7 +141,7 @@ export const WIRE_DIAG_BUDGET: WireDiagBudget = {
   updated_at: isoAt(14, 32),
 };
 
-/** `/diag/state` gate block; cooldown_s lists only kinds still cooling down. */
+/** `/diag/state` gate block; waiting lists only categories with refused lines. */
 export const WIRE_DIAG_GATE: WireDiagGate = {
   enabled: true,
   companion_mode: true,
@@ -149,10 +149,9 @@ export const WIRE_DIAG_GATE: WireDiagGate = {
   meeting: false,
   fullscreen: false,
   user_speaking: false,
-  cooldown_s: { proactive: 180, rest: 1440 },
-  cross_cooldown_s: 0,
+  threshold: 0.5,
+  waiting: { break: ['typing_stops'], comment: ['user_turn'] },
   today: 6,
-  daily_limit: 12,
   blocked_today: 3,
   updated_at: isoAt(14, 31, 2),
 };

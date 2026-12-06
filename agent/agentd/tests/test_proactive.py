@@ -16,9 +16,9 @@ from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from brain.persona import PROMPT_USER  # noqa: E402
-from character.gate import Gate  # noqa: E402
+from character.gate import LESS_STEP, Gate  # noqa: E402
 from character.judge import Judge  # noqa: E402
-from character.proactive import ALERT_EVERY, DWELL, RESPONSE_WINDOW, SESSION_NAME_MAX, Proactive  # noqa: E402
+from character.proactive import DWELL, RESPONSE_WINDOW, SESSION_NAME_MAX, Proactive  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from observation.user_state import MODE_NAMES  # noqa: E402
 import test_server  # noqa: E402
@@ -110,8 +110,7 @@ class ProactiveTest(unittest.TestCase):
     def nudges(self, kind):
         return [data for event, data in self.published if event == "nudge" and data["kind"] == kind]
 
-    def test_dialog_windows_raise_one_alert_per_window_per_ten_minutes(self):
-        self.gate.daily_limit = 1
+    def test_dialog_windows_raise_one_alert_per_window_until_the_users_next_turn(self):
         cases = [({"role": "AXSheet", "subrole": None}, True), (DIALOG, True),
                  ({"role": "AXWindow", "subrole": "AXSystemDialog"}, True),
                  ({"role": "AXWindow", "subrole": "AXStandardWindow"}, False), (None, False)]
@@ -122,9 +121,11 @@ class ProactiveTest(unittest.TestCase):
                 self.run_for(1, CODE, focus_window=window)
                 self.assertEqual(len(self.nudges("alert")), int(expected))
         self.published = []
-        self.run_for(ALERT_EVERY - 2, CODE, focus_window=DIALOG)  # still the same dialog: no second alert
+        self.run_for(1200, CODE, focus_window=DIALOG)  # the same dialog however long: one alert
         self.run_for(1, SAFARI, focus_window=DIALOG)  # another window: its own alert
-        self.run_for(2, CODE, focus_window=DIALOG)  # ten minutes after the first: again
+        self.run_for(2, CODE, focus_window=DIALOG)  # back to the first: alerted already
+        self.p.said()  # the user's turn
+        self.run_for(1, CODE, focus_window=DIALOG)
         self.assertEqual([n["target"] for n in self.nudges("alert")], [2, 1, 2])
         for n in self.nudges("alert"):
             self.assertEqual({k: n[k] for k in ("level", "line_id", "speak", "gate")},
@@ -292,7 +293,8 @@ class ProactiveTest(unittest.TestCase):
             self.run_for(DWELL + 1, {**CODE, "window_id": 100 + i})
         calls = len(self.backend.states)
         self.assertLessEqual(calls, 3600 / DWELL)
-        self.assertLessEqual(len(self.lines), 3600 / self.gate.same_cooldown + 1)  # the gate bounds the lines
+        # Three lines in a row left unanswered halve a comment's value, under the bar.
+        self.assertEqual(len(self.lines), 3)
 
     def with_scene(self, **scene):
         """Rebuild the proactive with an activity source that answers self.scene."""
@@ -329,7 +331,8 @@ class ProactiveTest(unittest.TestCase):
         self.run_for(DWELL + 1, CODE)
         [nudge] = self.nudges("comment")
         self.assertEqual(self.silent(nudge), {"speak": False, "line_id": None, "gate": "user_speaking"})
-        self.assertEqual((self.lines, decided), ([], []))  # decided before the gate is asked
+        self.assertEqual(self.lines, [])
+        self.assertEqual([(d[1]["reason"], d[1]["waits_for"]) for d in decided], [("user_speaking", "user_speech_ends")])
 
     def test_an_activity_that_may_not_be_interrupted_keeps_the_comment_silent(self):
         self.with_scene(activity="typing", subject="Notes", can_interrupt=False)
@@ -418,14 +421,12 @@ class ProactiveTest(unittest.TestCase):
         self.run_for(DWELL + 1, CODE)
         self.assertEqual([n["gate"] for n in self.nudges("comment")], [None, None])
         self.voice(claims[-1])
-        self.gate.same_cooldown = self.gate.cross_cooldown = 0
         self.run_for(1, SAFARI)
         self.run_for(DWELL + 1, CODE)
         self.assertEqual([n["gate"] for n in self.nudges("comment")], [None, None, "same_subject"])
 
     def test_one_subject_is_commented_once(self):
         self.with_scene()
-        self.gate.same_cooldown = self.gate.cross_cooldown = 0
         self.run_for(DWELL + 1, CODE)
         self.scene["focus_id"] = "focus:2"  # another window on the same subject
         self.run_for(DWELL + 1, SAFARI)
@@ -451,13 +452,12 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual((nudge["gate"], claims), (None, [nudge["line_id"]]))
         self.assertEqual(self.backend.asked[-1], ["want_comment"])
 
-    def after_last(self, cooldowns):
-        """gate.check for a comment `cooldowns` same_cooldowns after the last voiced one."""
-        at = self.voiced_at + datetime.timedelta(seconds=cooldowns * self.gate.same_cooldown)
-        with patch.object(self, "now", at.timestamp()):
-            return self.gate.check("comment", at)
+    def comment_reason(self):
+        """gate.check for a comment on a new subject now, at the value Proactive gives it."""
+        return self.gate.check("comment", datetime.datetime.fromtimestamp(self.now), subject=f"s{self.now}",
+                               value=self.p._value("comment"))
 
-    def test_unanswered_comments_stretch_the_comment_cooldown(self):
+    def test_unanswered_comments_lower_a_comments_value(self):
         self.backend.want = False  # the dwell below starts no comment of its own
 
         def unanswered(lines):
@@ -466,14 +466,11 @@ class ProactiveTest(unittest.TestCase):
                 self.run_for(RESPONSE_WINDOW + 2, CODE)
 
         unanswered(2)
-        self.assertEqual((self.p.misses, self.after_last(1.5)), (2, None))
+        self.assertEqual((self.p.misses, self.comment_reason()), (2, None))
         unanswered(1)
-        self.assertEqual((self.p.misses, self.p.factor), (3, 2))
-        self.assertEqual((self.after_last(1.5), self.after_last(2.5)), ("same_cooldown", None))
-        unanswered(3)
-        self.assertEqual((self.after_last(2.5), self.after_last(3.0)), ("same_cooldown", None))
-        unanswered(3)
-        self.assertEqual((self.p.misses, self.p.factor, self.after_last(3.0)), (9, 4, None))
+        self.assertEqual((self.p.misses, self.p.factor, self.comment_reason()), (3, 2, "low_value"))
+        unanswered(6)
+        self.assertEqual((self.p.misses, self.p.factor, self.comment_reason()), (9, 4, "low_value"))
         # The next line voiced before the window closes ends the last one as a miss too.
         self.voice("p-a")
         self.run_for(5, CODE)
@@ -485,7 +482,7 @@ class ProactiveTest(unittest.TestCase):
         self.busy = False
         self.run_for(RESPONSE_WINDOW - 2, CODE)
         self.p.said({"kind": "line", "id": "p-b"})
-        self.assertEqual((self.p.misses, self.p.factor, self.after_last(1.5)), (0, 1, None))
+        self.assertEqual((self.p.misses, self.p.factor, self.comment_reason()), (0, 1, None))
         # No open line: a /say answers nothing.
         unanswered(3)
         self.p.said()
@@ -497,7 +494,7 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual(self.p.misses, 4)
         self.voice("p-d")
         self.p.feedback("p-d", "useful")
-        self.assertEqual((self.p.misses, self.gate.scale["comment"]), (0, 1))
+        self.assertEqual((self.p.misses, self.comment_reason()), (0, None))
 
     def test_an_answer_still_resets_misses_with_a_state_scale(self):
         self.gate = Gate(enabled=True, state_scale=lambda: 1.5, monotonic=self.clock)
@@ -509,12 +506,11 @@ class ProactiveTest(unittest.TestCase):
         for _ in range(3):
             self.voice(f"p{self.now}")
             self.run_for(RESPONSE_WINDOW + 2, CODE)
-        self.assertEqual((self.p.misses, self.after_last(2.9), self.after_last(3)), (3, "same_cooldown", None))
+        self.assertEqual((self.p.misses, self.comment_reason()), (3, "low_value"))
         self.voice("p-a")
         self.run_for(RESPONSE_WINDOW - 2, CODE)
         self.p.said({"kind": "line", "id": "p-a"})
-        self.assertEqual((self.p.misses, self.p.factor, self.gate.scale["comment"]), (0, 1, 1))
-        self.assertEqual((self.after_last(1.4), self.after_last(1.5)), ("same_cooldown", None))
+        self.assertEqual((self.p.misses, self.p.factor, self.comment_reason()), (0, 1, None))  # tired: just at the bar
 
     def logged(self):
         """self.p over a ProactiveLog in a fresh store: the log."""
@@ -573,32 +569,19 @@ class ProactiveTest(unittest.TestCase):
         self.p.said()
         self.assertEqual(self.p.misses, 1)
 
-    def test_less_and_useful_scale_the_comment_cooldown_and_persist(self):
-        log = self.logged()
+    def test_less_dismisses_the_subject_and_raises_the_bar_of_its_category_and_useful_lowers_it(self):
         self.backend.want = False
+        self.gate.admit("comment", "P2", key="p-a", subject="orbit", commit=False)
         self.voice("p-a")
         self.p.feedback("p-a", "less")
         self.p.said()
-        self.assertEqual((self.p.misses, log.less(), self.gate.scale["comment"]), (0, 1.5, 1.5))
+        self.assertEqual((self.p.misses, self.gate.bar("comment"), self.gate.bar("stuck")), (0, .5 + LESS_STEP, .5))
+        self.assertEqual(self.gate.check("comment", subject="orbit"), "dismissed")  # not after the user's turn either
+        self.gate.admit("thought", "P2", key="t1", subject="musing", commit=False)
         self.p.feedback("t1", "less", channel="thought")
-        self.p.feedback("t2", "less", channel="thought")
-        self.p.feedback("t3", "less", channel="thought")
-        self.assertEqual((log.less(), self.gate.scale["comment"]), (4, 3.0))
-        for _ in range(3):
-            self.voice(f"p{self.now}")
-            self.run_for(RESPONSE_WINDOW + 2, CODE)
-        self.assertEqual((self.p.factor, self.gate.scale["comment"]), (2, 3.0), "stacked multiplier is capped")
-        self.gate = Gate(enabled=True, state_scale=lambda: 1.5, monotonic=self.clock)
-        Proactive(self.store, self.gate, lambda event, data: None, self.start, lambda: False, log=log)
-        self.assertEqual(self.gate.scale["comment"], 3.0, "a restart keeps the capped factor")
-        self.gate.commit("comment", datetime.datetime.fromtimestamp(self.now))
-        self.now += 3 * self.gate.same_cooldown
-        self.assertIsNone(self.gate.check("comment", datetime.datetime.fromtimestamp(self.now)))
-        self.p.feedback("t4", "useful", channel="thought")
-        self.assertEqual((self.p.misses, log.less()), (3, 4 / 1.5), "a useful thought answers no line")
-        for value in ("useful", "useful", "useful", "useful"):
-            self.p.feedback("t4", value, channel="thought")
-        self.assertEqual(log.less(), 1)
+        self.assertEqual((self.gate.bar("thought"), self.p.misses), (.5 + LESS_STEP, 0), "a thought answers no line")
+        self.p.feedback("p-a", "useful")
+        self.assertEqual(self.gate.bar("comment"), .5)
 
     def backed(self):
         """Proactive over a registry on the test clock: (registry, proactive)."""
@@ -630,7 +613,7 @@ class ProactiveTest(unittest.TestCase):
         self.assertIn('"agentd" waiting for approval', text)
         self.assertNotIn("SECRET-PROMPT", text)
         self.assertEqual(self.materials, [None])  # nothing came before
-        self.assertEqual(self.gate.check("back"), "same_cooldown")  # its own cooldown starts once voiced
+        self.assertEqual(self.gate.check("back", subject=f"return:{round(start)}"), "said")  # once voiced
 
     def test_back_says_an_observed_session_waits_in_its_own_app(self):
         registry, self.p = self.backed()
@@ -834,7 +817,7 @@ class ProactiveTest(unittest.TestCase):
         self.assertIn("drink water", text)
         self.assertEqual(reason["code"], "water")
         self.assertTrue(self.p.voiced(line_id))
-        self.assertEqual(self.gate.check("water"), "same_cooldown")
+        self.assertEqual(self.gate.check("water", subject="water:0"), "said")
         self.desk(0.5, idle_s=4)
         self.assertEqual(len(self.claims), 1)
 
@@ -866,12 +849,33 @@ class ProactiveTest(unittest.TestCase):
         self.assertNotIn("SECRET-TITLE", text)
         self.desk(1)  # the clock started again
         self.assertEqual(len(self.claims), 1)
-        # The gate keeps its own cooldown of 45 minutes once the line is voiced.
         self.assertTrue(self.p.voiced(line_id))
-        self.now += 44 * 60
-        self.assertEqual(self.gate.check("break"), "same_cooldown")
-        self.now += 60
-        self.assertIsNone(self.gate.check("break"))
+        self.desk(43)  # the next one is due 45 minutes after this one
+        self.assertEqual(len(self.claims), 1)
+        self.desk(1.5)
+        self.assertEqual(len(self.claims), 2)
+
+    def test_a_break_line_held_while_the_user_types_comes_right_after_typing_stops(self):
+        self.breaking(break_minutes=45)
+        self.gate.typing = True
+        self.desk(45.5, idle_s=4)  # due, at a pause in input, but user_now still sees typing
+        self.assertEqual((self.claims, [n["gate"] for n in self.nudges("break")]), ([], ["typing"]))
+        self.desk(10, idle_s=4)  # nothing in between, however long it types
+        self.assertEqual((self.claims, len(self.nudges("break"))), ([], 1))
+        self.gate.typing = False
+        self.desk(0.5, idle_s=4)
+        self.assertEqual([reason["code"] for _, _, reason in self.claims], ["break"])
+
+    def test_a_care_line_refused_while_the_user_speaks_returns_when_the_speech_ends(self):
+        for kind in ("break", "water"):
+            with self.subTest(kind=kind):
+                self.breaking(**{f"{kind}_minutes": 1})
+                self.gate.user_speaking = True
+                self.desk(1.5, idle_s=4)
+                self.assertEqual((self.claims, self.nudges(kind)[-1]["gate"]), ([], "user_speaking"))
+                self.gate.user_speaking = False
+                self.desk(0.5, idle_s=4)  # the next beat, not a retry timer later
+                self.assertEqual([reason["code"] for _, _, reason in self.claims], [kind])
 
     def test_the_reason_text_is_in_the_reply_language(self):
         for language, text in ((None, "已连续使用电脑 45 分钟"),
@@ -950,9 +954,9 @@ class ProactiveTest(unittest.TestCase):
         self.breaking(break_minutes=45)
         self.desk(45.5)
         [(line_id, _, _)] = self.claims
+        self.assertEqual(self.gate._count, 0)
         self.assertTrue(self.p.voiced(line_id))
-        self.assertEqual(self.gate.check("break"), "same_cooldown")
-        self.assertNotEqual(self.gate.check("comment"), "same_cooldown")
+        self.assertEqual(self.gate._count, 1)
         self.assertFalse(self.p.voiced("another-line"))
 
 
@@ -997,11 +1001,11 @@ class StuckTest(unittest.TestCase):
     def test_asks_once_stuck_for_two_minutes_at_a_pause(self):
         self.beats(110, typing=False)  # the clock starts at the first beat: 100 s so far
         self.assertEqual((self.claims, self.nudges()), ([], []))
-        self.beats(30, typing=True)  # long enough, still typing
-        self.assertEqual((self.claims, self.nudges()), ([], []))
+        self.beats(30, typing=True)  # long enough, still typing: held until typing stops
+        self.assertEqual((self.claims, [n["gate"] for n in self.nudges()]), ([], ["typing"]))
         self.beats(10, typing=False)
         [(line_id, text, reason)] = self.claims
-        [nudge] = self.nudges()
+        [_, nudge] = self.nudges()
         self.assertEqual({k: nudge[k] for k in ("level", "line_id", "speak", "gate")},
                          {"level": "P2", "line_id": line_id, "speak": True, "gate": None})
         self.assertNotIn("Endfield", text)
@@ -1055,12 +1059,12 @@ class StuckTest(unittest.TestCase):
         self.scene["can_interrupt"] = False
         self.beats(140, typing=False)
         self.assertEqual(self.claims, [])
-        [nudge] = self.nudges()  # a refused try waits STUCK_RETRY before the next
+        [nudge] = self.nudges()
         self.assertEqual({k: nudge[k] for k in ("line_id", "speak", "gate")},
                          {"line_id": None, "speak": False, "gate": "cannot_interrupt"})
+        self.beats(600, typing=False)  # the refused line waits for the scene to change, not offered every beat
+        self.assertEqual((self.claims, len(self.nudges())), ([], 1))
         self.scene["can_interrupt"] = True
-        self.beats(40, typing=False)
-        self.assertEqual(self.claims, [])
         self.beats(10, typing=False)
         self.assertEqual(len(self.claims), 1)
 
@@ -1076,10 +1080,10 @@ class StuckTest(unittest.TestCase):
     def test_voiced_stuck_commits_stuck(self):
         self.beats(130, typing=False)
         [(line_id, _, _)] = self.claims
-        self.assertIsNone(self.gate.check("stuck"))
+        subject = repr(("Endfield", "error: line  failed"))
+        self.assertIsNone(self.gate.check("stuck", subject=subject))
         self.assertTrue(self.p.voiced(line_id))
-        self.assertEqual(self.gate.check("stuck"), "same_cooldown")
-        self.assertNotEqual(self.gate.check("comment"), "same_cooldown")
+        self.assertEqual(self.gate.check("stuck", subject=subject), "said")
         self.assertFalse(self.p.voiced("another-line"))
 
     def test_a_reset_while_the_line_is_made_asks_nothing(self):
@@ -1142,8 +1146,9 @@ class ProactiveClockJumpTest(unittest.TestCase):
     def test_dialog_alert_after_rollback(self):
         self.tick(focus_window=DIALOG)
         self.wall_start -= 3600
-        self.tick(ALERT_EVERY - 1, focus_window=DIALOG)
+        self.tick(3600, focus_window=DIALOG)
         self.assertEqual(len(self.nudges), 1)
+        self.p.said()
         self.tick(1, focus_window=DIALOG)
         self.assertEqual(len(self.nudges), 2)
 
@@ -1166,9 +1171,7 @@ class ProactiveClockJumpTest(unittest.TestCase):
         self.assertEqual(self.nudges, [("break", "meeting"), ("water", "meeting")])
         self.gate.meeting = False
         self.wall_start -= 3600
-        self.tick(29, **active)
-        self.assertEqual(len(self.nudges), 2)
-        self.tick(1, **active)
+        self.tick(1, **active)  # the beat after the meeting ends
         for kind in ("break", "water"):
             with self.subTest(kind=kind):
                 self.assertIn((kind, None), self.nudges)
@@ -1190,8 +1193,6 @@ class ProactiveClockJumpTest(unittest.TestCase):
         self.assertEqual(self.nudges, [("stuck", "meeting")])
         self.gate.meeting = False
         self.wall_start -= 3600
-        self.tick(59)
-        self.assertEqual(len(self.nudges), 1)
         self.tick(1)
         self.assertIn(("stuck", None), self.nudges)
 
@@ -1275,7 +1276,7 @@ class WorkStuckTest(unittest.TestCase):
         self.scene["can_interrupt"] = False
         self.beats(10, typing=False)
         self.assertEqual(self.claims, [])
-        self.assertEqual([n["gate"] for n in self.nudges()], ["cannot_interrupt"])
+        self.assertEqual([n["gate"] for n in self.nudges()], ["typing", "cannot_interrupt"])
 
     def test_companion_off_asks_nothing(self):
         self.unstuck()
@@ -1435,7 +1436,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
                            and i["data"]["line_id"] == nudge["line_id"] and i["data"]["final"]]
                 self.assertEqual(final["cancelled"], not voiced)
                 gate.fullscreen = False  # the hold that cut the line
-                self.assertEqual(gate.check("comment"), "same_cooldown" if voiced else None)
+                self.assertEqual((gate.check("comment"), gate._count), (None, 1 if voiced else 0))
 
     def test_meeting_mode_silences_comments_until_it_is_off(self):
         self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,

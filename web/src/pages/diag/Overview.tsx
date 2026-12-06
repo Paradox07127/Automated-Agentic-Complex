@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import type { AppInfo } from '../../bridge/protocol';
 import { formatClock, formatDuration, type Health, type VisualStateKey, type WireDiagState, type WireRuntimePublic } from '../../domain';
-import { secToMs } from '../../domain/units';
 import { ttsText, voiceSource, voiceText } from '../../domain/voiceState';
 import { Btn, ErrBar, SecHead, Skel } from '../../ui';
 import { Barcode, DeviceRow, ReadTick, type DeviceRowProps } from '../../ui/game';
@@ -287,7 +286,6 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
 
   const g = p.d?.gate;
   const holds = g ? gateHolds(g) : [];
-  const cool = g ? Object.values(g.cooldown_s).filter((s) => s > 0) : [];
   const gateRow: Row = {
     key: 'gate',
     icon: 'radio',
@@ -299,8 +297,8 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
       : {
           state: (holds.length ? 'warning' : 'ok') as VisualStateKey,
           stateLabel: holds.length ? '暂不允许' : '允许',
-          why: holds.length ? holds.join(' │ ') : cool.length ? `无拦截条件 │ 冷却剩余 ${formatDuration(secToMs(Math.min(...cool)))}` : '无拦截条件',
-          reads: [tick(String(g.today), `/${g.daily_limit}`, '今天'), tick(String(g.blocked_today), undefined, '被拦', 'ink', true)],
+          why: holds.length ? holds.join(' │ ') : '无拦截条件',
+          reads: [tick(String(g.today), undefined, '今天'), tick(String(g.blocked_today), undefined, '被拦', 'ink', true)],
           actions: g.enabled ? undefined : (
             <Btn size="sm" go onClick={() => p.go(SPEAK_WHEN)}>
               前往设置

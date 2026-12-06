@@ -3,7 +3,7 @@
 import type { AgentdConnection, ProcessState, SupervisorTarget } from '../../bridge/protocol';
 import type { Turn } from '../context';
 import type { TurnResult } from '../states';
-import type { Budget, CharacterState, Cooldown, Health, ModelCall, RuntimeInfo, StatePoint, TurnNow } from '../system';
+import type { Budget, CharacterState, HeldLines, Health, ModelCall, RuntimeInfo, StatePoint, TurnNow } from '../system';
 import { isoToMs, secToMs } from '../units';
 import { voiceState } from '../voiceState';
 import type {
@@ -147,7 +147,6 @@ export function fromDiagBudget(budget: WireDiagBudget, gate: WireDiagGate): Budg
     screenshots: budget.screenshots,
     gate: {
       today: gate.today,
-      daily_limit: gate.daily_limit,
       blocked_today: gate.blocked_today,
     },
     model: m
@@ -160,20 +159,41 @@ export function fromDiagBudget(budget: WireDiagBudget, gate: WireDiagGate): Budg
   };
 }
 
-const COOLDOWN_LABEL: Readonly<Record<string, string>> = {
+const CATEGORY_LABEL: Readonly<Record<string, string>> = {
   comment: '评论',
-  proactive: '主动发言',
-  rest: '休息提醒',
-  observe: '观察摘要',
+  back: '回来问候',
+  break: '休息提醒',
+  water: '喝水提醒',
+  stuck: '卡住时询问',
+  thought: '想法',
+  session: '会话提醒',
+  task: '任务提醒',
+  repeat: '重复事项',
 };
 
-/** gate.cooldown_s {kind: seconds left} → rows; agentd has no total. */
-export function fromCooldowns(gate: WireDiagGate): Cooldown[] {
-  return Object.entries(gate.cooldown_s).map(([key, left]) => ({
+const WAIT_LABEL: Readonly<Record<string, string>> = {
+  typing_stops: '停止打字',
+  stage_normal: '不再忙碌',
+  user_speech_ends: '语音输入结束',
+  speech_ends: '角色说完话',
+  meeting_ends: '会议结束',
+  fullscreen_ends: '退出全屏',
+  focus_ends: '专注结束',
+  quiet_hours_end: '免打扰时段结束',
+  user_turn: '你下次和角色说话',
+  subject_changes: '出现新话题',
+  scene_changes: '当前画面可以打断',
+  unmuted: '取消静音',
+  proactive_on: '打开主动发言',
+  companion_on: '打开陪伴模式',
+};
+
+/** gate.waiting {category: events} → rows in words. */
+export function fromWaiting(gate: WireDiagGate): HeldLines[] {
+  return Object.entries(gate.waiting).map(([key, waits]) => ({
     key,
-    label: COOLDOWN_LABEL[key] ?? key,
-    left_s: left,
-    total_s: null,
+    label: CATEGORY_LABEL[key] ?? key,
+    waits: [...new Set(waits)].map((w) => WAIT_LABEL[w] ?? w),
   }));
 }
 

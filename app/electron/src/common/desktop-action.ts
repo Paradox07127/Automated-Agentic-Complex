@@ -157,16 +157,15 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
 /** Seconds on a monotonic clock. Clicks each within `runEnd` of the last are one run, asked for once `runEnd` passes with
  *  no click; `runEnd` is longer than the plugin's double-click window (0.35 s), so a double click's first half never asks.
  *  agentd takes a `count` up to `maxCount`. */
-export const RITUAL = { runEnd: 0.8, minInterval: 20, maxCount: 20 } as const;
+export const RITUAL = { runEnd: 0.8, maxCount: 20 } as const;
 
-/** What an ended run does: `ask` claims a ritual or a line for `count` clicks; `quiet` is a single click within
- *  `minInterval` of the last request, or any run while a request is out. */
+/** What an ended run does: `ask` reports the run of `count` clicks to agentd, which decides what she says; `quiet` is a
+ *  run that ends while a request is out. */
 export type Settled = { kind: 'ask'; count: number } | { kind: 'quiet' };
 
-/** Decides which runs of single clicks on her ask agentd for a ritual (`POST /interaction/tap`). */
+/** Groups single clicks on her into runs, each one tap fact for agentd (`POST /interaction/tap`). */
 export class RitualTap {
   private lastClick: number | null = null;
-  private lastRequest: number | null = null;
   /** Single clicks of the running run. */
   private clicks = 0;
   /** A request is out until `answered`. */
@@ -183,14 +182,12 @@ export class RitualTap {
     this.clicks = Math.max(this.clicks - 1, 0);
   }
 
-  /** Once per run that ended by `now`; null before that and for a run a double click took back. A run of two or more clicks
-   *  asks whatever the time since the last request. */
+  /** Once per run that ended by `now`; null before that and for a run a double click took back. */
   settled(now: number): Settled | null {
     if (this.clicks === 0 || this.lastClick === null || now < this.lastClick + RITUAL.runEnd) return null;
     const count = Math.min(this.clicks, RITUAL.maxCount);
     this.clicks = 0;
-    if (this.asking || (count === 1 && this.lastRequest !== null && now - this.lastRequest < RITUAL.minInterval)) return { kind: 'quiet' };
-    this.lastRequest = now;
+    if (this.asking) return { kind: 'quiet' };
     this.asking = true;
     return { kind: 'ask', count };
   }

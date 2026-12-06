@@ -115,12 +115,12 @@ describe('diag page', () => {
   it('a diag stream `state` replaces the snapshot without another request', async () => {
     await mount();
     const gate = await procRow('gate');
-    const lim = DIAG_STATE.gate.daily_limit;
-    await waitFor(() => expect(gate.textContent).toContain(`${DIAG_STATE.gate.today}/${lim}`));
+    const today = DIAG_STATE.gate.today;
+    await waitFor(() => expect(gate.textContent).toContain(`${today}今天`));
     const before = calls.filter(([, p]) => p === '/diag/state').length;
-    const next = { ...DIAG_STATE, gate: { ...DIAG_STATE.gate, today: lim - 1 } };
+    const next = { ...DIAG_STATE, gate: { ...DIAG_STATE.gate, today: today + 7 } };
     act(() => stream?.onEvent({ event: 'state', id: 'b-2', data: JSON.stringify(next) }));
-    await waitFor(() => expect(gate.textContent).toContain(`${lim - 1}/${lim}`));
+    await waitFor(() => expect(gate.textContent).toContain(`${today + 7}今天`));
     expect(calls.filter(([, p]) => p === '/diag/state').length).toBe(before);
   });
 
@@ -241,7 +241,7 @@ describe('diag model', () => {
   it('a configured quiet_hours list is not a hold; the panel notes it apart', () => {
     const gate = { ...DIAG_STATE.gate, quiet_hours: [[22, 8]] as [number, number][] };
     expect(gateHolds(gate)).toEqual([]);
-    render(<GatePanel cooldowns={[]} gate={gate} />);
+    render(<GatePanel waiting={[]} gate={gate} />);
     expect(screen.getByText('免打扰时段').nextElementSibling?.textContent).toBe('已设置');
   });
 

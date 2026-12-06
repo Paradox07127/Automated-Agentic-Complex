@@ -212,7 +212,7 @@ class GiftTest(unittest.TestCase):
             self.assertEqual(status, 202)
             until(self, lambda: self.rows and not self.server._live_lines, timeout=2)
             line_id = self.rows[0]["turn_id"]
-            self.assertEqual((self.server.gate._count, self.server.gate._committed), (0, {}))
+            self.assertEqual((self.server.gate._count, self.server.gate._said), (0, {}))
             commit.assert_not_called()
             self.server.proactive.voiced.assert_not_called()
             self.assertNotIn(line_id, self.server._proactive_lines)

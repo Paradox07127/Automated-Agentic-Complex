@@ -11,7 +11,7 @@ class InteractionPreset:
     name: str
     model_every: float
     proactive_speech: bool
-    same_cooldown: float
+    threshold: float  # the value a proactive line must reach (Gate.bar)
     random_tick_scale: float
     wander_scale: float
     focus_walk_probability: float
@@ -21,9 +21,9 @@ class InteractionPreset:
 
 
 PRESETS = MappingProxyType({
-    "quiet": InteractionPreset("quiet", 600.0, False, 600.0, 2.0, 2.0, .15),
-    "balanced": InteractionPreset("balanced", 180.0, True, 600.0, 1.0, 1.0, .5),
-    "active": InteractionPreset("active", 120.0, True, 300.0, .75, .75, .65),
+    "quiet": InteractionPreset("quiet", 600.0, False, 1.0, 2.0, 2.0, .15),
+    "balanced": InteractionPreset("balanced", 180.0, True, .5, 1.0, 1.0, .5),
+    "active": InteractionPreset("active", 120.0, True, .3, .75, .75, .65),
 })
 
 

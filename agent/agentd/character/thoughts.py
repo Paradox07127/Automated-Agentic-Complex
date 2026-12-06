@@ -15,15 +15,12 @@ from observation.user_now import ABSENT
 
 CATEGORY = "thought"  # gate category; mutable through the settings tool (Gate.set_muted)
 LEVEL = "P2"
-GAP = 90.0  # seconds between two thoughts at least
-MAX_GAP = 900.0  # the gap doubles up to this while triggers bring no new facts
 DAILY_CAP = 120  # thoughts per local day
 KEPT = 20  # thoughts latest() looks back over
 FRESH = 600.0  # seconds a thought stays the latest
-SIGNAL_FRESH = 90.0  # seconds a signal.* thought suppresses normal musings
-LOOKBACK, UNHEARD = 5, 3  # UNHEARD of a reason's LOOKBACK newest thoughts explicitly dismissed/less double its gap
-REST = 7200.0  # seconds a reason rests once its LOOKBACK newest thoughts all went unheard; then one probe
-ENGAGED = ("accepted", "replied", "useful")  # outcomes that end a reason's rest
+# How much a thought on each trigger matters, against the 主动程度 bar (Gate.bar): a passing musing only at 高频.
+VALUES = {"started": .5, "finished": .6, "needs_input": .7, "error": .7, "activity": .4, "blocked": .6, "result": .6,
+          "studying": .5}
 TIMEOUT = 60  # seconds from asking to the answer, waiting for the semantic slot included; a later one is dropped
 HOLD = 120.0  # seconds a trigger or a made thought waits for the user to stop typing; then it is dropped
 MAX_CHARS = 120  # a longer thought is clipped, one over twice this rejected; an English reply gets room(MAX_CHARS)
@@ -34,8 +31,6 @@ PROMPTED = 60.0  # seconds after a prompt began a session's turn in which its st
 PASSING = ("unreadable", "switching")  # activities passed through: no trigger, and not what the next one is compared with
 OBSERVED_CHARS = 4000  # of the observed summary sent; window text can run to 12000
 MIN_CONFIDENCE = min(value for kind, value in CONFIDENCE.items() if kind != "none")  # the least a rule gives
-# gate reasons that do not hold a thought: thoughts keep their own gap and daily cap apart from spoken lines
-OWN_BUDGET = (None, "daily_limit", "same_cooldown", "cross_cooldown")
 REASONS = {"started": "a session started working", "finished": "a session just finished",
            "needs_input": "a session stopped to wait for {user_title}'s reply or approval", "error": "a session stopped on an error",
            "activity": "{user_title} moved on to something else",
@@ -90,19 +85,6 @@ def _typing(gate):
     return gate.typing
 
 
-def _heard(log, reason, now):
-    """(outcomes, dismissed or less count) of reason's LOOKBACK newest thoughts, newest first; unanswered
-    thoughts older than FRESH are marked ignored."""
-    log.ignore_before("thought", now - FRESH, now)
-    outcomes = log.outcomes(reason, LOOKBACK)
-    return outcomes, sum(outcome in ("dismissed", "less") for outcome in outcomes)
-
-
-def _factor(log, unheard):
-    """The gap factor of a reason with unheard of its LOOKBACK newest thoughts unheard: x2 for UNHEARD, times 少说点."""
-    return (2 if unheard >= UNHEARD else 1) * log.less()
-
-
 def parse(value, language=None):
     """{"thought", "offer", "reply"} from the semantic run's JSON object, else None; language: the reply language code,
     which sets the characters each may have."""
@@ -155,8 +137,7 @@ class Thoughts:
         Registry.snapshot(); consent() -> titles and text may reach the model, else only the activity name and
         session states do. egress: EgressPolicy or None. work(cwds) -> a short
         work-memory text for the trigger session's cwds (none for other triggers), or "", or work None. log: the
-        ProactiveLog of shown thoughts, whose outcomes and 少说点 factor stretch the gap and whose newest thoughts the
-        gap and the repeat check start from; None leaves the gap alone.
+        ProactiveLog of shown thoughts, whose newest thoughts the repeat check starts from, or None.
         user() -> the shown character's user_title, which the trigger reason names the user by. presence() ->
         user_now's presence; no thought while it is an absence's."""
         self.gate, self.publish, self.semantic, self.user = gate, publish, semantic, user
@@ -166,25 +147,18 @@ class Thoughts:
         self.egress, self.clock, self.spawn = egress, clock, spawn
         self._lock = threading.Lock()
         self._running = False
-        self._pending = None  # the newest trigger that came while a thought ran; observe() runs it after GAP
+        self._pending = None  # the newest trigger that came while a thought ran; it runs once that one ends
         self._deferred = None  # (reason, detail, generation, clock time) of the newest trigger that came while the user typed
-        self._unsent = None  # (clock time, feed data, facts) of a thought made as the user began typing
-        self._last = None  # clock time of the last thought
-        self._facts = None  # (activity, session states) the last thought was on
-        self._gap = GAP
+        self._unsent = None  # (clock time, feed data, subject, value) of a thought made as the user began typing
         self._day, self._count = None, 0
         self._seen = None  # the activity observe() last saw
-        self._rest = {}  # reason -> clock time its rest, or the one probe's wait, ends
         self._kept = collections.deque(maxlen=KEPT)  # (clock time, feed data), oldest first
         self._recent = collections.deque(maxlen=RECENT)  # texts of the newest thoughts shown, oldest first
         self._generation = 0  # each reset() adds 1, so a thought asked for before it is dropped
         self._tasks = {}  # task_key -> state in the interpreter's last analysis
         self._studying = {}  # task_key -> (state, clock time it began, noticed) of a fresh STUDYING task
         if log is not None:
-            shown = log.recent("thought", RECENT)
-            if shown:
-                self._last = shown[0][0]
-            self._recent.extend(text for _, text in reversed(shown))
+            self._recent.extend(text for _, text in reversed(log.recent("thought", RECENT)))
 
     def observe(self, scene):
         """An assembled scene: a new activity with enough confidence is a trigger, but not the first one after away:
@@ -202,16 +176,16 @@ class Thoughts:
             now = self.clock()
             typing = _typing(self.gate)
             if self._unsent is not None and (not typing or now - self._unsent[0] >= HOLD):
-                (at, data, facts), self._unsent = self._unsent, None
-                if now - at < HOLD and self._showable(now):
-                    self._show(now, data, facts)
+                (at, data, subject, value), self._unsent = self._unsent, None
+                if now - at < HOLD and self._showable(now, subject, value):
+                    self._show(now, data, subject, value)
             if self._deferred is not None and now - self._deferred[3] >= HOLD:
                 self._deferred = None
             if self._deferred is not None and not typing and not self._running:
                 run, self._deferred, self._running = self._deferred[:3], None, True
             else:
                 run = self._pending
-                if run is None or self._running or self._last is not None and now - self._last < GAP:
+                if run is None or self._running:
                     return
                 self._pending, self._running = None, True
         self.spawn(lambda: self._think(*run))
@@ -219,13 +193,9 @@ class Thoughts:
     def notice(self, reason, detail=None):
         """reason: a REASONS key; detail: {"session_id", "state"} for a session, else anything."""
         with self._lock:
-            if self._signal_fresh():
-                return
             generation = self._generation
             if self._running:
                 self._pending = (reason, detail or {}, generation)
-                return
-            if self._last is not None and self.clock() - self._last < GAP:
                 return
             self._running = True
         self.spawn(lambda: self._think(reason, detail or {}, generation))
@@ -262,10 +232,6 @@ class Thoughts:
         if found is not None:
             self.notice(*found)
 
-    def _signal_fresh(self):
-        return bool(self._kept and self.clock() - self._kept[-1][0] <= SIGNAL_FRESH
-                    and self._kept[-1][1]["reason"].startswith("signal."))
-
     def post(self, data):
         """Publish a template thought through the same logged feed as musings."""
         now = self.clock()
@@ -274,7 +240,6 @@ class Thoughts:
         with self._lock:
             self._kept.append((now, data))
             self._recent.append(data["text"])
-            self.gate.thought_shown()
             self.publish("thought", data)
 
     def latest(self):
@@ -291,27 +256,23 @@ class Thoughts:
             self._kept.clear()
             self._recent.clear()
             self._pending = self._deferred = self._unsent = None
-            self._facts = self._day = None
-            self._count, self._gap = 0, GAP
-            self._rest, self._tasks, self._studying = {}, {}, {}
+            self._day, self._count = None, 0
+            self._tasks, self._studying = {}, {}
 
     def forget(self):
-        """A consent revocation: what observation left goes, as reset() drops it; the gap, daily cap and rests stay.
+        """A consent revocation: what observation left goes, as reset() drops it; the daily cap stays.
         Any held thought or trigger may mix every source, so one revoked source takes them all."""
         with self._lock:
             self._generation += 1
             self._kept.clear()
             self._recent.clear()
             self._pending = self._deferred = self._unsent = None
-            self._facts = None
             self._tasks, self._studying = {}, {}
 
     def _think(self, reason, detail, generation):
-        """generation: the one the trigger came in; a reset since drops it."""
+        """generation: the one the trigger came in; a reset since drops it. The thought is a gate candidate whose
+        subject is the trigger on these facts: the same facts give no second thought before the user's next turn."""
         try:
-            with self._lock:
-                if self._signal_fresh():
-                    return
             if self.presence() in ABSENT:
                 return
             scene = self.scene()
@@ -323,86 +284,69 @@ class Thoughts:
             if reason == "started" and any(s["display_session"] == detail.get("session_id")
                                            and now - (s.get("started_at") or 0) < PROMPTED for s in rows):
                 return
-            new = facts != self._facts
-            stretch = self._stretch(reason, now)
-            if stretch is None:
-                return
-            gap = (GAP if new else self._gap) * stretch
             day = datetime.date.fromtimestamp(now)
-            if self._last is not None and now - self._last < gap:
-                return
             if self._day == day and self._count >= DAILY_CAP:
                 return
-            typing = _typing(self.gate)
-            # The quiet stage typing puts the gate in holds the trigger for the pause instead of dropping it.
-            if self.gate.check(CATEGORY, datetime.datetime.fromtimestamp(now), LEVEL) \
-                    not in OWN_BUDGET + (("quiet",) if typing else ()):
+            subject, value = repr((reason, detail.get("session_id"), facts)), VALUES[reason]
+            if self.gate.waiting(CATEGORY, subject):
                 return
-            if typing:
+            refused = self.gate.check(CATEGORY, datetime.datetime.fromtimestamp(now), LEVEL, subject=subject, value=value)
+            if refused == "typing":  # held for the pause, as a thought made while they type is
                 with self._lock:
                     if generation == self._generation:
                         self._deferred = (reason, detail, generation, now)
                 return
+            if refused is not None:
+                self.gate.refuse(CATEGORY, LEVEL, refused, subject=subject, retry=lambda: self.notice(reason, detail))
+                return
+            with self._lock:
+                newest = self._kept and self._kept[-1][1]["id"]
             result = self._ask(reason, detail, scene, rows, generation)
             if result is None:
                 return
             data = {"id": secrets.token_hex(6), "text": result["thought"], "offer": result["offer"],
                     "reply": result["reply"], "reason": reason, "session_id": detail.get("session_id")}
             with self._lock:
-                if generation != self._generation or self._signal_fresh() \
+                # A thought shown while this one was made is newer than its facts: this one is dropped.
+                if generation != self._generation or (self._kept and self._kept[-1][1]["id"]) != newest \
                         or any(_similar(data["text"], text) for text in self._recent):
                     return
                 later = self.clock()
                 if _typing(self.gate):
-                    self._unsent = (later, data, facts)
+                    self._unsent = (later, data, subject, value)
                     return
-                if self._showable(later):
-                    self._show(later, data, facts)
+                if self._showable(later, subject, value):
+                    self._show(later, data, subject, value)
         finally:
             with self._lock:
                 pending = self._pending
-                run_next = self._running = pending is not None and (self._last is None
-                                                                    or self.clock() - self._last >= GAP)
+                run_next = self._running = pending is not None
                 if run_next:
                     self._pending = None
             if run_next:
                 self.spawn(lambda: self._think(*pending))
 
-    def _showable(self, now):
-        """Whether a made thought may still go out now: no fresh signal, the user not away, the gate letting it;
-        the caller holds the lock."""
-        return not self._signal_fresh() and self.presence() not in ABSENT \
-            and self.gate.check(CATEGORY, datetime.datetime.fromtimestamp(now), LEVEL) in OWN_BUDGET
+    def _showable(self, now, subject, value):
+        """Whether a made thought may still go out now: the user not away, the gate letting it; the caller holds
+        the lock."""
+        return self.presence() not in ABSENT and self.gate.check(
+            CATEGORY, datetime.datetime.fromtimestamp(now), LEVEL, subject=subject, value=value) is None
 
-    def _show(self, now, data, facts):
-        """Keeps and publishes a made thought at now, counting it in the gap and daily cap; the caller holds the lock."""
+    def _show(self, now, data, subject, value):
+        """Keeps and publishes a made thought at now, the gate taking its subject and its id for feedback, and
+        counts it in the daily cap; the caller holds the lock."""
+        if not self.gate.admit(CATEGORY, LEVEL, datetime.datetime.fromtimestamp(now), key=data["id"], commit=False,
+                               subject=subject, value=value)[0]:
+            return
+        self.gate.voiced(data["id"])
         day = datetime.date.fromtimestamp(now)
         if self._day != day:
             self._day, self._count = day, 0
         self._count += 1
-        self._gap = GAP if facts != self._facts else min(self._gap * 2, MAX_GAP)
-        self._last, self._facts = now, facts
         data = {**data, "at": wall(now)}
         self._kept.append((now, data))
         self._recent.append(data["text"])
-        self.gate.thought_shown()
         self.publish("thought", data)
-        if data["reason"] in self._rest:  # the probe after a rest: the next one waits for its answer or REST
-            self._rest[data["reason"]] = now + REST
-
-    def _stretch(self, reason, now):
-        """None while the reason rests; otherwise x2 for mostly unheard, times 少说点. A rest ends in one probe,
-        and an unheard probe starts the next rest."""
-        if self.log is None:
-            return 1
-        outcomes, unheard = _heard(self.log, reason, now)
-        if any(outcome in ENGAGED for outcome in outcomes):
-            self._rest.pop(reason, None)
-        if unheard == LOOKBACK and reason not in self._rest:
-            self._rest[reason] = now + REST
-        if now < self._rest.get(reason, now):
-            return None
-        return _factor(self.log, unheard)
 
     def _prompt(self, reason, detail, scene, rows):
         work, seen, recent = "", "", ()

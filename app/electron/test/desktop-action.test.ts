@@ -128,21 +128,18 @@ test('a free roam that was not saved fails the action, after the save ends', asy
   assert.deepEqual(saved, ['done']);
 });
 
-test('RitualTap: a single click asks 0.8 s after it, unless within 20 s of the last request', () => {
+test('RitualTap: a single click asks 0.8 s after it, however soon after the last answered tap: agentd decides', () => {
   const t = new RitualTap();
   t.click(100);
   assert.equal(t.settled(100.79), null);
   assert.deepEqual(t.settled(100.8), { kind: 'ask', count: 1 });
   assert.equal(t.settled(102), null, 'once per click');
   t.answered();
-  t.click(110);
-  assert.deepEqual(t.settled(110.8), { kind: 'quiet' });
-  // A quiet click is not carried into a later request.
-  t.click(130);
-  assert.deepEqual(t.settled(130.8), { kind: 'ask', count: 1 });
+  t.click(102);
+  assert.deepEqual(t.settled(102.8), { kind: 'ask', count: 1 });
 });
 
-test('RitualTap: clicks each within 0.8 s of the last are one run, asked for as it ends, past the 20 s spacing', () => {
+test('RitualTap: clicks each within 0.8 s of the last are one run, asked for as it ends', () => {
   const t = new RitualTap();
   t.click(100);
   assert.deepEqual(t.settled(100.8), { kind: 'ask', count: 1 });
@@ -152,7 +149,7 @@ test('RitualTap: clicks each within 0.8 s of the last are one run, asked for as 
   assert.equal(t.settled(106), null, 'the run goes on');
   t.click(106);
   assert.equal(t.settled(106.7), null);
-  assert.deepEqual(t.settled(106.8), { kind: 'ask', count: 3 }, 'within 20 s of the last request');
+  assert.deepEqual(t.settled(106.8), { kind: 'ask', count: 3 });
   t.answered();
   for (let i = 0; i < 30; i += 1) t.click(200 + i * 0.5);
   assert.deepEqual(t.settled(215.3), { kind: 'ask', count: 20 }, 'agentd takes up to 20');

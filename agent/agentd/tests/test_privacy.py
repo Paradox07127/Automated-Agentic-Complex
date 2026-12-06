@@ -25,7 +25,7 @@ from support import serve_in_thread
 from test_server import KernelLines, Script, ScriptedMouth
 from test_thoughts import T0, FakeSemantic, session
 from character.gate import Gate
-from character.thoughts import GAP, Thoughts
+from character.thoughts import Thoughts
 
 
 def privacy_stores(case, path):
@@ -155,7 +155,7 @@ class PrivacyRevocationTest(unittest.TestCase):
             clock=lambda:now[0],spawn=lambda f:f())
         thoughts.notice("started",{"session_id":"claude:A"})
         self.assertIsNotNone(thoughts.latest())
-        now[0]+=GAP+1;gate.typing=True
+        now[0]+=91;gate.typing=True
         thoughts.notice("blocked",{"task_key":"render","state":"blocked","title":"WINDOW_TITLE_SECRET","summary":"WINDOW_SUMMARY_SECRET"})
         self.save(share_window_text=False);self.server.sync_privacy()
         self.assertTrue(self.server.page_text_allowed())

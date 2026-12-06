@@ -1,4 +1,4 @@
-import { fromCooldowns, fromTurnNow } from '../../domain/adapt';
+import { fromTurnNow, fromWaiting } from '../../domain/adapt';
 import { RawFold } from '../../features/trace';
 import { SecHead } from '../../ui';
 import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
@@ -43,7 +43,7 @@ export function InternalState({ d }: InternalStateProps) {
             <div className={styles.lampHead}>
               <StatusLamp state={holds.length ? 'warning' : 'ok'} label={holds.length ? '暂时不说' : '可以说'} />
             </div>
-            <GatePanel cooldowns={fromCooldowns(d.gate)} gate={d.gate} />
+            <GatePanel waiting={fromWaiting(d.gate)} gate={d.gate} />
           </div>
         </GameFrame>
         <GameFrame title="现在" micro="CURRENT" label="现在">
