@@ -4,6 +4,7 @@ import { saveVoiceToken } from '../../bridge/agentd';
 import { hotkeyText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
 import { voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
+import { usePlugins } from '../../shell/plugins';
 import { failure } from '../settings/api';
 import { useSettings } from '../settings/ctx';
 import { capsOf } from '../settings/groups/Keys';
@@ -201,12 +202,13 @@ function YourVoice() {
   );
 }
 
-/** 03 声音: her voice and yours; the whole step folds while 和她对话 is off. */
+/** 03 声音: her voice and yours; the whole step folds while 和她对话 or the voice plug-in is off. */
 export function StepVoice({ g, her }: { g: GuideSettings; her: CharacterEntry | null }) {
   const windows = getBridge().platform === 'windows';
+  const voice = usePlugins().voice;
   return (
     <Frame n={3}>
-      {g.talks ? (
+      {g.talks && voice ? (
         <>
           <SetSection title="角色的声音">
             <HerVoice her={her} />
@@ -217,7 +219,7 @@ export function StepVoice({ g, her }: { g: GuideSettings; her: CharacterEntry | 
         </>
       ) : (
         <SetSection title="角色的声音">
-          <div className={band.fold}>开启对话后可设置：角色念出回答、按住说话</div>
+          <div className={band.fold}>{g.talks ? '在「设置」里开启「语音」后可设置' : '开启对话后可设置'}：角色念出回答、按住说话</div>
         </SetSection>
       )}
     </Frame>

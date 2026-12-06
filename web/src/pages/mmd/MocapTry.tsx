@@ -22,6 +22,8 @@ export interface MocapTryProps {
   /** The character the page shows; a clip made for another one is dropped. */
   character: string;
   toast: Toast;
+  /** Its tab is not shown: the pane keeps its result, reads nothing and ends a live follow. */
+  hidden: boolean;
 }
 
 type SourceMode = 'live' | 'file';
@@ -72,10 +74,12 @@ export function MocapTry(p: MocapTryProps) {
   const [includeHands, setIncludeHands] = useState(true);
   const [includeFace, setIncludeFace] = useState(true);
   const [animeStyle, setAnimeStyle] = useState(true);
-  const [run, setRun] = useState<{ character: string; run: Run }>({ character: p.character, run: { phase: 'idle' } });
+  // A clip belongs to the video and settings it was made from.
+  const [run, setRun] = useState<{ character: string; inputs: string; run: Run }>({ character: p.character, inputs: '', run: { phase: 'idle' } });
   const [sources, setSources] = useState<MocapScreenSource[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState<string>('');
   const [loadingSources, setLoadingSources] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [liveActive, setLiveActive] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
@@ -84,7 +88,8 @@ export function MocapTry(p: MocapTryProps) {
   const streamRef = useRef<MediaStream | null>(null);
   const liveActiveRef = useRef(false);
   const streamIdRef = useRef('live-1');
-  const timerRef = useRef<number | null>(null);
+  // One per live follow: a stream or pump of an ended one stops instead of running beside the next.
+  const session = useRef(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const liveOptsRef = useRef({ includeHands: true, includeFace: true, animeStyle: true });
@@ -94,10 +99,7 @@ export function MocapTry(p: MocapTryProps) {
   const stopLiveStream = (notifyHost = true) => {
     const wasActive = liveActiveRef.current;
     liveActiveRef.current = false;
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
+    session.current += 1;
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) track.stop();
       streamRef.current = null;
@@ -107,6 +109,7 @@ export function MocapTry(p: MocapTryProps) {
     }
     if (live.current) {
       setLiveActive(false);
+      setStarting(false);
     }
     if (notifyHost && wasActive) {
       void getBridge().mocap.stopLive({ streamId: streamIdRef.current }).catch(() => {});
@@ -123,14 +126,14 @@ export function MocapTry(p: MocapTryProps) {
 
   // With the plug-in off the tab only offers 去开启: nothing is read.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || p.hidden) return;
     getBridge()
       .services.read()
       .then(
         (records) => live.current && setOff(records.mocap.mode === 'off'),
         () => live.current && setOff(false),
       );
-  }, [enabled]);
+  }, [enabled, p.hidden]);
 
   useEffect(() => {
     stopLiveStream(true);
@@ -154,14 +157,15 @@ export function MocapTry(p: MocapTryProps) {
   };
 
   useEffect(() => {
-    if (enabled && off === false && sourceMode === 'live') {
-      refreshSources();
-    } else if (sourceMode !== 'live') {
+    if (p.hidden || sourceMode !== 'live') {
       stopLiveStream(true);
+    } else if (enabled && off === false) {
+      refreshSources();
     }
-  }, [enabled, off, sourceMode]);
+  }, [enabled, off, sourceMode, p.hidden]);
 
-  const now = run.character === p.character ? run.run : ({ phase: 'idle' } as const);
+  const inputs = `${video?.handle ?? ''}|${engine}|${includeHands}|${animeStyle}`;
+  const now = run.character === p.character && run.inputs === inputs ? run.run : ({ phase: 'idle' } as const);
   const canCapture = sourceMode === 'file' ? Boolean(video) : true;
 
   const startLive = async () => {
@@ -169,6 +173,8 @@ export function MocapTry(p: MocapTryProps) {
       stopLiveStream(true);
       return;
     }
+    const s = ++session.current;
+    const mine = () => live.current && s === session.current;
     setLiveError(null);
     setLiveStats(null);
     const md = navigator.mediaDevices;
@@ -176,6 +182,7 @@ export function MocapTry(p: MocapTryProps) {
       setLiveError(mocapReason('capture_unavailable'));
       return;
     }
+    setStarting(true);
     let stream: MediaStream;
     try {
       if (selectedSourceId && md.getUserMedia) {
@@ -199,19 +206,22 @@ export function MocapTry(p: MocapTryProps) {
         return;
       }
     } catch (e) {
-      setLiveError(mocapReason(e instanceof Error ? e.message : String(e)));
+      if (mine()) setLiveError(mocapReason(e instanceof Error ? e.message : String(e)));
       return;
+    } finally {
+      if (mine()) setStarting(false);
     }
-    if (!live.current) {
+    if (!mine()) {
       for (const t of stream.getTracks()) t.stop();
       return;
     }
-    streamIdRef.current = `live-${Date.now().toString(36)}`;
+    const streamId = `live-${Date.now().toString(36)}-${s}`;
+    streamIdRef.current = streamId;
     streamRef.current = stream;
     liveActiveRef.current = true;
     setLiveActive(true);
     for (const track of stream.getVideoTracks()) {
-      track.addEventListener('ended', () => stopLiveStream(true), { once: true });
+      track.addEventListener('ended', () => mine() && stopLiveStream(true), { once: true });
     }
     const videoEl = videoRef.current;
     if (videoEl) {
@@ -220,8 +230,10 @@ export function MocapTry(p: MocapTryProps) {
     }
 
     let prevMs = performance.now();
+    // Each send waits for a frame the video has not sent yet.
+    const nextFrame = () => videoRef.current?.requestVideoFrameCallback(() => void pumpFrame());
     const pumpFrame = async () => {
-      if (!live.current || !liveActiveRef.current) return;
+      if (!mine()) return;
       const vid = videoRef.current;
       const canvas = (canvasRef.current ??= document.createElement('canvas'));
       const vw = vid && vid.videoWidth > 0 ? vid.videoWidth : 480;
@@ -237,7 +249,8 @@ export function MocapTry(p: MocapTryProps) {
       const comma = dataUrl.indexOf(',');
       const imageBase64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
       const nowMs = performance.now();
-      const dt = Math.min(0.25, Math.max(0.016, (nowMs - prevMs) / 1000));
+      const gapMs = nowMs - prevMs;
+      const dt = Math.min(0.25, Math.max(0.016, gapMs / 1000));
       prevMs = nowMs;
 
       if (imageBase64) {
@@ -245,13 +258,13 @@ export function MocapTry(p: MocapTryProps) {
           const opts = liveOptsRef.current;
           const r = await getBridge().mocap.pushFrame({
             imageBase64,
-            streamId: streamIdRef.current,
+            streamId,
             dt,
             includeHands: opts.includeHands,
             includeFace: opts.includeFace,
             animeStyle: opts.animeStyle,
           });
-          if (!live.current || !liveActiveRef.current) return;
+          if (!mine()) return;
           if (!r.ok) {
             if (r.reason === 'no_service') setOff(true);
             setLiveError(mocapReason(r.reason));
@@ -260,7 +273,7 @@ export function MocapTry(p: MocapTryProps) {
           }
           const frameMs = Math.max(1, performance.now() - nowMs);
           setLiveStats({
-            fps: Math.round((1000 / frameMs) * 10) / 10,
+            fps: Math.round((1000 / Math.max(1, gapMs)) * 10) / 10,
             totalMs: Number(r.timingMs.total ?? frameMs),
             analyzeMs: Number(r.timingMs.analyze ?? 0),
             retargetMs: Number(r.timingMs.retarget ?? 0),
@@ -270,18 +283,16 @@ export function MocapTry(p: MocapTryProps) {
             delivered: r.delivered,
           });
         } catch (e) {
-          if (live.current && liveActiveRef.current) {
+          if (mine()) {
             setLiveError(mocapReason(e instanceof Error ? e.message : String(e)));
             stopLiveStream(true);
           }
           return;
         }
       }
-      if (live.current && liveActiveRef.current) {
-        timerRef.current = window.setTimeout(() => void pumpFrame(), 8);
-      }
+      if (mine()) nextFrame();
     };
-    void pumpFrame();
+    nextFrame();
   };
 
   const pickVideo = () => {
@@ -300,12 +311,13 @@ export function MocapTry(p: MocapTryProps) {
     const character = p.character;
     const k = ++asked.current;
     const mine = () => live.current && k === asked.current;
-    setRun({ character, run: { phase: 'busy' } });
+    setRun({ character, inputs, run: { phase: 'busy' } });
     const opts: MocapCaptureOptions = {
       handle: video!.handle,
       engine,
       includeHands,
-      includeFace,
+      // The stage preview plays a made clip without its face track.
+      includeFace: false,
       animeStyle,
       maxSeconds: 15,
     };
@@ -315,13 +327,16 @@ export function MocapTry(p: MocapTryProps) {
         (r) => {
           if (!mine()) return;
           if (!r.ok && r.reason === 'no_service') setOff(true);
-          setRun({ character, run: r.ok ? { phase: 'done', clip: r } : { phase: 'failed', reason: mocapReason(r.reason) } });
+          setRun({ character, inputs, run: r.ok ? { phase: 'done', clip: r } : { phase: 'failed', reason: mocapReason(r.reason) } });
         },
-        (e: unknown) => mine() && setRun({ character, run: { phase: 'failed', reason: mocapReason(e instanceof Error ? e.message : String(e)) } }),
+        (e: unknown) => mine() && setRun({ character, inputs, run: { phase: 'failed', reason: mocapReason(e instanceof Error ? e.message : String(e)) } }),
       );
   };
 
-  const play = (id: string) => void getBridge().avatar.preview.playGenerated(id).catch(failed('播放动捕片段', p.toast));
+  const play = (id: string) =>
+    void getBridge()
+      .avatar.preview.playGenerated(id)
+      .then((ok) => ok || p.toast('舞台预览未显示，无法播放', { severity: 'warning' }), failed('播放动捕片段', p.toast));
 
   if (!enabled) {
     return (
@@ -401,7 +416,7 @@ export function MocapTry(p: MocapTryProps) {
       <SecHead title="识别" />
       <div className={styles.rows} data-theme="dark">
         {toggle('mocap_hands', '3D 手指', '识别手指动作，慢一些', includeHands, setIncludeHands)}
-        {toggle('mocap_face', '表情与眼神', '跟着视频里的人做表情、看方向', includeFace, setIncludeFace)}
+        {!file && toggle('mocap_face', '表情与眼神', '跟着视频里的人做表情、看方向', includeFace, setIncludeFace)}
         {toggle('mocap_anime', '二次元修正', '按二次元角色的身形修正动作', animeStyle, setAnimeStyle)}
         {file &&
           row(
@@ -419,7 +434,7 @@ export function MocapTry(p: MocapTryProps) {
             {liveActive ? (
               <WhiteCapsule label="停止跟跳" icon="stop" size="lg" onClick={() => stopLiveStream(true)} />
             ) : (
-              <Btn variant="primary" icon="bolt" onClick={() => void startLive()}>
+              <Btn variant="primary" icon="bolt" loading={starting} onClick={() => void startLive()}>
                 开始实时跟跳
               </Btn>
             )}
@@ -448,7 +463,7 @@ export function MocapTry(p: MocapTryProps) {
               <DarkRow
                 mark="ok"
                 title={`${now.clip.seconds.toFixed(1)} 秒 │ ${now.clip.engine}`}
-                sub={`面部 ${now.clip.faceFrames} 帧 │ 自碰撞 ${now.clip.quality.self_collision_frames ?? 0} │ 指畸变 ${Number(now.clip.quality.finger_lateral_max_deg ?? 0).toFixed(1)}°`}
+                sub={`自碰撞 ${now.clip.quality.self_collision_frames ?? 0} │ 指畸变 ${Number(now.clip.quality.finger_lateral_max_deg ?? 0).toFixed(1)}°`}
               />
               <div className={styles.keys}>
                 <WhiteCapsule label="播放" icon="play" tone="accent" size="lg" onClick={() => play(now.clip.id)} />

@@ -5,6 +5,7 @@ import type { VisualStateKey } from '../../domain/states';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
+import { usePlugins } from '../../shell/plugins';
 import { Btn, CharacterArt, ErrBar, Field, Select } from '../../ui';
 import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
 import { failure, readCatalog, saveModels } from '../settings/api';
@@ -295,6 +296,7 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
   const quick = o.hotkeys.hk_quick ?? String(model.value('hk_quick') ?? '');
   const { voice, voiceSource: source } = g.ctx.diag;
   const [voiceTone, voiceLabel]: [VisualStateKey, string] = voice ? voiceLamp(voice, null) : ['idle', '仅文字回复'];
+  const voicePlugin = usePlugins().voice;
   const lines: Array<[string, ReactNode, ReactNode]> = [
     ['角色', her ? <StatusLamp size="sm" state={DESK[o.desk][0]} label={o.desk === 'here' ? `${her.name} 已在桌面运行` : `${her.name} │ ${DESK[o.desk][1]}`} /> : <StatusLamp size="sm" state="idle" label="未选择角色" />, !her && <Btn variant="link" onClick={() => goto(1)}>导入</Btn>],
     [
@@ -305,14 +307,17 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
     [
       labelOf('mute'),
       her && !her.voice ? <StatusLamp size="sm" state="idle" label="无配套声线（仅文字）" />
-        : !g.talks ? <StatusLamp size="sm" state="idle" label="仅文字回复" />
+        : !g.talks || model.value('mute') === true ? <StatusLamp size="sm" state="idle" label="仅文字回复" />
+        : !voicePlugin ? <StatusLamp size="sm" state="stopped" label="语音未开启" />
         : <StatusLamp size="sm" state={voiceTone} label={voiceTone === 'ok' ? `${voiceSource(source?.provider ?? 'none') ?? labelOf('tts')}已就绪` : voiceLabel} />,
       null,
     ],
     [
       '按住语音输入',
-      !g.talks ? <StatusLamp size="sm" state="stopped" label="对话未启用" /> : missing.length ? <StatusLamp size="sm" state="waiting" label={`缺少${missing.map((p) => p.label).join('、')}权限`} /> : <StatusLamp size="sm" state="ok" label="已就绪" />,
-      g.talks && missing.length > 0 && <Btn variant="link" onClick={() => goto(3)}>前往授权</Btn>,
+      !g.talks ? <StatusLamp size="sm" state="stopped" label="对话未启用" />
+        : !voicePlugin ? <StatusLamp size="sm" state="stopped" label="语音未开启" />
+        : missing.length ? <StatusLamp size="sm" state="waiting" label={`缺少${missing.map((p) => p.label).join('、')}权限`} /> : <StatusLamp size="sm" state="ok" label="已就绪" />,
+      g.talks && voicePlugin && missing.length > 0 && <Btn variant="link" onClick={() => goto(3)}>前往授权</Btn>,
     ],
   ];
   return (

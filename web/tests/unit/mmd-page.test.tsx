@@ -13,6 +13,7 @@ import { MmdPage } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
 import { createAppRouter } from '../../src/shell/router';
 import { stubMatchMedia } from './mediaStub';
+import { pluginsOn, pluginsReset } from './plugins';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -677,5 +678,29 @@ describe('MMD page · detail and playhead', () => {
     await push({ id: 'mmd_dance_1', tS: 1, durationS: long, paused: false });
     expect(timeline().querySelector<SVGElement>('[data-lane="face"] svg')!.style.width).toBe('50%');
     expect(timeline().querySelector<SVGElement>('[data-lane="bgm"] svg')!.style.width).toBe('50%');
+  });
+});
+
+describe('MMD page · 视频复刻', () => {
+  afterEach(() => pluginsReset());
+
+  it('keeps a capture that ends while 舞蹈库 is shown: back on 视频复刻 its clip is there', async () => {
+    pluginsOn('motion_capture');
+    const up = { mode: 'url' as const, url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' };
+    vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: up, tts_api: up, tts_openai: up, motion: up, mocap: up, llm: up });
+    vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-a', displayName: 'a.mp4' });
+    let done: (r: Awaited<ReturnType<AgenticComplexBridge['mocap']['captureVideo']>>) => void = () => {};
+    vi.spyOn(bridge.mocap, 'captureVideo').mockImplementation(() => new Promise((r) => (done = r)));
+    await mount('&view=mocap', false);
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    await click(within(await screen.findByRole('radiogroup', { name: '视频来源' })).getByRole('radio', { name: '本地视频' }));
+    await click(screen.getByRole('button', { name: '选择视频…' }));
+    await screen.findByText('a.mp4');
+    await click(screen.getByRole('button', { name: /开始提取/ }));
+    await click(tab('舞蹈库'));
+    await act(async () => done({ ok: true, id: 'mc-1', seconds: 2, frames: 60, engine: 'instant', hasHands: true, hasFace: false, faceFrames: 0, quality: {}, timingMs: {} }));
+    await click(tab('视频复刻'));
+    expect(await screen.findByRole('group', { name: '提取的动作' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /开始提取/ })).toBeNull();
   });
 });

@@ -145,6 +145,10 @@
   color: var(--ef-text-1);
 }
 
+.lib[hidden] {
+  display: none;
+}
+
 /* The search, then 导入 MMD… at the right. */
 .find {
   display: flex;

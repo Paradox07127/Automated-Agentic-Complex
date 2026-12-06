@@ -278,7 +278,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
             )}
           </div>
           <Panel tabs={TABS} value={tab} onTab={(id) => setTab(id as MmdTab)} pane="mmd">
-            {lib ? (
+            {lib && (
               <>
                 <section className={styles.lib} aria-label="MMD 舞蹈库">
                   <div className={styles.find}>
@@ -321,11 +321,11 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
                 </section>
                 {band && <Setlist who={ch.name} cards={cards} list={setlist} blocked={playOff} />}
               </>
-            ) : (
-              <section className={styles.lib} aria-label="视频复刻">
-                {noCharacter ? <p className={styles.why}>{noCharacter}</p> : <MocapTry character={current} toast={toast} />}
-              </section>
             )}
+            {/* Kept mounted under 舞蹈库 so a capture still running lands its clip here. */}
+            <section className={styles.lib} aria-label="视频复刻" hidden={lib}>
+              {noCharacter ? <p className={styles.why}>{noCharacter}</p> : <MocapTry character={current} toast={toast} hidden={lib} />}
+            </section>
           </Panel>
           {lib && (
             <div className={styles.deck} data-theme="dark" role="group" aria-label="桌面演出">

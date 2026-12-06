@@ -238,11 +238,19 @@ describe('diag model', () => {
     expect(issuesOf(CAPABILITIES).map((i) => [i.id, i.to])).toEqual([['voice', { page: 'settings', group: 'speak', item: 'tts' }]]);
   });
 
-  it('a configured quiet_hours list is not a hold; the panel notes it apart', () => {
-    const gate = { ...DIAG_STATE.gate, quiet_hours: [[22, 8]] as [number, number][] };
-    expect(gateHolds(gate)).toEqual([]);
-    render(<GatePanel waiting={[]} gate={gate} />);
+  it('a quiet period holds lines only while it covers now, across midnight too; the panel says whether one is on', () => {
+    const gate = { ...DIAG_STATE.gate, quiet_hours: [[22 * 60, 8 * 60]] as [number, number][] };
+    expect(gateHolds(gate, new Date(2026, 11, 6, 23, 0))).toEqual(['免打扰时段中']);
+    expect(gateHolds(gate, new Date(2026, 11, 6, 7, 59))).toEqual(['免打扰时段中']);
+    expect(gateHolds(gate, new Date(2026, 11, 6, 8, 0))).toEqual([]);
+    delete window.agenticComplex;
+    const at = new Date(NOW);
+    const m = at.getHours() * 60 + at.getMinutes();
+    render(<GatePanel waiting={[]} gate={{ ...gate, quiet_hours: [[m + 1, m + 2]] }} />);
     expect(screen.getByText('免打扰时段').nextElementSibling?.textContent).toBe('已设置');
+    cleanup();
+    render(<GatePanel waiting={[]} gate={{ ...gate, quiet_hours: [[m, m + 1]] }} />);
+    expect(screen.getByText('免打扰时段').nextElementSibling?.textContent).toBe('生效中');
   });
 
   it('draws today’s model calls by channel and by call', () => {

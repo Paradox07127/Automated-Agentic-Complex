@@ -8,6 +8,7 @@ import { stepMarks } from '../../src/pages/onboarding/marks';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import type { WireCatalog } from '../../src/pages/settings/wire';
+import { pluginsReset } from './plugins';
 
 const LOCAL_KERNELS = [
   { backend: 'codex', acp_agent: null, name: 'Codex', version: '0.130.0' },
@@ -37,7 +38,7 @@ let runtimePuts: unknown[];
 /** `bridge`: harness_bridge is saved on, so the runtime's kernel (Codex) runs; `testGate`: POST /model/test answers once it resolves. */
 function install(
   over: Partial<OnboardingOps> = {},
-  opts: { testOk?: boolean; tokenSet?: boolean; chatgpt?: boolean; local?: boolean; bridge?: boolean; testGate?: Promise<void>; accountFails?: boolean } = {},
+  opts: { testOk?: boolean; tokenSet?: boolean; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; bridge?: boolean; testGate?: Promise<void>; accountFails?: boolean } = {},
 ) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   if (opts.bridge) void fake.settings.save({ 'plugins.harness_bridge': true });
@@ -75,8 +76,9 @@ function install(
       diagReads += 1;
       return fake.agentd.request(method, path, body).then((r) => {
         const d = r.body as { connections?: { tts?: Record<string, unknown> } };
-        if (opts.tokenSet === undefined || !d.connections?.tts) return r;
-        return { ...r, body: { ...d, connections: { ...d.connections, tts: { ...d.connections.tts, token_set: opts.tokenSet } } } };
+        if ((opts.tokenSet === undefined && !opts.tts) || !d.connections?.tts) return r;
+        const tts = { ...d.connections.tts, ...(opts.tokenSet !== undefined && { token_set: opts.tokenSet }), ...opts.tts };
+        return { ...r, body: { ...d, connections: { ...d.connections, tts } } };
       });
     }) as AgenticComplexBridge['agentd']['request'],
   };
@@ -116,6 +118,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;
+  pluginsReset();
 });
 
 describe('onboarding page', () => {
@@ -351,6 +354,55 @@ describe('onboarding page', () => {
     fireEvent.click(within(key()).getByRole('button', { name: '保存' }));
     await act(async () => {});
     expect(modelPosts).toEqual([{ provider: 'openai' }]);
+  });
+
+  it('完成 says 仅文字回复 for her voice once 声音 picked 只显示文字', async () => {
+    install({}, { tts: { state: 'ready', reason: null, provider: 'local-gsv' } });
+    mount();
+    await roster();
+    await toStep(3);
+    fireEvent.click(await screen.findByRole('radio', { name: '只显示文字' }));
+    await toStep(4);
+    const row = (await screen.findByText('语音输出')).parentElement as HTMLElement;
+    await waitFor(() => expect(row.textContent).toContain('仅文字回复'));
+  });
+
+  it.each([
+    ['a voice whose base model is not downloaded', { state: 'cold', reason: 'base_absent', provider: 'local-gsv' }, false],
+    ['a muted voice', { state: 'ready', reason: null, provider: 'local-gsv' }, true],
+  ])('跳过引导 counts %s as 仅文字回复', async (_, tts, mute) => {
+    install({}, { tts });
+    mount();
+    await roster();
+    await toStep(3);
+    if (mute) {
+      const text = await screen.findByRole('radio', { name: '只显示文字' });
+      fireEvent.click(text);
+      await waitFor(() => expect(text.getAttribute('aria-checked')).toBe('true'));
+    }
+    fireEvent.click(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '跳过引导' }));
+    const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
+    expect(paper.textContent).toContain('对话已启用');
+    expect(paper.textContent).toContain('仅文字回复');
+  });
+
+  it('with the voice plug-in off 声音 offers no 按住说话 rows, and 完成 and 跳过 do not call it ready', async () => {
+    install();
+    const shell = window.agenticComplex!;
+    const onState = shell.desktop.onState;
+    shell.desktop = { ...shell.desktop, onState: (cb) => onState((s) => cb({ ...s, plugins: s.plugins.filter((p) => p !== 'voice') })) };
+    mount();
+    await roster();
+    await toStep(3);
+    expect(guide().textContent).toContain('在「设置」里开启「语音」后可设置：角色念出回答、按住说话');
+    expect(screen.queryByRole('group', { name: '按住语音输入' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '令牌' })).toBeNull();
+    await toStep(4);
+    const row = (await screen.findByText('按住语音输入')).parentElement as HTMLElement;
+    expect(row.textContent).toContain('语音未开启');
+    fireEvent.click(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '跳过引导' }));
+    const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
+    expect(paper.textContent).toContain('按住语音输入暂未启用');
   });
 
   it('跳过引导 asks on white paper, then ends the guide', async () => {
