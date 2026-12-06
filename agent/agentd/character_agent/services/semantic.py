@@ -225,7 +225,8 @@ class SemanticService:
                 knowledge.observation_briefs = None  # derived reports never feed their own analysis
             card, _ = bound(s.characters.load_card(cid), effective(s, cid))
             reply = c.reply_language.current(settings['reply_language'])
-            system = thought_persona(called(localized(card, reply), settings['user_title'])) if purpose == 'thought' else \
+            title = None if s.memory is None else s.memory.title()
+            system = thought_persona(called(localized(card, reply), title)) if purpose == 'thought' else \
                 'You run a background analysis; a program parses your output.'
             needs = CONTEXT.get(purpose, ())
             system += ('\n<semantic_task>\nPurpose: ' + purpose + '. The user message is a JSON object: evidence is the material '
@@ -236,7 +237,7 @@ class SemanticService:
                 'Base conclusions only on the material and tool results. Put trust in the authority field; '
                 'leave a field without support empty.\n'
                 'Return exactly one JSON object, with no explanation or code fence around it.\n</semantic_task>')
-            system += '\n' + addressed(instructions, called(card, settings['user_title']))
+            system += '\n' + addressed(instructions, called(card, title))
             if purpose in SHOWN and reply:
                 system += (f'\nWrite the free-text values in {language.SUPPORTED[reply]}; keep JSON keys, enum values, ids, '
                            'names and verbatim quotes as they are.')

@@ -3,6 +3,7 @@ import datetime
 import secrets
 
 from brain.language import localized
+from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
 from daemon.constants import FEEDBACK
 from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
@@ -41,7 +42,14 @@ class RitualsGlueMixin:
         card = self.characters.load_card(self.character)
         agent = self.character_agent
         language = agent.reply_language.current(agent.settings.snapshot()["reply_language"]) if agent else None
-        text = pick_line(card, event, language or BASE_LANGUAGE, self._last_scripted.get((self.character, event)))
+        language = language or BASE_LANGUAGE
+        title = None if self.memory is None else self.memory.title()
+        own = persona.localized(card, language).get("user_title", "")
+        if title is not None and len(own) >= 2:
+            # The card's lines spell its own title; they call the user by the name in memory instead.
+            card = {**card, "lines": {event: [{code: text.replace(own, title) for code, text in entry.items()}
+                                              for entry in card.get("lines", {}).get(event, [])]}}
+        text = pick_line(card, event, language, self._last_scripted.get((self.character, event)))
         return (event, text) if text is not None else None
 
     def tap(self, count=1, region=None):

@@ -94,7 +94,6 @@ const RAW: Raw[] = [
   ['mute', 'speak', '语音', '语音输出', '静音 只显示文字 仅文字 语音 语音播报'],
   ['tts', 'speak', '语音', '语音合成', 'tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接'],
   ['replyLang', 'general', '语言', '回复语言', '回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言'],
-  ['userTitle', 'general', '称呼', '怎么称呼你', '称呼 名字 昵称 叫我 管理员 user_title'],
   ['speakWhen', 'speak', '主动交互', '主动交互', '主动发言 主动提示 仅响应对话 自动触发'],
   ['proactive', 'speak', '主动交互', '主动交互频率', '主动程度 频率 均衡 高频 静默'],
   ['quiet_hours', 'speak', '主动交互', '免打扰时段', '勿扰 夜间 时段 添加时段'],

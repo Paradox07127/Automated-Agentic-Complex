@@ -35,10 +35,9 @@ class CharacterSwitchMixin:
                 "affects_behavior": self.state_affects}
 
     def user_title(self):
-        """How the prompts name the user: the user's own setting, else the shown character's card's user_title in the
+        """How the prompts name the user: the name in memory, else the shown character's card's user_title in the
         reply language, else "the user"."""
-        agent = self.character_agent
-        title = None if agent is None else agent.settings.snapshot().get("user_title")
+        title = None if self.memory is None else self.memory.title()
         card = persona.localized(self.characters.load_card(self.character), self.reply_language_code())
         return persona.prompt_user(persona.called(card, title))
 

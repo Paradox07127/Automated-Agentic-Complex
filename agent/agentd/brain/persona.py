@@ -44,7 +44,7 @@ GAME_MOTION_RULE = ("You also have a body on the desktop: a marker [motion:phras
 # The language the cards are written in (brain.language code), and the fields an `i18n` entry may give per reply language.
 BASE_LANGUAGE = "zh-Hans"
 LOCALIZED = ("name", "user_title", "examples", "catchphrases", "tone_rules", "familiarity_rules", "post_history_instructions")
-# Follows the card's post_history_instructions, the last words before the user's, while the user set how to be called.
+# Follows the card's post_history_instructions, the last words before the user's, while memory holds the user's name.
 CALLED_RULE = ("The user wants to be called \"{title}\": address and refer to them only as \"{title}\", also where your "
                "character text calls them otherwise. A title that names a role in your own story stays as it is.")
 
@@ -58,7 +58,7 @@ def localized(card, language):
 
 
 def called(card, title):
-    """card naming the user title, the user's own setting, in place of its user_title, with CALLED_RULE after its
+    """card naming the user title, the name in memory (Memory.title), in place of its user_title, with CALLED_RULE after its
     post_history_instructions; title None keeps card. Apply after localized, whose user_title it overrides."""
     if title is None:
         return card

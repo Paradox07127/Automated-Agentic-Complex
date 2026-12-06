@@ -8,6 +8,7 @@ import test_route_registry
 import test_server
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
+from personal.memory import Memory
 from personal.rituals import Rituals
 from test_rituals import at
 
@@ -85,6 +86,19 @@ class ScriptedLinesTest(unittest.TestCase):
             finally:
                 self.server.rituals = None
                 db.close()
+
+    def test_a_line_calls_the_user_by_the_name_in_memory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = open_store(Path(tmp) / "agentd.sqlite")
+            self.addCleanup(db.close)
+            self.server.memory = Memory(db)
+            self.addCleanup(setattr, self.server, "memory", None)
+            self.card = {"user_title": "管理员", "post_history_instructions": "", "lines": {"tap": [{"en": "管理员, hello."}]}}
+            self.assertEqual(self.tap(), "管理员, hello.")
+            self.server.memory.add("小林", "confirmed_by_user", kind="name", manual=True)
+            self.assertEqual(self.tap(), "小林, hello.")
+            self.card = {"user_title": "你", "post_history_instructions": "", "lines": {"tap": [{"en": "你好。"}]}}
+            self.assertEqual(self.tap(), "你好。")
 
     def test_gift_answers_with_the_same_line_id_as_the_bubble(self):
         status, gift = self.request("POST", "/interaction/gift", {})

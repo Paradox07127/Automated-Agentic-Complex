@@ -441,6 +441,14 @@ class Memory:
     def active(self, sources=None, *, owner=None):
         return self._records('active', sources, owner=owner)
 
+    def title(self):
+        """How every character calls the user: the text of the first active shared trusted name fact, else None."""
+        with self.lock:
+            row = self.db.execute(f"SELECT text FROM facts WHERE kind = 'name' AND state = 'active' AND owner IS NULL"
+                                  f" AND source IN ({', '.join('?' * len(TRUSTED))}) ORDER BY recorded_at, id",
+                                  TRUSTED).fetchone()
+        return None if row is None else row[0]
+
     def visible(self, character_id):
         return self._records('active', where=" AND (owner IS NULL OR owner=?)", args=(character_id,))
 

@@ -83,7 +83,7 @@
                    "sessions[].tool_category", "sessions[].tool_target", "sessions[].last_tool_name", "sessions[].last_tool_target", "sessions[].origin", "character", "switching", "reply_language", "observation.paused_until",
                    "observation.quiet_until", "avatar.reason"],
     "character-state.json": ["character_id", "energy", "valence", "engagement", "activity", "labels"],
-    "character-runtime.json": ["executable", "effort", "scope_id", "workspace_dir", "user_title", "error", "daily_budget_usd", "daily_token_cap","routes.*.acp_agent", "routes.*.model", "routes.*.effort",
+    "character-runtime.json": ["executable", "effort", "scope_id", "workspace_dir", "error", "daily_budget_usd", "daily_token_cap","routes.*.acp_agent", "routes.*.model", "routes.*.effort",
                                "routes.*.error", "available_backends[].reason", "installed_runtimes[].reason",
                                "installed_runtimes[].login_command", "selected_runtime", "selected_runtime.reason",
                                "selected_runtime.login_command", "capabilities.tool_inventory_verified",

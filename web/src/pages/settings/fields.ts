@@ -36,7 +36,6 @@ export const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> 
   workspace: 'workspace_dir',
   replyLang: 'reply_language',
   piApproval: 'pi_tool_approval',
-  userTitle: 'user_title',
   capUsd: 'daily_budget_usd',
   capTokens: 'daily_token_cap',
   unpricedIn: 'unpriced_usd_per_mtok',
@@ -116,9 +115,6 @@ export const ARCHIVE: Opt[] = [
   { value: '30d', label: '30 天' },
   { value: 'keep', label: '长期保留' },
 ];
-
-/** settings.py USER_TITLE_MAX: the characters 怎么称呼你 takes. */
-export const USER_TITLE_MAX = 10;
 
 export const REPLY_LANGUAGE: Opt[] = [
   { value: 'auto', label: '跟随对话' },
@@ -279,8 +275,8 @@ export function runtimeBody(w: WireRuntimePublic, changes: Vals, handles: Handle
   const patch: Record<string, unknown> = {};
   for (const [id, v] of Object.entries(changes)) {
     const key = RUNTIME_FIELD[id];
-    // The effort select's '' is 应用默认 and an empty 怎么称呼你 each character's own way, which agentd stores as null.
-    if (key && key !== 'routes' && key !== 'unpriced_usd_per_mtok') patch[key] = key === 'effort' || key === 'user_title' ? v || null : (handles[id] ?? v);
+    // The effort select's '' is 应用默认, which agentd stores as null.
+    if (key && key !== 'routes' && key !== 'unpriced_usd_per_mtok') patch[key] = key === 'effort' ? v || null : (handles[id] ?? v);
   }
   // `routes` is written whole: the changed cells over the saved rows.
   if (Object.keys(changes).some((id) => RUNTIME_FIELD[id] === 'routes')) patch.routes = routesBody({ ...runtimeVals(w), ...changes });

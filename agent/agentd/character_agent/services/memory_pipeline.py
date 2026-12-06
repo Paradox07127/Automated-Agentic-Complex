@@ -25,6 +25,7 @@ memories hold only lasting content: stable personal facts, clear preferences, re
 - Not kept: what they had for lunch today, asking you to open the terminal this time, a window title, a one-off command or temporary path, a behavior seen once.
 An observed habit can become a memory with kind=preference and authority=observed_context, such as "still writing code after 11 pm"; when it matches a habit in existing, use same_as and the system counts it across days. fact and experience do not need the user to say "remember"; a lasting fact backed by source text can be written; the work process itself still goes into the results, experience and context of projects.
 Set scope=shared for general facts about the user's preferences, schedule, work, people and life. Set scope=character only for things between this character and the user: their nicknames, promises, private jokes, or private instructions about how she should treat them. Cite her conversation for a character memory.
+How the user asks to be called, such as "叫我小林就行", is kind=name with scope=shared, since every character calls them so: text is only the bare title (小林, not "the user wants to be called 小林"), and the quote is the user's own sentence that asks for it, with the title in it. A name the assistant or someone else uses, or another person's name, is not one.
 Do not widen time ranges: one "Friday" cannot become "every Friday", and one agreement cannot become periodic, daily or a lasting habit; keep a period only when the source states it.
 Trust goes in the authority field (asserted_by_user | observed_context | inferred_hypothesis), not in the text; the text states the content directly, with no notes like "maybe", "unverified" or "this is not a preference"; what you are unsure of is not written.
 When sources contradict each other, recent outweighs old, and the user's own words beat the assistant's words and observations; when the user changes their mind, write the new version and do not point same_as at the old fact.
@@ -33,7 +34,7 @@ Return JSON: {"title":"concrete matter","summary":"informative complete summary"
 "projects":[{"subject":"matter","goal":"goal","constraints":["constraint"],
 "decisions":[{"decision":"decision","reason":"reason"}],"outcome":"result",
 "unresolved":["open issue"],"next_steps":["next step"],"evidence":["source_id"]}],
-"memories":[{"scope":"shared|character","kind":"fact|preference|experience|agreement","text":"complete knowledge","confidence":0.0,
+"memories":[{"scope":"shared|character","kind":"fact|preference|experience|agreement|name","text":"complete knowledge","confidence":0.0,
 "authority":"asserted_by_user|observed_context|inferred_hypothesis",
 "evidence":[{"source_id":"source id","quote":"verbatim text from that source"}]}],
 "no_new_knowledge":false}.
@@ -297,7 +298,7 @@ class MemoryPipeline:
         accepted, rejected = [], []
         for item in proposed:
             reason, supports = None, []
-            if not isinstance(item,dict) or item.get('scope') not in ('shared','character') or item.get('kind') not in ('fact','preference','experience','agreement') \
+            if not isinstance(item,dict) or item.get('scope') not in ('shared','character') or item.get('kind') not in ('fact','preference','experience','agreement','name') \
                     or not isinstance(item.get('text'),str) or not 2 <= len(item['text'].strip()) <= 2000:
                 reason = 'invalid_memory_record'
             elif HEDGE.search(item['text']):
@@ -317,13 +318,19 @@ class MemoryPipeline:
                     reason = 'missing_character_evidence'
                 if reason is None and unsupported_recurrence(item['text'], [quote for _,quote in supports]):
                     reason = 'unsupported_memory_recurrence'
+                if reason is None and item['kind'] == 'name':
+                    if item['scope'] != 'shared':
+                        reason = 'name_not_shared'
+                    elif not any(asserted_user_quote(src,quote,quote) and item['text'].strip() in quote for src,quote in supports):
+                        reason = 'name_not_from_user'
             if reason:
                 rejected.append({'proposal':item,'reason':reason}); continue
             # Execution checks certify the task's declared checks, not an LLM's
             # interpretation of its result or a user preference inferred from it.
-            user_assertion = any(asserted_user_quote(src,item['text'],quote) for src,quote in supports)
+            named = item['kind'] == 'name'  # the user's own request, checked above
+            user_assertion = named or any(asserted_user_quote(src,item['text'],quote) for src,quote in supports)
             observed = any(src.get('kind') == 'authorized_observation' for src,quote in supports)
-            source = 'asserted_by_user' if user_assertion else 'observed_context' if observed else 'inferred_hypothesis'
+            source = 'confirmed_by_user' if named else 'asserted_by_user' if user_assertion else 'observed_context' if observed else 'inferred_hypothesis'
             state = 'active' if user_assertion else 'candidate'
             confidence = item.get('confidence')
             confidence = confidence if type(confidence) in (int,float) and 0 <= confidence <= 1 else 0
@@ -370,12 +377,22 @@ class MemoryPipeline:
                     if old is None:
                         old = next((row for row in db.execute("SELECT fact_id,version,text,state FROM facts WHERE kind=? AND owner IS ? AND state IN ('active','candidate')", (item['kind'],owner))
                                     if normalized_text(row[2]) == normalized_text(text)), None)
+                    renamed = None
+                    if old is None and item['kind'] == 'name':
+                        # One name at a time: a new one is the next version of the current one.
+                        old = renamed = db.execute("SELECT fact_id,version FROM facts WHERE kind='name' AND owner IS NULL AND state='active'").fetchone()
                     if old and memory._locked(old[0]):
                         findings['rejected'].append({'proposal':item,'reason':'memory_locked'}); continue
                     evidence = ([f'episode:{episode}@{time.strftime("%Y-%m-%d",time.localtime(self.clock()))}'] if episode else []) + ['agent_run:'+run['run_id']]
                     supported = {ref['source_id'] for ref in item['evidence']}
                     sightings = [src for src in sources if src['source_id'] in supported]
-                    if old:
+                    if renamed:
+                        ident, version = renamed[0], renamed[1]+1
+                        db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=? AND state='active')", (ident,))
+                        db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state='active'", (ident,))
+                        memory._insert(ident,version,'name',text,item['source'],json.dumps(evidence),None,by='pipeline')
+                        memory._sight(ident, sightings, item['confidence'])
+                    elif old:
                         ident, version = old[:2]
                         memory._sight(ident, sightings, item['confidence'])
                         prior, trust = db.execute("SELECT evidence,source FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()

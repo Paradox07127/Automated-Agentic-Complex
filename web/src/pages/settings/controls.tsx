@@ -58,12 +58,11 @@ export function useControls() {
       />
     ),
     /** Free text written on blur or Enter (model ids, URLs). */
-    text: (id: string, label: string, placeholder?: string, dis?: boolean, maxLength?: number) => (
+    text: (id: string, label: string, placeholder?: string, dis?: boolean) => (
       <Field
         key={`${id}:${String(v(id) ?? '')}`}
         label={label}
         placeholder={placeholder}
-        maxLength={maxLength}
         defaultValue={String(v(id) ?? '')}
         disabled={lock(id) || dis}
         onBlur={(e) => e.currentTarget.value !== String(v(id) ?? '') && model.set(id, e.currentTarget.value.trim())}
