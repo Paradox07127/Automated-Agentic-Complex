@@ -34,27 +34,23 @@ class BehaviorTest(unittest.TestCase):
         b.event("dispatch_done")
         self.assertIsNone(b.reaction(self.now + behavior.EVENT_FRESH + 1))  # too old to react to
 
-    def test_session_done_reacts_happy_once_per_event_fresh(self):
+    def test_each_session_end_reacts_once(self):
         b = self.make()
-        b.event("session_done")
+        b.event("session_done")  # one session's turn ends
         self.assertEqual(b.reaction(self.now), "happy")
-        self.now += 5
-        b.event("session_done")  # another turn ends within EVENT_FRESH of the first
         self.assertIsNone(b.reaction(self.now))
-        self.now += behavior.EVENT_FRESH
+        self.now += 5
+        b.event("session_done")  # two other sessions end, one right after the other
         b.event("session_error")
-        self.assertEqual(b.reaction(self.now), "sad")
+        self.assertEqual((b.reaction(self.now), b.reaction(self.now + 1)), ("happy", "sad"))
+        self.assertIsNone(b.reaction(self.now + 2))
 
-    def test_her_job_ends_react_once_per_event_fresh(self):
+    def test_each_of_her_job_ends_reacts_once(self):
         b = self.make()
         b.event("job_done")
-        self.assertEqual(b.reaction(self.now), "happy")
         self.now += 5
-        b.event("job_done")
-        self.assertIsNone(b.reaction(self.now))
-        self.now += behavior.EVENT_FRESH
         b.event("job_failed")
-        self.assertEqual(b.reaction(self.now), "sad")
+        self.assertEqual((b.reaction(self.now), b.reaction(self.now), b.reaction(self.now)), ("happy", "sad", None))
 
     def test_each_shown_activity_is_published_and_recorded_with_its_reason(self):
         seen = []

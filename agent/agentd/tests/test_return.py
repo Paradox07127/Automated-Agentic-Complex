@@ -300,9 +300,10 @@ class GreetPoolTest(ReturnCase):
         self.leave()
         chooser = self.spatial.chooser
         self.jump(self.left + 900)
-        chooser.starts = [chooser.clock] * 10  # the minute's budget is spent: the pool would wait
+        chooser._one_shot_playing = lambda: True  # the pool would wait for a one-shot to end
         self.left = self.now - 900
         self.assertEqual(self.back(900), [("perform", "wave")])
+        del chooser._one_shot_playing
         self.run_clock(60)
         self.assertNotIn("shrug", [(m.get("clip") or {}).get("id") for m in self.sent])
 

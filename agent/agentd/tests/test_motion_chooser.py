@@ -1,5 +1,5 @@
-"""The motion chooser on a small synthetic pack: idle tiers, events, the budget, no-repeat draws and the five random
-streams."""
+"""The motion chooser on a small synthetic pack: idle tiers, events and the edges they play on, no-repeat draws and the
+five random streams."""
 import json
 import math
 from pathlib import Path
@@ -40,14 +40,11 @@ class ChooserTest(unittest.TestCase):
         self.assertTrue(5 <= choices[0]["t_s"] <= 10 + FRAME, choices[0])
         self.assertEqual((choices[1]["clip"], choices[1]["why"]), ("base_loop", "return to base"))
 
-    def test_tier_draws_repeat_no_family_of_the_last_two_and_keep_the_budget(self):
+    def test_tier_draws_repeat_no_family_of_the_last_two(self):
         tier = [c for c in replay(MotionChooser(PACK), 240) if c["why"] == "idle.t1"]
         self.assertGreaterEqual(len(tier), 6)
         for a, b, c in zip(tier, tier[1:], tier[2:]):
             self.assertEqual(len({a["clip"], b["clip"], c["clip"]}), 3, (a, b, c))
-        # Two starts a minute: a third waits until the first is a minute old (the clock is a 32-bit sum of frames).
-        for c in tier:
-            self.assertLessEqual(sum(1 for d in tier if 0 <= c["t_s"] - d["t_s"] < 60 - FRAME), 2, c)
 
     def test_after_the_highest_tier_a_long_idle_climbs_the_tiers_again(self):
         root = tempfile.mkdtemp()
@@ -58,7 +55,6 @@ class ChooserTest(unittest.TestCase):
         table = json.loads(path.read_text(encoding="utf-8"))
         table["idle_tiers"] = [{"after_s": after, "interval_s": interval, "no_repeat": 0,
                                 "pool": [{"clip": a}, {"clip": b}]}
-                               # each tier's enter time at least 30 s after the last: the budget's two starts a minute
                                for after, interval, (a, b) in (([30, 31], [60, 60], ("nod", "shrug")),
                                                                ([60, 61], [60, 60], ("stretch", "tap")),
                                                                ([90, 91], [5, 10], ("wave", "look_left")))]
@@ -70,9 +66,8 @@ class ChooserTest(unittest.TestCase):
     def test_a_clip_the_manifest_lacks_is_never_drawn(self):
         self.assertNotIn("ghost", {c["clip"] for c in replay(MotionChooser(PACK), 240)})
 
-    def test_an_event_plays_its_pool_and_waits_out_its_cooldown(self):
-        greet = {"kind": "event", "key": "user.greet"}
-        choices = replay(MotionChooser(PACK), 4.5, [dict(greet, t_s=2), dict(greet, t_s=3)])
+    def test_an_event_plays_its_pool_and_returns_to_the_base(self):
+        choices = replay(MotionChooser(PACK), 4.5, [{"kind": "event", "key": "user.greet", "t_s": 2}])
         self.assertEqual(named(choices), [{"t_s": 2.0, "clip": "wave", "why": "user.greet"},
                                    {"t_s": 4.0, "clip": "base_loop", "why": "return to base"}])
 
@@ -490,14 +485,14 @@ class StanceTest(unittest.TestCase):
                 self.assertIsNone(chooser.path("base_loop", clip))
         self.assertIsNone(MotionChooser(pack).path("perch_loop", "base_loop"))
 
-    def test_a_held_activity_she_cannot_reach_holds_nothing_and_spends_nothing(self):
+    def test_a_held_activity_she_cannot_reach_holds_nothing(self):
         pack = stances_pack(self.root, [], {"fly": {"*": ["perch_loop"]}, "perch": {"*": ["sit_read"]}})
         for activity in ("fly", "perch"):
             with self.subTest(activity):
                 chooser = MotionChooser(pack)
                 # before her first idle tier is due
                 self.assertEqual(self.started(chooser, {"kind": "activity", "activity": activity, "mood": None}, 3), [])
-                self.assertEqual((chooser.ready(), chooser.starts), (True, []))
+                self.assertTrue(chooser.ready())
 
     def test_an_air_activity_is_on_offer_only_with_a_way_back_to_standing(self):
         up = edge("base_loop", "perch_loop", "next")
@@ -626,7 +621,7 @@ class RefusalTest(unittest.TestCase):
                 return pick
 
     def assertDrawsAsUntouched(self, chooser):
-        """Its next tier picks are those of an untouched chooser, at the same gaps: the same draws and budget."""
+        """Its next tier picks are those of an untouched chooser, at the same gaps: the same draws and clocks."""
         untouched, after = self.tier(MotionChooser(PACK), 240), self.tier(chooser, 240)
         gaps = lambda picks: [round(b["t_s"] - a["t_s"], 2) for a, b in zip(picks, picks[1:5])]  # noqa: E731
         self.assertEqual([c["clip"] for c in after[:5]], [c["clip"] for c in untouched[:5]])
@@ -953,8 +948,8 @@ class RestSpellTest(unittest.TestCase):
         choices = replay(chooser, 600)
         self.assertIn("lounge_loop", [c["clip"] for c in choices])
         tiers = [c for c in choices if c["why"].startswith("idle.t1")]
-        # the budget's two starts a minute bind before the tier's interval of 5 to 10 s
-        self.assertGreaterEqual(len(tiers), 600 / 60 * 2 - 1, named(choices))
+        # one at least each 30 s, the longest of the tier's interval
+        self.assertGreaterEqual(len(tiers), 600 / 30 - 1, named(choices))
         self.assertEqual({b["clip"] for a, b in zip(choices, choices[1:]) if a in tiers}, {"lounge_loop"})
 
     def test_an_activity_after_the_session_went_quiet_plays_no_session_pool(self):
@@ -989,7 +984,7 @@ class EventKeysTest(unittest.TestCase):
         self.assertEqual(chooser.pool("click.repeat"), [])
         self.assertEqual(chooser.set_motion_overrides({}, {"click.repeat": [{"clip": "tap", "weight": 2}]}, {}), [])
         self.assertEqual(chooser.pool("click.repeat"), [("tap", 2)])
-        self.assertEqual(chooser.pack.events["click.repeat"].cooldown_s, 10)
+        self.assertEqual(chooser.pack.events["click.repeat"].interrupt, "user")
         self.assertEqual(chooser.send({"kind": "event", "key": "click.repeat"})[0]["clip"], "tap")
         # A later set without it leaves the key empty again.
         chooser.set_motion_overrides({}, {}, {})
@@ -1025,6 +1020,64 @@ class EventKeysTest(unittest.TestCase):
         path.write_text(json.dumps(m), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "user.nope"):
             MotionChooser(pack)
+
+
+class EdgeTest(unittest.TestCase):
+    """An event clip plays when what it shows changes, not again while it holds: a session's state, the user's
+    attention, a run of clicks. The pack rows carry the timing keys packages still have; agentd does not read them."""
+
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        self.pack = root / "edges"
+        shutil.copytree(PACK, self.pack)
+        path = self.pack / "animation" / "intent-motion-map.json"
+        m = json.loads(path.read_text(encoding="utf-8"))
+        m["events"].update({
+            "session.tool": {"pool": [{"clip": "nod"}], "interrupt": "mid", "cooldown_s": 45, "repick_gap_s": [30, 60]},
+            "session.input": {"pool": [{"clip": "shrug"}], "interrupt": "mid", "cooldown_s": 10,
+                              "repick_gap_s": [10, 20]},
+            "user.hover": {"pool": [{"clip": "stretch"}], "interrupt": "low", "cooldown_s": 60},
+            "look.right": {"pool": [{"clip": "shrug"}], "interrupt": "user"},
+            "click.repeat": {"pool": [{"clip": "tap"}], "interrupt": "user", "cooldown_s": 10}})
+        m["motion_budget"] = {"idle_per_min": 4, "idle_gap_s": 10, "busy_per_min": 4, "seated_per_min": 1}
+        del m["idle_tiers"]
+        m["idle_fidget"]["interval_seconds"] = [100000, 100000]  # no fidget of her own in between
+        path.write_text(json.dumps(m), encoding="utf-8")
+
+    def picks(self, choices, prefix):
+        return [(c["t_s"], c["why"]) for c in choices if c["why"].startswith(prefix)]
+
+    def test_a_session_state_plays_one_clip_per_edge(self):
+        chooser = MotionChooser(self.pack)
+        tool = {"kind": "intent", "intent": "think", "state": "running_tool", "display_session": "s1"}
+        held = [dict(tool, t_s=t) for t in range(1, 600, 30)]  # the hooks report the state it keeps
+        self.assertEqual([why for _, why in self.picks(replay(chooser, 600, held), "session.")], ["session.tool"])
+        waits = dict(tool, state="awaiting_input", t_s=0)
+        self.assertEqual([why for _, why in self.picks(replay(chooser, 60, [waits]), "session.")], ["session.input"])
+        self.assertEqual([why for _, why in self.picks(replay(chooser, 60, [dict(tool, t_s=0)]), "session.")],
+                         ["session.tool"])
+        idle = dict(tool, intent="idle", state=None, t_s=0)  # the turn ends and a new one runs a tool
+        self.assertEqual([why for _, why in self.picks(replay(chooser, 60, [idle, dict(tool, t_s=5)]), "session.")],
+                         ["session.tool"])
+
+    def test_a_hover_reacts_once_per_region_and_at_once_on_another(self):
+        hover = lambda t, region: {"kind": "event", "key": "user.hover", "region": region, "t_s": t}  # noqa: E731
+        choices = replay(MotionChooser(self.pack), 150, [hover(1, "head_top"), hover(70, "head_top"),
+                                                         hover(140, "head_top"), hover(141, "hand_l")])
+        self.assertEqual(self.picks(choices, "user.hover"), [(1.0, "user.hover"), (141.0, "user.hover")])
+
+    def test_a_look_reacts_when_her_side_changes(self):
+        look = lambda t, side: {"kind": "event", "key": "look." + side, "t_s": t}  # noqa: E731
+        choices = replay(MotionChooser(self.pack), 40, [look(1, "left"), look(10, "left"), look(20, "right"),
+                                                        look(30, "left")])
+        self.assertEqual([why for _, why in self.picks(choices, "look.")], ["look.left", "look.right", "look.left"])
+
+    def test_a_run_of_clicks_reacts_once_and_the_next_run_again(self):
+        clicks = [1, 4, 7, 10, 13, 18.5, 19, 19.5]  # a click run of 12 s, a stop of 5.5 s, a new run
+        choices = replay(MotionChooser(self.pack), 25, [{"kind": "event", "key": "click.repeat", "t_s": t}
+                                                        for t in clicks])
+        self.assertEqual(self.picks(choices, "click.repeat"), [(1.0, "click.repeat"), (18.5, "click.repeat")])
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@
   },
   "idle_fidget": {"clips": ["nod"], "interval_seconds": [180, 360]},
   "events": {
-    "user.greet": {"pool": [{"clip": "wave"}], "interrupt": "mid", "cooldown_s": 30},
+    "user.greet": {"pool": [{"clip": "wave"}], "interrupt": "mid"},
     "click.single": {"pool": [{"clip": "tap"}, {"clip": "nod"}], "interrupt": "user"},
     "session.thinking": {"pool": [{"clip": "think_loop"}], "interrupt": "mid"},
     "session.done": {"pool": [{"clip": "cheer"}], "interrupt": "mid"},
@@ -27,8 +27,7 @@
     "look.left": {"pool": [{"clip": "look_left"}], "interrupt": "user"}
   },
   "idle_tiers": [
-    {"after_s": [5, 10], "interval_s": [5, 10], "no_repeat": 2,
+    {"after_s": [5, 10], "interval_s": [20, 30], "no_repeat": 2,
      "pool": [{"clip": "nod"}, {"clip": "shrug"}, {"clip": "stretch"}, {"clip": "ghost", "weight": 5}]}
-  ],
-  "motion_budget": {"idle_per_min": 2, "idle_gap_s": 0}
+  ]
 }

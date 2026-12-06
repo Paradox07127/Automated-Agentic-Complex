@@ -7,9 +7,7 @@ import time
 ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep", "fly", "guard")
 MOODS = ("normal", "happy", "sad", "surprised", "sleepy", "low")
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
-EVENT_FRESH = 60.0  # seconds a result may still cause a react, and the least gap between two session ends' reacts
-SESSION_ENDS = {"session_done", "session_error", "session_failed"}  # a Claude or Codex session's turn ended
-JOB_ENDS = {"job_done", "job_failed"}  # one of her own background jobs ended
+EVENT_FRESH = 60.0  # seconds a result may still cause a react
 HAPPY = {"dispatch_done", "session_done", "job_done"}
 # bundle id -> category; only the category reaches the model, never the app's window title.
 CATEGORIES = {"com.microsoft.VSCode": "coding", "com.apple.dt.Xcode": "coding", "com.todesktop.230313mzl4w4u92": "coding",
@@ -59,34 +57,29 @@ class Behavior:
         """emit(activity, mood) publishes the label; state: her CharacterState, None leaves it out; routine: her Routine,
         which a session's done offers a tea break."""
         self.emit, self.clock, self.state, self.routine = emit, clock, state, routine
-        self._event = None  # (kind, ts) of a result not yet reacted to
-        self._ended_at = {}  # "session" | "job" -> when the last such end that may react came
+        self._events = []  # (kind, ts) of each result not yet reacted to, oldest first
         self._recorded, self._recorded_at = None, None  # the last behavior.ticked attrs on_decision took, and when
         self._lock = threading.Lock()
         self.on_decision = None  # callable(kind, attrs, key); whatever it raises is dropped
 
     def event(self, kind):
         """A result: dispatch_done | dispatch_failed | session_failed from an announce, session_done | session_error
-        when the focus session ends, job_done | job_failed when one of her own jobs ends; session ends and job ends
-        each react at most once per EVENT_FRESH."""
+        when the focus session ends, job_done | job_failed when one of her own jobs ends; each call is one end and
+        calls for its own react."""
         with self._lock:
             now = self.clock()
-            group = "session" if kind in SESSION_ENDS else "job" if kind in JOB_ENDS else None
-            if group is not None:
-                if group in self._ended_at and now - self._ended_at[group] < EVENT_FRESH:
-                    return
-                self._ended_at[group] = now
-            self._event = (kind, now)
+            self._events.append((kind, now))
             if kind == "session_done" and self.routine is not None:
                 self.routine.after_celebration(now)
 
     def reaction(self, now):
-        """The mood of the react a result still fresh calls for, happy or sad, taken; None for none."""
+        """The mood of the react the oldest result still fresh calls for, happy or sad, taken; None for none."""
         with self._lock:
-            event, self._event = self._event, None
-            if event is None or now - event[1] > EVENT_FRESH:
+            self._events = [e for e in self._events if now - e[1] <= EVENT_FRESH]
+            if not self._events:
                 return None
-            return "happy" if event[0] in HAPPY else "sad"
+            kind, _ = self._events.pop(0)
+            return "happy" if kind in HAPPY else "sad"
 
     def mood(self):
         """Her sustained mood: happy while her mood is well above its baseline, else sleepy while her energy is under

@@ -2146,7 +2146,7 @@ class ChooserTest(SpatialCase):
 
     def assertSentAsUntouched(self, sent):
         """sent, tier performs, are the first tier picks of a chooser that never drew anything else, at their gaps: the
-        same draws and the same budget."""
+        same draws and the same clocks."""
         untouched = [c for c in (c for _ in range(240 * 60) for c in self.reference.tick(1 / 60)) if c["why"] == "idle.t1"]
         self.assertEqual([m["clip"]["id"] for m in sent[:4]], [c["clip"] for c in untouched[:4]])
         for (a, b), (c, d) in zip(zip(sent, sent[1:4]), zip(untouched, untouched[1:4])):
@@ -2758,7 +2758,7 @@ class LocalMotionsTest(SpatialCase):
         self.spatial.use_motion(MotionChooser(pack or self.pack))
         self.flush()
         if not enter:
-            self.spatial._enter = False  # no entrance spends the budget's start
+            self.spatial._enter = False  # no entrance
             self.run_clock(1)
 
     def within(self):
@@ -2886,13 +2886,13 @@ class LocalMotionsTest(SpatialCase):
         self.assertEqual(len(self.entrances()), 1)
         self.assertValid()
 
-    def test_her_seated_tier_clip_plays_within_the_sit_under_the_seated_budget(self):
+    def test_her_seated_tier_clip_plays_within_the_sit(self):
         self.start(enter=False)
         self.assertEqual(self.sit(), (True, None))
         sit = self.sent[-1]
         self.run_clock(59)
         self.assertEqual([(m["clip"]["id"], m["within"], m["layer"], m["trigger"]["event"]) for m in self.within()],
-                         [("sit_nod", sit["behavior_id"], "base", "idle.t2 seat tierPick")])  # one a minute
+                         [("sit_nod", sit["behavior_id"], "base", "idle.t2 seat tierPick")])
         self.assertIn(sit["behavior_id"], self.spatial.active)
         self.assertNotIn(sit["behavior_id"], [c[0] for c in self.cancels()])
         self.assertValid()
@@ -3029,7 +3029,7 @@ class LocalMotionsTest(SpatialCase):
         self.assertEqual(clips[-2:], ["base_loop", "angry_start"])  # the loop the renderer plays on is not sent again
         self.assertEqual(self.spatial.active[start["replaces"]]["spec"]["clip"], {"id": "base_loop"})
         self.busy = set()
-        self.run_clock(80)  # past the idle budget's minute
+        self.run_clock(80)
         clips = [m["clip"]["id"] for m in self.performs()]
         self.assertIn("angry_loop", clips)
         self.assertEqual(clips[clips.index("angry_loop") - 1], "angry_start")
@@ -4452,7 +4452,7 @@ class WhyTest(SpatialCase):
         self.spatial.offer(spatial._spec("sit", None, "tick", "routine:test", 0, director.POSTURE, ("user_drag",), 0.3,
                                          600.0))
         self.flush()
-        self.run_clock(90)  # past the minute of the seated budget
+        self.run_clock(90)
         self.receipt(next(m for m in self.sent if m["type"] == "sit")["behavior_id"], "completed")
         self.run_clock(5)
         self.registry.set_role_focus(role("thinking"), generation=self.generation)
