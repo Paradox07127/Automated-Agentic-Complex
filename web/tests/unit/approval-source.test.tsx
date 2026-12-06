@@ -106,9 +106,9 @@ describe('content preview', () => {
 });
 
 describe('Select', () => {
-  it('puts the chosen label, with its default mark, on the trigger title', () => {
+  it('puts the chosen label on the trigger title', () => {
     const label = '自动（优先本机 Claude / Codex 登录，API Key 备用）';
-    render(<Select label="模型服务" value="auto" defaultValue="auto" options={[{ value: 'auto', label }, { value: 'x', label: 'X' }]} />);
-    expect(screen.getByRole('button', { name: '模型服务' }).title).toBe(`${label}（默认）`);
+    render(<Select label="模型服务" value="auto" options={[{ value: 'auto', label }, { value: 'x', label: 'X' }]} />);
+    expect(screen.getByRole('button', { name: '模型服务' }).title).toBe(label);
   });
 });

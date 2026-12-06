@@ -167,7 +167,7 @@ export function gameControl(
   const options = row.options ?? [];
   if (options.length <= 3)
     return <GameSeg variant="setting" label={row.label} value={String(value)} options={options} disabled={disabled} onChange={onChange} />;
-  return <Select label={row.label} value={String(value)} defaultValue={String(row.default)} options={options} disabled={disabled} onChange={onChange} />;
+  return <Select label={row.label} value={String(value)} options={options} disabled={disabled} onChange={onChange} />;
 }
 
 /** The text of a value: an option's label, 开 / 关, or a slider reading with its unit. */

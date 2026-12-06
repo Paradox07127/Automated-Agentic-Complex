@@ -32,20 +32,16 @@ export function useControls() {
     seg: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id)) => (
       <GameSeg variant="setting" label={label} value={String(v(id) ?? '')} options={opts(id, given)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
     ),
-    select: (id: string, given?: Opt[], risky: string[] = [], dis?: boolean, label = labelOf(id)) => {
-      const d = native?.rows[id]?.default;
-      return (
-        <Select
-          label={label}
-          value={String(v(id) ?? '')}
-          defaultValue={d == null ? undefined : String(d)}
-          options={opts(id, given).map((o) => ({ value: o.value, label: o.label, risky: risky.includes(o.value) }))}
-          open={demo === 'dropdown-open' && (item ?? 'replyLang') === id}
-          disabled={lock(id) || dis}
-          onChange={(x) => model.set(id, x)}
-        />
-      );
-    },
+    select: (id: string, given?: Opt[], risky: string[] = [], dis?: boolean, label = labelOf(id)) => (
+      <Select
+        label={label}
+        value={String(v(id) ?? '')}
+        options={opts(id, given).map((o) => ({ value: o.value, label: o.label, risky: risky.includes(o.value) }))}
+        open={demo === 'dropdown-open' && (item ?? 'replyLang') === id}
+        disabled={lock(id) || dis}
+        onChange={(x) => model.set(id, x)}
+      />
+    ),
     stepper: (id: string, min: number, max: number, step: number, digits: number, format?: (n: number) => string, dis?: boolean, reason?: string) => (
       <Stepper
         label={labelOf(id)}

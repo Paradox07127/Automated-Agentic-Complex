@@ -77,6 +77,34 @@ describe('SettingRows', () => {
     expect(setMany).toHaveBeenCalledTimes(3);
   });
 
+  it('takes a typed angle for each axis of the direction ball, kept in range, with the other axis as it is', async () => {
+    const n = await demoNative(null);
+    const setMany = vi.fn(async () => true);
+    draw({ ...n, saved: { ...n.saved, 'rnd.lightPitch': 10 } }, 'render', { setMany });
+    fireEvent.click(screen.getByRole('button', { name: '水平：0°，点击输入' }));
+    const yaw = screen.getByRole('spinbutton', { name: '水平（-180–180）' });
+    fireEvent.change(yaw, { target: { value: '37.5' } });
+    fireEvent.keyDown(yaw, { key: 'Enter' });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 37.5, 'rnd.lightPitch': 10 });
+    fireEvent.click(screen.getByRole('button', { name: '俯仰：10°，点击输入' }));
+    const pitch = screen.getByRole('spinbutton', { name: '俯仰（-60–60）' });
+    fireEvent.change(pitch, { target: { value: '75' } });
+    fireEvent.blur(pitch);
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 37.5, 'rnd.lightPitch': 60 });
+    fireEvent.click(screen.getByRole('button', { name: '俯仰：60°，点击输入' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: '俯仰（-60–60）' }), { target: { value: '5' } });
+    fireEvent.keyDown(screen.getByRole('spinbutton', { name: '俯仰（-60–60）' }), { key: 'Escape' });
+    expect(setMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('names 帧率上限 60 fps with no 默认 mark', async () => {
+    const n = await demoNative(null);
+    const options = ['120', '60', '45', '30'].map((v) => ({ value: v, label: `${v} fps` }));
+    draw({ ...n, rows: { ...n.rows, 'rnd.fps': { ...n.rows['rnd.fps']!, options } } }, 'render');
+    const fps = document.getElementById('set-rnd.fps')!;
+    expect(within(fps).getByRole('button', { name: '帧率上限' }).textContent).toBe('60 fps');
+  });
+
   it('keeps the direction ball at the ends of its range', async () => {
     const n = await demoNative(null);
     const setMany = vi.fn(async () => true);

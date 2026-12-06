@@ -182,7 +182,7 @@ describe('主动 and the rows under it', () => {
     await start(false, true, true);
     await click(screen.getByRole('button', { name: '主动交互频率' }));
     const options = screen.getAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['均衡（默认）', '高频▲有风险']);
+    expect(options.map((o) => o.textContent)).toEqual(['均衡', '高频▲有风险']);
     await click(options[1]!);
     expect(save).toHaveBeenCalledWith({ proactive: 'active' });
   });

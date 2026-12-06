@@ -15,7 +15,7 @@ function ExitFade({ of }: { of: RefObject<HTMLElement | null> }) {
   return null;
 }
 
-/** 下拉：浅色胶囊，展开时灰色列表板从上方包住胶囊；默认值写「（默认）」，有风险的项加 ▲；最多显示 7 项。 */
+/** 下拉：浅色胶囊，展开时灰色列表板从上方包住胶囊；有风险的项加 ▲；最多显示 7 项。 */
 export interface SelectProps {
   /** 当前值 */
   value: string;
@@ -25,8 +25,6 @@ export interface SelectProps {
   label: string;
   /** 值前面的灰字前缀，如「排序」；只给眼睛看，读屏名仍是 label */
   prefix?: string;
-  /** 默认值，标「（默认）」 */
-  defaultValue?: string;
   /** 强制展开（演示、截图） */
   open?: boolean;
   /** 禁用 */
@@ -37,7 +35,7 @@ export interface SelectProps {
   onChange?: (value: string) => void;
 }
 
-export function Select({ value, options, label, prefix, defaultValue, open: forced, disabled, width, onChange }: SelectProps) {
+export function Select({ value, options, label, prefix, open: forced, disabled, width, onChange }: SelectProps) {
   const [current, setCurrent] = useControlled(value, onChange);
   const [openState, setOpen] = useState(false);
   const open = !!forced || openState;
@@ -47,7 +45,7 @@ export function Select({ value, options, label, prefix, defaultValue, open: forc
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
-  const text = (v: string) => `${options.find((o) => o.value === v)?.label ?? v}${v === defaultValue ? '（默认）' : ''}`;
+  const text = (v: string) => options.find((o) => o.value === v)?.label ?? v;
 
   const place = useCallback(() => {
     const d = root.current;
@@ -200,10 +198,10 @@ const PROACTIVE = [
 ];
 
 export const SelectDemos: Array<{ name: string; props: SelectProps }> = [
-  { name: 'closed', props: { label: '主动程度', value: '适中', defaultValue: '适中', options: PROACTIVE } },
-  { name: 'open', props: { label: '主动程度', value: '适中', defaultValue: '适中', open: true, options: PROACTIVE } },
+  { name: 'closed', props: { label: '主动程度', value: '适中', options: PROACTIVE } },
+  { name: 'open', props: { label: '主动程度', value: '适中', open: true, options: PROACTIVE } },
   { name: 'prefix', props: { label: '排序方式', prefix: '排序', value: 'new', width: 160, options: [{ value: 'new', label: '最新' }, { value: 'old', label: '最早' }] } },
-  { name: 'disabled', props: { label: '主动程度', value: '安静', defaultValue: '适中', disabled: true, options: PROACTIVE } },
+  { name: 'disabled', props: { label: '主动程度', value: '安静', disabled: true, options: PROACTIVE } },
   {
     name: 'long',
     props: {

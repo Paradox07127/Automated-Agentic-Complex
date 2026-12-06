@@ -17,9 +17,9 @@ describe('Select', () => {
 
   it('opens from the keyboard, moves the active option and picks with ⏎', () => {
     const onChange = vi.fn();
-    render(<Select label="主动程度" value="m" defaultValue="m" options={options} onChange={onChange} />);
+    render(<Select label="主动程度" value="m" options={options} onChange={onChange} />);
     const trigger = screen.getByRole('button', { name: '主动程度' });
-    expect(trigger.textContent).toContain('适中（默认）');
+    expect(trigger.textContent).toBe('适中');
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const list = screen.getByRole('listbox');

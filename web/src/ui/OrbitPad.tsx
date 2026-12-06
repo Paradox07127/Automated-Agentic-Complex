@@ -18,7 +18,8 @@ export interface OrbitAxis {
   format?: (v: number) => string;
 }
 
-/** 方向球：圆盘上拖动圆点同时改两根轴（x 小值在左，y 大值在上），双击归位，方向键一次走一步；role=slider。 */
+/** 方向球：圆盘上拖动圆点同时改两根轴（x 小值在左，y 大值在上），双击归位，方向键一次走一步；role=slider。
+ *  左侧读数点开可输入范围内任意值（有 stops 时取最近的一个）。 */
 export interface OrbitPadProps {
   /** 读屏名称 */
   label: string;
@@ -81,6 +82,51 @@ function at(x: OrbitAxis, y: OrbitAxis, vx: number, vy: number) {
 
 const text = (a: OrbitAxis, v: number) => a.format?.(v) ?? String(v);
 
+/** One axis's reading: click it to type a value, kept in range (with stops, the nearest stop); Enter or leaving the box commits, Escape drops it. */
+function Reading({ a, v, disabled, onCommit }: { a: OrbitAxis; v: number; disabled?: boolean; onCommit: (v: number) => void }) {
+  const [draft, setDraftState] = useState<string | null>(null);
+  // The box's text as typed, read by commit: Enter commits and the blur that follows finds nothing left to commit.
+  const typed = useRef<string | null>(null);
+  const setDraft = (s: string | null) => {
+    typed.current = s;
+    setDraftState(s);
+  };
+  const commit = () => {
+    const t = typed.current;
+    if (t === null) return;
+    setDraft(null);
+    const n = Number(t);
+    if (disabled || t.trim() === '' || !Number.isFinite(n)) return;
+    const c = clamp(n, a.min, a.max);
+    onCommit(a.stops?.length ? a.stops[nearest(a.stops, c)]! : Number(c.toFixed(6)));
+  };
+  if (draft === null)
+    return (
+      <button type="button" className={styles.value} disabled={disabled} aria-label={`${a.label}：${text(a, v)}，点击输入`} onClick={() => setDraft(String(v))}>
+        {text(a, v)}
+      </button>
+    );
+  return (
+    <input
+      className={styles.edit}
+      type="number"
+      inputMode="decimal"
+      aria-label={`${a.label}（${a.min}–${a.max}）`}
+      min={a.min}
+      max={a.max}
+      step="any"
+      value={draft}
+      autoFocus
+      onChange={(e) => setDraft(e.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') setDraft(null);
+      }}
+    />
+  );
+}
+
 const KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
@@ -135,11 +181,11 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
   const valueText = `${x.label} ${text(x, cur.x)}，${y.label} ${text(y, cur.y)}`;
   return (
     <span className={styles.pad} data-stub="OrbitPad" data-disabled={disabled || undefined}>
-      <span className={styles.read} aria-hidden="true">
-        <span>{x.label}</span>
-        <b>{text(x, cur.x)}</b>
-        <span>{y.label}</span>
-        <b>{text(y, cur.y)}</b>
+      <span className={styles.read}>
+        <span aria-hidden="true">{x.label}</span>
+        <Reading a={x} v={cur.x} disabled={disabled} onCommit={(nx) => commit(nx, cur.y)} />
+        <span aria-hidden="true">{y.label}</span>
+        <Reading a={y} v={cur.y} disabled={disabled} onCommit={(ny) => commit(cur.x, ny)} />
       </span>
       <div
         ref={disc}

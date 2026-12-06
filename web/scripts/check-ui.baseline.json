@@ -883,6 +883,9 @@
   "src/ui/OptionRow.tsx": {
     "btn": 1
   },
+  "src/ui/OrbitPad.tsx": {
+    "btn": 1
+  },
   "src/ui/Pill.module.css": {
     "fontPx": 1,
     "space": 4

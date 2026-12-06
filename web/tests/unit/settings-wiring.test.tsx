@@ -633,7 +633,7 @@ describe('回复语言', () => {
     expect(within(screen.getByRole('region', { name: '语言' })).getByRole('button', { name: '回复语言' })).toBeTruthy();
     await click(screen.getByRole('button', { name: '回复语言' }));
     const reply = screen.getByRole('listbox', { name: '回复语言' });
-    expect(within(reply).getAllByRole('option').map((o) => o.textContent?.replace('（默认）', ''))).toEqual(['跟随对话', '简体中文', 'English', '日本語', '按内核设置']);
+    expect(within(reply).getAllByRole('option').map((o) => o.textContent)).toEqual(['跟随对话', '简体中文', 'English', '日本語', '按内核设置']);
     expect(within(reply).getByRole('option', { name: /^跟随对话/ }).getAttribute('aria-selected')).toBe('true');
     await click(within(reply).getByRole('option', { name: /^按内核设置/ }));
     expect(sent('PUT', '/character/runtime')).toEqual({ reply_language: 'harness' });
