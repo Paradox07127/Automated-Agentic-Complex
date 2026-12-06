@@ -226,8 +226,8 @@ export type Overlay = PanelKind | 'resize' | 'camera' | 'control' | 'title';
  * The overlays' stacking, lowest first, as levels over the avatar window's status level (25): bubble, chip and 雷霆大字, her
  * hover buttons, the full-screen 调整大小 and 调整镜头 frames over those while they edit, the command layer and the console
  * at NSPopUpMenuWindowLevel (101), and the computer control approval over all of them. macOS keeps a higher level in
- * front. Windows has no levels: every overlay is topmost alike, a shown one stays where it was in the order, and the
- * avatar window moves to the front each time it shows, so `makeOverlay` raises the shown overlays by these levels.
+ * front. Windows has no levels: every overlay is topmost alike and a shown one stays where it was in the order, so
+ * `makeOverlay` raises the shown overlays by these levels; the avatar window goes topmost behind them.
  */
 export const OVERLAY_LEVELS: Readonly<Record<Overlay, number>> = {
   bubble: 1, chip: 1, title: 1, dock: 2, resize: 4, camera: 4, cmd: 76, console: 76, control: 77,
@@ -240,8 +240,7 @@ const overlays = new WeakSet<BaseWindow>();
 const windowsOverlays = new Map<BrowserWindow, number>();
 
 /** Windows: the shown overlays to the front, lowest level first, so a higher level ends in front. `moveTop` is the only
- *  call that does it: `showInactive` and `setAlwaysOnTop` at the same level leave a window behind the avatar's, and
- *  `focus` sends a raised one behind it again. */
+ *  call that does it: `showInactive` leaves a window where it was in the order. */
 export function raiseOverlays(): void {
   [...windowsOverlays].filter(([w]) => !w.isDestroyed() && w.isVisible()).sort((a, b) => a[1] - b[1]).forEach(([w]) => w.moveTop());
 }
@@ -259,7 +258,9 @@ export function isOverlay(win: BaseWindow): boolean {
 export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<MacAddon, 'setPreventsActivation'> | null,
   platform: ShellPlatform = shellPlatform()): void {
   overlays.add(win);
-  win.setAlwaysOnTop(true, 'status', OVERLAY_LEVELS[overlay]);
+  // On Windows Electron puts a window at 'status' (and the other macOS panel levels) behind the taskbar, out of the
+  // topmost band whenever the taskbar is not topmost, under her; 'screen-saver' is plain topmost there.
+  win.setAlwaysOnTop(true, platform === 'windows' ? 'screen-saver' : 'status', OVERLAY_LEVELS[overlay]);
   if (platform === 'windows') {
     windowsOverlays.set(win, OVERLAY_LEVELS[overlay]);
     win.on('show', raiseOverlays);

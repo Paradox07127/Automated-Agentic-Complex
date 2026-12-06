@@ -61,13 +61,15 @@ export interface LogViewProps {
   onF: (patch: Partial<LogFilters>) => void;
   onSelect: (key: string, range: boolean) => void;
   onTurn: (id: string) => void;
+  onCopy: (text: string, done: string) => void;
 }
 
-export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, onTurn }: LogViewProps) {
+export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, onTurn, onCopy }: LogViewProps) {
   const ll = useRef<HTMLDivElement>(null);
   const [folds, setFolds] = useState<ReadonlySet<string>>(new Set());
   const on = new Set(f.on ?? filledSources(logs));
   const lines = shownLines(logs, f);
+  const dirs = logs.dirs;
   const fresh = f.follow ? 0 : logs.lines.filter((l) => l.seq > f.pausedAt && on.has(l.source)).length;
   useLayoutEffect(() => {
     if (f.follow && ll.current) ll.current.scrollTop = ll.current.scrollHeight;
@@ -204,10 +206,14 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
             );
           })}
         </div>
-        {logs.dirs && (
-          <div className={ra.where} title={`${logs.dirs.support}\n${logs.dirs.web}`}>
-            <span>目录</span>…/{logs.dirs.support.split(/[\\/]/).slice(-2).join('/')}
-            <span>界面</span>{logs.dirs.web.replace(/^.*?(Library|AppData)/, '~/$1')}
+        {dirs && (
+          <div className={ra.where}>
+            <button type="button" title={dirs.support} onClick={() => onCopy(dirs.support, '已复制日志目录')}>
+              <span>目录</span>…/{dirs.support.split(/[\\/]/).slice(-2).join('/')}
+            </button>
+            <button type="button" title={dirs.web} onClick={() => onCopy(dirs.web, '已复制界面日志路径')}>
+              <span>界面</span>{dirs.web.replace(/^.*?(Library|AppData)/, '~/$1')}
+            </button>
           </div>
         )}
       </aside>

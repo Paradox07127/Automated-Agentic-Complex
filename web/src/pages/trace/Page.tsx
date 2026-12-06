@@ -361,7 +361,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
           )}
         </div>
       ) : (
-        <LogView logs={logs} f={f} sel={sel} now={now} searchRef={logSearch} turnNo={turnNo} onF={onF} onSelect={onSelect} onTurn={toTurn} />
+        <LogView logs={logs} f={f} sel={sel} now={now} searchRef={logSearch} turnNo={turnNo} onF={onF} onSelect={onSelect} onTurn={toTurn} onCopy={copy} />
       )}
     </div>
   );
