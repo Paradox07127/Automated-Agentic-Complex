@@ -24,7 +24,7 @@ export interface PreviewHost {
   sequence(clips: string[], blendSeconds: number[]): Promise<void>;
   /** `avatar.preview.onProgress`: `{fraction}` while a load builds anew, null once none does. */
   readonly progress: EventSource;
-  /** Preview `view`, its zoom clamped and its frame filled in. */
+  /** Preview `view`, its zoom and tilt clamped and its defaults filled in. */
   view(v: CameraView): void;
   /** Preview `pause`, `resume` or `seek` of the stage load; nothing without one. */
   control(c: StageControl): void;
@@ -126,12 +126,14 @@ export function previewOps(ctx: OpsContext): Ops {
       });
     },
     'avatar.preview.view': ([v]) => {
+      const pan = isObject(v) ? (v.pan ?? [0, 0]) : null;
       const frame = isObject(v) ? (v.frame ?? [0, 0, 1, 1]) : null;
-      if (!isObject(v) || !finite(v.turn) || !finite(v.zoom) || !numbers(frame, 4) || !inside(frame)) {
-        throw new BridgeFailure('invalid_args', '{turn, zoom, frame?: [x, y, w, h] inside 0–1}: finite numbers');
+      if (!isObject(v) || !finite(v.turn) || !finite(v.zoom) || !(v.tilt === undefined || finite(v.tilt)) || !numbers(pan, 2)
+        || !numbers(frame, 4) || !inside(frame)) {
+        throw new BridgeFailure('invalid_args', '{turn, tilt?, zoom, pan?: [x, y], frame?: [x, y, w, h] inside 0–1}: finite numbers');
       }
-      host('avatar.preview.view').view({ turn: v.turn as number, zoom: clamp(v.zoom as number, 0.1, 2),
-        frame: [frame[0]!, frame[1]!, frame[2]!, frame[3]!] });
+      host('avatar.preview.view').view({ turn: v.turn as number, tilt: clamp((v.tilt as number | undefined) ?? 0, -80, 80),
+        zoom: clamp(v.zoom as number, 0.1, 2), pan: [pan[0]!, pan[1]!], frame: [frame[0]!, frame[1]!, frame[2]!, frame[3]!] });
       return null;
     },
   };
