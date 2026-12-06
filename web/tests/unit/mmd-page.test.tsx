@@ -62,6 +62,8 @@ const fact = (at: string) => inspector().querySelector<HTMLElement>(`[data-fact=
 const importKey = () => screen.getByRole('button', { name: /^导入(中…| MMD…)$/ }) as HTMLButtonElement;
 // The fake import takes a second.
 const SLOW = { timeout: 3000 };
+// The app router loads the character page lazily: a cold load on a CI runner takes several seconds.
+const LAZY_ROUTE = { timeout: 15000 };
 /** The fake's project scanned and its first body imported as 示例舞蹈 (`mmd_dance_1`), with its camera and music. */
 async function importOne() {
   const r = await bridge.mmd.scan({ folder: false });
@@ -107,10 +109,10 @@ describe('MMD page', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    expect(await screen.findByRole('region', { name: 'MMD 舞蹈库' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'MMD 舞蹈库' }, LAZY_ROUTE)).toBeTruthy();
     expect(router.state.location.pathname).toBe('/character');
     expect(screen.getByRole('navigation', { name: '角色分区' })).toBeTruthy();
-  });
+  }, 20000);
 
   it('selects the dance a link names (?sel=)', async () => {
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);

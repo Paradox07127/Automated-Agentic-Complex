@@ -1,17 +1,21 @@
 # Runs the public gate profile (tools/qa/suites.json "public") from a clean checkout: no secrets, no private inputs.
 name: public-ci
 
+# The paths tools/qa/suites.json "no_suite" names select no suite, so a change to only these runs nothing.
 on:
   pull_request:
+    paths-ignore: ['docs/**', 'README.md', 'README.en.md', 'LICENSE', 'TODO.md']
   push:
     branches: [main]
+    paths-ignore: ['docs/**', 'README.md', 'README.en.md', 'LICENSE', 'TODO.md']
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A newer push to main must not cancel the run of the one before it: each commit on main keeps its result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   public-gate:

@@ -47,7 +47,7 @@
   "dev": {"from": "commit", "swap": {"web-visual": "web-smoke"}, "empty_changes": "none"},
   "release": {"from": "commit"},
   "mac": {"phases": []},
-  "public": {"phases": [{"lanes": [["c3-validate", "protocol", "xplat-guard", "py-release", "qa-unit", "repo-scan", "characters-py", "browser-unit", "motion-http", "mocap-http", "tts-unit"], ["web-ci", "web-types", "web-unit", "web-ui", "web-copy", "web-routes", "web-build"]]}]},
+  "public": {"phases": [{"lanes": [["c3-validate", "protocol", "xplat-guard", "py-release", "qa-unit", "repo-scan", "characters-py", "browser-unit", "motion-http", "mocap-http", "tts-unit"], ["web-ci", "web-types", "web-unit", "web-ui", "web-copy", "web-routes", "web-build"], ["electron-build"]]}]},
   "win-ci": {"phases": [{"lanes": [["win-sync", "protocol-win", "agentd-unit-win", "release-win", "helper-win", "electron-unit-win"]]}]}
  }
 }
