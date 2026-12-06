@@ -92,8 +92,7 @@
         "attention",
         "activity",
         "timeline",
-        "context",
-        "focusTurn"
+        "context"
       ]
     },
     "web": {

@@ -106,7 +106,7 @@ test('shellWatchers and shellRecorders share one workspace.watch registration an
       hello: null, capabilities: [], hidden: false, lastCursorHit: false,
       on: () => () => {},
       sendSurfaces: () => true, sendSurface: () => true, sendCovered: () => true, sendPassThrough: () => true,
-      setHitExclusions: () => true, cursorMoved: () => {}, sendAttentionSide: () => true,
+      setHitExclusions: () => true, cursorMoved: () => {},
     },
     cursor: () => ({ x: 0, y: 0 }),
     attention: () => ({ reflex: null, systemPaused: false, frontFullscreen: false, user: NO_ANSWER }),

@@ -41,7 +41,7 @@ test('an unknown plug-in id is tolerated; a value that is not a boolean or a `pl
 test('shellPlan: the surfaces and give-way always; screen awareness adds the recorders and the context capturer', () => {
   const plain = shellPlan(DEFAULT_PLUGINS);
   for (const s of ['surfaces', 'giveWay', 'pushToTalk'] as const) assert.ok(plain.has(s), s);
-  for (const s of ['activity', 'timeline', 'context', 'control', 'attention', 'focusTurn', 'reading', 'hooks', 'sessions'] as const) {
+  for (const s of ['activity', 'timeline', 'context', 'control', 'attention', 'reading', 'hooks', 'sessions'] as const) {
     assert.ok(!plain.has(s), s);
   }
   const none = shellPlan(Object.fromEntries(PLUGIN_IDS.map((id) => [id, false])) as Plugins);

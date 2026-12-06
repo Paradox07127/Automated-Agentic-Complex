@@ -49,14 +49,11 @@ const OPEN_STATE = mkdtempSync(join(tmpdir(), 'watchers-open-'));
 writeFileSync(join(OPEN_STATE, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
 after(() => rmSync(OPEN_STATE, { recursive: true, force: true }));
 
-/** ObservationControl.state as the tests set it. */
-interface Observed { meeting: boolean; pausedUntil: number | null }
-
-/** shellPlan with screen awareness on: the recorders and the focus turn run. */
+/** shellPlan with screen awareness on: the recorders run. */
 const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 
 function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; platform?: 'mac' | 'windows'; frontFullscreen?: boolean;
-  observation?: Observed | null; helper?: Record<string, HelperAnswer>; plan?: ReadonlySet<Subsystem>;
+  helper?: Record<string, HelperAnswer>; plan?: ReadonlySet<Subsystem>;
   user?: Partial<UserAnswer> | null } = {}) {
   let clock = 0;
   /** The sampler's last `/user/coarse` answer; null before agentd's first. */
@@ -88,7 +85,6 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
       sendPassThrough: (rects: Box[]) => { sent.push({ type: 'pass_through', body: rects }); return true; },
       setHitExclusions: () => true,
       cursorMoved: () => {},
-      sendAttentionSide: (source, kind, side) => { sent.push({ type: 'attention_side', body: { source, kind, side } }); return true; },
     },
     agentd: { request: async (method, path, json) => { posts.push([method, path, json]); return { status: 202, body: Buffer.alloc(0) }; } },
     axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(OPEN_STATE, 'blacklist.json')),
@@ -102,10 +98,6 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
     avatarHidden: () => hidden,
     setHidden: (h, reason) => { hides.push([h, reason]); hidden = h; },
     log: () => {}, linkLog: () => {},
-    // Null leaves the option out.
-    ...(o.observation !== null && { observation: () => o.observation ?? { meeting: false, pausedUntil: null } }),
-    mainHeight: () => 900,
-    wall: () => 1_000_000,
     clock: {
       now: () => clock,
       every: (ms, fn) => { const t = { ms, fn, at: clock }; timers.add(t); return () => { timers.delete(t); }; },
@@ -270,171 +262,9 @@ test('the helper\'s coordinates: macOS flips into AppKit points; Windows keeps i
   t.watchers!.stop();
 });
 
-// ---- `attention_side` with source focus
-
 /** Her body's capsule in global points: the bounds (620, 120, 160, 360), centre (700, 300). */
 const BODY = { type: 'hit_capsules', space: 'global', capsules: [{ a: [700, 200], b: [700, 400], r: 80 }] };
-/** In helper coordinates; on the 900 pt main display its AppKit centre is (150, 600), 626 pt from hers. */
-const FAR_LEFT = r(0, 100, 300, 400);
-const sides = (t: ReturnType<typeof setup>) => t.sent.filter((m) => m.type === 'attention_side').map((m) => m.body);
 
-test('a focused window far from her for 3 s turns her toward it once; the user starting to type turns her too', () => {
-  const t = setup();
-  t.hello();
-  t.message(BODY);
-  const w = t.watchers!;
-  w.sampled(sample({ ts: 0, frontBounds: FAR_LEFT }));
-  w.sampled(sample({ ts: 2.9, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(t), []);
-  w.sampled(sample({ ts: 3, frontBounds: FAR_LEFT }));
-  w.sampled(sample({ ts: 10, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(t), [{ source: 'focus', kind: 'window', side: 'left' }]);
-  t.answer({ typing: true });
-  w.sampled(sample({ ts: 11, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(t).length, 1, 'less than FOCUS_SIDE.interval after the window turn');
-  t.answer({ typing: false });
-  w.sampled(sample({ ts: 182, frontBounds: FAR_LEFT }));
-  t.answer({ typing: true });
-  w.sampled(sample({ ts: 183, frontBounds: FAR_LEFT }));
-  w.sampled(sample({ ts: 184, frontBounds: FAR_LEFT }));
-  t.answer({ typing: false });
-  w.sampled(sample({ ts: 185, frontBounds: FAR_LEFT }));
-  t.answer({ typing: true });
-  w.sampled(sample({ ts: 186, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(t).slice(1), [{ source: 'focus', kind: 'typing', side: 'left' }], 'at most once per FOCUS_SIDE.interval');
-  assert.equal('feed' in w, false, 'agentd\'s behavior events turn her no more');
-});
-
-test('without her body or without ObservationControl she does not turn; a new avatar starts without a body', () => {
-  const noBody = setup({ user: { typing: true } });
-  noBody.hello();
-  const noObservation = setup({ observation: null, user: { typing: true } });
-  noObservation.hello();
-  noObservation.message(BODY);
-  for (const t of [noBody, noObservation]) {
-    for (const ts of [0, 3, 6]) t.watchers!.sampled(sample({ ts, frontBounds: FAR_LEFT }));
-    assert.deepEqual(sides(t), []);
-  }
-  const again = setup();
-  again.hello();
-  again.message(BODY);
-  again.watchers!.sampled(sample({ ts: 0, frontBounds: FAR_LEFT }));
-  again.hello();
-  again.watchers!.sampled(sample({ ts: 3, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(again), []);
-});
-
-test('a manual or detected meeting, offstage, pause, screen awareness off, lock, sleep, secure input and an incognito front stop the turn and clear the dwell', () => {
-  const gates: [string, Parameters<typeof setup>[0], Partial<AttentionSample>][] = [
-    ['manual meeting', { observation: { meeting: true, pausedUntil: null } }, {}],
-    ['detected meeting', { user: { stage: 'quiet', doing: 'meeting' } }, {}],
-    ['offstage', { user: { stage: 'offstage' } }, {}],
-    ['paused', { observation: { meeting: false, pausedUntil: 2_000_000 } }, {}],
-    ['screen awareness off', { plan: shellPlan(DEFAULT_PLUGINS) }, {}],
-    ['locked', {}, { locked: true }],
-    ['asleep', {}, { asleep: true }],
-    ['secure input', {}, { secureInput: true }],
-    ['incognito', {}, { frontIncognito: true }],
-  ];
-  for (const [name, options, over] of gates) {
-    const t = setup({ ...options, user: { ...options!.user, typing: true } });
-    t.hello();
-    t.message(BODY);
-    const w = t.watchers!;
-    w.sampled(sample({ ts: 0, frontBounds: FAR_LEFT, ...over }));
-    w.sampled(sample({ ts: 3, frontBounds: FAR_LEFT, ...over }));
-    assert.deepEqual(sides(t), [], name);
-  }
-  // Quiet for the user's own typing is no meeting.
-  const typing = setup({ user: { stage: 'quiet', typing: true } });
-  typing.hello();
-  typing.message(BODY);
-  typing.watchers!.sampled(sample({ ts: 0, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(typing), [{ source: 'focus', kind: 'typing', side: 'left' }]);
-  // A gated sample forgets the window: after one, the dwell starts again.
-  for (const [name, , over] of gates.slice(5)) {
-    const t = setup();
-    t.hello();
-    t.message(BODY);
-    const w = t.watchers!;
-    w.sampled(sample({ ts: 0, frontBounds: FAR_LEFT }));
-    w.sampled(sample({ ts: 1, frontBounds: FAR_LEFT, ...over }));
-    w.sampled(sample({ ts: 3, frontBounds: FAR_LEFT }));
-    w.sampled(sample({ ts: 5.9, frontBounds: FAR_LEFT }));
-    assert.deepEqual(sides(t), [], name);
-    w.sampled(sample({ ts: 6, frontBounds: FAR_LEFT }));
-    assert.deepEqual(sides(t), [{ source: 'focus', kind: 'window', side: 'left' }], name);
-  }
-});
-
-test('meeting, pause and the answer are read at each sample: once they end the dwell starts', () => {
-  const observation: Observed = { meeting: true, pausedUntil: null };
-  const t = setup({ observation, user: { stage: 'quiet' } });
-  t.hello();
-  t.message(BODY);
-  const w = t.watchers!;
-  w.sampled(sample({ ts: 0, frontBounds: FAR_LEFT }));
-  w.sampled(sample({ ts: 3, frontBounds: FAR_LEFT }));
-  t.answer({ stage: 'quiet', typing: true });
-  w.sampled(sample({ ts: 3.5, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(t), [], 'meeting');
-  observation.meeting = false;
-  observation.pausedUntil = 999_000;
-  t.answer({});
-  w.sampled(sample({ ts: 4, frontBounds: FAR_LEFT }));
-  w.sampled(sample({ ts: 7, frontBounds: FAR_LEFT }));
-  w.sampled(sample({ ts: 190, frontBounds: FAR_LEFT }));
-  t.answer({ typing: true });
-  w.sampled(sample({ ts: 191, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(t), [{ source: 'focus', kind: 'window', side: 'left' }, { source: 'focus', kind: 'typing', side: 'left' }]);
-});
-
-test('the front window\'s bounds go into her capsules\' space: AppKit points on macOS, the helper\'s own pixels on Windows', () => {
-  // Helper centre (800, 300): 316 pt from her once flipped on the 900 pt display, 100 px unflipped.
-  const window = r(750, 200, 100, 200);
-  for (const [platform, want] of [['mac', [{ source: 'focus', kind: 'window', side: 'right' }]], ['windows', []]] as const) {
-    const t = setup({ platform });
-    t.hello();
-    t.message(BODY);
-    t.watchers!.sampled(sample({ ts: 0, frontBounds: window }));
-    t.watchers!.sampled(sample({ ts: 3, frontBounds: window }));
-    assert.deepEqual(sides(t), want, platform);
-  }
-});
-
-test('only the answer\'s typing coming on turns her, and none in a meeting; capsules in window space sit at her window frame', () => {
-  const observation: Observed = { meeting: false, pausedUntil: null };
-  const t = setup({ observation });
-  t.hello();
-  t.message(BODY);
-  const w = t.watchers!;
-  w.sampled(sample({ ts: 0, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(t), [], 'not typing');
-  observation.meeting = true;
-  t.answer({ stage: 'quiet', typing: true });
-  w.sampled(sample({ ts: 0.5, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(t), [], 'meeting');
-  observation.meeting = false;
-  t.answer({});
-  w.sampled(sample({ ts: 1, frontBounds: FAR_LEFT }));
-  t.answer({ typing: true });
-  w.sampled(sample({ ts: 1.5, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(t), [{ source: 'focus', kind: 'typing', side: 'left' }]);
-  // Window-space centre (100, 300) in a frame at (600, 0): global (700, 300), right of the window's 150.
-  const local = setup({ user: { typing: true } });
-  local.hello();
-  local.message({ type: 'hit_capsules', space: 'window', capsules: [{ a: [100, 200], b: [100, 400], r: 80 }] });
-  local.watchers!.sampled(sample({ ts: 0, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(local), [], 'no window frame yet');
-  local.message({ type: 'window_frame', frame: { x: 600, y: 0, w: 300, h: 600 }, viewport: 'window' });
-  local.answer({});
-  local.watchers!.sampled(sample({ ts: 1, frontBounds: FAR_LEFT }));
-  local.answer({ typing: true });
-  local.watchers!.sampled(sample({ ts: 2, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(local), [{ source: 'focus', kind: 'typing', side: 'left' }]);
-});
-
-/** Her body under TextEdit's window (AppKit 200,180 900×600) in a window viewport. */
 const COVERED = [{ type: 'window_frame', frame: { x: 600, y: 100, w: 300, h: 600 }, viewport: 'window' }, BODY];
 const press = (t: ReturnType<typeof setup>) => t.watchers!.event('input.activity', { kind: 'mouse_down' });
 

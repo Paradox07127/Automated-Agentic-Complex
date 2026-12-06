@@ -1,12 +1,11 @@
-// The surface source and the give-way loop (the core's), turning toward the user's focus, and apart from them the
+// The surface source and the give-way loop (the core's), and apart from them the
 // activity and timeline recorders, as index.ts starts them. The user's mouse presses (mouse-downs.ts) feed keep_clear's
 // `control` and `near_clicks` and `near_clicks_10s`.
 // All of them read the user's windows or input, so `--no-attention` starts none of them.
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
-import { appKitY, type AttentionSample, type HelperY, helperY, type Rect as HelperRect, type ReflexState, toAppKit } from '../../common/attention.ts';
+import { appKitY, type AttentionSample, type HelperY, helperY, type ReflexState } from '../../common/attention.ts';
 import { type Box, type Capsule, capsuleHit, capsulesBox, readCapsules } from '../../common/c3.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { FocusSide } from '../../common/focus-side.ts';
 import { ControlTargets, gap, KEEP_CLEAR, type KeepClearRect, NearClickCells, NearClickCount } from '../../common/keepclear.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { Subsystem } from '../../common/plugins.ts';
@@ -21,7 +20,7 @@ import { type SurfaceLink, type SurfacePorts, startSurfaces } from '../surfaces/
 import { TimelineRecorder } from '../timeline/recorder.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { MouseDowns } from './mouse-downs.ts';
-import { NO_ANSWER, type UserAnswer } from './sampler.ts';
+import type { UserAnswer } from './sampler.ts';
 
 /** The link's tick, which runs the `control` hover. */
 const TICK_MS = 1000 / 60;
@@ -44,7 +43,7 @@ export interface WatcherOptions {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   /** Shared `workspace.watch` broadcaster. */
   workspace: WorkspaceWatch;
-  link: SurfaceLink & { sendAttentionSide(source: string, kind: string, side: string): boolean; readonly lastCursorHit: boolean };
+  link: SurfaceLink & { readonly lastCursorHit: boolean };
   /** config.json as saved now; null when it is missing or not an object. */
   saved(): Record<string, unknown> | null;
   /** The pointer in C3 global points. */
@@ -64,14 +63,6 @@ export interface WatcherOptions {
   /** The companion log and the hostlink log. */
   log(line: string): void;
   linkLog(line: string): void;
-  /** shellPlan of the plug-ins agentd runs with, read at each use: without `focusTurn` she never turns to the focus. */
-  plan(): ReadonlySet<Subsystem>;
-  /** ObservationControl.state (`pausedUntil` in epoch milliseconds); without it she never turns to the focus. */
-  observation?(): { readonly meeting: boolean; readonly pausedUntil: number | null } | null;
-  /** The main display's height, for the front window's bounds; without it she never turns to the focus. */
-  mainHeight?(): number | null;
-  /** Epoch milliseconds; Date.now when absent. */
-  wall?(): number;
   /** Tests drive the timers; monotonic milliseconds for the surfaces. */
   clock?: { now(): number; every(ms: number, fn: () => void): () => void };
 }
@@ -106,7 +97,7 @@ const every = (ms: number, fn: () => void) => {
   return () => clearInterval(timer);
 };
 
-/** The surfaces, give-way and the focus turn, idle until the helper says hello; null with `--no-attention`. */
+/** The surfaces and give-way, idle until the helper says hello; null with `--no-attention`. */
 export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   if (o.argv.includes('--no-attention')) return null;
   const clock = o.clock ?? { now: () => performance.now(), every };
@@ -122,7 +113,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     }
     return playEnabled;
   }
-  const user = () => o.attention()?.user ?? NO_ANSWER;
   const link = o.link;
   // HostLink.Connection's: new at each hello.
   let controls = new ControlTargets();
@@ -191,10 +181,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     const b = avatar?.capsules, origin = avatar?.global ? { x: 0, y: 0 } : avatar?.frame;
     return b && origin ? { x: b.x + origin.x, y: b.y + origin.y, w: b.w, h: b.h } : null;
   };
-  const body = (): HelperRect | null => {
-    const b = bodyBox();
-    return b && { x: b.x, y: b.y, width: b.w, height: b.h };
-  };
   /** HostLink.body's hit: global point `g` is on her capsules. */
   const hitAt = (g: { x: number; y: number }): boolean => {
     const origin = avatar?.global ? { x: 0, y: 0 } : avatar?.frame;
@@ -225,28 +211,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     if (!a || (o.attention()?.systemPaused ?? false)) return;
     if (!link.hidden && a.frame && link.capabilities.includes('keep_clear')) controls.update(o.cursor(), passThrough, press, seconds());
   }
-  const wall = o.wall ?? Date.now;
-  /** The focus turn's gate: a manual or detected meeting, or agentd putting her offstage, stops it as a pause does. */
-  const observing = () => {
-    const s = o.observation?.() ?? null, u = user();
-    return s !== null && o.plan().has('focusTurn') && !s.meeting && u.doing !== 'meeting' && u.stage !== 'offstage'
-      && (s.pausedUntil === null || s.pausedUntil <= wall());
-  };
-  const focus = new FocusSide();
-  /** The answer's `typing` at the last sample. */
-  let typed = false;
-  const focusSampled = (s: AttentionSample) => {
-    const typing = user().typing, began = typing && !typed;
-    typed = typing;
-    if (!observing() || s.locked || s.asleep || s.secureInput || s.frontIncognito === true) {
-      focus.sample(null, null, null, s.ts);
-      return;
-    }
-    const mainHeight = o.mainHeight?.() ?? null;
-    const frame = s.frontBounds && mainHeight !== null ? toAppKit(s.frontBounds, mainHeight, y) : null;
-    focus.sample(s.front?.windowId ?? null, frame, body(), s.ts, (side) => o.link.sendAttentionSide('focus', 'window', side));
-    if (began) focus.typing(s.ts, (side) => o.link.sendAttentionSide('focus', 'typing', side));
-  };
   return {
     helper(running) {
       surfaces.helper(running);
@@ -258,7 +222,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     },
     sampled(s, freshWorkspace = true) {
       giveWay.sampled(s, freshWorkspace);
-      focusSampled(s);
       surfaces.sampled(s, freshWorkspace);
     },
     track: (e) => surfaces.track(e),

@@ -93,8 +93,7 @@ export const PLUGINS = [
         "attention",
         "activity",
         "timeline",
-        "context",
-        "focusTurn"
+        "context"
       ]
     },
     "web": {

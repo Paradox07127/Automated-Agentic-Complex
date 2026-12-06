@@ -797,7 +797,7 @@ const sceneSession = randomUUID();
 /** The surfaces and giving way over the helper (src/main/attention/watchers.ts), whatever the plug-ins; none with
  *  `--no-attention`. */
 const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers({
-  argv: process.argv, platform: shellPlatform(), helper, workspace: workspaceWatch, link: hostLink, saved: () => readSaved(configPath), plan,
+  argv: process.argv, platform: shellPlatform(), helper, workspace: workspaceWatch, link: hostLink, saved: () => readSaved(configPath),
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   attention: () => attention,
@@ -806,9 +806,6 @@ const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers(
   avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
   log: (line) => appendLog(config!.supportDir, 'companion', line),
   linkLog: (line) => appendLog(config!.supportDir, 'hostlink', line),
-  // Turn toward the focused window.
-  observation: () => observation?.state ?? null,
-  mainHeight: () => screen.getPrimaryDisplay().bounds.height,
 }) : null;
 /** The activity and timeline recorders (src/main/attention/watchers.ts), each running while agentd runs with its subsystem in
  *  the plan; none with `--no-attention`. */
