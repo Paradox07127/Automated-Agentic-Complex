@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 import wave
 
 from fsutil import atomic_write_json
-from voice.speech import auth_headers, connect
+from voice.speech import auth_headers, connect, read_capped
 
 LOG = logging.getLogger(__name__)
 
@@ -93,11 +93,14 @@ class VoiceTuning:
             self._characters = characters
 
 
-def _get(conn, base, token, path, query=None):
-    """GET <base><path>?query on conn: (status, body bytes); the body is read for a 200 only."""
+def _get(conn, base, token, path, query=None, capped=True):
+    """GET <base><path>?query on conn: (status, body bytes); the body is read for a 200 only, capped as read_capped
+    reads it unless capped is False."""
     conn.request("GET", f"{base}{path}" + (f"?{urlencode(query)}" if query else ""), headers=auth_headers(token))
     response = conn.getresponse()
-    return response.status, response.read() if response.status == 200 else None
+    if response.status != 200:
+        return response.status, None
+    return response.status, read_capped(response) if capped else response.read()
 
 
 def profiles(relay, character, language):
@@ -141,7 +144,7 @@ def reference_audio(relay, character, language, profile, reference_id):
     query = {"character": character, "language": language, **({"model_profile": profile} if profile else {}),
              "id": reference_id}
     try:
-        status, raw = _get(conn, relay.base, relay.token, "/reference_audio", query)
+        status, raw = _get(conn, relay.base, relay.token, "/reference_audio", query, capped=False)
     except (OSError, http.client.HTTPException):
         return "unreachable", None
     finally:

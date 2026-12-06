@@ -211,10 +211,13 @@ class CharacterSwitchMixin:
     def _follow_voice(self):
         """After a switch, outside the switch and mouth locks: a voice built for another engine than the on-screen
         character's binding asks for, or one that speaks while the provider cannot speak her or the other way round,
-        is rebuilt for her and the old one closed; otherwise the voice stays, which _swap_held retargeted."""
+        is rebuilt for her and the old one closed; otherwise the voice stays, which _swap_held retargeted. Whether she
+        speaks follows her voice now, which a saved interface voice gives or takes."""
         if self.rebuild_voice is None:
             return
         with self._voice_lock:
+            with self._switch_lock:
+                self.character_voice_enabled = self.bindings.voice(self.character) is not None
             voice = self.voice
             held = voice.reason if isinstance(voice, NoVoice) and voice.reason.startswith("unsupported:") else None
             if self.bindings.provider(self.character) == self.voice_kind \
@@ -226,6 +229,9 @@ class CharacterSwitchMixin:
             old.close()
             if relay is not None:
                 relay.wake_readers()
+            elif self.speech is not None:  # the /events streams see it now and end, so their hosts ask for /speech
+                with self.registry.cv:
+                    self.registry.cv.notify_all()
 
     def prepare_switch(self, cid):
         """POST /character/prepare:(status, body). Every check passes before anything changes; then the

@@ -21,12 +21,12 @@ import sys
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from character_agent.harness.acp_runner import ask_user_prompt, mcp_result
+    from character_agent.harness.acp_runner import WEB_DISALLOWED, ask_user_prompt, mcp_result
     from character_agent.harness.codex_runner import Runner, RunnerFailure, TOOL_NAME, end_child, preview_input
     from character_agent.harness.tool_bridge import BridgeServer
     from character_agent.harness.transport import MAX_FRAME, classify_failure, history_prompt
 else:
-    from .acp_runner import ask_user_prompt, mcp_result
+    from .acp_runner import WEB_DISALLOWED, ask_user_prompt, mcp_result
     from .codex_runner import Runner, RunnerFailure, TOOL_NAME, end_child, preview_input
     from .tool_bridge import BridgeServer
     from .transport import MAX_FRAME, classify_failure, history_prompt
@@ -44,8 +44,6 @@ PERMISSION_SCHEMA = {"type": "object", "properties": {"tool_name": {"type": "str
 PERMISSION_OPTIONS = [{"option_id": "allow_once", "name": "Allow", "kind": "allow_once"},
                       {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
-# web_access -> the CLI's own web tools a native turn turns off.
-WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
 
 
 def cli_argv(cli, config):

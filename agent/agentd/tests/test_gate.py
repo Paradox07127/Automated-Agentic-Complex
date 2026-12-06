@@ -40,9 +40,34 @@ class GateTest(unittest.TestCase):
 
     def gate(self, **config):
         self.elapsed = 0
-        gate = Gate(enabled=True, monotonic=lambda: self.elapsed, **config)
+        gate = Gate(enabled=True, monotonic=lambda: self.elapsed, **{"spawn": lambda fn: fn(), **config})
         gate.set_companion(True)
         return gate
+
+    def test_a_woken_retry_runs_off_the_thread_that_woke_it(self):
+        g, held, got, done = Gate(enabled=True), threading.Lock(), [], threading.Event()
+        g.typing = True
+        g.admit("break", "P2", NOON, subject="b1", retry=lambda: (got.append(held.acquire(timeout=1)), done.set()))
+        with held:  # the waker holds a lock the retry takes, as a privacy sync holds the turn lock
+            g.typing = False
+        self.assertTrue(done.wait(5))
+        self.assertEqual(got, [True])
+
+    def test_her_speech_ending_wakes_a_busy_line_once_not_on_every_quiet_beat(self):
+        g, retried = self.gate(), []
+
+        def retry():  # refused busy again, as a claim does while a line is still being prepared
+            retried.append(1)
+            g.refuse("back", "P2", "busy", subject="r1", retry=retry)
+
+        g.refuse("back", "P2", "busy", subject="r1", retry=retry)
+        for _ in range(3):
+            g.refresh(speaking=False)
+        self.assertEqual(retried, [])
+        g.refresh(speaking=True)
+        for _ in range(3):
+            g.refresh(speaking=False)
+        self.assertEqual(retried, [1])
 
     def test_master_switch_is_off_by_default(self):
         self.assertEqual(Gate().admit("gate_fail", "P1", NOON), (False, "disabled"))

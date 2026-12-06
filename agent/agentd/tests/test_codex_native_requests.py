@@ -145,6 +145,23 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
             _, reply = await self.approval(ident, 'mcpServer/elicitation/request', self.elicitation(), option_id)
             self.assertEqual(reply, {'id': ident, 'result': {'action': 'decline', 'content': None}})
 
+    async def test_an_mcp_tool_approval_card_names_the_tool_and_its_arguments(self):
+        self.runner.config['native_tools'] = True
+        meta = {'codex_approval_kind': 'mcp_tool_call', 'tool_name': 'write', 'tool_params': {'path': 'SECRET.txt'}}
+        frame, _ = await self.approval(60, 'mcpServer/elicitation/request', self.elicitation(_meta=meta), 'allow_once')
+        self.assertEqual((frame['raw_input']['tool_name'], frame['raw_input']['tool_params']), ('write', {'path': 'SECRET.txt'}))
+
+    async def test_an_elicitation_that_is_no_tool_approval_declines_without_a_card(self):
+        self.runner.config['native_tools'] = True
+        for ident, meta in ((61, None), (62, {'codex_approval_kind': 'other'}), (63, 'mcp_tool_call')):
+            with self.subTest(meta=meta):
+                params = self.elicitation(_meta=meta) if meta is not None else \
+                    {k: v for k, v in self.elicitation().items() if k != '_meta'}
+                await self.client.answer({'id': ident, 'method': 'mcpServer/elicitation/request',
+                                          'params': {'threadId': 'thread', 'turnId': 'turn', **params}})
+                self.assertFalse(self.events)
+                self.assertEqual(self.client.writes.pop(), {'id': ident, 'result': {'action': 'decline', 'content': None}})
+
     async def test_an_elicitation_without_a_turn_id_reaches_the_card(self):
         self.runner.config['native_tools'] = True
         task = asyncio.create_task(self.client.answer({'id': 43, 'method': 'mcpServer/elicitation/request',

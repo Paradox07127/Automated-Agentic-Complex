@@ -606,6 +606,15 @@ class UtteranceTest(unittest.TestCase):
                          [("zh", "turbo", "zh-calm"), ("ja", "turbo", None)],
                          "a reference clip belongs to one language")
 
+    def test_a_clause_in_a_language_of_its_own_is_read_in_it_whatever_the_reply_language(self):
+        tts, relay = self.relay()
+        relay.text_language = lambda: "ja"
+        utterance_id = relay.begin_utterance("line-1")
+        relay.add_clause(utterance_id, "打开了Chrome。", text_language="zh")
+        relay.end_utterance(utterance_id)
+        self.states(relay, utterance_id, 1)
+        self.assertEqual([(b["language"], b["text"]) for _, b in tts.bodies], [("zh", "打开了谷歌浏览器。")])
+
     def test_a_bad_stream_line_ends_the_utterance_and_the_next_one_still_synthesizes(self):
         tts, relay = self.relay(fail={0: lambda lines: [lines[0], []]})
         first, _ = self.spoken(relay, ["甲乙丙丁，"])

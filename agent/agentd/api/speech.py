@@ -428,7 +428,6 @@ class SpeechMixin:
         if given:
             bindings.set_interface_voice(cid, **given)
             if cid == self.server.character:
-                self.server.character_voice_enabled = bindings.voice(cid) is not None
                 self.server._follow_voice()
         self._json(200, {"tuning": stores[1].get(cid), "gsv_api": bindings.api_voice(cid),
                          "openai_speech": bindings.openai_voice(cid)})

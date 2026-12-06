@@ -30,6 +30,8 @@ AGENT_EXITED = "acp_agent_exited"
 AUTH_REQUIRED = -32000
 # auth.terminal: agents list their terminal sign-in commands, which KernelLogin runs.
 CLIENT_CAPABILITIES = {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False, "auth": {"terminal": True}}
+# web_access -> Claude Code's own web tools a native turn turns off (claude_runner's CLI flag, claude-agent-acp's _meta).
+WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
 
 
 class AcpError(Exception):
@@ -347,6 +349,9 @@ class AcpRunner(Runner):
         session_meta = config.get("session_meta")
         if config.get("native_tools"):
             cwd = Path(config["workspace_dir"])
+            blocked = WEB_DISALLOWED[config.get("web_access", "off")]
+            if blocked:  # claude-agent-acp takes them as its options; another agent ignores the key
+                session_meta = {**(session_meta or {}), "claudeCode": {"options": {"disallowedTools": list(blocked)}}}
         else:
             cwd = self.workspace = Path(state_dir) / "workspace" / secrets.token_hex(8)
             cwd.mkdir(mode=0o700, parents=True)

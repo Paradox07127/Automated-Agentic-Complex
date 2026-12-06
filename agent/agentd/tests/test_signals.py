@@ -414,6 +414,21 @@ class SignalsTest(unittest.TestCase):
         self.hook('StopFailure', 'D', error='rate_limit')  # worth .7
         self.assertEqual([p['session_id'] for p in self.posts], ['claude:A', 'claude:B', 'claude:D'])
 
+    def test_a_dismissed_signal_while_typing_does_not_replace_the_held_one(self):
+        self.hook('UserPromptSubmit', 'B')
+        self.hook('StopFailure', 'B', error='rate_limit')
+        self.gate.feedback(self.posts[-1]['id'], 'dismissed')
+        self.gate.user_turn()
+        self.gate.typing = True
+        for sid in ('A', 'B'):
+            self.now += 1
+            self.hook('UserPromptSubmit', sid)
+            self.hook('StopFailure', sid, error='rate_limit')
+        self.now += 5
+        self.gate.typing = False
+        self.signals.tick(self.now)
+        self.assertEqual([p['session_id'] for p in self.posts], ['claude:B', 'claude:A'])
+
     def test_approval_wait_ignores_feedback(self):
         self.logged('approval_wait', *['dismissed'] * 5)
         for sid in ('A', 'B'):
@@ -605,6 +620,14 @@ class WorkSignalsTest(unittest.TestCase):
                 summary['day'] = (today - datetime.timedelta(days=index)).isoformat()
             self.tick()
             self.assertEqual(len(self.posts), 2 if days == 31 else 1)
+
+    def test_after_less_on_a_repeat_the_daily_repeat_check_asks_no_model(self):
+        self.repeat_data()
+        self.assertTrue(self.gate.admit('repeat', 'P2', key='r', subject='earlier', value=1.0)[0])
+        self.gate.feedback('r', 'less')
+        self.tick()
+        self.tick(6 * 3600)
+        self.assertEqual((self.client.calls, self.posts), ([], []))
 
     def test_a_third_day_done_after_the_report_time_is_analyzed_that_day(self):
         self.repeat_data()

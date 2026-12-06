@@ -22,7 +22,7 @@ FRESH = 600.0  # seconds a thought stays the latest
 VALUES = {"started": .5, "finished": .6, "needs_input": .7, "error": .7, "activity": .4, "blocked": .6, "result": .6,
           "studying": .5}
 TIMEOUT = 60  # seconds from asking to the answer, waiting for the semantic slot included; a later one is dropped
-HOLD = 120.0  # seconds a trigger or a made thought waits for the user to stop typing; then it is dropped
+HOLD = 120.0  # seconds a trigger or made thought waits for typing to stop, or a trigger for its gate event; then dropped
 MAX_CHARS = 120  # a longer thought is clipped, one over twice this rejected; an English reply gets room(MAX_CHARS)
 OFFER_CHARS = 60  # a longer offer or reply is rejected; room() as MAX_CHARS
 RECENT = 5  # newest shown thoughts a new one is told about and may not repeat
@@ -149,7 +149,7 @@ class Thoughts:
         self._running = False
         self._pending = None  # the newest trigger that came while a thought ran; it runs once that one ends
         self._deferred = None  # (reason, detail, generation, clock time) of the newest trigger that came while the user typed
-        self._unsent = None  # (clock time, feed data, subject, value) of a thought made as the user began typing
+        self._unsent = None  # (clock time, feed data, subject, value, newest kept id) of a thought made as typing began
         self._day, self._count = None, 0
         self._seen = None  # the activity observe() last saw
         self._kept = collections.deque(maxlen=KEPT)  # (clock time, feed data), oldest first
@@ -176,8 +176,10 @@ class Thoughts:
             now = self.clock()
             typing = _typing(self.gate)
             if self._unsent is not None and (not typing or now - self._unsent[0] >= HOLD):
-                (at, data, subject, value), self._unsent = self._unsent, None
-                if now - at < HOLD and self._showable(now, subject, value):
+                (at, data, subject, value, newest), self._unsent = self._unsent, None
+                # A thought shown in the wait is newer than this one, which is dropped.
+                if now - at < HOLD and (self._kept and self._kept[-1][1]["id"]) == newest \
+                        and self._showable(now, subject, value):
                     self._show(now, data, subject, value)
             if self._deferred is not None and now - self._deferred[3] >= HOLD:
                 self._deferred = None
@@ -297,7 +299,8 @@ class Thoughts:
                         self._deferred = (reason, detail, generation, now)
                 return
             if refused is not None:
-                self.gate.refuse(CATEGORY, LEVEL, refused, subject=subject, retry=lambda: self.notice(reason, detail))
+                self.gate.refuse(CATEGORY, LEVEL, refused, subject=subject,
+                                 retry=lambda: self._retry(reason, detail, generation, now))
                 return
             with self._lock:
                 newest = self._kept and self._kept[-1][1]["id"]
@@ -313,7 +316,7 @@ class Thoughts:
                     return
                 later = self.clock()
                 if _typing(self.gate):
-                    self._unsent = (later, data, subject, value)
+                    self._unsent = (later, data, subject, value, newest)
                     return
                 if self._showable(later, subject, value):
                     self._show(later, data, subject, value)
@@ -325,6 +328,14 @@ class Thoughts:
                     self._pending = None
             if run_next:
                 self.spawn(lambda: self._think(*pending))
+
+    def _retry(self, reason, detail, generation, at):
+        """A trigger the gate refused at clock time at, let go by its event: dropped once a reset or forget came
+        since or HOLD seconds have passed, else noticed again."""
+        with self._lock:
+            if generation != self._generation or self.clock() - at >= HOLD:
+                return
+        self.notice(reason, detail)
 
     def _showable(self, now, subject, value):
         """Whether a made thought may still go out now: the user not away, the gate letting it; the caller holds

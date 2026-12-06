@@ -291,6 +291,16 @@ class AcpRunnerTest(unittest.TestCase):
                 runner.close()
                 self.assertIsNone(c8.check(runner.lines))
 
+    def test_native_web_access_reaches_claude_agent_acp_as_disallowed_tools(self):
+        for mode, blocked in (("off", ["WebSearch", "WebFetch"]), ("search", ["WebFetch"]), ("search_and_fetch", None)):
+            with self.subTest(mode=mode):
+                runner, _ = self.native_runner("echo", web_access=mode)
+                runner.next("ready")
+                meta = runner.agent_log("session_new")[0]["params"]["_meta"]
+                self.assertEqual(meta.get("claudeCode", {}).get("options", {}).get("disallowedTools"), blocked)
+                self.assertEqual(meta["endfield"], {"character": "test"})
+                self.assertEqual(runner.close(), 0)
+
     def test_unanswered_permission_times_out_as_reject(self):
         runner, _ = self.native_runner("permissions", permission_timeout=0.3)
         runner.next("ready")

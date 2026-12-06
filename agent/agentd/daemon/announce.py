@@ -11,6 +11,7 @@ from observation.summary import Summarizer
 from personal.commitments import awaited
 from sessions.day_summary import TERMINAL
 from traces.trace_store import new_trace_id
+from voice.speech import TEXT_LANGUAGES
 from brain.language import localized
 
 LOG = logging.getLogger(__name__)
@@ -478,7 +479,9 @@ class AnnounceMixin:
             self._text_announcement(seq, headline, kind)
             return
         utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
-        self._speaking = self.speech.add_clause(utterance, headline)
+        # A headline is in the fixed text's language, whatever "auto" pinned the replies to.
+        self._speaking = self.speech.add_clause(utterance, headline,
+                                                text_language=TEXT_LANGUAGES[self.reply_language_code() or "zh-Hans"])
         self.speech.end_utterance(utterance)
 
     def _text_announcement(self, seq, headline, kind):

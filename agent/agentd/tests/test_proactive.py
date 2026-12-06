@@ -18,7 +18,7 @@ from sessions.events import normalize_claude  # noqa: E402
 from brain.persona import PROMPT_USER  # noqa: E402
 from character.gate import LESS_STEP, Gate  # noqa: E402
 from character.judge import Judge  # noqa: E402
-from character.proactive import DWELL, RESPONSE_WINDOW, SESSION_NAME_MAX, Proactive  # noqa: E402
+from character.proactive import DWELL, RESPONSE_WINDOW, SESSION_NAME_MAX, WORK_FRESH, Proactive  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from observation.user_state import MODE_NAMES  # noqa: E402
 import test_server  # noqa: E402
@@ -79,7 +79,7 @@ class ProactiveTest(unittest.TestCase):
         self.store = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
                                     Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), clock=lambda: self.now)
         self.addCleanup(self.store.close)
-        self.gate = Gate(enabled=True, monotonic=self.clock)
+        self.gate = Gate(enabled=True, monotonic=self.clock, spawn=lambda f: f())
         self.gate.set_companion(True)
         self.backend, self.published, self.lines, self.busy = WantBackend(), [], [], False
         self.materials = []
@@ -286,6 +286,25 @@ class ProactiveTest(unittest.TestCase):
         queued.pop()()
         self.assertEqual(len(self.backend.states), 1)
         self.assertEqual(len(self.lines), 1)
+
+    def test_a_judged_comment_the_gate_or_a_busy_mouth_refused_comes_back_on_its_event(self):
+        for hold in ("typing", "busy"):
+            with self.subTest(hold):
+                self.setUp()
+                if hold == "typing":
+                    self.backend.on_ask = lambda: setattr(self.gate, "typing", True)
+                else:
+                    self.p.claim = lambda *args, **kwargs: False
+                self.run_for(DWELL + 1, CODE)
+                self.assertEqual(self.lines, [])
+                self.backend.on_ask = None
+                if hold == "typing":
+                    self.gate.typing = False
+                else:
+                    self.p.claim = lambda line_id, text, recheck, reason, material=None: self.start(line_id, text) or True
+                    self.gate.refresh(speaking=True)
+                    self.gate.refresh(speaking=False)
+                self.assertEqual(len(self.lines), 1)
 
     def test_hourly_judge_calls_and_lines(self):
         # An hour that switches window as soon as each dwell is judged, with a judge that always says yes.
@@ -645,6 +664,25 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual({k: nudge[k] for k in ("line_id", "speak", "gate")},
                          {"line_id": None, "speak": False, "gate": "meeting"})
         self.assertEqual(self.lines, [])
+
+    def test_a_held_back_line_is_dropped_once_late_reset_or_after_another_return(self):
+        for case in ("fresh", "late", "reset", "returned"):
+            with self.subTest(case):
+                self.setUp()
+                registry, self.p = self.backed()
+                self.gate.meeting = True
+                registry.ingest(claude("Stop", self.now + 100))
+                self.now += 1200
+                self.p.back(1200.0)
+                if case == "late":
+                    self.now += 8 * 3600
+                elif case == "reset":
+                    self.p.reset()
+                elif case == "returned":
+                    self.now += 60
+                    self.p.back(30.0)
+                self.gate.meeting = False
+                self.assertEqual(len(self.lines), case == "fresh")
 
     def returning(self, before_ago):
         """A backed proactive whose scene had coding in effect before_ago seconds before a 1200 s absence (None:
@@ -1316,6 +1354,21 @@ class WorkResultTest(unittest.TestCase):
         self.p.interpreted(analysis(self.now, [work_event("b", "result_observed")], [("b", "result_observed")]))
         self.assertEqual(len(self.backend.states), 1)
         self.assertEqual(self.lines, [])
+
+    def test_a_result_comment_the_gate_refused_comes_back_on_its_event_while_fresh(self):
+        for late in (False, True):
+            with self.subTest(late=late):
+                self.setUp()
+                self.backend.on_ask = lambda: setattr(self.gate, "typing", True)
+                self.p.interpreted(analysis(self.now, tasks=[("render", "waiting")]))
+                self.p.interpreted(analysis(self.now, [work_event("render", "result_observed")],
+                                            [("render", "result_observed")]))
+                self.assertEqual(self.lines, [])
+                self.backend.on_ask = None
+                if late:
+                    self.now += WORK_FRESH + 1
+                self.gate.typing = False
+                self.assertEqual(len(self.lines), int(not late))
 
     def test_companion_off_asks_no_judge(self):
         self.gate.set_companion(False)

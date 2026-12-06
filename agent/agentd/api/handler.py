@@ -518,7 +518,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                         "stage": self.server.spatial.stage_level(),
                         **({} if reactions is None else {"reactions": reactions})}
 
-        self._sse(intents, registry.wait_for_intent, snapshot=current)
+        # The avatar host asks for /speech once per /events connection: a voice that comes up later ends this one.
+        voiceless = self.server.speech is None
+        self._sse(intents, registry.wait_for_intent, snapshot=current,
+                  until=(lambda: self.server.speech is not None) if voiceless else None)
 
     # POST actions; all but the two below get the body _post read
 
@@ -750,10 +753,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         receipt["done"].wait()
         self._json(*(receipt["answer"] or (500, {"error": "internal"})))
 
-    def _sse(self, since, wait, snapshot=None, stream=None):
+    def _sse(self, since, wait, snapshot=None, stream=None, until=None):
         """Stream since(seq) items as `id: seq / event: <event>`; resume via Last-Event-ID.
         stream: the buffer (/feed) whose ids are `<stream_epoch>-<seq>`, sent after a `stream` item and any
-        `reset` / `gap`."""
+        `reset` / `gap`. until() True ends the stream; None: only the client or a stream reset does."""
         try:
             raw = self.headers.get("Last-Event-ID") or parse_qs(urlparse(self.path).query).get("after", [None])[0]
             if stream is None:
@@ -777,15 +780,16 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if stream is not None:
                 for event, data in [("stream", state)] + ([problem] if problem else []):
                     self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
-            self._pump(since, wait, seq, stream)
+            self._pump(since, wait, seq, stream, until)
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
 
-    def _pump(self, since, wait, seq, stream):
-        """Write since(seq) items and a heartbeat every wait, until the client goes or stream resets; ids are
-        `<stream_epoch>-<seq>`, or the bare seq when stream is None. A client reconnecting after a reset is told of it."""
+    def _pump(self, since, wait, seq, stream, until=None):
+        """Write since(seq) items and a heartbeat every wait, until the client goes, stream resets or until() holds; ids
+        are `<stream_epoch>-<seq>`, or the bare seq when stream is None. A client reconnecting after a reset is told of
+        it."""
         epoch = None if stream is None else stream.stream_epoch
-        while stream is None or stream.stream_epoch == epoch:
+        while (stream is None or stream.stream_epoch == epoch) and not (until is not None and until()):
             for item in since(seq):
                 ident = item["seq"] if epoch is None else f"{epoch}-{item['seq']}"
                 self.wfile.write((f"id: {ident}\nevent: {item['event']}\ndata: "

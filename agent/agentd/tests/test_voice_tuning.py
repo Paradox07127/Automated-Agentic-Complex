@@ -1,5 +1,6 @@
 """Per-character voice tuning: validation, storage, the character page's voice routes and the speech request body."""
 import base64
+import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
@@ -19,7 +20,7 @@ from api.handler import Handler  # noqa: E402
 from api.speech import PREVIEW  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
+from voice.speech import SpeechRelay, connect, health as tts_health  # noqa: E402
 from voice.tuning import EMPTY, VoiceTuning, request_fields, valid  # noqa: E402
 import support  # noqa: E402
 from support import serve_in_thread, wait_for  # noqa: E402
@@ -30,6 +31,7 @@ import test_speech as speech_helpers  # noqa: E402
 from test_voice_test import stream  # noqa: E402
 from voice.providers.gsv_api import GsvApiEngine  # noqa: E402
 from voice.providers.openai_speech import OpenAiSpeechEngine  # noqa: E402
+from voice.voice_provider import NoVoice, unsupported  # noqa: E402
 
 FULL = {"profile": "turbo", "postprocess": "fix", "reference_id": "ref-2", "temperature": 0.7, "top_k": 30,
         "sample_steps": 16, "cfg_rate": 1.5, "loudness_db": 2.5}
@@ -55,6 +57,7 @@ def wav(frames, rate=24000, width=2, channels=1):
 class FakeTTS(ThreadingHTTPServer):
     def __init__(self):
         self.statuses = {}  # path -> status other than 200
+        self.bodies = {}  # path -> the 200 body sent instead of its own
         self.audio = wav(b"\x01\x00\x02\x00")
         self.requests = []
         super().__init__(("127.0.0.1", 0), _TTSHandler)
@@ -77,6 +80,8 @@ class _TTSHandler(BaseHTTPRequestHandler):
         status = self.server.statuses.get(url.path, 200)
         if status != 200:
             return self.reply(status, b'{"error":"x"}')
+        if url.path in self.server.bodies:
+            return self.reply(200, self.server.bodies[url.path])
         if url.path == "/tts/health":
             return self.reply(200, json.dumps({"status": "running", "registry": REGISTRY}).encode())
         if url.path == "/tts/references":
@@ -192,6 +197,19 @@ class RouteCase(unittest.TestCase):
 
 
 class CharacterVoiceRoutesTest(RouteCase):
+    def test_a_service_reply_over_a_mebibyte_is_a_failed_read(self):
+        health = json.dumps({"status": "running", "registry": REGISTRY}).encode()
+        for path, body in (("/tts/health", health), ("/tts/references", b'{"default_reference_id": null, "references": []}')):
+            with self.subTest(path=path):
+                self.tts.bodies = {path: body + b" " * (1 << 20)}
+                self.assertEqual(self.request("GET", "/characters/aster/voice")[1]["service"],
+                                 {"reason": "bad_response", "profiles": []})
+        self.tts.bodies = {"/tts/health": health + b" " * (1 << 20)}
+        conn = connect("http", "127.0.0.1", self.tts.server_port, 5)
+        self.addCleanup(conn.close)
+        with self.assertRaises(http.client.HTTPException):
+            tts_health(conn, "/tts", None)
+
     def test_get_lists_the_profiles_of_the_character_s_own_voice(self):
         status, reply = self.request("GET", "/characters/aster/voice")
         self.assertEqual(status, 200)
@@ -442,6 +460,16 @@ class GsvApiRoutesTest(RouteCase):
         self.server.character, self.server.character_voice_enabled = "cedar", False  # cedar's package has no voice
         self.request("PUT", "/characters/cedar/voice", {"tuning": EMPTY, "gsv_api": api_helpers.VOICE})
         self.assertTrue(self.server.character_voice_enabled)
+
+    def test_saving_or_clearing_the_voice_of_the_on_screen_character_turns_her_voice_on_or_off(self):
+        self.server.character = "cedar"  # her package has no voice
+        self.server.voice_kind, self.server.rebuild_voice = "gsv_api", lambda cid: None
+        self.server.voice = NoVoice(unsupported(self.server.bindings, "cedar"))
+        self.server.character_voice_enabled = self.server.bindings.voice("cedar") is not None
+        self.assertFalse(self.server.character_voice_enabled)
+        self.request("PUT", "/characters/cedar/voice", {"tuning": EMPTY, "gsv_api": api_helpers.VOICE})
+        self.assertTrue(self.server.character_voice_enabled)
+        self.server.voice = SimpleNamespace(close=lambda: None)  # what the rebuild made of her saved voice
         self.request("PUT", "/characters/cedar/voice", {"tuning": EMPTY, "gsv_api": None})
         self.assertFalse(self.server.character_voice_enabled)
 

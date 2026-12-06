@@ -39,6 +39,7 @@ SESSION_NAME_MAX = 60  # characters of a session name a back report quotes; the 
 BREAK_INPUT = 20  # keys_60s + 6 x clicks_10s a beat needs for a break line
 BEFORE_AWAY = 600  # away seconds after which a back line may name only what came before
 BEFORE_FRESH = 600  # seconds before leaving that before_away may have been last in effect
+BACK_HELD = 600  # seconds after the return a back line the gate held may still be said
 STUCK_FOR = 120  # seconds the scene must stay stuck before the user is asked
 STUCK_MEMORY = 20  # blockers that are not asked about again
 # A task the interpreter reported blocked counts as stuck once WORK_RUNS analyses (the reporting one included) found
@@ -118,7 +119,8 @@ class Proactive:
         self._stuck_since = None  # clock time the scene became stuck on _stuck_key; None while it is not
         self._stuck_key = None  # (thread, blocker without digits) of the present stuck run
         self._stuck_asked = collections.deque(maxlen=STUCK_MEMORY)  # (thread, blocker without digits) asked about
-        self._resets = 0  # each reset() adds 1, so a stuck line made before it is not asked
+        self._resets = 0  # each reset() adds 1, so a stuck or held back line made before it is not said
+        self._returns = 0  # each back() adds 1, so a back line held from an earlier return is not said
         self._work_states = {}  # task_key -> state in the interpreter's last analysis
         self._work_blocked = {}  # task_key -> {"title", "summary", "since", "runs", "seen"} reported blocked
         self._lock = threading.Lock()
@@ -268,12 +270,14 @@ class Proactive:
         if self.break_minutes:
             self._break_reset()
         self._water_beat = None
+        with self._lock:
+            self._returns += 1
         if self.sessions is not None:
             self._back_line(away_s, self.clock())
 
     def _back_line(self, away_s, now):
         """back()'s line on the return at now; a refused one is offered again, with what it knew then, when its
-        gate event comes."""
+        gate event comes within BACK_HELD seconds of the return, before a reset or another return."""
         since = now - away_s
         snapshot = self.sessions()
         names = {s["display_session"]: project(s["cwd"] or "") or s["display_session"] for s in snapshot["sessions"]}
@@ -329,7 +333,12 @@ class Proactive:
             return _care(self._scene()) and self.gate.check("back") is None
 
         subject = f"return:{round(since)}"
-        retry = lambda: self._back_line(away_s, now)  # noqa: E731
+        resets, returns = self._resets, self._returns
+
+        def retry():
+            if self._resets == resets and self._returns == returns and self.clock() - now < BACK_HELD:
+                self._back_line(away_s, now)
+
         speak, reason = self._decide("back", key, subject, _care(scene), retry)
         if speak:
             self._back = key  # before the claim: its line may be voiced before claim returns
@@ -549,10 +558,16 @@ class Proactive:
                          if (work["runs"] >= WORK_RUNS or now - work["since"] >= WORK_BLOCKED_FOR)
                          and now - work["seen"] <= WORK_FRESH and ("work", key) not in self._stuck_asked), None)
 
-    def _result(self, event):
+    def _result(self, event, since=None):
         """One comment on a result that ended a task the user waited for, when the comment judge and gate let it.
-        Only the trigger, the hour and the activity label reach the judge; the event goes in the line's material."""
+        Only the trigger, the hour and the activity label reach the judge; the event goes in the line's material.
+        since: the elapsed-clock time the result came; a refused comment is offered again on its gate event within
+        WORK_FRESH seconds of it."""
         now = self.clock()
+        since = self.monotonic() if since is None else since
+        if self.monotonic() - since > WORK_FRESH:
+            return
+        retry = lambda: self._result(event, since)  # noqa: E731
         key = secrets.token_hex(6)
         scene = self._scene()
         subject = f"result:{event['task_key']}"
@@ -566,6 +581,7 @@ class Proactive:
         if reason == "companion_off":
             return
         if reason is not None:
+            self.gate.refuse("comment", LEVEL, reason, key, subject, retry)
             self._nudge("comment", None, None, False, reason)
             return
         state = {"trigger": "result_observed", "hour": datetime.datetime.fromtimestamp(now).hour,
@@ -593,14 +609,15 @@ class Proactive:
         line_reason = {"code": "result", "kind": "comment", "text": self._reason("result")}
         now_scene = self._scene()
         speak, reason = self._decide("result", key, subject, now_scene is None or now_scene["can_interrupt"]
-                                     or self._unknown(now_scene))
+                                     or self._unknown(now_scene), retry)
         if speak:
             with self._lock:
                 self._judge_lines[key] = judged["judge_id"]
                 while len(self._judge_lines) > 64:
                     self._judge_lines.popitem(last=False)
         if speak and self.claim is not None:
-            speak = self._claimed("result", key, subject, self.claim(key, text, recheck, line_reason, material=material))
+            speak = self._claimed("result", key, subject, self.claim(key, text, recheck, line_reason, material=material),
+                                  retry)
             reason = None if speak else "busy"
         line_id = key if speak else None
         self._nudge("comment", None, line_id, speak, reason)
@@ -741,6 +758,7 @@ class Proactive:
                        "text": self._reason("long_dwell", minutes=state["dwell_min"]),
                        "activity": state["activity"], "dwell_min": state["dwell_min"]}
         speak, reason = False, None
+        retry = lambda: self._comment(start, seconds, data)  # noqa: E731
         if not same_run():
             reason = "focus_changed"
         elif _version(scene) != asked:
@@ -750,7 +768,7 @@ class Proactive:
         else:
             # Counted only once the line is voiced: a refused, failed or cancelled line takes nothing.
             speak, reason = self._decide("comment", key, subject, scene is None or scene["can_interrupt"]
-                                         or self._unknown(scene))
+                                         or self._unknown(scene), retry)
         if speak:
             with self._lock:
                 self._judge_lines[key] = judged["judge_id"]
@@ -759,7 +777,7 @@ class Proactive:
         if speak and subject is not None:
             self._pending = (key, subject)  # before the claim: its line may be voiced before claim returns
         if speak and self.claim is not None:
-            speak = self._claimed("comment", key, subject, self.claim(key, text, recheck, line_reason))
+            speak = self._claimed("comment", key, subject, self.claim(key, text, recheck, line_reason), retry)
             reason = None if speak else "busy"
         line_id = key if speak else None
         self._nudge("comment", data.get("window_id"), line_id, speak, reason)

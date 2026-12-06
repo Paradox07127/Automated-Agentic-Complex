@@ -28,6 +28,7 @@ REASONS = ("client_cancel", "superseded", "error")
 HISTORY = 256
 # The TTS text language of each reply language.
 TEXT_LANGUAGES = {"zh-Hans": "zh", "en": "en", "ja": "ja"}
+MAX_BODY = 1 << 20  # bytes of a JSON reply from the lip-sync service read at most
 # The C2 speech.begin line's schemas, clock rate and PCM layout.
 C2_SCHEMAS = ("endfield-speech-timeline-v1", "endfield-speech-timeline-v2")
 SAMPLE_RATE = 48000  # C2 clock
@@ -57,6 +58,7 @@ class _Speech:
         self.turn_id, self.speech_id = turn_id, speech_id
         self.generation = generation  # turn_generation it was spoken for; None is never compared
         self.text = text  # what went to synthesis
+        self.text_language = None  # the language it is written in, when not the reply's
         self.reason = None  # set when agentd cuts the stream: client_cancel | superseded
         self.interrupted = False  # cancel() or a user's interrupted receipt hit it, during or after synthesis
         self.playback_end = None  # clock time the renderer should finish: first audio + total_samples / SAMPLE_RATE
@@ -120,8 +122,16 @@ def health(conn, base, token):
     conn.request("GET", f"{base}/health", headers=auth_headers(token))
     response = conn.getresponse()
     if response.status == 200:
-        response.read()
+        read_capped(response)
     return response.status
+
+
+def read_capped(response):
+    """response's body; one over MAX_BODY bytes is a failed read and raises http.client.HTTPException."""
+    body = response.read(MAX_BODY + 1)
+    if len(body) > MAX_BODY:
+        raise http.client.HTTPException("body_too_large")
+    return body
 
 
 def request_stream(conn, base, token, body):
@@ -197,14 +207,16 @@ class SpeechRelay:
         threading.Thread(target=self._work, args=(utterance, before), daemon=True).start()
         return utterance.utterance_id
 
-    def add_clause(self, utterance_id, text):
-        """Queue the utterance's next clause: its speech_id, None once the utterance was ended or stopped."""
+    def add_clause(self, utterance_id, text, text_language=None):
+        """Queue the utterance's next clause: its speech_id, None once the utterance was ended or stopped.
+        text_language: the language (zh, en, ja) the clause is written in when it is not the reply's."""
         with self._lock:
             utterance = self._utterances[utterance_id]
             if utterance.closed or utterance.stopped:
                 return None
             index = len(utterance.clauses)
             speech = _Speech(utterance.turn_id, secrets.token_hex(6), utterance.generation, text)
+            speech.text_language = text_language
             speech.after = utterance.clauses[-1] if utterance.clauses else None
             # clause_id is the utterance_id plus the index: unique within the utterance, apart from speech_id.
             speech.v2 = {"utterance_id": utterance_id, "clause_id": f"{utterance_id}.c{index}",
@@ -497,7 +509,7 @@ class SpeechRelay:
     def _run(self, speech, text):
         from voice.providers.c2_writer import c2_items  # c2_writer imports this module
         ids ={"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
-        text_language = self.text_language() if self.text_language else None
+        text_language = speech.text_language or (self.text_language() if self.text_language else None)
         spoken = spoken_zh(text) if (text_language or self.language or "").startswith("zh") else text
         request = ClauseRequest(spoken, self.character, self.language, ids, speech.v2,
                                 int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {}, text_language,

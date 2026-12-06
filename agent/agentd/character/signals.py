@@ -350,7 +350,8 @@ class Signals:
                 or (moment.hour, moment.minute) < self.report_time \
                 or self._repeat_checked is not None and now - self._repeat_checked < REPEAT_RECHECK:
             return
-        if any(self.gate.check(category, moment, 'P2') is not None for category in ('repeat', 'thought')):
+        if any(self.gate.check(category, moment, 'P2', value=VALUES.get(category, 1.0)) is not None
+               for category in ('repeat', 'thought')):
             return
         version, generation = self._version(), self._generation
         summaries = [s for n in range(7)
@@ -416,7 +417,9 @@ class Signals:
         held = ('offstage',) if away else ('typing', 'quiet') if typing else ()
         refused = self.gate.check(category, moment, 'P2', subject=candidate, value=VALUES[reason]) \
             or self.gate.check('thought', moment, 'P2')
-        if refused is not None and refused not in held:
+        if refused in held:  # the gate names a hold before dismissed, said or low_value: such a signal is not held
+            refused = self.gate.own_reason(category, 'P2', candidate, VALUES[reason])
+        if refused is not None:
             self.gate.refuse(category, 'P2', refused, subject=candidate)
             return False
         if self._day != moment.date():

@@ -736,20 +736,23 @@ class CodexRunner(Runner):
         return {"decision": "accept" if allowed else "decline"}
 
     async def elicitation(self, params):
-        """An MCP server's elicitation: a fieldless form, Codex's MCP tool approval, becomes an approval card and is
-        accepted once the user allows it. A form with fields or a URL is declined with no card: a question card answers
-        in a later turn, after this request must already be answered."""
+        """An MCP server's elicitation: Codex's MCP tool approval, a fieldless form marked mcp_tool_call, becomes an
+        approval card naming the tool and its arguments and is accepted once the user allows it. Anything else is
+        declined with no card: a question card answers in a later turn, after this request must already be answered."""
         run = self.active
         schema = params.get("requestedSchema")
-        approval = params.get("mode") == "form" and isinstance(schema, dict) and not schema.get("properties")
+        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+        approval = params.get("mode") == "form" and isinstance(schema, dict) and not schema.get("properties") \
+            and meta.get("codex_approval_kind") == "mcp_tool_call"
         if not (approval and self.config.get("native_tools") and run and not run["cancelled"]
                 and params.get("threadId") == self.thread_id and params.get("turnId") in (None, self.turn_id)):
             return {"action": "decline", "content": None}
         title = f"{params.get('serverName')}: {params.get('message') or ''}"
+        # The message names only the tool; its arguments come in _meta alone.
         option_id = await self.ask_permission(run, {
             "title": title[:500], "kind": "other", "locations": None,
-            "raw_input": preview_input({key: params[key] for key in ("serverName", "message", "mode", "url", "requestedSchema")
-                                        if key in params}),
+            "raw_input": preview_input({**{key: params[key] for key in ("serverName", "message") if key in params},
+                                        **{key: meta[key] for key in ("tool_name", "tool_params") if key in meta}}),
             "options": [{"option_id": "allow_once", "name": "Allow once", "kind": "allow_once"},
                         {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]})
         if option_id == "allow_once" and self.active is run and not run["cancelled"]:

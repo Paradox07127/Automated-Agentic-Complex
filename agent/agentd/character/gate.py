@@ -65,10 +65,11 @@ class Gate:
         """state_scale: None, or a callable giving her state's divisor on a comment's value; below 1 counts as 1.
         db: a store connection the day's count and refusals (gate_day), the muted categories (gate_mute) and the
         raised bars (proactive_settings) are kept in; None keeps them in memory only. spawn(fn) runs a woken
-        candidate's retry; None runs it at once."""
+        candidate's retry; None runs it on a thread of its own, as the setter that woke it may hold a lock it takes."""
         self._waiting = collections.OrderedDict()  # (category, subject) -> (event it waits for, retry or None)
         self._settings_lock = threading.Lock()  # one decision reads one setting and one set of subjects
-        self.spawn = spawn or (lambda fn: fn())
+        self.spawn = spawn or (lambda fn: threading.Thread(target=fn, daemon=True).start())
+        self._speaking = False  # what the last refresh() was told
         self.interaction = preset(interaction_preset)
         self.enabled = enabled and self.interaction.proactive_speech
         # (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight
@@ -244,12 +245,14 @@ class Gate:
                 self.spawn(retry)
 
     def refresh(self, speaking=None, now=None):
-        """Facts no setter reports, read on the caller's beat: quiet hours ended, and (speaking False) her speech
-        ended."""
+        """Facts no setter reports, read on the caller's beat: quiet hours ended, and (speaking False after a beat
+        that was told True) her speech ended."""
         if not self._in_quiet_hours(now or datetime.datetime.now()):
             self.wake("quiet_hours_end")
-        if speaking is False:
-            self.wake("speech_ends")
+        if speaking is not None:
+            ended, self._speaking = self._speaking and not speaking, speaking
+            if ended:
+                self.wake("speech_ends")
 
     def user_turn(self):
         """The user spoke to her: what was said before may be said again."""
@@ -357,6 +360,15 @@ class Gate:
             return "fullscreen"
         if self._in_quiet_hours(now):
             return "quiet_hours"
+        return self._own_reason(category, level, subject, value)
+
+    def own_reason(self, category, level=None, subject=None, value=1.0):
+        """The reason a non-P0 candidate is refused for what it is (dismissed, said, low_value), whatever the user
+        is doing, or None; counts, holds and reports nothing."""
+        with self._settings_lock:
+            return self._own_reason(category, level, subject, value)
+
+    def _own_reason(self, category, level, subject, value):
         if subject is not None and (category, subject) in self._dismissed:
             return "dismissed"
         if subject is not None and (category, subject) in self._said:

@@ -74,7 +74,7 @@ def session(name, state, cwd=None):
 class ThoughtsTest(unittest.TestCase):
     def setUp(self):
         self.now = T0
-        self.gate = Gate(enabled=True, monotonic=lambda: self.now)
+        self.gate = Gate(enabled=True, monotonic=lambda: self.now, spawn=lambda f: f())
         self.client, self.published = FakeSemantic(), []
         self.scene = {"activity": "editing_code", "confidence": 0.8, "mode": "coding", "state": "flowing"}
         self.rows = [session("claude:A", "thinking", "/work/SECRET-PROJECT")]
@@ -367,6 +367,45 @@ class ThoughtsTest(unittest.TestCase):
         self.gate.typing, self.gate.stage = False, "normal"
         self.t.observe(None)
         self.assertEqual([d["reason"] for d in self.thoughts()], ["started"])
+
+    def test_a_trigger_held_by_the_gate_is_dropped_by_a_forget_or_reset_before_its_event(self):
+        for drop in ("forget", "reset"):
+            with self.subTest(drop):
+                self.setUp()
+                self.gate.meeting = True
+                self.t.notice("blocked", {"task_key": "k", "state": "blocked", "title": "SECRET-EVENT", "summary": "x"})
+                getattr(self.t, drop)()
+                self.gate.meeting = False
+                self.assertEqual(self.client.calls, [])
+
+    def test_a_trigger_held_by_the_gate_past_the_hold_is_dropped_when_its_event_comes(self):
+        for hold in ("meeting", "quiet_typing"):
+            with self.subTest(hold):
+                self.setUp()
+                if hold == "meeting":
+                    self.gate.meeting = True
+                else:
+                    self.gate.typing, self.gate.stage = True, "quiet"
+                self.assertFalse(self.notice(0, "done", "finished"))
+                self.now += 2 * 3600
+                self.gate.meeting, self.gate.typing, self.gate.stage = False, False, "normal"
+                self.assertEqual(self.client.calls, [])
+
+    def test_a_thought_held_for_typing_is_dropped_once_a_newer_one_is_shown(self):
+        create = self.client.run
+
+        def making(*args, **options):
+            self.gate.typing = True
+            return create(*args, **options)
+
+        self.client.run = making
+        self.notice(0)
+        self.t.post({"text": "会话出错了", "reason": "signal.session_error"})
+        self.now += 5
+        self.gate.typing = False
+        self.t.observe(None)
+        self.assertEqual([d["reason"] for d in self.thoughts()], ["signal.session_error"])
+        self.assertEqual(self.t.latest()["reason"], "signal.session_error")
 
     def test_a_thought_whose_moment_passed_during_the_call_is_not_shown(self):
         for name, change, undo in (

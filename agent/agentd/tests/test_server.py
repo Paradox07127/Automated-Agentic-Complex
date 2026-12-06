@@ -1393,6 +1393,7 @@ class FakeRelay:
         self.turns = {}  # utterance_id -> turn_id
         self.traces = {}  # utterance_id -> trace_id
         self.clauses = {}  # speech_id -> (utterance_id, clause index)
+        self.languages = []  # each clause's own text language, None for the reply's
 
     def begin_utterance(self, turn_id, generation=None, trace_id=None, interrupt_policy="immediate"):
         utterance_id = f"u{len(self.turns) + 1}"
@@ -1400,8 +1401,9 @@ class FakeRelay:
         self.traces[utterance_id] = trace_id
         return utterance_id
 
-    def add_clause(self, utterance_id, text):
+    def add_clause(self, utterance_id, text, text_language=None):
         self.calls.append(("speak", self.turns[utterance_id], text))
+        self.languages.append(text_language)
         speech_id = f"s{len(self.calls)}"
         self.clauses[speech_id] = (utterance_id, sum(u == utterance_id for u, _ in self.clauses.values()))
         return speech_id
@@ -1839,6 +1841,11 @@ class SayTest(FeedServerCase):
         self.server.muted = True
         self.announce()
         self.assertEqual(len(self.server.speech.calls), 1)
+
+    def test_a_spoken_announcement_is_read_in_the_language_of_its_headline(self):
+        self.server.reply_language_now = lambda: "ja"  # "auto" pinned by a chat in Japanese
+        self.announce()
+        self.assertEqual(self.server.speech.languages, ["zh"])
 
     def test_announce_is_card_only_while_shutting_down(self):
         self.server.closing = True  # a session killed by shutdown reports dispatch_failed
@@ -3369,7 +3376,7 @@ class SpeechStreamTest(FeedServerCase):
         from voice.speech import SpeechRelay
         old = self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
         new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh")
-        self.server.bindings = SimpleNamespace(provider=lambda cid: "gsv_cpp")
+        self.server.bindings = SimpleNamespace(provider=lambda cid: "gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
         self.server.voice_kind = "gsv_remote"
         self.server.voice = SimpleNamespace(close=lambda: None)
         self.server.rebuild_voice = lambda cid: setattr(self.server, "speech", new)
@@ -3388,6 +3395,23 @@ class SpeechStreamTest(FeedServerCase):
         conn.close()
         self.assertEqual(line, {"event": "speech.begin", "seq": 0, "stream_seq": 1})
         self.assertIsNot(old, new)
+
+    def test_a_voice_that_comes_up_ends_the_events_stream_so_the_avatar_host_asks_for_speech_again(self):
+        from voice.speech import SpeechRelay
+        self.server.speech = None
+        self.server.bindings = SimpleNamespace(provider=lambda cid: "gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
+        self.server.voice_kind = "gsv_remote"
+        self.server.voice = SimpleNamespace(close=lambda: None)
+        self.server.rebuild_voice = lambda cid: setattr(
+            self.server, "speech", SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh"))
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        conn.request("GET", "/events", headers={"Authorization": f"Bearer {UI}"})
+        response = conn.getresponse()
+        self.assertEqual(response.fp.readline(), b"event: snapshot\n")
+        self.server._follow_voice()
+        while response.fp.readline():  # ends before the read times out, as the 10 s heartbeat would keep it open
+            pass
+        conn.close()
 
     def test_speech_cancel_endpoint(self):
         class Relay:

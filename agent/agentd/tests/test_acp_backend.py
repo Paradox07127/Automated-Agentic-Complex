@@ -156,7 +156,9 @@ class AcpSessionTest(AcpHarnessCase):
         self.assertEqual(self.agent_log("permission")[0]["answer"]["result"]["outcome"]["optionId"], "allow-once")
         self.assertEqual((self.handled, [card["data"]["preview"]["kind"] for card in self.cards]), (["allow-once"], ["execute"]))
         self.assertEqual(self.controller._acp_logins, {"claude-acp": True})
-        self.assertNotIn("_meta", self.agent_log("session_new")[0]["params"])
+        # web access off: claude-agent-acp is told to drop its own web tools
+        self.assertEqual(self.agent_log("session_new")[0]["params"]["_meta"],
+                         {"claudeCode": {"options": {"disallowedTools": ["WebSearch", "WebFetch"]}}})
 
     @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_deepseek_harness_runs_on_the_apps_key_or_the_desktop_clients_account(self):
