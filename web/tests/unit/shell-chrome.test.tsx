@@ -89,7 +89,9 @@ describe('CommandBar', () => {
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     fireEvent.click(trigger);
     const items = within(screen.getByRole('menu', { name: '每日简报' })).getAllByRole('menuitem');
-    const user = pageRoutes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.nav !== false && !r.devOnly);
+    const user = pageRoutes
+      .filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.nav !== false && !r.devOnly)
+      .flatMap((r) => (r.id === 'character' ? [{ title: r.title, icon: r.icon }, { title: 'MMD', icon: 'radio' }] : [{ title: r.title, icon: r.icon }]));
     expect(items.map((i) => i.querySelector('span:not([aria-hidden])')?.textContent)).toEqual(user.map((r) => r.title));
     // Each page's own icon before its name.
     expect(items.map((i) => i.querySelector('svg')?.getAttribute('data-icon') ?? null)).toEqual(user.map((r) => r.icon ?? null));
@@ -98,6 +100,9 @@ describe('CommandBar', () => {
     expect(items.find((i) => i.textContent?.startsWith('设置'))?.querySelector('kbd')?.textContent).toBe('⌘,');
     fireEvent.click(items.find((i) => i.textContent?.startsWith('对话'))!);
     expect(window.location.hash).toMatch(/^#\/chat\?/);
+    fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
+    fireEvent.click(within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.textContent === 'MMD')!);
+    expect(window.location.hash).toMatch(/^#\/character\?(.*&)?pane=mmd/);
     cleanup();
 
     setDevMode(true);
@@ -210,6 +215,9 @@ describe('CmdPalette', () => {
     expect(pages.find((i) => i.label === '设置')?.shortcut).toBe('⌘,');
     expect(pages.map((i) => i.label)).not.toContain('首次设置');
     for (const p of pages) expect(pageRoutes.map((r) => r.en)).not.toContain(p.hint);
+    expect(pages.map((i) => i.label).indexOf('MMD')).toBe(pages.map((i) => i.label).indexOf('角色') + 1);
+    const mmd = paletteItems('mmd', pageRoutes, undefined).filter((i) => i.group === '跳页');
+    expect(mmd.map((i) => [i.label, i.run])).toEqual([['MMD', { kind: 'nav', target: { page: 'character', pane: 'mmd' } }]]);
   });
 
   it('heads each group with its count and shows shortcuts as key caps', () => {
@@ -221,7 +229,7 @@ describe('CmdPalette', () => {
     );
     const list = screen.getByRole('listbox');
     const heads = [...list.querySelectorAll('[data-group]')].map((h) => h.textContent);
-    expect(heads[0]).toBe(`跳页[${pageRoutes.filter((r) => r.nav !== false).length}]`);
+    expect(heads[0]).toBe(`跳页[${pageRoutes.filter((r) => r.nav !== false).length + 1}]`);
     expect(heads.at(-1)).toMatch(/^动作\[\d+\]$/);
     const overview = within(list).getByRole('option', { name: /每日简报/ });
     expect(overview.querySelector('kbd')?.textContent).toBe('⌘1');

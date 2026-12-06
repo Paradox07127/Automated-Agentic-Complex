@@ -37,6 +37,9 @@ export interface CommandBarProps {
   actionRef: Ref<HTMLDivElement>;
 }
 
+/** MMD is a pane of 角色, listed after it. */
+const MMD_ITEM: MenuItem = { kind: 'item', label: 'MMD', icon: 'radio', onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
+
 /** The one top bar of every page but 主页: back to 主页 (esc), the page's name (it lists every page), the page's own tabs between Q and E, its readouts and action, then the 设置 gear. */
 export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, actionRef }: CommandBarProps) {
   const devMode = useDevMode();
@@ -50,9 +53,9 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
     ...(routeOff(r, plugins) ? { off: routeOff(r, plugins) } : {}),
     onSelect: () => navigate({ page: r.id as PageId }),
   });
-  const user = pages.filter((r) => !r.devOnly);
+  const user = pages.filter((r) => !r.devOnly).flatMap((r) => (r.id === 'character' ? [toItem(r), MMD_ITEM] : [toItem(r)]));
   const dev = devMode ? pages.filter((r) => r.devOnly) : [];
-  const menuItems: MenuItem[] = [...user.map(toItem), ...(dev.length > 0 ? [{ kind: 'sep' as const }] : []), ...dev.map(toItem)];
+  const menuItems: MenuItem[] = [...user, ...(dev.length > 0 ? [{ kind: 'sep' as const }] : []), ...dev.map(toItem)];
   const home = () => navigate({ page: 'home' });
   // The bar drops in once when the window opens (snsBasicIn's tabs track), not on page switches.
   const bar = useRef<HTMLDivElement>(null);

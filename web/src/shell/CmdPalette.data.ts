@@ -93,6 +93,9 @@ const desktop = (op: DesktopOp, hint: string, off: Partial<Record<DesktopOp, str
 /** An action whose plug-in is off: listed, disabled with its 已关闭 reason. */
 const closed = (id: PluginId) => ({ hint: offReason(id), run: { kind: 'off' as const, reason: offReason(id) } });
 
+/** MMD is a pane of 角色, listed after it. */
+const MMD_PAGE: PaletteItem = { key: 'page-mmd', group: '跳页', label: 'MMD', icon: 'radio', hint: '', run: { kind: 'nav', target: { page: 'character', pane: 'mmd' } } };
+
 /** Items in display order: pages, then search hits (only with a query), then actions; `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭. */
 export function paletteItems(
   query: string,
@@ -105,8 +108,13 @@ export function paletteItems(
   const q = query.trim().toLowerCase();
   const has = (text: string) => !q || text.toLowerCase().includes(q);
   const pages: PaletteItem[] = routes
-    .filter((r) => r.nav !== false && (!r.devOnly || isDevMode()) && has(`${r.title} ${r.en} ${r.id}`))
-    .map((r) => ({ key: `page-${r.id}`, group: '跳页', label: r.title, ...(r.icon ? { icon: r.icon } : {}), hint: routeOff(r, plugins) ? '已关闭' : '', shortcut: r.hotkey, run: { kind: 'nav', target: { page: r.id as PageId } } }));
+    .filter((r) => r.nav !== false && (!r.devOnly || isDevMode()))
+    .flatMap((r): PaletteItem[] => [
+      ...(has(`${r.title} ${r.en} ${r.id}`)
+        ? [{ key: `page-${r.id}`, group: '跳页' as const, label: r.title, ...(r.icon ? { icon: r.icon } : {}), hint: routeOff(r, plugins) ? '已关闭' : '', shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
+        : []),
+      ...(r.id === 'character' && has('MMD 舞蹈 视频复刻') ? [MMD_PAGE] : []),
+    ]);
   const actions: PaletteItem[] = [
     { key: 'quick-input', group: '动作' as const, label: '快速输入', shortcut: keys.hk_quick, words: 'input quick 输入 桌面', ...desktop('quickInput', '打开桌面快速输入框', off) },
     { key: 'look', group: '动作' as const, label: '屏幕识读', shortcut: keys.hk_look, words: 'look observe 屏幕 识读', ...(plugins.screen_reading ? desktop('look', '识读前台窗口', off) : closed('screen_reading')) },
