@@ -157,9 +157,10 @@ export function BubbleRoot() {
   const seen = useRef<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const { ref: hoverRef, hovered, handlers } = useHover<HTMLDivElement>();
+  const subHover = useHover<HTMLDivElement>();
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
-  const { bar, side, dispatch, preparing, heldForVoice } = useSpeech(demoLine, still, hovered, state?.playback ?? NO_PLAYBACK, voiceOn);
+  const { bar, side, dispatch, preparing, heldForVoice } = useSpeech(demoLine, still, hovered || subHover.hovered, state?.playback ?? NO_PLAYBACK, voiceOn);
   const commOpen = input.open != null;
   // 对话气泡 off: her lines and thoughts draw nothing here, and her own go unread once finished.
   const quiet = state?.showBubble === false;
@@ -434,7 +435,7 @@ export function BubbleRoot() {
   }
 
   // Docked, only her line shows (in the subtitle bar), so only it runs out.
-  const { collapsed, timer } = useCollapse(confirm || (docked && !line) ? null : away, still, hovered || input.open != null);
+  const { collapsed, timer } = useCollapse(confirm || (docked && !line) ? null : away, still, hovered || subHover.hovered || input.open != null);
   // What went away stays away: a thought by its id, her line out of the reducer, a stack card in native's history.
   const awayKey = away?.key ?? null;
   // Her voiced line goes at its words' time or once her voice is done, whichever is later.
@@ -610,9 +611,39 @@ export function BubbleRoot() {
   return (
     <div ref={rootRef} className={styles.root} style={{ ...sizing, ...alpha }} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor?.side} data-docked={anchor?.docked ?? undefined}>
       {subtitled && (
-        <div className={styles.sub} data-glass="">
-          <Subtitle bar={bar} name={state?.character?.name ?? ''} onOpen={() => openChat(bar.id)} go={go} onStop={stopOf(bar)} />
-          {side && <Subtitle bar={side} name="" onOpen={() => openChat(side.id)} go={go} />}
+        <div ref={subHover.ref} {...subHover.handlers} className={styles.sub}>
+          <Subtitle
+            bar={bar}
+            side={side}
+            name={state?.character?.name ?? ''}
+            onOpen={input.expand}
+            go={go}
+            acts={
+              bar.phase === 'thinking' ? (
+                stopOf(bar) && <StopAct onStop={stopOf(bar)!} />
+              ) : (
+                <Acts
+                  key={bar.id}
+                  onReply={() => input.reply(bar.text, bar.phase === 'error' ? undefined : { kind: 'line', id: bar.id })}
+                  vote={bar.phase !== 'error' && asksFeedback(bar.reason) ? voteOn(bar.id) : null}
+                  onStop={stopOf(bar)}
+                />
+              )
+            }
+            close={
+              bar.phase !== 'thinking' && (
+                <CloseAct
+                  onClose={() => {
+                    if (bar.phase !== 'error' && asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed');
+                    dispatch({ type: 'close', id: bar.id });
+                  }}
+                />
+              )
+            }
+            timer={line ? timer : null}
+            speaking={playing}
+            hovered={subHover.hovered}
+          />
         </div>
       )}
       {shown && (

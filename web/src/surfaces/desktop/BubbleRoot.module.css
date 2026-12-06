@@ -73,9 +73,9 @@
   padding: 0;
 }
 
-/* The docked subtitle draws its own bands per line. */
+/* The docked subtitle's card, with its hover row's room (8 + 24) under it past the root's gap. */
 .sub {
-  width: 300px;
+  padding-bottom: var(--ef-sp-24);
 }
 
 /* 快速输入 in the 通讯窗's input row. */

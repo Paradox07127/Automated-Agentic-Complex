@@ -1,54 +1,45 @@
+import type { ReactNode } from 'react';
 import type { NavTarget } from '../../../shell/nav';
-import { Btn } from '../../../ui/Btn';
-import { StopAct } from '../bubble/Acts';
-import { failOf, type Bar } from './commReducer';
+import { HeadBubble } from '../bubble/HeadBubble';
+import { Speech } from '../bubble/Speech';
+import type { CollapseTimer } from '../bubble/useCollapse';
+import type { Bar } from './commReducer';
 import bubble from '../bubble/Bubble.module.css';
-import styles from './Subtitle.module.css';
+
+export interface SubtitleProps {
+  bar: Bar;
+  /** A side session's answer, under her line. */
+  side: Bar | null;
+  name: string;
+  /** 展开全文: the line whole in the 通讯窗. */
+  onOpen: (bar: Bar) => void;
+  go: (to: NavTarget) => void;
+  /** 回复 · 停止 · the votes, on hover under the card. */
+  acts: ReactNode;
+  /** ✕, on the card's top right corner, on hover. */
+  close: ReactNode;
+  timer: CollapseTimer | null;
+  speaking: boolean;
+  hovered: boolean;
+}
 
 /**
- * 字幕条: while she is hidden or full screen covers her, her line under the
- * menu bar beside the deco column; 在想 until its first word. An error says why, as the bubble does.
+ * 字幕条: while she is hidden or full screen covers her, her line in the bubble's card under the menu bar, without a tail and
+ * with her name over it; the hover row, ✕ and time line are the bubble's. The card stays where native puts it.
  */
-export function Subtitle({ bar, name, onOpen, go, onStop = null }: { bar: Bar; name: string; onOpen: () => void; go: (to: NavTarget) => void; onStop?: (() => void) | null }) {
-  const fail = bar.phase === 'error' ? failOf(bar) : null;
-  const next = fail?.next ?? null;
+export function Subtitle({ bar, side, name, onOpen, go, acts, close, timer, speaking, hovered }: SubtitleProps) {
   return (
-    <div className={styles.bar} data-region="" data-subtitle="" role="status" aria-live="polite">
-      <span className={styles.deco} aria-hidden="true" />
-      <div className={styles.body}>
-        {name && <span className={styles.name}>{name}</span>}
-        <div className={styles.text}>
-          <p className={styles.lines}>
-            <span key={bar.id} className={styles.line}>
-              {bar.phase === 'thinking' ? '思考中' : fail ? fail.reason : bar.text}
-              {bar.phase === 'streaming' && (
-                <span className={bubble.dots} aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              )}
-            </span>
-            {bar.phase === 'interrupted' && (
-              <>
-                <br />
-                <span className={styles.line}>已打断</span>
-              </>
-            )}
-          </p>
-        </div>
-        {(onStop || next || bar.phase !== 'thinking') && (
-          <span className={bubble.acts}>
-            {onStop && <StopAct onStop={onStop} />}
-            {next && <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
-            {bar.phase !== 'thinking' && (
-              <button type="button" className={styles.open} onClick={onOpen}>
-                在对话页打开 ↗
-              </button>
-            )}
-          </span>
+    <HeadBubble kind="speech" textKey={`line:${bar.id}`} acts={acts} close={close} timer={timer} speaking={speaking} hovered={hovered} drag={false}>
+      <div className={bubble.main}>
+        {[bar, side].map(
+          (b, i) =>
+            b && (
+              <div key={b.id} data-subtitle="">
+                <Speech bar={b} name={i === 0 ? name : ''} onOpen={() => onOpen(b)} go={go} />
+              </div>
+            ),
         )}
       </div>
-    </div>
+    </HeadBubble>
   );
 }

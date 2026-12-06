@@ -759,6 +759,22 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     expect(open).toHaveBeenCalledWith(navRoute({ page: 'settings', group: 'kernel', item: 'kcur' }));
   });
 
+  it('the subtitle bar is the bubble card without a tail: 回复, the votes on her own line and ✕, nothing more', async () => {
+    const b = mountBubble();
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
+    b.dock();
+    await b.line('d-pro', '你在这个窗口停了 12 分钟，要歇一下吗？', true, { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟', dwell_min: 12 });
+    const card = document.querySelector<HTMLElement>('[data-bubble]')!;
+    expect(card.contains(document.querySelector('[data-subtitle]'))).toBe(true);
+    expect(card.hasAttribute('data-tail')).toBe(false);
+    expect(card.hasAttribute('data-drag')).toBe(false);
+    const names = within(card).getAllByRole('button').map((el) => el.getAttribute('aria-label') ?? el.textContent);
+    expect(names).toEqual(['关闭', '回复', '有帮助', '减少此类提示']);
+    await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '关闭' })));
+    expect(request).toHaveBeenCalledWith('POST', '/feedback', { line_id: 'd-pro', value: 'dismissed' });
+    expect(document.querySelector('[data-subtitle]')).toBeNull();
+  });
+
   it('the subtitle bar shows an error and an interruption as the bubble does', async () => {
     const b = mountBubble();
     const open = vi.spyOn(b.bridge.window, 'openMain');

@@ -43,6 +43,8 @@ export interface HeadBubbleProps {
   speaking?: boolean;
   /** The pointer is on the card or its actions, by the mouse or native's pointer: the actions and ✕ show. */
   hovered?: boolean;
+  /** The card drags the panel; the docked subtitle's does not. */
+  drag?: boolean;
   children: ReactNode;
 }
 
@@ -51,7 +53,7 @@ export interface HeadBubbleProps {
  * inner rim together; the kind's row for a reminder, a result or an error, the actions on hover under it and a 2 px time
  * line along the bottom edge, below the text. The whole card drags the panel; native lets a press without travel click.
  */
-export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, hovered = false, children }: HeadBubbleProps) {
+export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, hovered = false, drag = true, children }: HeadBubbleProps) {
   const head = HEAD[kind];
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -89,7 +91,7 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
       className={styles.bubble}
       style={width ? { width } : undefined}
       data-region=""
-      data-drag=""
+      data-drag={drag ? '' : undefined}
       data-glass=""
       data-bubble=""
       data-kind={kind}
