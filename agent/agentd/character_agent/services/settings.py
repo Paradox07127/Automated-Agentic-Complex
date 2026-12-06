@@ -57,6 +57,15 @@ class RuntimeSettings:
     def readable(cls, data):
         """data's known fields, each kept when it holds with those kept before it; the others at their defaults."""
         result, left = dict(DEFAULTS), {key: data[key] for key in DEFAULTS if key in data}
+        if isinstance(left.get("routes"), dict):  # each route is kept or dropped on its own
+            routes = {}
+            for purpose, entry in left["routes"].items():
+                try:
+                    cls.validate({"routes": {purpose: entry}})
+                except ValueError:
+                    continue
+                routes[purpose] = entry
+            left["routes"] = routes
         kept = True
         while kept:
             kept = False

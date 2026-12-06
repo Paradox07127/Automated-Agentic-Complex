@@ -227,7 +227,11 @@ class SettingsTests(unittest.TestCase):
                 ({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'claude-acp', 'auth_source': 'product_login'},
                  {'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'claude-acp'}),
                 ({'backend': 'acp', 'runtime_source': 'local', 'routes': {'chat': {'backend': 'pi'}}},
-                 {'runtime_source': 'local'})):
+                 {'runtime_source': 'local'}),
+                # a route whose ACP agent is no longer listed goes alone
+                ({'routes': {'memory': {'backend': 'pi', 'acp_agent': None, 'model': 'local-m', 'effort': None},
+                             'background': {'backend': 'acp', 'acp_agent': 'gone-agent', 'model': None, 'effort': None}}},
+                 {'routes': {'memory': {'backend': 'pi', 'acp_agent': None, 'model': 'local-m', 'effort': None}}})):
             with self.subTest(saved=saved):
                 atomic_write_json(self.settings.path, saved)
                 loaded = RuntimeSettings(self.root)

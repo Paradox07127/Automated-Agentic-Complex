@@ -151,6 +151,21 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(store.next_due(), utc(2026, 12, 4, 10, 30))
             self.assertEqual(store.get(item['schedule_id'])['next_run_at'], utc(2026, 12, 4, 10, 30))
 
+    @unittest.skipIf(sys.platform == "win32", "the test needs time.tzset")
+    def test_an_overdue_plan_made_in_another_zone_runs_at_the_local_time_of_the_new_one(self):
+        every_day = {**DAILY, 'at': '10:00', 'weekdays': list(range(1, 8))}
+        with zone('UTC'):
+            self.now = utc(2026, 11, 3, 12)
+            store = self.store()
+            item = store.add('日报', '总结', every_day, enabled=True)
+            self.assertEqual(store.next_due(), utc(2026, 11, 4, 10))
+        with zone('America/Los_Angeles'):
+            self.now = utc(2026, 11, 4, 10, 1)  # 02:01 there: the plan left from UTC is no 10:00 here
+            self.assertEqual(store.due(), [])
+            self.assertEqual(store.get(item['schedule_id'])['next_run_at'], utc(2026, 11, 4, 18))
+            self.now = utc(2026, 11, 4, 18)
+            self.assertEqual(len(store.due()), 1)
+
     def test_tick_claims_due_once_and_records_job(self):
         item = self.store().add('日报', '总结仓库变化', DAILY, enabled=True)
         self.now = item['next_run_at']

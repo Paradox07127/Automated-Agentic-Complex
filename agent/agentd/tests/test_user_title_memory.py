@@ -1,6 +1,7 @@
 """How every character calls the user comes from the memory's name fact: the prompts read it, and the memory pipeline
 learns it from the user's own words."""
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -87,6 +88,13 @@ class AddressTest(Fixture):
         self.addCleanup(setattr, self.server, "memory", self.memory)
         self.assertEqual(self.server.user_title(), "管理员")
 
+    def test_a_name_marked_not_to_mention_again_is_not_used(self):
+        fact_id = self.memory.add(TITLE, "confirmed_by_user", kind="name", manual=True)
+        self.memory.set_mark(fact_id, "quiet", True)
+        self.assertIsNone(self.memory.title())
+        self.assertEqual(self.server.user_title(), "管理员")
+        self.assertNotIn(TITLE, self.chat_call()["system_prompt"])
+
     def test_a_new_name_applies_to_the_next_turn_on_the_running_session(self):
         self.chat_call("早")
         runtime = self.c.runtime
@@ -131,6 +139,35 @@ class LearnedNameTest(Fixture):
         result = self.said("你好", "你好，小林。", "turn-one", "小林", "你好，小林")
         self.assertEqual([item["reason"] for item in result["rejected"]], ["name_not_from_user"])
         self.assertEqual(self.names(), [])
+
+    def test_a_name_the_user_gives_someone_else_is_rejected(self):
+        result = self.said("我同事叫Alice，她明天来。", "好的。", "turn-one", "Alice", "我同事叫Alice")
+        self.assertEqual([item["reason"] for item in result["rejected"]], ["name_not_from_user"])
+        self.assertEqual(self.names(), [])
+
+    def test_of_two_names_in_one_batch_the_one_said_last_wins(self):
+        now = time.time()
+        for at, ident, user in ((now - 2, "turn-one", "叫我小林"), (now - 1, "turn-two", "还是叫我阿林吧")):
+            with patch("time.time", return_value=at):
+                self.fixture.source(text=user, reply="好的。", ident=ident)
+        cited = {source["user"]: source["source_id"] for source in self.pipeline.sources()}
+
+        def name(text, user, quote):
+            return {"scope": "shared", "kind": "name", "text": text, "confidence": 0.9, "authority": "asserted_by_user",
+                    "evidence": [{"source_id": cited[user], "quote": quote}]}
+        self.fixture.reply = {"title": "称呼", "summary": "用户说了希望被怎么称呼。", "projects": [],
+                              "memories": [name("阿林", "还是叫我阿林吧", "叫我阿林"), name("小林", "叫我小林", "叫我小林")],
+                              "no_new_knowledge": False}
+        result = self.pipeline.run_once()
+        self.assertEqual([item["reason"] for item in result["rejected"]], ["superseded_name"])
+        self.assertEqual([fact["text"] for fact in self.names()], ["阿林"])
+
+    def test_a_new_spelling_of_the_name_renames_it(self):
+        self.said("call me Lin", "OK.", "turn-one", "Lin", "call me Lin")
+        self.said("call me LIN", "OK.", "turn-two", "LIN", "call me LIN")
+        [fact] = self.names()
+        self.assertEqual((fact["text"], fact["version"]), ("LIN", 2))
+        self.assertEqual(self.server.user_title(), "LIN")
 
     def test_a_name_for_one_character_is_rejected(self):
         result = self.said("以后叫我小林", "好的。", "turn-one", "小林", "以后叫我小林", scope="character")

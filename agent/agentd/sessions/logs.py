@@ -58,11 +58,12 @@ def _thread(target):
 class SessionLogs:
     """Calls on_event(event, payload) for each event the session logs gain while started.
 
-    start() reads every file present then from its end; stop() forgets every offset and mapper state at once,
-    and the polling thread ends within a tick."""
+    start() reads every file present then from its end, and the /rename names in it once its first new line comes;
+    stop() forgets every offset and mapper state at once, and the polling thread ends within a tick."""
 
-    def __init__(self, on_event, clock=time.monotonic, stat=os.stat, spawn=_thread):
+    def __init__(self, on_event, clock=time.monotonic, stat=os.stat, spawn=_thread, hides=lambda source, name: False):
         self._on_event = on_event
+        self._hides = hides  # (source, name) -> whether the blacklist hides a session /rename gave that name
         self._clock, self._stat, self._spawn = clock, stat, spawn
         self._lock = threading.Lock()
         self._tailers = []
@@ -154,9 +155,12 @@ class SessionLogs:
         mapper = self._claude.get(path)
         if mapper is None:
             mapper = self._claude[path] = ClaudeLog(agent_id_of(path))
+            if mapper.agent_id is None:  # a file first seen part way through: the names written before
+                for earlier in _names(path, b'"custom-title"', custom_title):
+                    self._named("claude", *earlier)
         named = custom_title(record)
-        if named is not None and mapper.agent_id is None and self._titles_allowed():
-            self._titles[("claude", named[0])] = named[1]
+        if named is not None and mapper.agent_id is None:
+            self._named("claude", *named)
         self._found += [(normalize_claude(payload), payload) for payload in mapper.payloads(record)]
 
     def _codex_line(self, path, line):
@@ -164,19 +168,32 @@ class SessionLogs:
         if record is None:
             return
         mapper = self._codex.get(path)
-        if mapper is None:
+        first = mapper is None
+        if first:
             mapper = self._codex[path] = CodexLog()
             if record.get("type") != "session_meta":
                 # A file first seen part way through: its session_meta is its first line.
                 mapper.feed(_first_line(path))
         found = mapper.feed(record)
+        if first and mapper.session_id is not None:  # the name the index gave its thread before the file was read
+            for earlier in _names(os.path.join(os.path.expanduser(codex_home()), INDEX), b'"thread_name"', thread_name):
+                if earlier[0] == mapper.session_id:
+                    self._named("codex", *earlier)
         if not mapper.own:
             self._found += found
 
     def _index_line(self, path, line):
         named = thread_name(_parse(line))
-        if named is not None and self._titles_allowed():
-            self._titles[("codex", named[0])] = named[1]
+        if named is not None:
+            self._named("codex", *named)
+
+    def _named(self, source, session_id, name):
+        """Under the lock: a /rename name, kept only while titles_allowed(); without that, a session the blacklist hides
+        by it is hidden all the same."""
+        if self._titles_allowed():
+            self._titles[(source, session_id)] = name
+        elif self._hides(source, name):
+            self._hidden.add((source, session_id))
 
 
 def _parse(line):
@@ -185,6 +202,20 @@ def _parse(line):
     except ValueError:
         return None
     return record if isinstance(record, dict) else None
+
+
+def _names(path, marker, parse):
+    """parse(record) of each line of path that holds marker and parses to a name, in file order."""
+    found = []
+    try:
+        with os.fdopen(open_private_file(path, os.O_RDONLY), "rb") as stream:
+            for line in stream:
+                named = parse(_parse(line)) if marker in line else None
+                if named is not None:
+                    found.append(named)
+    except OSError:
+        pass
+    return found
 
 
 def _first_line(path):

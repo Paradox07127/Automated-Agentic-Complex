@@ -347,6 +347,23 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(len(self.sessions), 1)
         self.assertEqual(self.service.list(), [])
 
+    def test_a_scheduled_brief_cut_by_hiding_keeps_its_attempts_and_runs_once_shown(self):
+        self.ready(); self.segment(); self.service.configure({'weekly': False}); self.reply = self.findings()
+        for _ in range(2):
+            self.during = lambda: self.server.set_avatar(False, 'user')
+            with patch('character_agent.services.observation_briefs.threading.Thread') as thread, \
+                    self.assertNoLogs('character_agent.services.observation_briefs', 'ERROR'):
+                self.service.tick()
+                thread.call_args.kwargs['target']()
+            self.assertEqual([(a['state'], a['attempts'], a['error_code']) for a in self.service.attempts()],
+                             [('queued', 0, None)])
+            self.server.set_avatar(True, 'user'); self.now += 3601
+        self.during = lambda: None
+        with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
+            self.service.tick()
+            thread.call_args.kwargs['target']()
+        self.assertEqual([brief['state'] for brief in self.service.list()], ['completed'])
+
     def test_stored_settings_ignore_unknown_fields(self):
         self.ready()
         self.service.memory.set_setting('observation_brief_settings', dump({'weekly': False, 'hour': 9}))

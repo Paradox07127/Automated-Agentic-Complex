@@ -440,17 +440,25 @@ class ObservationBriefs:
             code = str(exc) if isinstance(exc,ValueError) and re.fullmatch(r'[a-z][a-z0-9_]{0,63}',str(exc)) else 'brief_failed'
             path = getattr(exc,'validation_path',None)
             if path is not None and not re.fullmatch(r'[a-z_.$0-9\[\]]{1,160}',path): path = None
+            # A scheduled brief cut by hiding her or a pause gets its attempt back and waits to run again.
+            held = automatic and self.server.screen_paused()
             with self.lock:
-                self.db.execute("UPDATE observation_briefs SET state='failed',body=NULL,dependencies=NULL,"
-                    "attempts=MAX(0,attempts-?) WHERE id=? AND state='running'", (int(code=='usage_cap'),ident))
-                self.db.execute('INSERT OR REPLACE INTO observation_brief_failures '
-                    'SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM observation_briefs WHERE id=? AND state=?)',
-                    (ident,code,path,self.clock(),ident,'failed'))
+                if held:
+                    self.db.execute("UPDATE observation_briefs SET state='queued',body=NULL,dependencies=NULL,"
+                        "attempts=MAX(0,attempts-1) WHERE id=? AND state='running'", (ident,))
+                else:
+                    self.db.execute("UPDATE observation_briefs SET state='failed',body=NULL,dependencies=NULL,"
+                        "attempts=MAX(0,attempts-?) WHERE id=? AND state='running'", (int(code=='usage_cap'),ident))
+                    self.db.execute('INSERT OR REPLACE INTO observation_brief_failures '
+                        'SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM observation_briefs WHERE id=? AND state=?)',
+                        (ident,code,path,self.clock(),ident,'failed'))
                 self.db.commit()
-            self.server.feed.publish('observation_brief',{'id':ident,'period':period,'date':date,'state':'failed','error_code':code})
+            self.server.feed.publish('observation_brief',{'id':ident,'period':period,'date':date,
+                **({'state':'queued'} if held else {'state':'failed','error_code':code})})
             if run is not None:
                 run['journal'].record('validation',{'outcome':'rejected','code':code,**({'path':path} if path else {})})
                 run['journal'].outcome('rejected')
+            if held: return {'id':ident,'state':'queued'}
             raise
 
     def _settle(self, ident, state, states=('running',)):

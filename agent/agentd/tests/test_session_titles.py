@@ -83,7 +83,7 @@ class SessionLogTitleTest(unittest.TestCase):
         self.now = 0.0
         self.server.session_logs = self.logs = SessionLogs(
             lambda event, body: self.server.observe_agent_event(event, body, logged=True),
-            clock=lambda: self.now, spawn=lambda target: None)
+            clock=lambda: self.now, spawn=lambda target: None, hides=self.server.title_hidden)
         self.addCleanup(self.logs.stop)
         self.server.sync_session_logs()
         self.logs.poll_once()
@@ -189,6 +189,33 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual(self.rows("p"), [])
         self.assertEqual(self.rows("o"), [("prompt", "Fix the flaky upload test")])
         self.assertEqual(self.server.registry.sessions[("claude", "p")].state, "done")
+
+    def test_without_typed_text_a_blacklisted_name_still_keeps_the_session_out(self):
+        self.attention.blacklist.add("title_patterns", "Payroll")
+        self.server.share_typed_text = False
+        self.server.sync_privacy()
+        self.write(self.claude_dir / "x.jsonl", renamed("x", "Payroll export"), claude("x", "Run it"), stop("x"))
+        self.write(self.codex_home / "session_index.jsonl", {"id": "y", "thread_name": "Payroll", "updated_at": stamp()})
+        self.write(self.codex_dir / "rollout-y.jsonl", codex_meta("y"), *codex_prompt("u1", "Run it"))
+        self.assertEqual((self.rows("x"), self.rows("y")), ([], []))
+        self.assertEqual(self.titles(), {})
+
+    def test_a_session_named_before_the_logs_were_read_is_judged_by_that_name(self):
+        self.attention.blacklist.add("title_patterns", "Payroll")
+        self.logs.stop()
+        path, rollout = self.claude_dir / "e.jsonl", self.codex_dir / "rollout-z.jsonl"
+        with open(path, "ab") as stream:
+            stream.write(lines(claude("e", "Run it"), renamed("e", "Payroll export"), stop("e")))
+        with open(self.codex_home / "session_index.jsonl", "ab") as stream:
+            stream.write(lines({"id": "z", "thread_name": "Payroll", "updated_at": stamp()}))
+        with open(rollout, "ab") as stream:
+            stream.write(lines(codex_meta("z")))
+        self.server.sync_session_logs()
+        self.logs.poll_once()  # every file present now is read from its end
+        self.write(path, claude("e", "next step"), stop("e"))
+        self.write(rollout, *codex_prompt("u1", "next step"))
+        self.assertEqual((self.rows("e"), self.rows("z")), ([], []))
+        self.assertEqual(self.titles(), {})
 
     def test_a_name_given_without_typed_text_is_never_a_title(self):
         self.server.share_typed_text = False

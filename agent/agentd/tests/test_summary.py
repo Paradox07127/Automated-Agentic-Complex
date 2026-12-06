@@ -124,11 +124,13 @@ class Server:
     def screen_paused(self):
         return not self.visible or self.paused
 
-    def run(self, purpose, instructions, evidence, *, validate_output):
+    def run(self, purpose, instructions, evidence, *, validate_output, valid=lambda: True):
         self.asked.append(purpose)
         self.usage.attempt(purpose, "admitted")  # as semantic.run counts it
         if self.during:
             self.during()
+        if not valid():
+            raise ValueError("semantic_cancelled")
         value = answer(f"call {len(self.asked)} build")
         validate_output(value)
         return {"value": value}
@@ -194,6 +196,18 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.drained(), 0)
         self.server.visible = True
         self.assertEqual(self.drained(), 1)
+        self.assertEqual(self.timeline.summarized(), {T0})
+
+    def test_a_summary_under_way_when_she_is_hidden_is_dropped_and_waits_for_her(self):
+        self.segments(T0)
+
+        def hide():
+            self.server.visible = False
+        self.server.during = hide
+        self.assertEqual(self.drained(), 1)
+        self.assertEqual(self.timeline.summarized(), set())
+        self.server.during, self.server.visible = None, True
+        self.assertEqual(self.drained(), 2)  # a cancel by hiding is not one of the segment's failures
         self.assertEqual(self.timeline.summarized(), {T0})
 
     def test_a_summary_made_from_records_revoked_during_the_call_is_not_stored(self):

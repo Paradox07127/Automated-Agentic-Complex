@@ -143,6 +143,12 @@ class ObservationTests(unittest.TestCase):
         self.server.set_avatar(True,'user')
         self.assertEqual(once(),1)
 
+    def test_a_batch_under_way_when_she_is_hidden_is_not_kept(self):
+        self.ready();self.reply=self.finding(self.source())
+        self.during=lambda:self.server.set_avatar(False,'user')
+        with self.assertRaises(ValueError): self.o.run_once()
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_analyses').fetchone()[0],0)
+
     def test_hidden_a_coding_session_frame_still_reaches_the_worklog(self):
         self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
         self.addCleanup(setattr,self.server,'attention',None);self.addCleanup(attention.db.close)
@@ -941,6 +947,24 @@ class ObservationTests(unittest.TestCase):
                 run(now-30);self.assertEqual(calls,[])
                 run(now-60);self.assertEqual(len(calls),3)
         finally:self.o.stopped=stopped;self.o.worker=None
+
+    def test_a_switched_away_queue_not_due_yet_does_not_hold_up_the_on_screen_one(self):
+        self.ready();now=time.time();self.o.clock=lambda:now;self.o.dirty_at=None;runs=[]
+        older=type('Older',(),{'last_attempt':now-10,'next_retry':0,'interval':lambda self:600,
+                               'run_once':lambda self:runs.append('older')})()
+        stopped=self.o.stopped
+        class Turns:
+            def __init__(self,count):self.count=count
+            def wait(self,timeout):self.count-=1;return self.count<0
+            def is_set(self):return False
+            def set(self):pass
+        try:
+            with patch.object(self.o,'next_scope',side_effect=lambda cycle:older if cycle%3==2 else self.o), \
+                    patch.object(self.o,'interval',return_value=60),patch.object(self.o,'run_once',lambda:runs.append('active')):
+                self.o.last_attempt=now-100;self.o.worker=None;self.o.stopped=Turns(9)
+                self.o.start();self.o.worker.join(5)
+        finally:self.o.stopped=stopped;self.o.worker=None
+        self.assertEqual(runs,['active']*6)
 
     def tree_frame(self,i,at):
         tree=[{'id':n,'parent':0,'role':'AXStaticText','value':f'step {i} row {n}','bounds':[n,0,1,1]} for n in range(40)]

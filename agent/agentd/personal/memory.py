@@ -442,10 +442,12 @@ class Memory:
         return self._records('active', sources, owner=owner)
 
     def title(self):
-        """How every character calls the user: the text of the first active shared trusted name fact, else None."""
+        """How every character calls the user: the text of the first active shared trusted name fact not marked quiet,
+        else None."""
         with self.lock:
-            row = self.db.execute(f"SELECT text FROM facts WHERE kind = 'name' AND state = 'active' AND owner IS NULL"
-                                  f" AND source IN ({', '.join('?' * len(TRUSTED))}) ORDER BY recorded_at, id",
+            row = self.db.execute(f"SELECT text FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
+                                  f" WHERE kind = 'name' AND state = 'active' AND owner IS NULL AND COALESCE(m.quiet, 0) = 0"
+                                  f" AND source IN ({', '.join('?' * len(TRUSTED))}) ORDER BY recorded_at, f.id",
                                   TRUSTED).fetchone()
         return None if row is None else row[0]
 

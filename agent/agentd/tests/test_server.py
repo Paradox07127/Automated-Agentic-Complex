@@ -970,6 +970,17 @@ class ArgsTest(unittest.TestCase):
         self.assertEqual((motion.service, motion.host, motion.script), ("motion", "ws", "/srv/motion.sh"))
         self.assertIsNone(agentd_main.ensurer("llm", "ws", None))
 
+    def test_a_voice_service_url_is_https_or_http_to_the_local_network(self):
+        for option in ("--tts-url", "--tts_api-url", "--tts_openai-url"):
+            dest = option[2:].replace("-", "_")
+            for url in ("https://voice.example", "http://127.0.0.1:9888", "http://192.168.1.5:9880",
+                        "http://100.64.0.7:9880", "http://studio.local:9880"):
+                self.assertEqual(getattr(parse_args([option, url]), dest), url)
+            with self.subTest(option=option), contextlib.redirect_stderr(io.StringIO()) as err, \
+                    self.assertRaises(SystemExit):
+                parse_args([option, "http://voice.example:9880"])
+            self.assertIn(f"{option}: http:// only to a local address", err.getvalue())
+
     def test_the_component_index_is_https_or_http_to_this_machine(self):
         self.assertEqual(parse_args(["--component-index", "https://cdn.example/index.json"]).component_index,
                          "https://cdn.example/index.json")
@@ -1447,6 +1458,27 @@ class SayTest(FeedServerCase):
             time.sleep(0.01)
         self.assertEqual(self.server.speech.calls,
                          [("cancel", "superseded", False), ("speak", line_id, "你来了，管理员。")])
+
+    def test_a_voice_replaced_while_a_line_speaks_ends_its_utterance_and_keeps_the_line(self):
+        class Ending(FakeRelay):
+            def end_utterance(self, utterance_id):
+                self.calls.append(("end", self.turns[utterance_id]))
+        old, new = Ending(), Ending()
+        server, rows = self.server, []
+        server.speech = old
+        server.history = SimpleNamespace(record=lambda **row: rows.append(row), conversations=SimpleNamespace(active=None))
+
+        class Swapping(FakeMouth):
+            def stream(self, text, context):
+                yield "你来了，今天的构建已经全部跑完了。"
+                server.speech = new  # the interface voice saved meanwhile
+                yield "管理员，测试也都过了。"
+        server.mouth = Swapping([])
+        line_id = self.say("你好")[1]["line_id"]
+        self.assertTrue(support.wait_for(lambda: not server._live_lines and rows, timeout=2.0))
+        self.assertEqual([(row["turn_id"], row["state"]) for row in rows], [(line_id, "completed")])
+        self.assertEqual(old.calls[-2:], [("speak", line_id, "你来了，今天的构建已经全部跑完了。"), ("end", line_id)])
+        self.assertEqual(new.calls, [])
 
     def test_long_line_speaks_full_reply(self):
         second = "理由" * 30 + "。"

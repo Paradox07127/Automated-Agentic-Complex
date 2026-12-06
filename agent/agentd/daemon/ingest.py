@@ -80,8 +80,9 @@ class IngestMixin:
     def observe_agent_event(self, event, body, logged=False):
         """An observe-only event from a hook, or from a session log when logged: record_agent_event, then ingest with
         the cards it answers retired. A logged event of an own session is dropped, its own hooks or app-server report
-        it; one of a session the blacklist hides (_log_hidden) is ingested only. Whether it went in."""
-        if logged and self.own_session(event):
+        it; one of a session the blacklist hides (_log_hidden) is ingested only, and none goes in during a reset or
+        shutdown. Whether it went in."""
+        if logged and (self.resetting or self.closing or self.own_session(event)):
             return False
         logs = getattr(self, "session_logs", None)
         named = clean_title(logs.title(event.source, event.session_id)) if logs is not None else None
@@ -98,20 +99,25 @@ class IngestMixin:
         """Whether the blacklist hides a logged event's session by its title: the name /rename gave it, else its kept
         title, else this prompt; a session hidden by its prompt, which is not kept, stays hidden while the logs are
         read."""
-        logs, attention = getattr(self, "session_logs", None), self.attention
+        logs = getattr(self, "session_logs", None)
         if logs is not None and logs.hidden(event.source, event.session_id):
             return True
-        if attention is None:
+        if self.attention is None:
             return False
         with self.registry.cv:
             session = self.registry.sessions.get(event.key)
             kept = session and session.title
-        window = {"app": event.source, "bundle_id": None, "url_host": None, "title": named or kept or prompt}
-        if not attention.blacklist.hides(window):
+        if not self.title_hidden(event.source, named or kept or prompt):
             return False
         if logs is not None and not (named or kept):
             logs.hide(event.source, event.session_id)
         return True
+
+    def title_hidden(self, source, title):
+        """Whether the blacklist hides source's coding session by this title; SessionLogs asks it of a /rename name."""
+        attention = self.attention
+        return attention is not None and attention.blacklist.hides(
+            {"app": source, "bundle_id": None, "url_host": None, "title": clean_title(title)})
 
     def _log_title(self, event, named, prompt):
         """After the event put its session in the registry: the session's title, the name /rename gave it or else its

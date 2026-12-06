@@ -110,7 +110,8 @@ class Schedules:
             after = at
 
     def _rezone(self, now):
-        """At the first check and when the UTC offset changed, plans each schedule not yet due in the current zone."""
+        """At the first check and when the UTC offset changed, plans each schedule in the current zone: one not yet due,
+        and one past due whose time is no occurrence of its trigger here."""
         # A running process keeps the zone it read at start until tzset; Windows' C runtime has no tzset and rereads it.
         if hasattr(time, 'tzset'):
             time.tzset()
@@ -118,7 +119,9 @@ class Schedules:
         if offset == self._offset:
             return
         self._offset = offset
-        for item in [_row(r) for r in self.db.execute(SELECT + ' WHERE enabled=1 AND next_run_at>?', (now,)).fetchall()]:
+        for item in [_row(r) for r in self.db.execute(SELECT + ' WHERE enabled=1 AND next_run_at IS NOT NULL').fetchall()]:
+            if item['next_run_at'] <= now and next_run(item['trigger'], item['next_run_at'] - 1) == item['next_run_at']:
+                continue  # an occurrence here still: it runs late or is recorded missed
             due = self._plan(item, now)
             if due != item['next_run_at']:
                 self._changed()

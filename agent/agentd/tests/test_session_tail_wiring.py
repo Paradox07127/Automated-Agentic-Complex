@@ -189,6 +189,23 @@ class SessionTailWiringTest(unittest.TestCase):
         self.discover()
         self.assertEqual(self.state("claude", "s"), "thinking")  # the stop written while off is never read
 
+    def test_nothing_a_log_gains_goes_in_during_a_reset_and_shutdown_stops_the_tailer(self):
+        self.server.sync_session_logs()
+        self.logs.poll_once()
+        self.server.resetting = True
+        self.append(self.claude_dir / "s.jsonl", lines(claude("user", "s", message={"content": "during reset"})))
+        self.discover()
+        self.tick()
+        self.assertIsNone(self.state("claude", "s"))
+        self.server.resetting = False
+        with mock.patch.object(self.server, "observe_agent_event", wraps=self.server.observe_agent_event) as observe:
+            self.server.shutdown_cleanly(timeout=1.0)
+            self.assertFalse(self.logs.running)
+            self.append(self.claude_dir / "s.jsonl", lines(claude("user", "s", message={"content": "on shutdown"})))
+            self.tick()
+            observe.assert_not_called()
+        self.assertIsNone(self.state("claude", "s"))
+
     def test_own_sessions_are_skipped(self):
         self.server.sessions = SimpleNamespace(native_ids=lambda: {"own-claude": object()}, sessions={})
         mid_own, mid_ext = self.codex_dir / "rollout-own.jsonl", self.codex_dir / "rollout-ext.jsonl"
@@ -236,6 +253,24 @@ class SessionTailWiringTest(unittest.TestCase):
         waiting.join(3)
         self.assertEqual(answer.get("reply"), (200, {}))
         self.assertEqual(self.request("GET", "/approvals")[1]["approvals"], [])
+
+    def test_a_tool_answered_in_the_terminal_retires_its_card_while_sessions_are_not_shared(self):
+        self.server.share_agent_sessions = False
+        self.server.sync_privacy()
+        tool_input = {"command": "rm -rf build", "description": "Clean"}
+        answer = {}
+        waiting = threading.Thread(target=lambda: answer.update(reply=self.hook(
+            "claude", "PermissionRequest", "card", tool_name="Bash", tool_input=tool_input)))
+        waiting.start()
+        self.assertTrue(wait_for(lambda: self.request("GET", "/approvals")[1]["approvals"]))
+        asked = lambda: self.server.registry.sessions.get(("claude", "card"))  # noqa: E731
+        self.assertTrue(wait_for(lambda: asked() and datetime.now(timezone.utc).timestamp() > asked().last_event))
+        self.assertEqual(self.hook("claude", "PostToolUse", "card", tool_name="Bash", tool_input=tool_input,
+                                   tool_response={"stdout": "removed"}), (200, {}))
+        waiting.join(3)
+        self.assertEqual(answer.get("reply"), (200, {}))
+        self.assertEqual(self.request("GET", "/approvals")[1]["approvals"], [])
+        self.assertEqual(self.attention.db.execute("SELECT count(*) FROM events_raw").fetchone(), (0,))
 
     def test_a_log_stop_sets_the_session_done(self):
         self.server.sync_session_logs()

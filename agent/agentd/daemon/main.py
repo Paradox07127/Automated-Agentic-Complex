@@ -217,6 +217,10 @@ def parse_args(argv=None):
         if flag == "llm_url" and problem == "insecure":
             parser.error("--llm-url: http:// only to a local address; use https://")  # a model API key travels in the clear
         setattr(args, flag, getattr(args, flag).rstrip("/"))
+    for option in ("--tts-url", "--tts_api-url", "--tts_openai-url"):
+        url = getattr(args, option[2:].replace("-", "_"))
+        if url is not None and api_url_problem(url) == "insecure":
+            parser.error(f"{option}: http:// only to a local address; use https://")  # a voice service key travels in the clear
     if args.component_index is not None:
         problem = api_url_problem(args.component_index)
         if problem == "malformed":
@@ -652,7 +656,7 @@ def main(secret_store=None):
         def logged(event, body):
             if server.observe_agent_event(event, body, logged=True):
                 server.presence_feed.poke()
-        server.session_logs = SessionLogs(logged)
+        server.session_logs = SessionLogs(logged, hides=server.title_hidden)
         server.sync_session_logs()  # runs only while sharing coding sessions is on and nothing pauses observation
     server.rituals = Rituals(store_db, memory=memory, lock=store_lock,
                              summary=server.day_session_summary if plugins.on("daily_brief") else None,

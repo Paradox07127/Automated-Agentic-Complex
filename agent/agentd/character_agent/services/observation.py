@@ -1023,7 +1023,7 @@ class ObservationService:
         try:
             if not self.allowed() or self.memory.paused(): return {'state':'paused'}
             epoch,character,consent,memory_epoch=self.generation,self.character,self.server.consent.snapshot()[1],self.memory.content_epoch
-            valid=lambda:self.allowed() and self.generation==epoch and self.character==character and self.server.consent.snapshot()[1]==consent and self.memory.content_epoch==memory_epoch
+            valid=lambda:self.allowed() and self.server.avatar['visible'] and self.generation==epoch and self.character==character and self.server.consent.snapshot()[1]==consent and self.memory.content_epoch==memory_epoch
             rows,evidence=self._evidence()
             # The model sees tasks without evidence and next_steps; the merge keeps them.
             tasks=self.understanding().get('tasks',[])
@@ -1113,7 +1113,9 @@ class ObservationService:
                 if self.server.screen_paused(): continue
                 scope=self.next_scope(cycle)
                 # interval() is never below MIN_GAP, so its queries wait until then.
-                if scope is None or now-scope.last_attempt<MIN_GAP or now-scope.last_attempt<scope.interval(): continue
+                if scope is None or now-scope.last_attempt<MIN_GAP or now-scope.last_attempt<scope.interval():
+                    if cycle%3==2: cycle+=1  # a historical turn not due yet goes back to the on-screen character
+                    continue
                 # A continuously updating window must not indefinitely reset a
                 # debounce timer. Recent bursts get at most two seconds to join.
                 if self.dirty_at and now-self.dirty_at<2 and now-scope.last_attempt<12: continue

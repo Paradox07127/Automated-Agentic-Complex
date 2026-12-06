@@ -99,6 +99,18 @@ def asserted_user_quote(source, text, quote):
     return bool(norm_quote) and (norm_text == norm_quote or norm_quote in norm_text)
 
 
+# The words right before a title the user gives themself: 叫我小林, 我是小林, call me Lin.
+SELF_NAMED = re.compile(r'(?:叫我|我叫|我是|我的?名字(?:叫|是)|称呼我为?|call me|my name is|i[\'’]m|i am)\s*["“「『\']?\s*$', re.I)
+
+
+def names_self(quote, title):
+    start = quote.find(title)
+    while start >= 0:
+        if SELF_NAMED.search(quote[:start]): return True
+        start = quote.find(title, start + 1)
+    return False
+
+
 class MemoryPipeline:
     def __init__(self, controller, clock=time.time):
         self.controller, self.server, self.clock = controller, controller.server, clock
@@ -321,7 +333,7 @@ class MemoryPipeline:
                 if reason is None and item['kind'] == 'name':
                     if item['scope'] != 'shared':
                         reason = 'name_not_shared'
-                    elif not any(asserted_user_quote(src,quote,quote) and item['text'].strip() in quote for src,quote in supports):
+                    elif not any(asserted_user_quote(src,quote,quote) and names_self(quote, item['text'].strip()) for src,quote in supports):
                         reason = 'name_not_from_user'
             if reason:
                 rejected.append({'proposal':item,'reason':reason}); continue
@@ -335,6 +347,13 @@ class MemoryPipeline:
             confidence = item.get('confidence')
             confidence = confidence if type(confidence) in (int,float) and 0 <= confidence <= 1 else 0
             accepted.append({**item,'authority':source,'source':source,'state':state,'confidence':confidence})
+        # One name at a time: of different names in one batch, the one said last is kept.
+        names = [item for item in accepted if item['kind'] == 'name']
+        if names:
+            newest = max(names, key=lambda item: max(by_id[ref['source_id']]['at'] for ref in item['evidence']))
+            for item in names:
+                if item['text'].strip() != newest['text'].strip():
+                    accepted.remove(item); rejected.append({'proposal':item,'reason':'superseded_name'})
         return {'projects':projects,'accepted':accepted,'rejected':rejected,'noop':False}
 
     def commit(self, run, sources, findings, valid):
@@ -371,12 +390,13 @@ class MemoryPipeline:
                     if memory._suppressed(text):
                         findings['rejected'].append({'proposal':item,'reason':'previously_forgotten'}); continue
                     owner = sources[0]['character_id'] if item['scope'] == 'character' else None
-                    same_as = item.get('same_as')
+                    named = item['kind'] == 'name'  # a name in another spelling is a rename, not the same fact
+                    same_as = None if named else item.get('same_as')
                     old = db.execute("SELECT fact_id,version FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
                                      (same_as,item['kind'],owner)).fetchone() if isinstance(same_as,str) else None
                     if old is None:
                         old = next((row for row in db.execute("SELECT fact_id,version,text,state FROM facts WHERE kind=? AND owner IS ? AND state IN ('active','candidate')", (item['kind'],owner))
-                                    if normalized_text(row[2]) == normalized_text(text)), None)
+                                    if (row[2] == text if named else normalized_text(row[2]) == normalized_text(text))), None)
                     renamed = None
                     if old is None and item['kind'] == 'name':
                         # One name at a time: a new one is the next version of the current one.

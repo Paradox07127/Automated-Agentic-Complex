@@ -58,6 +58,11 @@ class HooksMixin:
             if self.server.own_session(event):
                 self.server.observe_agent_event(event, body)
                 self.server.presence_feed.poke()
+            else:  # a card answered in the terminal goes away whether or not the session's activity is shared
+                with registry.cv:
+                    if not registry.superseded(event):
+                        for request_id in self.server.retire_cards(event):
+                            registry.approval_resolved(event.key, request_id, "retired")
             return self._json(200, {})
         own = self.server.sessions.native_ids().get(event.session_id) if self.server.sessions else None
         if own and "agentd_origin" in body:

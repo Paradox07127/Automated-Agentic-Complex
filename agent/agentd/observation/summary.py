@@ -86,12 +86,14 @@ class Summarizer:
         semantic = self.server.character_agent.semantic
 
         def run(instructions, evidence):
-            return semantic.run("observation_summary", instructions, evidence, validate_output=check)["value"]
+            return semantic.run("observation_summary", instructions, evidence, validate_output=check,
+                                valid=lambda: not self.server.screen_paused())["value"]
         try:
             if summarize(self.server.timeline, segment, run) is None:
                 self.failures[segment] = FAILURES
         except ValueError:  # semantic.run's failure codes, usage_cap and semantic_cancelled among them
-            self.failures[segment] = self.failures.get(segment, 0) + 1
+            if not self.server.screen_paused():  # one cancelled by hiding or a pause waits for the next turn
+                self.failures[segment] = self.failures.get(segment, 0) + 1
 
 
 def text(value):

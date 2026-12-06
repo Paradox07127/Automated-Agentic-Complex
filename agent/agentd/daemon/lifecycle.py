@@ -127,6 +127,8 @@ class LifecycleMixin:
         self.shutdown()
         if self.state is not None:
             self.state.flush()
+        if getattr(self, "session_logs", None) is not None:
+            self.session_logs.stop()
         if self.attention is not None:
             self.attention.close()  # writes the open spans' durations it batches
 

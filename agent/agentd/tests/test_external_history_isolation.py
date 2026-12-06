@@ -229,8 +229,9 @@ class SessionLogIsolationTest(unittest.TestCase):
         opened = {path for call, path in resolved if call in ("os.open", "io.open", "open")}
         self.assertEqual({(call, path) for call, path in resolved
                           if self.within(path, [self.outside, *beside])}, set())
-        self.assertEqual({path for path in opened if path.endswith(".jsonl") and not self.within(path, self.roots)},
-                         set())
+        index = str(self.base / "codex" / "session_index.jsonl")  # Codex's thread names, read for a rollout first seen
+        self.assertEqual({path for path in opened if path.endswith(".jsonl") and not self.within(path, self.roots)
+                          and path != index}, set())
         self.assertLessEqual({str(self.claude_dir / "inside.jsonl"), str(self.codex_dir / "rollout-inside.jsonl")},
                              opened)
         self.assertEqual(self.prompts(), {"INSIDE claude", "INSIDE codex"})

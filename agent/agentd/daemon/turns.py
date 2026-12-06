@@ -313,9 +313,10 @@ class TurnsMixin:
             else:
                 prepared, worker = self._prepare_streamed(prepare, line_id, text, cancel, source, trace, reason)
             trace['final_item_id'] = prepared.final_item_id
-            if side and self.speech is not None:
+            speech = self.speech
+            if side and speech is not None:
                 deadline = time.monotonic() + SIDE_SPEECH_WAIT
-                while self.speech.busy() and not self._stale(cancel, generation) and time.monotonic() < deadline:
+                while speech.busy() and not self._stale(cancel, generation) and time.monotonic() < deadline:
                     cancel.wait(0.05)
             self._run_line(line_id, text, cancel, generation, source, trace,
                            remember=remember, voice_timing=voice_timing, prepared=prepared, recheck=recheck, reason=reason,
@@ -454,6 +455,7 @@ class TurnsMixin:
                 earlier = [turn[0] for turn in past]
             markers, error, spoken, raw, intents = MarkerStream(), None, [], [], []
             said, utterance = [], None  # clauses cut from the reply; the utterance voicing them, once begun
+            relay = None  # the speech relay the utterance began on: a voice rebuilt meanwhile replaces self.speech
             marks = []  # (offset in the spoken text, intent) of each marker, in order
             felt = []  # (offset in the spoken text, emotion) of each emotion marker, in order
             last_clause = None  # (speech_id, whether it got a clause_intent) of the latest clause voiced
@@ -486,7 +488,7 @@ class TurnsMixin:
             def voice(clauses, last=False):
                 """Each clause goes to TTS at once, as the next of the line's utterance, then its cue as its
                 clause_intent. last: the reply's final clauses."""
-                nonlocal utterance, last_clause, changed
+                nonlocal utterance, relay, last_clause, changed
                 end = said[-1].end if said else 0
                 said.extend(clauses)
                 if last and not clauses and last_clause is not None and not last_clause[1] \
@@ -495,13 +497,14 @@ class TurnsMixin:
                     intent, emotion = cue(end, float("inf"))
                     if intent is not None:
                         self._clause_intent(line_id, intent, emotion, generation, trace["trace_id"],
-                                            self.speech.clause_ref(last_clause[0]))
+                                            relay.clause_ref(last_clause[0]))
                 for n, clause in enumerate(clauses):
                     start, end = end, clause.end  # marks are offsets in the shown text, code and all
                     if last and n == len(clauses) - 1:
                         end = float("inf")  # a marker after the last character belongs to the last clause
-                    if self.speech is None or trace.get("held") or self._text_only(source) or self._stale(cancel, generation):
-                        return
+                    if self.speech is None or relay is not None and relay is not self.speech or trace.get("held") \
+                            or self._text_only(source) or self._stale(cancel, generation):
+                        return  # a voice replaced mid-line leaves the rest of it text only
                     if self._facts_changed(line_id):
                         changed = True
                         memory_cut()  # stale from here, as after a failed delivery check
@@ -517,16 +520,17 @@ class TurnsMixin:
                             on_voiced()
                         if self.state is not None:
                             self.state.on_event("line")  # she voices it from here
+                        relay = self.speech
                         utterance = self._begin_utterance(line_id, generation, trace["trace_id"], policy)
                         trace["utterance_id"] = utterance  # the line's feed events carry it from the next one
-                    speech_id = self.speech.add_clause(utterance, clause)
+                    speech_id = relay.add_clause(utterance, clause)
                     if speech_id is not None:
                         self._speech_requested(trace, speech_id, line_id, clause)
                         intent, emotion = cue(start, end)
                         last_clause = (speech_id, intent is not None)
                         if intent is not None:
                             self._clause_intent(line_id, intent, emotion, generation, trace["trace_id"],
-                                                self.speech.clause_ref(speech_id))
+                                                relay.clause_ref(speech_id))
 
             def shown_cue(last):
                 """(intent, emotion) of a text-only line's one clause_intent: its first intent marker, with the latest
@@ -637,17 +641,17 @@ class TurnsMixin:
                 elif turn is not None and state == "completed" and added is not None:
                     turn["entry"] = added  # a finished stream has just appended this turn
             if utterance is not None:
-                self.speech.end_utterance(utterance)
+                relay.end_utterance(utterance)
                 if error == "memory_changed":
-                    self.speech.cancel_utterance(utterance, immediate=True)
+                    relay.cancel_utterance(utterance, immediate=True)
             if state == "cancelled" and cancel in self._context_cut:
                 error = "context_cleared"
             cut = state == "cancelled" and not error and cancel in self._user_cut and utterance is not None \
                 and self.speech_readers  # receipts are the record only while a renderer reads the speech stream
             kept = self._heard.get(line_id) if cut else None  # what was heard of a line the user cut
             if cut and kept is None \
-                    and not any(clause["played"] in PLAYING for clause in self.speech.utterance(utterance)):
-                kept = self.speech.heard_utterance(utterance)  # each clause ended: no receipt settles it
+                    and not any(clause["played"] in PLAYING for clause in relay.utterance(utterance)):
+                kept = relay.heard_utterance(utterance)  # each clause ended: no receipt settles it
             if kept:
                 state = "interrupted"
             if turn is not None and self.memory is not None and state in ("completed", "interrupted"):
