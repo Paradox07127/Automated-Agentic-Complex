@@ -3,11 +3,12 @@ import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } f
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
+import { navigate } from '../../shell/nav';
 import { ErrBar, Skel } from '../../ui';
 import { PowerState, type GameTab } from '../../ui/game';
 import { useCharEntrance, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
-import type { Toast } from '../../features/character/feedback';
+import type { ConfirmSpec, Toast } from '../../features/character/feedback';
 import { CharKeys, HeadStrip } from './HeadStrip';
 import { ImportPane } from './ImportPane';
 import { doing } from '../../features/character/labels';
@@ -73,6 +74,8 @@ export interface OperatorProps {
   /** Motion a demo shows as playing on the desktop. */
   playing?: string | null;
   toast: Toast;
+  /** The page's confirm: MMD, which unmounts this, asks before unsaved switches are dropped; absent, MMD goes at once. */
+  ask?: (spec: ConfirmSpec) => void;
   /** A switch runs, the page's own or one from the tray or menu bar; absent, the page's own. */
   switching?: boolean;
   /** Gets the drawn scene's deck and compact layout, for the room under it. */
@@ -211,6 +214,11 @@ export function Operator(p: OperatorProps) {
   // Outside 开发者模式 a switch saves as it flips, so there is no bar.
   const deck = dev && mode === 'detail' && pane !== 'chain' && ((pane === 'motion' && motionTab === 'motion') || changes.length > 0);
   const play = m.play;
+  const toMmd = () => {
+    const leave = () => navigate({ page: 'character', pane: 'mmd' });
+    if (changes.length === 0 || !p.ask) return leave();
+    p.ask({ title: '放弃未保存的动作开关？', note: `${changes.length} 项动作开关还没保存，去 MMD 页会丢掉这些改动。`, danger: true, confirmLabel: '放弃并前往', onConfirm: leave });
+  };
   const asked = previewAction?.character === p.current ? previewAction : undefined;
 
   const tabs: GameTab[] =
@@ -428,7 +436,7 @@ export function Operator(p: OperatorProps) {
         />
       </div>
       {view.parts && s.right}
-      <Rail value={at} sub={pane === 'import' || manage} unsaved={changes.length > 0} onGo={(item) => GO[item]()} />
+      <Rail value={at} sub={pane === 'import' || manage} unsaved={changes.length > 0} onGo={(item) => GO[item]()} onMmd={toMmd} />
       {view.parts && s.commit}
     </div>
   );

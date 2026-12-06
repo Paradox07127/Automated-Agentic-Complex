@@ -8,6 +8,7 @@ import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
 import { Operator } from '../../src/pages/character/Operator';
+import { WithQuery } from './withQuery';
 
 const noop = () => {};
 let bridge: AgenticComplexBridge;
@@ -68,7 +69,7 @@ const table = (settings: ModSettingRow[]) => {
 
 async function wear(appearance: string) {
   await bridge.avatar.setAppearance(appearance);
-  render(<Op />);
+  render(<Op />, { wrapper: WithQuery });
   // The 模组 tab shows up once the table names this appearance.
   fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
   await screen.findByRole('group', { name: '模组设置' });
@@ -91,7 +92,7 @@ describe('角色页 · 模组设置', () => {
 
   it('has no section for an appearance without a table', async () => {
     const read = vi.spyOn(bridge.agentd, 'request');
-    render(<Op />);
+    render(<Op />, { wrapper: WithQuery });
     await waitFor(() => expect(read).toHaveBeenCalledWith('GET', '/characters/si/mod-settings', undefined));
     await Promise.all(read.mock.results.map((r) => r.value));
     expect(screen.queryByRole('group', { name: '模组设置' })).toBeNull();
@@ -116,7 +117,7 @@ describe('角色页 · 模组设置', () => {
     const get = vi.spyOn(bridge.avatar.modSettings, 'get').mockRejectedValueOnce({ code: 'failed', detail: 'config.json' });
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     await bridge.avatar.setAppearance('imported_summer');
-    render(<Op />);
+    render(<Op />, { wrapper: WithQuery });
     fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
     const bar = await screen.findByRole('alert');
     expect(bar.textContent).toContain('读取模组设置失败：角色渲染进程无响应');
@@ -256,7 +257,7 @@ describe('角色页 · 模组设置分组', () => {
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     const toast = vi.fn();
     await bridge.avatar.setAppearance('imported_field');
-    render(<Op toast={toast} />);
+    render(<Op toast={toast} />, { wrapper: WithQuery });
     fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
     await screen.findByRole('group', { name: '模组设置' });
     const reset = (group: string) => within(within(mods()).getByRole('group', { name: group })).getByRole('button', { name: '恢复默认' }) as HTMLButtonElement;
@@ -385,7 +386,7 @@ describe('角色页 · 模组设置表读不了', () => {
   it('says so on the imported appearances instead of dropping the tab without a word', async () => {
     vi.spyOn(bridge.agentd, 'request').mockRejectedValue(new AgentdCallError(409, 'http_409', undefined, { error: 'sha256 mismatch' }, 'sha256 mismatch'));
     await bridge.avatar.setAppearance('imported_field');
-    render(<Op />);
+    render(<Op />, { wrapper: WithQuery });
     const looks = await screen.findByRole('group', { name: '外观' });
     await waitFor(() => expect(within(looks).getAllByText('无法读取设置表：安装后的文件已被修改')).toHaveLength(2));
     expect(screen.queryByRole('tab', { name: '模组' })).toBeNull();

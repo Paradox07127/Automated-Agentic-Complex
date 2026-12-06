@@ -7,6 +7,8 @@ import { getBridge } from '../../src/bridge';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { CharTab } from '../../src/pages/character/sections';
+import { gameControl } from '../../src/pages/character/settings';
+import type { SchemaRow } from '../../src/pages/settings/native';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { setDevMode } from '../../src/shell/devMode';
 import { toast as shellToast } from '../../src/shell/toast';
@@ -236,5 +238,36 @@ describe('展示台 follows the character', () => {
     } finally {
       await getBridge().character.switchTo('si');
     }
+  });
+});
+
+describe('a slider row that reloads her', () => {
+  const row = { id: 'rnd.sharpen', label: '锐化', kind: 'slider', min: 0, max: 1, step: 0.05, format: 'percent', default: 0, restart: 'avatar' } as SchemaRow;
+  const pause = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
+
+  it('sends nothing while a pointer drags it and once on release', async () => {
+    const send = vi.fn(async () => true);
+    render(<>{gameControl(row, 0, false, send)}</>);
+    const slider = screen.getByRole('slider', { name: '锐化' });
+    fireEvent.pointerDown(slider);
+    for (const v of ['10', '20', '35']) fireEvent.change(slider, { target: { value: v } });
+    await pause(80);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.pointerUp(window);
+    expect(send.mock.calls).toEqual([[0.35, false]]);
+  });
+
+  it('sends the keyboard\'s steps once, on keyup or after a short pause', async () => {
+    const send = vi.fn(async () => true);
+    render(<>{gameControl(row, 0, false, send)}</>);
+    const slider = screen.getByRole('slider', { name: '锐化' });
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    await pause(80);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.keyUp(slider, { key: 'ArrowRight' });
+    expect(send.mock.calls).toEqual([[0.15, false]]);
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    expect(send.mock.calls[1]).toEqual([0.2, false]);
   });
 });

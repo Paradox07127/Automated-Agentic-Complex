@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { PackageCleanup } from '../../bridge/character';
@@ -21,6 +21,7 @@ import { SWITCH_STAGES } from '../../features/character/tables';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
 import { useMotionImport } from './useMotionImport';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
+import { useImportState } from '../../features/character/useImportState';
 import { useSwitch, type SwitchState } from './useSwitch';
 import styles from './Page.module.css';
 import { useAgentdConnection } from '../../data/agentdConnection';
@@ -61,10 +62,12 @@ function ForgetRow({ name, onChange }: { name: string; onChange: (on: boolean) =
     </div>
   );
 }
-/** The batch uninstall confirm: the chosen characters as chips, then one 删除 | 保留 for all their memories (保留 unless switched). */
+/** The batch uninstall confirm: the chosen characters as chips, then one 删除 | 保留 for all their memories (保留 unless switched);
+ *  a damaged package keeps its memories either way, so only the healthy ones count and none leaves no switch. */
 function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange: (forget: boolean) => void }) {
   const [forget, setForget] = useState(false);
-  const label = `同时删除这 ${chosen.length} 个角色的记忆和状态`;
+  const healthy = chosen.filter((c) => !c.damaged).length;
+  const label = `同时删除这 ${healthy} 个角色的记忆和状态`;
   return (
     <>
       <ul className={styles.chips} aria-label="要卸载的角色">
@@ -76,17 +79,19 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
           </li>
         ))}
       </ul>
-      <div className={styles.forget} data-batch="">
-        <span aria-hidden="true">{label}</span>
-        <GameSeg
-          variant="setting"
-          size="compact"
-          label={label}
-          value={forget ? 'forget' : 'keep'}
-          options={[{ value: 'forget', label: '删除' }, { value: 'keep', label: '保留' }]}
-          onChange={(v) => (setForget(v === 'forget'), onChange(v === 'forget'))}
-        />
-      </div>
+      {healthy > 0 && (
+        <div className={styles.forget} data-batch="">
+          <span aria-hidden="true">{label}</span>
+          <GameSeg
+            variant="setting"
+            size="compact"
+            label={label}
+            value={forget ? 'forget' : 'keep'}
+            options={[{ value: 'forget', label: '删除' }, { value: 'keep', label: '保留' }]}
+            onChange={(v) => (setForget(v === 'forget'), onChange(v === 'forget'))}
+          />
+        </div>
+      )}
     </>
   );
 }
@@ -159,6 +164,14 @@ export function CharacterPage() {
     void qc.invalidateQueries({ queryKey: ['character', 'motion-groups'] });
   };
   const library = useMotionLibrary({ character: cur, onChanged: packRebuilt });
+  // A motion dropped on the desktop imports without this page: its end rebuilt her pack too.
+  const importing = useImportState();
+  const motionRun = importing.running && importing.kind === 'motion';
+  const wasMotionRun = useRef(motionRun);
+  useEffect(() => {
+    if (wasMotionRun.current && !motionRun) packRebuilt();
+    wasMotionRun.current = motionRun;
+  });
   // importMotion resolves once the restarted avatar is back, so its list has the new action.
   const motionImport = useMotionImport(() => getBridge().character.importMotion(), () => {
     packRebuilt();
@@ -288,7 +301,9 @@ export function CharacterPage() {
         },
         (e: unknown) => fb.toast(`导出未完成：${opFailure(e)}`, { severity: 'danger' }),
       );
-  const motionsError = motions.isError ? (codeOf(motions.error) === 'not_implemented' ? '当前版本暂不支持该功能' : '角色渲染进程无响应') : null;
+  // Her actions are read once she runs; a stopped renderer would leave the list loading.
+  const motionsError = motions.isError ? (codeOf(motions.error) === 'not_implemented' ? '当前版本暂不支持该功能' : '角色渲染进程无响应')
+    : offline && motions.data == null ? '角色进程未运行' : null;
 
   let body;
   if (loading) body = <OperatorSkel />;
@@ -356,6 +371,7 @@ export function CharacterPage() {
           {...(demo === 'ok' ? { seed: OK_SEED } : {})}
           playing={demo === 'playing' ? 'nod' : null}
           toast={fb.toast}
+          ask={fb.ask}
         />
       </div>
     );

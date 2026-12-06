@@ -9,6 +9,7 @@ import { CHARACTER_LAYERS, CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { SizeSection } from '../../src/pages/settings/groups/Character';
+import { WithQuery } from './withQuery';
 
 const lookChanged = vi.hoisted(() => vi.fn());
 vi.mock('../../src/features/character/usePreview', async (actual) => ({
@@ -65,7 +66,7 @@ describe('角色页 · 服装分层', () => {
   it('draws one switch row per layer and hides coat through avatar.setLayers', async () => {
     const set = vi.spyOn(bridge.avatar, 'setLayers');
     const toast = vi.fn();
-    render(<Op toast={toast} />);
+    render(<Op toast={toast} />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('tab', { name: '显示' }));
     expect(layer('披风').getAttribute('aria-checked')).toBe('true');
     expect(layer('外套').getAttribute('aria-checked')).toBe('true');
@@ -82,7 +83,7 @@ describe('角色页 · 服装分层', () => {
     const set = vi.spyOn(bridge.avatar, 'setLayers').mockImplementation(
       () => new Promise<void>((ok, fail) => void pending.push({ ok, fail: () => fail({ code: 'failed' }) })),
     );
-    render(<Op />);
+    render(<Op />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('tab', { name: '显示' }));
     hide('外套');
     hide('披风');
@@ -97,7 +98,7 @@ describe('角色页 · 服装分层', () => {
   it('shows what the avatar reported when a switch fails', async () => {
     vi.spyOn(bridge.avatar, 'setLayers').mockRejectedValueOnce({ code: 'failed' });
     const toast = vi.fn();
-    render(<Op toast={toast} />);
+    render(<Op toast={toast} />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('tab', { name: '显示' }));
     hide('外套');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('服装分层未完成：角色渲染进程无响应', { severity: 'danger' }));
@@ -107,7 +108,7 @@ describe('角色页 · 服装分层', () => {
   });
 
   it('has no layer options without layers', () => {
-    render(<Op roster={[si()]} />);
+    render(<Op roster={[si()]} />, { wrapper: WithQuery });
     expect(screen.queryByRole('tab', { name: '显示' })).toBeNull();
     expect(screen.queryByRole('group', { name: '服装分层' })).toBeNull();
     expect(screen.queryByRole('switch', { name: '外套' })).toBeNull();
@@ -116,7 +117,7 @@ describe('角色页 · 服装分层', () => {
   it('全部显示 sends an empty hidden set, and is off while every layer shows', async () => {
     const set = vi.spyOn(bridge.avatar, 'setLayers');
     const toast = vi.fn();
-    render(<Op toast={toast} roster={[si([{ id: 'coat', name: '外套', visible: false }, { id: 'cape', name: '披风', visible: true }])]} />);
+    render(<Op toast={toast} roster={[si([{ id: 'coat', name: '外套', visible: false }, { id: 'cape', name: '披风', visible: true }])]} />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('tab', { name: '显示' }));
     const all = screen.getByRole('button', { name: '全部显示' }) as HTMLButtonElement;
     // The heading carries the key and no count.
@@ -129,7 +130,7 @@ describe('角色页 · 服装分层', () => {
 
   it('changes only the layer clicked, so a layer hidden under another appearance stays hidden', async () => {
     const set = vi.spyOn(bridge.avatar, 'setLayers');
-    const { rerender } = render(<Op roster={[si([{ id: 'coat', name: '外套', visible: true }])]} />);
+    const { rerender } = render(<Op roster={[si([{ id: 'coat', name: '外套', visible: true }])]} />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('tab', { name: '显示' }));
     hide('外套');
     await waitFor(() => expect(set).toHaveBeenCalledWith('si', { hide: ['coat'], show: [] }));
@@ -142,7 +143,7 @@ describe('角色页 · 服装分层', () => {
   it('undoes a click with a second one before the first answers, and shows the asked state meanwhile', async () => {
     const pending: Array<() => void> = [];
     const set = vi.spyOn(bridge.avatar, 'setLayers').mockImplementation(() => new Promise<void>((ok) => void pending.push(ok)));
-    render(<Op />);
+    render(<Op />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('tab', { name: '显示' }));
     fireEvent.click(layer('外套'));
     expect(layer('外套').getAttribute('aria-checked')).toBe('false');
@@ -171,7 +172,7 @@ describe('角色页 · 服装分层', () => {
   });
 
   it('marks an imported appearance MOD in the appearance rows', () => {
-    render(<Op />);
+    render(<Op />, { wrapper: WithQuery });
     const opts = within(screen.getByRole('group', { name: '外观' })).getAllByRole('button').filter((b) => b.hasAttribute('aria-pressed')).map((o) => o.textContent);
     expect(opts).toContain('夏装MOD导入的外观');
     expect(opts).toContain('日常默认外观 · 便装');

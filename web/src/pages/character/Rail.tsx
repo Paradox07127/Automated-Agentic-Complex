@@ -19,10 +19,12 @@ export interface RailProps {
   /** Motion switches wait to be saved: 动作 carries the orange diamond. */
   unsaved?: boolean;
   onGo: (item: RailItem) => void;
+  /** The MMD cell, which leaves this page; absent, it goes at once. */
+  onMmd?: () => void;
 }
 
 /** 最右的竖栏：顶上白色条码帽，下面总览、外观、动作、声线，刻度尺之后是去 MMD 页的格；当前项白底黄边。 */
-export function Rail({ value, sub, unsaved, onGo }: RailProps) {
+export function Rail({ value, sub, unsaved, onGo, onMmd }: RailProps) {
   return (
     <nav className={styles.rail} data-g="menu" aria-label="角色分区">
       <div className={styles.top} aria-hidden="true">
@@ -39,7 +41,7 @@ export function Rail({ value, sub, unsaved, onGo }: RailProps) {
         />
       ))}
       <i className={styles.ruler} aria-hidden="true" />
-      <RailCell label="MMD" icon="radio" current={value === 'mmd'} onClick={() => value !== 'mmd' && navigate({ page: 'character', pane: 'mmd' })} />
+      <RailCell label="MMD" icon="radio" current={value === 'mmd'} onClick={() => value !== 'mmd' && (onMmd ? onMmd() : navigate({ page: 'character', pane: 'mmd' }))} />
     </nav>
   );
 }

@@ -13,6 +13,7 @@ import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
 import { Transport } from '../../src/features/character/Transport';
 import { MmdPage } from '../../src/pages/mmd/Page';
+import { WithQuery } from './withQuery';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -182,7 +183,7 @@ describe('character page bottom bar', () => {
 
   it('plays the motion, then shows its player in the bar while she reports it; paused, the play does not end on its own', async () => {
     const { control } = install();
-    render(<Op />);
+    render(<Op />, { wrapper: WithQuery });
     await act(async () => void fireEvent.click(screen.getByRole('grid', { name: '全部动作' }).querySelector('[data-motion="nod"] button')!));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /桌面预览/ })));
     await waitFor(() => expect(listeners.size).toBeGreaterThan(0));

@@ -12,6 +12,7 @@ import { Stage, type StageProps } from '../../src/pages/character/Stage';
 import { useSwitch } from '../../src/pages/character/useSwitch';
 import type { CharacterState } from '../../src/domain';
 import { pluginsOn, pluginsReset } from './plugins';
+import { WithQuery } from './withQuery';
 
 // Every plug-in on, so the page reads and shows what its plug-ins add.
 beforeEach(() => pluginsOn());
@@ -125,13 +126,13 @@ function Op(over: Partial<OperatorProps> = {}) {
 
 describe('operator view', () => {
   it('names the activity key in words on 总览', () => {
-    render(<Op pane="overview" />);
+    render(<Op pane="overview" />, { wrapper: WithQuery });
     expect(document.querySelector('[data-stage]')?.textContent).toContain('坐姿待机');
   });
 
   it('starts the look at what the avatar reports and leaves out the weapon switch without a host op', async () => {
     vi.spyOn(bridge.avatar, 'state').mockResolvedValue({ running: true, visible: true, scale: 1.25, clickThroughAll: false, speaking: false, characterId: 'si', appearanceId: 'uniform' });
-    render(<Op pane="look" />);
+    render(<Op pane="look" />, { wrapper: WithQuery });
     await waitFor(() => expect(within(screen.getByRole('group', { name: '外观' })).getByRole('button', { pressed: true }).textContent).toContain('制服'));
     expect(screen.queryByRole('option', { name: '武器' })).toBeNull();
   });
@@ -144,7 +145,7 @@ const flip = (g: HTMLElement) => fireEvent.click(g);
 
 describe('motions (avatar.actions shape)', () => {
   it('lists every section in words in one table, locks required ones and marks missing assets', () => {
-    const { container } = render(<Op />);
+    const { container } = render(<Op />, { wrapper: WithQuery });
     const grid = screen.getByRole('grid', { name: '全部动作' });
     expect(grid.textContent).toContain('说话');
     expect(grid.textContent).toContain('移动与姿态');
@@ -158,7 +159,7 @@ describe('motions (avatar.actions shape)', () => {
   it('saves through setActionSwitches and keeps the table the host sends back', async () => {
     const toast = vi.fn();
     const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: { nod: true }, adjusted: [{ id: 'nod', reason: 'last_in_section' }] });
-    render(<Op toast={toast} />);
+    render(<Op toast={toast} />, { wrapper: WithQuery });
     flip(toggle('点头附和'));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(set).toHaveBeenCalledWith('si', { nod: false }));
@@ -170,7 +171,7 @@ describe('motions (avatar.actions shape)', () => {
   it('shows a default-off action off and writes true when the user first turns it on', async () => {
     const attack = { id: 'attack', label: '动作展示', enabled: false, defaultEnabled: false, section: 'react', trigger: '手动', durationS: 1.5, isNew: false, missingReason: null, playable: true };
     const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: { attack: true }, adjusted: [] });
-    render(<Op actions={[...MOTIONS, attack]} />);
+    render(<Op actions={[...MOTIONS, attack]} />, { wrapper: WithQuery });
     expect(isOn(toggle('动作展示'))).toBe(false);
     flip(toggle('动作展示'));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -181,7 +182,7 @@ describe('motions (avatar.actions shape)', () => {
   it('names why the host refused to play', async () => {
     const toast = vi.fn();
     vi.spyOn(bridge.avatar, 'playAction').mockRejectedValue({ code: 'busy' });
-    render(<Op toast={toast} />);
+    render(<Op toast={toast} />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('button', { name: /桌面预览/ }));
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(String(toast.mock.calls.at(-1)?.[0])).toContain('当前无法切换动作，请稍后再试');
@@ -191,7 +192,7 @@ describe('motions (avatar.actions shape)', () => {
     const toast = vi.fn();
     vi.spyOn(bridge.avatar, 'playAction').mockRejectedValue({ code: 'queue_full' });
     vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: {}, adjusted: [], error: 'table_locked' });
-    render(<Op toast={toast} />);
+    render(<Op toast={toast} />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('button', { name: /桌面预览/ }));
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     flip(within(screen.getByRole('grid', { name: '全部动作' })).getAllByRole('switch').find((g) => g.getAttribute('aria-disabled') !== 'true')!);

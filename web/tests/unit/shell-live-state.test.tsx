@@ -15,6 +15,7 @@ import { Layout } from '../../src/shell/Layout';
 import { pageRoutes } from '../../src/shell/registry';
 import { toast as pushToast } from '../../src/shell/toast';
 import { stubMatchMedia } from './mediaStub';
+import { WithQuery } from './withQuery';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -57,6 +58,7 @@ describe('character look follows avatar.onState', () => {
         toast={noop}
         pane="look"
       />,
+      { wrapper: WithQuery },
     );
   const look = () => within(screen.getByRole('group', { name: '外观' })).getByRole('button', { pressed: true }).textContent;
 

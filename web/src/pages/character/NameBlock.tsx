@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { readCharacterProfile, readVoiceBinding, type ProfileField } from '../../bridge/agentd';
 import { Btn, ErrorNotice, SecHead } from '../../ui';
 import { sizeText } from './Manage';
@@ -13,22 +14,11 @@ export interface VoiceBinding {
   language: string;
 }
 
-/** `character`'s voice from agentd's binding, read once per character while `on`; null without one or when the read fails, which the next `on` reads again. */
+/** `character`'s voice from agentd's binding, read while `on`; null without one or while the read fails, which a read of her data or agentd's return reads again. */
 export function useVoiceBinding(character: string, on: boolean): VoiceBinding | null {
-  const [read, setRead] = useState<{ character: string; voice: VoiceBinding | null }>();
-  const have = read?.character === character;
-  useEffect(() => {
-    if (!on || !character || have) return;
-    let live = true;
-    readVoiceBinding(character).then(
-      (voice) => live && setRead({ character, voice }),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [character, on, have]);
-  return have ? read.voice : null;
+  // The 声线 pane's key: its import and save read it again.
+  const q = useQuery({ queryKey: ['character', 'voice', character, 'binding'], queryFn: () => readVoiceBinding(character), enabled: on && character !== '' });
+  return q.data ?? null;
 }
 
 export interface PackageProfile {
@@ -36,22 +26,10 @@ export interface PackageProfile {
   records: string[];
 }
 
-/** `character`'s official profile from her package, read once per character while `on`; null until it arrives or when the read fails. */
+/** `character`'s official profile from her package, read while `on`; null until it arrives or while the read fails, which a read of her data or agentd's return reads again. */
 export function useCharacterProfile(character: string, on: boolean): PackageProfile | null {
-  const [read, setRead] = useState<{ character: string; profile: PackageProfile }>();
-  const have = read?.character === character;
-  useEffect(() => {
-    if (!on || !character || have) return;
-    let live = true;
-    readCharacterProfile(character).then(
-      (profile) => live && setRead({ character, profile }),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [character, on, have]);
-  return have ? read.profile : null;
+  const q = useQuery({ queryKey: ['character', 'profile', character], queryFn: () => readCharacterProfile(character), enabled: on && character !== '' });
+  return q.data ?? null;
 }
 
 /** Objective facts of her package under the name; an absent one draws nothing. */

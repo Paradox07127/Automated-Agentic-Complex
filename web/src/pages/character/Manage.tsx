@@ -53,14 +53,16 @@ export function Manage(p: ManageProps) {
     was.current = multi;
     if (!multi) return;
     // A confirm open over the list takes its own Esc.
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !(e.target as Element | null)?.closest?.('[role="dialog"]') && leave();
+    // Taken here, so the shell's Esc does not also go home.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (e.target as Element | null)?.closest?.('[role="dialog"]')) return;
+      e.preventDefault();
+      leave();
+    };
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
   }, [multi]);
 
-  // A damaged package can be imported again to repair it while she is not running.
-  const importOffline = p.offline && p.current !== '' && !p.roster.some((c) => c.damaged);
-  const importOff = p.pending != null ? '正在切换' : importOffline ? '角色未运行' : p.importing ? '导入中' : null;
   const busy = p.pending != null ? '正在切换' : p.importing ? '导入中' : null;
   const total = bytesOf(p.roster);
   const freed = bytesOf(chosen);
@@ -106,11 +108,11 @@ export function Manage(p: ManageProps) {
         <div className={styles.tools}>
           {p.onImport && (
             <>
-              <Btn variant="primary" size="sm" disabled={importOff != null} disabledReason={importOff ?? undefined} onClick={() => p.onImport?.()}>
+              <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
                 导入角色包…
               </Btn>
               {!getBridge().capabilities.filesOrFolderPicker && (
-                <Btn size="sm" disabled={importOff != null} disabledReason={importOff ?? undefined} onClick={() => p.onImport?.(true)}>
+                <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.(true)}>
                   导入文件夹…
                 </Btn>
               )}
@@ -187,7 +189,7 @@ export function Manage(p: ManageProps) {
                 {size}
                 {c.damaged
                   ? p.onImport && (
-                      <Btn variant="primary" size="sm" label={`重新导入 ${c.name}`} disabled={importOff != null} disabledReason={importOff ?? undefined} onClick={() => p.onImport?.()}>
+                      <Btn variant="primary" size="sm" label={`重新导入 ${c.name}`} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
                         重新导入
                       </Btn>
                     )

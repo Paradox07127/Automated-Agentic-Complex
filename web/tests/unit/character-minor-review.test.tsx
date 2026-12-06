@@ -9,6 +9,7 @@ import { MotionEditDialog } from '../../src/features/character/MotionEditDialog'
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import type { MotionLibrary } from '../../src/features/character/useMotionLibrary';
 import { useSwitch } from '../../src/pages/character/useSwitch';
+import { WithQuery } from './withQuery';
 
 const noop = () => {};
 const ROSTER = [
@@ -70,17 +71,17 @@ const props: OperatorProps = {
 describe('operator', () => {
   it('opens on a motion the table shows when the first playable action is an MMD dance', () => {
     const dance: AvatarAction = { id: 'mmd_a', label: '舞蹈甲', enabled: true, section: 'talk', durationS: 12, playable: true };
-    const { container } = render(<Operator {...props} actions={[dance, ...MOTIONS]} />);
+    const { container } = render(<Operator {...props} actions={[dance, ...MOTIONS]} />, { wrapper: WithQuery });
     expect(container.querySelector('[data-motion][aria-selected="true"]')?.getAttribute('data-motion')).toBe('nod');
   });
 
   it('opens 动作表 for ?pane=chain without 编排', () => {
-    render(<Operator {...props} pane="chain" />);
+    render(<Operator {...props} pane="chain" />, { wrapper: WithQuery });
     expect(screen.getByRole('tabpanel', { name: '动作表' })).toBeTruthy();
   });
 
   it('has no 模组设置 for an appearance whose id is an Object member', () => {
-    render(<Operator {...props} pane="look" roster={[{ ...ROSTER[0]!, appearances: [{ id: 'constructor', name: '构造', desc: '', kind: 'imported' }] }]} />);
+    render(<Operator {...props} pane="look" roster={[{ ...ROSTER[0]!, appearances: [{ id: 'constructor', name: '构造', desc: '', kind: 'imported' }] }]} />, { wrapper: WithQuery });
     expect(screen.queryByRole('tab', { name: /模组设置/ })).toBeNull();
   });
 });

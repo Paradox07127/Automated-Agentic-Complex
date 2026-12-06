@@ -10,7 +10,7 @@ import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireO
 import type { Toast } from '../../features/character/feedback';
 import { useImportState } from '../../features/character/useImportState';
 import { navigate } from '../../shell/nav';
-import { Btn, Empty, ErrBar, Field, Fold, IconBtn, SecHead, Select, Skel, Slider, SRow, Switch } from '../../ui';
+import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar, PowerState, StatusLamp, type GameTab } from '../../ui/game';
 import { SaveNote } from './Commit';
 import { useAppTheme } from './CharacterSettings';
@@ -44,8 +44,10 @@ const PARAMS: Array<{ key: Param; label: string; min: number; max: number; step:
   { key: 'sample_steps', label: '采样步数', min: 1, max: 64, step: 1 },
   { key: 'cfg_rate', label: '引导强度', min: 0, max: 3, step: 0.05 },
 ];
-/** What a GPT-SoVITS /tts server uses when the request leaves a parameter out. */
-const API_DEFAULTS: Record<Param, number> = { temperature: 1, top_k: 15, sample_steps: 32, cfg_rate: 0 };
+/** What a GPT-SoVITS /tts server uses when the request leaves a parameter out; steps and guidance differ by service, so they read 服务默认. */
+const API_DEFAULTS: Partial<Record<Param, number>> = { temperature: 1, top_k: 15 };
+/** The option of a parameter left to the service. */
+const SERVICE_DEFAULT = [{ value: 'service', label: '服务默认' }];
 
 const API_EMPTY: WireGsvApiVoice = { gpt_weights: '', sovits_weights: '', ref_audio_path: '', prompt_text: '', prompt_lang: 'zh' };
 const OPENAI_EMPTY: WireOpenaiVoice = { model: '', voice: '' };
@@ -235,7 +237,11 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
       tab={tab}
       toast={toast}
       pack={pack}
-      onSaved={(saved) => qc.setQueryData<WireCharacterVoice>(key, (old) => old && { ...old, ...saved })}
+      onSaved={(saved) => {
+        qc.setQueryData<WireCharacterVoice>(key, (old) => old && { ...old, ...saved });
+        // agentd derives her voice and its language from what was saved.
+        void qc.invalidateQueries({ queryKey: key });
+      }}
     />
   );
   return (
@@ -294,8 +300,9 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const tuned = KEYS.filter((k) => cur[k] !== saved[k]).length;
   const changed = tuned + diffs(api, savedApi) + diffs(openai, savedOpenai);
   const listen = tuned > 0 && against === 'draft' ? cur : saved;
-  // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip.
-  const clipKey = (t: string) => `${t}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
+  // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another saved voice or pack is not.
+  const source = JSON.stringify([provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version)]);
+  const clipKey = (t: string) => `${t}\n${source}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
   // 试听 sounds as she will on the desktop.
   const gain = speechGain(volume, listen.loudness_db);
   const profiles = voice.service.profiles;
@@ -349,6 +356,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   };
   const apply = () => {
     setSaving(true);
+    // What is typed while it saves stays a draft.
+    const sent = { draft, apiDraft, openaiDraft };
     // An interface's voice with nothing filled in is none.
     const body: WireCharacterVoiceSave = {
       tuning: cur,
@@ -359,7 +368,12 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       (r) => {
         if (!live.current) return;
         setSaving(false);
-        drop();
+        setDraft((d) => (d === sent.draft ? null : d));
+        setApiDraft((d) => (d === sent.apiDraft ? null : d));
+        setOpenaiDraft((d) => (d === sent.openaiDraft ? null : d));
+        // A line asked for before plays the voice saved before.
+        asked.current++;
+        setBusy(null);
         onSaved(r);
         toast('已保存声线');
       },
@@ -503,16 +517,37 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     <>
       {loudness}
       <Fold variant="head" label="高级参数">
-        {PARAMS.map((x) => (
-          <SRow
-            key={x.key}
-            id={`voice_${x.key}`}
-            title={x.label}
-            indent
-            className={rowStyles.row}
-            control={<Slider label={x.label} min={x.min} max={x.max} step={x.step} value={cur[x.key] ?? defaults[x.key] ?? x.min} onChange={(v) => set({ [x.key]: v })} />}
-          />
-        ))}
+        {PARAMS.map((x) => {
+          const fallback = defaults[x.key];
+          const value = cur[x.key];
+          return (
+            <SRow
+              key={x.key}
+              id={`voice_${x.key}`}
+              title={x.label}
+              indent
+              className={rowStyles.row}
+              control={
+                fallback == null ? (
+                  // Remounted when it turns set or unset, so its 自定义 does not outlive 撤销 or 恢复默认.
+                  <PresetField
+                    key={value == null ? 'unset' : 'set'}
+                    label={x.label}
+                    presets={SERVICE_DEFAULT}
+                    value={value ?? 'service'}
+                    min={x.min}
+                    max={x.max}
+                    step={x.step}
+                    int={x.step === 1}
+                    onChange={(v) => set({ [x.key]: typeof v === 'number' ? v : null })}
+                  />
+                ) : (
+                  <Slider label={x.label} min={x.min} max={x.max} step={x.step} value={value ?? fallback} onChange={(v) => set({ [x.key]: v })} />
+                )
+              }
+            />
+          );
+        })}
       </Fold>
     </>
   );
@@ -528,6 +563,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const pkgRef = refs.find((r) => r.id === voice.language) ?? refs[0];
   const langs = refs.map((r) => LANG_NAME[r.id]).filter(Boolean).join('、');
   const voices = voice.openai_voices ?? [];
+  // agentd refuses an OpenAI 兼容接口 voice without a model.
+  const noModel = provider === 'openai_speech' && diffs(openai, OPENAI_EMPTY) > 0 && openai.model.trim() === '';
 
   const cfg = (
     <div className={styles.cfg} data-voice-cfg="" data-provider={provider}>
@@ -579,18 +616,29 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         )}
         {provider === 'openai_speech' && (
           <>
-            {textRow('voice_openai_model', '模型', openai.model, (v) => setOpenaiDraft({ ...openai, model: v }))}
             {row(
-              'voice_openai_voice',
-              '音色',
+              'voice_openai_model',
+              '模型',
               <span className={styles.input}>
-                <Select
-                  label="音色"
-                  value={openai.voice}
-                  options={[...(voices.includes(openai.voice) ? [] : [{ value: openai.voice, label: openai.voice || '—' }]), ...voices.map((v) => ({ value: v, label: v }))]}
-                  onChange={(v) => setOpenaiDraft({ ...openai, voice: v })}
-                />
+                <Field label="模型" value={openai.model} spellCheck={false} invalid={noModel} error="请填写模型名称" onChange={(v) => setOpenaiDraft({ ...openai, model: v })} />
               </span>,
+            )}
+            {/* A service that lists no voices still takes one by name. */}
+            {voices.length === 0 ? (
+              textRow('voice_openai_voice', '音色', openai.voice, (v) => setOpenaiDraft({ ...openai, voice: v }), '服务支持的音色名')
+            ) : (
+              row(
+                'voice_openai_voice',
+                '音色',
+                <span className={styles.input}>
+                  <Select
+                    label="音色"
+                    value={openai.voice}
+                    options={[...(voices.includes(openai.voice) ? [] : [{ value: openai.voice, label: openai.voice || '—' }]), ...voices.map((v) => ({ value: v, label: v }))]}
+                    onChange={(v) => setOpenaiDraft({ ...openai, voice: v })}
+                  />
+                </span>,
+              )
             )}
             {loudness}
           </>
@@ -670,7 +718,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
           <Btn variant="text" disabled={saving} onClick={drop}>
             撤销
           </Btn>
-          <Btn variant="primary" loading={saving} onClick={apply}>
+          <Btn variant="primary" loading={saving} disabled={noModel} disabledReason="请填写模型名称" onClick={apply}>
             应用
           </Btn>
         </div>

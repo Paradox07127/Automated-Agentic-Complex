@@ -62,6 +62,8 @@ export async function saveSettings(
 
 const UNIT: Record<string, string> = { percent: '%', degrees: '°', days: '天' };
 const SEND_GAP_MS = 1000 / 30;
+/** How long keyboard and wheel steps on a row that reloads her wait for the next one before they are sent. */
+const HOLD_MS = 400;
 
 interface SettingSliderProps {
   row: SchemaRow;
@@ -73,13 +75,15 @@ interface SettingSliderProps {
   onChange: (v: SettingValue, quiet: boolean) => Promise<boolean>;
 }
 
-/** Slider row, a slider and its typed number: a `percent` value reads ×100. While dragging it sends at most 30 changes a second, then the released value once more without `quiet`. */
+/** Slider row, a slider and its typed number: a `percent` value reads ×100. While dragging it sends at most 30 changes a second, then the released value once more without `quiet`.
+ *  A row that reloads her (`restart: 'avatar'`) sends only the released value, and keyboard steps on keyup or after a pause. */
 function SettingSlider({ row, value, disabled, options, onChange }: SettingSliderProps) {
   const format = options ? options.format : row.format;
   const k = format === 'percent' ? 100 : 1;
   const shown = (v: number) => Number((v * k).toFixed(6));
   const stops = options ? (row.options ?? []).map((o) => ({ at: shown(Number(o.value)), value: o.value })).sort((a, b) => a.at - b.at) : null;
   const near = (v: number) => stops!.reduce((best, s) => (Math.abs(s.at - v) < Math.abs(best.at - v) ? s : best));
+  const hold = row.restart === 'avatar';
   const stored = shown(Number(value ?? row.default));
   // The dragged value until the saved one catches up with it.
   const [live, setLive] = useState<number | null>(null);
@@ -111,9 +115,8 @@ function SettingSlider({ row, value, disabled, options, onChange }: SettingSlide
     d.off.abort();
     drag.current = null;
     clearTimeout(timer.current);
-    timer.current = undefined;
-    queued.current = null;
-    if (d.last !== null) send(d.last);
+    if (d.last !== null) queued.current = d.last;
+    flush();
   };
   useEffect(() => () => {
     clearTimeout(timer.current);
@@ -130,13 +133,25 @@ function SettingSlider({ row, value, disabled, options, onChange }: SettingSlide
     const v = stops ? near(to).at : to;
     setLive(v);
     if (drag.current) drag.current.last = v;
+    if (hold) {
+      if (drag.current) return;
+      queued.current = v;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(flush, HOLD_MS);
+      return;
+    }
     const wait = sent.current + SEND_GAP_MS - Date.now();
     if (wait <= 0 && timer.current === undefined) return send(v);
     queued.current = v;
     timer.current ??= setTimeout(flush, Math.max(0, wait));
   };
+  const keyUp = () => {
+    if (!hold || timer.current === undefined) return;
+    clearTimeout(timer.current);
+    flush();
+  };
   return (
-    <div style={{ display: 'contents' }} onPointerDown={press}>
+    <div style={{ display: 'contents' }} onPointerDown={press} onKeyUp={keyUp}>
       <Slider
         label={row.label}
         min={stops ? stops[0]!.at : shown(row.min ?? 0)}

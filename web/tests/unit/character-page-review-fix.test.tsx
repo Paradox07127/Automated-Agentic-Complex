@@ -5,6 +5,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { ImportState } from '../../src/bridge';
 import type { AgenticComplexBridge, CharacterEntry } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -16,6 +17,7 @@ import { CharacterPage } from '../../src/pages/character/Page';
 import { useMotions } from '../../src/pages/character/useMotions';
 import { useSwitch } from '../../src/pages/character/useSwitch';
 import { setNavRouter } from '../../src/shell/nav';
+import { WithQuery } from './withQuery';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 // The stage as what it is asked to play.
@@ -153,7 +155,7 @@ describe('cc03#1 / #13 useLayers', () => {
   it('sends a second switch only once the first one answers, with every click in it', async () => {
     const pending: Array<() => void> = [];
     const set = vi.spyOn(bridge.avatar, 'setLayers').mockImplementation(() => new Promise<void>((ok) => void pending.push(ok)));
-    render(<Operator {...props} pane="look" />);
+    render(<Operator {...props} pane="look" />, { wrapper: WithQuery });
     await click(screen.getByRole('tab', { name: '显示' }));
     await turn(layer('外套'), false);
     await turn(layer('披风'), false);
@@ -176,5 +178,41 @@ describe('cc03#1 / #13 useLayers', () => {
     await click(screen.getByRole('button', { name: '更多' }));
     await click(screen.getByRole('menuitem', { name: '重新读取角色目录' }));
     await waitFor(() => expect(layer('外套').getAttribute('aria-checked')).toBe('true'));
+  });
+});
+
+describe('W1 the page around 动作', () => {
+  it('asks before MMD drops unsaved motion switches, and goes there once confirmed', async () => {
+    const router = await mount('&pane=motion');
+    await waitFor(() => expect(row('nod')).not.toBeNull());
+    await turn(within(row('nod')!).getByRole('switch'), false);
+    await click(rail('MMD'));
+    const ask = screen.getByRole('dialog', { name: '放弃未保存的动作开关？' });
+    expect(router.state.location.search).toMatchObject({ pane: 'motion' });
+    await click(within(ask).getByRole('button', { name: '放弃并前往' }));
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ pane: 'mmd' }));
+  });
+
+  it('says her process is not running in place of a list that never loads', async () => {
+    const s = await bridge.app.runtime();
+    vi.spyOn(bridge.app, 'runtime').mockResolvedValue({
+      ...s, character: { ...s.character, shown: null }, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } },
+    });
+    await mount('&pane=motion');
+    expect(await screen.findByText('读取动作失败：角色进程未运行')).toBeTruthy();
+  });
+
+  it('reads her actions and 编排 again when a motion import from the desktop ends', async () => {
+    const pushes: Array<(s: ImportState) => void> = [];
+    vi.spyOn(bridge.character, 'onImport').mockImplementation((cb) => (pushes.push(cb), noop));
+    const actions = vi.spyOn(bridge.avatar, 'actions');
+    await mount('&pane=motion');
+    await waitFor(() => expect(row('nod')).not.toBeNull());
+    const reads = actions.mock.calls.length;
+    const push = (s: ImportState) => act(async () => pushes.forEach((p) => p(s)));
+    await push({ running: true, kind: 'motion', title: 'wave', stage: 'write', fraction: 0.5 });
+    expect(actions.mock.calls.length).toBe(reads);
+    await push({ running: false, kind: null, title: null, stage: null, fraction: 0 });
+    await waitFor(() => expect(actions.mock.calls.length).toBeGreaterThan(reads));
   });
 });

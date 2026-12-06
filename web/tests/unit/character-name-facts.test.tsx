@@ -1,6 +1,6 @@
 // 总览名字块的客观信息：档案条、外观 / 版本 / 占用，和默认收起的人事档案。
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -94,11 +94,11 @@ describe('the overview', () => {
     pane: 'overview',
   };
 
-  function inShell(p: OperatorProps) {
+  function inShell(p: OperatorProps, client = createQueryClient()) {
     const bottom = document.createElement('div');
     document.body.append(bottom);
     render(
-      <QueryClientProvider client={createQueryClient()}>
+      <QueryClientProvider client={client}>
         <HeaderSlotContext.Provider value={{ setSub: () => {}, right: null, action: null, bottom }}>
           <Operator {...p} />
         </HeaderSlotContext.Provider>
@@ -128,6 +128,20 @@ describe('the overview', () => {
     expect(screen.getByText('默认外观')).toBeTruthy();
     expect(screen.queryByRole('list', { name: '角色档案' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+    done();
+  });
+
+  it('reads a failed profile again when the roster is read again', async () => {
+    const send = bridge.agentd.request.bind(bridge.agentd);
+    let down = true;
+    const req = vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: never, path: string, ...rest: never[]) =>
+      path === '/characters/si/profile' && down ? Promise.reject({ code: 'unavailable' }) : send(method, path, ...rest)) as never);
+    const client = createQueryClient();
+    const done = inShell(props, client);
+    await waitFor(() => expect(calls(req)).toHaveLength(1));
+    down = false;
+    await act(async () => void client.invalidateQueries({ queryKey: ['character'] }));
+    await waitFor(() => expect(chipTexts()).toContain('种族示例族'));
     done();
   });
 });

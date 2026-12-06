@@ -78,6 +78,8 @@ async function open(over: Partial<OperatorProps> = {}, routes: MockRoute[] = [],
   );
 }
 
+const UNSET_TUNING: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
+
 /** One profile of a pack installed without a version. */
 const PROFILE: WireVoiceProfile = { id: '', variant: 'v5turbo', postprocess: 'fix', defaults: { temperature: 0.7, top_k: 5, sample_steps: 4, cfg_rate: 0 }, default_reference_id: null, references: [], version: null };
 
@@ -409,6 +411,114 @@ describe('声线 tab on each voice interface', () => {
     expect(within(screen.getByRole('listbox', { name: '音色' })).getAllByRole('option').map((o) => [o.textContent, o.getAttribute('aria-selected')])).toEqual([
       ['af_heart', 'false'], ['zf_xiaoxiao', 'true'], ['jf_alpha', 'false'],
     ]);
+  });
+
+  it('OpenAI 兼容接口 that lists no voices: 音色 is typed in, and 应用 saves it', async () => {
+    const unlisted: MockRoute = {
+      method: 'GET',
+      path: '/characters/:character_id/voice',
+      handler: () => ({ status: 200, body: { tuning: UNSET_TUNING, language: 'zh', service: { profiles: [], reason: null }, gsv_api: null, openai_speech: { model: 'tts-1', voice: '' }, openai_voices: [] } }),
+    };
+    window.location.hash = '#/character?pane=voice&tab=cfg';
+    onTestFinished(() => {
+      window.location.hash = '';
+    });
+    await open({}, [unlisted], undefined, 'openai_speech');
+    await screen.findByRole('group', { name: '接口' });
+    expect(screen.queryByRole('button', { name: '音色' })).toBeNull();
+    await act(async () => void fireEvent.change(box('音色'), { target: { value: 'alloy' } }));
+    await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await waitFor(() => expect(sent('PUT', '/characters/si/voice')).toEqual([{ tuning: UNSET_TUNING, openai_speech: { model: 'tts-1', voice: 'alloy' } }]));
+  });
+
+  it('OpenAI 兼容接口: 模型 is required once anything is filled in, and 应用 waits for it', async () => {
+    const iface = await openCfg('openai_speech', 'voice-openai');
+    await waitFor(() => expect(lamp(iface)).toBe('能念'));
+    expect(box('模型').getAttribute('aria-invalid')).not.toBe('true');
+    await act(async () => void fireEvent.change(box('模型'), { target: { value: ' ' } }));
+    expect(box('模型').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('group', { name: '模型' }).textContent).toContain('请填写模型名称');
+    const apply = within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' });
+    expect(apply.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => void fireEvent.click(apply));
+    expect(sent('PUT', '/characters/si/voice')).toEqual([]);
+  });
+
+  it('GPT-SoVITS 接口: 采样步数 and 引导强度 read 服务默认 until set, and 应用 sends only what is set', async () => {
+    await openCfg('gsv_api', 'voice-api');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '高级参数' })));
+    for (const name of ['采样步数', '引导强度']) {
+      expect(within(screen.getByRole('radiogroup', { name })).getByRole('radio', { name: '服务默认' }).getAttribute('aria-checked')).toBe('true');
+      expect(screen.queryByRole('slider', { name })).toBeNull();
+    }
+    await act(async () => void fireEvent.click(within(screen.getByRole('radiogroup', { name: '采样步数' })).getByRole('radio', { name: '自定义' })));
+    const steps = screen.getByRole('spinbutton', { name: '采样步数（数值）' });
+    await act(async () => void fireEvent.change(steps, { target: { value: '8' } }));
+    await act(async () => void fireEvent.blur(steps));
+    const apply = () => act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await apply();
+    await waitFor(() => expect(sent('PUT', '/characters/si/voice')).toHaveLength(1));
+    expect((sent('PUT', '/characters/si/voice')[0] as { tuning: WireVoiceTuning }).tuning).toMatchObject({ sample_steps: 8, cfg_rate: null });
+    await waitFor(() => expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull());
+    await act(async () => void fireEvent.click(within(screen.getByRole('radiogroup', { name: '采样步数' })).getByRole('radio', { name: '服务默认' })));
+    await apply();
+    await waitFor(() => expect(sent('PUT', '/characters/si/voice')).toHaveLength(2));
+    expect((sent('PUT', '/characters/si/voice')[1] as { tuning: WireVoiceTuning }).tuning).toMatchObject({ sample_steps: null, cfg_rate: null });
+  });
+
+  it('plays a line again with the voice applied since, not the clip of the one before', async () => {
+    window.location.hash = '#/character?pane=voice&demo=voice-openai';
+    onTestFinished(() => {
+      window.location.hash = '';
+    });
+    await open({}, [], undefined, 'openai_speech');
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(within(line('早安')).getByRole('img', { name: '已缓存' })).toBeTruthy());
+    await act(async () => void fireEvent.click(tab('声线')));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '音色' })));
+    await act(async () => void fireEvent.click(within(screen.getByRole('listbox', { name: '音色' })).getByRole('option', { name: 'af_heart' })));
+    await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await waitFor(() => expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull());
+    await act(async () => void fireEvent.click(tab('语音记录')));
+    expect(within(line('早安')).queryByRole('img', { name: '已缓存' })).toBeNull();
+    // The first click stops the clip still playing.
+    await act(async () => void fireEvent.click(line('早安')));
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(sent('POST', '/voice/preview')).toHaveLength(2));
+  });
+
+  it('reads her voice again after 应用, as the service derives her voice from what was saved', async () => {
+    await openCfg('gsv_api', 'voice-api');
+    const reads = sent('GET', '/characters/si/voice').length;
+    await act(async () => void fireEvent.change(box('GPT 权重'), { target: { value: 'GPT_weights_v2/si-e20.ckpt' } }));
+    await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await waitFor(() => expect(sent('GET', '/characters/si/voice').length).toBeGreaterThan(reads));
+  });
+
+  it('keeps what was typed while 应用 saved, and clears only what it sent', async () => {
+    let done!: () => void;
+    let api: unknown = { gpt_weights: 'GPT_weights_v2/si-e15.ckpt', sovits_weights: 'SoVITS_weights_v2/si_e8_s400.pth', ref_audio_path: '/data/ref/si_calm.wav', prompt_text: '', prompt_lang: 'zh' };
+    const record = () => ({ tuning: UNSET_TUNING, gsv_api: api, openai_speech: null });
+    const read: MockRoute = { method: 'GET', path: '/characters/:character_id/voice', handler: () => ({ status: 200, body: { ...record(), language: 'zh', service: { profiles: [], reason: null }, openai_voices: [] } }) };
+    const slow: MockRoute = {
+      method: 'PUT',
+      path: '/characters/:character_id/voice',
+      handler: ({ body }) => new Promise((ok) => (done = () => ((api = (body as { gsv_api: unknown }).gsv_api), ok({ status: 200, body: record() })))),
+    };
+    window.location.hash = '#/character?pane=voice&tab=cfg';
+    onTestFinished(() => {
+      window.location.hash = '';
+    });
+    await open({}, [read, slow], undefined, 'gsv_api');
+    await screen.findByRole('group', { name: '接口' });
+    await act(async () => void fireEvent.change(box('GPT 权重'), { target: { value: 'GPT_weights_v2/si-e20.ckpt' } }));
+    await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await act(async () => void fireEvent.change(box('SoVITS 权重'), { target: { value: 'SoVITS_weights_v2/si_e9.pth' } }));
+    await act(async () => done());
+    await waitFor(() => expect(box('GPT 权重').value).toBe('GPT_weights_v2/si-e20.ckpt'));
+    expect(box('SoVITS 权重').value).toBe('SoVITS_weights_v2/si_e9.pth');
+    expect(screen.getByRole('group', { name: '声线改动' }).textContent).toContain('1');
   });
 
   it('口型同步接口: the voice pack, 档位, 尾音处理 and the reference list as before', async () => {

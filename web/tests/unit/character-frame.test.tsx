@@ -8,6 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
 import type { MockRoute } from '../../src/mock/types';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { WithQuery } from './withQuery';
 
 const noop = () => {};
 
@@ -63,7 +64,7 @@ describe('readVoiceBinding', () => {
 
 describe('总览', () => {
   it('has the head strip, the name block with 在桌面 and her voice', async () => {
-    render(<Operator {...props} />);
+    render(<Operator {...props} />, { wrapper: WithQuery });
     expect(screen.getByRole('group', { name: '角色头像' })).toBeTruthy();
     const plate = document.querySelector('[data-nameplate]') as HTMLElement;
     expect(plate.textContent).toContain('示例乙');
@@ -74,7 +75,7 @@ describe('总览', () => {
 
   it('draws no voice line for a character without one, nor 在桌面 for one not on the desktop', async () => {
     const read = vi.spyOn(window.agenticComplex!.agentd, 'request');
-    render(<Operator {...props} current="voice_a" />);
+    render(<Operator {...props} current="voice_a" />, { wrapper: WithQuery });
     await waitFor(() => expect(read).toHaveBeenCalledWith('GET', '/characters/voice_a/binding', undefined));
     const plate = document.querySelector('[data-nameplate]') as HTMLElement;
     await act(async () => {});
@@ -84,7 +85,7 @@ describe('总览', () => {
 
   it('says she is not running under the name block, with 重启角色 outside the stage', async () => {
     const restart = vi.fn();
-    render(<Operator {...props} offline backoff={8} onRestart={restart} />);
+    render(<Operator {...props} offline backoff={8} onRestart={restart} />, { wrapper: WithQuery });
     const status = screen.getByRole('status');
     expect(status.textContent).toContain('角色进程未运行');
     expect(status.textContent).toContain('将在 8 秒后重试');
@@ -98,7 +99,7 @@ describe('总览', () => {
     const retry = vi.fn();
     const dismiss = vi.fn();
     const target = props.roster[1]!;
-    render(<Operator {...props} sw={{ state: { phase: 'failed', target, stage: 1, reason: '加载资源超时' }, request: noop, retry, dismiss }} />);
+    render(<Operator {...props} sw={{ state: { phase: 'failed', target, stage: 1, reason: '加载资源超时' }, request: noop, retry, dismiss }} />, { wrapper: WithQuery });
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('未能切换至 示例甲');
     expect(alert.textContent).toContain('当前仍为 示例乙');
@@ -112,7 +113,7 @@ describe('总览', () => {
   });
 
   it('says a switch is running without buttons', () => {
-    render(<Operator {...props} sw={{ state: { phase: 'running', target: props.roster[1]! }, request: noop, retry: noop, dismiss: noop }} />);
+    render(<Operator {...props} sw={{ state: { phase: 'running', target: props.roster[1]! }, request: noop, retry: noop, dismiss: noop }} />, { wrapper: WithQuery });
     const status = screen.getByRole('status');
     expect(status.textContent).toContain('正在切换至 示例甲');
     expect(within(status).queryAllByRole('button')).toEqual([]);
@@ -122,7 +123,7 @@ describe('总览', () => {
     const retry = vi.fn();
     render(<Operator {...props} current="" sw={{ state: {
       phase: 'failed', target: props.roster[1]!, stage: 1, reason: '加载资源超时',
-    }, request: noop, retry, dismiss: noop }} />);
+    }, request: noop, retry, dismiss: noop }} />, { wrapper: WithQuery });
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('加载资源超时');
     expect(alert.textContent).not.toContain('当前仍为');
@@ -153,7 +154,7 @@ describe('detail pages', () => {
   });
 
   it('keep the not-running overlay on the stage', () => {
-    render(<Operator {...props} pane="motion" offline />);
+    render(<Operator {...props} pane="motion" offline />, { wrapper: WithQuery });
     const [overlay, slot] = screen.getAllByRole('status');
     expect(stageRect().contains(overlay!)).toBe(true);
     expect(overlay!.textContent).toContain('重启角色');

@@ -56,8 +56,7 @@ describe('PackageDialog', () => {
     expect(row(2).textContent).toContain('比已装版本旧');
     expect(replace(3)?.getAttribute('aria-checked')).toBe('false');
     expect(row(3).textContent).toContain('版本相同、内容不同');
-    expect(replace(4)).toBeNull();
-    expect(row(4).textContent).toContain('已安装');
+    expect(replace(4)?.getAttribute('aria-checked')).toBe('false');
     expect(replace(5)).toBeNull();
     expect(row(5).textContent).toContain('notes.endfield-character');
     expect(row(5).textContent).toContain('缺少 character.json');
@@ -67,6 +66,10 @@ describe('PackageDialog', () => {
     fireEvent.click(screen.getByRole('switch', { name: '覆盖已装版本：较新' }));
     fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
     expect(install).toHaveBeenLastCalledWith([{ index: 0, replace: false }, { index: 2, replace: true }]);
+    // The same package again installs over itself, which writes a damaged install's files back.
+    fireEvent.click(screen.getByRole('switch', { name: '重新安装：已装' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
+    expect(install).toHaveBeenLastCalledWith([{ index: 0, replace: false }, { index: 2, replace: true }, { index: 4, replace: true }]);
   });
 
   it('says which of the user\'s imports a replace carries onto the new package, while 覆盖 is on', () => {
@@ -222,7 +225,7 @@ describe('the heads row and 角色管理', () => {
     expect(onManage).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps 导入角色包… and 导入文件夹… off during a switch, an import, or while she is not running, and says why', () => {
+  it('keeps 导入角色包… and 导入文件夹… off during a switch or an import and says why, and on while she is not running', () => {
     const onImport = vi.fn();
     const healthy = ROSTER.filter((c) => !c.damaged);
     const { rerender } = render(<Manage {...props} roster={healthy} pending="si" onImport={onImport} />);
@@ -235,8 +238,6 @@ describe('the heads row and 角色管理', () => {
     rerender(<Manage {...props} roster={healthy} importing onImport={onImport} />);
     expect(keys().map((k) => [k.getAttribute('aria-disabled'), k.title])).toEqual([['true', '导入中'], ['true', '导入中']]);
     rerender(<Manage {...props} roster={healthy} offline onImport={onImport} />);
-    expect(keys().map((k) => [k.getAttribute('aria-disabled'), k.title])).toEqual([['true', '角色未运行'], ['true', '角色未运行']]);
-    rerender(<Manage {...props} roster={healthy} onImport={onImport} />);
     expect(keys().map((k) => k.getAttribute('aria-disabled'))).toEqual([null, null]);
     fireEvent.click(keys()[1]!);
     expect(onImport).toHaveBeenCalledWith(true);
@@ -276,6 +277,15 @@ describe('the heads row and 角色管理', () => {
     expect(bar().getByRole('status').textContent).toBe('已选 0 个');
     fireEvent.click(bar().getByRole('button', { name: '取消选择' }));
     expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
+  });
+
+  it('takes the Esc that leaves 多选, so the shell does not go home with it', async () => {
+    render(<Manage {...props} onRemove={noop} />);
+    await act(async () => void fireEvent.click(manage().getByRole('button', { name: '多选' })));
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => void screen.getByRole('button', { name: '取消选择' }).dispatchEvent(esc));
+    expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
+    expect(esc.defaultPrevented).toBe(true);
   });
 });
 
@@ -391,6 +401,22 @@ describe('the character page', () => {
     expect(sum.closest('[role="alert"]')).not.toBeNull();
     expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([['voice_a', false], ['cedar', false], ['si', false]]);
     await waitFor(() => expect(pane.getAllByRole('listitem').map((r) => r.textContent?.slice(0, 3))).toEqual(['示例甲']));
+  });
+
+  it('counts only the healthy ones in the batch\'s 同时删除, as a damaged package keeps its memories, and has none for damaged ones only', async () => {
+    const roster = await bridge.character.list();
+    vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => (c.active ? c : { ...c, damaged: true })));
+    const pane = await openManage();
+    await act(async () => void fireEvent.click(pane.getByRole('button', { name: '多选' })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '全选' })));
+    await act(async () => void fireEvent.click(pane.getByRole('button', { name: '卸载所选' })));
+    const all = within(screen.getByRole('dialog', { name: '卸载 3 个角色？' }));
+    expect(all.getByRole('radiogroup', { name: '同时删除这 1 个角色的记忆和状态' })).toBeTruthy();
+    await act(async () => void fireEvent.click(all.getByRole('button', { name: '取消' })));
+    await act(async () => void fireEvent.click(pane.getByRole('checkbox', { name: '示例乙' })));
+    await act(async () => void fireEvent.click(pane.getByRole('button', { name: '卸载所选' })));
+    const damaged = screen.getByRole('dialog', { name: '卸载 2 个角色？' });
+    expect(within(damaged).queryByRole('radiogroup')).toBeNull();
   });
 
   it('marks only the damaged role and delegates its scoped confirmation to the shell', async () => {

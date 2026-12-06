@@ -16,6 +16,7 @@ import { CharGroup, SizeSection } from '../../src/pages/settings/groups/Characte
 import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { setDevMode } from '../../src/shell/devMode';
 import { useOutfitImport, type OutfitImport } from '../../src/pages/character/useOutfitImport';
+import { WithQuery } from './withQuery';
 
 let bridge: AgenticComplexBridge;
 const noop = () => {};
@@ -213,7 +214,7 @@ describe('设置 › 画面 · deep link (5220#24)', () => {
 describe('名字块 · 语音绑定 (949c#7)', () => {
   it('reads her voice again after a failed read', async () => {
     const req = vi.spyOn(bridge.agentd, 'request').mockRejectedValueOnce({ code: 'unavailable' });
-    const { result, rerender } = renderHook(({ on }) => useVoiceBinding('si', on), { initialProps: { on: true } });
+    const { result, rerender } = renderHook(({ on }) => useVoiceBinding('si', on), { initialProps: { on: true }, wrapper: WithQuery });
     await waitFor(() => expect(req).toHaveBeenCalledTimes(1));
     await act(async () => {});
     req.mockResolvedValue({ status: 200, body: { voice: { voice_id: 'v_si', language: 'zh' } } } as never);

@@ -11,6 +11,7 @@ import { Operator, type OperatorProps } from '../../src/pages/character/Operator
 import { CharacterPage } from '../../src/pages/character/Page';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { setNavRouter } from '../../src/shell/nav';
+import { WithQuery } from './withQuery';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -140,7 +141,7 @@ describe('隐藏界面', () => {
         <Operator {...q} />
       </HeaderSlotContext.Provider>
     );
-    const ui = render(node(p));
+    const ui = render(node(p), { wrapper: WithQuery });
     return { bottom, ui, rerender: (q: OperatorProps) => ui.rerender(node(q)) };
   }
 

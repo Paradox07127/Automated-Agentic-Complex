@@ -7,6 +7,7 @@ import { gameClips } from '../../src/design/gameClips.generated';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { WithQuery } from './withQuery';
 
 const noop = () => {};
 const characters = [
@@ -94,7 +95,7 @@ const panel = () => document.querySelector('[data-switch="panel"]');
 
 describe('character section switch', () => {
   it('总览 → 动作: the overview parts play their out clips, nothing is drawn at 150 ms, the panel comes in at 200 ms', async () => {
-    const r = render(<Op pane="overview" />);
+    const r = render(<Op pane="overview" />, { wrapper: WithQuery });
     const heads = strip();
     expect(heads).not.toBeNull();
     const info = document.querySelector('[data-stage] > [data-g="info"]');
@@ -131,7 +132,7 @@ describe('character section switch', () => {
   });
 
   it('a second switch mid-way cuts the run and ends on the second section, without a queue', async () => {
-    const r = render(<Op pane="overview" />);
+    const r = render(<Op pane="overview" />, { wrapper: WithQuery });
     r.rerender(<Op pane="motion" />);
     await at(100);
     r.rerender(<Op pane="look" />);
@@ -146,7 +147,7 @@ describe('character section switch', () => {
   });
 
   it('keeps the one stage node through out, wait and in', async () => {
-    const r = render(<Op pane="overview" />);
+    const r = render(<Op pane="overview" />, { wrapper: WithQuery });
     const node = stage();
     expect(node).not.toBeNull();
     r.rerender(<Op pane="motion" />);
@@ -159,7 +160,7 @@ describe('character section switch', () => {
   });
 
   it('the stage\'s name column that becomes its status slot is live again once the detail section is in', async () => {
-    const r = render(<Op pane="overview" />);
+    const r = render(<Op pane="overview" />, { wrapper: WithQuery });
     const info = document.querySelector('[data-stage] > [data-g="info"]');
     r.rerender(<Op pane="motion" />);
     expect(info?.hasAttribute('inert')).toBe(true);
@@ -171,7 +172,7 @@ describe('character section switch', () => {
   });
 
   it('reduced motion turned on mid-switch leaves nothing of the leaving section inert or held by its out clip', async () => {
-    const r = render(<Op pane="overview" />);
+    const r = render(<Op pane="overview" />, { wrapper: WithQuery });
     runs = [];
     r.rerender(<Op pane="motion" />);
     await at(100);
@@ -186,7 +187,7 @@ describe('character section switch', () => {
 
   it('switches at once under reduced motion, with no clips', () => {
     Object.defineProperty(window, 'matchMedia', { configurable: true, value: (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: noop, removeEventListener: noop }) });
-    const r = render(<Op pane="overview" />);
+    const r = render(<Op pane="overview" />, { wrapper: WithQuery });
     runs = [];
     r.rerender(<Op pane="motion" />);
     expect(strip()).not.toBeNull();

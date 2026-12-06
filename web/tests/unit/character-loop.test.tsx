@@ -7,6 +7,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
+import { WithQuery } from './withQuery';
 
 const noop = () => {};
 const RECT = { x: 40, y: 120, width: 300, height: 360, top: 120, left: 40, right: 340, bottom: 480, toJSON: () => ({}) } as DOMRect;
@@ -55,7 +56,7 @@ afterEach(() => {
 describe('播放方式', () => {
   it('plays once by default, on the desktop and on the stage', async () => {
     const { play, show } = install();
-    render(<Op />);
+    render(<Op />, { wrapper: WithQuery });
     expect(mode('一次').getAttribute('aria-checked')).toBe('true');
     await pickNod();
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'nod' })));
@@ -68,7 +69,7 @@ describe('播放方式', () => {
 
   it('loops on the desktop until 停止, and loops the stage preview', async () => {
     const { play, stop, show } = install();
-    render(<Op />);
+    render(<Op />, { wrapper: WithQuery });
     await pickNod();
     await act(async () => void fireEvent.click(mode('循环')));
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'nod', loop: true })));
@@ -85,7 +86,7 @@ describe('播放方式', () => {
 
   it('turns 循环 off, with its reason, where the character cannot loop', async () => {
     install({ capabilities: { actionLoop: false } });
-    render(<Op />);
+    render(<Op />, { wrapper: WithQuery });
     const loop = mode('循环');
     expect(loop.disabled).toBe(true);
     expect(loop.closest('[title]')?.getAttribute('title')).toBe('当前版本角色暂不支持循环播放');

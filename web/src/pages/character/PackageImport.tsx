@@ -24,8 +24,8 @@ const importsNote = ({ outfits, motions }: { outfits: number; motions: number })
   return parts.length > 0 ? `你导入的 ${parts.join('、')}会装到新版本上` : null;
 };
 
-/** Whether a package has the 覆盖 switch: one whose id is installed in another form. */
-const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
+/** Whether a package has the 覆盖 switch: one whose id is installed; the same package again rewrites a damaged install. */
+const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new';
 
 /** 覆盖 at first: on for a newer package only. */
 export const initialReplace = (candidates: PackageCandidate[]): Record<number, boolean> =>
@@ -33,7 +33,7 @@ export const initialReplace = (candidates: PackageCandidate[]): Record<number, b
 
 /** The install request: each new package, and each installed one where 覆盖 is on. */
 export const installItems = (candidates: PackageCandidate[], replace: Record<number, boolean>): Item[] =>
-  candidates.flatMap((c): Item[] => ('error' in c || c.relation === 'same' ? [] : c.relation === 'new' ? [{ index: c.index, replace: false }]
+  candidates.flatMap((c): Item[] => ('error' in c ? [] : c.relation === 'new' ? [{ index: c.index, replace: false }]
     : replace[c.index] ? [{ index: c.index, replace: true }] : []));
 
 export interface PackageDialogProps {
@@ -69,7 +69,7 @@ export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialog
           const name = 'error' in c ? c.file : c.name;
           const kept = replaceable(c) && replace[c.index] === true && !('error' in c) ? importsNote(c.installedImports) : null;
           const note = 'error' in c ? null : [NOTE[c.relation], kept].filter(Boolean).join('；');
-          const action = !('error' in c) && c.relation === 'damaged' ? '修复已装的包' : '覆盖已装版本';
+          const action = 'error' in c ? '' : c.relation === 'damaged' ? '修复已装的包' : c.relation === 'same' ? '重新安装' : '覆盖已装版本';
           return (
             <li key={c.index} className={styles.row} data-package={c.index} data-relation={'error' in c ? 'error' : c.relation}>
               <span className={styles.name}>
@@ -88,7 +88,6 @@ export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialog
                       onChange={(on) => setReplace((r) => ({ ...r, [c.index]: on }))} />
                   </>
                 )}
-                {!('error' in c) && c.relation === 'same' && '已安装'}
               </span>
             </li>
           );

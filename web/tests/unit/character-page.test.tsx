@@ -11,6 +11,7 @@ import { Operator } from '../../src/pages/character/Operator';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { toast as pushToast } from '../../src/shell/toast';
+import { WithQuery } from './withQuery';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -168,6 +169,7 @@ describe('角色 page layout', () => {
           toast={() => {}}
         />
       </HeaderSlotContext.Provider>,
+      { wrapper: WithQuery },
     );
     const view = ui.container.querySelector('[data-view="operator"]') as HTMLElement;
     const bar = view.querySelector('[data-commit]') as HTMLElement;
