@@ -66,6 +66,8 @@ export function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], c
   };
 }
 
+const VOICE_PROVIDER = 'voiceProvider';
+
 const NO_READ: Record<Target, string> = { runtime: '还没读到角色内核设置', models: '还没读到模型设置' };
 
 export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
@@ -274,7 +276,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       const agentd = Object.fromEntries(Object.entries(sent).filter(([id]) => targetOf(id)));
       if (Object.keys(agentd).length && !(await saveAgentd(agentd, `${n} 项改动`))) return false;
       // A config.json row drafted with them (e.g. plugins.harness_bridge) is saved only once agentd took the kernel it serves.
-      const native = Object.fromEntries(Object.entries(sent).filter(([id]) => !targetOf(id) && !serviceOf(id)));
+      const native = Object.fromEntries(Object.entries(sent).filter(([id]) => !targetOf(id) && !serviceOf(id) && id !== VOICE_PROVIDER));
       let nativeNotApplied = false;
       if (Object.keys(native).length) {
         const res = await saveNative(native, `${n} 项改动`);
@@ -302,6 +304,14 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         left += 1;
         if (r.rejected) refused[row] = r.rejected;
         if (r.message) note = { message: r.message, severity: 'danger', persistent: true };
+      }
+      // A voice interface drafted with its service's record is saved only once every record was taken.
+      if (VOICE_PROVIDER in sent) {
+        const res = left === 0 ? await saveNative({ [VOICE_PROVIDER]: sent[VOICE_PROVIDER]! }, labelOf(VOICE_PROVIDER)) : null;
+        if (res?.saved) {
+          nativeNotApplied ||= res.notApplied;
+          settle({ [VOICE_PROVIDER]: sent[VOICE_PROVIDER]! }, {});
+        } else left += 1;
       }
       setRejected(refused);
       const done = n - left;

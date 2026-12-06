@@ -28,7 +28,7 @@ export type ServicesSaveResult =
 /** `line`: the remote start script's first line, null without one. */
 export type ServiceActionResult =
   | { ok: true; line: string | null }
-  | { ok: false; error: 'not_supervised' | 'unknown_service' | 'ensure_failed' | 'stop_failed'; line: string | null };
+  | { ok: false; error: 'not_supervised' | 'unknown_service' | 'plugin_off' | 'ensure_failed' | 'stop_failed'; line: string | null };
 
 /** Main surface only. */
 export interface ServicesOps {

@@ -13,6 +13,9 @@ import { SettingsCtx } from '../ctx';
 import { SetSection } from '../SetSection';
 import styles from './Character.module.css';
 
+const QUALITY = 'rnd.quality';
+const TIER_ROWS = ['rnd.aa', 'rnd.shadow', 'rnd.sharpen'];
+
 /** 画面's 大小: her size on the desktop, sent as the slider moves; only the newest request rolls back when it fails. Held while she
  *  is not running: the size goes to the running renderer only, and she comes back at the size she last reported. */
 export function SizeSection({ toast, offline }: { toast: Toast; offline: boolean }) {
@@ -134,8 +137,14 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   };
   const set = (id: string, v: SettingValue, quiet?: boolean): Promise<boolean> => {
     const label = n.rows[id]?.label ?? id;
-    const old = n.saved[id] ?? n.rows[id]!.default;
-    const undo = () => (now.current?.saved[id] === v ? void set(id, old) : toast(`「${label}」已经又改过，没有撤销`));
+    const was = (k: string) => n.saved[k] ?? n.rows[k]!.default;
+    const old = was(id);
+    // The shell writes a tier's three rows with it; undoing the tier sends them back with it, as one save.
+    const back = () =>
+      id === QUALITY
+        ? void save(Object.fromEntries([id, ...TIER_ROWS.filter((k) => n.rows[k])].map((k) => [k, was(k)])), `未能保存「${label}」`)
+        : void set(id, old);
+    const undo = () => (now.current?.saved[id] === v ? back() : toast(`「${label}」已经又改过，没有撤销`));
     const say: PushToast = (message, o) => (o?.severity ? toast(message, o) : toast(message, { action: { label: '撤销', onClick: undo } }));
     return save({ [id]: v }, `未能保存「${label}」`, quiet, say);
   };

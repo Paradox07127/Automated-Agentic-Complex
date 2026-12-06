@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
+import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { getBridge } from '../../../bridge';
 import { importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
+import { usePlugins, type PluginId } from '../../../shell/plugins';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../bridge/services';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
 import { Btn, Field, IconBtn, RadioDot, RadioDotGroup } from '../../../ui';
@@ -66,6 +68,8 @@ const STATE: Record<string, [VisualStateKey, string]> = {
 const LIVE: ReadonlySet<string> = new Set(['running', 'starting', 'backoff']);
 
 const OFF_REASON = '当前不可操作';
+/** The plug-in a service serves; with it off the shell neither runs nor checks the service. */
+const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
 
 /** What each voice interface is. */
 const INTERFACE_DESC: Record<VoiceInterface, string> = {
@@ -155,10 +159,11 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
 }
 
 /** The saved record's run state: the lamp, the supervisor's note and start/stop/restart/logs, shown on a card's head. */
-function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | null, { disabled, onStart, onStop, onRestart, onLogs }: RunProps) {
+function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | null, { disabled, onStart, onStop, onRestart, onLogs }: RunProps, pluginOff = false) {
   const name = SERVICE_NAME[id];
   // The lamp and the run controls describe the saved record, which is what runs.
-  const managed = record.mode === 'ssh' || record.mode === 'local';
+  const runs = record.mode === 'ssh' || record.mode === 'local';
+  const managed = runs && !pluginOff;
   // A reply about another mode describes what ran before the last save.
   const rt = runtime?.mode === record.mode ? runtime : null;
   const kind = rt?.state?.kind;
@@ -180,7 +185,7 @@ function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | 
           <IconBtn icon="play" label={`启动${name}`} disabled={disabled || !rt} disabledReason={disabled ? OFF_REASON : '尚未读取状态'} onClick={() => onStart(id)} />
         ))}
       {managed && live && kind !== 'starting' && <IconBtn icon="refresh" label={`重启${name}`} disabled={disabled} disabledReason={OFF_REASON} onClick={() => onRestart(id)} />}
-      {managed && <IconBtn icon="file" label={`${name}日志`} disabled={disabled} disabledReason={OFF_REASON} onClick={() => onLogs(id)} />}
+      {runs && <IconBtn icon="file" label={`${name}日志`} disabled={disabled} disabledReason={OFF_REASON} onClick={() => onLogs(id)} />}
     </>
   );
   return { managed, rt, controls, note };
@@ -218,9 +223,13 @@ function Card({ row, name, use, mark, ctl, note, children }: { row: string; name
 /** A card: name, who uses it, the lamp, start/stop and 接法 on its head; the fields of the 接法 picked, then its secret. */
 function Service({ id, use, record, runtime, ...run }: ServiceProps) {
   const { row, name, dirty, draft, put, fields } = useServiceDraft(id, record, run.disabled);
-  const { managed, rt, controls, note } = useRun(id, record, runtime, run);
+  const plugins = usePlugins();
+  const owner = OWNER.get(id);
+  const pluginOff = owner !== undefined && !plugins[owner];
+  const { managed, rt, controls, note } = useRun(id, record, runtime, run, pluginOff);
   let lamp: ReactNode = null;
   if (record.mode === 'off') lamp = <StatusLamp size="sm" state="stopped" label="未启用" />;
+  else if (pluginOff) lamp = <StatusLamp size="sm" state="stopped" label="未启用：功能已关闭" />;
   else if (!managed) {
     const reachable = rt?.reachable ?? null;
     lamp = reachable === null ? <StatusLamp size="sm" state="waiting" label="检测中" />
@@ -275,19 +284,28 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   const record = id ? records[id] : null;
   const runState = useRun(id ?? 'tts', record ?? records.tts, id ? runtimes[id] : null, run);
 
-  const [tone, text]: [VisualStateKey, string] = record?.mode === 'off' ? ['broken', '未填写地址'] : !diag.voice ? ['idle', '未读取'] : voiceLamp(diag.voice, null);
-  const pick = (i: VoiceInterface) => model.set('voiceProvider', i === 'gsv' ? (cards.tts_api.draft.mode === 'off' ? 'gsv_cpp' : 'gsv_api') : i === 'openai' ? 'openai_speech' : 'gsv_remote');
+  // diag.voice is the engine that runs, which a switch saved but not restarted into is not.
+  const waiting = 'voiceProvider' in model.pending;
+  const [tone, text]: [VisualStateKey, string] = record?.mode === 'off' ? ['broken', '未填写地址'] : waiting ? ['waiting', '重启后台后生效']
+    : !diag.voice ? ['idle', '未读取'] : voiceLamp(diag.voice, null);
+  // gsv_api on a service not saved yet is part of that service's draft, so 撤销 or a refused 应用 keeps the engine that works.
+  const setProvider = (v: string) => {
+    const drafted = v === 'gsv_api' && records.tts_api.mode === 'off';
+    model.setDraft(({ voiceProvider: _old, ...rest }) => (drafted && v !== model.vals.voiceProvider ? { ...rest, voiceProvider: v } : rest));
+    if (!drafted) model.set('voiceProvider', v);
+  };
+  const pick = (i: VoiceInterface) => setProvider(i === 'gsv' ? (cards.tts_api.draft.mode === 'off' ? 'gsv_cpp' : 'gsv_api') : i === 'openai' ? 'openai_speech' : 'gsv_remote');
 
   // 运行方式: 应用内置 is the gsv_cpp provider; a service's 接法 is its record's mode, and on the GPT-SoVITS 接口 picks gsv_api.
   const modeValue = builtin ? BUILTIN : card && card.draft.mode !== 'off' ? card.draft.mode : '';
   const setMode = (v: string) => {
     if (v === BUILTIN) {
-      model.set('voiceProvider', 'gsv_cpp');
+      setProvider('gsv_cpp');
       return;
     }
     if (picked === 'gsv' && !builtin) cards.tts_api.put({ mode: v as ServiceMode });
     else if (picked === 'gsv') {
-      model.set('voiceProvider', 'gsv_api');
+      setProvider('gsv_api');
       cards.tts_api.put({ mode: v as ServiceMode });
     } else card?.put({ mode: v as ServiceMode });
   };
@@ -409,7 +427,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
         {card && id && card.draft.mode !== 'off' && (
           <>
             {card.fields}
-            <TtsSecretRows pending={card.dirty} service={id as 'tts' | 'tts_api' | 'tts_openai'} />
+            <TtsSecretRows key={`${id} ${record?.url ?? ''}`} pending={card.dirty} waiting={waiting} service={id as 'tts' | 'tts_api' | 'tts_openai'} />
           </>
         )}
       </div>

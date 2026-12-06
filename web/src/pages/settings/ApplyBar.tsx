@@ -15,8 +15,8 @@ import styles from './ApplyBar.module.css';
 export function ApplyBar() {
   const { model, ro, agentdOff, goRow } = useSettings();
   const drafts = Object.keys(model.draft).length;
-  // The service cards save through the shell, which runs without agentd.
-  const needsAgentd = Object.keys(model.draft).some((id) => !serviceOf(id));
+  // The service cards and the voice interface drafted with one save through the shell, which runs without agentd.
+  const needsAgentd = Object.keys(model.draft).some((id) => !serviceOf(id) && id !== 'voiceProvider');
   const pending = Object.keys(model.pending);
   const waits = drafts > 0 || pending.length > 0;
   const status = (

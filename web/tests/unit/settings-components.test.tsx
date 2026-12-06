@@ -148,10 +148,49 @@ describe('settings › 服务 › 组件', () => {
     expect(row('Pi 运行时')).toBeTruthy();
   });
 
-  it('a job already done when the page opens restarts nothing', async () => {
-    const { restart } = await draw([sequence([{ ...componentsBody(), jobs: [job('done', 1)] }])]);
+  it('a job already done when the page opens restarts nothing once the shell runs its version', async () => {
+    const store = { installed: [{ id: 'voice.gsv', version: '1.1.0', bytes: 4096, files: 3, platform: 'macos-arm64', broken: null }] };
+    const { restart } = await draw([sequence([{ ...componentsBody(), store, jobs: [job('done', 1)] }])],
+      [{ id: 'voice.gsv', version: '1.1.0', bytes: 4096, source: 'store' }]);
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
     expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('a job that finished while the group was closed restarts the backend once on opening it', async () => {
+    const { restart } = await draw([sequence([{ ...componentsBody(), jobs: [job('done', 1)] }])]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(restart).toHaveBeenCalledWith('agentd');
+  });
+
+  it('a removal while another install downloads restarts only after the last job ends', async () => {
+    const stored = { id: 'harness.pi', version: '1.0.0', bytes: 4096, files: 3, platform: 'macos-arm64', broken: null };
+    const base = { ...componentsBody(), store: { installed: [stored] } };
+    const running = { ...base, jobs: [job('downloading', 0.5)] };
+    const removed: MockRoute = { method: 'POST', path: '/components/remove', handler: () => ({ status: 200, body: { ...running, store: { installed: [] } } }) };
+    const used: ComponentInUse[] = [{ id: 'harness.pi', version: '1.0.0', bytes: 4096, source: 'store' }, { id: 'voice.gsv', version: '1.0.0', bytes: 4096, source: 'bundle' }];
+    const done = { ...base, store: { installed: [] }, jobs: [job('done', 1)] };
+    const { restart } = await draw([sequence([running, running, done]), removed], used);
+    await act(async () => void fireEvent.click(within(row('Pi 运行时')).getByRole('button', { name: '移除Pi 运行时' })));
+    expect(restart).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(restart).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(restart).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the catalog again once the restarted backend is up', async () => {
+    const { restart, request } = await draw([sequence([{ ...componentsBody(), jobs: [job('done', 1)] }])]);
+    const reads = () => request.mock.calls.filter(([m, p]) => m === 'GET' && p === '/components').length;
+    await settle();
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(reads()).toBe(2);
+  });
+
+  it('a first read that fails says so on the head, with 刷新', async () => {
+    await draw([{ method: 'GET', path: '/components', handler: () => ({ status: 503, body: { error: 'unavailable' } }) }]);
+    expect(within(section()).getByText('读取失败')).toBeTruthy();
+    expect(within(section()).getByRole('button', { name: '刷新' })).toBeTruthy();
   });
 
   it('移除 drops a store copy and restarts the backend once', async () => {

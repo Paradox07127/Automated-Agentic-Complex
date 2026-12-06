@@ -21,18 +21,22 @@ import { pluginsOn, pluginsReset } from './plugins';
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;
+  // A voice interface switched in one test waits for a restart in the next one's page otherwise.
+  localStorage.removeItem('ef.settings.pendingRestart');
+  agentdOff = false;
 });
 
 let native: Native;
 let goPage: Mock<Go>;
 let diag: WireDiagSlice | null;
+let agentdOff = false;
 
 function Harness({ children }: { children: ReactNode }) {
   const model = useSettingsModel({}, { native, runtime: null });
   const ctx: SettingsCtxValue = {
     model,
     ro: false,
-    agentdOff: false,
+    agentdOff,
     hl: null,
     demo: null,
     item: null,
@@ -122,7 +126,9 @@ describe('settings › 服务 cards', () => {
     native = await remoteNative();
     goPage = vi.fn<Go>();
     diag = null;
+    pluginsOn('motion_generation', 'motion_capture');
   });
+  afterEach(() => pluginsReset());
 
   it('show each service\'s name, who uses it, its 接法 and its lamp on the head, with nothing to open', () => {
     draw(MIXED, MIXED_RT);
@@ -309,15 +315,80 @@ describe('settings › 服务 cards', () => {
     const services = vi.spyOn(window.agenticComplex!.services, 'save');
     draw({ ...ALL_OFF, tts_api: { ...OFF, url: 'http://127.0.0.1:9880' } }, NONE);
     await pickVoice('地址', 'GPT-SoVITS 接口');
-    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_api' });
+    // The switch waits for its service's record: both go with 应用.
+    expect(save).not.toHaveBeenCalled();
     expect(fields()).toEqual(['GPT-SoVITS 接口 地址']);
     expect((screen.getByRole('textbox', { name: 'GPT-SoVITS 接口 地址' }) as HTMLInputElement).value).toBe('http://127.0.0.1:9880');
     expect(head(VOICE).textContent).toContain('未应用 │ 当前：关闭');
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('未应用 2 项');
     await apply();
     expect(services).toHaveBeenCalledWith('tts_api', { ...OFF, mode: 'url', url: 'http://127.0.0.1:9880' });
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_api' });
+    expect(services.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]!);
     await pickVoice('应用内置', 'GPT-SoVITS 接口');
     expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_cpp' });
     expect(fields()).toEqual([]);
+  });
+
+  it('a discarded 应用内置 → 地址 keeps 应用内置: nothing was saved', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    draw({ ...ALL_OFF, tts_api: { ...OFF, url: 'http://127.0.0.1:9880' } }, NONE);
+    await pickVoice('地址', 'GPT-SoVITS 接口');
+    await click(within(screen.getByRole('region', { name: '未应用的改动' })).getByRole('button', { name: '撤销' }));
+    expect(save).not.toHaveBeenCalled();
+    expect(pickedVoice('GPT-SoVITS 接口')).toBe('应用内置');
+    expect(fields()).toEqual([]);
+  });
+
+  it('applies 应用内置 → 地址 while the backend is down: both go through the shell', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
+    agentdOff = true;
+    draw({ ...ALL_OFF, tts_api: { ...OFF, url: 'http://127.0.0.1:9880' } }, NONE);
+    await pickVoice('地址', 'GPT-SoVITS 接口');
+    expect(screen.getByRole('button', { name: '应用' }).getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('a service refused on 应用 leaves the voice interface as it was', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    vi.spyOn(window.agenticComplex!.services, 'save').mockResolvedValue({ ok: false, error: 'write_failed', message: '磁盘已满' });
+    draw({ ...ALL_OFF, tts_api: { ...OFF, url: 'http://127.0.0.1:9880' } }, NONE);
+    await pickVoice('地址', 'GPT-SoVITS 接口');
+    await apply();
+    expect(save).not.toHaveBeenCalled();
+    expect(head(VOICE).textContent).toContain('未应用');
+  });
+
+  it('a token typed on one interface is not carried to another', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_api' } };
+    draw({ ...ALL_OFF, tts_api: { ...OFF, mode: 'url', url: 'http://127.0.0.1:9880' }, tts_openai: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8880' } }, NONE);
+    fireEvent.change(within(card(VOICE)).getByLabelText('令牌', { selector: 'input' }), { target: { value: 'gsv-token' } });
+    await click(within(within(card(VOICE)).getByRole('radiogroup', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    expect((within(card(VOICE)).getByLabelText('API Key', { selector: 'input' }) as HTMLInputElement).value).toBe('');
+  });
+
+  it('after a switch of interface, says 重启后台后生效 in place of the lamp and the test until the backend restarts', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_api' } };
+    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.ready } } as WireDiagSlice;
+    draw({ ...ALL_OFF, tts_api: { ...OFF, mode: 'url', url: 'http://127.0.0.1:9880' }, tts_openai: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8880' } }, NONE);
+    expect(providerLamp('gsv')).toBe('就绪');
+    await click(within(within(card(VOICE)).getByRole('radiogroup', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    expect(providerLamp('openai')).toBe('重启后台后生效');
+    const test = within(card(VOICE)).getByRole('group', { name: '测试连接' });
+    expect(within(test).queryByRole('button', { name: '测试' })).toBeNull();
+    expect(test.textContent).toContain('重启后台后生效');
+  });
+
+  it('a motion or mocap service whose plug-in is off says so, with nothing to start', () => {
+    pluginsReset();
+    const url: RuntimeService = { mode: 'url', state: null, pid: null, detail: null, reachable: null };
+    const local: RuntimeService = { mode: 'local', state: { kind: 'stopped' }, pid: null, detail: null, reachable: null };
+    draw({ ...ALL_OFF, motion: { ...OFF, mode: 'url', url: 'http://10.0.0.5:7860' }, mocap: { ...OFF, mode: 'local', url: 'http://127.0.0.1:7870', command: ['run'] } },
+      { ...NONE, motion: url, mocap: local });
+    expect(lamp('动作服务')).toBe('未启用：功能已关闭');
+    expect(lamp('动捕服务')).toBe('未启用：功能已关闭');
+    expect(within(head('动捕服务')).queryByRole('button', { name: '启动动捕服务' })).toBeNull();
   });
 
   it('under 应用内置 offer 合成档位, 快速 turbo or 细腻 dev, which writes gsvVariant; a service of its own has none', async () => {
@@ -354,7 +425,9 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     native = await remoteNative();
     goPage = vi.fn<Go>();
     diag = null;
+    pluginsOn('motion_generation', 'motion_capture');
   });
+  afterEach(() => pluginsReset());
 
   const bridge = () => window.agenticComplex!;
   const mount = async () => {
@@ -444,6 +517,9 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(toast()).toBe(`已重启${SYNC}`);
     await click(within(head('动作服务')).getByRole('button', { name: '启动动作服务' }));
     expect(start).toHaveBeenCalledWith('motion');
+    start.mockResolvedValueOnce({ ok: false, error: 'plugin_off', line: null });
+    await click(within(head('动作服务')).getByRole('button', { name: '启动动作服务' }));
+    expect(toast()).toBe('未能启动动作服务：所需功能已关闭，请在「能力」中开启');
     await click(within(tts).getByRole('button', { name: `${SYNC}日志` }));
     expect(goPage).toHaveBeenCalledWith({ page: 'diag', tab: 'logs', src: 'services' });
   });

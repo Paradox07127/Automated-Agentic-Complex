@@ -57,14 +57,14 @@ async function load(): Promise<Loaded> {
   };
 }
 
-function Harness({ d, init = {}, reload = () => {}, goRow = () => {}, children }: { d: Loaded; init?: ModelInit; reload?: SettingsCtxValue['reload']; goRow?: SettingsCtxValue['goRow']; children: ReactNode }) {
+function Harness({ d, init = {}, reload = () => {}, goRow = () => {}, agentdOff = false, children }: { d: Loaded; init?: ModelInit; reload?: SettingsCtxValue['reload']; goRow?: SettingsCtxValue['goRow']; agentdOff?: boolean; children: ReactNode }) {
   const view = useMemo(() => diagView(d.diag), [d.diag]);
   const model = useSettingsModel(init, { native: d.native, runtime: d.runtime, models: d.models });
   const runtime = runtimeView(d.runtime);
   const ctx: SettingsCtxValue = {
     model,
     ro: false,
-    agentdOff: false,
+    agentdOff,
     hl: null,
     demo: null,
     item: null,
@@ -624,6 +624,42 @@ describe('语音输出状态灯', () => {
   it('puts no lamp beside 仅文字', () => {
     render(<Harness d={withTts(WIRE_TTS.ready, { mute: true })}><SpeakGroup /></Harness>);
     expect(lamps()).toEqual([]);
+  });
+
+  it('promises no sound while the voice is muted at run time, with 开启 saved', () => {
+    const muted = withTts(WIRE_TTS.ready, { mute: false });
+    const diag = { ...muted.diag!, mouth_voice: { mouth: 'idle' as const, voice: null, muted: true, avatar_visible: true, character_voice: true, speech_failed: null } };
+    render(<Harness d={{ ...muted, diag }}><SpeakGroup /></Harness>);
+    expect(lamps()).toEqual([[tone('waiting'), '当前已静音']]);
+  });
+});
+
+describe('联网 › 搜索服务', () => {
+  const searching = (): Loaded => {
+    const caps = d.runtime.capabilities as { features: Record<string, unknown> };
+    return { ...d, runtime: { ...d.runtime, capabilities: { ...caps, features: { ...caps.features,
+      web_access: { mode: 'search', search_via: 'agentd', fetch_via: null, backend_required: true } } } } as WireRuntimePublic };
+  };
+  const reads = () => request.mock.calls.filter((c) => c[0] === 'GET' && c[1] === '/agent/web-search').length;
+
+  it('says a failed read of the search service on its row, and 重试 reads it again', async () => {
+    request.mockResolvedValueOnce({ status: 0, body: null, error: { code: 'offline' } } as never);
+    render(<Harness d={searching()}><ActGroup /></Harness>);
+    await act(async () => {});
+    const row = document.querySelector('[data-row="webSearchProvider"]') as HTMLElement;
+    expect(row.textContent).toContain('读取失败：后台已断开');
+    await click(within(row).getByRole('button', { name: '重试' }));
+    expect(screen.getByRole('button', { name: '搜索服务' })).toBeTruthy();
+  });
+
+  it('reads the search service again once the backend is back', async () => {
+    const view = render(<Harness d={searching()} agentdOff><ActGroup /></Harness>);
+    await act(async () => {});
+    const before = reads();
+    view.rerender(<Harness d={searching()}><ActGroup /></Harness>);
+    await act(async () => {});
+    expect(reads()).toBe(before + 1);
+    expect(screen.getByRole('button', { name: '搜索服务' })).toBeTruthy();
   });
 });
 

@@ -58,7 +58,7 @@ export function SpeakGroup() {
           (e) => model.notify({ message: `重新下载底模失败：${failure(e).text}`, severity: 'danger', persistent: true }),
         )
       : reconnect();
-  const verdict = voice && mute === false ? voiceVerdict(voice, source?.provider ?? null, retryLeft) : null;
+  const verdict = voice && mute === false && !diag.muted ? voiceVerdict(voice, source?.provider ?? null, retryLeft) : null;
   const lamp = voice ? voiceLamp(voice, retryLeft) : null;
 
   return (

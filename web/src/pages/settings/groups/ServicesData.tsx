@@ -16,6 +16,7 @@ type Act = keyof typeof ACT_VERB;
 const ACT_REASON: Record<Extract<ServiceActionResult, { ok: false }>['error'], string> = {
   not_supervised: '该连接方式不由应用负责启停',
   unknown_service: '应用未识别该服务',
+  plugin_off: '所需功能已关闭，请在「能力」中开启',
   ensure_failed: '',
   stop_failed: '',
 };

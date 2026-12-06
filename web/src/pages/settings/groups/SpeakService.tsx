@@ -17,8 +17,8 @@ function voiceTestFailure(reason: string | null): string {
 }
 
 /** 测试连接 of the voice provider in use (settings and the guide), with `token` when one is on screen. `pending`: the card has a
- *  draft, so the running address is not the one shown. */
-export function VoiceTestRow({ token, pending = false, indent }: { token: string; pending?: boolean; indent?: boolean }) {
+ *  draft, so the running address is not the one shown; `waiting`: the interface shown runs only after a backend restart. */
+export function VoiceTestRow({ token, pending = false, waiting = false, indent }: { token: string; pending?: boolean; waiting?: boolean; indent?: boolean }) {
   const { agentdOff } = useSettings();
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
@@ -40,10 +40,16 @@ export function VoiceTestRow({ token, pending = false, indent }: { token: string
       indent={indent}
       control={
         <>
-          {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-          <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? '后台服务未运行' : '请先点击底部「应用」保存上方更改'} onClick={() => void runTest()}>
-            测试
-          </Btn>
+          {waiting ? (
+            <StatusLamp size="sm" state="waiting" label="重启后台后生效" />
+          ) : (
+            <>
+              {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+              <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? '后台服务未运行' : '请先点击底部「应用」保存上方更改'} onClick={() => void runTest()}>
+                测试
+              </Btn>
+            </>
+          )}
         </>
       }
     />
@@ -54,7 +60,7 @@ export function VoiceTestRow({ token, pending = false, indent }: { token: string
  * A voice interface's token (the OpenAI one's API Key) and test: the token goes to agentd and is never read back; the test may
  * try the one on screen. Both act on the running address, so they wait while the card has a draft.
  */
-export function TtsSecretRows({ pending, service = 'tts' }: { pending: boolean; service?: 'tts' | 'tts_api' | 'tts_openai' }) {
+export function TtsSecretRows({ pending, waiting = false, service = 'tts' }: { pending: boolean; waiting?: boolean; service?: 'tts' | 'tts_api' | 'tts_openai' }) {
   const { model, agentdOff, diag, reload } = useSettings();
   const [token, setToken] = useState('');
   const what = service === 'tts_openai' ? 'API Key' : '令牌';
@@ -85,7 +91,7 @@ export function TtsSecretRows({ pending, service = 'tts' }: { pending: boolean; 
           </>
         }
       />
-      <VoiceTestRow token={token} pending={pending} />
+      <VoiceTestRow token={token} pending={pending} waiting={waiting} />
     </>
   );
 }

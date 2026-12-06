@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { get, put } from '../../../bridge/agentd';
-import { Field, Select } from '../../../ui';
+import { Btn, Field, Select } from '../../../ui';
+import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
@@ -27,13 +28,26 @@ const PROVIDERS = [
 
 /** 联网: how far she may go online; the search service only when the kernel has no search of its own. */
 export function WebAccessSection() {
-  const { runtime, ro, model } = useSettings();
+  const { runtime, ro, model, agentdOff } = useSettings();
   const c = useControls();
   const web = (runtime?.wire.capabilities as { features?: { web_access?: WebFeature } } | undefined)?.features?.web_access;
   const [backend, setBackend] = useState<SearchBackend | null>(null);
+  const [readFailed, setReadFailed] = useState<string | null>(null);
+  const read = useCallback(
+    () =>
+      void get<SearchBackend>('/agent/web-search').then(
+        (b) => {
+          setBackend(b);
+          setReadFailed(null);
+        },
+        (e) => setReadFailed(failure(e).text),
+      ),
+    [],
+  );
+  // Read again each time the backend comes back.
   useEffect(() => {
-    void get<SearchBackend>('/agent/web-search').then(setBackend, () => setBackend(null));
-  }, []);
+    if (!agentdOff) read();
+  }, [agentdOff, read]);
   const save = async (body: Partial<{ provider: string | null; url: string; key: string }>) => {
     try {
       setBackend(await put<SearchBackend>('/agent/web-search', body));
@@ -49,6 +63,20 @@ export function WebAccessSection() {
   return (
     <SetSection title="联网">
       <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} descTone={web?.backend_required ? 'attention' : undefined} control={c.seg('webAccess', LEVELS)} />
+      {needsService && !backend && readFailed && (
+        <SetRow
+          id="webSearchProvider"
+          title="搜索服务"
+          desc={`读取失败：${readFailed}`}
+          descTone="bad"
+          indent
+          control={
+            <Btn disabled={agentdOff} disabledReason="后台服务未运行" onClick={read}>
+              重试
+            </Btn>
+          }
+        />
+      )}
       {needsService && backend && (
         <>
           <SetRow

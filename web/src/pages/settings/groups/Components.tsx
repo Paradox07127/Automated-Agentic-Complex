@@ -97,64 +97,82 @@ const VERB = { install: '安装', update: '更新', remove: '移除' } as const;
 /** The built-in voice engine: shown on the voice card under GPT-SoVITS 接口's 应用内置, not in 组件. */
 export const VOICE_ENGINE = 'voice.gsv';
 
+/** What the running backend does not launch with yet: a done install of a version the shell does not use, and a store copy the
+ *  shell uses that the store no longer holds; one key each. */
+function unlaunched(used: readonly ComponentInUse[], body: WireComponents): string[] {
+  const installs = body.jobs.filter((j) => j.state === 'done' && !used.some((c) => c.id === j.id && c.version === j.version)).map((j) => `${j.id}@${j.version}`);
+  const removals = used.filter((c) => c.source === 'store' && !body.store.installed.some((s) => s.id === c.id)).map((c) => `-${c.id}@${c.version}`);
+  return [...installs, ...removals];
+}
+
 /**
  * The components the shell runs with, merged with agentd's catalog and store. GET /components is read on mount, after
- * each action and every second while a job runs. An install that reaches done, or a removal, restarts the backend once, so its
- * next launch resolves the new composition. One per page: 组件 and the voice card share it.
+ * each action and every second while a job runs. Once no job runs, a finished install or a removal the shell does not launch
+ * with yet restarts the backend once, so its next launch resolves the new composition. One per page: 组件 and the voice card share it.
  */
 export function useComponents() {
   const { model } = useSettings();
-  const [used, setUsed] = useState<ComponentInUse[]>([]);
+  const [used, setUsed] = useState<ComponentInUse[] | null>(null);
   const [body, setBody] = useState<WireComponents | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  /** The last state seen of each job, by `id@version`; a job first seen done restarts nothing. */
-  const seen = useRef(new Map<string, string>());
+  /** The changes a restart was already asked for. */
+  const restarted = useRef(new Set<string>());
   // The model changes with each render; the reads below stay the same across them.
   const notify = useRef(model.notify);
   notify.current = model.notify;
 
   const readUsed = useCallback(() => void getBridge().components.list().then(setUsed, () => {}), []);
-  const restart = useCallback(() => {
-    void getBridge().supervisor.restart('agentd').then(readUsed, () => notify.current({ message: '未能重启后台服务', severity: 'danger', persistent: true }));
-  }, [readUsed]);
   const take = useCallback((next: WireComponents) => {
-    let done = false;
-    for (const job of next.jobs) {
-      const key = `${job.id}@${job.version}`, before = seen.current.get(key);
-      seen.current.set(key, job.state);
-      if (job.state === 'done' && before !== undefined && before !== 'done') done = true;
-    }
     setBody(next);
     setFailed(false);
-    if (done) restart();
-  }, [restart]);
+  }, []);
   const read = useCallback(() => readComponents().then(take, () => setFailed(true)), [take]);
+  // An index that is set but was never fetched is fetched on opening and in a restarted backend.
+  const load = useCallback(
+    () => void readComponents().then((b) => (b.index.url_set && b.index.state === 'absent' ? refreshComponents() : b)).then(take, () => setFailed(true)),
+    [take],
+  );
+  const restart = useCallback(() => {
+    void getBridge().supervisor.restart('agentd').then(
+      () => {
+        readUsed();
+        load();
+      },
+      () => notify.current({ message: '未能重启后台服务', severity: 'danger', persistent: true }),
+    );
+  }, [readUsed, load]);
 
   useEffect(() => {
     readUsed();
-    // An index that is set but was never fetched is fetched once on opening.
-    void readComponents().then((b) => (b.index.url_set && b.index.state === 'absent' ? refreshComponents() : b)).then(take, () => setFailed(true));
-  }, [readUsed, take]);
+    load();
+  }, [readUsed, load]);
   const running = body?.jobs.some((j) => Object.hasOwn(RUNNING, j.state)) ?? false;
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => void read(), POLL_MS);
     return () => clearInterval(timer);
   }, [running, read]);
+  // Install jobs run inside the backend, so a restart waits for the last one.
+  useEffect(() => {
+    if (used === null || body === null || running) return;
+    const fresh = unlaunched(used, body).filter((k) => !restarted.current.has(k));
+    if (fresh.length === 0) return;
+    fresh.forEach((k) => restarted.current.add(k));
+    restart();
+  }, [used, body, running, restart]);
 
-  const act = async (what: string, call: () => Promise<WireComponents>, after?: () => void) => {
+  const act = async (what: string, call: () => Promise<WireComponents>) => {
     setBusy(what);
     try {
       take(await call());
-      after?.();
     } catch (e) {
       model.notify({ message: `未能${what}：${e instanceof Error ? e.message : String(e)}`, severity: 'danger', persistent: true });
     }
     setBusy(null);
   };
 
-  return { rows: componentRows(used, body), body, failed, busy, act, restart };
+  return { rows: componentRows(used ?? [], body), body, failed, busy, act };
 }
 
 export type Components = ReturnType<typeof useComponents>;
@@ -203,7 +221,7 @@ export function ComponentLine({ c, row, info }: { c: Components; row: ComponentR
               disabledReason="当前不可操作"
               onClick={() => {
                 const action = row.action!;
-                if (action.kind === 'remove') void c.act(what, () => removeComponent(row.id), c.restart);
+                if (action.kind === 'remove') void c.act(what, () => removeComponent(row.id));
                 else void c.act(what, () => installComponent(row.id, action.version));
               }}
             >
@@ -216,11 +234,12 @@ export function ComponentLine({ c, row, info }: { c: Components; row: ComponentR
   );
 }
 
-/** 组件: every component but the voice engine, with the index state and 刷新 on the head while an index is set and published. */
+/** 组件: every component but the voice engine, with the index state and 刷新 on the head while an index is set and published,
+ *  or after a failed read. */
 export function ComponentsSection({ c }: { c: Components }) {
   const { ro } = useSettings();
   const index = c.body?.index;
-  const catalog = index !== undefined && index.url_set && index.reason !== 'unpublished';
+  const catalog = c.failed || (index !== undefined && index.url_set && index.reason !== 'unpublished');
   return (
     <SetSection
       title="组件"

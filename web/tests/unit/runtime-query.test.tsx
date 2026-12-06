@@ -122,6 +122,40 @@ describe('the runtime notice on /feed', () => {
     await waitFor(() => expect(reads(spy)).toBe(4));
   });
 
+  it('a notice that arrives while the first read is out reads the entry again after it', async () => {
+    const feed = holdFeed();
+    const bridge = getBridge();
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let n = 0;
+    const spy = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+      if (path !== '/character/runtime') return real(method, path, body);
+      if (++n === 1) await held;
+      return real(method, path, body);
+    });
+    const hook = readers();
+    await waitFor(() => expect(hook.result.current[0].fetchStatus).toBe('fetching'));
+    feed.notice(2);
+    await new Promise((r) => setTimeout(r, 10));
+    release();
+    await waitFor(() => expect(reads(spy)).toBe(2));
+    await waitFor(() => expect(hook.result.current[0].fetchStatus).toBe('idle'));
+  });
+
+  it('a reader that comes back after every reader left reads the entry again', async () => {
+    const feed = holdFeed();
+    const spy = spyRequests();
+    const qc = createQueryClient();
+    const first = readers(qc);
+    await waitFor(() => expect(first.result.current[0].isSuccess).toBe(true));
+    first.unmount();
+    expect(feed.subs.size).toBe(0);
+    const again = readers(qc);
+    await waitFor(() => expect(reads(spy)).toBe(2));
+    expect(again.result.current[0].data).toBeDefined();
+  });
+
   it('a visible, idle page reads the entry once in 60 s: no interval refetch remains', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     holdFeed();

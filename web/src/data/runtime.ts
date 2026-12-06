@@ -24,22 +24,26 @@ function followRuntime(qc: QueryClient): () => void {
   let f = followers.get(qc);
   if (!f) {
     const entry = { readers: 0, revision: 0, stop: () => {} };
+    // A read still out may carry the snapshot from before the notice; an invalidation alone would join it.
+    const reread = () => void qc.cancelQueries({ queryKey: RUNTIME_KEY }).then(() => qc.invalidateQueries({ queryKey: RUNTIME_KEY }));
     entry.stop = getBridge().feed.subscribe(
       (e) => {
         if (e.event !== 'runtime') return;
         const { revision } = JSON.parse(e.data) as { revision: number };
         if (revision <= entry.revision) return;
         entry.revision = revision;
-        void qc.invalidateQueries({ queryKey: RUNTIME_KEY });
+        reread();
       },
       () => {
         // A restarted agentd counts its revisions from 1 again.
         entry.revision = 0;
-        void qc.invalidateQueries({ queryKey: RUNTIME_KEY });
+        reread();
       },
     );
     f = entry;
     followers.set(qc, f);
+    // The feed replays nothing to a new follower: notices sent while none listened are read here.
+    void qc.invalidateQueries({ queryKey: RUNTIME_KEY });
   }
   const held = f;
   held.readers += 1;
