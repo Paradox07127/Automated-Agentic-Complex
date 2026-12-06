@@ -502,6 +502,10 @@ def main(secret_store=None):
     server.errors = errors
     threading.Thread(target=flush_errors, args=(server,), daemon=True).start()
     server.startup_stage, server.degraded = "init", []
+    # A previous run's files would hand clients its tokens until publishing writes this run's.
+    runtime_files = (paths.ui_runtime(state_dir), paths.events_runtime(state_dir), paths.integration_runtime(state_dir))
+    for stale in runtime_files:
+        stale.unlink(missing_ok=True)
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     serving.start()
     server.startup_stage = "storage"
@@ -710,7 +714,9 @@ def main(secret_store=None):
         server.capture.judge.on_decision = server._decision
     if server.proactive is not None and server.proactive.judge is not None:
         server.proactive.judge.on_decision = server._decision
-    threading.Thread(target=server.spatial.run, args=(server._stopped, server.polls_paused), daemon=True).start()
+    server.spatial_thread = threading.Thread(target=server.spatial.run, args=(server._stopped, server.polls_paused),
+                                             daemon=True)
+    server.spatial_thread.start()
     threading.Thread(target=server.presence_feed.run, args=(server._stopped,), daemon=True).start()
     threading.Thread(target=server.user_now.run, args=(server._stopped,), daemon=True).start()
     # shutdown_cleanly waits for serve_forever to return, so it cannot run inside the handler.
@@ -746,7 +752,8 @@ def main(secret_store=None):
     except KeyboardInterrupt:
         pass
     finally:
-        runtime.unlink(missing_ok=True)
+        for published in runtime_files:
+            published.unlink(missing_ok=True)
         if models is not None:
             models.auth.cancel()
         server.shutdown_cleanly()

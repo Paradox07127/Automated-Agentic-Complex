@@ -52,7 +52,9 @@ class _FileTailer(Tailer):
 
 
 def _thread(target):
-    threading.Thread(target=target, name="session-logs", daemon=True).start()
+    thread = threading.Thread(target=target, name="session-logs", daemon=True)
+    thread.start()
+    return thread
 
 
 class SessionLogs:
@@ -74,6 +76,7 @@ class SessionLogs:
         self._found = []
         self._generation = 0
         self._threaded = False
+        self._thread = None  # the polling thread spawn returned, if any
         self._stopped = threading.Event()
 
     @property
@@ -116,7 +119,7 @@ class SessionLogs:
             self._stopped.clear()
             if not self._threaded:
                 self._threaded = True
-                self._spawn(self._run)
+                self._thread = self._spawn(self._run)
 
     def stop(self):
         with self._lock:
@@ -125,6 +128,12 @@ class SessionLogs:
             self._tailers, self._claude, self._codex, self._titles, self._hidden = [], {}, {}, {}, set()
             self._generation += 1
             self._stopped.set()
+
+    def join(self, timeout):
+        """After stop(): waits up to timeout for a poll still in flight to end."""
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout)
 
     def _run(self):
         while True:

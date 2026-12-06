@@ -16,8 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
-from observation.capture import (AX_MIN, IMAGE_TTL, MIN_INTERVAL, OCR_TTL, WINDOW_TEXT_FRESH, WINDOW_TEXT_MAX, Budget,  # noqa: E402
-                     CaptureManager)
+from observation.capture import (AX_MIN, IMAGE_TTL, MIN_INTERVAL, OCR_GAP, OCR_REPEAT, OCR_TTL, WINDOW_TEXT_FRESH,  # noqa: E402
+                     WINDOW_TEXT_MAX, Budget, CaptureManager)
 from character.feed import Feed  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
@@ -282,6 +282,7 @@ class CaptureTest(unittest.TestCase):
         [ocr] = self.requests()
         m.text(text(CODE, LONG, source="ocr", request_id=ocr["request_id"]))
         m.text(text(CODE, LONG))
+        self.now += OCR_REPEAT
         m.text(text(CODE, "short"))
         self.assertEqual([r["mode"] for r in self.requests()], ["ocr", "ocr"])
         self.assertNotEqual(self.requests()[-1]["request_id"], ocr["request_id"])
@@ -518,9 +519,26 @@ class CaptureTest(unittest.TestCase):
         m.text(text(CODE, "x" * (AX_MIN - 1)))
         self.assertEqual([(r["window_id"], r["mode"], r["reason"]) for r in self.requests()],
                          [(2, "ocr", "low_ax_text")])
+        self.now += OCR_GAP
         m.text(text(CODE, "y" * 10))
         m.text(text(CODE, LONG))
         self.assertEqual([r["mode"] for r in self.requests()], ["ocr", "ocr"])
+
+    def test_alternating_short_ax_text_asks_for_ocr_once_per_window_gap_and_not_again_for_a_recent_text(self):
+        m = self.manager()
+        m.text(text(CODE, "a" * 70))
+        m.text(text(CODE, "b" * 38))
+        self.assertEqual(len(self.requests()), 1, "a second short text within the gap")
+        m.text(text({**CODE, "window_id": 3, "title": "client.py"}, "c" * 38))
+        self.assertEqual(len(self.requests()), 2, "another window has its own gap")
+        self.now += OCR_GAP
+        m.text(text(CODE, "a" * 70))
+        self.assertEqual(len(self.requests()), 2, "this text was asked for recently")
+        m.text(text(CODE, "b" * 38))
+        self.assertEqual(len(self.requests()), 3)
+        self.now += OCR_REPEAT
+        m.text(text(CODE, "a" * 70))
+        self.assertEqual(len(self.requests()), 4)
 
     def test_unchanged_text_is_not_judged_again(self):
         m = self.manager()
@@ -908,6 +926,7 @@ class CaptureTest(unittest.TestCase):
         m.text(text(CODE, "x", incognito=True, request_id=check["request_id"]), one_shot=True)
         record = m.observation(check["request_id"])
         self.assertEqual((record["mode"], record["status"], record["reason"]), ("text", "declined", "incognito"))
+        self.now += OCR_GAP
         m.text(text(CODE, "x" * (AX_MIN - 2)))  # a new OCR request nobody answers
         [*_, late] = self.requests()
         self.now += IMAGE_TTL + 1

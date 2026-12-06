@@ -55,8 +55,9 @@ class ContextInputMixin:
         user_now = self.server.user_now
         user_now.coarse(body)
         now, gate = user_now.snapshot(), self.server.gate
-        if now["revision"] != self.server.coarse_logged:  # a line per change of user_now, not per beat
-            self.server.coarse_logged = now["revision"]
+        logged = (now["presence"], now["stage"], now["doing"])
+        if logged != self.server.coarse_logged:  # a line per change of what it prints, not per beat or revision
+            self.server.coarse_logged = logged
             LOG.info("/user/coarse idle_s=%.1f presence=%s stage=%s doing=%s", body["idle_s"], now["presence"],
                      now["stage"], now["doing"])
         gate.fullscreen, gate.user_speaking = now["flags"]["fullscreen"], now["flags"]["user_speaking"]

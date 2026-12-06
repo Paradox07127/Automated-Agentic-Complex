@@ -17,6 +17,7 @@ from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.error_record import ErrorLog  # noqa: E402
 import test_character_agent_semantic as fixture  # noqa: E402
 from character_agent.services.observation import ObservationService  # noqa: E402
 from support import serve_in_thread  # noqa: E402
@@ -60,12 +61,17 @@ def request(port, method, path, token=None, body=None):
 
 
 class MainStartupTest(unittest.TestCase):
-    def start(self, **env):
+    def start(self, stale=(), **env):
+        """stale: runtime file names a previous run left in the state directory."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         home = Path(self.tmp.name)
         (home / ".claude").mkdir()
         self.state = home / "state"
+        for name in stale:
+            self.state.mkdir(mode=0o700, exist_ok=True)
+            (self.state / name).write_text(json.dumps({"schema": 1, "base_url": "http://127.0.0.1:1", "ui_token": "old"}),
+                                           encoding="utf-8")
         # /health answers during recovery, before ui-runtime.json names the port, so the port is picked first.
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
@@ -111,22 +117,27 @@ class MainStartupTest(unittest.TestCase):
     def test_health_answers_starting_until_recovery_finishes_and_other_routes_wait(self):
         release = Path(tempfile.mkdtemp()) / "release"
         self.addCleanup(lambda: (release.unlink(missing_ok=True), release.parent.rmdir()))
-        self.start(TEST_RELEASE=str(release))
+        runtime = ("ui-runtime.json", "events-runtime.json", "integration-runtime.json")
+        self.start(runtime, TEST_RELEASE=str(release))
         deadline = time.monotonic() + 10
         while request(self.port, "GET", "/health")[1].get("stage") != "recovery" and time.monotonic() < deadline:
             time.sleep(.02)
         self.assertEqual(request(self.port, "GET", "/health"),
                          (200, {"status": "starting", "stage": "recovery", "degraded": [], "c6_contract": "v1"}))
-        # The token check comes first; the ui token is not published until ready, the hook token is.
-        self.assertEqual(request(self.port, "GET", "/state")[0], 401)
+        # A previous run's runtime files are gone before serving: no client starts with their stale tokens.
+        self.assertEqual([name for name in runtime if (self.state / name).exists()], [])
+        # Any token, stale or none, waits: the ui token is not published until ready.
+        self.assertEqual(request(self.port, "GET", "/state"), (503, {"error": "starting"}))
+        self.assertEqual(request(self.port, "GET", "/state", "previous-run-token"), (503, {"error": "starting"}))
         hook = (self.state / "hook.token").read_text(encoding="utf-8").strip()
         self.assertEqual(request(self.port, "POST", "/hook/claude", hook, b"{}"), (503, {"error": "starting"}))
-        self.assertFalse((self.state / "ui-runtime.json").exists())
         release.touch()
         self.assertEqual(self.ready(), (200, {"status": "ok", "degraded": [], "c6_contract": "v1"}))
         self.assertEqual(request(self.port, "GET", "/state", self.ui)[0], 200)
+        self.assertTrue((self.state / "events-runtime.json").exists())
         self.stop()
         self.assertEqual(self.process.returncode, 0, self.output)
+        self.assertEqual([name for name in runtime if (self.state / name).exists()], [])
 
     def test_observation_start_failure_leaves_agentd_running_and_named_in_health(self):
         self.start(TEST_BREAK_OBSERVATIONS="1")
@@ -159,6 +170,17 @@ class HandlerStartupTest(unittest.TestCase):
                                           ("DELETE", "/attention", TOKENS["ui_token"], None)):
             with self.subTest(method=method, path=path):
                 self.assertEqual(request(self.port, method, path, token, body), (503, {"error": "starting"}))
+
+    def test_a_stale_token_while_starting_waits_and_records_no_error(self):
+        recorded = []
+        self.server.errors = ErrorLog(recorded.append)
+        self.server.startup_stage = "recovery"
+        for token in ("previous-run-token", None):
+            with self.subTest(token=token):
+                self.assertEqual(request(self.port, "GET", "/state", token), (503, {"error": "starting"}))
+        self.assertEqual(recorded, [])
+        self.server.startup_stage = "publishing"
+        self.assertEqual(request(self.port, "GET", "/state", "previous-run-token"), (401, {"error": "unauthorized"}))
 
     def test_ready_health_names_degraded_subsystems(self):
         self.assertEqual(request(self.port, "GET", "/health"), (200, {"status": "ok", "degraded": [], "c6_contract": "v1"}))

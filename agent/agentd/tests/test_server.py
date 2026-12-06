@@ -191,6 +191,15 @@ class UserNowReadersTest(unittest.TestCase):
                          (200, "locked", "offstage", 2, False))
         self.assertEqual(set(body["absence"]), {"id", "since"})
 
+    def test_a_coarse_line_is_logged_only_when_presence_stage_or_doing_changes(self):
+        self.counts()
+        with self.assertLogs("api.context", "INFO") as logged:
+            revisions = [self.beat()[1]["revision"], self.beat(user_speaking=True)[1]["revision"],
+                         self.beat(input={"keys_10s": 12, "key_idle_s": 0})[1]["revision"], self.beat(edge="lock")[1]["revision"]]
+        self.assertEqual(len(set(revisions)), 4)
+        self.assertEqual([line.split(" presence=")[1] for line in logged.output],
+                         ["present stage=normal doing=idle", "locked stage=offstage doing=idle"])
+
     def test_the_answer_says_paused_while_observation_is_paused_or_she_is_hidden(self):
         support.enable_plugins(self, "screen_awareness")
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731

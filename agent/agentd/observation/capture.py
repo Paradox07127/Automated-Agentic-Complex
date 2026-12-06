@@ -22,6 +22,8 @@ PER_DAY = 200
 AX_MIN = 200  # AX text shorter than this (chars) asks the shell for a local OCR
 IMAGE_MIN = 200  # both AX and OCR must be below this many readable characters
 OCR_TTL = 12.0  # seconds an OCR result may take
+OCR_GAP = 30.0  # seconds between two low_ax_text OCR requests of one window
+OCR_REPEAT = 300.0  # seconds before one window's same AX text may ask for an OCR again
 IMAGE_TTL = 60.0  # seconds an image request stays open
 WINDOW_TEXT_MAX = 2_000_000  # transport pages bound requests; source text is never reduced to a prompt preview
 WINDOW_TEXT_FRESH = 300.0  # seconds that text stays current
@@ -262,8 +264,12 @@ class CaptureManager:
                     state["ocr_chars"] = 0
                     state["ocr_for"] = None
                 state["ax_hash"], state["ax_chars"] = digest, len(content.strip())
-                if state["ax_chars"] < AX_MIN and state["ocr_for"] != digest and not visual and not first_empty:
-                    state["ocr_for"] = digest
+                now = self.clock()
+                # AX text hash -> when it asked for an OCR; kept across documents, as the gap is the window's
+                asked = state["ocr_asked"] = {h: t for h, t in state.get("ocr_asked", {}).items() if now - t < OCR_REPEAT}
+                if state["ax_chars"] < AX_MIN and state["ocr_for"] != digest and not visual and not first_empty \
+                        and digest not in asked and now - max(asked.values(), default=now - OCR_GAP) >= OCR_GAP:
+                    state["ocr_for"], asked[digest] = digest, now
                     request_id = self._request(window_id, "ocr", "low_ax_text")
                     self.observations[request_id].update(_period=period, _ax_hash=digest)
                     state["ocr_request"] = request_id

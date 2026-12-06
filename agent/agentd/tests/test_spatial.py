@@ -21,6 +21,7 @@ from character.character_state import CharacterState  # noqa: E402
 from character.routine import ACTS, FILLER_ACT, Routine  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.error_record import ErrorLog  # noqa: E402
 from motion.chooser import MotionChooser, blend_seconds, f32  # noqa: E402
 from character import director  # noqa: E402
 from observation import spatial  # noqa: E402
@@ -1825,7 +1826,11 @@ class CapabilityServerTest(ServerCase):
         self.assertEqual(status, 200)
         self.assertEqual(state['behavior']['capabilities'], body['capabilities'])
         self.assertEqual(state['behavior']['capability_character'], self.server.character)
-        self.assertEqual(self.request('PUT', path, {**body, 'character_id': 'old-character'})[0], 409)
+        recorded = []
+        self.server.errors = ErrorLog(recorded.append)
+        self.assertEqual(self.request('PUT', path, {**body, 'character_id': 'old-character'}),
+                         (409, {'error': 'character_changed'}))
+        self.assertEqual(recorded, [], 'a report for another character is no agentd error')
         for caps in ({'short_walk': False}, {'unknown': None}, {'short_walk': ''}, {'short_walk': 'a' * 513}):
             self.assertEqual(self.request('PUT', path, {**body, 'capabilities': caps})[0], 400)
 
@@ -2571,8 +2576,11 @@ class MotionPrefsServerTest(ServerCase):
         self.assertEqual((chooser.switches["touch_tap"], chooser.disabled_chains), (False, {"shrug"}))
         reactions = self.snapshot()["reactions"]
         self.assertEqual((reactions["click"], reactions["hover"]), (whole_body("nod"), whole_body("glance")))
+        recorded = []
+        self.server.errors = ErrorLog(recorded.append)
         self.assertEqual(self.request("PUT", self.PATH, {**self.body, "character_id": "aster"}),
                          (409, {"error": "character_changed"}))
+        self.assertEqual(recorded, [], "prefs for another character are no agentd error")
         self.server.motion_chooser = lambda cid: MotionChooser(self.pack)
         status, body = self.request("POST", "/character/prepare", {"id": "aster"})
         self.assertEqual(status, 200)

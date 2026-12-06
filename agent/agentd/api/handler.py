@@ -108,6 +108,7 @@ def _answers_500(method):
                                     "c6_contract": C6_CONTRACT})
         # File-based clients can connect during publication; health waits for both runtime files.
         if stage not in ("publishing", "ready"):
+            self._error_recorded = True  # waiting for startup is no error
             return self._json(503, {"error": "starting"})
         try:
             return method(self)
@@ -162,6 +163,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self.route, self.route_match = _find(self.command, urlparse(self.path).path)
             if self.route is None:
                 code, error = 404, "not_found"
+            elif self.route.tokens and self.server.startup_stage not in ("publishing", "ready"):
+                # Before the check: a client may still hold the previous run's token until publishing.
+                code, error = 503, "starting"
+                self._error_recorded = True
             elif self.route.tokens and not any(getattr(self.server, name) and self._auth(getattr(self.server, name))
                                                for name in self.route.tokens):
                 code, error = 401, "unauthorized"
@@ -179,8 +184,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return f"{self.command} {path}"
 
     def _json(self, code, data):
-        if code >= 400 and not self._error_recorded:
-            route, reply = self._route_name(), data.get("error") if isinstance(data, dict) else None
+        reply = data.get("error") if isinstance(data, dict) else None
+        # A request made for a character no longer current is an expected race, not an agentd error.
+        if code >= 400 and not self._error_recorded and reply != "character_changed":
+            route = self._route_name()
             error = reply if isinstance(reply, str) and SLUG.fullmatch(reply) else f"http_{code // 100}xx"
             detail = data.get("detail") if isinstance(data, dict) else None
             self.server.errors.record(error, f"{route} {code}", detail=detail if isinstance(detail, str) else None, req=route)

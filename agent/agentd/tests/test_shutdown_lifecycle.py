@@ -1,8 +1,10 @@
 """Deterministic read/ticker barriers: resource cleanup must follow their owners."""
 from contextlib import closing
 import http.client
+import os
 from pathlib import Path
 import sys
+import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
@@ -10,8 +12,10 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
+from observation.blacklist import Blacklist
 from daemon.agentd_server import AgentdServer
-from support import serve_in_thread, until
+from sessions.logs import SessionLogs
+from support import deny_blacklist, serve_in_thread, until
 
 
 class AttentionCloseTests(unittest.TestCase):
@@ -98,6 +102,39 @@ class ServerCloseTests(unittest.TestCase):
         finally:
             server._ticker=original
             if server.socket.fileno()!=-1:server.socket.close()
+
+
+class ShutdownPollTests(unittest.TestCase):
+    def test_polls_in_flight_during_shutdown_end_before_attention_closes(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        base=Path(tmp.name)
+        attention=AttentionStore(base/'attention.sqlite',Blacklist(deny_blacklist(base/'blacklist.json')))
+        server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=attention,tick_interval=1000)
+        serve_in_thread(server)
+        self.addCleanup(server.server_close)
+        entered={'spatial':threading.Event(),'logs':threading.Event()}
+        closed=threading.Event()
+        close=attention.close
+        def closing():close();closed.set()
+        attention.close=closing
+        def poll(name):
+            entered[name].set()
+            until(self,lambda:server.closing)
+            closed.wait(.5)  # a read that attention.close overtakes fails
+            attention.events('window')
+        server.spatial.poll=lambda:poll('spatial')
+        with patch.dict(os.environ,CLAUDE_CONFIG_DIR=str(base),CODEX_HOME=str(base)):
+            server.session_logs=SessionLogs(lambda *_:None)
+            server.session_logs.poll_once=lambda:poll('logs')
+            server.session_logs.start(lambda:True)
+        server.spatial_thread=threading.Thread(target=server.spatial.run,args=(server._stopped,server.polls_paused),daemon=True)
+        server.spatial_thread.start();server.spatial.wake()
+        self.assertTrue(entered['spatial'].wait(2));self.assertTrue(entered['logs'].wait(2))
+        with self.assertNoLogs(level='ERROR'):
+            server.shutdown_cleanly(timeout=1)
+            for thread in [server.spatial_thread,*(t for t in threading.enumerate() if t.name=='session-logs')]:
+                thread.join(2)
+        self.assertTrue(closed.is_set())
 
 
 class ServerConnectionTests(unittest.TestCase):

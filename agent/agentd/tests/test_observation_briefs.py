@@ -527,6 +527,31 @@ class BriefTests(unittest.TestCase):
             thread.assert_not_called()
         self.assertFalse(self.service.worker_lock.locked())
 
+    def test_without_a_character_a_direct_run_stores_nothing(self):
+        self.ready(); self.segment()
+        self.server.character = None
+        with self.assertRaisesRegex(ValueError, 'no_character'): self.service.run_once('daily','2026-10-30')
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM observation_briefs').fetchone()[0],0)
+
+    def test_a_handled_failure_is_one_warning_line_without_a_traceback(self):
+        self.ready()
+        for code in ('semantic_cancelled','semantic_tool_limit','invalid_brief_evidence','usage_cap','brief_sources_changed',
+                     'no_character','brief_busy'):
+            with self.subTest(code=code), patch.object(self.service,'_run_once',side_effect=ValueError(code)):
+                with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
+                    self.service.request('daily','2026-10-30')
+                    with self.assertLogs('character_agent.services.observation_briefs','WARNING') as logged:
+                        thread.call_args.kwargs['target']()
+                self.assertEqual([(r.levelname,r.getMessage(),r.exc_info) for r in logged.records],
+                                 [('WARNING',f'observation_brief_failed code={code}',None)])
+                self.now+=61
+                with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
+                    self.service.tick()
+                    with self.assertLogs('character_agent.services.observation_briefs','WARNING') as logged:
+                        thread.call_args.kwargs['target']()
+                self.assertEqual({(r.levelname,r.getMessage(),r.exc_info) for r in logged.records},
+                                 {('WARNING',f'observation_brief_failed code={code}',None)})
+
     def test_a_date_past_the_calendar_is_an_invalid_window(self):
         with self.assertRaisesRegex(ValueError,'invalid_brief_window'): window('daily','9999-12-31','UTC')
 

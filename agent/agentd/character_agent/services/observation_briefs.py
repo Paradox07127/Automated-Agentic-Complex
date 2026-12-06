@@ -23,6 +23,8 @@ DEFAULTS = {'enabled': True, 'daily': True, 'weekly': True, 'minute': 9 * 60, 't
 RETENTION = 30 * 86400
 AUTO_RETRY_DELAY = 3600
 QUOTA_RETRY_WINDOW = 7 * 86400
+# Expected outcomes, stored as the brief's failure code: one log line each, no traceback.
+HANDLED = {'semantic_cancelled', 'semantic_tool_limit', 'usage_cap', 'brief_sources_changed', 'no_character', 'brief_busy'}
 INSTRUCTIONS = '''Write the character's observation brief of the user's activity. A daily brief covers the day period falls on, a weekly one that week; the user reads it the next morning, and the character uses it to answer what was done that day and what comes next. The reader wants the results first, so summarize by task and project what was done, how far it got and where it is stuck: finished work first, then work in progress and stuck work.
 Each observed_details item is one task or project: the result or progress first, then the step it stopped at; several observations of one task become one item. segment sources hold only document names and edit and error counts, so they only back up which object got the effort and never make an item alone. Order by importance, items with real results first. Style reference only, do not copy:
 - Good: "the empty-table error in the export module is fixed and the regression tests pass; the CSV encoding issue is still open"
@@ -83,6 +85,15 @@ def window(period, date, timezone):
         return day.isoformat(), dt.datetime.combine(day, dt.time(), zone).timestamp(), dt.datetime.combine(end, dt.time(), zone).timestamp()
     except (ValueError, TypeError, ZoneInfoNotFoundError, OverflowError, OSError):
         raise ValueError('invalid_brief_window') from None
+
+
+def _log_failure(exc):
+    """Inside the except block that caught exc."""
+    code = str(exc) if isinstance(exc, ValueError) else ''
+    if code in HANDLED or code.startswith('invalid_brief_'):
+        LOG.warning('observation_brief_failed code=%s', code)
+    else:
+        LOG.exception('observation_brief_failed')
 
 
 class ObservationBriefs:
@@ -362,7 +373,7 @@ class ObservationBriefs:
         def work():
             try:
                 if self.server.character==character and self.epoch==epoch: self._run_once(period,date,manual_retry=retry)
-            except Exception: LOG.exception('observation_brief_failed')
+            except Exception as exc: _log_failure(exc)
             finally:
                 try: self._settle(ident,'cancelled',states=('queued',))
                 finally: self.worker_lock.release()
@@ -389,6 +400,7 @@ class ObservationBriefs:
         return {'id':ident,'state':raw[0],'period':raw[1],'date':raw[2]} if raw else None
 
     def _run_once(self, period, date, *, manual_retry=False, automatic=False):
+        if self.server.character is None: raise ValueError('no_character')
         if not self.allowed() or self.memory.paused() or not self.settings()['enabled']: return {'state':'disabled'}
         config = self.settings()
         now = self.clock()
@@ -518,7 +530,7 @@ class ObservationBriefs:
                     if deferred and meter is not None and not meter.admit('observation_brief'):
                         break
                     try: self._run_once(period,date,automatic=True)
-                    except Exception: LOG.exception('observation_brief_failed')  # persisted bounded retry; never stop the registry ticker
+                    except Exception as exc: _log_failure(exc)  # persisted bounded retry; never stop the registry ticker
             finally: self.worker_lock.release()
         threading.Thread(target=work,name='role-observation-brief',daemon=True).start()
 

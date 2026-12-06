@@ -224,7 +224,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.motion_lane = MotionLane(self._trace, cleared=lambda: self.trace.cleared if self.trace is not None else 0)
         # with or without plug-ins; main runs its tick loop
         self.user_now = UserNow(clock=lambda: self.clock(), lane=self.motion_lane)
-        self.coarse_logged = None  # user_now revision the last /user/coarse log line was for
+        self.coarse_logged = None  # (presence, stage, doing) the last /user/coarse log line was for
         self.paused_until = None  # PUT /observation/paused: clock time the pause ends, or None
         self.quiet_until = None  # PUT /observation/quiet: clock time quiet ends, or None
         self._quiet_meeting = False
