@@ -129,11 +129,15 @@ import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiServe } from './ui-scheme.ts';
 import { githubManager, Updater } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
+import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster, webMissing } from './wiring.ts';
 
 // Before any other startup code: a Velopack hook run must exit without taking the lock, a window or a child.
-const velopackFailure = await velopackStartup();
+const windowsLauncher = installedWindowsLauncher();
+const velopackFailure = await velopackStartup(undefined, windowsLauncher
+  ? () => app.setLoginItemSettings({ path: windowsLauncher, openAtLogin: false })
+  : undefined);
 
 /** Put in by build.mjs: the checkout's commit, the release profile's UI art directory relative to the checkout, and the
  *  GitHub repository whose releases update the app. */
@@ -1160,9 +1164,16 @@ function opsContext(surface: Surface): OpsContext {
       build: bundleBuild(CONTENTS, shellPlatform()) },
     loginItem: {
       // Only the installed app's instance owns the system login item.
-      enabled: () => (config?.supportDir === DEFAULT_SUPPORT_DIR ? app.getLoginItemSettings().openAtLogin : null),
-      set: (on) => app.setLoginItemSettings({ openAtLogin: on }),
+      enabled: () => {
+        if (shellPlatform() === 'mac') {
+          return config?.supportDir === DEFAULT_SUPPORT_DIR ? app.getLoginItemSettings().openAtLogin : null;
+        }
+        if (explicitConfig || !windowsLauncher) return null;
+        return app.getLoginItemSettings({ path: windowsLauncher }).openAtLogin || app.getLoginItemSettings().openAtLogin;
+      },
+      set: (on) => app.setLoginItemSettings(windowsLauncher ? { path: windowsLauncher, openAtLogin: on } : { openAtLogin: on }),
     },
+    desktopShortcut: windowsLauncher && !explicitConfig ? (on) => windowsDesktopShortcut(windowsLauncher, on) : undefined,
     testCard: desktop && ((kind) => desktop!.testCard(kind)),
     saved: {
       fps: () => { hostLink?.fpsSettingsChanged(); },

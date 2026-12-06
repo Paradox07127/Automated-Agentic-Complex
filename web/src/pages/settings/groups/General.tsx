@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { getBridge } from '../../../bridge';
 import { hotkeyText } from '../../../bridge/platformText';
 import { Btn, RadioDot, RadioDotGroup, Switch } from '../../../ui';
@@ -27,6 +28,28 @@ export function GeneralGroup() {
   const shown = useRowShown();
   const bridge = getBridge();
   const windows = bridge.platform === 'windows';
+  const [desktopShortcut, setDesktopShortcut] = useState<boolean | null>(null);
+  const [changingShortcut, setChangingShortcut] = useState(false);
+  useEffect(() => {
+    if (!windows) return;
+    let active = true;
+    void bridge.settings.desktopShortcut().then((enabled) => {
+      if (active) setDesktopShortcut(enabled);
+    }).catch(() => {
+      if (active) setDesktopShortcut(null);
+    });
+    return () => { active = false; };
+  }, [bridge, windows]);
+  async function changeDesktopShortcut(on: boolean) {
+    setChangingShortcut(true);
+    try {
+      setDesktopShortcut(await bridge.settings.desktopShortcut(on));
+    } catch {
+      model.notify({ message: '无法更改桌面快捷方式。请检查桌面上是否有同名文件。', severity: 'warning' });
+    } finally {
+      setChangingShortcut(false);
+    }
+  }
   const notifyLevels = optionsOf(native?.rows.n_done);
   // The shell's reason when this system draws no window glass: the row then offers 不透明 only.
   const noGlass = native?.statuses.winBg;
@@ -101,6 +124,11 @@ export function GeneralGroup() {
           }
           control={c.toggle('login')}
         />
+        {desktopShortcut !== null && (
+          <SetRow id="desktopShortcut" title={labelOf('desktopShortcut')} desc="在桌面上添加或移除打开应用的图标"
+            control={<Switch checked={desktopShortcut} label="桌面快捷方式" disabled={ro || changingShortcut}
+              onChange={(on) => void changeDesktopShortcut(on)} />} />
+        )}
       </SetSection>
 
       <SetSection title="通知送达">

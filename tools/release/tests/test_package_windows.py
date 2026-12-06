@@ -1,4 +1,5 @@
 """package_windows.py stages the Windows portable directory from tiny build outputs under a path with a space."""
+from contextlib import nullcontext
 import json
 import os
 import shutil
@@ -401,7 +402,8 @@ class PackageWindowsTests(unittest.TestCase):
         def vpk(argv, **kwargs):
             releases.mkdir()
             for name, data in written.items(): (releases / name).write_bytes(data)
-        with patch.object(package_windows.subprocess, 'run', side_effect=vpk) as run:
+        with patch.object(package_windows.windows_setup, 'tool_with_setup', side_effect=lambda tool, _: nullcontext((str(tool),))), \
+                patch.object(package_windows.subprocess, 'run', side_effect=vpk) as run:
             found = package_windows.vpk_pack(Path('C:/vpk/vpk.exe'), Path('C:/out/Agentic Complex'), releases, '0.2.0-20261121.1',
                                              'Agentic Complex', Path('C:/out/AppIcon.ico'))
         argv = run.call_args.args[0]
@@ -409,13 +411,14 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(argv[:2] + argv[-2:], [str(Path('C:/vpk/vpk.exe')), 'pack', '--skip-updates', '--legacyConsole'])
         self.assertEqual(options, {'--packId': PACK_ID, '--packVersion': '0.2.0-20261121.1', '--packDir': str(Path('C:/out/Agentic Complex')),
                                    '--mainExe': 'Agentic Complex.exe', '--packTitle': 'Agentic Complex', '--runtime': 'win-x64',
-                                   '--channel': 'win-x64-stable', '--outputDir': str(releases),
+                                   '--channel': 'win-x64-stable', '--outputDir': str(releases), '--shortcuts': 'StartMenuRoot',
                                    '--icon': str(Path('C:/out/AppIcon.ico'))})
         self.assertNotIn(' ', PACK_ID)
         self.assertTrue(run.call_args.kwargs['check'])
         self.assertEqual(found, [dict(file=name, bytes=len(written[name]), sha256=package_windows.digest(releases / name))
                                  for name in sorted(written)])
-        with patch.object(package_windows.subprocess, 'run') as run:
+        with patch.object(package_windows.windows_setup, 'tool_with_setup', side_effect=lambda tool, _: nullcontext((str(tool),))), \
+                patch.object(package_windows.subprocess, 'run') as run:
             package_windows.vpk_pack(Path('vpk.exe'), Path('pack'), releases, '0.2.0-1', 'Agentic Complex', None)
         self.assertNotIn('--icon', run.call_args.args[0])
 

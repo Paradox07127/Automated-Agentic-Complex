@@ -1,6 +1,7 @@
 {
   "schema": "endfield-velopack/v1",
   "version": "1.3.39-g8d2844f",
+  "windows_setup_source_sha256": "65cd423663abe6c0c8512ea9c9738888d46dda9f6ab629f1e95b3541c7eeef24",
   "source": "https://www.nuget.org/packages/vpk/1.3.39-g8d2844f",
   "npm_version": "1.3.39-g8d2844f",
   "dotnet_sdk": {

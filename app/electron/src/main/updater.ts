@@ -104,7 +104,7 @@ export class Updater {
       this.downloaded = version;
       this.o.log(`update ${version} downloaded`);
     }
-    if (await this.o.ask(`新版本 ${version} 已下载`, '', ['立即重启更新', '稍后']) !== 0) return;
+    if (await this.o.ask(`新版本 ${version} 已下载`, '', ['立即重启更新', '下次打开时更新']) !== 0) return;
     try {
       manager.waitExitThenApplyUpdate(found);
     } catch (e) {

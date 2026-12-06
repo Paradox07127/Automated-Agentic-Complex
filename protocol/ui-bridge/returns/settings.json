@@ -1,4 +1,5 @@
 [
+  {"op": "settings.desktopShortcut", "surface": "main", "value": null},
   {
     "op": "settings.schema",
     "surface": "main",

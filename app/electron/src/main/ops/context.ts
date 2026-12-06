@@ -146,6 +146,7 @@ export interface OpsContext {
   app: { version: string; os: string; buildGit?: string; build?: string };
   /** The system login item; null on an instance that must not touch it. */
   loginItem: { enabled(): boolean | null; set(on: boolean): void };
+  desktopShortcut?: (enabled?: boolean) => boolean;
   /** `app.action`'s desktop test cards; false when the desktop cannot show one; absent without the desktop panels. */
   testCard?: ((kind: 'approval' | 'announcement') => boolean) | null;
   /** A saved setting the running shell takes at once (`fpsSettingsSaved`, `hotkeySaved`, `touchSettingsSaved`,

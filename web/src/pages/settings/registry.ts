@@ -203,6 +203,7 @@ const RAW: Raw[] = [
   ['delall', 'data', '删除', '删除所有本地数据', '清空 删除', true],
   ['ver', 'about', '关于', '版本', '开发版 正式版 系统 macOS 复制版本信息'],
   ['login', 'general', '启动', '登录后自动启动', '登录项 启动应用 开机 自启'],
+  ['desktopShortcut', 'general', '启动', '桌面快捷方式', '图标 启动'],
   ['copydiag', 'about', '排障', '复制诊断信息', '诊断', true],
   ['logdir', 'about', '排障', '日志目录', '日志', true],
   ['onb', 'about', '排障', '重新运行首次设置', '引导 首次', true],

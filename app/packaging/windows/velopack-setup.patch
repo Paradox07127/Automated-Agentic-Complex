@@ -1,0 +1,341 @@
+diff --git a/src/bins/Cargo.toml b/src/bins/Cargo.toml
+index 6d6f22a..e6618b5 100644
+--- a/src/bins/Cargo.toml
++++ b/src/bins/Cargo.toml
+@@ -84,6 +84,8 @@ fast_image_resize.workspace = true
+ image.workspace = true
+ windows = { workspace = true, features = [
+     "Win32_Graphics_Gdi",
++    "Win32_Globalization",
++    "Win32_UI_Controls",
+     "Win32_UI_HiDpi",
+     "Win32_UI_Shell_PropertiesSystem",
+     "Win32_UI_WindowsAndMessaging",
+diff --git a/src/bins/src/commands/install.rs b/src/bins/src/commands/install.rs
+index f242e5c..8077073 100644
+--- a/src/bins/src/commands/install.rs
++++ b/src/bins/src/commands/install.rs
+@@ -1,16 +1,17 @@
++#[path = "setup_options.rs"]
++mod setup_options;
++
+ use crate::setup_errors::SetupError;
+ use crate::{dialogs, shared, windows};
+ use velopack::constants;
+ use velopack::locator::*;
+-use velopack::{bundle::BundleZip, wide_strings::string_to_wide, windows_channel_tag};
++use velopack::{bundle::BundleZip, windows_channel_tag};
+
+-use ::windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+ use anyhow::Result;
+-use pretty_bytes_rust::{pretty_bytes, PrettyBytesOptions};
+ use std::{
+     ffi::OsString,
+     fs::{self},
+-    path::{Path, PathBuf},
++    path::PathBuf,
+ };
+
+ /// Installs the given package. If `channel_override` is set, the installed manifest's `<channel>`
+@@ -34,44 +35,6 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
+         return Ok(());
+     }
+
+-    info!("Determining install directory...");
+-    let (root_path, _root_is_default) = if let Some(path) = install_to {
+-        (path.clone(), false)
+-    } else {
+-        let appdata = windows::known_path::get_local_app_data()?;
+-        (Path::new(&appdata).join(&app.id), true)
+-    };
+-
+-    // path needs to exist for future operations (disk space etc)
+-    if !root_path.exists() {
+-        shared::retry_io(|| fs::create_dir_all(&root_path))?;
+-    }
+-
+-    info!("Installation Directory: {:?}", root_path);
+-
+-    // do we have enough disk space?
+-    let (compressed_size, extracted_size) = pkg.calculate_size();
+-    let required_space = compressed_size + extracted_size + (50 * 1000 * 1000); // archive + velopack overhead
+-
+-    let mut free_space: u64 = 0;
+-    let root_pcwstr = string_to_wide(&root_path);
+-    if let Ok(()) = unsafe { GetDiskFreeSpaceExW(root_pcwstr.as_pcwstr(), None, None, Some(&mut free_space)) } {
+-        if free_space < required_space {
+-            return Err(SetupError::InsufficientDiskSpace {
+-                app_title: app.title.clone(),
+-                required_space: format_disk_space(required_space),
+-                available_space: format_disk_space(free_space),
+-            }
+-            .into());
+-        }
+-    }
+-
+-    info!(
+-        "There is {} free space available at destination, this package requires {}.",
+-        format_disk_space(free_space),
+-        format_disk_space(required_space)
+-    );
+-
+     // does this app support this OS / architecture?
+     if !app.os_min_version.is_empty() && !windows::is_os_version_or_greater(&app.os_min_version)? {
+         return Err(SetupError::OsVersionRequired {
+@@ -89,54 +52,34 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
+         .into());
+     }
+
+-    let mut root_path_renamed: Option<PathBuf> = None;
+-    // does the target directory exist and have files? (eg. already installed)
+-    if !shared::is_dir_empty(&root_path) {
+-        // the target directory is not empty, and not dead
+-        let installed_version = auto_locate_app_manifest(LocationContext::FromSpecifiedRootDir(root_path.clone(), None))
+-            .ok()
+-            .map(|loc| loc.get_manifest_version().clone());
+-        if !dialogs::show_overwrite_repair_dialog(&app.title, &app.version, &root_path, installed_version.as_ref()) {
+-            // user cancelled overwrite prompt
+-            error!("Directory already exists, and user cancelled overwrite.");
+-            return Ok(());
+-        }
+-        info!("User chose to overwrite existing installation.");
+-
+-        shared::force_stop_package(&root_path).map_err(|z| SetupError::StopApplicationFailed {
++    let Some(options) = setup_options::plan(pkg, &app, install_to)? else {
++        return Ok(());
++    };
++    let root_path = &options.root;
++    info!("Installation Directory: {:?}", root_path);
++    let mut root_path_renamed = None;
++    if options.previous.is_some() {
++        shared::force_stop_package(root_path).map_err(|error| SetupError::StopApplicationFailed {
+             app_title: app.title.clone(),
+-            error: z.to_string(),
++            error: error.to_string(),
+         })?;
+-
+         let renamed = root_path.with_extension(shared::random_string(16));
+-        info!("Renaming existing directory to '{:?}' to allow rollback...", renamed);
+-
+-        shared::retry_io(|| fs::rename(&root_path, &renamed)).map_err(|_| SetupError::RemoveExistingDirFailed {
++        shared::retry_io(|| fs::rename(root_path, &renamed)).map_err(|_| SetupError::RemoveExistingDirFailed {
+             app_title: app.title.clone(),
+         })?;
+-
+         root_path_renamed = Some(renamed);
+     }
+
+-    info!("Preparing and cleaning installation directory...");
+-    remove_dir_all::ensure_empty_dir(&root_path)?;
+-
+-    info!("Acquiring lock...");
+-    let paths = create_config_from_root_dir(&root_path);
+-    let locator = VelopackLocator::new_with_manifest(paths, app);
+-    let _mutex = locator.try_get_exclusive_lock()?;
+-
+     let tx = if dialogs::get_silent() {
+         info!("Will not show splash because silent mode is on.");
+         let (tx, _) = std::sync::mpsc::channel::<i16>();
+         tx
+     } else {
+         info!("Reading splash image...");
+-        let manifest = locator.get_manifest();
+         let splash_bytes = pkg.get_splash_bytes();
+         windows::splash::show_splash_dialog(
+-            manifest.title,
+-            manifest.version.to_string(),
++            app.title.clone(),
++            app.version.to_string(),
+             splash_bytes,
+             windows::splash::SplashOptions {
+                 splash_progress_color: Some(manifest.splash_progress_color),
+@@ -144,53 +87,70 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
+         )
+     };
+
+-    let install_result = install_impl(pkg, &locator, &tx, start_args, channel_override);
++    let mut destination_owned = false;
++    let install_result = (|| {
++        // Reserve the root before any extraction. Only an empty directory may be used for a new installation.
++        if !root_path.exists() {
++            std::fs::create_dir_all(root_path.parent().unwrap())?;
++            std::fs::create_dir(root_path)?;
++        } else if !shared::is_dir_empty(root_path) {
++            anyhow::bail!("The installation folder changed. Close Setup and retry.");
++        }
++        destination_owned = true;
++        // The locator probes writability as it is constructed. Building it before
++        // the root exists switches Update.exe to the default LocalAppData path.
++        let locator = VelopackLocator::new_with_manifest(create_config_from_root_dir(root_path), app);
++        if locator.get_update_path() != root_path.join("Update.exe") {
++            anyhow::bail!("The selected folder cannot store the Windows updater.");
++        }
++        let _mutex = locator.try_get_exclusive_lock()?;
++        install_impl(pkg, &locator, &tx, channel_override)?;
++        Ok(locator)
++    })();
+     let _ = tx.send(windows::splash::MSG_CLOSE);
+
+-    if install_result.is_ok() {
+-        info!("Installation completed successfully!");
+-        if let Some(renamed) = root_path_renamed {
+-            info!("Removing rollback directory...");
+-            let _ = shared::retry_io(|| remove_dir_all::remove_dir_all(&renamed));
++    let locator = match install_result {
++        Ok(locator) => locator,
++        Err(error) => {
++            if destination_owned {
++                let _ = shared::retry_io(|| remove_dir_all::remove_dir_all(root_path));
++            }
++            if let Some(renamed) = root_path_renamed {
++                if let Err(rollback) = shared::retry_io(|| fs::rename(&renamed, root_path)) {
++                    anyhow::bail!("Installation failed: {error}. Recovery failed: {rollback}. Previous program: {}", renamed.display());
++                }
++            }
++            return Err(error);
+         }
+-    } else {
+-        error!("Installation failed!");
+-        if let Some(renamed) = root_path_renamed {
+-            info!("Rolling back installation...");
+-            let _ = shared::force_stop_package(&root_path);
+-            let _ = shared::retry_io(|| remove_dir_all::remove_dir_all(&root_path));
+-            let _ = shared::retry_io(|| fs::rename(&renamed, &root_path));
++    };
++
++    if let Some(renamed) = root_path_renamed {
++        if let Err(error) = shared::retry_io(|| remove_dir_all::remove_dir_all(&renamed)) {
++            warn!("Failed to remove old program directory {:?}: {}", renamed, error);
+         }
+-        install_result?;
+     }
+-
+-    Ok(())
+-}
+-
+-fn format_disk_space(bytes: u64) -> String {
+-    pretty_bytes(
+-        bytes,
+-        Some(PrettyBytesOptions {
+-            use_1024_instead_of_1000: Some(false),
+-            number_of_decimal: Some(2),
+-            remove_zero_decimal: Some(false),
+-        }),
+-    )
+-}
+-
+-#[cfg(test)]
+-mod tests {
+-    #[test]
+-    fn format_disk_space_uses_byte_units() {
+-        assert_eq!(super::format_disk_space(832_980_000), "832.98 MB");
++    let shortcuts = windows::ensure_setup_shortcuts(&locator, options.desktop);
++    if let Err(error) = shortcuts {
++        warn!("The program was installed; shortcut creation failed: {}", error);
++        if !dialogs::get_silent() {
++            dialogs::show_generic_error(&locator.get_manifest_title(), &format!(
++                "{}\n{}", error, locator.get_main_exe_path().display()));
++        }
++    }
++    if !dialogs::get_silent() {
++        if let Err(error) = shared::start_package(&locator, start_args, Some(constants::HOOK_ENV_FIRSTRUN)) {
++            warn!("The program was installed but could not open: {}", error);
++            dialogs::show_generic_error(&locator.get_manifest_title(), &error.to_string());
++        }
+     }
++    info!("Installation completed successfully!");
++    Ok(())
+ }
+
+ fn install_impl(
+     pkg: &mut BundleZip,
+     locator: &VelopackLocator,
+     tx: &std::sync::mpsc::Sender<i16>,
+-    start_args: Option<Vec<OsString>>,
+     channel_override: Option<&str>,
+ ) -> Result<()> {
+     info!("Starting installation!");
+@@ -236,11 +196,6 @@ fn install_impl(
+         .into());
+     }
+
+-    if locator.get_manifest_shortcut_locations() != ShortcutLocationFlags::NONE {
+-        info!("Creating shortcuts...");
+-        windows::create_or_update_manifest_lnks(locator, None);
+-    }
+-
+     info!("Starting process install hook");
+     if !windows::run_hook(locator, constants::HOOK_CLI_INSTALL, 30) {
+         dialogs::show_install_hook_warning(&locator.get_manifest_title());
+@@ -249,10 +204,5 @@ fn install_impl(
+     let _ = tx.send(100);
+     windows::registry::write_uninstall_entry(locator)?;
+
+-    if !dialogs::get_silent() {
+-        info!("Starting app...");
+-        shared::start_package(locator, start_args, Some(constants::HOOK_ENV_FIRSTRUN))?;
+-    }
+-
+     Ok(())
+ }
+diff --git a/src/bins/src/windows/shortcuts.rs b/src/bins/src/windows/shortcuts.rs
+index f0e7e39..0b3d0ae 100644
+--- a/src/bins/src/windows/shortcuts.rs
++++ b/src/bins/src/windows/shortcuts.rs
+@@ -51,6 +51,56 @@ unsafe fn create_instance<T: Interface>(clsid: &GUID) -> Result<T> {
+     Ok(CoCreateInstance(clsid, None, CLSCTX_ALL)?)
+ }
+
++/// Creates only missing entries. The desktop checkbox belongs to this installation, not the package/update manifest.
++pub fn ensure_setup_shortcuts(app: &VelopackLocator, desktop: bool) -> Result<()> {
++    let app = app.clone();
++    unsafe {
++        unsafe_run_delegate_in_com_context(move || {
++            let app_id = app.get_manifest_id();
++            let title = app.get_manifest_title();
++            let authors = app.get_manifest_authors();
++            let root = app.get_root_dir();
++            let work_dir = app.get_current_bin_dir();
++            let target = root.join(format!("{title}.exe"));
++            let aumid = app.get_manifest_shortcut_aumid();
++            let locations = if desktop {
++                ShortcutLocationFlags::START_MENU_ROOT | ShortcutLocationFlags::DESKTOP
++            } else {
++                ShortcutLocationFlags::START_MENU_ROOT
++            };
++            let mut failed = vec![];
++            for location in locations.iter() {
++                let result = (|| -> Result<()> {
++                    let path = get_path_for_shortcut_location(&app_id, &title, &authors, location)?;
++                    if path.try_exists()? {
++                        let existing = Lnk::open_write(&path)?;
++                        let existing_target = existing.get_target_path()?;
++                        if existing_target.starts_with(&root) {
++                            return Ok(());
++                        }
++                        bail!("A different shortcut already uses the name {}", path.display());
++                    }
++                    let mut link = Lnk::create_new()?;
++                    let target = if target.is_file() { target.clone() } else { app.get_main_exe_path() };
++                    link.set_target_path(&target)?;
++                    link.set_working_directory(&work_dir)?;
++                    link.set_aumid(aumid.as_deref())?;
++                    link.set_icon_location(&target, 0)?;
++                    link.save_as(&path)?;
++                    Ok(())
++                })();
++                if let Err(error) = result {
++                    failed.push(error.to_string());
++                }
++            }
++            if !failed.is_empty() {
++                bail!("{}", failed.join("\n"));
++            }
++            Ok(())
++        })
++    }
++}
++
+ fn get_shortcut_filename(app_id: &str, app_title: &str) -> String {
+     let name = if app_title.is_empty() {
+         app_id.to_owned()

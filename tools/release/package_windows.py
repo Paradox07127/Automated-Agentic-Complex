@@ -20,10 +20,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
+sys.path.insert(0, str(ROOT / 'app/packaging/windows'))
 from character_library import Library, write_json
 from resource_store import digest
 import build_components
 import windows_exe
+import windows_setup
 
 PLATFORM = 'windows-x64'
 EXECUTABLE = 'Agentic Complex.exe'
@@ -174,13 +176,15 @@ def release_version(app_version, build_version):
 def vpk_pack(vpk, package, releases, version, title, icon):
     """vpk pack of the staged directory into releases (Setup.exe, the full .nupkg, a delta .nupkg when releases holds an
     earlier one, the portable zip and the feed files), unsigned; return each file's name, bytes and sha256."""
-    argv = [str(vpk), 'pack', '--packId', PACK_ID, '--packVersion', version, '--packDir', str(package), '--mainExe', EXECUTABLE,
+    argv = ['pack', '--packId', PACK_ID, '--packVersion', version, '--packDir', str(package), '--mainExe', EXECUTABLE,
             # Without --runtime vpk marks the package x86.
             '--packTitle', title, '--runtime', 'win-x64', '--channel', CHANNEL, '--outputDir', str(releases),
+            '--shortcuts', 'StartMenuRoot',
             *(['--icon', str(icon)] if icon else []),
             # No check for a newer vpk and no live console widgets in a build log.
             '--skip-updates', '--legacyConsole']
-    subprocess.run(argv, check=True, timeout=1800)
+    with windows_setup.tool_with_setup(vpk, ROOT / '.local/build/windows-setup') as tool:
+        subprocess.run([*tool, *argv], check=True, timeout=1800)
     return [dict(file=path.name, bytes=path.stat().st_size, sha256=digest(path)) for path in sorted(Path(releases).iterdir())
             if path.is_file()]
 

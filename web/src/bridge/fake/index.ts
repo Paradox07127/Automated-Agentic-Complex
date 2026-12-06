@@ -332,6 +332,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       validateHotkey: async () => ({ ok: true }),
       recordHotkey: async () => null,
       wipeLocalData: done,
+      desktopShortcut: async () => null,
       onChange: () => none,
     },
     services: services.ops,

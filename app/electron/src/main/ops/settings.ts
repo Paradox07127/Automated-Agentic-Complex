@@ -222,6 +222,16 @@ export function settingsOps(ctx: OpsContext): Ops {
     return { restart: plan.restart, notApplied: idsOfKeys(failed) };
   };
   return {
+    'settings.desktopShortcut': ([on]) => {
+      if (on !== undefined && typeof on !== 'boolean') throw new BridgeFailure('invalid_args', 'Expected a shortcut preference');
+      if (!ctx.desktopShortcut) return null;
+      try {
+        return ctx.desktopShortcut(on);
+      } catch (error) {
+        ctx.log(`desktop shortcut: ${String(error)}`);
+        throw new BridgeFailure('failed', '无法更改桌面快捷方式');
+      }
+    },
     'settings.schema': () => schema(platform, ctx.glassSupported ?? true),
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
       ctx.avatar ? listed(ctx.avatar).includes('camera_bust') && ctx.avatar.companionCapabilities.includes('camera_bust') : false, platform,

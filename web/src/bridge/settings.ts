@@ -53,6 +53,7 @@ export interface SettingsOps {
   /** Only ids the UI may edit. */
   schema(): Promise<SettingSchema[]>;
   read(): Promise<SettingsSnapshot>;
+  desktopShortcut(enabled?: boolean): Promise<boolean | null>;
   save(changes: Record<SettingId, SettingValue>): Promise<SettingsSaveResult>;
   /**
    * Records that the user confirmed a data-deleting change. The web layer has already shown its own danger confirmation,

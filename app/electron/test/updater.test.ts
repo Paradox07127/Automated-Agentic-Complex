@@ -39,17 +39,17 @@ test('an automatic check that finds an update asks, and downloads only after 下
   const h = harness({ answers: { '发现新版本 0.3.0': 0, '新版本 0.3.0 已下载': 0 } });
   await h.updater.check(false);
   assert.deepEqual(h.calls, ['manager', 'check', 'log update check: 0.3.0 available', 'ask 发现新版本 0.3.0 [下载/以后再说]', 'download 0.3.0',
-    'log update 0.3.0 downloaded', 'ask 新版本 0.3.0 已下载 [立即重启更新/稍后]', 'apply 0.3.0', 'quit']);
+    'log update 0.3.0 downloaded', 'ask 新版本 0.3.0 已下载 [立即重启更新/下次打开时更新]', 'apply 0.3.0', 'quit']);
 });
 
-test('以后再说 downloads nothing; 稍后 after a download leaves it for the next launch', async () => {
+test('以后再说 downloads nothing; 下次打开时更新 after a download leaves it for the next launch', async () => {
   const later = harness();
   await later.updater.check(false);
   assert.deepEqual(later.calls.filter((c) => !c.startsWith('log')), ['manager', 'check', 'ask 发现新版本 0.3.0 [下载/以后再说]']);
 
   const h = harness({ answers: { '发现新版本 0.3.0': 0 } });
   await h.updater.check(false);
-  assert.ok(h.calls.includes('ask 新版本 0.3.0 已下载 [立即重启更新/稍后]'));
+  assert.ok(h.calls.includes('ask 新版本 0.3.0 已下载 [立即重启更新/下次打开时更新]'));
   assert.ok(!h.calls.includes('quit') && !h.calls.some((c) => c.startsWith('apply')));
   // The downloaded version again: an automatic check stays silent, 检查更新 asks to restart without a second download.
   h.calls.length = 0;
@@ -57,7 +57,7 @@ test('以后再说 downloads nothing; 稍后 after a download leaves it for the 
   assert.deepEqual(h.calls, ['check', 'log update check: 0.3.0 available']);
   h.calls.length = 0;
   await h.updater.check(true);
-  assert.deepEqual(h.calls, ['check', 'log update check: 0.3.0 available', 'ask 新版本 0.3.0 已下载 [立即重启更新/稍后]']);
+  assert.deepEqual(h.calls, ['check', 'log update check: 0.3.0 available', 'ask 新版本 0.3.0 已下载 [立即重启更新/下次打开时更新]']);
 });
 
 test('检查更新 with no update says 已是最新版本; an automatic one only logs', async () => {
