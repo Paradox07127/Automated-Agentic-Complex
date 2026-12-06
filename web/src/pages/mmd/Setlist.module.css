@@ -1,92 +1,49 @@
-/* 演出列表: the action bar under the stage, a dark frosted plate cut at the top right with a hatched top band. */
+/* 演出列表: her section under the library, a dark plate with the keys on top and one row per dance under them. */
 .band {
-  position: absolute;
-  inset: 0;
   display: flex;
-  min-width: 0;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-row-head) 88%, transparent), color-mix(in srgb, var(--ef-band) 93%, transparent));
-  color: var(--ef-text-1);
-  backdrop-filter: blur(10px);
-  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%);
-}
-
-.band::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 6px;
-  background: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--ef-text-1) 12%, transparent) 4px 5px);
-  pointer-events: none;
-}
-
-/* Left: the title, the yellow key and the two switches. */
-.ctl {
-  display: flex;
-  flex: none;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 18px 14px;
-  border-right: 1px solid color-mix(in srgb, var(--ef-text-1) 10%, transparent);
-}
-
-.hdl {
-  display: flex;
-  align-items: baseline;
   gap: 8px;
   min-width: 0;
 }
 
-.hdl h3 {
-  margin: 0;
-  font: 700 16px / 1.2 var(--ef-font-sans);
-  white-space: nowrap;
-}
-
 .who {
   min-width: 0;
-  color: var(--ef-hud-text-2);
+  color: var(--ef-text-2);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
 
-.micro {
-  margin-left: auto;
-  padding-left: 12px;
-}
-
-.keys {
+.plate {
   display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 16px;
-}
-
-.segs {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-/* Right: the total, then the cards. */
-.strip {
-  position: relative;
-  display: flex;
-  flex: 1;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 16px 34px 10px 16px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--ef-hud-row-head) 92%, transparent);
+  color: var(--ef-text-1);
+}
+
+.ctl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
 .sum {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
   color: var(--ef-hud-text-2);
   font-size: 12px;
-  white-space: nowrap;
 }
 
 .sum :global(.num) {
@@ -96,37 +53,29 @@
 
 .ln {
   flex: 1;
+  min-width: 24px;
   height: 1px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--ef-text-1) 30%, transparent), color-mix(in srgb, var(--ef-text-1) 5%, transparent));
 }
 
 .track {
   display: flex;
-  flex: 1;
-  gap: 10px;
-  min-height: 0;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
-  padding: 0 0 8px;
-  overflow: auto hidden;
+  padding: 0;
   list-style: none;
-  mask: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
-  scrollbar-color: color-mix(in srgb, var(--ef-text-1) 40%, transparent) color-mix(in srgb, var(--ef-text-1) 10%, transparent);
-  scrollbar-width: thin;
 }
 
 .card {
-  position: relative;
   display: flex;
-  flex: none;
-  flex-direction: column;
-  width: 150px;
-  height: 90px;
-  overflow: hidden;
-  padding: 8px 12px;
-  box-sizing: border-box;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 6px 4px 10px;
   background: color-mix(in srgb, var(--ef-g-frost) 92%, transparent);
   color: var(--ef-text-1);
-  border-radius: var(--ef-r-card);
   cursor: grab;
   transition: background-color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
@@ -134,7 +83,6 @@
 .card:hover,
 .card:focus-within {
   background: color-mix(in srgb, var(--ef-line-strong) 96%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ef-text-1) 35%, transparent);
 }
 
 .card:focus-visible {
@@ -146,60 +94,39 @@
   opacity: 0.5;
 }
 
-/* Playing on the desktop: the card turns yellow with an equaliser. */
+/* Playing on the desktop: the row turns yellow with an equaliser. */
 .card[aria-current='true'] {
   background: var(--ef-accent);
   color: var(--ef-on-accent);
 }
 
 .no {
-  font: 700 24px / 1 var(--ef-font-num);
+  flex: none;
+  font: 700 16px / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
 }
 
-.id {
-  position: absolute;
-  top: 10px;
-  right: 14px;
-  max-width: 60%;
-  overflow: hidden;
-}
-
 .nm {
-  margin-top: 6px;
-  overflow: hidden;
+  flex: 1;
+  min-width: 0;
   font: 500 14px / 1.3 var(--ef-font-sans);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .d {
-  margin-top: 2px;
+  flex: none;
   color: var(--ef-hud-text-2);
   font: 500 12px / 1.2 var(--ef-font-num);
+  white-space: nowrap;
 }
 
 .card[aria-current='true'] .d {
   color: color-mix(in srgb, var(--ef-on-accent) 60%, transparent);
 }
 
-.bars {
-  position: absolute;
-  right: 10px;
-  bottom: 8px;
-  display: flex;
-  opacity: 0.2;
-}
-
-.card[aria-current='true'] .bars {
-  opacity: 0.35;
-}
-
 .eq {
-  position: absolute;
-  top: 12px;
-  right: 12px;
   display: flex;
+  flex: none;
   align-items: flex-end;
   gap: 2px;
   height: 14px;
@@ -226,114 +153,21 @@
   height: 80%;
 }
 
-/* Hover or focus: ◀ ▶ and 移出 along the card's foot. */
 .mv {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
   display: flex;
-  height: 24px;
-  background: color-mix(in srgb, var(--ef-band) 92%, transparent);
-  opacity: 0;
-  transition: opacity var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
-}
-
-.card:hover .mv,
-.card:focus-within .mv {
-  opacity: 1;
-}
-
-.mv > [data-stub='Btn'] {
-  flex: 1;
-  min-width: 0;
+  flex: none;
 }
 
 .ghost {
-  display: flex;
-  align-items: center;
-  align-self: flex-start;
-  height: 90px;
   margin: 0;
-  padding: 0 18px;
-  box-sizing: border-box;
+  padding: 10px 14px;
   border: 1px dashed color-mix(in srgb, var(--ef-text-1) 30%, transparent);
   color: var(--ef-hud-text-2);
   font-size: 12px;
 }
 
-.corner {
-  position: absolute;
-  top: 34px;
-  right: 7px;
-  writing-mode: vertical-rl;
-}
-
-/* 925 × 515: no title extras, the switches without captions, smaller cards. */
-@container mmd (max-width: 1100px) or (max-height: 600px) {
-  .ctl {
-    gap: 6px;
-    padding: 9px 10px 8px 12px;
-  }
-
-  .hdl h3 {
-    font-size: 13px;
-  }
-
-  .who,
-  .micro,
-  .sum,
-  .corner,
-  .id,
-  .bars,
-  .keys [data-stub='YellowKey'] [data-stub='MicroLabel'],
-  .segs [data-stub='GameSeg'] > span {
-    display: none;
-  }
-
-  .keys {
-    --yk-w: 56px;
-    --yk-h: 50px;
-
-    gap: 8px;
-  }
-
-  .segs {
-    gap: 3px;
-  }
-
-  .strip {
-    padding: 8px 22px 6px 10px;
-  }
-
-  .card {
-    width: 104px;
-    height: 70px;
-    padding: 6px 8px;
-  }
-
-  .no {
-    font-size: 17px;
-  }
-
-  .nm {
-    margin-top: 3px;
-    font-size: 12px;
-  }
-
-  .eq {
-    top: 8px;
-    right: 8px;
-  }
-
-  .ghost {
-    height: 70px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .card,
-  .mv {
+  .card {
     transition: none;
   }
 }

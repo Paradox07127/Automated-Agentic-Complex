@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { getBridge, type ActionProgress, type MmdDetail, type MmdEntry, type PreviewControl, type PreviewPosition } from '../../bridge';
 import { Icon } from '../../ui';
-import { GameSeg, MicroLabel, WhiteCapsule } from '../../ui/game';
+import { GameSeg } from '../../ui/game';
 import type { TransportOp } from '../../features/character/Transport';
 import styles from './Timeline.module.css';
 
@@ -36,16 +36,9 @@ interface TimelineProps {
   canLoop: boolean;
   loop: boolean;
   onLoop: (loop: boolean) => void;
-  /** The desktop plays or loops this dance: 停止桌面播放 in place of 桌面播放. */
-  onDesk: boolean;
-  /** 舞蹈播放 (原地 / 全屏居中), the setting row; null while it is read or when the shell has none. */
-  track: { options: Array<{ value: string; label: string }>; value: string; onChange: (v: string) => void } | null;
-  playOff: string | null;
-  onPlay: () => void;
-  onStop: () => void;
 }
 
-/** 时间线：播放键、时钟、来源（页内预览 / 桌面）、桌面播放、一次 / 循环；身体、口型、镜头切点、音源四条轨和播放头。桌面在播这支舞时跟着桌面走，否则跟着页内预览走；拖动或 ← → 跳转。 */
+/** 时间线：播放键、时钟、来源（页内预览 / 桌面）、一次 / 循环；身体、口型、镜头切点、音源四条轨和播放头。桌面在播这支舞时跟着桌面走，否则跟着页内预览走；拖动或 ← → 跳转。 */
 export function Timeline(p: TimelineProps) {
   const desk = p.desk;
   // The stage preview's last position; one of another dance (the load before, still reporting) is never shown.
@@ -119,20 +112,9 @@ export function Timeline(p: TimelineProps) {
           <span className={styles.of}>/ {clock(total)}</span>
         </span>
         <span className={styles.src}>
-          <MicroLabel>{desk ? 'DESKTOP' : 'PREVIEW'}</MicroLabel>
           <b>{desk ? '桌面' : '页内预览'}</b>
         </span>
         <span className={styles.sp} />
-        {p.baked && (
-          <span className={styles.deskKey} title={p.playOff ?? undefined}>
-            {p.onDesk ? (
-              <WhiteCapsule label="停止桌面播放" icon="stop" size="lg" disabled={p.playOff != null} disabledReason={p.playOff ?? ''} onClick={p.onStop} />
-            ) : (
-              <WhiteCapsule label="桌面播放" icon="g-window" size="lg" disabled={p.playOff != null} disabledReason={p.playOff ?? ''} onClick={p.onPlay} />
-            )}
-          </span>
-        )}
-        {p.baked && p.track && <GameSeg label="舞蹈播放" value={p.track.value} options={p.track.options} onChange={p.track.onChange} />}
         {p.baked && <GameSeg label={p.canLoop ? '播放方式' : '舞台播放方式'} value={p.loop ? 'loop' : 'once'} options={LOOP} onChange={(v) => p.onLoop(v === 'loop')} />}
       </div>
       <div className={styles.lanes} style={{ '--f': f } as CSSProperties}>
@@ -143,16 +125,16 @@ export function Timeline(p: TimelineProps) {
             </span>
           ))}
         </div>
-        <Lane row={2} label="身体" micro="BODY" name="身体">
+        <Lane row={2} label="身体" lane="body" name="身体">
           <i className={styles.body} />
         </Lane>
-        <Lane row={3} label="口型" micro="FACE" name="口型">
+        <Lane row={3} label="口型" lane="face" name="口型">
           {lanes?.mouth && <Bars values={lanes.mouth} kind="mouth" share={share} />}
         </Lane>
-        <Lane row={4} label="镜头" micro="CAM" name="镜头切点">
+        <Lane row={4} label="镜头" lane="cam" name="镜头切点">
           {cuts && total > 0 && <Cuts cuts={cuts} total={total} />}
         </Lane>
-        <Lane row={5} label="音频" micro="BGM" name="音频">
+        <Lane row={5} label="音频" lane="bgm" name="音频">
           {lanes?.loudness && <Bars values={lanes.loudness} kind="wave" share={share} />}
         </Lane>
         <div
@@ -185,14 +167,13 @@ export function Timeline(p: TimelineProps) {
 }
 
 /** `row`: its row of the grid; the seek surface over every row takes the lanes' column, so nothing there places itself. */
-function Lane({ row, label, micro, name, children }: { row: number; label: string; micro: string; name: string; children?: ReactNode }) {
+function Lane({ row, label, lane, name, children }: { row: number; label: string; lane: string; name: string; children?: ReactNode }) {
   return (
     <>
       <span className={styles.lb} style={{ gridRow: row }} aria-hidden="true">
         {label}
-        <MicroLabel>{micro}</MicroLabel>
       </span>
-      <div className={styles.lane} style={{ gridRow: row }} role="img" aria-label={name} data-lane={micro.toLowerCase()}>
+      <div className={styles.lane} style={{ gridRow: row }} role="img" aria-label={name} data-lane={lane}>
         <i className={styles.played} />
         {children}
       </div>

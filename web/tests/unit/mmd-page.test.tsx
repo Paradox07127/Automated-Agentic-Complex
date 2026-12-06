@@ -55,8 +55,10 @@ const press = (el: Element, key: string, opts: Partial<KeyboardEventInit> = {}) 
 const inspector = () => screen.getByRole('region', { name: '当前舞蹈' });
 const ops = () => screen.getByRole('group', { name: 'MMD 操作' });
 const timeline = () => screen.getByRole('region', { name: '时间线' });
+/** The play bar along the page's foot: 桌面播放 and 播放位置. */
+const deck = () => screen.getByRole('group', { name: '桌面演出' });
 const fact = (at: string) => inspector().querySelector<HTMLElement>(`[data-fact="${at}"]`);
-const importKey = () => screen.getByRole('button', { name: /^导入(中…| MMD)$/ }) as HTMLButtonElement;
+const importKey = () => screen.getByRole('button', { name: /^导入(中…| MMD…)$/ }) as HTMLButtonElement;
 // The fake import takes a second.
 const SLOW = { timeout: 3000 };
 /** The fake's project scanned and its first body imported as 示例舞蹈 (`mmd_dance_1`), with its camera and music. */
@@ -95,9 +97,9 @@ afterEach(() => {
 });
 
 describe('MMD page', () => {
-  it('is a page of its own after 角色: #/mmd opens it with its library', async () => {
+  it('is a pane of 角色: ?pane=mmd draws the MMD pane with its library beside the rail', async () => {
     stubMatchMedia();
-    window.location.hash = '#/mmd?still=1';
+    window.location.hash = '#/character?pane=mmd&still=1';
     const router = createAppRouter();
     render(
       <QueryClientProvider client={createQueryClient()}>
@@ -105,7 +107,8 @@ describe('MMD page', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByRole('region', { name: 'MMD 舞蹈库' })).toBeTruthy();
-    expect(router.state.location.pathname).toBe('/mmd');
+    expect(router.state.location.pathname).toBe('/character');
+    expect(screen.getByRole('navigation', { name: '角色分区' })).toBeTruthy();
   });
 
   it('selects the dance a link names (?sel=)', async () => {
@@ -149,20 +152,20 @@ describe('MMD inspector and timeline', () => {
     await importOne();
     await mount();
     await waitFor(() => expect(item('mmd_dance_1')).not.toBeNull());
-    expect(timeline().textContent).toContain('PREVIEW');
+    expect(timeline().textContent).toContain('页内预览');
     expect(within(timeline()).getByRole('button', { name: '暂停' })).toHaveProperty('disabled', true);
     await push({ id: 'mmd_dance_1', tS: 84, durationS: 223.33, paused: false });
-    expect(timeline().textContent).toContain('DESKTOP');
+    expect(timeline().textContent).toContain('桌面');
     expect(within(timeline()).getByLabelText('时钟').textContent).toBe('1:24.0/ 3:43.3');
     expect(within(timeline()).getByRole('slider', { name: '播放进度' }).getAttribute('aria-valuenow')).toBe('84');
     expect(document.querySelector('[data-preview-stage]')!.textContent).toContain('正在桌面端播放');
-    expect(within(timeline()).getByRole('button', { name: '停止桌面播放' })).toBeTruthy();
+    expect(within(deck()).getByRole('button', { name: '停止桌面播放' })).toBeTruthy();
     await click(within(timeline()).getByRole('button', { name: '暂停' }));
     expect(control).toHaveBeenCalledWith('pause');
     await press(within(timeline()).getByRole('slider', { name: '播放进度' }), 'ArrowRight');
     expect(control).toHaveBeenLastCalledWith('seek', 89);
     await push({ id: 'mmd_other', tS: 1, durationS: 9, paused: false });
-    expect(timeline().textContent).toContain('PREVIEW');
+    expect(timeline().textContent).toContain('页内预览');
     expect(within(timeline()).getByLabelText('时钟').textContent).toBe('0:00.0/ 3:43.3');
   });
 
@@ -179,7 +182,7 @@ describe('MMD inspector and timeline', () => {
     await push({ t: 7, duration: 30, playing: false, action: 'mmd_b' });
     expect(within(timeline()).getByLabelText('时钟').textContent).not.toContain('0:07.0');
     await push({ t: 4.2, duration: 12.4, playing: false, action: 'mmd_a' });
-    expect(timeline().textContent).toContain('PREVIEW');
+    expect(timeline().textContent).toContain('页内预览');
     expect(within(timeline()).getByLabelText('时钟').textContent).toBe('0:04.2/ 0:12.4');
     const slider = within(timeline()).getByRole('slider', { name: '播放进度' });
     expect(slider.getAttribute('aria-valuenow')).toBe('4.2');
@@ -208,21 +211,21 @@ describe('MMD library', () => {
     const imp = vi.spyOn(bridge.mmd, 'importScan');
     const play = vi.spyOn(bridge.avatar, 'playAction');
     await mount();
-    await click(await screen.findByRole('button', { name: '导入 MMD' }));
+    await click(await screen.findByRole('button', { name: '导入 MMD…' }));
     await click(within(await screen.findByRole('dialog', { name: '导入 MMD' })).getByRole('button', { name: '导入' }));
     expect(imp).toHaveBeenCalled();
-    expect((screen.getByRole('button', { name: '导入中…' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: '导入中…' }).getAttribute('aria-disabled')).toBe('true');
     await waitFor(() => expect(item('mmd_dance_1')).not.toBeNull(), SLOW);
     expect(document.querySelector('[data-motion-import]')?.textContent).toBe('已导入「サンプルダンス · SampleDancerA」');
     const row = item('mmd_dance_1')!;
     expect(row.textContent).toContain('サンプルダンス · SampleDancerA');
-    expect(row.textContent).toContain('223.3 s');
+    expect(row.textContent).toContain('3:43');
     expect(within(row).getByText('SampleDancerA')).toBeTruthy();
-    expect(within(row).getByText('BGM')).toBeTruthy();
-    expect(within(row).getByText('CAM')).toBeTruthy();
-    expect(within(row).getByText('LIP')).toBeTruthy();
+    expect(within(row).getByText('音乐', { selector: 'span' })).toBeTruthy();
+    expect(within(row).getByText('镜头', { selector: 'span' })).toBeTruthy();
+    expect(within(row).getByText('口型', { selector: 'span' })).toBeTruthy();
     await pick('mmd_dance_1');
-    await click(within(timeline()).getByRole('button', { name: '桌面播放' }));
+    await click(within(deck()).getByRole('button', { name: '桌面播放' }));
     expect(play).toHaveBeenCalledWith('mmd_dance_1', 1);
   });
 
@@ -230,29 +233,33 @@ describe('MMD library', () => {
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
     await mount();
     await waitFor(() => expect(item('mmd_c')).not.toBeNull());
-    expect(within(item('mmd_a')!).getByText('CAM')).toBeTruthy();
+    expect(within(item('mmd_a')!).getByText('镜头')).toBeTruthy();
     expect(item('mmd_a')!.getAttribute('data-state')).toBe('baked');
-    expect(within(timeline()).getByRole('button', { name: '桌面播放' })).toBeTruthy();
+    expect(within(deck()).getByRole('button', { name: '桌面播放' })).toBeTruthy();
     expect(item('mmd_b')!.getAttribute('data-state')).toBe('pending');
     expect(item('mmd_b')!.textContent).toContain('待同步');
     await pick('mmd_b');
     expect(inspector().getAttribute('data-mmd-detail')).toBe('mmd_b');
-    expect(within(timeline()).queryByRole('button', { name: '桌面播放' })).toBeNull();
+    expect(within(deck()).queryByRole('button', { name: '桌面播放' })).toBeNull();
     expect(within(ops()).getByRole('button', { name: '重命名' })).toBeTruthy();
     expect(item('mmd_c')!.textContent).toContain('当前角色骨骼与该 MMD 动作不兼容');
     await pick('mmd_c');
-    expect(within(timeline()).queryByRole('button', { name: '桌面播放' })).toBeNull();
+    expect(within(deck()).queryByRole('button', { name: '桌面播放' })).toBeNull();
   });
 
-  it('filters the rows by 全部 / 可播放 with their counts and by the search, and draws no tabs when every dance stands the same', async () => {
+  it('filters the rows by the 全部 / 可播放 chips and by the search, and draws no chips when every dance stands the same', async () => {
     const list = vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
     await mount();
     await waitFor(() => expect(item('mmd_c')).not.toBeNull());
-    const tabs = screen.getByRole('tablist', { name: '筛选' });
-    expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['全部[3]', '可播放[1]']);
-    await click(within(tabs).getByRole('tab', { name: /可播放/ }));
+    const chips = screen.getByRole('group', { name: '筛选' });
+    const chip = (name: RegExp) => within(chips).getByRole('button', { name });
+    expect(within(chips).getAllByRole('button').map((t) => t.textContent)).toEqual(['全部', '可播放']);
+    expect(chip(/全部/).getAttribute('aria-current')).toBe('true');
+    await click(chip(/可播放/));
+    expect(chip(/可播放/).getAttribute('aria-current')).toBe('true');
+    expect(chip(/全部/).getAttribute('aria-current')).toBeNull();
     expect([item('mmd_a'), item('mmd_b'), item('mmd_c')].map((e) => e != null)).toEqual([true, false, false]);
-    await click(within(tabs).getByRole('tab', { name: /全部/ }));
+    await click(chip(/全部/));
     fireEvent.change(screen.getByRole('textbox', { name: '搜索舞蹈' }), { target: { value: '乙' } });
     await waitFor(() => expect([item('mmd_a'), item('mmd_b'), item('mmd_c')].map((e) => e != null)).toEqual([false, true, false]));
     expect(inspector().getAttribute('data-mmd-detail')).toBe('mmd_b');
@@ -260,7 +267,7 @@ describe('MMD library', () => {
     list.mockResolvedValue({ ok: true, entries: [entry('mmd_a', '舞蹈甲', 'baked')] });
     await mount();
     await waitFor(() => expect(item('mmd_a')).not.toBeNull());
-    expect(screen.queryByRole('tablist', { name: '筛选' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '筛选' })).toBeNull();
   });
 
   it('says how the selected dance stands on each character, with the reason of a failure', async () => {
@@ -288,9 +295,9 @@ describe('MMD library', () => {
     const strip = screen.getByRole('status', { name: 'MMD 同步' });
     const bar = within(strip).getByRole('progressbar');
     expect(bar.getAttribute('aria-valuenow')).toBe('33');
-    expect(strip.textContent).toBe('正在同步舞蹈库至 示例乙准备中SYNC1/3正在载入33%');
+    expect(strip.textContent).toBe('正在同步舞蹈库至 示例乙准备中1/3正在载入33%');
     await act(async () => push({ running: true, character: 'si', total: 3, done: 2, failed: 0, stage: 'write', fraction: 0.7 }));
-    expect(strip.textContent).toContain('写入角色包SYNC2/3');
+    expect(strip.textContent).toContain('写入角色包2/3');
     expect(within(strip).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('70');
     const lists = list.mock.calls.length;
     const reads = actions.mock.calls.length;
@@ -308,7 +315,7 @@ describe('MMD library', () => {
     });
     await mount();
     await act(async () => sync({ running: true, character: 'si', total: 3, done: 1, failed: 0, stage: 'write', fraction: 0.3 }));
-    await click(screen.getByRole('button', { name: '导入 MMD' }));
+    await click(screen.getByRole('button', { name: '导入 MMD…' }));
     await click(within(await screen.findByRole('dialog', { name: '导入 MMD' })).getByRole('button', { name: '导入' }));
     await waitFor(() => expect(screen.getByRole('status', { name: 'MMD 导入' }).textContent).toContain('正在导入「サンプルダンス · SampleDancerA」'));
     expect(screen.queryByRole('status', { name: 'MMD 同步' })).toBeNull();
@@ -517,7 +524,7 @@ describe('MMD page · whose it is', () => {
     await mount();
     await act(async () => {});
     expect(item('mmd_a')).toBeNull();
-    expect(importKey().disabled).toBe(true);
+    expect(importKey().getAttribute('aria-disabled')).toBe('true');
   });
 
   it('says the roster read failed in the page’s bar and reads it again on 重试', async () => {
@@ -535,8 +542,8 @@ describe('MMD page · whose it is', () => {
   it('offers no import without a character', async () => {
     vi.spyOn(bridge.character, 'list').mockResolvedValue([]);
     await mount();
-    await waitFor(() => expect(within(screen.getByRole('region', { name: 'MMD 舞蹈库' })).queryByText('当前无可用角色')).not.toBeNull());
-    expect(importKey().disabled).toBe(true);
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'MMD 舞蹈库' })).queryByText('当前无可用角色', { selector: 'p' })).not.toBeNull());
+    expect(importKey().getAttribute('aria-disabled')).toBe('true');
     expect(screen.queryByRole('region', { name: 'MMD 列表' })).toBeNull();
   });
 });
@@ -551,8 +558,8 @@ describe('MMD page · minor review findings', () => {
     install({ capabilities: { avatar: false } });
     const list = vi.spyOn(bridge.mmd, 'list');
     await mount();
-    expect(importKey().disabled).toBe(true);
-    expect(within(screen.getByRole('region', { name: 'MMD 舞蹈库' })).getByText('未接入角色渲染进程')).toBeTruthy();
+    expect(importKey().getAttribute('aria-disabled')).toBe('true');
+    expect(within(screen.getByRole('region', { name: 'MMD 舞蹈库' })).getByText('未接入角色渲染进程', { selector: 'p' })).toBeTruthy();
     expect(list).not.toHaveBeenCalled();
   });
 
@@ -600,11 +607,11 @@ describe('MMD page · 播放方式', () => {
     await mount();
     await waitFor(() => expect(item('mmd_a')).not.toBeNull());
     await click(within(screen.getByRole('radiogroup', { name: '播放方式' })).getByRole('radio', { name: '循环' }));
-    await click(within(timeline()).getByRole('button', { name: '桌面播放' }));
+    await click(within(deck()).getByRole('button', { name: '桌面播放' }));
     expect(play).toHaveBeenCalledWith('mmd_a', 1, { loop: true });
-    await click(await within(timeline()).findByRole('button', { name: '停止桌面播放' }));
+    await click(await within(deck()).findByRole('button', { name: '停止桌面播放' }));
     expect(stop).toHaveBeenCalled();
-    expect(await within(timeline()).findByRole('button', { name: '桌面播放' })).toBeTruthy();
+    expect(await within(deck()).findByRole('button', { name: '桌面播放' })).toBeTruthy();
   });
 });
 

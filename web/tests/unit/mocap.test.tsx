@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/protocol';
-import { MocapTry } from '../../src/pages/character/MocapTry';
+import { MocapTry } from '../../src/pages/mmd/MocapTry';
 import { pluginsOn, pluginsReset } from './plugins';
 
 let bridge: AgenticComplexBridge;
@@ -35,7 +35,7 @@ describe('视频动捕', () => {
     render(<MocapTry character="pelica" toast={toast} />);
     await click(await screen.findByRole('button', { name: /去开启/ }));
     expect(window.location.hash).toContain('/settings?group=perm&item=plugins.motion_capture');
-    expect(screen.queryByRole('button', { name: '选择视频' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '选择视频…' })).toBeNull();
   });
 
   it('when mocap service is off, directs user to svc_mocap settings', async () => {
@@ -65,11 +65,11 @@ describe('视频动捕', () => {
     render(<MocapTry character="pelica" toast={toast} />);
     const srcGroup = await screen.findByRole('radiogroup', { name: '视频来源' });
     await click(within(srcGroup).getByRole('radio', { name: '本地视频' }));
-    await click(await screen.findByRole('button', { name: '选择视频' }));
+    await click(await screen.findByRole('button', { name: '选择视频…' }));
     expect(pick).toHaveBeenCalledWith({ purpose: 'mocap_video' });
     await screen.findByText('dance.mp4');
 
-    const group = screen.getByRole('radiogroup', { name: '动捕推理引擎' });
+    const group = screen.getByRole('radiogroup', { name: '识别方式' });
     await click(within(group).getByRole('radio', { name: '本机极速' }));
     await click(screen.getByRole('button', { name: /开始提取/ }));
 
@@ -99,7 +99,7 @@ describe('视频动捕', () => {
     render(<MocapTry character="pelica" toast={toast} />);
     const srcGroup = await screen.findByRole('radiogroup', { name: '视频来源' });
     await click(within(srcGroup).getByRole('radio', { name: '本地视频' }));
-    await click(await screen.findByRole('button', { name: '选择视频' }));
+    await click(await screen.findByRole('button', { name: '选择视频…' }));
     await screen.findByText('clip.mp4');
     await click(screen.getByRole('button', { name: /开始提取/ }));
 

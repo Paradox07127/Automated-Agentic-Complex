@@ -1,12 +1,20 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl } from '../../bridge';
+import type { CharacterProfile } from '../../domain';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
-import { ErrBar, Menu } from '../../ui';
-import { LoadBar, MicroLabel, TitleBar, TrainingRoom, WhiteCapsule } from '../../ui/game';
+import { Btn, ErrBar, Menu, SearchField } from '../../ui';
+import { GameSeg, LoadBar, TrainingRoom, type GameTab } from '../../ui/game';
 import { usePageParams } from '../../features/character/feedback';
+import { HeadStrip } from '../character/HeadStrip';
+import opStyles from '../character/Operator.module.css';
+import { useSceneReport, type SceneReport } from '../character/operatorScene';
+import { Panel } from '../character/Panel';
+import { Rail } from '../character/Rail';
 import { saveSettings, useCharSettings } from '../character/settings';
+import { GO } from '../character/Side';
+import type { SwitchState } from '../character/useSwitch';
 import { PLAY_REFUSED, playRefusedSeverity } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { useActionTransport } from '../../features/character/Transport';
@@ -18,6 +26,7 @@ import { ImportDialog } from './ImportDialog';
 import { Inspector } from './Inspector';
 import { AddKey, filtered, InList, Library, notBaked, stateOf, type MmdFilter } from './Library';
 import { MediaDialog } from './MediaDialog';
+import { MocapTry } from './MocapTry';
 import { Setlist } from './Setlist';
 import { Status, type StatusLine } from './Status';
 import { Timeline } from './Timeline';
@@ -28,8 +37,27 @@ import styles from './Page.module.css';
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 const NO_ROSTER: CharacterEntry[] = [];
 
-/** MMD：每个角色共用的舞曲库。左边舞台（页内预览）、时间线和她的演出列表，右边曲库和选中这支舞的检查器。 */
-export function MmdPage() {
+type MmdTab = 'library' | 'mocap';
+
+const TABS: GameTab[] = [
+  { id: 'library', label: '舞蹈库', icon: 'radio' },
+  { id: 'mocap', label: '视频复刻', icon: 'g-shot' },
+];
+
+/** What the character page gives its MMD pane: the heads row's switch and the room under the scene. */
+export interface MmdShell {
+  /** The head a switch runs to; '' locks every head (a switch from the tray). */
+  pending: string | null;
+  onPick: (c: CharacterProfile) => void;
+  /** The page's switch: a failed one is said on the stage, with 重试. */
+  sw: SwitchState;
+  onRetry: () => void;
+  onDismiss: () => void;
+  onScene?: (s: SceneReport) => void;
+}
+
+/** 角色 › MMD：左边舞台（页内预览）和时间线，右边「舞蹈库 · 视频复刻」两个页签，底下一条桌面播放栏。舞蹈库由所有角色共用；选中的舞蹈在行下展开检查器，她的演出列表在库下面。 */
+export function MmdPage({ shell }: { shell?: MmdShell }) {
   const qc = useQueryClient();
   const bridge = getBridge();
   const canAvatar = bridge.capabilities.avatar;
@@ -47,7 +75,7 @@ export function MmdPage() {
   const current = ch?.id ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null });
   const offline = host.avatar?.state != null && RUNTIME_DOWN.has(host.avatar.state);
-  const switching = host.switching;
+  const switching = host.switching || shell?.sw.phase === 'running';
   const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: () => getBridge().mmd.list(), enabled: canAvatar });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
@@ -75,6 +103,17 @@ export function MmdPage() {
     setLanded(linked);
     if (linked) setSel(linked);
   }
+  // A link's tab (`?view=mocap`) opens when the page opens and when a new link lands.
+  const linkedTab = params.get('view');
+  const [tab, setTab] = useState<MmdTab>(linkedTab === 'mocap' ? 'mocap' : 'library');
+  const [tabLanded, setTabLanded] = useState(linkedTab);
+  if (linkedTab !== tabLanded) {
+    setTabLanded(linkedTab);
+    setTab(linkedTab === 'mocap' ? 'mocap' : 'library');
+  }
+  const lib = tab === 'library';
+  const opRef = useRef<HTMLDivElement>(null);
+  useSceneReport(opRef, lib, shell?.onScene);
   const [filter, setFilter] = useState<MmdFilter>('all');
   const [query, setQuery] = useState('');
   const [loopPick, setLoop] = useState(false);
@@ -181,24 +220,47 @@ export function MmdPage() {
     </div>
   );
 
+  const importLabel = mmdImport.running ? '导入中…' : '导入 MMD…';
+  const importKey =
+    bridge.capabilities.filesOrFolderPicker || playOff != null ? (
+      <Btn variant="primary" icon="upload" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => mmdImport.scan(false)}>
+        {importLabel}
+      </Btn>
+    ) : (
+      <Menu
+        label={importLabel}
+        align="right"
+        items={[
+          { kind: 'item', label: '选择文件', icon: 'file', onSelect: () => mmdImport.scan(false) },
+          { kind: 'item', label: '选择文件夹', icon: 'folder', onSelect: () => mmdImport.scan(true) },
+        ]}
+      />
+    );
+  const failedSwitch = shell?.sw.phase === 'failed' ? shell.sw : null;
+
   return (
-    <div className={styles.page} data-page="mmd">
-      <TrainingRoom />
-      <PageHeaderSlot sub={ch?.name || undefined} />
+    <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={lib || undefined} data-theme="light">
+      {!shell && <TrainingRoom />}
+      {shell && (
+        <PageHeaderSlot
+          tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} />}
+        />
+      )}
       {bar}
       {(roster || !rosterError) && (
-        <div className={styles.body}>
+        <>
           <div className={styles.left}>
             <Stage
               character={current}
-              action={baked && !desk ? picked.id : undefined}
+              action={lib && baked && !desk ? picked.id : undefined}
               request={request}
               loop={loopPick}
               blocked={offline || switching}
               why={ch ? (offline ? '角色进程未运行' : switching ? '角色切换中' : null) : null}
-              desk={desk != null}
+              desk={lib && desk != null}
+              failure={failedSwitch && shell ? { text: `切换至 ${failedSwitch.target.name} 未完成：${failedSwitch.reason}`, onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
             />
-            {picked && (
+            {lib && picked && (
               <div className={styles.tlAt} data-theme="dark">
                 <Timeline
                   entry={picked}
@@ -211,82 +273,86 @@ export function MmdPage() {
                   canLoop={canLoop}
                   loop={loopPick}
                   onLoop={setLoop}
-                  onDesk={onDesk}
-                  track={track}
-                  playOff={playOff}
-                  onPlay={() => play(picked.id)}
-                  onStop={stop}
                 />
               </div>
             )}
-            {band && (
-              <div className={styles.bandAt} data-theme="dark">
-                <Setlist who={ch.name} cards={cards} list={setlist} blocked={playOff} />
-              </div>
-            )}
           </div>
-          <div className={styles.side}>
-            <section className={styles.lib} data-theme="dark" aria-label="MMD 舞蹈库">
-              <TitleBar
-                title="MMD 舞蹈库"
-                micro="MMD LIBRARY / SHARED"
-                count={entries.length > 0 ? entries.length : undefined}
-                countAccent
-                actions={
-                  bridge.capabilities.filesOrFolderPicker || playOff != null ? (
-                    <WhiteCapsule
-                      label={mmdImport.running ? '导入中…' : '导入 MMD'}
-                      icon="upload"
-                      disabled={playOff != null}
-                      disabledReason={playOff ?? ''}
-                      onClick={() => mmdImport.scan(false)}
-                    />
+          <Panel tabs={TABS} value={tab} onTab={(id) => setTab(id as MmdTab)} pane="mmd">
+            {lib ? (
+              <>
+                <section className={styles.lib} aria-label="MMD 舞蹈库">
+                  <div className={styles.find}>
+                    {entries.length > 0 && (
+                      <span className={styles.search}>
+                        <SearchField value={query} label="搜索舞蹈" placeholder="搜索舞曲" onChange={setQuery} />
+                      </span>
+                    )}
+                    <span className={styles.importKey}>{importKey}</span>
+                  </div>
+                  {status && <Status line={status} />}
+                  {noCharacter ? (
+                    <p className={styles.why}>{noCharacter}</p>
                   ) : (
-                    <Menu
-                      label="导入 MMD"
-                      align="right"
-                      items={[
-                        { kind: 'item', label: '选择文件', icon: 'file', onSelect: () => mmdImport.scan(false) },
-                        { kind: 'item', label: '选择文件夹', icon: 'folder', onSelect: () => mmdImport.scan(true) },
-                      ]}
+                    <Library
+                      data={ch ? list.data : undefined}
+                      error={list.isError && (codeOf(list.error) ?? null)}
+                      onRetry={() => void list.refetch()}
+                      current={current}
+                      sel={picked?.id}
+                      onPick={pick}
+                      filter={filter}
+                      onFilter={setFilter}
+                      query={query}
+                      slot={(e) => (!ids.includes(e.id) ? null : setlist.items.includes(e.id) ? <InList n={setlist.items.indexOf(e.id) + 1} /> : <AddKey off={playOff} onAdd={() => add(e.id)} />)}
+                      onKey={onKey}
+                      open={(e) => (
+                        <Inspector
+                          entry={e}
+                          detail={detail}
+                          roster={roster ?? NO_ROSTER}
+                          editOff={editOff}
+                          onMedia={() => setMedia(e)}
+                          onRename={() => setEdit({ kind: 'rename', id: e.id, title: e.title })}
+                          onRemove={() => setEdit({ kind: 'remove', id: e.id })}
+                        />
+                      )}
                     />
-                  )
-                }
-              />
-              {status && <Status line={status} />}
-              {noCharacter ? (
-                <p className={styles.why}>{noCharacter}</p>
-              ) : (
-                <Library
-                  data={ch ? list.data : undefined}
-                  error={list.isError && (codeOf(list.error) ?? null)}
-                  onRetry={() => void list.refetch()}
-                  current={current}
-                  sel={picked?.id}
-                  onPick={pick}
-                  filter={filter}
-                  onFilter={setFilter}
-                  query={query}
-                  onQuery={setQuery}
-                  slot={(e) => (!ids.includes(e.id) ? null : setlist.items.includes(e.id) ? <InList n={setlist.items.indexOf(e.id) + 1} /> : <AddKey off={playOff} onAdd={() => add(e.id)} />)}
-                  onKey={onKey}
-                />
-              )}
-            </section>
-            {picked && (
-              <Inspector
-                entry={picked}
-                detail={detail}
-                roster={roster ?? NO_ROSTER}
-                editOff={editOff}
-                onMedia={() => setMedia(picked)}
-                onRename={() => setEdit({ kind: 'rename', id: picked.id, title: picked.title })}
-                onRemove={() => setEdit({ kind: 'remove', id: picked.id })}
-              />
+                  )}
+                </section>
+                {band && <Setlist who={ch.name} cards={cards} list={setlist} blocked={playOff} />}
+              </>
+            ) : (
+              <section className={styles.lib} aria-label="视频复刻">
+                {noCharacter ? <p className={styles.why}>{noCharacter}</p> : <MocapTry character={current} toast={toast} />}
+              </section>
             )}
-          </div>
-        </div>
+          </Panel>
+          {lib && (
+            <div className={styles.deck} data-theme="dark" role="group" aria-label="桌面演出">
+              {picked && baked ? (
+                onDesk ? (
+                  <Btn variant="secondary" icon="stop" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={stop}>
+                    停止桌面播放
+                  </Btn>
+                ) : (
+                  <Btn variant="primary" tail="play" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => play(picked.id)}>
+                    桌面播放
+                  </Btn>
+                )
+              ) : (
+                picked && <span className={styles.note}>{`「${picked.title}」${notBaked(stateOf(picked, current)) ?? ''}，同步后才能播放`}</span>
+              )}
+              {track && (
+                <>
+                  <span className={styles.cap}>播放位置</span>
+                  <GameSeg label="舞蹈播放" value={track.value} options={track.options} onChange={track.onChange} />
+                </>
+              )}
+            </div>
+          )}
+        </>
       )}
+      <Rail value="mmd" onGo={(item) => GO[item]()} />
       {edit && <MotionEditDialog edit={edit} removeNote="将从所有角色中删除该舞蹈，完成后角色将重新加载" onEdit={setEdit} library={library} />}
       {mmdImport.pending && <ImportDialog token={mmdImport.pending.token} scan={mmdImport.pending.scan} onImport={mmdImport.confirm} onCancel={mmdImport.cancel} onPickAudio={mmdImport.pickAudio} />}
       {media && (
@@ -314,6 +380,8 @@ interface StageProps {
   why: string | null;
   /** The desktop plays the selected dance: the preview stops. */
   desk: boolean;
+  /** A switch that failed: its line, 重试 and 关闭. */
+  failure: { text: string; onRetry: () => void; onDismiss: () => void } | null;
 }
 
 /** 舞台：外壳把页内预览按这支舞的镜头和音乐画在这个矩形里，停在第 0 帧等时间线的播放键；里面不放可点的东西。 */
@@ -336,9 +404,19 @@ function Stage(p: StageProps) {
       )}
       {p.desk && !p.blocked && (
         <div className={styles.desk} role="status">
-          <MicroLabel>ON DESKTOP</MicroLabel>
           <b>正在桌面端播放</b>
         </div>
+      )}
+      {p.failure && (
+        <span className={styles.tag} data-at="switch" role="alert">
+          {p.failure.text}
+          <Btn variant="link" onClick={p.failure.onRetry}>
+            重试
+          </Btn>
+          <Btn variant="link" onClick={p.failure.onDismiss}>
+            关闭
+          </Btn>
+        </span>
       )}
       {(p.why ?? failed) && (
         <span className={styles.tag} role="status">

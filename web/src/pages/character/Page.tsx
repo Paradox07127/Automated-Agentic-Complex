@@ -11,6 +11,7 @@ import { GameSeg, PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { demo as slot } from './demoSlot';
 import { pageNow, useFeedback, usePageParams, type Toast } from '../../features/character/feedback';
+import { MmdPage } from '../mmd/Page';
 import { MotionSettings } from './motions/MotionSettings';
 import { usePackageImport } from './PackageImport';
 import { bytesOf, sizeText } from './Manage';
@@ -111,6 +112,8 @@ export function CharacterPage() {
   const params = usePageParams();
   const row = params.get('row');
   const pane = params.get('pane');
+  // MMD is a pane of 角色 with its own stage and panel; the heads row's switch is the page's.
+  const mmd = pane === 'mmd';
   const bridge = getBridge();
   const canAvatar = bridge.capabilities.avatar;
   const host = useHostCharacter(canAvatar);
@@ -304,6 +307,24 @@ export function CharacterPage() {
         )}
       </section>
     );
+  else if (mmd)
+    body = (
+      <div className={styles.sw}>
+        {listError && <ErrBar message="读取角色列表失败：角色目录不可用，以下为上次缓存的数据" onRetry={() => void list.refetch()} />}
+        <MmdPage
+          key={replaced}
+          shell={{
+            // A switch from the tray has no target here: '' locks every head.
+            pending: sw.state.phase === 'running' ? sw.state.target.id : switching ? '' : null,
+            onPick: (c) => sw.request(c, cur, name),
+            sw: sw.state,
+            onRetry: sw.retry,
+            onDismiss: sw.dismiss,
+            onScene,
+          }}
+        />
+      </div>
+    );
   else
     body = (
       <div className={styles.sw}>
@@ -340,7 +361,7 @@ export function CharacterPage() {
     );
 
   // Where the stage stands, for the room's floor and rings (Stage.module.css): 总览 is the room's default span; the deck is the one the stage stands on.
-  const stage = isPane(pane) && pane !== 'overview' ? (scene.deck ? 'deck' : 'wide') : undefined;
+  const stage = mmd || (isPane(pane) && pane !== 'overview') ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (
     <div className={styles.page} data-page="character" data-stage-span={stage} data-compact={scene.compact || undefined}>
       <TrainingRoom stage={her?.stage} />
@@ -349,7 +370,7 @@ export function CharacterPage() {
       {fb.node}
       {packages.node}
       <PageHeaderSlot
-        sub={({ manage: '角色管理', look: '外观', motion: '动作', chain: '动作', voice: '声线', import: '导入' } as Record<string, string>)[pane ?? ''] ?? '总览'}
+        sub={({ manage: '角色管理', look: '外观', motion: '动作', chain: '动作', voice: '声线', import: '导入', mmd: 'MMD' } as Record<string, string>)[pane ?? ''] ?? '总览'}
         right={
           <>
             {loading && (

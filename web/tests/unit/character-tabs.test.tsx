@@ -1,12 +1,13 @@
-// 角色页的页签：外观 / 动作 各自一条页签条（外观 服装·显示·模组，动作 动作表·表情·生成·编排·动捕）；导入是列表旁的键，不是页签；选中的页记在 URL 的 `?pane=`；舞台在面板外，不随面板滚动。
+// 角色页的页签：外观 / 动作 各自一条页签条（外观 服装·显示·模组，动作 动作表·表情·生成·编排）；MMD 舞蹈库·视频复刻，视频动捕在视频复刻里；导入是列表旁的键，不是页签；选中的页记在 URL 的 `?pane=`；舞台在面板外，不随面板滚动。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterPage } from '../../src/pages/character/Page';
-import { setNavRouter } from '../../src/shell/nav';
+import { navRoute, setNavRouter } from '../../src/shell/nav';
+import { pluginsOn, pluginsReset } from './plugins';
 
 async function mount(search = '&pane=motion') {
   const root = createRootRoute({ component: CharacterPage });
@@ -33,14 +34,53 @@ beforeEach(() => {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
 });
 afterEach(() => {
+  pluginsReset();
   cleanup();
   delete window.agenticComplex;
+  vi.restoreAllMocks();
+});
+
+describe('角色页 · MMD', () => {
+  it('a jump to MMD lands on 角色 › MMD, and one to 视频复刻 on its tab', () => {
+    expect(navRoute({ page: 'character', pane: 'mmd', sel: 'mmd_a' })).toMatch(/^\/character\?pane=mmd&sel=mmd_a/);
+    expect(navRoute({ page: 'character', pane: 'mmd', view: 'mocap' })).toMatch(/^\/character\?pane=mmd&view=mocap/);
+  });
+
+  it('?pane=mmd draws the rail with MMD selected and the tabs 舞蹈库 · 视频复刻 over the shared library', async () => {
+    const router = await mount('&pane=mmd');
+    expect(tabs()).toEqual(['library', 'mocap']);
+    expect(tab('舞蹈库').getAttribute('aria-selected')).toBe('true');
+    expect(within(panel()).getByRole('region', { name: 'MMD 舞蹈库' })).toBeTruthy();
+    const rail = screen.getByRole('navigation', { name: '角色分区' });
+    expect(within(rail).getByRole('button', { name: /MMD/ }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('group', { name: '桌面演出' })).toBeTruthy();
+    await click(within(rail).getByRole('button', { name: /动作/ }));
+    expect(pane(router)).toBe('motion');
+    expect(tabs()).not.toContain('mocap');
+  });
+
+  it('视频复刻 holds the video capture; with its plug-in off it offers 去开启 and reads nothing', async () => {
+    const read = vi.spyOn(window.agenticComplex!.services, 'read');
+    await mount('&pane=mmd&view=mocap');
+    expect(tab('视频复刻').getAttribute('aria-selected')).toBe('true');
+    expect(await within(panel()).findByRole('button', { name: /去开启/ })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: '桌面演出' })).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    cleanup();
+    pluginsOn('motion_capture');
+    const up = { mode: 'url' as const, url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' };
+    read.mockResolvedValue({ tts: up, tts_api: up, tts_openai: up, motion: up, mocap: up, llm: up });
+    await mount('&pane=mmd');
+    await click(tab('视频复刻'));
+    expect(await within(panel()).findByRole('radiogroup', { name: '视频来源' })).toBeTruthy();
+    for (const name of ['3D 手指', '表情与眼神', '二次元修正']) expect(within(panel()).getByRole('switch', { name })).toBeTruthy();
+  });
 });
 
 describe('角色页 · 页签', () => {
   it('?pane=motion opens 动作表: the motion table and its 导入动作… key, and no 编排 or appearance controls', async () => {
     await mount();
-    expect(tabs()).toEqual(['motion', 'expression', 'generate', 'chain', 'mocap']);
+    expect(tabs()).toEqual(['motion', 'expression', 'generate', 'chain']);
     expect(tab('动作表').getAttribute('aria-selected')).toBe('true');
     expect(panel().getAttribute('aria-label')).toBe('动作表');
     expect(await within(panel()).findByRole('grid', { name: '全部动作' })).toBeTruthy();

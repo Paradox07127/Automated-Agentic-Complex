@@ -1,10 +1,9 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { MmdEntry, MmdListResult } from '../../bridge';
-import { gameClips } from '../../design/gameClips.generated';
-import { Empty, IconBtn, SearchField, Skel, Spinner, Tabs } from '../../ui';
-import { useGameClip } from '../../ui/fx/useGameClip';
-import { Barcode, MicroLabel, StatusLamp, WhiteCapsule } from '../../ui/game';
+import { Empty, IconBtn, SecHead, Skel, Spinner } from '../../ui';
+import { DarkRow, StatusLamp, WhiteCapsule } from '../../ui/game';
 import { motionImportReason } from '../../features/character/labels';
+import chips from '../character/ModCard.module.css';
 import styles from './Library.module.css';
 
 export type MmdState = MmdEntry['characters'][number];
@@ -19,13 +18,18 @@ export const notBaked = (s: MmdState): string | null => (s.state === 'baked' ? n
 
 export type MmdFilter = 'all' | 'ready';
 
-/** How many dances she can play; the filter tabs show only when some can and some cannot. */
+const FILTERS: ReadonlyArray<{ id: MmdFilter; label: string }> = [
+  { id: 'all', label: '全部' },
+  { id: 'ready', label: '可播放' },
+];
+
+/** How many dances she can play; the filter chips show only when some can and some cannot. */
 const counts = (entries: MmdEntry[], current: string) => {
   const ready = entries.filter((e) => stateOf(e, current).state === 'baked').length;
   return { ready, tabs: ready > 0 && ready < entries.length };
 };
 
-/** The rows a filter tab and the search keep; the tab keeps every row while the tabs are not drawn. */
+/** The rows a filter chip and the search keep; the chip keeps every row while the chips are not drawn. */
 export const filtered = (entries: MmdEntry[], current: string, f: MmdFilter, query = '') => {
   const q = query.trim().toLowerCase();
   const tab = f === 'all' || !counts(entries, current).tabs ? entries : entries.filter((e) => stateOf(e, current).state === 'baked');
@@ -42,23 +46,23 @@ export interface LibraryProps {
   onPick: (e: MmdEntry) => void;
   filter?: MmdFilter;
   onFilter?: (f: MmdFilter) => void;
-  /** The search beside the filter tabs. */
+  /** The page's search above the list. */
   query?: string;
-  onQuery?: (q: string) => void;
   /** A row's right end: its place in her list, its ＋, or nothing. */
   slot?: (e: MmdEntry) => ReactNode;
   /** A key the selected row does not handle itself (Enter, ＋, F2, Delete). */
   onKey?: (e: MmdEntry, key: string) => boolean;
+  /** What opens under the selected row (its inspector). */
+  open?: (e: MmdEntry) => ReactNode;
 }
 
 const two = (n: number) => String(n).padStart(2, '0');
 
-/** The selected lead's inner frame, breathing with charMarkLoop. */
-function Breath() {
-  const ref = useRef<HTMLElement>(null);
-  useGameClip(gameClips.charMarkLoop, ref, { autoplay: true });
-  return <i ref={ref} className={styles.frame} data-g="root" />;
-}
+/** m:ss of a dance's length. */
+const length = (s: number) => {
+  const t = Math.round(s);
+  return `${Math.floor(t / 60)}:${two(t % 60)}`;
+};
 
 function Lead({ state }: { state: MmdState['state'] }) {
   if (state === 'pending') return <Spinner />;
@@ -69,8 +73,8 @@ function Lead({ state }: { state: MmdState['state'] }) {
       </i>
     );
   return (
-    <svg viewBox="0 0 24 24" width="18" height="18" focusable="false">
-      <path d="M7 4.5v15l12-7.5z" fill="currentColor" />
+    <svg viewBox="0 0 12 12" width="12" height="12" focusable="false">
+      <path d="M2 1l9 5-9 5z" fill="currentColor" />
     </svg>
   );
 }
@@ -85,7 +89,7 @@ export function LibraryError({ message, onRetry }: { message: string; onRetry: (
   );
 }
 
-/** 舞曲库：搜索和筛选页签（全部 / 可播放），每支舞一行 ▶ 深色行；点一行选中。 */
+/** 舞曲库：「所有角色共用」标题（右边 全部 / 可播放），每支舞一条深色行：▶、名字、镜头 / 音乐 / 口型标签、条码、时长；选中的行下面展开它的检查器。 */
 export function Library(p: LibraryProps) {
   const list = useRef<HTMLUListElement>(null);
   const d = p.data;
@@ -104,17 +108,18 @@ export function Library(p: LibraryProps) {
         title="MMD 舞蹈库尚无内容"
         desc={
           <>
-            点击右上角 <b>导入 MMD</b> 选择 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。
+            点击 <b>导入 MMD…</b> 选择 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。
           </>
         }
       />
     );
 
-  const { ready, tabs } = counts(d.entries, p.current);
+  const { tabs } = counts(d.entries, p.current);
   const f = tabs ? (p.filter ?? 'all') : 'all';
   const rows = filtered(d.entries, p.current, f, p.query);
 
-  const onKeyDown = (e: MmdEntry, i: number) => (k: KeyboardEvent<HTMLButtonElement>) => {
+  const onKeyDown = (e: MmdEntry, i: number) => (k: KeyboardEvent<HTMLLIElement>) => {
+    if (!(k.target as HTMLElement).matches('button[aria-pressed]')) return;
     const by = k.key === 'ArrowDown' ? 1 : k.key === 'ArrowUp' ? -1 : 0;
     if (by) {
       const next = rows[i + by];
@@ -127,65 +132,54 @@ export function Library(p: LibraryProps) {
 
   return (
     <>
-      {(tabs || p.onQuery) && (
-        <div className={styles.find}>
-          {p.onQuery && (
-            <span className={styles.search} data-theme="light">
-              <SearchField value={p.query ?? ''} label="搜索舞蹈" placeholder="搜索舞蹈" onChange={p.onQuery} />
+      <SecHead
+        title="所有角色共用"
+        right={
+          tabs && (
+            <span className={`${chips.jump} ${styles.tabs}`} role="group" aria-label="筛选">
+              {FILTERS.map((x) => (
+                <button key={x.id} type="button" className={chips.chip} aria-current={x.id === f || undefined} onClick={() => p.onFilter?.(x.id)}>
+                  {x.label}
+                </button>
+              ))}
             </span>
-          )}
-          {tabs && (
-            <div className={styles.tabs}>
-              <Tabs
-                label="筛选"
-                keys={false}
-                value={f}
-                onChange={(v) => p.onFilter?.(v as MmdFilter)}
-                tabs={[
-                  { id: 'all', label: '全部', count: d.entries.length },
-                  { id: 'ready', label: '可播放', count: ready },
-                ]}
-              />
-            </div>
-          )}
-        </div>
-      )}
+          )
+        }
+      />
       <ul ref={list} className={styles.list} aria-label="MMD 舞蹈">
         {rows.map((e, i) => {
           const s = stateOf(e, p.current);
           const why = notBaked(s);
           const on = e.id === p.sel;
           return (
-            <li key={e.id} className={styles.row} role="group" aria-label={e.title} data-mmd={e.id} data-state={s.state} data-selected={on || undefined}>
-              <div className={styles.hd}>
-                <button type="button" className={styles.hit} aria-pressed={on} onClick={() => p.onPick(e)} onKeyDown={onKeyDown(e, i)}>
-                  <span className={styles.lead} aria-hidden="true">
-                    {on && <Breath />}
-                    <Lead state={s.state} />
+            <li key={e.id} className={styles.row} role="group" aria-label={e.title} data-mmd={e.id} data-state={s.state} data-selected={on || undefined} onKeyDown={onKeyDown(e, i)}>
+              <DarkRow
+                lead={<Lead state={s.state} />}
+                selected={on}
+                onPress={() => p.onPick(e)}
+                title={
+                  <span className={styles.one}>
+                    <span className={styles.nm}>{e.title}</span>
+                    {e.role != null && <span className={styles.role}>{e.role}</span>}
+                    {e.hasCamera && <span className={styles.chip}>镜头</span>}
+                    {e.hasBgm ? <span className={styles.chip}>音乐</span> : <span className={styles.chip} data-tone="miss">缺少音乐</span>}
+                    {e.hasFace && <span className={styles.chip}>口型</span>}
+                    {why != null && (
+                      <span className={styles.why} data-tone={s.state === 'failed' ? 'danger' : undefined}>
+                        {why}
+                      </span>
+                    )}
                   </span>
-                  <span className={styles.main}>
-                    <span className={styles.l1}>
-                      <span className={styles.nm}>{e.title}</span>
-                      {e.role != null && <span className={styles.role}>{e.role}</span>}
-                      {why != null && (
-                        <span className={styles.why} data-tone={s.state === 'failed' ? 'danger' : undefined} title={why}>
-                          {why}
-                        </span>
-                      )}
-                    </span>
-                    <span className={styles.l2}>
-                      <span className={styles.dur}>{`${e.durationS.toFixed(1)} s`}</span>
-                      {e.hasBgm && <span className={styles.chip}>BGM</span>}
-                      {e.hasCamera && <span className={styles.chip}>CAM</span>}
-                      {e.hasFace && <span className={styles.chip}>LIP</span>}
-                    </span>
-                  </span>
-                </button>
-                <span className={styles.deco} aria-hidden="true">
-                  <Barcode width={74} height={12} label={e.id} />
-                </span>
-                <span className={styles.q}>{p.slot?.(e)}</span>
-              </div>
+                }
+                end={
+                  <>
+                    <i className={styles.bc} aria-hidden="true" />
+                    <span className={styles.dur}>{length(e.durationS)}</span>
+                    {p.slot && <span className={styles.q}>{p.slot(e)}</span>}
+                  </>
+                }
+              />
+              {on && p.open?.(e)}
             </li>
           );
         })}
@@ -196,20 +190,14 @@ export function Library(p: LibraryProps) {
 
 /** ＋ at a row's end: puts the dance at the end of her list. */
 export function AddKey({ off, onAdd }: { off: string | null; onAdd: () => void }) {
-  return (
-    <span className={styles.add}>
-      <IconBtn icon="plus" label="加入演出列表" shape="round" disabled={off != null} disabledReason={off ?? undefined} onClick={onAdd} />
-      <MicroLabel>ADD</MicroLabel>
-    </span>
-  );
+  return <IconBtn icon="plus" label="加入演出列表" shape="round" disabled={off != null} disabledReason={off ?? undefined} onClick={onAdd} />;
 }
 
 /** Her list's place of a dance in its row: yellow and not a control. */
 export function InList({ n }: { n: number }) {
   return (
     <span className={styles.inq} title={`演出列表第 ${n} 项`}>
-      <span className="num">{two(n)}</span>
-      <MicroLabel>SET</MicroLabel>
+      {two(n)}
     </span>
   );
 }

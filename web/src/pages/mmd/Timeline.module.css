@@ -99,11 +99,6 @@
   flex: 1;
 }
 
-.deskKey {
-  display: inline-flex;
-  flex: none;
-}
-
 /* Labels, then the lanes under the ruler; the playhead and the seek surface span the lanes' column. */
 .lanes {
   --lb-w: 64px;
@@ -150,11 +145,6 @@
   color: var(--ef-track-text);
   font-size: var(--ef-fs-caption);
   white-space: nowrap;
-}
-
-.lb [data-stub='MicroLabel'] {
-  font-size: 6px;
-  opacity: 0.6;
 }
 
 .lane {
@@ -238,8 +228,8 @@
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
-/* 925 × 515: smaller keys, no source label, short lane names. */
-@container mmd (max-width: 1100px) or (max-height: 600px) {
+/* 925 × 515: smaller keys, short lane names. */
+@container op (max-width: 1100px) or (max-height: 560px) {
   .tl {
     gap: 4px;
     padding: 8px 12px 6px;
@@ -259,10 +249,6 @@
     font-size: 16px;
   }
 
-  .src {
-    display: none;
-  }
-
   .lanes {
     --lb-w: 34px;
 
@@ -272,10 +258,6 @@
 
   .lb {
     font-size: var(--ef-fs-eyebrow);
-  }
-
-  .lb [data-stub='MicroLabel'] {
-    display: none;
   }
 
   .head {

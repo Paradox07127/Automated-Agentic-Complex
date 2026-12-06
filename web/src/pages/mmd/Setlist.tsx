@@ -1,9 +1,9 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import type { MotionPlaylist } from '../../bridge';
 import { gameClips } from '../../design/gameClips.generated';
-import { Btn } from '../../ui';
+import { Btn, SecHead } from '../../ui';
 import { useGameClip } from '../../ui/fx/useGameClip';
-import { Barcode, GameSeg, MicroLabel, YellowKey } from '../../ui/game';
+import { GameSeg, YellowKey } from '../../ui/game';
 import type { Setlist as SetlistState } from './useSetlist';
 import styles from './Setlist.module.css';
 
@@ -50,7 +50,7 @@ function Playing() {
   );
 }
 
-/** 演出列表：舞台下的动作条。连播 / 停止一个黄键，循环、速度两个分段开关；右边是排好的曲目卡，拖动或 ◀ ▶ 排序、移出。 */
+/** 演出列表：舞蹈库下面她的一节。连播 / 停止一个黄键，循环、速度两个分段开关；下面是排好的曲目行，拖动或 ◀ ▶ 排序、移出。 */
 export function Setlist({ who, cards, list, blocked }: SetlistProps) {
   const [drag, setDrag] = useState<number | null>(null);
   const off = blocked;
@@ -78,30 +78,19 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
 
   return (
     <section className={styles.band} aria-label="MMD 列表" data-playlist="">
-      <div className={styles.ctl}>
-        <div className={styles.hdl}>
-          <h3>演出列表</h3>
-          <span className={styles.who}>{who}</span>
-          <span className={styles.micro}>
-            <MicroLabel>SETLIST / DESKTOP</MicroLabel>
-          </span>
-        </div>
-        <div className={styles.keys}>
+      <SecHead title="演出列表" right={<span className={styles.who}>{who}</span>} />
+      <div className={styles.plate} data-theme="dark">
+        <div className={styles.ctl}>
           <YellowKey
-            vertical
             label={now.playing ? '停止' : '连播'}
             icon={now.playing ? 'stop' : 'play'}
-            micro={now.playing ? 'PLAYING' : 'SETLIST'}
             disabled={off != null || (!now.playing && items.length === 0)}
             disabledReason={off ?? '请先将舞蹈加入列表'}
             onClick={list.toggle}
           />
-          <div className={styles.segs}>
-            <GameSeg variant="setting" label="循环" caption="循环" micro="LOOP" options={LOOPS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
-            <GameSeg variant="setting" label="连播速度" caption="速度" micro="SPEED" options={SPEEDS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={String(list.speed)} onChange={(v) => list.setSpeed(Number(v) as MotionPlaylist['speed'])} />
-          </div>
+          <GameSeg variant="setting" label="循环" caption="循环" options={LOOPS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
+          <GameSeg variant="setting" label="连播速度" caption="速度" options={SPEEDS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={String(list.speed)} onChange={(v) => list.setSpeed(Number(v) as MotionPlaylist['speed'])} />
         </div>
-      </div>
       <div className={styles.strip}>
         <div className={styles.sum}>
           <span>
@@ -115,7 +104,7 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
           )}
         </div>
         {cards.length === 0 ? (
-          <p className={styles.ghost}>列表为空：在右侧舞蹈库中点击已同步舞蹈右侧的 ＋ 添加</p>
+          <p className={styles.ghost}>列表为空：点击舞蹈库中已同步舞蹈右侧的 ＋ 添加</p>
         ) : (
           <ol className={styles.track} aria-label="演出曲目">
             {cards.map((c, i) => {
@@ -142,14 +131,9 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
                   onKeyDown={onKey(i)}
                 >
                   <span className={styles.no}>{two(i + 1)}</span>
-                  {on ? <Playing /> : <span className={styles.id}><MicroLabel>{c.id}</MicroLabel></span>}
-                  <span className={styles.nm} title={c.title}>
-                    {c.title}
-                  </span>
+                  <span className={styles.nm}>{c.title}</span>
+                  {on && <Playing />}
                   {c.durationS != null && <span className={styles.d}>{`${c.durationS.toFixed(1)} s`}</span>}
-                  <span className={styles.bars} aria-hidden="true">
-                    <Barcode width={40} height={9} />
-                  </span>
                   <span className={styles.mv}>
                     <Btn variant="text" size="sm" dense label="前移" disabled={off != null || i === 0} disabledReason={off ?? '已位于首位'} onClick={() => list.move(i, -1)}>
                       ◀
@@ -167,9 +151,7 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
           </ol>
         )}
       </div>
-      <span className={styles.corner} aria-hidden="true">
-        <MicroLabel>AGENTIC / MMD</MicroLabel>
-      </span>
+      </div>
     </section>
   );
 }

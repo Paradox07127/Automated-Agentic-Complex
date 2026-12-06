@@ -1,4 +1,4 @@
-import { LoadBar, MicroLabel, StatusLamp } from '../../ui/game';
+import { LoadBar, StatusLamp } from '../../ui/game';
 import styles from './Status.module.css';
 
 export type StatusLine =
@@ -22,7 +22,6 @@ export function Status({ line }: { line: StatusLine }) {
       <span className={styles.l1}>
         <span className={styles.what}>{sync ? `正在同步舞蹈库至 ${line.who}` : line.title ? `正在导入「${line.title}」` : '正在导入'}</span>
         <StatusLamp onDark state="running" label={line.stage} />
-        <MicroLabel>{sync ? 'SYNC' : 'IMPORT'}</MicroLabel>
         <span className={styles.sp} />
         {sync && line.total > 0 && <span className={styles.dn}>{`${line.done}/${line.total}`}</span>}
       </span>

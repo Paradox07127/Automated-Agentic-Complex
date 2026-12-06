@@ -1,251 +1,126 @@
-/* 舞曲库: the search and filter tabs, ▶ dark rows, the empty and failed notes. */
-
-/* The search, then the filter tabs on a dark frosted strip. */
-.find {
-  display: flex;
-  flex: none;
-  gap: 6px;
-  min-width: 0;
-}
-
-.search {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-}
-
+/* 舞蹈库: the section heading with its filter, then one dark row per dance; the selected one opens its inspector under it. */
 .tabs {
+  display: flex;
   flex: none;
-  padding: 4px 6px;
-  background: color-mix(in srgb, var(--ef-hud-row-head) 86%, transparent);
-  backdrop-filter: blur(6px);
 }
 
 .list {
-  position: relative;
   display: flex;
-  flex: 1;
   flex-direction: column;
-  gap: 7px;
-  min-height: 0;
-  margin: 0;
-  padding: 0 10px 2px 0;
-  overflow: hidden auto;
-  list-style: none;
-  scrollbar-color: color-mix(in srgb, var(--ef-text-1) 75%, transparent) transparent;
-  scrollbar-width: thin;
-}
-
-/* ▶ dark row (the voice record row of the game's profile page). */
-.row {
-  position: relative;
-  flex: none;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-text-1) 5%, transparent), transparent 40%), color-mix(in srgb, var(--ef-g-frost) 88%, transparent);
-  color: var(--ef-text-1);
-  backdrop-filter: blur(6px);
-  transition: background-color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
-}
-
-.row:hover {
-  background-color: color-mix(in srgb, var(--ef-g-btn-dark-hover) 92%, transparent);
-}
-
-.row[data-selected] {
-  background-color: color-mix(in srgb, var(--ef-line-strong) 94%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ef-accent) 35%, transparent);
-}
-
-.row[data-selected]::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 1;
-  width: 4px;
-  background: var(--ef-accent);
-}
-
-.hd {
-  display: flex;
-  height: 52px;
-}
-
-.hit {
-  display: flex;
-  flex: 1;
-  align-items: stretch;
+  gap: 6px;
   min-width: 0;
   margin: 0;
   padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  list-style: none;
 }
 
-.hit:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
-}
-
-.lead {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 56px;
-  background: color-mix(in srgb, var(--ef-plate) 92%, transparent);
-  color: var(--ef-text-1);
-}
-
-.row[data-selected] .lead {
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-}
-
-.lead svg {
-  margin-left: 2px;
-}
-
-.frame {
-  position: absolute;
-  inset: 8px;
-  border: 1px solid color-mix(in srgb, var(--ef-on-accent) 40%, transparent);
-}
-
-/* Failed: an orange diamond with !. */
-.fail {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  background: var(--ef-g-reddot);
-  transform: rotate(45deg);
-}
-
-.fail b {
-  color: var(--ef-on-accent);
-  font: 800 11px / 1 var(--ef-font-num);
-  transform: rotate(-45deg);
-}
-
-/* Two lines: the name, its part and why it does not play; then the duration and the marks. */
-.main {
+.row {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  justify-content: center;
-  gap: 4px;
   min-width: 0;
-  padding: 0 14px;
 }
 
-.l1,
-.l2 {
+/* The name, then its tags; a long name wraps instead of being cut. */
+.one {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-
-.l2 {
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
+  min-width: 0;
+  white-space: normal;
 }
 
-/* The name keeps its room; the reason after it is cut first. */
 .nm {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  font: 500 15px / 1.3 var(--ef-font-sans);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  max-width: 100%;
+  margin-right: 6px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
 }
 
 .row:not([data-state='baked']) .nm {
-  color: var(--ef-hud-text-2);
+  opacity: 0.72;
 }
 
-.dur {
-  flex: none;
-  color: var(--ef-text-1);
-  font: 500 13px / 1 var(--ef-font-num);
-}
-
-/* The part of the song this dance is. */
-.role {
-  flex: none;
-  max-width: 7em;
-  overflow: hidden;
-  color: var(--ef-hud-text-2);
-  font: 500 12px / 1 var(--ef-font-sans);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
+.role,
 .chip {
   flex: none;
-  padding: 3px 5px;
-  border: 1px solid color-mix(in srgb, var(--ef-text-1) 35%, transparent);
-  color: var(--ef-track-text);
-  font: 600 10px / 1 var(--ef-font-num);
-  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: var(--ef-r-pill);
+  background: color-mix(in srgb, var(--dr-ink) 12%, transparent);
+  color: color-mix(in srgb, var(--dr-ink) 80%, transparent);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.role {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dr-ink) 30%, transparent);
+}
+
+.chip[data-tone='miss'] {
+  background: var(--ef-g-reddot);
+  color: var(--ef-on-accent);
 }
 
 .why {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ef-hud-text-2);
   font-size: 12px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  font-weight: 400;
+  color: color-mix(in srgb, var(--dr-ink) 70%, transparent);
+  overflow-wrap: anywhere;
 }
 
 .why[data-tone='danger'] {
   color: var(--ef-danger-text);
 }
 
-.deco {
-  display: flex;
-  flex: none;
-  align-items: center;
-  padding: 0 14px 0 6px;
-  color: color-mix(in srgb, var(--ef-text-1) 16%, transparent);
+.fail {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ef-danger);
+  color: var(--dr-ink);
+  font-style: normal;
 }
 
-/* Her list: ＋ when the dance is hers and not in it, its place when it is; empty when she does not have it. */
+.fail b {
+  font: 800 12px / 1 var(--ef-font-num);
+}
+
+.bc {
+  flex: none;
+  width: 64px;
+  height: 12px;
+  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px, currentColor 3px 6px, transparent 6px 7px, currentColor 7px 8px, transparent 8px 11px);
+  opacity: 0.12;
+}
+
+.dur {
+  flex: none;
+  min-width: 34px;
+  color: color-mix(in srgb, var(--dr-ink) 80%, transparent);
+  font: 500 13px / 1 var(--ef-font-num);
+  text-align: right;
+  white-space: nowrap;
+}
+
 .q {
   display: grid;
   flex: none;
   place-items: center;
-  width: 50px;
-  border-left: 1px solid color-mix(in srgb, var(--ef-text-1) 8%, transparent);
+  min-width: 28px;
 }
 
-.q:empty {
-  border-left-color: transparent;
-}
-
-.add,
 .inq {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-}
-
-.inq > :first-child {
   padding: 4px 5px 3px;
   background: var(--ef-accent);
   color: var(--ef-on-accent);
   font: 700 13px / 1 var(--ef-font-num);
 }
 
-/* A failed read: the failed lamp with its reason, then 重试. */
 .err {
   display: flex;
   flex-direction: column;
@@ -257,59 +132,9 @@
   font-size: 13px;
 }
 
-/* 925 × 515: lower rows with only the title and the duration; tabs with the name and the count. */
-@container mmd (max-width: 1100px) or (max-height: 600px) {
-  .list {
-    gap: 4px;
-    padding-right: 6px;
-  }
-
-  .hd {
-    height: 38px;
-  }
-
-  .lead {
-    width: 36px;
-  }
-
-  .lead svg {
-    width: 13px;
-    height: 13px;
-  }
-
-  .main {
-    gap: 8px;
-    padding: 0 8px;
-  }
-
-  .nm {
-    font-size: 13px;
-  }
-
-  .dur {
-    font-size: 12px;
-  }
-
-  .l2,
-  .role,
-  .deco,
-  .add [data-stub='MicroLabel'],
-  .inq [data-stub='MicroLabel'] {
+/* A narrow panel: no barcode. */
+@container op (max-width: 1100px) {
+  .bc {
     display: none;
-  }
-
-  .q {
-    width: 38px;
-  }
-
-  .fail {
-    width: 12px;
-    height: 12px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .row {
-    transition: none;
   }
 }

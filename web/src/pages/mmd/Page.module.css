@@ -1,58 +1,33 @@
-/* MMD page over the training room: left the stage, the timeline and her setlist; right the library and the inspector. */
+/* 角色 › MMD over the training room: the stage and the timeline left, the panel (Panel.module.css) and the rail right, the play bar along the bottom. */
 .page {
-  position: relative;
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-  container: mmd / size;
-  animation: page-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
-}
-
-@keyframes page-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-/* The sizes live on the children: a container query does not reach the container itself. */
-.bars,
-.body {
   --edge: 20px;
-  --gap: 20px;
-  --side: 470px;
-  --tl-h: 178px;
-  --band-h: 158px;
+  --deck-h: 60px;
 }
 
 .bars {
   position: absolute;
   top: 8px;
-  right: var(--edge);
+  right: calc(var(--rail) + var(--gap));
   left: var(--edge);
-  z-index: 3;
+  z-index: 4;
 }
 
-.body {
+/* As wide as the room left of the panel. */
+.left {
   position: absolute;
-  inset: 12px var(--edge) 16px;
+  top: 16px;
+  right: calc(var(--rail) + var(--gap) * 2 + var(--panel-w));
+  bottom: 16px;
+  left: var(--edge);
   z-index: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--side);
-  gap: var(--gap);
-}
-
-.left,
-.side {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
-  min-height: 0;
 }
 
-.side {
-  padding-top: 4px;
+.page[data-deck] .left {
+  bottom: calc(var(--deck-h) + 10px);
 }
 
 /* The stage: the shell draws the live preview in this rect, so nothing here is a control while she is drawn. */
@@ -61,15 +36,13 @@
   flex: 1;
   min-height: 120px;
   overflow: hidden;
-  background: linear-gradient(rgb(255 255 255 / 26%), rgb(255 255 255 / 8%) 58%, rgb(0 0 0 / 4%) 58.4%, rgb(0 0 0 / 2%));
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 55%);
 }
 
 .ticks i {
   position: absolute;
   width: 14px;
   height: 14px;
-  border: 0 solid rgb(255 255 255 / 85%);
+  border: 0 solid color-mix(in srgb, var(--ef-text-1) 28%, transparent);
 }
 
 .ticks i:nth-child(1) {
@@ -114,8 +87,8 @@
   align-items: center;
   gap: 8px;
   padding: 18px 28px;
-  background: rgb(30 30 30 / 80%);
-  color: #fff;
+  background: color-mix(in srgb, var(--ef-hud-row-head) 86%, transparent);
+  color: var(--ef-text-1);
   transform: translate(-50%, -50%);
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
 }
@@ -124,24 +97,26 @@
   font: 700 16px / 1.2 var(--ef-font-sans);
 }
 
-.stage:has(.desk) {
-  background-color: rgb(32 32 32 / 45%);
-}
-
 /* Why there is no preview: top left, as the stage tag. */
 .tag {
   position: absolute;
   top: 18px;
   left: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
+  max-width: 100%;
   padding: 5px 16px 5px 12px;
-  background: rgb(30 30 30 / 74%);
-  color: #fff;
+  background: color-mix(in srgb, var(--ef-hud-row-head) 80%, transparent);
+  color: var(--ef-text-1);
   font-size: var(--ef-fs-caption);
   backdrop-filter: blur(6px);
   clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.tag[data-at='switch'] {
+  top: 52px;
 }
 
 .retry {
@@ -158,25 +133,35 @@
 .tlAt {
   position: relative;
   flex: none;
-  height: var(--tl-h);
+  height: 150px;
 }
 
-/* Her setlist under the timeline (Setlist.module.css fills this box). */
-.bandAt {
-  position: relative;
-  flex: none;
-  height: var(--band-h);
-}
-
-/* The library: the title bar, the status strip, the search and the rows. */
+/* A tab's sections in the panel. */
 .lib {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  min-height: 0;
   color: var(--ef-text-1);
+}
+
+/* The search, then 导入 MMD… at the right. */
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+}
+
+.importKey {
+  display: flex;
+  flex: none;
+  margin-left: auto;
 }
 
 .why {
@@ -187,40 +172,48 @@
   font-size: var(--ef-fs-body);
 }
 
-/* 925 × 515: a narrower side, shorter timeline and setlist. */
-@container mmd (max-width: 1100px) or (max-height: 600px) {
-  .bars,
-  .body {
+/* The play bar across the scene's foot, over the rail's foot too. */
+.deck {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  height: var(--deck-h);
+  padding: 0 calc(var(--edge) + 8px);
+  background: color-mix(in srgb, var(--ef-hud-row-head) 94%, transparent);
+  color: var(--ef-text-1);
+  font-size: var(--ef-fs-caption);
+}
+
+.cap {
+  flex: none;
+  color: var(--ef-hud-text-2);
+  white-space: nowrap;
+}
+
+.note {
+  min-width: 0;
+  color: var(--ef-hud-text-2);
+  overflow-wrap: anywhere;
+}
+
+/* 925 × 515: closer edges, a shorter timeline and bar. */
+@container op (max-width: 1100px) or (max-height: 560px) {
+  .page > * {
     --edge: 10px;
-    --gap: 10px;
-    --side: 330px;
-    --tl-h: 128px;
-    --band-h: 96px;
+    --deck-h: 44px;
   }
 
-  .body {
-    inset: 6px var(--edge) 8px;
-  }
-
-  .left,
-  .side {
+  .left {
+    top: 8px;
     gap: 6px;
   }
 
-  .side {
-    padding-top: 2px;
-  }
-
-  .lib {
-    gap: 6px;
-  }
-
-  /* The title bar keeps the title, the count and 导入 MMD. */
-  .lib > [data-stub='TitleBar'] > [aria-hidden='true'] {
-    display: none;
-  }
-
-  .lib > [data-stub='TitleBar'] > :last-child {
-    margin-left: auto;
+  .tlAt {
+    height: 118px;
   }
 }

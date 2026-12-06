@@ -192,7 +192,7 @@ describe('home right list keys', () => {
       ['回顾', 'memory', { view: 'activity' }],
       ['外观', 'character', { pane: 'look' }],
       ['动作表', 'character', { pane: 'motion' }],
-      ['MMD', 'mmd', {}],
+      ['MMD', 'character', { pane: 'mmd' }],
       ['当日动态', 'overview', { tab: 'char' }],
       ['时间', 'overview', { tab: 'tm' }],
       ['能力', 'settings', { group: 'perm' }],

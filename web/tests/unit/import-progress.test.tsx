@@ -120,12 +120,12 @@ describe('MMD page', () => {
   it('shows any running import on the library strip and disables 导入 MMD', async () => {
     const sink = pushes();
     await mountMmd();
-    const btn = (await screen.findByRole('button', { name: '导入 MMD' })) as HTMLButtonElement;
+    const btn = await screen.findByRole('button', { name: '导入 MMD…' });
     await act(async () => sink.push({ running: true, kind: 'outfit', title: 'SummerMod', stage: 'publish', fraction: 0.9 }));
     const strip = screen.getByRole('status', { name: 'MMD 导入' });
     expect(within(strip).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('90');
     expect(strip.textContent).toContain('正在导入「SummerMod」发布');
-    expect(btn.disabled).toBe(true);
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
     await act(async () => sink.push(IDLE));
     expect(screen.queryByRole('status', { name: 'MMD 导入' })).toBeNull();
   });

@@ -13,7 +13,7 @@ const ITEMS: ReadonlyArray<{ id: RailItem; label: string; icon: IconName }> = [
 ];
 
 export interface RailProps {
-  value: RailItem;
+  value: RailItem | 'mmd';
   /** The current item's 导入 page is open: its cell still goes back to the item's first page. */
   sub?: boolean;
   /** Motion switches wait to be saved: 动作 carries the orange diamond. */
@@ -39,7 +39,7 @@ export function Rail({ value, sub, unsaved, onGo }: RailProps) {
         />
       ))}
       <i className={styles.ruler} aria-hidden="true" />
-      <RailCell label="MMD" icon="radio" onClick={() => navigate({ page: 'mmd' })} />
+      <RailCell label="MMD" icon="radio" current={value === 'mmd'} onClick={() => value !== 'mmd' && navigate({ page: 'character', pane: 'mmd' })} />
     </nav>
   );
 }

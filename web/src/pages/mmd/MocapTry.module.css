@@ -1,0 +1,81 @@
+/* 视频复刻: two sections of setting rows, then the run's key, its result row and the live preview. */
+.pane,
+.done {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  padding: var(--ef-sp-8) var(--ef-sp-8) var(--ef-sp-8);
+  background: color-mix(in srgb, var(--ef-canvas) 92%, transparent);
+  color: var(--ef-text-1);
+}
+
+/* The control column is only as wide as its switch or segments, so a description keeps one line where it fits;
+   where it still does not, it wraps (SRow's `-desc`) instead of ending in an ellipsis. */
+.rows .row[data-stub='SRow'] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* In an auto column a segment shrinks to its text; keep the knob roomy. */
+.rows .row [data-stub='GameSeg'] {
+  min-width: 240px;
+}
+
+.rows [id$='-desc'] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.connect {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: var(--ef-sp-8);
+  margin-top: var(--ef-sp-8);
+}
+
+.source {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+  padding: var(--ef-sp-6);
+  background: color-mix(in srgb, var(--ef-canvas) 60%, transparent);
+}
+
+.thumb {
+  width: 100%;
+  height: 56px;
+  object-fit: cover;
+  background: var(--ef-canvas);
+}
+
+.preview {
+  width: 100%;
+  max-height: 150px;
+  border: 1px solid var(--ef-line);
+  background: var(--ef-canvas);
+  object-fit: contain;
+}

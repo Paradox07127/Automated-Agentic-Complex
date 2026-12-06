@@ -13,7 +13,6 @@ import { ImportPane } from './ImportPane';
 import { doing } from '../../features/character/labels';
 import { ExpressionList } from './ExpressionList';
 import { GenerateTry } from './GenerateTry';
-import { MocapTry } from './MocapTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
 import { Manage } from './Manage';
 import { MotionTable } from './MotionTable';
@@ -83,7 +82,7 @@ export interface OperatorProps {
 export type Pane = 'overview' | 'manage' | 'motion' | 'chain' | 'look' | 'import' | 'voice';
 
 /** The 动作 pane's own tabs. */
-type MotionTab = 'motion' | 'expression' | 'generate' | 'mocap';
+type MotionTab = 'motion' | 'expression' | 'generate';
 
 const PANES: readonly Pane[] = ['overview', 'manage', 'motion', 'chain', 'look', 'import', 'voice'];
 
@@ -226,7 +225,6 @@ export function Operator(p: OperatorProps) {
           { id: 'expression', label: '表情', icon: 'user' },
           { id: 'generate', label: '生成', icon: 'bolt' },
           ...(chains ? [{ id: 'chain', label: '编排', icon: 'hub' as const }] : []),
-          { id: 'mocap', label: '动捕', icon: 'eye' },
         ];
   const tab = at === 'look' && pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
   // 导入 is a key beside its list now, not a tab; the rail keeps lighting the item it was opened from.
@@ -312,10 +310,6 @@ export function Operator(p: OperatorProps) {
           ) : pane === 'motion' && motionTab === 'generate' ? (
             <section className={styles.motions} aria-label="生成试播">
               {unlinked(noAvatar, <GenerateTry character={p.current} toast={p.toast} />)}
-            </section>
-          ) : pane === 'motion' && motionTab === 'mocap' ? (
-            <section className={styles.motions} aria-label="视频动捕">
-              {unlinked(noAvatar, <MocapTry character={p.current} toast={p.toast} />)}
             </section>
           ) : pane === 'motion' ? null : pane === 'chain' ? (
             <section className={styles.chain} aria-label="编排">{unlinked(noAvatar, chains)}</section>

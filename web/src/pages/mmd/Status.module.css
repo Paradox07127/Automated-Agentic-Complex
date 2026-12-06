@@ -53,7 +53,7 @@
 }
 
 /* 925 × 515: one line of words over the bar, no stage name. */
-@container mmd (max-width: 1100px) or (max-height: 600px) {
+@container op (max-width: 1100px) or (max-height: 560px) {
   .status {
     padding: 8px 10px 7px 12px;
   }
@@ -62,8 +62,7 @@
     font-size: 12px;
   }
 
-  .status[role='status'] [data-stub='StatusLamp'],
-  .status [data-stub='MicroLabel'] {
+  .status[role='status'] [data-stub='StatusLamp'] {
     display: none;
   }
 

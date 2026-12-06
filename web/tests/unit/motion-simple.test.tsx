@@ -48,7 +48,7 @@ describe('动作 outside 开发者模式', () => {
   it('has no 编排 tab, no weights and no commit bar, and lists only the motions she has', async () => {
     await mount();
     await within(panel()).findByRole('grid', { name: '全部动作' });
-    expect(tabs()).toEqual(['motion', 'expression', 'generate', 'mocap']);
+    expect(tabs()).toEqual(['motion', 'expression', 'generate']);
     expect(screen.queryByRole('spinbutton')).toBeNull();
     expect(screen.queryByRole('group', { name: '桌面预览' })).toBeNull();
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
@@ -85,7 +85,7 @@ describe('动作 in 开发者模式', () => {
   it('keeps 编排 with its weights and the commit bar', async () => {
     await mount();
     await within(panel()).findByRole('grid', { name: '全部动作' });
-    expect(tabs()).toEqual(['motion', 'expression', 'generate', 'chain', 'mocap']);
+    expect(tabs()).toEqual(['motion', 'expression', 'generate', 'chain']);
     expect(screen.getByRole('group', { name: '桌面预览' })).toBeTruthy();
     expect(motionRow('think')).toBeTruthy();
     await click(within(screen.getByRole('tablist', { name: '角色页签' })).getByRole('tab', { name: /编排/ }));

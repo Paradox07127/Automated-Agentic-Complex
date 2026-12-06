@@ -27,7 +27,7 @@ async function mount() {
   );
   await screen.findByRole('region', { name: 'MMD 舞蹈库' });
   // 导入 MMD stays disabled until her roster is read.
-  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '导入 MMD' }).disabled).toBe(false));
+  await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBeNull());
 }
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
@@ -39,7 +39,7 @@ const chosen = (name: string) => within(sheet()).getByRole('button', { name }).t
 const SLOW = { timeout: 4000 };
 
 async function open() {
-  await click(await screen.findByRole('button', { name: '导入 MMD' }));
+  await click(await screen.findByRole('button', { name: '导入 MMD…' }));
   return screen.findByRole('dialog', { name: '导入 MMD' });
 }
 
@@ -181,11 +181,11 @@ describe('导入 MMD 确认单', () => {
   it('says what a scan failed for and opens no 确认单; a cancelled panel says nothing', async () => {
     const scan = vi.spyOn(bridge.mmd, 'scan').mockResolvedValue({ ok: false, reason: 'bad_zip', detail: 'x' });
     await mount();
-    await click(screen.getByRole('button', { name: '导入 MMD' }));
+    await click(screen.getByRole('button', { name: '导入 MMD…' }));
     await waitFor(() => expect(document.querySelector('[data-motion-import]')?.textContent).toBe('未能解析此 MMD 工程：压缩包无法读取或存在路径安全风险'));
     expect(screen.queryByRole('dialog')).toBeNull();
     scan.mockResolvedValue({ ok: false, reason: 'cancelled' });
-    await click(screen.getByRole('button', { name: '导入 MMD' }));
+    await click(screen.getByRole('button', { name: '导入 MMD…' }));
     await waitFor(() => expect(document.querySelector('[data-motion-import]')).toBeNull());
   });
 
@@ -233,11 +233,11 @@ describe('导入 MMD 确认单', () => {
     install({ capabilities: { filesOrFolderPicker: false } });
     const scan = vi.spyOn(bridge.mmd, 'scan');
     await mount();
-    await click(screen.getByRole('button', { name: '导入 MMD' }));
+    await click(screen.getByRole('button', { name: '导入 MMD…' }));
     await click(screen.getByRole('menuitem', { name: '选择文件夹' }));
     expect(scan).toHaveBeenLastCalledWith({ folder: true });
     await click(within(await screen.findByRole('dialog', { name: '导入 MMD' })).getByRole('button', { name: '取消' }));
-    await click(screen.getByRole('button', { name: '导入 MMD' }));
+    await click(screen.getByRole('button', { name: '导入 MMD…' }));
     await click(screen.getByRole('menuitem', { name: '选择文件' }));
     expect(scan).toHaveBeenLastCalledWith({ folder: false });
   });

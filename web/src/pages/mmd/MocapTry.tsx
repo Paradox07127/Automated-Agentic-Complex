@@ -1,5 +1,5 @@
-// 角色页 动作 →「动捕」: pick a local video, run the external mocap service + V3 anime retarget, and preview on stage.
-import { useEffect, useRef, useState } from 'react';
+// MMD ›「视频复刻」: follow a shared screen live or pick a local video, run the external mocap service + anime retarget, and preview on stage.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   getBridge,
   type MocapCaptureOptions,
@@ -12,9 +12,10 @@ import type { Toast } from '../../features/character/feedback';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { switchRoute } from '../../shell/switches';
-import { Btn, Switch } from '../../ui';
+import { Btn, SecHead, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
-import { failed } from './operatorScene';
+import { failed } from '../character/operatorScene';
+import rowStyles from '../character/SettingRows.module.css';
 import styles from './MocapTry.module.css';
 
 export interface MocapTryProps {
@@ -114,17 +115,22 @@ export function MocapTry(p: MocapTryProps) {
 
   useEffect(() => {
     live.current = true;
+    return () => {
+      live.current = false;
+      stopLiveStream(true);
+    };
+  }, []);
+
+  // With the plug-in off the tab only offers 去开启: nothing is read.
+  useEffect(() => {
+    if (!enabled) return;
     getBridge()
       .services.read()
       .then(
         (records) => live.current && setOff(records.mocap.mode === 'off'),
         () => live.current && setOff(false),
       );
-    return () => {
-      live.current = false;
-      stopLiveStream(true);
-    };
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     stopLiveStream(true);
@@ -320,7 +326,7 @@ export function MocapTry(p: MocapTryProps) {
   if (!enabled) {
     return (
       <div className={styles.connect} data-mocap="plugin-off">
-        <YellowKey label="去开启" icon="sync" micro="Motion capture" onClick={() => navigate(switchRoute('motion_capture'))} />
+        <YellowKey label="去开启" icon="sync" onClick={() => navigate(switchRoute('motion_capture'))} />
       </div>
     );
   }
@@ -328,67 +334,94 @@ export function MocapTry(p: MocapTryProps) {
   if (off) {
     return (
       <div className={styles.connect} data-mocap="off">
-        <YellowKey label="去连接" icon="sync" micro="Mocap service" onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_mocap' })} />
+        <YellowKey label="去连接" icon="sync" onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_mocap' })} />
       </div>
     );
   }
 
   const busy = now.phase === 'busy';
+  const file = sourceMode === 'file';
+  const row = (id: string, title: string, desc: string | undefined, control: ReactNode, children?: ReactNode) => (
+    <SRow id={id} title={title} desc={desc} className={`${rowStyles.row} ${styles.row}`} control={control}>
+      {children}
+    </SRow>
+  );
+  const toggle = (id: string, title: string, desc: string | undefined, on: boolean, set: (v: boolean) => void) =>
+    row(id, title, desc, <Switch checked={on} label={title} disabled={file && busy} onChange={set} />);
   return (
     <div className={styles.pane} data-mocap="">
-      <div className={styles.row}>
-        <span className={styles.label}>视频来源</span>
-        <GameSeg
-          variant="setting"
-          label="视频来源"
-          value={sourceMode}
-          options={SOURCE_OPTIONS}
-          disabled={busy || liveActive}
-          onChange={(v) => setSourceMode(v as SourceMode)}
-        />
+      <SecHead title="视频来源" />
+      <div className={styles.rows} data-theme="dark">
+        {row(
+          'mocap_source',
+          '来源',
+          '跟屏幕上在放的视频，或读视频文件',
+          <GameSeg variant="setting" label="视频来源" value={sourceMode} options={SOURCE_OPTIONS} disabled={busy || liveActive} onChange={(v) => setSourceMode(v as SourceMode)} />,
+        )}
+        {file
+          ? row(
+              'mocap_video',
+              '视频文件',
+              video ? video.displayName : '未选择视频',
+              <Btn variant="secondary" disabled={busy} onClick={pickVideo}>
+                选择视频…
+              </Btn>,
+            )
+          : row(
+              'mocap_screen',
+              '共享画面',
+              '选择一块屏幕或一个网页窗口',
+              <Btn variant="secondary" disabled={liveActive || loadingSources} onClick={refreshSources}>
+                {loadingSources ? '刷新中' : '刷新画面'}
+              </Btn>,
+              sources.length > 0 && (
+                <div className={styles.sources} role="listbox" aria-label="可共享的屏幕与窗口">
+                  {sources.map((src) => {
+                    const selected = selectedSourceId === src.id;
+                    return (
+                      <div key={src.id} className={styles.source} role="option" aria-selected={selected}>
+                        {src.thumbnailDataUrl && <img className={styles.thumb} src={src.thumbnailDataUrl} alt="" />}
+                        <Btn
+                          size="sm"
+                          variant={selected ? 'secondary' : 'ghost'}
+                          pressed={selected}
+                          disabled={liveActive}
+                          disabledReason="实时跟跳中不可切换画面"
+                          onClick={() => setSelectedSourceId(src.id)}
+                        >
+                          {src.name}
+                        </Btn>
+                      </div>
+                    );
+                  })}
+                </div>
+              ),
+            )}
+      </div>
+      <SecHead title="识别" />
+      <div className={styles.rows} data-theme="dark">
+        {toggle('mocap_hands', '3D 手指', '识别手指动作，慢一些', includeHands, setIncludeHands)}
+        {toggle('mocap_face', '表情与眼神', '跟着视频里的人做表情、看方向', includeFace, setIncludeFace)}
+        {toggle('mocap_anime', '二次元修正', '按二次元角色的身形修正动作', animeStyle, setAnimeStyle)}
+        {file &&
+          row(
+            'mocap_engine',
+            '识别方式',
+            '高精度要连接显卡服务',
+            <GameSeg variant="setting" label="识别方式" value={engine} options={ENGINE_OPTIONS} disabled={busy} onChange={(v) => setEngine(v as MocapEngine)} />,
+          )}
       </div>
 
-      {sourceMode === 'live' ? (
+      {!file ? (
         <>
-          <div className={styles.row}>
-            <span className={styles.label}>选择共享画面（屏幕或网页窗口）</span>
-            <Btn disabled={liveActive || loadingSources} onClick={refreshSources}>
-              {loadingSources ? '刷新中' : '刷新画面'}
-            </Btn>
-          </div>
-          {sources.length > 0 && (
-            <div className={styles.sources} role="listbox" aria-label="可共享的屏幕与窗口">
-              {sources.map((src) => {
-                const selected = selectedSourceId === src.id;
-                return (
-                  <div key={src.id} className={styles.source} role="option" aria-selected={selected}>
-                    {src.thumbnailDataUrl && <img className={styles.thumb} src={src.thumbnailDataUrl} alt="" />}
-                    <Btn
-                      size="sm"
-                      variant={selected ? 'secondary' : 'ghost'}
-                      pressed={selected}
-                      disabled={liveActive}
-                      disabledReason="实时跟跳中不可切换画面"
-                      onClick={() => setSelectedSourceId(src.id)}
-                    >
-                      {src.name}
-                    </Btn>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          <div className={styles.toggles}>
-            <Switch size="compact" checked={includeHands} label="3D 手指" onChange={setIncludeHands} />
-            <Switch size="compact" checked={includeFace} label="表情与眼神" onChange={setIncludeFace} />
-            <Switch size="compact" checked={animeStyle} label="二次元修正" onChange={setAnimeStyle} />
-          </div>
           <video ref={videoRef} className={styles.preview} hidden={!liveActive} muted playsInline aria-label="实时共享画面预览" />
           <div className={styles.keys}>
             {liveActive ? (
               <WhiteCapsule label="停止跟跳" icon="stop" size="lg" onClick={() => stopLiveStream(true)} />
             ) : (
-              <YellowKey label="开始实时跟跳" icon="bolt" micro="Live 1:1" onClick={() => void startLive()} />
+              <Btn variant="primary" icon="bolt" onClick={() => void startLive()}>
+                开始实时跟跳
+              </Btn>
             )}
           </div>
           {liveStats && (
@@ -408,21 +441,6 @@ export function MocapTry(p: MocapTryProps) {
         </>
       ) : (
         <>
-          <div className={styles.row}>
-            <span className={styles.file}>{video ? video.displayName : '未选择视频'}</span>
-            <Btn disabled={busy} onClick={pickVideo}>
-              选择视频
-            </Btn>
-          </div>
-          <div className={styles.row}>
-            <span className={styles.label}>推理引擎</span>
-            <GameSeg variant="setting" label="动捕推理引擎" value={engine} options={ENGINE_OPTIONS} disabled={busy} onChange={(v) => setEngine(v as MocapEngine)} />
-          </div>
-          <div className={styles.toggles}>
-            <Switch size="compact" checked={includeHands} label="3D 手指" disabled={busy} onChange={setIncludeHands} />
-            <Switch size="compact" checked={includeFace} label="表情与眼神" disabled={busy} onChange={setIncludeFace} />
-            <Switch size="compact" checked={animeStyle} label="二次元修正" disabled={busy} onChange={setAnimeStyle} />
-          </div>
           {busy ? (
             <LoadBar fraction={0} name="提取动捕" indeterminate />
           ) : now.phase === 'done' ? (
@@ -439,7 +457,9 @@ export function MocapTry(p: MocapTryProps) {
             </div>
           ) : (
             <div className={styles.keys}>
-              <YellowKey label="开始提取" icon="bolt" micro="Capture" disabled={!canCapture} onClick={capture} />
+              <Btn variant="primary" disabled={!canCapture} disabledReason="请先选择视频" onClick={capture}>
+                开始提取
+              </Btn>
             </div>
           )}
           {now.phase === 'failed' && (

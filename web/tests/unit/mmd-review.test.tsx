@@ -65,8 +65,7 @@ async function mount() {
 }
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
-const timeline = () => screen.getByRole('region', { name: '时间线' });
-const desk = (name: '桌面播放' | '停止桌面播放') => within(timeline()).queryByRole('button', { name }) as HTMLButtonElement | null;
+const desk = (name: '桌面播放' | '停止桌面播放') => within(screen.getByRole('group', { name: '桌面演出' })).queryByRole('button', { name }) as HTMLButtonElement | null;
 
 /** Loops mmd_a on the desktop, as 循环 then 桌面播放 do. */
 async function loopA() {
@@ -82,7 +81,7 @@ describe('MMD · 停止桌面播放 belongs to the loop it stops', () => {
     await loopA();
     await m.runtime({ avatar: 'stopped' });
     expect(desk('停止桌面播放')).toBeNull();
-    expect(desk('桌面播放')!.disabled).toBe(true);
+    expect(desk('桌面播放')!.getAttribute('aria-disabled')).toBe('true');
     await m.runtime();
     expect(desk('停止桌面播放')).toBeNull();
   });
@@ -109,9 +108,9 @@ describe('MMD · 停止桌面播放 belongs to the loop it stops', () => {
     const m = await mount();
     await loopA();
     await m.runtime({ switching: true });
-    expect(desk('停止桌面播放')!.disabled).toBe(true);
+    expect(desk('停止桌面播放')!.getAttribute('aria-disabled')).toBe('true');
     expect(desk('停止桌面播放')!.title).toBe('角色切换中');
-    expect((screen.getByRole('button', { name: '导入 MMD' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBe('true');
   });
 });
 
