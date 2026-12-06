@@ -68,7 +68,7 @@ class IndexTest(unittest.TestCase):
     def test_a_failed_fetch_or_bad_document_keeps_the_last_good_index(self):
         files = listing([entry()])
         index = self.index(files)
-        for broken, reason in (({}, "fetch"), ({INDEX_URL: b"{"}, "document"),
+        for broken, reason in (({}, "unpublished"), ({INDEX_URL: b"{"}, "document"),
                                ({INDEX_URL: files[INDEX_URL].replace(b"endfield-component-index/v1", b"other")},
                                 "document")):
             with self.subTest(reason=reason):
@@ -76,6 +76,21 @@ class IndexTest(unittest.TestCase):
                 index.refresh()
                 self.assertEqual((index.status()["state"], index.status()["reason"]), ("failed", reason))
                 self.assertEqual([e["id"] for e in index.entries()], ["engine.gsv"])
+
+    def test_an_index_the_server_does_not_have_is_unpublished_and_a_lost_connection_is_fetch(self):
+        files = listing([entry()])
+        index = self.index(files)
+        index._opener = FakeOpener({})
+        index.refresh()
+        self.assertEqual((index.status()["state"], index.status()["reason"]), ("failed", "unpublished"))
+        self.assertEqual([e["id"] for e in index.entries()], ["engine.gsv"])
+
+        class Offline:
+            def open(self, request, timeout=None):
+                raise urllib.error.URLError("no route")
+        index._opener = Offline()
+        index.refresh()
+        self.assertEqual((index.status()["state"], index.status()["reason"]), ("failed", "fetch"))
 
     def test_a_bad_entry_fails_the_whole_index(self):
         for bad, reason in ((entry(url="http://components.example/x.tar.gz"), "entry:engine.gsv"),

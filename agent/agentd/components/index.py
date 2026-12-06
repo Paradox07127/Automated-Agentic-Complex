@@ -5,6 +5,7 @@ import http.client
 import json
 import re
 import threading
+import urllib.error
 import urllib.request
 
 SCHEMA = "endfield-component-index/v1"
@@ -107,7 +108,9 @@ class Index:
             self._set("loading", None)
             try:
                 raw = self._get(self.url)
-            except (OSError, http.client.HTTPException):  # urllib.error.URLError and HTTPError are OSErrors
+            except urllib.error.HTTPError as error:
+                return self._set("failed", "unpublished" if error.code == 404 else "fetch")
+            except (OSError, http.client.HTTPException):  # urllib.error.URLError is an OSError
                 return self._set("failed", "fetch")
             try:
                 entries = parse(raw)

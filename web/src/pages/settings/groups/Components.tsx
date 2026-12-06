@@ -216,27 +216,30 @@ export function ComponentLine({ c, row, info }: { c: Components; row: ComponentR
   );
 }
 
-/** 组件: every component but the voice engine, with the index state and 刷新 on the head. */
+/** 组件: every component but the voice engine, with the index state and 刷新 on the head while an index is set and published. */
 export function ComponentsSection({ c }: { c: Components }) {
   const { ro } = useSettings();
-  const urlSet = c.body?.index.url_set ?? false;
+  const index = c.body?.index;
+  const catalog = index !== undefined && index.url_set && index.reason !== 'unpublished';
   return (
     <SetSection
       title="组件"
       right={
+        catalog && (
         <span className={styles.head}>
           <span className={styles.state} data-bad={c.failed || c.body?.index.state === 'failed' || undefined}>{c.failed ? '读取失败' : indexText(c.body)}</span>
           <Btn
             size="sm"
             icon="refresh"
             loading={c.busy === '刷新'}
-            disabled={ro || c.busy !== null || !urlSet}
-            disabledReason={!urlSet ? '未配置组件目录' : '当前不可操作'}
+            disabled={ro || c.busy !== null}
+            disabledReason="当前不可操作"
             onClick={() => void c.act('刷新', refreshComponents)}
           >
             刷新
           </Btn>
         </span>
+        )
       }
     >
       {c.rows.filter((row) => row.id !== VOICE_ENGINE).map((row) => <ComponentLine key={row.id} c={c} row={row} />)}

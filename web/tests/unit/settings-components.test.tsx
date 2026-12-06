@@ -129,6 +129,20 @@ describe('settings › 服务 › 组件', () => {
     expect(again.request.mock.calls.filter(([m, p]) => m === 'POST' && p === '/components/refresh')).toHaveLength(0);
   });
 
+  it('shows no index state or 刷新 while no index is set or published, and names a lost connection', async () => {
+    const used = [{ id: 'harness.pi', version: '1.4.0', bytes: 117377619, source: 'bundle' as const }];
+    for (const index of [{ state: 'failed' as const, reason: 'unpublished', at: null, url_set: true }, { state: 'absent' as const, reason: null, at: null, url_set: false }]) {
+      await draw([sequence([{ store: { installed: [] }, index, available: [], jobs: [] }])], used);
+      expect(within(section()).queryByText(/读取|未配置|无法/)).toBeNull();
+      expect(within(section()).queryByRole('button', { name: '刷新' })).toBeNull();
+      expect(row('Pi 运行时')).toBeTruthy();
+      cleanup();
+    }
+    await draw([sequence([{ store: { installed: [] }, index: { state: 'failed', reason: 'fetch', at: null, url_set: true }, available: [], jobs: [] }])], used);
+    expect(within(section()).getByText('读取失败：无法连接')).toBeTruthy();
+    expect(within(section()).getByRole('button', { name: '刷新' })).toBeTruthy();
+  });
+
   it('names a component the shell uses that the index does not name', async () => {
     await draw([sequence([{ ...componentsBody(), available: [] }])], [{ id: 'harness.pi', version: '1.0.0', bytes: 113e6, source: 'bundle' }]);
     expect(row('Pi 运行时')).toBeTruthy();
