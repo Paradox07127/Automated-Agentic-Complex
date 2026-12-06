@@ -2,9 +2,10 @@
 the server also answers GET /set_gpt_weights, GET /metrics and POST /tts with stream: true as gsv_server does.
 
 The first argument picks the program: "server" or "sidecar". Environment:
-FAKE_GSV_RECORD     a file that gets one JSON line per start, {"who", "pid", "argv"}, and per /tts request ("tts", with
-                    its "body") and per stream the client left ("tts-disconnected")
+FAKE_GSV_RECORD     a file that gets one JSON line per start, {"who", "pid", "argv", "at"}, and per /tts request
+                    ("tts", with its "body") and per stream the client left ("tts-disconnected"); "at" is time.time()
 FAKE_GSV_DEVICES    what --list-devices prints
+FAKE_GSV_LIST_S     seconds --list-devices takes before it records and prints
 FAKE_GSV_SERVER_EXIT  set: the server prints a load error and exits 1, as when the default voice fails to load
 FAKE_GSV_SIDECAR_NEVER_READY  set: the sidecar's /health keeps saying ready: false
 FAKE_GSV_TTS_STATUS  an HTTP status /tts answers with a sidecar error instead of audio
@@ -33,7 +34,8 @@ def record(who, **extra):
     path = os.environ.get("FAKE_GSV_RECORD")
     if path:
         with open(path, "a", encoding="utf-8") as file:
-            file.write(json.dumps({"who": who, "pid": os.getpid(), "argv": sys.argv[2:], **extra}) + "\n")
+            file.write(json.dumps({"who": who, "pid": os.getpid(), "argv": sys.argv[2:], "at": time.time(), **extra})
+                       + "\n")
 
 
 def segment_pcm(index):
@@ -146,6 +148,7 @@ def server(argv):
             sys.exit(2)
         i += 1
     if list_devices:
+        time.sleep(float(os.environ.get("FAKE_GSV_LIST_S", "0")))
         record("list-devices")
         print(os.environ.get("FAKE_GSV_DEVICES", "ggml devices (0):"))
         return

@@ -144,6 +144,9 @@ class VoiceProvider:
     def set_muted(self, muted):
         """Updates the provider's muted state; remote and no-voice providers keep nothing to stop."""
 
+    def warm(self):
+        """Readies the engine for the bound voice's first line; nothing by default."""
+
     def close(self):
         """Stops what the provider runs, at agentd's shutdown; nothing by default."""
 

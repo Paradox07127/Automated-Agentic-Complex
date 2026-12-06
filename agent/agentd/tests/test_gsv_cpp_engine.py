@@ -885,6 +885,46 @@ class SwitchTest(Case):
         self.assertIs(self.server.speech, relay)
         self.assertEqual(self.probed, [old], "probed once, at startup")
 
+    def kept_voice(self, processes):
+        """Her voice once the base model is ready and its engine runs on processes."""
+        voice = self.server.voice
+        voice.base = voice.speech.engine.base = self.base
+        voice.processes = voice.speech.engine.processes = processes
+        return voice
+
+    def warmed(self):
+        """Waits until no warm-up thread runs."""
+        support.until(self, lambda: not any(t.name == "gsv-cpp-warm" for t in threading.enumerate()))
+
+    def test_a_switch_between_gsv_cpp_characters_warms_the_new_voice_once(self):
+        self.start("voiced")
+        server = Server(self, wav_header() + bytes(4800))
+        self.kept_voice(Ready(server.url))
+        self.assertTrue(self.server.set_character("another"))
+        self.warmed()
+        self.assertEqual(server.requests.count(("POST", "/tts")), 1)
+        self.assertEqual([path for method, path in server.requests if path.startswith("/set_gpt_weights")],
+                         [f"/set_gpt_weights?weights_path={self.voice_name(cid='another')}"])
+
+    def test_a_switch_warms_nothing_when_her_first_clause_already_waits_for_the_engine(self):
+        self.start("voiced")
+        server = Server(self, wav_header() + bytes(4800))
+        processes = Starting(server.url)
+        relay = self.kept_voice(processes).speech
+        switch_id = self.server.prepare_switch("another")[1]["switch_id"]
+        self.assertEqual(self.server.commit_switch(switch_id)[0], 200)
+        request = ClauseRequest("你好。", relay.character, relay.language, {}, None, int(time.time() * 1000) + 60000, {},
+                                package=relay.package)
+        stream = relay.engine.synthesize_clause(request)
+        self.addCleanup(stream.close)
+        line = threading.Thread(target=list, args=(stream,), daemon=True)
+        line.start()
+        support.until(self, lambda: len(processes.waiting) == 2, message="the warm-up and the clause wait for the engine")
+        processes.ready()
+        line.join(10)
+        self.warmed()
+        self.assertEqual(server.requests.count(("POST", "/tts")), 1, "only the clause's")
+
     def test_under_gsv_api_a_switch_follows_whether_she_has_her_interface_voice(self):
         self.server.bindings = ProviderTest.bindings(self, "gsv_api")
         self.args = ProviderTest.args(self, tts_api_url="http://127.0.0.1:9880", tts_api_ensure_host=None,

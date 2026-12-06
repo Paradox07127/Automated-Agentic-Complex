@@ -115,18 +115,27 @@ class GsvCppProcessesTest(unittest.TestCase):
             return []
         return [json.loads(line) for line in self.record.read_text(encoding="utf-8").splitlines()]
 
+    def started(self, who):
+        """The record of the one start of who."""
+        [start] = [start for start in self.starts() if start["who"] == who]
+        return start
+
+    def whos(self):
+        """Who started, sorted: the sidecar, the device listing and gsv_server start side by side."""
+        return sorted(start["who"] for start in self.starts())
+
     def wait_state(self, procs, state, timeout=30):
         status = procs.wait_for(lambda status: status.state == state, timeout)
         self.assertIsNotNone(status, procs.status())
         return status
 
-    def test_starts_sidecar_then_server_and_stop_ends_both(self):
+    def test_starts_sidecar_and_server_and_stop_ends_both(self):
         procs = self.make()
         procs.start()
         status = self.wait_state(procs, READY)
         self.assertEqual(status.device, "gpu:1")
-        self.assertEqual([start["who"] for start in self.starts()], ["list-devices", "sidecar", "server"])
-        sidecar, server = self.starts()[1:]
+        self.assertEqual(self.whos(), ["list-devices", "server", "sidecar"])
+        sidecar, server = self.started("sidecar"), self.started("server")
         self.assertEqual((sidecar["pid"], server["pid"]), (status.sidecar_pid, status.server_pid))
         flags = server["argv"]
 
@@ -152,14 +161,21 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.assertFalse(alive(status.server_pid))
         self.assertFalse(alive(status.sidecar_pid))
 
-    def test_sidecar_never_ready_fails_without_starting_the_server(self):
+    def test_the_sidecar_starts_while_the_devices_are_listed(self):
+        procs = self.make(FAKE_GSV_LIST_S="1")
+        procs.start()
+        self.wait_state(procs, READY)
+        self.assertLess(self.started("sidecar")["at"], self.started("list-devices")["at"],
+                        "started before the listing ended")
+
+    def test_sidecar_never_ready_fails_and_ends_the_server_started_beside_it(self):
         procs = self.make(FAKE_GSV_SIDECAR_NEVER_READY="1")
         procs.SIDECAR_READY_S = 1.0
         procs.start()
         status = self.wait_state(procs, FAILED)
         self.assertTrue(status.reason.startswith("sidecar_not_ready"), status.reason)
-        self.assertEqual([start["who"] for start in self.starts()], ["list-devices", "sidecar"])
-        self.assertTrue(gone_within([self.starts()[1]["pid"]], 5))
+        self.assertEqual(self.whos(), ["list-devices", "server", "sidecar"], "gsv_server does not wait for the sidecar")
+        self.assertTrue(gone_within([self.started("sidecar")["pid"], self.started("server")["pid"]], 5))
 
     def test_server_crash_restarts_both(self):
         procs = self.make()
@@ -172,8 +188,7 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.assertNotEqual(second.sidecar_pid, first.sidecar_pid)
         self.assertNotEqual(second.token, first.token)
         self.assertTrue(gone_within([first.server_pid, first.sidecar_pid], 5))
-        self.assertEqual([start["who"] for start in self.starts()],
-                         ["list-devices", "sidecar", "server", "sidecar", "server"])
+        self.assertEqual(self.whos(), ["list-devices", "server", "server", "sidecar", "sidecar"])
 
     def test_no_status_is_ready_without_a_url_through_a_crash_and_a_stop(self):
         procs = self.make()
@@ -224,7 +239,7 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.addCleanup(procs.stop)
         procs.start()
         self.wait_state(procs, READY)
-        flags = self.starts()[2]["argv"]
+        flags = self.started("server")["argv"]
         self.assertEqual([flags[i + 1] for i, value in enumerate(flags) if value == "--allow-path"],
                          [str(Path.cwd() / "voice-base"), str(Path.cwd() / "library")])
 
@@ -248,7 +263,7 @@ class GsvCppProcessesTest(unittest.TestCase):
             stopper.join(30)
         self.assertEqual(procs.status().state, STOPPED)
         self.assertIsNone(procs.wait_for(lambda status: status.sidecar_pid is not None, 2), procs.status())
-        self.assertEqual([start["who"] for start in self.starts()], ["list-devices", "sidecar", "server"])
+        self.assertEqual(self.whos(), ["list-devices", "server", "sidecar"])
         self.assertTrue(gone_within([start["pid"] for start in self.starts()], 5))
 
     def test_both_exit_when_agentd_dies(self):

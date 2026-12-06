@@ -97,7 +97,8 @@ class CharacterSwitchMixin:
                 for line in tuple(self._live_lines):  # a line taken in since the cut was made for the old character
                     line.set()
                 self._swap_held(cid, mouth)
-        self._follow_voice()
+        if self._follow_voice():
+            self.voice.warm()
         return True
 
     def _new_mouth(self, cid):
@@ -212,9 +213,9 @@ class CharacterSwitchMixin:
         """After a switch, outside the switch and mouth locks: a voice built for another engine than the on-screen
         character's binding asks for, or one that speaks while the provider cannot speak her or the other way round,
         is rebuilt for her and the old one closed; otherwise the voice stays, which _swap_held retargeted. Whether she
-        speaks follows her voice now, which a saved interface voice gives or takes."""
+        speaks follows her voice now, which a saved interface voice gives or takes. Whether the voice stayed."""
         if self.rebuild_voice is None:
-            return
+            return True
         with self._voice_lock:
             with self._switch_lock:
                 self.character_voice_enabled = self.bindings.voice(self.character) is not None
@@ -222,7 +223,7 @@ class CharacterSwitchMixin:
             held = voice.reason if isinstance(voice, NoVoice) and voice.reason.startswith("unsupported:") else None
             if self.bindings.provider(self.character) == self.voice_kind \
                     and unsupported(self.bindings, self.character) == held:
-                return
+                return True
             old, relay = self.voice, self.speech
             self.rebuild_voice(self.character)
             # Closed once replaced, so no new line starts the old engine again; a line it speaks now ends text only.
@@ -232,6 +233,7 @@ class CharacterSwitchMixin:
             elif self.speech is not None:  # the /events streams see it now and end, so their hosts ask for /speech
                 with self.registry.cv:
                     self.registry.cv.notify_all()
+        return False
 
     def prepare_switch(self, cid):
         """POST /character/prepare:(status, body). Every check passes before anything changes; then the
@@ -281,7 +283,8 @@ class CharacterSwitchMixin:
                     detail = exception_detail(error)
                     LOG.error("character commit to %s failed: %s", switch["to"], detail)
                     return 500, {"error": "commit_failed", "detail": detail}
-        self._follow_voice()
+        if self._follow_voice():
+            self.voice.warm()
         return 200, dict(done)
 
     def abort_switch(self, switch_id):

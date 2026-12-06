@@ -1,8 +1,9 @@
 """The local gsv.cpp engine's two processes: text_sidecar.py (G2P over HTTP) and gsv_server (synthesis over HTTP), both
 on free loopback ports, started, watched, restarted and stopped from one supervisor thread.
 
-Order: gsv_server --list-devices once per GsvCppProcesses, then the sidecar until its /health says ready, then
-gsv_server pointed at it until its /health says the engine is ready. Either one exiting restarts both after a backoff;
+Order: the sidecar, then gsv_server --list-devices once per GsvCppProcesses while the sidecar starts, then gsv_server
+pointed at the sidecar without waiting for it; ready once the sidecar's /health says ready and gsv_server's says its
+engine is ready and the sidecar answers. Either one exiting restarts both after a backoff;
 too many crashes in a row, a /health that never turns ready or a program that cannot be started is final (failed)
 until the next start(). Both get agentd's pid as --parent-pid and exit when agentd does."""
 from collections import namedtuple
@@ -62,6 +63,7 @@ class _Stopped(Exception):
 
 class GsvCppProcesses:
     POLL_S = 0.5
+    READY_POLL_S = 0.05  # seconds between /health asks while a process starts
     HEALTH_S = 1.0  # seconds for one GET /health
     LIST_S = 30.0  # seconds for gsv_server --list-devices
     SIDECAR_READY_S = 180.0  # the sidecar's own /g2p waits as long for its warm-up (text_sidecar.py:163)
@@ -142,9 +144,6 @@ class GsvCppProcesses:
         try:
             for directory in (self.root, self.root / "logs", self.root / "work", self.root / "tmp"):
                 make_private_dir(directory)
-            if self._device is None:
-                self._device = choose_device(self._list_devices())
-                self._set(device=self._device)
             while True:
                 procs, ready_at = {}, []
                 try:
@@ -186,8 +185,12 @@ class GsvCppProcesses:
             plain_path(self.sidecar_python), "-I", "-B", "-X", "utf8", plain_path(self.sidecar_script),
             "--host", HOST, "--port", str(sidecar_port), "--parent-pid", str(os.getpid())])
         self._set(sidecar_pid=procs["sidecar"].pid)
-        self._await(stop, procs, sidecar_port, lambda body: body.get("ok") is True and body.get("ready") is True,
-                    self.SIDECAR_READY_S, "sidecar")
+        if self._device is None:
+            self._device = choose_device(self._list_devices())
+            self._set(device=self._device)
+        # gsv_server loads its default voice without the sidecar and only logs whether it answers
+        # (gsv_server.cpp:602-629); its /health asks it each time (:945). The sidecar listens before it warms up
+        # (text_sidecar.py:217-218).
         port, token = _free_port(), secrets.token_urlsafe(32)
         procs["server"] = self._spawn("server", self._server_argv(
             "--models", plain_path(self.models_dir), "--device", self._device, "--host", HOST, "--port", str(port),
@@ -195,6 +198,8 @@ class GsvCppProcesses:
             "--allow-path", plain_path(self.models_dir), "--allow-path", plain_path(self.library_dir),
             "--log-dir", plain_path(self.root / "logs"), "--parent-pid", str(os.getpid())))
         self._set(server_pid=procs["server"].pid)
+        self._await(stop, procs, sidecar_port, lambda body: body.get("ok") is True and body.get("ready") is True,
+                    self.SIDECAR_READY_S, "sidecar")
         self._await(stop, procs, port, lambda body: body.get("ok") is True and body.get("engine") == "ready"
                     and body.get("sidecar") is True, self.SERVER_READY_S, "server")
         ready_at.append(time.monotonic())
@@ -258,7 +263,7 @@ class GsvCppProcesses:
                 return
             if time.monotonic() >= deadline:
                 raise _Ended(f"{name}_not_ready{_tail(procs[name].out_path)}", final=True)
-            if stop.wait(self.POLL_S):
+            if stop.wait(self.READY_POLL_S):
                 raise _Stopped
 
     def _check_exits(self, procs):
