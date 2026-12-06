@@ -29,7 +29,7 @@ export interface RosterProps {
 export const pad2 = (n: number) => String(n).padStart(2, '0');
 const MB = 1024 ** 2;
 /** A package's size: whole MB, GB with one decimal from 1 GB. */
-const sizeText = (bytes: number) => (bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);
+export const sizeText = (bytes: number) => (bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);
 
 /** 全部角色：三列角色卡，头像、幽灵编号、右上角包大小和底部名字条，当前角色底边黄条、名字变黄；点别的角色发起切换，悬停时右上角换成导出和 ✕ 卸载，最后一格斜纹「导入角色」。 */
 export function Roster({ characters, current, pending, offline, importing = false, onPick, onImport, onImportFolder, onRemove, onExport, listRef }: RosterProps) {

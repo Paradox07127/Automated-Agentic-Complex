@@ -115,6 +115,16 @@ export const saveVoiceToken = (token: string, service?: 'tts_api' | 'tts_openai'
 export const readVoiceBinding = (character: string) =>
   get<{ voice: { voice_id: string; language: string } | null }>(`/characters/${seg(character)}/binding`).then((b) => (b.voice ? { voiceId: b.voice.voice_id, language: b.voice.language } : null));
 
+/** One item of her package's official profile, its value as the package has it; null where the package has none. */
+export interface ProfileField {
+  key: string;
+  label: string;
+  value: string | null;
+}
+
+/** Her package's official profile items and personnel records; both empty for a package without game data (main surface only). */
+export const readCharacterProfile = (character: string) => get<{ fields: ProfileField[]; records: string[] }>(`/characters/${seg(character)}/profile`);
+
 /** Her voice tuning, its language and the TTS profiles she can speak with (main surface only). */
 export const readCharacterVoice = (character: string) => get<WireCharacterVoice>(`/characters/${seg(character)}/voice`);
 

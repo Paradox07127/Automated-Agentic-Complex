@@ -37,6 +37,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-graph$', templates: ['/characters/:character_id/motion-graph'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-groups$', templates: ['/characters/:character_id/motion-groups'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/mod-settings$', templates: ['/characters/:character_id/mod-settings'], class: 'read', surfaces: ['main'] },
+  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/profile$', templates: ['/characters/:character_id/profile'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '/approvals', templates: ['/approvals'], class: 'read', surfaces: ['main'], plugins: ['coding_sessions', 'personal_agent', 'external_access'] },
   { method: 'GET', path: '/feed', templates: ['/feed'], class: 'stream', surfaces: [] },
   { method: 'GET', path: '/agent/snapshot', templates: ['/agent/snapshot'], class: 'read', surfaces: ['main'], response: 'agent-snapshot.json' },
@@ -256,10 +257,10 @@ export type AgentdRouteKey =
   | 'GET /character/state' | 'GET /character/state/history' | `GET /characters/${string}/binding`
   | `GET /characters/${string}/voice` | 'GET /voice/reference' | 'GET /voice/base' | 'GET /components'
   | `GET /characters/${string}/motion-graph` | `GET /characters/${string}/motion-groups`
-  | `GET /characters/${string}/mod-settings` | 'GET /approvals' | 'GET /feed' | 'GET /agent/snapshot'
-  | 'GET /attention/summary' | 'GET /attention/browser' | 'GET /sessions' | 'GET /history' | 'GET /memory'
-  | 'GET /memory/sessions' | 'GET /memory/tasks' | `GET /memory/tasks/${string}` | `PATCH /memory/tasks/${string}`
-  | 'GET /memory/days' | 'GET /memory/export' | `GET /memory/facts/${string}/versions`
+  | `GET /characters/${string}/mod-settings` | `GET /characters/${string}/profile` | 'GET /approvals' | 'GET /feed'
+  | 'GET /agent/snapshot' | 'GET /attention/summary' | 'GET /attention/browser' | 'GET /sessions' | 'GET /history'
+  | 'GET /memory' | 'GET /memory/sessions' | 'GET /memory/tasks' | `GET /memory/tasks/${string}`
+  | `PATCH /memory/tasks/${string}` | 'GET /memory/days' | 'GET /memory/export' | `GET /memory/facts/${string}/versions`
   | `GET /memory/facts/${string}/cascade` | 'GET /diag/state' | 'GET /diag/stream' | 'GET /blacklist'
   | 'GET /desktop/presence' | 'GET /user/now' | 'POST /desktop/sessions/seen' | 'GET /model/settings'
   | 'GET /motion/settings' | `GET /motions/${string}/meta` | `GET /motions/${string}/keys`

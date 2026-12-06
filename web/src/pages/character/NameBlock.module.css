@@ -14,6 +14,8 @@
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
+  /* Shrinks to the column's height so the open 人事档案 scrolls inside it. */
+  min-height: 0;
   color: #262626;
 }
 
@@ -185,6 +187,95 @@
   background: rgb(0 0 0 / 20%);
 }
 
+/* Profile items from the package: grey label, dark value, wrapping rather than cutting a value. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-4);
+  margin: var(--ef-sp-12) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  padding: var(--ef-sp-4) var(--ef-sp-8);
+  border-radius: var(--ef-r-3);
+  background: color-mix(in srgb, var(--ef-surface-1) 30%, transparent);
+  color: var(--ef-text-1);
+  font: 500 var(--ef-fs-body) / 1.2 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.k {
+  flex: none;
+  color: var(--ef-text-2);
+  font: 500 var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
+}
+
+/* 外观 / 版本 / 占用. */
+.facts {
+  display: grid;
+  gap: var(--ef-sp-4);
+  width: 100%;
+  margin: var(--ef-sp-12) 0 0;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  align-items: baseline;
+  border-left: 2px solid var(--ef-accent);
+  padding-left: var(--ef-sp-8);
+  color: var(--ef-text-1);
+  font: 500 var(--ef-fs-body) / 1.35 var(--ef-font-sans);
+}
+
+.fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 人事档案: folded under its head; open, the paragraphs scroll inside the left column. */
+.records {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  margin-top: var(--ef-sp-12);
+}
+
+.chev {
+  flex: none;
+  transition: transform var(--ef-dur-base) var(--ef-ease-g-enter);
+}
+
+.records[data-open] .chev {
+  transform: rotate(90deg);
+}
+
+.recBody {
+  display: grid;
+  gap: var(--ef-sp-8);
+  min-height: 0;
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--ef-r-3);
+  background: color-mix(in srgb, var(--ef-surface-1) 40%, transparent);
+  color: var(--ef-text-1);
+  font: 400 var(--ef-fs-body) / 1.6 var(--ef-font-sans);
+  backdrop-filter: blur(6px);
+}
+
+.recBody p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Compact (925 × 515 and alike). */
 
 @container op (max-width: 1100px) {
@@ -245,6 +336,26 @@
     height: 26px;
     font-size: 12px;
   }
+
+  .chips,
+  .facts,
+  .records {
+    margin-top: var(--ef-sp-8);
+  }
+
+  .chip {
+    padding: var(--ef-sp-2) var(--ef-sp-6);
+    font-size: var(--ef-fs-caption);
+  }
+
+  .k {
+    font-size: var(--ef-fs-eyebrow);
+  }
+
+  .fact,
+  .recBody {
+    font-size: var(--ef-fs-caption);
+  }
 }
 
 @container op (max-height: 560px) {
@@ -276,5 +387,11 @@
   .tag {
     height: 26px;
     font-size: 12px;
+  }
+
+  .chips,
+  .facts,
+  .records {
+    margin-top: var(--ef-sp-8);
   }
 }

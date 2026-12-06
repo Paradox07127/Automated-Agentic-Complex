@@ -124,7 +124,11 @@
 }
 
 .frame[data-mode='overview'] .details {
+  display: flex;
+  flex-direction: column;
   gap: 0;
+  /* Ends above the preview note and the bottom-left keys; the open 人事档案 scrolls inside. */
+  max-height: calc(100% - 28px - 132px);
 }
 
 /* 总览: preview loading or failed, low in the left column above the roster keys. */
@@ -281,6 +285,10 @@
     left: calc(var(--strip) + 14px);
   }
 
+  .frame[data-mode='overview'] .details {
+    max-height: calc(100% - 28px - 74px);
+  }
+
   .pv {
     bottom: 74px;
   }
@@ -310,6 +318,10 @@
 
   .details {
     top: 14px;
+  }
+
+  .frame[data-mode='overview'] .details {
+    max-height: calc(100% - 14px - 74px);
   }
 
   .details,

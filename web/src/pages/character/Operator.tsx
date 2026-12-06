@@ -16,7 +16,7 @@ import { GenerateTry } from './GenerateTry';
 import { MocapTry } from './MocapTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
 import { MotionTable } from './MotionTable';
-import { useVoiceBinding } from './NameBlock';
+import { useCharacterProfile, useVoiceBinding } from './NameBlock';
 import { Panel } from './Panel';
 import { Rail, type RailItem } from './Rail';
 import { failed, firstPick, PANEL, useSceneReport, type SceneReport } from './operatorScene';
@@ -201,6 +201,7 @@ export function Operator(p: OperatorProps) {
   const isBare = bare && overview;
   const panel = pane === 'overview' ? undefined : PANEL[pane];
   const voice = useVoiceBinding(p.current, overview);
+  const profile = useCharacterProfile(p.current, overview);
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   const lt = (lookTab === 'mod' && !mods) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
   const changes = rows.filter((r) => Object.hasOwn(m.changed, r.a.id)).map((r) => ({ label: r.a.label, on: m.changed[r.a.id] === true }));
@@ -415,6 +416,7 @@ export function Operator(p: OperatorProps) {
           en={ch?.en}
           active={ch?.active}
           voice={voice}
+          facts={{ look: lookRow?.name, version: ch?.version, bytes: ch?.bytes, profile }}
           activity={s.mode === 'overview' ? doing(p.charState?.activity ?? null) : null}
           offline={p.offline}
           backoff={p.backoff}

@@ -24,6 +24,7 @@ CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_MOTION_GRAPH_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-graph$")
 CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-groups$")
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
+CHARACTER_PROFILE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/profile$")
 CHARACTER_STATE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/state$")
 INTEGRATION_REMINDER_PATH = re.compile(r"^/integration/reminders/([0-9a-f]{1,64})$")
 MEMORY_TASK_PATH = re.compile(r"^/memory/tasks/([^/]{1,64})$")
@@ -69,6 +70,7 @@ MOCAP = "mocap.routes"
 CHARACTER_BINDINGS = "character.binding_routes"
 CHARACTER_MOTION_GRAPH = "character.motion_graph_routes"
 CHARACTER_MOD_SETTINGS = "character.mod_settings_routes"
+CHARACTER_PROFILE = "character.profile_routes"
 CHARACTER_LOOKS = "character.looks"
 INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
@@ -146,6 +148,8 @@ REGISTRY = (
           owner=CHARACTER_MOTION_GRAPH, summary="Proposed pool members for the clips the current character's pack does not draw"),
     Route("GET", CHARACTER_MOD_SETTINGS_PATH, UI, "read", ("main",), templates=("/characters/:character_id/mod-settings",),
           owner=CHARACTER_MOD_SETTINGS, summary="Each appearance's mod settings in the installed pack of one character"),
+    Route("GET", CHARACTER_PROFILE_PATH, UI, "read", ("main",), templates=("/characters/:character_id/profile",),
+          owner=CHARACTER_PROFILE, summary="The official profile items and personnel records of one character's package"),
     Route("GET", "/approvals", UI, "read", ("main",),
           owner=SERVER, action="_approvals", summary="Pending approval requests"),
     Route("GET", "/feed", UI, "stream", (),

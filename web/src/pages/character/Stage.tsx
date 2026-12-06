@@ -4,7 +4,7 @@ import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tab
 import { Btn, ErrorNotice, IconBtn } from '../../ui';
 import { useExitFade } from '../../ui/overlay';
 import { Diamond, LoadBar, PowerState, WhiteCapsule } from '../../ui/game';
-import { NameBlock, OfflineRow, SwitchRow, type VoiceBinding } from './NameBlock';
+import { NameBlock, OfflineRow, SwitchRow, type NameFacts, type VoiceBinding } from './NameBlock';
 import { useInspect } from './useInspect';
 import { useLivePreview } from '../../features/character/usePreview';
 import { ViewCube } from './ViewCube';
@@ -26,6 +26,8 @@ export interface StageProps {
   active?: boolean | undefined;
   /** Her voice binding under the name; absent or null draws no voice line. */
   voice?: VoiceBinding | null | undefined;
+  /** 总览: her outfit, package version and size, and her package's profile under the name. */
+  facts?: NameFacts | undefined;
   /** Where the stage stands: right of the name on 总览, left of the panel on a detail page, beside the 拍照 panel; absent is a detail page. */
   mode?: StageMode;
   /** Draws the 视角方块 at the top right. */
@@ -150,7 +152,7 @@ export function Stage(p: StageProps) {
       ) : (
         <div className={styles.details} data-g="info">
           {/* The state row takes the place of 在做 while she is not running or a switch is on. */}
-          {p.name && <NameBlock name={p.name} en={p.en} active={p.active} voice={p.voice} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
+          {p.name && <NameBlock name={p.name} en={p.en} active={p.active} voice={p.voice} facts={p.facts} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
           {overview && p.characterId === '' && p.sw.phase === 'idle' && (
             <span className={styles.tag} role="status">无角色，选择角色或重新导入</span>
           )}
