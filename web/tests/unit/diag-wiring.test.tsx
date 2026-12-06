@@ -249,7 +249,7 @@ describe('diag model', () => {
   it('the host details say temporal anti-aliasing did not take, without calling SSAA off while she is drawn at 2x', () => {
     const pipeline = { character: 'si', appearance: 'default', fallbackRequested: null, ssaa: 2, shadowResolution: 1024, outline: 'on', unsupported: ['ssaa', 'temporal_aa'],
       fpsRequested: 60, fpsTarget: 60, suspended: null, gpuAllocatedMB: 1, framesSubmitted: 1, clip: null, error: null };
-    const line = (u: string[]) => detailRaw({ renderer: 'metal', build: null, placement: null, pipeline: { ...pipeline, unsupported: u } }).split('\n').find((l) => l.startsWith('未生效设置'));
+    const line = (u: string[]) => detailRaw({ renderer: 'metal', build: null, placement: null, livePose: null, pipeline: { ...pipeline, unsupported: u } }).split('\n').find((l) => l.startsWith('未生效设置'));
     expect(line(['ssaa', 'temporal_aa'])).toContain('时域抗锯齿未生效');
     expect(line(['ssaa', 'temporal_aa'])).not.toContain('SSAA');
     expect(line(['ssaa'])).toContain('SSAA 已关闭');
