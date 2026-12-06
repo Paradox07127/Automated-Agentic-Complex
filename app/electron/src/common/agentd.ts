@@ -243,6 +243,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   if (!config.redactSensitive) args.push('--no-redact');
   if (!config.proactiveSpeech) args.push('--no-proactive');
   if (config.mute) args.push('--mute');
+  if (config.voiceVolume !== 1) args.push('--voice-volume', String(config.voiceVolume));
   for (const id of SERVICE_IDS) {
     const s = config.services[id];
     if (s.mode === 'off' || !serviceInUse(id, config.voiceProvider)) continue;

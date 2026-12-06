@@ -60,7 +60,7 @@ from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
 from voice.speech import TEXT_LANGUAGES
-from voice.tuning import VoiceTuning, request_fields
+from voice.tuning import VoiceTuning, request_fields, speech_gain
 from voice.voice_provider import SERVICES, NoVoice, EngineVoice, make_provider
 
 LOG = logging.getLogger(__name__)
@@ -173,6 +173,8 @@ def parse_args(argv=None):
                         help="mask API keys, tokens, emails and phone numbers before any model call; on by default")
     parser.add_argument("--mute", action=argparse.BooleanOptionalAction, default=False,
                         help="lines are shown as text only, as after the spoken 静音; off by default")
+    parser.add_argument("--voice-volume", type=float, default=1.0,
+                        help="her speech volume for every character, 0 to 1; 1 by default")
     parser.add_argument("--ledger-root", default=DEFAULT_ROOT,
                         help="harness event ledger the day summaries read (read only)")
     parser.add_argument("--exit-with-parent", action=argparse.BooleanOptionalAction, default=True,
@@ -225,6 +227,8 @@ def parse_args(argv=None):
         host = getattr(args, f"{service}_ssh_host")
         if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):
             parser.error(f"--{service}-ssh-host: expected a host name, given with --{service}-url")
+    if not 0 <= args.voice_volume <= 1:
+        parser.error("--voice-volume: expected a number from 0 to 1")
     if args.describe:
         print(json.dumps(DESCRIBE, sort_keys=True, separators=(",", ":")))
         sys.exit(0)
@@ -337,6 +341,8 @@ def use_voice(server, args, cid):
             server.voice.relay().tuning = lambda: request_fields(server.voice_tuning.get(server.character))
             server.voice.relay().text_language = lambda: TEXT_LANGUAGES.get(server.reply_language_now())
             server.voice.relay().on_screen = lambda: server.character
+            server.voice.relay().gain = lambda: speech_gain(server.voice_volume,
+                                                            server.voice_tuning.get(server.character)["loudness_db"])
     if not start_optional(server, "speech", build):
         server.voice = NoVoice("start_failed")  # text-only, as without --tts-url
     server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
@@ -501,6 +507,7 @@ def main(secret_store=None):
     server.models = models
     server.privacy_config = args.privacy_config
     server.muted = args.mute
+    server.voice_volume = args.voice_volume
     if chat or plugins.on("personal_agent"):
         server.history = History(store_db, lock=store_lock, character_id=server.character, catalog=repository)
     if light:

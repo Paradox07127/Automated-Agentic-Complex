@@ -13,6 +13,7 @@ LIVE_SETTINGS = {
     **dict.fromkeys(("mute", "proactive_speech", "redact_sensitive", "share_page_text", "share_window_text",
                      "share_typed_text", "share_agent_sessions", "share_screenshots"), lambda v: type(v) is bool),
     "interaction_preset": lambda v: isinstance(v, str) and v in PRESETS,
+    "voice_volume": lambda v: type(v) in (int, float) and 0 <= v <= 1,
 }
 
 

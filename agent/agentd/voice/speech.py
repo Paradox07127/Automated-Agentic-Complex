@@ -164,6 +164,7 @@ class SpeechRelay:
         self.tuning = None  # callable: the on-screen character's voice tuning request fields; None sends none
         self.text_language = None  # callable: the language lines are written in (zh, en, ja), None the voice's
         self.on_screen = None  # callable: the on-screen character's id, whose interface voice an engine reads
+        self.gain = None  # callable: the speaker gain each speech.begin carries; None sends 1.0
         self.engine = (engine or GsvRemoteEngine)(self)
 
     def speak(self, turn_id, text, generation=None):
@@ -515,8 +516,11 @@ class SpeechRelay:
                 if speech.reason:
                     break
                 line = {**_line(item.line, last_seq), **ids}
-                if line["event"] == "speech.begin" and speech.v2 is not None:
-                    line.update(turn_generation=speech.v2["turn_generation"], trace_id=speech.v2["trace_id"])
+                if line["event"] == "speech.begin":
+                    # Every engine's begin passes here, read as it goes out: a volume change applies from the next line.
+                    line["gain"] = self.gain() if self.gain else 1.0
+                    if speech.v2 is not None:
+                        line.update(turn_generation=speech.v2["turn_generation"], trace_id=speech.v2["trace_id"])
                 last_seq = line["seq"]
                 first = line["event"] == "audio" and first_audio is None
                 if line["event"] == "audio":

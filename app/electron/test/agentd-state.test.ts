@@ -114,7 +114,8 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
   has(agentdArguments(config({ voice_provider: 'gsv_remote' }), ctx), '--voice-provider', 'gsv_remote');
   has(base, '--gsv-variant', 'v5turbo');
   has(agentdArguments(config({ gsv_variant: 'v5dev' }), ctx), '--gsv-variant', 'v5dev');
-  for (const absent of ['--computer-control-socket', '--share-agent-sessions', '--no-redact', '--mute']) assert.ok(!base.includes(absent), absent);
+  for (const absent of ['--computer-control-socket', '--share-agent-sessions', '--no-redact', '--mute', '--voice-volume']) assert.ok(!base.includes(absent), absent);
+  has(agentdArguments(config({ voice_volume: 0.35 }), ctx), '--voice-volume', '0.35');
   const all = agentdArguments(config({
     character_catalog: null, harness_sites: { 'harness.pi': '/pi' }, plugins: { computer_use: true }, share_page_text: true,
     share_window_text: true, share_typed_text: true, share_agent_sessions: false, share_screenshots: true,

@@ -64,7 +64,7 @@ export function SpeakGroup() {
   return (
     <>
       <SetSection title="语音">
-        <Band plugin="voice" fold={`${labelOf('mute')}、${labelOf('tts')}`}>
+        <Band plugin="voice" fold={`${labelOf('mute')}、${labelOf('voice_volume')}、${labelOf('tts')}`}>
           <SetRow
             id="mute"
             title={labelOf('mute')}
@@ -88,6 +88,14 @@ export function SpeakGroup() {
                 />
               </>
             }
+          />
+          <SetRow
+            id="voice_volume"
+            title={labelOf('voice_volume')}
+            desc="角色说话的音量，所有角色通用"
+            info="静音时不播放语音。某个角色偏响或偏轻时，在角色页「声线」的响度补偿里单独调整。改动从下一句起生效。"
+            indent
+            control={c.slider('voice_volume')}
           />
           <SetRow
             id="tts"

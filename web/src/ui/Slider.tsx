@@ -19,6 +19,8 @@ export interface SliderProps {
   defaultValue?: number;
   /** 读数单位，例如 % */
   unit?: string;
+  /** 读数固定的小数位数；不给则按值原样 */
+  digits?: number;
   /** 禁用 */
   disabled?: boolean;
   /** 变更 */
@@ -30,7 +32,7 @@ const tidy = (v: number) => Number(v.toFixed(6));
 /** Keys that move the value, in steps; Shift multiplies them by ten. */
 const MOVE: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
 
-export function Slider({ value, min, max, label, step = 1, defaultValue, unit, disabled, onChange }: SliderProps) {
+export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, onChange }: SliderProps) {
   const [current, setCurrent] = useControlled(value, onChange);
   const [draft, setDraftState] = useState<string | null>(null);
   // The box's text as typed, read by commit: Enter commits and the blur that follows finds nothing left to commit.
@@ -89,6 +91,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
     }
   };
 
+  const shown = digits == null ? String(current) : current.toFixed(digits);
   const style = { '--fill-n': frac(current, min, max), '--tick-n': defaultValue != null ? frac(defaultValue, min, max) : undefined } as CSSProperties;
 
   return (
@@ -105,15 +108,15 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
           value={current}
           disabled={disabled}
           aria-valuenow={current}
-          aria-valuetext={`${current}${unit ?? ''}`}
+          aria-valuetext={`${shown}${unit ?? ''}`}
           onKeyDown={onKeyDown}
           onChange={(e) => setCurrent(Number(e.currentTarget.value))}
         />
         {defaultValue != null && <i className={styles.tick} aria-hidden="true" title={`默认 ${defaultValue}${unit ?? ''}`} />}
       </span>
       {draft === null ? (
-        <button type="button" className={styles.readout} disabled={disabled} aria-label={`${label}：${current}${unit ?? ''}，点击输入`} onClick={() => setDraft(String(current))}>
-          {current}
+        <button type="button" className={styles.readout} disabled={disabled} aria-label={`${label}：${shown}${unit ?? ''}，点击输入`} onClick={() => setDraft(String(current))}>
+          {shown}
           {unit && <small>{unit}</small>}
         </button>
       ) : (

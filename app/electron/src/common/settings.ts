@@ -126,6 +126,7 @@ const ITEMS: Item[] = [
   toggle('desktop_hover_hints', '悬浮快捷键提示', true),
   hotkey('voice_hotkey', '按住语音输入', 'right_option'),
   toggle('mute', '静音（仅文字回复）', false),
+  slider('voice_volume', '语音音量', 0, 1, 0.05, 'percent', 1),
   toggle('proactive_speech', '主动交互', true),
   text('proxy_url', '代理', ''),
   choice('voice_provider', '语音合成', [['gsv_cpp', 'GPT-SoVITS 接口 │ 应用内置'], ['gsv_api', 'GPT-SoVITS 接口'],
@@ -159,6 +160,7 @@ const ITEMS: Item[] = [
 
 const REGISTRY_ROWS: [string, string, string][] = [
   ['mute', 'speak', 'mute'],
+  ['voice_volume', 'speak', 'voice_volume'],
   ['proactive', 'speak', 'interaction_preset'],
   ['speakUp', 'speak', 'proactive_speech'],
   ['n_done', 'general', 'notify_done'],
@@ -569,7 +571,7 @@ export type SaveEffect =
 /** What the running renderer takes in a `set_render`. */
 /** The keys config.ts agentdLive sends to a running agentd. */
 const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'redact_sensitive', 'share_page_text', 'share_window_text',
-  'share_typed_text', 'share_agent_sessions', 'share_screenshots'];
+  'share_typed_text', 'share_agent_sessions', 'share_screenshots', 'voice_volume'];
 const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength',
   'render_camera_yaw', 'render_camera_pitch', 'render_facing_mode', 'render_ground_shadow',
   'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch',

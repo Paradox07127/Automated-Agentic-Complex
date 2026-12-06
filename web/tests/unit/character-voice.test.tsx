@@ -32,13 +32,25 @@ const props: OperatorProps = {
   pane: 'voice',
 };
 
+type Node = { gain?: { value: number }; to: unknown[]; connect: (to: unknown) => void };
+const node = (more: object = {}): Node => {
+  const n: Node = { ...more, to: [], connect: (to) => void n.to.push(to) };
+  return n;
+};
+/** What each source played through: the gain node it was connected to, and where that went. */
+let played: Array<{ source: Node; destination: unknown }> = [];
+
 /** A Web Audio stand-in: a source plays until the test ends it. */
 class FakeAudio {
   state = 'running';
   currentTime = 0;
   destination = {};
   createBuffer = (_c: number, n: number, rate: number) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) });
-  createBufferSource = () => ({ buffer: null, onended: null, connect: noop, start: noop, stop: noop });
+  createBufferSource = () => {
+    const source = node({ buffer: null, onended: null, stop: noop });
+    return Object.assign(source, { start: () => void played.push({ source, destination: this.destination }) });
+  };
+  createGain = () => node({ gain: { value: 1 } });
   resume = async () => {};
   close = async () => {};
 }
@@ -47,14 +59,14 @@ const sent = (method: string, path: string) =>
   vi.mocked(window.agenticComplex!.agentd.request).mock.calls.filter(([m, p]) => m === method && String(p).startsWith(path)).map(([, , body]) => body);
 
 /** The pane on `provider` (config.json's voiceProvider), the 口型同步接口 unless said. */
-async function open(over: Partial<OperatorProps> = {}, routes: MockRoute[] = [], setup?: (b: AgenticComplexBridge) => void, provider = 'gsv_remote') {
+async function open(over: Partial<OperatorProps> = {}, routes: MockRoute[] = [], setup?: (b: AgenticComplexBridge) => void, provider = 'gsv_remote', saved: Record<string, unknown> = {}) {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
   vi.spyOn(window.agenticComplex.agentd, 'request');
   const settings = window.agenticComplex.settings;
   const read = settings.read.bind(settings);
   vi.spyOn(settings, 'read').mockImplementation(async () => {
     const r = await read();
-    return { ...r, saved: { ...r.saved, voiceProvider: provider } };
+    return { ...r, saved: { ...r.saved, voiceProvider: provider, ...saved } };
   });
   setup?.(window.agenticComplex);
   render(
@@ -77,7 +89,10 @@ const toCfg = async () => {
   await screen.findByRole('radiogroup', { name: '档位' });
 };
 
-beforeEach(() => vi.stubGlobal('AudioContext', FakeAudio));
+beforeEach(() => {
+  played = [];
+  vi.stubGlobal('AudioContext', FakeAudio);
+});
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;
@@ -176,7 +191,7 @@ describe('声线 draft', () => {
     await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
     await waitFor(() => expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull());
     expect(sent('PUT', '/characters/si/voice')).toEqual([
-      { tuning: { profile: 'dev', postprocess: null, reference_id: null, temperature: 1, top_k: null, sample_steps: null, cfg_rate: null } },
+      { tuning: { profile: 'dev', postprocess: null, reference_id: null, temperature: 1, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null } },
     ]);
   });
 
@@ -186,7 +201,7 @@ describe('声线 draft', () => {
       path: '/characters/:character_id/voice',
       handler: () => ({
         status: 200,
-        body: { tuning: { profile: 'dev', postprocess: 'none', reference_id: null, temperature: 0.9, top_k: null, sample_steps: null, cfg_rate: null }, language: 'ja', service: { profiles: [PROFILE], reason: null } },
+        body: { tuning: { profile: 'dev', postprocess: 'none', reference_id: null, temperature: 0.9, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null }, language: 'ja', service: { profiles: [PROFILE], reason: null } },
       }),
     };
     await open({}, [saved]);
@@ -198,6 +213,32 @@ describe('声线 draft', () => {
     expect(screen.getByRole('group', { name: '声线改动' }).textContent).toContain('3');
     await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '撤销' })));
     expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull();
+  });
+});
+
+describe('响度补偿', () => {
+  it('is a dB slider of the draft that 应用 saves, and 试听 plays through a gain of 语音音量 times it', async () => {
+    await open({}, [], undefined, 'gsv_remote', { voice_volume: 0.5 });
+    await toCfg();
+    const slider = screen.getByRole('slider', { name: '响度补偿' }) as HTMLInputElement;
+    expect([slider.min, slider.max, slider.step, slider.getAttribute('aria-valuetext')]).toEqual(['-12', '12', '0.5', '0.0dB']);
+    expect(screen.getByRole('group', { name: '响度补偿' }).textContent).toContain('这个角色的声线偏响或偏轻时调整，让各角色音量一致');
+    await act(async () => void fireEvent.change(slider, { target: { value: '6' } }));
+    expect(slider.getAttribute('aria-valuetext')).toBe('6.0dB');
+    // The draft's loudness is heard at once; the clip itself is synthesized without it.
+    await act(async () => void fireEvent.click(tab('语音记录')));
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(played).toHaveLength(1));
+    const [{ source, destination }] = played as [(typeof played)[number]];
+    const [amp] = source.to as [Node];
+    expect(amp.gain?.value).toBeCloseTo(0.5 * 10 ** (6 / 20), 10);
+    expect(amp.to).toEqual([destination]);
+    expect((sent('POST', '/voice/preview')[0] as { tuning: WireVoiceTuning }).tuning.loudness_db).toBe(6);
+    await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await waitFor(() => expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull());
+    expect(sent('PUT', '/characters/si/voice')).toEqual([
+      { tuning: { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: 6 } },
+    ]);
   });
 });
 
@@ -322,7 +363,7 @@ describe('声线 tab on each voice interface', () => {
     const iface = await openCfg('gsv_cpp', 'voice-builtin');
     expect(iface.textContent).toContain('GPT-SoVITS 接口 │ 应用内置');
     await waitFor(() => expect(lamp(iface)).toBe('能念'));
-    expect(rowIds()).toEqual(['voice_interface', 'voice_model', 'voice_reference']);
+    expect(rowIds()).toEqual(['voice_interface', 'voice_model', 'voice_reference', 'voice_loudness']);
     expect(screen.getByRole('group', { name: '声音模型' }).textContent).toBe('声音模型角色包自带 │ 快速 turbo │ 中文、日文');
     expect(screen.getByRole('group', { name: '参考音频' }).textContent).toContain('平静地说完这一句，语气放松一点就好。');
     expect(screen.queryByRole('button', { name: '参考音频' })).toBeNull();
@@ -334,7 +375,7 @@ describe('声线 tab on each voice interface', () => {
   it('GPT-SoVITS 接口: her weights, reference and its language as text, saved with the tuning', async () => {
     const iface = await openCfg('gsv_api', 'voice-api');
     await waitFor(() => expect(lamp(iface)).toBe('能念'));
-    expect(rowIds()).toEqual(['voice_interface', 'voice_gpt_weights', 'voice_sovits_weights', 'voice_ref_audio_path', 'voice_prompt_text', 'voice_prompt_lang']);
+    expect(rowIds()).toEqual(['voice_interface', 'voice_gpt_weights', 'voice_sovits_weights', 'voice_ref_audio_path', 'voice_prompt_text', 'voice_prompt_lang', 'voice_loudness']);
     expect(box('GPT 权重').value).toBe('GPT_weights_v2/si-e15.ckpt');
     expect(box('SoVITS 权重').placeholder).toBe('服务器上的文件路径，或 gsv.cpp/MLX 的声线名');
     expect(box('参考音频').placeholder).toBe('服务器上的 wav 路径');
@@ -346,7 +387,7 @@ describe('声线 tab on each voice interface', () => {
     await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
     await waitFor(() => expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull());
     expect(sent('PUT', '/characters/si/voice')).toEqual([{
-      tuning: { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null },
+      tuning: { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null },
       gsv_api: { gpt_weights: 'GPT_weights_v2/si-e20.ckpt', sovits_weights: 'SoVITS_weights_v2/si_e8_s400.pth', ref_audio_path: '/data/ref/si_calm.wav', prompt_text: '平静地说完这一句，语气放松一点就好。', prompt_lang: 'ja' },
     }]);
   });
@@ -361,7 +402,7 @@ describe('声线 tab on each voice interface', () => {
     const iface = await openCfg('openai_speech', 'voice-openai');
     await waitFor(() => expect(lamp(iface)).toBe('能念'));
     expect(iface.textContent).toContain('OpenAI 兼容接口');
-    expect(rowIds()).toEqual(['voice_interface', 'voice_openai_model', 'voice_openai_voice']);
+    expect(rowIds()).toEqual(['voice_interface', 'voice_openai_model', 'voice_openai_voice', 'voice_loudness']);
     expect(box('模型').value).toBe('kokoro');
     expect(screen.queryByRole('button', { name: '高级参数' })).toBeNull();
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '音色' })));
@@ -374,7 +415,7 @@ describe('声线 tab on each voice interface', () => {
     const iface = await openCfg('gsv_remote', 'voice-sync');
     expect(iface.textContent).toContain('口型同步接口');
     await waitFor(() => expect(lamp(iface)).toBe('能念'));
-    expect(rowIds()).toEqual(['voice_interface', 'voice_pack', 'voice_profile', 'voice_postprocess', 'voice_reference']);
+    expect(rowIds()).toEqual(['voice_interface', 'voice_pack', 'voice_profile', 'voice_postprocess', 'voice_reference', 'voice_loudness']);
     expect(screen.getByRole('button', { name: '参考音频' })).toBeTruthy();
   });
 });

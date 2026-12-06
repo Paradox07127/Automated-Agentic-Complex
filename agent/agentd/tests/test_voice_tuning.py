@@ -32,7 +32,7 @@ from voice.providers.gsv_api import GsvApiEngine  # noqa: E402
 from voice.providers.openai_speech import OpenAiSpeechEngine  # noqa: E402
 
 FULL = {"profile": "turbo", "postprocess": "fix", "reference_id": "ref-2", "temperature": 0.7, "top_k": 30,
-        "sample_steps": 16, "cfg_rate": 1.5}
+        "sample_steps": 16, "cfg_rate": 1.5, "loudness_db": 2.5}
 NO_INTERFACE = {"gsv_api": None, "openai_speech": None, "openai_voices": []}
 REGISTRY = {
     "voice_a:zh": {"inference_parameters": {"temperature": 0.8, "top_k": 50}},
@@ -105,10 +105,15 @@ class TuningTest(unittest.TestCase):
         self.assertTrue(valid(FULL))
         self.assertTrue(valid({**FULL, "postprocess": "none", "temperature": 2, "cfg_rate": 0, "top_k": 100,
                                "sample_steps": 1, "profile": "a" * 32}))
+        for loudness in (-12, -0.5, 0, 0.5, 6, 11.5, 12):
+            with self.subTest(loudness=loudness):
+                self.assertTrue(valid({**EMPTY, "loudness_db": loudness}))
 
     def test_valid_rejects_missing_unknown_mistyped_and_out_of_range(self):
         bad = [[], {**EMPTY, "seed": None}, {**EMPTY, "profile": "Turbo"}, {**EMPTY, "postprocess": "on"},
-               {**EMPTY, "reference_id": 3}, {**EMPTY, "temperature": 2.01}, {**EMPTY, "top_k": 5.0}, {**EMPTY, "top_k": True}]
+               {**EMPTY, "reference_id": 3}, {**EMPTY, "temperature": 2.01}, {**EMPTY, "top_k": 5.0}, {**EMPTY, "top_k": True},
+               {**EMPTY, "loudness_db": 13}, {**EMPTY, "loudness_db": -12.5}, {**EMPTY, "loudness_db": 0.3},
+               {**EMPTY, "loudness_db": "6"}, {**EMPTY, "loudness_db": True}, {**EMPTY, "loudness_db": float("nan")}]
         for tuning in bad:
             with self.subTest(tuning=tuning):
                 self.assertFalse(valid(tuning))

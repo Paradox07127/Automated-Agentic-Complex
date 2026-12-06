@@ -92,6 +92,7 @@ type Raw = [id: string, group: RegEntry['group'], section: string, label: string
 const RAW: Raw[] = [
   ['plugins.voice', 'speak', '语音', '语音', '语音插件 念出回答 朗读 按住语音输入 麦克风 TTS'],
   ['mute', 'speak', '语音', '语音输出', '静音 只显示文字 仅文字 语音 语音播报'],
+  ['voice_volume', 'speak', '语音', '语音音量', '音量 声音大小 响度 大声 小声 语音'],
   ['tts', 'speak', '语音', '语音合成', 'tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接'],
   ['replyLang', 'general', '语言', '回复语言', '回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言'],
   ['speakWhen', 'speak', '主动交互', '主动交互', '主动发言 主动提示 仅响应对话 自动触发'],
@@ -270,6 +271,7 @@ const DELETES = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'delrecen
 const BAND_ROWS: Readonly<Record<string, PluginId>> = {
   briefHour: 'daily_brief',
   mute: 'voice',
+  voice_volume: 'voice',
   tts: 'voice',
   hk_new: 'personal_agent',
   ...Object.fromEntries(

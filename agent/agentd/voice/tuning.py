@@ -19,7 +19,8 @@ LOG = logging.getLogger(__name__)
 PROFILE = re.compile(r"^[a-z0-9_-]{1,32}$")
 INFERENCE = {"temperature": (False, 0.1, 2.0), "top_k": (True, 1, 100), "sample_steps": (True, 1, 64),
              "cfg_rate": (False, 0, 3)}  # name: (integer only, lowest, highest)
-EMPTY = {"profile": None, "postprocess": None, "reference_id": None, **dict.fromkeys(INFERENCE)}
+LOUDNESS_DB = 12  # 响度补偿 reaches this many dB either way, in 0.5 dB steps
+EMPTY = {"profile": None, "postprocess": None, "reference_id": None, **dict.fromkeys(INFERENCE), "loudness_db": None}
 READ_S = 10
 
 
@@ -38,7 +39,16 @@ def valid(tuning):
             continue
         if isinstance(value, bool) or not isinstance(value, int if integer else (int, float)) or not low <= value <= high:
             return False
+    loudness = tuning["loudness_db"]
+    if loudness is not None and (isinstance(loudness, bool) or not isinstance(loudness, (int, float))
+                                 or not -LOUDNESS_DB <= loudness <= LOUDNESS_DB or loudness * 2 != round(loudness * 2)):
+        return False
     return True
+
+
+def speech_gain(volume, loudness_db):
+    """speech.begin's gain: volume times loudness_db (None is 0) as an amplitude factor, within 0 to 4."""
+    return min(4.0, max(0.0, volume * 10 ** ((loudness_db or 0) / 20)))
 
 
 def request_fields(tuning):

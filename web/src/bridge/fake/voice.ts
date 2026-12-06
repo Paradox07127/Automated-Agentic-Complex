@@ -6,7 +6,7 @@ import type { MockRoute } from '../../mock/types';
 /** `demo=voice-down`: the TTS service does not answer, so the voice pane is blocked. */
 const VOICE_DEMO: Readonly<Record<string, string>> = { 'voice-down': 'unreachable' };
 
-const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null };
+const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
 
 const REFERENCES = [
   { id: 'calm', duration_s: 5.9, text: '平静地说完这一句，语气放松一点就好。' },

@@ -199,7 +199,7 @@ class RelayTest(unittest.TestCase):
         self.assertEqual([line["event"] for line in lines], ["speech.begin", "audio", "cancelled"])
         self.assertEqual((lines[-1]["reason"], lines[-1]["last_sample_sent"]), ("error", 4800))
 
-    def test_gsv_remote_lines_pass_through_byte_identical(self):
+    def test_gsv_remote_lines_pass_through_byte_identical_but_for_the_begin_s_gain(self):
         sent = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -242,7 +242,8 @@ class RelayTest(unittest.TestCase):
         relay = SpeechRelay(f"http://127.0.0.1:{server.server_port}", epoch=1, character="voice_a", language="zh")
         relay.speak("line-1", "你好")
         lines = collect(relay)
-        self.assertEqual([json.dumps(line, ensure_ascii=False) for line in lines], sent)
+        self.assertEqual([json.dumps(line, ensure_ascii=False) for line in lines],
+                         [json.dumps({**json.loads(sent[0]), "gain": 1.0}, ensure_ascii=False), *sent[1:]])
 
 
 if __name__ == "__main__":

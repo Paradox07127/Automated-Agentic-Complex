@@ -23,6 +23,7 @@
     "value": {
       "saved": {
         "mute": false,
+        "voice_volume": 1,
         "speakUp": false,
         "sysnotify": false,
         "capHide": true,

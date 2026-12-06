@@ -279,6 +279,8 @@ export interface WireVoiceTuning {
   top_k: number | null;
   sample_steps: number | null;
   cfg_rate: number | null;
+  /** 响度补偿 in dB, -12 to 12 in 0.5 steps; agentd applies it on her lines' playback, not in synthesis. */
+  loudness_db: number | null;
 }
 
 /** One TTS profile of the character's voice; id '' is the voice's own default profile. */

@@ -71,5 +71,19 @@ class EngineKindTest(unittest.TestCase):
                 self.assertIsNone(check(lines(events)))
 
 
+class GainTest(unittest.TestCase):
+    def test_gain_is_an_optional_number_from_0_to_4(self):
+        events = example("ok-basic.ndjson")
+        self.assertIsNone(check(lines(events)))
+        for gain in (0, 0.5, 1, 1.0, 3.98, 4):
+            with self.subTest(gain=gain):
+                events[0]["gain"] = gain
+                self.assertIsNone(check(lines(events)))
+        for gain in (-0.1, 4.5, "1", True, None):
+            with self.subTest(gain=gain):
+                events[0]["gain"] = gain
+                self.assertEqual(check(lines(events)), "gain")
+
+
 if __name__ == "__main__":
     unittest.main()

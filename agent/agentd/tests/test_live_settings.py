@@ -28,7 +28,7 @@ import support  # noqa: E402
 # what an agentd started without arguments runs with
 DEFAULTS = {"mute": False, "proactive_speech": True, "interaction_preset": "balanced", "redact_sensitive": True,
             "share_page_text": False, "share_window_text": False, "share_typed_text": False,
-            "share_agent_sessions": False, "share_screenshots": False}
+            "share_agent_sessions": False, "share_screenshots": False, "voice_volume": 1}
 NOON = datetime.datetime(2026, 11, 23, 12, 0)
 SWITCHES = {"share_page_text": "page_text", "share_window_text": "window_text", "share_typed_text": "typed_text",
             "share_agent_sessions": "agent_sessions", "share_screenshots": "screenshots"}
@@ -80,7 +80,7 @@ class LiveSettingsTest(unittest.TestCase):
         s = self.server
         return {"interaction": (s.interaction, s.gate.interaction, s.gate.enabled, s.gate.bar("comment"),
                                 s.spatial.director.interaction, s.facing_decisions.interval),
-                "muted": s.muted,
+                "muted": s.muted, "voice_volume": s.voice_volume,
                 "redact": s.egress.observed("a@b.example"), "consent": s.consent.snapshot()[0],
                 "vision": s.capture.vision}
 
@@ -92,7 +92,8 @@ class LiveSettingsTest(unittest.TestCase):
         wrong = [("mute", 1), ("mute", None), ("proactive_speech", "true"), ("interaction_preset", "unlimited"),
                  ("interaction_preset", None), ("redact_sensitive", 0), ("share_page_text", "yes"),
                  ("share_window_text", None), ("share_typed_text", []), ("share_agent_sessions", 1),
-                 ("share_screenshots", {})]
+                 ("share_screenshots", {}), ("voice_volume", 1.05), ("voice_volume", -0.1), ("voice_volume", "1"),
+                 ("voice_volume", True), ("voice_volume", None)]
         removed = [{**DEFAULTS, "break_reminder_minutes": 60}, {**DEFAULTS, "water_reminder_minutes": 90},
                    {**DEFAULTS, "ritual_report_time": "17:30"}]
         bodies = [missing, {**DEFAULTS, "extra": True}, [], None, "balanced", *removed,
@@ -144,6 +145,12 @@ class LiveSettingsTest(unittest.TestCase):
         self.put(mute=False)
         self.assertFalse(self.server.muted)
         self.assertFalse(self.server.diag_state()["mouth_voice"]["muted"])
+
+    def test_voice_volume(self):
+        self.put(voice_volume=0.35)
+        self.assertEqual(self.server.voice_volume, 0.35)
+        self.put(voice_volume=0)
+        self.assertEqual(self.server.voice_volume, 0)
 
     def test_redact(self):
         self.assertNotIn("a@b.example", self.server.egress.observed("mail a@b.example"))

@@ -37,6 +37,10 @@ def check(lines):
         return "engine.kind"
     if not isinstance(engine.get("provider", ""), str):
         return "engine.provider"
+    # The renderer's speaker gain, a linear amplitude factor; absent is 1.0.
+    gain = begin.get("gain", 1.0)
+    if isinstance(gain, bool) or not isinstance(gain, (int, float)) or not 0 <= gain <= 4:
+        return "gain"
     gsv = engine["kind"] == "gsv"
     if begin["schema"] == SCHEMAS[1]:
         err = check_v2_begin(begin)

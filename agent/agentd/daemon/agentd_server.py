@@ -309,6 +309,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._early_speech = OrderedDict()  # speech_id -> relay events that came before speak() returned
         self._speech_trace_lock = threading.Lock()
         self.muted = False
+        self.voice_volume = 1.0  # her speech volume, 0 to 1: --voice-volume, then PUT /settings/live
         self.voice = NoVoice()  # VoiceProvider; speech and tts_ensurer are its relay() and ensurer once main() builds it
         self.tts_ensurer = None  # ServiceEnsurer that starts the ws TTS on demand (--tts-ensure-host)
         self.tts_credentials = {}  # service id (voice_provider.SERVICES) -> its TtsCredential; main() builds them

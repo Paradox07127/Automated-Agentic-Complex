@@ -88,6 +88,7 @@ class SwitchesMixin:
             self.muted = settings["mute"]
             if self.voice is not None:
                 self.voice.set_muted(self.muted)
+            self.voice_volume = settings["voice_volume"]
             if self.egress is not None:
                 self.egress.set_redact(settings["redact_sensitive"])
             awareness, capture = plugins.on("screen_awareness"), self.capture

@@ -213,6 +213,8 @@ export interface Config {
   /** agentd's HTTP(S) proxy (agentd.ts agentdEnv); '' leaves the inherited environment. */
   proxyUrl: string;
   mute: boolean;
+  /** agentd's `--voice-volume`: her speech volume for every character, 0 to 1. */
+  voiceVolume: number;
   /** agentd's `--voice-provider`, the TTS engine every character speaks through. */
   voiceProvider: VoiceProvider;
   /** The base model the built-in engine runs every voice on: v5turbo (4 steps) or v5dev (32 steps). */
@@ -235,6 +237,7 @@ const typeError = (path: string) => new ConfigError(`字段 ${path} 类型错误
 const str: Check<string> = (v, path) => { if (typeof v !== 'string') throw typeError(path); return v; };
 const bool: Check<boolean> = (v, path) => { if (typeof v !== 'boolean') throw typeError(path); return v; };
 const int: Check<number> = (v, path) => { if (typeof v !== 'number' || !Number.isInteger(v)) throw typeError(path); return v; };
+const num: Check<number> = (v, path) => { if (typeof v !== 'number') throw typeError(path); return v; };
 const strings: Check<string[]> = (v, path) => {
   if (!Array.isArray(v)) throw typeError(path);
   return v.map((x, i) => str(x, `${path}.Index ${i}`));
@@ -385,6 +388,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const proxy = optional(o, 'proxy_url', str, warnings) ?? '';
   const proxyUrl = validProxyUrl(proxy) ? canonicalProxyUrl(proxy) : '';
   const mute = live.mute;
+  const voiceVolume = live.voice_volume;
   const voiceProviderOn = optional(o, 'voice_provider', voiceProvider, warnings) ?? DEFAULTS.voice_provider as VoiceProvider;
   const gsvVariantOn = optional(o, 'gsv_variant', gsvVariant, warnings) ?? DEFAULTS.gsv_variant as GsvVariant;
   const agentdStateDir = optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir;
@@ -397,7 +401,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     ...(damagedStartup !== undefined && { damagedStartup }),
     missingComponents, characterLibraryMissing, agentdPort, supportDir, interactionPreset, plugins: pluginsOn,
     sharePageText, shareWindowText, shareTypedText, shareActions, shareAgentSessions, shareScreenshots, redactSensitive, proactiveSpeech,
-    proxyUrl, mute, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
+    proxyUrl, mute, voiceVolume, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
   };
 }
 
@@ -406,6 +410,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
 export function agentdLive(o: JsonObject, warnings: string[] = []) {
   const flag = (key: string) => optional(o, key, bool, warnings) ?? DEFAULTS[key] as boolean;
   const preset = optional(o, 'interaction_preset', str, warnings);
+  const volume = optional(o, 'voice_volume', num, warnings);
   return {
     mute: flag('mute'),
     proactive_speech: flag('proactive_speech'),
@@ -417,6 +422,8 @@ export function agentdLive(o: JsonObject, warnings: string[] = []) {
     share_typed_text: flag('share_typed_text'),
     share_agent_sessions: flag('share_agent_sessions'),
     share_screenshots: flag('share_screenshots'),
+    // A number outside the slider's range is the table's default, as current() reads it.
+    voice_volume: Number(current(volume === undefined ? {} : { voice_volume: volume }, null).values.voice_volume),
   };
 }
 

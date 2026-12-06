@@ -32,7 +32,7 @@ const TABS: GameTab[] = [
   { id: 'cfg', label: '声线', icon: 'tune' },
 ];
 
-const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null };
+const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
 const KEYS = Object.keys(UNSET) as Array<keyof WireVoiceTuning>;
 
 const VARIANT: Record<WireVoiceProfile['variant'], string> = { v5turbo: '快速 turbo', v5dev: '细腻 dev' };
@@ -125,7 +125,10 @@ function toBuffer(audio: BaseAudioContext, pcm: string, rate: number): AudioBuff
   return buf;
 }
 
-/** One clip at a time through Web Audio; `at` is the playing clip's id and how far it is. */
+/** The desktop's speaker gain (agentd's speech.begin `gain`): 语音音量 times 响度补偿 as an amplitude factor, within 0 to 4. */
+const speechGain = (volume: number, loudnessDb: number | null) => Math.min(4, Math.max(0, volume * 10 ** ((loudnessDb ?? 0) / 20)));
+
+/** One clip at a time through Web Audio, at `gain`; `at` is the playing clip's id and how far it is. */
 function usePcmPlayer() {
   const ctx = useRef<AudioContext | null>(null);
   const now = useRef<{ src: AudioBufferSourceNode; frame: number } | null>(null);
@@ -140,14 +143,17 @@ function usePcmPlayer() {
     setAt(null);
   }, []);
   const play = useCallback(
-    (id: string, pcm: string, rate: number) => {
+    (id: string, pcm: string, rate: number, gain = 1) => {
       stop();
       const audio = (ctx.current ??= new AudioContext());
       if (audio.state === 'suspended') void audio.resume();
       const src = audio.createBufferSource();
       const buf = toBuffer(audio, pcm, rate);
       src.buffer = buf;
-      src.connect(audio.destination);
+      const amp = audio.createGain();
+      amp.gain.value = gain;
+      src.connect(amp);
+      amp.connect(audio.destination);
       const mine = { src, frame: 0 };
       const t0 = audio.currentTime;
       const tick = () => {
@@ -187,6 +193,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
   const q = useQuery({ queryKey: key, queryFn: () => readCharacterVoice(character), enabled: character !== '' });
   const settings = useCharSettings().q;
   const provider = settings.data?.saved.voiceProvider;
+  const volume = settings.data?.saved.voice_volume;
   const qc = useQueryClient();
   const pack = usePackImport(character, toast);
   // Only the 口型同步接口 takes a voice pack.
@@ -224,6 +231,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
       character={character}
       voice={q.data}
       provider={typeof provider === 'string' ? provider : ''}
+      volume={typeof volume === 'number' ? volume : 1}
       tab={tab}
       toast={toast}
       pack={pack}
@@ -242,6 +250,8 @@ interface VoiceBodyProps {
   voice: WireCharacterVoice;
   /** config.json's voiceProvider: gsv_cpp, gsv_api, openai_speech or gsv_remote. */
   provider: string;
+  /** 设置 › 说话's 语音音量, 0 to 1. */
+  volume: number;
   tab: VoiceTab;
   toast: Toast;
   pack: PackImport;
@@ -250,7 +260,7 @@ interface VoiceBodyProps {
 
 type Clip = { pcm: string; rate: number; seconds: number };
 
-function VoiceBody({ character, voice, provider, tab, toast, pack, onSaved }: VoiceBodyProps) {
+function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSaved }: VoiceBodyProps) {
   const theme = useAppTheme();
   // Under the voice key, so an import's refresh reads it again.
   const binding = useQuery({ queryKey: ['character', 'voice', character, 'binding'], queryFn: () => readVoiceBinding(character), enabled: provider === 'gsv_remote' });
@@ -284,7 +294,10 @@ function VoiceBody({ character, voice, provider, tab, toast, pack, onSaved }: Vo
   const tuned = KEYS.filter((k) => cur[k] !== saved[k]).length;
   const changed = tuned + diffs(api, savedApi) + diffs(openai, savedOpenai);
   const listen = tuned > 0 && against === 'draft' ? cur : saved;
-  const clipKey = (t: string) => `${t}\n${JSON.stringify(listen)}`;
+  // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip.
+  const clipKey = (t: string) => `${t}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
+  // 试听 sounds as she will on the desktop.
+  const gain = speechGain(volume, listen.loudness_db);
   const profiles = voice.service.profiles;
   const prof = profiles.find((x) => x.id === (cur.profile ?? '')) ?? profiles[0];
   const set = (patch: Partial<WireVoiceTuning>) => setDraft({ ...cur, ...patch });
@@ -298,7 +311,7 @@ function VoiceBody({ character, voice, provider, tab, toast, pack, onSaved }: Vo
     const k = clipKey(line);
     const hit = clips[k];
     if (hit) {
-      player.play(id, hit.pcm, hit.rate);
+      player.play(id, hit.pcm, hit.rate, gain);
       return;
     }
     const n = ++asked.current;
@@ -313,7 +326,7 @@ function VoiceBody({ character, voice, provider, tab, toast, pack, onSaved }: Vo
         const clip = { pcm: r.pcm_base64, rate: r.sample_rate, seconds: (r.audio_ms ?? 0) / 1000 };
         setClips((c) => ({ ...c, [k]: clip }));
         setLast({ first: r.first_audio_ms, rtf: r.rtf });
-        player.play(id, clip.pcm, clip.rate);
+        player.play(id, clip.pcm, clip.rate, gain);
       },
       (e: unknown) => {
         if (!mine()) return;
@@ -461,19 +474,47 @@ function VoiceBody({ character, voice, provider, tab, toast, pack, onSaved }: Vo
         <Field label={title} value={value} placeholder={placeholder} spellCheck={false} onChange={onChange} />
       </span>,
     );
-  const params = (defaults: Partial<Record<Param, number | null>>) => (
-    <Fold variant="head" label="高级参数">
-      {PARAMS.map((x) => (
-        <SRow
-          key={x.key}
-          id={`voice_${x.key}`}
-          title={x.label}
-          indent
-          className={rowStyles.row}
-          control={<Slider label={x.label} min={x.min} max={x.max} step={x.step} value={cur[x.key] ?? defaults[x.key] ?? x.min} onChange={(v) => set({ [x.key]: v })} />}
+  const loudness = (
+    <SRow
+      id="voice_loudness"
+      title="响度补偿"
+      tip="这个角色的声线偏响或偏轻时调整，让各角色音量一致"
+      className={rowStyles.row}
+      control={
+        <Slider
+          label="响度补偿"
+          min={-12}
+          max={12}
+          step={0.5}
+          defaultValue={0}
+          unit="dB"
+          digits={1}
+          value={cur.loudness_db ?? 0}
+          onChange={(v) => {
+            const db = Math.round(v * 2) / 2;
+            set({ loudness_db: db === 0 ? null : db });
+          }}
         />
-      ))}
-    </Fold>
+      }
+    />
+  );
+  // 响度补偿 sits above 高级参数, not in it.
+  const params = (defaults: Partial<Record<Param, number | null>>) => (
+    <>
+      {loudness}
+      <Fold variant="head" label="高级参数">
+        {PARAMS.map((x) => (
+          <SRow
+            key={x.key}
+            id={`voice_${x.key}`}
+            title={x.label}
+            indent
+            className={rowStyles.row}
+            control={<Slider label={x.label} min={x.min} max={x.max} step={x.step} value={cur[x.key] ?? defaults[x.key] ?? x.min} onChange={(v) => set({ [x.key]: v })} />}
+          />
+        ))}
+      </Fold>
+    </>
   );
 
   // Whether she can be read out on the interface in use, by what is saved; a service that does not answer blocks the pane below.
@@ -551,6 +592,7 @@ function VoiceBody({ character, voice, provider, tab, toast, pack, onSaved }: Vo
                 />
               </span>,
             )}
+            {loudness}
           </>
         )}
         {provider === 'gsv_remote' && (

@@ -137,7 +137,8 @@ class PackageDefaultsTest(BindingCase):
                 self.assertEqual(headers["Authorization"], "Bearer tts-secret")
                 self.assertEqual((body["character"], body["language"]), expected)
                 self.assertEqual(body["voice_profile_id"], ".".join((*expected, "default")))
-                self.assertEqual(lines, speech_helpers.upstream_lines(body, cues=True))
+                begin, *rest = speech_helpers.upstream_lines(body, cues=True)
+                self.assertEqual(lines, [{**begin, "gain": 1.0}, *rest])  # the relay adds only the speaker gain
                 with mock.patch.object(relay.lines, "wait", side_effect=BrokenPipeError):
                     status, raw = self.request_bytes("GET", f"/speech?after={relay.lines.stream_epoch}-0")
                 self.assertEqual(status, 200)
