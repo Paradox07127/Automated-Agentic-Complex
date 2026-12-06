@@ -759,13 +759,19 @@ class MotionChooser:
         self._close_plan()
         return self.choices[start:]
 
-    def tick(self, dt_s=1 / 60):
+    def tick(self, dt_s=1 / 60, gate=None):
+        """gate: what agentd would hold back before proposing it, so this frame does not draw it: "stage" every draw of
+        her own, "speech" her idle tiers, fidgets and idle variants; None nothing. A held draw's clocks wait with it."""
         start = len(self.choices)
-        self._open_plan()
-        self._seat_step()
-        self.t_s += dt_s
-        self._call(("tick",), lambda: self._tick(f32(dt_s)))
-        self._close_plan()
+        self.gate = gate
+        try:
+            self._open_plan()
+            self._seat_step()
+            self.t_s += dt_s
+            self._call(("tick",), lambda: self._tick(f32(dt_s)))
+            self._close_plan()
+        finally:
+            self.gate = None
         return self.choices[start:]
 
     # Plans: what one send or tick drew and moved, kept until a later plan is committed, so a refused choice is undone.
@@ -998,6 +1004,7 @@ class MotionChooser:
         # Each move over a pose gap without a path ({from, to, from_clip, to_clip, gap_cm, blend_s, skipped}), for
         # agentd to trace as motion.blend; skipped: a change of stance she did not make.
         self.blends, self._blended, self._missing = [], set(), None
+        self.gate = None  # tick's gate while a tick runs
         self._before = self._probe()
         self._call(("tick",), lambda: self._tick(0.0))
 
@@ -1736,6 +1743,8 @@ class MotionChooser:
         """A held loop: a posture event's detour, a lifted posture's tier detour, an idle variant, or a session
         loop's repick past its gap."""
         p = self.pack
+        if self.gate == "stage":
+            return
         if self.posture_event and not held.stopping:
             if self._safe_exit(clip):
                 key, self.posture_event, self.exit_boundary = self.posture_event, None, None
@@ -1752,8 +1761,8 @@ class MotionChooser:
                 self.detour_loop, self.held_idle_at = clip, None
                 self._transition(pick, self._detour_blend(clip, pick), source_duration=True)
             return
-        if held.owner[0] == "activity" and not held.stopping and not self.speaking and e.idle_variants \
-                and e.idle_interval_s:
+        if held.owner[0] == "activity" and not held.stopping and not self.speaking and not self.gate \
+                and e.idle_variants and e.idle_interval_s:
             if self.held_idle_at is None:
                 self.held_idle_at = f32(self.clock + self._range(e.idle_interval_s, "tier"))
             if self.clock >= self.held_idle_at and self._budget_allows(self.posture) and self._safe_exit(clip):
@@ -2041,8 +2050,29 @@ class MotionChooser:
         self.handle_intent(*self.last_input)
 
     def offers(self, name):
-        """Whether the pack plays activity `name` in an air or boss posture of its own."""
-        return self._lifted_posture(name) is not None
+        """Whether the pack plays activity `name` in an air or boss posture of its own and each of its loops there has a
+        way back to standing: an exit whose chain ends standing, or a path to her base."""
+        p, lists = self.pack, (self.pack.activities or {}).get(name) if name else None
+        loops = {p.requested_loop(c) for clips in (lists or {}).values() for c in clips if self._enabled(c)}
+        lifted = [loop for loop in loops if loop and p.posture(loop) in LIFTED]
+        return bool(lifted) and all(self._lands(loop) for loop in lifted)
+
+    def _lands(self, loop):
+        p, e = self.pack, self.pack.entries.get(loop)
+        if e is not None and e.exit:
+            return p.posture((p.chain(e.exit) or [e.exit])[-1]) == "stand"
+        return self.path(loop, p.normal) is not None
+
+    def acting(self, name):
+        """Whether the one-shot of activity `name` she drew waits staged to start or plays its chain, up to the end of
+        its last clip that goes on."""
+        start, p, d = self.activity_start, self.pack, self.deferred
+        if self.activity != name or start is None:
+            return False
+        if d is not None and d.clip == start:
+            return True
+        chain = [c for c in p.chain(start) if c in p.lengths and p.goes_on_at(c) is not None]
+        return self.current in chain and not (self.current == chain[-1] and self._played_out(self.current))
 
     def handle_intent(self, intent, state=None, display_session=None):
         p = self.pack
@@ -2350,10 +2380,10 @@ class MotionChooser:
         self.since_user = f32(self.since_user + dt)
         self._advance_bridge()  # also on the way to an exact owner's clip, which waits at the bridge's base
         if self.exact_owned:
-            self.exact_tier = self._due_tier(dt)
+            self.exact_tier = None if self.gate else self._due_tier(dt)
             return
         if self.requested:
-            self.lifted_tier = self._due_tier(dt) if self.posture in LIFTED else None
+            self.lifted_tier = self._due_tier(dt) if self.posture in LIFTED and not self.gate else None
         if self._recheck:
             self._recheck = False
             self._leave_disabled()
@@ -2383,6 +2413,8 @@ class MotionChooser:
 
     def _advance_events(self, dt):
         a = self._play
+        if self.gate == "stage":
+            return
         if self.waiting_until is not None and self.clock >= self.waiting_until:
             self._clear_waiting()
         if self.waiting_event and a.target is None and self._start_event(self.waiting_event) != "waiting":
@@ -2467,6 +2499,8 @@ class MotionChooser:
         return pick
 
     def _advance_tiers(self, dt):
+        if self.gate:
+            return
         p = self.pack
         current, posture = self.current, self.posture
         i = self._due_tier(dt)
@@ -2512,6 +2546,8 @@ class MotionChooser:
                     self._builtin()
             if e.complete_on_enter is not True:
                 return
+        if self.gate:
+            return
         variants = p.contexts.get("speech.gesture") or []
         gestures = variants or [c for c in (p.gestures[0] if p.gestures else []) if self._drawable(c)]
         if self.speaking and not self.clause_gestures and clip == self._engaged_base() and gestures:

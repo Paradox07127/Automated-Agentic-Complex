@@ -3433,7 +3433,8 @@ class SituationCategoryTest(unittest.TestCase):
             server = AgentdServer.__new__(AgentdServer)
             server.attention = AttentionStore(Path(tmp) / "attention.sqlite", Blacklist(support.deny_blacklist(Path(tmp) / "blacklist.json")))
             self.addCleanup(server.attention.close)
-            server.registry = SimpleNamespace(body_focus=lambda: {"current": "idle", "busy_since": None, "tool_since": None})
+            server.registry = SimpleNamespace(body_focus=lambda: {"state": "idle", "current": "idle",
+                                                                "busy_since": None, "tool_since": None})
             server.broker = SimpleNamespace(pending=lambda: [])
             server.focus = Focus()
             server.user_now = UserNow()
@@ -3534,9 +3535,8 @@ class AttentionServerTest(FeedServerCase):
         self.assertIsNone(self.server.situation()["scene"])  # spatial has read no scene yet
         self.server.spatial_situation()
         situation = self.server.situation()
-        self.assertEqual({k: situation[k] for k in ("scene", "meeting", "fullscreen", "typing", "busy_since")},
-                         {"scene": "gaming", "meeting": False, "fullscreen": False, "typing": False,
-                          "busy_since": None})
+        self.assertEqual({k: situation[k] for k in ("scene", "meeting", "typing", "busy_since")},
+                         {"scene": "gaming", "meeting": False, "typing": False, "busy_since": None})
         self.server.registry.ingest(claude("UserPromptSubmit", now))
         since = self.server.situation()["busy_since"]
         self.assertIsNotNone(since)

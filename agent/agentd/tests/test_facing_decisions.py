@@ -25,7 +25,7 @@ class RuleFacingTests(unittest.TestCase):
                 staged=path.with_suffix('.tmp'); staged.write_text(text, encoding='utf-8'); os.utime(staged, ns=(1, 1)); os.replace(staged, path)
             service=FacingDecisions()
             server=SimpleNamespace(activity=lambda:dict(activity='reading',related_session_ids=[]),attention=None,
-                registry=SimpleNamespace(body_focus=lambda:dict(session=None,state='idle')),
+                registry=SimpleNamespace(body_focus=lambda:dict(session=None,state='idle',needs_user=False)),
                 _turn_trace=None,gate=SimpleNamespace(fullscreen=False,user_speaking=True,meeting=False),
                 busy=lambda:False,_live_lines=[],speech=None,facing_decisions=service,thoughts=None,
                 character_agent=SimpleNamespace(_permitted=lambda _:True),character='test',turn_generation=0,

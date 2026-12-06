@@ -46,17 +46,16 @@ class ContextMixin:
             self._presence = (presence, now)
         # An absence began at the last input.
         since = user["absence"]["since"] if presence == "afk" else self._presence[1]
-        holds = scene["holds"] if scene is not None else []
         jobs = getattr(getattr(self, "character_agent", None), "jobs", None)  # none without a character agent or its jobs
-        # the state her body shows, as spatial_situation() gives it (a focus without one: its current state); the
-        # Director takes the need of the user and fullscreen from spatial_situation()
-        return {"hour": datetime.datetime.now().hour, "focus_state": focus.get("state", focus["current"]),
+        # the state her body shows, as spatial_situation() gives it; the Director takes the need of the user and
+        # fullscreen from spatial_situation()
+        return {"hour": datetime.datetime.now().hour, "focus_state": focus["state"],
                 "pending": len(self.broker.pending()), "presence": presence,
                 "presence_s": now - since, "category": category(window),
                 "focus": self.focus.running(), "busy_since": focus["busy_since"], "tool_since": focus["tool_since"],
                 "own_job": bool(jobs and jobs.store.list(states=("queued", "running"), limit=1)),
                 "scene": scene and scene["activity"], "meeting": user["doing"] in ("meeting", "sharing"),
-                "fullscreen": "fullscreen" in holds, "typing": typing(user)}
+                "typing": typing(user)}
 
     def spatial_situation(self):
         """For the spatial behaviors:see Spatial's observe(). Its scene goes to the thoughts too."""
@@ -71,7 +70,7 @@ class ContextMixin:
                 "speaking": self.busy() or bool(self._live_lines),
                 "voicing": self.speech is not None and self.speech.busy(), "line_id": trace and trace["turn_id"],
                 "typing": typing(user), "absence": user["absence"] and dict(user["absence"]),
-                "session": focus["session"], "needs_user": focus.get("needs_user", False),
+                "session": focus["session"], "needs_user": focus["needs_user"],
                 "state": focus["state"], "related": scene["related_session_ids"] if scene is not None else [],
                 "window_id": window_id if _window_id(window_id) else None, "activity": scene and scene["activity"],
                 "idle_s": self.attention.idle_s() if self.attention is not None else None}

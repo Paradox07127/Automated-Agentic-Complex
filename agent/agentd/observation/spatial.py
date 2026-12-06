@@ -43,7 +43,8 @@ SPOKEN = ("speech", "agent")  # trigger sources of behaviors her speech drives
 HELD = SEATED + ("hold_window_edge", "short_walk")  # postures her speech does not break
 IN_PLACE = ("face", "idle", "think", "listen", "accompany")  # body types the renderer plays without holding her body
 BLOCKING = ("offstage", "quiet")  # stages that consume a terminal arriving on them
-# admit reasons that hold the chooser's clips back before they are proposed: no refusal, the chooser undoes the pick
+# admit reasons that hold the chooser's clips back before they are proposed: no refusal, the chooser undoes the pick;
+# its tick draws none of her own while they hold (_gate)
 GATED = ("stage", "speech")
 FRAME = 1 / 60  # seconds per frame of the motion chooser
 MOTION_WAKE = 0.1  # seconds between the motion clock's wakes; the frames since the last wake run as one batch
@@ -107,9 +108,10 @@ def _reactions(chooser, standing, posture):
     that starts a pack chain plays it, a clip in it for its pack hold_seconds, and on a trigger with an end its first
     loop is held instead. A region trigger draws from the first of its region's pools the pack has; with the pack's
     lift roles the pick-up is their chain and the drop plays nothing more, or land_start's chain when the pack has it.
-    Hover's pool is standing, so it plays only while she stands. Standing, every reaction plays on the base layer: the
-    game's clips are whole-body, and on the overlay their spine keeps the lean that offsets their own pelvis. posture:
-    her body's, which closes the standing clips when it is not stand."""
+    Hover's pool is standing, so it plays only while she stands. Standing, every row is on the base layer: the game's
+    clips are whole-body, and on the overlay their spine keeps the lean that offsets their own pelvis; the renderer still
+    plays a click's or a head pat's row over her upper body while the base clip plays on under it. posture: her body's,
+    which closes the standing clips when it is not stand."""
     pack, pools = chooser.pack, {}
     pool = lambda event: chooser.pool(event, posture)  # noqa: E731
     for trigger, event in REACTION_EVENTS.items():
@@ -174,13 +176,14 @@ class Spatial:
     def __init__(self, observe, publish, generation, epoch, clock=time.time, rng=None, trace_id=new_trace_id,
                  state=None, recovery_delay=RECOVERY_DELAY, interaction_preset="balanced", trace_epoch=lambda: None, routine=None,
                  stage=lambda: "normal", lane=None, monotonic=time.monotonic):
-        """observe() -> {fullscreen, user_speaking, speaking, voicing, line_id, typing, absence, session, state, related,
-        window_id, activity, idle_s, face_user}: the gate flags, whether the mouth generates or speaks (and its line),
-        whether the relay has audio in flight, user_now's typing and absence ({id, since} or None; may be absent), the
-        session her body follows and the state it shows (the registry's session_focus), the ActivityContext
-        related_session_ids, the focus window id (or None, also when blacklisted), the ActivityContext activity (may be
-        absent), the seconds since the last key or mouse input (absent or None when unknown) and FacingDecisions' face
-        toward the user that is due (absent or None for none), which poll() sends.
+        """observe() -> {fullscreen, user_speaking, speaking, voicing, line_id, typing, absence, session, state,
+        needs_user, related, window_id, activity, idle_s, face_user}: the gate flags, whether the mouth generates or
+        speaks (and its line), whether the relay has audio in flight, user_now's typing and absence ({id, since} or None;
+        may be absent), the session her body follows, the state it shows and whether it needs the user (the registry's
+        session_focus), the ActivityContext related_session_ids, the focus window id (or None, also when blacklisted),
+        the ActivityContext activity (may be absent), the seconds since the last key or mouse input (absent or None when
+        unknown) and FacingDecisions' face toward the user that is due (absent or None for none), which the Director
+        sends at the levels it lets a face go out.
         publish(event, data) -> seq; generation() -> the current turn_generation; epoch names the behavior ids.
         routine: her Routine, which picks the random tick's behavior and how long it lasts; None gives her one that
         draws from rng, so a replay from the recorded seed draws the same.
@@ -219,7 +222,8 @@ class Spatial:
         self.consumed = Consumed(lambda: self.stage())
         self.chooser = None  # the current character's MotionChooser; None chooses no clips
         self._motion_at = None  # clock time the chooser's frames have reached; None starts them at the next step
-        self._intents = deque()  # (clock time, chooser input) of the registry's intents for the next motion step
+        # (clock time, chooser input) of the registry's intents, the quiet stage's and the Director's activity, in order
+        self._intents = deque()
         self._chosen = []  # (choice, source, input kind, blend_s) the chooser made and Spatial has not proposed
         self._base_id = None  # behavior id of the chosen perform on the base layer
         self._base_since = 0.0  # the chooser's t_s when that perform started
@@ -357,11 +361,6 @@ class Spatial:
                             self._chain_over(record, "expired")
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
-            face = s.get("face_user")
-            # only a face admit lets run now goes out, and only that one starts FacingDecisions' next interval
-            if face is not None and face["valid"]() and self._face(s, face["yaw"], face["reason"], face["hold_seconds"],
-                                                                   "decision", "facing_decision", {}, probe=True)["accepted"]:
-                face["taken"]()
             give_way = self._gives_way(s)
             if give_way != self._giving_way:
                 self._giving_way = give_way
@@ -426,6 +425,13 @@ class Spatial:
             if not valid():return {'accepted':False,'reason':'decision_stale'}
             trace = dict(trace_id=trace_id, trace_turn_id=trace_turn_id, trace_epoch=trace_epoch) if trace_id else {}
             return self._face(s, float(yaw), reason, hold_seconds, source, 'facing_decision', trace)
+
+    def face_user(self, s, face):
+        """FacingDecisions' face toward the user that is due (observe()'s face_user), sent only when admit lets it run
+        now; only a face that went out starts FacingDecisions' next interval."""
+        if face["valid"]() and self._face(s, face["yaw"], face["reason"], face["hold_seconds"], "decision",
+                                          "facing_decision", {}, probe=True)["accepted"]:
+            face["taken"]()
 
     def _face(self, s, yaw, reason, hold_seconds, source, event, trace, probe=False):
         """A face toward yaw (0 faces the user) through admit: request_facing's answer. probe: one admit refuses is not
@@ -560,7 +566,6 @@ class Spatial:
                 record["outcome"] = "lost" if body.get("reason") == "connection_lost" else OUTCOMES[phase]
                 self.active.pop(body["behavior_id"], None)
                 self.records.move_to_end(body["behavior_id"])
-                self.director.on_ended(record, now)
             if phase == "rejected" and record["ended"] is None:
                 self._restore(record["behavior"]["replaces"], now)
                 if body["behavior_id"] == self._base_id and not record["spec"].get("loop"):
@@ -589,6 +594,8 @@ class Spatial:
                 self._wait_busy(spec, now, body.get("detail"))
             elif phase in c1.ENDED and phase != "rejected":
                 self._came_free()  # before the choice that waited for this end goes out
+            if phase in c1.ENDED:  # what it restored and what now waits are in place
+                self.director.on_ended(record, body.get("reason"), now)
             if phase in ("completed", "cancelled", "expired") and record["ended"] is None \
                     and body["behavior_id"] == self._base_id and self._steps(record) is not None:
                 self._chain_over(record, phase)
@@ -729,13 +736,13 @@ class Spatial:
     def stage_event(self, name):
         """A user_now stage.* event: entering quiet asks for one walk to the nearest free edge; any other stage ends
         the parking and leaves an edge walk in flight to finish. The quiet stage also clears the chooser's intent
-        presentation."""
+        presentation once her return is over; offstage ends her return, which the quiet stage leaves to play."""
         with self._lock:
             self.director.stage_event(name)
-            if self._return is not None and name in ("stage.quiet", "stage.offstage"):
+            if self._return is not None and name == "stage.offstage":
                 self.last_return["why"] = "stage"
                 self._return_over()
-            if self._return_wait is not None and name in ("stage.quiet", "stage.offstage"):
+            if self._return_wait is not None and name == "stage.offstage":
                 self._return_wait = None
                 self.last_return["why"] = "stage"
                 self._log_return()
@@ -911,8 +918,8 @@ class Spatial:
         self._motion_wake.set()
 
     def motion(self, item):
-        """A speech input for the chooser (text_line, voice, clause, clause_end) or the Director's activity, sent now and
-        its choices proposed in this call. It takes the Spatial lock and then registry.cv: never call it holding
+        """A speech input for the chooser (text_line, voice, clause, clause_end), sent now, or the Director's activity,
+        sent once a transition clip that plays has handed over (_motion); the choices are proposed in this call. It takes the Spatial lock and then registry.cv: never call it holding
         registry.cv."""
         with self._lock:
             if self.chooser is not None:
@@ -921,13 +928,17 @@ class Spatial:
 
     def _motion(self, item):
         """motion() without its motion.input, for an input derived from another: the voice poll() reads, the quiet
-        stage's."""
+        stage's. The quiet stage's and the Director's activity wait as a registry intent does (_advance)."""
         with self._lock:
             if self.chooser is None:
                 return
             now = self.clock()
-            self._advance(now)
-            self._input(item, None if item["kind"] in ("quiet", "activity") else "speech")
+            if item["kind"] in ("quiet", "activity"):
+                self._intents.append((now, item))
+                self._advance(now)
+            else:
+                self._advance(now)
+                self._input(item, "speech")
             if self._seen is not None:
                 self._propose(self._seen, now)
 
@@ -1222,17 +1233,35 @@ class Spatial:
                 LOG.exception("motion step failed")
 
     def _advance(self, now):
-        """The chooser's frames up to now; each registry intent goes in before the first frame past its time, or once
+        """The chooser's frames up to now; each queued input goes in before the first frame past its time, or once
         the bridge clip the chooser plays has handed over and the clip it handed over to has blended in, as cutting it
-        would leave a blend in its place."""
+        would leave a blend in its place; the quiet stage's, which would clear her welcome, once her return is over. A
+        frame draws nothing admit would hold back (_gate)."""
         self._motion_at = now if self._motion_at is None else max(self._motion_at, now - CATCH_UP)
+        gate = self._gate()
         for _ in range(int((now - self._motion_at) / FRAME + 1e-6)):
             self._motion_at += FRAME
-            while self._intents and self._intents[0][0] <= self._motion_at and not self.chooser.moving:
+            while self._due(self._motion_at):
                 self._input(self._intents.popleft()[1], None)
-            self._take(self.chooser.tick(FRAME), None, "tick")
-        while self._intents and self._intents[0][0] <= now and not self.chooser.moving:
+            self._take(self.chooser.tick(FRAME, gate), None, "tick")
+        while self._due(now):
             self._input(self._intents.popleft()[1], None)
+
+    def _due(self, at):
+        """Whether the first queued input goes in at clock time at (_advance)."""
+        if not self._intents or self._intents[0][0] > at or self.chooser.moving:
+            return False
+        return self._intents[0][1]["kind"] != "quiet" or not self.returning()
+
+    def _gate(self):
+        """The chooser's tick gate (GATED): stage offstage, where admit lets only her rest loop run; speech while her
+        reply is generated or her voice plays before the chooser hears of it, where admit holds her own picks back."""
+        s = self._seen
+        if self.stage() == "offstage":
+            return "stage"
+        if s is not None and (s["speaking"] or s["voicing"]) and not self.chooser.speaking:
+            return "speech"
+        return None
 
     def _input(self, item, source):
         if item["kind"] == "voice":
@@ -1737,8 +1766,16 @@ class Spatial:
         return self.chooser is not None and self.chooser.offers(name)
 
     def set_activity(self, name, mood):
-        """The Director's body activity, the one whose pools the chooser draws her activity clips from."""
+        """The Director's body activity, the one whose pools the chooser draws her activity clips from; it goes in once a
+        transition clip that plays has handed over (_motion)."""
         self.motion({"kind": "activity", "activity": name, "mood": mood})
+
+    def acting(self, name):
+        """Whether the one-shot activity `name` waits to go in to the chooser or plays the chain the chooser drew for
+        it."""
+        return self.chooser is not None and (
+            any(item["kind"] == "activity" and item["activity"] == name for _, item in tuple(self._intents))
+            or self.chooser.acting(name))
 
     def submit(self, spec, s, now, lapsed=(), renews=None):
         """The Director's proposal, sent as _send sends it; one refused busy waits as one the renderer rejected busy."""
@@ -1799,6 +1836,10 @@ class Spatial:
                      and r["behavior"]["target"] == spec["target"]), None)
         named = next((r for r in lower if _key(r["spec"]) == _key(spec)), seat or (lower[-1] if lower else None))
         renewal = spec["type"] == "sit" and named is not None and named["spec"] == spec
+        # what plays within the behavior this one renews plays on within this one
+        kept = [r for r in gone if (renewal or renews is not None) and named is not None
+                and r["spec"].get("within") == named["behavior"]["behavior_id"]]
+        gone = [r for r in gone if r not in kept]
         # her state counts what Spatial does, not each clip the chooser plays
         state_id = None if spec.get("chosen") else named["state_id"] if renewal else behavior_id
         if renewal:
@@ -1820,6 +1861,8 @@ class Spatial:
             if record is not named:
                 self._cancel(record, "replaced", "_send")
             self._end(record, "replaced")
+        for record in kept:
+            record["spec"]["within"] = record["behavior"]["within"] = behavior_id
         seq = self.publish("behavior", behavior)
         self.director.on_sent(behavior_id, spec, renewal, now)
         # what _exit compares with: speech seen on or off since it started, its own session and state, the focus window

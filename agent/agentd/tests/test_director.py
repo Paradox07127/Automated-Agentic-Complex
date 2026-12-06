@@ -1,6 +1,8 @@
 """The Director's priority table: at each poll the first level that holds decides what her body does; an intent that
 was refused waits for its reason to clear; a session change waits for the transition clip that plays."""
 from contextlib import nullcontext
+import json
+from pathlib import Path
 import random
 import shutil
 import tempfile
@@ -65,7 +67,7 @@ class LevelTest(DirectedCase):
             return THINKING
 
         def attend():
-            return {"session": "codex:A", "state": "awaiting_approval", "related": ["codex:A"]}
+            return {"session": "codex:A", "state": "awaiting_approval", "needs_user": True, "related": ["codex:A"]}
 
         def quiet():
             self.enter("quiet")
@@ -157,7 +159,7 @@ class SeatTest(DirectedCase):
 
     def test_seated_a_session_that_needs_the_user_turns_her_to_the_user_in_her_seat(self):
         self.sit()
-        needs = {"session": "codex:A", "state": "awaiting_approval", "related": ["codex:A"]}
+        needs = {"session": "codex:A", "state": "awaiting_approval", "needs_user": True, "related": ["codex:A"]}
         self.step(1, **needs)
         [attend] = [m for m in self.sent if m["type"] == "attend_session"]
         self.assertEqual(attend["target"], {"kind": "session", "display_session": "codex:A", "window_id": None})
@@ -237,7 +239,7 @@ class SessionRestTest(DirectedCase):
         self.assertEqual(self.registry.activity, "relax")
         self.facts.update(focus_state="awaiting_approval", busy_since=None, pending=1)
         sent = len(self.sent)
-        self.step(1, session="codex:A", state="awaiting_approval", related=["codex:A"])
+        self.step(1, session="codex:A", state="awaiting_approval", needs_user=True, related=["codex:A"])
         self.assertEqual((self.spatial.director.level, self.registry.activity), ("attend", "wait"))
         self.assertIn("attend_session", [m["type"] for m in self.sent[sent:]])
 
@@ -266,6 +268,92 @@ class SessionRestMotionTest(DirectedCase):
         whys = [c["why"] for c in self.spatial.chooser.choices]
         self.assertTrue(any(why.startswith("idle.t") for why in whys), whys)
         self.assertTrue(any(why.startswith("session.") for why in whys), whys)
+
+
+def landing(pack):
+    """pack's motion graph gets an authored exit from her air loop down to her base."""
+    (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": [
+        {"from": "fly_loop", "to": "base_loop", "kind": "exit", "blend_s": 0.9, "runtime_gap_cm": 54.0}]}),
+        encoding="utf-8")
+    path = pack / "presentation.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["animation"]["data"].append({"file": "motion-graph.json"})
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    return pack
+
+
+class AirWayBackTest(DirectedCase):
+    """She takes off only where the chooser has a way back down to standing."""
+
+    def flies(self, pack):
+        self.setUp()
+        self.spatial.use_motion(MotionChooser(pack))
+        self.spatial._enter = False  # no entrance
+        self.flush()
+        self.directed(focus_state="thinking", busy_since=self.now - routine.FLY_AFTER)
+        shown = []
+        for _ in range(5):
+            self.step(1, **THINKING)
+            shown.append(self.registry.activity)
+        return "fly" in shown
+
+    def test_fly_is_drawn_only_with_a_way_down(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        self.assertFalse(self.flies(local_pack(root / "stuck")), "no way down: she stays standing")
+        self.assertTrue(self.flies(landing(local_pack(root / "lands"))))
+
+
+class OneShotTest(DirectedCase):
+    """A one-shot shows while the chooser plays the chain it drew for it, and no longer."""
+
+    def pack(self, root, seconds):
+        """local_pack with a react activity whose one clip plays `seconds`."""
+        pack = local_pack(root)
+
+        def edit(name, change):
+            path = pack / name
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            change(doc)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        edit("actor/manifest.json", lambda d: d["clips"].append({"name": "cheer_long", "length": seconds,
+                                                                  "loop": False}))
+        edit("animation/palette-contract.json", lambda d: d["clips"].append({"name": "cheer_long", "loop": False}))
+        edit("animation/intent-motion-map.json", lambda d: (d["clips"].update(cheer_long={"interruptible": True}),
+                                                            d["activities"].update(react={"*": ["cheer_long"]})))
+        return pack
+
+    def shown(self, pack, seconds):
+        """The activity shown at each poll for seconds after a fresh result, a poll each second with the motion clock's
+        wakes between them."""
+        self.spatial.use_motion(MotionChooser(pack))
+        self.spatial._enter = False
+        self.flush()
+        self.directed()
+        self.step(1)
+        self.behavior.event("dispatch_done")
+        shown = []
+        for _ in range(seconds):
+            for _ in range(round(1 / spatial.MOTION_WAKE)):
+                self.now += spatial.MOTION_WAKE
+                self.spatial.motion_step()
+                self.flush()
+            self.step(0)
+            shown.append(self.registry.activity)
+        return shown
+
+    def test_a_react_shows_until_its_clip_has_played(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        shown = self.shown(self.pack(root / "long", 13.0), 20)
+        self.assertIn("cheer_long", [m["clip"]["id"] for m in self.sent if m["type"] == "perform"])
+        self.assertTrue(12 <= shown.count("react") <= 14, shown)
+        self.assertEqual(shown[-1], "relax")
+
+    def test_a_react_the_chooser_draws_nothing_for_shows_one_poll(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        self.assertEqual(self.shown(local_pack(root / "none"), 10).count("react"), 1)
 
 
 class OffstageTest(DirectedCase):
@@ -333,6 +421,12 @@ class Port:
         return False
 
     def set_activity(self, name, mood):
+        pass
+
+    def acting(self, name):
+        return False
+
+    def face_user(self, s, face):
         pass
 
 
@@ -552,12 +646,30 @@ class TransitionWaitTest(SpatialCase):
         self.assertEqual(chooser.last_input[1], "awaiting_approval")
         self.assertEqual((at[0][0], at[0][2]), ("relax_loop", None), "relax_loop had blended in when it went in")
 
+    def test_the_quiet_stage_or_an_activity_during_a_bridge_waits_for_its_end(self):
+        for kind, change in (("quiet", lambda: self.spatial.stage_event("stage.quiet")),
+                             ("activity", lambda: self.spatial.set_activity("relax", None))):
+            with self.subTest(kind=kind):
+                self.setUp()
+                self.run_clock(1)
+                self.spatial.motion_intent({"intent": "think", "state": None, "display_session": "codex:A"}, False)
+                self.run_clock(0.5)
+                chooser, moving = self.spatial.chooser, []
+                self.assertTrue(chooser.moving)
+                send = chooser.send
+                chooser.send = lambda item: moving.append((item["kind"], chooser.moving)) or send(item)
+                change()
+                self.run_clock(2)
+                self.assertEqual(moving, [(kind, False)], "it goes in once the bridge has handed over")
+                clips = self.clips()
+                self.assertEqual(clips[clips.index("lean_in"):][:2], ["lean_in", "relax_loop"])
+
 
 def local(hour):
     return time.mktime((2026, 10, 19, hour, 0, 0, 0, 0, -1))
 
 
-NEEDS = {"session": "codex:A", "state": "awaiting_approval", "related": ["codex:A"]}
+NEEDS = {"session": "codex:A", "state": "awaiting_approval", "needs_user": True, "related": ["codex:A"]}
 
 
 class RenewalOwnershipTest(DirectedCase):
@@ -744,7 +856,8 @@ class SleepTest(DirectedCase):
     def test_away_while_a_session_waits_for_the_user_she_does_not_sleep(self):
         away = routine.SLEEP_AFTER + 100
         self.directed(focus_state="awaiting_input", needs_user=True, presence="afk", presence_s=away)
-        self.step(1, session="codex:A", state="awaiting_input", absence={"id": "1-1", "since": self.now - away})
+        self.step(1, session="codex:A", state="awaiting_input", needs_user=True,
+                  absence={"id": "1-1", "since": self.now - away})
         self.assertNotEqual(self.registry.activity, "sleep")
 
 
@@ -850,6 +963,17 @@ class EdgeWalkTest(DirectedCase):
 
 
 class ReceiptLevelTest(DirectedCase):
+    def test_the_director_hears_of_an_end_and_its_reason_once_spatial_has_taken_the_receipt(self):
+        heard, on_ended = [], self.spatial.director.on_ended
+
+        def hear(record, *args):
+            heard.append((record["behavior"]["type"], args[:-1], self.spatial.busy_on("short_walk", None, self.now)))
+            on_ended(record, *args)
+        self.spatial.director.on_ended = hear
+        self.busy = {"short_walk"}
+        self.do("walk")
+        self.assertEqual(heard, [("short_walk", ("busy",), True)])
+
     def test_a_blocked_walk_sends_nothing_in_its_place_while_her_body_is_held(self):
         self.use(Prefer("window"))
         self.do("walk")

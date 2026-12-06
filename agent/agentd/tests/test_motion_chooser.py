@@ -499,6 +499,21 @@ class StanceTest(unittest.TestCase):
                 self.assertEqual(self.started(chooser, {"kind": "activity", "activity": activity, "mood": None}, 3), [])
                 self.assertEqual((chooser.ready(), chooser.starts), (True, []))
 
+    def test_an_air_activity_is_on_offer_only_with_a_way_back_to_standing(self):
+        up = edge("base_loop", "perch_loop", "next")
+        cases = [([up], {}, False), ([up, edge("perch_loop", "base_loop", "exit", runtime_gap_cm=54.0)], {}, True),
+                 ([up], {"perch_loop": {"hold_policy": "while_requested", "exit": "lean_go"}}, True),
+                 ([up], {"perch_loop": {"hold_policy": "while_requested", "exit": "sit_read"}}, False)]
+        for edges, rows, offered in cases:
+            with self.subTest(edges=edges, rows=rows):
+                root = self.root / str(len(list(self.root.iterdir())))
+                pack = stances_pack(root, edges, {"fly": {"*": ["perch_loop"]}})
+                path = pack / "animation" / "intent-motion-map.json"
+                doc = json.loads(path.read_text(encoding="utf-8"))
+                doc["clips"].update(rows)
+                path.write_text(json.dumps(doc), encoding="utf-8")
+                self.assertEqual(MotionChooser(pack).offers("fly"), offered)
+
     def test_an_exact_clip_she_cannot_reach_does_not_own_her_body(self):
         chooser = MotionChooser(stances_pack(self.root, []))
         replay(chooser, 1)

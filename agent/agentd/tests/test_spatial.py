@@ -39,7 +39,8 @@ SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": 
 
 def situation(**over):
     return {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
-            "typing": False, "session": None, "state": "idle", "related": [], "window_id": 101, **over}
+            "typing": False, "session": None, "state": "idle", "needs_user": False, "related": [], "window_id": 101,
+            **over}
 
 
 class Prefer:
@@ -371,9 +372,9 @@ class ScenarioTest(SpatialCase):
 
     def test_04_session_states_attend_the_right_session(self):
         self.spatial.director._next_tick = T0 + 10_000
-        self.step(session="codex:B", state="awaiting_approval", related=["codex:B"], window_id=3101)
-        self.step(session="claude:A", state="error", related=["claude:A"], window_id=3202)
-        self.step(state="error")
+        self.step(session="codex:B", state="awaiting_approval", needs_user=True, related=["codex:B"], window_id=3101)
+        self.step(session="claude:A", state="error", needs_user=True, related=["claude:A"], window_id=3202)
+        self.step(state="error", needs_user=True)
         b1, b2 = self.ids()
         self.assertEqual(self.shape(), [
             ("attend_session", {"kind": "session", "display_session": "codex:B", "window_id": 3101},
@@ -616,7 +617,8 @@ class ExitTest(SpatialCase):
     def test_a_replaced_behavior_gets_no_exit_cancel(self):
         self.step(window_id=None, session="claude:A", state="thinking")
         [accompany] = self.ids()
-        self.step(state="awaiting_approval", related=["claude:A"], window_id=3101)  # session_state holds too
+        # session_state holds too
+        self.step(state="awaiting_approval", needs_user=True, related=["claude:A"], window_id=3101)
         self.assertEqual(self.sent[-1]["replaces"], accompany)
         self.assertEqual(self.cancels(), [])
         self.assertValid()
@@ -814,8 +816,8 @@ class UnsupportedTest(SpatialCase):
     def test_an_unsupported_event_type_is_not_sent_for_the_next_events(self):
         self.unsupported = {"attend_session"}
         self.spatial.director._next_tick = T0 + 10_000
-        self.step(session="codex:B", state="awaiting_approval", related=["codex:B"], window_id=3101)
-        self.step(state="error")
+        self.step(session="codex:B", state="awaiting_approval", needs_user=True, related=["codex:B"], window_id=3101)
+        self.step(state="error", needs_user=True)
         self.step(session="claude:A", state="done", related=["claude:A"], window_id=3202)
         self.assertEqual(self.types(), ["attend_session"])
         self.step(typing=True)  # another event type is still sent
@@ -1088,7 +1090,7 @@ class UserActivityTest(SpatialCase):
 
     def test_speech_and_a_session_that_needs_the_user_keep_priority(self):
         for over in ({"speaking": True, "line_id": "l-1"}, {"user_speaking": True},
-                     {"session": "codex:A", "state": "awaiting_approval", "related": ["codex:A"]}):
+                     {"session": "codex:A", "state": "awaiting_approval", "needs_user": True, "related": ["codex:A"]}):
             with self.subTest(over=over):
                 self.setUp()
                 self.hold("reading", 20, **over)
@@ -1148,7 +1150,7 @@ class PostureTest(SpatialCase):
     def test_her_routine_does_not_walk_while_she_rests(self):
         self.now = local(14)
         self.step(0, idle_s=0.0, **self.away())
-        self.step(director.AWAY_REST, idle_s=director.AWAY_REST)
+        self.step(routine.SLEEP_AFTER, idle_s=routine.SLEEP_AFTER)
         [rest] = self.sits()
         self.use(Prefer("window"))
         for _ in range(40):
@@ -1159,10 +1161,10 @@ class PostureTest(SpatialCase):
 
     def test_rest_after_away_10_min(self):
         self.step(0, activity="away")
-        self.step(director.AWAY_REST)
+        self.step(routine.SLEEP_AFTER)
         self.assertEqual(self.sits(), [])  # the scene's away is not user_now's absence
         self.step(0, **self.away())
-        self.step(director.AWAY_REST - 1)
+        self.step(routine.SLEEP_AFTER - 1)
         self.assertEqual(self.sits(), [])
         self.step(1)
         [rest] = self.sits()
@@ -1194,7 +1196,7 @@ class PostureTest(SpatialCase):
                 self.now = local(14)
                 self.spatial.director._next_tick = self.now + 10_000
                 self.step(0, idle_s=0.0, **self.away())
-                self.step(director.AWAY_REST, idle_s=director.AWAY_REST)
+                self.step(routine.SLEEP_AFTER, idle_s=routine.SLEEP_AFTER)
                 [rest] = self.sits()
                 self.step(1, **wake)
                 if condition is None:
@@ -1214,7 +1216,7 @@ class PostureTest(SpatialCase):
                 if caps is not None:
                     self.spatial.set_capabilities("aster", caps)
                 self.step(0, **self.away())
-                self.step(director.AWAY_REST)
+                self.step(routine.SLEEP_AFTER)
                 self.assertEqual([m.get("variant") for m in self.sits()], [variant])
 
 
@@ -1367,7 +1369,7 @@ class AdmitTest(SpatialCase):
     def test_offstage_renews_a_running_sit(self):
         self.now = local(14)
         self.step(0, idle_s=0.0, absence={"id": "1-1", "since": self.now})
-        self.step(director.AWAY_REST, idle_s=director.AWAY_REST)
+        self.step(routine.SLEEP_AFTER, idle_s=routine.SLEEP_AFTER)
         [sit] = self.sent
         self.assertEqual((sit["type"], sit["target"], sit["trigger"]["event"]), ("sit", None, "rest"))
         self.stage = "offstage"
@@ -1863,7 +1865,7 @@ class HostCapabilityTest(SpatialCase):
     def test_session_event_path_obeys_capability_report(self):
         self.spatial.set_capabilities('birch', {'attend_session': 'no turn roots'})
         self.spatial.director._next_tick = self.now + 10000
-        self.step(session='codex:B', state='awaiting_approval', related=['codex:B'], window_id=3101)
+        self.step(session='codex:B', state='awaiting_approval', needs_user=True, related=['codex:B'], window_id=3101)
         self.assertNotIn('attend_session', [m['type'] for m in self.sent])
         self.spatial.set_capabilities('aster', {'attend_session': None})
         self.step()
@@ -2089,32 +2091,53 @@ class ChooserTest(SpatialCase):
         self.assertEqual(gesture["trigger"]["source"], "speech")
         self.assertValid()
 
-    def test_offstage_keeps_only_the_rest_loop_and_the_playhead_on_the_playing_clip(self):
+    def test_offstage_keeps_only_the_rest_loop_and_the_chooser_draws_nothing(self):
         self.stage = "offstage"
-        chooser, reported = self.spatial.chooser, []
-        report = chooser.report_playhead
-        chooser.report_playhead = lambda clip, time_s: (reported.append((clip, time_s)), report(clip, time_s))
+        chooser = self.spatial.chooser
         self.run_clock(30)
         self.assertEqual({m["clip"]["id"] for m in self.performs()}, {"base_loop"})
         self.assertTrue(any(self.renewal(m) for m in self.performs()))
-        refused = [c for c in chooser.choices if c["why"] == "idle.t1"]
-        self.assertTrue(refused)
-        self.assertEqual(self.spatial.diag()["refused"], {})  # held back before admit: no stage refusal
-        self.assertEqual(len(reported), len(refused))
-        for (clip, time_s), choice in zip(reported, refused):
-            self.assertEqual(clip, "base_loop")
-            self.assertAlmostEqual(time_s, choice["t_s"], delta=spatial.MOTION_WAKE + 0.02)
+        self.assertEqual([c for c in chooser.choices if c["why"] == "idle.t1"], [])  # nothing drawn to hold back
+        self.assertEqual(self.spatial.diag()["refused"], {})
         self.assertEqual(chooser.playhead()[0], "base_loop")
         self.assertValid()
 
-    def test_while_she_speaks_the_chooser_s_clips_wait_without_a_refusal(self):
+    def test_the_quiet_stage_ends_no_return_that_plays_or_waits(self):
+        for waits in (False, True):
+            with self.subTest(waits=waits):
+                self.setUp()
+                self.run_clock(1)
+                decision = {"row": "welcome", "away_s": 600, "ended": None, "why": None}
+                if waits:  # as while a session loop holds the chooser
+                    record = self.spatial.last_return = {**decision, "played": []}
+                    self.spatial._return_wait = (self.now, "full", False)
+                else:
+                    record = self.spatial.perform_return(decision)
+                    self.run_clock(0.2)
+                    self.assertIsNotNone(self.spatial._return)
+                self.stage = "quiet"
+                self.spatial.stage_event("stage.quiet")
+                self.assertTrue(self.spatial.returning())
+                self.run_clock(0.5)
+                self.assertTrue(self.spatial.returning())
+                self.assertIsNone(record["why"])
+                self.run_clock(10)
+                self.assertEqual((self.spatial.returning(), record["why"]), (False, None))
+                self.assertIn("welcome", record["played"])
+                self.assertEqual(list(self.spatial._intents), [], "the quiet stage's input went in after it")
+
+    def test_while_she_speaks_the_chooser_draws_nothing_and_nothing_is_refused(self):
         self.run_clock(1)
         self.s["speaking"] = True  # her reply is generated: the chooser hears of her voice only once it plays
         for _ in range(60):
             self.spatial.poll()
             self.run_clock(1)
-        self.assertTrue([c for c in self.spatial.chooser.choices if c["why"] == "idle.t1"])
+        self.assertEqual([c for c in self.spatial.chooser.choices if c["why"] == "idle.t1"], [])
         self.assertEqual(self.spatial.diag()["refused"], {})
+        self.s["speaking"] = False
+        self.spatial.poll()
+        self.run_clock(30)
+        self.assertIn("idle.t1", [m["trigger"]["event"] for m in self.performs()])
         self.assertValid()
 
     def tier_performs(self):
@@ -2129,12 +2152,11 @@ class ChooserTest(SpatialCase):
             self.assertAlmostEqual(self.at[b["behavior_id"]] - self.at[a["behavior_id"]], d["t_s"] - c["t_s"],
                                    delta=spatial.MOTION_WAKE + 1e-3)
 
-    def test_a_pick_admit_refused_leaves_the_chooser_as_if_it_never_drew_it(self):
+    def test_offstage_leaves_the_chooser_as_if_it_never_drew_there(self):
         self.reference = MotionChooser(PACK)
         self.stage = "offstage"
         self.run_clock(12)
-        self.assertTrue([c for c in self.spatial.chooser.choices if c["why"] == "idle.t1"])
-        self.assertEqual(self.tier_performs(), [])
+        self.assertEqual([c for c in self.spatial.chooser.choices if c["why"] == "idle.t1"], [])
         self.stage = "normal"
         self.run_clock(240)
         self.assertSentAsUntouched(self.tier_performs())
@@ -2748,6 +2770,25 @@ class LocalMotionsTest(SpatialCase):
         self.flush()
         return answer
 
+    def test_a_renewed_sit_keeps_the_clip_she_plays_within_it(self):
+        self.start(enter=False)
+        self.sit()
+        sit = self.sent[-1]
+        perform = spatial._spec("perform", None, "tick", "idle.t1", 0, ("full_body",), (), 0.5, 60.0)
+        perform.update(clip={"id": "sit_nod"}, layer="base", within=sit["behavior_id"])
+        self.assertEqual(self.spatial.offer(perform), (True, None))
+        self.flush()
+        child = self.sent[-1]["behavior_id"]
+        record = self.spatial.active[sit["behavior_id"]]
+        self.assertTrue(self.spatial.submit(record["spec"], self.s, self.now, renews=record)[0])
+        self.flush()
+        renewal = self.sent[-1]
+        self.assertEqual((renewal["type"], renewal["replaces"]), ("sit", sit["behavior_id"]))
+        self.assertNotIn(child, [c[0] for c in self.cancels()])
+        self.assertIn(child, self.spatial.active)
+        self.assertIn(child, [b["behavior_id"] for b in self.spatial.running()])
+        self.assertValid()
+
     def test_the_table_holds_the_chains_of_pat_look_present_and_the_lift_times_the_others_and_names_the_new_triggers(
             self):
         self.start()
@@ -3191,6 +3232,13 @@ class LocalMotionsTest(SpatialCase):
         self.assertValid()
 
     def test_the_face_label_is_the_body_activity_the_director_sent_at_every_poll(self):
+        (self.pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": [
+            {"from": "fly_loop", "to": "base_loop", "kind": "exit", "blend_s": 0.9, "runtime_gap_cm": 54.0}]}),
+            encoding="utf-8")  # her way down: she flies only with one
+        path = self.pack / "presentation.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["animation"]["data"].append({"file": "motion-graph.json"})
+        path.write_text(json.dumps(doc), encoding="utf-8")
         self.start(enter=False)
         self.directed()
         shown = []
@@ -3205,7 +3253,7 @@ class LocalMotionsTest(SpatialCase):
         self.live(5, same)
         self.facts.update(focus_state="idle", pending=0)
         self.behavior.event("dispatch_done")
-        self.live(director.ONE_SHOT_S + 2, same)
+        self.live(10, same)
         self.facts.update(presence="afk", presence_s=routine.SLEEP_AFTER + 1)
         self.live(5, same)
         runs = [name for i, name in enumerate(shown) if i == 0 or shown[i - 1] != name]
@@ -3306,7 +3354,7 @@ class LocalMotionsTest(SpatialCase):
         self.run_clock(6)  # three of her loop's cycles
         return chosen()
 
-    def test_offstage_drops_a_refused_tier_chain_and_her_return_does_not_play_it(self):
+    def test_offstage_draws_no_tier_chain_and_her_return_does_not_play_one(self):
         def edit(name, change):
             path = self.pack / name
             doc = json.loads(path.read_text(encoding="utf-8"))
@@ -3327,9 +3375,7 @@ class LocalMotionsTest(SpatialCase):
         self.start(enter=False)
         self.stage = "offstage"
         self.run_clock(30)
-        asked = [c for c in self.spatial.chooser.choices if c["clip"] == "nap_start"]
-        self.assertTrue(asked)
-        self.assertLessEqual(len(asked), 30 / 2 + 1)  # once a tier interval, not once a motion wake
+        self.assertNotIn("nap_start", [c["clip"] for c in self.spatial.chooser.choices])
         self.stage = "normal"
         self.run_clock(2 * spatial.MOTION_WAKE)
         self.assertNotIn("nap_start", [m["clip"]["id"] for m in self.performs()])
@@ -4344,6 +4390,13 @@ class FacingPollTest(SpatialCase):
         self.assertEqual(self.facing.last, self.now)
         self.assertValid()
 
+    def test_no_face_while_her_return_holds_her_body(self):
+        self.spatial._return_wait = (self.now, None, False)
+        for _ in range(3):
+            self.poll(user_speaking=True)
+        self.assertEqual((self.faces(), self.facing.last), ([], float("-inf")))
+        self.assertEqual(self.spatial.director.level, "returned")
+
     def test_a_face_the_quiet_stage_keeps_off_her_body_is_not_proposed(self):
         self.stage = "quiet"
         for _ in range(3):
@@ -4485,7 +4538,7 @@ class ExitingSitTest(SpatialCase):
     def test_a_posture_refused_busy_while_she_stands_up_goes_out_after_the_sit_s_receipt(self):
         self.now = local(14)
         self.step(0, idle_s=0.0, absence={"id": "1-1", "since": self.now})
-        self.step(director.AWAY_REST - 8, idle_s=director.AWAY_REST)
+        self.step(routine.SLEEP_AFTER - 8, idle_s=routine.SLEEP_AFTER)
         sit = self.exiting()
         self.step(2)  # away long enough: her rest may sit her down from now on
         postures = lambda: [m for m in self.sent if m["type"] == "sit" and m["trigger"]["event"] == "rest"]  # noqa: E731

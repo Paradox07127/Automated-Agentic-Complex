@@ -274,7 +274,7 @@ class ActivityTest(unittest.TestCase):
                 self.make()
                 self.assertEqual(self.poll(**over), expected)
 
-    def test_a_react_shows_over_her_activity_for_a_while_unless_she_speaks(self):
+    def test_a_react_shows_over_her_activity_unless_she_speaks(self):
         self.make()
         self.assertEqual(self.poll(focus_state="thinking"), "think")
         self.behavior.event("dispatch_done")
@@ -282,16 +282,15 @@ class ActivityTest(unittest.TestCase):
         self.assertEqual(self.poll(), "think")  # no one-shot while she speaks
         self.s["voicing"] = False
         self.assertEqual((self.poll(), self.registry.mood), ("react", "happy"))
-        self.assertEqual(self.poll(director.ONE_SHOT_S - 1), "react")
-        self.assertEqual(self.poll(), "think")
+        self.assertEqual(self.poll(), "think")  # no chooser plays a clip for it: it shows for one poll
 
     def test_a_yawn_comes_late_once_per_gap_and_a_fidget_after_a_long_relax(self):
         self.make(hour=23)
         shown = [self.poll() for _ in range(int(director.YAWN_GAP / 10))]
         self.assertEqual(shown[0], "yawn")
-        self.assertEqual(shown.count("yawn"), director.ONE_SHOT_S)  # one yawn, for ONE_SHOT_S polls
+        self.assertEqual(shown.count("yawn"), 1)  # one yawn, for one poll without a chooser
         self.make()
-        shown = [self.poll() for _ in range(int(director.FIDGET_AFTER + director.ONE_SHOT_S + 1))]
+        shown = [self.poll() for _ in range(int(director.FIDGET_AFTER + 2))]
         self.assertEqual(shown.index("fidget"), director.FIDGET_AFTER)
         self.assertEqual(set(shown), {"relax", "fidget"})
 

@@ -16,7 +16,7 @@ import c1
 from character.character_state import TIRED
 from character.interactions import preset
 from character.routine import ACTS, QUIET, Routine, energy_now, sleep_cause
-from character.routine import SLEEP_AFTER as AWAY_REST  # noqa: F401  the name test_spatial reads
+from character.routine import SLEEP_AFTER as AWAY_REST  # noqa: F401  the name test_user_play reads
 from observation.body_state import BodyState
 from observation.session_focus import ACCOMPANY, ATTEND, NEEDS_USER
 
@@ -26,6 +26,7 @@ SEATED = ("sit", "climb_window_top")  # types she sits in
 LEVELS = ("held", "give_way", "offstage", "returned", "speech", "attend", "quiet", "hard", "routine", "idle")
 MOVES = ("attend", "quiet", "hard", "routine", "idle")  # levels at which her body may take up another activity
 SHOTS = ("quiet", "routine", "idle")  # levels at which a one-shot may show over her activity
+FACING = ("speech", "attend", "hard", "routine")  # levels at which a face toward the user that is due goes out
 HOLDING = ("wait", "guard", "fly", "sleep")  # hard activities that hold her routine back; think only names her pool
 RETRY_FOR = 10.0  # seconds an intent refused for a reason without a condition waits before it is tried again
 # admit's refusals whose intent waits for its condition to clear however long that takes (Director._lasts)
@@ -75,7 +76,6 @@ EDGE_PAUSE = 1.5  # seconds typing stays off before the edge walk starts
 PARKED = c1.MOVING + ("hold_window_edge",)  # what her own schedule does not start from quiet entry until it ends
 RETURN_FACE = 10.0  # seconds she faces the user on a return
 SEATED_POSTURES = ("sit", "floor", "lie")
-ONE_SHOT_S = 8.0  # seconds a one-shot activity (react, yawn, fidget) shows before her sustained one again
 FIDGET_AFTER = 180.0  # seconds of relax before a fidget
 YAWN_GAP = 1800.0
 YAWN_HOURS = (23, 0, 1, 2, 3, 4)
@@ -148,7 +148,6 @@ class BodyPort(Protocol):
     capabilities: dict | None  # the host's report; None before the first one
     switches: dict  # the behavior switches
     body_state: BodyState  # the renderer's latest body_state, whose places her routine's targets are drawn among
-    last_receipt: dict | None  # {behavior_id, phase, reason, detail, at} of the latest receipt, set before on_ended
 
     def stage(self):
         """user_now's stage: offstage, quiet, normal or engaged."""
@@ -193,6 +192,12 @@ class BodyPort(Protocol):
     def set_activity(self, name, mood):
         """Gives the chooser her body activity."""
 
+    def acting(self, name):
+        """Whether the one-shot activity `name` waits to go in to the chooser or plays the chain it drew for it."""
+
+    def face_user(self, s, face):
+        """Sends observe()'s face toward the user that is due once admit lets it run now."""
+
 
 class Director:
     def __init__(self, port, rng, routine, state, interaction_preset, recovery_delay):
@@ -231,7 +236,7 @@ class Director:
         self.activity = None  # the body activity she shows
         self._given = self._shown = None  # (activity, mood) last given to the chooser, last published
         self._sustained = None  # (activity, since) of her activity but a one-shot
-        self._one_shot = None  # {name, mood, cause, until} while a one-shot shows
+        self._one_shot = None  # {name, mood, cause} while a one-shot shows
         self._yawned = None
         self._spell = None  # {name: think or relax, until} while a session works
 
@@ -311,12 +316,13 @@ class Director:
         if why == "expired":
             self._unsend(record)
 
-    def on_ended(self, record, now):
-        """The renderer ended record's behavior: one of her own on the body puts off her next random body attempt, her
-        state hears it ended, a rejected renewal hands her plan and rows back to the behavior it renews, which runs on
-        (Spatial._restore), a row or rest the renderer rejected, lost or let run out is sent again while it holds, a
-        seat on a window that a window or fullscreen covered keeps that target back as a covered walk does, and the
-        edge walk's end parks her unless it was lost or rejected busy, which sends it again."""
+    def on_ended(self, record, reason, now):
+        """The renderer ended record's behavior for its receipt's reason, told once Spatial has taken that receipt: one
+        of her own on the body puts off her next random body attempt, her state hears it ended, a rejected renewal hands
+        her plan and rows back to the behavior it renews, which runs on (Spatial._restore), a row or rest the renderer
+        rejected, lost or let run out is sent again while it holds, a seat on a window that a window or fullscreen
+        covered keeps that target back as a covered walk does, and the edge walk's end parks her unless it was lost or
+        rejected busy, which sends it again."""
         behavior_id, outcome = record["behavior"]["behavior_id"], record["outcome"]
         if record["behavior"]["priority"] == 0 and set(record["behavior"]["channels"]) & {"full_body", "contact"} \
                 and not record["spec"].get("chosen"):
@@ -335,8 +341,6 @@ class Director:
                 self._plan["ids"] = [old if i == behavior_id else i for i in self._plan["ids"]]
         if outcome in ("rejected", "lost", "expired"):
             self._unsend(record)
-        last = self.port.last_receipt
-        reason = last["reason"] if last is not None and last["behavior_id"] == behavior_id else None
         target = record["behavior"]["target"]
         if outcome == "interrupted" and reason == "fullscreen" and record["behavior"]["type"] in SEATED \
                 and target is not None:
@@ -393,6 +397,8 @@ class Director:
         if rest is None:
             self._latched.pop(("sent", "rest"), None)
         self.level = level = "hard" if above == "routine" and hard is not None and hard[0] in HOLDING else above
+        if level in FACING and s.get("face_user") is not None:
+            self.port.face_user(s, s["face_user"])
         if level == "give_way":
             self._row(event, s, now)
         elif level == "offstage":  # her seat holds, and nothing else is sent or renewed
@@ -546,9 +552,9 @@ class Director:
 
     def _show(self, now, facts, hard):
         """Her body activity: the hard schedule's, else her routine's or her default (relax while the user is there,
-        else idle), with a one-shot over it for ONE_SHOT_S once its trigger fires at a level of SHOTS; a level above
-        them ends it. The chooser gets it each time it changes at a level of MOVES, and her Behavior publishes it with
-        her mood each time it changes."""
+        else idle), with a one-shot over it once its trigger fires at a level of SHOTS, until the chooser has played the
+        chain it drew for it or drew none; a level above them ends it. The chooser gets it each time it changes at a
+        level of MOVES, and her Behavior publishes it with her mood each time it changes."""
         if hard is not None:
             name, cause = hard
         else:
@@ -559,7 +565,7 @@ class Director:
             self._sustained = (name, now)
         mood = self.behavior.mood()
         shot = self._one_shot
-        if shot is not None and (now >= shot["until"] or self.level not in SHOTS):
+        if shot is not None and (self.level not in SHOTS or not self.port.acting(shot["name"])):
             shot = self._one_shot = None  # her sustained activity shows for a poll before another one-shot
         elif shot is None and self.level in SHOTS:
             shot = self._trigger(now, name, hard is None)
@@ -592,7 +598,7 @@ class Director:
             self._sustained = (sustained, now)  # the next fidget waits another FIDGET_AFTER
             shot = {"name": "fidget", "mood": "normal", "cause": "restless"}
         if shot is not None:
-            self._one_shot = {**shot, "until": now + ONE_SHOT_S}
+            self._one_shot = shot
         return self._one_shot
 
     def _climb_from_cover(self, s, now):
