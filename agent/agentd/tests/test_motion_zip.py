@@ -1,4 +1,5 @@
 """motion.zip_import unpacks a dropped motion ZIP safely, walks a folder and sorts the files into bodies, faces, cameras and audio."""
+import contextlib
 import os
 from pathlib import Path
 import sys
@@ -58,6 +59,19 @@ class ExtractTests(unittest.TestCase):
     def test_a_zip_with_more_than_the_file_limit_writes_nothing(self):
         with mock.patch.object(zip_import, "MAX_FILES", 2):
             self.refused(self.archive(["a.vmd", "b.vmd", "c.vmd"]))
+
+    def test_a_zip_with_two_files_of_one_name_writes_nothing(self):
+        for names in (["walk.vmd", "walk.vmd"], ["Walk.vmd", "walk.vmd"]):
+            with self.subTest(names=names), self.assertWarns(UserWarning) if names[0] == names[1] else contextlib.nullcontext():
+                self.refused(self.archive(names))
+
+    def test_an_encrypted_zip_is_a_bad_zip(self):
+        path = self.archive(["dance.vmd"], zipfile.ZIP_STORED)
+        data = bytearray(path.read_bytes())
+        # zipfile writes no encrypted member: set the flag in the local and the central header.
+        for signature, offset in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)): data[data.index(signature) + offset] |= 1
+        path.write_bytes(data)
+        self.refused(path)
 
 
 class WalkTests(unittest.TestCase):

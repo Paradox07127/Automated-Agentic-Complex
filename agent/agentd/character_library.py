@@ -5,6 +5,7 @@ an installed package is not a claim of visual or hardware acceptance.
 """
 from contextlib import contextmanager, suppress
 import copy
+import errno
 from functools import cached_property
 import hashlib
 import json
@@ -15,6 +16,7 @@ import shutil
 import stat
 import tempfile
 from types import SimpleNamespace
+import unicodedata
 from uuid import uuid4
 import zipfile
 import fsutil
@@ -140,9 +142,10 @@ def relative(value):
     return value
 
 
-def extract_zip(source: Path, stage: Path, *, decode_cp932: bool = False, skip=None) -> list[Path]:
-    """The files of the archive at source extracted under stage, leaving out names skip(name) accepts."""
-    files = []
+def extract_zip(source: Path, stage: Path, *, decode_cp932: bool = False, skip=None, extracted=None) -> list[Path]:
+    """The files of the archive at source extracted under stage, leaving out names skip(name) accepts; extracted(item) after
+    each member. Nothing is written for an encrypted member or two files a volume that ignores case would merge."""
+    items, seen, files = [], set(), []
     with zipfile.ZipFile(source) as archive:
         for item in archive.infolist():
             # zipfile reads a name without the UTF-8 flag as cp437; Japanese archivers write cp932.
@@ -150,8 +153,16 @@ def extract_zip(source: Path, stage: Path, *, decode_cp932: bool = False, skip=N
                 try: item.filename = item.filename.encode("cp437").decode("cp932")
                 except UnicodeError: pass
             if skip is not None and skip(item.filename): continue
-            target = Path(archive.extract(item, stage))
+            need(not item.flag_bits & 1, "encrypted_archive_member: " + item.filename)
+            # The name zipfile.extract writes to, as APFS and NTFS compare names.
+            name = unicodedata.normalize("NFC", "/".join(p for p in item.filename.split("/") if p not in ("", ".", ".."))).casefold()
+            need(item.is_dir() or name not in seen, "duplicate_archive_member: " + item.filename)
+            seen.add(name); items.append(item)
+        for item in items:
+            try: target = Path(archive.extract(item, stage))
+            except NotImplementedError as error: raise PackageError("unsupported_archive_compression: " + item.filename) from error
             if not item.is_dir(): files.append(target)
+            if extracted is not None: extracted(item)
     return files
 
 
@@ -180,6 +191,32 @@ def _native_entry(native, cid):
     need(isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict) and entries[0].get("id") == cid,
          "native_character_identity_mismatch")
     return entries[0]
+
+
+def _check_native_entry(entry):
+    """The fields the Mac renderer decodes for every character of the published bundle, which one missing field fails whole."""
+    for field in (f for f in NATIVE_FIELDS if f != "library_ssaa1"):
+        need(isinstance(entry.get(field), dict) and isinstance(entry[field].get("file"), str), "invalid_native_entry: " + field)
+    for field in ("default_clip", "default_appearance"):
+        need(isinstance(entry.get(field), str), "invalid_native_entry: " + field)
+
+
+def _scene_bytes(package):
+    """The bytes of the shared scene objects file package's native bundle names, or None."""
+    scene = package.native.get("scene") if package.render_enabled else None
+    if scene is None: return None
+    folder = PurePosixPath(package.native_ref["file"]).parent
+    return referenced(package.root, dict(file=str(folder / scene["objects"]["file"]))).read_bytes()
+
+
+def _check_scene(old, package):
+    """The published bundle carries one scene for every character: package's must be the one the others carry."""
+    scene = _scene_bytes(package)
+    for other in old if scene is not None else ():
+        if other.id == package.id: continue
+        try: theirs = _scene_bytes(other)
+        except (OSError, ValueError): continue  # a damaged survivor's scene is not compared
+        need(theirs in (None, scene), "shared_scene_identity_mismatch")
 
 
 class Package:
@@ -238,6 +275,7 @@ class Package:
         if not self.render_enabled: return
         self.native = n = read_json(self.resolve(self.native_ref))
         self.native_entry = _native_entry(n, self.id)
+        _check_native_entry(self.native_entry)
 
     def _voice_model(self, model, language):
         """The files of a voice component's model part; none is read."""
@@ -253,7 +291,7 @@ class Package:
                  "invalid_voice_model: " + code)
             text = entry["reference"].get("text")
             need(isinstance(text, str) and text.strip(), "missing_voice_reference_text: " + code)
-            files.update((entry["ar"]["file"], entry["reference"]["file"]))
+            files.update((relative(entry["ar"]["file"]), relative(entry["reference"]["file"])))
         return files
 
     @cached_property
@@ -333,6 +371,9 @@ class Library:
                 kept.setdefault(entry['id'], entry)
         doc['characters'] = list(kept.values())
         if doc.get('default_character') not in list(kept): doc.pop('default_character', None)
+        native = doc.get('native_bundle')
+        try: need("/" not in relative(native['file']), "escaping_path")
+        except (PackageError, KeyError, TypeError): doc.pop('native_bundle', None)
         doc.setdefault('revision', '')
         return doc
 
@@ -368,8 +409,10 @@ class Library:
                     or parts[-1] != "character.json"):
                 return "skipped"
             kept[entry["id"].casefold()] = parts[2].casefold()
+        if "native_bundle" not in current:
+            return "skipped"
         native = current["native_bundle"]["file"]
-        if "/" in native or not _plain_entry(self.root / native, stat.S_ISREG):
+        if not _plain_entry(self.root / native, stat.S_ISREG):
             return "skipped"
         leftovers = list(self.root.iterdir())
         imports = []
@@ -402,6 +445,8 @@ class Library:
             report(f"library prune deferred: catalog directory sync failed: {error}")
             return "skipped"
 
+        carry = self.root / ".carry"
+        carried = {marker.name.casefold() for marker in carry.iterdir()} if _plain_entry(carry, stat.S_ISDIR) else set()
         packages = self.root / "packages"
         if _plain_entry(packages, stat.S_ISDIR):
             for role in packages.iterdir():
@@ -412,7 +457,7 @@ class Library:
                     remove(role, directory=True)
                 else:
                     for generation in role.iterdir():
-                        if generation.name.casefold() != kept[name]:
+                        if generation.name.casefold() != kept[name] and name + "-" + generation.name.casefold() not in carried:
                             remove(generation, directory=True)
         for path in leftovers:
             if NATIVE_CATALOG.fullmatch(path.name) and path.name.casefold() != native.casefold():
@@ -623,9 +668,10 @@ class Library:
                 done += size; fraction = read_share * done / max(total, 1)
                 if fraction - shown >= 0.01: shown = fraction; progress("read", fraction)
             with zipfile.ZipFile(source) as archive:
-                members = [item for item in archive.infolist() if not zip_file_manager_entry(item.filename)]
-                total = sum(item.file_size for item in members)
-                for item in members: archive.extract(item, stage); copied(item.file_size)
+                total = sum(item.file_size for item in archive.infolist() if not zip_file_manager_entry(item.filename))
+            # zipfile stops each member at its declared size, so this bounds what is written.
+            if total > shutil.disk_usage(stage).free: raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), str(source))
+            extract_zip(source, stage, skip=zip_file_manager_entry, extracted=lambda item: copied(item.file_size))
             staged = stage / "character.json"
             need(not staged.is_file() or staged.stat().st_size <= MAX_DEFINITION_BYTES, "character_definition_too_large")
             package = Package(stage)
@@ -647,11 +693,15 @@ class Library:
                 need(damaged is not None, 'invalid_package: the selected package is no longer damaged')
                 need(replace, 'character_installed_requires_replace')
             old, retained = self._survivors(before, target)
+            _check_scene(old, package)
             if current is not None:
                 old.append(current)
-                if current.sha256 == package.sha256: return before, []
+                # A reinstall with replace writes the package again, which repairs or refreshes its files.
+                if current.sha256 == package.sha256 and not replace: return before, []
                 need(replace or current.version != package.version, "same_version_different_content")
                 need(replace, "character_installed_requires_replace")
+                # Its path in the library, refused if a link: deleting it must not follow one out of the library.
+                current_root = self.damaged_root(target)
             if damaged is not None:
                 need(replace, 'character_installed_requires_replace')
                 # Nothing in the damaged generation can serve as canonical bytes for its replacement.
@@ -662,24 +712,43 @@ class Library:
                 if existing.id not in retained: self.resources.register(existing.root)
             if progress: progress("write", 0.6)
             packages = self.materialize(old, package, private=verified is not None, damaged=damaged)
+            if carry:
+                # Prune keeps the replaced package, the only copy of the imports, while this marker names it.
+                marker = self.root / ".carry" / (package.id + "-" + current_root.name)
+                marker.parent.mkdir(exist_ok=True); marker.touch(); sync_directory(marker.parent)
             if progress: progress("publish", 0.95)
             snapshot = self.publish(packages, before=before, retained=retained)
             # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
             with suppress(OSError):
                 self.discard_uninstall(package.id)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
-            previous = damaged if damaged is not None else current.root if current is not None else None
+            previous = damaged if damaged is not None else current_root if current is not None else None
             if previous is not None and not carry: shutil.rmtree(previous, ignore_errors=True)
             if not carry: return snapshot, []
         # reapply publishes through upgrade, which takes the library lock again.
         import distribution_seed
+        installed = next(p for p in packages if p.id == package.id)
         work = Path(tempfile.mkdtemp(prefix=".install-", dir=self.root))
-        try: failures = distribution_seed.reapply(self, next(p for p in packages if p.id == package.id), current, work)
-        finally:
-            shutil.rmtree(work, ignore_errors=True); shutil.rmtree(current.root, ignore_errors=True)
+        try: failures = distribution_seed.reapply(self, installed, current, work)
+        except BaseException:
+            self._restore(installed, current)
+            marker.unlink(missing_ok=True)
+            raise
+        finally: shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(current_root, ignore_errors=True); marker.unlink(missing_ok=True)
         index = self.root / "outfit-imports" / package.id / "imports.json"
         outfits = {entry["appearance"]: entry["name"] for entry in read_json(index)["imports"]} if index.exists() else {}
         return self.snapshot(), [outfits.get(record, record) if kind == "outfit" else record["title"] for (kind, record), _ in failures]
+
+    def _restore(self, installed, previous):
+        """Publish previous again in place of installed while the catalog still names installed."""
+        with (self.root / ".lock").open("a", encoding="utf-8") as lock:
+            lock_file(lock)
+            before = self.snapshot()
+            target = next((entry for entry in before["characters"] if entry["id"] == installed.id), None)
+            if target is None or self.root / target["definition"]["file"] != installed.root / "character.json": return
+            old, retained = self._survivors(before, target)
+            self.publish(old + [previous], before=before, retained=retained)
 
     def remove(self, character, cleanup=None, *, damaged=False):
         """Publish the catalog without character and delete its package; the default moves to another character."""
@@ -713,9 +782,10 @@ class Library:
                 with suppress(OSError): root.parent.rmdir()
             return snapshot
 
-    def upgrade(self, source):
+    def upgrade(self, source, built_from=None):
         """Publish a higher version of an installed character built from its current package, or a local change of the installed
-        package (package_copy.local_change) at its version, under the same catalog path.
+        package (package_copy.local_change) at its version, under the same catalog path. built_from: the sha256 of the installed
+        package a chain of local changes started from; a single change names it as its previous_sha256.
 
         The base package directory stays on disk until the shell removes it at the next app launch.
         """
@@ -729,6 +799,8 @@ class Library:
             local = package.base_sha256 is not None and package.base_sha256 == (current.base_sha256 or current.sha256)
             need(local and package.version == current.version or version_key(package.version) > version_key(current.version),
                  "upgrade_requires_higher_version")
+            # Another change published since this one was built would be silently replaced.
+            if local: need((built_from or package.document.get("previous_sha256")) == current.sha256, "upgrade_base_changed")
             old, retained = self._survivors(before, target)
             old.append(current)
             for existing in old:

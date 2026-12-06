@@ -2,7 +2,7 @@
 GET /characters/<id>/motion-groups: an installed character's proposed pool members (motion.groups.propose)."""
 from pathlib import PurePosixPath
 
-from character_library import read_json
+from character_library import PackageError, read_json
 from motion.chooser import Pack
 from motion.groups import propose
 from route_registry import CHARACTER_MOTION_GRAPH_PATH, CHARACTER_MOTION_GROUPS_PATH
@@ -23,7 +23,8 @@ def route(h, method, path):
     graph = None
     if package.native_entry is not None:  # a text-only package has no presentation document
         pack = PurePosixPath(package.native_ref["file"]).parent / package.native_entry["presentation"]["file"]
-        graph = package.named(pack.parent / "animation", "motion-graph.json")
+        try: graph = package.resolve(dict(file=str(pack.parent / "animation" / "motion-graph.json")))
+        except PackageError: pass  # a presentation path out of the package
     if graph is None or not graph.is_file():
         h.json(404, {"error": "motion_graph_missing"})
     else:
@@ -50,7 +51,8 @@ def _groups(h, cid):
     pack_dir = None
     if package.native_entry is not None:  # a text-only package has no presentation document
         pres_rel = PurePosixPath(package.native_ref["file"]).parent / package.native_entry["presentation"]["file"]
-        pack_dir = package.resolve(dict(package.native_entry["presentation"], file=str(pres_rel))).parent
+        try: pack_dir = package.resolve(dict(package.native_entry["presentation"], file=str(pres_rel))).parent
+        except PackageError: pass  # a presentation path out of the package
     graph = pack_dir / "animation" / "motion-graph.json" if pack_dir is not None else None
     if graph is None or not graph.is_file() or not (pack_dir / "actor" / "manifest.json").is_file():
         h.json(404, {"error": "motion_graph_missing"})

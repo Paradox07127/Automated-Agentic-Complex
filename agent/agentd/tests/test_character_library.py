@@ -172,6 +172,21 @@ class CharacterLibraryTests(unittest.TestCase):
                 library.upgrade(refused)
         self.assertEqual(library.package("fixture").sha256, second.sha256)
 
+    def test_a_local_change_of_a_package_no_longer_installed_is_refused(self):
+        library = Library(self.root / "library")
+        library.install(published(self.root / "base"))
+        base = library.package("fixture")
+        first = local(base.root, self.root / "first", lambda root: with_imported(root, "mod_a"))
+        second = local(base.root, self.root / "second", lambda root: with_imported(root, "mod_b"))
+        library.upgrade(first.root)
+        with self.assertRaisesRegex(PackageError, "upgrade_base_changed"):
+            library.upgrade(second.root)
+        self.assertEqual(library.package("fixture").sha256, first.sha256)
+        # A chain of local changes names the installed package it started from.
+        third = local(second.root, self.root / "third", lambda root: with_imported(root, "mod_c"))
+        library.upgrade(third.root, built_from=first.sha256)
+        self.assertEqual(library.package("fixture").sha256, third.sha256)
+
     def test_check_takes_the_base_of_a_local_change_as_installed_and_counts_its_live_imports(self):
         library = Library(self.root / "library")
         base = published(self.root / "base"); library.install(base)
@@ -234,5 +249,154 @@ class CharacterLibraryTests(unittest.TestCase):
         [entry] = read_json(library.root / "outfit-imports/fixture/imports.json")["imports"]
         self.assertIsNotNone(entry["removed_at"])
         self.assertEqual(entry["migration_failure"], "ValueError: template_changed:body")
+
+    def test_a_replace_whose_imports_cannot_be_rebuilt_keeps_the_package_that_holds_them(self):
+        import outfit_tool
+        library, previous = self.installed_with_an_outfit()
+        newer = published(self.root / "newer", "1.0.1", "fixture-v2")
+        with mock.patch.object(outfit_tool, "graft", side_effect=OSError(28, "No space left on device")), \
+                self.assertRaises(OSError):
+            library.install(newer, replace=True)
+        self.assertEqual(library.package("fixture").root, previous)
+        self.assertIn("mod_a", [a["id"] for a in read_json(previous / "runtime/pack.json")["appearances"]])
+        [entry] = read_json(library.root / "outfit-imports/fixture/imports.json")["imports"]
+        self.assertIsNone(entry["removed_at"])
+
+    def test_a_malformed_import_record_is_named_and_marked_not_raised(self):
+        import outfit_tool
+        library, _ = self.installed_with_an_outfit()
+        newer = published(self.root / "newer", "1.0.1", "fixture-v2")
+        with mock.patch.object(outfit_tool, "graft", side_effect=KeyError("draws")):
+            _, lost = library.install(newer, replace=True)
+        self.assertEqual(lost, ["雨衣"])
+        self.assertEqual(library.package("fixture").sha256, Package(newer).sha256)
+
+    def test_a_replace_never_deletes_through_a_linked_package_directory(self):
+        library = Library(self.root / "library")
+        library.install(published(self.root / "base"))
+        generation = library.root / "packages/fixture/1.0.0"
+        outside = self.root / "outside"; generation.rename(outside); generation.symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(PackageError, "runtime_symlink"):
+            library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
+        self.assertTrue((outside / "character.json").is_file())
+
+    def test_a_reinstall_with_replace_writes_the_files_again(self):
+        library = Library(self.root / "library")
+        source = published(self.root / "base"); library.install(source)
+        (source / "ui/head.png").write_bytes(b"new head")
+        self.assertEqual(library.check(source)["relation"], "same")
+        library.install(source)
+        self.assertNotEqual((library.package("fixture").root / "ui/head.png").read_bytes(), b"new head")
+        library.install(source, replace=True)
+        self.assertEqual((library.package("fixture").root / "ui/head.png").read_bytes(), b"new head")
+        self.assertEqual(len(list((library.root / "packages/fixture").iterdir())), 1)
+
+    def test_a_voice_model_file_outside_the_package_is_refused(self):
+        for name in ("../../victim.gguf", "/abs/victim.gguf"):
+            with self.subTest(name=name):
+                root = self.root / str(abs(hash(name))); fixture(root, voice=True)
+                doc = read_json(root / "character.json")
+                doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
+                    zh=dict(ar=dict(file=name), reference=dict(file="voice/ref.wav", text="你好"))))
+                write_json(root / "character.json", doc)
+                with self.assertRaisesRegex(PackageError, "escaping_path"):
+                    Package(root)
+
+    def test_a_render_entry_missing_a_field_the_renderer_reads_is_refused(self):
+        library = Library(self.root / "library")
+        for field in ("lighting", "default_clip"):
+            with self.subTest(field=field):
+                root = self.root / field; fixture(root)
+                bundle = read_json(root / "runtime/bundle.json"); del bundle["characters"][0][field]
+                write_json(root / "runtime/bundle.json", bundle)
+                with self.assertRaisesRegex(PackageError, "invalid_native_entry: " + field):
+                    library.install(root)
+
+    def test_a_package_whose_shared_scene_differs_is_refused(self):
+        library = Library(self.root / "library")
+        library.install(self.scene_fixture("one", {"objects": ["lamp"]}))
+        library.install(self.scene_fixture("two", {"objects": ["lamp"]}))
+        with self.assertRaisesRegex(PackageError, "shared_scene_identity_mismatch"):
+            library.install(self.scene_fixture("three", {"objects": ["chair"]}))
+        self.assertEqual([e["id"] for e in library.snapshot()["characters"]], ["one", "two"])
+
+    def scene_fixture(self, cid, scene):
+        fixture(self.root / cid, cid, scene=scene); return self.root / cid
+
+    def test_a_catalog_naming_a_render_bundle_outside_the_library_has_none(self):
+        from brain import characters
+        library = Library(self.root / "library")
+        library.install(published(self.root / "base"))
+        catalog = read_json(library.root / "current.json")
+        outside = self.root / "outside.json"
+        shutil.copyfile(library.root / catalog["native_bundle"]["file"], outside)
+        for name in ("../outside.json", str(outside)):
+            with self.subTest(name=name):
+                write_json(library.root / "current.json", dict(catalog, native_bundle=dict(file=name)))
+                self.assertNotIn("native_bundle", library.snapshot())
+                repository = characters.Repository(library.root / "current.json", isolate_damage=True)
+                self.assertEqual(repository.ids(), ["fixture"])
+                self.assertNotIn(outside, [path.resolve() for path in repository._verified[0]])
+
+    def exported(self):
+        from character_library import export_package
+        source = published(self.root / "base"); output = self.root / "fixture.endfield-character"
+        export_package(source, output)
+        return output
+
+    def test_an_archive_with_two_files_of_one_name_is_refused(self):
+        import zipfile
+        archive = self.exported()
+        with zipfile.ZipFile(archive, "a") as zipped: zipped.writestr("UI/Head.png", b"other head")
+        library = Library(self.root / "library")
+        with self.assertRaisesRegex(PackageError, "duplicate_archive_member: UI/Head.png"):
+            library.import_path(archive)
+        self.assertEqual(library.snapshot()["characters"], [])
+
+    def test_an_archive_larger_than_the_free_disk_space_writes_nothing(self):
+        import errno
+        archive = self.exported()
+        library = Library(self.root / "library")
+        with mock.patch("character_library.shutil.disk_usage", return_value=shutil._ntuple_diskusage(10**9, 10**9 - 100, 100)), \
+                mock.patch("character_library.zipfile.ZipFile.extract", side_effect=AssertionError("extracted")):
+            with self.assertRaises(OSError) as caught: library.import_path(archive)
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+
+    def test_a_seed_without_a_voice_keeps_the_voice_the_user_installed(self):
+        from distribution_seed import merge_seed
+        from resource_store import digest
+        source = self.root / "voiced"; fixture(source, voice=True)
+        doc = read_json(source / "character.json")
+        doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
+            zh=dict(ar=dict(file="voice/ar.gguf"), reference=dict(file="voice/ref.wav", text="你好"))))
+        write_json(source / "character.json", doc)
+        (source / "voice").mkdir(); (source / "voice/ar.gguf").write_bytes(b"ar"); (source / "voice/ref.wav").write_bytes(b"ref")
+        existing = Library(self.root / "existing"); existing.install(source)
+        seed = Library(self.root / "seed"); seed.install(published(self.root / "newer", "1.0.1", "fixture-v2"))
+        catalog = existing.root / "current.json"
+        merge_seed(seed.root / "current.json", "2", catalog, digest(catalog), self.root / "merged")
+        package = Library(self.root / "merged").package("fixture")
+        self.assertEqual(package.version, "1.0.1")
+        self.assertEqual(package.components["voice"], doc["components"]["voice"])
+        self.assertEqual({name: (package.root / name).read_bytes() for name in package.voice_files},
+                         {"voice/ar.gguf": b"ar", "voice/ref.wav": b"ref"})
+
+    def test_prune_keeps_the_replaced_package_until_its_imports_are_rebuilt(self):
+        import distribution_seed
+        library = Library(self.root / "character-libraries" / "main")
+        base = published(self.root / "base"); library.install(base)
+        library.upgrade(local(base, self.root / "local", lambda root: with_imported(root, "mod_a")).root)
+        write_json(library.root / "outfit-imports/fixture/imports.json", {"imports": [{"appearance": "mod_a", "name": "雨衣", "removed_at": None}]})
+        previous = library.package("fixture").root
+        seen = []
+        def reapply(target, base, donor, work):
+            Library.prune(library.root / "current.json", seen.append)
+            seen.append(previous.exists()); return []
+        with mock.patch.object(distribution_seed, "reapply", reapply):
+            library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
+        self.assertEqual(seen, [True])
+        self.assertFalse(previous.exists())
+        self.assertEqual(Library.prune(library.root / "current.json", seen.append), "pruned")
+        self.assertEqual([p.name for p in (library.root / "packages/fixture").iterdir()], ["1.0.1"])
 
 if __name__ == "__main__": unittest.main()

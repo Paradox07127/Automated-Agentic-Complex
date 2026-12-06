@@ -396,7 +396,7 @@ def mmd_sync(args):
             if current is not package:
                 for entry in failed: entry["failures"][package.id]["package_sha256"] = current.sha256
                 bar.show("publish", SYNC_ENTRIES)
-                library.upgrade(current.root)
+                library.upgrade(current.root, built_from=package.sha256)
                 result["version"] = current.version
             if json.dumps(doc, sort_keys=True) != original: save_mmd(library, doc)
             bar.show("publish", 1)

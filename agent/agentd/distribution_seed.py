@@ -1,7 +1,7 @@
 """Offline startup seed merge. The Companion instance lock must be held.
 
 Build a new immutable generation: every seed character's package is the seed's, rebuilt with the user's outfit and motion imports
-of the old one; custom roles, the old catalog and the import records are retained.
+and voice model of the old one; custom roles, the old catalog and the import records are retained.
 Live import still cannot replace an ID underneath an active character-switch/C3 transaction.
 """
 import argparse
@@ -19,14 +19,16 @@ from resource_store import clone_or_copy, digest
 
 # The library's import records and kept sources, carried to the new generation.
 RECORDS = ("outfit-imports", "mmd-library", "motion-imports")
+# What a malformed import or a file missing from it raises.
+IMPORT_ERRORS = (Failure, ValueError, LookupError, TypeError, FileNotFoundError)
 
 
 def reapply(target, base, previous, work):
     """Publish base, the published package installed in target (the seed's, or one Library.install replaced previous with), rebuilt
     with the live imports of previous, the user's package of its character; returns their failures as (record, reason). An import
     that cannot be rebuilt is left out and its record marked; a rebuilt package that cannot be published keeps base and marks every
-    record. Only a ValueError or Failure verdict marks a record: any other error (OSError) aborts the merge. MMD motions are left to
-    mmd-sync, which bakes them again later."""
+    record. Only a verdict on the import's data (IMPORT_ERRORS) marks a record: any other error (disk full) aborts the merge. MMD
+    motions are left to mmd-sync, which bakes them again later."""
     outfits = target.root / "outfit-imports" / base.id / "imports.json"
     motions = target.root / "motion-imports" / base.id / "imports.json"
     if not outfits.exists() and not motions.exists(): return []
@@ -44,29 +46,29 @@ def reapply(target, base, previous, work):
     for n, appearance in enumerate(appearances):
         output = work / ("outfit-%d" % n)
         try: current = outfit_tool.graft(current.root, previous.root, output, [appearance])
-        except (Failure, ValueError) as error:
+        except IMPORT_ERRORS as error:
             shutil.rmtree(output, ignore_errors=True); failures.append((("outfit", appearance), "%s: %s" % (type(error).__name__, error)))
         else: applied.append(("outfit", appearance))
     for n, entry in enumerate(takes):
         output = work / ("motion-%d" % n)
-        report = previous.root / "provenance" / (entry["format"] + "-" + entry["action"][len(entry["format"]) + 1:] + ".json")
-        options = read_json(report) if report.exists() else None
         sources = motions.parent
         try:
+            report = previous.root / "provenance" / (entry["format"] + "-" + entry["action"][len(entry["format"]) + 1:] + ".json")
+            options = read_json(report) if report.exists() else None
             parts = motion_tool.motion_import(".pipeline").import_file(
                 current.root, sources / entry["source"]["file"], entry["format"], output,
                 take=options["source"]["take"] if options else 0, title=entry["title"],
                 bgm=sources / entry["bgm"]["file"] if entry["bgm"] else None,
                 bgm_start=entry["bgm"]["offset_s"] if entry["bgm"] else None,
                 foot_lock=options["tracks"]["body"]["foot_lock"] if options else True)
-        except (Failure, ValueError) as error:
+        except IMPORT_ERRORS as error:
             shutil.rmtree(output, ignore_errors=True); failures.append((("motion", entry), "%s: %s" % (type(error).__name__, error)))
         else:
             current = Package(output); applied.append(("motion", entry))
             entry["action"], entry["clip"] = parts["action"]["id"], parts["action"]["clip"]
     # Each graft and import made current a local change of the one before: base's version, base as its base_sha256.
     if current is not base:
-        try: target.upgrade(current.root)
+        try: target.upgrade(current.root, built_from=base.sha256)
         except ValueError as error:
             failures += [(record, "publish_failed: %s" % error) for record in applied]
     when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
@@ -79,6 +81,14 @@ def reapply(target, base, previous, work):
     if outfit_index is not None: write_json(outfits, outfit_index)
     if motion_index is not None: take.check_index(motion_index); write_json(motions, motion_index)
     return failures
+
+
+def carry_voice(output, owner):
+    """The package directory output given owner's voice component and the files of its model."""
+    for name in owner.voice_files:
+        path = output / name; path.parent.mkdir(parents=True, exist_ok=True); clone_or_copy(owner.root / name, path)
+    definition = read_json(output / "character.json"); definition["components"]["voice"] = owner.components["voice"]
+    write_json(output / "character.json", definition)
 
 
 def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, output, progress=None):
@@ -107,11 +117,14 @@ def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, outp
         target = Library(stage)
         progress(0, len(selected))
         for done, cid in enumerate([default] + sorted(set(selected) - {default}), 1):
-            package = selected[cid]
-            # A voice stays on its owner's devices: the seed's packages are distributed and carry none.
-            if cid in seeded and package.voice_files:
-                voiceless = stage / '.voiceless'
-                target.install(copy_without_voice_model(package, voiceless)); shutil.rmtree(voiceless)
+            package, owner = selected[cid], previous.get(cid)
+            # A voice stays on its owner's devices: the seed's packages are distributed and carry none; the owner's own stays.
+            if cid in seeded and (package.voice_files or owner is not None and owner.voice_files):
+                staged = stage / '.seeded'
+                if package.voice_files: copy_without_voice_model(package, staged)
+                else: shutil.copytree(package.root, staged, copy_function=clone_or_copy)
+                if owner is not None and owner.voice_files: carry_voice(staged, owner)
+                target.install(staged); shutil.rmtree(staged)
             else: target.install(package.root)
             progress(done, len(selected))
         for name in RECORDS:

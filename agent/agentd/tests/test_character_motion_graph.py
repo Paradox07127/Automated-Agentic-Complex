@@ -48,6 +48,20 @@ class MotionGraphRouteTest(BindingCase):
         self.install(None)
         self.assertEqual(self.request("GET", "/characters/fixture/motion-graph"), (404, {"error": "motion_graph_missing"}))
 
+    def test_a_presentation_path_out_of_the_package_is_not_read(self):
+        self.install(GRAPH)
+        package = self.server.characters.package("fixture")
+        outside = package.root.parent.parent / "outside"
+        with_graph(outside, dict(GRAPH, character="outside"))
+        bundle_path = package.resolve(package.native_ref)
+        bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+        for name in ("../../../outside/runtime/pack.json", str(outside / "runtime/pack.json")):
+            with self.subTest(name=name):
+                bundle["characters"][0]["presentation"]["file"] = name
+                write_json(bundle_path, bundle)
+                self.server.characters = Repository(self.state_dir / "library" / "current.json")
+                self.assertEqual(self.request("GET", "/characters/fixture/motion-graph"), (404, {"error": "motion_graph_missing"}))
+
     def test_unknown_character(self):
         self.install(GRAPH)
         self.assertEqual(self.request("GET", "/characters/unknown/motion-graph"), (404, {"error": "unknown_character"}))
