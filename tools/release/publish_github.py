@@ -5,16 +5,19 @@ Takes the releases directories vpk pack wrote (release.py's <output>/releases on
 uploads each under the tag v<version>; --merge lets the second platform join the release the first one made. The release is
 published as a regular release, never a prerelease: the in-app updater skips prereleases. vpk reads the token from
 VPK_TOKEN, so it is not on the command line. vpk upload uploads only the assets vpk pack listed; --dmg adds the macOS DMG to
-the same release with gh, which takes the same token as GH_TOKEN.
+the same release with gh, which takes the same token as GH_TOKEN, and so does components-index.json, the component catalog
+a packaged app fetches from the latest release.
 """
 import argparse
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import component_index
 # app/electron/build.mjs's update repository, whose releases a packaged app checks.
 DEFAULT_REPO = 'https://github.com/Paradox07127/Automated-Agentic-Complex'
 
@@ -33,23 +36,30 @@ def upload_command(vpk, repo, version, releases):
             '--skip-updates', '--legacyConsole']
 
 
-def dmg_command(repo, version, dmg):
-    return ['gh', 'release', 'upload', 'v' + version, str(dmg), '--repo', repo.removeprefix('https://github.com/'), '--clobber']
+def asset_command(repo, version, asset):
+    return ['gh', 'release', 'upload', 'v' + version, str(asset), '--repo', repo.removeprefix('https://github.com/'), '--clobber']
 
 
 def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, dmg=None):
-    """Upload each releases directory in turn, then the DMG; vpk defaults to the one release.prepare_vpk installs on macOS."""
+    """Upload each releases directory in turn, then the component index and the DMG; vpk defaults to the one
+    release.prepare_vpk installs on macOS."""
     if not os.environ.get('VPK_TOKEN'): raise ValueError('VPK_TOKEN is not set')
     env = {}
     if vpk is None:
         import release
         vpk, env = release.prepare_vpk(ROOT / '.local/cache/velopack')
+    gh = os.environ | {'GH_TOKEN': os.environ['VPK_TOKEN']}
     # All built first: a directory without its feed stops the publish before any upload.
     commands = [upload_command(vpk, repo, version, path) for path in releases]
-    for command in commands: run(command, env=os.environ | env, check=True)
+    with tempfile.TemporaryDirectory() as out:
+        # No release step packs components yet, so the catalog lists none.
+        component_index.index([], f'{repo}/releases/download/v{version}/', out)
+        for command in commands: run(command, env=os.environ | env, check=True)
+        commands.append(asset_command(repo, version, Path(out) / component_index.INDEX))
+        run(commands[-1], env=gh, check=True)
     if dmg is not None:
-        commands.append(dmg_command(repo, version, dmg))
-        run(commands[-1], env=os.environ | {'GH_TOKEN': os.environ['VPK_TOKEN']}, check=True)
+        commands.append(asset_command(repo, version, dmg))
+        run(commands[-1], env=gh, check=True)
     return commands
 
 

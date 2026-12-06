@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -6,6 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import component_index
 import publish_github
 import release
 
@@ -25,7 +27,7 @@ class PublishGithubTests(unittest.TestCase):
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [win, mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
-            self.assertEqual([c.args[0] for c in run.call_args_list], [
+            self.assertEqual([c.args[0] for c in run.call_args_list[:2]], [
                 ['/tools/vpk', 'upload', 'github', '--repoUrl', 'https://github.com/example/test-releases', '--outputDir', str(directory),
                  '--channel', channel, '--publish', '--merge', '--releaseName', VERSION, '--tag', 'v' + VERSION,
                  '--skip-updates', '--legacyConsole']
@@ -48,6 +50,24 @@ class PublishGithubTests(unittest.TestCase):
                                             '--repo', 'example/test-releases', '--clobber'])
             self.assertEqual(last.kwargs['env']['GH_TOKEN'], 'secret-token')
 
+    def test_the_component_index_a_packaged_app_fetches_joins_the_release_with_the_same_token(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mac = self.releases(tmp, 'osx-arm64-stable')
+            uploaded = {}
+
+            def run(command, **kwargs):
+                if command[:3] == ['gh', 'release', 'upload']:
+                    uploaded[Path(command[4]).name] = (json.loads(Path(command[4]).read_text()), command, kwargs)
+                return subprocess.CompletedProcess(command, 0)
+            with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
+                publish_github.publish(VERSION, [mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
+            # app/electron/src/main/index.ts: <repo>/releases/latest/download/components-index.json
+            doc, command, kwargs = uploaded['components-index.json']
+            self.assertEqual((doc['schema'], doc['components']), (component_index.SCHEMA, []))
+            self.assertEqual(command[:4] + command[5:], ['gh', 'release', 'upload', 'v' + VERSION,
+                                                         '--repo', 'example/test-releases', '--clobber'])
+            self.assertEqual(kwargs['env']['GH_TOKEN'], 'secret-token')
+
     def test_without_a_token_or_with_a_directory_lacking_one_feed_nothing_is_uploaded(self):
         with tempfile.TemporaryDirectory() as tmp:
             win = self.releases(tmp, 'win-x64-stable'); empty = Path(tmp) / 'empty'; empty.mkdir()
@@ -66,9 +86,10 @@ class PublishGithubTests(unittest.TestCase):
                     mock.patch.object(release, 'prepare_vpk', return_value=(Path('/cache/vpk'), {'DOTNET_ROOT': '/cache/sdk'})) as prepare:
                 publish_github.publish(VERSION, [mac], run=run)
             prepare.assert_called_once_with(publish_github.ROOT / '.local/cache/velopack')
-            self.assertEqual(run.call_args.args[0][:4], ['/cache/vpk', 'upload', 'github', '--repoUrl'])
-            self.assertEqual(run.call_args.args[0][4], publish_github.DEFAULT_REPO)
-            self.assertEqual(run.call_args.kwargs['env']['DOTNET_ROOT'], '/cache/sdk')
+            feed = run.call_args_list[0]
+            self.assertEqual(feed.args[0][:4], ['/cache/vpk', 'upload', 'github', '--repoUrl'])
+            self.assertEqual(feed.args[0][4], publish_github.DEFAULT_REPO)
+            self.assertEqual(feed.kwargs['env']['DOTNET_ROOT'], '/cache/sdk')
 
 
 if __name__ == '__main__':

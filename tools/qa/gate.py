@@ -75,6 +75,9 @@ CACHE_DAYS = 14
 DRIFT_LIMIT = 20
 # Build output under a path git ignores (private/renderer/core/build): keying on it would change the key on every build.
 UNHASHED_DIRS = {*source_fingerprint.EXCLUDED_PARTS, 'build', 'obj', '.venv'}
+# Suites that read the character library the checkout's release profile names; their keys cover its current.json.
+LIBRARY_SUITES = {'agentd-smoke', 'charbuild-sources', 'charbuild-chain', 'metal-native-pack', 'metal-host',
+                  'renderer-private'}
 # Seconds a suite (each module of a suite with modules) may run.
 SUITE_TIMEOUT = 1800
 # Module processes a suite with modules runs at once, unless it sets "jobs".
@@ -645,13 +648,25 @@ def blobs(repo, entries):
     return dict(sorted(found.items()))
 
 
+def library_digest(repo):
+    """sha256 of the current.json the release profile suites see (release.default_profile without
+    $AAC_RELEASE_PROFILE) names, or 'absent'."""
+    local = Path(repo, 'private/release/release.json')
+    profile = local if local.is_file() else Path(repo, 'app/packaging/release.json')
+    try:
+        catalog = json.loads(profile.read_text(encoding='utf-8')).get('character_catalog')
+        return sha256(Path(repo, catalog)) if isinstance(catalog, str) else 'absent'
+    except (OSError, ValueError):
+        return 'absent'
+
+
 def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None):
     """{suite id: key} of the suites to run whose PASS may be reused: with paths, outside lock blocks, not fatal and
     not run on the Windows host.
 
     A key covers the resolved suite, the gate's own files, the toolchain, the AAC_* and AGENTD_PYTHON
-    environment, the files under the suite's paths and the key of each suite it requires, transitively.
-    When given, inputs keeps the path maps that were read for diagnosis."""
+    environment, the files under the suite's paths and the key of each suite it requires, transitively; a suite in
+    LIBRARY_SUITES also covers library_digest. When given, inputs keeps the path maps that were read for diagnosis."""
     suites = [e[1] for lanes in phases for items in lanes for e in items
               if e[0] == 'suite' and e[1].get('paths') and not e[1].get('fatal') and not e[1].get('host')]
     if not suites:
@@ -679,9 +694,11 @@ def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None):
                   env=sorted((k, v) for k, v in env.items() if k.startswith('AAC_') or k == 'AGENTD_PYTHON'))
     if inputs is not None:
         inputs.update(files=files, tracked=tracked, gate=dict(common['gate']))
+    library = library_digest(repo) if LIBRARY_SUITES & needed.keys() else None
     own = {sid: hashlib.sha256(json.dumps(dict(
                 common, suite=suite, tracked=tracked if '.' in suite.get('paths', []) else None,
-                files=[[p, b] for p, b in files.items() if _under(p, suite.get('paths', []))]),
+                files=[[p, b] for p, b in files.items() if _under(p, suite.get('paths', []))],
+                **({'library': library} if sid in LIBRARY_SUITES else {})),
                 sort_keys=True).encode()).hexdigest()
            for sid, suite in needed.items()}
 

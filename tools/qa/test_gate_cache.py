@@ -196,6 +196,31 @@ class Cache(unittest.TestCase):
         self.assertEqual(source['fingerprint'], source_fingerprint.compute(self.root)[1])
         self.assertNotEqual(source['fingerprint'], fingerprint)
 
+    def test_a_suite_reading_the_release_library_reruns_when_its_current_json_changes_and_no_other_does(self):
+        doc = json.loads(json.dumps(SUITES))
+        doc['suites']['agentd-smoke'] = stub_suite('agentd-smoke', paths=['s/'])
+        doc['profiles']['library'] = {'phases': [{'lanes': [['a', 'agentd-smoke']]}]}
+        write(self.root / 'tools/qa/suites.json', json.dumps(doc, indent=1))
+        write(self.root / 's/x.txt', 's\n')
+        write(self.root / 'private/release/release.json', json.dumps(
+            {'schema': 'endfield-release-config/v1', 'character_catalog': '.local/library/current.json'}))
+        for args in (['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'library']):
+            subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
+        catalog = self.root / '.local/library/current.json'
+        write(catalog, '{"revision": "1"}\n')
+        first = self.gate(profile='library')
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertEqual(self.ran, {'a', 'agentd-smoke'})
+        write(catalog, '{"revision": "2"}\n')
+        self.assertEqual(self.gate(profile='library').returncode, 0)
+        self.assertEqual(self.ran, {'agentd-smoke'})
+        catalog.unlink()
+        missing = self.gate(profile='library')
+        self.assertEqual(missing.returncode, 0, missing.stdout + missing.stderr)
+        self.assertEqual(self.ran, {'agentd-smoke'})
+        self.assertEqual(self.gate(profile='library').returncode, 0)
+        self.assertEqual(self.ran, set())
+
     def test_a_run_whose_sources_changed_stores_nothing(self):
         result = self.gate(profile='edit')
         self.assertIn('SOURCES-CHANGED FAIL', result.stdout.splitlines())
