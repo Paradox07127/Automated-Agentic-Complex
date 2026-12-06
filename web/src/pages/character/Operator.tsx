@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } from '../../bridge';
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
+import { PageHeaderSlot } from '../../shell/headerSlot';
 import { ErrBar, Skel } from '../../ui';
 import { PowerState, type GameTab } from '../../ui/game';
 import { useCharEntrance, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { Toast } from '../../features/character/feedback';
-import { HeadStrip } from './HeadStrip';
+import { CharKeys, HeadStrip } from './HeadStrip';
 import { ImportPane } from './ImportPane';
 import { doing } from '../../features/character/labels';
 import { ExpressionList } from './ExpressionList';
@@ -90,7 +91,7 @@ export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v
 const NO_ACTIONS: AvatarAction[] = [];
 const NO_LOOKS: Readonly<Record<string, unknown>> = {};
 
-/** 角色页：训练场上的实机舞台。总览是头像条、名字块、舞台和竖栏；外观 / 动作 / 声线没有头像条和名字块，舞台在左，右边是按页取宽的面板。 */
+/** 角色页：训练场上的实机舞台，每页顶上一排头像、最右竖栏。总览是名字块和舞台；外观 / 动作 / 声线没有名字块，舞台在左，右边是按页取宽的面板。 */
 export function Operator(p: OperatorProps) {
   const actions = p.actions ?? NO_ACTIONS;
   // `mmd_` dances belong to the shared MMD library, not to her own actions.
@@ -196,7 +197,7 @@ export function Operator(p: OperatorProps) {
 
   const mode: StageMode = pane === 'overview' ? 'overview' : 'detail';
   const overview = mode === 'overview';
-  // Only 总览 has the head strip, so only there a key brings the UI back.
+  // Only 总览 has 只看模型 (a detail pane has nothing but the panel to hide).
   const isBare = bare && overview;
   const panel = pane === 'overview' ? undefined : PANEL[pane];
   const voice = useVoiceBinding(p.current, overview);
@@ -209,29 +210,28 @@ export function Operator(p: OperatorProps) {
   const play = m.play;
   const asked = previewAction?.character === p.current ? previewAction : undefined;
 
-  const imp: GameTab = { id: 'import', label: '导入', icon: 'upload', micro: 'IMPORT' };
   const tabs: GameTab[] =
     at === 'look'
       ? [
-          { id: 'look', label: '外观', icon: 'look', micro: 'OUTFIT' },
-          ...(layers.length > 0 ? [{ id: 'show', label: '显示', icon: 'eye' as const, micro: 'LAYERS' }] : []),
-          ...(mods ? [{ id: 'mod', label: '模组设置', icon: 'tune' as const, micro: 'MOD CFG', count: mods.length }] : []),
-          imp,
+          { id: 'look', label: '服装', icon: 'look' },
+          ...(layers.length > 0 ? [{ id: 'show', label: '显示', icon: 'eye' as const }] : []),
+          ...(mods ? [{ id: 'mod', label: '模组', icon: 'tune' as const }] : []),
         ]
       : [
-          { id: 'motion', label: '动作表', icon: 'play', micro: 'MOTIONS' },
-          ...(chains ? [{ id: 'chain', label: '编排', icon: 'hub' as const, micro: 'CHAIN' }] : []),
-          { id: 'expression', label: '表情', icon: 'user', micro: 'FACIAL' },
-          { id: 'generate', label: '生成', icon: 'bolt', micro: 'GENERATE' },
-          { id: 'mocap', label: '动捕', icon: 'eye', micro: 'MOCAP' },
-          imp,
+          { id: 'motion', label: '动作表', icon: 'play' },
+          { id: 'expression', label: '表情', icon: 'user' },
+          { id: 'generate', label: '生成', icon: 'bolt' },
+          ...(chains ? [{ id: 'chain', label: '编排', icon: 'hub' as const }] : []),
+          { id: 'mocap', label: '动捕', icon: 'eye' },
         ];
   const tab = at === 'look' && pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
+  // 导入 is a key beside its list now, not a tab; the rail keeps lighting the item it was opened from.
+  const openImport = (of: 'look' | 'motion') => {
+    setImportOf(of);
+    go({ pane: 'import' });
+  };
   const onTab = (id: string) => {
-    if (id === 'import') {
-      setImportOf(at === 'motion' ? 'motion' : 'look');
-      go({ pane: 'import' });
-    } else if (at === 'look') {
+    if (at === 'look') {
       setLookTab(id as LookTab);
       if (pane !== 'look') go({ pane: 'look' });
     } else if (id === 'chain') go({ pane: 'chain' });
@@ -276,6 +276,7 @@ export function Operator(p: OperatorProps) {
       {...(p.library ? { imported: p.library.byId } : {})}
       externalCommit
       dev={dev}
+      onImport={() => openImport('motion')}
     />
   );
 
@@ -287,28 +288,10 @@ export function Operator(p: OperatorProps) {
       panel,
       deck,
       status: deck ? deckLine(why, blocked, play, oneSpeed) : null,
-      strip: overview && (
-        <HeadStrip
-          roster={p.roster}
-          current={p.current}
-          // A switch from the tray has no target here: '' locks every head.
-          pending={p.sw.state.phase === 'running' ? p.sw.state.target.id : switching ? '' : null}
-          offline={p.offline}
-          importing={importing}
-          onPick={p.sw.request}
-          onImport={p.onImportPackage}
-          onRemove={p.onRemovePackage}
-          onExport={p.onExportPackage}
-          run={importState.running && importState.kind === 'package' ? importState : null}
-          bare={bare}
-          onBare={setBare}
-          listRef={listRef}
-        />
-      ),
       right: overview ? null : pane === 'voice' ? (
         <VoicePane character={p.current} toast={p.toast} />
       ) : (
-        <Panel tabs={tabs} value={tab} onTab={onTab} icons={at === 'look'} tail={at === 'look' ? 'Agentic Complex / Appearance' : 'Agentic Complex / Motion'} pane={pane}>
+        <Panel tabs={tabs} value={tab} onTab={onTab} pane={pane}>
           {(pane === 'motion' || pane === 'chain') && (
             // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
             <section className={styles.motions} aria-label="动作开关" hidden={!(pane === 'motion' && motionTab === 'motion')}>
@@ -354,6 +337,7 @@ export function Operator(p: OperatorProps) {
               }}
               importing={importState}
               toast={p.toast}
+              onImport={() => openImport('look')}
             />
           ) : (
             unlinked(
@@ -397,10 +381,30 @@ export function Operator(p: OperatorProps) {
   );
   const s = view.scene;
   useSceneReport(opRef, s.deck, p.onScene);
+  const who = {
+    roster: p.roster,
+    current: p.current,
+    // A switch from the tray has no target here: '' locks every head.
+    pending: p.sw.state.phase === 'running' ? p.sw.state.target.id : switching ? '' : null,
+    offline: p.offline,
+    importing,
+    onPick: p.sw.request,
+  };
 
   return (
     <div ref={opRef} className={styles.op} data-view="operator" data-mode={s.mode} data-panel={s.panel} data-bare={isBare || undefined} data-deck={s.deck || undefined} data-theme="light">
-      {view.parts && s.strip}
+      <PageHeaderSlot tabs={<HeadStrip {...who} listRef={listRef} />} />
+      {view.parts && s.mode === 'overview' && (
+        <CharKeys
+          {...who}
+          onImport={p.onImportPackage}
+          onRemove={p.onRemovePackage}
+          onExport={p.onExportPackage}
+          run={importState.running && importState.kind === 'package' ? importState : null}
+          bare={isBare}
+          onBare={setBare}
+        />
+      )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage
           mode={s.mode}
@@ -425,10 +429,11 @@ export function Operator(p: OperatorProps) {
           previewRequest={asked?.request}
           previewAppearance={lookId}
           loop={loop}
+          bare={isBare}
         />
       </div>
       {view.parts && s.right}
-      <Rail value={at} sub={pane === 'import'} onGo={(item) => GO[item]()} />
+      <Rail value={at} sub={pane === 'import'} unsaved={changes.length > 0} onGo={(item) => GO[item]()} />
       {view.parts && s.commit}
     </div>
   );

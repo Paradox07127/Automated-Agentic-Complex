@@ -108,7 +108,7 @@ describe('角色 page after the move', () => {
   it('has no 设定 in its rail', async () => {
     mount(CharacterPage, '');
     const rail = await screen.findByRole('navigation', { name: '角色分区' });
-    expect(within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['总览', '外观', '动作', '声线']);
+    expect(within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['总览', '外观', '动作', '声线', 'MMD']);
   });
 
 });

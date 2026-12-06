@@ -7,6 +7,12 @@
   gap: 8px;
 }
 
+/* 导入动作… at the right end of the tools. */
+.imp {
+  display: flex;
+  margin-left: auto;
+}
+
 /* Search: a white chamfered field, the magnifier in a dark cut block, SEARCH in its corner. */
 .q {
   position: relative;

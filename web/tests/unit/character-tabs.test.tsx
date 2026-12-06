@@ -1,4 +1,4 @@
-// 角色页的页签：外观 / 动作 / 设定 各自一条页签条（外观 外观·显示·模组设置·导入，动作 动作表·编排·导入）；选中的页记在 URL 的 `?pane=`；舞台在面板外，不随面板滚动。
+// 角色页的页签：外观 / 动作 各自一条页签条（外观 服装·显示·模组，动作 动作表·表情·生成·编排·动捕）；导入是列表旁的键，不是页签；选中的页记在 URL 的 `?pane=`；舞台在面板外，不随面板滚动。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -38,15 +38,15 @@ afterEach(() => {
 });
 
 describe('角色页 · 页签', () => {
-  it('?pane=motion opens 动作表: the motion table and no 编排, appearance or import controls', async () => {
+  it('?pane=motion opens 动作表: the motion table and its 导入动作… key, and no 编排 or appearance controls', async () => {
     await mount();
-    expect(tabs()).toEqual(['motion', 'chain', 'expression', 'generate', 'mocap', 'import']);
+    expect(tabs()).toEqual(['motion', 'expression', 'generate', 'chain', 'mocap']);
     expect(tab('动作表').getAttribute('aria-selected')).toBe('true');
     expect(panel().getAttribute('aria-label')).toBe('动作表');
     expect(await within(panel()).findByRole('grid', { name: '全部动作' })).toBeTruthy();
     expect(within(panel()).queryByRole('region', { name: '编排' })).toBeNull();
     expect(screen.queryByRole('group', { name: '外观' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '导入动作' })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: '导入动作…' })).toBeTruthy();
   });
 
   it('编排 has only its own commit bar: unsaved motion switches keep their bar for 动作表', async () => {
@@ -70,8 +70,8 @@ describe('角色页 · 页签', () => {
 
   it('switches content under 外观 and writes the pane into the URL', async () => {
     const router = await mount('&pane=look');
-    expect(tabs()).toEqual(['look', 'show', 'import']);
-    expect(tab('外观').getAttribute('aria-selected')).toBe('true');
+    expect(tabs()).toEqual(['look', 'show']);
+    expect(tab('服装').getAttribute('aria-selected')).toBe('true');
     expect(within(panel()).getByRole('region', { name: '角色外观' })).toBeTruthy();
     expect(within(panel()).getByRole('group', { name: '外观' })).toBeTruthy();
     expect(within(panel()).queryByRole('slider', { name: '大小' })).toBeNull();
@@ -82,24 +82,27 @@ describe('角色页 · 页签', () => {
     expect(within(panel()).getByRole('group', { name: '服装分层' })).toBeTruthy();
     expect(within(panel()).queryByRole('group', { name: '外观' })).toBeNull();
 
-    await click(tab('导入'));
+    await click(tab('服装'));
+    await click(within(panel()).getByRole('button', { name: '导入外观…' }));
     await waitFor(() => expect(pane(router)).toBe('import'));
-    // 导入 stays under 外观, the item it was opened from, and imports outfit mods only: 导入角色 is on 总览's roster, 导入动作 under 动作.
-    expect(tabs()).toEqual(['look', 'show', 'import']);
+    // 导入 stays under 外观, the item it was opened from, and imports outfit mods only: 导入角色 is in 角色管理, 导入动作 under 动作.
+    expect(tabs()).toEqual(['look', 'show']);
+    expect(within(screen.getByRole('tablist', { name: '角色页签' })).queryAllByRole('tab', { selected: true })).toEqual([]);
     expect(within(panel()).getByRole('heading', { name: '导入外观模组' })).toBeTruthy();
     expect(within(panel()).getByRole('button', { name: '选择模组目录…' })).toBeTruthy();
     expect(within(panel()).queryByRole('button', { name: '导入角色' })).toBeNull();
     expect(within(panel()).queryByRole('button', { name: '导入动作' })).toBeNull();
     expect(within(panel()).queryByRole('group', { name: '外观' })).toBeNull();
 
-    await click(tab('外观'));
+    await click(tab('服装'));
     await waitFor(() => expect(pane(router)).toBe('look'));
     expect(within(panel()).getByRole('group', { name: '外观' })).toBeTruthy();
   });
 
   it('opens the pane the URL names', async () => {
     await mount('&pane=import');
-    expect(tab('导入').getAttribute('aria-selected')).toBe('true');
+    expect(within(panel()).getByRole('region', { name: '动作' })).toBeTruthy();
+    expect(within(screen.getByRole('tablist', { name: '角色页签' })).queryAllByRole('tab', { selected: true })).toEqual([]);
     cleanup();
     await mount('&pane=chain');
     expect(tab('编排').getAttribute('aria-selected')).toBe('true');

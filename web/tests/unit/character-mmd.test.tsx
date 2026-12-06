@@ -63,7 +63,7 @@ describe('motion tabs without MMD dances', () => {
       ],
     });
     await mount('&pane=motion');
-    await click(await screen.findByRole('tab', { name: '导入' }));
+    await click(await screen.findByRole('button', { name: '导入动作…' }));
     const list = await screen.findByRole('list', { name: '导入的动作' });
     expect(Array.from(list.querySelectorAll('[data-imported-motion]')).map((e) => e.getAttribute('data-imported-motion'))).toEqual(['bvh_walk']);
   });

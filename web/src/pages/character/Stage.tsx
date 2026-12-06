@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NodeChain, type ChainNode } from '../../charts';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
 import { Btn, ErrorNotice, IconBtn } from '../../ui';
@@ -53,6 +53,8 @@ export interface StageProps {
   previewRequest?: number | undefined;
   /** The previewed action starts over at its end (播放方式 循环); absent plays it once. */
   loop?: boolean;
+  /** 只看模型: no cube and no 镜头回正; turning it on brings the view back to the front. */
+  bare?: boolean;
 }
 
 export type StageMode = 'overview' | 'detail';
@@ -80,6 +82,10 @@ export function Stage(p: StageProps) {
     blocked,
   });
   const inspect = useInspect(p.characterId ? grip : null, el, p.characterId ?? '');
+  const reset = inspect.reset;
+  useEffect(() => {
+    if (p.bare) reset();
+  }, [p.bare]);
   const load = useHeldLoad(preview.progress, preview.phase === 'failed');
   const mode = p.mode ?? 'detail';
   const overview = mode === 'overview';
@@ -129,8 +135,8 @@ export function Stage(p: StageProps) {
           </div>
         )}
         {!overview && p.sw.phase !== 'idle' && <SwitchOverlay sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
-        {p.cube && p.characterId && !blocked && <ViewCube inspect={inspect} />}
-        {p.characterId && inspect.moved && <ResetKey onClick={inspect.reset} />}
+        {p.cube && p.characterId && !blocked && !p.bare && <ViewCube inspect={inspect} />}
+        {p.characterId && inspect.moved && !p.bare && <ResetKey onClick={inspect.reset} />}
       </div>
       {mode === 'detail' ? (
         <div className={styles.slot} data-g="info">

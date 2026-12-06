@@ -1,9 +1,8 @@
 .op {
-  /* The scene's widths: head strip (总览 only), rail, the name column; --panel-w comes from the view's tier below. */
-  --strip: 84px;
-  --head: 64px;
+  /* The scene's sizes: no head strip on the left (the heads are in the shell's top bar), rail, the name column; --panel-w comes from the view's tier below. */
+  --strip: 0px;
   --rail: 64px;
-  --rail-item: clamp(64px, calc((100cqh - 190px) / 6), 96px);
+  --rail-item: clamp(56px, calc((100cqh - 300px) / 5), 72px);
   --gap: 12px;
   --info-w: min(292px, calc(28cqw - var(--strip) - 27px));
   --panel-w: 0px;
@@ -20,11 +19,6 @@
   --panel-w: clamp(440px, 46cqw, 900px);
 }
 
-/* No head strip outside 总览: the stage starts at the left edge. */
-.op:not([data-mode='overview']) {
-  --strip: 0px;
-}
-
 /* The stage layer: no box of its own to click, and no scroll box (it would cut the shell's live preview). */
 .mid {
   position: absolute;
@@ -33,35 +27,25 @@
 }
 
 /* Hidden UI: the stage and the key that brings the rest back. */
-.op[data-bare] > :not(.mid, [data-g='listSide']),
+.op[data-bare] > :not(.mid, [data-char-keys]),
 .op[data-bare] .mid [data-g='info'] {
   visibility: hidden;
 }
 
-/* Compact (925 × 515 and alike): a narrower head strip, name column and rail, shorter rail cells. */
+/* Compact (925 × 515 and alike): a narrower name column and rail, shorter rail cells. */
 @container op (max-width: 1100px) {
   .op > * {
-    --head: 46px;
     --rail: 52px;
-    --rail-item: 66px;
+    --rail-item: 56px;
     --info-w: min(196px, calc(30cqw - var(--strip) - 20px));
-  }
-
-  .op[data-mode='overview'] > * {
-    --strip: 62px;
   }
 }
 
 @container op (max-height: 560px) {
   .op > * {
-    --head: 46px;
     --rail: 52px;
-    --rail-item: 66px;
+    --rail-item: 56px;
     --info-w: min(196px, calc(30cqw - var(--strip) - 20px));
-  }
-
-  .op[data-mode='overview'] > * {
-    --strip: 62px;
   }
 }
 

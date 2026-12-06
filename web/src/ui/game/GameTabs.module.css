@@ -16,18 +16,27 @@
   container-type: inline-size;
 }
 
+/* The tab bar and, when tabs do not fit, the 「+N」 key at its right end. */
+.head {
+  position: relative;
+  display: flex;
+  gap: var(--ef-sp-6);
+}
+
 .bar {
   display: flex;
-  gap: 4px;
+  flex: 1;
+  gap: var(--ef-sp-4);
+  min-width: 0;
   height: 50px;
 }
 
+/* Each tab at least its content's width, the bar's spare width shared out; a tab never squeezes its label. */
 .tab {
   position: relative;
   display: flex;
-  flex: 1 1 0;
+  flex: 1 0 auto;
   align-items: center;
-  min-width: 0;
   padding: 0 18px 0 0;
   border: 0;
   background: var(--gt-hatch), var(--gt-cell);
@@ -71,6 +80,102 @@
   position: relative;
 }
 
+/* A barcode in the top-right corner. */
+.tab::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 30px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, currentcolor 0 1px, transparent 1px 3px, currentcolor 3px 5px, transparent 5px 6px);
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+.tab[hidden],
+.moreBox[hidden] {
+  display: none;
+}
+
+/* Read at content width (GameTabs' fit): every tab and the 「+N」 key, none stretched. */
+.head[data-measure] .tab {
+  display: flex;
+  flex: none;
+}
+
+.head[data-measure] .moreBox {
+  display: flex;
+}
+
+.moreBox {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+/* 「+N ⌄」: a cell like the tabs, without the hatch. */
+.more {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  padding: 0 var(--ef-sp-12);
+  border: 0;
+  background: var(--gt-cell);
+  color: var(--gt-ink);
+  font: 700 14px / 1 var(--ef-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 55%);
+}
+
+.more:hover,
+.more[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--gt-light) 80%, transparent);
+}
+
+.more:focus-visible {
+  outline: 2px solid var(--gt-ink);
+  outline-offset: 2px;
+}
+
+/* The tabs that left the bar, under the key. */
+.menu {
+  position: absolute;
+  top: calc(100% + var(--ef-sp-6));
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  padding: var(--ef-sp-4);
+  background: var(--gt-plate);
+  border-radius: var(--ef-r-card);
+  box-shadow: var(--ef-shadow-popup);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  height: var(--ef-h-md);
+  padding: 0 var(--ef-sp-12);
+  border: 0;
+  border-radius: var(--ef-r-card);
+  background: none;
+  color: var(--gt-light);
+  font: 600 14px / 1 var(--ef-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: color-mix(in srgb, var(--gt-light) 14%, transparent);
+  outline: none;
+}
+
 /* The selected plate: a top sheen and the dark hatch; its shadow shows below and at the sides, not above. */
 .plate {
   position: absolute;
@@ -83,21 +188,19 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 52px;
+  width: 42px;
 }
 
 .div {
   flex: none;
   width: 2px;
   height: 22px;
-  margin-right: 16px;
+  margin-right: 12px;
   background: rgb(38 38 38 / 25%);
 }
 
 .name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: none;
 }
 
 /* The count sits at the cell's right end and turns yellow on the selected plate. */
@@ -185,8 +288,11 @@
   }
 
   .tab {
-    flex: 1 1 auto;
     padding-right: 8px;
+    font-size: 13px;
+  }
+
+  .more {
     font-size: 13px;
   }
 

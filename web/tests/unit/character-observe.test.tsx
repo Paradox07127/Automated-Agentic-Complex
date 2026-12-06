@@ -291,19 +291,48 @@ describe('inspection on the character page', () => {
     done();
   });
 
-  it('shows 镜头回正 only off the default view; it resets the view, and stays in 只看模型', async () => {
+  it('shows 镜头回正 only off the default view; it resets the view', () => {
     const { ui, done } = inShell(props);
     expect(resetKey()).toBeNull();
     fireEvent.wheel(gripOf(ui), { deltaY: -200, clientX: 400, clientY: 200 });
     flush();
-    expect(resetKey()).not.toBeNull();
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '隐藏界面' })));
     expect(resetKey()).not.toBeNull();
     view.mockClear();
     fireEvent.click(resetKey()!);
     flush();
     expect(sent().map(camera)).toEqual([DEFAULT]);
     expect(resetKey()).toBeNull();
+    done();
+  });
+
+  it('hides every part of the page but its key in 只看模型 and turns her to the front; off again, the page comes back and the view stays', async () => {
+    const { ui, done } = inShell(props);
+    const op = ui.container.querySelector<HTMLElement>('[data-view="operator"]')!;
+    const cube = () => screen.queryByRole('group', { name: '视角方块' });
+    fireEvent.click(screen.getByRole('button', { name: '镜头转到背面' }));
+    fireEvent.wheel(gripOf(ui), { deltaY: -200, clientX: 400, clientY: 200 });
+    flush();
+    expect(camera(last())?.turn).toBe(180);
+    view.mockClear();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '隐藏界面' })));
+    flush();
+    expect(camera(last())).toEqual(DEFAULT);
+    expect(op.hasAttribute('data-bare')).toBe(true);
+    expect(cube()).toBeNull();
+    expect(resetKey()).toBeNull();
+    // OperatorPart1.css hides the op's children but the stage and these keys; the keys hide all but 只看模型.
+    expect(screen.getByRole('button', { name: '角色管理' }).parentElement?.hasAttribute('data-bare')).toBe(true);
+    drag(gripOf(ui), [0, 0], [[30, 0]]);
+    release(gripOf(ui));
+    flush();
+    expect(resetKey()).toBeNull();
+    view.mockClear();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '隐藏界面', pressed: true })));
+    flush();
+    expect(op.hasAttribute('data-bare')).toBe(false);
+    expect(cube()).not.toBeNull();
+    expect(resetKey()).not.toBeNull();
+    expect(sent().every((v) => v.turn === 30)).toBe(true);
     done();
   });
 });

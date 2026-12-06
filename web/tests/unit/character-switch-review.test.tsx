@@ -157,7 +157,7 @@ describe('隐藏界面', () => {
 
   it('closes the open roster', async () => {
     const { bottom } = inShell(props);
-    await click(screen.getByRole('button', { name: /^切换角色/ }));
+    await click(screen.getByRole('button', { name: '角色管理' }));
     expect(screen.getByRole('dialog', { name: '全部角色' })).toBeTruthy();
     await click(screen.getByRole('button', { name: '隐藏界面' }));
     expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();

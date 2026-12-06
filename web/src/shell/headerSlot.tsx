@@ -17,7 +17,7 @@ export interface HeaderSlotValue {
 export const HeaderSlotContext = createContext<HeaderSlotValue | null>(null);
 
 export interface PageHeaderSlotProps {
-  /** Second breadcrumb: `设置 / 隐私`. */
+  /** Second breadcrumb: `设置 / 隐私`; absent leaves it as another slot set it. */
   sub?: string;
   /** Page tabs right after the title. */
   tabs?: ReactNode;
@@ -40,8 +40,8 @@ export function PageHeaderSlot({ sub, tabs, right, action, bottom }: PageHeaderS
   const slot = useContext(HeaderSlotContext);
   const setSub = slot?.setSub;
   useLayoutEffect(() => {
-    if (!setSub) return;
-    setSub(sub ?? null);
+    if (!setSub || sub === undefined) return;
+    setSub(sub);
     return () => setSub(null);
   }, [setSub, sub]);
   return (

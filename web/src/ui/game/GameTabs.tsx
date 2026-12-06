@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { animate, fxCalm, playOnce } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
 import { useControlled } from '../useControlled';
@@ -17,7 +17,7 @@ export interface GameTab {
   changed?: boolean;
 }
 
-/** 页面页签条（游戏 CharInfo 档案页）：每格「图标 │ 标签」；未选浅灰半透明加细斜纹，选中深灰、竖分隔变黄；条下白线右端一段黄。←→ Home End 切换。 */
+/** 页面页签条（游戏 CharInfo 档案页）：每格「图标 │ 标签」，页签按内容宽铺满整条、字不压缩；未选浅灰半透明加细斜纹，选中深灰、竖分隔变黄；条下白线右端一段黄。放不下的页签收进右端「+N」菜单。←→ Home End 切换。 */
 export interface GameTabsProps {
   tabs: GameTab[];
   /** 当前页签 id */
@@ -59,20 +59,86 @@ function closeTab(plate: Element): Animation | null {
   return animate(plate, [{ clipPath: FULL, easing: EXIT }, { clipPath: SHUT }], { duration: 167, fill: 'forwards' });
 }
 
+/** Which tabs stay in the bar: in order while they fit, the current one always; the rest go to the 「+N」 menu. */
+export function fitTabs(widths: number[], avail: number, gap: number, more: number, sel: number): boolean[] {
+  const all = widths.reduce((a, w) => a + w, 0) + gap * Math.max(0, widths.length - 1);
+  if (all <= avail) return widths.map(() => true);
+  const room = avail - more - gap;
+  const keep = widths.map((_, i) => i === sel);
+  let used = sel >= 0 ? (widths[sel] ?? 0) : -gap;
+  for (let i = 0; i < widths.length; i += 1) {
+    if (i === sel) continue;
+    const w = widths[i] ?? 0;
+    if (used + gap + w > room) break;
+    keep[i] = true;
+    used += gap + w;
+  }
+  return keep;
+}
+
 export function GameTabs({ tabs, value, label, tail, onChange }: GameTabsProps) {
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const head = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
+  const moreKey = useRef<HTMLButtonElement>(null);
+  const moreBox = useRef<HTMLDivElement>(null);
   const id = useId();
   const sel = tabs.findIndex((t) => t.id === current);
-  const index = Math.max(0, sel);
+
+  // Which tabs the bar holds; null while every tab fits at its own width.
+  const [keep, setKeep] = useState<boolean[] | null>(null);
+  const [menu, setMenu] = useState(false);
+  const shape = tabs.map((t) => `${t.id}:${t.label}:${t.count ?? ''}:${t.changed ? 1 : 0}`).join('|');
+  useLayoutEffect(() => {
+    const row = head.current;
+    const list = bar.current;
+    if (!row || !list) return;
+    const fit = () => {
+      // Every tab and the 「+N」 key at their content width, read in one forced layout before paint.
+      row.dataset.measure = '';
+      const widths = [...list.children].map((c) => c.getBoundingClientRect().width);
+      const more = moreKey.current?.getBoundingClientRect().width ?? 0;
+      delete row.dataset.measure;
+      const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
+      const next = fitTabs(widths, row.clientWidth, gap, more, sel);
+      const all = next.every(Boolean);
+      setKeep((k) => (all ? null : k && k.length === next.length && k.every((x, i) => x === next[i]) ? k : next));
+    };
+    fit();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(row);
+    return () => ro?.disconnect();
+  }, [shape, sel]);
+  const shown = (i: number) => keep == null || keep[i] === true;
+  const away = tabs.filter((_, i) => !shown(i));
+  const vis = tabs.map((_, i) => i).filter(shown);
+  const index = sel >= 0 && shown(sel) ? sel : (vis[0] ?? 0);
+
+  useEffect(() => {
+    if (!menu) return;
+    const out = (e: MouseEvent) => !moreBox.current?.contains(e.target as Node) && setMenu(false);
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Closes the menu only: the top bar's Esc, which goes home, skips a handled key.
+      e.preventDefault();
+      setMenu(false);
+      moreKey.current?.focus();
+    };
+    document.addEventListener('mousedown', out);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', out);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [menu]);
 
   // The tab picked opens its plate; the one left keeps a plate until its close run ends.
-  const [shown, setShown] = useState(current);
+  const [shownId, setShownId] = useState(current);
   const [leaving, setLeaving] = useState<string | null>(null);
-  if (shown !== current) {
-    setShown(current);
-    setLeaving(shown);
+  if (shownId !== current) {
+    setShownId(current);
+    setLeaving(shownId);
   }
   const prev = useRef(current);
   useLayoutEffect(() => {
@@ -95,66 +161,97 @@ export function GameTabs({ tabs, value, label, tail, onChange }: GameTabsProps) 
     return () => plate?.getAnimations?.().forEach((a) => a.cancel());
   }, [leaving]);
 
-  const go = (i: number, focus: boolean) => {
-    const n = tabs.length;
-    const j = (i + n) % n;
-    const t = tabs[j];
-    if (!t) return;
+  // Steps through the tabs in the bar; the menu holds the rest.
+  const go = (p: number, focus: boolean) => {
+    const n = vis.length;
+    const j = vis[(p + n) % n];
+    const t = j == null ? undefined : tabs[j];
+    if (!t || j == null) return;
     if (t.id !== current) setCurrent(t.id);
     if (focus) refs.current[j]?.focus();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = STEP[e.key];
-    if (!step || tabs.length === 0) return;
+    if (!step || vis.length === 0) return;
     e.preventDefault();
-    go(step(index, tabs.length), true);
+    go(step(Math.max(0, vis.indexOf(index)), vis.length), true);
   };
 
   return (
     <div className={styles.root} data-stub="GameTabs">
-      <div ref={bar} role="tablist" aria-label={label} className={styles.bar} onKeyDown={onKeyDown}>
-        {tabs.map((t, i) => {
-          const on = i === sel;
-          return (
-            <button
-              key={t.id}
-              ref={(el) => {
-                refs.current[i] = el;
-              }}
-              type="button"
-              role="tab"
-              className={styles.tab}
-              aria-selected={on}
-              aria-describedby={t.changed ? `${id}-chg` : undefined}
-              tabIndex={i === index ? 0 : -1}
-              data-tab={t.id}
-              onClick={() => go(i, false)}
-            >
-              {(on || t.id === leaving) && (
-                <span className={styles.plate} data-g={on ? 'slc' : undefined} data-leaving={on ? undefined : ''} aria-hidden="true" />
-              )}
-              <span className={styles.ic} data-g={on ? 'slcIcon' : undefined}>
-                <Icon name={t.icon} size={20} />
-              </span>
-              <i className={styles.div} data-g={on ? 'slcDiv' : undefined} aria-hidden="true" />
-              <span className={styles.name} data-g={on ? 'slcName' : undefined}>
-                {t.label}
-              </span>
-              {t.count != null && (
-                <span className={styles.n} aria-hidden="true">
-                  {t.count}
+      <div ref={head} className={styles.head}>
+        <div ref={bar} role="tablist" aria-label={label} className={styles.bar} onKeyDown={onKeyDown}>
+          {tabs.map((t, i) => {
+            const on = i === sel;
+            return (
+              <button
+                key={t.id}
+                ref={(el) => {
+                  refs.current[i] = el;
+                }}
+                type="button"
+                role="tab"
+                className={styles.tab}
+                aria-selected={on}
+                aria-describedby={t.changed ? `${id}-chg` : undefined}
+                tabIndex={i === index ? 0 : -1}
+                hidden={!shown(i)}
+                data-tab={t.id}
+                onClick={() => t.id !== current && setCurrent(t.id)}
+              >
+                {(on || t.id === leaving) && (
+                  <span className={styles.plate} data-g={on ? 'slc' : undefined} data-leaving={on ? undefined : ''} aria-hidden="true" />
+                )}
+                <span className={styles.ic} data-g={on ? 'slcIcon' : undefined}>
+                  <Icon name={t.icon} size={20} />
                 </span>
-              )}
-              {t.changed && <i className={styles.dot} aria-hidden="true" />}
-              {t.micro && (
-                <span className={styles.micro}>
-                  <MicroLabel>{t.micro}</MicroLabel>
+                <i className={styles.div} data-g={on ? 'slcDiv' : undefined} aria-hidden="true" />
+                <span className={styles.name} data-g={on ? 'slcName' : undefined}>
+                  {t.label}
                 </span>
-              )}
-            </button>
-          );
-        })}
+                {t.count != null && (
+                  <span className={styles.n} aria-hidden="true">
+                    {t.count}
+                  </span>
+                )}
+                {t.changed && <i className={styles.dot} aria-hidden="true" />}
+                {t.micro && (
+                  <span className={styles.micro}>
+                    <MicroLabel>{t.micro}</MicroLabel>
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {/* Drawn while every tab fits too, hidden, so its width is known before a tab leaves the bar. */}
+        <div ref={moreBox} className={styles.moreBox} hidden={away.length === 0}>
+          <button ref={moreKey} type="button" className={styles.more} aria-label={`另外 ${away.length} 个页签`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
+            +{Math.max(1, away.length)}
+            <Icon name="chevd" size={14} />
+          </button>
+          {menu && away.length > 0 && (
+            <div className={styles.menu} role="menu" aria-label={label}>
+              {away.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="menuitem"
+                  className={styles.item}
+                  onClick={() => {
+                    setMenu(false);
+                    setCurrent(t.id);
+                  }}
+                >
+                  <Icon name={t.icon} size={16} />
+                  {t.label}
+                  {t.changed && <i className={styles.dot} aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
       <div className={styles.line} aria-hidden="true" />
       {tail && (

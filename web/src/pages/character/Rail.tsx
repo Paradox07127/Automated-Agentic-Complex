@@ -1,35 +1,45 @@
 import type { IconName } from '../../ui';
-import { MicroLabel, RailCell } from '../../ui/game';
-import { pad2 } from './Roster';
+import { Barcode, RailCell } from '../../ui/game';
+import { navigate } from '../../shell/nav';
 import styles from './Rail.module.css';
 
 export type RailItem = 'overview' | 'look' | 'motion' | 'voice';
 
-const ITEMS: ReadonlyArray<{ id: RailItem; label: string; icon: IconName; micro: string }> = [
-  { id: 'overview', label: '总览', icon: 'grid', micro: 'Ovw' },
-  { id: 'look', label: '外观', icon: 'look', micro: 'Look' },
-  { id: 'motion', label: '动作', icon: 'play', micro: 'Mot' },
-  { id: 'voice', label: '声线', icon: 'mic', micro: 'Voc' },
+const ITEMS: ReadonlyArray<{ id: RailItem; label: string; icon: IconName }> = [
+  { id: 'overview', label: '总览', icon: 'user' },
+  { id: 'look', label: '外观', icon: 'look' },
+  { id: 'motion', label: '动作', icon: 'play' },
+  { id: 'voice', label: '声线', icon: 'mic' },
 ];
 
 export interface RailProps {
   value: RailItem;
   /** The current item's 导入 page is open: its cell still goes back to the item's first page. */
   sub?: boolean;
+  /** Motion switches wait to be saved: 动作 carries the orange diamond. */
+  unsaved?: boolean;
   onGo: (item: RailItem) => void;
 }
 
-/** 最右的竖栏：顶上白板写当前项的序号，下面总览、外观、动作、声线；当前项白底黄边。MMD 是单独的页。 */
-export function Rail({ value, sub, onGo }: RailProps) {
+/** 最右的竖栏：顶上白色条码帽，下面总览、外观、动作、声线，刻度尺之后是去 MMD 页的格；当前项白底黄边。 */
+export function Rail({ value, sub, unsaved, onGo }: RailProps) {
   return (
     <nav className={styles.rail} data-g="menu" aria-label="角色分区">
       <div className={styles.top} aria-hidden="true">
-        <MicroLabel>Charinfo</MicroLabel>
-        <b className={styles.no}>{pad2(ITEMS.findIndex((x) => x.id === value) + 1)}</b>
+        <Barcode width={30} height={5} />
       </div>
       {ITEMS.map((x) => (
-        <RailCell key={x.id} label={x.label} icon={x.icon} micro={x.micro} current={x.id === value} onClick={() => (x.id !== value || sub) && onGo(x.id)} />
+        <RailCell
+          key={x.id}
+          label={x.label}
+          icon={x.icon}
+          current={x.id === value}
+          mark={x.id === 'motion' && unsaved === true}
+          onClick={() => (x.id !== value || sub) && onGo(x.id)}
+        />
       ))}
+      <i className={styles.ruler} aria-hidden="true" />
+      <RailCell label="MMD" icon="radio" onClick={() => navigate({ page: 'mmd' })} />
     </nav>
   );
 }

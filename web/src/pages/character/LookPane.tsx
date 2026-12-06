@@ -37,6 +37,8 @@ export interface LookPaneProps {
   outfit: OutfitImport;
   importing: ImportState;
   toast: Toast;
+  /** 「导入外观…」 beside the 外观 list's title: opens the 导入 pane. */
+  onImport?: () => void;
 }
 
 type ModLooks = Readonly<Record<string, ModSettingRow[]>>;
@@ -165,7 +167,16 @@ export function LookPane(p: LookPaneProps) {
           {!landedOnMod && <Landed outfit={outfit} switches={undefined} />}
           {p.appearances.length > 0 && (
             <>
-              <SecHead title="外观" />
+              <SecHead
+                title="外观"
+                right={
+                  p.onImport && (
+                    <Btn variant="primary" icon="upload" onClick={p.onImport}>
+                      导入外观…
+                    </Btn>
+                  )
+                }
+              />
               <div className={styles.list} role="group" aria-label="外观">
                 {p.appearances.map((l) => {
                   const worn = l.id === p.lookId;

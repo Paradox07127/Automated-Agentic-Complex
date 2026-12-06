@@ -1,4 +1,4 @@
-/* The rail on the right edge: a white plate with the current item's number on top, then a column of game rail cells (ui/game RailCell). */
+/* The rail on the right edge, from the top: a white cap with a barcode, a column of game rail cells (ui/game RailCell), a ruler, then MMD. */
 .rail {
   --rail-cell: var(--rail-item);
 
@@ -9,11 +9,10 @@
   z-index: 3;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   width: calc(var(--rail) + 12px);
-  padding-top: 128px;
   padding-left: 12px;
-  /* Scrolls when the cells at their minimum height still do not fit; the left padding keeps the hover plate unclipped. */
+  /* Scrolls when the cells at their minimum height still do not fit; the left padding keeps the selected and hover plates unclipped. */
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -25,45 +24,33 @@
 }
 
 .top {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 12px;
   display: grid;
-  justify-items: center;
-  align-content: start;
-  height: 120px;
-  padding-top: 18px;
-  background: linear-gradient(180deg, rgb(255 255 255 / 92%), rgb(255 255 255 / 72%));
-  color: #2a2a2a;
+  flex: none;
+  place-items: center;
+  height: 34px;
+  background: color-mix(in srgb, var(--ef-g-btn-hover) 95%, transparent);
+  color: #262626;
+  box-shadow: 0 4px 8px -4px rgb(0 0 0 / 30%);
 }
 
-.no {
-  margin-top: 30px;
-  color: rgb(0 0 0 / 20%);
-  font: 700 22px / 1 var(--ef-font-num);
-  font-variant-numeric: tabular-nums;
+/* Between 声线 and MMD: ticks every 8 px over a hairline. */
+.ruler {
+  flex: none;
+  height: 16px;
+  margin: 6px 0 2px;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 35%) 0 1px, transparent 1px) 0 50% / 8px 6px repeat-x,
+    linear-gradient(rgb(0 0 0 / 35%), rgb(0 0 0 / 35%)) 0 100% / 100% 1px no-repeat;
 }
 
-/* Compact: no plate, shorter cells from the top. */
 @container op (max-width: 1100px) {
   .rail {
     gap: 4px;
-    padding-top: 0;
-  }
-
-  .top {
-    display: none;
   }
 }
 
 @container op (max-height: 560px) {
   .rail {
     gap: 4px;
-    padding-top: 0;
-  }
-
-  .top {
-    display: none;
   }
 }

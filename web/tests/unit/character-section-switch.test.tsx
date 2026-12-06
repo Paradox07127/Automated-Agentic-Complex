@@ -97,17 +97,21 @@ describe('character section switch', () => {
     const r = render(<Op pane="overview" />);
     const heads = strip();
     expect(heads).not.toBeNull();
+    const info = document.querySelector('[data-stage] > [data-g="info"]');
     runs = [];
     r.rerender(<Op pane="motion" />);
     // The state changes at once: the rail lights 动作; the leaving parts stay, inert, while their out clips play.
+    // The heads row is on every section: it stays put, live and unclipped.
     expect(railAt()).toContain('动作');
+    expect(info?.hasAttribute('inert')).toBe(true);
+    expect(runs.some((x) => x.opts.fill === 'forwards')).toBe(true);
     expect(strip()).toBe(heads);
-    expect(heads?.closest('[inert]')).not.toBeNull();
-    expect(runs.find((x) => x.el === heads)?.opts).toMatchObject({ duration: gameClips.charListOut.duration, fill: 'forwards' });
+    expect(heads?.closest('[inert]')).toBeNull();
+    expect(runs.some((x) => heads?.contains(x.el))).toBe(false);
     expect(motions()).toBeNull();
 
     await at(150);
-    expect(strip()).toBeNull();
+    expect(strip()).toBe(heads);
     expect(document.querySelector('[data-switch="brand"]')).toBeNull();
     expect(motions()).toBeNull();
     expect(document.querySelector('[data-stage]')?.getAttribute('data-mode')).toBe('overview');
@@ -134,7 +138,7 @@ describe('character section switch', () => {
     // No wait for the cut run: 外观 is drawn at once with its in clip.
     expect(look()).not.toBeNull();
     expect(motions()).toBeNull();
-    expect(strip()).toBeNull();
+    expect(strip()).not.toBeNull();
     await at(2000);
     expect(look()).not.toBeNull();
     expect(motions()).toBeNull();
@@ -185,7 +189,7 @@ describe('character section switch', () => {
     const r = render(<Op pane="overview" />);
     runs = [];
     r.rerender(<Op pane="motion" />);
-    expect(strip()).toBeNull();
+    expect(strip()).not.toBeNull();
     expect(motions()).not.toBeNull();
     expect(runs).toEqual([]);
   });

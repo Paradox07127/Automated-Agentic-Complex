@@ -64,7 +64,7 @@ describe('导入 pane', () => {
   it('shows the stage chain while a motion import runs, with its stage and percent, and drops it when idle', async () => {
     const sink = pushes();
     await mount('&pane=motion');
-    await act(async () => void fireEvent.click(screen.getByRole('tab', { name: '导入' })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入动作…' })));
     const motion = (await screen.findByRole('button', { name: /^导入动作…/ })) as HTMLButtonElement;
     const run = () => screen.queryByRole('status', { name: '导入进度' });
     expect(run()).toBeNull();
@@ -81,25 +81,27 @@ describe('导入 pane', () => {
     expect(motion.disabled).toBe(false);
   });
 
-  it('shows a character package import above the roster key of 总览 with its stage and percent, and holds 导入角色包', async () => {
+  it('shows a character package import above 角色管理 on 总览 with its stage and percent, and holds the heads', async () => {
     const sink = pushes();
     await mount('');
-    const plus = (await screen.findByRole('button', { name: '导入角色包' })) as HTMLButtonElement;
+    await screen.findByRole('button', { name: '角色管理' });
+    const other = (await bridge.character.list()).find((c) => !c.active)!;
+    const head = () => within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: other.name }) as HTMLButtonElement;
     await act(async () => sink.push({ running: true, kind: 'package', title: 'jsspsi', stage: 'write', fraction: 0.35 }));
     const run = screen.getByRole('status', { name: '导入进度' });
     expect(run.textContent).toContain('jsspsi');
     expect(run.textContent).toContain('导入角色 │ 写入角色包');
     expect(run.textContent).toContain('35%');
-    expect(plus.disabled).toBe(true);
+    expect(head().disabled).toBe(true);
     await act(async () => sink.push(IDLE));
     expect(screen.queryByRole('status', { name: '导入进度' })).toBeNull();
-    expect(plus.disabled).toBe(false);
+    expect(head().disabled).toBe(false);
   });
 
-  it('puts an outfit import on the progress card of the 外观 导入 tab', async () => {
+  it('puts an outfit import on the progress card of the 外观 导入 pane', async () => {
     const sink = pushes();
     await mount('&pane=look');
-    fireEvent.click(screen.getByRole('tab', { name: '导入' }));
+    fireEvent.click(await screen.findByRole('button', { name: '导入外观…' }));
     await screen.findByRole('heading', { name: '导入外观模组' });
     await act(async () => sink.push({ running: true, kind: 'outfit', title: 'SummerMod', stage: 'compose', fraction: 0.2 }));
     expect(screen.getByRole('progressbar', { name: '正在载入 合成外观' }).closest('[data-import-progress]')?.textContent).toContain('SummerMod');
@@ -108,7 +110,7 @@ describe('导入 pane', () => {
   it('reads character.importState on mount, so a remount or reload shows the running import', async () => {
     vi.spyOn(bridge.character, 'importState').mockResolvedValue({ ...RUNNING, kind: 'outfit', stage: 'reload', fraction: 1 });
     await mount('&pane=look');
-    fireEvent.click(screen.getByRole('tab', { name: '导入' }));
+    fireEvent.click(await screen.findByRole('button', { name: '导入外观…' }));
     const bar = await screen.findByRole('progressbar', { name: '正在载入 载入角色' });
     expect(bar.getAttribute('aria-valuenow')).toBe('100');
   });

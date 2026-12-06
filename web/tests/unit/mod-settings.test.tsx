@@ -69,8 +69,8 @@ const table = (settings: ModSettingRow[]) => {
 async function wear(appearance: string) {
   await bridge.avatar.setAppearance(appearance);
   render(<Op />);
-  // The 模组设置 tab shows up once the table names this appearance.
-  fireEvent.click(await screen.findByRole('tab', { name: '模组设置' }));
+  // The 模组 tab shows up once the table names this appearance.
+  fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
   await screen.findByRole('group', { name: '模组设置' });
 }
 
@@ -95,12 +95,12 @@ describe('角色页 · 模组设置', () => {
     await waitFor(() => expect(read).toHaveBeenCalledWith('GET', '/characters/si/mod-settings', undefined));
     await Promise.all(read.mock.results.map((r) => r.value));
     expect(screen.queryByRole('group', { name: '模组设置' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: '模组设置' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: '模组' })).toBeNull();
   });
 
-  it('counts the switches on its tab', async () => {
+  it('names its tab 模组, without a count', async () => {
     await wear('imported_field');
-    expect(screen.getByRole('tab', { name: '模组设置' }).textContent).toBe('模组设置[6]');
+    expect(screen.getByRole('tab', { name: '模组' }).textContent).toBe('模组');
   });
 
   it('sends the appearance\'s whole set once per step', async () => {
@@ -117,7 +117,7 @@ describe('角色页 · 模组设置', () => {
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     await bridge.avatar.setAppearance('imported_summer');
     render(<Op />);
-    fireEvent.click(await screen.findByRole('tab', { name: '模组设置' }));
+    fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
     const bar = await screen.findByRole('alert');
     expect(bar.textContent).toContain('读取模组设置失败：角色渲染进程无响应');
     expect(arrow('裙长', '下一个').disabled).toBe(true);
@@ -257,7 +257,7 @@ describe('角色页 · 模组设置分组', () => {
     const toast = vi.fn();
     await bridge.avatar.setAppearance('imported_field');
     render(<Op toast={toast} />);
-    fireEvent.click(await screen.findByRole('tab', { name: '模组设置' }));
+    fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
     await screen.findByRole('group', { name: '模组设置' });
     const reset = (group: string) => within(within(mods()).getByRole('group', { name: group })).getByRole('button', { name: '恢复默认' }) as HTMLButtonElement;
     expect(reset('发型').disabled).toBe(true);
@@ -390,7 +390,7 @@ describe('角色页 · 模组设置表读不了', () => {
     render(<Op />);
     const looks = await screen.findByRole('group', { name: '外观' });
     await waitFor(() => expect(within(looks).getAllByText('无法读取设置表：安装后的文件已被修改')).toHaveLength(2));
-    expect(screen.queryByRole('tab', { name: '模组设置' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: '模组' })).toBeNull();
     expect(within(looks).getByRole('button', { name: /日常/ }).textContent).not.toContain('设置表');
   });
 });

@@ -44,6 +44,8 @@ export interface MotionTableProps {
   imported?: Record<string, ImportedMotionEntry>;
   /** 开发者模式: the whole table; else each present motion's name, ▶ and switch only. */
   dev: boolean;
+  /** 「导入动作…」 at the right end of the tools over the rows: opens the 导入 pane. */
+  onImport?: () => void;
 }
 
 const NO_IMPORTS: Record<string, ImportedMotionEntry> = {};
@@ -227,9 +229,18 @@ export function MotionTable(p: MotionTableProps) {
     );
   };
 
+  const importKey = p.onImport && (
+    <span className={styles.imp}>
+      <Btn variant="primary" icon="upload" onClick={p.onImport}>
+        导入动作…
+      </Btn>
+    </span>
+  );
+
   if (!p.dev)
     return (
       <div className={styles.mt} data-motions="">
+        {importKey && <div className={styles.bar}>{importKey}</div>}
         <div className={styles.list} ref={listRef} role="grid" aria-label="全部动作">
           {p.groups.map((g) => {
             const present = g.rows.filter((x) => !x.a.missing);
@@ -285,6 +296,7 @@ export function MotionTable(p: MotionTableProps) {
             setOnlyImp(v.includes('imp'));
           }}
         />
+        {importKey}
       </div>
       <span className={styles.jump} role="group" aria-label="跳转到分区" data-hscroll="">
         {p.groups.map((g) => (

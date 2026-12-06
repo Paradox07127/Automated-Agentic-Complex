@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImportState, PackageCandidate, PackageImportRequest } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { HeadStrip, type HeadStripProps } from '../../src/pages/character/HeadStrip';
+import { CharKeys, HeadStrip, type CharKeysProps } from '../../src/pages/character/HeadStrip';
 import { PackageDialog, usePackageImport } from '../../src/pages/character/PackageImport';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { Stage } from '../../src/pages/character/Stage';
@@ -200,24 +200,41 @@ describe('usePackageImport', () => {
   });
 });
 
-describe('the head strip', () => {
-  const props: HeadStripProps = {
+describe('the heads row and 角色管理', () => {
+  const props: CharKeysProps = {
     roster: [{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] }],
     current: 'si', pending: null, offline: false, importing: false, onPick: noop, onImport: noop, bare: false, onBare: noop,
   };
-  const add = () => within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '导入角色包' }) as HTMLButtonElement;
+  const add = () => within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '导入角色' }) as HTMLButtonElement;
 
-  it('ends with 「+」, which imports, and is off while an import or a switch runs', () => {
+  it('has no 「+」 in the row; 角色管理 holds 导入角色, which imports and closes it', () => {
     const onImport = vi.fn();
-    const { rerender } = render(<HeadStrip {...props} onImport={onImport} />);
-    expect(add().disabled).toBe(false);
+    render(<HeadStrip {...props} />);
+    render(<CharKeys {...props} onImport={onImport} />);
+    expect(within(screen.getByRole('group', { name: '角色头像' })).queryByRole('button', { name: '导入角色包' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '角色管理' }));
     fireEvent.click(add());
     expect(onImport).toHaveBeenCalledTimes(1);
-    rerender(<HeadStrip {...props} onImport={onImport} importing />);
-    expect(add().disabled).toBe(true);
-    expect(add().title).toBe('导入中');
-    rerender(<HeadStrip {...props} onImport={onImport} pending="voice_a" />);
-    expect(add().disabled).toBe(true);
+    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
+  });
+
+  it('keeps 导入角色 and 导入文件夹 off during a switch, an import, or while she is not running, and says why', () => {
+    const onImport = vi.fn();
+    const { rerender } = render(<CharKeys {...props} pending="si" onImport={onImport} />);
+    fireEvent.click(screen.getByRole('button', { name: '角色管理' }));
+    const keys = () => ['导入角色', '导入文件夹'].map((name) => within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name }) as HTMLButtonElement);
+    for (const k of keys()) {
+      expect(k.disabled).toBe(true);
+      expect(k.title).toBe('正在切换');
+      fireEvent.click(k);
+    }
+    expect(onImport).not.toHaveBeenCalled();
+    rerender(<CharKeys {...props} importing onImport={onImport} />);
+    expect(keys().map((k) => [k.disabled, k.title])).toEqual([[true, '导入中'], [true, '导入中']]);
+    rerender(<CharKeys {...props} offline onImport={onImport} />);
+    expect(keys().map((k) => [k.disabled, k.title])).toEqual([[true, '角色未运行'], [true, '角色未运行']]);
+    rerender(<CharKeys {...props} onImport={onImport} />);
+    expect(keys().map((k) => [k.disabled, k.title])).toEqual([[false, '导入角色'], [false, '导入文件夹']]);
   });
 });
 
@@ -250,7 +267,7 @@ describe('the character page', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '角色管理' })));
     const folder = within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '导入文件夹' });
     await act(async () => void fireEvent.click(folder));
     expect(check).toHaveBeenCalledWith({ step: 'check', folder: true });
@@ -266,7 +283,7 @@ describe('the character page', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '角色管理' })));
     within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '导入角色' });
     expect(screen.queryByRole('button', { name: '导入文件夹' })).toBeNull();
   });
@@ -282,7 +299,7 @@ describe('the character page', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '角色管理' })));
     const pop = screen.getByRole('dialog', { name: '全部角色' });
     await act(async () => void fireEvent.click(within(pop).getByRole('button', { name: `卸载 ${cur.name}` })));
     expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
@@ -290,14 +307,14 @@ describe('the character page', () => {
     expect(ask.textContent).toContain('卸载前会先切换到其他角色');
     await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '取消' })));
     expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([]);
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '角色管理' })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${other.name}` })));
     const reads = list.mock.calls.length;
     await act(async () => void fireEvent.click(within(screen.getByRole('dialog', { name: `卸载 ${other.name}？` })).getByRole('button', { name: '卸载' })));
     expect(remove).toHaveBeenCalledWith(other.id, false);
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
     // 同时删除…的记忆和状态 is off by default; on, the uninstall asks agentd to delete them too.
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '角色管理' })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${other.name}` })));
     const again = screen.getByRole('dialog', { name: `卸载 ${other.name}？` });
     const forget = within(again).getByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态` });
@@ -318,7 +335,7 @@ describe('the character page', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '角色管理' })));
     const pop = within(screen.getByRole('dialog', { name: '全部角色' }));
     expect(pop.getByText('损坏')).toBeTruthy();
     expect(pop.queryByRole('button', { name: `导出 ${other.name}` })).toBeNull();
@@ -342,7 +359,7 @@ describe('the character page', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '角色管理' })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${other.name}` })));
     const dialog = within(screen.getByRole('dialog', { name: `卸载 ${other.name}？` }));
     const reads = list.mock.calls.length;
@@ -365,7 +382,9 @@ describe('the character page', () => {
     const select = vi.spyOn(bridge.character, 'switchTo').mockResolvedValue({ ok: true });
     const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
     render(<QueryClientProvider client={createQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
-    const picker = await screen.findByRole('button', { name: '切换角色，当前无角色' });
+    const picker = await screen.findByRole('button', { name: '角色管理' });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: healthy.name }).length).toBeGreaterThan(0));
+    expect(within(screen.getByRole('group', { name: '角色头像' })).queryAllByRole('button', { current: true })).toHaveLength(0);
     await act(async () => void fireEvent.click(picker));
     const pop = within(screen.getByRole('dialog', { name: '全部角色' }));
     const unavailable = pop.getByTitle('角色包损坏，可重新导入修复') as HTMLButtonElement;
@@ -397,7 +416,7 @@ describe('the character page', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '角色管理' })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${name}` })));
     const confirm = within(screen.getByRole('dialog', { name: `卸载 ${name}？` }));
     await act(async () => void fireEvent.click(confirm.getByRole('switch')));
@@ -420,7 +439,7 @@ describe('the character page', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '角色管理' })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: `导出 ${other.name}` })));
     expect(exported).toHaveBeenCalledWith(other.id);
     expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
@@ -438,7 +457,8 @@ describe('the character page', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入角色包' })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '角色管理' })));
+    await act(async () => void fireEvent.click(within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '导入角色' })));
     const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
     const before = actions.mock.calls.length;
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));

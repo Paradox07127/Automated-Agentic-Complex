@@ -76,7 +76,7 @@ describe('角色页 · 总览', () => {
   it.each(['Escape', '取消', '关闭'])('returns focus to the roster after dismissing uninstall with %s', async (dismiss) => {
     const remove = vi.spyOn(bridge.character, 'removePackage');
     await mount();
-    const rosterKey = screen.getByRole('button', { name: /^切换角色/ });
+    const rosterKey = screen.getByRole('button', { name: '角色管理' });
     await click(rosterKey);
     const roster = within(screen.getByRole('dialog', { name: '全部角色' }));
     const uninstall = roster.getByRole('button', { name: '卸载 示例甲' });

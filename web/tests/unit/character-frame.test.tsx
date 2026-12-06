@@ -132,7 +132,7 @@ describe('总览', () => {
 });
 
 describe('detail pages', () => {
-  it('have no head strip, name block or brand block, and all take the same panel width', async () => {
+  it('keep the heads row, have no name block or brand block, and all take the same panel width', async () => {
     const cases: Array<[Partial<OperatorProps>, string]> = [
       [{ pane: 'motion' }, 'wide'],
       [{ pane: 'look' }, 'wide'],
@@ -145,7 +145,7 @@ describe('detail pages', () => {
         </QueryClientProvider>,
       );
       expect(op().getAttribute('data-panel')).toBe(tier);
-      expect(screen.queryByRole('group', { name: '角色头像' })).toBeNull();
+      expect(screen.getByRole('group', { name: '角色头像' })).toBeTruthy();
       expect(document.querySelector('[data-nameplate]')).toBeNull();
       expect(document.querySelector('[data-g="detail"][aria-hidden="true"]')).toBeNull();
       cleanup();

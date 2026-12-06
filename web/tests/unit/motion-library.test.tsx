@@ -76,7 +76,7 @@ describe('motion library', () => {
   it('tags an imported row and filters to it; renames and removes it on the 导入 pane', async () => {
     const rename = bvhLibrary();
     await mount('&pane=motion');
-    await click(await screen.findByRole('tab', { name: '导入' }));
+    await click(await screen.findByRole('button', { name: '导入动作…' }));
     await click(await screen.findByRole('button', { name: /^导入动作…/ }));
     await waitFor(() => expect(itemOf()).not.toBeNull());
     expect(within(itemOf()!).getByText('BVH')).toBeTruthy();
@@ -92,7 +92,7 @@ describe('motion library', () => {
     await click(within(rowOf()!).getByRole('button', { pressed: false }));
     expect(screen.queryByRole('button', { name: '改名' })).toBeNull();
 
-    await click(screen.getByRole('tab', { name: '导入' }));
+    await click(screen.getByRole('button', { name: '导入动作…' }));
     await click(within(itemOf()!).getByRole('button', { name: '改名' }));
     let dialog = screen.getByRole('dialog', { name: '重命名' });
     let input = within(dialog).getByRole('textbox') as HTMLInputElement;
@@ -125,7 +125,7 @@ describe('motion library', () => {
     await screen.findAllByText('点头附和');
     await waitFor(() => expect(list).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: /仅显示导入动作/ })).toBeNull();
-    await click(screen.getByRole('tab', { name: '导入' }));
+    await click(screen.getByRole('button', { name: '导入动作…' }));
     expect(screen.queryByRole('list', { name: '导入的动作' })).toBeNull();
     expect(screen.queryByRole('button', { name: '改名' })).toBeNull();
   });
@@ -166,7 +166,7 @@ describe('motion library', () => {
   it('sends the character the pane shows with a rename and a remove', async () => {
     const rename = bvhLibrary();
     await mount('&pane=motion');
-    await click(await screen.findByRole('tab', { name: '导入' }));
+    await click(await screen.findByRole('button', { name: '导入动作…' }));
     await click(await screen.findByRole('button', { name: /^导入动作…/ }));
     await waitFor(() => expect(itemOf()).not.toBeNull());
     await click(within(itemOf()!).getByRole('button', { name: '改名' }));
@@ -183,7 +183,7 @@ describe('motion library', () => {
   it('keeps the listed motions and offers a retry when a later list read answers busy', async () => {
     bvhLibrary();
     await mount('&pane=motion');
-    await click(await screen.findByRole('tab', { name: '导入' }));
+    await click(await screen.findByRole('button', { name: '导入动作…' }));
     await click(await screen.findByRole('button', { name: /^导入动作…/ }));
     await waitFor(() => expect(itemOf()).not.toBeNull());
     vi.mocked(bridge.character.listImportedMotions).mockResolvedValue({ ok: false, reason: 'busy', detail: '角色正在切换，或另一个导入还没完成' });

@@ -1,42 +1,49 @@
-/* 总览's head strip on the left edge (game CharInfo head list): white-rimmed heads fading out downwards, the current one with a glow and a yellow bar; the roster and 只看模型 keys bottom left. */
-.strip {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 3;
-  width: var(--strip);
-  /* Only its heads and keys take the pointer; the rest goes to the stage's camera grip under it. */
-  pointer-events: none;
+/* The heads row in the middle of the shell's top bar (game CharInfo head list laid flat): round heads, the current one with a yellow ring and a short bar under it. 只看模型 and 角色管理 sit bottom left on 总览. */
+
+/* The bar's tab plate, holding the heads in place of tabs: no tab band and no fixed fades; the row fades only the ends it cuts. */
+:global([data-slot='tabs']):has(> .heads) {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  -webkit-mask: none;
+  mask: none;
 }
 
+/* Narrow enough to leave the bar's crumb and right-hand keys their room at any window width. */
 .heads {
-  position: absolute;
-  pointer-events: auto;
-  top: 0;
-  right: 0;
-  bottom: 120px;
-  left: 0;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  overflow: hidden auto;
-  padding: 22px 0 24px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--ef-hud-ink) 30%, transparent), color-mix(in srgb, var(--ef-hud-ink) 0%, transparent));
-  backdrop-filter: blur(2px);
+  gap: 8px;
+  max-width: min(600px, calc(100vw - 600px));
+  height: 50px;
+  padding: 5px 6px 0;
+  overflow: auto hidden;
   scrollbar-width: none;
-  -webkit-mask: linear-gradient(180deg, var(--ef-hud-shade) 84%, transparent 99%);
-  mask: linear-gradient(180deg, var(--ef-hud-shade) 84%, transparent 99%);
+  -webkit-app-region: no-drag;
+}
+
+.heads[data-fade='start'] {
+  -webkit-mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px);
+  mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px);
+}
+
+.heads[data-fade='end'] {
+  -webkit-mask: linear-gradient(90deg, var(--ef-hud-shade) calc(100% - 24px), transparent);
+  mask: linear-gradient(90deg, var(--ef-hud-shade) calc(100% - 24px), transparent);
+}
+
+.heads[data-fade='both'] {
+  -webkit-mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px calc(100% - 24px), transparent);
+  mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px calc(100% - 24px), transparent);
 }
 
 .head {
   position: relative;
   flex: none;
-  width: var(--head);
-  height: var(--head);
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 0;
+  border-radius: 50%;
   background: none;
   cursor: pointer;
 }
@@ -45,7 +52,7 @@
   cursor: default;
 }
 
-/* The head plate: a circle. */
+/* The head plate: a circle with a white rim. */
 .face {
   position: absolute;
   inset: 0;
@@ -53,21 +60,45 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  border: 2px solid var(--ef-hud-ink);
   border-radius: 50%;
   background: radial-gradient(circle at 50% 36%, #fafafa, #c7c7c7);
-  box-shadow:
-    var(--ef-shadow-btn),
-    inset 0 0 0 1px color-mix(in srgb, var(--ef-hud-shade) 6%, transparent);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 25%);
   color: var(--ef-g-state-closed);
+}
+
+.face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ef-g-btn-hover) 85%, transparent);
 }
 
 .head:not([aria-current]) .face {
   filter: saturate(0.8) brightness(0.96);
 }
 
-.head[disabled]:not([aria-current]) .face {
+.head[disabled]:not([aria-current], [data-bad]) .face {
   opacity: 0.45;
+}
+
+/* A damaged package: the head greyed, an orange 「!」 on its lower right. */
+.head[data-bad] .face {
+  filter: grayscale(1) brightness(0.75);
+}
+
+.bad {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ef-g-reddot);
+  color: var(--ef-g-btn-hover);
+  font: 800 11px / 14px var(--ef-font-sans);
+  text-align: center;
 }
 
 .face :global([data-stub='CharacterArt']) {
@@ -87,8 +118,8 @@
   clip-path: none;
 }
 
-.head:hover:not([disabled]) .face {
-  border-color: var(--ef-accent);
+.head:hover:not([disabled]) .face::after {
+  box-shadow: inset 0 0 0 2px var(--ef-accent);
 }
 
 /* Target of a switch in progress: a dashed yellow ring. */
@@ -97,142 +128,114 @@
   outline-offset: 1px;
 }
 
-/* charHeadSelect on the current head: the glow behind it and the bar on the strip's right edge. */
-.strip .head [data-g='sel'] {
-  inset: -16px -14px -16px -22px;
-  background: radial-gradient(ellipse 50% 50% at 52% 50%, rgb(255 250 170 / 95%) 0 34%, color-mix(in srgb, var(--ef-accent) 35%, transparent) 52%, transparent 72%);
+/* charHeadSelect on the current head: the yellow ring and glow, and the short bar under it. */
+.heads .head [data-g='sel'] {
+  inset: 0;
+  border-radius: 50%;
+  background: none;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ef-accent) 90%, transparent),
+    0 0 8px 1px color-mix(in srgb, var(--ef-accent) 55%, transparent);
   -webkit-mask: none;
   mask: none;
 }
 
-.strip .head [data-g='bg'] {
-  inset: -4px calc((var(--head) - var(--strip)) / 2) -4px auto;
-  width: 4px;
-  height: auto;
+.heads .head [data-g='bg'] {
+  inset: auto 7px -8px;
+  height: 3px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 25%);
 }
 
-/* 在桌面: the blue formation mark on the head of the one on the desktop. */
+/* 在桌面: a small blue square on the upper left of the one on the desktop. */
 .desk {
   position: absolute;
-  top: -2px;
-  left: -4px;
+  top: -3px;
+  left: -3px;
   z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 19px;
-  height: 19px;
-  border: 1.5px solid var(--ef-hud-ink);
-  background: rgb(61 136 205);
-  color: var(--ef-hud-ink);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 4px 100%, 0 calc(100% - 4px));
-}
-
-.desk svg {
   width: 11px;
   height: 11px;
+  border-radius: 2px;
+  background: rgb(44 143 224);
+  box-shadow: 0 0 0 2px var(--ef-g-btn-hover);
 }
 
 .head:focus-visible {
   outline: 2px solid var(--ef-plate);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
-/* 名册 (all characters and import) and 只看模型, bottom left. */
+/* 只看模型 and 角色管理, bottom left on 总览. */
 .keys {
   position: absolute;
   bottom: 18px;
   left: 16px;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 10px;
-  pointer-events: auto;
 }
 
-.list,
-.bareKey {
-  display: flex;
+/* White keys after the game's white capsule: a light face, a thin rim, a hard shadow to the lower right. 只看模型 round, 角色管理 a rounded square. */
+.bareKey,
+.gridKey {
+  display: inline-grid;
   flex: none;
-  align-items: center;
-  gap: 8px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ef-g-btn-hover);
+  color: #262626;
+  cursor: pointer;
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 18%),
+    2px 2px 0 rgb(0 0 0 / 18%);
 }
 
-.lbl {
-  color: color-mix(in srgb, var(--ef-hud-ink) 72%, transparent);
-  font: 400 12px / 1 var(--ef-font-sans);
-  white-space: nowrap;
+.gridKey {
+  border-radius: var(--ef-r-card);
 }
 
-/* A package import's progress where the roster opens, above the keys. */
+.gridKey[aria-expanded='true'],
+.bareKey[aria-pressed='true'] {
+  background: #262626;
+  color: var(--ef-g-btn-hover);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%);
+  translate: 1px 1px;
+}
+
+.bareKey:focus-visible,
+.gridKey:focus-visible {
+  outline: 2px solid var(--ef-accent);
+  outline-offset: 2px;
+}
+
+/* A package import's progress where 全部角色 opens, above the keys. */
 .run {
   position: absolute;
-  bottom: 42px;
+  bottom: 44px;
   left: 0;
   width: 320px;
 }
 
 /* Hidden UI: only the key that brings it back. */
-.strip[data-bare] .heads,
-.strip[data-bare] .list,
-.strip[data-bare] .run,
-.strip[data-bare] .lbl {
+.keys[data-bare] > :not(.bareKey) {
   visibility: hidden;
 }
 
-.strip[data-bare] .keys {
-  pointer-events: none;
-}
-
-.strip[data-bare] .bareKey {
-  pointer-events: auto;
-}
-
-/* Compact (925 × 515 and alike): smaller heads and keys, no key captions. */
+/* Compact (925 × 515 and alike): the keys nearer the corner. */
 @container op (max-width: 1100px) {
-  .heads {
-    bottom: 74px;
-    gap: 8px;
-    padding-top: 12px;
-  }
-
-  .desk {
-    width: 15px;
-    height: 15px;
-  }
-
-  .desk svg {
-    width: 9px;
-    height: 9px;
-  }
-
-  .strip .head [data-g='bg'] {
-    width: 3px;
-  }
-
   .keys {
-    bottom: 8px;
-    left: 8px;
-    gap: 8px;
-  }
-
-  .lbl {
-    display: none;
+    bottom: 10px;
+    left: 10px;
   }
 }
 
 @container op (max-height: 560px) {
-  .heads {
-    bottom: 74px;
-    gap: 8px;
-    padding-top: 12px;
-  }
-
   .keys {
-    bottom: 8px;
-    left: 8px;
-    gap: 8px;
-  }
-
-  .lbl {
-    display: none;
+    bottom: 10px;
+    left: 10px;
   }
 }

@@ -83,11 +83,12 @@
   },
   "src/pages/character/HeadStrip.module.css": {
     "fontPx": 1,
-    "color": 4,
-    "space": 17
+    "color": 10,
+    "space": 6,
+    "radius": 1
   },
   "src/pages/character/HeadStrip.tsx": {
-    "btn": 1
+    "btn": 3
   },
   "src/pages/character/ImportPane.library.css": {
     "fontPx": 7,
@@ -147,9 +148,8 @@
     "space": 2
   },
   "src/pages/character/Rail.module.css": {
-    "fontPx": 1,
-    "color": 4,
-    "space": 7
+    "color": 5,
+    "space": 6
   },
   "src/pages/character/Roster.module.css": {
     "fontPx": 3,
@@ -1041,12 +1041,12 @@
     "space": 2
   },
   "src/ui/game/GameTabs.module.css": {
-    "fontPx": 3,
-    "color": 17,
-    "space": 11
+    "fontPx": 6,
+    "color": 18,
+    "space": 10
   },
   "src/ui/game/GameTabs.tsx": {
-    "btn": 1
+    "btn": 3
   },
   "src/ui/game/GameWheel.module.css": {
     "fontPx": 5,

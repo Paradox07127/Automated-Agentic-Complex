@@ -38,10 +38,10 @@ async function mount(search = '', component: RouteComponent = CharacterPage) {
 const tune = () => mount('&group=render', SettingsPage);
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
-/** 导入 opened from 动作 imports motions only. */
+/** 导入 opened from 动作's 「导入动作…」 imports motions only. */
 const motionImport = async () => {
   await mount('&pane=motion');
-  await click(await screen.findByRole('tab', { name: '导入' }));
+  await click(await screen.findByRole('button', { name: '导入动作…' }));
 };
 const importKey = () => screen.getByRole('button', { name: /^导入(动作|中)…/ }) as HTMLButtonElement;
 
@@ -141,11 +141,11 @@ describe('offline note', () => {
 });
 
 describe('import receipts', () => {
-  it('has 导入角色 on 总览 only, not on either 导入 pane nor in the header', async () => {
+  it('has 导入角色 in 角色管理 only, not on either 导入 pane nor in the heads row', async () => {
     await mount('&pane=look');
     expect(screen.queryByRole('button', { name: '导入角色' })).toBeNull();
-    // The 外观 导入 tab imports outfit mods only.
-    await click(await screen.findByRole('tab', { name: '导入' }));
+    // 外观's 「导入外观…」 opens the 导入 pane for outfit mods only.
+    await click(await screen.findByRole('button', { name: '导入外观…' }));
     await screen.findByRole('heading', { name: '导入外观模组' });
     expect(screen.queryByRole('button', { name: '导入角色' })).toBeNull();
     cleanup();
@@ -156,7 +156,9 @@ describe('import receipts', () => {
     expect(screen.queryByRole('button', { name: '导入角色' })).toBeNull();
     cleanup();
     await mount();
-    expect(await screen.findByRole('button', { name: '导入角色包' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '导入角色包' })).toBeNull();
+    await click(await screen.findByRole('button', { name: '角色管理' }));
+    expect(within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '导入角色' })).toBeTruthy();
   });
 
   it('says each import outcome in Chinese; cancelling is not an error', async () => {
@@ -167,7 +169,10 @@ describe('import receipts', () => {
     imp.mockResolvedValueOnce(found as never).mockResolvedValueOnce(installed as never).mockResolvedValueOnce({ ok: false, reason: 'cancelled' })
       .mockResolvedValueOnce({ ok: false, reason: '未配置 Metal 宿主可执行文件' }).mockResolvedValueOnce({ ok: false, reason: 'bundle hash mismatch' });
     await mount();
-    for (let i = 0; i < 4; i++) await click(await screen.findByRole('button', { name: '导入角色包' }));
+    for (let i = 0; i < 4; i++) {
+      await click(await screen.findByRole('button', { name: '角色管理' }));
+      await click(screen.getByRole('button', { name: '导入角色' }));
+    }
     expect(toasts()).toEqual(['成功 1、跳过 0、失败 0', '已取消导入', '导入未完成：未配置 Metal 宿主可执行文件', '导入未完成：导入流程没有完成这项操作，查看日志里的详情']);
     expect(vi.mocked(pushToast).mock.calls[1]?.[1]?.severity).toBeUndefined();
   });

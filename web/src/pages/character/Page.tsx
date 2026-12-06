@@ -272,7 +272,7 @@ export function CharacterPage() {
       {fb.node}
       {packages.node}
       <PageHeaderSlot
-        sub={name || undefined}
+        sub={({ look: '外观', motion: '动作', chain: '动作', voice: '声线', import: '导入' } as Record<string, string>)[pane ?? ''] ?? '总览'}
         right={
           <>
             {loading && (

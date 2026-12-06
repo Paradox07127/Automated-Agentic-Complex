@@ -28,8 +28,8 @@ export interface VoicePaneProps {
 type VoiceTab = 'log' | 'cfg';
 
 const TABS: GameTab[] = [
-  { id: 'log', label: '语音记录', icon: 'play', micro: 'VOICE LOG' },
-  { id: 'cfg', label: '声线', icon: 'tune', micro: 'VOICE CFG' },
+  { id: 'log', label: '语音记录', icon: 'play' },
+  { id: 'cfg', label: '声线', icon: 'tune' },
 ];
 
 const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null };
@@ -231,7 +231,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
     />
   );
   return (
-    <Panel tabs={TABS} value={tab} onTab={(id) => setTab(id as VoiceTab)} tail="Agentic Complex / Voice" pane="voice">
+    <Panel tabs={TABS} value={tab} onTab={(id) => setTab(id as VoiceTab)} pane="voice">
       {body}
     </Panel>
   );

@@ -11,9 +11,9 @@ const overflowX = (page: Page, id: string) =>
     ),
   id);
 
-/** The roster opens from the 切换角色 key of 总览's head strip. */
+/** The roster opens from 「角色管理」 bottom left on 总览. */
 async function roster(page: Page) {
-  await page.getByRole('button', { name: /^切换角色/ }).click();
+  await page.getByRole('button', { name: '角色管理' }).click();
   const nav = page.getByRole('navigation', { name: '角色名册' });
   await expect(nav).toBeVisible();
   return nav;
@@ -25,7 +25,9 @@ test('ok: roster, stage and the motion table with two unsaved switches; no state
   await expect(page.getByRole('navigation', { name: '角色名册' })).toHaveCount(0);
   await roster(page);
   await page.goto('main.html#/character?still=1&demo=ok&pane=motion');
-  await expect(page.getByRole('button', { name: /^切换角色/ })).toHaveCount(0);
+  // The heads row stays on the detail panes; 「角色管理」 is 总览's.
+  await expect(page.getByRole('group', { name: '角色头像' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '角色管理' })).toHaveCount(0);
   // The selected motion is its row; the stage has no 当前动作 band.
   await expect(page.locator('[data-motion="nod"]')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('grid', { name: '全部动作' })).toContainText('移动与姿态');
@@ -74,8 +76,8 @@ test('error: says the state read failed and keeps the page', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-// The 外观 and 显示 tabs head their rows; 设置 › 画面's 大小 heading heads one row that holds the slider and its readout on one line.
-test('900: 外观, 显示 and 大小 head their rows, and the 大小 row keeps slider and readout on one line', async ({ page }) => {
+// The 服装 and 显示 tabs head their rows; 设置 › 画面's 大小 heading heads one row that holds the slider and its readout on one line.
+test('900: 服装, 显示 and 大小 head their rows, and the 大小 row keeps slider and readout on one line', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto('main.html#/settings?still=1&group=render');
   const size = page.getByRole('region', { name: '大小' });
@@ -98,7 +100,7 @@ test('900: 外观, 显示 and 大小 head their rows, and the 大小 row keeps s
     const c = (await list.boundingBox())!;
     expect(c.y, tab).toBeGreaterThanOrEqual(t.y + t.height - 1);
   };
-  await heads('外观', pane.getByRole('group', { name: '外观' }));
+  await heads('服装', pane.getByRole('group', { name: '外观' }));
   await expect(pane.getByRole('slider', { name: '大小' })).toHaveCount(0);
   // 显示 has its own tab in the detail panel.
   await tabs.getByRole('tab', { name: '显示' }).click();

@@ -38,9 +38,9 @@ afterEach(() => {
 describe('character · 角色与动作', () => {
   it('draws the roster, the stage and the whole motion table', async () => {
     await mount('&demo=ok');
-    // The full roster, with 导入角色 at its end, opens from the 切换角色 key of 总览's head strip.
+    // The full roster, with 导入角色 at its end, opens from 「角色管理」 bottom left on 总览.
     expect(screen.queryByRole('navigation', { name: '角色名册' })).toBeNull();
-    const toggle = await screen.findByRole('button', { name: '切换角色，当前 示例乙' });
+    const toggle = await screen.findByRole('button', { name: '角色管理' });
     await act(async () => void fireEvent.click(toggle));
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const roster = screen.getByRole('navigation', { name: '角色名册' });
@@ -50,12 +50,13 @@ describe('character · 角色与动作', () => {
     expect(items.map((b) => b.getAttribute('aria-current'))).toEqual(['true', null, null, null]);
     expect(items[1]?.querySelector('[aria-hidden="true"]')?.textContent).toBe('02');
     cleanup();
-    // The detail pages have no head strip and no roster key.
+    // The detail pages keep the heads row, without 「角色管理」.
     await mount('&demo=ok&pane=motion');
     const grid = await screen.findByRole('grid', { name: '全部动作' });
     // The selected motion is its row alone: the stage has no 当前动作 band repeating it.
     await waitFor(() => expect(grid.querySelector('[data-motion="nod"]')?.getAttribute('aria-selected')).toBe('true'));
-    expect(screen.queryByRole('button', { name: /^切换角色/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: '角色管理' })).toBeNull();
+    expect(within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '示例乙' }).getAttribute('aria-current')).toBe('true');
     expect(grid.querySelector('[data-motion="nod"]')?.textContent).toContain('批准之后');
     expect(stage().textContent).not.toContain('批准之后');
     expect(['说话', '反应', '待机', '移动与姿态', '互动'].every((s) => grid.textContent?.includes(s))).toBe(true);

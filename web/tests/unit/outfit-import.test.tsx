@@ -51,7 +51,7 @@ function Harness({ toast, pane, current }: { toast: Toast; pane: 'import' | 'loo
   );
 }
 
-/** Opens 外观's 导入 tab; `show('look')` switches to the 外观 pane, as the page's tab does. */
+/** Opens 外观's 导入 pane from 「导入外观…」; `show('look')` switches to the 外观 pane, as the page's tab does. */
 const mount = async (toast: Toast = noop) => {
   const client = createQueryClient();
   const at = (pane: 'import' | 'look' | 'motion', current?: string) => (
@@ -61,7 +61,7 @@ const mount = async (toast: Toast = noop) => {
   );
   const ui = render(at('look'));
   // 导入 opened from 外观 imports outfit mods.
-  fireEvent.click(await screen.findByRole('tab', { name: '导入' }));
+  fireEvent.click(await screen.findByRole('button', { name: '导入外观…' }));
   ui.rerender(at('import'));
   return { ...ui, show: (pane: 'import' | 'look' | 'motion', current?: string) => ui.rerender(at(pane, current)) };
 };
@@ -132,11 +132,11 @@ describe('角色页 · 导入外观', () => {
     await waitFor(() => expect(wear).toHaveBeenCalledWith('imported_field'));
     await waitFor(() => expect(window.location.hash).toContain('pane=look'));
     show('look');
-    const tab = await screen.findByRole('tab', { name: '模组设置' });
+    const tab = await screen.findByRole('tab', { name: '模组' });
     expect(tab.getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('group', { name: '模组设置' })).toBeTruthy();
     expect(screen.getByText(/已导入/).closest('[role="status"]')?.textContent).toContain('已导入「野外装」，已按类别整理 6 个开关项');
-    fireEvent.click(screen.getByRole('tab', { name: '外观' }));
+    fireEvent.click(screen.getByRole('tab', { name: '服装' }));
     expect((await look('野外装')).getByRole('button', { pressed: true })).toBeTruthy();
     // The banner belongs to 模组设置 while she wears it.
     expect(screen.queryByText(/已导入/)).toBeNull();

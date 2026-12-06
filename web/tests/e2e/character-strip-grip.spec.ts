@@ -1,30 +1,50 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// 总览's head strip takes the pointer only on its heads and keys: the rest of its column, all of it but 只看模型's key in
-// 只看模型, goes to the stage's inspection grip under it.
+// The heads row sits in the shell's top bar between the crumb and the bar's right-hand keys. 只看模型 and 角色管理 sit bottom
+// left on 总览; in 只看模型 only its key there takes the pointer.
 
-/** What takes the pointer at (fx, fy) of the strip's box, or `dy` px above its bottom. */
-const hit = (page: Page, fx: number, at: { fy: number } | { dy: number }) =>
-  page.locator('[data-g="listSide"]').evaluate((strip, [fx, at]) => {
-    const r = strip.getBoundingClientRect();
-    const y = 'fy' in at ? r.top + r.height * at.fy : r.bottom - at.dy;
-    const el = document.elementFromPoint(r.left + r.width * fx, y);
-    if (el?.closest('[data-inspect]')) return 'grip';
-    return el?.closest('button')?.getAttribute('aria-label') ?? (el && strip.contains(el) ? 'strip' : el?.tagName ?? 'none');
-  }, [fx, at] as const);
+/** What takes the pointer at (x, y): a key by its name, else 'under'. */
+const hit = (page: Page, x: number, y: number) =>
+  page.evaluate(([x, y]) => {
+    const key = document.elementFromPoint(x, y)?.closest('button');
+    return key?.getAttribute('aria-label') ?? 'under';
+  }, [x, y] as const);
 
-test('the head strip lets camera drags through to the grip outside its heads and keys, and all of it but the key in 只看模型', async ({ page }) => {
+for (const [w, h] of [[1280, 800], [900, 600]] as const) {
+  test(`${w}×${h}: the heads row sits in the top bar between the crumb and the right keys, as tall as the bar`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('main.html#/character?still=1&demo=ok');
+    const bar = page.getByRole('navigation', { name: '主导航' });
+    const row = bar.getByRole('group', { name: '角色头像' });
+    await expect(row).toBeVisible();
+    const heads = (await row.boundingBox())!;
+    const crumb = (await bar.getByRole('button', { name: /角色 \/ 总览/ }).boundingBox())!;
+    const more = (await bar.getByRole('button', { name: '更多' }).boundingBox())!;
+    const top = (await bar.boundingBox())!;
+    expect(heads.x).toBeGreaterThanOrEqual(crumb.x + crumb.width);
+    expect(heads.x + heads.width).toBeLessThanOrEqual(more.x);
+    expect(heads.y).toBeGreaterThanOrEqual(top.y);
+    expect(heads.y + heads.height).toBeLessThanOrEqual(top.y + top.height);
+    // The page under the bar starts at its top: no band left for the row.
+    const panel = page.getByRole('navigation', { name: '角色分区' });
+    expect((await panel.boundingBox())!.y).toBeLessThanOrEqual(top.y + top.height + 10);
+  });
+}
+
+test('只看模型 and 角色管理 sit bottom left; in 只看模型 only its key takes the pointer', async ({ page }) => {
   await page.goto('main.html#/character?still=1&demo=ok');
   const bare = page.getByRole('button', { name: '隐藏界面' });
   await expect(bare).toBeVisible();
-  // Between the heads (they end 120 px above the bottom) and the keys (106 px above it).
-  expect(await hit(page, 0.5, { dy: 113 })).toBe('grip');
-  expect(await hit(page, 0.5, { dy: 40 })).toMatch(/^切换角色/);
+  const manage = (await page.getByRole('button', { name: '角色管理' }).boundingBox())!;
+  const eye = (await bare.boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(eye.x).toBeLessThan(view.width / 4);
+  expect(eye.y).toBeGreaterThan(view.height * 0.75);
+  expect(manage.x).toBeGreaterThan(eye.x + eye.width);
+  expect(await hit(page, manage.x + manage.width / 2, manage.y + manage.height / 2)).toBe('角色管理');
   await bare.click();
   await expect(page.getByRole('button', { name: '隐藏界面', pressed: true })).toBeVisible();
-  for (const fy of [0.1, 0.4, 0.7]) expect(await hit(page, 0.5, { fy }), `${fy}`).toBe('grip');
-  expect(await hit(page, 0.2, { dy: 40 })).toBe('grip');
-  const key = await page.getByRole('button', { name: '隐藏界面', pressed: true }).boundingBox();
-  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label'),
-    [key!.x + key!.width / 2, key!.y + key!.height / 2] as const)).toBe('隐藏界面');
+  expect(await hit(page, manage.x + manage.width / 2, manage.y + manage.height / 2)).toBe('under');
+  expect(await hit(page, eye.x + eye.width / 2, eye.y + eye.height / 2)).toBe('隐藏界面');
+  await expect(page.getByRole('navigation', { name: '角色分区' })).toBeHidden();
 });

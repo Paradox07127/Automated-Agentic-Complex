@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@te
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AvatarAction } from '../../src/bridge/protocol';
 import { MOTIONS } from '../../src/mock/character';
-import { HeadStrip } from '../../src/pages/character/HeadStrip';
+import { CharKeys, HeadStrip } from '../../src/pages/character/HeadStrip';
 import { MotionEditDialog } from '../../src/features/character/MotionEditDialog';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import type { MotionLibrary } from '../../src/features/character/useMotionLibrary';
@@ -22,12 +22,13 @@ afterEach(() => {
 });
 
 const strip = (over: Partial<Parameters<typeof HeadStrip>[0]> = {}) =>
-  render(<HeadStrip roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={noop} bare={false} onBare={noop} {...over} />);
+  render(<HeadStrip roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={noop} {...over} />);
+const keys = () => render(<CharKeys roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={noop} bare={false} onBare={noop} />);
 
 describe('head strip', () => {
   it('closes the roster on Escape', async () => {
-    strip();
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^切换角色/ })));
+    keys();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '角色管理' })));
     expect(screen.getByRole('dialog', { name: '全部角色' })).toBeTruthy();
     await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
     expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
