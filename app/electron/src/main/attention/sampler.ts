@@ -121,7 +121,8 @@ export class AttentionSampler {
   private workspaceSample: RawAttention | null = null;
   /** `workspaceSample` was read with titles. */
   private workspaceTitled = false;
-  private mediaSample: { signals: MediaSignals; frontPid: number | null; at: number } | null = null;
+  /** `ts`: the helper's time of the read, which beats that reuse the signals judge them by. */
+  private mediaSample: { signals: MediaSignals; frontPid: number | null; at: number; ts: number } | null = null;
   private mediaDue = false;
   private workspaceTimer: ReturnType<typeof setTimeout> | null = null;
   private videoRect: Rect | null = null;
@@ -423,7 +424,7 @@ export class AttentionSampler {
       const front = full ? signals.front : this.workspaceSample?.front;
       const frontPid = revision === this.workspaceRevision ? front?.pid ?? null : null;
       this.mediaSample = { signals: { audioClients, cameraActive, micActive, videoPids, frontGpuBusy, captureIndicator },
-        frontPid, at: this.ports.now() };
+        frontPid, at: this.ports.now(), ts: signals.ts };
     }
     if (revision !== this.workspaceRevision) return null;
     if (full && this.beats.running) {
@@ -482,7 +483,7 @@ export class AttentionSampler {
       input.nearClicks10s = this.ports.nearClicks?.() ?? null;
       return input;
     });
-    const screenCaptured = this.capture.update(raw.ts, raw.captureIndicator, raw.micActive, raw.cameraActive,
+    const screenCaptured = this.capture.update(previous && !media ? previous.ts : raw.ts, raw.captureIndicator, raw.micActive, raw.cameraActive,
       this.ports.ownCaptureRecent?.() ?? false);
     const userSpeaking = this.ports.userSpeaking?.() ?? null;
     const asleep = this.sleepState.asleep;

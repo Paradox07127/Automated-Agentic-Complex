@@ -259,21 +259,26 @@ export function sensedFields(senseInput: boolean, frontOut: boolean | null,
 /** The indicator stays up this long (s) after the mic or camera stops. */
 export const INDICATOR_LINGER = 3;
 
-/** Whether the screen is captured, with the memory of the last mic or camera use and of the value from before our own
- *  capture. Times in Unix seconds. */
+/** Whether the screen is captured, with the memory of when the mic and camera were first seen stopped and of the value
+ *  from before our own capture. `ts` is when the indicator and devices were read, in Unix seconds. */
 export class CaptureTracker {
-  private micOrCameraAt: number | null = null;
+  private inUse = false;
+  /** The first read with both stopped after a use: they may have stopped just before it. Null before any use. */
+  private stoppedAt: number | null = null;
   private last: boolean | null = null;
 
   update(ts: number, indicatorShown: boolean | null, micActive: boolean | null, cameraActive: boolean | null,
     ownCaptureRecent: boolean): boolean | null {
-    if (micActive === true || cameraActive === true) this.micOrCameraAt = ts;
+    if (micActive === true || cameraActive === true) this.inUse = true;
+    else if (this.inUse && micActive === false && cameraActive === false) {
+      this.inUse = false;
+      this.stoppedAt = ts;
+    }
     if (ownCaptureRecent) return this.last;
-    const inUseAgo = this.micOrCameraAt === null ? null : ts - this.micOrCameraAt;
     if (indicatorShown === null) this.last = null;
     else if (!indicatorShown) this.last = false;
     else if (micActive !== false || cameraActive !== false) this.last = null;
-    else this.last = inUseAgo !== null && inUseAgo < INDICATOR_LINGER ? null : true;
+    else this.last = this.stoppedAt !== null && ts - this.stoppedAt < INDICATOR_LINGER ? null : true;
     return this.last;
   }
 }

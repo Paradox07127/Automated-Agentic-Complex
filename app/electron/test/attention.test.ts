@@ -407,15 +407,27 @@ test('sensedFields: an off input switch leaves input out and the input reader is
   assert.equal(called, 1);
 });
 
-test('CaptureTracker: screen capture is the indicator with no mic or camera in use, unknown within 3 s of their use', () => {
+test('CaptureTracker: screen capture is the indicator with no mic or camera in use, unknown for 3 s after they are seen stopped', () => {
   const t = new CaptureTracker();
   assert.equal(t.update(100, null, false, false, false), null);
   assert.equal(t.update(101, false, false, false, false), false);
   assert.equal(t.update(102, true, false, false, false), true);
   assert.equal(t.update(103, true, true, false, false), null);
   assert.equal(t.update(105, true, false, false, false), null);
-  assert.equal(t.update(106, true, false, false, false), true);
-  assert.equal(t.update(107, true, false, null, false), null);
+  assert.equal(t.update(107.9, true, false, false, false), null);
+  assert.equal(t.update(108, true, false, false, false), true);
+  assert.equal(t.update(109, true, false, null, false), null);
+});
+
+test('CaptureTracker: the indicator stays unknown 3 s from the first sample that sees the mic stop, not from its last sample in use', () => {
+  const t = new CaptureTracker();
+  // Media every 2 s: in use at 100 and 102, seen stopped at 104; it stopped somewhere after 102.
+  assert.equal(t.update(100, true, true, false, false), null);
+  assert.equal(t.update(102, true, true, false, false), null);
+  assert.equal(t.update(104, true, false, false, false), null);
+  assert.equal(t.update(105.5, true, false, false, false), null);
+  assert.equal(t.update(106.9, true, false, false, false), null);
+  assert.equal(t.update(107, true, false, false, false), true);
 });
 
 test('CaptureTracker: our own capture keeps the value from before it', () => {

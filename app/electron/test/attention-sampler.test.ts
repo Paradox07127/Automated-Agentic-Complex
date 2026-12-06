@@ -97,6 +97,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     sampler, helper, requests, posts, coarse, logs, samples, pauses, axWatch: ports.axWatch,
     get interval() { return interval; },
     get running() { return fire !== null; },
+    now: () => clock,
     async second() { clock += 1000; fire?.(); await settle(20); },
     advance(ms: number) { clock += ms; },
     ops: () => requests.map(([op]) => op),
@@ -667,6 +668,32 @@ test('workspace events refresh the full window snapshot; quiet beats query signa
     t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 702 });
     await sleep(180);
     assert.deepEqual(queries(), [false, false, true, true, false]);
+  } finally {
+    t.sampler.agentd(false);
+  }
+});
+
+test('a window event between media samples judges screen capture by when the reused indicator was read', async () => {
+  let mic = true;
+  const t = setup({
+    helper: { 'attention.sample': (p) => ok(sampleResult({
+      ts: t.now() / 1000,
+      mic_active: p.include_media ? mic : null,
+      capture_indicator: p.include_media ? true : null,
+    })) },
+  });
+  t.sampler.agentd(true);
+  try {
+    await t.second();
+    mic = false;
+    await t.second();
+    assert.equal(t.samples.at(-1)?.screenCaptured, null, 'the indicator still lingers from the mic');
+    t.advance(2100);
+    t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 702 });
+    await sleep(180);
+    assert.equal(t.samples.at(-1)?.screenCaptured, null, 'the reused indicator is as old as its media sample');
+    await t.second();
+    assert.equal(t.samples.at(-1)?.screenCaptured, true);
   } finally {
     t.sampler.agentd(false);
   }
