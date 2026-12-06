@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { behaviorSwitches } from '../src/common/settings.ts';
 import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
 
-const LOOK_BASE = ['--agentic-complex-ssaa', '2', '--agentic-complex-temporal-aa', '0', '--agentic-complex-shadow-resolution', '1024',
+const LOOK_BASE = ['--agentic-complex-ssaa', '1', '--agentic-complex-temporal-aa', '1', '--agentic-complex-shadow-resolution', '1024',
   '--agentic-complex-outline', 'original',
   '--agentic-complex-light-yaw', '0', '--agentic-complex-light-pitch', '0', '--agentic-complex-light-strength', '1',
   '--agentic-complex-secondary-motion', '1', '--agentic-complex-ground-shadow', 'cast', '--agentic-complex-dof', 'off'];
@@ -19,9 +19,8 @@ const RENDER_BASE = [...LOOK_BASE, '--agentic-complex-render-fps', '60',
  *  RENDER_BASE lacks comes after its flags, a null one is left out. */
 const CASES: [Record<string, unknown>, Record<string, string>, Record<string, string | null>][] = [
   [{}, {}, {}],
-  [{ render_aa: 'off' }, { 'ssaa': '1' }, { 'ssaa': '1' }],
-  // Temporal AA takes the place of the SSAA: one sample.
-  [{ render_aa: 'taa' }, { 'ssaa': '1', 'temporal-aa': '1' }, { 'ssaa': '1', 'temporal-aa': '1' }],
+  [{ render_aa: 'off' }, { 'temporal-aa': '0' }, { 'temporal-aa': '0' }],
+  [{ render_aa: 'ssaa' }, { 'ssaa': '2', 'temporal-aa': '0' }, { 'ssaa': '2', 'temporal-aa': '0' }],
   [{ render_shadow: '512' }, { 'shadow-resolution': '512' }, { 'shadow-resolution': '512' }],
   [{ render_shadow: '256' }, { 'shadow-resolution': '256' }, { 'shadow-resolution': '256' }],
   [{ render_outline: 'subtle' }, { 'outline': 'subtle' }, { 'outline': 'subtle' }],

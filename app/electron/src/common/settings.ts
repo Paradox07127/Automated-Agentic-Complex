@@ -89,7 +89,7 @@ const ITEMS: Item[] = [
   toggle('switch_title', '切换角色时显示标题动画', true),
   dropdown('interaction_preset', '主动交互频率', [['quiet', '静默'], ['balanced', '均衡'], ['active', '高频']], 'balanced'),
   dropdown('render_quality', '画质总档', [['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低'], ['custom', '自定义']], 'high'),
-  dropdown('render_aa', '画面增强', [['ssaa', '超采样 SSAA'], ['taa', '时域 TAA'], ['off', '关闭']], 'ssaa', 'avatar'),
+  dropdown('render_aa', '画面增强', [['ssaa', '超采样 SSAA'], ['taa', '时域 TAA'], ['off', '关闭']], 'taa', 'avatar'),
   slider('render_sharpen', '锐化', 0, 1, 0.05, 'percent', 0, 'avatar'),
   dropdown('render_shadow', '自阴影精度', [['2048', '极高（2048）'], ['1024', '高（1024）'], ['512', '中（512）'], ['256', '低（256）']], '1024', 'avatar'),
   dropdown('render_fps', '帧率上限', [['120', '120 fps'], ['60', '60 fps'], ['45', '45 fps'], ['30', '30 fps']], '60'),
@@ -215,12 +215,13 @@ const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = {
 const defaultOf = (item: Item, platform: ShellPlatform): SettingValue => PLATFORM_DEFAULTS[platform][item.key] ?? item.control.value;
 export type QualityTier = 'ultra' | 'high' | 'medium' | 'low';
 /** 画质总档: the 画面增强, 自阴影精度 and 锐化 each tier writes. The game keeps 锐化 at 0 on every tier; 高 is the rows' defaults.
- *  Only 低 turns 画面增强 off: on a Mac frame 1× changed 15% of her pixels, each shadow step about 3.5%. */
+ *  Only 极高 draws at 2× SSAA and only 低 turns 画面增强 off: on a Mac frame 1× changed 15% of her pixels, each shadow step
+ *  about 3.5%. 低 keeps the 512 shadow: 256 holds the same memory and shows steps. */
 const QUALITY_TIERS: Readonly<Record<QualityTier, Record<string, SettingValue>>> = {
   ultra: { render_aa: 'ssaa', render_shadow: '2048', render_sharpen: 0 },
-  high: { render_aa: 'ssaa', render_shadow: '1024', render_sharpen: 0 },
-  medium: { render_aa: 'ssaa', render_shadow: '512', render_sharpen: 0 },
-  low: { render_aa: 'off', render_shadow: '256', render_sharpen: 0 },
+  high: { render_aa: 'taa', render_shadow: '1024', render_sharpen: 0 },
+  medium: { render_aa: 'taa', render_shadow: '512', render_sharpen: 0 },
+  low: { render_aa: 'off', render_shadow: '512', render_sharpen: 0 },
 };
 const QUALITY_KEYS = Object.keys(QUALITY_TIERS.ultra);
 const tierOf = (values: Record<string, SettingValue>): string =>
@@ -237,8 +238,7 @@ export function gpuDevices(info: unknown): Machine['gpus'] {
 }
 
 /** The tier a machine starts at: Apple M1 中, a later Apple chip 高; on Windows 高 with a discrete GPU (NVIDIA; AMD Polaris
- *  to RDNA, 0x6600–0x7fff; Intel Arc A and B, 0x56xx and 0xe20x–0xe21x), else 中. 极高 is the user's to pick. No default drops
- *  below 2× SSAA, which only battery, low power and heat take to 1×. */
+ *  to RDNA, 0x6600–0x7fff; Intel Arc A and B, 0x56xx and 0xe20x–0xe21x), else 中. 极高 is the user's to pick. */
 export function machineQuality(platform: ShellPlatform, machine: Machine): QualityTier {
   if (platform === 'mac') return /^Apple M1\b/.test(machine.cpu) ? 'medium' : /^Apple M\d/.test(machine.cpu) ? 'high' : 'medium';
   const discrete = ({ vendorId: v, deviceId: d }: Machine['gpus'][number]) => v === 0x10de || (v === 0x1002 && d >= 0x6600 && d < 0x8000)
