@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+import threading
 import unittest
 
 import support  # noqa: F401
@@ -98,13 +99,46 @@ class BodyStateServerTest(ServerCase):
 
     def test_a_lost_renderer_makes_the_body_state_unknown(self):
         self.request("POST", "/behavior/body_state", STATE)
-        lost = {"behavior_id": "b-unknown-1", "phase": "cancelled", "reason": "connection_lost", "at_ms": 1,
-                "turn_generation": self.server.turn_generation}
+        lost = {"behavior_id": "b-unknown-1", "phase": "cancelled", "reason": "connection_lost",
+                "at_ms": STATE["at_ms"] + 1, "turn_generation": self.server.turn_generation}
         self.assertEqual(self.request("POST", "/behavior/receipts", lost), (200, {"applied": False, "why": "unknown_behavior"}))
         self.assertFalse(self.server.body_state.known)
         self.request("POST", "/behavior/body_state", dict(STATE, rev=2))
         self.assertTrue(self.server.body_state.known)
         self.assertEqual(len(self.events("body.state")), 2)
+
+    def test_a_loss_seen_before_the_latest_body_state_leaves_it(self):
+        self.request("POST", "/behavior/body_state", dict(STATE, at_ms=5000, holder="drag", blocks=["dragging"]))
+        late = {"behavior_id": "b-unknown-1", "phase": "cancelled", "reason": "connection_lost", "at_ms": 4000,
+                "turn_generation": self.server.turn_generation}
+        self.request("POST", "/behavior/receipts", late)
+        self.assertEqual(self.server.body_state.holder, "drag")
+        self.request("POST", "/behavior/receipts", dict(late, at_ms=6000))
+        self.assertFalse(self.server.body_state.known)
+
+    def test_a_character_switch_makes_the_body_state_unknown(self):
+        self.request("POST", "/behavior/body_state", dict(STATE, holder="drag", blocks=["dragging"]))
+        self.server.spatial.cancel_all("character_switch")
+        self.assertFalse(self.server.body_state.known)
+
+    def test_the_user_s_play_is_over_once_the_body_state_gives_her_body_to_another_holder(self):
+        self.assertEqual(self.request("POST", "/behavior/user_play", {"playing": True})[0], 204)
+        self.request("POST", "/behavior/body_state", dict(STATE, holder="user", blocks=["user_plays"]))
+        self.assertTrue(self.server.spatial.body_taken())
+        self.request("POST", "/behavior/body_state", dict(STATE, rev=2, holder=None))  # its ended state got lost
+        self.assertFalse(self.server.spatial.body_taken())
+
+    def test_a_body_state_waits_for_the_decision_that_holds_the_spatial_lock(self):
+        done = []
+        with self.server.spatial._lock:
+            thread = threading.Thread(target=lambda: done.append(
+                self.request("POST", "/behavior/body_state", dict(STATE, holder="drag", blocks=["dragging"]))))
+            thread.start()
+            thread.join(0.3)
+            self.assertEqual((self.server.body_state.holder, self.events("body.state")), (None, []))
+        thread.join(5)
+        self.assertEqual((done, self.server.body_state.holder), ([(204, None)], "drag"))
+        self.assertEqual(len(self.events("body.state")), 1)
 
     def test_a_receipt_keeps_its_detail(self):
         spatial = self.server.spatial

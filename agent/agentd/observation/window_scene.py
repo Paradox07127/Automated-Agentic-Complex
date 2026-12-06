@@ -113,10 +113,16 @@ class WindowScene:
         self._contact = self._brace = self._full_since = self._giving = self._giving_why = None
         self._was = None  # her middle line's x in the last observation in play
 
+    def covering(self):
+        """Whether the last reply asked the renderer to give way to a window that covers her. Spatial calls it under its
+        lock; this lock is never held while Spatial is called."""
+        with self._lock:
+            return self._sent is not None
+
     def body_action(self, kind, phase, window_id, reason):
         """The renderer core's report of an action it started, ended or refused on its own (C3 body_action): its
-        give-way for the window the last reply covered answers that cover."""
-        if kind != "give_way":
+        give-way for the window the last reply covered answers that cover, also one that relocates her to a peek."""
+        if kind not in ("give_way", "peek"):
             return
         with self._lock:
             if window_id is not None and window_id == self._sent:
@@ -179,7 +185,9 @@ class WindowScene:
             return self._done(reply, recheck), None, False
         reply["mask"] = [w["window_id"] for w in mask]
         self._turn_back(scene, ctx, now, anchor)
-        self._keep_giving(scene, ctx, reply)
+        self._keep_giving(scene, ctx, now, reply)
+        if self._anchor is None:  # she came in front of the window she gave way to
+            anchor = None
         self._partial_rule(scene, ctx, now, reply, recheck)
         if anchor is not None:
             self._peek(scene, ctx, now, anchor, reply, recheck)
@@ -243,7 +251,9 @@ class WindowScene:
                     anchor, self._behind = survivor, True
             if anchor is not None and not _intersection(_union_box(body, scene["visual"]), anchor["frame"]):
                 side = side_contact(body, anchor)
-                if side is None or side["sign"] * heading >= 0:
+                brace = self._brace
+                braced = brace is not None and brace["key"] == _key(anchor) and now < brace["until"]
+                if (side is None or side["sign"] * heading >= 0) and not braced:
                     anchor = None  # she walked out, or stands beside it
             side = self._approach(scene, ctx, heading)
             if side is not None and (anchor is None or not self._behind or side["order"] > anchor["order"]):
@@ -269,7 +279,8 @@ class WindowScene:
             if side is None or side["sign"] * heading >= 0:
                 continue
             edge = w["frame"]["x"] + (w["frame"]["w"] if side["sign"] > 0 else 0)
-            if (middle - edge) * side["sign"] >= 0 and (best is None or side["distance"] < best[0]):
+            # her middle line was outside the side at the last sample: a walk may cross it between two samples
+            if (middle - heading - edge) * side["sign"] >= 0 and (best is None or side["distance"] < best[0]):
                 best = (side["distance"], w)
         return best and best[1]
 
@@ -283,6 +294,7 @@ class WindowScene:
             self._giving, self._giving_why = _key(anchor), "deep_give_way"
             self._stop_walk = True
             self._front_hold[anchor["window_id"]] = now + FRONT_HOLD
+            self._no_climb[anchor["window_id"]] = now + NO_CLIMB_AFTER_GIVE_WAY
 
     def _full(self, scene, ctx, now, mask, reply, recheck):
         """The covered rule: True when it decides this reply. Her give-way lasts until the renderer refuses or ends it,
@@ -303,6 +315,9 @@ class WindowScene:
         reply["mask"] = [w["window_id"] for w in mask]
         if elapsed < FULL_DWELL:
             reply["why"] = "full_cover_wait"
+            giving = next((w for w in mask if _key(w) == self._giving), None)
+            if giving is not None:  # a give-way under way goes on
+                reply["covered"] = _covered(giving)
             recheck.append(FULL_RECHECK)
             return True
         if not ctx["stay"] and not ctx["bust"]:
@@ -340,8 +355,10 @@ class WindowScene:
         reply["mask"], reply["pose"]["peek"], reply["why"] = [], 0, "full_cover_front"
         return True
 
-    def _keep_giving(self, scene, ctx, reply):
-        """After a full cover or a turn back she walks on until the window she gives way to no longer overlaps her."""
+    def _keep_giving(self, scene, ctx, now, reply):
+        """After a full cover or a turn back she walks on until the window she gives way to no longer overlaps her. One
+        the renderer refused or ended, or started GIVE_WAY_WAIT ago, while the window still overlaps her: she comes in
+        front of it."""
         if self._giving is None:
             return
         window = next((w for w in scene["windows"] if _key(w) == self._giving), None)
@@ -349,6 +366,12 @@ class WindowScene:
         overlap = window and _intersection(window["frame"], body)
         if ctx["stay"] or ctx["bust"] or not overlap or overlap["w"] * overlap["h"] < PARTIAL_LEAVE * body["w"] * body["h"]:
             self._giving = None
+            return
+        answer = self._answer if self._sent == window["window_id"] else None
+        if answer is not None and (answer["phase"] != "started" or now - answer["at"] >= GIVE_WAY_WAIT):
+            self._giving = self._anchor = self._contact = None
+            self._front_hold[window["window_id"]] = now + FRONT_HOLD
+            reply["mask"], reply["why"] = [], "full_cover_front"
             return
         reply["covered"] = _covered(window)
         reply["why"] = self._giving_why if window["window_id"] in reply["mask"] else "full_cover_front"

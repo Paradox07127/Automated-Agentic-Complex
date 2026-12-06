@@ -145,7 +145,7 @@ class FullCoverTest(WindowSceneCase):
                 self.setUp()
                 self.cover(COVER, steps=4)
                 self.answer("refused", window_id=700)
-                self.answer("refused", kind="peek")
+                self.answer("refused", kind="turn")
                 self.assertEqual(self.post(0.4, scene([COVER, REAR]))["why"], "full_cover_give_way",
                                  "another window's or another kind's report is no answer")
                 for phase in phases:
@@ -153,6 +153,34 @@ class FullCoverTest(WindowSceneCase):
                 reply = self.post(0.5, scene([COVER, REAR]))
                 self.assertEqual((reply["why"], reply["mask"], reply["covered"]["window_id"]),
                                  ("full_cover_front", [], 640))
+
+    def test_a_give_way_that_relocates_her_to_a_peek_answers_the_cover(self):
+        self.cover(COVER, steps=4)
+        self.answer("started", kind="peek")
+        reply = self.post(1.01, scene([COVER, REAR]))
+        self.assertEqual((reply["why"], reply["covered"]["window_id"]), ("full_cover_give_way", 640))
+
+    def test_a_give_way_she_turned_back_into_stays_asked_for_while_the_window_covers_her_fully(self):
+        self.walk_in([REAR], 0.0, 240, -1)
+        deep = self.post(0.1, scene([REAR], body=at(270)))
+        self.assertEqual((deep["why"], deep["covered"]["window_id"]), ("deep_give_way", 500))
+        full = self.post(0.2, scene([REAR], body=at(345)))  # all of her behind it before her walk stops
+        self.assertEqual((full["why"], full["covered"] and full["covered"]["window_id"]), ("full_cover_wait", 500))
+
+    def test_a_turn_back_the_renderer_refuses_brings_her_in_front_and_offers_no_climb(self):
+        self.walk_in([REAR], 0.0, 240, -1)
+        self.post(0.1, scene([REAR], body=at(270)))  # 0.8 of her behind it
+        self.answer("refused", at=0.15, window_id=500)
+        for at_s in (31.0, 601.0):
+            reply = self.post(at_s, scene([REAR], body=at(270)))
+            self.assertEqual((reply["why"], reply["mask"]), ("full_cover_front", []) if at_s == 31.0
+                             else ("rest", []), at_s)
+            self.assertIsNone(self.sp.director._window_climb, at_s)
+
+    def test_a_cover_the_window_scene_asks_the_renderer_to_give_way_to_is_the_director_s_give_way(self):
+        self.assertEqual(self.cover(COVER, steps=4)[3]["covered"]["window_id"], 640)
+        self.sp.poll()
+        self.assertEqual(self.sp.director.level, "give_way")
 
     def test_a_started_give_way_that_never_clears_her_comes_in_front_at_the_cap(self):
         self.cover(COVER, steps=4)
@@ -335,6 +363,11 @@ class DepthTest(WindowSceneCase):
         self.cover(COVER)
         self.assertEqual([round(t, 2) for t in stops], [0.3])
 
+    def test_a_walk_that_crosses_a_side_between_two_samples_takes_her_behind_it(self):
+        self.post(0.0, scene([REAR], body=at(165)))  # out of reach of its left side at x 240
+        crossed = self.post(0.1, scene([REAR], body=at(245)))
+        self.assertEqual((crossed["why"], crossed["mask"]), ("behind", [500]))
+
     def test_standing_beside_a_window_she_did_not_cross_leaves_her_in_front(self):
         self.post(-0.1, scene([REAR], body=at(140)))
         self.post(0.0, scene([REAR], body=at(180)))
@@ -423,6 +456,13 @@ class PlayTest(WindowSceneCase):
         dropped = self.post(0.0, scene([w], her="dropped"))
         self.assertEqual(dropped["push"]["direction"], -1)
         self.assertEqual(self.post(0.2, scene([w]))["why"], "brace")
+
+    def test_a_drop_beside_a_window_that_does_not_overlap_her_braces_for_the_whole_brace(self):
+        self.switches(window_push=True)
+        w = window(640, 0, 0, 145, 800)  # its right side 5 pt left of her, 55 pt from her middle line
+        self.post(-1, scene([w]))
+        self.assertEqual(self.post(0.0, scene([w], her="dropped"))["push"]["direction"], -1)
+        self.assertEqual([self.post(t, scene([w]))["why"] for t in (0.1, 0.5)], ["brace", "brace"])
 
     def test_drop_push_admission(self):
         w = window(640, 0, 0, 250, 800)

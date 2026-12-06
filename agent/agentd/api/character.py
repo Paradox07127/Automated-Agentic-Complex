@@ -232,12 +232,8 @@ class CharacterMixin:
         says something new is a motion-lane input."""
         if not _body_state_ok(body):
             return self._json(400, {"error": "invalid_body_state"})
-        if self.server.body_state.update(body):
-            from traces.trace_store import new_trace_id
-            with self.server._write_lock:
-                if not self.server.resetting:
-                    with self.server.spatial._lock:
-                        self.server.motion_lane.write("body.state", new_trace_id(), None, dict(body), input=True)
+        with self.server._write_lock:
+            self.server.spatial.body_report(body, traced=not self.server.resetting)
         self._no_content()
 
     def _body_action(self, body):
