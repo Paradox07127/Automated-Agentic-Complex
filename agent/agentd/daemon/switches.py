@@ -86,6 +86,8 @@ class SwitchesMixin:
             if self.facing_decisions is not None:
                 self.facing_decisions.set_min_interval(interaction.model_every)
             self.muted = settings["mute"]
+            if self.voice is not None:
+                self.voice.set_muted(self.muted)
             if self.egress is not None:
                 self.egress.set_redact(settings["redact_sensitive"])
             awareness, capture = plugins.on("screen_awareness"), self.capture

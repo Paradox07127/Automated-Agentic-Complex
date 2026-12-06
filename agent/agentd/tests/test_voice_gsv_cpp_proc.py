@@ -270,6 +270,15 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.assertEqual(state, READY, done.stderr)
         self.assertTrue(gone_within([server_pid, sidecar_pid], 10))
 
+    def test_environment_caps_blas_omp_and_ort_threads(self):
+        procs = self.make()
+        env = procs._environment()
+        self.assertEqual(env["OPENBLAS_NUM_THREADS"], "1")
+        self.assertEqual(env["OMP_NUM_THREADS"], "2")
+        self.assertEqual(env["ORT_NUM_THREADS"], "2")
+        custom = self.make(OPENBLAS_NUM_THREADS="4")
+        self.assertEqual(custom._environment()["OPENBLAS_NUM_THREADS"], "4")
+
 
 if __name__ == "__main__":
     unittest.main()

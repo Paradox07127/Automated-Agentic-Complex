@@ -180,6 +180,8 @@ class TurnsMixin:
             self._cut(self._keeping("stop"))
         elif action in ("mute", "unmute"):
             self.muted = action == "mute"
+            if self.voice is not None:
+                self.voice.set_muted(self.muted)
             if self.muted:
                 self._cut("mute")
         elif action == "deny":

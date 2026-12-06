@@ -34,7 +34,7 @@ sys.path.insert(0, os.environ["TEST_AGENTD"])
 import server
 import daemon.main
 if os.environ.get("TEST_BREAK_VOICE"):
-    def broken(*args):
+    def broken(*args, **kwargs):
         raise RuntimeError("voice start fixture")
     daemon.main.make_provider = broken
 from infra.secrets import MemorySecrets

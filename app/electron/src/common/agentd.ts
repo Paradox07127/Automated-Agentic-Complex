@@ -260,15 +260,19 @@ const PROXY_VARS = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'];
 
 /** agentd's environment: `base`, or with config `proxy_url` that as HTTP_PROXY and HTTPS_PROXY in place of the inherited
  *  proxy variables of any case. NO_PROXY keeps its hosts and adds loopback and the hosts of the services that are on, which
- *  agentd reaches directly. */
+ *  agentd reaches directly. Caps OpenBLAS/OMP thread pools unless already set so high-core hosts do not reserve excess commit. */
 export function agentdEnv(config: Config, base: Record<string, string | undefined>): Record<string, string | undefined> {
+  const caps = {
+    OPENBLAS_NUM_THREADS: base.OPENBLAS_NUM_THREADS ?? '1',
+    OMP_NUM_THREADS: base.OMP_NUM_THREADS ?? '2',
+  };
   const proxy = config.proxyUrl;
-  if (proxy === '') return base;
+  if (proxy === '') return { ...base, ...caps };
   const kept = Object.entries(base).filter(([k]) => k.toUpperCase() === 'NO_PROXY').flatMap(([, v]) => (v ?? '').split(','));
   const services = SERVICE_IDS.map((id) => config.services[id]).filter((s) => s.mode !== 'off').map((s) => URL.parse(s.url)?.hostname.replace(/^\[|\]$/g, '') ?? '');
   const direct = [...kept.map((h) => h.trim()), 'localhost', '127.0.0.1', '::1', ...services].filter((h) => h !== '');
   const env = Object.fromEntries(Object.entries(base).filter(([k]) => !PROXY_VARS.includes(k.toUpperCase())));
-  return { ...env, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: [...new Set(direct)].join(',') };
+  return { ...env, ...caps, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: [...new Set(direct)].join(',') };
 }
 
 /** The failure text the menu shows when the executable cannot be spawned; `code` is the errno name. */

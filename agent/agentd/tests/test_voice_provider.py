@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -558,7 +559,7 @@ def model_repository(catalog):
 
 
 class MakeLocalProviderTest(unittest.TestCase):
-    def provider(self, base, voice=("voice_a", "zh")):
+    def provider(self, base, voice=("voice_a", "zh"), *, muted=False, local_idle=voice_provider.LOCAL_IDLE):
         """make_provider for a gsv_cpp character over base, with a Processes double."""
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
@@ -568,10 +569,10 @@ class MakeLocalProviderTest(unittest.TestCase):
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"), gsv_variant="v5turbo")
         bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: voice, package=lambda c: c,
                              repository=model_repository(tmp / "library" / "current.json"))
-        self.warm =self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
+        self.warm = self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
         with mock.patch.object(voice_provider, "BaseModel", lambda root, manifest: base), \
                 mock.patch.object(voice_provider, "GsvCppProcesses", Processes):
-            provider = make_provider(args, bindings, "aster", 7, None)
+            provider = make_provider(args, bindings, "aster", 7, None, muted=muted, local_idle=local_idle)
         provider.base_poll = 0.01
         return provider
 
@@ -632,6 +633,32 @@ class MakeLocalProviderTest(unittest.TestCase):
             "GSV_FAST_LANGDETECT": str(root / "frontend" / "fast_langdetect"),
             "OPEN_JTALK_DICT_DIR": str(root / "frontend" / "open_jtalk_dic_utf_8-1.11")})
         self.assertEqual(voice.name, "local-gsv")
+
+    def test_muted_start_skips_processes_and_mute_toggle_stops_and_rewarms(self):
+        voice = self.provider(FakeBase("ready"), muted=True)
+        self.addCleanup(voice.close)
+        self.assertEqual((voice.processes.starts, voice.processes.stops, self.warm.called), (0, 0, False))
+        voice.set_muted(False)
+        support.until(self, lambda: voice.processes.starts == 1)
+        support.until(self, lambda: self.warm.call_count == 1)
+        voice.set_muted(True)
+        support.until(self, lambda: voice.processes.stops == 1)
+        self.assertEqual(voice.state().state, "cold")
+        self.assertEqual(voice.state().reason, "probe:muted")
+        voice.set_muted(False)
+        support.until(self, lambda: voice.processes.starts == 2)
+
+    def test_idle_timeout_stops_local_processes_only_when_no_stream_is_active(self):
+        voice = self.provider(FakeBase("ready"), local_idle=0.05)
+        self.addCleanup(voice.close)
+        self.assertEqual(voice.processes.starts, 1)
+        engine = voice.relay().engine
+        engine._stream_entered()
+        time.sleep(0.12)
+        self.assertEqual(voice.processes.stops, 0, "active stream blocks idle stop")
+        engine._stream_exited()
+        support.until(self, lambda: voice.processes.stops == 1)
+        self.assertEqual((voice.state().state, voice.state().reason), ("cold", "probe:idle"))
 
 
 if __name__ == "__main__":

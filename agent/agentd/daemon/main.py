@@ -330,7 +330,7 @@ def use_voice(server, args, cid):
             return
         if remote and token is None and kind == "gsv_remote":  # the other interfaces may run without a token
             server.errors.record("tts_token_missing", "no TTS token saved; set it in 设置 or run tools/tts_token.py ensure")
-        server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token)
+        server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token, muted=server.muted)
         server.voice_kind = kind
         if server.voice.relay() is not None:
             server.voice.relay().on_event = server.on_speech_event

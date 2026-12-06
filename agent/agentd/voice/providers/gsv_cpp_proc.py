@@ -219,7 +219,12 @@ class GsvCppProcesses:
         return done.stdout.decode("utf-8", "replace")
 
     def _environment(self):
-        return {**child_environment(self.root / "tmp"), **self.env}
+        env = child_environment(self.root / "tmp")
+        env.setdefault("OPENBLAS_NUM_THREADS", "1")
+        env.setdefault("OMP_NUM_THREADS", "2")
+        env.setdefault("ORT_NUM_THREADS", "2")
+        env.update(self.env)
+        return env
 
     def _spawn(self, name, argv):
         out = self.root / "logs" / f"{name}.out"

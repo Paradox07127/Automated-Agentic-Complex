@@ -1,0 +1,16 @@
+Configure ONNX Runtime for G2PW with bounded threads and no greedy CPU arena.
+
+--- a/frontend/GPT_SoVITS/text/g2pw/onnx_api.py
++++ b/frontend/GPT_SoVITS/text/g2pw/onnx_api.py
+@@ -331,7 +331,10 @@
+         sess_options = onnxruntime.SessionOptions()
+         sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_ENABLE_ALL
+         sess_options.execution_mode = onnxruntime.ExecutionMode.ORT_SEQUENTIAL
+-        sess_options.intra_op_num_threads = 2
++        sess_options.intra_op_num_threads = int(os.environ.get("ORT_NUM_THREADS", "2"))
++        sess_options.inter_op_num_threads = 1
++        sess_options.enable_cpu_mem_arena = False
++        sess_options.enable_mem_pattern = True
+ 
+         onnx_path = _find_first_existing_file(
+             os.path.join(self.model_dir, "g2pW.onnx"),

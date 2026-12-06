@@ -14,7 +14,7 @@ from voice.base_model import BaseModel, load_manifest, root_for
 from voice.providers import gsv_api, openai_speech
 from voice.providers.gsv_api import GsvApiEngine
 from voice.providers.gsv_cpp import GsvCppEngine
-from voice.providers.gsv_cpp_proc import FAILED, GsvCppProcesses
+from voice.providers.gsv_cpp_proc import FAILED, STOPPED, GsvCppProcesses
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine
 from voice.speech import SpeechRelay
@@ -22,6 +22,7 @@ from infra.service_ensure import ServiceEnsurer
 
 STATES = ("unknown", "probing", "ready", "cold", "unreachable", "off")
 IDLE = 3600.0  # seconds; ws stops the TTS after TTS_IDLE_S (local tool `tts_ondemand.sh`, not in the public repo), so an older success predicts `cold`
+LOCAL_IDLE = 600.0  # seconds without local gsv.cpp speech before stopping its processes to release VRAM and RAM
 _READY = ("ensure_ready", "speech_complete", "speech_cancelled", "probe_ready")
 BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
 BASE_POLL_S = 0.5  # seconds between reads of a running base model download
@@ -140,6 +141,9 @@ class VoiceProvider:
     def reset(self, why):
         self._apply(lambda s, now: step(s, "reset", now))
 
+    def set_muted(self, muted):
+        """Updates the provider's muted state; remote and no-voice providers keep nothing to stop."""
+
     def close(self):
         """Stops what the provider runs, at agentd's shutdown; nothing by default."""
 
@@ -171,9 +175,11 @@ class EngineVoice(VoiceProvider):
     after its engine's wire_provider."""
     base_poll = BASE_POLL_S
 
-    def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None, processes=None):
+    def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None, processes=None, *,
+                 muted=False, local_idle=LOCAL_IDLE):
         """processes: the GsvCppProcesses a local engine runs on; None for a remote one. Only a remote service stops
-        when idle, so a local engine's state does not turn cold with time."""
+        when idle, so a local engine's state does not turn cold by wall-clock age alone; local processes stop on mute
+        and after local_idle seconds without speech."""
         self.name = speech.engine.wire_provider
         if processes is not None:
             self.idle = None
@@ -182,7 +188,15 @@ class EngineVoice(VoiceProvider):
         self._base_lock = threading.Lock()
         self._base_watch = None
         self._warm_lock = threading.Lock()
+        self._proc_op_lock = threading.Lock()
         self._closed = False
+        self._muted = bool(muted)
+        self._local_idle = local_idle
+        self._idle_timer = None
+        self._stream_active = False
+        self._mute_gen = 0
+        if processes is not None and hasattr(speech.engine, "_on_activity"):
+            speech.engine._on_activity = self._on_engine_activity
         if ensurer is not None:
             ensurer.on_change = self._on_ensure
         if base is not None:
@@ -191,22 +205,101 @@ class EngineVoice(VoiceProvider):
     def relay(self):
         return self.speech
 
-    def warm(self):
-        """Starts a local engine's processes ahead of its first line once the base model is ready and a voice is
-        bound, and a thread that speaks the engine's warm-up line once they are ready; never after close(), whose
-        processes.stop() ends that thread too."""
+    def on_speech(self, kind, attrs):
+        super().on_speech(kind, attrs)
+        if self.processes is not None and kind in ("speech.finished", "speech.failed"):
+            with self._warm_lock:
+                self._schedule_idle_locked()
+
+    def _cancel_idle_locked(self):
+        if self._idle_timer is not None:
+            self._idle_timer.cancel()
+            self._idle_timer = None
+
+    def _schedule_idle_locked(self):
+        self._cancel_idle_locked()
+        if (self.processes is None or self._closed or self._muted or self._stream_active
+                or self._local_idle is None or self._local_idle <= 0):
+            return
+        timer = threading.Timer(self._local_idle, self._idle_stop)
+        timer.daemon = True
+        self._idle_timer = timer
+        timer.start()
+
+    def _on_engine_activity(self, active):
         with self._warm_lock:
-            if not self._closed and self.base.state().name == "ready" and self.speech.character is not None:
-                self.processes.start()
-                threading.Thread(target=self.speech.engine.warm,
-                                 args=(self.speech.character, self.speech.language, self.speech.package),
-                                 name="gsv-cpp-warm", daemon=True).start()
+            self._stream_active = bool(active)
+            if self._stream_active:
+                self._cancel_idle_locked()
+            else:
+                self._schedule_idle_locked()
+
+    def _idle_stop(self):
+        with self._proc_op_lock:
+            with self._warm_lock:
+                if self._closed or self._stream_active or self._muted:
+                    return
+                self._idle_timer = None
+            status_fn = getattr(self.processes, "status", None)
+            if callable(status_fn) and status_fn().state == STOPPED:
+                return
+            self.processes.stop()
+            with self._warm_lock:
+                if self._closed or self._stream_active:
+                    return
+            self._apply(lambda s, now: step(s, "probe_cold", now, reason="idle"))
+
+    def set_muted(self, muted):
+        want = bool(muted)
+        with self._warm_lock:
+            prev = self._muted
+            self._muted = want
+            self._mute_gen += 1
+            gen = self._mute_gen
+            if self.processes is None or self._closed or (want == prev and not want):
+                return
+            if want:
+                self._cancel_idle_locked()
+        threading.Thread(target=self._apply_mute, args=(gen, prev), name="gsv-cpp-mute", daemon=True).start()
+
+    def _apply_mute(self, gen, was_muted):
+        with self._proc_op_lock:
+            with self._warm_lock:
+                if self._closed or gen != self._mute_gen:
+                    return
+                want = self._muted
+            if want:
+                self.processes.stop()
+                with self._warm_lock:
+                    if self._closed or gen != self._mute_gen:
+                        return
+                self._apply(lambda s, now: step(s, "probe_cold", now, reason="muted"))
+            elif was_muted:
+                self.warm()
+
+    def warm(self):
+        """Starts a local engine's processes ahead of its first line once the base model is ready, unmuted and a
+        voice is bound, and a thread that speaks the engine's warm-up line once they are ready; never after close(),
+        whose processes.stop() ends that thread too."""
+        with self._warm_lock:
+            if (self.processes is None or self._closed or self._muted
+                    or self.base.state().name != "ready"
+                    or getattr(self.speech, "character", None) is None):
+                return
+            self._cancel_idle_locked()
+            self.processes.start()
+            self._schedule_idle_locked()
+            threading.Thread(target=self.speech.engine.warm,
+                             args=(self.speech.character, self.speech.language, self.speech.package),
+                             name="gsv-cpp-warm", daemon=True).start()
 
     def close(self):
         if self.processes is not None:
             with self._warm_lock:
                 self._closed = True
-            self.processes.stop()
+                self._cancel_idle_locked()
+            with self._proc_op_lock:
+                self.processes.stop()
 
     def reset(self, why):
         if self.ensurer is not None:
@@ -334,13 +427,13 @@ def unsupported(bindings, character):
     return None
 
 
-def make_provider(args, bindings, character, epoch, token):
+def make_provider(args, bindings, character, epoch, token, *, muted=False, local_idle=LOCAL_IDLE):
     """The provider agentd's arguments and the global --voice-provider ask for: a provider ENGINES lacks means
     NoVoice("unknown_provider:<provider>"); gsv_cpp without --gsv-server, --gsv-sidecar-python and
     --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), gsv_remote without --tts-url NoVoice("not_configured"),
     gsv_api without --tts_api-url and openai_speech without --tts_openai-url NoVoice("not_configured:<provider>"); a
     character it cannot speak NoVoice(unsupported(...)). token: the remote service's. gsv_cpp's processes start here
-    when the base model is ready, else when its download ends or with the first voiced line."""
+    when the base model is ready and not muted, else when unmuted, download ends, or with the first voiced line."""
     provider = bindings.provider(character)
     if provider not in ENGINES:
         return NoVoice(f"unknown_provider:{provider}")
@@ -380,7 +473,7 @@ def make_provider(args, bindings, character, epoch, token):
         engine = lambda relay: OpenAiSpeechEngine(relay, bindings.openai_voice)  # noqa: E731
     speech = SpeechRelay(None if local else getattr(args, f"{service}_url"), epoch, character=voice, language=language,
                          token=token, ensurer=ensurer, engine=engine, package=bindings.package(character))
-    made = EngineVoice(speech, ensurer, base=base, processes=processes)
-    if local:
+    made = EngineVoice(speech, ensurer, base=base, processes=processes, muted=muted, local_idle=local_idle)
+    if local and not muted:
         made.warm()
     return made

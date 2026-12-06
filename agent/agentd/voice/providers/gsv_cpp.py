@@ -118,7 +118,7 @@ class GsvCppEngine:
     kind, provider, wire_provider = "local", "gsv_cpp", "local-gsv"
     needs_base = True
 
-    def __init__(self, base, processes, repository, variant):
+    def __init__(self, base, processes, repository, variant, on_activity=None):
         """base: the BaseModel gsv_server runs from; processes: its GsvCppProcesses, started ahead by the provider
         or by the first clause;
         repository: the character packages whose voice models it speaks; variant: the base model's v5turbo or v5dev
@@ -126,6 +126,24 @@ class GsvCppEngine:
         self.base, self.processes, self.repository, self.variant = base, processes, repository, variant
         self._lock = threading.Lock()
         self._silent = None  # the URL of the ready gsv_server a request to which timed out, until its /health answers
+        self._active = 0
+        self._on_activity = on_activity
+
+    def _stream_entered(self):
+        with self._lock:
+            self._active += 1
+            cb = self._on_activity
+        if cb is not None:
+            cb(True)
+
+    def _stream_exited(self):
+        with self._lock:
+            if self._active > 0:
+                self._active -= 1
+            active = self._active > 0
+            cb = self._on_activity
+        if cb is not None:
+            cb(active)
 
     def synthesize_clause(self, request):
         return _Stream(self, request)
@@ -206,6 +224,7 @@ class _Stream(ClauseStream):
         self._url = None  # the ready gsv_server's URL once known
         self._token = None  # its token
         self._errors = None  # its count of failed syntheses before this stream's /tts
+        self._tracked = False
 
     def __next__(self):
         with self._lock:
@@ -226,29 +245,43 @@ class _Stream(ClauseStream):
                         if errors is not None and errors != self._errors:
                             raise EngineError("synthesis_failed")
                     self._response = None
+                    self._exit_activity()
                     break
                 pcm = self._odd + data
                 cut = len(pcm) - len(pcm) % 2
                 pcm, self._odd = pcm[:cut], pcm[cut:]
                 if pcm:
                     return AudioChunk(pcm, SAMPLE_RATE)
+            self._exit_activity()
             raise StopIteration
         except OSError as e:
+            self._exit_activity()
             if self._closed:  # close() interrupted the read
                 raise StopIteration from None
             if isinstance(e, TimeoutError) and self._url is not None:
                 self.engine._timed_out(self._url)
             raise EngineError("unreachable") from e
         except http.client.HTTPException as e:
+            self._exit_activity()
             if self._closed:
                 raise StopIteration from None
             raise EngineError("bad_stream") from e
+        except BaseException:
+            self._exit_activity()
+            raise
         finally:
             with self._lock:
                 self._busy = False
                 closed = self._closed
             if closed:
                 self._release()
+
+    def _exit_activity(self):
+        with self._lock:
+            tracked = self._tracked
+            self._tracked = False
+        if tracked:
+            self.engine._stream_exited()
 
     def close(self):
         with self._lock:
@@ -268,10 +301,19 @@ class _Stream(ClauseStream):
             conn, self._conn = self._conn, None
         if conn is not None:
             conn.close()
+        self._exit_activity()
 
     def _open(self):
         """The /tts stream past its WAV header, after the voice is registered, the processes are ready and gsv_server
         has switched to the voice; None when closed first."""
+        with self._lock:
+            if not self._tracked:
+                self._tracked = True
+                enter = True
+            else:
+                enter = False
+        if enter:
+            self.engine._stream_entered()
         request, engine = self.request, self.engine
         model = voice_model(engine.repository, request.package, request.language, engine.variant)
         if model is None:
