@@ -323,6 +323,15 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(server.desk.db.execute("SELECT kind, at, until FROM desk_log ORDER BY id").fetchall(),
                          [("visible", reset_at, clock[0]), ("pat", reset_at, None)])
 
+    def test_reset_lets_her_raise_a_subject_she_said_before_it(self):
+        gate = self.server.gate
+        gate.enabled = True
+        self.assertEqual(gate.admit("comment", "P2", subject="build"), (True, None))
+        self.assertEqual(gate.own_reason("comment", "P2", subject="build"), "said")
+        status, body = self.request("POST", "/reset", CONFIRM)
+        self.assertEqual(status, 200, body)
+        self.assertIsNone(gate.own_reason("comment", "P2", subject="build"))
+
     def test_reset_empties_the_full_text_indexes(self):
         self.seed()
         for index in ("history_fts", "episodes_fts"):

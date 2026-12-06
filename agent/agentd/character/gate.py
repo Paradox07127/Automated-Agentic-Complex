@@ -260,6 +260,12 @@ class Gate:
             self._said.clear()
         self.wake("user_turn")
 
+    def reset(self):
+        """POST /reset: no subject counts as said and no line admitted before is known."""
+        with self._settings_lock:
+            self._said.clear()
+            self._lines.clear()
+
     def feedback(self, key, value):
         """The user's answer to the admitted line or thought key: dismissed, dont_disturb and less dismiss its
         subject; less raises its category's bar by LESS_STEP and useful lowers it again."""

@@ -288,6 +288,7 @@ class LifecycleMixin:
                 self.signals.reset()
             if self.proactive is not None:
                 self.proactive.reset()
+            self.gate.reset()
             for buffer in (self.feed, self.diag, self.speech and self.speech.lines):
                 if buffer is not None:
                     buffer.reset()
