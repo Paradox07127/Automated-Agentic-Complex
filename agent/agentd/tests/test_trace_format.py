@@ -201,7 +201,7 @@ class TraceFormatTest(unittest.TestCase):
                               "recovery_delay": 3.0},
             "situation.observed": {"by": "poll", "fullscreen": False, "user_speaking": False, "speaking": True,
                                    "voicing": False, "typing": False, "line_id": "l1", "absence_since": None,
-                                   "session": "claude:s1", "state": "thinking", "related": ["claude:s1"],
+                                   "session": "claude:s1", "state": "thinking", "needs_user": False, "related": ["claude:s1"],
                                    "window_id": 101, "activity": None, "idle": "active", "turn_traced": True},
             "motion.chooser": {"pack": "demo", "seeds": {"tier": 13}, "kept": {"clip": "base_loop", "until_ms": 5}},
             "motion.intent": {"intent": "think", "state": "thinking", "activity": None, "mood": None,

@@ -2828,7 +2828,7 @@ class CharacterSwitchTest(FeedServerCase):
     """Prepare cuts the turn and holds new input, commit swaps persona and voice, abort or the lease leave O."""
     say, request, lines_until_final = SayTest.say, SayTest.request, SayTest.lines_until_final
     QUIET = {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None, "typing": False,
-             "session": None, "state": "idle", "related": [], "window_id": None}
+             "session": None, "state": "idle", "needs_user": False, "related": [], "window_id": None}
 
     def setUp(self):
         super().setUp()

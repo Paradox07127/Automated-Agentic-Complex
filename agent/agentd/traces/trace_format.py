@@ -176,7 +176,7 @@ KINDS = {
                       "recovery_delay": _opt_number},
     "situation.observed": {"by": _enum(*OBSERVED_BY), "fullscreen": _bool, "user_speaking": _bool, "speaking": _bool,
                            "voicing": _bool, "typing": _bool, "line_id": _opt_str, "absence_since": _opt_number,
-                           "session": _opt_str, "state": _str, "related": lambda v: _list(v) and all(map(_str, v)),
+                           "session": _opt_str, "state": _str, "needs_user": _bool, "related": lambda v: _list(v) and all(map(_str, v)),
                            "window_id": lambda v: v is None or _int(v), "activity": _opt_str,
                            "idle": lambda v: v in (None, "active", "quiet"), "turn_traced": _bool},
     "motion.chooser": {"pack": _opt_str, "seeds": lambda v: v is None or _table(_int)(v),

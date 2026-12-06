@@ -16,7 +16,6 @@ import c1
 from character.character_state import TIRED
 from character.interactions import preset
 from character.routine import ACTS, QUIET, Routine, energy_now, sleep_cause
-from character.routine import SLEEP_AFTER as AWAY_REST  # noqa: F401  the name test_user_play reads
 from observation.body_state import BodyState
 from observation.session_focus import ACCOMPANY, ATTEND, NEEDS_USER
 
@@ -128,7 +127,7 @@ def _target_key(kind, target):
 
 def _needs_user(s):
     """Whether the focus session needs the user: SessionFocus's needs_user, which follows its state at once."""
-    return s["session"] is not None and s.get("needs_user", s["state"] in NEEDS_USER)
+    return s["session"] is not None and s["needs_user"]
 
 
 def _identity(spec):

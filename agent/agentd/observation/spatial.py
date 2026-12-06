@@ -1949,7 +1949,8 @@ class Spatial:
         observed = {"fullscreen": bool(s["fullscreen"]), "user_speaking": bool(s["user_speaking"]),
                     "speaking": bool(s["speaking"]), "voicing": bool(s["voicing"]), "typing": bool(s["typing"]),
                     "line_id": s["line_id"], "absence_since": absence and absence["since"], "session": s["session"],
-                    "state": s["state"], "related": list(s["related"]), "window_id": s["window_id"],
+                    "state": s["state"], "needs_user": bool(s["needs_user"]), "related": list(s["related"]),
+                    "window_id": s["window_id"],
                     "activity": s.get("activity"),
                     "idle": None if idle is None else "quiet" if idle >= QUIET else "active",
                     "turn_traced": bool(s.get("turn_trace"))}

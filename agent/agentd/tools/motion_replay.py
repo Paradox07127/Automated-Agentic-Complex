@@ -38,7 +38,7 @@ TOLERANCE = 0.05  # seconds a replayed decision may lie from the recorded one
 SHIFT = 0.0009
 GENERATION = 1  # the turn generation is no motion-lane input: every behavior gets this one
 QUIET_SITUATION = {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
-                   "typing": False, "absence": None, "session": None, "state": "idle", "related": [],
+                   "typing": False, "absence": None, "session": None, "state": "idle", "needs_user": False, "related": [],
                    "window_id": None, "activity": None, "idle_s": None}  # observe() before the first situation
 CHOOSER_ENTRIES = {"step", "speech", "completed"}  # the calls that can make the chooser's decisions
 BODY_ENTRIES = {"poll", "receipt", "return"}  # the calls that can make the other ones
@@ -247,7 +247,7 @@ class Replay:
 
     def observed(self, a):
         """observe() as situation.observed recorded it."""
-        s = {k: a[k] for k in QUIET_SITUATION if k in a}
+        s = {**QUIET_SITUATION, **{k: a[k] for k in QUIET_SITUATION if k in a}}  # a recording from before a field
         s.update(absence=None if a["absence_since"] is None else {"id": "replay", "since": a["absence_since"]},
                  idle_s={None: None, "active": 0.0, "quiet": spatial.QUIET}[a["idle"]])
         if a["turn_traced"]:

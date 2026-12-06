@@ -52,7 +52,7 @@ class Recording:
                                 mono=self.clock)
         lane = MotionLane(lambda kind, trace_id, **fields: self.store.emit(kind, trace_id, **fields))
         self.s = {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
-                  "typing": False, "absence": None, "session": None, "state": "idle", "related": [], "window_id": 101,
+                  "typing": False, "absence": None, "session": None, "state": "idle", "needs_user": False, "related": [], "window_id": 101,
                   "activity": None, "idle_s": None}
         self.registry = Registry(epoch=7)
         self.user_now = UserNow(clock=self.clock, lane=lane)

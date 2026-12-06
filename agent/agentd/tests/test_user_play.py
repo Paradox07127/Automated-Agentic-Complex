@@ -5,7 +5,7 @@ import unittest.mock
 
 import support  # noqa: F401
 
-from character import director  # noqa: E402
+from character import director, routine  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_server import EVENTS, HOOK  # noqa: E402
 from test_spatial import T0, ServerCase, SpatialCase, local  # noqa: E402
@@ -29,7 +29,7 @@ class UserPlayTest(SpatialCase):
         """Her rest on a quiet desk the user left, running."""
         self.now = local(14)
         self.step(0, idle_s=0.0, absence={"id": "1-1", "since": self.now})
-        self.step(director.AWAY_REST, idle_s=director.AWAY_REST)
+        self.step(routine.SLEEP_AFTER, idle_s=routine.SLEEP_AFTER)
         [sit] = self.sits()
         self.assertEqual(self.receipts(sit["behavior_id"])[-1], ("running", None))
         return sit
