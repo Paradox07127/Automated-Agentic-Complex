@@ -94,7 +94,7 @@ class RoutineTest(unittest.TestCase):
         r, now, guards = Routine(rng=random.Random(11)), local(9), []
         r.advance(now, False)
         while now < local(21):
-            name, act, duration = r.choose(now, KINDS, {"activity": "editing_code", "working": False})
+            name, act, duration = r.choose(now, KINDS, {"activity": "editing_code", "working": False, "guard": True})
             if name == "guard":
                 guards.append(now)
             now += duration
@@ -102,11 +102,11 @@ class RoutineTest(unittest.TestCase):
             r.end(now)
         self.assertGreaterEqual(len(guards), 12 // 2)  # 12 hours, about one an hour
         self.assertLessEqual(len(guards), 12 * 2)
-        for context in ({"activity": "away"}, {"present": False}, {"seated": True}):
+        for context in ({"activity": "away"}, {"present": False}, {"seated": True}, {"guard": False}):
             away = Routine(rng=random.Random(11))
             for _ in range(100):
                 self.assertNotEqual(away.choose(local(15), KINDS, {"activity": "editing_code", "working": False,
-                                                                   **context})[0], "guard")
+                                                                   "guard": True, **context})[0], "guard")
                 away.end(local(15))
 
 
@@ -189,17 +189,60 @@ class HardScheduleTest(unittest.TestCase):
                 now = start + routine.GUARD_TOOL_AFTER + 1
                 busy = facts(focus_state="running_tool", busy_since=start, tool_since=start)
                 self.assertEqual(r.hard(now, busy, False, ANY), ("guard", "tool_run"))
-                self.assertIsNone(r.hard(now + 1, facts(focus_state=needs), False, ANY))
+                self.assertIsNone(r.hard(now + 1, facts(focus_state=needs, needs_user=True), False, ANY))
                 r = Routine(rng=random.Random(4))
                 now = start + routine.FLY_AFTER
                 self.assertEqual(r.hard(now, facts(focus_state="thinking", busy_since=start), False, ANY),
                                  ("fly", "session_busy"))
-                self.assertIsNone(r.hard(now + 1, facts(focus_state=needs), False, ANY))
+                self.assertIsNone(r.hard(now + 1, facts(focus_state=needs, needs_user=True), False, ANY))
                 r = Routine(rng=random.Random(4))
                 r._start("guard", ACTS["guard"], start, 60.0)
                 self.assertEqual(r.hard(start + 1, facts(), False, ANY), ("guard", "schedule"))
-                self.assertIsNone(r.hard(start + 2, facts(focus_state=needs), False, ANY))
+                self.assertIsNone(r.hard(start + 2, facts(focus_state=needs, needs_user=True), False, ANY))
                 self.assertIsNone(r.doing(start + 2))
+
+    def test_a_held_fly_or_guard_ends_once_her_character_has_no_posture_for_it(self):
+        start = local(15)
+        r = Routine(rng=random.Random(4))
+        busy = facts(focus_state="thinking", busy_since=start)
+        self.assertEqual(r.hard(start + routine.FLY_AFTER, busy, False, ANY), ("fly", "session_busy"))
+        self.assertEqual(r.hard(start + routine.FLY_AFTER + 1, busy, False, GROUNDED), ("think", "session_busy"))
+        r = Routine(rng=random.Random(4))
+        tool = facts(focus_state="running_tool", busy_since=start, tool_since=start)
+        self.assertEqual(r.hard(start + routine.GUARD_TOOL_AFTER, tool, False, ANY), ("guard", "tool_run"))
+        self.assertEqual(r.hard(start + routine.GUARD_TOOL_AFTER + 1, tool, False, GROUNDED), ("think", "session_busy"))
+
+    def test_no_guard_or_fly_starts_unless_she_may_start_one_but_one_that_holds_goes_on(self):
+        start = local(15)
+        r = Routine(rng=random.Random(4))
+        busy = facts(focus_state="thinking", busy_since=start)
+        self.assertEqual(r.hard(start + routine.FLY_AFTER, busy, False, ANY, start=False), ("think", "session_busy"))
+        self.assertEqual(r.hard(start + routine.FLY_AFTER + 1, busy, False, ANY), ("fly", "session_busy"))
+        self.assertEqual(r.hard(start + routine.FLY_AFTER + 2, busy, False, ANY, start=False), ("fly", "session_busy"))
+
+    def test_her_own_background_run_is_a_session_she_thinks_through(self):
+        start = local(15)
+        self.assertEqual(Routine(rng=random.Random(4)).hard(start, facts(focus_state="background", busy_since=start),
+                                                            False, GROUNDED), ("think", "session_busy"))
+
+    def test_she_does_not_sleep_while_a_session_waits_for_the_user(self):
+        away = {"presence": "afk", "presence_s": routine.SLEEP_AFTER + 300}
+        self.assertEqual(Routine().hard(local(15), facts(**away), False, ANY), ("sleep", "absence"))
+        for state, needs in (("awaiting_input", True), ("done", False)):
+            with self.subTest(state=state):
+                self.assertIsNone(Routine().hard(local(15), facts(focus_state=state, needs_user=needs, **away),
+                                                 False, ANY))
+
+    def test_an_activity_that_ends_as_it_starts_never_ran(self):
+        r, now = Routine(rng=random.Random(3)), local(9)
+        r.advance(now, False)
+        needs = dict(r.needs)
+        name, _, _ = r.choose(now, KINDS, {"activity": "editing_code", "working": False})
+        r.end(now, name)
+        self.assertEqual((r.plan, r.recent(), r.needs, r._ended), (None, [], needs, {}))
+        name, _, duration = r.choose(now, KINDS, {"activity": "editing_code", "working": False})
+        r.end(now + duration, name)
+        self.assertIn(name, r._ended)
 
 
 class ActivityTest(unittest.TestCase):
@@ -305,14 +348,24 @@ class DayTest(unittest.TestCase):
                          ("climb_window_top", 202, "window_rim"))
         self.assertLess(self.now, sp.director._next_tick)
 
+    def test_without_a_body_state_a_cover_climb_goes_and_is_her_own(self):
+        sp = self.spatial(random.Random(3))
+        sp.capabilities = {"climb_window_top": None}
+        sp.window_climb({"window_id": 202, "generation": 1})
+        for _ in range(3):
+            self.now += 1
+            sp.poll()
+        climb, = sp.running()
+        self.assertEqual((climb["type"], climb["trigger"]["event"]), ("climb_window_top", "window_rim"))
+        self.assertEqual(sp.director.level, "routine")
+
     def test_climb_hint_expires_changes_generation_and_respects_user_activity(self):
         for barrier in ("typing", "fullscreen", "user_speaking", "closed", "expired", "reopened", "disabled",
-                        "out_of_reach", "no_body_state"):
+                        "out_of_reach"):
             with self.subTest(barrier=barrier):
                 sp = self.spatial(random.Random(3))
                 sp.capabilities = {"climb_window_top": None}
-                if barrier != "no_body_state":
-                    sp.body_state.update(body_state(climb=barrier != "out_of_reach"))
+                sp.body_state.update(body_state(climb=barrier != "out_of_reach"))
                 sp.window_climb({"window_id": 202, "generation": 1})
                 self.now += 2
                 if barrier in ("typing", "fullscreen", "user_speaking"):

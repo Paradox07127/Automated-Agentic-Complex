@@ -12,7 +12,7 @@ import threading
 import time
 
 from character.character_state import TIRED, energy_target
-from observation.session_focus import NEEDS_USER
+from observation.session_focus import ACCOMPANY, ATTEND
 
 # kind: Spatial's random-tick type; variant: the sit variant; activity: the chooser activity it plays, None for her
 # default; duration: (least, most) seconds; cooldown: seconds after it ended before it may come again.
@@ -65,7 +65,7 @@ WORKING = {"quiet_sit": 1.4, "read": 1.2, "observe": 1.2, "guard": 1.3}  # one o
 GUARD_WEIGHT = 0.5  # guard is a now-and-then thing: about once an hour with its cooldown
 TREAT_FOR = 900.0  # seconds a celebration's tea break stays on offer
 # The hard schedule.
-BUSY = ("running_tool", "thinking", "compacting", "subagent")  # focus session states she thinks through
+BUSY = ACCOMPANY  # focus session states she thinks through
 NO_INTERRUPT = ("meeting", "fullscreen", "typing")  # facts of the no-interrupt zone: no guard or fly starts there
 GUARD_TOOL_AFTER = 120.0  # seconds the focus session runs a tool without a break before she stands guard over it
 GUARD_FOR = (30.0, 90.0)  # seconds a guard a tool run or a game raises lasts, uniform
@@ -73,13 +73,34 @@ GUARD_GAP = 900.0  # seconds after a guard ended before a tool run or a game may
 FLY_AFTER = 150.0  # seconds the focus session has been busy without a break before she flies instead of thinks
 FLY_LONGEST = 90.0  # seconds a fly lasts at most
 FLY_GAP = 600.0  # seconds after a fly ended before she may fly again
-SLEEP_AFTER = 600.0  # seconds the user is away before she sleeps
+SLEEP_AFTER = 600.0  # seconds the user is away before she sleeps: a short absence is a coffee, not the end of the day
 SLEEP_AFTER_TIRED = 300.0  # the same while her energy is under TIRED
-NIGHT_HOURS = (23, 7)  # local hours [from, to) in which any absence is enough for her to sleep
+NIGHT_HOURS = (23, 7)  # local hours [from, to) in which any absence or a quiet desk is enough for her to sleep
+QUIET = 300.0  # seconds without key or mouse input that count as a quiet desk; any input inside it ends a rest
 
 
 def _clamp(value):
     return max(0.0, min(1.0, value))
+
+
+def energy_now(state, now):
+    """Her energy: her state's, else the one the clock pulls toward."""
+    if state is not None:
+        return state.snapshot()["energy"]
+    return energy_target(time.localtime(now).tm_hour)
+
+
+def sleep_cause(now, away_s, idle_s, energy):
+    """Why she sleeps now, absence or night, or None: the user away SLEEP_AFTER (SLEEP_AFTER_TIRED while energy is under
+    TIRED), or a NIGHT_HOURS hour with the user away or no input for QUIET. away_s: seconds the user has been away, None
+    while there; idle_s: seconds since the last input, None unknown."""
+    if away_s is not None and away_s >= (SLEEP_AFTER_TIRED if energy < TIRED else SLEEP_AFTER):
+        return "absence"
+    hour = time.localtime(now).tm_hour
+    if (hour >= NIGHT_HOURS[0] or hour < NIGHT_HOURS[1]) and (away_s is not None or idle_s is not None
+                                                              and idle_s >= QUIET):
+        return "night"
+    return None
 
 
 def _hour_factor(name, hour):
@@ -102,6 +123,7 @@ class Routine:
         self._held = None  # {name, until, cause} of the guard or fly the hard schedule started, while it holds
         self._at = None
         self._treat = None  # clock time a celebration offered a tea break
+        self._undo = None  # (needs, recent, treat) before the last activity started, which withdraw() restores
         self._lock = threading.Lock()
 
     def advance(self, now, sitting, away=False):
@@ -129,25 +151,33 @@ class Routine:
             return plan["name"] if plan is not None and now < plan["until"] else None
 
     def end(self, now, name=None):
-        """The current activity is over (its time ran out or its behavior ended); name: only if it is that one."""
+        """The current activity is over (its time ran out or its behavior ended); name: only if it is that one. One that
+        ends the moment it started never ran: her needs and recent ones are as before its draw, and no cooldown."""
         with self._lock:
-            if self.plan is not None and (name is None or self.plan["name"] == name):
+            if self.plan is None or name is not None and self.plan["name"] != name:
+                return
+            if now <= self.plan["since"] and self._undo is not None:
+                needs, recent, self._treat = self._undo
+                self.needs, self._recent = needs, deque(recent, maxlen=RECENT)
+                self.plan = self._undo = None
+            else:
                 self._close(now)
 
     def after_celebration(self, now):
         with self._lock:
             self._treat = now
 
-    def hard(self, now, facts, seated, offers):
+    def hard(self, now, facts, seated, offers, start=True):
         """The hard schedule's activity now, (name, cause), or None when the scored draw decides: wait while a card waits;
         guard over a long tool run, a game or her routine's guard; fly through a long busy session; think while a
-        session works, her focus timer runs or one of her own jobs does; sleep while the user is away. Guard and fly
-        start only while she stands, the user is there and needs her for nothing; a session that needs the user ends
-        them at once, a routine guard too. facts: the behavior snapshot (the server's situation()); seated: she sits
-        now; offers(name): whether her character plays that activity in its own posture (fly, guard)."""
+        session works, her focus timer runs or one of her own jobs does; sleep (sleep_cause) while no session works or
+        waits. Guard and fly start only when start, while she stands, the user is there and needs her for nothing; a
+        session that needs the user ends them at once, a routine guard too. facts: the behavior snapshot (the server's
+        situation()); seated: she sits now; offers(name): whether her character plays that activity in its own posture
+        (fly, guard)."""
         with self._lock:
             state = facts["focus_state"]
-            needs = state in NEEDS_USER
+            needs = facts.get("needs_user", False)
             if needs and self.plan is not None and self.plan["name"] == "guard":
                 self._close(now)
             busy = state in BUSY
@@ -155,35 +185,36 @@ class Routine:
             if facts["pending"]:
                 pick = "wait", "pending"
             elif facts["presence"] == "active" and not seated and not needs:
-                pick = self._timed(now, facts, busy, offers)
+                pick = self._timed(now, facts, busy, offers, start)
             if pick is None and (busy or facts.get("focus") or facts.get("own_job")):
                 pick = "think", "session_busy" if busy else "focus" if facts.get("focus") else "own_job"
-            if pick is None and facts["presence"] == "afk":
-                tired = self._energy(now) < TIRED
-                hour = time.localtime(now).tm_hour
-                if facts["presence_s"] >= (SLEEP_AFTER_TIRED if tired else SLEEP_AFTER):
-                    pick = "sleep", "absence"
-                elif hour >= NIGHT_HOURS[0] or hour < NIGHT_HOURS[1]:
-                    pick = "sleep", "night"
+            if pick is None and not needs and state not in ATTEND:
+                cause = sleep_cause(now, facts["presence_s"] if facts["presence"] == "afk" else None, None,
+                                    self._energy(now))
+                pick = cause and ("sleep", cause)
             held = self._held
             if held is not None and (pick is None or pick[0] != held["name"]):
                 self._ended[held["name"]] = now
                 self._held = None
             return pick
 
-    def _timed(self, now, facts, busy, offers):
-        """Under the lock, she stands and the user is there: the guard or fly that holds or starts now, else None."""
+    def _timed(self, now, facts, busy, offers, start):
+        """Under the lock, she stands and the user is there: the guard or fly that holds, or that starts now when start,
+        else None."""
         calm = not any(facts.get(k) for k in NO_INTERRUPT)
         gaming = facts.get("scene") == "gaming"
         held = self._held
         if held is not None:
-            if now < held["until"] and ((calm or gaming) if held["name"] == "guard" else (busy and calm)):
+            if now < held["until"] and ((calm or gaming) if held["name"] == "guard" else (busy and calm)) \
+                    and offers(held["name"]):
                 return held["name"], held["cause"]
             self._ended[held["name"]] = now
             self._held = None
         if self.plan is not None and self.plan["name"] == "guard" and now < self.plan["until"] and calm \
                 and offers("guard"):
             return "guard", "schedule"
+        if not start:
+            return None
         since = facts.get("tool_since")
         tool = facts["focus_state"] == "running_tool" and since is not None and now - since >= GUARD_TOOL_AFTER and calm
         if (gaming or tool) and offers("guard") and self._rested("guard", now, GUARD_GAP):
@@ -204,7 +235,8 @@ class Routine:
     def choose(self, now, kinds, context):
         """Starts and returns (name, Act, seconds) of her next activity, or None when nothing can start.
         kinds: the Spatial types free now; context: {activity: the user's ActivityContext activity, working: one of her
-        sessions is at work, seated: she sits now (default False), present: the user is there (default True)}."""
+        sessions is at work, seated: she sits now (default False), present: the user is there (default True), guard:
+        her character plays guard in a posture of its own (default False)}."""
         with self._lock:
             if self.plan is not None:
                 self._close(min(now, self.plan["until"]))
@@ -218,14 +250,15 @@ class Routine:
                 name = self._draw(scores)
             else:
                 return None
-            if name == "tea":
-                self._treat = None
             act = ACTS.get(name, FILLER_ACT)
             seconds = self.rng.uniform(*act.duration)
             self._start(name, act, now, seconds)
+            if name == "tea":
+                self._treat = None
             return name, act, seconds
 
     def _start(self, name, act, now, seconds):
+        self._undo = (dict(self.needs), list(self._recent), self._treat)
         self.plan = {"name": name, "act": act, "since": now, "until": now + seconds}
         if name in ACTS:
             self._recent.append(name)
@@ -238,16 +271,15 @@ class Routine:
         self.plan = None
 
     def _energy(self, now):
-        if self.state is not None:
-            return self.state.snapshot()["energy"]
-        return energy_target(time.localtime(now).tm_hour)
+        return energy_now(self.state, now)
 
     def _may(self, name, act, now, context):
         ended = self._ended.get(name)
         if ended is not None and now - ended < max(NO_REPEAT, act.cooldown):
             return False
-        if name == "guard":  # the user is there and she stands
-            return context.get("present", True) and context.get("activity") != "away" and not context.get("seated")
+        if name == "guard":  # her character has the posture, the user is there and she stands
+            return context.get("guard", False) and context.get("present", True) \
+                and context.get("activity") != "away" and not context.get("seated")
         return True
 
     def _scores(self, now, kinds, context):

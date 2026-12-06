@@ -48,7 +48,9 @@ class ContextMixin:
         since = user["absence"]["since"] if presence == "afk" else self._presence[1]
         holds = scene["holds"] if scene is not None else []
         jobs = getattr(getattr(self, "character_agent", None), "jobs", None)  # none without a character agent or its jobs
-        return {"hour": datetime.datetime.now().hour, "focus_state": focus["current"],
+        # the state her body shows, as spatial_situation() gives it (a focus without one: its current state); the
+        # Director takes the need of the user and fullscreen from spatial_situation()
+        return {"hour": datetime.datetime.now().hour, "focus_state": focus.get("state", focus["current"]),
                 "pending": len(self.broker.pending()), "presence": presence,
                 "presence_s": now - since, "category": category(window),
                 "focus": self.focus.running(), "busy_since": focus["busy_since"], "tool_since": focus["tool_since"],
@@ -69,7 +71,7 @@ class ContextMixin:
                 "speaking": self.busy() or bool(self._live_lines),
                 "voicing": self.speech is not None and self.speech.busy(), "line_id": trace and trace["turn_id"],
                 "typing": typing(user), "absence": user["absence"] and dict(user["absence"]),
-                "session": focus["session"],
+                "session": focus["session"], "needs_user": focus.get("needs_user", False),
                 "state": focus["state"], "related": scene["related_session_ids"] if scene is not None else [],
                 "window_id": window_id if _window_id(window_id) else None, "activity": scene and scene["activity"],
                 "idle_s": self.attention.idle_s() if self.attention is not None else None}
@@ -90,9 +92,10 @@ class ContextMixin:
                            character_id=cid,turn_generation=generation,focus_seconds=run[1] if run else 0,
                            role={k:v for k,v in self.character_state().items() if k in ('energy','engagement','labels')},
                            facing_execution=self.spatial.facing_status())
+            # a face takes her full body, which the quiet and offstage stages keep from task behaviors
             situation["face_user"] = self.facing_decisions.apply(
-                context, allowed=self.quiet_until is None and self.spatial.facing_available() and facing_mode == 'auto',
-                valid=valid)
+                context, allowed=self.quiet_until is None and self.spatial.facing_available() and facing_mode == 'auto'
+                and user["stage"] in ("normal", "engaged"), valid=valid)
         return situation
 
     def context(self, said=None, look=None, refused=None, used=None, now=None, window=True, directives=None):

@@ -4,6 +4,7 @@ from contextlib import nullcontext
 import random
 import shutil
 import tempfile
+import time
 import unittest
 import unittest.mock
 
@@ -550,6 +551,318 @@ class TransitionWaitTest(SpatialCase):
         self.run_clock(2)
         self.assertEqual(chooser.last_input[1], "awaiting_approval")
         self.assertEqual((at[0][0], at[0][2]), ("relax_loop", None), "relax_loop had blended in when it went in")
+
+
+def local(hour):
+    return time.mktime((2026, 10, 19, hour, 0, 0, 0, 0, -1))
+
+
+NEEDS = {"session": "codex:A", "state": "awaiting_approval", "related": ["codex:A"]}
+
+
+class RenewalOwnershipTest(DirectedCase):
+    """A renewal takes the place of what it renews in her rows and plan, and a rejected one gives it back."""
+
+    def test_a_renewed_typing_row_still_gives_way_to_a_session_that_needs_the_user(self):
+        self.step(1, typing=True)
+        for _ in range(590):  # past the row's renewal RENEW before its 600 s lifetime
+            self.step(1)
+        self.assertGreaterEqual(len([m for m in self.sent if m["type"] == "accompany"]), 2)
+        self.step(1, typing=False, **NEEDS)
+        self.assertIn("attend_session", [m["type"] for m in self.sent])
+        self.assertNotIn("busy", self.spatial.diag()["refused"])
+
+    def test_a_rejected_seat_renewal_leaves_her_routine_its_seat(self):
+        self.use(Prefer())  # her sit on the floor
+        self.directed(focus_state="thinking", busy_since=self.now)
+        self.do("quiet_sit")
+        [sit] = self.sent
+        self.busy = {"sit"}  # the renderer rejects the renewal busy: the old sit runs on
+        routine = self.spatial.director.routine
+        with unittest.mock.patch.object(routine, "end", wraps=routine.end) as end:
+            while len([m for m in self.sent if m["type"] == "sit"]) < 2:
+                self.step(1, **THINKING)
+            [renewal] = [m for m in self.sent if m["type"] == "sit"][1:]
+            self.assertEqual(self.receipts(renewal["behavior_id"]), [("rejected", "busy")])
+            for _ in range(3):
+                self.step(1)
+        self.assertEqual(end.call_args_list, [])
+        self.assertIn(sit["behavior_id"], self.spatial.active)
+        self.assertEqual(self.spatial.director._plan["ids"], [sit["behavior_id"]])
+
+
+class ActivityLevelTest(DirectedCase):
+    """Only the levels that let her take up another activity give the chooser one, and a one-shot shows only where
+    her routine has her."""
+
+    def setUp(self):
+        super().setUp()
+        self.directed()
+        self.given = []
+        self.spatial.set_activity = lambda name, mood: self.given.append(name)
+
+    def test_held_give_way_offstage_return_and_speech_give_the_chooser_nothing_new(self):
+        def held():
+            self.spatial.user_play(True)
+            return {}
+
+        def offstage():
+            self.stage = "offstage"
+            return {}
+
+        def returned():
+            self.spatial._return_wait = (self.now, None, False)
+            return {}
+
+        cases = [("held", held), ("give_way", lambda: {"fullscreen": True}), ("offstage", offstage),
+                 ("returned", returned), ("speech", lambda: {"speaking": True}),
+                 ("speech", lambda: {"user_speaking": True})]
+        for level, arrange in cases:
+            with self.subTest(level=level):
+                self.setUp()
+                self.step(1)
+                self.assertEqual(self.given, ["relax"])
+                over = arrange()
+                self.facts.update(focus_state="thinking", busy_since=self.now)
+                self.behavior.event("dispatch_done")  # a fresh result
+                for _ in range(3):
+                    self.step(1, **over)
+                self.assertEqual(self.spatial.director.level, level)
+                self.assertEqual(self.given, ["relax"])
+                self.assertNotEqual(self.registry.activity, "react")
+
+    def test_a_one_shot_ends_when_a_session_needs_the_user(self):
+        self.step(1)
+        self.behavior.event("dispatch_done")
+        self.step(1)
+        self.assertEqual(self.registry.activity, "react")
+        self.facts.update(focus_state="awaiting_approval", needs_user=True, pending=1)
+        self.step(1, **NEEDS)
+        self.assertEqual((self.spatial.director.level, self.registry.activity), ("attend", "wait"))
+        self.behavior.event("dispatch_done")
+        self.step(1)
+        self.assertEqual(self.registry.activity, "wait")
+
+    def test_no_fly_starts_while_a_level_above_the_hard_schedule_holds(self):
+        self.spatial.offers = lambda name: True
+        self.facts.update(focus_state="thinking", busy_since=self.now - 400)
+        self.spatial.user_play(True)
+        for _ in range(3):
+            self.step(1, **THINKING)
+        self.assertEqual(self.spatial.director.level, "held")
+        self.assertNotEqual(self.registry.activity, "fly")
+        self.spatial.user_play(False)
+        self.step(1, **THINKING)
+        self.assertEqual(self.registry.activity, "fly")
+
+    def test_fullscreen_without_attention_starts_no_fly(self):
+        self.spatial.offers = lambda name: True
+        self.facts.update(focus_state="thinking", busy_since=self.now - 400, fullscreen=False)  # no ActivityContext
+        for _ in range(3):
+            self.step(1, fullscreen=True, **THINKING)
+        self.assertNotEqual(self.registry.activity, "fly")
+
+    def test_a_character_switch_gives_her_activity_to_the_new_character_again(self):
+        self.step(1)
+        shown = []
+        self.behavior.show = lambda *args: shown.append(args[0])
+        self.spatial.use_motion(None)
+        self.step(1)
+        self.assertEqual(shown, ["relax"])
+
+
+class SentRowTest(DirectedCase):
+    """A row or rest sent for its inputs is sent again once the renderer rejected or lost it, or it ran out."""
+
+    def test_a_row_the_renderer_rejected_busy_goes_again_once_her_body_is_free(self):
+        self.busy = {"attend_session"}
+        self.step(1, **NEEDS)
+        [attend] = [m for m in self.sent if m["type"] == "attend_session"]
+        self.assertEqual(self.receipts(attend["behavior_id"]), [("rejected", "busy")])
+        self.busy = set()
+        for _ in range(15):
+            self.step(1)
+        self.assertEqual(len([m for m in self.sent if m["type"] == "attend_session"]), 2)
+
+    def test_a_row_a_lost_renderer_ended_goes_again(self):
+        self.step(1, typing=True)
+        [row] = self.sent
+        self.receipt(row["behavior_id"], "cancelled", "connection_lost")
+        self.step(1)
+        self.assertEqual([m["type"] for m in self.sent], ["accompany", "accompany"])
+
+
+class OffstageRowTest(DirectedCase):
+    def test_offstage_renews_no_event_row(self):
+        self.step(1, typing=True)
+        [row] = self.sent
+        self.stage = "offstage"
+        for _ in range(620):
+            self.step(1)
+        self.assertEqual(self.sent, [row])
+
+
+class NightRestTest(DirectedCase):
+    """At night a quiet desk is a rest: on the quiet stage after the walk to the edge, and only where she can sit."""
+
+    def setUp(self):
+        super().setUp()
+        self.now = local(1)
+        self.spatial.director._next_tick = self.now + 10_000
+
+    def test_on_the_quiet_stage_she_rests_after_the_walk_to_the_edge(self):
+        self.step(0, idle_s=10.0)
+        self.enter("quiet")
+        for _ in range(3):
+            self.step(1, idle_s=director.QUIET + 55)
+        [walk] = self.sent
+        self.assertEqual((walk["type"], walk["target"]), ("short_walk", director.EDGE))
+        self.receipt(walk["behavior_id"], "completed")
+        self.step(1)
+        self.assertEqual([(m["type"], m["trigger"]["event"]) for m in self.sent[1:]], [("sit", "rest")])
+        self.assertNotIn(walk["behavior_id"], [c[0] for c in self.cancels()])
+
+    def test_no_rest_sit_where_the_body_state_has_no_floor_seat(self):
+        self.spatial.body_state.update(body(floor_seat=False))
+        for _ in range(3):
+            self.step(1, idle_s=director.QUIET + 55)
+        self.assertEqual([m for m in self.sent if m["type"] == "sit"], [])
+
+
+class SleepTest(DirectedCase):
+    """Her sleep and her rest sit are one decision."""
+
+    def test_tired_and_away_her_sleep_and_her_rest_go_together(self):
+        self.now = local(2)  # her energy is under TIRED at this hour
+        self.spatial.director._next_tick = self.now + 10_000
+        away = routine.SLEEP_AFTER_TIRED + 100
+        self.directed(presence="afk", presence_s=away)
+        self.step(1, absence={"id": "1-1", "since": self.now - away})
+        self.assertEqual(self.registry.activity, "sleep")
+        self.assertEqual([m["trigger"]["event"] for m in self.sent if m["type"] == "sit"], ["rest"])
+
+    def test_away_while_a_session_waits_for_the_user_she_does_not_sleep(self):
+        away = routine.SLEEP_AFTER + 100
+        self.directed(focus_state="awaiting_input", needs_user=True, presence="afk", presence_s=away)
+        self.step(1, session="codex:A", state="awaiting_input", absence={"id": "1-1", "since": self.now - away})
+        self.assertNotEqual(self.registry.activity, "sleep")
+
+
+class RoutineRefusalTest(unittest.TestCase):
+    def test_an_activity_refused_before_it_started_gets_no_cooldown(self):
+        port, now = Port(), T0
+        port.refuse = "busy"
+        made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced", 0.0)
+        made._next_tick = None
+        s = situation()
+        for _ in range(2):
+            now += 1
+            made.poll(dict(s), now, False)
+        self.assertGreaterEqual(len(port.submits), 1)
+        self.assertEqual((made.routine.plan, made.routine.recent(), made.routine._ended), (None, [], {}))
+
+
+class CoveredSeatTest(DirectedCase):
+    def test_a_window_that_covers_her_climb_keeps_her_off_that_window_top(self):
+        for how in ("end_window_seat", "cancelled"):
+            with self.subTest(how=how):
+                self.setUp()
+                self.use(Prefer("window"))
+                self.do("window_top")
+                [climb] = self.sent
+                self.assertEqual((climb["type"], climb["target"]["window_id"]), ("climb_window_top", 101))
+                if how == "end_window_seat":
+                    self.spatial.end_window_seat()
+                    self.flush()
+                else:
+                    self.receipt(climb["behavior_id"], "cancelled", "fullscreen")
+                for _ in range(5):
+                    self.do("window_top", 30)
+                self.assertEqual([m for m in self.sent if m["type"] == "climb_window_top"], [climb])
+
+
+class TargetScopeTest(DirectedCase):
+    def test_a_side_with_no_room_keeps_the_other_side_and_the_window(self):
+        self.spatial.body_state.update(body(edges=[(101, "left", True), (101, "right", True)]))
+        self.use(Prefer("window", "left"))
+        self.do("window_edge")
+        [hold] = self.sent
+        self.assertEqual(hold["target"]["side"], "left")
+        self.receipt(hold["behavior_id"], "blocked", "no_room")
+        self.do("window_edge", 30)
+        self.assertIn("right", [m["target"]["side"] for m in self.sent if m["type"] == "hold_window_edge"])
+        self.do("observe", 30)
+        self.assertIn(101, [m["target"]["window_id"] for m in self.sent if m["type"] == "observe"])
+
+
+class ReactionTest(DirectedCase):
+    def setUp(self):
+        super().setUp()
+        self.spatial.set_capabilities("aster", {})
+
+    def test_reading_does_not_take_her_off_the_window_she_sits_on(self):
+        self.use(Prefer("window"))
+        self.do("quiet_sit")
+        [sit] = self.sent
+        self.assertEqual(sit["target"]["window_id"], 101)
+        for _ in range(8):
+            self.step(1, activity="reading")
+        self.assertEqual([m for m in self.sent if m["type"] == "sit" and m["target"] is None], [])
+        self.assertIn(sit["behavior_id"], self.spatial.active)
+
+    def test_an_answer_held_back_gives_way_to_the_next(self):
+        sit = director._spec("sit", None, "user", "activity:reading", 1, director.POSTURE, ("target_gone", "user_drag"),
+                             0.2, 300.0, variant="read")
+        self.spatial.director._latch(sit, "stale", self.now)
+        for _ in range(8):
+            self.step(1, activity="reading")
+        self.assertIn("observe", [m["type"] for m in self.sent])
+
+    def test_a_sit_variant_the_host_does_not_report_falls_back_to_the_plain_sit(self):
+        self.spatial.set_capabilities("aster", {"sit": None, "sit/tea": "unavailable"})
+        self.use(Prefer())
+        self.do("tea")
+        [sit] = self.sent
+        self.assertNotIn("variant", sit)
+
+
+class EdgeWalkTest(DirectedCase):
+    def test_an_edge_walk_rejected_busy_does_not_park_her_and_goes_again(self):
+        self.busy = {"short_walk"}
+        self.enter("quiet")
+        for _ in range(3):
+            self.step(1)
+        [walk] = self.sent
+        self.assertEqual(self.receipts(walk["behavior_id"]), [("rejected", "busy")])
+        self.assertFalse(self.spatial.diag()["parked"])
+        self.busy = set()
+        for _ in range(12):
+            self.step(1)
+        self.assertEqual(len([m for m in self.sent if m["type"] == "short_walk"]), 2)
+
+    def test_seated_by_the_chooser_alone_she_does_not_walk_to_the_edge(self):
+        self.spatial.posture = lambda: "sit"
+        self.enter("quiet")
+        for _ in range(3):
+            self.step(1)
+        self.assertEqual(self.sent, [])
+        self.assertTrue(self.spatial.diag()["parked"])
+
+
+class ReceiptLevelTest(DirectedCase):
+    def test_a_blocked_walk_sends_nothing_in_its_place_while_her_body_is_held(self):
+        self.use(Prefer("window"))
+        self.do("walk")
+        [walk] = self.sent
+        self.spatial.body_state.update(body("drag"))
+        self.receipt(walk["behavior_id"], "blocked", "no_room")
+        self.assertEqual(self.sent, [walk])
+
+
+class NeedsUserTest(DirectedCase):
+    def test_a_session_that_needs_the_user_is_attended_whatever_state_her_body_shows(self):
+        self.step(1, session="codex:A", state="done", related=["codex:A"], needs_user=True)
+        self.assertEqual(self.spatial.director.level, "attend")
 
 
 if __name__ == "__main__":
