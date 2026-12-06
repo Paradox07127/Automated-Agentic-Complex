@@ -111,7 +111,7 @@ class Bindings:
                 package = self.repository.voice(cid)
                 if package is not None:
                     voice = {"provider": self.voice_provider, "voice_id": package[0], "language": package[1],
-                             "source": "package"}
+                             "source": "package", "package": cid}
                 elif self.voice_provider in INTERFACE_FIELDS and self.voice_provider in record:
                     # A character without a package voice speaks on the interface voice the user set; its text
                     # language is the reference clip's, or zh where the interface names none.
@@ -128,6 +128,12 @@ class Bindings:
     def voice(self, cid):
         voice = self.effective(cid)["voice"]
         return None if voice is None else (voice["voice_id"], voice["language"])
+
+    def package(self, cid):
+        """The id of the package whose voice model speaks cid: her own while she speaks her package's voice, else
+        None."""
+        voice = self.effective(cid)["voice"]
+        return None if voice is None else voice.get("package")
 
     def provider(self, cid):
         """The TTS engine provider that speaks cid, the same for every character."""

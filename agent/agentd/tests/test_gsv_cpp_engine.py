@@ -180,7 +180,7 @@ class Ready:
 
 
 def clause(voice="voiced"):
-    return ClauseRequest("你好。", voice, "zh", {}, None, int(time.time() * 1000) + 60000, {})
+    return ClauseRequest("你好。", voice, "zh", {}, None, int(time.time() * 1000) + 60000, {}, package="voiced")
 
 
 class EngineTest(Case):
@@ -189,7 +189,7 @@ class EngineTest(Case):
                               library_dir=self.repository.catalog.parent, state_dir=self.state_dir,
                               env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU, **env})
         self.addCleanup(procs.stop)
-        relay = SpeechRelay(None, epoch=1, character="voiced", language="zh",
+        relay = SpeechRelay(None, epoch=1, character="voiced", language="zh", package="voiced",
                             engine=lambda relay: GsvCppEngine(self.base, procs, self.repository, variant))
         voice = EngineVoice(relay, base=self.base, processes=procs)
         relay.on_event = lambda kind, speech_id, attrs: voice.on_speech(kind, attrs)
@@ -233,7 +233,7 @@ class EngineTest(Case):
     def test_warm_speaks_one_short_line_in_the_voice_once_the_processes_are_ready(self):
         procs, relay, voice = self.make()
         procs.start()
-        relay.engine.warm("voiced", "zh")
+        relay.engine.warm("voiced", "zh", "voiced")
         [tts] = self.records("tts")
         self.assertEqual((tts["body"]["text"], tts["body"]["voice"], tts["body"]["stream"]),
                          ("你好。", self.voice_name(), True))
@@ -241,13 +241,13 @@ class EngineTest(Case):
 
     def test_warm_on_stopped_processes_starts_nothing(self):
         procs, relay, voice = self.make()
-        relay.engine.warm("voiced", "zh")
+        relay.engine.warm("voiced", "zh", "voiced")
         self.assertEqual((procs.status().state, self.records("tts")), (STOPPED, []))
 
     def test_close_ends_a_warm_under_way_and_its_processes(self):
         procs, relay, voice = self.make()
         procs.start()
-        warm = threading.Thread(target=relay.engine.warm, args=("voiced", "zh"), daemon=True)
+        warm = threading.Thread(target=relay.engine.warm, args=("voiced", "zh", "voiced"), daemon=True)
         warm.start()
         voice.close()
         warm.join(10)
@@ -329,9 +329,9 @@ class EngineTest(Case):
         self.assertEqual((lines[-1]["event"], lines[-1].get("reason")), ("cancelled", "error"),
                          "the first segment's audio is not the whole clause")
 
-    def test_a_voice_without_a_model_leaves_the_line_text_only(self):
+    def test_a_user_s_voice_without_a_package_model_leaves_the_line_text_only(self):
         procs, relay, voice = self.make()
-        relay.character = "voice_a"
+        relay.character, relay.package = "voiced", None
         relay.speak("line-1", "你好")
         support.until(self, lambda: voice.state().reason == "no_voice_model")
         self.assertEqual(procs.status().state, STOPPED)
@@ -372,7 +372,7 @@ class RegistrationTest(Case):
         self.assertNotEqual(after["ar"], before["ar"])
         self.assertTrue(Path(after["ar"]).is_file())
 
-    def test_the_package_whose_id_is_the_voice_wins_over_another_with_the_same_voice(self):
+    def test_each_package_naming_the_same_voice_has_its_own_model(self):
         def change(definition, copy):
             definition["id"] = "another"
             definition["source_identity"]["character_id"] = "another"
@@ -381,8 +381,20 @@ class RegistrationTest(Case):
         model = voice_model(self.repository, "voiced", "zh", "v5turbo")
         self.assertEqual(model.character, "voiced")
         self.assertEqual(model.ar, self.model_entry()[0].resolve(self.model_entry()[1]["ar"]))
+        other = self.repository.package("another")
+        self.assertEqual(voice_model(self.repository, "another", "zh", "v5turbo").ar,
+                         other.resolve(other.components["voice"]["model"]["languages"]["zh"]["ar"]))
 
-    def test_no_model_for_another_voice_or_language(self):
+    def test_a_package_whose_voice_names_no_package_has_its_own_model(self):
+        def change(definition, copy):
+            definition["id"] = definition["source_identity"]["character_id"] = "pelica"
+            definition["components"]["voice"]["character"] = "perlica"
+        self.install_copy(change)
+        self.assertEqual(voice_model(self.repository, "pelica", "zh", "v5turbo").character, "pelica")
+        self.assertIsNone(voice_model(self.repository, "perlica", "zh", "v5turbo"), "a voice name finds nothing")
+
+    def test_no_model_for_no_package_another_package_or_language(self):
+        self.assertIsNone(voice_model(self.repository, None, "zh", "v5turbo"))
         self.assertIsNone(voice_model(self.repository, "voice_a", "zh", "v5turbo"))
         self.assertIsNone(voice_model(self.repository, "voiced", "ja", "v5turbo"))
 
@@ -423,7 +435,7 @@ class StreamTest(Case):
 
     def test_warm_on_ready_processes_does_not_start_them(self):
         server, processes, engine = self.engine(wav_header() + bytes(4800))
-        engine.warm("voiced", "zh")
+        engine.warm("voiced", "zh", "voiced")
         self.assertEqual(processes.starts, 0, "no supervisor start")
         self.assertEqual(server.requests, [("GET", f"/set_gpt_weights?weights_path={self.voice_name()}"),
                                            ("GET", "/metrics"), ("POST", "/tts"), ("GET", "/metrics")])
@@ -499,7 +511,8 @@ class ProviderTest(Case):
 
     def test_the_global_provider_speaks_for_every_character_whatever_her_package_carries(self):
         self.assertEqual(self.bindings("gsv_remote").effective("voiced")["voice"],
-                         {"provider": "gsv_remote", "voice_id": "voiced", "language": "zh", "source": "package"})
+                         {"provider": "gsv_remote", "voice_id": "voiced", "language": "zh", "source": "package",
+                          "package": "voiced"})
         self.assertEqual(self.bindings("gsv_cpp", Repository()).provider("aster"), "gsv_cpp", "a package without a model")
         bindings = self.bindings()
         bindings.set_voice("voiced", "uploaded", "zh")
@@ -728,7 +741,8 @@ class SwitchTest(Case):
         self.assertTrue(self.server.set_character("another"))
         relay = self.server.speech
         server = Server(self, wav_header() + bytes(4800))
-        request = ClauseRequest("你好。", relay.character, relay.language, {}, None, int(time.time() * 1000) + 60000, {})
+        request = ClauseRequest("你好。", relay.character, relay.language, {}, None, int(time.time() * 1000) + 60000, {},
+                                package=relay.package)
         stream = gsv_cpp._Stream(relay.engine, request, Ready(server.url).status())
         self.addCleanup(stream.close)
         next(stream)
@@ -738,6 +752,43 @@ class SwitchTest(Case):
                                                                     ["zh"]["ar"])))
         self.assertNotEqual(manifest["ar"], plain_path(self.model_entry()[0].resolve(self.model_entry()[1]["ar"])))
         self.assertIn(("GET", "/set_gpt_weights?weights_path=another-zh-v5turbo-1.0.0"), server.requests)
+
+    def install_voice(self, cid, voice):
+        """Installs a copy of the fixture as package cid whose voice is named voice."""
+        def change(definition, copy):
+            definition["id"] = definition["source_identity"]["character_id"] = cid
+            definition["components"]["voice"]["character"] = voice
+        self.install_copy(change)
+
+    def loaded(self):
+        """The voices gsv_server is asked to load for one line of the on-screen character's; [] when none."""
+        server = Server(self, wav_header() + bytes(4800))
+        self.server.voice_tuning = VoiceTuning(self.state_dir)
+        self.server.speech.engine.processes = Ready(server.url)
+        self.server.speech.speak("line-1", "你好。")
+        support.until(self, lambda: ("POST", "/tts") in server.requests
+                      or self.server.voice.state().reason == "no_voice_model")
+        return [path.split("=", 1)[1] for method, path in server.requests if path.startswith("/set_gpt_weights")]
+
+    def test_a_package_whose_voice_names_no_package_speaks_its_own_model(self):
+        self.install_voice("pelica", "perlica")
+        self.start("pelica")
+        self.assertEqual(self.server.bindings.voice("pelica"), ("perlica", "zh"), "the voice keeps its name")
+        self.assertEqual(self.loaded(), ["pelica-zh-v5turbo-1.0.0"])
+
+    def test_two_packages_naming_one_voice_each_speak_their_own_model(self):
+        self.install_voice("pelica", "perlica")
+        self.install_voice("pelica_b", "perlica")
+        self.start("pelica")
+        self.assertEqual(self.loaded(), ["pelica-zh-v5turbo-1.0.0"])
+        self.assertTrue(self.server.set_character("pelica_b"))
+        self.assertEqual(self.loaded(), ["pelica_b-zh-v5turbo-1.0.0"])
+
+    def test_a_package_whose_id_is_another_s_voice_name_does_not_take_its_voice(self):
+        self.install_voice("pelica", "perlica")
+        self.install_voice("perlica", "perlica")
+        self.start("pelica")
+        self.assertEqual(self.loaded(), ["pelica-zh-v5turbo-1.0.0"])
 
     def test_a_switch_between_gsv_cpp_characters_keeps_the_voice(self):
         old = self.start("voiced")

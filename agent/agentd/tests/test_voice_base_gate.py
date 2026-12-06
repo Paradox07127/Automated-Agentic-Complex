@@ -118,6 +118,9 @@ class Bindings:
     def voice(self, character):
         return ("voice_a", "zh")
 
+    def package(self, character):
+        return character
+
     def provider(self, character):
         return "fake_local"
 

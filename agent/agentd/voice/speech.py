@@ -132,9 +132,10 @@ def request_stream(conn, base, token, body):
 
 class SpeechRelay:
     def __init__(self, tts_url, epoch, character, language, buffer=512, clock=time.monotonic, token=None,
-                 ensurer=None, engine=None):
+                 ensurer=None, engine=None, package=None):
         """tts_url: the remote TTS service's address; None for an engine that runs here, which has none.
         character, language: the TTS voice of the character on screen (its card's tts block).
+        package: the id of the package whose voice model speaks her; None for a user's voice.
         token: the TTS service's bearer token; None sends no Authorization header.
         ensurer: a ServiceEnsurer that starts the TTS when it is unreachable; None reports unreachable at once.
         engine: callable(relay) -> the Engine that synthesizes each clause; GsvRemoteEngine when None."""
@@ -147,7 +148,7 @@ class SpeechRelay:
             self.scheme = parts.scheme
             self.host, self.port, self.base = parts.hostname, port(parts), parts.path.rstrip("/")
         self.epoch = str(epoch)
-        self.character, self.language = character, language
+        self.character, self.language, self.package = character, language, package
         self.token = token
         self.ensurer = ensurer
         self.lines = Feed(buffer)  # C2 lines for /speech; its seq is their stream_seq
@@ -499,7 +500,7 @@ class SpeechRelay:
         spoken = spoken_zh(text) if (text_language or self.language or "").startswith("zh") else text
         request = ClauseRequest(spoken, self.character, self.language, ids, speech.v2,
                                 int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {}, text_language,
-                                self.on_screen() if self.on_screen else None)
+                                self.on_screen() if self.on_screen else None, self.package)
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, "empty_stream"
         stream = self.engine.synthesize_clause(request)
         with self._lock:

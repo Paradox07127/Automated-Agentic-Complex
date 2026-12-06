@@ -153,6 +153,7 @@ class CharacterSwitchMixin:
         voice = self.characters.voice(cid) if bindings is None else bindings.voice(cid)
         if voice is not None:
             speaker, language = voice
+            package = cid if bindings is None else bindings.package(cid)
         done = None
         if switch_id is not None:
             now = self.clock()
@@ -186,7 +187,7 @@ class CharacterSwitchMixin:
                 next_mouth.history = window
                 self._line_entries.update(turns)
             if voice is not None and self.speech is not None:
-                self.speech.character, self.speech.language = speaker, language
+                self.speech.character, self.speech.language, self.speech.package = speaker, language, package
             self.character = cid
             if done is not None:
                 self.character_generation = done["character_generation"]

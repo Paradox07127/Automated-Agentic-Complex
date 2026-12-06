@@ -43,11 +43,12 @@ def relay_url(relay):
     return f"{relay.scheme}://{host}:{relay.port}{relay.base}"
 
 
-def clause(relay, text, voice, language, tuning, character):
-    """A ClauseRequest of text that reaches no renderer, in voice and language for character."""
+def clause(relay, text, voice, language, tuning, character, package):
+    """A ClauseRequest of text that reaches no renderer, in voice and language of package's voice model for
+    character."""
     ids = {"session_epoch": relay.epoch, "turn_id": secrets.token_hex(6), "speech_id": secrets.token_hex(6)}
     return ClauseRequest(text, voice, language, ids, None, int(time.time() * 1000) + EXPIRES_MS, tuning,
-                         character=character)
+                         character=character, package=package)
 
 
 def engine_check(relay, character):
@@ -57,7 +58,7 @@ def engine_check(relay, character):
         return {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": why}
     return synthesized(relay.engine, clause(relay, {"en": "Hello.", "ja": "こんにちは。"}.get(relay.language, "你好。"),
                                             relay.character, relay.language, relay.tuning() if relay.tuning else {},
-                                            character))
+                                            character, relay.package))
 
 
 class SpeechMixin:
@@ -333,7 +334,7 @@ class SpeechMixin:
         if voice is None:
             found, reason = [], "no_voice"
         elif provider == "gsv_cpp":
-            profile = package_profile(bindings.repository, *voice, self.server.gsv_variant)
+            profile = package_profile(bindings.repository, bindings.package(cid), voice[1], self.server.gsv_variant)
             found, reason = [] if profile is None else [profile], None
         elif provider != "gsv_remote":  # the interfaces list no profiles
             found, reason = [], None
@@ -412,7 +413,7 @@ class SpeechMixin:
         reason = unsupported(bindings, cid)
         if reason is not None:
             return self._json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": reason})
-        self._json(200, engine_preview(relay.engine, clause(relay, text, *voice, fields, cid)))
+        self._json(200, engine_preview(relay.engine, clause(relay, text, *voice, fields, cid, bindings.package(cid))))
 
     def _voice_packs(self, body):
         """Upload a voice pack to the TTS service and bind the character to it; NDJSON progress, then one result."""
@@ -458,7 +459,7 @@ class SpeechMixin:
             with self.server._switch_lock:  # a switch reads the binding, then sets the relay's voice, under it
                 bindings.set_voice(cid, bound["voice_id"], bound["language"])
                 if cid == self.server.character:
-                    relay.character, relay.language = bound["voice_id"], bound["language"]
+                    relay.character, relay.language, relay.package = bound["voice_id"], bound["language"], None
                     self.server.character_voice_enabled = True
             result = {"event": "result", "ok": True, "voice_id": voice_id, "version": version, "languages": languages,
                       "bound": bound}
@@ -480,7 +481,8 @@ class SpeechMixin:
         if voice is None:
             return self._json(409, {"error": "no_voice"})
         if provider == "gsv_cpp":  # the package's reference clip of the language the id names
-            model = voice_model(bindings.repository, voice[0], query["id"], self.server.gsv_variant)
+            model = voice_model(bindings.repository, bindings.package(query["character"]), query["id"],
+                                self.server.gsv_variant)
             if model is None:
                 return self._json(404, {"error": "no_reference"})
             error, reply = wav_reply(model.reference.read_bytes())

@@ -293,7 +293,7 @@ class BindingsTest(BindingCase):
                 self.assertEqual(self.bindings.effective(cid), {
                     "character_id": cid, "revision": 0,
                     "voice": None if voice is None else {"provider": "gsv_remote", "voice_id": voice[0],
-                                                         "language": voice[1], "source": "package"},
+                                                         "language": voice[1], "source": "package", "package": cid},
                     "motion": {"driver": "game", "source": "global"},
                     "persona": {"overrides": {}, "source": "package"}})
         self.settings.update({"backend": "generated"})
@@ -354,9 +354,12 @@ class BindingsTest(BindingCase):
                 self.assertEqual(loaded.effective("aster")["voice"],
                                  {"provider": provider, "voice_id": "custom", "language": "ja", "source": "user"})
                 self.assertEqual(loaded.effective("birch")["voice"],
-                                 {"provider": provider, "voice_id": "si", "language": "zh", "source": "package"})
+                                 {"provider": provider, "voice_id": "si", "language": "zh", "source": "package",
+                                  "package": "birch"})
                 self.assertEqual([loaded.provider(cid) for cid in ("aster", "birch", "cedar")], [provider] * 3)
                 self.assertEqual(loaded.voice("aster"), ("custom", "ja"))
+                self.assertEqual((loaded.package("aster"), loaded.package("birch")), (None, "birch"),
+                                 "her package's model speaks only her package's voice, whatever it is named")
 
     def test_interface_voices_are_saved_per_character_as_the_next_revision(self):
         from character.binding import Bindings

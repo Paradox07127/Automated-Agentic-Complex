@@ -189,7 +189,8 @@ class EngineVoice(VoiceProvider):
         with self._warm_lock:
             if not self._closed and self.base.state().name == "ready" and self.speech.character is not None:
                 self.processes.start()
-                threading.Thread(target=self.speech.engine.warm, args=(self.speech.character, self.speech.language),
+                threading.Thread(target=self.speech.engine.warm,
+                                 args=(self.speech.character, self.speech.language, self.speech.package),
                                  name="gsv-cpp-warm", daemon=True).start()
 
     def close(self):
@@ -361,7 +362,7 @@ def make_provider(args, bindings, character, epoch, token):
     elif provider == "openai_speech":
         engine = lambda relay: OpenAiSpeechEngine(relay, bindings.openai_voice)  # noqa: E731
     speech = SpeechRelay(None if local else getattr(args, f"{service}_url"), epoch, character=voice, language=language,
-                         token=token, ensurer=ensurer, engine=engine)
+                         token=token, ensurer=ensurer, engine=engine, package=bindings.package(character))
     made = EngineVoice(speech, ensurer, base=base, processes=processes)
     if local:
         made.warm()

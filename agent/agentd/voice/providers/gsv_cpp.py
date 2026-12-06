@@ -64,34 +64,28 @@ class VoiceModel:
         return f"{self.character}-{self.language}-{self.variant}-{self.package_version}"
 
 
-def voice_model(repository, voice, language, variant):
-    """The VoiceModel on the variant's base model of the package whose voice component speaks as voice with a model in
-    language: the package whose id is voice, else the only other available one; None when none or several do. Both
-    variants run one AR (their base models extract the same semantic tokens), so the package's own variant is not
-    read."""
-    def model(cid):
-        package = repository.package(cid)
-        component = package.components.get("voice")
-        if not component or component["character"] != voice or "model" not in component:
-            return None
-        entry = component["model"]["languages"].get(language)
-        if entry is None:
-            return None
-        return VoiceModel(package.id, language, package.version, variant,
-                          package.resolve(entry["ar"]), package.resolve(entry["reference"]),
-                          entry["reference"]["text"])
-    ids = repository.ids()
-    if voice in ids and repository.available(voice) and (own := model(voice)) is not None:
-        return own
-    others = [found for cid in ids if cid != voice and repository.available(cid) and (found := model(cid)) is not None]
-    return others[0] if len(others) == 1 else None
+def voice_model(repository, package, language, variant):
+    """The VoiceModel on the variant's base model of the voice model in language of the available package whose id is
+    package, whatever its voice is named; None for package None or without such a model. Both variants run one AR
+    (their base models extract the same semantic tokens), so the package's own variant is not read."""
+    if package is None or not repository.available(package):
+        return None
+    found = repository.package(package)
+    component = found.components.get("voice")
+    if not component or "model" not in component:
+        return None
+    entry = component["model"]["languages"].get(language)
+    if entry is None:
+        return None
+    return VoiceModel(found.id, language, found.version, variant, found.resolve(entry["ar"]),
+                      found.resolve(entry["reference"]), entry["reference"]["text"])
 
 
-def package_profile(repository, voice, language, variant):
-    """The voice tab's profile of the package model voice_model() finds for voice in language on variant: the variant,
-    the inference values this engine runs it with, and one reference clip per language of the model, its id the
+def package_profile(repository, package, language, variant):
+    """The voice tab's profile of package's model voice_model() finds in language on variant: the variant, the
+    inference values this engine runs it with, and one reference clip per language of the model, its id the
     language; None without such a model."""
-    model = voice_model(repository, voice, language, variant)
+    model = voice_model(repository, package, language, variant)
     if model is None:
         return None
     package = repository.package(model.character)
@@ -136,18 +130,19 @@ class GsvCppEngine:
     def synthesize_clause(self, request):
         return _Stream(self, request)
 
-    def warm(self, voice, language):
-        """Once the processes started ahead of a line are ready, one short line in voice and language whose audio
-        is dropped, so the first real line finds the voice loaded, its reference encoded and the GPU pipelines built.
-        Starts nothing; returns when the processes stop or fail first, or the line fails."""
+    def warm(self, voice, language, package):
+        """Once the processes started ahead of a line are ready, one short line in voice and language of package's
+        voice model whose audio is dropped, so the first real line finds the voice loaded, its reference encoded and
+        the GPU pipelines built. Starts nothing; returns when the processes stop or fail first, or the line fails."""
         status = self.processes.wait_for(lambda s: s.state in (READY, FAILED, STOPPED), None)
         if status.state != READY:
             return
-        model = voice_model(self.repository, voice, language, self.variant)
+        model = voice_model(self.repository, package, language, self.variant)
         if model is None:
             return
         text = WARM_TEXTS.get(language, model.reference_text)
-        stream = _Stream(self, ClauseRequest(text, voice, language, {}, None, int(time.time() * 1000), {}), status)
+        stream = _Stream(self, ClauseRequest(text, voice, language, {}, None, int(time.time() * 1000), {},
+                                             package=package), status)
         try:
             for _ in stream:
                 pass
@@ -278,7 +273,7 @@ class _Stream(ClauseStream):
         """The /tts stream past its WAV header, after the voice is registered, the processes are ready and gsv_server
         has switched to the voice; None when closed first."""
         request, engine = self.request, self.engine
-        model = voice_model(engine.repository, request.voice, request.language, engine.variant)
+        model = voice_model(engine.repository, request.package, request.language, engine.variant)
         if model is None:
             raise EngineError("no_voice_model")
         name = register(engine.base.root, model)

@@ -204,6 +204,9 @@ class Repository:
     def voice(self, character):
         return self.voices.get(character)
 
+    def package(self, character):
+        return character if character in self.voices else None
+
     def provider(self, character):
         return self.providers.get(character, "gsv_remote")
 
@@ -559,7 +562,7 @@ class MakeLocalProviderTest(unittest.TestCase):
         args = Namespace(character="aster", tts_url=None, tts_ensure_host=None, tts_ensure_script=None,
                          gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"), gsv_variant="v5turbo")
-        bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: voice,
+        bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: voice, package=lambda c: c,
                              repository=model_repository(tmp / "library" / "current.json"))
         self.warm =self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
         with mock.patch.object(voice_provider, "BaseModel", lambda root, manifest: base), \
@@ -571,7 +574,7 @@ class MakeLocalProviderTest(unittest.TestCase):
     def test_a_ready_base_starts_the_processes_once_the_provider_is_built(self):
         voice = self.provider(FakeBase("ready"))
         self.assertEqual(voice.processes.starts, 1)
-        support.until(self, lambda: self.warm.call_args_list == [mock.call("voice_a", "zh")])
+        support.until(self, lambda: self.warm.call_args_list == [mock.call("voice_a", "zh", "aster")])
         voice.close()
         self.assertEqual(voice.processes.stops, 1)
 
@@ -588,7 +591,7 @@ class MakeLocalProviderTest(unittest.TestCase):
                 support.until(self, lambda: voice.processes.starts == 1)
                 voice._base_watch.join(5)
                 self.assertEqual(voice.processes.starts, 1)
-                support.until(self, lambda: self.warm.call_args_list == [mock.call("voice_a", "zh")])
+                support.until(self, lambda: self.warm.call_args_list == [mock.call("voice_a", "zh", "aster")])
 
     def test_a_character_without_a_voice_is_text_only_and_starts_nothing(self):
         voice = self.provider(FakeBase("ready"), voice=None)
@@ -611,7 +614,7 @@ class MakeLocalProviderTest(unittest.TestCase):
         args = Namespace(character="aster", tts_url=None, tts_ensure_host=None, tts_ensure_script=None,
                          gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"), gsv_variant="v5turbo")
-        bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: ("voice_a", "zh"),
+        bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: ("voice_a", "zh"), package=lambda c: c,
                              repository=model_repository(tmp / "library" / "current.json"))
         with mock.patch.object(voice_provider.paths, "local_support_dir", lambda: tmp):
             voice = make_provider(args, bindings, "aster", 7, None)
