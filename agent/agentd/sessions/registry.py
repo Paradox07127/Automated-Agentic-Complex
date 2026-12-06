@@ -300,9 +300,10 @@ class Registry:
             self.cv.notify_all()
             return self.intent_seq
 
-    def wait_for_intent(self, seq, timeout):
+    def wait_for_intent(self, seq, timeout, until=None):
+        """until: checked under the lock, so a change its notifier makes before notify_all is never missed."""
         with self.cv:
-            if self.intent_seq <= seq:
+            if self.intent_seq <= seq and not (until is not None and until()):
                 self.cv.wait(timeout)
 
     # State machine.

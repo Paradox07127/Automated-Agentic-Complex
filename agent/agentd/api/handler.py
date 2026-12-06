@@ -519,9 +519,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                         **({} if reactions is None else {"reactions": reactions})}
 
         # The avatar host asks for /speech once per /events connection: a voice that comes up later ends this one.
-        voiceless = self.server.speech is None
-        self._sse(intents, registry.wait_for_intent, snapshot=current,
-                  until=(lambda: self.server.speech is not None) if voiceless else None)
+        until = (lambda: self.server.speech is not None) if self.server.speech is None else None
+        self._sse(intents, lambda seq, timeout: registry.wait_for_intent(seq, timeout, until), snapshot=current, until=until)
 
     # POST actions; all but the two below get the body _post read
 
