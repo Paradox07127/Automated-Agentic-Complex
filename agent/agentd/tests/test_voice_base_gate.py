@@ -1,6 +1,6 @@
-"""An engine that runs from the shared TTS base model: until the base is ready her lines are text only, the first one
-starts its download, the voice state reports its progress or failure, and GET /voice/base and POST /voice/base/retry
-read and restart it."""
+"""An engine that runs from the shared TTS base model: until the base is ready her lines are text only, the voice state
+asks for its download while it is absent and reports its progress or failure, and GET /voice/base and
+POST /voice/base/retry read and start it."""
 from argparse import Namespace
 import http.client
 import json
@@ -19,8 +19,9 @@ from voice import voice_provider  # noqa: E402
 from voice.base_model import BaseModel, Manifest, ManifestFile, State  # noqa: E402
 from voice.voice_provider import EngineVoice, NoVoice, make_provider  # noqa: E402
 
-MANIFEST = Manifest("v1", (ManifestFile("a.bin", "https://example.invalid/a", "0" * 64, 600),
-                           ManifestFile("b.bin", "https://example.invalid/b", "0" * 64, 400)))
+MANIFEST = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", "0" * 64, 600),
+                           ManifestFile("b.bin", "https://github.com/b", "0" * 64, 300),
+                           ManifestFile("c.bin", "https://huggingface.co/c", "0" * 64, 100)))
 
 
 class FakeBase:
@@ -51,22 +52,29 @@ class BaseGateTest(unittest.TestCase):
         self.assertTrue(voice.voiced())
         self.assertNotIn("fraction", voice.state().wire(voice.clock()))
 
-    def test_a_missing_base_holds_lines_and_starts_its_download_once(self):
+    def test_a_missing_base_holds_lines_and_asks_for_its_download(self):
         base = FakeBase()
         voice = base_voice(base)
+        self.assertEqual(voice.state().wire(voice.clock()),
+                         {"provider": "remote-ws", "state": "cold", "reason": "base_absent", "retry_after_s": None,
+                          "bytes_total": 1000, "sources": ["github.com", "huggingface.co"]})
         self.assertFalse(voice.voiced())
-        self.assertFalse(voice.voiced())  # downloading now
+        self.assertFalse(voice.voiced())
+        self.assertEqual(base.starts, 0, "a held line does not start the download")
+        self.assertEqual(voice.state().reason, "base_absent")
+        voice.retry_base()
         self.assertEqual(base.starts, 1)
         base.now = State("failed", reason="download:a.bin")
         support.until(self, lambda: voice.state().reason == "base_failed:download:a.bin")
         self.assertFalse(voice.voiced())
         self.assertEqual(base.starts, 1, "only the retry starts a failed download again")
+        self.assertNotIn("bytes_total", voice.state().wire(voice.clock()))
 
     def test_the_state_reports_progress_then_ready(self):
         base = FakeBase()
         voice, changes = base_voice(base), []
         voice.on_change = changes.append
-        voice.voiced()
+        voice.retry_base()
         base.now = State("downloading", fraction=0.4)
         wire = support.until(self, lambda: (w := voice.state().wire(voice.clock())).get("fraction") == 0.4 and w)
         self.assertEqual((wire["state"], wire["reason"]), ("cold", "base_downloading"))
@@ -184,8 +192,9 @@ class ServerBaseGateTest(FeedServerCase):
 
     def test_lines_are_text_only_until_the_base_is_ready(self):
         _, first = self.said("你好")
-        self.assertEqual(self.base.starts, 1)
+        self.assertEqual((self.base.starts, self.server.voice.state().reason), (0, "base_absent"))
         self.assertEqual({line["speak"] for line in first}, {False})
+        self.assertEqual(self.request("POST", "/voice/base/retry")[1]["state"], "downloading")
         self.base.now = State("downloading", fraction=0.4)
         self.said("还在吗")
         self.assertEqual((self.base.starts, self.spoken()), (1, []))
@@ -204,7 +213,7 @@ class ServerBaseGateTest(FeedServerCase):
 
     def test_announcements_are_text_only_until_the_base_is_ready(self):
         self.announce("dispatch_done", "任务完成了")
-        self.assertEqual((self.base.starts, self.spoken(), self.text_lines()), (1, [], []))
+        self.assertEqual((self.base.starts, self.spoken(), self.text_lines()), (0, [], []))
         seq = self.announce("reminder_due", "日程提醒：喝水")
         self.assertEqual(self.spoken(), [])
         self.assertEqual(self.text_lines(), [(f"announce-{seq}", "started"), (f"announce-{seq}", "ended")])

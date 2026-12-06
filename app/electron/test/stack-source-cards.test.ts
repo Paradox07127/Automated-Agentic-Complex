@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Cancel, EventSource, StreamEvent } from '../src/common/page.ts';
+import { voiceBaseCard } from '../src/common/stack-cards.ts';
 import { type Notify, type SystemNote, StackDecisions, StackSource } from '../src/common/stack-source.ts';
 
 type Json = Record<string, unknown>;
@@ -886,6 +887,39 @@ test('StackSourceTests.testTheVoiceBaseCardFollowsTheVoiceState', () => {
   // The push-to-talk hint is its own card.
   h.source.setVoiceBase(wire('base_downloading', 0.5));
   h.source.setVoiceHint({ kind: 'micDenied' });
+  assert.equal(h.card('voice-base')!.phase, 'downloading');
+});
+
+test('StackSourceTests.testTheVoiceBaseAskSaysSizeAndSourcesAndStaysAwayOnceClosed', () => {
+  const h = new Harness();
+  h.listen();
+  const ask = (bytes_total: number, sources = ['github.com', 'huggingface.co']) => ({ provider: 'local-gsv', state: 'cold',
+    reason: 'base_absent', retry_after_s: null, bytes_total, sources });
+  h.source.setVoiceBase(ask(2_636_117_526));
+  assert.deepEqual(h.card('voice-base'), { id: 'voice-base', kind: 'notice', variant: 'voice', phase: 'download_ask',
+    title: '要下载语音合成模型', text: '约 2.6 GB，来自 GitHub、Hugging Face。下载前角色只用文字回复。', at: h.now });
+  for (const [bytes, sources, text] of [
+    [3_452_609_270, ['huggingface.co'], '约 3.5 GB，来自 Hugging Face。'],
+    [816_491_744, ['example.org', 'github.com'], '约 816 MB，来自 example.org、GitHub。'],
+    [52_428_800, ['huggingface.co'], '约 52 MB，来自 Hugging Face。'],
+  ] as const) {
+    assert.equal(voiceBaseCard(ask(bytes, [...sources]))!.text, `${text}下载前角色只用文字回复。`);
+  }
+  // It stays until the user acts.
+  h.now += 600_000;
+  h.source.sweep();
+  assert.equal(h.card('voice-base')!.phase, 'download_ask');
+  // 以后再说: it goes to history and stays away while agentd asks for the same download.
+  assert.ok(h.source.collapse('voice-base'));
+  assert.equal(h.card('voice-base'), undefined);
+  assert.equal(h.history[0]!.title, '要下载语音合成模型');
+  h.source.setVoiceBase(ask(2_636_117_526));
+  assert.equal(h.card('voice-base'), undefined);
+  // Another variant's size asks again.
+  h.source.setVoiceBase(ask(3_452_609_270));
+  assert.equal(h.card('voice-base')!.text, '约 3.5 GB，来自 GitHub、Hugging Face。下载前角色只用文字回复。');
+  // 下载 turns it into the download.
+  h.source.setVoiceBase({ provider: 'local-gsv', state: 'cold', reason: 'base_downloading', retry_after_s: null, fraction: 0 });
   assert.equal(h.card('voice-base')!.phase, 'downloading');
 });
 

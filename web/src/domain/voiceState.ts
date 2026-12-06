@@ -96,8 +96,10 @@ export function voiceInterface(provider: unknown): VoiceInterface | null {
   return null;
 }
 
-/** The synthesis' lamp: ready or cold is ok, a probe or the base model download waits, anything that keeps it silent is broken. */
+/** The synthesis' lamp: ready or cold is ok, a probe or the base model, absent or downloading, waits, anything that keeps it
+ *  silent is broken. */
 export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, string] {
+  if (v.state === 'cold' && v.reason === 'base_absent') return ['waiting', '底模未下载'];
   if (v.state === 'cold' && v.reason === 'base_downloading') return ['waiting', '底模下载中'];
   if (v.state === 'ready' || v.state === 'cold') return ['ok', TEXT[v.state]];
   if (v.state === 'unknown' || v.state === 'probing') return ['waiting', TEXT.probing];
@@ -123,6 +125,7 @@ export function voiceText(state: VoiceState, retryLeft: number | null, reason?: 
     if (!reason || reason === 'not_configured') return TEXT.off;
     return UNSUPPORTED[reason] ? `不支持：${UNSUPPORTED[reason]}` : `启动失败：${ttsText(reason)}`;
   }
+  if (state === 'cold' && reason === 'base_absent') return '底模未下载';
   if (state === 'cold' && reason === 'base_downloading') return '底模下载中';
   if (state !== 'unreachable') return TEXT[state];
   const text = reason ? `${TEXT.unreachable}：${ttsText(reason)}` : TEXT.unreachable;
@@ -133,8 +136,18 @@ const SHORT: Record<VoiceState, string> = { unknown: '检测中', probing: '检�
 
 /** The state in a word or two for a one-line status cell; an off voice that was configured is 启动失败, one ruled out 不支持. */
 export function voiceShort(state: VoiceState, reason?: string | null): string {
+  if (state === 'cold' && reason === 'base_absent') return '未下载底模';
   if (state === 'cold' && reason === 'base_downloading') return '下载底模';
   if (state === 'off' && reason === 'plugin_off') return '已关闭';
   if (state === 'off' && reason && UNSUPPORTED[reason] && reason !== 'not_configured') return '不支持';
   return state === 'off' && reason && reason !== 'not_configured' ? '启动失败' : SHORT[state];
+}
+
+/** The base model's download hosts (agentd's `sources`) in words; any other host as is. */
+const BASE_SOURCES: Readonly<Record<string, string>> = { 'huggingface.co': 'Hugging Face', 'github.com': 'GitHub' };
+
+/** What the absent base model's download takes, from agentd's `bytes_total` and `sources`: 约 2.6 GB (whole MB under 1 GB)，来自 …. */
+export function voiceBaseOffer(bytes: number, sources: readonly string[]): string {
+  const size = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+  return `约 ${size}，来自 ${sources.map((s) => BASE_SOURCES[s] ?? s).join('、')}`;
 }

@@ -474,7 +474,7 @@ class AnnounceMixin:
                     self._reported_tasks.discard(task_id)
 
     def _voice_announcement(self, seq, headline, kind):
-        if not self.voice.voiced():  # her engine's base model is not ready; the check starts its download
+        if not self.voice.voiced():  # her engine's base model is not ready
             self._text_announcement(seq, headline, kind)
             return
         utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")

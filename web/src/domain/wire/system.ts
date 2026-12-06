@@ -247,6 +247,10 @@ export interface WireVoice {
   retry_after_s: number | null;
   /** The base model's share on disk; only while reason is `base_downloading`. */
   fraction?: number | null;
+  /** The absent base model's size, all files of its variant; only while reason is `base_absent`. */
+  bytes_total?: number;
+  /** The host names the absent base model downloads from, sorted; only while reason is `base_absent`. */
+  sources?: string[];
 }
 
 /** voice_provider.py base_wire: GET /voice/base and POST /voice/base/retry. */

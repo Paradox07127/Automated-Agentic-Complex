@@ -1,8 +1,8 @@
 import { describe, expect, it, test } from 'vitest';
 import { composeHealth } from '../../src/domain/adapt';
-import { voiceShort, voiceSource, voiceState, voiceText } from '../../src/domain/voiceState';
+import { voiceBaseOffer, voiceLamp, voiceShort, voiceSource, voiceState, voiceText } from '../../src/domain/voiceState';
 import type { WireDiagConnections, WireVoice } from '../../src/domain/wire';
-import { WIRE_TTS } from '../../src/mock/fixtures';
+import { WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
 import { diagView } from '../../src/pages/settings/diag';
 
 type Tts = WireDiagConnections['tts'];
@@ -90,6 +90,16 @@ describe('voiceSource', () => {
   ] as const)('%s -> %s', (provider, label) => {
     expect(voiceSource(provider)).toBe(label);
   });
+});
+
+test('an absent base model waits for the user: 底模未下载, short 未下载底模, and settings read its size and sources', () => {
+  const absent = voiceState(WIRE_TTS_LOCAL.base_absent);
+  expect(voiceLamp(absent, null)).toEqual(['waiting', '底模未下载']);
+  expect(voiceText('cold', null, 'base_absent')).toBe('底模未下载');
+  expect(voiceShort('cold', 'base_absent')).toBe('未下载底模');
+  expect(diagView({ connections: connections(WIRE_TTS_LOCAL.base_absent) }).voiceBaseAsk).toBe('约 2.6 GB，来自 GitHub、Hugging Face');
+  expect(diagView({ connections: connections(WIRE_TTS_LOCAL.base_downloading) }).voiceBaseAsk).toBeNull();
+  expect(voiceBaseOffer(816_491_744, ['huggingface.co', 'example.org'])).toBe('约 816 MB，来自 Hugging Face、example.org');
 });
 
 test('voiceShort: a status cell says the state in a word or two; a configured voice that is off failed to start', () => {

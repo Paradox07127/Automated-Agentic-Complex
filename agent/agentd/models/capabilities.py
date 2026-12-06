@@ -35,7 +35,7 @@ def voice(server):
     if server.speech is None:
         return _item("unavailable", "no_tts")
     reason = server.voice.state().reason
-    if reason is not None and reason.startswith(("base_downloading", "base_failed:", "probe:base_not_ready")):
+    if reason is not None and reason.startswith(("base_absent", "base_downloading", "base_failed:", "probe:base_not_ready")):
         return _item("unavailable", reason)  # her engine's base model is not on disk yet
     if server.muted:
         return _item("configured", "muted")

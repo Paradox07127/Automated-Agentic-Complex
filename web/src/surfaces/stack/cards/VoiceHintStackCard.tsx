@@ -9,7 +9,8 @@ import { priorityOf, type DesktopStackCard } from '../model';
 import body from './NoticeBody.module.css';
 import styles from './DesktopNotice.module.css';
 
-/** 语音提示卡（P3，stk）：按住说话的录音、结果（2.5 秒后自己走）和模型下载；麦克风被拒、语音合成模型下载失败时一直留着，等你关掉、去设置或重试。 */
+/** 语音提示卡（P3，stk）：按住说话的录音、结果（2.5 秒后自己走）和模型下载；语音合成模型下载前先问你，一直留着等你下载或以后再说；麦克风被拒、
+ *  语音合成模型下载失败时一直留着，等你关掉、去设置或重试。 */
 export interface VoiceHintStackCardProps {
   card: Extract<DesktopStackCard, { variant: 'voice' }>;
   act: Act;
@@ -21,6 +22,7 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
   const [retry, setRetry] = useState<{ state: 'idle' | 'busy' } | { state: 'failed'; text: string }>({ state: 'idle' });
   const denied = card.phase === 'mic_denied';
   const failed = card.phase === 'download_failed';
+  const ask = card.phase === 'download_ask';
   const fraction = Math.max(0, Math.min(1, card.fraction ?? 0));
   const meta =
     card.phase === 'listening' && card.elapsed_s != null
@@ -50,6 +52,15 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
             <Btn variant="secondary" size="sm" onClick={() => act({ type: 'open', to: { page: 'settings', group: 'perm', item: 'perms' }, message: '已在主窗口打开：设置 › 能力 › 系统权限' })}>
               前往系统权限
             </Btn>
+          ) : ask ? (
+            <>
+              <Btn variant="primary" size="sm" loading={retry.state === 'busy'} onClick={onRetry}>
+                下载
+              </Btn>
+              <Btn variant="secondary" size="sm" onClick={() => act({ type: 'archive', id: card.id })}>
+                以后再说
+              </Btn>
+            </>
           ) : (
             failed && (
               <Btn variant="secondary" size="sm" icon="refresh" loading={retry.state === 'busy'} onClick={onRetry}>
@@ -67,7 +78,7 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
         ) : (
           <p className={body.t}>{card.text || '正在录音…'}</p>
         )}
-        {retry.state === 'failed' && <p className={styles.err}>重试失败：{retry.text}</p>}
+        {retry.state === 'failed' && <p className={styles.err}>{ask ? '下载' : '重试'}失败：{retry.text}</p>}
       </HudCard>
     </CardFrame>
   );

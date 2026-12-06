@@ -459,4 +459,23 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(within(screen.getByRole('region', { name: '组件' })).queryByRole('group', { name: 'GPT-SoVITS 引擎' })).toBeNull();
     expect(within(screen.getByRole('region', { name: '组件' })).getByRole('group', { name: 'Pi 运行时' })).toBeTruthy();
   });
+
+  it('offers the absent base model with its size and sources, and 下载 asks agentd to download it', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
+    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS_LOCAL.base_absent } } as WireDiagSlice;
+    const request = vi.spyOn(bridge().agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'downloading' } });
+    await mount();
+    const row = within(card(VOICE)).getByRole('group', { name: '底模' });
+    expect(row.textContent).toContain('未下载 │ 约 2.6 GB，来自 GitHub、Hugging Face');
+    expect(within(card(VOICE)).queryByRole('meter', { name: '底模下载进度' })).toBeNull();
+    expect(providerLamp('gsv')).toBe('底模未下载');
+    await click(within(row).getByRole('button', { name: '下载' }));
+    expect(request.mock.calls.map((c) => [c[0], c[1]])).toContainEqual(['POST', '/voice/base/retry']);
+    const tip = async (name: string) => {
+      await click(within(within(card(VOICE)).getByRole('group', { name })).getByRole('button', { name: '说明' }));
+      return [...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join('\n');
+    };
+    expect(await tip('GPT-SoVITS 引擎')).toContain('第一次需要时会先问你，再下载约 2.6 GB 的底模。');
+    expect(await tip('合成档位')).toContain('细腻第一次使用前会先问你，再另外下载约 0.8 GB 的底模。显卡较弱时');
+  });
 });

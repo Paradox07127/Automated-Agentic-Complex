@@ -17,8 +17,8 @@ from voice.providers.gsv_cpp import GsvCppEngine  # noqa: E402
 from voice.providers.gsv_remote import GsvRemoteEngine  # noqa: E402
 from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
 from voice import voice_provider  # noqa: E402
-from voice.base_model import State  # noqa: E402
-from voice.voice_provider import (BASE_RETRY_S, IDLE, STATES, NoVoice, EngineVoice, VoiceProvider,  # noqa: E402
+from voice.base_model import Manifest, ManifestFile, State  # noqa: E402
+from voice.voice_provider import (IDLE, STATES, NoVoice, EngineVoice, VoiceProvider,  # noqa: E402
                             VoiceState, make_provider, observe, step)
 import support  # noqa: E402
 from support import serve_in_thread
@@ -449,6 +449,7 @@ class MakeProviderTest(unittest.TestCase):
 
 class FakeBase:
     """A BaseModel double whose state the test sets; start() counts and begins a download at 0."""
+    manifest = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", "0" * 64, 1000),))
 
     def __init__(self, name="absent"):
         self.now, self.starts = State(name), 0
@@ -493,7 +494,11 @@ class LocalEngineTest(unittest.TestCase):
     def test_a_probe_leaves_a_base_reason_alone(self):
         base = FakeBase()
         voice = self.voice((False, "base_not_ready"), base)
-        voice.voiced()
+        voice.probe().join(5)
+        self.assertEqual(voice.state().reason, "base_absent")
+        voice.reset("user")
+        self.assertEqual(voice.state().reason, "base_absent", "a reset still asks for the download")
+        voice.retry_base()
         support.until(self, lambda: voice.state().reason == "base_downloading")
         voice.probe().join(5)
         self.assertEqual(voice.state().reason, "base_downloading")
@@ -502,18 +507,17 @@ class LocalEngineTest(unittest.TestCase):
         voice.probe().join(5)
         self.assertEqual(voice.state().reason, "base_failed:download:a.bin")
 
-    def test_a_failed_base_starts_again_after_the_cooldown(self):
+    def test_a_failed_base_stays_failed_until_retry_base(self):
         clock, base = Clock(), FakeBase()
         voice = self.voice((False, "base_not_ready"), base, clock)
-        voice.voiced()
+        voice.retry_base()
         base.now = State("failed", reason="download:a.bin")
         support.until(self, lambda: voice.state().reason == "base_failed:download:a.bin")
         self.assertFalse(voice.voiced())
-        clock.now += BASE_RETRY_S - 1
+        clock.now += 3600
         self.assertFalse(voice.voiced())
-        self.assertEqual(base.starts, 1)
-        clock.now += 1
-        self.assertFalse(voice.voiced())
+        self.assertEqual((base.starts, voice.state().reason), (1, "base_failed:download:a.bin"))
+        voice.retry_base()
         self.assertEqual(base.starts, 2)
 
     def test_a_retry_is_not_dropped_while_the_watcher_reports_the_failure(self):
@@ -526,7 +530,7 @@ class LocalEngineTest(unittest.TestCase):
                 reporting.set()
                 go.wait(5)
         voice.on_change = on_change
-        voice.voiced()
+        voice.retry_base()
         base.now = State("failed", reason="download:a.bin")
         self.assertTrue(reporting.wait(5))
         voice.retry_base()
@@ -584,6 +588,8 @@ class MakeLocalProviderTest(unittest.TestCase):
                 base = FakeBase(name)
                 voice = self.provider(base)
                 self.assertEqual(voice.processes.starts, 0)
+                self.assertFalse(voice.voiced())
+                self.assertEqual(base.starts, 0)
                 voice.retry_base()
                 support.until(self, lambda: voice.state().reason == "base_downloading")
                 self.assertEqual(voice.processes.starts, 0)

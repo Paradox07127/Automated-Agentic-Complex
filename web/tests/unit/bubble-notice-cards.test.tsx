@@ -138,6 +138,29 @@ describe('the notice strip draws native voice and loading cards', () => {
     expect(collapse).toHaveBeenCalledWith('voice-base');
   });
 
+  it('asks before the voice base model downloads: 下载 asks agentd to download it, 以后再说 puts the card away', async () => {
+    const b = mountBubble();
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'downloading' } });
+    const collapse = vi.spyOn(b.bridge.stack, 'collapse').mockResolvedValue(undefined);
+    await b.cards([voice({ id: 'voice-base', phase: 'download_ask', title: '要下载语音合成模型', text: '约 2.6 GB，来自 GitHub、Hugging Face。下载前角色只用文字回复。' })]);
+    const card = screen.getByRole('status', { name: '语音：要下载语音合成模型' });
+    within(card).getByText('约 2.6 GB，来自 GitHub、Hugging Face。下载前角色只用文字回复。');
+    expect(within(card).queryByRole('meter')).toBeNull();
+    await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '下载' })));
+    expect(request.mock.calls.map((c) => [c[0], c[1]])).toEqual([['POST', '/voice/base/retry']]);
+    fireEvent.click(within(card).getByRole('button', { name: '以后再说' }));
+    expect(collapse).toHaveBeenCalledWith('voice-base');
+  });
+
+  it("says why 下载 failed on the ask", async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 503, body: { error: 'no_tts' } });
+    await b.cards([voice({ id: 'voice-base', phase: 'download_ask', title: '要下载语音合成模型', text: '约 2.6 GB，来自 GitHub、Hugging Face。下载前角色只用文字回复。' })]);
+    const card = screen.getByRole('status', { name: '语音：要下载语音合成模型' });
+    await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '下载' })));
+    expect(card.textContent).toContain('下载失败：');
+  });
+
   it('does not draw a collapsed voice card', async () => {
     const b = mountBubble();
     await b.cards([voice({ collapsed: true })]);

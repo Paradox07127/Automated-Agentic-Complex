@@ -296,7 +296,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   const retryBase = () =>
     void retryVoiceBase().then(
       () => reload('diag'),
-      (e) => model.notify({ message: `重新下载底模失败：${failure(e).text}`, severity: 'danger', persistent: true }),
+      (e) => model.notify({ message: `下载底模失败：${failure(e).text}`, severity: 'danger', persistent: true }),
     );
 
   return (
@@ -346,14 +346,26 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
         )}
         {builtin && (
           <>
-            {engine && components && <ComponentLine c={components} row={engine} info="首次使用前会下载约 2.4 GB 的底模。" />}
+            {engine && components && <ComponentLine c={components} row={engine} info="第一次需要时会先问你，再下载约 2.6 GB 的底模。" />}
             <SetRow
               id="gsvVariant"
               title={labelOf('gsvVariant')}
               desc="快速出声快；细腻每句计算更多，出声更慢"
-              info="细腻第一次使用时另外下载约 0.8 GB 的底模。显卡较弱时细腻可能跟不上播放，说话会断续。改动在重启后台后生效。"
+              info="细腻第一次使用前会先问你，再另外下载约 0.8 GB 的底模。显卡较弱时细腻可能跟不上播放，说话会断续。改动在重启后台后生效。"
               control={<GameSeg variant="setting" label={labelOf('gsvVariant')} value={String(model.value('gsvVariant'))} options={GSV_VARIANTS} disabled={ro} onChange={(v) => model.set('gsvVariant', v)} />}
             />
+            {diag.voiceBaseAsk !== null && (
+              <SetRow
+                id="voiceBase"
+                title="底模"
+                desc={`未下载 │ ${diag.voiceBaseAsk}`}
+                control={
+                  <Btn disabled={run.disabled} disabledReason={OFF_REASON} onClick={retryBase}>
+                    下载
+                  </Btn>
+                }
+              />
+            )}
             {diag.voiceBase !== null && (
               <SetRow id="voiceBase" title="底模" control={<Progress pct={Math.round(diag.voiceBase * 100)} label="底模下载进度" />} />
             )}

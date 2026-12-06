@@ -543,14 +543,18 @@ class ProviderTest(Case):
         local = voice_provider.paths.local_support_dir
         voice_provider.paths.local_support_dir = lambda: self.dir / "support"
         self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
-        names = {}
+        names, asked = {}, {}
         for variant in ("v5turbo", "v5dev"):
             voice = make_provider(self.args(gsv_variant=variant), self.bindings(), "voiced", 7, None)
             self.addCleanup(voice.close)
             names[variant] = {f.name for f in voice.base.manifest.files}
+            asked[variant] = voice.state().wire(voice.clock())
             self.assertEqual(voice.relay().engine.variant, variant)
         dev = {"gsv-v5dev-cond-f16.gguf", "gsv-v5dev-dit-f16all.gguf", "gsv-v5dev-refcode.gguf"}
         self.assertEqual(names["v5dev"] - names["v5turbo"], dev)
+        dev_bytes = sum(f.bytes for f in voice.base.manifest.files if f.name in dev)
+        self.assertEqual(asked["v5dev"]["bytes_total"] - asked["v5turbo"]["bytes_total"], dev_bytes)
+        self.assertEqual(round(asked["v5turbo"]["bytes_total"] / 1e9, 1), 2.6)
         self.assertFalse(names["v5turbo"] & dev)
         self.assertTrue(set(BASE_FILES.values()) <= names["v5dev"], "gsv_server loads its default voice from them")
 
@@ -573,6 +577,13 @@ class ProviderTest(Case):
                          (voice.base.root, self.repository.catalog.parent, self.state_dir / "gsv_cpp"))
         self.assertEqual(procs.status().state, STOPPED, "started by the first voiced line, not here")
         self.assertIsNone(voice.ensurer)
+        wire = voice.state().wire(voice.clock())
+        self.assertEqual((wire["state"], wire["reason"], wire["sources"]),
+                         ("cold", "base_absent", ["github.com", "huggingface.co"]))
+        self.assertEqual(wire["bytes_total"], sum(f.bytes for f in voice.base.manifest.files))
+        self.assertFalse(voice.voiced())
+        self.assertEqual(voice.base.state().name, "absent", "a held line does not start the download")
+        self.assertFalse((self.dir / "support" / "voice-base").exists())
 
 
 class PackageRoutesTest(Case):

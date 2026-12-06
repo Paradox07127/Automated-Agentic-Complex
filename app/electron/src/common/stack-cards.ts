@@ -174,10 +174,23 @@ const BASE_FAILURES: Record<string, string> = {
   disk_space: '磁盘空间不足', download: '网络下载失败', sha256: '文件校验未通过', unpack: '解压失败',
 };
 
-/** agentd's voice state wire as the card of the base model her voice engine runs from: its download, or why it failed;
- *  null for any other state. */
+/** The base model's download hosts (agentd's `sources`) in words; any other host as is. */
+const BASE_SOURCES: Record<string, string> = { 'huggingface.co': 'Hugging Face', 'github.com': 'GitHub' };
+
+/** `bytes` as 约 2.6 GB, or whole MB under 1 GB. */
+const baseSize = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
+
+/** agentd's voice state wire as the card of the base model her voice engine runs from: the ask before its download, its
+ *  download, or why it failed; null for any other state. */
 export function voiceBaseCard(wire: unknown): Json | null {
-  const v = typeof wire === 'object' && wire !== null ? wire as { reason?: unknown; fraction?: unknown } : {};
+  const v = typeof wire === 'object' && wire !== null
+    ? wire as { reason?: unknown; fraction?: unknown; bytes_total?: unknown; sources?: unknown } : {};
+  if (v.reason === 'base_absent') {
+    const bytes = typeof v.bytes_total === 'number' ? v.bytes_total : 0;
+    const sources = Array.isArray(v.sources) ? v.sources.map((s) => BASE_SOURCES[String(s)] ?? String(s)) : [];
+    return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_ask', title: '要下载语音合成模型',
+      text: `约 ${baseSize(bytes)}，来自 ${sources.join('、')}。下载前角色只用文字回复。` };
+  }
   if (v.reason === 'base_downloading') {
     return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'downloading', title: '首次使用需下载语音合成模型',
       text: '下载完成前以文字回复', fraction: typeof v.fraction === 'number' ? v.fraction : 0 };

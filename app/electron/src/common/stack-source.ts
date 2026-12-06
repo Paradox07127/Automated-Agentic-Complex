@@ -222,6 +222,9 @@ export class StackSource implements EventSource {
   private unposted = new Set<string>();
   /** What a click on each of those notifications opens; kept past `stop`, as the notifications are. */
   private awayPaths = new Map<string, string>();
+  /** `bytes_total` of the base model ask the card shows, and of the last one the user closed. */
+  private baseAsked: unknown;
+  private baseDeclined: unknown;
   private subscribers = new Map<number, (e: StreamEvent) => void>();
   private lastSubscriber = 0;
   private lastBody: string | null = null;
@@ -803,14 +806,17 @@ export class StackSource implements EventSource {
       hint.kind === 'sent' || hint.kind === 'discarded' ? VOICE_RESULT_LIFE_MS : null);
   }
 
-  /** P3 base model card from agentd's voice state (`voice_state`, `/diag/state` connections.tts): its download, or its
-   *  failure, which stays until 重试 or 关闭. Any other state takes it away without history. */
+  /** P3 base model card from agentd's voice state (`voice_state`, `/diag/state` connections.tts): the ask before its
+   *  download, which stays until 下载 or 以后再说, its download, or its failure, which stays until 重试 or 关闭. An ask closed
+   *  stays away in this run while agentd asks for the same `bytes_total`. Any other state takes it away without history. */
   setVoiceBase(wire: unknown): void {
     const id = VOICE_BASE_ID, card = voiceBaseCard(wire);
-    if (card === null) {
+    const asked = card?.phase === 'download_ask' ? (wire as { bytes_total?: unknown }).bytes_total : undefined;
+    if (card === null || (asked !== undefined && asked === this.baseDeclined)) {
       if (this.entries.has(id)) this.drop(id);
       return;
     }
+    this.baseAsked = asked;
     if (JSON.stringify(this.entries.get(id)?.card) === JSON.stringify(card)) return;
     this.put(id, { kind: 'notice' }, card, card.title as string);
   }
@@ -906,6 +912,7 @@ export class StackSource implements EventSource {
   collapse(id: string): boolean {
     const e = this.entries.get(id);
     if (!e) return false;
+    if (id === VOICE_BASE_ID && e.card.phase === 'download_ask') this.baseDeclined = this.baseAsked;
     if (e.record.kind === 'notice' || e.record.kind === 'delivery' || e.record.kind === 'voiceHint') this.toHistory(id, this.clock());
     else e.collapsed = true;
     this.publish();

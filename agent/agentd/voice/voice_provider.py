@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import threading
 import time
+from urllib.parse import urlsplit
 
 from infra import paths
 from infra.platform import plain_path
@@ -24,31 +25,36 @@ IDLE = 3600.0  # seconds; ws stops the TTS after TTS_IDLE_S (local tool `tts_ond
 _READY = ("ensure_ready", "speech_complete", "speech_cancelled", "probe_ready")
 BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
 BASE_POLL_S = 0.5  # seconds between reads of a running base model download
-BASE_RETRY_S = 60.0  # seconds a failed base waits before a held line restarts it, so offline lines do not each refetch
 
 
 @dataclass(frozen=True)
 class VoiceState:
     provider: str  # "local-gsv" | "gsv-api" | "openai-speech" | "remote-ws" | "none"
     state: str  # one of STATES
-    reason: str | None  # "not_configured" | "not_configured:<provider>" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>" | "base_downloading" | "base_failed:<BaseModel reason>"
+    reason: str | None  # "not_configured" | "not_configured:<provider>" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>" | "base_absent" | "base_downloading" | "base_failed:<BaseModel reason>"
     since: float  # monotonic time of the last state change
     last_ok: float | None  # monotonic time of the last success
     retry_after: float | None  # monotonic end of the ensurer's negative cache, as the ensurer reported it
     fraction: float | None = None  # the base model's share on disk while it downloads
+    bytes_total: int | None = None  # the absent base model's size: all files of its variant
+    sources: tuple[str, ...] | None = None  # the host names the absent base model downloads from, sorted
 
     def wire(self, now):
-        """Carries "fraction" only while the reason is base_downloading."""
+        """Carries "fraction" only while the reason is base_downloading, "bytes_total" and "sources" only while it is
+        base_absent."""
         left = None if self.retry_after is None or self.retry_after <= now else round(self.retry_after - now, 1)
         out = {"provider": self.provider, "state": self.state, "reason": self.reason, "retry_after_s": left}
         if self.reason == "base_downloading":
             out["fraction"] = self.fraction
+        if self.reason == "base_absent":
+            out["bytes_total"], out["sources"] = self.bytes_total, list(self.sources)
         return out
 
 
-def step(s, event, now, reason=None, retry_after=None, fraction=None):
+def step(s, event, now, reason=None, retry_after=None, fraction=None, bytes_total=None, sources=None):
     """The state after `event` at `now`; `reason` is the failure code or ensure line, `retry_after` the ensurer's,
-    `fraction` the base model's share on disk (None keeps the last one)."""
+    `fraction` the base model's share on disk (None keeps the last one), `bytes_total` and `sources` the absent base
+    model's size and hosts."""
     if s.state == "off":
         return s
     if event == "ensure_started":
@@ -68,6 +74,8 @@ def step(s, event, now, reason=None, retry_after=None, fraction=None):
         return _to(s, "cold", now, reason=f"probe:{reason}")
     if event == "probe_unreachable":
         return _to(s, "unreachable", now, reason=f"probe:{reason}")
+    if event == "base_absent":
+        return _to(s, "cold", now, reason="base_absent", fraction=None, bytes_total=bytes_total, sources=sources)
     if event == "base_downloading":
         return _to(s, "cold", now, reason="base_downloading", fraction=s.fraction if fraction is None else fraction)
     if event == "base_failed":
@@ -92,7 +100,7 @@ def _to(s, state, now, **changes):
 
 
 def _shown(s):
-    return s.provider, s.state, s.reason, s.retry_after, s.fraction
+    return s.provider, s.state, s.reason, s.retry_after, s.fraction, s.bytes_total, s.sources
 
 
 class VoiceProvider:
@@ -173,11 +181,12 @@ class EngineVoice(VoiceProvider):
         self.speech, self.ensurer, self.base, self.processes = speech, ensurer, base, processes
         self._base_lock = threading.Lock()
         self._base_watch = None
-        self._base_failed_at = None  # monotonic time a held line first saw the base failed
         self._warm_lock = threading.Lock()
         self._closed = False
         if ensurer is not None:
             ensurer.on_change = self._on_ensure
+        if base is not None:
+            self._base_name()
 
     def relay(self):
         return self.speech
@@ -203,6 +212,8 @@ class EngineVoice(VoiceProvider):
         if self.ensurer is not None:
             self.ensurer.clear_negative()
         super().reset(why)
+        if self.base is not None:
+            self._base_name()
 
     def probe(self):
         """The engine's health in a background thread, which it returns: ready when healthy; otherwise cold when the
@@ -223,32 +234,30 @@ class EngineVoice(VoiceProvider):
         self._apply(lambda s, now: step(s, event, now, reason=why, retry_after=retry_after))
 
     def voiced(self):
-        """Until the base model is ready a line is text only; the first such line starts its download, and the first
-        one BASE_RETRY_S after a held line saw it failed starts it again."""
+        """Until the base model is ready a line is text only; only retry_base starts its download."""
         if self.base is None:
             return True
-        name = self.base.state().name
-        if name == "failed":
-            now = self.clock()
-            if self._base_failed_at is None:
-                self._base_failed_at = now
-            if now - self._base_failed_at >= BASE_RETRY_S:
-                self._fetch_base()
-        if name == "absent":
-            self._fetch_base()
-        return name == "ready"
+        return self._base_name() == "ready"
 
     def retry_base(self):
-        """Starts the base model's download again when it is absent or failed."""
+        """Starts the base model's download, the user's ask, when it is absent or failed."""
         if self.base.state().name in ("absent", "failed"):
             self._fetch_base()
+
+    def _base_name(self):
+        """The base model's state name; while it is absent the voice state asks for its download."""
+        name = self.base.state().name
+        if name == "absent":
+            files = self.base.manifest.files
+            total, sources = sum(f.bytes for f in files), tuple(sorted({urlsplit(f.url).hostname for f in files}))
+            self._apply(lambda s, now: step(s, "base_absent", now, bytes_total=total, sources=sources))
+        return name
 
     def _fetch_base(self):
         with self._base_lock:
             running = self.base.state().name in ("downloading", "verifying")
             if running and self._base_watch is not None and self._base_watch.is_alive():
                 return
-            self._base_failed_at = None
             self.base.start()
             self._base_watch = threading.Thread(target=self._watch_base, name="voice-base-watch", daemon=True)
             self._base_watch.start()

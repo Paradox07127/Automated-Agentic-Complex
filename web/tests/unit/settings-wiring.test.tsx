@@ -607,6 +607,7 @@ describe('语音输出状态灯', () => {
     ['a ready GPT-SoVITS 接口', { ...WIRE_TTS.ready, provider: 'gsv-api' }, 'ok', '会出声 │ GPT-SoVITS 接口'],
     ['a ready OpenAI 兼容接口', { ...WIRE_TTS.ready, provider: 'openai-speech' }, 'ok', '会出声 │ OpenAI 兼容接口'],
     ['a probe', WIRE_TTS.probing, 'waiting', '检测中'],
+    ['the base model not downloaded', WIRE_TTS_LOCAL.base_absent, 'waiting', '底模未下载'],
     ['the base model downloading', WIRE_TTS_LOCAL.base_downloading, 'waiting', '底模下载中'],
     ['a package without a voice model', off('unsupported:no_model'), 'broken', '不支持：当前角色没带声音模型'],
     ['a character without a voice', off('unsupported:no_voice'), 'broken', '不支持：当前角色没有声线'],
