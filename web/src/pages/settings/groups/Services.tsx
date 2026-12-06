@@ -282,7 +282,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   const id = picked && !builtin ? INTERFACE_SERVICE[picked] : null;
   const card = id ? cards[id as keyof typeof cards] : null;
   const record = id ? records[id] : null;
-  const runState = useRun(id ?? 'tts', record ?? records.tts, id ? runtimes[id] : null, run);
+  const runState = useRun(id ?? 'tts', record ?? records.tts, id ? runtimes[id] : null, run, !usePlugins().voice);
 
   // diag.voice is the engine that runs, which a switch saved but not restarted into is not.
   const waiting = 'voiceProvider' in model.pending;

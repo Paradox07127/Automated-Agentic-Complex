@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { appNow } from '../../bridge/clock';
 import { type HeldLines, type WireDiagGate } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
 import { navigate, type NavTarget } from '../../shell/nav';
@@ -17,20 +16,18 @@ const STATS_REFRESH_MS = 60_000;
 /** The row that turns proactive speech back on. */
 export const SPEAK_WHEN: NavTarget = { page: 'settings', group: 'speak', item: 'speakWhen' };
 
-/** Whether one of the quiet periods covers `now`, in local minutes of the day as agentd's gate counts them. */
-function inQuiet(g: WireDiagGate, now: Date): boolean {
-  const m = now.getHours() * 60 + now.getMinutes();
-  return g.quiet_hours.some(([start, end]) => (start > end ? start <= m || m < end : start <= m && m < end));
-}
-
 /** What currently holds proactive speech back (gate switches); empty when nothing does. */
-export function gateHolds(g: WireDiagGate, now = new Date(appNow())): string[] {
+export function gateHolds(g: WireDiagGate): string[] {
   const out: string[] = [];
   if (!g.enabled) out.push('主动发言已关闭');
   if (g.meeting) out.push('会议中');
-  if (g.fullscreen) out.push('前台全屏');
+  if (g.stage === 'offstage') out.push('用户不在或角色已隐藏');
+  if (g.stage === 'quiet') out.push('用户正忙');
+  if (g.focus) out.push('专注中');
   if (g.user_speaking) out.push('用户正在语音输入');
-  if (inQuiet(g, now)) out.push('免打扰时段中');
+  if (g.typing) out.push('用户正在打字');
+  if (g.fullscreen) out.push('前台全屏');
+  if (g.quiet_now) out.push('免打扰时段中');
   return out;
 }
 
@@ -103,7 +100,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
       </div>
       <div className={styles.gr}>
         <span className={styles.k}>免打扰时段</span>
-        <span className={styles.v}>{inQuiet(gate, new Date(appNow())) ? '生效中' : gate.quiet_hours.length > 0 ? '已设置' : '未设置'}</span>
+        <span className={styles.v}>{gate.quiet_now ? '生效中' : gate.quiet_hours.length > 0 ? '已设置' : '未设置'}</span>
       </div>
       {dev && stats != null && (
         <>

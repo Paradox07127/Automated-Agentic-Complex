@@ -48,7 +48,11 @@
         780
       ]
     ],
+    "quiet_now": false,
     "meeting": false,
+    "focus": false,
+    "typing": false,
+    "stage": "normal",
     "fullscreen": false,
     "user_speaking": false,
     "threshold": 0.5,

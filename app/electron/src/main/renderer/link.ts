@@ -94,7 +94,7 @@ const OVERRIDE_FAILURES = { unsupported: '当前版本角色不支持动作设�
   busy: '正在切换角色或动作尚未加载完成，请稍后再试', refused: '角色未接受该动作设置' };
 
 /** Timing in seconds. Retry a busy user play every `playRetry` for up to `playBusy`. */
-export const LINK_TIMING = { tick: 0.1, ack: 2, reply: 2, playStart: 35, relink: 20, reconnect: 0.5, floodLines: 2000, character: 11,
+export const LINK_TIMING = { tick: 0.1, ack: 2, reply: 2, playStart: 35, relink: 20, reconnect: 0.5, floodLines: 2000, character: 20,
   appearance: 10, capture: 10, cameraLive: 1 / 30, lineInteractive: 8, playBusy: 10, playRetry: 0.25 } as const;
 
 /** HostLink's onLeftClick, onDoubleClick and onRightClick: `at` in global points. */

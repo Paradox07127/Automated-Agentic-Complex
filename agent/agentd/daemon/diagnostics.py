@@ -108,8 +108,9 @@ class DiagnosticsMixin:
         """waiting: {category: the events its refused candidates wait for}."""
         gate, now = self.gate, datetime.datetime.now()
         return {"enabled": gate.enabled, "companion_mode": bool(gate.companion),
-                "quiet_hours": gate.quiet, "meeting": gate.meeting,
-                "fullscreen": gate.fullscreen, "user_speaking": gate.user_speaking,
+                "quiet_hours": gate.quiet, "quiet_now": gate._in_quiet_hours(now),
+                "meeting": gate.meeting or gate.meeting_manual, "focus": gate.focus, "typing": gate.typing,
+                "stage": gate.stage, "fullscreen": gate.fullscreen, "user_speaking": gate.user_speaking,
                 "threshold": gate.interaction.threshold, "waiting": gate.held(),
                 "today": gate._count if gate._day == now.date() else 0,
                 "blocked_today": gate._blocked if gate._day == now.date() else 0}

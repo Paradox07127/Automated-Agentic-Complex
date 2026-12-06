@@ -16,6 +16,7 @@ import { ServicesGroup, type ServicesGroupProps } from '../../src/pages/settings
 import { ServicesData } from '../../src/pages/settings/groups/ServicesData';
 import { joinCommand, splitCommand } from '../../src/pages/settings/servicesDraft';
 import type { Go } from '../../src/shell/nav';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 
 afterEach(() => {
@@ -389,6 +390,14 @@ describe('settings › 服务 cards', () => {
     expect(lamp('动作服务')).toBe('未启用：功能已关闭');
     expect(lamp('动捕服务')).toBe('未启用：功能已关闭');
     expect(within(head('动捕服务')).queryByRole('button', { name: '启动动捕服务' })).toBeNull();
+  });
+
+  it('the voice service with the voice plug-in off offers no start, stop or restart and no run lamp', () => {
+    setPlugins({ [pluginKey('voice')]: false });
+    draw(MIXED, MIXED_RT);
+    const tts = head(VOICE);
+    for (const name of [`启动${SYNC}`, `停止${SYNC}`, `重启${SYNC}`]) expect(within(tts).queryByRole('button', { name })).toBeNull();
+    expect(within(tts).queryByText('运行中')).toBeNull();
   });
 
   it('under 应用内置 offer 合成档位, 快速 turbo or 细腻 dev, which writes gsvVariant; a service of its own has none', async () => {

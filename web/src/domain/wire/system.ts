@@ -216,6 +216,12 @@ export interface WireDiagGate {
   meeting: boolean;
   fullscreen: boolean;
   user_speaking: boolean;
+  focus: boolean;
+  typing: boolean;
+  /** user_now's stage: normal, quiet or offstage. */
+  stage: string;
+  /** A quiet period covers now, as agentd's gate counts it. */
+  quiet_now: boolean;
   threshold: number;
   waiting: Record<string, string[]>;
   today: number;

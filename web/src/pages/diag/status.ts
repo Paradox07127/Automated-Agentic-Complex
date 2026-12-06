@@ -217,7 +217,28 @@ export const CAP_REASON: Readonly<Record<string, string>> = {
   native_login_requires_native_provider: '本地登录须配合本地工具服务使用',
   exited: '本地模型进程已退出',
   timeout: '响应超时',
+  plugin_off: '所属功能已关闭',
+  not_configured: '未配置语音合成服务',
+  start_failed: '语音模块启动出错',
 };
+
+/** Voice reasons with a variable tail, by prefix; the more specific first. */
+const CAP_REASON_PREFIX: ReadonlyArray<[string, string]> = [
+  ['not_configured:', '语音合成服务未配置完整'],
+  ['unsupported:', '当前角色不支持语音'],
+  ['ensure:', '语音服务没能启动'],
+  ['probe:base_not_ready', '语音底模未就绪'],
+  ['probe:engine_failed', '语音引擎出错'],
+  ['probe:', '语音服务检测未通过'],
+  ['engine_failed', '语音引擎出错'],
+  ['base_absent', '语音底模未下载'],
+  ['base_downloading', '语音底模下载中'],
+  ['base_failed', '语音底模下载失败'],
+];
+
+/** A capability reason code in words; 其他原因 for a code this page does not know. */
+export const capReason = (code: string): string =>
+  CAP_REASON[code] ?? CAP_REASON_PREFIX.find(([prefix]) => code.startsWith(prefix))?.[1] ?? '其他原因';
 
 const CAP_FIX: Readonly<Record<string, NavTarget>> = {
   generation: { page: 'settings', group: 'kernel', item: 'kernel' },
@@ -242,7 +263,7 @@ export function issuesOf(caps: WireCapabilities | null): DiagIssue[] {
     .map(([name, it]) => ({
       id: name,
       title: `${CAP_LABEL[name] ?? name}${it.state === 'unavailable' ? '不可用' : '受限'}`,
-      detail: it.reason ? (CAP_REASON[it.reason] ?? '其他原因') : '后台服务未返回原因',
+      detail: it.reason ? capReason(it.reason) : '后台服务未返回原因',
       ...(it.reason ? { code: it.reason } : {}),
       to: (it.reason ? REASON_FIX[it.reason] : undefined) ?? CAP_FIX[name] ?? null,
     }));

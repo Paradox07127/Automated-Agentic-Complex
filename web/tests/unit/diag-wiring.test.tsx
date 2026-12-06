@@ -14,7 +14,8 @@ import { GatePanel, gateHolds } from '../../src/pages/diag/GatePanel';
 import { DiagPage } from '../../src/pages/diag/Page';
 import { UsageCard } from '../../src/pages/diag/UsageCard';
 import { turnsView } from '../../src/pages/diag/model';
-import { issuesOf, parseChild } from '../../src/pages/diag/status';
+import { capReason, issuesOf, parseChild } from '../../src/pages/diag/status';
+import { detailRaw } from '../../src/pages/diag/avatarDetails';
 import type { WireTraceEvent } from '../../src/pages/diag/wire';
 
 type Call = [HttpMethod, string, unknown];
@@ -238,18 +239,38 @@ describe('diag model', () => {
     expect(issuesOf(CAPABILITIES).map((i) => [i.id, i.to])).toEqual([['voice', { page: 'settings', group: 'speak', item: 'tts' }]]);
   });
 
-  it('a quiet period holds lines only while it covers now, across midnight too; the panel says whether one is on', () => {
-    const gate = { ...DIAG_STATE.gate, quiet_hours: [[22 * 60, 8 * 60]] as [number, number][] };
-    expect(gateHolds(gate, new Date(2026, 11, 6, 23, 0))).toEqual(['免打扰时段中']);
-    expect(gateHolds(gate, new Date(2026, 11, 6, 7, 59))).toEqual(['免打扰时段中']);
-    expect(gateHolds(gate, new Date(2026, 11, 6, 8, 0))).toEqual([]);
+  it('names the voice reasons agentd sends, by prefix for the ones with a tail', () => {
+    expect(['not_configured', 'plugin_off', 'unsupported:no_voice', 'ensure:ssh: connect refused', 'probe:http_503', 'probe:base_not_ready', 'base_absent', 'base_failed:import_missing:3']
+      .map(capReason)).toEqual(['未配置语音合成服务', '所属功能已关闭', '当前角色不支持语音', '语音服务没能启动', '语音服务检测未通过', '语音底模未就绪', '语音底模未下载', '语音底模下载失败']);
+    expect(issuesOf({ ...CAPABILITIES, items: { voice: { state: 'degraded', reason: 'ensure:ssh: connect refused' } } })[0]?.detail).toBe('语音服务没能启动');
+    expect(capReason('something_new')).toBe('其他原因');
+  });
+
+  it('the host details say temporal anti-aliasing did not take, without calling SSAA off while she is drawn at 2x', () => {
+    const pipeline = { character: 'si', appearance: 'default', fallbackRequested: null, ssaa: 2, shadowResolution: 1024, outline: 'on', unsupported: ['ssaa', 'temporal_aa'],
+      fpsRequested: 60, fpsTarget: 60, suspended: null, gpuAllocatedMB: 1, framesSubmitted: 1, clip: null, error: null };
+    const line = (u: string[]) => detailRaw({ renderer: 'metal', build: null, placement: null, pipeline: { ...pipeline, unsupported: u } }).split('\n').find((l) => l.startsWith('未生效设置'));
+    expect(line(['ssaa', 'temporal_aa'])).toContain('时域抗锯齿未生效');
+    expect(line(['ssaa', 'temporal_aa'])).not.toContain('SSAA');
+    expect(line(['ssaa'])).toContain('SSAA 已关闭');
+  });
+
+  it('a manual meeting, a focus session, typing, her stage and agentd\'s quiet verdict each hold lines', () => {
+    const gate = { ...DIAG_STATE.gate, quiet_hours: [] as [number, number][] };
+    expect(gateHolds(gate)).toEqual([]);
+    expect(gateHolds({ ...gate, focus: true })).toEqual(['专注中']);
+    expect(gateHolds({ ...gate, typing: true, stage: 'quiet' })).toEqual(['用户正忙', '用户正在打字']);
+    expect(gateHolds({ ...gate, stage: 'offstage' })).toEqual(['用户不在或角色已隐藏']);
+    expect(gateHolds({ ...gate, quiet_now: true })).toEqual(['免打扰时段中']);
+  });
+
+  it('the panel says whether a quiet period is set and whether agentd counts one as on now', () => {
     delete window.agenticComplex;
-    const at = new Date(NOW);
-    const m = at.getHours() * 60 + at.getMinutes();
-    render(<GatePanel waiting={[]} gate={{ ...gate, quiet_hours: [[m + 1, m + 2]] }} />);
+    const gate = { ...DIAG_STATE.gate, quiet_hours: [[22 * 60, 8 * 60]] as [number, number][] };
+    render(<GatePanel waiting={[]} gate={{ ...gate, quiet_now: false }} />);
     expect(screen.getByText('免打扰时段').nextElementSibling?.textContent).toBe('已设置');
     cleanup();
-    render(<GatePanel waiting={[]} gate={{ ...gate, quiet_hours: [[m, m + 1]] }} />);
+    render(<GatePanel waiting={[]} gate={{ ...gate, quiet_now: true }} />);
     expect(screen.getByText('免打扰时段').nextElementSibling?.textContent).toBe('生效中');
   });
 

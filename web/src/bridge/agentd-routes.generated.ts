@@ -802,7 +802,11 @@ export interface DiagStateResponse {
     enabled: boolean;
     companion_mode: boolean;
     quiet_hours: Array<number[]>;
+    quiet_now: boolean;
     meeting: boolean;
+    focus: boolean;
+    typing: boolean;
+    stage: string;
     fullscreen: boolean;
     user_speaking: boolean;
     threshold: number;

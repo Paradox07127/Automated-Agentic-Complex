@@ -424,6 +424,20 @@ class DiagStateTest(DiagCase):
         self.server.gate.typing = False
         self.assertEqual(self.state()["gate"]["waiting"], {})
 
+    def test_the_gate_block_names_every_hold_the_gate_reads(self):
+        self.server.gate = Gate(enabled=True)
+        gate = self.state()["gate"]
+        self.assertEqual((gate["meeting"], gate["focus"], gate["typing"], gate["stage"], gate["quiet_now"]),
+                         (False, False, False, "normal", False))
+        self.server.gate.meeting_manual = True
+        self.server.gate.focus = True
+        self.server.gate.typing = True
+        self.server.gate.stage = "quiet"
+        gate = self.state()["gate"]
+        self.assertEqual((gate["meeting"], gate["focus"], gate["typing"], gate["stage"]), (True, True, True, "quiet"))
+        self.server.gate.set_quiet(True, [[0, 24 * 60]])
+        self.assertTrue(self.state()["gate"]["quiet_now"])
+
     def test_diag_state_has_a_character_state_block(self):
         empty = self.state()["character_state"]
         self.assertEqual((empty["character_id"], empty["labels"], empty["causes"]), (None, None, []))

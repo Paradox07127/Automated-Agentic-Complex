@@ -6,6 +6,7 @@ import type { VisualStateKey } from '../../domain/states';
 import { voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
 import { usePlugins } from '../../shell/plugins';
 import { failure } from '../settings/api';
+import { loadPendingRestart } from '../settings/pendingRestart';
 import { useSettings } from '../settings/ctx';
 import { capsOf } from '../settings/groups/Keys';
 import { VoiceTestRow } from '../settings/groups/SpeakService';
@@ -44,6 +45,9 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
   const verdict = voice && mute === false ? voiceVerdict(voice, provider, null) : null;
   const lamp = voice ? voiceLamp(voice, null) : null;
   const name = voiceSource(provider);
+  // An interface switch saved in the settings runs only after a backend restart; an agentd started since runs it.
+  const switched = loadPendingRestart().voiceProvider;
+  const waiting = switched !== undefined && (diag.agentdStartedAt == null || switched.at >= diag.agentdStartedAt);
   return (
     <>
       <SetRow
@@ -94,7 +98,7 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
           }
         />
       )}
-      {provider !== 'none' && <VoiceTestRow token={token} indent />}
+      {provider !== 'none' && <VoiceTestRow token={token} waiting={waiting} indent />}
     </>
   );
 }
