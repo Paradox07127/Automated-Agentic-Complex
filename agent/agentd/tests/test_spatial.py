@@ -2818,13 +2818,20 @@ class LocalMotionsTest(SpatialCase):
         self.assertEqual(len(self.entrances()), 1)
         self.assertValid()
 
+    def run_expiring(self, seconds, **over):
+        """run_clock, with the renderer's expired receipts and a poll each second."""
+        for _ in range(round(seconds)):
+            self.run_clock(1)
+            self.step(0, **over)
+
     def test_her_seated_tier_clip_plays_within_the_sit(self):
         self.start(enter=False)
         self.assertEqual(self.sit(), (True, None))
         sit = self.sent[-1]
-        self.run_clock(59)
-        self.assertEqual([(m["clip"]["id"], m["within"], m["layer"], m["trigger"]["event"]) for m in self.within()],
-                         [("sit_nod", sit["behavior_id"], "base", "idle.t2 seat tierPick")])
+        self.run_expiring(59)
+        self.assertGreater(len(self.within()), 1, "each tier interval")
+        self.assertEqual({(m["clip"]["id"], m["within"], m["layer"], m["trigger"]["event"]) for m in self.within()},
+                         {("sit_nod", sit["behavior_id"], "base", "idle.t2 seat tierPick")})
         self.assertIn(sit["behavior_id"], self.spatial.active)
         self.assertNotIn(sit["behavior_id"], [c[0] for c in self.cancels()])
         self.assertValid()
@@ -2927,7 +2934,7 @@ class LocalMotionsTest(SpatialCase):
         self.sit()
         self.run_clock(1)
         self.step(0, fullscreen=True)
-        self.run_clock(60)
+        self.run_expiring(60, fullscreen=True)
         self.assertNotIn("fullscreen", self.spatial.diag()["refused"])
         self.assertTrue(self.within())
         self.assertValid()
@@ -4573,6 +4580,17 @@ class PanelLookTest(SpatialCase):
         self.assertEqual({k: panel["attrs"][k] for k in ("panel", "open", "side", "facing_yaw")},
                          {"panel": "comm", "open": True, "side": "right", "facing_yaw": 0})
         self.assertValid()
+
+    def test_a_panel_opened_again_on_its_side_after_it_closed_draws_its_look_again(self):
+        self.facing(0)
+        self.spatial.panel("comm", True, "right")
+        self.flush()
+        self.run_clock(10)
+        self.spatial.panel("comm", False, "right")
+        self.run_clock(10)
+        self.spatial.panel("comm", True, "right")
+        self.flush()
+        self.assertEqual(self.looks(), ["look.left", "look.left"])
 
     def test_while_she_walks_admit_refuses_the_look_and_the_trace_says_busy(self):
         self.facing(0)

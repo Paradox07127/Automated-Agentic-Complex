@@ -765,15 +765,18 @@ class Spatial:
     def panel(self, kind, opened, side):
         """POST /context/panel: the shell's panel `kind` opened, or closed, on screen side `side` of her. An opened one
         asks the chooser for one look of her own side (_own_side on her body_state's facing_yaw), which admit lets run or
-        refuses as any of the chooser's picks. motion.panel records the fact, the look and why none was asked for:
-        closed, no_facing (the renderer reports no facing_yaw), no_motion, seated, not_ready (a session loop or a pending
-        change holds her body), speech, or not_chosen (the chooser draws none now)."""
+        refuses as any of the chooser's picks; a closed one lets her next look react again. motion.panel records the
+        fact, the look and why none was asked for: closed, no_facing (the renderer reports no facing_yaw), no_motion,
+        seated, not_ready (a session loop or a pending change holds her body), speech, or not_chosen (the chooser draws
+        none now)."""
         s = self.observe()
         with self._lock:
             self._trace_observed(s, "panel")
             yaw = self.body_state.facing_yaw
             look = None if yaw is None or not opened else "look." + _own_side(side == "right", yaw)
             chooser, now, choices = self.chooser, self.clock(), []
+            if not opened and chooser is not None:
+                chooser.look_away()
             why = "closed" if not opened else "no_facing" if look is None else "no_motion" if chooser is None \
                 else "seated" if self._seated else "not_ready" if not chooser.ready() \
                 else "speech" if s["speaking"] or s["voicing"] or chooser.speaking else None
