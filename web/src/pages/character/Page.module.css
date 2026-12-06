@@ -110,3 +110,40 @@
   gap: var(--ef-sp-12);
   margin-top: var(--ef-sp-12);
 }
+
+/* The batch uninstall's characters: a head, the name and what she takes. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ef-sp-6);
+  margin: var(--ef-sp-12) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  padding: var(--ef-sp-2) var(--ef-sp-12) var(--ef-sp-2) var(--ef-sp-2);
+  background: var(--ef-rowplate-ic);
+  border-radius: 999px;
+  font-size: var(--ef-fs-body);
+}
+
+.chips li > :first-child {
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.chips span {
+  color: var(--ef-text-3);
+}
+
+/* One 删除 | 保留 for the whole batch. */
+.forget[data-batch] {
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  background: var(--ef-rowplate-ic);
+  font-weight: var(--ef-fw-semibold);
+}

@@ -49,26 +49,27 @@ export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialog
   return (
     <Dialog
       open
-      title="导入角色包"
+      title={`导入 ${candidates.length} 个角色包？`}
       onClose={onCancel}
       keepOnScrim
       footer={
         <>
-          <Btn variant="secondary" onClick={onCancel}>
+          <Btn variant="secondary" kbd="esc" onClick={onCancel}>
             取消
           </Btn>
           <Btn variant="primary" disabled={items.length === 0} disabledReason="没有要导入的角色包" onClick={() => onInstall(items)}>
-            导入
+            {`导入 ${items.length} 个`}
           </Btn>
         </>
       }
     >
+      <p>已选的包都检查过了。已装的角色要不要覆盖，逐个选。</p>
       <ul className={styles.list} aria-label="角色包">
         {candidates.map((c) => {
           const name = 'error' in c ? c.file : c.name;
           const kept = replaceable(c) && replace[c.index] === true && !('error' in c) ? importsNote(c.installedImports) : null;
           const note = 'error' in c ? null : [NOTE[c.relation], kept].filter(Boolean).join('；');
-          const action = !('error' in c) && c.relation === 'damaged' ? '修复' : '覆盖';
+          const action = !('error' in c) && c.relation === 'damaged' ? '修复已装的包' : '覆盖已装版本';
           return (
             <li key={c.index} className={styles.row} data-package={c.index} data-relation={'error' in c ? 'error' : c.relation}>
               <span className={styles.name}>
@@ -77,13 +78,13 @@ export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialog
                 {'error' in c && <ErrorNotice inline failure={parseFailure(c.error)} component="import" />}
               </span>
               <span className={styles.ver}>
-                {!('error' in c) && (c.installedVersion === null ? `v${c.incomingVersion}` : `v${c.installedVersion} → v${c.incomingVersion}`)}
+                {!('error' in c) && (c.installedVersion === null ? '新角色' : `已装 ${c.installedVersion} → ${c.incomingVersion}`)}
               </span>
               <span className={styles.act}>
                 {replaceable(c) && (
                   <>
                     <span aria-hidden="true">{action}</span>
-                    <Switch size="compact" checked={replace[c.index] === true} label={`${action} ${name}`}
+                    <Switch size="compact" checked={replace[c.index] === true} label={`${action}：${name}`}
                       onChange={(on) => setReplace((r) => ({ ...r, [c.index]: on }))} />
                   </>
                 )}

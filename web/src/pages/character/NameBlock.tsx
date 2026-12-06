@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { readCharacterProfile, readVoiceBinding, type ProfileField } from '../../bridge/agentd';
 import { Btn, ErrorNotice, SecHead } from '../../ui';
-import { sizeText } from './Roster';
+import { sizeText } from './Manage';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
 import type { SwitchState } from './useSwitch';
 import styles from './NameBlock.module.css';

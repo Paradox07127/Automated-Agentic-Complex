@@ -149,7 +149,7 @@ describe('P10 package import', () => {
     }
     render(<Harness />);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
-    await act(async () => void fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '导入' })));
+    await act(async () => void fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^导入 \d+ 个$/ })));
     await waitFor(() => expect(toast).toHaveBeenCalled());
     const said = String(toast.mock.calls[0]?.[0]);
     expect(said).toContain(`甲：${row('invalid_persona_or_lore').user_reason}`);

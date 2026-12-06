@@ -1,12 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { getBridge, type CharacterEntry, type ImportState } from '../../bridge';
+import type { CharacterEntry, ImportState } from '../../bridge';
 import { ImportRun } from '../../features/character/ImportRun';
 import type { CharacterProfile } from '../../domain';
 import { CharacterArt, Icon } from '../../ui';
 import { HeadPick } from './charMotion';
-import { pad2, Roster } from './Roster';
 import styles from './HeadStrip.module.css';
-import pop from './RosterPop.module.css';
 
 export interface HeadStripProps {
   roster: CharacterEntry[];
@@ -20,15 +18,11 @@ export interface HeadStripProps {
   listRef?: RefObject<HTMLDivElement | null>;
 }
 
-export interface CharKeysProps extends Omit<HeadStripProps, 'listRef'> {
-  /** Absent when the shell cannot import packages; `folder` picks a folder where the picker cannot take both. */
-  onImport?: ((folder?: boolean) => void) | undefined;
+export interface CharKeysProps {
+  /** Opens 角色管理. */
+  onManage: () => void;
   /** A character package import running now. */
   run?: ImportState | null;
-  /** Absent when the shell cannot uninstall packages. */
-  onRemove?: ((c: CharacterProfile) => void) | undefined;
-  /** Absent when the shell cannot export packages. */
-  onExport?: ((c: CharacterProfile) => void) | undefined;
   bare: boolean;
   /** 只看模型. */
   onBare: (bare: boolean) => void;
@@ -162,74 +156,24 @@ export function HeadStrip(p: HeadStripProps) {
   );
 }
 
-/** 总览左下两个键：圆形「只看模型」（只留它和舞台，镜头回正面）和方形九宫格「角色管理」（全部角色、导出、卸载、导入，向上弹出）。 */
+/** 总览左下两个键：圆形「只看模型」（只留它和舞台，镜头回正面）和方形九宫格「角色管理」（打开角色管理页）。 */
 export function CharKeys(p: CharKeysProps) {
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const rosterKey = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => !boxRef.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
   return (
-    <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="" data-bare={p.bare || undefined}>
+    <div className={styles.keys} data-g="bottomMenu" data-char-keys="" data-bare={p.bare || undefined}>
       <button
         type="button"
         className={styles.bareKey}
         aria-label="隐藏界面"
         aria-pressed={p.bare}
         title={p.bare ? '显示界面' : '只看模型'}
-        onClick={() => (setOpen(false), p.onBare(!p.bare))}
+        onClick={() => p.onBare(!p.bare)}
       >
         <Icon name="eye" size={16} />
       </button>
-      <button
-        ref={rosterKey}
-        type="button"
-        className={styles.gridKey}
-        aria-label="角色管理"
-        title="角色管理"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
+      <button type="button" className={styles.gridKey} aria-label="角色管理" title="角色管理" onClick={p.onManage}>
         <Icon name="grid" size={16} />
       </button>
-      {open && (
-        <div className={pop.pop} role="dialog" aria-label="全部角色">
-          <div className={pop.popHd}>
-            全部角色
-            <span className={pop.popN} aria-hidden="true">
-              {pad2(p.roster.length)}
-            </span>
-          </div>
-          <Roster
-            characters={p.roster}
-            current={p.current}
-            pending={p.pending}
-            offline={p.offline}
-            importing={p.importing}
-            onPick={(c) => (setOpen(false), c.id !== p.current && p.onPick(c))}
-            {...(p.onImport ? { onImport: () => (setOpen(false), p.onImport?.()) } : {})}
-            {...(p.onImport && !getBridge().capabilities.filesOrFolderPicker ? { onImportFolder: () => (setOpen(false), p.onImport?.(true)) } : {})}
-            {...(p.onRemove ? { onRemove: (c: CharacterProfile) => {
-              // The row disappears before confirmation opens. Give the dialog a connected return target.
-              rosterKey.current?.focus({ preventScroll: true });
-              setOpen(false);
-              p.onRemove?.(c);
-            } } : {})}
-            {...(p.onExport ? { onExport: (c: CharacterProfile) => (setOpen(false), p.onExport?.(c)) } : {})}
-          />
-        </div>
-      )}
-      {!open && p.run && (
+      {p.run && (
         <div className={styles.run}>
           <ImportRun state={p.run} />
         </div>

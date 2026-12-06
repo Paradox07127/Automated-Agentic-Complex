@@ -1,0 +1,319 @@
+/* 角色管理: the list over the training room's left half; the rows scroll inside it, the stage stays beside it. */
+.manage {
+  position: absolute;
+  top: var(--ef-sp-20);
+  bottom: var(--ef-sp-20);
+  left: var(--ef-sp-24);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  width: min(560px, calc(100cqw - var(--rail) - 2 * var(--ef-sp-24)));
+  color: var(--ef-g-label);
+}
+
+/* Heading: a yellow bar, the title, a rule to the total at the right end. */
+.hd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-height: 32px;
+}
+
+.hd::before {
+  content: '';
+  flex: none;
+  width: 4px;
+  height: 16px;
+  background: var(--ef-accent);
+  box-shadow: 0 0 0 1px var(--ef-rowplate-ic);
+}
+
+.hd h2 {
+  margin: 0;
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1.2 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.hd i {
+  flex: 1;
+  min-width: var(--ef-sp-24);
+  height: 1px;
+  background: var(--ef-rowplate-ic);
+}
+
+.hd span {
+  font-size: var(--ef-fs-caption);
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-8);
+}
+
+/* 多选 at the right end of the toolbar. */
+.tools > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+/* The multi-select bar: what is chosen and what goes, then its keys. */
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-height: 40px;
+  padding: var(--ef-sp-4) var(--ef-sp-6) var(--ef-sp-4) var(--ef-sp-12);
+  background: var(--ef-hud-row-head);
+  color: var(--ef-hud-text-2);
+  border-radius: var(--ef-r-card);
+  font-size: var(--ef-fs-body);
+}
+
+.count {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+}
+
+.count span {
+  color: var(--ef-text-2);
+}
+
+.run {
+  flex: none;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+/* One dark row per package. */
+.row {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  min-height: 56px;
+  background: var(--ef-g-frost);
+  color: var(--ef-hud-ink);
+}
+
+/* Head and name: a switch to her, as the heads row does. */
+.who {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: stretch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.who[disabled] {
+  cursor: default;
+}
+
+.who:not([disabled]):hover .nm b {
+  color: var(--ef-accent);
+}
+
+.who:focus-visible {
+  outline: 2px solid var(--ef-accent);
+  outline-offset: -2px;
+}
+
+.who[data-target] {
+  outline: 2px dashed var(--ef-accent);
+  outline-offset: -2px;
+}
+
+.face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  background: var(--ef-hud-row-head);
+  color: var(--ef-text-2);
+}
+
+.face[data-bad] {
+  color: var(--ef-danger);
+}
+
+.face > * {
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.face[data-bad] > * {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+}
+
+.face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nm {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--ef-sp-2);
+  width: 150px;
+  min-width: 0;
+  padding: var(--ef-sp-6) 0 var(--ef-sp-6) var(--ef-sp-12);
+}
+
+.nm b {
+  font-size: var(--ef-fs-title-2);
+  font-weight: var(--ef-fw-semibold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.nm em {
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-eyebrow);
+  font-style: normal;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+
+.in {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ef-sp-8) var(--ef-sp-12);
+  min-width: 0;
+  padding: var(--ef-sp-6) var(--ef-sp-12);
+}
+
+.tags {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-6);
+}
+
+.tags span {
+  padding: var(--ef-sp-2) var(--ef-sp-6);
+  border-radius: var(--ef-r-card);
+  font-size: var(--ef-fs-caption);
+  font-weight: var(--ef-fw-semibold);
+  white-space: nowrap;
+}
+
+.tags [data-tag='current'] {
+  background: var(--ef-accent);
+  color: var(--ef-g-state-ink);
+}
+
+.tags [data-tag='desk'] {
+  background: var(--ef-g-prts-count);
+  color: var(--ef-hud-ink);
+}
+
+.tags [data-tag='bad'] {
+  background: color-mix(in srgb, var(--ef-danger-strong) 40%, var(--ef-hud-solid));
+  color: var(--ef-danger);
+}
+
+.size {
+  min-width: 64px;
+  color: var(--ef-hud-text-2);
+  font-size: var(--ef-fs-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Multi-select: the whole row is the checkbox's label. */
+.pick {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 40px;
+  margin: 0;
+  background: var(--ef-hud-solid);
+  cursor: pointer;
+  appearance: none;
+}
+
+.box::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: auto;
+  border-radius: 15%;
+  box-shadow: inset 0 0 0 2px var(--ef-text-3);
+}
+
+.box:checked::before {
+  background: var(--ef-accent);
+  box-shadow: inset 0 0 0 2px var(--ef-g-state-ink);
+}
+
+.box:focus-visible {
+  outline: 2px solid var(--ef-accent);
+  outline-offset: -2px;
+}
+
+.pick .in {
+  justify-content: flex-start;
+}
+
+@container op (max-width: 1100px) {
+  .manage {
+    top: var(--ef-sp-12);
+    bottom: var(--ef-sp-12);
+    left: var(--ef-sp-12);
+    width: min(520px, calc(100cqw - var(--rail) - 2 * var(--ef-sp-12)));
+  }
+
+  .nm {
+    width: 120px;
+  }
+}
+
+@container op (max-height: 560px) {
+  .manage {
+    top: var(--ef-sp-12);
+    bottom: var(--ef-sp-12);
+  }
+}

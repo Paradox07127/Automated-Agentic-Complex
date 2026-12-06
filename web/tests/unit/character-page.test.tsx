@@ -38,17 +38,16 @@ afterEach(() => {
 describe('character · 角色与动作', () => {
   it('draws the roster, the stage and the whole motion table', async () => {
     await mount('&demo=ok');
-    // The full roster, with 导入角色 at its end, opens from 「角色管理」 bottom left on 总览.
-    expect(screen.queryByRole('navigation', { name: '角色名册' })).toBeNull();
-    const toggle = await screen.findByRole('button', { name: '角色管理' });
-    await act(async () => void fireEvent.click(toggle));
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    const roster = screen.getByRole('navigation', { name: '角色名册' });
-    const items = within(roster).getAllByRole('button').filter((b) => !/^(卸载|导出) /.test(b.getAttribute('aria-label') ?? ''));
-    expect(items.map((b) => b.textContent)).toEqual(['01411 MB示例乙', '02276 MB示例甲', '03146 MB示例丙', '导入角色']);
-    expect(within(roster).getAllByRole('button', { name: /^卸载 / })).toHaveLength(3);
-    expect(items.map((b) => b.getAttribute('aria-current'))).toEqual(['true', null, null, null]);
-    expect(items[1]?.querySelector('[aria-hidden="true"]')?.textContent).toBe('02');
+    // 「角色管理」 bottom left on 总览 opens its own pane (`?pane=manage`): one row per package, without the keys.
+    await screen.findByRole('button', { name: '角色管理' });
+    expect(screen.queryByRole('region', { name: '角色管理' })).toBeNull();
+    cleanup();
+    await mount('&demo=ok&pane=manage');
+    const list = await screen.findByRole('region', { name: '角色管理' });
+    expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['示例乙SI当前在桌面411 MB导出', '示例甲VOICE_A276 MB导出', '示例丙CEDAR QIANYU146 MB导出']);
+    expect(within(list).getAllByRole('button', { name: /^卸载 / })).toHaveLength(3);
+    expect(within(list).getByTitle('示例乙 │ 当前').tagName).toBe('BUTTON');
+    expect(screen.queryByRole('button', { name: '角色管理' })).toBeNull();
     cleanup();
     // The detail pages keep the heads row, without 「角色管理」.
     await mount('&demo=ok&pane=motion');

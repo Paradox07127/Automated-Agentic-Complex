@@ -11,7 +11,7 @@ export interface SceneReport {
 }
 
 /** Detail panel width per view: one width for every section. */
-export const PANEL: Record<Exclude<Pane, 'overview'>, 'wide'> = {
+export const PANEL: Record<Exclude<Pane, 'overview' | 'manage'>, 'wide'> = {
   motion: 'wide',
   chain: 'wide',
   look: 'wide',

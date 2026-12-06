@@ -155,12 +155,12 @@ describe('隐藏界面', () => {
     bottom.remove();
   });
 
-  it('closes the open roster', async () => {
-    const { bottom } = inShell(props);
-    await click(screen.getByRole('button', { name: '角色管理' }));
-    expect(screen.getByRole('dialog', { name: '全部角色' })).toBeTruthy();
-    await click(screen.getByRole('button', { name: '隐藏界面' }));
-    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
+  it('is not on 角色管理, which shows the list in place of the name block', async () => {
+    const { bottom, rerender } = inShell(props);
+    expect(screen.queryByRole('region', { name: '角色管理' })).toBeNull();
+    rerender({ ...props, pane: 'manage' });
+    expect(screen.getByRole('region', { name: '角色管理' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '隐藏界面' })).toBeNull();
     bottom.remove();
   });
 });

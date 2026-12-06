@@ -4,6 +4,7 @@ export const demos: Demo[] = [
   { name: 'default', params: {} },
   { name: 'ok', params: { demo: 'ok' } }, // 原型「正常」：两项开关未保存
   { name: 'light', params: { theme: 'light' } }, // 亮色主题
+  { name: 'manage', params: { pane: 'manage' } }, // 角色管理：全部角色一行一个，导出、卸载、多选
   { name: 'loading', params: { state: 'loading' } }, // 加载
   { name: 'error', params: { state: 'error' } }, // 读取失败
   { name: 'playing', params: { demo: 'playing' } }, // 桌面预览播放中

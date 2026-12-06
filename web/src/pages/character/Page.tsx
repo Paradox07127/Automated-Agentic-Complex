@@ -6,13 +6,14 @@ import { formatClock, type CharacterProfile } from '../../domain';
 import { CATALOG_SYNC_UNCONFIRMED, CATALOG_SYNC_WARNING, failureLine, parseFailure } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { Btn, ErrBar, Menu, Spinner, Switch } from '../../ui';
-import { PowerState, TrainingRoom } from '../../ui/game';
+import { Btn, CharacterArt, ErrBar, Icon, Menu, Spinner, Switch } from '../../ui';
+import { GameSeg, PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { demo as slot } from './demoSlot';
 import { pageNow, useFeedback, usePageParams, type Toast } from '../../features/character/feedback';
 import { MotionSettings } from './motions/MotionSettings';
 import { usePackageImport } from './PackageImport';
+import { bytesOf, sizeText } from './Manage';
 import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
 import { SWITCH_STAGES } from '../../features/character/tables';
@@ -59,6 +60,39 @@ function ForgetRow({ name, onChange }: { name: string; onChange: (on: boolean) =
     </div>
   );
 }
+/** The batch uninstall confirm: the chosen characters as chips, then one 删除 | 保留 for all their memories (保留 unless switched). */
+function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange: (forget: boolean) => void }) {
+  const [forget, setForget] = useState(false);
+  const label = `同时删除这 ${chosen.length} 个角色的记忆和状态`;
+  return (
+    <>
+      <ul className={styles.chips} aria-label="要卸载的角色">
+        {chosen.map((c) => (
+          <li key={c.id}>
+            <CharacterArt src={c.head} kind="head" w={22} h={22} fallback={<Icon name="user" size={12} />} />
+            <b>{c.name}</b>
+            <span>{c.damaged ? '损坏' : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>
+          </li>
+        ))}
+      </ul>
+      <div className={styles.forget} data-batch="">
+        <span aria-hidden="true">{label}</span>
+        <GameSeg
+          variant="setting"
+          size="compact"
+          label={label}
+          value={forget ? 'forget' : 'keep'}
+          options={[{ value: 'forget', label: '删除' }, { value: 'keep', label: '保留' }]}
+          onChange={(v) => (setForget(v === 'forget'), onChange(v === 'forget'))}
+        />
+      </div>
+    </>
+  );
+}
+
+/** One line per character the batch did not remove cleanly. */
+type Outcome = { removed: boolean; line?: string; danger?: boolean };
+
 /** The `ok` demo opens with two unsaved switches, as the prototype does. */
 const OK_SEED = { stretch: false, watch: true };
 
@@ -70,7 +104,7 @@ function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchS
   return { phase: 'idle' };
 }
 
-/** 角色：训练场上的实机舞台。默认（`?pane=overview`）是总览；`?pane=motion|chain|look|import|voice` 是外观、动作、声线的详情；她的状态曲线在诊断 › 行为决策。 */
+/** 角色：训练场上的实机舞台。默认（`?pane=overview`）是总览，`?pane=manage` 是角色管理；`?pane=motion|chain|look|import|voice` 是外观、动作、声线的详情；她的状态曲线在诊断 › 行为决策。 */
 export function CharacterPage() {
   const { state, demo } = useDemo();
   const fb = useFeedback();
@@ -198,6 +232,49 @@ export function CharacterPage() {
       onConfirm: () => remove(forget),
     });
   };
+  /** Removes one character for a batch and says how it went; the follow-up cleanup toasts are hers as for one. */
+  const removeOne = (c: CharacterProfile, forget: boolean): Promise<Outcome> =>
+    (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true }) : getBridge().character.removePackage(c.id, forget)).then(
+      (r): Outcome => {
+        if (!r.ok) {
+          if (r.reason === 'cancelled') return { removed: false };
+          if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, line: `${c.name}：${CATALOG_SYNC_WARNING}` };
+          return { removed: false, line: `${c.name}：${failureLine(parseFailure(r.reason))}`, danger: true };
+        }
+        if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
+        else if (r.forgetFailed) return { removed: true, line: `${c.name}：已卸载，清理未完成`, danger: true };
+        return { removed: true };
+      },
+      (e: unknown) => ({ removed: false, line: `${c.name}：${opFailure(e)}`, danger: true }),
+    );
+  const removePackages = (cs: CharacterProfile[]) => {
+    if (cs.length === 0) return;
+    if (cs.length === 1) return removePackage(cs[0]!);
+    const freed = bytesOf(cs);
+    const all = roster?.length === cs.length;
+    const withCur = cs.some((c) => c.id === cur);
+    let forget = false;
+    // One after another, hers last: the shell switches away from her once, to one who stays.
+    const run = async () => {
+      const order = [...cs.filter((c) => c.id !== cur), ...cs.filter((c) => c.id === cur)];
+      const outcomes: Outcome[] = [];
+      for (const c of order) outcomes.push(await removeOne(c, forget));
+      void qc.invalidateQueries({ queryKey: ['character'] });
+      const lines = outcomes.flatMap((o) => (o.line ? [`；${o.line}`] : []));
+      const sum = `已卸载 ${outcomes.filter((o) => o.removed).length}/${order.length} 个角色${lines.join('')}`;
+      if (outcomes.some((o) => o.danger)) fb.toast(sum, { severity: 'danger', persistent: true });
+      else if (lines.length > 0) fb.toast(sum, { severity: 'warning', persistent: true });
+      else fb.toast(sum);
+    };
+    fb.ask({
+      title: `卸载 ${cs.length} 个角色？`,
+      note: `角色包会从本机删除${freed !== null ? `，释放 ${sizeText(freed)}` : ''}。记忆只能一起保留或一起删除。${all ? '这是全部角色，卸载后桌面上不再显示角色。' : withCur ? '卸载前会先切换到其他角色。' : ''}`,
+      children: <BatchRows chosen={cs} onChange={(on) => (forget = on)} />,
+      danger: true,
+      confirmLabel: `卸载 ${cs.length} 个`,
+      onConfirm: () => void run(),
+    });
+  };
   const exportPackage = (c: CharacterProfile) =>
     void getBridge()
       .character.exportPackage(c.id)
@@ -248,7 +325,7 @@ export function CharacterPage() {
           library={library}
           // ImportPane's 导入文件夹 passes `folder` through Operator.
           onImportPackage={packages.start}
-          onRemovePackage={removePackage}
+          onRemovePackage={removePackages}
           onExportPackage={exportPackage}
           chains={<MotionSettings character={cur} switching={switching} offline={offline} toast={fb.toast} />}
           pane={isPane(pane) ? pane : 'overview'}
@@ -272,7 +349,7 @@ export function CharacterPage() {
       {fb.node}
       {packages.node}
       <PageHeaderSlot
-        sub={({ look: '外观', motion: '动作', chain: '动作', voice: '声线', import: '导入' } as Record<string, string>)[pane ?? ''] ?? '总览'}
+        sub={({ manage: '角色管理', look: '外观', motion: '动作', chain: '动作', voice: '声线', import: '导入' } as Record<string, string>)[pane ?? ''] ?? '总览'}
         right={
           <>
             {loading && (

@@ -111,6 +111,9 @@
     "space": 5,
     "radius": 1
   },
+  "src/pages/character/Manage.tsx": {
+    "btn": 1
+  },
   "src/pages/character/ModCard.module.css": {
     "fontPx": 5,
     "color": 6,
@@ -143,6 +146,9 @@
   "src/pages/character/OperatorPart1.css": {
     "color": 1
   },
+  "src/pages/character/Page.module.css": {
+    "radius": 1
+  },
   "src/pages/character/Panel.module.css": {
     "color": 1,
     "space": 2
@@ -150,19 +156,6 @@
   "src/pages/character/Rail.module.css": {
     "color": 4,
     "space": 6
-  },
-  "src/pages/character/Roster.module.css": {
-    "fontPx": 3,
-    "color": 1,
-    "space": 5
-  },
-  "src/pages/character/Roster.tsx": {
-    "btn": 2
-  },
-  "src/pages/character/RosterPop.module.css": {
-    "fontPx": 2,
-    "color": 1,
-    "space": 7
   },
   "src/pages/character/Rows.module.css": {
     "fontPx": 2,

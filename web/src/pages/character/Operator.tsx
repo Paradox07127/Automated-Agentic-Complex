@@ -15,6 +15,7 @@ import { ExpressionList } from './ExpressionList';
 import { GenerateTry } from './GenerateTry';
 import { MocapTry } from './MocapTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
+import { Manage } from './Manage';
 import { MotionTable } from './MotionTable';
 import { useCharacterProfile, useVoiceBinding } from './NameBlock';
 import { Panel } from './Panel';
@@ -55,11 +56,11 @@ export interface OperatorProps {
   motionImport?: MotionImport;
   /** Imported motions: the format tag in the motion table, 改名 and 删除 on the 导入 pane. */
   library?: MotionLibrary;
-  /** `character.importPackage` in the head strip and the roster; `folder` picks a folder where the picker cannot take both. */
+  /** `character.importPackage` from 角色管理; `folder` picks a folder where the picker cannot take both. */
   onImportPackage?: (folder?: boolean) => void;
-  /** `character.removePackage` from 全部角色, after the page's confirm. */
-  onRemovePackage?: (c: CharacterProfile) => void;
-  /** `character.exportPackage` from 全部角色. */
+  /** `character.removePackage` from 角色管理, one or several after the page's one confirm. */
+  onRemovePackage?: (cs: CharacterProfile[]) => void;
+  /** `character.exportPackage` from 角色管理. */
   onExportPackage?: (c: CharacterProfile) => void;
   /** 编排; its tab is there in 开发者模式 only. */
   chains?: ReactNode;
@@ -79,12 +80,12 @@ export interface OperatorProps {
   onScene?: (s: SceneReport) => void;
 }
 
-export type Pane = 'overview' | 'motion' | 'chain' | 'look' | 'import' | 'voice';
+export type Pane = 'overview' | 'manage' | 'motion' | 'chain' | 'look' | 'import' | 'voice';
 
 /** The 动作 pane's own tabs. */
 type MotionTab = 'motion' | 'expression' | 'generate' | 'mocap';
 
-const PANES: readonly Pane[] = ['overview', 'motion', 'chain', 'look', 'import', 'voice'];
+const PANES: readonly Pane[] = ['overview', 'manage', 'motion', 'chain', 'look', 'import', 'voice'];
 
 export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v);
 
@@ -145,7 +146,7 @@ export function Operator(p: OperatorProps) {
   useEffect(() => () => void (held.current && getBridge().avatar.preview.facial(null).catch(failed('停止表情', p.toast))), []);
   // 导入 sits under both 外观 (outfit mods) and 动作 (motions); the rail lights the one it was opened from, 动作 for a URL that opens it.
   const [importOf, setImportOf] = useState<'look' | 'motion'>('motion');
-  const at: RailItem = pane === 'overview' ? 'overview' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
+  const at: RailItem = pane === 'overview' || pane === 'manage' ? 'overview' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
   const modTable = useModTable(p.current, at === 'look');
   // An import opens 模组设置 only while the user is still where they started it.
   const place = useRef('');
@@ -195,11 +196,13 @@ export function Operator(p: OperatorProps) {
   const lookId = lookRow?.id ?? '';
   const { layers, setLayer, showAll } = useLayers(ch, p.current, p.toast);
 
-  const mode: StageMode = pane === 'overview' ? 'overview' : 'detail';
+  // 角色管理 is 总览's: the same stage, the list over the room where the name block stands.
+  const manage = pane === 'manage';
+  const mode: StageMode = pane === 'overview' || manage ? 'overview' : 'detail';
   const overview = mode === 'overview';
   // Only 总览 has 只看模型 (a detail pane has nothing but the panel to hide).
-  const isBare = bare && overview;
-  const panel = pane === 'overview' ? undefined : PANEL[pane];
+  const isBare = bare && pane === 'overview';
+  const panel = pane === 'overview' || manage ? undefined : PANEL[pane];
   const voice = useVoiceBinding(p.current, overview);
   const profile = useCharacterProfile(p.current, overview);
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
@@ -382,6 +385,7 @@ export function Operator(p: OperatorProps) {
   );
   const s = view.scene;
   useSceneReport(opRef, s.deck, p.onScene);
+  const packageRun = importState.running && importState.kind === 'package' ? importState : null;
   const who = {
     roster: p.roster,
     current: p.current,
@@ -395,16 +399,11 @@ export function Operator(p: OperatorProps) {
   return (
     <div ref={opRef} className={styles.op} data-view="operator" data-mode={s.mode} data-panel={s.panel} data-bare={isBare || undefined} data-deck={s.deck || undefined} data-theme="light">
       <PageHeaderSlot tabs={<HeadStrip {...who} listRef={listRef} />} />
-      {view.parts && s.mode === 'overview' && (
-        <CharKeys
-          {...who}
-          onImport={p.onImportPackage}
-          onRemove={p.onRemovePackage}
-          onExport={p.onExportPackage}
-          run={importState.running && importState.kind === 'package' ? importState : null}
-          bare={isBare}
-          onBare={setBare}
-        />
+      {view.parts && s.mode === 'overview' && !manage && (
+        <CharKeys onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} />
+      )}
+      {view.parts && s.mode === 'overview' && manage && (
+        <Manage {...who} onImport={p.onImportPackage} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage
@@ -412,7 +411,7 @@ export function Operator(p: OperatorProps) {
           cube
           status={s.status}
           deck={s.deck}
-          name={s.mode === 'overview' && view.parts ? (ch?.name ?? '') : ''}
+          name={s.mode === 'overview' && view.parts && !manage ? (ch?.name ?? '') : ''}
           en={ch?.en}
           active={ch?.active}
           voice={voice}
@@ -435,7 +434,7 @@ export function Operator(p: OperatorProps) {
         />
       </div>
       {view.parts && s.right}
-      <Rail value={at} sub={pane === 'import'} unsaved={changes.length > 0} onGo={(item) => GO[item]()} />
+      <Rail value={at} sub={pane === 'import' || manage} unsaved={changes.length > 0} onGo={(item) => GO[item]()} />
       {view.parts && s.commit}
     </div>
   );

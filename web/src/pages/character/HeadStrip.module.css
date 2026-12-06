@@ -196,7 +196,6 @@
   border-radius: var(--ef-r-card);
 }
 
-.gridKey[aria-expanded='true'],
 .bareKey[aria-pressed='true'] {
   background: #262626;
   color: var(--ef-g-btn-hover);
@@ -210,7 +209,7 @@
   outline-offset: 2px;
 }
 
-/* A package import's progress where 全部角色 opens, above the keys. */
+/* A package import's progress above the keys. */
 .run {
   position: absolute;
   bottom: 44px;

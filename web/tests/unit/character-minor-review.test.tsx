@@ -1,9 +1,10 @@
-// Minor findings of the 11-22 review on the character page: the roster closes on Escape, a head says why it is off while she is not running, an IME Enter does not save a rename, the default motion is one the table shows, ?pane=chain without 编排 opens 动作表, a package id named like an Object member has no 模组设置, and a slower task read does not ask about a head the user moved away from.
+// Minor findings of the 11-22 review on the character page: 角色管理's 多选 closes on Escape, a head says why it is off while she is not running, an IME Enter does not save a rename, the default motion is one the table shows, ?pane=chain without 编排 opens 动作表, a package id named like an Object member has no 模组设置, and a slower task read does not ask about a head the user moved away from.
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AvatarAction } from '../../src/bridge/protocol';
 import { MOTIONS } from '../../src/mock/character';
-import { CharKeys, HeadStrip } from '../../src/pages/character/HeadStrip';
+import { HeadStrip } from '../../src/pages/character/HeadStrip';
+import { Manage } from '../../src/pages/character/Manage';
 import { MotionEditDialog } from '../../src/features/character/MotionEditDialog';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import type { MotionLibrary } from '../../src/features/character/useMotionLibrary';
@@ -23,15 +24,14 @@ afterEach(() => {
 
 const strip = (over: Partial<Parameters<typeof HeadStrip>[0]> = {}) =>
   render(<HeadStrip roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={noop} {...over} />);
-const keys = () => render(<CharKeys roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={noop} bare={false} onBare={noop} />);
 
 describe('head strip', () => {
-  it('closes the roster on Escape', async () => {
-    keys();
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '角色管理' })));
-    expect(screen.getByRole('dialog', { name: '全部角色' })).toBeTruthy();
+  it('leaves 多选 of 角色管理 on Escape', async () => {
+    render(<Manage roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={noop} onRemove={noop} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '多选' })));
+    expect(screen.getByRole('toolbar', { name: '多选' })).toBeTruthy();
     await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
-    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
+    expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
   });
 
   it('says 角色未运行 on a head it cannot switch to while she is not running', () => {

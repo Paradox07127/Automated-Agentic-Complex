@@ -39,7 +39,7 @@ export type NavTarget =
       focus?: string;
     }
   | { page: 'home'; focus?: string }
-  | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice'; row?: string; focus?: string }
+  | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'manage'; row?: string; focus?: string }
   /** `sel`: the dance (an `mmd_` id) to select. */
   | { page: 'mmd'; sel?: string; focus?: string }
   | {

@@ -11,19 +11,20 @@ const overflowX = (page: Page, id: string) =>
     ),
   id);
 
-/** The roster opens from 「角色管理」 bottom left on 总览. */
-async function roster(page: Page) {
+/** 角色管理 opens from its key bottom left on 总览, as its own pane. */
+async function manage(page: Page) {
   await page.getByRole('button', { name: '角色管理' }).click();
-  const nav = page.getByRole('navigation', { name: '角色名册' });
-  await expect(nav).toBeVisible();
-  return nav;
+  const list = page.getByRole('region', { name: '角色管理' });
+  await expect(list).toBeVisible();
+  await expect(page).toHaveURL(/pane=manage/);
+  return list;
 }
 
 test('ok: roster, stage and the motion table with two unsaved switches; no state tabs', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/character?still=1&demo=ok');
-  await expect(page.getByRole('navigation', { name: '角色名册' })).toHaveCount(0);
-  await roster(page);
+  await expect(page.getByRole('region', { name: '角色管理' })).toHaveCount(0);
+  await manage(page);
   await page.goto('main.html#/character?still=1&demo=ok&pane=motion');
   // The heads row stays on the detail panes; 「角色管理」 is 总览's.
   await expect(page.getByRole('group', { name: '角色头像' })).toBeVisible();
