@@ -90,12 +90,12 @@ describe('编排 › 角色建议', () => {
     expect(proposals()).toEqual([`${P}dialog_single_think`]);
   });
 
-  it('greys 收下 and the add on a pool at 64 entries, whose header reads 64/64', async () => {
+  it('greys 收下 and the add on a pool at 64 entries, whose add key says why', async () => {
     const full = [{ clip: FIDGET, weight: 1 }, ...Array.from({ length: 63 }, (_, i) => ({ clip: `${P}extra_${i}`, weight: 1 }))];
     await bridge.avatar.motionOverrides.set('si', { chains: {}, pools: { 'idle.t1': full }, blend_in: {} });
     await mount(toast);
     await ready();
-    expect(pool().querySelector('[data-stub="TitleBar"]')!.textContent).toContain('64/64');
+    expect(screen.getByRole('button', { name: '往 idle.t1 加链' }).textContent).toBe('单个动作池最多包含 64 条');
     const take = within(proposal(RELAX_SP)).getByRole('button', { name: '采纳' });
     expect(take.getAttribute('aria-disabled')).toBe('true');
     await click(take);

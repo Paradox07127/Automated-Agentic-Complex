@@ -127,6 +127,8 @@
 
 .vid {
   overflow: hidden;
+  /* Tall enough for the number face's glyphs, which overflow a line height of 1. */
+  line-height: 1.4;
   white-space: nowrap;
   text-overflow: ellipsis;
 }

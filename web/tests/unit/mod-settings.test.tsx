@@ -279,16 +279,14 @@ function deferred<T>() {
   return { promise, resolve };
 }
 type SetReply = Awaited<ReturnType<AgenticComplexBridge['avatar']['modSettings']['set']>>;
-const card = () => mods().querySelector('[data-mod-card]') as HTMLElement;
-const sync = () => within(card()).getByRole('status').textContent;
+const top = () => mods().querySelector('[data-mod-top]') as HTMLElement;
+const sync = () => within(top()).getByRole('status').textContent;
 
-describe('角色页 · 模组设置的外观卡', () => {
-  it('names the appearance and its id, and says the preview matches, is applying, or went back', async () => {
+describe('角色页 · 模组设置的状态行', () => {
+  it('says the preview matches, is applying, or went back', async () => {
     const reply = deferred<SetReply>();
     vi.spyOn(bridge.avatar.modSettings, 'set').mockReturnValueOnce(reply.promise).mockRejectedValueOnce({ code: 'failed' });
     await wear('imported_summer');
-    expect(within(card()).getByRole('heading').textContent).toBe('夏装');
-    expect(card().textContent).toContain('imported_summer');
     expect(sync()).toBe('设置与实时显示一致');
     fireEvent.click(arrow('裙长', '下一个'));
     expect(sync()).toBe('正在应用「裙长」…');
@@ -306,7 +304,7 @@ describe('角色页 · 模组设置的外观卡', () => {
     await bridge.avatar.modSettings.set({ character: 'si', appearance: 'imported_field', values: { jacket: 1, tint: 2, bag: 1, gloves: 1, ponytail: 0, glow: 0 } });
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     await wear('imported_field');
-    const all = within(card()).getByRole('button', { name: '全部恢复默认' }) as HTMLButtonElement;
+    const all = within(top()).getByRole('button', { name: '全部恢复默认' }) as HTMLButtonElement;
     expect(all.disabled).toBe(false);
     fireEvent.click(all);
     await waitFor(() => expect(set).toHaveBeenCalledTimes(1));

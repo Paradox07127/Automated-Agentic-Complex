@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import type { MotionPoolEntry } from '../../../bridge';
-import { Btn, IconBtn } from '../../../ui';
-import { DarkRow, Stepper, TitleBar, WhiteCapsule } from '../../../ui/game';
+import { Btn, IconBtn, SecHead } from '../../../ui';
+import { DarkRow, Stepper, WhiteCapsule } from '../../../ui/game';
 import { useCompact } from '../compact';
 import { chainPath, gapBand, type GraphIndex } from './chainPath';
 import { shortName, type MotionGraph } from './graph';
@@ -76,7 +76,7 @@ function Mini({ g, ix, chain }: { g: MotionGraph; ix: GraphIndex; chain: string 
   );
 }
 
-/** 选中池子：标题条（池、抽法、权重和、已改、用包里的），每条链一行深色行（▶ 在舞台预览、名字、迷你链条、问题、占比、权重、展开），末行加一条同姿态的链。 */
+/** 选中池子：组头（池、抽法、权重和在 ⓘ 里，已改、恢复默认），每条链一行深色行（▶ 在舞台预览、名字、迷你链条、问题、占比、权重、展开），末行加一条同姿态的链。 */
 export function PoolRows(p: PoolRowsProps) {
   const { graph: g, ix, pool } = p;
   const [adding, setAdding] = useState(false);
@@ -90,11 +90,10 @@ export function PoolRows(p: PoolRowsProps) {
   const addBlock = p.lock ?? (full ? `单个动作池最多包含 ${MAX_ENTRIES} 条` : more.length === 0 ? '无可用的同姿态动作链起始项' : null);
   return (
     <section className={styles.pool} aria-label={`池子 ${pool.key}`} data-pool={pool.key}>
-      <TitleBar
+      <SecHead
         title={p.title}
-        {...(full ? { count: p.entries.length, total: MAX_ENTRIES } : {})}
-        {...(compact ? {} : { note: p.detail })}
-        actions={
+        info={p.detail}
+        right={
           <>
             {p.overridden && <span className={styles.tag}>已改</span>}
             {p.overridden && !off && <WhiteCapsule label="恢复默认" icon="refresh" onClick={() => p.onPool(null)} />}

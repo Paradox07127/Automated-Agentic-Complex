@@ -1,8 +1,9 @@
 // 角色页「模组设置」: the current appearance's switches from agentd's table (C6), each change sent through avatar.modSettings.set.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { getBridge, type ModSettingAdjusted, type ModSettingValues } from '../../bridge';
-import { ErrBar, Icon, SRow, Switch } from '../../ui';
-import { Diamond, Stepper, TitleBar, WhiteCapsule } from '../../ui/game';
+import { ErrBar, Icon, SecHead, SRow, Switch } from '../../ui';
+import { Diamond, Stepper, WhiteCapsule } from '../../ui/game';
+import { useAppTheme } from './CharacterSettings';
 import { useCompact } from './compact';
 import type { Toast } from '../../features/character/feedback';
 import type { ModSettingRow } from './modSettingsTable';
@@ -33,13 +34,13 @@ const why = (e: unknown) => {
 
 const nameOf = (s: ModSettingRow, v: number) => s.values.find((x) => x.value === v)?.name ?? String(v);
 
-/** Groups in drawing order with their title bar's English; a switch without a category, or with one this page does not know, is 其他. */
-const GROUPS: ReadonlyArray<[NonNullable<ModSettingRow['category']>, string, string]> = [
-  ['clothing', '衣服', 'Clothing'],
-  ['accessory', '道具', 'Accessory'],
-  ['hair', '发型', 'Hair'],
-  ['color', '颜色', 'Color'],
-  ['other', '其他', 'Other'],
+/** Groups in drawing order; a switch without a category, or with one this page does not know, is 其他. */
+const GROUPS: ReadonlyArray<[NonNullable<ModSettingRow['category']>, string]> = [
+  ['clothing', '衣服'],
+  ['accessory', '道具'],
+  ['hair', '发型'],
+  ['color', '颜色'],
+  ['other', '其他'],
 ];
 const groupOf = (s: ModSettingRow) => (GROUPS.some(([c]) => c === s.category) ? s.category : 'other');
 
@@ -59,9 +60,7 @@ interface Change {
   at: string | null;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** The appearance card, the category jump bar, then one title bar per category over its rows; ↑↓ pick a row, ←→ change it, X goes back to its last value. */
+/** How the preview stands and 全部恢复默认, the category chips, then one heading per category over its rows; ↑↓ pick a row, ←→ change it, X goes back to its last value. */
 export function ModSettings({ character, appearance, settings, ro, toast }: ModSettingsProps) {
   const id = appearance.id;
   const [stored, setStored] = useState<{ character: string; values: Record<string, ModSettingValues> }>();
@@ -77,6 +76,8 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
   // The row itself holds focus (the keys act on it): the row's focus frame.
   const [focused, setFocused] = useState<string | null>(null);
   const compact = useCompact();
+  // Rows on the window's theme, as the settings page draws them; no theme set reads as the dark default.
+  const theme = useAppTheme();
   const root = useRef<HTMLDivElement>(null);
   const groupRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -153,7 +154,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     if (x && x.value !== value(s) && !off) pick(s, x.value);
   };
 
-  const groups = GROUPS.map(([category, title, en]) => ({ category, title, en, rows: settings.filter((s) => groupOf(s) === category) })).filter((g) => g.rows.length > 0);
+  const groups = GROUPS.map(([category, title]) => ({ category, title, rows: settings.filter((s) => groupOf(s) === category) })).filter((g) => g.rows.length > 0);
   const moved = (s: ModSettingRow) => value(s) !== s.default;
   const current = cur && settings.some((s) => s.id === cur) ? cur : groups[0]?.rows[0]?.id;
   const here = at && groups.some((g) => g.category === at) ? at : groups[0]?.category;
@@ -210,28 +211,16 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
 
   return (
     <div ref={root} className={styles.mods} role="group" aria-label="模组设置" data-off={off || undefined} onKeyDown={onKey}>
-      <div className={head.card} data-mod-card="">
-        <span className={head.flag} aria-hidden="true">
-          <span>模组</span>
+      <div className={head.top} data-mod-top="">
+        <span className={head.sync} role="status" data-sync={ro ? 'ro' : run ? 'busy' : mark?.fail ? 'fail' : 'ok'}>
+          <i aria-hidden="true" />
+          {sync}
         </span>
-        <div className={head.info}>
-          <div className={head.t}>
-            <h3 className={head.nm}>{appearance.name}</h3>
-            <span className={head.id}>{id}</span>
-          </div>
-          <div className={head.acts}>
-            <span className={head.sync} role="status" data-sync={ro ? 'ro' : run ? 'busy' : mark?.fail ? 'fail' : 'ok'}>
-              <i aria-hidden="true" />
-              {sync}
-            </span>
-            <WhiteCapsule label="全部恢复默认" icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? '' : '已是默认'} onClick={() => reset('全部开关', settings, null)} />
-          </div>
-        </div>
+        <WhiteCapsule label="全部恢复默认" icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? '' : '已是默认'} onClick={() => reset('全部开关', settings, null)} />
       </div>
       {failedRead && <ErrBar message={`读取模组设置失败：${failedRead}`} onRetry={() => setReads((n) => n + 1)} />}
       {failBar(null)}
       <div className={head.jump} role="group" aria-label="跳到类别">
-        <span className={head.jumpLbl}>跳到</span>
         {groups.map((g) => (
           <button
             key={g.category}
@@ -252,7 +241,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           <kbd>↑↓</kbd>选行<kbd>←→</kbd>换值<kbd>X</kbd>对比上一值
         </span>
       </div>
-      {groups.map((g, gi) => {
+      {groups.map((g) => {
         const changed = g.rows.filter(moved).length;
         return (
           <div
@@ -265,13 +254,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
             aria-label={g.title}
             data-mod-group={g.category}
           >
-            <TitleBar
-              title={g.title}
-              micro={`${g.en} / ${pad(gi + 1)}`}
-              count={g.rows.length}
-              changed={changed}
-              actions={<WhiteCapsule label="恢复默认" icon="refresh" disabled={off || changed === 0} disabledReason={changed ? '' : '已是默认'} onClick={() => reset(g.title, g.rows, `group:${g.category}`)} />}
-            />
+            <SecHead title={g.title} right={<WhiteCapsule label="恢复默认" icon="refresh" disabled={off || changed === 0} disabledReason={changed ? '' : '已是默认'} onClick={() => reset(g.title, g.rows, `group:${g.category}`)} />} />
             {failBar(`group:${g.category}`)}
             {g.rows.map((s) => {
               const note = mark?.notes[s.id];
@@ -282,6 +265,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
                 <div key={s.id}>
                   <div
                     className={styles.slot}
+                    data-theme={theme ?? 'dark'}
                     data-mod-setting={s.id}
                     data-changed={moved(s) || undefined}
                     data-busy={busy || undefined}

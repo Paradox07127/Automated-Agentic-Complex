@@ -56,7 +56,7 @@ describe('动作 outside 开发者模式', () => {
     expect(screen.queryByRole('textbox', { name: '搜索动作' })).toBeNull();
     expect(motionRow('think')).toBeNull();
     const nod = motionRow('nod')!;
-    expect(nod.textContent).toBe('点头附和');
+    expect(nod.textContent).toBe('点头附和批准之后');
     expect(within(nod).getByRole('button', { name: /点头附和/ })).toBeTruthy();
     expect(within(nod).getByRole('switch', { name: '点头附和' })).toBeTruthy();
   });

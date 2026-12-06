@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getBridge, type CharacterAppearance, type CharacterLayer, type ImportState } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { Btn, Dialog, Fold, Icon, SecHead, SRow, Switch } from '../../ui';
-import { DarkRow, LoadBar, MicroLabel, TitleBar } from '../../ui/game';
+import { DarkRow, LoadBar, MicroLabel } from '../../ui/game';
 import { useAppTheme } from './CharacterSettings';
 import { useCompact } from './compact';
 import type { Toast } from '../../features/character/feedback';
@@ -188,35 +188,31 @@ export function LookPane(p: LookPaneProps) {
                       <DarkRow
                         compact={compact}
                         title={
-                          <>
-                            {l.name}
-                            {imported && (
-                              <span className={styles.modTag} data-on={worn || undefined}>
-                                MOD
-                              </span>
-                            )}
-                          </>
+                          <span className={styles.one}>
+                            <span className={styles.nm}>
+                              {l.name}
+                              {imported && (
+                                <span className={styles.modTag} data-on={worn || undefined}>
+                                  MOD
+                                </span>
+                              )}
+                            </span>
+                            {sub && <span className={styles.em}>{sub}</span>}
+                          </span>
                         }
-                        {...(sub ? { sub } : {})}
                         selected={worn}
                         onPress={() => p.onWear(l)}
                         end={
-                          (worn || imported) && (
-                            <>
-                              {imported && (
-                                <span className={styles.del}>
-                                  <Btn size="sm" disabled={outfitBusy || importing.running} onClick={() => setRemoveLook(l)}>
-                                    {removing ? '删除中…' : '删除…'}
-                                  </Btn>
-                                </span>
-                              )}
-                              {worn && (
-                                <span className={styles.wearing}>
-                                  <MicroLabel>Wearing</MicroLabel>
-                                </span>
-                              )}
-                            </>
-                          )
+                          <>
+                            <i className={styles.bc} aria-hidden="true" />
+                            {imported && (
+                              <span className={styles.del}>
+                                <Btn size="sm" disabled={outfitBusy || importing.running} onClick={() => setRemoveLook(l)}>
+                                  {removing ? '删除中…' : '删除…'}
+                                </Btn>
+                              </span>
+                            )}
+                          </>
                         }
                       />
                       {imported && l.warnings && l.warnings.length > 0 && (
@@ -234,13 +230,9 @@ export function LookPane(p: LookPaneProps) {
       )}
       {p.tab === 'show' && (
         <>
-          <TitleBar
+          <SecHead
             title="服装分层"
-            micro="Layers"
-            count={p.layers.length}
-            changed={hidden}
-            changedLabel="隐藏"
-            actions={
+            right={
               <Btn size="sm" icon="eye" disabled={hidden === 0} disabledReason="都已显示" onClick={p.onShowAll}>
                 全部显示
               </Btn>
@@ -263,7 +255,7 @@ export function LookPane(p: LookPaneProps) {
       )}
       {p.tab === 'import' && (
         <>
-          <TitleBar title="导入外观模组" micro="Import / EFMI" />
+          <SecHead title="导入外观模组" />
           {getBridge().capabilities.nativeFilePicker && (
             <div className={imp.drop}>
               <Btn variant="primary" icon="folder" disabled={outfit.state === 'busy' || keyOff != null} disabledReason={keyOff ?? '导入中'} onClick={outfit.run}>
@@ -280,7 +272,7 @@ export function LookPane(p: LookPaneProps) {
               <div className={imp.progHd}>
                 <Icon name="folder" size={16} />
                 <span className={imp.fd}>{importing.title}</span>
-                <MicroLabel>{stage < 0 ? '准备中' : `Stage ${stage + 1} / ${STAGES.length}`}</MicroLabel>
+                <MicroLabel>{stage < 0 ? '准备中' : `${stage + 1} / ${STAGES.length}`}</MicroLabel>
                 <span className={imp.pct} aria-hidden="true">
                   {pct}
                   <small>%</small>

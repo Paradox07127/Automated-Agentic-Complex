@@ -1,4 +1,4 @@
-/* 动作 → 导入: title bar, the import key, the running import, the last result, the imported motions. */
+/* 动作 → 导入: heading, the import key, the running import, the last result, the imported motions. */
 .mgrp {
   display: flex;
   flex-direction: column;
@@ -9,7 +9,7 @@
 .fm {
   font: 600 12px / 1 var(--ef-font-num);
   letter-spacing: 0.08em;
-  color: color-mix(in srgb, var(--ef-hud-ink) 75%, transparent);
+  color: var(--ef-text-2);
   white-space: nowrap;
 }
 
@@ -159,8 +159,7 @@
   .ikTx span,
   .irAt,
   .chNo,
-  .media,
-  .mgrp [data-stub='TitleBar'] > [data-stub='MicroLabel'] {
+  .media {
     display: none;
   }
 

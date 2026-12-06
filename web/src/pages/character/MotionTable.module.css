@@ -2,10 +2,10 @@
 @import './MotionTable.tools.css';
 
 .mt {
-  /* Row columns inside the dark row's body: name, trigger, duration, today's plays where counted. */
-  --cells: minmax(84px, 1.4fr) minmax(0, 1fr) 56px;
-  /* The dark row after its body, plus the list's 12 px scrollbar: end padding 4 + 12, 必需 56, gap 10, switch 200, scrollbar 12. */
-  --row-end: 294px;
+  /* Row columns inside the dark row's body: name with its trigger, barcode, duration, today's plays where counted. */
+  --cells: minmax(0, 1fr) 64px 56px;
+  /* The dark row after its body, plus the list's 12 px scrollbar: end padding 4 + 12, 必需 56, gap 10, switch 120, scrollbar 12. */
+  --row-end: 214px;
   --row-lead: 68px;
 
   display: flex;
@@ -15,7 +15,7 @@
 }
 
 .mt[data-count] {
-  --cells: minmax(84px, 1.4fr) minmax(0, 1fr) 56px 32px;
+  --cells: minmax(0, 1fr) 64px 56px 32px;
 }
 
 /* Column titles over the rows, past the row's lead cell. */
@@ -37,10 +37,6 @@
   white-space: nowrap;
 }
 
-.cols [data-stub='MicroLabel'] {
-  margin-left: 4px;
-}
-
 .colsEnd {
   flex: none;
   width: var(--row-end);
@@ -52,7 +48,7 @@
   text-align: right;
 }
 
-/* Name, trigger, duration (and today's plays) inside the dark row's body. */
+/* Name and trigger, barcode, duration (and today's plays) inside the dark row's body. */
 .cells {
   display: grid;
   flex: 1;
@@ -102,19 +98,18 @@
 
 .nm {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--ef-sp-4) var(--ef-sp-8);
   min-width: 0;
-  overflow: hidden;
 }
 
-/* The name keeps its width before the tags after it; they are cut first. */
+/* A long name wraps; it is never cut. */
 .lb {
-  flex: none;
-  max-width: 100%;
-  overflow: hidden;
+  min-width: 0;
   font-weight: 500;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .new {
@@ -149,11 +144,31 @@
 }
 
 .tr {
-  overflow: hidden;
-  font-size: 13px;
+  min-width: 0;
+  font-size: var(--ef-fs-caption);
   font-weight: 400;
+  line-height: 1.3;
   color: color-mix(in srgb, var(--ef-hud-ink) 72%, transparent);
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The name, then its trigger in grey; the trigger takes the next line when they do not fit. */
+.one {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ef-sp-2) var(--ef-sp-12);
+  min-width: 0;
+}
+
+/* A small barcode right of the text. */
+.bc {
+  flex: none;
+  width: 64px;
+  height: 12px;
+  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px, currentColor 3px 6px, transparent 6px 7px, currentColor 7px 8px, transparent 8px 11px);
+  opacity: 0.12;
 }
 
 .r[data-miss] .tr {
@@ -262,9 +277,9 @@
     height: 28px;
   }
 
-  .qm,
   .cols,
   .tr,
+  .bc,
   .fmt,
   .media {
     display: none;

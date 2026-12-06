@@ -39,8 +39,37 @@
   color: #1a1a1a;
 }
 
-.wearing {
-  color: var(--ef-accent);
+/* The name, then its one grey line (wraps, never cut). */
+.one {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--ef-sp-12);
+  min-width: 0;
+}
+
+.nm {
+  flex: none;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.em {
+  min-width: 0;
+  font-size: var(--ef-fs-caption);
+  font-weight: 400;
+  color: color-mix(in srgb, var(--dr-ink) 72%, transparent);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A small barcode right of the text. */
+.bc {
+  flex: none;
+  width: 64px;
+  height: 12px;
+  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px, currentColor 3px 6px, transparent 6px 7px, currentColor 7px 8px, transparent 8px 11px);
+  opacity: 0.12;
 }
 
 /* 删除… shows on the imported row under the pointer or the keyboard, and stays while it is greyed. */

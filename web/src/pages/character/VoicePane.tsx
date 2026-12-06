@@ -10,8 +10,8 @@ import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireO
 import type { Toast } from '../../features/character/feedback';
 import { useImportState } from '../../features/character/useImportState';
 import { navigate } from '../../shell/nav';
-import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Select, Skel, Slider, SRow, Switch } from '../../ui';
-import { DarkRow, GameSeg, LoadBar, PowerState, StatusLamp, TitleBar, type GameTab } from '../../ui/game';
+import { Btn, Empty, ErrBar, Field, Fold, IconBtn, SecHead, Select, Skel, Slider, SRow, Switch } from '../../ui';
+import { DarkRow, GameSeg, LoadBar, PowerState, StatusLamp, type GameTab } from '../../ui/game';
 import { SaveNote } from './Commit';
 import { useAppTheme } from './CharacterSettings';
 import { Panel } from './Panel';
@@ -378,7 +378,7 @@ function VoiceBody({ character, voice, provider, tab, toast, pack, onSaved }: Vo
       <div className={styles.list} role="list" aria-label="语音记录">
         {voiceLines(voiceLanguage(voice.language)).map((g) => (
           <div key={g.key} className={styles.grp} role="group" aria-label={g.name}>
-            <TitleBar title={g.name} micro={`Sec / ${g.key.toUpperCase()}`} count={g.lines.length} />
+            <SecHead title={g.name} />
             {g.lines.map((l) => {
               const clip = clips[clipKey(l.text)];
               const on = player.at?.id === l.id;
@@ -392,9 +392,8 @@ function VoiceBody({ character, voice, provider, tab, toast, pack, onSaved }: Vo
                     title={
                       <span className={styles.cells}>
                         <span className={styles.lb}>{l.label}</span>
-                        <span className={styles.tx} title={l.text}>
-                          {l.text}
-                        </span>
+                        <span className={styles.tx}>{l.text}</span>
+                        <i className={styles.bc} aria-hidden="true" />
                         <span className={styles.du}>
                           {clip ? (
                             <>
@@ -463,7 +462,7 @@ function VoiceBody({ character, voice, provider, tab, toast, pack, onSaved }: Vo
       </span>,
     );
   const params = (defaults: Partial<Record<Param, number | null>>) => (
-    <Fold label="高级参数">
+    <Fold variant="head" label="高级参数">
       {PARAMS.map((x) => (
         <SRow
           key={x.key}

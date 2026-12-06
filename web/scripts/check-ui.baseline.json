@@ -112,9 +112,9 @@
     "radius": 1
   },
   "src/pages/character/ModCard.module.css": {
-    "fontPx": 11,
-    "color": 20,
-    "space": 19
+    "fontPx": 5,
+    "color": 6,
+    "space": 7
   },
   "src/pages/character/ModSettings.module.css": {
     "fontPx": 4,
@@ -125,9 +125,9 @@
     "btn": 2
   },
   "src/pages/character/MotionTable.module.css": {
-    "fontPx": 12,
+    "fontPx": 11,
     "color": 1,
-    "space": 27
+    "space": 25
   },
   "src/pages/character/MotionTable.tools.css": {
     "fontPx": 2,

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
-import { Btn, FilterChips, Icon, IconBtn, Switch } from '../../ui';
-import { DarkRow, Diamond, MicroLabel, TitleBar, type DarkRowMark } from '../../ui/game';
+import { Btn, FilterChips, Icon, IconBtn, SecHead, Switch } from '../../ui';
+import { DarkRow, Diamond, type DarkRowMark } from '../../ui/game';
 import { SaveNote } from './Commit';
 import { useCompact } from './compact';
 import { motionFormatLabel, SECTIONS } from '../../features/character/labels';
@@ -81,7 +81,7 @@ interface LineProps {
 /** One motion row; memo, so a new selection or switch draws only the rows it changes. */
 const Line = memo(function Line({ a, dev, selected, checked, changed, count, format, lockReason, compact, onPick, onToggle }: LineProps) {
   const mark: DarkRowMark = dev && a.missing ? 'missing' : a.playable === false ? 'auto' : 'play';
-  const sw = <Switch label={a.label} checked={checked} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => onToggle(a, on)} />;
+  const sw = <Switch size="compact" label={a.label} checked={checked} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => onToggle(a, on)} />;
   return (
     <div
       className={styles.r}
@@ -103,24 +103,29 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
           title={
             dev ? (
               <span className={styles.cells}>
-                <span className={styles.nm}>
-                  <span className={styles.lb} title={a.label}>
-                    {a.label}
+                <span className={styles.one}>
+                  <span className={styles.nm}>
+                    <span className={styles.lb} title={a.label}>
+                      {a.label}
+                    </span>
+                    {a.isNew && <span className={styles.new}>新</span>}
+                    {format != null && <span className={styles.fmt}>{format}</span>}
+                    {a.media?.bgm && <span className={styles.media}>BGM</span>}
+                    {a.media?.face && <span className={styles.media}>表情</span>}
+                    {a.media?.camera && <span className={styles.media}>相机</span>}
+                    {changed && (
+                      <span className={styles.chg} role="img" title="未保存" aria-label="未保存">
+                        <Diamond tone="yellow" size={8} />
+                      </span>
+                    )}
                   </span>
-                  {a.isNew && <span className={styles.new}>新</span>}
-                  {format != null && <span className={styles.fmt}>{format}</span>}
-                  {a.media?.bgm && <span className={styles.media}>BGM</span>}
-                  {a.media?.face && <span className={styles.media}>表情</span>}
-                  {a.media?.camera && <span className={styles.media}>相机</span>}
-                  {changed && (
-                    <span className={styles.chg} role="img" title="未保存" aria-label="未保存">
-                      <Diamond tone="yellow" size={8} />
+                  {(a.missing || a.trigger) && (
+                    <span className={styles.tr} title={a.missing ? (a.missingReason ?? undefined) : undefined}>
+                      {a.missing ? '缺少资源' : a.trigger}
                     </span>
                   )}
                 </span>
-                <span className={styles.tr} title={a.missing ? (a.missingReason ?? '缺少资源') : (a.trigger ?? undefined)}>
-                  {a.missing ? `⊘ ${(a.missingReason ?? '缺少资源').replace(/^缺少\s*/, '缺少 ')}` : (a.trigger ?? '')}
-                </span>
+                <i className={styles.bc} aria-hidden="true" />
                 <span className={styles.du}>
                   {a.durationS != null ? (
                     <>
@@ -138,8 +143,11 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
                 )}
               </span>
             ) : (
-              <span className={styles.lb} title={a.label}>
-                {a.label}
+              <span className={styles.one}>
+                <span className={styles.lb} title={a.label}>
+                  {a.label}
+                </span>
+                {a.trigger && <span className={styles.tr}>{a.trigger}</span>}
               </span>
             )
           }
@@ -157,7 +165,10 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
                 {sw}
               </span>
             ) : (
-              sw
+              <>
+                <i className={styles.bc} aria-hidden="true" />
+                {sw}
+              </>
             )
           }
         />
@@ -166,7 +177,7 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
   );
 });
 
-/** 动作表：搜索和两个筛选、分区跳转条、列头，然后按分区的深色行（吸顶组头带已开 / 总数和分区说明）；点行在舞台上预览，开关整组提交。不在开发者模式时只有分区组头和各行的名字、▶、开关（缺资源的行不列）。 */
+/** 动作表：搜索和两个筛选、分区跳转条、列头，然后按分区的深色行（吸顶组头，分区说明在 ⓘ 里）；点行在舞台上预览，开关整组提交。不在开发者模式时只有分区组头和各行的名字、触发、▶、开关（缺资源的行不列）。 */
 export function MotionTable(p: MotionTableProps) {
   const [q, setQ] = useState('');
   const [onlyMiss, setOnlyMiss] = useState(false);
@@ -248,7 +259,7 @@ export function MotionTable(p: MotionTableProps) {
               present.length > 0 && (
                 <div key={g.key} className={styles.grp} data-group={g.key} role="rowgroup">
                   <div className={styles.gh}>
-                    <TitleBar title={g.name} micro={`Sec / ${(g.key || 'etc').toUpperCase()}`} count={present.filter((x) => p.value(x.a)).length} total={present.length} />
+                    <SecHead title={g.name} />
                   </div>
                   {present.map(row)}
                 </div>
@@ -276,13 +287,9 @@ export function MotionTable(p: MotionTableProps) {
               if (e.key === 'Escape' && q) setQ('');
             }}
           />
-          {q ? (
+          {q && (
             <span className={styles.qx}>
               <IconBtn icon="close" label="清除搜索" size="sm" onClick={() => setQ('')} />
-            </span>
-          ) : (
-            <span className={styles.qm}>
-              <MicroLabel>Search</MicroLabel>
             </span>
           )}
         </span>
@@ -307,18 +314,12 @@ export function MotionTable(p: MotionTableProps) {
       </span>
       <div className={styles.cols} aria-hidden="true">
         <span className={styles.cells}>
-          <span>
-            名称 <MicroLabel>Name</MicroLabel>
-          </span>
-          <span className={styles.trH}>
-            触发 <MicroLabel>Trigger</MicroLabel>
-          </span>
+          <span>名称</span>
+          <span />
           <span className={styles.duH}>时长</span>
           {p.hours && <span className={styles.ctH}>今日</span>}
         </span>
-        <span className={styles.colsEnd}>
-          开关 <MicroLabel>On/Off</MicroLabel>
-        </span>
+        <span className={styles.colsEnd}>开关</span>
       </div>
       <div className={styles.list} ref={listRef} role="grid" aria-label="全部动作">
         {p.groups.map((g) => {
@@ -326,13 +327,7 @@ export function MotionTable(p: MotionTableProps) {
           return (
             <div key={g.key} className={styles.grp} data-group={g.key} role="rowgroup">
               <div className={styles.gh}>
-                <TitleBar
-                  title={g.name}
-                  micro={`Sec / ${(g.key || 'etc').toUpperCase()}`}
-                  count={g.rows.filter((x) => p.value(x.a)).length}
-                  total={g.rows.length}
-                  {...(SECTIONS[g.key] && !compact ? { note: SECTIONS[g.key]?.note } : {})}
-                />
+                <SecHead title={g.name} {...(SECTIONS[g.key] ? { info: SECTIONS[g.key]?.note } : {})} />
               </div>
               {shown.map(row)}
               {shown.length === 0 && <div className={styles.none}>{onlyMiss ? '本组无缺少资源的动作' : onlyImp ? '本组无导入动作' : '无匹配动作'}</div>}

@@ -1,8 +1,8 @@
 // 角色页 动作 →「导入」: the motion import.
 import { useState, type CSSProperties } from 'react';
 import type { ImportedMotionEntry, ImportState } from '../../bridge';
-import { ErrBar, Icon } from '../../ui';
-import { DarkRow, TitleBar, WhiteCapsule, YellowKey } from '../../ui/game';
+import { ErrBar, Icon, SecHead } from '../../ui';
+import { DarkRow, WhiteCapsule, YellowKey } from '../../ui/game';
 import { useCompact } from './compact';
 import { motionFormatLabel } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
@@ -67,9 +67,9 @@ function MotionImportPane(p: ImportPaneProps & { importing: ImportState }) {
     <div className={styles.imp} data-import-pane="" data-of="motion">
       {motionImport && (
         <section className={styles.mgrp} aria-label="动作">
-          <TitleBar title="动作" micro="Motion import" actions={<span className={styles.fm}>{FORMATS}</span>} />
+          <SecHead title="动作" right={<span className={styles.fm}>{FORMATS}</span>} />
           <div className={styles.ikey}>
-            <YellowKey label={motionImport.running ? '导入中…' : '导入动作…'} icon="upload" micro="Import / Motion" busy={busy} disabled={busy} onClick={motionImport.run} />
+            <YellowKey label={motionImport.running ? '导入中…' : '导入动作…'} icon="upload" busy={busy} disabled={busy} onClick={motionImport.run} />
             <span className={styles.ikTx}>
               <b>选动作文件，可再配一首背景音乐</b>
               <span>也可以把动作文件拖到桌面上的角色身上</span>
@@ -111,7 +111,7 @@ function MotionImportPane(p: ImportPaneProps & { importing: ImportState }) {
           {p.library?.error != null && <ErrBar message={`读取导入的动作失败：${p.library.error}`} onRetry={p.library.refetch} />}
           {motions.length > 0 && (
             <>
-              <TitleBar title="已导入的动作" micro="Library" count={motions.length} />
+              <SecHead title="已导入的动作" />
               <ul className={styles.mlist} aria-label="导入的动作">
                 {motions.map((m) => (
                   <li key={m.id} className={styles.irow} role="group" aria-label={m.title} data-imported-motion={m.id}>
