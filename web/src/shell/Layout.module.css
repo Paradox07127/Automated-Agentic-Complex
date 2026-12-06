@@ -64,20 +64,13 @@
   background: color-mix(in srgb, var(--ef-base) var(--ef-glass-alpha), transparent);
 }
 
-/* Container `page` for the pages' @container queries; at most 1600 wide, centred, never scrolling sideways. */
+/* Container `page` for the pages' @container queries; the whole window wide, never scrolling sideways. */
 .content {
   flex: 1;
   width: 100%;
-  max-width: 1600px;
   min-height: 0;
-  margin-inline: auto;
   overflow: hidden auto;
   container: page / inline-size;
-}
-
-/* 主页's watch ground is the window's background: it spans the whole width. */
-.window[data-bare] .content {
-  max-width: none;
 }
 
 /* Dark bottom action bar (44px) along the bottom of <main>, shown only when a page fills it. */
