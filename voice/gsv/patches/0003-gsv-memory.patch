@@ -1,0 +1,79 @@
+Frees GPU memory gsv_server holds without need: HuBERT is loaded only while prep_reference encodes a reference
+(its results are cached per voice and reference), its fused-weight buffer is freed with it, and a voice switch
+frees the engine no request holds before loading the next one instead of keeping both.
+
+--- a/src/gsv_engine.cpp
++++ b/src/gsv_engine.cpp
+@@ -184,16 +184,14 @@
+     const std::string & dev = cfg.device;
+     const bool vb = cfg.verbose;
+ 
+-    // 参考音频三链
++    // 参考音频三链 (HuBERT is loaded by prep_reference only for as long as it encodes)
+     {
+-        gsv_hubert_cfg c; c.device = dev; c.n_threads = cfg.n_threads; c.verbose = vb;
+-        s.hub = gsv_hubert::load(s.pick(cfg.hubert_file, "gsv-hubert-f16.gguf"), c);
+         gsv_refcode_cfg r; r.device = dev; r.n_threads = cfg.n_threads; r.verbose = vb;
+         s.rc = gsv_refcode::load(s.pick(cfg.refcode_file, "gsv-refcode.gguf"), r);
+         gsv_refenc_cfg g; g.device = dev; g.n_threads = cfg.n_threads; g.verbose = vb;
+         s.re = gsv_refenc::load(s.pick(cfg.cond_file, "gsv-cond-f16.gguf"), g);
+-        if (!s.hub || !s.rc || !s.re) {
+-            fprintf(stderr, "[gsv_engine] 参考音频链加载失败 (hubert/refcode/refenc)\n");
++        if (!s.rc || !s.re) {
++            fprintf(stderr, "[gsv_engine] 参考音频链加载失败 (refcode/refenc)\n");
+             delete m; return nullptr;
+         }
+         // resampy kaiser_best 表 (repo resample(match_librosa=True) 的复刻需要)
+@@ -278,9 +276,16 @@
+     std::vector<float> fed(w16.size() + (size_t) zero_tail, 0.0f);
+     if (!w16.empty()) std::memcpy(fed.data(), w16.data(), w16.size() * sizeof(float));
+     std::vector<float> hout;
+-    if (!s.hub->encode(fed.data(), (int) fed.size(), hout)) {
+-        fprintf(stderr, "[gsv_engine] HuBERT 编码失败\n");
+-        return false;
++    {
++        gsv_hubert_cfg c; c.device = s.cfg.device; c.n_threads = s.cfg.n_threads; c.verbose = s.cfg.verbose;
++        s.hub = gsv_hubert::load(s.pick(s.cfg.hubert_file, "gsv-hubert-f16.gguf"), c);
++        const bool ok = s.hub && s.hub->encode(fed.data(), (int) fed.size(), hout);
++        delete s.hub;
++        s.hub = nullptr;
++        if (!ok) {
++            fprintf(stderr, "[gsv_engine] HuBERT 编码失败\n");
++            return false;
++        }
+     }
+     const int Th = (int) (hout.size() / 768);
+     std::vector<float> ssl((size_t) 768 * Th);          // ggml [768,T] -> torch [768,T]
+--- a/src/gsv_hubert.cpp
++++ b/src/gsv_hubert.cpp
+@@ -308,6 +308,8 @@
+     if (s.backend) ggml_backend_free(s.backend);
+     if (s.wbuf) ggml_backend_buffer_free(s.wbuf);
+     if (s.wctx) ggml_free(s.wctx);
++    if (s.dbuf) ggml_backend_buffer_free(s.dbuf);
++    if (s.dctx) ggml_free(s.dctx);
+     if (s.gf) gguf_free(s.gf);
+     delete p;
+ }
+--- a/tools/svc_core.h
++++ b/tools/svc_core.h
+@@ -710,6 +710,19 @@
+         }
+     }
+ 
++    // An engine no request holds is freed before the load, so two engines' weights never share the GPU;
++    // st.voice is cleared with it so the next request for that voice loads it again.
++    std::shared_ptr<gsv_engine> idle;
++    {
++        std::lock_guard<std::mutex> lk(st.eng_mu);
++        if (st.eng && st.eng.use_count() == 1) {
++            idle = std::move(st.eng);
++            st.voice.clear();
++            st.version.clear();
++        }
++    }
++    idle.reset();
++
+     const double t0 = now_s();
+     gsv_engine * e = gsv_engine::load(cfg);
+     load_ms = (now_s() - t0) * 1000;

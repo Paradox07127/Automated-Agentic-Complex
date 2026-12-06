@@ -18,7 +18,8 @@
       {"file": "patches/0001-ggml-metal-im2col-fast-1d-supports-op.patch", "sha256": "0870adaa85a2d8acaa7af1b46cfcfee69fb79db086c7b24d323ddc9b16559a64"}
     ],
     "gsv.cpp": [
-      {"file": "patches/0002-gsv-metal-macos.patch", "sha256": "2e815ecc3da798c3708ecaed8ff67b4035ba0e1f6350022c63d3b7a8982ac656"}
+      {"file": "patches/0002-gsv-metal-macos.patch", "sha256": "2e815ecc3da798c3708ecaed8ff67b4035ba0e1f6350022c63d3b7a8982ac656"},
+      {"file": "patches/0003-gsv-memory.patch", "sha256": "29859e81c3f8221a5343370b2422e626c03b524e8631bface1c7ad2c84e481cc"}
     ]
   },
   "windows": {

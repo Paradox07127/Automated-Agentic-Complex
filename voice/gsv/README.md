@@ -10,5 +10,6 @@ Patches, applied after gsv.cpp's own ggml patch:
   - `src/gsv_ops.h`: LAYERNORM_AFFINE, ADD_ACT and CONV_DIRECT_1D are emitted only when the backend supports them; otherwise the same math is built from stock ops (norm/mul/add, add + relu/gelu_erf/mish, im2col + mul_mat + bias/residual + leaky/tanh). Used by DiT, HuBERT and the vocoder; AR and BERT already had their own fallback.
   - `gsv_hubert.cpp`: a portable loop for the host pos_conv, whose AVX2 intrinsics do not compile on arm64.
   - `CMakeLists.txt`: `GGML_VULKAN` is a default, not forced, and a Metal build links ggml-metal.
+- `0003` (gsv.cpp): HuBERT is loaded only while `prep_reference` encodes a reference (the result is cached per voice and reference) and freed with its fused-weight buffer, which the destructor leaked; a voice switch frees the engine no request holds before loading the next, so two engines never share the GPU. PCM is unchanged.
 
 Licenses of the shipped code are in `LICENSES/`.
