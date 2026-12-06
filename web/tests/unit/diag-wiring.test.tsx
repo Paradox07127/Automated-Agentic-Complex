@@ -159,7 +159,7 @@ describe('diag page', () => {
 
   it('without render samples the frame plate says why', async () => {
     const base = window.agenticComplex!;
-    const details = async () => ({ renderer: null, build: null, pipeline: null, placement: null });
+    const details = async () => ({ renderer: null, build: null, pipeline: null, placement: null, livePose: null });
     window.agenticComplex = { ...base, avatar: { ...base.avatar, onStats: () => () => {}, details } };
     await mount('&tab=render');
     await waitFor(() => expect(screen.getByRole('region', { name: '帧率' }).textContent).toContain('宿主未上报帧数据'));

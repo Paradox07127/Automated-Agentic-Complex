@@ -99,6 +99,23 @@ test('avatar.state reports the link\'s click-through all and speaking', async ()
   }
 });
 
+test('avatar.details livePose: null before a hello, true only when the renderer and the link both list live_pose', async () => {
+  const link = new FakeLink();
+  const f = fixture(linkAvatarHost(link, () => true));
+  const livePose = async () => ((await f.call('avatar.details')) as Record<string, unknown>).livePose;
+  try {
+    assert.equal(await livePose(), false, 'the renderer does not list it');
+    link.hello = { ...link.hello!, capabilities: [...link.hello!.capabilities, 'live_pose'] };
+    assert.equal(await livePose(), false, 'the link does not list it');
+    link.companionCapabilities = [...link.companionCapabilities, 'live_pose'];
+    assert.equal(await livePose(), true);
+    link.hello = null;
+    assert.equal(await livePose(), null);
+  } finally {
+    f.done();
+  }
+});
+
 test('CpuSampler is ProcessSampler.sample for one process: the CPU share of one core since the last read; a new pid, an unread process or a still clock start over', () => {
   const s = new CpuSampler();
   assert.equal(s.sample(7, 10, 100), null);

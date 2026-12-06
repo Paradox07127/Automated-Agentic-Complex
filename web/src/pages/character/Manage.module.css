@@ -92,6 +92,14 @@
   flex: none;
 }
 
+.off {
+  flex: none;
+}
+
+.off > * {
+  margin-top: 0;
+}
+
 .rows {
   display: flex;
   flex-direction: column;

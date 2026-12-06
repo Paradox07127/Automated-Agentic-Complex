@@ -347,14 +347,14 @@ class PendingPresenceTests(unittest.TestCase):
         self.rows(('lost', 'stale', self.now - 20, {'observed_at': self.now - 200, 'tool_name': 'Bash',
                                                    'tool_target': 'swift'}))
         row = snapshot(self.server, now=self.now)['sessions'][0]
-        self.assertEqual((row['status'], row['activity'], row['doing']), ('stale', '无更新', '3 分钟无活动'))
+        self.assertEqual((row['status'], row['activity'], row['doing']), ('stale', '可能在等待', '3 分钟无活动'))
 
     def test_session_words_follow_the_reply_language(self):
         self.rows(('lost', 'stale', self.now - 20, {'observed_at': self.now - 200}),
                   ('edit', 'running_tool', self.now - 1, {'tool_name': 'Edit', 'tool_target': 'app.py'}))
-        for code, expected in (('en', {'claude:lost': ('No recent activity', 'Quiet for 3 min'),
+        for code, expected in (('en', {'claude:lost': ('May be waiting', 'Quiet for 3 min'),
                                        'claude:edit': ('Running', 'Edit app.py')}),
-                               ('zh-Hans', {'claude:lost': ('无更新', '3 分钟无活动'),
+                               ('zh-Hans', {'claude:lost': ('可能在等待', '3 分钟无活动'),
                                             'claude:edit': ('工具执行中', '编辑 app.py')})):
             with self.subTest(code=code):
                 self.server.reply_language_code = lambda: code

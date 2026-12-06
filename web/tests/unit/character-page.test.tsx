@@ -231,6 +231,19 @@ describe('character · availability and refetches', () => {
     await waitFor(() => expect(screen.queryByText('角色未运行')).toBeNull());
   });
 
+  it('in 角色管理 the offline row stands once, in the list column above its keys', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    const push = pushes(bridge);
+    await mount('&pane=manage');
+    const manage = await screen.findByRole('region', { name: '角色管理' });
+    await push({ state: 'backoff', backoff: 8 });
+    await waitFor(() => expect(screen.getAllByText('角色进程未运行')).toHaveLength(1));
+    const row = within(manage).getByText('角色进程未运行').closest('[role="status"]')!;
+    expect(row.textContent).toContain('将在 8 秒后重试');
+    expect(row.compareDocumentPosition(within(manage).getByRole('button', { name: '导入角色包…' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('reads her motions once the renderer shows her, not while it is still connecting', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = bridge;

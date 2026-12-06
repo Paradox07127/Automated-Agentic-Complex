@@ -83,6 +83,8 @@ export function MocapTry(p: MocapTryProps) {
   const [liveActive, setLiveActive] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
+  // Null until the renderer's hello is known: the button stays on.
+  const [livePose, setLivePose] = useState<boolean | null>(null);
   const live = useRef(true);
   const asked = useRef(0);
   const streamRef = useRef<MediaStream | null>(null);
@@ -132,6 +134,12 @@ export function MocapTry(p: MocapTryProps) {
       .then(
         (records) => live.current && setOff(records.mocap.mode === 'off'),
         () => live.current && setOff(false),
+      );
+    getBridge()
+      .avatar.details()
+      .then(
+        (d) => live.current && setLivePose(d.livePose),
+        () => live.current && setLivePose(null),
       );
   }, [enabled, p.hidden]);
 
@@ -434,7 +442,7 @@ export function MocapTry(p: MocapTryProps) {
             {liveActive ? (
               <WhiteCapsule label="停止跟跳" icon="stop" size="lg" onClick={() => stopLiveStream(true)} />
             ) : (
-              <Btn variant="primary" icon="bolt" loading={starting} onClick={() => void startLive()}>
+              <Btn variant="primary" icon="bolt" loading={starting} disabled={livePose === false} disabledReason="当前渲染器不支持实时跟跳" onClick={() => void startLive()}>
                 开始实时跟跳
               </Btn>
             )}

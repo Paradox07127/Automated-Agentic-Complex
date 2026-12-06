@@ -19,7 +19,7 @@ const STATE_LABEL: Readonly<Record<string, string>> = {
   done: '已完成',
   background: '后台执行中',
   error: '出错',
-  stale: '无更新',
+  stale: '可能在等待',
   idle: '空闲',
 };
 

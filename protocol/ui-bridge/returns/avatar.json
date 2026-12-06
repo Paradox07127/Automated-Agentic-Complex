@@ -27,7 +27,8 @@
       "pipeline.fallbackRequested",
       "pipeline.suspended",
       "pipeline.clip",
-      "pipeline.error"
+      "pipeline.error",
+      "livePose"
     ],
     "value": {
       "renderer": "metal",
@@ -52,7 +53,8 @@
         "x": 0,
         "y": 0,
         "scale": 1
-      }
+      },
+      "livePose": true
     }
   },
   {

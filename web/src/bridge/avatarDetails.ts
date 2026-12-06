@@ -30,6 +30,8 @@ export interface AvatarDetails {
   pipeline: AvatarPipelineDetails | null;
   /** Window position in screen points and its scale. */
   placement: { x: number; y: number; scale: number } | null;
+  /** The renderer and the shell both take live poses (实时跟跳); null before the renderer's hello. */
+  livePose: boolean | null;
 }
 
 export interface AvatarAction {

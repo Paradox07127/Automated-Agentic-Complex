@@ -214,6 +214,27 @@ describe('视频动捕', () => {
     expect(trackStop).toHaveBeenCalled();
   });
 
+  it('turns 开始实时跟跳 off with the reason when the renderer takes no live poses, and keeps it on while that is not known', async () => {
+    mocapService('url');
+    const { getUserMedia } = liveStubs();
+    const details = await bridge.avatar.details();
+    vi.spyOn(bridge.avatar, 'details').mockResolvedValue({ ...details, livePose: false });
+    const view = render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    const start = screen.getByRole('button', { name: /开始实时跟跳/ });
+    await waitFor(() => expect(start.getAttribute('aria-disabled')).toBe('true'));
+    expect(start.getAttribute('title')).toBe('当前渲染器不支持实时跟跳');
+    await click(start);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    view.unmount();
+
+    vi.spyOn(bridge.avatar, 'details').mockResolvedValue({ ...details, livePose: null });
+    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps 开始实时跟跳 off while the capture is asked for, and stops a stream that comes back after the follow ended', async () => {
     mocapService('url');
     const { streams, getUserMedia } = liveStubs();

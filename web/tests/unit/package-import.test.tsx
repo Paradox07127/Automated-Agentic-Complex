@@ -213,7 +213,7 @@ describe('the heads row and 角色管理', () => {
     { id: 'ding', name: '示例丁', en: 'DING', active: false, voice: true, appearances: [], bytes: 388 * MB },
     { id: 'ji', name: '示例己', en: 'JI', active: false, voice: true, appearances: [], damaged: true },
   ];
-  const props: ManageProps = { roster: ROSTER, current: 'si', pending: null, offline: false, importing: false, onPick: noop, onImport: noop };
+  const props: ManageProps = { roster: ROSTER, current: 'si', pending: null, offline: false, backoff: null, onRestart: noop, importing: false, onPick: noop, onImport: noop };
   const manage = () => within(screen.getByRole('region', { name: '角色管理' }));
 
   it('has no 「+」 in the row; the nine-grid key opens 角色管理', () => {

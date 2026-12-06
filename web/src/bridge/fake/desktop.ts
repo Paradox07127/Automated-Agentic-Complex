@@ -37,7 +37,7 @@ const DOCK_REASONS: DockReason[] =['hidden', 'fullscreen', 'offscreen', 'stale',
 /** desktop_presence.py LABELS for the session states the fake has. */
 const ACTIVITY: Record<string, string> = {
   thinking: '思考中', running_tool: '工具执行中', awaiting_approval: '待批准', awaiting_input: '待回答',
-  compacting: '整理上下文中', subagent: '派发子任务中', done: '已完成', background: '后台执行中', error: '出错', stale: '无更新', idle: '空闲',
+  compacting: '整理上下文中', subagent: '派发子任务中', done: '已完成', background: '后台执行中', error: '出错', stale: '可能在等待', idle: '空闲',
 };
 
 /** desktop_presence.py `_status` for the session states the fake has; the rest run. */

@@ -4,6 +4,7 @@ import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
 import { Btn, CharacterArt, Icon, IconBtn } from '../../ui';
 import styles from './Manage.module.css';
+import { OfflineRow } from './NameBlock';
 
 export interface ManageProps {
   roster: CharacterEntry[];
@@ -12,6 +13,9 @@ export interface ManageProps {
   pending: string | null;
   /** Avatar not running: only the current one stays enabled. */
   offline: boolean;
+  /** supervisor.state backoff seconds. */
+  backoff: number | null;
+  onRestart: () => void;
   /** A motion, appearance or MMD import is running: no switch until it ends. */
   importing: boolean;
   onPick: (c: CharacterProfile) => void;
@@ -80,6 +84,12 @@ export function Manage(p: ManageProps) {
         <i aria-hidden="true" />
         {total !== null && <span>共占用 {sizeText(total)}</span>}
       </div>
+      {/* The list covers the stage's left column, so the offline row stands here. */}
+      {p.offline && p.current !== '' && (
+        <div className={styles.off}>
+          <OfflineRow backoff={p.backoff} onRestart={p.onRestart} />
+        </div>
+      )}
       {multi ? (
         <div className={styles.bar} role="toolbar" aria-label="多选" data-theme="dark">
           <span className={styles.count} role="status">

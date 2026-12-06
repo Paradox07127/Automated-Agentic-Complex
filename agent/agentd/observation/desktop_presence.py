@@ -18,14 +18,14 @@ ACTIVE = frozenset(('thinking', 'running_tool', 'awaiting_approval', 'awaiting_i
 LABELS = {
     'zh-Hans': {'thinking': '思考中', 'running_tool': '工具执行中', 'awaiting_approval': '待批准',
                 'awaiting_input': '待回答', 'compacting': '整理上下文中', 'subagent': '派发子任务中',
-                'done': '已完成', 'background': '后台执行中', 'error': '出错', 'stale': '无更新', 'idle': '空闲'},
+                'done': '已完成', 'background': '后台执行中', 'error': '出错', 'stale': '可能在等待', 'idle': '空闲'},
     'en': {'thinking': 'Thinking', 'running_tool': 'Running', 'awaiting_approval': 'Needs approval',
            'awaiting_input': 'Needs an answer', 'compacting': 'Tidying context', 'subagent': 'Delegating a sub-task',
-           'done': 'Done', 'background': 'Working in the background', 'error': 'Error', 'stale': 'No recent activity',
+           'done': 'Done', 'background': 'Working in the background', 'error': 'Error', 'stale': 'May be waiting',
            'idle': 'Idle'},
     'ja': {'thinking': '考え中', 'running_tool': '実行中', 'awaiting_approval': '承認待ち',
            'awaiting_input': '回答待ち', 'compacting': 'コンテキスト整理中', 'subagent': 'サブタスクを依頼中',
-           'done': '完了', 'background': 'バックグラウンドで作業中', 'error': 'エラー', 'stale': '動きなし', 'idle': '待機中'}}
+           'done': '完了', 'background': 'バックグラウンドで作業中', 'error': 'エラー', 'stale': '待っているかも', 'idle': '待機中'}}
 TOOL_VERBS = {
     'zh-Hans': {'Edit': '编辑', 'MultiEdit': '编辑', 'NotebookEdit': '编辑', 'apply_patch': '编辑',
                 'Write': '写入', 'Read': '读取', 'Bash': '执行', 'shell': '执行',

@@ -96,9 +96,9 @@ export function avatarState(host: AvatarHost, renderer: ChildState, fallbackChar
     speaking: host.speaking ?? false, characterId: host.currentCharacter ?? fallbackCharacter, appearanceId: host.currentAppearance };
 }
 
-/** avatarDetails.ts `AvatarDetails` from the hello's build and the last `pipeline` and `placement`. */
+/** avatarDetails.ts `AvatarDetails` from the hello's build and capabilities and the last `pipeline` and `placement`. */
 export function avatarDetails(host: AvatarHost): Record<string, unknown> {
-  const build = obj(host.hello?.build), p = host.lastPipeline, place = host.lastPlacement;
+  const hello = host.hello, build = obj(hello?.build), p = host.lastPipeline, place = host.lastPlacement;
   let pipeline: Record<string, unknown> | null = null;
   if (p !== null) {
     const render = obj(p.render), fps = obj(p.fps), fallback = obj(p.appearance_fallback);
@@ -110,7 +110,8 @@ export function avatarDetails(host: AvatarHost): Record<string, unknown> {
       error: p.error ?? null };
   }
   return { renderer: typeof build.renderer === 'string' ? build.renderer : null, build: typeof build.git === 'string' ? build.git : null,
-    pipeline, placement: place === null ? null : { x: num(place.x), y: num(place.y), scale: num(place.scale) } };
+    pipeline, placement: place === null ? null : { x: num(place.x), y: num(place.y), scale: num(place.scale) },
+    livePose: hello === null ? null : hello.capabilities.includes('live_pose') && host.companionCapabilities.includes('live_pose') };
 }
 
 /** protocol.ts `AvatarStats` from the last C3 `stats` and the renderer's CPU as a share of one core (null when unread). */

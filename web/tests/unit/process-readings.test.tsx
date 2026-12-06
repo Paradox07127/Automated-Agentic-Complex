@@ -38,6 +38,7 @@ const SUSPENDED: AvatarDetails = {
     error: 'shader cache miss',
   },
   placement: { x: 1520.4, y: 84, scale: 1.25 },
+  livePose: true,
 };
 
 afterEach(() => {

@@ -37,6 +37,8 @@ export interface StageProps {
   /** supervisor.state backoff seconds. */
   backoff: number | null;
   onRestart: () => void;
+  /** 角色管理 is open over the left column: its list shows the offline row. */
+  manage?: boolean;
   sw: SwitchState;
   /** A switch is running, this page's or one from the tray or menu bar. */
   switching?: boolean;
@@ -156,7 +158,7 @@ export function Stage(p: StageProps) {
           {overview && p.characterId === '' && p.sw.phase === 'idle' && (
             <span className={styles.tag} role="status">无角色，选择角色或重新导入</span>
           )}
-          {overview && p.offline && p.characterId !== '' && <OfflineRow backoff={p.backoff} onRestart={p.onRestart} />}
+          {overview && p.offline && p.characterId !== '' && !p.manage && <OfflineRow backoff={p.backoff} onRestart={p.onRestart} />}
           {overview && p.sw.phase !== 'idle' && <SwitchRow sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
           {!overview && previewNote}
         </div>

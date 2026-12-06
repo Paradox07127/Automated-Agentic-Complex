@@ -28,7 +28,7 @@ const strip = (over: Partial<Parameters<typeof HeadStrip>[0]> = {}) =>
 
 describe('head strip', () => {
   it('leaves 多选 of 角色管理 on Escape', async () => {
-    render(<Manage roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={noop} onRemove={noop} />);
+    render(<Manage roster={ROSTER} current="si" pending={null} offline={false} backoff={null} onRestart={noop} importing={false} onPick={noop} onRemove={noop} />);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '多选' })));
     expect(screen.getByRole('toolbar', { name: '多选' })).toBeTruthy();
     await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));

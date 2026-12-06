@@ -405,7 +405,7 @@ export function Operator(p: OperatorProps) {
         <CharKeys onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} />
       )}
       {view.parts && s.mode === 'overview' && manage && (
-        <Manage {...who} onImport={p.onImportPackage} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
+        <Manage {...who} backoff={p.backoff} onRestart={p.onRestart} onImport={p.onImportPackage} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage
@@ -422,6 +422,7 @@ export function Operator(p: OperatorProps) {
           offline={p.offline}
           backoff={p.backoff}
           onRestart={p.onRestart}
+          manage={manage}
           sw={p.sw.state}
           switching={switching}
           currentName={ch?.name ?? ''}
