@@ -1,4 +1,5 @@
 import copy
+import gzip
 from datetime import datetime, timedelta
 import json
 from pathlib import Path
@@ -251,12 +252,6 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual(self.trace.ingest(events), {"accepted": len(own), "rejected": [
             {"index": index, "error": "kind_not_allowed"} for index in range(len(own), len(events))]})
 
-    def test_rows_are_kept_by_default_whatever_their_age(self):
-        self.input()
-        self.now += 400 * DAY
-        self.input()
-        self.assertEqual(self.rows(), 2)
-
     def test_retention_7d_deletes_rows_eight_days_old_on_write(self):
         self.trace = self.make(retention=lambda: 7 * DAY)
         self.input()
@@ -275,6 +270,50 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual(self.rows(), 2)
         self.assertEqual(self.trace.clear(), 2)
         self.assertEqual(self.rows(), 0)
+
+    def archived(self):
+        """The rows of the cold archive beside the store, oldest day first."""
+        rows = []
+        for file in sorted((Path(self.tmp.name) / "trace-archive").glob("*.jsonl.gz")):
+            with gzip.open(file, "rt", encoding="utf-8") as stream:
+                rows += [json.loads(line) for line in stream]
+        return rows
+
+    def test_rows_past_30_days_move_to_the_cold_archive(self):
+        old = self.input(text="一个月前的话")
+        self.now += 30 * DAY - 1
+        self.input()
+        self.assertEqual((self.rows(), self.archived()), (2, []))
+        self.now += 3601
+        self.input()
+        self.assertEqual(self.rows(), 2)
+        self.assertEqual([(r["trace_id"], json.loads(r["text"])) for r in self.archived()],
+                         [(old, {"text": "一个月前的话"})])
+
+    def test_forget_blanks_the_words_of_archived_turns(self):
+        self.input(text="我养了一只猫")
+        self.now += 31 * DAY
+        self.input(text="你好")
+        self.trace.forget(["t1"])
+        [row] = self.archived()
+        self.assertIsNone(row["text"])
+        self.assertNotIn("猫", row["event"])
+
+    def test_clear_and_a_retention_limit_delete_the_cold_archive(self):
+        self.input()
+        self.now += 31 * DAY
+        self.input()
+        self.assertEqual(len(self.archived()), 1)
+        self.trace.clear()
+        self.assertEqual(self.archived(), [])
+        self.input()
+        self.now += 31 * DAY
+        self.input()
+        self.assertEqual(len(self.archived()), 1)
+        self.trace.retention = lambda: 7 * DAY
+        self.now += 3601
+        self.input()
+        self.assertEqual(self.archived(), [])
 
     def test_turns_list_each_input_with_its_result(self):
         results = {}

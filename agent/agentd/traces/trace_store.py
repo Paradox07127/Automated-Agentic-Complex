@@ -1,13 +1,18 @@
 """T1 trace events in the shared store: agentd's own, those posted by Companion and Avatar."""
 import contextvars
 from datetime import datetime, timedelta
+import gzip
 import json
+import os
+from pathlib import Path
 import secrets
+import shutil
 import threading
 import time
 import uuid
 
 from infra.localtime import local, wall
+from infra.store import path_of
 from traces.trace_format import ENDS, HEAD_MAX, KINDS, TEXT_MAX, VERSION, validate_event
 
 # The trace_id of the turn the current thread works for; agentd's stderr lines end with it (see daemon.main).
@@ -26,6 +31,7 @@ REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.choose
                            "body.state"})
 LOCAL_PRODUCERS = ("agentd", "tts")  # tts: the speech relay's lines, written by agentd
 PURGE_EVERY = 3600
+HOT = 30 * 86400  # seconds an event stays in trace_events before it moves to the cold archive, while history is kept
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit
 # Stored even past the daily cap, besides ENDS and any status other than ok.
 KEPT_KINDS = {"input.received", "gate.decided", "judge.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
@@ -85,7 +91,38 @@ def forget_text(db, turn_ids):
             db.execute("UPDATE trace_events SET event = ?, text = NULL WHERE id = ?",
                        (json.dumps(event, ensure_ascii=False), row_id))
         changed += len(rows)
+    _forget_archived(db, set(turn_ids))
     return changed
+
+
+def archive_dir(db):
+    """The cold archive beside the store: one <day>.jsonl.gz of trace_events rows per day; None for a store in memory."""
+    path = path_of(db)
+    return Path(path).parent / "trace-archive" if path else None
+
+
+def _forget_archived(db, turn_ids):
+    """forget_text on the archived rows of turn_ids."""
+    folder = archive_dir(db)
+    for file in sorted(folder.glob("*.jsonl.gz")) if folder else ():
+        with gzip.open(file, "rt", encoding="utf-8") as stream:
+            rows = [json.loads(line) for line in stream]
+        hit = [row for row in rows if row["turn_id"] in turn_ids]
+        for row in hit:
+            event = json.loads(row["event"])
+            event["attrs"] = _blank_heads(event["attrs"])
+            row["event"], row["text"] = json.dumps(event, ensure_ascii=False), None
+        if hit:
+            temp = file.with_name(file.name + ".tmp")
+            with gzip.open(temp, "wt", encoding="utf-8") as stream:
+                stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+            os.replace(temp, file)
+
+
+def _drop_archive(db):
+    folder = archive_dir(db)
+    if folder and folder.exists():
+        shutil.rmtree(folder)
 
 
 def _blank_heads(value):
@@ -193,6 +230,9 @@ class TraceStore:
             keep = self.retention()
             if keep is not None:
                 self.db.execute("DELETE FROM trace_events WHERE stored_at < ?", (now - keep,))
+                _drop_archive(self.db)
+            else:
+                self._archive(now - HOT)
             self.purged_at = now
         if not _kept(event):
             # motion.* comes about once a second all day; its own daily_cap keeps it from crowding out every other kind.
@@ -215,6 +255,24 @@ class TraceStore:
                          None if text is None else json.dumps(text, ensure_ascii=False)))
         return True
 
+    def _archive(self, before):
+        """Appends the rows stored before `before` to the cold archive, then deletes them from trace_events."""
+        folder = archive_dir(self.db)
+        if folder is None:
+            return
+        rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM trace_events WHERE stored_at < ? ORDER BY id",
+                               (before,)).fetchall()
+        days = {}
+        for row in rows:
+            row = dict(zip(COLUMNS, row))
+            days.setdefault(row["day"], []).append(row)
+        if days:
+            folder.mkdir(exist_ok=True)
+        for day, kept in days.items():
+            with gzip.open(folder / f"{day}.jsonl.gz", "at", encoding="utf-8") as stream:
+                stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in kept)
+        self.db.execute("DELETE FROM trace_events WHERE stored_at < ?", (before,))
+
     def _report_dropped(self):
         count, since = self.dropped, self.dropped_since
         self.dropped = 0
@@ -226,6 +284,7 @@ class TraceStore:
         with self.lock:
             deleted = self.db.execute("DELETE FROM trace_events").rowcount
             self.db.commit()
+            _drop_archive(self.db)
             self.cleared += 1
         return deleted
 
