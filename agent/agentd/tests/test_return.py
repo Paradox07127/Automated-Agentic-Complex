@@ -314,12 +314,16 @@ class NoWelcomeTest(ReturnCase):
 
 
 class NoPerformanceTest(ReturnCase):
-    def test_quiet_or_offstage_at_the_return_plays_nothing(self):
-        for stage in ("quiet", "offstage"):
-            with self.subTest(stage=stage):
-                self.leave()
-                self.assertEqual(self.back(900, stage=stage), [])
-                self.assertEqual((self.last()["row"], self.last()["why"]), ("welcome", "stage"))
+    def test_offstage_at_the_return_plays_nothing(self):
+        self.leave()
+        self.assertEqual(self.back(900, stage="offstage"), [])
+        self.assertEqual((self.last()["row"], self.last()["why"]), ("welcome", "stage"))
+
+    def test_do_not_disturb_at_the_return_still_welcomes_with_her_body(self):
+        self.leave()
+        self.assertEqual(self.back(900, stage="quiet"), [("perform", "wave")])
+        self.assertEqual((self.last()["played"], self.last()["why"]), (["welcome"], None))
+        self.assertValid()
 
     def test_greet_on_resume_off_plays_nothing(self):
         self.greet = False
@@ -567,14 +571,14 @@ class ReviewTest(ReturnCase):
                                  "data": {"absence_id": "a-1", "away_s": away_s}})
         self.flush()
 
-    def test_the_quiet_stage_mid_return_ends_it_without_the_report(self):
+    def test_the_offstage_stage_mid_return_ends_it_without_the_report(self):
         self.leave()
         self.done("r1")
         mark = len(self.sent)
         self.returned_at(900)
         self.run_clock(0.2)
-        self.stage = "quiet"
-        self.spatial.stage_event("stage.quiet")
+        self.stage = "offstage"
+        self.spatial.stage_event("stage.offstage")
         self.run_clock(10)
         self.assertNotIn({"id": "point"}, [m.get("clip") for m in self.sent[mark:]])
 

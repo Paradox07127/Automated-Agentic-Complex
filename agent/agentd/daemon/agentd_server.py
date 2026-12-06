@@ -198,7 +198,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.sessions = sessions  # SessionManager for own sessions; None answers /sessions with 503
         self.capture = capture  # CaptureManager; None answers /context/text, /context/image, /look with 503
         self.clock = time.time  # the pause and DELETE /observation cutoffs, the announce slots' TTL
-        self.motion_lane = MotionLane(self._trace)
+        self.motion_lane = MotionLane(self._trace, cleared=lambda: self.trace.cleared if self.trace is not None else 0)
         # with or without plug-ins; main runs its tick loop
         self.user_now = UserNow(clock=lambda: self.clock(), lane=self.motion_lane)
         self.coarse_logged = None  # user_now revision the last /user/coarse log line was for

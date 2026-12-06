@@ -275,7 +275,7 @@ class ReturnWelcomeTapTest(unittest.TestCase):
         self.assertEqual(self.tap(), "tap")
 
     def test_a_return_without_a_welcome_keeps_the_morning(self):
-        self.back("quiet")
+        self.back("offstage")
         self.assertEqual(self.tap(), "morning")
 
 

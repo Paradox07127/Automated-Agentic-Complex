@@ -12,7 +12,7 @@ LOG = logging.getLogger(__name__)
 SHORT = 120.0  # seconds away under which a return plays nothing
 LONG = 600.0  # seconds away from which she welcomes fully
 ENDED_KEPT = 1024  # terminal occurrences remembered
-BLOCKING = ("offstage", "quiet")  # stages a return plays nothing on
+BLOCKING = ("offstage",)  # stages a return plays nothing on; do-not-disturb (quiet) stops her speech, not her body
 
 
 class Return:
@@ -34,7 +34,7 @@ class Return:
 
     def returned(self, event):
         """user_now's user.return: the row by its away_s and the terminals since the absence began, played unless the
-        return was short, greet_on_resume is off or the stage is offstage or quiet. Returns Spatial's record, which
+        return was short, greet_on_resume is off or the stage is offstage. Returns Spatial's record, which
         its later parts update."""
         ts, away = event["ts"], event["data"]["away_s"]
         with self._lock:

@@ -349,5 +349,22 @@ class ChainRecordingTest(unittest.TestCase):
         self.assertEqual(motion_replay.replay(events, str(root / "packs"))["differences"], [])
 
 
+class ReloadReplayTest(unittest.TestCase):
+    def test_a_new_version_of_her_package_replays_as_a_reload_that_keeps_the_user_s_play(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        r = Recording(root)
+        self.addCleanup(r.store.db.close)
+        r.run(14, {3041: lambda: r.registry.set_role_focus(role("thinking"), generation=3),
+                   6041: r.play,
+                   8041: lambda: r.spatial.reload_motion(MotionChooser(FIXTURES / "demo", SEEDS)),
+                   10041: lambda: r.registry.set_role_focus(role("done"), generation=3)})
+        r.export(root / "recorded.ndjson")
+        events = motion_replay.read(root / "recorded.ndjson")
+        self.assertEqual([e["attrs"]["pack"] for e in events if e["kind"] == "motion.chooser"], ["demo", "demo"])
+        self.assertIn("user_play", [e["attrs"]["reason"] for e in events if e["kind"] == "behavior.refused"])
+        self.assertEqual(motion_replay.replay(events, str(FIXTURES))["differences"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -170,7 +170,11 @@ class Replay:
         elif sp is None:
             return  # before the stretch's first spatial.began
         elif kind == "motion.chooser":
-            sp.use_motion(None if a["pack"] is None else MotionChooser(self.pack(a["pack"]), a["seeds"]))
+            chooser = None if a["pack"] is None else MotionChooser(self.pack(a["pack"]), a["seeds"])
+            if chooser is not None and sp.chooser is not None and sp.chooser.pack.id == a["pack"]:
+                sp.reload_motion(chooser)  # a new version of her package: her body is kept
+            else:
+                sp.use_motion(chooser)
             if a["kept"] is not None:
                 path = self.scratch / "spatial.json"
                 path.write_text(json.dumps({"revision": 0, "level": self.stage, "base": {"pack": a["pack"], **a["kept"]}}),

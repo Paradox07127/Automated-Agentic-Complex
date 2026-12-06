@@ -115,6 +115,7 @@ class TraceStore:
         self.seq = dict.fromkeys(LOCAL_PRODUCERS, 0)
         self.dropped, self.dropped_since, self.dropped_day = 0, None, None
         self.purged_at = None
+        self.cleared = 0  # how many times every event was deleted
 
     def emit(self, kind, trace_id, *, turn_id=None, turn_generation=None, span_id=None, parent_span_id=None,
              causation_id=None, status="ok", attrs=None, texts=None, duration_ms=None, producer="agentd"):
@@ -224,6 +225,7 @@ class TraceStore:
         with self.lock:
             deleted = self.db.execute("DELETE FROM trace_events").rowcount
             self.db.commit()
+            self.cleared += 1
         return deleted
 
     def forget(self, turn_ids):

@@ -59,11 +59,10 @@ class MotionLaneTest(unittest.TestCase):
             db = open_store(Path(tmp) / "agentd.db")
             try:
                 store = TraceStore(db, 1)
-                lane = MotionLane(lambda kind, trace_id, **fields: store.emit(kind, trace_id, **fields))
+                lane = MotionLane(lambda kind, trace_id, **fields: store.emit(kind, trace_id, **fields), cleared=lambda: store.cleared)
                 for _ in range(3):
                     lane.write("behavior.refused", new_trace_id(), None, refusal("a"))
                 store.clear()
-                lane.forget()
                 lane.write("signal.changed", new_trace_id(), None, SIGNAL, input=True)
                 self.assertEqual([e["kind"] for e in store.export()], ["signal.changed"])
                 self.assertIsNotNone(lane.newest)
