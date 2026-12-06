@@ -291,12 +291,17 @@ test('a focused window far from her for 3 s turns her toward it once; the user s
   assert.deepEqual(sides(t), [{ source: 'focus', kind: 'window', side: 'left' }]);
   t.answer({ typing: true });
   w.sampled(sample({ ts: 11, frontBounds: FAR_LEFT }));
-  w.sampled(sample({ ts: 12, frontBounds: FAR_LEFT }));
+  assert.deepEqual(sides(t).length, 1, 'less than FOCUS_SIDE.interval after the window turn');
   t.answer({ typing: false });
-  w.sampled(sample({ ts: 13, frontBounds: FAR_LEFT }));
+  w.sampled(sample({ ts: 182, frontBounds: FAR_LEFT }));
   t.answer({ typing: true });
-  w.sampled(sample({ ts: 14, frontBounds: FAR_LEFT }));
-  assert.deepEqual(sides(t).slice(1), [{ source: 'focus', kind: 'typing', side: 'left' }], 'at most once per typingInterval');
+  w.sampled(sample({ ts: 183, frontBounds: FAR_LEFT }));
+  w.sampled(sample({ ts: 184, frontBounds: FAR_LEFT }));
+  t.answer({ typing: false });
+  w.sampled(sample({ ts: 185, frontBounds: FAR_LEFT }));
+  t.answer({ typing: true });
+  w.sampled(sample({ ts: 186, frontBounds: FAR_LEFT }));
+  assert.deepEqual(sides(t).slice(1), [{ source: 'focus', kind: 'typing', side: 'left' }], 'at most once per FOCUS_SIDE.interval');
   assert.equal('feed' in w, false, 'agentd\'s behavior events turn her no more');
 });
 
@@ -378,8 +383,9 @@ test('meeting, pause and the answer are read at each sample: once they end the d
   t.answer({});
   w.sampled(sample({ ts: 4, frontBounds: FAR_LEFT }));
   w.sampled(sample({ ts: 7, frontBounds: FAR_LEFT }));
+  w.sampled(sample({ ts: 190, frontBounds: FAR_LEFT }));
   t.answer({ typing: true });
-  w.sampled(sample({ ts: 8, frontBounds: FAR_LEFT }));
+  w.sampled(sample({ ts: 191, frontBounds: FAR_LEFT }));
   assert.deepEqual(sides(t), [{ source: 'focus', kind: 'window', side: 'left' }, { source: 'focus', kind: 'typing', side: 'left' }]);
 });
 
