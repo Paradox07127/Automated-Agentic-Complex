@@ -1237,6 +1237,8 @@ class Spatial:
         the bridge clip the chooser plays has handed over and the clip it handed over to has blended in, as cutting it
         would leave a blend in its place; the quiet stage's, which would clear her welcome, once her return is over. A
         frame draws nothing admit would hold back (_gate)."""
+        if self._motion_at is None:  # a new chooser's or a shown one's frames start here, which a replay repeats
+            self._trace_clock()
         self._motion_at = now if self._motion_at is None else max(self._motion_at, now - CATCH_UP)
         gate = self._gate()
         for _ in range(int((now - self._motion_at) / FRAME + 1e-6)):

@@ -914,7 +914,8 @@ class RestSpellTest(unittest.TestCase):
     def test_a_session_that_ends_plays_its_pool_under_relax(self):
         self.assertIn("session.done", self.whys("relax", "done"))
 
-    def test_a_relax_spell_plays_the_idle_tiers_also_in_a_pack_with_a_held_relax_chain(self):
+    def lounge_pack(self):
+        """The demo pack with a relax activity that holds a standing loop with no idle variants."""
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         pack = Path(root) / "lounge"
@@ -933,7 +934,10 @@ class RestSpellTest(unittest.TestCase):
             {"name": n, "loop": r[1]} for n, r in clips.items()))
         edit("animation/intent-motion-map.json", lambda d: (d["clips"].update({n: r[2] for n, r in clips.items()}),
                                                               d.update(activities={"relax": {"*": ["lounge_start"]}})))
-        chooser = MotionChooser(pack)
+        return pack
+
+    def test_a_relax_spell_plays_the_idle_tiers_also_in_a_pack_with_a_held_relax_chain(self):
+        chooser = MotionChooser(self.lounge_pack())
         replay(chooser, 1)
         chooser.send({"kind": "intent", "intent": "think", "state": "thinking", "display_session": "s1"})
         replay(chooser, 30)
@@ -941,6 +945,17 @@ class RestSpellTest(unittest.TestCase):
         chooser.send({"kind": "activity", "activity": "relax", "mood": None})
         replay(chooser, 120)
         self.assertIn("idle.t1", [c["why"] for c in chooser.choices[start:]])
+
+    def test_her_held_relax_loop_in_standby_plays_the_idle_tiers_at_the_pack_s_pacing(self):
+        chooser = MotionChooser(self.lounge_pack())
+        replay(chooser, 1)
+        chooser.send({"kind": "activity", "activity": "relax", "mood": None})
+        choices = replay(chooser, 600)
+        self.assertIn("lounge_loop", [c["clip"] for c in choices])
+        tiers = [c for c in choices if c["why"].startswith("idle.t1")]
+        # the budget's two starts a minute bind before the tier's interval of 5 to 10 s
+        self.assertGreaterEqual(len(tiers), 600 / 60 * 2 - 1, named(choices))
+        self.assertEqual({b["clip"] for a, b in zip(choices, choices[1:]) if a in tiers}, {"lounge_loop"})
 
     def test_an_activity_after_the_session_went_quiet_plays_no_session_pool(self):
         chooser = MotionChooser(PACK)

@@ -2383,7 +2383,8 @@ class MotionChooser:
             self.exact_tier = None if self.gate else self._due_tier(dt)
             return
         if self.requested:
-            self.lifted_tier = self._due_tier(dt) if self.posture in LIFTED and not self.gate else None
+            self.lifted_tier = self._due_tier(dt) if (self.posture in LIFTED or self._relax_loop()) and not self.gate \
+                else None
         if self._recheck:
             self._recheck = False
             self._leave_disabled()
@@ -2435,10 +2436,11 @@ class MotionChooser:
         p, a = self.pack, self._play
         if p.tiers is None:
             return None
-        current, posture = self.current, self.posture
+        current, posture, relax = self.current, self.posture, self._relax_loop()
 
         def rest(clip):
-            return clip in p.idle_bases or (posture != "stand" and posture in p.tier_postures and self._resting(clip))
+            return clip in p.idle_bases or clip == relax \
+                or (posture != "stand" and posture in p.tier_postures and self._resting(clip))
         bridge = p.families is not None and current in p.families.bridges.values() \
             or self.bridging is not None and current == self.bridging[0]
         if self.semantic != "idle" or self.speaking or (not rest(current) and current not in (p.relax, p.from_overview)
@@ -2462,6 +2464,13 @@ class MotionChooser:
         if reached < 0 or (reached == self.tier and self.tier_clock < self.tier_interval):
             return None
         return reached
+
+    def _relax_loop(self):
+        """The loop her held relax activity holds, where she rests as on an idle base; None while none holds."""
+        r = self.requested
+        if r is None or r.stopping or r.owner[:2] != ("activity", "relax"):
+            return None
+        return self.pack.requested_loop(r.start)
 
     def _draw_tier(self, i, allowed=None):
         """Restarts tier i's interval and draws from its pool. With pose families a clip starting in the family she

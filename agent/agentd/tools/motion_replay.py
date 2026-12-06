@@ -285,10 +285,14 @@ class Replay:
         self.spatial.motion_step()
 
     def catch_up(self, frames):
-        """The motion clock's frames up to the count the recording's chooser had run when an input read it."""
+        """The motion clock's frames up to the count the recording's chooser had run when an input read it; a chooser
+        whose frames have not started starts them here, where the recording's did."""
         sp = self.spatial
         with sp._lock:
-            if sp.chooser is None or sp._motion_at is None:
+            if sp.chooser is None:
+                return
+            if sp._motion_at is None:
+                sp._advance(self.now)
                 return
             missing = frames - round(sp.chooser.t_s / spatial.FRAME)
             if missing > 0:

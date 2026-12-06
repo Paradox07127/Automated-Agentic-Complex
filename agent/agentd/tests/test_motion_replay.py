@@ -365,6 +365,20 @@ class ReloadReplayTest(unittest.TestCase):
         self.assertIn("user_play", [e["attrs"]["reason"] for e in events if e["kind"] == "behavior.refused"])
         self.assertEqual(motion_replay.replay(events, str(FIXTURES))["differences"], [])
 
+    def test_the_new_chooser_s_frames_replay_from_its_first_wake_through_a_clip_end(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        r = Recording(root)
+        self.addCleanup(r.store.db.close)
+        r.run(40, {8041: lambda: r.spatial.reload_motion(MotionChooser(FIXTURES / "demo", SEEDS))})
+        r.export(root / "recorded.ndjson")
+        events = motion_replay.read(root / "recorded.ndjson")
+        reload = max(i for i, e in enumerate(events) if e["kind"] == "motion.chooser")
+        # an idle tier's one-shot and its return to the base, both on the new chooser's frames
+        self.assertIn("return to base", [e["attrs"].get("why") for e in events[reload:] if e["kind"] == "motion.chosen"])
+        result = motion_replay.replay(events, str(FIXTURES))
+        self.assertEqual((result["differences"], result["replayed_decisions"]), ([], result["recorded"]))
+
 
 if __name__ == "__main__":
     unittest.main()
