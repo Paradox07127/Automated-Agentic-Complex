@@ -34,8 +34,8 @@ def server(**overrides):
     return NS(**fields)
 
 
-def voice(reason):
-    return NS(state=lambda: NS(reason=reason))
+def voice(reason, state="unknown"):
+    return NS(state=lambda: NS(state=state, reason=reason))
 
 
 def consent(saved, started=None):
@@ -88,6 +88,13 @@ class CollectTest(unittest.TestCase):
         failed = {"speech_id": "s", "reason": "tts_failed", "at": "t1"}
         for name, fields, expected in (
                 ("no relay", dict(speech=None), ("unavailable", "no_tts")),
+                ("no voice", dict(speech=None, voice=voice("unsupported:no_openai_voice", "off")),
+                 ("unavailable", "unsupported:no_openai_voice")),
+                ("plugin off", dict(speech=None, voice=voice("plugin_off", "off")), ("unavailable", "plugin_off")),
+                ("unreachable", dict(voice=voice("ensure:connection refused", "unreachable")),
+                 ("degraded", "ensure:connection refused")),
+                ("unreachable probe", dict(voice=voice("probe:timeout", "unreachable")), ("degraded", "probe:timeout")),
+                ("cold", dict(voice=voice("probe:stopped", "cold")), ("ready", None)),
                 ("muted", dict(muted=True, _speech_failed=failed, _tts_last={"result": "tts_failed", "at": "t1"}), ("configured", "muted")),
                 ("failed", dict(_speech_failed=failed, _tts_last={"result": "tts_failed", "at": "t1"}), ("degraded", "tts_failed")),
                 ("failed then spoke", dict(_speech_failed=failed, _tts_last={"result": "complete", "at": "t2"}), ("ready", None)),

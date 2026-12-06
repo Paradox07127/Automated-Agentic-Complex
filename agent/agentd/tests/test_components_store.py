@@ -13,7 +13,8 @@ from unittest import mock
 import support
 
 from components.index import Index
-from components.store import Store
+from components import store as store_module
+from components.store import Job, Store
 from daemon.agentd_server import AgentdServer
 import test_components_index as catalog
 
@@ -143,6 +144,50 @@ class StoreTest(unittest.TestCase):
     def test_clean_of_a_missing_store_creates_nothing(self):
         Store(self.root).clean()
         self.assertFalse(self.root.exists())
+
+    def test_clean_keeps_folders_the_store_did_not_make(self):
+        (self.root / "Photos2019").mkdir(parents=True)
+        (self.root / "Photos2019" / "a.jpg").write_bytes(b"jpg")
+        (self.root / "runtime.node").mkdir()
+        Store(self.root).clean()  # no installed.json: not a store yet
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["Photos2019", "runtime.node"])
+        store, _ = self.install(self.add(*archive()))
+        Store(self.root).clean()
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()),
+                         [".lock", "Photos2019", "engine.gsv", "installed.json"])
+        self.assertEqual(store.installed()[0]["broken"], None)
+
+    def test_an_install_during_a_remove_keeps_its_directory(self):
+        store, _ = self.install(self.add(*archive(version="1.0.0")))
+        unpacked = self.root.parent / "unpacked"
+        with tarfile.open(fileobj=io.BytesIO(archive(version="2.0.0")[0])) as tar:
+            tar.extractall(unpacked, filter="data")
+        real_remove, calls = store_module._remove, []
+
+        def remove_after_an_install(path):
+            if not calls:  # the install of the same id takes the lock between remove's record and its delete
+                calls.append(path)
+                store._place(Job("engine.gsv", "2.0.0"), {"id": "engine.gsv", "version": "2.0.0"}, unpacked / "pkg")
+            real_remove(path)
+        with mock.patch.object(store_module, "_remove", side_effect=remove_after_an_install):
+            self.assertTrue(store.remove("engine.gsv"))
+        self.assertEqual(store.versions(), {"engine.gsv": "2.0.0"})
+        self.assertEqual(store.installed()[0]["broken"], None)
+
+    def test_a_failed_reinstall_of_the_same_version_keeps_the_old_copy(self):
+        store, _ = self.install(self.add(*archive()))
+        unpacked = self.root.parent / "unpacked"
+        with tarfile.open(fileobj=io.BytesIO(archive()[0])) as tar:
+            tar.extractall(unpacked, filter="data")
+        real_rename = Path.rename
+
+        def failing(path, target):
+            if path == unpacked / "pkg":
+                raise OSError("rename refused")
+            return real_rename(path, target)
+        with mock.patch.object(Path, "rename", autospec=True, side_effect=failing), self.assertRaises(OSError):
+            store._place(Job("engine.gsv", "1.0.0"), {"id": "engine.gsv", "version": "1.0.0"}, unpacked / "pkg")
+        self.assertEqual(store.installed()[0]["broken"], None)
 
     def assertNothingInstalled(self):
         self.assertFalse((self.root / "installed.json").exists())

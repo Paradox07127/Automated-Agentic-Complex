@@ -2,7 +2,7 @@
 
 A file present at the first scan, or put in place of one, is read from its end, so lines written before the Tailer started
 are never read; a file that appears later (new in a directory an earlier scan listed, or below such a new directory) is
-read from its start. A directory that cannot be listed keeps what was known under it.
+read from its start. A directory that cannot be listed keeps what was known under it; a missing one is listed and empty.
 Offsets live in memory only: after stop() or a restart every file starts at its end again."""
 import fnmatch
 import logging
@@ -120,6 +120,9 @@ class Tailer:
         when they cannot be listed; fresh: directory appeared after an earlier scan."""
         try:
             entries = list(os.scandir(directory))
+        except FileNotFoundError:  # listed and empty: what appears there later is new
+            listed.add(directory)
+            return
         except OSError:
             failed.add(directory)
             return

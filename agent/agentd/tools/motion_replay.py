@@ -40,8 +40,8 @@ GENERATION = 1  # the turn generation is no motion-lane input: every behavior ge
 QUIET_SITUATION = {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
                    "typing": False, "absence": None, "session": None, "state": "idle", "needs_user": False, "related": [],
                    "window_id": None, "activity": None, "idle_s": None}  # observe() before the first situation
-CHOOSER_ENTRIES = {"step", "speech", "completed"}  # the calls that can make the chooser's decisions
-BODY_ENTRIES = {"poll", "receipt", "return"}  # the calls that can make the other ones
+CHOOSER_ENTRIES = {"step", "speech", "completed", "body", "panel"}  # the calls that can make the chooser's decisions
+BODY_ENTRIES = {"poll", "receipt", "return", "body", "typing"}  # the calls that can make the other ones
 
 
 def _time(wall):
@@ -123,6 +123,7 @@ class Replay:
         self.answered = {e["attrs"]["behavior_id"] for e in events
                          if e["kind"] in ("behavior.receipt", "motion.state") and e["attrs"]["behavior_id"]}
         self.replayed_ids = []
+        self.made = 0  # decisions the replay has made
         self.consumed = set()  # indexes of recorded receipts already fed
         self.holds = _holds(events)
         epoch = next(e["producer_epoch"] for e in events)
@@ -135,6 +136,7 @@ class Replay:
 
     def emit(self, kind, trace_id, **fields):
         event_id = self.store.emit(kind, trace_id, **fields)
+        self.made += kind in DECISIONS
         if kind == "behavior.dispatched":
             self.replayed_ids.append(fields["attrs"]["behavior_id"])
         return event_id
@@ -225,8 +227,11 @@ class Replay:
             if a["behavior_id"] is None or behavior_id is not None:
                 sp.motion_state({**a, "behavior_id": behavior_id})
         elif kind == "body.state":
-            if sp.body_state.update(a):
-                self.lane.write(kind, new_trace_id(), None, a, input=True)
+            self.user_input("body", lambda: sp.body_report(a))
+        elif kind == "motion.panel":
+            self.user_input("panel", lambda: sp.panel(a["panel"], a["open"], a["side"]))
+        elif kind == "user.typing":
+            self.user_input("typing", sp.user_typing)
         elif kind == "behavior.receipt":
             if index not in self.consumed:
                 self.feed(index)
@@ -236,11 +241,12 @@ class Replay:
     def begin(self, a):
         """A fresh Spatial as agentd started it; the renderer's own answers of the last one are dropped."""
         self.stage, self.queue, self.live = a["stage"], [], {}
-        rng = random.Random(a["seed"])
-        # agentd's routine draws are not recorded: the replay's routine draws from the recorded seed too
+        # agentd's routine draws from a Random of its own and is not recorded: the replay's has its own too, so the
+        # Director's draws on the recorded seed stay aligned
         self.spatial = spatial.Spatial(
             lambda: dict(self.situation), self.publish, lambda: GENERATION, a["epoch"], clock=lambda: self.now,
-            rng=rng, routine=Routine(rng=rng), lane=self.lane, stage=lambda: self.stage, interaction_preset=a["preset"])
+            rng=random.Random(a["seed"]), routine=Routine(rng=random.Random(a["seed"])), lane=self.lane,
+            stage=lambda: self.stage, interaction_preset=a["preset"])
         self.spatial.begin()
 
     def pack(self, pack_id):
@@ -261,6 +267,13 @@ class Replay:
     def entry(self, name, call):
         self.ran.add(name)
         call()
+
+    def user_input(self, name, call):
+        """An input that decides only now and then: an entry of its moment only when it made a decision."""
+        made = self.made
+        call()
+        if self.made > made:
+            self.ran.add(name)
 
     def wake(self, index, e):
         """A recorded decision no input of its moment can have made: the motion clock or the poll woke there. One before

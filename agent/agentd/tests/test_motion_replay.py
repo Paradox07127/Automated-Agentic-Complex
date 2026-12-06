@@ -332,6 +332,53 @@ class BodyStateReplayTest(unittest.TestCase):
         self.assertEqual([e["kind"] for e in run.store.export() if e["kind"] == "body.state"], ["body.state"])
 
 
+class UserInputReplayTest(unittest.TestCase):
+    """What the user does that moves her: the body given back after the user's play, a panel she looks at, typing."""
+
+    def replay_run(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        run = motion_replay.Replay([{"kind": "spatial.began", "producer_epoch": 7, "attrs": {}}], None, root)
+        self.addCleanup(run.store.db.close)
+        run.begin({"seed": 1, "epoch": 7, "preset": "balanced", "stage": "normal"})
+        return run
+
+    def test_a_body_state_that_gives_the_body_back_ends_the_user_s_play(self):
+        from test_body_state import STATE
+        run = self.replay_run()
+        run.spatial.user_play(True)
+        run.handle(1, {"kind": "body.state", "attrs": dict(STATE, holder="user")})
+        self.assertTrue(run.spatial._user_play)
+        run.handle(2, {"kind": "body.state", "attrs": dict(STATE, rev=2, holder=None)})
+        self.assertFalse(run.spatial._user_play)
+
+    def test_the_routine_draws_from_a_random_of_its_own(self):
+        director = self.replay_run().spatial.director
+        self.assertIsNot(director.routine.rng, director.rng)
+
+    def test_a_panel_look_and_a_typing_glance_replay_to_the_same_decisions(self):
+        from test_body_state import STATE
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        r = Recording(root)
+        self.addCleanup(r.store.db.close)
+        r.spatial.set_capabilities("demo", {"observe": None})
+        r.run(12, {2041: lambda: r.spatial.body_report(dict(STATE, facing_yaw=0)),
+                   5041: lambda: r.spatial.panel("comm", True, "right"),
+                   8041: r.spatial.user_typing})
+        r.export(root / "recorded.ndjson")
+        events = motion_replay.read(root / "recorded.ndjson")
+        self.assertEqual(validate_stream(events), [])
+        self.assertEqual([(e["attrs"]["look"], e["attrs"]["why"]) for e in events if e["kind"] == "motion.panel"],
+                         [("look.left", None)])
+        self.assertEqual([e["attrs"]["behavior_type"] for e in events if e["kind"] == "behavior.dispatched"][-1],
+                         "observe")
+        result = motion_replay.replay(events, str(FIXTURES))
+        self.assertEqual((result["differences"], result["replayed_decisions"]), ([], result["recorded"]))
+        self.assertEqual([e["kind"] for e in result["replayed"] if e["kind"] in ("motion.panel", "user.typing")],
+                         ["motion.panel", "user.typing"])
+
+
 class ChainRecordingTest(unittest.TestCase):
     def test_the_choice_a_chain_s_completed_sends_replays_from_that_receipt(self):
         """The trace holds the choice that waited for the chain's end before the completed receipt that sent it."""

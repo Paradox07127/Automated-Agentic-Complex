@@ -21,8 +21,9 @@ REMOTE_KINDS = frozenset({"playback.started", "playback.ended", "playback.interr
                           "ui.ack", "ui.first_text", "trace.dropped"})
 # the motion lane's inputs a replay rebuilds Spatial from (see tools/motion_replay.py)
 REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.chooser", "motion.intent", "motion.input",
-                           "motion.clock", "motion.prefs", "motion.return", "behavior.switches",
-                           "behavior.capabilities", "behavior.cancel_all", "interaction.preset", "body.state"})
+                           "motion.clock", "motion.prefs", "motion.return", "motion.panel", "user.typing",
+                           "behavior.switches", "behavior.capabilities", "behavior.cancel_all", "interaction.preset",
+                           "body.state"})
 LOCAL_PRODUCERS = ("agentd", "tts")  # tts: the speech relay's lines, written by agentd
 PURGE_EVERY = 3600
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit

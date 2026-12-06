@@ -189,6 +189,7 @@ KINDS = {
     # a panel of the shell's opened or closed by her, the look of her own side asked for and why none was
     "motion.panel": {"panel": _str, "open": _bool, "side": _enum("left", "right"), "facing_yaw": _opt_number,
                      "look": _opt_str, "why": _opt_str},
+    "user.typing": {},  # the user started typing: the Director's glance at the window typed in
     "motion.returned": {"row": _opt_str, "played": lambda v: _list(v) and all(map(_str, v)), "why": _opt_str},
     "window.decided": {"why": _str, "peek": lambda v: _number(v) and -1 <= v <= 1, "push": _int,
                        "covered": lambda v: v is None or _int(v), "mask": lambda v: _list(v) and all(map(_int, v))},

@@ -808,6 +808,7 @@ class Spatial:
         s = self.observe()
         with self._lock:
             self._trace_observed(s, "typing")
+            self._trace_input("user.typing", {})
             self.director.typing(s, self.clock())
 
     def prepare_motion(self, chooser):

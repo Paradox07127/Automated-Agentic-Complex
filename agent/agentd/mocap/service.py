@@ -283,6 +283,10 @@ class MocapService:
         eff_anime = cfg["anime_style"] if anime_style is None else bool(anime_style)
 
         t0 = time.perf_counter()
+        try:  # the character the capture started on, also after a switch meanwhile
+            pkg_root = Path(self.package_root())
+        except Exception as err:
+            raise ServiceError("retarget_failed") from err
         self._ensure(service_ensure.TIMEOUT)
         t_analyze0 = time.perf_counter()
         npz_bytes, hdrs = self.client.analyze(
@@ -299,7 +303,7 @@ class MocapService:
 
         t_retarget0 = time.perf_counter()
         try:
-            rt = self._retarget_for(Path(self.package_root()))
+            rt = self._retarget_for(pkg_root)
             clip_id = "mc-" + secrets.token_hex(8)
             meta, keys, face_doc, quality = rt.retarget_npz(npz_bytes, clip_id, anime_style=eff_anime)
         except Exception as err:

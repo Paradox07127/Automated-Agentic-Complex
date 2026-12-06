@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 
-from components.index import PLATFORMS
+from components.index import ID, PLATFORMS
 from fsutil import atomic_write_json
 from infra.platform import lock_file, open_private_file, sync_directory
 from voice.base_model import BaseModel, load_manifest
@@ -21,6 +21,7 @@ LOG = logging.getLogger(__name__)
 INSTALLED = "installed.json"
 LOCK = ".lock"  # held around each read-modify-write of installed.json and each move into the store
 STAGING = ".staging"
+ASIDE = ".replaced-"  # prefix of a copy set aside under the lock, deleted after it
 ARCHIVE = "component.tar.gz"
 UNPACKED = "component"
 SCHEMA = "endfield-component/v1"
@@ -87,15 +88,18 @@ class Store:
         sync_directory(self.root)
 
     def clean(self):
-        """At startup: removes the staging dir and every directory installed.json does not name."""
-        if not self.root.is_dir():
+        """At startup: removes the staging dir, the store's set-aside copies and every component directory
+        installed.json does not name; nothing in a directory without installed.json, which may not be a store."""
+        if not (self.root / INSTALLED).is_file():
             return
         with self._locked():
             installed = self._read()
             for child in self.root.iterdir():
                 if not child.is_dir() or child.is_symlink():
                     continue
-                if child.name not in installed:  # the staging dir too: no component id starts with "."
+                if child.name not in installed:
+                    if child.name != STAGING and not child.name.startswith(ASIDE) and not ID.fullmatch(child.name):
+                        continue
                     LOG.info("components: removing leftover %s", child)
                     _remove(child)
                     continue
@@ -148,15 +152,21 @@ class Store:
         return True
 
     def remove(self, id):
-        """Drops id from installed.json, then deletes its directory; False when it is not installed."""
+        """Drops id from installed.json and sets its directory aside, then deletes that; False when it is not
+        installed."""
         with self._locked():
             installed = self._read()
             if id not in installed:
                 return False
             del installed[id]
             self._write(installed)
+            left = Path(tempfile.mkdtemp(prefix=ASIDE, dir=self.root))
+            try:
+                (self.root / id).rename(left / id)
+            except OSError:  # gone, or a file in it held open where that blocks a rename: deleted in place
+                _remove(self.root / id)
         # What a running process still holds open stays until clean() at the next start.
-        _remove(self.root / id)
+        _remove(left)
         return True
 
     def _set(self, job, state, fraction=None, reason=None):
@@ -204,16 +214,24 @@ class Store:
         self._set(job, "installing")
         id, version = entry["id"], entry["version"]
         destination = self.root / id / version
+        left = None
         with self._locked():
             destination.parent.mkdir(exist_ok=True)
-            if destination.exists():  # installed.json may name it: replaced only once the new copy is checked
-                left = Path(tempfile.mkdtemp(prefix=".replaced-", dir=self.root))
+            if destination.exists():  # installed.json may name it: replaced only once the new copy is in place
+                left = Path(tempfile.mkdtemp(prefix=ASIDE, dir=self.root))
                 destination.rename(left / "component")
-                _remove(left)
-            unpacked.rename(destination)
+                try:
+                    unpacked.rename(destination)
+                except OSError:
+                    (left / "component").rename(destination)
+                    raise
+            else:
+                unpacked.rename(destination)
             installed = self._read()
             installed[id] = version
             self._write(installed)
+        if left is not None:
+            _remove(left)
         for other in destination.parent.iterdir():
             if other.name != version:
                 _remove(other)

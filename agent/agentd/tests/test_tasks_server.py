@@ -286,7 +286,7 @@ class TaskServerTest(unittest.TestCase):
             status, body = self.request("GET", "/capabilities")
         self.assertEqual(status, 200)
         self.assertEqual(body["items"]["mouth"], {"state": "unavailable", "reason": "no_llm"})
-        self.assertEqual(body["items"]["voice"], {"state": "unavailable", "reason": "no_tts"})
+        self.assertEqual(body["items"]["voice"], {"state": "unavailable", "reason": "not_configured"})
         self.assertIsInstance(body["at"], str)
 
 

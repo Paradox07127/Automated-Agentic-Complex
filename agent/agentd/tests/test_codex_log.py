@@ -124,6 +124,14 @@ class CodexLogTest(unittest.TestCase):
         for _, body in pairs:
             self.assertLessEqual(set(body), A6)
 
+    def test_a_prompt_of_only_an_image_starts_the_turn_at_once(self):
+        image = {"type": "input_image", "image_url": "https://example.com/a.png"}
+        _, pairs = run([meta("paginated"),
+                        {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "u3"}},
+                        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [image]}}])
+        self.assertEqual([(e.kind, e.turn_id) for e, _ in pairs], [("prompt_submit", "u3")])
+        self.assertNotIn("prompt", pairs[0][1])
+
     def test_own_runners(self):
         for originator in ("agentd", "endfield_personal_agent"):
             with self.subTest(originator=originator):

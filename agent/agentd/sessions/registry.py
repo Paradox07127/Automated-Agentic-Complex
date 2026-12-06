@@ -144,6 +144,7 @@ class Registry:
         self._fed = None  # (display_session, state) of the last intent on_intent got
         self.on_session = None  # callable({session_id, kind: 'state', state}) under cv when a hook session's state changes
         self.turn_generation = 0
+        self.title_generation = 0  # forget_titles() count
         self._focus_key = None
         self._signature = None
         # Kept across session removal: replays and late events can outlive the session.
@@ -185,15 +186,19 @@ class Registry:
             self._tick(now)
             self._refocus(now)
 
-    def set_title(self, key, title, named=False):
-        """The session's title, unless it already has one; named, the name the user gave it, replaces it."""
+    def set_title(self, key, title, named=False, generation=None):
+        """The session's title, unless it already has one; named, the name the user gave it, replaces it. generation:
+        title_generation when the title was read; a forget_titles() since drops it."""
         with self.cv:
             session = self.sessions.get(key)
+            if generation is not None and generation != self.title_generation:
+                return
             if session is not None and (named or session.title is None):
                 session.title = title
 
     def forget_titles(self):
         with self.cv:
+            self.title_generation += 1
             for session in self.sessions.values():
                 session.title = None
 

@@ -28,6 +28,8 @@
     {"code": "missing_display_name", "component": "library", "user_reason": "角色包缺少角色名", "user_next": "换一个正确的角色包再导入", "severity": "error"},
     {"code": "character_definition_too_large", "component": "library", "user_reason": "角色包的 character.json 过大", "user_next": "换一个正确的角色包再导入", "severity": "error"},
     {"code": "invalid_package", "component": "library", "user_reason": "角色包内容损坏或格式不对", "user_next": "重新导入这个角色包", "severity": "error"},
+    {"code": "upgrade_base_changed", "component": "library", "user_reason": "升级时这个角色同时在别处被改动了，这次升级没有生效", "user_next": "再升级一次", "severity": "error"},
+    {"code": "upgrade_requires_higher_version", "component": "library", "user_reason": "这个角色包的版本不比已有的新，不能用来升级", "user_next": "换一个版本更新的角色包再升级", "severity": "error"},
     {"code": "runtime_symlink", "component": "library", "user_reason": "角色包里有链接或快捷方式", "user_next": "换一个不含链接的角色包再导入", "severity": "error"},
     {"code": "archive_unindexed_payload", "component": "library", "user_reason": "角色包里有清单之外的文件", "user_next": "换一个正确的角色包再导入", "severity": "error"},
     {"code": "file_manager_metadata_in_inventory", "component": "library", "user_reason": "角色包的文件清单含 .DS_Store 等系统文件", "user_next": "重新打包后再导入", "severity": "error"},

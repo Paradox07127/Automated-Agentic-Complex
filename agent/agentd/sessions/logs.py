@@ -40,8 +40,8 @@ class _FileTailer(Tailer):
         path = os.path.join(directory, self._pattern)
         try:
             mode = os.lstat(path).st_mode
-        except FileNotFoundError:
-            (listed if os.path.isdir(directory) else failed).add(directory)
+        except FileNotFoundError:  # a missing directory too: listed and empty
+            listed.add(directory)
             return
         except OSError:
             failed.add(directory)
@@ -86,7 +86,11 @@ class SessionLogs:
             return self._titles.get((source, session_id))
 
     def forget_titles(self):
+        """Forgets the /rename names; a session the blacklist hides by its name stays hidden."""
         with self._lock:
+            for (source, session_id), name in self._titles.items():
+                if self._hides(source, name):
+                    self._hidden.add((source, session_id))
             self._titles = {}
 
     def hide(self, source, session_id):

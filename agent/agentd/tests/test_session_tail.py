@@ -83,6 +83,30 @@ class TailerTest(unittest.TestCase):
         self.tick()
         self.assertEqual(self.taken(), [(str(late), b'{"after":1}')])
 
+    def test_a_root_missing_at_the_first_scan_has_its_first_files_read_from_their_start(self):
+        missing = self.base / "later"
+        self.tailer = Tailer([missing], "*.jsonl", WINDOW, lambda path, line: self.lines.append((path, line)),
+                             clock=lambda: self.now, stat=self._stat)
+        self.tailer.poll_once()
+        (missing / "2026" / "12").mkdir(parents=True)
+        first = missing / "2026" / "12" / "rollout.jsonl"
+        self.write(first, b'{"a":1}\n{"b":2}\n')
+        self.discover()
+        self.tick()
+        self.assertEqual(self.taken(), [(str(first), b'{"a":1}'), (str(first), b'{"b":2}')])
+
+    def test_a_named_file_in_a_home_missing_at_the_first_scan_is_read_from_its_start(self):
+        from sessions.logs import _FileTailer
+        home = self.base / "home"
+        self.tailer = _FileTailer([home], "index.jsonl", WINDOW, lambda path, line: self.lines.append((path, line)),
+                                  clock=lambda: self.now, stat=self._stat)
+        self.tailer.poll_once()
+        home.mkdir()
+        self.write(home / "index.jsonl", b'{"a":1}\n')
+        self.discover()
+        self.tick()
+        self.assertEqual(self.taken(), [(str(home / "index.jsonl"), b'{"a":1}')])
+
     def unlisted(self, *directories):
         """os.scandir failing on directories, as for a directory not readable yet."""
         real_scandir = os.scandir

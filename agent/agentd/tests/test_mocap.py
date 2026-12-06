@@ -197,5 +197,27 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertEqual(json.loads(sraw), {"ok": True, "pose": {"active": False}})
 
 
+class CaptureCharacterTests(unittest.TestCase):
+    def test_a_capture_is_retargeted_for_the_character_it_started_on(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "sample.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42test-video")
+            current, retargeted = ["a"], []
+
+            def analyze(*args, **kwargs):
+                current[0] = "b"  # switched to another character before the reply
+                return b"npz", {}
+
+            def retarget(pkg_root, cache_dir):
+                retargeted.append(pkg_root.name)
+                fit = lambda npz, clip_id, anime_style: ({"length": 1.0}, b"keys", None, {"frames": 30})  # noqa: E731
+                return type("Fit", (), {"rig_sha256": "r", "retarget_npz": staticmethod(fit)})()
+            service = MocapService(MocapSettings(root, MemorySecrets()), lambda: root / current[0], root / "cache",
+                                   service_url="http://127.0.0.1:1", retarget=retarget,
+                                   client=type("Client", (), {"analyze": staticmethod(analyze)})())
+            service.capture_video(root / "sample.mp4")
+            self.assertEqual(retargeted, ["a"])
+
+
 if __name__ == "__main__":
     unittest.main()

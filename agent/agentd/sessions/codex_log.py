@@ -38,6 +38,10 @@ def _prompt(content):
     return "\n".join(texts)
 
 
+def _image(content):
+    return isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "input_image" for c in content)
+
+
 class CodexLog:
     """The state of one rollout file: its session from session_meta, the running turn and the open tool calls."""
 
@@ -78,8 +82,8 @@ class CodexLog:
             return []
         if kind == "response_item" and item == "message" and payload.get("role") == "user":
             prompt = _prompt(payload.get("content")) if self.awaiting_prompt else None
-            if prompt is None:
-                return []
+            if prompt is None:  # a prompt of only an image has no text: the turn starts without one
+                return self._start(base) if self.awaiting_prompt and _image(payload.get("content")) else []
             self.awaiting_prompt = False
             return [{**base, "hook_event_name": "UserPromptSubmit", "turn_id": self.turn_id, "prompt": prompt}]
         if kind == "response_item" and item in ("function_call", "custom_tool_call"):

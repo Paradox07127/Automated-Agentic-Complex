@@ -32,9 +32,10 @@ def generation(models):
 
 
 def voice(server):
+    state = server.voice.state()
+    reason = state.reason
     if server.speech is None:
-        return _item("unavailable", "no_tts")
-    reason = server.voice.state().reason
+        return _item("unavailable", reason or "no_tts")  # NoVoice's reason: not configured, plug-in off, unsupported
     if reason is not None and reason.startswith(("base_absent", "base_downloading", "base_failed:", "probe:base_not_ready")):
         return _item("unavailable", reason)  # her engine's base model is not on disk yet
     if server.muted:
@@ -45,6 +46,8 @@ def voice(server):
     # _speech_failed stays set; only a failure that is still the latest speech outcome counts.
     if failed and failed["reason"] and last and last["at"] == failed["at"]:
         return _item("degraded", failed["reason"])
+    if state.state == "unreachable":  # the service could not be started or reached; the next speech tries again
+        return _item("degraded", reason)
     return _item("ready")
 
 

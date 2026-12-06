@@ -161,6 +161,17 @@ class ClaudeLogTest(unittest.TestCase):
                 self.assertEqual([(p["hook_event_name"], "prompt" in p) for p in payloads], [("Interrupt", False)])
                 self.assertEqual(payloads[0]["session_id"], SESSION)
 
+    def test_an_api_error_record_is_a_failed_stop(self):
+        error = record("assistant", "2.1.332", 3, isApiErrorMessage=True, message={
+            "id": "m-e", "model": "<synthetic>", "role": "assistant", "stop_reason": "stop_sequence",
+            "content": [{"type": "text", "text": "API Error: 529 overloaded"}]})
+        log = ClaudeLog()
+        payloads = log.payloads(error)
+        self.assertEqual([p["hook_event_name"] for p in payloads], ["StopFailure"])
+        self.assertEqual(normalize_claude(payloads[0]).kind, "stop_failure")
+        self.assertLessEqual(set(payloads[0]), A6)
+        self.assertEqual(log.payloads(error), [])
+
     def test_tool_response_is_clipped_like_the_hook_path(self):
         log = ClaudeLog()
         long = "x" * (HOOK_CHARS * 2)

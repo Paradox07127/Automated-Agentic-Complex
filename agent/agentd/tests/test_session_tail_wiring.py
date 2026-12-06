@@ -189,6 +189,22 @@ class SessionTailWiringTest(unittest.TestCase):
         self.discover()
         self.assertEqual(self.state("claude", "s"), "thinking")  # the stop written while off is never read
 
+    def test_an_event_read_as_sharing_is_turned_off_does_not_go_in(self):
+        def revoked_first(event, body):
+            self.server.share_agent_sessions = False
+            self.server.sync_privacy()
+            self.server.observe_agent_event(event, body, logged=True)
+        self.server.session_logs = self.logs = SessionLogs(revoked_first, clock=lambda: self.now,
+                                                           spawn=lambda target: None)
+        self.addCleanup(self.logs.stop)
+        self.server.sync_session_logs()
+        self.logs.poll_once()
+        self.append(self.claude_dir / "s.jsonl", lines(claude("user", "s", message={"content": "late"})))
+        self.discover()
+        self.tick()
+        self.assertFalse(self.logs.running)
+        self.assertIsNone(self.state("claude", "s"))
+
     def test_nothing_a_log_gains_goes_in_during_a_reset_and_shutdown_stops_the_tailer(self):
         self.server.sync_session_logs()
         self.logs.poll_once()

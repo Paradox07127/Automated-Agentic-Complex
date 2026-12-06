@@ -238,6 +238,27 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(path, claude("f", "next prompt"))
         self.assertEqual(self.titles(), {"claude:f": "next prompt"})
 
+    def test_a_session_hidden_by_its_name_stays_hidden_once_typed_text_is_off(self):
+        self.attention.blacklist.add("title_patterns", "Payroll")
+        path = self.claude_dir / "k.jsonl"
+        self.write(path, renamed("k", "Payroll export"), claude("k", "Run it"))
+        self.server.share_typed_text = False
+        self.server.sync_privacy()
+        self.write(path, stop("k"))
+        self.assertEqual(self.rows("k"), [])
+
+    def test_a_title_read_while_sharing_is_turned_off_is_not_written_back(self):
+        ingest = self.server.registry.ingest
+
+        def revoked_meanwhile(event):
+            ingest(event)
+            self.server.share_agent_sessions = False
+            self.server.sync_privacy()
+        with mock.patch.object(self.server.registry, "ingest", side_effect=revoked_meanwhile):
+            self.write(self.claude_dir / "w.jsonl", claude("w", "Fix the flaky upload test"))
+        self.assertIn(("claude", "w"), self.server.registry.sessions)
+        self.assertEqual(self.titles(), {})
+
     def test_a_long_title_is_cut_between_graphemes(self):
         family = "\U0001F468‍\U0001F469‍\U0001F467"
         accented = "é"
