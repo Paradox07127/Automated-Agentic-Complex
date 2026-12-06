@@ -127,6 +127,33 @@ test('CaptureTriggers: an AX notification reads 2 s after it, 5 s after the last
   assert.equal(t.update(12, 1, 'a', null, HERE), true);
 });
 
+test('CaptureTriggers: after each read that found the text unchanged the gap grows to 10, 20, then 60 s; changed text, a key press, a window or focus change start over at 5 s', () => {
+  const t = new CaptureTriggers();
+  t.update(0, 1, 'a', null, HERE);
+  let at = 0;
+  for (const gap of [10, 20, 60, 60]) {
+    t.readResult(true);
+    t.axNotified(at + 1);
+    assert.equal(t.notificationDue(), at + gap);
+    assert.equal(t.update(at + gap - 1, 1, 'a', null, HERE), false);
+    assert.equal(t.update(at + gap, 1, 'a', null, HERE), true);
+    at += gap;
+  }
+  const startsOver = (why: string, reset: () => void, windowId = 1, focus: string | null = null) => {
+    t.readResult(true);
+    t.readResult(true);
+    reset();
+    t.axNotified(at + 1);
+    assert.equal(t.notificationDue(), at + 5, why);
+    assert.equal(t.update(at + 5, windowId, 'a', focus, HERE), true, why);
+    at += 5;
+  };
+  startsOver('changed text', () => t.readResult(false));
+  startsOver('a key press', () => t.keyPressed());
+  startsOver('another window', () => { assert.equal(t.update(at, 3, 'a', null, HERE), true); }, 3);
+  startsOver('another focus', () => { assert.equal(t.update(at, 3, 'a', 'g', HERE), true); }, 3, 'g');
+});
+
 // ---- Windows
 
 const listed = {

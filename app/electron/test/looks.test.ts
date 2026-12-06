@@ -314,6 +314,30 @@ test('at hello a remembered appearance and hidden layers that differ are sent on
   }
 });
 
+test('at hello a remembered appearance\'s mod settings she refuses as invalid are dropped, and not sent at the next hello', { skip: UNIX_LINK }, async () => {
+  const s = await stack({ config: { mod_settings: { aster: { default: { coat: 2 }, plain: { coat: 1 } } } } });
+  const listing = { appearances: [...APPEARANCES, { id: 'plain', name: '素' }] };
+  const a = new FakeAvatar(s.link.path, 'mac', 'aster', listing);
+  try {
+    assert.ok(await until(2, () => a.sent('set_mod_settings').length === 2), `${a.got.map((m) => m.type)}`);
+    assert.ok(await until(2, () => !('plain' in storedModSettings(s.config(), 'aster'))), JSON.stringify(s.config()));
+    assert.deepEqual(storedModSettings(s.config(), 'aster'), { default: { coat: 2 } });
+    a.socket.destroy();
+    assert.ok(await until(2, () => s.link.hello === null));
+    const b = new FakeAvatar(s.link.path, 'mac', 'aster', listing);
+    try {
+      assert.ok(await until(2, () => b.sent('set_mod_settings').length === 1));
+      await sleep(50);
+      assert.deepEqual(b.sent('set_mod_settings').map((m) => m.appearance), ['default']);
+    } finally {
+      b.socket.destroy();
+    }
+  } finally {
+    a.socket.destroy();
+    s.done();
+  }
+});
+
 test('avatar.setActionSwitches stores the whole table in config.json and returns her reply; a stored table that differs from her list goes out once', { skip: UNIX_LINK }, async () => {
   const s = await stack({ config: { action_switches: { aster: { wave: false, idle: true } } } });
   try {

@@ -210,6 +210,30 @@ test('her latest body_state goes to agentd again once her capabilities arrive th
   }
 });
 
+test('body_states wait for agentd to run; her latest goes once her capabilities arrive there', async () => {
+  const posts: unknown[] = [];
+  let running = false;
+  const fw = agentdForwarding({ epoch: 1, log: () => {}, agentdRunning: () => running, post: async (path, body) => {
+    if (path === '/behavior/body_state') posts.push(body);
+    return { status: 204, body: null };
+  } });
+  const state = (rev: number): BodyState => ({ rev, at_ms: rev, holder: null, blocks: [],
+    places: { floor_seat: false, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } });
+  try {
+    fw.onBodyState(state(1));
+    fw.onBodyState(state(2));
+    await sleep(20);
+    assert.deepEqual(posts, []);
+    running = true;
+    fw.bodyStateAgain();
+    assert.ok(await until(1, () => posts.length === 1));
+    await sleep(20);
+    assert.deepEqual(posts, [state(2)]);
+  } finally {
+    fw.stop();
+  }
+});
+
 test('a body_state still waiting in the queue when the renderer link is lost is not posted', async () => {
   const posts: string[] = [];
   let release: (() => void) | null = null;

@@ -99,7 +99,8 @@ export function rendererReports(o: ReportPorts) {
   };
   const deliverMotion = () => {
     motionTail = motionTail.then(async () => {
-      if (character === null) return;
+      // agentdReady sends the latest ones.
+      if (character === null || !o.agentdRunning()) return;
       const body = motionPrefs(character), sentRun = run, sentKey = JSON.stringify(body);
       if (motionDelivered?.run === sentRun && motionDelivered.key === sentKey) return;
       let answer = { status: 0, reply: {} as Record<string, unknown> };

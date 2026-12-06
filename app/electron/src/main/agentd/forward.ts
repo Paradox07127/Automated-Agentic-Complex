@@ -137,6 +137,8 @@ export interface ForwardPorts {
   log(line: string): void;
   /** The pause before a refused body_state is posted again; tests skip it. */
   wait?(ms: number): Promise<void>;
+  /** agentd is running; absent is true. */
+  agentdRunning?(): boolean;
 }
 
 /** ms between posts of a body_state agentd refused. */
@@ -165,7 +167,8 @@ export function agentdForwarding(o: ForwardPorts) {
   const postBody = (state: BodyState, missed = false) => {
     const sentLink = link;
     tail = tail.then(async () => {
-      if (sentLink !== link) return;
+      // Before agentd runs her latest waits for bodyStateAgain, which follows her capabilities in its run.
+      if (sentLink !== link || !(o.agentdRunning?.() ?? true)) return;
       const { status } = await o.post('/behavior/body_state', state);
       if (status === 204) return;
       o.log(`body_state forward rev=${state.rev} status=${status}`);

@@ -326,6 +326,7 @@ const forwarding = agentdClient === null ? null : (() => {
     epoch: Date.now(),
     post: agentdPost(client),
     log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
+    agentdRunning: () => agentdState.kind === 'running',
   });
 })();
 /** The T1 marks of the lines 快速输入, 按住说话 and the main window hand to agentd. */
@@ -806,7 +807,9 @@ const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers(
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   attention: () => attention,
   keyIdle: readKeyIdle,
-  windowScene: async (seq, scene) => sceneClient ? agentdPost(sceneClient)('/behavior/window_scene', { session: sceneSession, seq, scene }) : { status: 0, body: null },
+  // Not posted before agentd runs: the scene heartbeat sends the latest one then.
+  windowScene: async (seq, scene) => sceneClient && agentdState.kind === 'running'
+    ? agentdPost(sceneClient)('/behavior/window_scene', { session: sceneSession, seq, scene }) : { status: 0, body: null },
   avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
   log: (line) => appendLog(config!.supportDir, 'companion', line),
   linkLog: (line) => appendLog(config!.supportDir, 'hostlink', line),

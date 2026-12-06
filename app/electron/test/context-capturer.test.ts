@@ -410,7 +410,7 @@ test('ocr request: runs with text consent and screenshots off, never without tex
   assert.ok(!t.ops().includes('ocr.recognize'));
 });
 
-test('ocr request: not allowed at the status level, nor for a window behind at the focused level; a helper failure is only logged', async () => {
+test('ocr request: not allowed at the status level, nor for a window behind at the focused level', async () => {
   const s = await running({ policy: { ...ALL_ON, level: 'status' } });
   await s.request('ocr');
   assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=local_policy'));
@@ -418,10 +418,30 @@ test('ocr request: not allowed at the status level, nor for a window behind at t
   await f.request('ocr', 77);
   assert.ok(f.logs.includes('CAPTURE request_blocked id=r1 reason=local_policy'));
   assert.ok(!f.ops().includes('ocr.recognize'));
-  const t = await running({ policy: ALL_ON, helper: { 'ocr.recognize': err('ocr_unavailable') } });
-  await t.request('ocr');
-  assert.ok(t.logs.includes('CAPTURE request_failed id=r1 mode=ocr error=ocr_unavailable'));
-  assert.equal(t.posts.length, 0);
+});
+
+test('ocr request: a helper failure is reported to agentd, its message logged once per code; ocr_unavailable turns OCR off for 10 minutes or until the helper restarts', async () => {
+  const t = await running({ policy: ALL_ON, helper: { 'ocr.recognize': { ok: false, error: { code: 'ocr_unavailable', message: 'no Vision language' } } as HelperAnswer } });
+  const ocrs = () => t.ops().filter((op) => op === 'ocr.recognize').length;
+  await t.request('ocr', 640, 'judge', 'r1');
+  assert.ok(t.logs.includes('CAPTURE request_failed id=r1 mode=ocr error=ocr_unavailable message=no Vision language'), t.logs.join('\n'));
+  assert.deepEqual(imagePosts(t.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'capture_failed' }]);
+  await t.request('ocr', 640, 'judge', 'r2');
+  assert.equal(ocrs(), 1, 'off after ocr_unavailable');
+  assert.deepEqual(imagePosts(t.posts).map((b) => [b.request_id, b.error]), [['r1', 'capture_failed'], ['r2', 'capture_failed']]);
+  await t.advance(600_000);
+  await t.request('ocr', 640, 'judge', 'r3');
+  assert.equal(ocrs(), 2, 'on again after 10 minutes');
+  assert.ok(t.logs.includes('CAPTURE request_failed id=r3 mode=ocr error=ocr_unavailable'), 'the message only once');
+  t.c.helper(false);
+  t.c.helper(true);
+  await t.beat();
+  t.helper['ocr.recognize'] = err('helper_timeout');
+  await t.request('ocr', 640, 'judge', 'r4');
+  assert.equal(ocrs(), 3, 'on again with a new helper');
+  await t.request('ocr', 640, 'judge', 'r5');
+  assert.equal(ocrs(), 4, 'other failures do not turn OCR off');
+  assert.deepEqual(imagePosts(t.posts).at(-1), { request_id: 'r5', window_id: 640, url_host: null, error: 'capture_failed' });
 });
 
 // ---- look_window text requests
@@ -506,6 +526,45 @@ test('automatic: an unchanged window is read again only on an AX notification of
   assert.equal(s.reads(), 1);
   await s.beat();
   assert.equal(textPosts(s.posts).length, 0, 'unchanged text is not sent twice');
+});
+
+test('automatic: a window that keeps notifying with the same text is read after 5, 10, 20, then 60 s, forces no beat, and its skips are counted once a minute', async () => {
+  const s = await running();
+  const refreshes = s.refreshes();
+  const readsAt: number[] = [];
+  for (let t = 1; t <= 120; t++) {
+    const before = s.reads();
+    s.notify({ pid: 702, notification: 'value' });
+    await s.advance(1000);
+    if (s.reads() > before) readsAt.push(t);
+  }
+  assert.deepEqual(readsAt, [5, 15, 35, 95]);
+  assert.equal(s.refreshes(), refreshes, 'an unchanged read asks for no attention beat');
+  assert.ok(!s.logs.some((l) => l.includes('result=skipped')), s.logs.join('\n'));
+  assert.deepEqual(s.logs.filter((l) => l.startsWith('CAPTURE text skipped')), ['CAPTURE text skipped n=4']);
+});
+
+test('automatic: a key press or another window starts the gap over at 5 s', async () => {
+  const s = await running();
+  const readAfter = async () => {
+    for (let t = 1; t <= 60; t++) {
+      const before = s.reads();
+      s.notify({ pid: 702, notification: 'value' });
+      await s.advance(1000);
+      if (s.reads() > before) return t;
+    }
+    return null;
+  };
+  assert.equal(await readAfter(), 5);
+  assert.equal(await readAfter(), 10);
+  const typed = { idles: { key: 0.5, pointer: 9, scroll: 9, click: 9 }, keys10s: 3, keys60s: 3, clicks10s: 0, scrolls30s: 0, moves10s: 0,
+    switches60s: 0, nearClicks10s: null };
+  await s.beat(sample({ input: typed }));
+  assert.equal(await readAfter(), 5, 'after a key press');
+  assert.equal(await readAfter(), 10);
+  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
+  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
+  assert.equal(await readAfter(), 5, 'after another window');
 });
 
 test('automatic: no reads while agentd\'s answer says the user is away; the absence ending reads at once', async () => {

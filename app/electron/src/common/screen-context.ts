@@ -86,12 +86,14 @@ export function revokedKinds(old: ContextPolicy, next: ContextPolicy): string[] 
 
 /** agentd's presence values of an absence (observation/user_now.py ABSENT). */
 const ABSENT = ['asleep', 'locked', 'away'];
-/** The least time between two automatic reads of an unchanged window, in seconds. */
-const READ_GAP = 5;
+/** The least time between two automatic reads of an unchanged window, in seconds, by the reads in a row that found its
+ *  text unchanged (the last entry for more). */
+const READ_GAPS = [5, 10, 20, 60];
 const NOTIFICATION_DELAY = 2;
 
 /** When to read the front window's AX text; times in seconds. An app, window or focus change reads at once; otherwise
- *  only AX notifications ask for a read, at least 2 s after the first unanswered one and 5 s after the last read. `user`
+ *  only AX notifications ask for a read, at least 2 s after the first unanswered one and 5 s after the last read, which
+ *  grows to 10, 20 and 60 s with each read in a row that found the text unchanged until a key press or a change. `user`
  *  is agentd's last `/user/coarse` answer: no reads while it calls the user away, and one when its absence ends. */
 export class CaptureTriggers {
   private started = false;
@@ -101,19 +103,21 @@ export class CaptureTriggers {
   private absent = false;
   private lastRead = -Infinity;
   private notifiedAt: number | null = null;
+  private unchangedReads = 0;
 
   update(now: number, frontWindowId: number | null, frontApp: string | null, focusedElement: string | null,
     user: { presence: string; absence: unknown }): boolean {
     const nowAway = ABSENT.includes(user.presence);
     const returned = this.absent && user.absence === null;
     const changed = !this.started || frontApp !== this.app || frontWindowId !== this.windowId || focusedElement !== this.focus || returned;
+    if (changed) this.unchangedReads = 0;
     this.started = true;
     this.windowId = frontWindowId;
     this.app = frontApp;
     this.focus = focusedElement;
     this.absent = user.absence !== null;
     if (nowAway) return false;
-    if (changed || (this.notifiedAt !== null && now - this.notifiedAt >= NOTIFICATION_DELAY && now - this.lastRead >= READ_GAP)) {
+    if (changed || (this.notifiedAt !== null && now - this.notifiedAt >= NOTIFICATION_DELAY && now - this.lastRead >= this.gap)) {
       this.lastRead = now;
       this.notifiedAt = null;
       return true;
@@ -123,7 +127,20 @@ export class CaptureTriggers {
 
   /** The deadline for a notification's debounced read. */
   notificationDue(): number | null {
-    return this.notifiedAt === null ? null : Math.max(this.notifiedAt + NOTIFICATION_DELAY, this.lastRead + READ_GAP);
+    return this.notifiedAt === null ? null : Math.max(this.notifiedAt + NOTIFICATION_DELAY, this.lastRead + this.gap);
+  }
+
+  /** The read just made found the text as last sent (true) or not. */
+  readResult(unchanged: boolean): void {
+    this.unchangedReads = unchanged ? this.unchangedReads + 1 : 0;
+  }
+
+  keyPressed(): void {
+    this.unchangedReads = 0;
+  }
+
+  private get gap(): number {
+    return READ_GAPS[Math.min(this.unchangedReads, READ_GAPS.length - 1)]!;
   }
 
   /** The front app posted a value, title or focus change. */

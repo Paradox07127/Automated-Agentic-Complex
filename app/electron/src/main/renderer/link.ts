@@ -44,6 +44,8 @@ export type LinkEvent =
   | { kind: 'appearance'; event: AppearanceEvent }
   | { kind: 'layers'; event: LayersEvent }
   | { kind: 'modSettings'; receipt: ModReceipt }
+  /** She acked a remembered set resent at hello `invalid`. */
+  | { kind: 'modSettingsInvalid'; character: string; appearance: string }
   | { kind: 'actionProgress'; progress: ActionProgress | null };
 
 /** Where the play playAction sent last stands, `t` of `duration` seconds into the clip playing now. */
@@ -88,6 +90,15 @@ const timedOut = () => new ActionFailure('failed', '角色渲染进程无响应'
 /** The mod settings failures' texts. */
 const MOD_FAILURES: Record<string, string> = { unsupported: '当前版本角色不支持外观模组设置', busy: '正在切换角色，请稍后再试',
   refused: '角色未应用该组外观模组设置（当前外观可能不含开关表）' };
+
+/** A `set_mod_settings` she refused; `ack` is her ack's error. */
+class ModRefusal extends ActionFailure {
+  readonly ack: string;
+  constructor(ack: string) {
+    super('failed', MOD_FAILURES[ack === 'busy' ? 'busy' : 'refused']!);
+    this.ack = ack;
+  }
+}
 
 /** The motion override failures' texts. */
 const OVERRIDE_FAILURES = { unsupported: '当前版本角色不支持动作设置', tooLarge: '变更项过多，超出单次传输限制，未能生效',
@@ -813,7 +824,10 @@ export class HostLink {
     for (const appearance of Object.keys(stored).sort()) {
       if (listed.length > 0 && !listed.includes(appearance)) continue;
       this.sendModSettings(c, character, appearance, stored[appearance]!).then((receipt) => this.emit({ kind: 'modSettings', receipt }),
-        (e: Error) => this.options.log(`set_mod_settings appearance=${appearance} at hello failed: ${e.message}`));
+        (e: Error) => {
+          this.options.log(`set_mod_settings appearance=${appearance} at hello failed: ${e.message}`);
+          if (e instanceof ModRefusal && e.ack === 'invalid') this.emit({ kind: 'modSettingsInvalid', character, appearance });
+        });
     }
   }
 
@@ -1148,7 +1162,7 @@ export class HostLink {
       this.modRequests.delete(m.req as number);
       const error = String(m.error ?? '');
       this.options.log(`ack failed type=set_mod_settings req=${m.req} error=${error}`);
-      return mod.reject(new ActionFailure('failed', MOD_FAILURES[error === 'busy' ? 'busy' : 'refused']!));
+      return mod.reject(new ModRefusal(error));
     }
     const pending = typeof m.req === 'number' ? this.acks.get(m.req) : undefined;
     if (!pending) return;

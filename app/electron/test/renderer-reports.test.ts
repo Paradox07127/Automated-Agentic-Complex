@@ -345,6 +345,21 @@ test('a 409 character_changed is tried again every 250 ms, 12 times in all; no_m
   assert.equal(waits.length, 12);
 });
 
+test('motion settings wait for agentd to run; its run gets the latest ones', async () => {
+  const { reports, calls, state } = setup({ settings: structuredClone(PREFS), running: false });
+  const puts = () => calls.filter((c) => c[1] === '/behavior/motion_prefs');
+  reports.options.onMotionSettings('aster');
+  state.settings = { ...PREFS, action_switches: { aster: { wave: true } } };
+  reports.options.onMotionSettings('aster');
+  await sleep(50);
+  assert.deepEqual(puts(), []);
+  state.running = true;
+  reports.agentdReady();
+  assert.ok(await until(1, () => puts().length === 1));
+  await sleep(50);
+  assert.deepEqual(puts().map((c) => c[2]), [prefs({ wave: true })]);
+});
+
 test('through the link: each set_action_switches and set_motion_overrides also reaches agentd', { skip: UNIX_LINK }, async () => {
   const { reports, calls, state } = setup({ settings: structuredClone(PREFS) });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));

@@ -192,6 +192,8 @@ export class DesktopAssembly {
   private unlisten: Cancel[] = [];
   private stopOutsideClicks: Cancel | null = null;
   private presenceWanted = false;
+  /** The id of the presence thought the bubble was last woken for. */
+  private wokenThought: unknown = null;
   /** `showPresence` at the last `pushState`; null before the first. */
   private presenceShown: boolean | null = null;
 
@@ -609,7 +611,12 @@ export class DesktopAssembly {
   }
 
   private presentPresence(p: Record<string, unknown>): void {
-    if (p.thought && p.proactive_speech !== false) this.wakeBubble();
+    // agentd keeps the same thought for minutes, and the page shows each thought once: a reaped bubble is not loaded again for it.
+    const thought = p.thought && p.proactive_speech !== false ? (p.thought as { id?: unknown }).id : null;
+    if (thought != null && thought !== this.wokenThought) {
+      this.wokenThought = thought;
+      this.wakeBubble();
+    }
     // The status column always holds her face: a reaped chip comes back with the next presence.
     if (!this.panels.chip.loaded && this.chipWanted()) this.panels.chip.start();
   }

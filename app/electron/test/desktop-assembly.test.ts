@@ -309,6 +309,32 @@ test('an idle presence starts the chip once, and again after the hidden chip was
   h.done();
 });
 
+test('a presence thought wakes the bubble once per thought id, not again after the idle bubble was reaped', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const kinds: string[] = [];
+  let feedListener: ((e: StreamEvent) => void) | null = null;
+  const feed: EventSource = { subscribe: (_after, onEvent) => {
+    feedListener = onEvent;
+    return () => { feedListener = null; };
+  } };
+  let thought = 't1';
+  const presence = () => JSON.stringify({ role: { state: 'idle', body: { activity: 'idle', mood: 'happy' } }, pending: {}, sessions: [],
+    thought: { id: thought, text: '想到一件事。' } });
+  const h = setup(['--no-attention'], { feed, makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: presence() }) });
+  h.desktop.start();
+  await settle();
+  assert.deepEqual(kinds.filter((k) => k === 'bubble'), ['bubble']);
+  t.mock.timers.tick(12_001);
+  feedListener!({ event: 'presence', id: null, data: '{}' });
+  await settle();
+  assert.deepEqual(kinds.filter((k) => k === 'bubble'), ['bubble'], 'the same thought');
+  thought = 't2';
+  feedListener!({ event: 'presence', id: null, data: '{}' });
+  await settle();
+  assert.deepEqual(kinds.filter((k) => k === 'bubble'), ['bubble', 'bubble'], 'a new thought');
+  h.done();
+});
+
 test('with 状态图标 off neither a presence nor an unread starts the chip; turned on it starts, turned off it closes', async () => {
   const kinds: string[] = [];
   let showPresence = false;

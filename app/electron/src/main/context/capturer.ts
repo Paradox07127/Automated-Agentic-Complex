@@ -48,6 +48,12 @@ const SAMPLE_WAIT_MS = 2500;
 const NOTIFICATIONS = ['value', 'title', 'focus'];
 const WATCH_ID = 'context';
 const RECENT_SIGNATURES = 64;
+/** Automatic reads whose text was not sent are logged as one count at most this often. */
+const SKIPPED_LOG_MS = 60_000;
+/** How long OCR stays off after the helper answered `ocr_unavailable`, unless a new helper says hello. */
+const OCR_OFF_MS = 600_000;
+
+const digest = (signature: string) => createHash('sha256').update(signature).digest('hex');
 
 export class ContextCapturer {
   private readonly ports: ContextPorts;
@@ -72,6 +78,11 @@ export class ContextCapturer {
   private observedPid: number | null = null;
   /** An unfinished `ax.window_text` walk, continued by the next automatic or front-window read of the same app and level. */
   private walk: { pid: number; level: string; cursor: string } | null = null;
+  private skipped = 0;
+  private skippedSince = 0;
+  private ocrOffUntil = -Infinity;
+  /** The helper failure codes of OCR whose message is logged already. */
+  private ocrFailures = new Set<string>();
 
   constructor(ports: ContextPorts) {
     this.ports = ports;
@@ -97,6 +108,7 @@ export class ContextCapturer {
     if (!this.active) return;
     const previous = this.policy;
     this.refreshPolicy();
+    if (sample.input && sample.input.idles.key < 2) this.triggers.keyPressed();
     const key = JSON.stringify([sample.front?.pid, sample.front?.windowId, sample.front?.title, sample.focusRole,
       sample.frontIncognito, sample.secureInput, sample.locked, sample.asleep, this.ports.user().absence, this.ports.user().paused]);
     if (key !== this.sampleKey || previous !== this.policy) {
@@ -136,6 +148,8 @@ export class ContextCapturer {
     this.watchAvailable = this.observesValue = false;
     this.sampleKey = null;
     this.walk = null;
+    this.ocrOffUntil = -Infinity;
+    this.ocrFailures = new Set();
   }
 
   private textChanged(): void {
@@ -363,11 +377,16 @@ export class ContextCapturer {
     try {
       const observation = await this.axText(front.pid, level);
       if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true) || !observation || this.ports.user().paused) return;
+      // Checked before the beat frontAfterRead asks for, which an unchanged text does not need.
+      const unchanged = this.sentBefore(window, observation);
+      this.triggers.readResult(unchanged);
+      if (unchanged) return this.noteSkipped();
       this.serially(async () => {
         if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true)) return;
         const target = await this.frontAfterRead(window, '-');
         if (!target || this.ports.user().paused) return;
         const result = await this.sendText(target, observation.text, 'ax', null, observation);
+        if (result === null) return this.noteSkipped();
         this.ports.log(`CAPTURE text window=${windowId} source=ax chars=${scalarCount(observation.text)} result=${resultText(result)}`);
       });
     } finally {
@@ -541,6 +560,7 @@ export class ContextCapturer {
 
   private async answerWithOCR(request: FeedRequest, window: CaptureWindow): Promise<void> {
     if (!allowsOCR(this.policy) || this.reading) return;
+    if (this.ports.now() < this.ocrOffUntil) return this.reportFailure(request, window, 'capture_failed');
     this.reading = true;
     const generation = this.consent.generation, id = request.requestId;
     try {
@@ -548,7 +568,12 @@ export class ContextCapturer {
       const r = await this.capture('ocr.recognize', { window_id: request.windowId });
       if (this.pausedSince(request, window)) return;
       if (!r.ok) {
-        this.ports.log(`CAPTURE request_failed id=${id} mode=${request.mode} error=${r.error.code}`);
+        const code = r.error.code, message = (r.error as { message?: unknown }).message;
+        const first = !this.ocrFailures.has(code);
+        this.ocrFailures.add(code);
+        this.ports.log(`CAPTURE request_failed id=${id} mode=${request.mode} error=${code}${first ? ` message=${String(message ?? '')}` : ''}`);
+        if (code === 'ocr_unavailable') this.ocrOffUntil = this.ports.now() + OCR_OFF_MS;
+        this.reportFailure(request, window, captureFailure(code));
         return;
       }
       if (generation !== this.consent.generation || !allowsOCR(this.policy)) return;
@@ -624,13 +649,29 @@ export class ContextCapturer {
     });
   }
 
+  /** The automatic read's text, as `w` would send it, is the window's last accepted text. */
+  private sentBefore(w: CaptureWindow, observation: Observation): boolean {
+    const built = contextTextBodies(w, observation.text, 'ax', null, observation, this.policy.redact, this.ports.blacklist(), this.ports.ownPids());
+    const windowId = w.window.windowId;
+    return built !== null && windowId !== null && this.lastSent.get(windowId) === digest(built.signature);
+  }
+
+  private noteSkipped(): void {
+    const now = this.ports.now();
+    if (this.skipped === 0) this.skippedSince = now;
+    this.skipped += 1;
+    if (now - this.skippedSince < SKIPPED_LOG_MS) return;
+    this.ports.log(`CAPTURE text skipped n=${this.skipped}`);
+    this.skipped = 0;
+  }
+
   /** Without a request id, text equal to the window's last accepted text is not sent again. */
   private async sendText(w: CaptureWindow, text: string, source: 'ax' | 'ocr', requestId: string | null,
     observation: Observation): Promise<ContextResult | null> {
     const built = contextTextBodies(w, text, source, requestId, observation, this.policy.redact, this.ports.blacklist(), this.ports.ownPids());
     const windowId = w.window.windowId;
     if (built === null || windowId === null) return null;
-    const signature = createHash('sha256').update(built.signature).digest('hex');
+    const signature = digest(built.signature);
     if (requestId === null && this.lastSent.get(windowId) === signature) return null;
     let result: ContextResult = { kind: 'accepted' };
     for (const body of built.bodies) {
