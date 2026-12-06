@@ -45,6 +45,14 @@ class BodyStateStoreTest(unittest.TestCase):
         body.lost()
         self.assertTrue(body.update(dict(STATE, rev=4, holder="local", places=dict(PLACES, floor_seat=False))))
 
+    def test_walk_alone_is_no_new_state_but_is_kept(self):
+        body = BodyState()
+        self.assertTrue(body.update(STATE))
+        swayed = dict(STATE, rev=2, places=dict(PLACES, walk=dict(WALK, free_left=313, right_pt=1469)))
+        self.assertFalse(body.update(swayed))
+        self.assertEqual(body.places["walk"], swayed["places"]["walk"])
+        self.assertTrue(body.update(dict(STATE, rev=3, places=dict(PLACES, floor_seat=False, walk=WALK))))
+
 
 class ReceiptDetailTest(unittest.TestCase):
     RECEIPT = {"event": "receipt", "behavior_id": "b-1", "phase": "rejected", "reason": "busy", "at_ms": 1,

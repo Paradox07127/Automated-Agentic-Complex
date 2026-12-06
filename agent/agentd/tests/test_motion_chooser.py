@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from motion.chooser import MotionChooser, blend_seconds, f32  # noqa: E402
+from motion.chooser import MotionChooser, Pack, blend_seconds, f32  # noqa: E402
 
 PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a runtime character directory
 FRAME = 1 / 60
@@ -1304,6 +1304,33 @@ class EdgeTest(unittest.TestCase):
         choices = replay(MotionChooser(self.pack), 25, [{"kind": "event", "key": "click.repeat", "t_s": t}
                                                         for t in clicks])
         self.assertEqual(self.picks(choices, "click.repeat"), [(1.0, "click.repeat"), (18.5, "click.repeat")])
+
+
+class AbsentClipsLogTest(unittest.TestCase):
+    def pack(self, name, change):
+        """The demo pack (its table names `ghost`, which its manifest lacks) in a temporary directory, its table changed."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = Path(root) / name
+        shutil.copytree(PACK, pack)
+        path = pack / "animation" / "intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        change(table)
+        path.write_text(json.dumps(table), encoding="utf-8")
+        return pack
+
+    def test_only_clips_missing_from_the_manifest_are_logged_and_as_a_warning_naming_five(self):
+        def drop_ghost(table):
+            del table["clips"]["ghost"]
+            for tier in table["idle_tiers"]:
+                tier["pool"] = [r for r in tier["pool"] if r["clip"] != "ghost"]
+        with self.assertNoLogs("motion.chooser", "INFO"):
+            self.assertEqual(Pack(self.pack("whole", drop_ghost)).absent, set())
+        ghosts = self.pack("ghosts", lambda table: table["clips"].update({f"ghost_{n}": {} for n in range(6)}))
+        with self.assertLogs("motion.chooser", "INFO") as logged:
+            self.assertEqual(len(Pack(ghosts).absent), 7)
+        self.assertEqual(logged.output, ["WARNING:motion.chooser:motion: ghosts: 7 clips the presentation tables name "
+                                         "are not in actor/manifest.json: ghost, ghost_0, ghost_1, ghost_2, ghost_3"])
 
 
 if __name__ == "__main__":

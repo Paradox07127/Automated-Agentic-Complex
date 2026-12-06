@@ -858,6 +858,19 @@ class OffstageRowTest(DirectedCase):
             self.step(1)
         self.assertEqual(self.sent, [row])
 
+    def test_giving_way_offstage_offers_no_event_row(self):
+        for why in ("fullscreen", "holder"):
+            with self.subTest(why=why):
+                self.setUp()
+                self.stage = "offstage"
+                if why == "holder":
+                    self.spatial.body_state.update(body("give_way"))
+                with self.assertNoLogs("character.director", "WARNING"):
+                    for _ in range(5):
+                        self.step(1, fullscreen=why == "fullscreen", **NEEDS)
+                self.assertEqual(self.spatial.director.level, "give_way")
+                self.assertEqual(self.sent, [])
+
 
 class NightRestTest(DirectedCase):
     """At night a quiet desk is a rest: on the quiet stage after the walk to the edge, and only where she can sit."""
@@ -1180,6 +1193,17 @@ class UnplacedTargetTest(DirectedCase):
         self.spatial.body_state.update(body(edges=[(101, "left", True)], rev=2))
         self.do("quiet_sit", 30)
         self.assertEqual(len([m for m in self.sent if m["type"] == "sit"]), 2)
+
+    def test_a_floor_sit_blocked_stays_held_while_only_the_walk_ends_sway(self):
+        self.spatial.body_state.update(body())
+        self.do("quiet_sit")
+        [sit] = self.sent
+        self.receipt(sit["behavior_id"], "blocked", "no_room")
+        swayed = body(rev=2)
+        swayed["places"]["walk"]["free_left"] = 101
+        self.spatial.body_state.update(swayed)
+        self.do("quiet_sit", 30)
+        self.assertEqual([m for m in self.sent if m["type"] == "sit"], [sit])
 
 
 class NeedsUserTest(DirectedCase):

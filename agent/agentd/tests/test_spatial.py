@@ -1908,24 +1908,33 @@ class ChooserTest(SpatialCase):
         """The performs but the renewals."""
         return [m for m in self.performs() if not self.renewal(m)]
 
-    def test_a_character_starts_on_its_idle_loop_and_renews_it_before_its_ttl(self):
+    def test_a_character_starts_on_its_idle_loop_and_the_base_layer_never_lapses(self):
         self.run_clock(spatial.MOTION_WAKE)
         [loop] = self.performs()
         self.assertEqual({k: loop[k] for k in ("clip", "layer", "loop", "ttl_s", "channels", "priority")},
-                         {"clip": {"id": "base_loop"}, "layer": "base", "loop": True, "ttl_s": spatial.LOOP_TTL,
+                         {"clip": {"id": "base_loop"}, "layer": "base", "loop": True, "ttl_s": spatial.REST_TTL,
                           "channels": ["full_body"], "priority": 0})
         self.run_clock(120)
         base = [m for m in self.performs() if m["layer"] == "base"]
         for a, b in zip(base, base[1:]):  # the base layer never lapses
             if a.get("loop"):
                 self.assertLess(self.at[b["behavior_id"]] - self.at[a["behavior_id"]], a["ttl_s"], (a, b))
-        self.assertLess(self.now - self.at[base[-1]["behavior_id"]], spatial.LOOP_TTL)
-        renewals = [m for m in base if self.renewal(m)]
-        self.assertTrue(renewals)
-        for m in renewals:
-            self.assertEqual(m["clip"], {"id": "base_loop"})
-            self.assertLessEqual(self.at[m["behavior_id"]] - self.at[m["replaces"]],
-                                 spatial.LOOP_TTL - spatial.LOOP_RENEW + spatial.MOTION_WAKE + 1e-6)
+        self.assertLess(self.now - self.at[base[-1]["behavior_id"]], spatial.REST_TTL)
+        self.assertValid()
+
+    def test_her_rest_loop_is_leased_for_two_minutes_and_renewed_ten_seconds_before_it_ends(self):
+        self.stage = "offstage"  # the chooser draws nothing over it
+        self.run_clock(spatial.MOTION_WAKE)
+        [loop] = self.performs()
+        self.assertTrue(self.spatial.active[loop["behavior_id"]]["spec"]["rest"])
+        self.assertEqual(loop["ttl_s"], 120)
+        self.assertEqual(loop["expires_at_ms"], int((self.at[loop["behavior_id"]] + 120) * 1000))
+        self.run_clock(240)
+        base = [m for m in self.performs() if m["layer"] == "base"]
+        self.assertEqual(base[1:], [m for m in base if self.renewal(m)])
+        self.assertEqual({(m["clip"]["id"], m.get("start")) for m in base[1:]}, {("base_loop", None)})
+        self.assertEqual([round(self.at[b["behavior_id"]] - self.at[a["behavior_id"]]) for a, b in zip(base, base[1:])],
+                         [110, 110])
         self.assertValid()
 
     def test_a_perform_the_renderer_rejects_unsupported_is_not_sent_again_until_its_time_is_over(self):
@@ -1955,7 +1964,7 @@ class ChooserTest(SpatialCase):
         self.run_clock(120)
         first, *rest = self.performs()
         self.assertEqual((first["clip"], first.get("start")), ({"id": "base_loop"}, "sync"))
-        self.assertTrue(any(self.renewal(m) for m in rest))
+        self.assertIn({"id": "base_loop"}, [m["clip"] for m in rest])
         self.assertEqual([m for m in rest if "start" in m], [])
         self.spatial.use_motion(MotionChooser(PACK))
         self.sent.clear()
@@ -2041,7 +2050,7 @@ class ChooserTest(SpatialCase):
     def test_offstage_keeps_only_the_rest_loop_and_the_chooser_draws_nothing(self):
         self.stage = "offstage"
         chooser = self.spatial.chooser
-        self.run_clock(30)
+        self.run_clock(spatial.REST_TTL)
         self.assertEqual({m["clip"]["id"] for m in self.performs()}, {"base_loop"})
         self.assertTrue(any(self.renewal(m) for m in self.performs()))
         self.assertEqual([c for c in chooser.choices if c["why"] == "idle.t1"], [])  # nothing drawn to hold back
@@ -2422,7 +2431,7 @@ class RestartTest(SpatialCase):
     def test_a_restart_after_the_loop_s_ttl_starts_on_the_default_loop(self):
         self.spatial.chooser.report_playhead("relax_loop", 0.0)
         self.run_clock(4)
-        self.restart(spatial.LOOP_TTL)  # the renderer has dropped the loop it got no renewal for
+        self.restart(spatial.REST_TTL)  # the renderer has dropped the loop it got no renewal for
         self.run_clock(spatial.MOTION_WAKE)
         self.assertEqual(self.performs()[0]["clip"], {"id": "base_loop"})
 

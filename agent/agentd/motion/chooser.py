@@ -242,7 +242,9 @@ class Pack:
         self.map = m
         named = self._named_clips(m)
         absent = sorted(named - set(manifest))
-        LOG.info("motion: %s: %d clips the presentation tables name are not in actor/manifest.json", self.id, len(absent))
+        if absent:
+            LOG.warning("motion: %s: %d clips the presentation tables name are not in actor/manifest.json: %s", self.id,
+                        len(absent), ", ".join(absent[:5]))
         self.absent = set(absent)
         keep = lambda c: c in manifest  # noqa: E731
         self.crossfade = f32(m["crossfade_seconds"])

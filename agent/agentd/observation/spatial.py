@@ -50,6 +50,7 @@ FRAME = 1 / 60  # seconds per frame of the motion chooser
 MOTION_WAKE = 0.1  # seconds between the motion clock's wakes; the frames since the last wake run as one batch
 CATCH_UP = 2.0  # seconds of frames a late wake still runs; the chooser skips the rest of a longer stall
 LOOP_TTL = 30.0  # ttl_s of a chosen base loop
+REST_TTL = 120.0  # ttl_s of a chosen base rest loop, C1's longest
 LOOP_RENEW = 10.0  # seconds before its ttl_s a chosen base loop that still holds is renewed
 HOLD_RETRY = 1.0  # seconds before the chooser's loop that does not run is proposed again
 ONE_SHOT_WAIT = 6.0  # seconds past a one-shot clip's length agentd still counts its perform as running
@@ -1620,11 +1621,13 @@ class Spatial:
         """A perform of a chosen clip; a base loop is a rest loop when it is one of the pack's idle bases."""
         pack = self.chooser.pack
         loop = layer == "base" and pack.loop(clip)
+        rest = loop and clip in pack.idle_bases
+        ttl = REST_TTL if rest else LOOP_TTL
         spec = _spec("perform", None, source, why, 0, c1.LAYER_CHANNELS[layer], (), 0.5,
-                     LOOP_TTL if loop else pack.lengths[clip] + ONE_SHOT_WAIT)
+                     ttl if loop else pack.lengths[clip] + ONE_SHOT_WAIT)
         spec.update(clip={"id": clip}, layer=layer, chosen=True)
         if loop:
-            spec.update(loop=True, ttl_s=LOOP_TTL, rest=clip in pack.idle_bases)
+            spec.update(loop=True, ttl_s=ttl, rest=rest)
         if blend is not None:
             spec["blend_s"] = round(min(blend, c1.BLEND_S[1]), 3)
         return spec

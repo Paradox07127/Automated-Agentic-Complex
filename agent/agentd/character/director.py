@@ -15,7 +15,7 @@ from typing import Protocol
 import c1
 from character.interactions import preset
 from character.routine import ACTS, QUIET, Routine, energy_now, sleep_cause
-from observation.body_state import BodyState
+from observation.body_state import BodyState, settled
 from observation.session_focus import ACCOMPANY, ATTEND, NEEDS_USER
 
 LOG = logging.getLogger(__name__)
@@ -392,9 +392,9 @@ class Director:
         self.level = level = "hard" if above == "routine" and hard is not None and hard[0] in HOLDING else above
         if level in FACING and s.get("face_user") is not None:
             self.port.face_user(s, s["face_user"])
-        if level == "give_way":
+        if level == "give_way" and self.port.stage() != "offstage":
             self._row(event, s, now)
-        elif level == "offstage":  # her seat holds, and nothing else is sent or renewed
+        elif level in ("give_way", "offstage"):  # her seat holds, and nothing else is sent or renewed
             self._renew(s, now, (rest,), seated)
         elif level == "speech":
             self._renew(s, now, (event, rest), seated)
@@ -527,11 +527,12 @@ class Director:
 
     def _place(self, target):
         """What a hold on target is keyed to: the state of its window; for a target on no window the user's moves of
-        her and where the body_state says she can go."""
+        her and where the body_state says she can go, its walk ends aside."""
         window_id = _window_of(target)
         if window_id is not None:
             return self.port.window_state(window_id)
-        return self.port.window_state(None), self.port.body_state.places
+        places = self.port.body_state.places
+        return self.port.window_state(None), None if places is None else settled(places)
 
     def _lasts(self, why, context, s):
         """Whether what refused an intent for why still holds (context: what held then): user_play and local while her

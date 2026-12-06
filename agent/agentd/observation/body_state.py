@@ -1,7 +1,15 @@
 """The renderer's latest body_state (POST /behavior/body_state): who holds her body and where she can go now."""
 import threading
 
-CONTENT = ("holder", "blocks", "places")  # rev and at_ms aside
+
+def settled(places):
+    """places without walk: its ends move with every idle sway of her pose and no decision reads them."""
+    return {k: v for k, v in places.items() if k != "walk"}
+
+
+def content(state):
+    """What makes a body_state new: rev, at_ms, facing_yaw and the walk ends aside."""
+    return state["holder"], state["blocks"], settled(state["places"])
 
 
 class BodyState:
@@ -13,7 +21,7 @@ class BodyState:
     def update(self, state):
         """Keeps a checked body_state; whether its content differs from the last one's."""
         with self._lock:
-            new = self._state is None or any(state[k] != self._state[k] for k in CONTENT)
+            new = self._state is None or content(state) != content(self._state)
             if self._state is None or any(state[k] != self._state[k] for k in ("holder", "blocks")):
                 self._changes += 1
             self._state = state
