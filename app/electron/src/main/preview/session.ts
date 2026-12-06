@@ -148,6 +148,9 @@ export class PreviewSession<S> {
   private loadID = 0;
   private timeout: ReturnType<typeof setTimeout> | null = null;
   private releaseTimer: ReturnType<typeof setTimeout> | null = null;
+  private ackTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly pendingAcks = new Set<number>();
+  private recoveredAcks = false;
   private loadStarted = 0;
   private framesReported = 0;
   /** When the last `stats` line went to the log (performance.now ms). */
@@ -171,7 +174,9 @@ export class PreviewSession<S> {
 
   /** Plays `value`; resolves once a frame of it is drawn, rejects when the service reports an error or goes away. */
   load(value: PreviewSelection): Promise<void> {
-    if (!this.connected || !sameSelection(value, this.selection)) {
+    const changed = !sameSelection(value, this.selection);
+    if (changed) this.recoveredAcks = false;
+    if (!this.connected || changed) {
       // The service keeps a view across loads and connections (a reload can reuse it), so a new connection sets this session's
       // first; a service that starts with it applies it to the actor its load builds.
       if (this.connect()) this.send({ op: 'view', ...(this.lastView ?? DEFAULT_VIEW) });
@@ -300,9 +305,11 @@ export class PreviewSession<S> {
   private endConnection(): void {
     if (this.releaseTimer !== null) clearTimeout(this.releaseTimer);
     this.releaseTimer = null;
-    if (this.connected) this.options.transport.stop();
+    this.clearAcks();
+    const connected = this.connected;
     this.connected = false;
     this.connectionID += 1;
+    if (connected) this.options.transport.stop();
   }
 
   private settled(): Promise<void> {
@@ -391,7 +398,37 @@ export class PreviewSession<S> {
   }
 
   private ack(sequence: number): void {
-    this.send({ op: 'ack', sequence });
+    if (this.send({ op: 'ack', sequence })) return;
+    this.pendingAcks.add(sequence);
+    // The renderer's ring bounds this set. Give a temporarily busy transport another chance to send.
+    this.ackTimer ??= setTimeout(() => this.retryAcks(), 100);
+  }
+
+  private clearAcks(): void {
+    if (this.ackTimer !== null) clearTimeout(this.ackTimer);
+    this.ackTimer = null;
+    this.pendingAcks.clear();
+  }
+
+  private retryAcks(): void {
+    this.ackTimer = null;
+    const sequences = [...this.pendingAcks];
+    this.pendingAcks.clear();
+    if (sequences.every((sequence) => this.send({ op: 'ack', sequence }))) return;
+
+    const selection = this.selection;
+    const resume = this.phase.kind === 'live' && this.options.presenter.active && !this.recoveredAcks;
+    const at = this.stageAt, held = this.held;
+    this.endConnection();
+    if (resume && selection !== null) {
+      this.recoveredAcks = true;
+      this.options.log(`character preview load_id=${this.loadID} reconnecting after frame acknowledgment failed`);
+      void this.load(selection).catch(() => { /* load reported the failure */ });
+      if (selection.stage) {
+        this.control({ op: 'seek', at });
+        if (!held) this.control({ op: 'resume' });
+      }
+    } else this.fail({ code: 'preview_disconnected', detail: 'frame acknowledgment could not be sent' });
   }
 
   private receive(json: string, surface: S | null, sequence: number): void {
@@ -411,6 +448,7 @@ export class PreviewSession<S> {
       case 'disconnected':
         if (!this.connected) return;
         this.connected = false;
+        this.endConnection();
         this.fail(eventFailure(message, { code: 'preview_disconnected', detail: 'the preview service went away' }));
         return;
       case 'progress':

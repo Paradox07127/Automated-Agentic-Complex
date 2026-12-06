@@ -93,6 +93,10 @@ def _plugin_off(route):
         if route.shared_plugins and not any(map(plugins.on, route.shared_plugins)) else None
 
 
+class RequestReadTimeout(TimeoutError):
+    """The client's request body has stopped arriving."""
+
+
 def _answers_500(method):
     """An uncaught exception before any status line is sent answers 500 instead of dropping the connection."""
     @functools.wraps(method)
@@ -107,6 +111,8 @@ def _answers_500(method):
             return self._json(503, {"error": "starting"})
         try:
             return method(self)
+        except RequestReadTimeout:
+            raise  # BaseHTTPRequestHandler closes the timed-out connection.
         except Exception as error:
             if self._replied:
                 raise
@@ -239,7 +245,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self.close_connection = True
             raise ValueError("invalid_body_size")
         self._unread_body = False
-        return json.loads(self.rfile.read(size))
+        try:
+            raw = self.rfile.read(size)
+        except TimeoutError as error:
+            raise RequestReadTimeout() from error
+        return json.loads(raw)
 
     def body_or_none(self):
         """The JSON body, or None for a missing, oversized or malformed one: routes that answer both alike."""

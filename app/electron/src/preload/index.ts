@@ -27,13 +27,13 @@ function installPreview(): void {
       ? 'position:absolute;inset:0;width:100%;height:100%;'
       : `position:fixed;z-index:2147483647;left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;`)
       + 'pointer-events:none;background:transparent;object-fit:contain';
-    canvas.hidden = false;
   });
-  // The next place may be another character's (a switch): her last frame must not show until a new one draws.
+  // Discard the backing store and any detached preview layer when the page leaves the preview.
   ipcRenderer.on(PREVIEW_HIDE, () => {
     if (!canvas) return;
-    canvas.hidden = true;
-    canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.width = 0;
+    canvas.remove();
+    canvas = null;
   });
   // A load that builds anew: the old frame must not stand over the page's loading bar; the next frame draws again.
   ipcRenderer.on(PREVIEW_CLEAR, () => {
@@ -41,7 +41,7 @@ function installPreview(): void {
   });
   sharedTexture.setSharedTextureReceiver(async ({ importedSharedTexture: texture }) => {
     try {
-      const context = canvas && !canvas.hidden ? canvas.getContext('2d') : null;
+      const context = canvas?.getContext('2d');
       if (!canvas || !context) return;
       const frame = texture.getVideoFrame();
       try {

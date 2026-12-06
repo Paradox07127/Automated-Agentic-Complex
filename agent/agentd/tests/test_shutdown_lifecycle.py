@@ -1,4 +1,6 @@
 """Deterministic read/ticker barriers: resource cleanup must follow their owners."""
+from contextlib import closing
+import http.client
 from pathlib import Path
 import sys
 import threading
@@ -9,6 +11,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from daemon.agentd_server import AgentdServer
+from support import serve_in_thread, until
 
 
 class AttentionCloseTests(unittest.TestCase):
@@ -95,6 +98,47 @@ class ServerCloseTests(unittest.TestCase):
         finally:
             server._ticker=original
             if server.socket.fileno()!=-1:server.socket.close()
+
+
+class ServerConnectionTests(unittest.TestCase):
+    def test_overflow_leaves_the_existing_client_alive_and_idle_close_admits_the_next(self):
+        class OneClientServer(AgentdServer):
+            max_connections = 1
+            request_idle_timeout = 0.5
+
+        server = OneClientServer(('127.0.0.1', 0), 'hook', 'ui', character=None)
+        serve_in_thread(server)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def connect():
+            connection = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=3)
+            self.addCleanup(connection.close)
+            return connection
+
+        def health(connection):
+            connection.request('GET', '/health')
+            with connection.getresponse() as response:
+                self.assertEqual(response.status, 200)
+                response.read()
+
+        first = connect()
+        health(first)
+        with self.assertRaises(ConnectionError):
+            health(connect())
+        health(first)
+        self.assertEqual(first.sock.recv(1), b'')
+        first.close()
+
+        def admits_new_connection():
+            with closing(connect()) as connection:
+                try:
+                    health(connection)
+                except ConnectionError:
+                    return False
+                return True
+
+        until(self, admits_new_connection)
 
 
 if __name__=='__main__':unittest.main()

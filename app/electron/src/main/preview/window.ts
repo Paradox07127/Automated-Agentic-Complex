@@ -157,7 +157,7 @@ export class WindowPreview implements PreviewView {
   }
 
   /** Imports the frame's surface and hands it to the page; `done` once the page and this process have released it. */
-  private present(win: BrowserWindow, surface: PreviewSurface, done: (drawn: boolean) => void): void {
+  private async present(win: BrowserWindow, surface: PreviewSurface, done: (drawn: boolean) => void): Promise<void> {
     let drawn = false;
     let imported: Electron.SharedTextureImported;
     // Holding `surface` keeps its IOSurfaceRef alive until the GPU is through with the texture; an NT handle lives with its ring.
@@ -176,9 +176,13 @@ export class WindowPreview implements PreviewView {
       this.options.log(`character preview import failed: ${e instanceof Error ? e.message : String(e)}`);
       return done(false);
     }
-    void sharedTexture.sendSharedTexture({ frame: win.webContents.mainFrame, importedSharedTexture: imported }).then(
-      () => { drawn = true; },
-      () => {},
-    ).finally(() => imported.release());
+    try {
+      await sharedTexture.sendSharedTexture({ frame: win.webContents.mainFrame, importedSharedTexture: imported });
+      drawn = true;
+    } catch {
+      // The frame did not reach the page, but its import still needs to be released.
+    } finally {
+      imported.release();
+    }
   }
 }

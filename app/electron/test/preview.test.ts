@@ -24,11 +24,17 @@ class FakeTransport {
   connections: ((json: string, surface: string | null, sequence: number) => void)[] = [];
   sent: Message[] = [];
   stops = 0;
+  rejectAcks = 0;
   start(_service: string, onMessage: (json: string, surface: string | null, sequence: number) => void): void {
     this.connections.push(onMessage);
   }
   send(json: string): boolean {
-    this.sent.push(JSON.parse(json) as Message);
+    const message = JSON.parse(json) as Message;
+    this.sent.push(message);
+    if (message.op === 'ack' && this.rejectAcks > 0) {
+      this.rejectAcks -= 1;
+      return false;
+    }
     return true;
   }
   stop(): void {
@@ -96,6 +102,53 @@ test('a load connects, sends the selection and resolves once its first frame is 
   assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si',
     rate: 1, load_id: 2, clip: 'wave', appearance: 'summer', loop: true });
   assert.equal(transport.connections.length, 1);
+  s.disconnect();
+});
+
+test('a failed acknowledgment is retried without rebuilding the preview', async () => {
+  const { s, transport, presenter } = session();
+  const loaded = s.load(selection());
+  transport.rejectAcks = 1;
+  transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 1);
+  presenter.finish();
+  await loaded;
+  await new Promise((resolve) => setTimeout(resolve, 125));
+  assert.deepEqual(transport.sent.filter((m) => m.op === 'ack'), [
+    { op: 'ack', sequence: 1 }, { op: 'ack', sequence: 1 },
+  ]);
+  assert.equal(transport.stops, 0);
+  s.disconnect();
+});
+
+test('a stalled frame ring reconnects once and cannot ack through the new connection', async () => {
+  const { s, transport, presenter } = session();
+  const value = selection({ clip: 'wave' });
+  const loaded = s.load(value);
+  transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 1);
+  presenter.finish();
+  await loaded;
+
+  transport.rejectAcks = 3;
+  transport.emit({ event: 'frame', load_id: 1 }, 'surface-b', 2);
+  transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 3);
+  presenter.finish();
+  await new Promise((resolve) => setTimeout(resolve, 125));
+  assert.equal(transport.stops, 1);
+  assert.equal(transport.connections.length, 2);
+  assert.equal(transport.sent.at(-1)?.clip, undefined, 'a one-shot already drawn is not replayed');
+  presenter.finish();
+  assert.ok(!transport.sent.some((m) => m.op === 'ack' && m.sequence === 3));
+
+  const recovered = s.load(value);
+  transport.emit({ event: 'frame', load_id: 2 }, 'surface-c', 4);
+  presenter.finish();
+  await recovered;
+  transport.rejectAcks = 2;
+  transport.emit({ event: 'frame', load_id: 2 }, 'surface-d', 5);
+  presenter.finish();
+  await new Promise((resolve) => setTimeout(resolve, 125));
+  assert.equal(transport.stops, 2);
+  assert.equal(transport.connections.length, 2, 'a persistently broken channel does not reconnect indefinitely');
   s.disconnect();
 });
 
@@ -931,18 +984,29 @@ test('the preload sizes its canvas to the frame, keeps the drawn frame across a 
   const clears: number[][] = [];
   const draws: number[][] = [];
   let receive: (e: unknown) => Promise<void> = async () => {};
-  const canvas = { id: '', hidden: true, width: 300, height: 150, style: { cssText: '' }, parentElement: null as unknown,
-    getContext: () => ({ clearRect: (...a: number[]) => clears.push(a), drawImage: (_f: unknown, ...a: number[]) => draws.push(a) }) };
+  const makeCanvas = () => ({
+    id: '', width: 300, height: 150, style: { cssText: '' }, parentElement: null as unknown,
+    remove() { this.parentElement = null; },
+    getContext: () => ({ clearRect: (...a: number[]) => clears.push(a), drawImage: (_f: unknown, ...a: number[]) => draws.push(a) }),
+  });
+  const canvases: ReturnType<typeof makeCanvas>[] = [];
   const root = { appendChild: (c: { parentElement: unknown }) => { c.parentElement = root; } };
-  Object.assign(globalThis, { devicePixelRatio: 2, document: { createElement: () => canvas, querySelector: () => null, documentElement: root } });
+  const createElement = () => {
+    const canvas = makeCanvas();
+    canvases.push(canvas);
+    return canvas;
+  };
+  Object.assign(globalThis, { devicePixelRatio: 2, document: { createElement, querySelector: () => null, documentElement: root } });
   await withElectron({
     ipcRenderer: { sendSync: () => ({ surface: 'main' }), on: (channel: string, fn: (...args: unknown[]) => void) => handlers.set(channel, fn) },
     contextBridge: { executeInMainWorld() {} }, sharedTexture: { setSharedTextureReceiver(fn: typeof receive) { receive = fn; } }, webUtils: {},
   }, '../src/preload/index.ts');
-  const frame = (w: number, h: number) => receive({ importedSharedTexture: { release() {},
+  let released = 0;
+  const frame = (w: number, h: number) => receive({ importedSharedTexture: { release() { released += 1; },
     getVideoFrame: () => ({ displayWidth: w, displayHeight: h, close() {} }) } });
   handlers.get(PREVIEW_PLACE)!({}, { x: 0, y: 0, w: 300, h: 400 });
-  assert.equal(canvas.hidden, false);
+  const canvas = canvases[0]!;
+  assert.equal(canvas.parentElement, root);
   await frame(480, 576);
   assert.deepEqual([canvas.width, canvas.height, draws], [480, 576, [[0, 0, 480, 576]]]);
   // A resize places again: setting the canvas's size would clear her until the next frame.
@@ -950,8 +1014,15 @@ test('the preload sizes its canvas to the frame, keeps the drawn frame across a 
   assert.deepEqual([canvas.width, canvas.height, clears], [480, 576, []]);
   assert.match(canvas.style.cssText, /object-fit:contain/);
   handlers.get(PREVIEW_HIDE)!({});
-  assert.equal(canvas.hidden, true);
-  assert.deepEqual(clears, [[0, 0, 480, 576]]);
+  assert.equal(canvas.parentElement, null);
+  assert.equal(canvas.width, 0);
+  await frame(480, 576);
+  assert.equal(released, 2);
+  assert.equal(draws.length, 1, 'a frame already on its way while hiding was released without drawing');
+  handlers.get(PREVIEW_PLACE)!({}, { x: 0, y: 0, w: 240, h: 240 });
+  assert.equal(canvases.length, 2);
+  assert.equal(canvases[1]!.parentElement, root);
+  assert.equal(canvases[1]!.width, 300);
 });
 
 test('a load with a generated clip sends its meta and keys files, without the take', () => {

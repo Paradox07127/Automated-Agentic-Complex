@@ -103,7 +103,27 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
     daemon_threads = True
     # A page opens several independent reads at once. Buffer that burst until accept() catches up.
     request_queue_size = max(32, ThreadingHTTPServer.request_queue_size)
+    max_connections = 32
+    request_idle_timeout = 15  # seconds waiting for socket I/O, including a blocked stream write
     no_character = False  # main(): the library has no character; api.handler.CHARACTER_ROUTES answer 409 no_character
+
+    def process_request(self, request, client_address):
+        # Reserve a slot before ThreadingMixIn creates a worker. Close excess sockets without blocking accept().
+        if not self._connections.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            request.settimeout(self.request_idle_timeout)
+            super().process_request(request, client_address)
+        except BaseException:
+            self._connections.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._connections.release()
 
     def handle_error(self, request, client_address):
         if isinstance(sys.exc_info()[1], (ConnectionResetError, ConnectionAbortedError)):
@@ -343,6 +363,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.history_generation = 0  # +1 per chat clear (see clear_history), fencing a turn as reset_generation does
         self.trace_generation = 0  # +1 per DELETE /attention: a trace opened before it stores nothing after it
         self._write_lock = threading.Lock()  # a turn's reset_generation check and its write are one step
+        self._connections = threading.BoundedSemaphore(self.max_connections)
         super().__init__(address, Handler)
         # TTL expiry and coalesced tool events must surface without new hook traffic.
         self._ticker = threading.Thread(target=self._tick_loop, args=(tick_interval,), daemon=True)

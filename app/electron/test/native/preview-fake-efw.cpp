@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -82,7 +83,7 @@ struct Ring {
   }
 };
 
-bool MakeRing(ID3D11Device1* device, Ring* ring, UINT width, UINT height) {
+bool MakeRing(ID3D11Device1* device, ID3D11DeviceContext* context, Ring* ring, UINT width, UINT height) {
   ring->Release();
   ring->id++;
   ring->width = width;
@@ -97,18 +98,23 @@ bool MakeRing(ID3D11Device1* device, Ring* ring, UINT width, UINT height) {
   desc.Usage = D3D11_USAGE_DEFAULT;
   desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
   desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
-  uint32_t* pixels = static_cast<uint32_t*>(malloc(size_t(width) * height * 4));
-  for (size_t i = 0; i < size_t(width) * height; i++) pixels[i] = kColor;
-  D3D11_SUBRESOURCE_DATA data{pixels, width * 4, 0};
+  // Fill an ordinary texture and GPU-copy it to the shared slots, as efw does.
+  const std::vector<uint32_t> pixels(size_t(width) * height, kColor);
+  const D3D11_SUBRESOURCE_DATA data{pixels.data(), width * 4, 0};
+  D3D11_TEXTURE2D_DESC uploadDesc = desc;
+  uploadDesc.MiscFlags = 0;
+  ID3D11Texture2D* upload = nullptr;
+  if (FAILED(device->CreateTexture2D(&uploadDesc, &data, &upload))) return false;
   bool ok = true;
   for (int k = 0; k < kSlots && ok; k++) {
     IDXGIResource1* resource = nullptr;
-    ok = SUCCEEDED(device->CreateTexture2D(&desc, &data, &ring->textures[k])) &&
+    ok = SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &ring->textures[k])) &&
          SUCCEEDED(ring->textures[k]->QueryInterface(__uuidof(IDXGIResource1), reinterpret_cast<void**>(&resource))) &&
          SUCCEEDED(resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &ring->handles[k]));
     if (resource) resource->Release();
+    if (ok) context->CopyResource(ring->textures[k], upload);
   }
-  free(pixels);
+  upload->Release();
   if (!ok) return false;
   char line[256];
   snprintf(line, sizeof line, "{\"event\":\"ring\",\"ring\":%d,\"width\":%u,\"height\":%u,\"slots\":[%llu,%llu,%llu]}", ring->id, width, height,
@@ -175,7 +181,7 @@ int Serve(const wchar_t* name) {
           width = UINT(strtoul(line.c_str() + output + 10, &next, 10));
           height = UINT(strtoul(next + 1, nullptr, 10));
         }
-        if ((width != ring.width || height != ring.height) && !MakeRing(device, &ring, width, height)) return Fail("ring");
+        if ((width != ring.width || height != ring.height) && !MakeRing(device, context, &ring, width, height)) return Fail("ring");
         SendFrame(device, context, ring, ++sequence, load);
       } else if (what == "ack" && ring.width != 0 && Number(line, "sequence", -1) == sequence) {
         Sleep(16);
