@@ -707,14 +707,15 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
                      '持续 {:g}–{:g} s 后换变体'.format(*e['idle_interval_s']) if e.get('idle_interval_s') else '换变体')
                 todo.append(v)
             rests = not next_clip(c) and not (e.get('exit') and held(c)) and not e.get('idle_variants')
-            if rests and c not in base_clip_family and (posture(c) == 'stand' or posture(c) in lifted):
+            # the runtime blends no other stance down to her bases: a resting air or boss clip goes back only along an exit
+            if rests and c not in base_clip_family and posture(c) == 'stand':
                 d = crossfade
                 if r.get('auto_return_exit_normalized') is not None and r.get('auto_return_blend') is not None:
                     d = r['auto_return_blend'] * (1 if r.get('auto_return_fixed_seconds') else (length(c) or 0))
                 for b in idle_bases:
                     to_base(c, b, d, False, '动作结束回站姿：空闲回原站姿或中心站姿，忙或会话中回 relax' if b == relax_clip
                             else '动作结束回站姿：空闲（或说话）时回中心站姿', 'end')
-            elif rests and c not in base_clip_family and posture(c) != 'stand' and posture(c) not in lifted and not e.get('exit'):
+            elif rests and c not in base_clip_family and posture(c) != 'stand' and not e.get('exit'):
                 note(f'{c}: a chain rests in {posture(c)} with no exit back to standing')
 
     # base moves between the idle bases

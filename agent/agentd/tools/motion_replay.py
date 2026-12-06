@@ -216,7 +216,8 @@ class Replay:
             if a["behavior_id"] is None or behavior_id is not None:
                 sp.motion_state({**a, "behavior_id": behavior_id})
         elif kind == "body.state":
-            sp.body_state.update(a)
+            if sp.body_state.update(a):
+                self.lane.write(kind, new_trace_id(), None, a, input=True)
         elif kind == "behavior.receipt":
             if index not in self.consumed:
                 self.feed(index)

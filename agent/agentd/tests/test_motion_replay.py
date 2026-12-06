@@ -21,7 +21,7 @@ from sessions.registry import Registry  # noqa: E402
 from tools import motion_replay  # noqa: E402
 from traces.motion_lane import MotionLane  # noqa: E402
 from traces.trace_format import validate_stream  # noqa: E402
-from traces.trace_store import TraceStore  # noqa: E402
+from traces.trace_store import TraceStore, new_trace_id  # noqa: E402
 from test_spatial import HELD_THINK, TIMED_THINK, think_pack  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "motion-chooser"  # one runtime character directory per pack
@@ -304,6 +304,23 @@ class ChainAnswerTest(unittest.TestCase):
         self.assertEqual([e["attrs"]["clip"] for e in self.replay.store.export() if e["kind"] == "motion.state"
                           and e["attrs"]["behavior_id"] == chain and e["attrs"]["phase"] == "started"],
                          ["think1_start", "think1_loop", "think1_end"])
+
+
+class BodyStateReplayTest(unittest.TestCase):
+    def test_a_new_body_state_is_an_input_of_the_motion_lane_as_agentd_writes_it(self):
+        """POST /behavior/body_state writes a new body_state as an input: a refusal repeated after it is written again."""
+        from test_body_state import STATE
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        run = motion_replay.Replay([{"kind": "spatial.began", "producer_epoch": 7, "attrs": {}}], None, root)
+        self.addCleanup(run.store.db.close)
+        run.begin({"seed": 1, "epoch": 7, "preset": "balanced", "stage": "normal", "recovery_delay": 0})
+        refused = {"behavior_type": "perform", "trigger_source": "routine", "trigger_event": "idle.t1", "priority": 2,
+                   "channels": ["body"], "reason": "busy"}
+        run.lane.write("behavior.refused", new_trace_id(), None, refused)
+        run.handle(1, {"kind": "body.state", "attrs": dict(STATE)})
+        self.assertIsNotNone(run.lane.write("behavior.refused", new_trace_id(), None, refused))
+        self.assertEqual([e["kind"] for e in run.store.export() if e["kind"] == "body.state"], ["body.state"])
 
 
 class ChainRecordingTest(unittest.TestCase):

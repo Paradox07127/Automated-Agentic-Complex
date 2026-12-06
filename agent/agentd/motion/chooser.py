@@ -81,13 +81,19 @@ SEAT_BLEND = f32(0.25)
 SEAT_RETURN = f32(0.8)  # the least blend from a seated detour back to the seat's loop: HostSeat's offLoopReturnBlend
 SEAT_HOLD_S = f32(8)
 RESTART_AGAIN_S = 10.0  # a held request the renderer leaves again this soon after its restart is over, not restarted
-# What a plan undoes when its choice is refused: the streams, draw history, budget, cooldowns and what the draw moved.
+# What a plan undoes when its choice is refused: the streams, draw history, budget, cooldowns, tier climb, the request
+# and what the draw moved. A dict is undone key by key, an APPENDED list entry by entry, anything else whole.
 PLANNED = ("_rand", "drawn", "drawn_at", "starts", "event_at", "tier_last", "activity", "activity_start",
            "activity_mood", "last_intent_key", "last_intent_start", "last_event_start", "departed_base", "posture_base",
-           "session_key", "session_intent", "bridging", "deferred", "detour_loop")
+           "session_key", "session_intent", "bridging", "deferred", "detour_loop", "requested", "pending",
+           "exact_event", "climbed")
+APPENDED = frozenset(["drawn", "starts"])
 PLANS_KEPT = 64
-# motion-graph edge kinds the builder authors as a way to go: across stances such an edge is a path whatever its gap
-AUTHORED = frozenset(["auto_return", "exit", "end", "next", "start", "seat", "seat_variant", "detour", "bridge"])
+_UNSET = object()
+# motion-graph edge kinds the pack's chains or its source author: across stances only these are a way to go, whatever
+# their gap; the builder's other kinds stand for the runtime's own blends and seat moves
+AUTHORED = frozenset(["auto_return", "exit", "next"])
+OTHER_FAMILY = "other"  # pose_family.OTHER: far from every base, so no place a leg ends at
 CHAINED_STEPS = ("next", "exit", "return")  # a chain choice's steps that play on after the clip it names
 ONE_SHOT_HOLD_S = f32(6)  # speech waits for a one-shot with at most this many seconds left; a longer one is cut
 
@@ -570,6 +576,24 @@ class Staged:
 
 
 @dataclass
+class Plan:
+    """What one send or tick changed: PLANNED before and after it, the playhead and t_s before it, the clips it
+    started."""
+    before: dict
+    after: dict
+    play: tuple
+    started: set
+    committed: bool = False
+
+
+def _appended(was, done):
+    """The entries an APPENDED list `done` gained over `was`, which may have lost entries at its front meanwhile."""
+    n = next(n for n in range(len(done) + 1)
+             if len(done) - n <= len(was) and was[len(was) - (len(done) - n):] == done[:len(done) - n])
+    return done[len(done) - n:]
+
+
+@dataclass
 class Seat:
     id: str
     enter: str
@@ -721,9 +745,13 @@ class MotionChooser:
             if self._seat:
                 self._seat.rest = item.get("variant") == "rest"
         elif kind == "stand":
-            # her seat goes before the plan opens: a refused choice of it does not stage the seat's enter again
+            # her seat goes before the plan opens: a refused choice does not seat her or stage the seat's enter again
             if self._seat is not None and self.deferred is not None and self.deferred.clip == self._seat.enter:
                 self.deferred = None
+            self._seat = None
+            if self.exact_acquisition_pending:
+                self.pending = None
+            self.exact_owned, self.exact_tier, self.exact_event, self.exact_event_key = False, None, None, None
             self._open_plan()
             self._call(("input", item), self._stand)
         else:
@@ -747,6 +775,7 @@ class MotionChooser:
 
     def _open_plan(self):
         self._plan_before, self._plan = self._plan_state(), None
+        self._plan_play, self._plan_started = (copy.copy(self._play), self.t_s), set()
 
     def _plan_id(self):
         """The id of the plan of the send or tick that runs, given at its first draw or start."""
@@ -757,7 +786,7 @@ class MotionChooser:
 
     def _close_plan(self):
         if self._plan is not None:
-            self._plans[self._plan] = [self._plan_before, self._plan_state(), False]
+            self._plans[self._plan] = Plan(self._plan_before, self._plan_state(), self._plan_play, self._plan_started)
             while len(self._plans) > PLANS_KEPT:
                 del self._plans[next(iter(self._plans))]
         self._plan_before = self._plan = None
@@ -767,7 +796,7 @@ class MotionChooser:
         later one is committed."""
         if plan_id not in self._plans:
             return
-        self._plans[plan_id][2] = True
+        self._plans[plan_id].committed = True
         for earlier in list(self._plans):
             if earlier == plan_id:
                 break
@@ -775,25 +804,54 @@ class MotionChooser:
 
     def refused(self, plan_id, reason, clip=None, time_s=0.0):
         """Admit or the renderer refused a choice of plan_id: when no later plan was committed, each of the draws,
-        budget starts, cooldowns, moves and session the plan changed goes back to what it was before the plan, unless a
-        later call changed it again, and the plan and the ones after it are dropped. With clip: then interrupt(clip,
-        time_s), the playhead on what the renderer plays."""
+        budget starts, cooldowns, moves, request and session the plan changed goes back to what it was before the plan,
+        unless a later call changed it again, and the plan is dropped; a later plan still undoes its own. With clip:
+        then interrupt(clip, time_s), the playhead on what the renderer plays; without, a playhead the plan moved goes
+        back to the clip it left, which the renderer plays on."""
         ids = list(self._plans)
-        if plan_id in self._plans and not any(self._plans[i][2] for i in ids[ids.index(plan_id) + 1:]):
-            before, after, _ = self._plans[plan_id]
-            for name, value in before.items():
-                if name == "_rand":
-                    for stream, x in value.items():
-                        if self._rand[stream] == after["_rand"][stream]:
-                            self._rand[stream] = x
-                elif getattr(self, name) == after[name]:
-                    setattr(self, name, value)
-            for i in ids[ids.index(plan_id):]:
-                del self._plans[i]
+        if plan_id in self._plans and not any(self._plans[i].committed for i in ids[ids.index(plan_id) + 1:]):
+            plan = self._plans.pop(plan_id)
+            self._undo(plan, [self._plans[i] for i in ids[ids.index(plan_id) + 1:]])
             self._draw_plans = {c: i for c, i in self._draw_plans.items() if i in self._plans}
+            if clip is None and self.current in plan.started:
+                play, t_s = plan.play
+                self.report_playhead(play.current, f32((play.target_time if play.target else play.time)
+                                                       + self.t_s - t_s))
             LOG.debug("motion: plan %s refused (%s), undone", plan_id, reason)
         if clip is not None:
             self.interrupt(clip, time_s)
+
+    def _undo(self, plan, later):
+        """Puts back what plan changed and a later call did not change again; a later plan's before takes the value the
+        plan found, so undoing that one does not bring the plan's back."""
+        for name, was in plan.before.items():
+            done, now = plan.after[name], getattr(self, name)
+            if name in APPENDED:
+                for x in reversed(_appended(was, done)):
+                    if x in now:
+                        del now[len(now) - 1 - now[::-1].index(x)]
+            elif isinstance(was, dict):
+                for key in set(was) | set(done):
+                    old, new = was.get(key, _UNSET), done.get(key, _UNSET)
+                    if old == new:
+                        continue
+                    if now.get(key, _UNSET) == new:
+                        if old is _UNSET:
+                            del now[key]
+                        else:
+                            now[key] = old
+                    for q in later:
+                        if q.before[name].get(key, _UNSET) == new:
+                            if old is _UNSET:
+                                del q.before[name][key]
+                            else:
+                                q.before[name][key] = old
+            elif was != done:
+                if now == done:
+                    setattr(self, name, was)
+                for q in later:
+                    if q.before[name] == done:
+                        q.before[name] = was
 
     def report_playhead(self, clip, time_s):
         """The renderer's actual clip and its time, at a clip or cycle end, over the modelled ones."""
@@ -863,12 +921,8 @@ class MotionChooser:
         return [(c, w) for c, w in zip(clips, weights) if w > 0]
 
     def _stand(self):
-        """The seat stand-in ends: the body stands on the clip report_playhead set, and an input kept while
+        """The seat stand-in has ended: the body stands on the clip report_playhead set, and an input kept while
         seated plays now."""
-        self._seat = None
-        if self.exact_acquisition_pending:
-            self.pending = None
-        self.exact_owned, self.exact_tier, self.exact_event, self.exact_event_key = False, None, None, None
         pending, self.exact_pending_input = self.exact_pending_input, None
         if pending is None:
             self._builtin()
@@ -931,6 +985,7 @@ class MotionChooser:
         self.tier_clock = self.tier_interval = 0.0
         self.exact_tier = self.lifted_tier = None
         self.tier, self.tier_enter, self.tier_last = -1, None, {}
+        self.climbed = False  # the highest tier of her posture drew: once its pick has played she climbs again
         self.drawn, self.drawn_at, self.event_at = [], {}, {}
         self.starts = []
         self.repicking, self.intent_session = False, None
@@ -960,6 +1015,7 @@ class MotionChooser:
             self._open_plan()
         self._transitions, self._blended = [], set()
         body()
+        self._plan_started.update(to for _, to in self._transitions)
         if kind[0] == "tick" and not self._transitions:
             if opened:
                 self._close_plan()
@@ -979,6 +1035,8 @@ class MotionChooser:
         draws, self._draws = self._draws, {}
         t_s = round(self.t_s * 1000) / 1000
         for frm, to in self._transitions:
+            if to not in (self._play.active, self._play.target):
+                continue  # a later move of this call replaced it before it played
             choice = self._classify(frm, to, before, kind, draws)
             if to in self._blended and choice["kind"] in ("stage", "base"):
                 choice["kind"] = "blend"
@@ -1183,7 +1241,12 @@ class MotionChooser:
         return self._enabled(clip) and clip not in self.pack.excluded and clip not in self.pack.absent
 
     def _open(self, clip, posture=None):
-        return self._drawable(clip) and not self._seated_blocks(clip, posture)
+        """She may draw clip: posture closes the standing clips, hers when None, and then a clip that starts in another
+        stance needs a path from what she plays."""
+        if not self._drawable(clip) or self._seated_blocks(clip, posture):
+            return False
+        frm = self._leaving()
+        return posture is not None or not self._crosses(frm, clip) or self.path(frm, clip) is not None
 
     def _resting(self, clip):
         p = self.pack
@@ -1253,34 +1316,38 @@ class MotionChooser:
 
     def _transition(self, clip, duration, source_duration=False, entry=False, staged_at=None, over_gap=False,
                     start_time=None, keep_staged=False, ends_first=False):
-        """Starts `clip`. A drawn chain start (`entry`) with pose families first moves to its start family's base and
-        waits there; a move to another family's base takes the first clip of its path(). A move to another stance
-        (but along a chain) without a path does not start: she stays in her stance and it is noted in `blends`
-        (skipped), and an authored edge into it over a pose gap is noted too; a move to another family over a pose gap
-        without a path blends over that gap and is noted.
+        """Starts `clip`; False when it does not start, True when it starts, waits staged or already plays. A drawn
+        chain start (`entry`) with pose families first moves to its start family's base and waits there; a move to
+        another family takes the first clip of its path(). A move to another stance (but along a chain) without a path
+        does not start: she stays in her stance and it is noted in `blends` (skipped), and an authored edge into it over
+        a pose gap is noted too; a move to another family over a pose gap without a path blends over that gap and is
+        noted.
         `keep_staged`: a bridge or source return handing over to the base keeps the clip staged there. `ends_first`: a
         move that is not urgent and would stage at a base plays the loop it leaves out through that loop's end clip
         first."""
         p, a = self.pack, self._play
-        if self._seated_blocks(clip) or a.target == clip or (a.active == clip and a.target is None) or (
+        if self._seated_blocks(clip):
+            self.deferred = None
+            return False
+        if a.target == clip or (a.active == clip and a.target is None) or (
                 a.active == clip and clip in p.rules and not p.rules[clip].loop):
             self.deferred = None
-            return
+            return True
         frm, f = self._leaving(), p.families
         target, bridge, slide = clip, None, None
         blend = duration if source_duration else p.blend_in.get(clip, duration)
         crosses = not over_gap and self._crosses(frm, clip)
         if crosses:
-            steps = self.path(frm, self._start_family(clip))
+            steps = self.path(frm, clip)
             if not steps:
                 gap = f.gap_cm(frm, clip) if f else None
                 self._note_blend(frm, clip, self._family(frm), self._start_family(clip), gap, None)
                 self.deferred = None
-                return
+                return False
             if steps[0] != clip:
                 target = bridge = steps[0]
             blend = self._leg_blend(frm, steps[0], duration if steps[0] != clip else blend)
-            gap = (self._edge(frm, steps[0]) or {}).get("runtime_gap_cm")
+            gap = self._edge_gap(self._edge(frm, steps[0]) or {})
             if gap is not None and gap > SEAMLESS_CM:  # an authored blend into another stance
                 self._note_blend(frm, steps[0], self._family(frm), self._start_family(steps[0]), gap, blend)
                 self._blended.add(target)
@@ -1295,19 +1362,19 @@ class MotionChooser:
                 if a.current != through:
                     self._transition(through, p.crossfade, over_gap=True)
                 self.deferred = Staged(clip, duration, source_duration, True, None, start_time, through)
-                return
+                return True
             base = staged_at or self._stage_base(clip, f)
             if base and (a.active != base or a.target is not None):
                 if (self.bridging[1] if self.bridging else None) != base:
                     self._transition(base, p.crossfade)
                 self.deferred = Staged(clip, duration, source_duration, True, base, start_time)
-                return
+                return True
         if not crosses and f and (entry or clip in f.base_clips):
             if self.bridging and self.bridging[1] == clip and self.bridging[0] in (a.active, a.target):
                 self.deferred = None
-                return
+                return True
             fa, fb = f.family(frm), f.start_family(clip)
-            steps = self.path(frm, fb) if clip in f.base_clips and fa and fb and fa != fb else None
+            steps = self.path(frm, clip) if fa and fb and fa != fb else None
             if steps:
                 if steps[0] != clip:
                     target = bridge = steps[0]
@@ -1323,19 +1390,17 @@ class MotionChooser:
             if slide:
                 self._note_blend(frm, clip, *slide, blend)
                 self._blended.add(clip)
-        elif over_gap and f:
-            gap = f.gap_cm(frm, clip)
-            if gap is not None and gap > SEAMLESS_CM:
-                blend = max(blend, blend_seconds(gap))
         elif not crosses and f:
-            # a detour, a seat's pick or its way back, a source return: within her stance, to another family without a
-            # leg to the clip itself, it blends over the gap and is noted
+            # a chain's next step, a detour, a seat's pick or its way back, a source return: a chain's step blends over
+            # its pose gap, and any of them to another family without a leg to the clip itself blends and is noted
             fa, fb = f.family(frm), f.start_family(clip)
-            gap = f.gap_cm(frm, clip) if fa and fb and fa != fb and self.path(frm, fb) != [clip] else None
+            across = fa and fb and fa != fb and self.path(frm, clip) != [clip]
+            gap = f.gap_cm(frm, clip) if over_gap or across else None
             if gap is not None and gap > SEAMLESS_CM:
                 blend = max(blend, blend_seconds(gap))
-                self._note_blend(frm, clip, fa, fb, gap, blend)
-                self._blended.add(clip)
+                if across:
+                    self._note_blend(frm, clip, fa, fb, gap, blend)
+                    self._blended.add(clip)
         d = self.deferred
         if not (keep_staged and d and d.entry and d.base == clip):
             self.deferred = None
@@ -1346,47 +1411,68 @@ class MotionChooser:
         self.bridging = (bridge, clip) if bridge else None
         self._transitions.append((frm, target))
         self._missing = None
+        return True
 
-    def path(self, frm, to_family):
-        """The clips that carry her from frm into the pose family to_family without a slide, in order: [] when frm ends
-        in it, one clip on a direct leg, else two over the hub (one into the hub, one from it); None without. A leg goes
-        to a clip that ends in another family: a pose-families bridge; a motion-graph.json edge from frm, or from the
-        base of the family frm ends in, to a clip that starts in the stance frm ends in, of kind bridge or over no pose
-        gap past SEAMLESS_CM; or an edge of an AUTHORED kind from frm into another stance, whatever its gap. In a pack
-        without pose families, or for a clip without a family, a family is the clip's stance."""
-        at = self._family(frm)
-        if at == to_family:
+    def path(self, frm, clip):
+        """The clips that carry her from frm to where clip starts without a slide, in order: [] when frm ends there, one
+        clip on a direct leg (clip itself, or one that ends where clip starts), else two over the hub (one into the
+        hub, one from it); None without. A clip starts at its start family in its start stance, and ends at its family
+        in its stance; family other is no place, so only a leg to clip itself reaches a clip that starts there. A leg
+        goes to a clip that ends at another place: a pose-families bridge; a motion-graph.json edge from frm, or from
+        the base of the family frm ends in, to a clip that starts in the stance frm ends in, of kind bridge or over no
+        pose gap past SEAMLESS_CM (the measured gap when the runtime's is unknown); or an edge from frm of an AUTHORED
+        kind into another stance, whatever its gap. In a pack without pose families, or for a clip without a family, a
+        family is the clip's stance."""
+        at, to = self._place(frm), self._start_place(clip)
+        if to is not None and at == to:
             return []
         legs = self._legs(frm)
-        direct = next((t for t in legs if self._family(t) == to_family), None)
+        if clip in legs:
+            return [clip]
+        if to is None:
+            return None
+        direct = next((t for t in legs if self._place(t) == to), None)
         if direct is not None:
             return [direct]
-        hub = self.pack.families.hub if self.pack.families else "stand"
-        if hub in (at, to_family):
+        f = self.pack.families
+        hub = (f.hub, self.pack.posture(f.bases[f.hub])) if f else ("stand", "stand")
+        if hub in (at, to):
             return None
         for t1 in legs:
-            if self._family(t1) == hub:
-                t2 = next((t for t in self._legs(t1) if self._family(t) == to_family), None)
+            if self._place(t1) == hub:
+                t2 = next((t for t in self._legs(t1) if t == clip or self._place(t) == to), None)
                 if t2 is not None:
                     return [t1, t2]
         return None
 
     def _legs(self, frm):
         p, f = self.pack, self.pack.families
-        at, stance = self._family(frm), p.posture(frm)
-        out = [c for key, c in (f.bridges.items() if f else ()) if key.split(">", 1)[0] == at]
-        base = f.bases.get(at) if f else None
+        at = self._place(frm)
+        family, stance = at
+        out = [c for key, c in (f.bridges.items() if f else ()) if key.split(">", 1)[0] == family]
+        base = f.bases.get(family) if f else None
         for source in dict.fromkeys(x for x in (frm, base) if x is not None):
             for to, e in p.edges.get(source, {}).items():
+                kinds = e.get("kinds") or [e.get("kind")]
                 if self._stance(to) != stance:
-                    # the builder authored this way into another stance: a leg from frm whatever its gap
-                    if source == frm and e.get("kind") in AUTHORED:
+                    if source == frm and AUTHORED.intersection(kinds):
                         out.append(to)
-                elif e.get("kind") == "bridge" or e.get("runtime_gap_cm") is None \
-                        or e["runtime_gap_cm"] <= SEAMLESS_CM:
+                elif "bridge" in kinds or self._edge_gap(e) is None or self._edge_gap(e) <= SEAMLESS_CM:
                     out.append(to)
         return [c for c in dict.fromkeys(out) if c != frm and c in p.rules and c in p.lengths and self._enabled(c)
-                and self._family(c) != at]
+                and self._place(c) != at]
+
+    @staticmethod
+    def _edge_gap(e):
+        """A motion-graph edge's pose gap: the runtime's family gap, else the measured one."""
+        return e["runtime_gap_cm"] if e.get("runtime_gap_cm") is not None else e.get("gap")
+
+    def _place(self, clip):
+        return self._family(clip), self.pack.posture(clip)
+
+    def _start_place(self, clip):
+        family = self._start_family(clip)
+        return None if family == OTHER_FAMILY else (family, self._stance(clip))
 
     def _edge(self, frm, clip):
         """The motion-graph edge of a leg from frm to clip: from frm, else from the base of the family frm ends in."""
@@ -1553,10 +1639,10 @@ class MotionChooser:
         kind, p = value[0], self.pack
         if kind == "held":
             _, start, owner = value
-            if not self._open(start):
+            if not self._drawable(start) or not self._transition(
+                    start, p.crossfade, entry=True,
+                    ends_first=owner[0] == "activity" or (owner[0] == "session" and not self._urgent(owner[1]))):
                 return
-            self._transition(start, p.crossfade, entry=True, ends_first=owner[0] == "activity" or (
-                owner[0] == "session" and not self._urgent(owner[1])))
             self.requested = Requested(start, owner)
             self.held_idle_at = None
             self.intent_held = False
@@ -1756,7 +1842,8 @@ class MotionChooser:
         if self.deferred and self.deferred.clip == clip and self.deferred.entry:
             return True
         staged = acquiring and p.families is not None and self._stage_base(clip, p.families) is not None
-        self._transition(clip, blend, source_duration=verbatim, entry=staged, ends_first=True)
+        if not self._transition(clip, blend, source_duration=verbatim, entry=staged, ends_first=True):
+            return False
         self._clear_requested()
         self.activity_start, self.intent_held, self.exact_owned = None, False, True
         return True
@@ -1963,7 +2050,7 @@ class MotionChooser:
         self.last_input = (intent, state, display_session)
         self.intent_session = display_session
         if activity == "relax" and state in BUSY:  # the Director's relax spell: her idle tiers, no session pool
-            intent, state = "idle", None
+            intent, state, activity = "idle", None, None  # nor a held relax chain, which holds the tiers off
         event = SESSION_EVENTS.get(state or "")
         if (self.exact_owned or self.exact_acquisition_pending) and intent in INTENTS:
             self.semantic = intent
@@ -2098,7 +2185,7 @@ class MotionChooser:
             no_repeat = 3
         else:
             listed = lists[mood or ""] if (mood or "") in lists else lists.get("*", [])
-            pick = [c for c in listed if self._enabled(c)]
+            pick = [c for c in listed if self._open(c)]
             weights = [1] * len(pick)
             no_repeat = 2 if p.events or p.tiers is not None else 0
         if not pick:
@@ -2111,6 +2198,7 @@ class MotionChooser:
 
     def clear_intent_presentation(self):
         p = self.pack
+        self.last_input = ("speak" if self.speaking else "idle", None, None)  # an activity's replay is no session's
         if self.waiting_event and self.waiting_event.startswith("session."):
             self._clear_waiting()
         r = self.requested
@@ -2324,8 +2412,10 @@ class MotionChooser:
         if self.semantic != "idle" or self.speaking or (not rest(current) and current not in (p.relax, p.from_overview)
                                                         and current not in self.tier_clips and not bridge):
             self.idle_total = self.tier_clock = 0.0
-            self.tier, self.tier_enter = -1, None
+            self.tier, self.tier_enter, self.climbed = -1, None, False
             return None
+        if self.climbed and a.target is None and rest(a.active):
+            self.idle_total, self.tier, self.tier_enter, self.climbed = 0.0, -1, None, False
         if self.tier_enter is None:
             self.tier_enter = [self._range(t.after_s, "tier") for t in p.tiers]
         self.idle_total = f32(self.idle_total + dt)
@@ -2373,8 +2463,7 @@ class MotionChooser:
             self.tier_last[i] = pick
             same = [j for j, posture in enumerate(p.tier_postures) if posture == p.tier_postures[i]]
             if len(same) > 1 and i == same[-1]:  # the highest tier of its posture: the next idle stretch climbs again
-                self.idle_total = 0.0
-                self.tier, self.tier_enter = -1, None
+                self.climbed = True
         return pick
 
     def _advance_tiers(self, dt):

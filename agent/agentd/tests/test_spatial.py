@@ -3233,9 +3233,9 @@ class LocalMotionsTest(SpatialCase):
         self.assertValid()
 
     def test_an_air_activity_lands_on_the_graph_s_authored_edge_down_with_its_blend_and_says_so(self):
-        """The pack's graph authors a 54 cm blend from her air loop down to her base: that edge is her way down."""
+        """The pack authors an exit from her air loop down to her base over a 54 cm blend: that edge is her way down."""
         (self.pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": [
-            {"from": "fly_loop", "to": "base_loop", "kind": "end", "blend_s": 0.9, "runtime_gap_cm": 54.0}]}),
+            {"from": "fly_loop", "to": "base_loop", "kind": "exit", "blend_s": 0.9, "runtime_gap_cm": 54.0}]}),
             encoding="utf-8")
         path = self.pack / "presentation.json"
         doc = json.loads(path.read_text(encoding="utf-8"))

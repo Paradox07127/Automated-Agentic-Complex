@@ -351,11 +351,11 @@ class TransitionTest(unittest.TestCase):
 
     def test_a_path_takes_an_edge_else_two_over_the_hub_else_none(self):
         chooser = MotionChooser(self.pack)
-        self.assertEqual(chooser.path("base_loop", "relax"), ["lean_in"])
-        self.assertEqual(chooser.path("relax_loop", "dialog"), ["lean_out"])  # not the edge that blends over the gap
-        self.assertEqual(chooser.path("relax_loop", "far"), ["lean_out", "far_in"])
-        self.assertIsNone(chooser.path("far_loop", "relax"))
-        self.assertEqual(chooser.path("lean_in", "relax"), [])
+        self.assertEqual(chooser.path("base_loop", "relax_loop"), ["lean_in"])
+        self.assertEqual(chooser.path("relax_loop", "base_loop"), ["lean_out"])  # not the edge that blends over the gap
+        self.assertEqual(chooser.path("relax_loop", "far_loop"), ["lean_out", "far_in"])
+        self.assertIsNone(chooser.path("far_loop", "relax_loop"))
+        self.assertEqual(chooser.path("lean_in", "relax_loop"), [])
 
     def think(self, chooser, at=None):
         """Her base for a task from `at`, with the clips and blends that move her there."""
@@ -412,6 +412,135 @@ class TransitionTest(unittest.TestCase):
         self.assertEqual(chooser.blends, [{"from": "far", "to": "relax", "from_clip": "far_loop", "to_clip": "relax_loop",
                                            "gap_cm": 30.0, "blend_s": round(blend_seconds(f32(30)), 3),
                                            "skipped": False}])
+
+
+STANCE_CLIPS = {  # name -> (length, loop, stance start, stance end, intent-motion-map row, pose family row)
+    "perch_loop": (2.0, True, "air", "air", {"hold_policy": "while_requested"}, ("air", "air", 0, 0)),
+    "lean_go": (1.0, False, "stand", "stand", {}, ("dialog", "lean", 0, 0)),
+    "lean_hold": (1.0, False, "stand", "stand", {}, ("lean", "dialog", 30.0, 0)),
+}
+
+
+def stances_pack(root, edges, activities=None, events=None):
+    """families_pack with perch_loop, a held loop in the air, lean_go and lean_hold, which start and end in `lean`, a
+    family of no base, the motion graph of `edges` and the given activity lists and event pools."""
+    pack = families_pack(root)
+
+    def edit(name, change):
+        path = pack / name
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        change(doc)
+        path.write_text(json.dumps(doc), encoding="utf-8")
+
+    def motion_map(m):
+        m["clips"].update({n: r[4] for n, r in STANCE_CLIPS.items()})
+        m["activities"] = activities or {}
+        m["events"].update(events or {})
+    edit("actor/manifest.json", lambda d: d["clips"].extend(
+        {"name": n, "length": r[0], "loop": r[1]} for n, r in STANCE_CLIPS.items()))
+    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
+        {"name": n, "loop": r[1]} for n, r in STANCE_CLIPS.items()))
+    edit("animation/intent-motion-map.json", motion_map)
+    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
+        {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in STANCE_CLIPS.items()}))
+    edit("animation/pose-families.json", lambda d: d["clips"].update(
+        {n: dict(zip(("start", "end", "start_cm", "end_cm"), r[5])) for n, r in STANCE_CLIPS.items()}))
+    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "motion-graph.json"}))
+    (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": edges}), encoding="utf-8")
+    return pack
+
+
+def edge(frm, to, *kinds, blend=0.25, runtime_gap_cm=0.0, gap=0.0):
+    return {"from": frm, "to": to, "kind": kinds[0], "kinds": list(kinds), "blend_s": blend,
+            "runtime_gap_cm": runtime_gap_cm, "gap": gap}
+
+
+class StanceTest(unittest.TestCase):
+    """Moves between stances: only a leg that ends where the clip starts, in its stance, carries her there; else she
+    stays in hers."""
+
+    def setUp(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.root = Path(root)
+
+    def started(self, chooser, item, seconds=5):
+        replay(chooser, 1)
+        return [c["clip"] for c in chooser.send(item) + replay(chooser, seconds)]
+
+    def test_a_standing_clip_that_ends_in_family_other_is_no_way_to_a_seated_clip_of_family_other(self):
+        pack = stances_pack(self.root, [edge("base_loop", "muse_start", "start")], {"perch": {"*": ["sit_read"]}})
+        chooser = MotionChooser(pack)
+        clips = self.started(chooser, {"kind": "activity", "activity": "perch", "mood": None})
+        self.assertNotIn("muse_start", clips)
+        self.assertNotIn("sit_read", clips)
+        self.assertTrue(chooser.ready())
+
+    def test_the_builder_s_seat_start_and_end_edges_are_no_way_into_another_stance(self):
+        """The window seat's fade, a drawn clip's start and a resting clip's way back are the runtime's own moves."""
+        edges = [edge("base_loop", "sit_loop", "seat", runtime_gap_cm=14.9, gap=74.1),
+                 edge("base_loop", "perch_loop", "start", runtime_gap_cm=0.0, gap=43.2),
+                 edge("perch_loop", "base_loop", "end", runtime_gap_cm=54.0, gap=57.5)]
+        pack = stances_pack(self.root, edges, {"perch": {"*": ["sit_loop"]}, "fly": {"*": ["perch_loop"]}})
+        for activity, clip in (("perch", "sit_loop"), ("fly", "perch_loop")):
+            with self.subTest(activity):
+                chooser = MotionChooser(pack)
+                self.assertNotIn(clip, self.started(chooser, {"kind": "activity", "activity": activity, "mood": None}))
+                self.assertTrue(chooser.ready())
+                self.assertIsNone(chooser.path("base_loop", clip))
+        self.assertIsNone(MotionChooser(pack).path("perch_loop", "base_loop"))
+
+    def test_a_held_activity_she_cannot_reach_holds_nothing_and_spends_nothing(self):
+        pack = stances_pack(self.root, [], {"fly": {"*": ["perch_loop"]}, "perch": {"*": ["sit_read"]}})
+        for activity in ("fly", "perch"):
+            with self.subTest(activity):
+                chooser = MotionChooser(pack)
+                # before her first idle tier is due
+                self.assertEqual(self.started(chooser, {"kind": "activity", "activity": activity, "mood": None}, 3), [])
+                self.assertEqual((chooser.ready(), chooser.starts), (True, []))
+
+    def test_an_exact_clip_she_cannot_reach_does_not_own_her_body(self):
+        chooser = MotionChooser(stances_pack(self.root, []))
+        replay(chooser, 1)
+        chooser._call(("input", {"kind": "exact"}), lambda: chooser.acquire_exact("sit_read"))
+        replay(chooser, 1)
+        self.assertEqual((chooser.exact_owned, chooser.ready(), chooser.playhead()[0]), (False, True, "base_loop"))
+
+    def test_a_source_return_or_an_exit_among_an_edge_s_kinds_is_a_way_into_another_stance(self):
+        pack = stances_pack(self.root, [edge("perch_loop", "base_loop", "end", "exit", runtime_gap_cm=54.0),
+                                        edge("sit_read", "base_loop", "auto_return", runtime_gap_cm=63.8)])
+        chooser = MotionChooser(pack)
+        self.assertEqual(chooser.path("perch_loop", "base_loop"), ["base_loop"])
+        self.assertEqual(chooser.path("sit_read", "base_loop"), ["base_loop"])
+
+    def test_a_leg_with_no_runtime_gap_takes_the_measured_one(self):
+        """lean_in carries her from base_loop to relax_loop over a 51 cm measured gap: no leg, she blends and notes it."""
+        pack = transitions_pack(self.root)
+        (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": [
+            edge("base_loop", "lean_in", "base", blend=0.4, runtime_gap_cm=None, gap=51.0)]}), encoding="utf-8")
+        chooser = MotionChooser(pack)
+        self.assertEqual(self.started(chooser, {"kind": "intent", "intent": "think"})[:1], ["relax_loop"])
+        self.assertEqual([(b["to_clip"], b["skipped"]) for b in chooser.blends], [("relax_loop", False)])
+
+    def test_a_chain_s_next_step_into_another_family_over_a_pose_gap_is_noted(self):
+        pack = stances_pack(self.root, [], events={"user.greet": {"pool": [{"clip": "nod"}], "interrupt": "mid"}})
+        path = pack / "animation" / "intent-motion-map.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["clips"]["nod"] = {"next": "lean_hold", "interruptible": True}
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        chooser = MotionChooser(pack)
+        self.assertIn("lean_hold", self.started(chooser, {"kind": "event", "key": "user.greet"}))
+        self.assertEqual([(b["from_clip"], b["to_clip"], b["gap_cm"], b["skipped"]) for b in chooser.blends],
+                         [("nod", "lean_hold", 30.0, False)])
+
+    def test_a_drawn_clip_of_a_family_without_a_base_takes_its_path(self):
+        pack = stances_pack(self.root, [edge("base_loop", "lean_go", "start")],
+                            events={"user.greet": {"pool": [{"clip": "lean_hold"}], "interrupt": "mid"}})
+        chooser = MotionChooser(pack)
+        replay(chooser, 1)
+        choices = chooser.send({"kind": "event", "key": "user.greet"}) + replay(chooser, 3)
+        self.assertEqual([(c["clip"], c["kind"]) for c in choices][:2], [("lean_go", "bridge"), ("lean_hold", "pick")])
+        self.assertEqual(chooser.blends, [])
 
 
 def pooled(pack):
@@ -501,6 +630,54 @@ class RefusalTest(unittest.TestCase):
         replay(chooser, 0.5)
         chooser.refused(pick["plan"], "busy", "base_loop", 0.0)
         self.assertDrawsAsUntouched(chooser)
+
+    def test_a_refused_held_chain_is_not_asked_again_while_nothing_changes(self):
+        chooser = MotionChooser(PACK)
+        replay(chooser, 1)
+        [think] = [c for c in chooser.send({"kind": "intent", "intent": "think", "state": "thinking"})
+                   if c["clip"] == "think_loop"]
+        chooser.refused(think["plan"], "busy", "base_loop", 0.0)
+        self.assertNotIn("think_loop", [c["clip"] for c in replay(chooser, 5)])
+        self.assertTrue(chooser.ready())
+
+    def test_two_pending_draws_refused_in_turn_are_both_undone(self):
+        chooser = MotionChooser(PACK)
+        replay(chooser, 1)
+        [wave] = chooser.send({"kind": "event", "key": "user.greet"})
+        [pat] = chooser.send({"kind": "event", "key": "pat.head"})
+        chooser.refused(wave["plan"], "busy", "base_loop", 0.0)
+        chooser.refused(pat["plan"], "busy", "base_loop", 0.0)
+        self.assertNotIn("wave", chooser.drawn)
+        self.assertNotIn("pat_react", chooser.drawn)
+        self.assertEqual([c["clip"] for c in chooser.send({"kind": "event", "key": "user.greet"})], ["wave"])
+
+    def test_a_refused_pick_of_the_highest_tier_keeps_her_idle_climb(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = Path(root) / "tiers"
+        shutil.copytree(PACK, pack)
+        path = pack / "animation" / "intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["idle_tiers"] = [{"after_s": after, "interval_s": [60, 60], "no_repeat": 0, "pool": [{"clip": c}]}
+                               for after, c in (([30, 31], "nod"), ([60, 61], "stretch"), ([90, 91], "wave"))]
+        path.write_text(json.dumps(table), encoding="utf-8")
+        chooser = MotionChooser(pack)
+        top = next(c for _ in range(round(120 * 60)) for c in chooser.tick(FRAME) if c["why"] == "idle.t3")
+        chooser.refused(top["plan"], "busy", "base_loop", 0.0)
+        self.assertEqual(next(c["why"] for _ in range(round(90 * 60)) for c in chooser.tick(FRAME)), "idle.t3")
+
+    def test_a_seated_detour_refused_without_the_renderer_s_clip_leaves_her_on_the_seat_s_loop(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        chooser = MotionChooser(families_pack(root))
+        chooser.set_motion_overrides({}, {"idle.t2": [{"clip": "sit_read", "weight": 1}]}, {})
+        replay(chooser, 1)
+        chooser.send({"kind": "sit"})
+        detour = next(c for _ in range(round(20 * 60)) for c in chooser.tick(FRAME) if c["clip"] == "sit_read")
+        replay(chooser, 0.5)
+        chooser.refused(detour["plan"], "busy")
+        self.assertEqual(chooser.playhead()[0], "sit_loop")
+        self.assertNotIn("loop sit.seat", [c["why"] for c in replay(chooser, 6)])  # no way back from a detour not played
 
     def test_a_pick_refused_after_a_later_choice_was_committed_stays_drawn(self):
         chooser = MotionChooser(PACK)
@@ -673,6 +850,29 @@ class DirectedActivityTest(unittest.TestCase):
         self.assertIn("activity.think", pools(given + replay(chooser, 3)))
 
 
+class OneChoicePerInstantTest(unittest.TestCase):
+    def test_a_send_that_moves_her_twice_proposes_only_where_she_goes(self):
+        """An intent that sends her back to her base and an activity clip it starts with it: the base return never
+        plays, so it is no choice."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = Path(root) / "relax"
+        shutil.copytree(PACK, pack)
+        path = pack / "animation" / "intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["activities"] = {"relax": {"*": ["stretch"]}}
+        path.write_text(json.dumps(table), encoding="utf-8")
+        chooser = MotionChooser(pack)
+        replay(chooser, 1)
+        chooser.send({"kind": "activity", "activity": "relax", "mood": None})
+        replay(chooser, 5)
+        chooser.send({"kind": "quiet"})
+        replay(chooser, 3)
+        moves = chooser.send({"kind": "intent", "intent": "think"})
+        self.assertEqual([c["clip"] for c in moves], ["stretch"])
+        self.assertEqual(chooser.playhead()[0], "stretch")
+
+
 class RestSpellTest(unittest.TestCase):
     """While a session works the Director alternates think and relax: under relax she plays her idle tiers as if idle,
     under think the session's pool."""
@@ -698,6 +898,46 @@ class RestSpellTest(unittest.TestCase):
 
     def test_a_session_that_ends_plays_its_pool_under_relax(self):
         self.assertIn("session.done", self.whys("relax", "done"))
+
+    def test_a_relax_spell_plays_the_idle_tiers_also_in_a_pack_with_a_held_relax_chain(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = Path(root) / "lounge"
+        shutil.copytree(PACK, pack)
+        clips = {"lounge_start": (1.0, False, {"next": "lounge_loop"}),
+                 "lounge_loop": (2.0, True, {"hold_policy": "while_requested", "interruptible": True})}
+
+        def edit(name, change):
+            path = pack / name
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            change(doc)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        edit("actor/manifest.json", lambda d: d["clips"].extend(
+            {"name": n, "length": r[0], "loop": r[1]} for n, r in clips.items()))
+        edit("animation/palette-contract.json", lambda d: d["clips"].extend(
+            {"name": n, "loop": r[1]} for n, r in clips.items()))
+        edit("animation/intent-motion-map.json", lambda d: (d["clips"].update({n: r[2] for n, r in clips.items()}),
+                                                              d.update(activities={"relax": {"*": ["lounge_start"]}})))
+        chooser = MotionChooser(pack)
+        replay(chooser, 1)
+        chooser.send({"kind": "intent", "intent": "think", "state": "thinking", "display_session": "s1"})
+        replay(chooser, 30)
+        start = len(chooser.choices)
+        chooser.send({"kind": "activity", "activity": "relax", "mood": None})
+        replay(chooser, 120)
+        self.assertIn("idle.t1", [c["why"] for c in chooser.choices[start:]])
+
+    def test_an_activity_after_the_session_went_quiet_plays_no_session_pool(self):
+        chooser = MotionChooser(PACK)
+        replay(chooser, 1)
+        chooser.send({"kind": "intent", "intent": "think", "state": "thinking", "display_session": "s1"})
+        replay(chooser, 3)
+        chooser.send({"kind": "quiet"})
+        replay(chooser, 3)
+        start = len(chooser.choices)
+        chooser.send({"kind": "activity", "activity": "idle", "mood": None})
+        replay(chooser, 5)
+        self.assertNotIn("session.thinking", [c["why"] for c in chooser.choices[start:]])
 
     def test_think_again_leaves_the_tiers_for_the_session_pool(self):
         chooser = MotionChooser(PACK)
