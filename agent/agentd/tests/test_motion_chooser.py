@@ -116,6 +116,21 @@ class ChooserTest(unittest.TestCase):
         self.assertEqual(plays[0], [("think_loop", "session.thinking")])
         self.assertEqual(plays[1], plays[0])
 
+    def test_speech_that_ends_shows_the_last_session_intent_again(self):
+        """A session that awaits input keeps her from her idle tiers once she has spoken, whether or not the registry
+        repeats its intent after the speech."""
+        listen = {"kind": "intent", "intent": "listen", "state": "awaiting_input", "display_session": "s1"}
+        plays = []
+        for repeat in (False, True):
+            chooser = MotionChooser(PACK)
+            chooser.send(dict(listen))
+            replay(chooser, 1, [{"kind": "voice", "on": True, "t_s": 0.1}, {"kind": "voice", "on": False, "t_s": 0.5}])
+            if repeat:
+                chooser.send(dict(listen))
+            plays.append([(c["clip"], c["why"]) for c in replay(chooser, 30)])
+            self.assertEqual(chooser.semantic, "listen")
+        self.assertEqual(plays[1], plays[0])
+
     def test_each_agentd_process_draws_its_own_opening_idle_clips(self):
         """The chooser agentd builds for a character does not start at SEEDS: an agentd restart does not play the
         opening idle clips again in the order the last process played them."""
@@ -236,6 +251,22 @@ class PoseFamilyTest(unittest.TestCase):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         self.pack = families_pack(root)
+
+    def test_a_session_intent_repeated_while_she_speaks_leaves_her_speaking_base_when_the_speech_ends(self):
+        """With or without the registry's identical repeat during her speech, once the speech ends she leaves
+        base_loop, her base while speaking, for relax_loop."""
+        listen = {"kind": "intent", "intent": "listen", "state": "awaiting_input", "display_session": "s1"}
+        plays = []
+        for repeat in (False, True):
+            chooser = MotionChooser(self.pack)
+            chooser.send(dict(listen))
+            replay(chooser, 2, [{"kind": "voice", "on": True, "t_s": 1}])
+            if repeat:
+                self.assertEqual(chooser.send(dict(listen)), [])
+            ended = replay(chooser, 3, [{"kind": "voice", "on": False, "t_s": 1}])
+            plays.append([(c["clip"], c["why"]) for c in ended])
+        self.assertIn(("relax_loop", "return to base"), plays[0])
+        self.assertEqual(plays[1], plays[0])
 
     def test_a_seated_detour_blends_over_its_pose_gap_and_returns_over_at_least_0_8_s(self):
         """As HostSeat blends its own variants: into the clip over the gap from the seat's loop, back over that gap and

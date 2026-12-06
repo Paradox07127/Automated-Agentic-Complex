@@ -2036,6 +2036,10 @@ class MotionChooser:
             return
         self.last_feedback = intent
         self.apply_intent(intent)
+        if intent == "idle":  # speech ended: she shows the last intent again, not the idle her speech left
+            intent, state, display_session = self.last_input
+            # clear_intent_presentation's "speak" stands for no session's intent
+            self.handle_intent("idle" if intent == "speak" else intent, state, display_session)
 
     def set_activity(self, name, mood=None):
         """The Director's activity, the only one whose pools give her a full-body clip of an activity: as an intent
