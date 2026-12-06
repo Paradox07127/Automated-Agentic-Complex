@@ -157,6 +157,14 @@ class UserNowTest(unittest.TestCase):
         self.assertFalse(self.beat(1, input={**COUNTS, "keys_10s": 0, "key_idle_s": 5})["typing"])
         self.assertFalse(self.beat(1)["typing"])
 
+    def test_typing_that_starts_is_one_user_typing_event_while_it_lasts(self):
+        self.beat()
+        self.beats(5, input=COUNTS)
+        self.assertEqual(self.names("user.typing"), ["user.typing"], "typing that stays on is no new start")
+        self.beat(1, input={**COUNTS, "keys_10s": 0, "key_idle_s": 5})
+        self.beat(1, input=COUNTS)
+        self.assertEqual(self.names("user.typing"), ["user.typing", "user.typing"])
+
     def test_sustained_input_without_counts_ends_after_the_typing_rest(self):
         self.assertTrue(self.beats(61, idle_s=1)["typing"])
         for idle in (2.5, 3.5, 4.5, 1, 4.9):  # pauses shorter than TYPING_REST, as typing with key counts

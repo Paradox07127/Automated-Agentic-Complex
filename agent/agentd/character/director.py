@@ -69,6 +69,7 @@ USER_REACTIONS = {"reading": (("sit", "read"), ("observe", None)), "watching_vid
 REACTION = {"sit": (POSTURE, ("target_gone", "user_drag"), 0.2, 300.0),
             "observe": (EYES, ("focus_change", "target_gone"), 0.3, 20.0),
             "idle": (("full_body",), ("focus_change",), 0.1, 600.0)}
+TYPING_GLANCE = 3.0  # seconds her eyes and head go to the window the user starts typing in
 QUIET_SLOW = 2.0  # factor on the wander gap on the quiet stage
 EDGE = {"kind": "edge", "side": "nearest"}  # where entering the quiet stage walks her
 EDGE_PAUSE = 1.5  # seconds typing stays off before the edge walk starts
@@ -692,6 +693,15 @@ class Director:
                 or idle is not None and idle < QUIET:
             return False
         return sleep_cause(now, absence and now - absence["since"], idle, energy_now(self.state, now)) is not None
+
+    def typing(self, s, now):
+        """The user starts typing: one short glance of her eyes and head at the focus window, which the renderer runs as
+        a user trigger's glance; none without a focus window."""
+        if s["window_id"] is None:
+            return
+        target = {"kind": "window", "window_id": s["window_id"], "side": None}
+        self._offer(_spec("observe", target, "user", "typing", 1, EYES, ("focus_change", "target_gone"), 0.3,
+                          TYPING_GLANCE), s, now)
 
     def _react(self, s, now, event):
         """Her body answers the user's activity once it held USER_SETTLE: one answer per run, the first in

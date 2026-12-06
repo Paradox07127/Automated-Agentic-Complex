@@ -252,7 +252,6 @@ function sendExample(link: HostLink, m: C3Message, touch: { value: Record<string
     case 'surface': return link.sendSurface(body as never);
     case 'covered': return link.sendCovered(m.window_id === null ? null : body as never);
     case 'pass_through': return link.sendPassThrough(m.rects as never);
-    case 'attention_side': return link.sendAttentionSide(m.source as string, m.kind as string, m.side as string);
     case 'present': return link.sendPresent(m.token as string, m.side as string, m.phase as string);
     case 'touch_settings':
       touch.value = body as Record<string, boolean>;
@@ -265,7 +264,7 @@ function sendExample(link: HostLink, m: C3Message, touch: { value: Record<string
     default: throw new Error(m.type);
   }
 }
-const OUTBOUND = ['surfaces', 'surface', 'covered', 'pass_through', 'attention_side', 'present', 'touch_settings', 'set_render',
+const OUTBOUND = ['surfaces', 'surface', 'covered', 'pass_through', 'present', 'touch_settings', 'set_render',
   'set_pose', 'set_motion_overrides', 'play_chain', 'capture'];
 const withoutReq = (m: C3Message | undefined) => {
   if (m === undefined) return undefined;
@@ -273,14 +272,13 @@ const withoutReq = (m: C3Message | undefined) => {
   return rest;
 };
 
-test('outbound: every valid example of the twelve messages goes out as written', { skip: UNIX_LINK }, async () => {
+test('outbound: every valid example of the eleven messages goes out as written', { skip: UNIX_LINK }, async () => {
   const touch = { value: { regions: false, pat: false, pinch: false, greet: false } };
   await withLink({ offers: OFFERS, onSurfaceTrack: () => {}, onPoseState: () => {}, touchSettings: () => touch.value as never, timeScale: 0.001 },
     async (link, log) => {
       const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR });
       const valid = examples('companion-to-avatar', OUTBOUND);
-      assert.ok(valid.length >= 35, `${valid.length} examples`);
-      let generation: number | null = null;
+      assert.ok(valid.length >= 33, `${valid.length} examples`);
       for (const { file, m } of valid) {
         const before = a.got.length;
         await sleep(50);
@@ -289,15 +287,8 @@ test('outbound: every valid example of the twelve messages goes out as written',
         else sent.catch(() => {});
         assert.ok(await until(1, () => a.got.slice(before).some((g) => g.type === m.type)), `${file} ${m.type}`);
         const out = a.got.slice(before).find((g) => g.type === m.type)!;
-        if (m.type === 'attention_side') {
-          // HostLink.attentionGeneration counts from 0 per link, one per line sent.
-          assert.equal(out.generation, generation === null ? 0 : generation + 1);
-          generation = out.generation as number;
-          assert.deepEqual({ ...out, generation: m.generation }, m, file);
-        } else {
-          assert.deepEqual(withoutReq(out), withoutReq(m), file);
-          if (['set_pose', 'set_motion_overrides', 'play_chain', 'capture'].includes(m.type)) assert.ok(Number.isInteger(out.req), file);
-        }
+        assert.deepEqual(withoutReq(out), withoutReq(m), file);
+        if (['set_pose', 'set_motion_overrides', 'play_chain', 'capture'].includes(m.type)) assert.ok(Number.isInteger(out.req), file);
       }
       a.socket.destroy();
     });
@@ -360,7 +351,7 @@ test('requests with replies: ack results and their timeout, capture and set_moti
   });
 });
 
-test('outbound gates: both sides list the capability; attention_side waits 45 s and not while hidden', { skip: UNIX_LINK }, async () => {
+test('outbound gates: both sides list the capability', { skip: UNIX_LINK }, async () => {
   await withLink({}, async (link) => {
     await attach(link, { pid: 99, capabilities: ALL_AVATAR });
     // This link lists none of them.
@@ -372,18 +363,10 @@ test('outbound gates: both sides list the capability; attention_side waits 45 s 
     assert.equal(link.playChain('p', 'aster', 's'), false);
     await assert.rejects(link.capture(), { code: 'unsupported' });
     assert.ok(link.sendPresent('t', 'left', 'open'));
-    assert.ok(link.sendAttentionSide('panel', 'comm', 'left'));
-    assert.equal(link.sendAttentionSide('focus', 'window', 'right'), false, 'within 45 s');
   });
   await withLink({ offers: OFFERS }, async (link) => {
-    const a = await attach(link, { pid: 99, capabilities: ['ack'] });
+    await attach(link, { pid: 99, capabilities: ['ack'] });
     assert.equal(link.sendPassThrough([]), false, 'the avatar does not list it');
-    link.setVisible(false);
-    assert.equal(link.sendAttentionSide('panel', 'comm', 'left'), false, 'hidden');
-    link.setVisible(true);
-    assert.equal(link.sendAttentionSide('panel', 'comm', 'up'), false);
-    assert.ok(link.sendAttentionSide('panel', 'comm', 'left'));
-    assert.ok(await until(1, () => a.last('attention_side') !== undefined));
   });
 });
 

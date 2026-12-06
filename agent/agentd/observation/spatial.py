@@ -76,6 +76,12 @@ def _autonomous(spec):
     return spec["trigger"]["source"] in ("tick", "receipt") or spec["trigger"]["event"] == "focus_change"
 
 
+def _own_side(screen_right, facing_yaw):
+    """Her own side a screen side is on, as the renderers' hc_touch_own_side: facing_yaw in degrees, 0 facing the camera,
+    +90 facing screen right."""
+    return "left" if (math.cos(math.radians(facing_yaw)) >= 0) == screen_right else "right"
+
+
 def _holds_body(spec):
     """A behavior or proposal that makes the renderer refuse the user's play busy: a walk, sit, hold or climb,
     or a perform of a motion or action."""
@@ -757,6 +763,41 @@ class Spatial:
             self.publish("snapshot", {"behaviors": self.running(), "stage": self.stage_level(),
                                       "consumed": self.consumed.ids(), "turn_generation": self.generation()})
         self.wake()
+
+    def panel(self, kind, opened, side):
+        """POST /context/panel: the shell's panel `kind` opened, or closed, on screen side `side` of her. An opened one
+        asks the chooser for one look of her own side (_own_side on her body_state's facing_yaw), which admit lets run or
+        refuses as any of the chooser's picks. motion.panel records the fact, the look and why none was asked for:
+        closed, no_facing (the renderer reports no facing_yaw), no_motion, seated, not_ready (a session loop or a pending
+        change holds her body), speech, or not_chosen (the chooser draws none now)."""
+        s = self.observe()
+        with self._lock:
+            self._trace_observed(s, "panel")
+            yaw = self.body_state.facing_yaw
+            look = None if yaw is None or not opened else "look." + _own_side(side == "right", yaw)
+            chooser, now, choices = self.chooser, self.clock(), []
+            why = "closed" if not opened else "no_facing" if look is None else "no_motion" if chooser is None \
+                else "seated" if self._seated else "not_ready" if not chooser.ready() \
+                else "speech" if s["speaking"] or s["voicing"] or chooser.speaking else None
+            if why is None:
+                self._advance(now)
+                self._propose(s, now)
+                choices = chooser.send({"kind": "event", "key": look})
+                if not choices:
+                    chooser.drop_event(look)  # a look that would wait does not start later
+                    why = "not_chosen"
+            self.lane.write("motion.panel", self.trace_id(), None, {
+                "panel": kind, "open": opened, "side": side, "facing_yaw": yaw, "look": look, "why": why}, input=True)
+            if choices:
+                self._take(choices, "user", "event")
+                self._propose(s, now)
+
+    def user_typing(self):
+        """A user_now user.typing: the Director's glance at the window the user types in."""
+        s = self.observe()
+        with self._lock:
+            self._trace_observed(s, "typing")
+            self.director.typing(s, self.clock())
 
     def prepare_motion(self, chooser):
         """Frame a new chooser and build its reaction table before replacing the live chooser."""

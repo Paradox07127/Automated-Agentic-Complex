@@ -55,6 +55,12 @@ class BodyStateContractTests(unittest.TestCase):
             with self.subTest(missing=key):
                 self.assertTrue(validate.check_message({k: v for k, v in self.STATE.items() if k != key}, 'a2c'))
 
+    def test_a_body_state_may_carry_her_facing(self):
+        for yaw in (0, -135.5, 90):
+            self.assertEqual(validate.check_message(dict(self.STATE, facing_yaw=yaw), 'a2c'), [], yaw)
+        for yaw in ('90', True, None):
+            self.assertTrue(validate.check_message(dict(self.STATE, facing_yaw=yaw), 'a2c'), yaw)
+
     def test_a_body_action_follows_the_contract(self):
         self.assertEqual(validate.check_message(self.ACTION, 'a2c'), [])
         for kind in ('seat', 'window_seat', 'climb', 'edge_hold', 'walk', 'walk_back', 'give_way', 'give_way_stand',

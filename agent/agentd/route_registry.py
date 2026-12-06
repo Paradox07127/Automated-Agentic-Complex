@@ -418,6 +418,8 @@ REGISTRY = (
           owner=SERVER, action="_attention_beat", summary="Attention heartbeat"),
     Route("POST", "/context/events", UI, "host_only", (),
           owner=SERVER, action="_attention_events", summary="Accessibility event batch"),
+    Route("POST", "/context/panel", UI, "host_only", (),
+          owner=SERVER, action="_context_panel", summary="A panel of the shell's opened or closed on a screen side of her"),
     Route("POST", "/context/timeline", UI, "host_only", (),
           owner=SERVER, action="_timeline_post", summary="Timeline record batch",
           request="context-timeline.json"),

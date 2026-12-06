@@ -87,6 +87,30 @@ class BodyStateServerTest(ServerCase):
         self.assertEqual(self.server.motion_lane.newest, (traced[-1]["trace_id"], traced[-1]["event_id"]))
         self.assertEqual(self.server.trace_errors, 0)
 
+    def test_her_facing_is_kept_and_a_turn_alone_is_no_new_input(self):
+        self.assertEqual(self.request("POST", "/behavior/body_state", dict(STATE, facing_yaw=0)), (204, None))
+        self.assertEqual(self.request("POST", "/behavior/body_state", dict(STATE, rev=2, facing_yaw=-135.5)), (204, None))
+        self.assertEqual(self.server.body_state.facing_yaw, -135.5)
+        self.assertEqual([e["attrs"]["facing_yaw"] for e in self.events("body.state")], [0])
+        self.request("POST", "/behavior/body_state", dict(STATE, rev=3))
+        self.assertIsNone(self.server.body_state.facing_yaw, "a renderer that reports none")
+
+    def test_a_panel_fact_is_traced_with_why_she_did_not_look(self):
+        panel = {"panel": "comm", "open": True, "side": "left"}
+        self.assertEqual(self.request("POST", "/context/panel", panel), (204, None))
+        self.request("POST", "/behavior/body_state", dict(STATE, facing_yaw=180))
+        self.assertEqual(self.request("POST", "/context/panel", dict(panel, open=False)), (204, None))
+        self.assertEqual([e["attrs"] for e in self.events("motion.panel")],
+                         [{**panel, "facing_yaw": None, "look": None, "why": "no_facing"},
+                          {**panel, "open": False, "facing_yaw": 180, "look": None, "why": "closed"}])
+        for body in ({}, dict(panel, panel=""), dict(panel, open=1), dict(panel, side="above"), dict(panel, extra=1),
+                     {k: v for k, v in panel.items() if k != "side"}):
+            with self.subTest(body=body):
+                self.assertEqual(self.request("POST", "/context/panel", body), (400, {"error": "invalid_panel"}))
+        for token in (None, HOOK, EVENTS):
+            self.assertEqual(self.request("POST", "/context/panel", panel, token=token)[0], 401)
+        self.assertEqual(len(self.events("motion.panel")), 2)
+
     def test_each_body_action_is_traced_as_received_and_is_no_input(self):
         self.assertEqual(self.request("POST", "/behavior/body_state", STATE), (204, None))
         newest = self.server.motion_lane.newest
@@ -171,7 +195,8 @@ class BodyStateServerTest(ServerCase):
                       dict(STATE, places={k: v for k, v in PLACES.items() if k != "walk"}),
                       dict(STATE, places=dict(PLACES, walk=dict(WALK, free_left="9"))),
                       dict(STATE, places=dict(PLACES, window_tops=[dict(PLACES["window_tops"][0], why="")])),
-                      dict(STATE, places=dict(PLACES, edges=[dict(PLACES["edges"][0], side="top")]))]
+                      dict(STATE, places=dict(PLACES, edges=[dict(PLACES["edges"][0], side="top")])),
+                      dict(STATE, facing_yaw="90"), dict(STATE, facing_yaw=True), dict(STATE, facing_yaw=None)]
         for body in bad_states:
             with self.subTest(body=body):
                 self.assertEqual(self.request("POST", "/behavior/body_state", body),

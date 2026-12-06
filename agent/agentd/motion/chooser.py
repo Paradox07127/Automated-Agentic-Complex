@@ -49,7 +49,7 @@ REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "cheek_r": ["click.chee
 EVENT_RULES = {
     "character.enter": {"interrupt": "mid"}, "user.greet": {"interrupt": "mid"},
     "user.hover": {"interrupt": "low", "cooldown_s": 60},
-    "look.left": {"interrupt": "mid", "cooldown_s": 45}, "look.right": {"interrupt": "mid", "cooldown_s": 45},
+    "look.left": {"interrupt": "mid"}, "look.right": {"interrupt": "mid"},
     "present.snap": {"interrupt": "user"},
     "click.single": {"interrupt": "user"}, "click.repeat": {"interrupt": "user", "cooldown_s": 10},
     "click.head": {"interrupt": "user"}, "click.face": {"interrupt": "user"}, "click.cheek": {"interrupt": "user"},

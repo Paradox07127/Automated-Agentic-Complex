@@ -107,7 +107,7 @@ def _item(v):
     return isinstance(v, dict) and _str(v.get("kind"))
 
 
-OBSERVED_BY = ("poll", "step", "receipt", "offer", "facing")
+OBSERVED_BY = ("poll", "step", "receipt", "offer", "facing", "panel", "typing")
 
 
 SPEECH = {"speech_id": _str, "clause_id": _opt_str}
@@ -187,6 +187,9 @@ KINDS = {
     "motion.clock": {"frames": _int},
     "motion.prefs": {"action_switches": _table(_bool), "motion_overrides": _table(lambda x: isinstance(x, dict))},
     "motion.return": {"row": _opt_str, "away_s": _number, "ended": _int, "why": _opt_str},
+    # a panel of the shell's opened or closed by her, the look of her own side asked for and why none was
+    "motion.panel": {"panel": _str, "open": _bool, "side": _enum("left", "right"), "facing_yaw": _opt_number,
+                     "look": _opt_str, "why": _opt_str},
     "motion.returned": {"row": _opt_str, "played": lambda v: _list(v) and all(map(_str, v)), "why": _opt_str},
     "window.decided": {"why": _str, "peek": lambda v: _number(v) and -1 <= v <= 1, "push": _int,
                        "covered": lambda v: v is None or _int(v), "mask": lambda v: _list(v) and all(map(_int, v))},

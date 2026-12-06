@@ -535,10 +535,12 @@ def check_body_place(p, label, flags, extra):
 
 def check_body_state(m, _):
     """Who holds her body and where she can go now."""
-    errors = unknown_keys(m, ("v", "type", "rev", "at_ms", "holder", "blocks", "places"), "body_state")
+    errors = unknown_keys(m, ("v", "type", "rev", "at_ms", "holder", "blocks", "places", "facing_yaw"), "body_state")
     for key in ("rev", "at_ms"):
         if not (is_int(m.get(key)) and m[key] >= 0):
             errors.append(f"body_state.{key} must be an integer >= 0")
+    if "facing_yaw" in m and not is_num(m["facing_yaw"]):
+        errors.append("body_state.facing_yaw must be a number (degrees, +90 facing screen right)")
     if not ("holder" in m and (m["holder"] is None or isinstance(m["holder"], str) and m["holder"] in BODY_HOLDERS)):
         errors.append(f"body_state.holder must be null or one of {sorted(BODY_HOLDERS - {None})}")
     if not (isinstance(m.get("blocks"), list) and all(isinstance(b, str) and b in BODY_BLOCKS for b in m["blocks"])):

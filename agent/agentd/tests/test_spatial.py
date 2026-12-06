@@ -4586,3 +4586,138 @@ class ExitingSitTest(SpatialCase):
         self.assertEqual(self.spatial.offer(walk), (True, None))
         self.flush()
         self.assertEqual(self.receipt(sit["behavior_id"], "expired"), (True, None))  # its late receipt still counts
+
+
+BODY = {"rev": 1, "at_ms": 1, "holder": None, "blocks": [], "places": {
+    "floor_seat": False, "window_tops": [], "edges": [], "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 0, "free_right": 0}}}
+
+
+def look_pack(root):
+    """local_pack with a look pool on each of her sides: look.left the held look chain, look.right a nod."""
+    pack = local_pack(root)
+    path = pack / "animation" / "intent-motion-map.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["events"]["look.right"] = {"pool": [{"clip": "nod"}], "interrupt": "user"}
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    return pack
+
+
+class PanelLookTest(SpatialCase):
+    """A panel the user opens beside her: agentd turns the screen side into her own by her facing and asks the chooser for
+    one look of that side, which admit lets run or refuses as any of the chooser's picks; motion.panel says why none was
+    asked for."""
+    run_clock, performs = ChooserTest.run_clock, ChooserTest.performs
+
+    def setUp(self):
+        super().setUp()
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.spatial.director._next_tick = self.now + 10 ** 6  # no random tick
+        self.spatial.stage = lambda: "normal"
+        self.written = traced(self.spatial)
+        self.spatial.use_motion(MotionChooser(look_pack(self.root)))
+        self.spatial._enter = False
+        self.run_clock(1)
+
+    def facing(self, yaw):
+        state = dict(BODY)
+        if yaw is not None:
+            state["facing_yaw"] = yaw
+        self.spatial.body_report(state)
+
+    def looks(self):
+        return [m["trigger"]["event"] for m in self.performs() if m["trigger"]["event"] in ("look.left", "look.right")]
+
+    def panels(self):
+        return [(e["attrs"]["look"], e["attrs"]["why"]) for e in self.written if e["kind"] == "motion.panel"]
+
+    def test_an_opened_panel_draws_one_look_of_her_own_side_for_either_facing(self):
+        self.facing(0)
+        self.spatial.panel("comm", True, "right")
+        self.flush()
+        self.assertEqual(self.looks(), ["look.left"], "facing the camera, screen right is her left")
+        self.run_clock(10)
+        self.facing(180)
+        self.spatial.panel("comm", True, "right")
+        self.flush()
+        self.assertEqual(self.looks(), ["look.left", "look.right"], "turned away, screen right is her right")
+        self.run_clock(10)
+        self.spatial.panel("comm", False, "right")
+        self.run_clock(1)
+        self.assertEqual(self.looks(), ["look.left", "look.right"], "a close draws none")
+        self.assertEqual(self.panels(), [("look.left", None), ("look.right", None), (None, "closed")])
+        panel = next(e for e in self.written if e["kind"] == "motion.panel")
+        self.assertEqual({k: panel["attrs"][k] for k in ("panel", "open", "side", "facing_yaw")},
+                         {"panel": "comm", "open": True, "side": "right", "facing_yaw": 0})
+        self.assertValid()
+
+    def test_while_she_walks_admit_refuses_the_look_and_the_trace_says_busy(self):
+        self.facing(0)
+        walk = spatial._spec("short_walk", None, "user", "test", 1, ("full_body",), ("user_drag",), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(walk), (True, None))
+        self.flush()
+        self.spatial.panel("comm", True, "left")
+        self.flush()
+        self.assertEqual(self.looks(), [])
+        self.assertEqual(self.panels(), [("look.right", None)])
+        panel = next(e for e in self.written if e["kind"] == "motion.panel")
+        chosen = next(e for e in self.written if e["kind"] == "motion.chosen" and e["causation_id"] == panel["event_id"])
+        [refused] = [e for e in self.written if e["kind"] == "behavior.refused" and e["causation_id"] == chosen["event_id"]]
+        self.assertEqual((refused["attrs"]["trigger_event"], refused["attrs"]["reason"]), ("look.right", "busy"))
+        self.assertValid()
+
+    def test_while_she_speaks_no_look_and_the_trace_says_speech(self):
+        self.facing(0)
+        self.s["speaking"] = True
+        self.spatial.panel("comm", True, "left")
+        self.run_clock(1)
+        self.assertEqual(self.looks(), [])
+        self.assertEqual(self.panels(), [("look.right", "speech")])
+
+    def test_without_her_facing_no_look_and_the_trace_says_no_facing(self):
+        self.spatial.panel("comm", True, "right")
+        self.facing(None)
+        self.spatial.panel("comm", True, "right")
+        self.run_clock(1)
+        self.assertEqual(self.looks(), [])
+        self.assertEqual(self.panels(), [(None, "no_facing"), (None, "no_facing")])
+
+
+class TypingGlanceTest(SpatialCase):
+    """The user starts typing: one glance of her eyes and head at the window the user types in."""
+
+    def test_typing_that_starts_glances_at_the_focus_window_with_eyes_and_head_for_a_short_time(self):
+        self.spatial.user_typing()
+        self.flush()
+        [glance] = self.sent
+        self.assertEqual((glance["type"], glance["target"], glance["channels"], glance["trigger"]),
+                         ("observe", window(101), ["eyes", "head"], {"source": "user", "event": "typing"}))
+        self.assertLessEqual(glance["expires_at_ms"] - self.now * 1000, 5000)
+        self.assertValid()
+
+    def test_without_a_focus_window_no_glance(self):
+        self.s["window_id"] = None
+        self.spatial.user_typing()
+        self.flush()
+        self.assertEqual(self.sent, [])
+
+
+class TypingGlanceServerTest(ServerCase):
+    def test_each_start_of_typing_glances_once_and_typing_that_goes_on_does_not_repeat_it(self):
+        counts = {"key_idle_s": 0, "pointer_idle_s": 0, "keys_10s": 12, "keys_60s": 60}
+        ts = time.time()
+
+        def beat(i, keys):
+            self.assertEqual(self.request("POST", "/user/coarse", {"ts": ts + i, "idle_s": 0, "input": keys})[0], 200)
+
+        def glances():
+            return [m for m in self.server.registry.intents_since(0) if m.get("event") == "behavior"
+                    and m["trigger"] == {"source": "user", "event": "typing"}]
+        for i in range(4):
+            beat(i, counts)
+        [glance] = glances()
+        self.assertEqual((glance["type"], glance["target"], glance["channels"]), ("observe", window(101), ["eyes", "head"]))
+        beat(4, dict(counts, keys_10s=0, key_idle_s=5))
+        self.server.spatial.cancel_all("test")  # the first glance is over
+        beat(5, counts)
+        self.assertEqual(len(glances()), 2)

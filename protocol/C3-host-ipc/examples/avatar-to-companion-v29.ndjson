@@ -2,7 +2,7 @@
 {"v":1,"type":"body_state","rev":1,"at_ms":1763700000000,"holder":null,"blocks":[],"places":{"floor_seat":true,"window_tops":[{"window_id":7,"generation":2,"sit":true,"climb":true,"why":null},{"window_id":9,"generation":1,"sit":false,"climb":false,"why":"out_of_reach"}],"edges":[{"window_id":7,"generation":2,"side":"left","reach":true,"why":null},{"window_id":7,"generation":2,"side":"right","reach":false,"why":"no_side_room"}],"walk":{"left_pt":40,"right_pt":1470.5,"free_left":312,"free_right":96.25}}}
 {"v":1,"type":"behavior_receipt","behavior_id":"b-1763700000-4","phase":"running","reason":null,"at_ms":1763700001000,"turn_generation":5}
 {"v":1,"type":"body_action","at_ms":1763700001010,"kind":"walk","phase":"started","behavior_id":"b-1763700000-4","window_id":null,"reason":null,"from_x":600,"to_x":420.5}
-{"v":1,"type":"body_state","rev":2,"at_ms":1763700001020,"holder":"walk","blocks":[],"places":{"floor_seat":true,"window_tops":[],"edges":[],"walk":{"left_pt":40,"right_pt":1470.5,"free_left":312,"free_right":96.25}}}
+{"v":1,"type":"body_state","rev":2,"at_ms":1763700001020,"facing_yaw":-90,"holder":"walk","blocks":[],"places":{"floor_seat":true,"window_tops":[],"edges":[],"walk":{"left_pt":40,"right_pt":1470.5,"free_left":312,"free_right":96.25}}}
 {"v":1,"type":"body_action","at_ms":1763700002500,"kind":"walk","phase":"ended","behavior_id":"b-1763700000-4","window_id":null,"reason":null,"from_x":600,"to_x":420.5}
 {"v":1,"type":"behavior_receipt","behavior_id":"b-1763700000-4","phase":"completed","reason":null,"at_ms":1763700002510,"turn_generation":5}
 {"v":1,"type":"body_action","at_ms":1763700003000,"kind":"auto_facing","phase":"started","behavior_id":null,"window_id":null,"reason":null,"from_x":null,"to_x":null}

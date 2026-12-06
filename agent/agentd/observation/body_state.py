@@ -52,6 +52,12 @@ class BodyState:
         state = self._state
         return None if state is None else state["places"]
 
+    @property
+    def facing_yaw(self):
+        """Her facing in degrees as C1 `face` has it, +90 facing screen right; None while the renderer reports none."""
+        state = self._state
+        return None if state is None else state.get("facing_yaw")
+
     def diag(self):
         """/diag/state `behavior.body_state`: null while unknown; the places as counts of usable and reported ones."""
         state = self._state

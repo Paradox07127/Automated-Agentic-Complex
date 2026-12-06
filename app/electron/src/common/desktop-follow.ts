@@ -667,6 +667,14 @@ export class DesktopFollow {
     return f && side ? { card: cardIn(this.insets(kind), f), side } : null;
   }
 
+  /** The screen side of her `kind` shows on, one above or below by its centre as the presents have it; null while it is
+   *  not placed. */
+  sideOf(kind: PanelKind): 'left' | 'right' | null {
+    const f = this.applied[kind], side = this.sides[kind];
+    if (!f || !side) return null;
+    return side === 'left' || side === 'right' ? side : midX(f) < (this.followed ? midX(this.followed) : midX(f)) ? 'left' : 'right';
+  }
+
   /** `kind`'s frame with neither offset nor pin, for her box `body`, on the last tick's layout input; null when it was not
    *  shown or docked. */
   private defaultSlot(kind: PanelKind, body: Rect): Rect | null {

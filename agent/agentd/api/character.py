@@ -40,8 +40,9 @@ def _place_ok(place, flags, sided):
 
 
 def _body_state_ok(body):
-    """A C3 body_state without v and type."""
-    if not (isinstance(body, dict) and set(body) == {"rev", "at_ms", "holder", "blocks", "places"}
+    """A C3 body_state without v and type; facing_yaw only from a renderer that reports her facing."""
+    if not (isinstance(body, dict) and set(body) - {"facing_yaw"} == {"rev", "at_ms", "holder", "blocks", "places"}
+            and ("facing_yaw" not in body or _number(body["facing_yaw"]))
             and _int(body["rev"]) and body["rev"] >= 0 and _int(body["at_ms"]) and body["at_ms"] >= 0
             and (body["holder"] is None or body["holder"] in c1.BODY_HOLDERS)
             and isinstance(body["blocks"], list) and all(b in c1.BODY_BLOCKS for b in body["blocks"])):
@@ -300,6 +301,15 @@ class CharacterMixin:
         if not isinstance(body, dict) or set(body) != {"playing"} or not isinstance(body["playing"], bool):
             return self._json(400, {"error": "invalid_payload"})
         self.server.spatial.user_play(body["playing"])
+        self._no_content()
+
+    def _context_panel(self, body):
+        """POST /context/panel {panel, open, side}: a panel of the shell's opened, closed or settled on the screen side
+        `side` of her; Spatial decides whether she looks toward it."""
+        if not (isinstance(body, dict) and set(body) == {"panel", "open", "side"} and _key(body["panel"])
+                and isinstance(body["open"], bool) and body["side"] in ("left", "right")):
+            return self._json(400, {"error": "invalid_panel"})
+        self.server.spatial.panel(body["panel"], body["open"], body["side"])
         self._no_content()
 
     def _motion_prefs_put(self):

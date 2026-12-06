@@ -55,7 +55,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['text']; marks?: TurnMarks; mouse?: () => { x: number; y: number };
   mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; noteLine?: () => void; makeWindow?: (kind: string) => void;
   toDip?: (f: Rect) => Rectangle; screens?: () => ScreenInfo[]; hovered?: boolean; talk?: (phase: 'start' | 'stop') => void;
-  recent?: DesktopOptions['recent']; dockChanged?: () => void; state?: () => Record<string, unknown> } = {}) {
+  recent?: DesktopOptions['recent']; dockChanged?: () => void; state?: () => Record<string, unknown>; body?: Rect } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ hotkey_quick_input: 'control+option+k' }));
   shortcuts.length = 0;
@@ -90,7 +90,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     ...(o.marks && { marks: o.marks }),
     feed: o.feed ?? null,
     notify: () => ({ modes: { done: 'card', waiting: 'card', error: 'card', brief: 'card', reminder: 'card' }, systemNotifications: false }),
-    sample: () => ({ now: performance.now() / 1000, body: { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
+    sample: () => ({ now: performance.now() / 1000, body: o.body ?? { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
       placement: null, dragging: false }),
     avatarHidden: () => false, frontFullscreen: () => false, figure: () => 'si/default',
     hover: () => ({ present: o.hovered === true, hovered: o.hovered === true, hints: true }),
@@ -436,6 +436,26 @@ test('dockChanged hears 快速输入 opening and closing, and holdsWalks holds h
   assert.deepEqual(seen, [true, false]);
   assert.equal(h.desktop.holdsWalks, false);
   h.done();
+});
+
+test('the 通讯窗 posts one fact to agentd as it opens on a side of her and one as it closes', async () => {
+  for (const [x, side] of [[600, 'right'], [1250, 'left']] as const) {
+    const posts: unknown[] = [];
+    const h = setup(['--no-attention'], { body: { x, y: 100, w: 200, h: 400 }, request: async (method, path, json) => {
+      if (method === 'POST' && path === '/context/panel') posts.push(json);
+      return { status: 204, body: '' };
+    } });
+    h.desktop.start();
+    h.desktop.openQuickInput();
+    h.call('/bubble', 'window.setContentSize', [{ width: 380, height: 200 }]);
+    h.call('/bubble', 'window.setInteractiveRegions', [[{ x: 16, y: 22, width: 348, height: 162 }]]);
+    await settle();
+    assert.deepEqual(posts, [{ panel: 'comm', open: true, side }], `her box at ${x}`);
+    h.desktop.closeQuickInput();
+    h.desktop.closeQuickInput();
+    assert.deepEqual(posts, [{ panel: 'comm', open: true, side }, { panel: 'comm', open: false, side }], `her box at ${x}`);
+    h.done();
+  }
 });
 
 test('The hover buttons do not open while she walks, and do once she stops', async () => {

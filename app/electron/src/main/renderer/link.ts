@@ -95,7 +95,7 @@ const OVERRIDE_FAILURES = { unsupported: '当前版本角色不支持动作设�
 
 /** Timing in seconds. Retry a busy user play every `playRetry` for up to `playBusy`. */
 export const LINK_TIMING = { tick: 0.1, ack: 2, reply: 2, playStart: 35, relink: 20, reconnect: 0.5, floodLines: 2000, character: 11,
-  appearance: 10, capture: 10, attention: 45, cameraLive: 1 / 30, lineInteractive: 8, playBusy: 10, playRetry: 0.25 } as const;
+  appearance: 10, capture: 10, cameraLive: 1 / 30, lineInteractive: 8, playBusy: 10, playRetry: 0.25 } as const;
 
 /** HostLink's onLeftClick, onDoubleClick and onRightClick: `at` in global points. */
 export type ClickEvent = { kind: 'left'; at: { x: number; y: number }; region: string | null } | { kind: 'double' }
@@ -288,9 +288,6 @@ export class HostLink {
   private readonly captures = new Map<number, { acked: boolean; resolve(r: { file: string; width: number; height: number }): void;
     reject(e: Error): void }>();
   private readonly overrideRequests = new Map<number, { acked: boolean; resolve(r: MotionOverridesReceipt): void; reject(e: Error): void }>();
-  /** Across connections, as HostLink's attentionAt and attentionGeneration. */
-  private attentionAt = -Infinity;
-  private attentionGeneration = 0;
   /** Kept across reconnects. */
   private _hidden = false;
   /** 临时全部点穿; kept across reconnects, off at launch. */
@@ -1625,18 +1622,6 @@ export class HostLink {
   sendPassThrough(rects: Box[]): boolean {
     const c = this.listing('pass_through');
     return c !== null && this.write(c, { v: 1, type: 'pass_through', rects });
-  }
-
-  /** False while hidden or paused, within LINK_TIMING.attention of
-   *  the last one sent, or for a side other than `left` / `right`. */
-  sendAttentionSide(source: string, kind: string, side: string): boolean {
-    const c = this.conn, scale = this.options.timeScale ?? 1;
-    if (c?.hello == null || this._hidden || this.systemPaused || (side !== 'left' && side !== 'right')) return false;
-    if (now() - this.attentionAt < LINK_TIMING.attention * scale) return false;
-    if (!this.write(c, { v: 1, type: 'attention_side', source, kind, side, generation: this.attentionGeneration })) return false;
-    this.attentionAt = now();
-    this.attentionGeneration += 1;
-    return true;
   }
 
   /** `open` before a panel shows beside her, `close` with the same token as it goes. */

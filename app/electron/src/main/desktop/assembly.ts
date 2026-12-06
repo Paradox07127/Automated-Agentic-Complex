@@ -173,6 +173,8 @@ export class DesktopAssembly {
   private dockSent = '';
   /** `holdsWalks` as `dockChanged` last heard it. */
   private dockHeard = false;
+  /** The 通讯窗 fact agentd last got: open and on which side of her; null before the first open settles a side. */
+  private commSent: { open: boolean; side: 'left' | 'right' } | null = null;
   /** She walks. */
   private moving = false;
   /** The held right press that opened the wheel, since when (ms); null when a click or the hot key opened it. */
@@ -472,6 +474,18 @@ export class DesktopAssembly {
     this.kick();
   }
 
+  /** POST /context/panel once the 通讯窗 opens on a side of her, settles on another, or closes; agentd decides what she
+   *  does about it. */
+  private reportComm(): void {
+    const open = this.follow.quickInputOpen, side = open ? this.follow.sideOf('bubble') : this.commSent?.side;
+    if (!side || (this.commSent ? this.commSent.open === open && this.commSent.side === side : !open)) return;
+    this.commSent = { open, side };
+    const fact = { panel: 'comm', open, side };
+    void this.o.request('POST', '/context/panel', fact).then(
+      (r) => { if (r.status !== 204) this.o.log(`desk: panel post status=${r.status}`); },
+      () => this.o.log('desk: panel post failed'));
+  }
+
   /** `dockChanged` hears each change of `holdsWalks`. */
   private heardWalks(): void {
     if (this.holdsWalks === this.dockHeard) return;
@@ -642,6 +656,7 @@ export class DesktopAssembly {
       screens: this.o.screens(), placement: s.placement && placementBox(s.placement.x, s.placement.y, s.placement.scale),
       figure: this.o.figure(), visual: s.visual, head: s.head ?? null,
     }, this.o.mouse());
+    this.reportComm();
     if (!this.follow.wantsTicks && this.timer) {
       clearInterval(this.timer);
       this.timer = null;
