@@ -27,8 +27,9 @@ EVENT_RULE = ("A message that starts with <event> is something that happened aro
 # Follows INTENT_RULE while the character's effective motion driver is generated.
 MOTION_RULE = ("You also have a body on the desktop: a marker [motion:English description|seconds] makes your whole body act, "
                "e.g. [motion:waves her right hand happily|3] (this shows the format; pick the act from this line's feeling). "
-               + _SPARING + "Describe what the whole body does in plain English (letters and common punctuation only), "
-               "with no speech or facial narration; seconds 1 to 6, at most one per reply, after the intent marker.")
+               + _SPARING + "Describe a standing physical body act in plain English (letters and common punctuation only) "
+               "without posture adjectives, tumbling, floor-lying, fine finger tasks, speech or facial narration; "
+               "seconds 1 to 6, at most one per reply, after the intent marker.")
 # Follows MOTION_RULE when the character has game gestures (motion.catalog.phrases).
 MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy that phrase "
                   "into [motion:] exactly; it plays most naturally. Otherwise describe your own in English.")

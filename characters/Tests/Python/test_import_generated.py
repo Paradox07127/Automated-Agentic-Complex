@@ -11,7 +11,7 @@ CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(CHARACTERS),str(Path(__file__).resolve().parent)]
 from agentic_complex_build import keys_v2,secondary_fit,stance
 from agentic_complex_build.import_generated import SomaToRig
-from agentic_complex_build.live_motion import window_seated_fraction
+from agentic_complex_build.live_motion import LiveRetarget, window_seated_fraction
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
 from agentic_complex_build.motion_import import bvh
@@ -218,6 +218,32 @@ class GeneratedImportTests(unittest.TestCase):
         for name in ('Bip001_L_Foot','Bip001_R_Foot','Bip001'):
             np.testing.assert_allclose(world[:,ids[name],:3,3],basis[:,ids[name],:3,3],atol=1e-6)
         self.assertEqual((SomaToRig(rig,sk,stand,reference).ret.hips_from_rotation,plain.ret.hips_from_rotation),(True,False))
+    def testStripHipsDriftBeforeFootLockKeepsAnklesLockedAndMatchesNetTravel(self):
+        frames=16;xyz,rot,contacts=self.still(frames);si=self.si
+        xyz+=np.arange(frames)[:,None,None]*np.array([0.04,0,0.03])
+        rot[:,si['LeftLeg']]=rotvec_matrix([math.radians(30),0,0]);rot[:,si['LeftShin']]=rotvec_matrix([-math.radians(30),0,0])
+        contacts[3:13,0]=True
+        convert=SomaToRig(self.rig,self.sk);foot=self.rig.ids['Bip001_L_Foot']
+        Q,T,info=convert.bake(xyz,rot,contacts,foot_lock=True,strip_hips_drift=True)
+        expected=math.hypot(0.04,0.03)*(frames-1)*convert.ret.scale
+        self.assertAlmostEqual(info['removed_travel_m'],expected,places=4)
+        self.assertLess(np.linalg.norm(T[-1,self.rig.hips,[0,2]]-T[0,self.rig.hips,[0,2]]),1e-6)
+        ankle=np.array([self.rig.fk(Q[f],T[f])[foot,:3,3]for f in range(frames)])
+        self.assertLess(np.max(np.linalg.norm(ankle[3:13]-ankle[3],axis=1)),1e-3)
+        self.assertLess(info['contact_ankle_speed_cm_s']['after_lock']['p95'],3)
+    def testStandKeyframeIsGroundAlignedAndChecksSkeletonMatch(self):
+        ret=LiveRetarget.__new__(LiveRetarget)
+        ret.sk=self.sk
+        ret.stand={'skeleton':{k:self.sk[k]for k in ('names','parents','neutral_joints')},
+                   'rotations':{n:np.eye(3).tolist()for n in self.sk['names']}}
+        kf=ret.stand_keyframe(1.5)
+        self.assertIsNotNone(kf)
+        self.assertEqual(kf['t'],1.5)
+        joints=np.array(kf['joints'])
+        self.assertEqual(joints.shape,(30,3))
+        self.assertAlmostEqual(float(joints[self.sk['foot_indices'],1].min()),0.0,places=6)
+        ret.sk={**self.sk,'names':['Other']+self.sk['names'][1:]}
+        self.assertIsNone(ret.stand_keyframe(0.0))
 
 
 if __name__=='__main__':unittest.main()

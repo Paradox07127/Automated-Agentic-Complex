@@ -12,7 +12,7 @@ from infra import plugins
 from brain.persona import recorded
 from brain.language import mismatch
 from brain.markers import MarkerStream
-from character.binding import effective
+from character.binding import effective, motion_service_available
 from brain.parser import parse_command
 from daemon.constants import LINE_ENTRIES
 from personal.memory import mentions
@@ -589,7 +589,7 @@ class TurnsMixin:
                         motion = getattr(self, "motion", None)  # None: no performer, the marker is dropped
                         driver = None if motion is None else effective(self)["motion"]["driver"]
                         if driver in ("generated", "game"):
-                            play = motion.start if driver == "generated" and plugins.on("motion_generation") else motion.gesture
+                            play = motion.start if driver == "generated" and motion_service_available(self) else motion.gesture
                             for entry in markers.motions[performed:]:
                                 play(entry["prompt"], entry["seconds"], generation,
                                      trace["trace_id"], trace["remember"])

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { usePlugins } from '../../../shell/plugins';
-import { Btn, Field } from '../../../ui';
+import { Btn, Field, Switch } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
 import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testModels, testMotion, type MocapHealth, type MocapSource, type MotionSource } from '../api';
 import { useSettings } from '../ctx';
@@ -30,11 +30,12 @@ function motionTestFailure(reason: string | undefined): string {
 
 /** The motion service card's token (GET/PUT /motion/settings), sent once and never read back; it waits while the card has a draft.
  *  The test may try the token on screen. */
-export function MotionTokenRow({ pending }: { pending: boolean }) {
+export function MotionTokenRow({ pending, configured = true }: { pending: boolean; configured?: boolean }) {
   const { model, agentdOff } = useSettings();
   const motionOn = usePlugins().motion_generation;
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
+  const [savingBackend, setSavingBackend] = useState(false);
   const [src, setSrc] = useState<MotionSource | null>(null);
   const [token, setToken] = useState('');
   useEffect(() => {
@@ -61,6 +62,19 @@ export function MotionTokenRow({ pending }: { pending: boolean }) {
       },
       (e) => model.notify({ message: `${what}：${failure(e).text}`, severity: 'danger', persistent: true }),
     );
+  const toggleBackend = (on: boolean) => {
+    if (!src) return;
+    setSavingBackend(true);
+    void saveMotion({ backend: on ? 'generated' : 'game' })
+      .then(
+        (r) => {
+          setSrc(r);
+          model.notify({ message: on ? '已开启对话实时动作生成' : '已切换为仅使用角色自带动作', severity: 'success' });
+        },
+        (e) => model.notify({ message: `未能更新动作生成设置：${failure(e).text}`, severity: 'danger', persistent: true }),
+      )
+      .finally(() => setSavingBackend(false));
+  };
   const runTest = async () => {
     setTesting(true);
     const t = token.trim();
@@ -74,8 +88,41 @@ export function MotionTokenRow({ pending }: { pending: boolean }) {
     }
   };
   const off = agentdOff || src == null;
+  const backendReason = !motionOn
+    ? '需先在「能力 › 动作生成」开启功能'
+    : pending
+      ? '请先点击底部「应用」保存上方更改'
+      : !configured
+        ? '需先在上方配置并应用动作服务'
+        : off
+          ? '尚未读取后台服务配置'
+          : undefined;
+  const backendDesc = !motionOn
+    ? '需先在「能力 › 动作生成」开启功能'
+    : !configured
+      ? '需先在上方配置并应用动作服务'
+      : src == null
+        ? '尚未读取后台服务配置'
+        : src.backend === 'generated'
+          ? '已开启：对话中角色库未覆盖的动作将由动作服务实时生成'
+          : '关闭：对话仅使用角色自带动作，动作服务仅用于手动试播';
   return (
     <>
+      <SetRow
+        id="motionBackend"
+        title="对话实时动作生成"
+        desc={backendDesc}
+        info="开启后，模型可在合适语境输出动作标记；已有的角色原片动作仍优先播放，断线或超时自动回退。"
+        control={
+          <Switch
+            label="对话实时动作生成"
+            checked={src?.backend === 'generated'}
+            disabled={off || !configured || pending || savingBackend}
+            disabledReason={backendReason}
+            onChange={toggleBackend}
+          />
+        }
+      />
       <SetRow
         id="motionToken"
         title="令牌"
@@ -99,10 +146,11 @@ export function MotionTokenRow({ pending }: { pending: boolean }) {
       <SetRow
         id="svc_motion_test"
         title="测试连接"
+        desc={pending ? '请先点击底部「应用」保存上方更改后再测试' : undefined}
         control={
           <>
             {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-            <Btn loading={testing} disabled={off || pending} onClick={() => void runTest()}>测试连接</Btn>
+            <Btn loading={testing} disabled={off || !configured || pending} disabledReason={backendReason} onClick={() => void runTest()}>测试连接</Btn>
           </>
         }
       />

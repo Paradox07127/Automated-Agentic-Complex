@@ -10,9 +10,9 @@
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /v1/health` | JSON，包含 `ok: true` 和 `format: "endfield-soma30-npz/v1"`，缺少 `format` 的服务不予接入。建议返回 `model`、`device`、`busy`。可选 `capabilities: {effectors, max_seconds, fps}`：支持的末端关节、单段最长秒数和帧率（须为 30）；声明后，超出范围的生成请求在本机直接拒绝，不发往服务。 |
+| `GET /v1/health` | JSON，包含 `ok: true` 和 `format: "endfield-soma30-npz/v1"`，缺少 `format` 的服务不予接入。建议返回 `model`、`device`、`busy`。可选 `capabilities: {effectors, max_seconds, fps, keyframes, styles}`：支持的末端关节、单段最长秒数、帧率（须为 30）、是否支持全骨关键帧起止约束以及可用风格标识列表；声明后，超出范围的生成请求在本机直接拒绝，不发往服务。 |
 | `GET /v1/skeleton` | JSON，提供 SOMA-30 标准关节名 `names`、父节点索引 `parents`、中性关节位置 `neutral_joints`、`root_idx` 和 `foot_indices`。骨盆是根节点，父节点先于子节点，脚接触列与 `foot_indices` 顺序一致。建议使用 Kimodo 默认骨架表和中性姿势，让 Endfield 可用现有站姿校准参考。 |
-| `POST /v1/generate` | JSON 请求带 `prompt`、`seconds`，可选 `seed`、`steps`、`constraints`。成功返回 NumPy NPZ，坐标采用右手系、Y 轴向上、米，统一为 30 帧/秒。 |
+| `POST /v1/generate` | JSON 请求带 `prompt`、`seconds`，可选 `seed`、`steps`、`style`、`constraints`。成功返回 NumPy NPZ，坐标采用右手系、Y 轴向上、米，统一为 30 帧/秒。 |
 
 请求约束描述角色动作所需的局部几何，以下以右手接触为例。
 
@@ -28,7 +28,7 @@
 }
 ```
 
-`t` 使用秒，`yaw` 使用角度，正值朝角色的左侧。末端约束支持 `Hips`、`LeftHand`、`RightHand`、`LeftFoot`、`RightFoot`。NPZ 使用一批结果，第一条是供 Endfield 播放的动作。
+`t` 使用秒，`yaw` 使用角度，正值朝角色的左侧。末端约束支持 `Hips`、`LeftHand`、`RightHand`、`LeftFoot`、`RightFoot`。当服务声明 `capabilities.keyframes: true` 时，`constraints.keyframes` 可附带 `[ { "t": 0, "joints": [[x,y,z]×30], "rotations": [[[3×3]]×30] } ]` 用于起止姿态对齐；`style` 可指定角色风格标识。NPZ 使用一批结果，第一条是供 Endfield 播放的动作。
 
 | 数组 | 形状 |
 | --- | --- |

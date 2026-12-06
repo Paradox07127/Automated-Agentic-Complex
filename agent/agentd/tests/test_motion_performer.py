@@ -555,7 +555,7 @@ class MotionTurnTest(MotionCase):
         super().setUp()
         self.server.character = "aster"
         self.starts, self.gestures = [], []
-        self.server.motion = type("Motion", (), {"settings": self.settings,
+        self.server.motion = type("Motion", (), {"settings": self.settings, "service_url": SERVICE_URL,
                                                  "start": lambda _, *args: self.starts.append(args),
                                                  "gesture": lambda _, *args: self.gestures.append(args)})()
 
@@ -662,6 +662,84 @@ class GameGestureTurnTest(MotionCase):
         self.assertEqual(self.behaviors(), [])
         self.assertEqual([intent["intent"] for intent in intents], ["greet"])
         self.assertEqual((self.traced, self.client.calls), ([], []))
+
+
+class QualityAndConstraintTest(MotionCase):
+    """Keyframes, target-rig pelvis/floor quality gates, retry once, and provider capability checks."""
+
+    def test_provider_enforces_keyframes_and_styles_capabilities(self):
+        from unittest import mock
+        from motion.provider import HttpMotionProvider
+        provider = HttpMotionProvider()
+        health = {"ok": True, "format": "endfield-soma30-npz/v1",
+                  "capabilities": {"effectors": [], "max_seconds": 10.0, "fps": 30, "keyframes": False, "styles": ["anime"]}}
+        with mock.patch.object(HttpMotionProvider, "_call", return_value=json.dumps(health).encode()):
+            provider._health(SERVICE_URL, "tok")
+        self.assertEqual(provider.capabilities(SERVICE_URL)["styles"], ["anime"])
+        with self.assertRaises(ServiceError) as err:
+            provider.generate(SERVICE_URL, "tok", "waves", 2.0, constraints={"keyframes": [{"t": 0.0, "joints": [[0, 0, 0]] * 30, "rotations": [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]] * 30}]})
+        self.assertEqual(err.exception.reason, "unsupported_keyframes")
+        with self.assertRaises(ServiceError) as err:
+            provider.generate(SERVICE_URL, "tok", "waves", 2.0, style="realistic")
+        self.assertEqual(err.exception.reason, "unsupported_style")
+
+    def _setup_capable(self, qualities):
+        class CapableClient(FakeClient):
+            def __init__(self, clock):
+                super().__init__(clock, delay=0.2)
+                self.kwargs = []
+
+            def capabilities(self, url):
+                return {"keyframes": True, "max_seconds": 10.0, "fps": 30}
+
+            def generate(self, url, token, prompt, seconds, timeout=None, seed=None, constraints=None):
+                self.kwargs.append({"seed": seed, "constraints": constraints})
+                return super().generate(url, token, prompt, seconds, timeout=timeout)
+
+        class CapableRetarget(FakeRetarget):
+            stand_t = []
+
+            def stand_keyframe(self, t_sec):
+                self.stand_t.append(t_sec)
+                return {"t": t_sec, "joints": [[0.0, 0.9, 0.0]] * 30, "rotations": [[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]] * 30}
+
+            def clip(self, npz_bytes, motion_id, kind="perform", geometry=None):
+                self.quality = dict(FakeRetarget.quality, **qualities.pop(0))
+                return super().clip(npz_bytes, motion_id, kind=kind, geometry=geometry)
+
+        self.client = CapableClient(self.clock)
+        self.server.motion = Performer(self.settings, self.server.registry.publish_event,
+                                       lambda: self.state / "pkg", self.state / "cache",
+                                       offer=self.server.spatial.offer, trace=self.trace,
+                                       client=self.client, retarget=CapableRetarget, clock=self.clock,
+                                       service_url=SERVICE_URL)
+        return self.server.motion
+
+    def test_keyframes_sent_and_retry_recovers_collapsed_pelvis(self):
+        performer = self._setup_capable([
+            {"pelvis_min_m": 0.2},
+            {"pelvis_min_m": 0.85, "target_toe_min_cm": 0.5},
+        ])
+        performer.start("waves her right hand", 2.0, 4, "trace-1")
+        self.assertTrue(wait_for(lambda: self.traced))
+        self.assertEqual(self.traced[0][:2], ("motion.published", "trace-1"))
+        self.assertTrue(self.traced[0][2]["retried"])
+        self.assertEqual(len(self.client.kwargs), 2)
+        self.assertIsNone(self.client.kwargs[0]["seed"])
+        self.assertIsNotNone(self.client.kwargs[1]["seed"])
+        self.assertEqual([kf["t"] for kf in self.client.kwargs[0]["constraints"]["keyframes"]], [0.0, 2.0])
+
+    def test_low_pose_prompt_allows_low_pelvis_and_target_toe_gate_triggers(self):
+        performer = self._setup_capable([{"pelvis_min_m": 0.3, "target_toe_min_cm": 0.0}])
+        performer.start("squats down slowly", 2.0, 4, "trace-squat")
+        self.assertTrue(wait_for(lambda: self.traced))
+        self.assertEqual(self.traced[0][:2], ("motion.published", "trace-squat"))
+        self.traced.clear()
+        performer = self._setup_capable([{"target_toe_min_cm": -5.0}, {"target_toe_min_cm": -5.0}])
+        performer.start("waves", 2.0, 4, "trace-floor")
+        self.assertTrue(wait_for(lambda: self.traced))
+        self.assertEqual(self.traced[0][2]["reason"], "quality")
+        self.assertEqual(self.traced[0][2]["checks"], ["floor"])
 
 
 if __name__ == "__main__":

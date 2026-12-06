@@ -208,6 +208,11 @@ def vocab_rows(qwen_dir):
 
 class KimodoBackend:
     model_name = MODEL
+    supports_keyframes = True
+
+    @property
+    def styles(self):
+        return [self.lora['name']] if self.lora else []
 
     def __init__(self, device='cuda', half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None):
         self.device = self.dev = device
@@ -338,11 +343,21 @@ class KimodoBackend:
             assert torch.linalg.norm(pos[0, c]-target) < 1e-4, 'reference FK must reproduce the effector target'
         return self._move(cs.EndEffectorConstraintSet(sk, torch.tensor([frame], device=dev), pos, rot, None, joint_names=[joint]))
 
-    def generate(self, prompt, frames, seed, steps, root, effectors):
+    def _keyframes(self, keyframes):
+        if not keyframes:
+            return []
+        frames = torch.tensor([k['frame'] for k in keyframes], dtype=torch.long, device=self.dev)
+        pos = torch.tensor([k['joints'] for k in keyframes], dtype=torch.float32, device=self.dev)
+        rot = torch.tensor([k['rotations'] for k in keyframes], dtype=torch.float32, device=self.dev)
+        return [self._move(cs.FullBodyConstraintSet(self.sk, frames, pos, rot))]
+
+    def generate(self, prompt, frames, seed, steps, root, effectors, keyframes=(), style=None):
         """(native SOMA-30 arrays with B=1, encode ms, generate ms)."""
+        if style is not None and style not in self.styles:
+            raise ValueError(f'unknown style: {style}')
         m, dev = self.model, self.dev
         with torch.inference_mode():
-            constraints = self._root(root)+[self._effector(e, root) for e in effectors]
+            constraints = self._root(root)+[self._effector(e, root) for e in effectors]+self._keyframes(keyframes)
             sync(dev); t0 = time.perf_counter()
             text = prompt.strip()
             feat = self._encode(text)[:, None] if text else torch.zeros(1, 1, TEXT_DIM, device=dev)

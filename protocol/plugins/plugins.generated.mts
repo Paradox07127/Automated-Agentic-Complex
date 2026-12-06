@@ -335,6 +335,7 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
+        "services.motionBackend",
         "services.motionToken"
       ]
     }

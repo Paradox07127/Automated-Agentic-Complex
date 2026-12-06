@@ -106,6 +106,7 @@ class IntegrationTests(IntegrationFixture):
                 'persona': {'overrides': {'identity': '她是一位刚到岗的测试员。', 'post_history_instructions': '回答控制在两句以内。'}}}},
         }), encoding='utf-8')
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
+        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830')
         self.line()
         system = self.sessions[0].calls[0]['system_prompt']
         self.assertIn('<identity>\n她是一位刚到岗的测试员。\n</identity>', system)

@@ -1246,7 +1246,7 @@ class FakeMouth:
         self.refreshed, self.binding = 0, None
         self.history = []
 
-    def refresh_system(self, binding=None):
+    def refresh_system(self, binding=None, *, service_available=True):
         self.refreshed, self.binding = self.refreshed + 1, binding
 
     def stream(self, text, context):

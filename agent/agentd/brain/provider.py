@@ -8,10 +8,10 @@ from character.binding import bound
 from brain.lorebook import Lorebook
 
 
-def chat_system(card, binding, motion_phrases=None):
+def chat_system(card, binding, motion_phrases=None, *, service_available=True):
     """(the persona's system text, the card it was rendered from) for card under binding
     (character.binding.effective; None: the card alone). motion_phrases: the pack's gestures listed for [motion:]."""
-    card, motion = bound(card, binding)
+    card, motion = bound(card, binding, service_available=service_available)
     text = render_persona(card, motion, motion_phrases)
     return text, card
 
@@ -34,10 +34,10 @@ class Mouth:
         self.max_turns = max_turns
         self.history = []  # finished turns: [user, assistant]; live context never enters it
 
-    def refresh_system(self, binding=None):
+    def refresh_system(self, binding=None, *, service_available=True):
         """Renders the card's system text so a card or binding that cannot render fails here, not in a turn.
         binding: the character's effective binding (character.binding.effective); None: the card alone."""
-        chat_system(self.card, binding, self.motion_phrases)
+        chat_system(self.card, binding, self.motion_phrases, service_available=service_available)
 
     def pick_lore(self, text):
         """This turn's lorebook entries with their hit reasons; selecting twice would advance the sticky and

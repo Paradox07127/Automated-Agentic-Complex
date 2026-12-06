@@ -9,6 +9,7 @@ usage: server.py --token-file PATH [--host 127.0.0.1] [--port 48830] [--device c
 """
 import argparse
 import hmac
+import inspect
 import io
 import json
 import math
@@ -33,6 +34,8 @@ TIMEOUT_S = 30.0
 MAX_BODY = 1 << 16
 CAPACITY = 2  # one running, one waiting
 EFFECTOR_JOINTS = ('LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Hips')
+JOINTS = 30
+STYLE_MAX = 64
 
 
 class BadRequest(ValueError):
@@ -76,8 +79,8 @@ def _list(v, name):
 
 
 def parse_generate(body, default_steps=DEFAULT_STEPS):
-    """The validated generate request: prompt, frames, seed, steps (default_steps when absent), root keys and effectors with frame indices."""
-    body = _object(body, 'body', ('prompt', 'seconds'), ('seed', 'steps', 'constraints'))
+    """The validated generate request: prompt, frames, seed, steps (default_steps when absent), root keys, effectors, keyframes and style."""
+    body = _object(body, 'body', ('prompt', 'seconds'), ('seed', 'steps', 'constraints', 'style'))
     prompt = body['prompt']
     if not isinstance(prompt, str) or len(prompt) > MAX_PROMPT:
         raise BadRequest(f'prompt must be a string of at most {MAX_PROMPT} characters')
@@ -87,7 +90,12 @@ def parse_generate(body, default_steps=DEFAULT_STEPS):
     frames = round(seconds*FPS)
     seed = _int(body['seed'], 'seed', 0, 2**32-1) if 'seed' in body else random.randrange(2**32)
     steps = _int(body.get('steps', default_steps), 'steps', *STEPS)
-    constraints = _object(body.get('constraints', {}), 'constraints', (), ('root', 'effectors'))
+    style = None
+    if 'style' in body:
+        style = body['style']
+        if not isinstance(style, str) or not 1 <= len(style) <= STYLE_MAX:
+            raise BadRequest(f'style must be a string of 1-{STYLE_MAX} characters')
+    constraints = _object(body.get('constraints', {}), 'constraints', (), ('root', 'effectors', 'keyframes'))
 
     def frame(t, name):
         t = _number(t, name)
@@ -112,7 +120,34 @@ def parse_generate(body, default_steps=DEFAULT_STEPS):
             raise BadRequest(f'{name}.pos must have 3 numbers')
         effectors.append({'joint': effector['joint'], 'frame': frame(effector['t'], f'{name}.t'),
                           'pos': [_number(p, f'{name}.pos') for p in pos]})
-    return {'prompt': prompt, 'frames': frames, 'seed': seed, 'steps': steps, 'root': root, 'effectors': effectors}
+    keyframes = []
+    for i, kf in enumerate(_list(constraints.get('keyframes', []), 'keyframes')):
+        name = f'keyframes[{i}]'
+        kf = _object(kf, name, ('t', 'joints', 'rotations'))
+        joints = _list(kf['joints'], f'{name}.joints')
+        rotations = _list(kf['rotations'], f'{name}.rotations')
+        if len(joints) != JOINTS or len(rotations) != JOINTS:
+            raise BadRequest(f'{name} must have {JOINTS} joints and rotations')
+        parsed_joints, parsed_rots = [], []
+        for j, p in enumerate(joints):
+            p = _list(p, f'{name}.joints[{j}]')
+            if len(p) != 3:
+                raise BadRequest(f'{name}.joints[{j}] must have 3 numbers')
+            parsed_joints.append([_number(v, f'{name}.joints[{j}]') for v in p])
+        for j, mat in enumerate(rotations):
+            mat = _list(mat, f'{name}.rotations[{j}]')
+            if len(mat) != 3:
+                raise BadRequest(f'{name}.rotations[{j}] must have 3 rows')
+            rows = []
+            for r, row in enumerate(mat):
+                row = _list(row, f'{name}.rotations[{j}][{r}]')
+                if len(row) != 3:
+                    raise BadRequest(f'{name}.rotations[{j}][{r}] must have 3 numbers')
+                rows.append([_number(v, f'{name}.rotations[{j}][{r}]') for v in row])
+            parsed_rots.append(rows)
+        keyframes.append({'frame': frame(kf['t'], f'{name}.t'), 'joints': parsed_joints, 'rotations': parsed_rots})
+    return {'prompt': prompt, 'frames': frames, 'seed': seed, 'steps': steps, 'root': root, 'effectors': effectors,
+            'keyframes': keyframes, 'style': style}
 
 
 class Job:
@@ -131,6 +166,9 @@ class Worker:
         self.lock = threading.Lock()
         self.inflight = 0
         self.jobs = queue.SimpleQueue()
+        sig = inspect.signature(backend.generate)
+        self._has_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+        self._accepts = set(sig.parameters)
         threading.Thread(target=self._run, name='generate', daemon=True).start()
 
     @property
@@ -158,7 +196,8 @@ class Worker:
             job = self.jobs.get()
             try:
                 if not job.cancelled:
-                    job.result = self.backend.generate(**job.request)
+                    req = job.request if self._has_kwargs else {k: v for k, v in job.request.items() if k in self._accepts}
+                    job.result = self.backend.generate(**req)
             except Exception as e:
                 job.error = e
                 if not isinstance(e, ValueError):
@@ -196,10 +235,14 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=DEFAULT_STEPS):
             path = urlsplit(self.path).path
             if path == '/v1/health':
                 b = worker.backend
+                styles = getattr(b, 'styles', None)
+                if styles is None:
+                    styles = [b.lora['name']] if getattr(b, 'lora', None) else []
                 self._json(200, {'ok': True, 'model': b.model_name, 'device': b.device, 'default_steps': default_steps, 'busy': worker.busy,
                                  'half': b.half, 'fast_sampler': b.fast_sampler, 'cache_size': len(b.cache), 'warm_prompts': b.warm_prompts,
                                  'lora': b.lora, 'format': 'endfield-soma30-npz/v1',
-                                 'capabilities': {'effectors': list(EFFECTOR_JOINTS), 'max_seconds': SECONDS[1], 'fps': FPS}})
+                                 'capabilities': {'effectors': list(EFFECTOR_JOINTS), 'max_seconds': SECONDS[1], 'fps': FPS,
+                                                  'keyframes': bool(getattr(b, 'supports_keyframes', False)), 'styles': list(styles)}})
             elif path == '/v1/skeleton':
                 self._json(200, {**worker.backend.skeleton, 'lora': worker.backend.lora})
             else:

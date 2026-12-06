@@ -16,7 +16,7 @@ import uuid
 from brain.egress import redact
 from brain.markers import MarkerStream
 from brain.persona import called, localized, render_brief_persona
-from character.binding import bound, effective
+from character.binding import bound, effective, motion_service_available
 from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.interactions import InteractionService, QuestionTurn, approved
 from character_agent.services.memory_service import MemoryJournal
@@ -347,7 +347,8 @@ class CharacterAgentController:
         config = RuntimeSettings.route(config, 'background')
         current = lambda: not cancel.is_set() and not s.resetting and not s.closing and s.consent.snapshot()[1] == p['consent_epoch'] \
             and self.jobs.store.get(job['job_id']) is not None
-        card, motion = bound(s.characters.load_card(cid), effective(s, cid))
+        card, motion = bound(s.characters.load_card(cid), effective(s, cid),
+                             service_available=motion_service_available(s))
         setting = self.settings.snapshot()['reply_language']
         card = called(localized(card, self.reply_language.current(setting)), None if s.memory is None else s.memory.title())
         system = render_brief_persona(card) + '\n' + persona_personal_instructions(card)
@@ -1938,7 +1939,8 @@ class CharacterAgentController:
                 self._embodied_line = line_id
                 unheard = {i for i, turn in enumerate(mouth.history) if not any(turn is t for t in self._embodied_heard)}
                 self._embodied_seen = (list(mouth.history), [reply for reply in (getattr(cancel, 'answer', None),) if reply])
-            card, motion = bound(server.characters.load_card(server.character), effective(server))
+            card, motion = bound(server.characters.load_card(server.character), effective(server),
+                                 service_available=motion_service_available(server))
             embodied = server.characters.package(server.character).render_enabled
             lore = mouth.pick_lore(text) if hasattr(mouth, "pick_lore") else []
         building = time.monotonic()

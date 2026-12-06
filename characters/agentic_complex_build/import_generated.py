@@ -154,11 +154,16 @@ class SomaToRig:
                 q[j] = rotation.compose(rotation.from_rotvec(axis*(share-prev)*tau), q[j])
                 prev = share
 
-    def bake(self, xyz, rot, contacts, foot_lock=True):
+    def bake(self, xyz, rot, contacts, foot_lock=True, strip_hips_drift=False):
         """Returns Q (F,N,4), T (F,N,3) in the rig's RH frame and the per-clip report fields."""
         r, ret = self.rig, self.ret
         rot, despiked = despike(rot, self.parents)
         F = len(xyz); Q, T, worlds = ret.frames(xyz, rot, xyz[0, self.hips])
+        removed = 0.0
+        if strip_hips_drift and F > 1:
+            net = T[-1, r.hips, [0, 2]]-T[0, r.hips, [0, 2]]
+            T[:, r.hips, [0, 2]] -= np.linspace(0, 1, F)[:, None]*net; removed = float(np.hypot(*net))
+            worlds = r.fk(Q, T)
         intervals = {side: contact_intervals(contacts[:, self.ankle_column[side]]) for side in 'LR'}
         free = {side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}
         overshoot = 0.0
@@ -178,7 +183,7 @@ class SomaToRig:
         return Q, T, dict(frames=F, contact_intervals={side: len(intervals[side]) for side in 'LR'},
             contact_ankle_speed_cm_s=dict(before_lock=summary(before), after_lock=summary(after)),
             solve_limb_overshoot_max_m=float(overshoot), twist_nodes=self.twist_nodes, despiked_frames=despiked,
-            finite=bool(np.isfinite(Q).all() and np.isfinite(T).all()))
+            removed_travel_m=removed, finite=bool(np.isfinite(Q).all() and np.isfinite(T).all()))
 
 
 def import_generated(package_path, output, skeleton, clips, model=DEFAULT_MODEL, foot_lock=True, secondary=None):

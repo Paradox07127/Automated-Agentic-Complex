@@ -7,6 +7,7 @@ from collections import OrderedDict
 from functools import cached_property
 import hashlib
 import importlib
+import inspect
 import json
 import logging
 import math
@@ -30,6 +31,8 @@ REQUEST_BUDGET = 2.5  # s: the host plays the pack's clip once a requested motio
 RETARGET_RESERVE = 0.3  # s kept for retarget and store after generate: a 3 m walk's retarget takes ~0.2 s
 MAX_TRAVEL_M = 0.25  # a perform whose hips end farther than this from where they began was a walk: not published
 MIN_TOE_CM = -3.0  # a perform whose source toes sink deeper than this below Kimodo's ground: not published
+MIN_PELVIS_M = 0.45  # a standing perform whose target pelvis drops below this is collapsed/fallen: not published
+_LOW_POSE_RE = re.compile(r"\b(?:sit(?:s|ting)?|kneel(?:s|ing)?|crouch(?:es|ing)?|squat(?:s|ting)?|lie(?:s)?|lying|floor|ground|crawl(?:s|ing)?)\b", re.IGNORECASE)
 PRIORITY = 1
 HOST_WAIT = 6.0  # s the behavior outlives its clip: the host waits up to 5 s for the files before it plays
 TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
@@ -347,26 +350,58 @@ class Performer:
             retarget = self._retarget_for(Path(self.package_root()), url, token)
             self._in_time(began, self.perform_budget)
             stage = "generate"
-            called = self.clock()
-            npz = self.client.generate(url, token, prompt, seconds, timeout=self._generate_timeout(began, self.perform_budget))
-            generated = self.clock()
-            self._in_time(began, self.perform_budget)
-            stage = "retarget"
-            motion_id = "gm-" + secrets.token_hex(8)
-            meta, keys, _ = retarget.clip(npz, motion_id)
-            retargeted = self.clock()
-            self._in_time(began, self.perform_budget)
-            length = meta.get("length")
-            if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
-                raise ServiceError("retarget_failed")
-            quality = meta["curve_provenance"]["quality"]
-            checks = [name for name, failed in (("travel", quality["removed_travel_m"] > MAX_TRAVEL_M),
-                                                ("floor", quality["toe_min_cm"] < MIN_TOE_CM)) if failed]
-            if checks:
-                self.trace("motion.fallback", trace_id,
-                           attrs={"reason": "quality", "checks": checks, "removed_travel_m": quality["removed_travel_m"],
-                                  "toe_min_cm": quality["toe_min_cm"], "total_ms": ms_between(began, self.clock())},
-                           texts=texts)
+            caps = self.client.capabilities(url) if hasattr(self.client, "capabilities") else {}
+            constraints = None
+            if caps.get("keyframes") is True and hasattr(retarget, "stand_keyframe"):
+                kfs = [kf for kf in (retarget.stand_keyframe(0.0), retarget.stand_keyframe(float(seconds)))
+                       if kf is not None]
+                if kfs:
+                    constraints = {"keyframes": kfs}
+            gen_params = inspect.signature(self.client.generate).parameters
+            accepts_seed = "seed" in gen_params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in gen_params.values())
+            accepts_constraints = ("constraints" in gen_params
+                                   or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in gen_params.values()))
+            kwargs = {"constraints": constraints} if constraints is not None and accepts_constraints else {}
+            attempt = 0
+            while True:
+                stage = "generate"
+                called = self.clock()
+                call_kwargs = dict(kwargs)
+                if attempt > 0:
+                    call_kwargs["seed"] = secrets.randbelow(2**31 - 1)
+                npz = self.client.generate(url, token, prompt, seconds,
+                                           timeout=self._generate_timeout(began, self.perform_budget), **call_kwargs)
+                generated = self.clock()
+                self._in_time(began, self.perform_budget)
+                stage = "retarget"
+                motion_id = "gm-" + secrets.token_hex(8)
+                meta, keys, _ = retarget.clip(npz, motion_id)
+                retargeted = self.clock()
+                self._in_time(began, self.perform_budget)
+                length = meta.get("length")
+                if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
+                    raise ServiceError("retarget_failed")
+                quality = meta["curve_provenance"]["quality"]
+                toe_min = quality["toe_min_cm"]
+                if "target_toe_min_cm" in quality:
+                    toe_min = min(toe_min, quality["target_toe_min_cm"])
+                failures = [("travel", quality["removed_travel_m"] > MAX_TRAVEL_M),
+                            ("floor", toe_min < MIN_TOE_CM)]
+                if "pelvis_min_m" in quality:
+                    failures.append(("pelvis", quality["pelvis_min_m"] < MIN_PELVIS_M and not _LOW_POSE_RE.search(prompt)))
+                checks = [name for name, failed in failures if failed]
+                if not checks:
+                    break
+                if attempt == 0 and accepts_seed and (began + self.perform_budget - self.clock()) > RETARGET_RESERVE + 0.5:
+                    attempt += 1
+                    continue
+                attrs = {"reason": "quality", "checks": checks, "removed_travel_m": quality["removed_travel_m"],
+                         "toe_min_cm": quality["toe_min_cm"], "total_ms": ms_between(began, self.clock())}
+                if "target_toe_min_cm" in quality:
+                    attrs["target_toe_min_cm"] = quality["target_toe_min_cm"]
+                if "pelvis_min_m" in quality:
+                    attrs["pelvis_min_m"] = quality["pelvis_min_m"]
+                self.trace("motion.fallback", trace_id, attrs=attrs, texts=texts)
                 return
             meta_bytes = json.dumps(meta).encode()
             spec = {"behavior_id": f"b-{motion_id}", "type": "perform", "target": None,
@@ -391,10 +426,12 @@ class Performer:
             self.trace("motion.fallback", trace_id, attrs={"reason": refused, "total_ms": ms_between(began, self.clock())},
                        texts=texts)
             return
-        self.trace("motion.published", trace_id,
-                   attrs={"motion_id": motion_id, "behavior_id": spec["behavior_id"],
-                          "generate_ms": ms_between(called, generated), "retarget_ms": ms_between(generated, retargeted),
-                          "total_ms": ms_between(began, self.clock())}, texts=texts)
+        pub_attrs = {"motion_id": motion_id, "behavior_id": spec["behavior_id"],
+                     "generate_ms": ms_between(called, generated), "retarget_ms": ms_between(generated, retargeted),
+                     "total_ms": ms_between(began, self.clock())}
+        if attempt > 0:
+            pub_attrs["retried"] = True
+        self.trace("motion.published", trace_id, attrs=pub_attrs, texts=texts)
 
     def _generate(self, body, began):
         stage, trace_id, checked = "retarget", request_trace(body["request_id"]), {}

@@ -250,6 +250,20 @@ class BoundPromptTest(BindingCase):
         self.assertEqual(bound(card, binding), (card, True))
         self.assertEqual(bound(card, {**binding, "motion": {"driver": "game"}}), (card, "game"))
 
+    def test_motion_service_available_requires_plugin_and_service_url(self):
+        from types import SimpleNamespace
+        from character.binding import bound, motion_service_available
+        card = self.server.characters.load_card("aster")
+        binding = {"motion": {"driver": "generated"}, "persona": {"overrides": {}}}
+        self.assertFalse(motion_service_available(self.server))
+        support.enable_plugins(self, "motion_generation")
+        self.server.motion = SimpleNamespace(service_url=None)
+        self.assertFalse(motion_service_available(self.server))
+        self.assertEqual(bound(card, binding, service_available=False), (card, "game"))
+        self.server.motion.service_url = "http://127.0.0.1:48830"
+        self.assertTrue(motion_service_available(self.server))
+        self.assertEqual(bound(card, binding, service_available=True), (card, True))
+
     def test_a_bound_field_outlives_the_package_translation(self):
         from character.binding import bound
         mine = [{"user": "早", "reply": "早上好。"}]

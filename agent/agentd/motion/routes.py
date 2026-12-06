@@ -1,6 +1,6 @@
 """GET/PUT /motion/settings, POST /motion/test, POST /motions/generate and /motions/try, and GET /motions/<id>/meta|keys|tracks;
 server.motion is the Performer."""
-from character.binding import effective
+from character.binding import effective, motion_service_available
 from motion import performer
 from route_registry import MOTION_FILE_PATH, MOTION_TRACKS_PATH
 
@@ -77,7 +77,7 @@ def route(h, method, path):
         status, reply = motion.settings.update(body)
         if status == 200 and motion.settings.backend != was and h.server.mouth is not None:
             # the motion marker rule is in or out of the prompt from the next turn
-            h.server.mouth.refresh_system(effective(h.server))
+            h.server.mouth.refresh_system(effective(h.server), service_available=motion_service_available(h.server))
         if status == 200:
             motion.prewarm(effective(h.server)["motion"]["driver"])
         h.json(status, reply)

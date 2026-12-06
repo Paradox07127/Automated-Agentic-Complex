@@ -181,6 +181,7 @@ const RAW: Raw[] = [
   ['gsvVariant', 'services', '服务', '合成档位', '快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成'],
   ['svc_tts', 'services', '服务', '语音合成', 'tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 ssh 隧道 本机 命令 启动脚本 日志 令牌 API Key 测试'],
   ['svc_motion', 'services', '服务', '动作服务', 'Kimodo 动作 地址 ssh 隧道 本机 命令 启动脚本 日志'],
+  ['motionBackend', 'services', '服务', '对话实时动作生成', '动作 生成 对话 motion generated'],
   ['motionToken', 'services', '服务', '动作服务令牌', 'Kimodo 动作 令牌 token'],
   ['svc_mocap', 'services', '服务', '动捕服务', '视频 动捕 地址 ssh 隧道 本机 命令 启动脚本 日志'],
   ['mocapToken', 'services', '服务', '动捕服务令牌', '视频 动捕 令牌 token'],

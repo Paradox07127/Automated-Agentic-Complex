@@ -92,7 +92,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(json.loads(body), {'ok': True, 'model': 'Kimodo-SOMA-RP-v1.2', 'device': 'cpu', 'default_steps': 50, 'busy': False,
                                             'half': 'none', 'fast_sampler': False, 'cache_size': 0, 'warm_prompts': 0, 'lora': None, 'format': 'endfield-soma30-npz/v1',
                                             'capabilities': {'effectors': ['LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Hips'],
-                                                             'max_seconds': 10, 'fps': 30}})
+                                                             'max_seconds': 10, 'fps': 30, 'keyframes': False, 'styles': []}})
         status, _, body = self.call('/v1/skeleton')
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), {**FakeBackend.skeleton, 'lora': None})
@@ -140,6 +140,10 @@ class ServerTest(unittest.TestCase):
             {'prompt': 'a', 'seconds': 2, 'constraints': {'root': [{'t': 0, 'x': 0, 'z': 0, 'heading': 0}]}},
             {'prompt': 'a', 'seconds': 2, 'constraints': {'root': [{'t': 3, 'x': 0, 'z': 0}]}},
             {'prompt': 'a', 'seconds': 2, 'constraints': {'effectors': [{'joint': 'Head', 't': 0, 'pos': [0, 1, 0]}]}},
+            {'prompt': 'a', 'seconds': 2, 'style': ''},
+            {'prompt': 'a', 'seconds': 2, 'style': 'x'*65},
+            {'prompt': 'a', 'seconds': 2, 'constraints': {'keyframes': [{'t': 0, 'joints': [[0, 0, 0]], 'rotations': [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]]*J}]}},
+            {'prompt': 'a', 'seconds': 2, 'constraints': {'keyframes': [{'t': 3, 'joints': [[0, 0, 0]]*J, 'rotations': [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]]*J}]}},
             [],
         ]
         for body in bad:
@@ -222,6 +226,26 @@ class ServerTest(unittest.TestCase):
         self.addCleanup(gate.set)
         status, _, reply = self.call('/v1/generate', {'prompt': 'slow', 'seconds': 1})
         self.assertEqual((status, json.loads(reply)), (504, {'error': 'timeout'}))
+
+    def test_keyframes_and_style_capabilities_and_passthrough(self):
+        class FullBackend(FakeBackend):
+            supports_keyframes = True
+            styles = ['anime']
+
+            def generate(self, prompt, frames, seed, steps, root, effectors, keyframes=(), style=None):
+                self.requests.append(dict(prompt=prompt, frames=frames, seed=seed, steps=steps,
+                                          root=root, effectors=effectors, keyframes=keyframes, style=style))
+                return super().generate(prompt, frames, seed, steps, root, effectors)[:3]
+
+        self.start(FullBackend())
+        health = json.loads(self.call('/v1/health')[2])
+        self.assertEqual((health['capabilities']['keyframes'], health['capabilities']['styles']), (True, ['anime']))
+        kf = {'t': 0.5, 'joints': [[0.0, 1.0, 0.0]]*J, 'rotations': [[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]]*J}
+        status, _, _ = self.call('/v1/generate', {'prompt': 'waves', 'seconds': 2, 'seed': 1, 'style': 'anime',
+                                                  'constraints': {'keyframes': [kf]}})
+        self.assertEqual(status, 200)
+        req = self.backend.requests[0]
+        self.assertEqual((req['style'], len(req['keyframes']), req['keyframes'][0]['frame']), ('anime', 1, 15))
 
 
 if __name__ == '__main__':

@@ -8,7 +8,7 @@ import uuid
 from brain import persona
 from character_library import PackageError, package_failure
 from daemon.error_record import exception_detail
-from character.binding import effective
+from character.binding import effective, motion_service_available
 from motion.chooser import MotionChooser, SEEDS
 from infra.localtime import wall
 from voice.voice_provider import NoVoice, unsupported
@@ -105,7 +105,7 @@ class CharacterSwitchMixin:
         if self.mouth_factory is None:
             return None
         mouth = self.mouth_factory(cid)
-        mouth.refresh_system(effective(self, cid))
+        mouth.refresh_system(effective(self, cid), service_available=motion_service_available(self))
         return mouth
 
     def _switch_cut(self):

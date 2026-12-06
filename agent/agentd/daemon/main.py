@@ -544,6 +544,9 @@ def main(secret_store=None):
     server.component_store = ComponentStore(args.component_store or paths.local_support_dir() / "components")
     start_optional(server, "components", server.component_store.clean)
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
+    if mouth is not None:
+        from character.binding import motion_service_available
+        mouth.refresh_system(effective(server), service_available=motion_service_available(server))
     if generation:
         server.motion.prewarm(server.motion.settings.backend if args.character is None else effective(server)["motion"]["driver"])
     if args.character is not None:  # without a character server.state stays None and records nothing

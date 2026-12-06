@@ -243,7 +243,7 @@ function Service({ id, use, record, runtime, ...run }: ServiceProps) {
       {draft.mode !== 'off' && (
         <div className={styles.body}>
           {fields}
-          {id === 'motion' && <MotionTokenRow pending={dirty} />}
+          {id === 'motion' && <MotionTokenRow pending={dirty} configured={record.mode !== 'off'} />}
           {id === 'mocap' && <MocapTokenRow pending={dirty} />}
           {id === 'llm' && <LlmSecretRows pending={dirty} />}
         </div>

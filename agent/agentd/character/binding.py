@@ -30,9 +30,15 @@ def effective(server, cid=None):
     return {"motion": {"driver": "game" if motion is None else motion.settings.backend}, "persona": {"overrides": {}}}
 
 
-def bound(card, binding):
+def motion_service_available(server):
+    """True iff motion_generation is enabled and an external motion service URL is configured."""
+    motion = getattr(server, "motion", None)
+    return plugins.on("motion_generation") and motion is not None and motion.service_url is not None
+
+
+def bound(card, binding, *, service_available=True):
     """(card with binding's persona overrides, render_persona's motion: True for the generated driver while the
-    motion_generation plug-in is on, else "game"); binding None: (card, False)."""
+    motion_generation plug-in is on and a service is connected, else "game"); binding None: (card, False)."""
     if binding is None:
         return card, False
     overrides = binding["persona"]["overrides"]
@@ -40,7 +46,7 @@ def bound(card, binding):
     mine = {key: value for key, value in overrides.items() if key in LOCALIZED}
     if mine:  # localized() would put the package translation, or no examples, over the user's own fields
         card["i18n"] = {code: {**card.get("i18n", {}).get(code, {}), **mine} for code in SUPPORTED if code != BASE_LANGUAGE}
-    return card, binding["motion"]["driver"] == "generated" and plugins.on("motion_generation") or "game"
+    return card, binding["motion"]["driver"] == "generated" and plugins.on("motion_generation") and service_available or "game"
 
 
 def readable(record):

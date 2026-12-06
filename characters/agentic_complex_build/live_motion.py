@@ -111,6 +111,21 @@ class LiveRetarget:
                     Q[f, j] = rotation.compose(rotation.from_rotvec(axis*(share-prev)*(new-old)), Q[f, j]); prev = share
         return Q, float(overshoot)
 
+    def stand_keyframe(self, t_sec):
+        """Standing SOMA-30 keyframe at t_sec grounded to y=0, or None without matching stand reference."""
+        if self.sk is None or not style_retarget.same_skeleton(self.stand, self.sk):
+            return None
+        names = self.sk['names']; parents = self.sk['parents']; neutral = np.asarray(self.sk['neutral_joints'], float)
+        rots = np.asarray([self.stand['rotations'][n] for n in names], float)
+        joints = np.zeros((len(names), 3), float); joints[0] = neutral[0]
+        for k in range(1, len(names)):
+            p = parents[k]
+            joints[k] = joints[p] + rots[p] @ (neutral[k] - neutral[p])
+        foot_idx = self.sk.get('foot_indices') or [i for i, n in enumerate(names) if 'Foot' in n or 'ToeBase' in n]
+        if foot_idx:
+            joints[:, 1] -= float(joints[foot_idx, 1].min())
+        return {'t': float(t_sec), 'joints': joints.tolist(), 'rotations': rots.tolist()}
+
     def clip(self, npz_bytes, motion_id, kind='perform', geometry=None):
         """(meta, keys, tracks) of slot 0 of the npz, named motion_id; tracks is the endfield-generated-tracks/v1
         document, None for perform. geometry is the host's request geometry in rig root coordinates; a sit_loop or
@@ -118,7 +133,7 @@ class LiveRetarget:
         need(kind in KINDS, 'unknown_motion_kind')
         need(kind not in SEATED or self.seat_offset is not None, 'no_seat_anchors')
         xyz, rot, contacts = read_motion(io.BytesIO(npz_bytes), 0, len(self.sk['names']))
-        Q, T, _ = self.convert.bake(xyz, rot, contacts, foot_lock=True)
+        Q, T, bake_info = self.convert.bake(xyz, rot, contacts, foot_lock=True, strip_hips_drift=(kind == 'perform'))
         style_ik = None
         if kind in SEATED: Q = style_retarget.knee_swivel(self.rig, Q, T, style_retarget.SIT_KNEE); style_ik = 'seated-knees'
         if kind == 'turn':
@@ -144,13 +159,18 @@ class LiveRetarget:
             tracks['yaw'] = (-np.degrees(theta)).tolist()
         q, t = self.rig.unity_pose(Q, T)
         q, t = secondary_fit.apply(self.secondary, self.rig_doc, q, t)
+        thigh_nodes = [self.rig.humanoid[bone(side, joint)] for side in ('L', 'R') for joint in ('UpperLeg', 'LowerLeg')]
+        toe_nodes = [self.rig.humanoid[bone(side, 'Toes')] for side in ('L', 'R') if bone(side, 'Toes') in self.rig.humanoid]
+        if not toe_nodes:
+            toe_nodes = [self.rig.humanoid[bone(side, 'Foot')] for side in ('L', 'R')]
+        fk_nodes = list(dict.fromkeys([hips, *thigh_nodes, *toe_nodes]))
+        rotations, positions = self.rig.unity_pose(q, t)  # mirror Unity back to the rig solver's coordinates
+        target_world = self.rig.fk(rotations, positions, fk_nodes)
+        pelvis_min_m = float(target_world[:, hips, 1, 3].min())
+        target_toe_min_cm = float(target_world[:, toe_nodes, 1, 3].min()*100.0)
         window_seated = None
-        if kind == 'window_loop' and geometry is not None:
-            thigh_nodes = [self.rig.humanoid[bone(side, joint)] for side in ('L', 'R')
-                           for joint in ('UpperLeg', 'LowerLeg')]
-            rotations, positions = self.rig.unity_pose(q, t)  # mirror Unity back to the rig solver's coordinates
-            world = self.rig.fk(rotations, positions, thigh_nodes)
-            joints = world[:, thigh_nodes, :, :][..., :3, 3]
+        if kind in ('window_loop', 'sit_loop') and geometry is not None:
+            joints = target_world[:, thigh_nodes, :, :][..., :3, 3]
             window_seated = window_seated_fraction(joints)
             need(window_seated >= WINDOW_SEATED_FRACTION, 'generated_window_pose_did_not_stay_seated')
         seat = None
@@ -161,13 +181,8 @@ class LiveRetarget:
         # Kimodo's ground is y=0.
         toes = [i for i in self.sk['foot_indices'] if self.sk['names'][i].endswith('ToeBase')]
         toe_min = float(xyz[:, toes, 1].min()*100)
-        removed = 0.0
-        if kind == 'perform':
-            # Bake puts the travel on the hips node; its parents are rest-identity, so its local x/z is horizontal.
-            # Only the straight line from frame 0 to the last frame is removed, so the hips keep their sway.
-            net = t[-1, hips, [0, 2]]-t[0, hips, [0, 2]]
-            t[:, hips, [0, 2]] -= np.linspace(0, 1, len(t))[:, None]*net; removed = float(np.hypot(*net))
-        elif kind == 'walk':
+        removed = bake_info['removed_travel_m'] if kind == 'perform' else 0.0
+        if kind == 'walk':
             with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as data: smooth = data['smooth_root_pos'][0].astype(float)
             need(smooth.shape == (F, 3) and np.isfinite(smooth).all(), 'invalid_smooth_root')
             step = smooth-smooth[0]; step[:, 1] = 0
@@ -187,7 +202,8 @@ class LiveRetarget:
                           skeleton_sha256=self.skeleton_sha256, rig_sha256=self.rig_sha256,
                           coordinate_boundary='Kimodo SOMA Y-up RH -> calibrated RH -> Unity mirrorX',
                           secondary_sha256=self.secondary_sha256, removed_travel_m=removed,
-                          quality=dict(removed_travel_m=removed, toe_min_cm=toe_min, hips_excursion_m=excursion),
+                          quality=dict(removed_travel_m=removed, toe_min_cm=toe_min, hips_excursion_m=excursion,
+                                       pelvis_min_m=pelvis_min_m, target_toe_min_cm=target_toe_min_cm),
                           calibration=self.convert.calibration, reference_clip=self.convert.reference_clip,
                           hips='rotation' if ret.hips_from_rotation else 'basis', style_ik=style_ik,
                           seat_anchor=None if seat is None else seat.tolist(), lean_ik_overshoot_m=lean_overshoot)
