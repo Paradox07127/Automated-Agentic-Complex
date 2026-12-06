@@ -190,6 +190,43 @@ class FullCoverTest(WindowSceneCase):
         self.assertEqual(self.post(cap - 0.05, scene([COVER, REAR]))["why"], "full_cover_give_way")
         self.assertEqual(self.post(cap, scene([COVER, REAR]))["why"], "full_cover_front")
 
+    def test_a_give_way_the_renderer_never_answers_ends_by_its_wait(self):
+        self.cover(COVER)  # sent at 0.3, in front at FULL_LIMIT
+        end = 0.3 + window_scene.GIVE_WAY_WAIT
+        waiting = self.post(1.5, scene([COVER, REAR]))
+        self.assertEqual((waiting["covered"]["window_id"], waiting["recheck_s"]), (640, round(end - 1.5, 3)))
+        for at_s in (end + 0.01, 600.0):
+            reply = self.post(at_s, scene([COVER, REAR]))
+            self.assertEqual((reply["mask"], reply["covered"]), ([], None), at_s)
+            self.sp.poll()
+            self.assertFalse(self.sp.window_scene.covering(), at_s)
+            self.assertNotEqual(self.sp.director.level, "give_way", at_s)
+
+    def test_a_turn_back_the_renderer_never_answers_ends_by_its_wait(self):
+        self.walk_in([REAR], 0.0, 240, -1)
+        deep = self.post(0.1, scene([REAR], body=at(270)))
+        self.assertEqual((deep["why"], deep["covered"]["window_id"], deep["recheck_s"]),
+                         ("deep_give_way", 500, window_scene.GIVE_WAY_WAIT))
+        for at_s in (0.11 + window_scene.GIVE_WAY_WAIT, 600.0):
+            reply = self.post(at_s, scene([REAR], body=at(270)))
+            self.assertEqual((reply["mask"], reply["covered"]), ([], None), at_s)
+            self.sp.poll()
+            self.assertNotEqual(self.sp.director.level, "give_way", at_s)
+
+    def test_a_give_way_refused_while_she_is_busy_is_asked_again_once_she_is_free(self):
+        for reason in ("busy", "walking"):
+            with self.subTest(reason=reason):
+                self.setUp()
+                self.cover(COVER, steps=4)
+                self.now = 0.35
+                self.sp.window_scene.body_action("give_way", "refused", 640, reason)
+                reply = self.post(0.5, scene([COVER, REAR]))
+                self.assertEqual((reply["why"], reply["covered"]["window_id"]), ("full_cover_give_way", 640))
+                front = self.post(1.0, scene([COVER, REAR]))
+                self.assertEqual((front["mask"], front["covered"]["window_id"]), ([], 640), "seen, and still asked")
+                self.answer("started", at=2.0)
+                self.assertEqual(self.post(2.1, scene([COVER, REAR]))["covered"]["window_id"], 640)
+
     def test_a_full_cover_far_from_a_clear_spot_brings_her_in_front_at_dwell(self):
         replies = self.cover(FAR)
         self.assertEqual(replies[2]["why"], "full_cover_wait")
@@ -305,6 +342,22 @@ class PartialCoverTest(WindowSceneCase):
         self.assertEqual(replies[3]["why"], "partial_give_way")
         self.assertEqual(replies[0]["recheck_s"], window_scene.PARTIAL_DWELL)
 
+    def test_a_partial_give_way_the_renderer_refused_ended_or_never_answered_is_over_until_the_window_changes(self):
+        front = {"window_id": 640, "generation": 1, "fraction": 0.5}
+        for phase in ("refused", "ended", None):
+            with self.subTest(phase=phase):
+                self.setUp()
+                self.assertEqual(self.partial()[-1]["covered"]["window_id"], 640)
+                if phase is not None:
+                    self.answer(phase, at=0.55)
+                for at_s in (0.6 if phase else 0.31 + window_scene.GIVE_WAY_WAIT, 600.0):
+                    reply = self.post(at_s, scene([window(640, 0, 0, 200, 800)], play=False, front=front))
+                    self.assertEqual(reply["covered"], None, at_s)
+                    self.sp.poll()
+                    self.assertNotEqual(self.sp.director.level, "give_way", at_s)
+                moved = self.post(601.0, scene([window(640, 10, 0, 200, 800)], play=False, front=front))
+                self.assertEqual(moved["covered"]["window_id"], 640, "a window that moved is asked again")
+
     def test_partial_cover_waits_for_typing(self):
         self.typing(True)
         self.assertTrue(all(r["covered"] is None for r in self.partial()))
@@ -368,6 +421,22 @@ class DepthTest(WindowSceneCase):
         self.post(0.0, scene([REAR], body=at(165)))  # out of reach of its left side at x 240
         crossed = self.post(0.1, scene([REAR], body=at(245)))
         self.assertEqual((crossed["why"], crossed["mask"]), ("behind", [500]))
+
+    def test_her_standing_sway_is_no_walk_toward_a_side(self):
+        for n in range(3):
+            self.post(n * 0.1, scene([REAR], body=at(185)))
+        swayed = self.post(0.3, scene([REAR], body=at(187)))
+        self.assertEqual((swayed["why"], swayed["mask"]), ("rest", []))
+        step = self.post(0.4, scene([REAR], body=at(195)))
+        self.assertEqual((step["why"], step["mask"]), ("behind", [500]), "small steps toward it add up")
+
+    def test_a_window_she_turned_back_from_stays_held_while_she_is_out_of_its_reach(self):
+        self.walk_in([REAR], 0.0, 240, -1)
+        self.post(0.1, scene([REAR], body=at(270)))  # 0.8 of her behind it
+        self.post(0.2, scene([REAR], body=at(130)))
+        self.post(5.0, scene([], body=at(0)))  # out of reach: the scene leaves it out
+        back = self.walk_in([REAR], 6.0, 240, -1)
+        self.assertEqual([(r["why"], r["mask"]) for r in back], [("rest", [])] * 3)
 
     def test_standing_beside_a_window_she_did_not_cross_leaves_her_in_front(self):
         self.post(-0.1, scene([REAR], body=at(140)))
@@ -551,6 +620,12 @@ class ClimbTest(WindowSceneCase):
         self.assertIsNone(self.sp.director._window_climb)
         self.post(5, None)
         self.assertIsNone(self.sp.director._window_climb)
+
+    def test_a_window_s_state_changes_with_its_exposed_sides(self):
+        self.post(0.0, scene([REAR_UNDER]))
+        hidden = self.sp.window_scene.state(500)
+        self.post(0.1, scene([REAR]))
+        self.assertNotEqual(self.sp.window_scene.state(500), hidden)
 
     def test_switches_reduce_motion_and_window_push_pass_check_switches(self):
         good = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}

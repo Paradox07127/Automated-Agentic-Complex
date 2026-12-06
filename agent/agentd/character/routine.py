@@ -124,10 +124,10 @@ class Routine:
         self.plan = None  # {name, act, since, until} of what she does now
         self._recent = deque(maxlen=RECENT)
         self._held = None  # {name, until, cause} of the guard or fly the hard schedule started, while it holds
-        self._raised = {}  # guard or fly -> the run (a tool run, a game, a busy run) that raised it
+        self._raised = {}  # cause (tool_run, gaming, fly) -> the run (a tool run, a game, a busy run) that raised one
         self._at = None
         self._treat = None  # clock time a celebration offered a tea break
-        self._undo = None  # (needs, recent, treat) before the last activity started, which withdraw() restores
+        self._undo = None  # (needs, recent, treat) before the last activity started, which _withdraw() restores
         self._lock = threading.Lock()
 
     def advance(self, now, sitting, away=False, rate=1.0):
@@ -145,6 +145,8 @@ class Routine:
                 energy = self._energy(now)
                 if time.localtime(now).tm_hour in YAWN_HOURS or energy < TIRED:
                     needs["drowsy"] = _clamp(needs["drowsy"] + DROWSY_RATE * (1.0 - energy) * minutes)
+                else:
+                    needs["drowsy"] = 0.0  # rested by day: no yawn left over from the night
                 self.share = self.share * keep + (1.0 - keep) * float(sitting)
             self._at = now if self._at is None else max(self._at, now)
 
@@ -191,11 +193,21 @@ class Routine:
             if self.plan is None or name is not None and self.plan["name"] != name:
                 return
             if now <= self.plan["since"] and self._undo is not None:
-                needs, recent, self._treat = self._undo
-                self.needs, self._recent = needs, deque(recent, maxlen=RECENT)
-                self.plan = self._undo = None
+                self._withdraw()
             else:
                 self.plan = None
+
+    def withdraw(self, name):
+        """Activity name, the one she does now, never ran (its behavior was refused or blocked): her needs and recent
+        ones are as before its draw."""
+        with self._lock:
+            if self.plan is not None and self.plan["name"] == name and self._undo is not None:
+                self._withdraw()
+
+    def _withdraw(self):
+        needs, recent, self._treat = self._undo
+        self.needs, self._recent = needs, deque(recent, maxlen=RECENT)
+        self.plan = self._undo = None
 
     def after_celebration(self, now):
         with self._lock:
@@ -216,8 +228,8 @@ class Routine:
                 self.plan = None
             busy = state in BUSY
             pick = None
-            if facts.get("scene") != "gaming" and self._raised.get("guard") == ("gaming",):
-                del self._raised["guard"]  # the game is over: the next one may raise a guard
+            if facts.get("scene") != "gaming":
+                self._raised.pop("gaming", None)  # the game is over: the next one may raise a guard
             if facts["pending"]:
                 pick = "wait", "pending"
             elif facts["presence"] == "active" and not seated and not needs:
@@ -238,9 +250,11 @@ class Routine:
         else None."""
         calm = not any(facts.get(k) for k in NO_INTERRUPT)
         gaming = facts.get("scene") == "gaming"
+        # a game shows fullscreen: its guard needs the rest of the zone calm
+        game = gaming and not any(facts.get(k) for k in NO_INTERRUPT if k != "fullscreen")
         held = self._held
         if held is not None:
-            if now < held["until"] and ((calm or gaming) if held["name"] == "guard" else (busy and calm)) \
+            if now < held["until"] and ((calm or game) if held["name"] == "guard" else (busy and calm)) \
                     and offers(held["name"]):
                 return held["name"], held["cause"]
             self._held = None
@@ -250,11 +264,10 @@ class Routine:
         if not start:
             return None
         since = facts.get("tool_since")
-        tool = facts["focus_state"] == "running_tool" and since is not None and now - since >= GUARD_TOOL_AFTER and calm
-        run = ("gaming",) if gaming else ("tool_run", since)
-        if (gaming or tool) and offers("guard") and self._raised.get("guard") != run:
-            cause = "gaming" if gaming else "tool_run"
-            self._raised["guard"] = run
+        tool = since is not None and now - since >= GUARD_TOOL_AFTER and calm  # since is set only while a tool runs
+        cause, run = ("gaming", True) if gaming else ("tool_run", since)
+        if (game or tool) and offers("guard") and self._raised.get(cause) != run:
+            self._raised[cause] = run
             self._held = {"name": "guard", "until": now + self.rng.uniform(*GUARD_FOR), "cause": cause}
             return "guard", cause
         since = facts["busy_since"]

@@ -169,6 +169,32 @@ class GuardTest(unittest.TestCase):
                 names = self.run_tool(Routine(rng=random.Random(4)), local(15), routine.FLY_AFTER + 30, **over)
                 self.assertFalse({"guard", "fly"} & set(names))
 
+    def test_a_long_tool_run_raises_a_guard_while_her_body_still_shows_the_thinking_before_it(self):
+        start = local(15)
+        shown = facts(focus_state="thinking", busy_since=start, tool_since=start)
+        self.assertEqual(Routine(rng=random.Random(4)).hard(start + routine.GUARD_TOOL_AFTER, shown, False, ANY),
+                         ("guard", "tool_run"))
+
+    def test_no_game_guard_starts_or_holds_while_the_user_types_or_meets(self):
+        start = local(15)
+        for over in ({"typing": True}, {"meeting": True}):
+            with self.subTest(over=over):
+                game = facts(scene="gaming", fullscreen=True)
+                self.assertIsNone(Routine(rng=random.Random(4)).hard(start, {**game, **over}, False, ANY))
+                r = Routine(rng=random.Random(4))
+                self.assertEqual(r.hard(start, game, False, ANY), ("guard", "gaming"))
+                self.assertIsNone(r.hard(start + 1, {**game, **over}, False, ANY))
+
+    def test_a_game_does_not_free_the_tool_run_it_interrupted_for_another_guard(self):
+        start, r, guard = local(15), Routine(rng=random.Random(4)), lambda name: name == "guard"
+        tool = facts(focus_state="running_tool", busy_since=start, tool_since=start)
+        now = start + routine.GUARD_TOOL_AFTER
+        self.assertEqual(r.hard(now, tool, False, guard), ("guard", "tool_run"))
+        now += routine.GUARD_FOR[1]
+        self.assertEqual(r.hard(now, {**tool, "scene": "gaming"}, False, guard), ("guard", "gaming"))
+        now += routine.GUARD_FOR[1]
+        self.assertEqual(r.hard(now, tool, False, guard), ("think", "session_busy"), "one guard per tool run")
+
     def test_a_session_done_offers_tea(self):
         r = Routine(rng=random.Random(5))
         Behavior(lambda a, m: None, clock=lambda: local(15), routine=r).event("session_done")
@@ -261,6 +287,30 @@ class HardScheduleTest(unittest.TestCase):
         name, _, duration = r.choose(now, KINDS, {"activity": "editing_code", "working": False})
         r.end(now + duration, name)
         self.assertEqual(r.recent(), [name])
+
+    def test_an_activity_whose_behavior_was_refused_never_ran(self):
+        r, now = Routine(rng=random.Random(3)), local(9)
+        r.advance(now, False)
+        needs = dict(r.needs)
+        name, _, _ = r.choose(now, KINDS, {"activity": "editing_code", "working": False})
+        r.withdraw(name)
+        self.assertEqual((r.plan, r.recent(), r.needs), (None, [], needs))
+        name, _, _ = r.choose(now, KINDS, {"activity": "editing_code", "working": False})
+        r.withdraw("guard" if name != "guard" else "tea")
+        self.assertEqual(r.recent(), [name], "only the activity she does now")
+
+    def test_drowsiness_from_the_night_is_gone_by_a_lively_morning(self):
+        r = Routine(rng=random.Random(3))
+        r.advance(local(1), False, away=True)
+        r.advance(local(3), False, away=True)
+        self.assertGreater(r.needs["drowsy"], 0.5)
+        r.advance(local(11), False)
+        self.assertGreaterEqual(routine.energy_now(None, local(11)), routine.TIRED)
+        self.assertIsNone(r.urge(False), "no yawn at eleven with her energy up")
+        tired = Routine(rng=random.Random(3), state=types.SimpleNamespace(snapshot=lambda: {"energy": 0.1}))
+        tired.advance(local(11), False)
+        tired.advance(local(12), False)
+        self.assertGreater(tired.needs["drowsy"], 0, "tired by day she still grows drowsy")
 
 
 class ActivityTest(unittest.TestCase):
