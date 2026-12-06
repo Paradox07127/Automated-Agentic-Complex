@@ -77,9 +77,9 @@ def main():
     try:
         if args.command == "install":
             library = Library(args.library)
-            doc = library.import_path(args.source, replace=args.replace, repair=args.repair,
-                                      progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
-            result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
+            doc, lost = library.import_path(args.source, replace=args.replace, repair=args.repair,
+                                            progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
+            result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=lost)
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
@@ -119,7 +119,7 @@ def main():
             stripped = imported(Package(args.source))
             if stripped:
                 with tempfile.TemporaryDirectory(prefix="endfield-export-") as temporary:
-                    export_package(strip(args.source, Path(temporary) / "package", stripped, bump=False).root, args.output)
+                    export_package(strip(args.source, Path(temporary) / "package", stripped, local=False).root, args.output)
             else: export_package(args.source, args.output)
             result = dict(file=str(args.output), stripped_appearances=stripped)
         else:

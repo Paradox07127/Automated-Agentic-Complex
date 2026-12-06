@@ -44,9 +44,11 @@ export type CharacterSwitchResult = { ok: true } | { ok: false; stage: 'prepare'
 /** A package's relation to the installed package of its id (character_tool `check`). */
 export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
 
-/** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name. */
+/** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name.
+ *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id. */
 export type PackageCandidate = { index: number; source: string; file: string } & (
-  | { id: string; name: string; incomingVersion: string; installedVersion: string | null; relation: PackageRelation }
+  | { id: string; name: string; incomingVersion: string; installedVersion: string | null; relation: PackageRelation;
+    installedImports: { outfits: number; motions: number } }
   | { error: string }
 );
 
@@ -63,6 +65,8 @@ export interface PackageOutcome {
   id: string | null;
   outcome: 'installed' | 'skipped' | 'failed';
   reason?: string;
+  /** An installed one's: the names of the replaced package's imports it could not take. */
+  notCarriedOver?: string[];
 }
 
 /** `reason` when nothing ran: a stale token, a running switch or import, a missing library or component. */

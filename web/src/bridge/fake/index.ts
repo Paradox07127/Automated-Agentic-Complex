@@ -192,14 +192,16 @@ const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 2
  *  an install reports as Electron does and leaves the fake roster as it is. */
 function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean): CharacterOps['importPackage'] {
   const folder = '/Users/demo/Downloads/角色';
+  const none = { outfits: 0, motions: 0 };
   const candidates: PackageCandidate[] = [
     { index: 0, source: `${folder}/aurora.endfield-character`, file: 'aurora.endfield-character', id: 'aurora', name: '示例丁',
-      incomingVersion: '1.0.0', installedVersion: null, relation: 'new' },
-    { index: 1, source: `${folder}/si`, file: 'si', id: 'si', name: '示例乙', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer' },
+      incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: none },
+    { index: 1, source: `${folder}/si`, file: 'si', id: 'si', name: '示例乙', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
+      installedImports: { outfits: 2, motions: 1 } },
     { index: 2, source: `${folder}/cedar.endfield-character`, file: 'cedar.endfield-character', id: 'cedar', name: '示例丙',
-      incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same' },
+      incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same', installedImports: none },
     { index: 3, source: `${folder}/voice_a.endfield-character`, file: 'voice_a.endfield-character', id: 'voice_a', name: '示例甲',
-      incomingVersion: '1.0.3', installedVersion: '1.1.0', relation: 'older' },
+      incomingVersion: '1.0.3', installedVersion: '1.1.0', relation: 'older', installedImports: none },
     { index: 4, source: `${folder}/notes.endfield-character`, file: 'notes.endfield-character', error: 'missing_character_definition' },
   ];
   let token: string | null = null;

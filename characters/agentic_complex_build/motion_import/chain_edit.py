@@ -18,7 +18,7 @@ import native_bundle
 from ..common import canonical_json, sha256_bytes
 from ..motion_families import chain_timing, check_families, pooled
 from ..motion_graph import FILE as GRAPH, pack_graph, policy_chain, text
-from ..package_copy import bump_patch, finish, new_output, staged
+from ..package_copy import finish, local_change, new_output, staged
 from ..pose_family import SCHEMA as POSE_FAMILIES
 from .edit import EDIT_SCHEMA, write_document
 
@@ -181,7 +181,7 @@ def chain_package(package_root, output, proposal):
         native_bundle.prune(runtime, native)
         write_json(native_path, native); native_bundle.verify(runtime)
         definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
-        definition['version'] = bump_patch(definition['version'])
+        local_change(definition, package)
         report = dict(schema=EDIT_SCHEMA, character=package.id, op='chain', edits=proposal['edits'], previous_version=package.version)
         write_json(stage/'provenance'/('edit-'+sha256_bytes(canonical_json(report))[:16]+'.json'), report)
         finish(stage, definition, output)

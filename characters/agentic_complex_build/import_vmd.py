@@ -22,7 +22,7 @@ from character_library import Package, Library, read_json, write_json, need, exp
 import native_bundle
 from resource_store import digest
 from .common import canonical_json, clip_name, new_clip_name, reference as ref, sha256_bytes
-from .package_copy import bump_patch, finish, new_output, publish_generation, staged
+from .package_copy import finish, local_change, new_output, publish_generation, staged
 from .stance import stances
 from .motion_import.edit import write_document
 from .motion_import.take import MAX_SECONDS, VMD_SCHEMA
@@ -611,7 +611,7 @@ def install_clips(package,output,clips,report_name,report):
         native_bundle.prune(runtime,native)
         write_json(native_path,native);native_bundle.verify(runtime)
         definition['components']['render']['native_bundle']=dict(file=package.native_ref['file'])
-        definition['version']=bump_patch(definition['version'])
+        local_change(definition,package)
         report=report(installed,digest(archive_path.parent/archive['rig']['file'])==archive['rig']['sha256'])
         write_json(stage/'provenance'/(report_name+'.json'),report)
         finish(stage,definition,output)

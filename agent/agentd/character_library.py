@@ -190,6 +190,8 @@ class Package:
         need(isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
         need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
         self.id, self.version = d["id"], d["version"]
+        # A local change's: the sha256 of the published character.json it derives from; None for a published package.
+        self.base_sha256 = d.get("base_sha256")
         display = d.get("display")
         names = display.get("name") if isinstance(display, dict) else None
         need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
@@ -555,7 +557,7 @@ class Library:
     def check(self, source):
         """What installing the package folder or archive at source would do, read from its character.json alone; nothing is
         extracted or written. relation is new, newer, older, same, same_version_different_content or damaged to the installed
-        package."""
+        package; installed_imports holds its import_counts, none for no or a damaged package."""
         source = Path(source)
         if source.is_dir():
             with (source / "character.json").open("rb") as stream:
@@ -583,12 +585,25 @@ class Library:
         definition_sha = hashlib.sha256(data).hexdigest()
         if damaged is not None: relation = "damaged"
         elif installed is None: relation = "new"
-        elif installed.sha256 == definition_sha: relation = "same"
+        # The installed package, or the published one a local change of it derives from: the user's imports stay.
+        elif definition_sha in (installed.sha256, installed.base_sha256): relation = "same"
         elif installed.version == incoming: relation = "same_version_different_content"
         else: relation = "newer" if version_key(incoming) > version_key(installed.version) else "older"
         installed_version = damaged.name.split('-', 1)[0] if damaged is not None else installed.version if installed else None
+        outfits, motions = self.import_counts(installed) if installed is not None else (0, 0)
         return dict(id=d["id"], name=names.get("zh-Hans") or names[sorted(names)[0]], incoming_version=incoming,
-                    installed_version=installed_version, relation=relation)
+                    installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions))
+
+    def import_counts(self, package):
+        """(outfits, motions): the user's live imports of package's character in this library; a shared MMD dance counts once
+        package has it baked."""
+        def live(path, key):
+            return [entry for entry in read_json(path)[key] if entry["removed_at"] is None] if path.exists() else []
+        outfits = live(self.root / "outfit-imports" / package.id / "imports.json", "imports")
+        takes = live(self.root / "motion-imports" / package.id / "imports.json", "imports")
+        baked = {read_json(path)["action"] for path in (package.root / "provenance").glob("vmd-*.json")}
+        dances = [entry for entry in live(self.root / "mmd-library" / "index.json", "entries") if entry["id"] in baked]
+        return len(outfits), len(takes) + len(dances)
 
     def import_path(self, source, progress=None, replace=False, repair=False):
         # progress(stage, fraction): called as each stage begins; fraction is its share of the whole import, by measured time.
@@ -619,6 +634,7 @@ class Library:
     def install(self, source, progress=None, verified=None, replace=False, repair=False):
         # verified: source's Package, read from a private stage nothing else writes.
         # replace: the installed package of the same ID gives way to this one, whatever its version; without it that ID is refused.
+        # Returns the catalog snapshot and the names of the replaced package's imports that could not be grafted onto this one.
         package = verified or Package(source)
         self.root.mkdir(parents=True, exist_ok=True)
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
@@ -633,13 +649,15 @@ class Library:
             old, retained = self._survivors(before, target)
             if current is not None:
                 old.append(current)
-                if current.sha256 == package.sha256: return before
+                if current.sha256 == package.sha256: return before, []
                 need(replace or current.version != package.version, "same_version_different_content")
                 need(replace, "character_installed_requires_replace")
             if damaged is not None:
                 need(replace, 'character_installed_requires_replace')
                 # Nothing in the damaged generation can serve as canonical bytes for its replacement.
                 self.resources = ResourceRepository()
+            # The previous package with the user's imports stays until they are grafted onto this one.
+            carry = current is not None and any(self.import_counts(current))
             for existing in old:
                 if existing.id not in retained: self.resources.register(existing.root)
             if progress: progress("write", 0.6)
@@ -651,8 +669,17 @@ class Library:
                 self.discard_uninstall(package.id)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             previous = damaged if damaged is not None else current.root if current is not None else None
-            if previous is not None: shutil.rmtree(previous, ignore_errors=True)
-            return snapshot
+            if previous is not None and not carry: shutil.rmtree(previous, ignore_errors=True)
+            if not carry: return snapshot, []
+        # reapply publishes through upgrade, which takes the library lock again.
+        import distribution_seed
+        work = Path(tempfile.mkdtemp(prefix=".install-", dir=self.root))
+        try: failures = distribution_seed.reapply(self, next(p for p in packages if p.id == package.id), current, work)
+        finally:
+            shutil.rmtree(work, ignore_errors=True); shutil.rmtree(current.root, ignore_errors=True)
+        index = self.root / "outfit-imports" / package.id / "imports.json"
+        outfits = {entry["appearance"]: entry["name"] for entry in read_json(index)["imports"]} if index.exists() else {}
+        return self.snapshot(), [outfits.get(record, record) if kind == "outfit" else record["title"] for (kind, record), _ in failures]
 
     def remove(self, character, cleanup=None, *, damaged=False):
         """Publish the catalog without character and delete its package; the default moves to another character."""
@@ -687,7 +714,8 @@ class Library:
             return snapshot
 
     def upgrade(self, source):
-        """Publish a higher version of an installed character built from its current package, under the same catalog path.
+        """Publish a higher version of an installed character built from its current package, or a local change of the installed
+        package (package_copy.local_change) at its version, under the same catalog path.
 
         The base package directory stays on disk until the shell removes it at the next app launch.
         """
@@ -698,7 +726,9 @@ class Library:
             target = next((entry for entry in before["characters"] if entry["id"] == package.id), None)
             need(target is not None, "unknown_character")
             current = self.load_entry(target)
-            need(version_key(package.version) > version_key(current.version), "upgrade_requires_higher_version")
+            local = package.base_sha256 is not None and package.base_sha256 == (current.base_sha256 or current.sha256)
+            need(local and package.version == current.version or version_key(package.version) > version_key(current.version),
+                 "upgrade_requires_higher_version")
             old, retained = self._survivors(before, target)
             old.append(current)
             for existing in old:

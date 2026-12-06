@@ -38,6 +38,15 @@ def bump_patch(version):
     return f'{major}.{minor}.{patch+1}'
 
 
+def local_change(definition, package):
+    """Make definition, package's character.json as a user change rewrites it, a local change of package: package's version, the
+    base_sha256 of the published package package derives from, and previous_sha256, package's own, which tells each change's
+    character.json from the last one's."""
+    definition['version'] = package.version
+    definition['base_sha256'] = package.base_sha256 or package.sha256
+    definition['previous_sha256'] = package.sha256
+
+
 def finish(stage, definition, output):
     """Write definition, without the inventory older packages carry, as stage's character.json, load the package and rename
     stage to output."""

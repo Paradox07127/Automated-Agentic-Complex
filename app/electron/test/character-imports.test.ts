@@ -784,9 +784,9 @@ function batch(f: Fixture) {
   const dir = join(f.dir, 'batch');
   const x = join(f.dir, 'x.endfield-character'), notes = join(f.dir, 'notes.txt');
   const sources = [join(dir, 'a.endfield-character'), join(dir, 'b'), join(dir, 'd.endfield-character'), x, notes];
-  const row = (id: string, name: string, incoming: string, installed: string | null, relation: string) =>
-    ({ id, name, incoming_version: incoming, installed_version: installed, relation });
-  const rows = [row('aster', '阿斯特', '1.0.0', null, 'new'), row('si', '斯', '1.2.116', '1.2.105', 'newer'),
+  const row = (id: string, name: string, incoming: string, installed: string | null, relation: string, outfits = 0) =>
+    ({ id, name, incoming_version: incoming, installed_version: installed, relation, installed_imports: { outfits, motions: 0 } });
+  const rows = [row('aster', '阿斯特', '1.0.0', null, 'new'), row('si', '斯', '1.2.116', '1.2.105', 'newer', 2),
     row('cedar', '陈', '1.0.0', '1.0.0', 'same'), row('birch', '桦', '0.9.0', '1.0.0', 'older'), { error: 'unsupported_package_file' }];
   const listed: Record<string, unknown>[] = rows.map((r, i) => ({ source: sources[i], ...r }));
   const check = (): ToolResult => ({ status: 0, stderr: '', last: JSON.stringify(listed) });
@@ -807,10 +807,14 @@ test('character.importPackage check: a folder\'s packages and the picked files, 
     assert.equal(reply.ok, true);
     assert.equal(typeof reply.token, 'string');
     assert.deepEqual(reply.candidates, [
-      { index: 0, source: b.sources[0], file: 'a.endfield-character', id: 'aster', name: '阿斯特', incomingVersion: '1.0.0', installedVersion: null, relation: 'new' },
-      { index: 1, source: b.sources[1], file: 'b', id: 'si', name: '斯', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer' },
-      { index: 2, source: b.sources[2], file: 'd.endfield-character', id: 'cedar', name: '陈', incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same' },
-      { index: 3, source: b.x, file: 'x.endfield-character', id: 'birch', name: '桦', incomingVersion: '0.9.0', installedVersion: '1.0.0', relation: 'older' },
+      { index: 0, source: b.sources[0], file: 'a.endfield-character', id: 'aster', name: '阿斯特', incomingVersion: '1.0.0', installedVersion: null, relation: 'new',
+        installedImports: { outfits: 0, motions: 0 } },
+      { index: 1, source: b.sources[1], file: 'b', id: 'si', name: '斯', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
+        installedImports: { outfits: 2, motions: 0 } },
+      { index: 2, source: b.sources[2], file: 'd.endfield-character', id: 'cedar', name: '陈', incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same',
+        installedImports: { outfits: 0, motions: 0 } },
+      { index: 3, source: b.x, file: 'x.endfield-character', id: 'birch', name: '桦', incomingVersion: '0.9.0', installedVersion: '1.0.0', relation: 'older',
+        installedImports: { outfits: 0, motions: 0 } },
       { index: 4, source: b.notes, file: 'notes.txt', error: 'unsupported_package_file' },
     ]);
     f.picks = [[]];
@@ -859,6 +863,23 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
       state('package', '第 2/2 个：斯', 'reload', 1), IDLE]);
     assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items }), { ok: false, reason: '识别结果已失效，请重新导入' });
     assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0 }] }), err('bad_args', 'character.importPackage'));
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.importPackage install: an installed package names the imports of the replaced one it could not take', async () => {
+  const f = fixture();
+  try {
+    const b = batch(f);
+    f.tool = (_script, args) => (args[0] === 'check' ? b.check()
+      : { last: JSON.stringify({ revision: 'r', ids: ['si'], not_carried_over: ['雨衣', '跳舞'] }), status: 0, stderr: '' });
+    f.picks = [[b.dir, b.x, b.notes]];
+    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+    const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 1, replace: true }] }) as
+      { results: { id: string | null; outcome: string; notCarriedOver?: string[] }[] };
+    assert.deepEqual(reply.results.find((r) => r.id === 'si'),
+      { index: 1, source: b.sources[1], name: '斯', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'] });
   } finally {
     await f.done();
   }

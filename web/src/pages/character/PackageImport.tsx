@@ -18,6 +18,12 @@ const NOTE: Partial<Record<PackageRelation, string>> = {
   older: '比已装版本旧', same_version_different_content: '版本相同、内容不同', damaged: '已安装的角色包损坏',
 };
 
+/** What replacing the installed package keeps of the user's imports; null when they imported nothing into it. */
+const importsNote = ({ outfits, motions }: { outfits: number; motions: number }) => {
+  const parts = [outfits > 0 ? `${outfits} 套服装` : null, motions > 0 ? `${motions} 个动作` : null].filter((p) => p !== null);
+  return parts.length > 0 ? `你导入的 ${parts.join('、')}会装到新版本上` : null;
+};
+
 /** Whether a package has the 覆盖 switch: one whose id is installed in another form. */
 const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
 
@@ -60,7 +66,8 @@ export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialog
       <ul className={styles.list} aria-label="角色包">
         {candidates.map((c) => {
           const name = 'error' in c ? c.file : c.name;
-          const note = 'error' in c ? null : NOTE[c.relation];
+          const kept = replaceable(c) && replace[c.index] === true && !('error' in c) ? importsNote(c.installedImports) : null;
+          const note = 'error' in c ? null : [NOTE[c.relation], kept].filter(Boolean).join('；');
           const action = !('error' in c) && c.relation === 'damaged' ? '修复' : '覆盖';
           return (
             <li key={c.index} className={styles.row} data-package={c.index} data-relation={'error' in c ? 'error' : c.relation}>
@@ -111,9 +118,10 @@ export function usePackageImport(toast: Toast, onRosterChanged: (installed: stri
       const failed = unfinished.filter((x) => x.reason !== CATALOG_SYNC_UNCONFIRMED);
       const pendingCount = pending.length > 0 ? `、同步待确认 ${pending.length}` : '';
       const details = unfinished.map((x) => `；${x.name}：${x.reason === CATALOG_SYNC_UNCONFIRMED ? CATALOG_SYNC_WARNING : packageReason(x.reason)}`);
-      const sum = `成功 ${count('installed')}、跳过 ${count('skipped')}、失败 ${failed.length}${pendingCount}${details.join('')}`;
+      const lost = r.results.flatMap((x) => x.notCarriedOver ?? []).map((name) => `；「${name}」没能装到新版本上`);
+      const sum = `成功 ${count('installed')}、跳过 ${count('skipped')}、失败 ${failed.length}${pendingCount}${details.join('')}${lost.join('')}`;
       if (failed.length > 0) toast(sum, { severity: 'danger', persistent: true });
-      else if (pending.length > 0) toast(sum, { severity: 'warning', persistent: true });
+      else if (pending.length > 0 || lost.length > 0) toast(sum, { severity: 'warning', persistent: true });
       else toast(sum);
     }, unanswered);
   const start = (folder = false) =>

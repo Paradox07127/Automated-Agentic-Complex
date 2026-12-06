@@ -318,14 +318,18 @@ const PROMPT_MAX = 300;
 /** character_tool `check`'s relation of a package to the installed one of its id. */
 export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
 
+/** The user's live outfit and motion imports in the installed package of a candidate's id (`character_tool check`'s `installed_imports`). */
+type InstalledImports = { outfits: number; motions: number };
+
 /** One package found by `character_tool check`. */
 type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
-  installedVersion: string | null; relation: PackageRelation } | { error: string });
+  installedVersion: string | null; relation: PackageRelation; installedImports: InstalledImports } | { error: string });
 
 /** A candidate after `character.importPackage({step: 'install'})`: `reason` is `not_selected`, `same` or `not_replaced` for a
- *  skipped one, the tool's failure for a failed one. */
+ *  skipped one, the tool's failure for a failed one. `notCarriedOver` names the imports of the replaced package an installed
+ *  one could not take. */
 export interface PackageOutcome { index: number; source: string; name: string; id: string | null;
-  outcome: 'installed' | 'skipped' | 'failed'; reason?: string; detail?: string }
+  outcome: 'installed' | 'skipped' | 'failed'; reason?: string; detail?: string; notCarriedOver?: string[] }
 
 /** character_tool exited non-zero; `stderr` is what it printed. */
 class ToolError extends Error {
@@ -367,13 +371,19 @@ const detailField = (f: { detail?: string | undefined }): { detail?: string } =>
 /** character_tool `check`'s rows, one per package it found among the picked paths. */
 function checkedPackages(line: string): PackageCandidate[] {
   const rows = JSON.parse(line) as ({ source: string; error: string } | { source: string; id: string; name: string; incoming_version: string;
-    installed_version: string | null; relation: PackageRelation })[];
+    installed_version: string | null; relation: PackageRelation; installed_imports: InstalledImports })[];
   return rows.map((row, index) => {
     const source = row.source, file = basename(source);
     if ('error' in row) return { index, source, file, error: row.error };
-    const { id, name, incoming_version: incomingVersion, installed_version: installedVersion, relation } = row;
-    return { index, source, file, id, name, incomingVersion, installedVersion, relation };
+    const { id, name, incoming_version: incomingVersion, installed_version: installedVersion, relation, installed_imports: installedImports } = row;
+    return { index, source, file, id, name, incomingVersion, installedVersion, relation, installedImports };
   });
+}
+
+/** The names `character_tool install`'s result line gives of the replaced package's imports it could not carry onto the new one. */
+function notCarriedOver(line: string): string[] {
+  const names = resultLine(line, 'character_tool').not_carried_over;
+  return Array.isArray(names) ? names.filter((name): name is string => typeof name === 'string') : [];
 }
 
 /** agentd refused a voice pack, or its result line says it failed: `reason` is the line's `error` or agentd's error code. */
@@ -650,6 +660,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         else if (step !== 'install') results.push({ ...base, outcome: 'skipped', reason: step! });
         else {
           const i = todo.indexOf(c), replace = c.relation !== 'new';
+          let lost: string[] = [];
           try {
             await imports(ctx).tracker.run('package', `第 ${i + 1}/${todo.length} 个：${c.name}`, async (progress) => {
               const before = catalogEntries(catalog);
@@ -660,11 +671,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
                 const published = publishedDespiteError(catalog, reply, before, c.id, false);
                 throw new ToolError(reply.stderr, published ? c.id : null);
               }
+              lost = notCarriedOver(reply.last);
               installed += 1;
               if (c.relation === 'damaged') { repaired.push(c.id); damaged.delete(c.id); }
               if (replace) replaced.push(c.id);
             }, () => (i === todo.length - 1 ? finish() : Promise.resolve()));
-            results.push({ ...base, outcome: 'installed' });
+            results.push({ ...base, outcome: 'installed', ...(lost.length > 0 ? { notCarriedOver: lost } : {}) });
           } catch (e) {
             if (!(e instanceof ToolError)) results.push({ ...base, outcome: 'failed', reason: e instanceof Error ? e.message : String(e) });
             else {

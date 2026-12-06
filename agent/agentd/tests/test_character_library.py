@@ -1,6 +1,7 @@
 """Character package helpers other tests build fixtures with, and the package's path security boundary."""
 import hashlib
 import json
+import shutil
 import subprocess
 from pathlib import Path, PureWindowsPath
 import sys
@@ -9,7 +10,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_library import Library, PackageError, write_json, relative
+from character_library import Library, Package, PackageError, read_json, write_json, relative
 
 
 def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, vulkan=False, pool=(), metallib=False,
@@ -87,6 +88,33 @@ def text_fixture(root, cid="aide", *, personality="brief"):
     return doc
 
 
+def published(root, version="1.0.0", snapshot="fixture-v1"):
+    """fixture's package at version, its character.json told apart by its source snapshot; returns root."""
+    fixture(root)
+    doc = json.loads((root / "character.json").read_text(encoding="utf-8"))
+    doc["version"] = version; doc["source_identity"]["snapshot"] = snapshot
+    write_json(root / "character.json", doc)
+    return root
+
+
+def with_imported(root, appearance):
+    """Adds an imported appearance to the pack of fixture's package at root."""
+    path = root / "runtime/pack.json"
+    pack = json.loads(path.read_text(encoding="utf-8"))
+    pack["appearances"].append({"id": appearance, "kind": "imported", "name": appearance})
+    write_json(path, pack)
+
+
+def local(source, output, change=lambda root: None):
+    """A copy of the package at source, change(copy) applied, made a local change of it by package_copy.local_change."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "characters"))
+    from agentic_complex_build.package_copy import local_change
+    shutil.copytree(source, output); change(output)
+    doc = json.loads((output / "character.json").read_text(encoding="utf-8"))
+    local_change(doc, Package(source)); write_json(output / "character.json", doc)
+    return Package(output)
+
+
 def tool_command(script, *args, timeout=None):
     # The app's argv and cwd for an agentd tool; the release agentic-complex-python adds -I -B.
     agentd = Path(__file__).resolve().parents[1]
@@ -123,5 +151,88 @@ class CharacterLibraryTests(unittest.TestCase):
             src2 = self.root / "two"; fixture(src2, "two"); library.install(src2)
             self.assertEqual(repository.names(), ["one", "OneEN", "OneJA", "two"])
             self.assertEqual(parser.parse_command("two，停下"), {"action": "stop"})
+
+    def test_upgrade_takes_a_local_change_at_the_installed_version_and_nothing_else_at_it(self):
+        library = Library(self.root / "library")
+        library.install(published(self.root / "base"))
+        base = library.package("fixture")
+        first = local(base.root, self.root / "first", lambda root: with_imported(root, "mod_a"))
+        library.upgrade(first.root)
+        now = library.package("fixture")
+        self.assertEqual((now.version, now.base_sha256, now.sha256), ("1.0.0", base.sha256, first.sha256))
+        second = local(now.root, self.root / "second", lambda root: with_imported(root, "mod_b"))
+        self.assertEqual((second.version, second.base_sha256), ("1.0.0", base.sha256))
+        self.assertNotEqual(second.sha256, first.sha256)
+        library.upgrade(second.root)
+        self.assertEqual(library.package("fixture").sha256, second.sha256)
+        other = published(self.root / "other", snapshot="fixture-v2")
+        foreign = local(other, self.root / "foreign")
+        for refused in (other, foreign.root):
+            with self.subTest(package=refused.name), self.assertRaisesRegex(PackageError, "upgrade_requires_higher_version"):
+                library.upgrade(refused)
+        self.assertEqual(library.package("fixture").sha256, second.sha256)
+
+    def test_check_takes_the_base_of_a_local_change_as_installed_and_counts_its_live_imports(self):
+        library = Library(self.root / "library")
+        base = published(self.root / "base"); library.install(base)
+        empty = {"outfits": 0, "motions": 0}
+        self.assertEqual(library.check(base)["installed_imports"], empty)
+        def change(root):
+            with_imported(root, "mod_a")
+            write_json(root / "provenance/vmd-dance.json", {"action": "mmd_baked"})
+        library.upgrade(local(base, self.root / "local", change).root)
+        write_json(library.root / "outfit-imports/fixture/imports.json", {"imports": [
+            {"appearance": "mod_a", "removed_at": None}, {"appearance": "mod_gone", "removed_at": "2026-12-01T00:00:00+00:00"}]})
+        write_json(library.root / "motion-imports/fixture/imports.json", {"imports": [{"action": "bvh_walk", "removed_at": None}]})
+        write_json(library.root / "mmd-library/index.json", {"entries": [
+            {"id": "mmd_baked", "removed_at": None}, {"id": "mmd_pending", "removed_at": None}]})
+        rows = {name: library.check(source) for name, source in [
+            ("base", base), ("newer", published(self.root / "newer", "1.0.1", "fixture-v2")),
+            ("older", published(self.root / "older", "0.9.0", "fixture-v0")), ("other", published(self.root / "other", "1.0.0", "fixture-v3"))]}
+        self.assertEqual({name: row["relation"] for name, row in rows.items()},
+                         {"base": "same", "newer": "newer", "older": "older", "other": "same_version_different_content"})
+        self.assertEqual({row["installed_version"] for row in rows.values()}, {"1.0.0"})
+        self.assertEqual(rows["newer"]["installed_imports"], {"outfits": 1, "motions": 2})
+
+    def installed_with_an_outfit(self):
+        """The library with fixture 1.0.0 installed and upgraded to a local change of it holding the imported outfit mod_a (雨衣);
+        returns the library and the local change's directory."""
+        library = Library(self.root / "library")
+        base = published(self.root / "base"); library.install(base)
+        library.upgrade(local(base, self.root / "local", lambda root: with_imported(root, "mod_a")).root)
+        write_json(library.root / "outfit-imports/fixture/imports.json", {"schema": "endfield-outfit-imports/v1", "imports": [dict(
+            appearance="mod_a", name="雨衣", fingerprint="0" * 64, created_at="2026-12-01T00:00:00+00:00", removed_at=None)]})
+        return library, library.package("fixture").root
+
+    def test_install_over_a_local_change_grafts_its_outfits_onto_the_new_package(self):
+        import outfit_tool
+        def graft(package_root, donor_root, output, appearances):
+            # The pack and character.json as outfit_tool.graft leaves them.
+            return local(package_root, output, lambda root: [with_imported(root, appearance) for appearance in appearances])
+        library, previous = self.installed_with_an_outfit()
+        newer = published(self.root / "newer", "1.0.1", "fixture-v2")
+        with mock.patch.object(outfit_tool, "graft", graft):
+            snapshot, lost = library.install(newer, replace=True)
+        package = library.package("fixture")
+        self.assertEqual((lost, snapshot), ([], library.snapshot()))
+        self.assertEqual((package.version, package.base_sha256), ("1.0.1", Package(newer).sha256))
+        pack = read_json(package.root / "runtime/pack.json")
+        self.assertIn("mod_a", [a["id"] for a in pack["appearances"]])
+        self.assertFalse(previous.exists())
+        [entry] = read_json(library.root / "outfit-imports/fixture/imports.json")["imports"]
+        self.assertIsNone(entry["removed_at"])
+
+    def test_an_outfit_that_cannot_be_grafted_onto_the_new_package_is_named_and_marked(self):
+        import outfit_tool
+        library, previous = self.installed_with_an_outfit()
+        newer = published(self.root / "newer", "1.0.1", "fixture-v2")
+        with mock.patch.object(outfit_tool, "graft", side_effect=ValueError("template_changed:body")):
+            _, lost = library.install(newer, replace=True)
+        self.assertEqual(lost, ["雨衣"])
+        self.assertEqual(library.package("fixture").sha256, Package(newer).sha256)
+        self.assertFalse(previous.exists())
+        [entry] = read_json(library.root / "outfit-imports/fixture/imports.json")["imports"]
+        self.assertIsNotNone(entry["removed_at"])
+        self.assertEqual(entry["migration_failure"], "ValueError: template_changed:body")
 
 if __name__ == "__main__": unittest.main()

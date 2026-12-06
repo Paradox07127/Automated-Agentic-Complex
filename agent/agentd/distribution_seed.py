@@ -22,10 +22,11 @@ RECORDS = ("outfit-imports", "mmd-library", "motion-imports")
 
 
 def reapply(target, base, previous, work):
-    """Publish base, the seed package installed in target, rebuilt with the live imports of previous, the old library's package of
-    its character; returns their failures as (record, reason). An import that cannot be rebuilt is left out and its record marked;
-    a rebuilt package that cannot be published keeps base and marks every record. Only a ValueError or Failure verdict marks a
-    record: any other error (OSError) aborts the merge. MMD motions are left to mmd-sync, which bakes them again later."""
+    """Publish base, the published package installed in target (the seed's, or one Library.install replaced previous with), rebuilt
+    with the live imports of previous, the user's package of its character; returns their failures as (record, reason). An import
+    that cannot be rebuilt is left out and its record marked; a rebuilt package that cannot be published keeps base and marks every
+    record. Only a ValueError or Failure verdict marks a record: any other error (OSError) aborts the merge. MMD motions are left to
+    mmd-sync, which bakes them again later."""
     outfits = target.root / "outfit-imports" / base.id / "imports.json"
     motions = target.root / "motion-imports" / base.id / "imports.json"
     if not outfits.exists() and not motions.exists(): return []
@@ -39,12 +40,10 @@ def reapply(target, base, previous, work):
     takes = [e for e in (motion_index or {}).get("imports", [])
              if e["format"] != "vmd" and e["removed_at"] is None and e["action"] is not None]
     if not appearances and not takes: return []
-    version = lambda p: tuple(int(x) for x in p.version.split("."))
-    major, minor, patch = max(version(base), version(previous))
     current, applied, failures = base, [], []
     for n, appearance in enumerate(appearances):
         output = work / ("outfit-%d" % n)
-        try: current = outfit_tool.graft(current.root, previous.root, output, [appearance], current.version)
+        try: current = outfit_tool.graft(current.root, previous.root, output, [appearance])
         except (Failure, ValueError) as error:
             shutil.rmtree(output, ignore_errors=True); failures.append((("outfit", appearance), "%s: %s" % (type(error).__name__, error)))
         else: applied.append(("outfit", appearance))
@@ -65,10 +64,8 @@ def reapply(target, base, previous, work):
         else:
             current = Package(output); applied.append(("motion", entry))
             entry["action"], entry["clip"] = parts["action"]["id"], parts["action"]["clip"]
+    # Each graft and import made current a local change of the one before: base's version, base as its base_sha256.
     if current is not base:
-        definition = read_json(current.root / "character.json")
-        definition["version"] = f"{major}.{minor}.{patch + 1}"
-        write_json(current.root / "character.json", definition)
         try: target.upgrade(current.root)
         except ValueError as error:
             failures += [(record, "publish_failed: %s" % error) for record in applied]

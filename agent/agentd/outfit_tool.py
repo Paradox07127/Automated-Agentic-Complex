@@ -150,9 +150,9 @@ def finish(output, d, definition):
     return Package(output)
 
 
-def strip(package_root, output, appearances, bump):
+def strip(package_root, output, appearances, local):
     """Clone the package to the NEW directory output without the imported appearances, their draws, the blobs only they used
-    and their import reports; bump raises the patch version so the result can replace the package in its library."""
+    and their import reports; local makes the result a local change of the package so it can replace the package in its library."""
     compose = outfit_module("outfit_compose")
     output = Path(output); d = clone(package_root, output)
     before = {folder: named_files(docs) for folder, docs in d.folders.items()}
@@ -167,14 +167,13 @@ def strip(package_root, output, appearances, bump):
     for folder, docs in d.folders.items():
         for name in before[folder] - named_files(docs): inside(folder, name).unlink(missing_ok=True)
     definition = read_json(output / "character.json")
-    if bump:
-        major, minor, patch = map(int, definition["version"].split(".")); definition["version"] = f"{major}.{minor}.{patch+1}"
+    if local: outfit_module("package_copy").local_change(definition, Package(package_root))
     return finish(output, d, definition)
 
 
-def graft(package_root, donor_root, output, appearances, version):
-    """Clone the package to the NEW directory output with the imported appearances of the package at donor_root (the same character
-    built from another base), their draws, blobs and import reports, at `version`, derived from the package's own version."""
+def graft(package_root, donor_root, output, appearances):
+    """Clone the package to the NEW directory output as a local change of it with the imported appearances of the package at
+    donor_root (the same character built from another base), their draws, blobs and import reports."""
     compose = outfit_module("outfit_compose")
     output = Path(output); d = clone(package_root, output)
     donor = Package(donor_root); old = documents(donor.root, donor)
@@ -195,7 +194,7 @@ def graft(package_root, donor_root, output, appearances, version):
             if not origin.exists(): origin, target = (f / "Files" / Path(name).name for f in (old.source_path.parent, d.source_path.parent))
             if not target.exists(): target.parent.mkdir(exist_ok=True); shutil.copyfile(origin, target)
     definition = read_json(output / "character.json")
-    definition["version"] = version
+    outfit_module("package_copy").local_change(definition, Package(package_root))
     return finish(output, d, definition)
 
 
@@ -244,7 +243,7 @@ def run_remove(args):
     library = Library(args.library)
     package = find(library, args.character)
     if args.appearance not in imported(package): fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
-    def build(stage): strip(package.root, stage, [args.appearance], bump=True)
+    def build(stage): strip(package.root, stage, [args.appearance], local=True)
     staged = locked(library, package, build)
     index = library.root / "outfit-imports" / package.id / "imports.json"
     if index.exists():

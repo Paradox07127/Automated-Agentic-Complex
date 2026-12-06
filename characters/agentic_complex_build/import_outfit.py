@@ -31,7 +31,7 @@ import pool_codec
 import vulkan_outfit
 from .common import canonical_json, sha256_bytes, sha256_file
 from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_compose, texture_dhash, texture_mips
-from .package_copy import bump_patch, finish, new_output, staged
+from .package_copy import finish, local_change, new_output, staged
 
 # skins-R1 LAYOUT.json (endfield-efmi-layout/v1) without its per-sample measurements and evidence pointers.
 LAYOUT = {'schema': 'endfield-efmi-layout/v1',
@@ -1362,7 +1362,7 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
     required = {entry['id']: [weapon['shown_appearance'], weapon['hidden_appearance']]} if weapon else None
     write_json(native_path, native); native_bundle.verify(runtime, required)
     definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
-    definition['version'] = bump_patch(definition['version'])
+    local_change(definition, package)
     report = dict(schema='endfield-outfit-import/v1', character=package.id, version=definition['version'],
                   appearance=dict(id=appearance['id'], name=appearance['name']), source=appearance['source'], **fields)
     write_json(tmp/'provenance'/('outfit-'+appearance['id']+'.json'), report)

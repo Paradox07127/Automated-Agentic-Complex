@@ -244,15 +244,6 @@ def entry_paths(library, entry):
     return {key: sources / entry[key]["file"] if entry[key] else None for key in ("source", "morph", "camera", "bgm")}
 
 
-def bumped(package, current):
-    """current, chained from package, as package's next patch version, ready to publish."""
-    definition = read_json(current.root / "character.json")
-    major, minor, patch = map(int, package.version.split("."))
-    definition["version"] = f"{major}.{minor}.{patch + 1}"
-    write_json(current.root / "character.json", definition)
-    return Package(current.root)
-
-
 def mmd_list(args):
     library = Library(args.library)
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
@@ -401,8 +392,8 @@ def mmd_sync(args):
                     if entry is not None: entry["failures"].pop(package.id, None)
                     result[operation].append(action)
                 bar.counts["done"] = n; bar.show(bar.printed["stage"] if "baked" in operations else "write", SYNC_ENTRIES * n / total)
+            # Each bake and edit made current a local change of the one before, at package's version.
             if current is not package:
-                current = bumped(package, current)
                 for entry in failed: entry["failures"][package.id]["package_sha256"] = current.sha256
                 bar.show("publish", SYNC_ENTRIES)
                 library.upgrade(current.root)

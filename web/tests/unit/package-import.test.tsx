@@ -14,12 +14,13 @@ import { ToastHost } from '../../src/shell/toast';
 
 const noop = () => {};
 const src = (file: string) => ({ source: `/picked/${file}`, file });
+const none = { installedImports: { outfits: 0, motions: 0 } };
 const CANDIDATES: PackageCandidate[] = [
-  { index: 0, ...src('aurora'), id: 'aurora', name: '新角色', incomingVersion: '1.0.0', installedVersion: null, relation: 'new' },
-  { index: 1, ...src('si'), id: 'si', name: '较新', incomingVersion: '1.2.2', installedVersion: '1.2.1', relation: 'newer' },
-  { index: 2, ...src('voice_a'), id: 'voice_a', name: '较旧', incomingVersion: '1.0.0', installedVersion: '1.1.0', relation: 'older' },
-  { index: 3, ...src('cedar'), id: 'cedar', name: '同版本', incomingVersion: '2.0.0', installedVersion: '2.0.0', relation: 'same_version_different_content' },
-  { index: 4, ...src('dahlia'), id: 'dahlia', name: '已装', incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same' },
+  { index: 0, ...src('aurora'), id: 'aurora', name: '新角色', incomingVersion: '1.0.0', installedVersion: null, relation: 'new', ...none },
+  { index: 1, ...src('si'), id: 'si', name: '较新', incomingVersion: '1.2.2', installedVersion: '1.2.1', relation: 'newer', ...none },
+  { index: 2, ...src('voice_a'), id: 'voice_a', name: '较旧', incomingVersion: '1.0.0', installedVersion: '1.1.0', relation: 'older', ...none },
+  { index: 3, ...src('cedar'), id: 'cedar', name: '同版本', incomingVersion: '2.0.0', installedVersion: '2.0.0', relation: 'same_version_different_content', ...none },
+  { index: 4, ...src('dahlia'), id: 'dahlia', name: '已装', incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same', ...none },
   { index: 5, ...src('notes.endfield-character'), error: 'missing_character_definition' },
 ];
 
@@ -66,6 +67,20 @@ describe('PackageDialog', () => {
     expect(install).toHaveBeenLastCalledWith([{ index: 0, replace: false }, { index: 2, replace: true }]);
   });
 
+  it('says which of the user\'s imports a replace carries onto the new package, while 覆盖 is on', () => {
+    const imported = (i: number, outfits: number, motions: number) => ({ ...CANDIDATES[i]!, installedImports: { outfits, motions } }) as PackageCandidate;
+    render(<PackageDialog candidates={[imported(1, 2, 1), imported(2, 0, 3), imported(3, 0, 0)]} onInstall={noop} onCancel={noop} />);
+    expect(row(1).textContent).toContain('你导入的 2 套服装、1 个动作会装到新版本上');
+    expect(row(2).textContent).toContain('比已装版本旧');
+    expect(row(2).textContent).not.toContain('你导入的');
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖 较旧' }));
+    expect(row(2).textContent).toContain('比已装版本旧；你导入的 3 个动作会装到新版本上');
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖 同版本' }));
+    expect(row(3).textContent).not.toContain('你导入的');
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖 较新' }));
+    expect(row(1).textContent).not.toContain('你导入的');
+  });
+
   it('has nothing to import when every package is installed or unreadable', () => {
     render(<PackageDialog candidates={CANDIDATES.slice(4)} onInstall={noop} onCancel={noop} />);
     expect(screen.getByRole('button', { name: '导入' }).getAttribute('aria-disabled')).toBe('true');
@@ -108,7 +123,7 @@ describe('usePackageImport', () => {
 
   it('asks before repairing a damaged package with the same version', async () => {
     const candidate = { index: 0, ...src('si'), id: 'si', name: '损坏角色',
-      incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'damaged' } as const;
+      incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'damaged', ...none } as const;
     const calls = answer([candidate], [{ index: 0, source: '/picked/si', name: '损坏角色', id: 'si', outcome: 'installed' }]);
     render(<Harness toast={noop} onInstalled={noop} />);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
@@ -152,6 +167,17 @@ describe('usePackageImport', () => {
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 1、失败 1；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('warns of each import the new package could not take', async () => {
+    answer(CANDIDATES.slice(1, 2), [{ index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'] }]);
+    const toast = vi.fn();
+    render(<Harness toast={toast} onInstalled={noop} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 0、失败 0；「雨衣」没能装到新版本上；「跳舞」没能装到新版本上',
+      { severity: 'warning', persistent: true }));
   });
 
   it.each([false, true])('refreshes the roster after an unconfirmed sync with a confirmed install %s', async (mixed) => {
@@ -403,7 +429,7 @@ describe('the character page', () => {
 
   it('reads her actions again once her own package was replaced under the same id', async () => {
     const cur = (await bridge.character.list()).find((c) => c.active)!;
-    answer([{ index: 0, ...src(cur.id), id: cur.id, name: cur.name, incomingVersion: '9.0.0', installedVersion: '1.0.0', relation: 'newer' }],
+    answer([{ index: 0, ...src(cur.id), id: cur.id, name: cur.name, incomingVersion: '9.0.0', installedVersion: '1.0.0', relation: 'newer', ...none }],
       [{ index: 0, source: `/picked/${cur.id}`, name: cur.name, id: cur.id, outcome: 'installed' }]);
     const actions = vi.spyOn(bridge.avatar, 'actions');
     const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
@@ -420,8 +446,8 @@ describe('the character page', () => {
   });
 
   it('a check that answers while another one\'s dialog is open shows its own 覆盖 choices', async () => {
-    const first: PackageCandidate[] = [{ index: 0, ...src('si'), id: 'si', name: '较新', incomingVersion: '1.2.2', installedVersion: '1.2.1', relation: 'newer' }];
-    const second: PackageCandidate[] = [{ index: 0, ...src('voice_a'), id: 'voice_a', name: '较旧', incomingVersion: '1.0.0', installedVersion: '1.1.0', relation: 'older' }];
+    const first: PackageCandidate[] = [{ index: 0, ...src('si'), id: 'si', name: '较新', incomingVersion: '1.2.2', installedVersion: '1.2.1', relation: 'newer', ...none }];
+    const second: PackageCandidate[] = [{ index: 0, ...src('voice_a'), id: 'voice_a', name: '较旧', incomingVersion: '1.0.0', installedVersion: '1.1.0', relation: 'older', ...none }];
     const answers: Array<(r: unknown) => void> = [];
     vi.spyOn(bridge.character, 'importPackage').mockImplementation((() => new Promise((r) => answers.push(r))) as never);
     render(<Harness toast={noop} onInstalled={noop} />);

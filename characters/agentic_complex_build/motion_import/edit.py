@@ -7,7 +7,7 @@ from character_library import Package, PackageError, need, read_json, relative, 
 import native_bundle
 from ..common import canonical_json, reference as ref, sha256_bytes
 from ..motion_graph import FILE as GRAPH, pack_graph, text
-from ..package_copy import bump_patch, finish, new_output, staged
+from ..package_copy import finish, local_change, new_output, staged
 from .take import RESULT_SCHEMA, VMD_SCHEMA
 
 EDIT_SCHEMA = 'endfield-motion-edit/v1'
@@ -146,7 +146,7 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
         native_bundle.prune(runtime, native)
         write_json(native_path, native); native_bundle.verify(runtime)
         definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
-        definition['version'] = bump_patch(definition['version'])
+        local_change(definition, package)
         report = dict(schema=EDIT_SCHEMA, character=package.id, op=op, action=action,
                       title=title if op == 'rename' else None, previous_version=package.version)
         write_json(stage/'provenance'/('edit-'+sha256_bytes(canonical_json(report))[:16]+'.json'), report)
