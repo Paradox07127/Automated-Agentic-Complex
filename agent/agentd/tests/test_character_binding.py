@@ -561,8 +561,9 @@ class MotionPackageTest(BindingCase):
         self.server.registry.tick(now + 2.0)
         self.upgrade(package, motion=True)
         self.server._motion_package_due()
-        self.assertEqual([(item["display_session"], item["state"]) for _, item in self.server.spatial._intents],
-                         [("claude:A", "thinking")])
+        intents = [(item["display_session"], item["state"]) for _, item in self.server.spatial._intents]
+        self.assertEqual(intents[-1], ("claude:A", "thinking"))
+        self.assertEqual(intents.count(("claude:A", "thinking")), 1)
 
     def click(self, clip):
         return next(r for r in self.server.spatial.reactions()["click"] if r["clip"] == clip)

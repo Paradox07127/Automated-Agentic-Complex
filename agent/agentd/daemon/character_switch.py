@@ -140,8 +140,10 @@ class CharacterSwitchMixin:
             if sha == self._motion_sha:
                 return
             LOG.info("motion package of %s: %s -> %s", cid, (self._motion_sha or "")[:12], sha[:12])
+            fresh = self.spatial.chooser is None  # a reload keeps the intents queued for the chooser it replaces
             self.spatial.reload_motion(self.motion_chooser(cid))
-            self.registry.feed_again()
+            if fresh:
+                self.registry.feed_again()
 
     def _swap_held(self, cid, mouth, *, switch_id=None):
         """Prepare the new role, then publish it and its receipt under the mouth and switch locks."""
