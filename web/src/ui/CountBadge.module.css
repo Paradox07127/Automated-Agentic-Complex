@@ -19,7 +19,7 @@
 .badge:is([data-kind='square'], [data-kind='ink']) {
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
+  padding: 0 var(--ef-sp-4);
   border-radius: 0;
   font-size: var(--ef-fs-caption);
 }
@@ -36,7 +36,7 @@
   position: relative;
   isolation: isolate;
   height: 12px;
-  padding: 0 5px 0 8px;
+  padding: 0 5px 0 var(--ef-sp-8);
   border-radius: 0;
   background: var(--new-edge);
   color: var(--ef-newtag-text);

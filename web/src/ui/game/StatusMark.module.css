@@ -84,7 +84,7 @@ button.mark {
   border-radius: 6px;
   background: var(--sm-cut);
   color: var(--sm-ink);
-  font: var(--ef-fw-semibold) 10px / 13px var(--ef-font-num);
+  font: var(--ef-fw-semibold) var(--ef-fs-micro) / 13px var(--ef-font-num);
 }
 
 .cap {

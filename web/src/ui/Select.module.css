@@ -23,8 +23,8 @@
   gap: var(--ef-sp-8);
   width: 100%;
   height: 28px;
-  margin: 2px 0;
-  padding: 0 12px 0 17px;
+  margin: var(--ef-sp-2) 0;
+  padding: 0 var(--ef-sp-12) 0 17px;
   border: 0;
   border-radius: 14px;
   background-color: var(--ef-dropdown-field);
@@ -105,7 +105,7 @@
   box-sizing: border-box;
   max-height: 235px;
   margin: 0;
-  padding: 0 4px 2px;
+  padding: 0 var(--ef-sp-4) var(--ef-sp-2);
   overflow: auto;
   border: 0;
   border-radius: 0 0 5px 5px;
@@ -141,7 +141,7 @@
   align-items: center;
   gap: var(--ef-sp-8);
   height: 33px;
-  padding: 0 12px 0 16px;
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-16);
   border-top: 1px solid color-mix(in srgb, var(--ef-dropdown-opt-text) 9.8%, transparent);
   color: var(--ef-dropdown-opt-text);
   font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-sans);
@@ -194,7 +194,7 @@
 }
 
 .risk {
-  padding: 0 4px;
+  padding: 0 var(--ef-sp-4);
   background: var(--ef-accent);
   color: var(--ef-on-accent);
   font: var(--ef-t-num);
@@ -212,7 +212,7 @@
 :global([data-demo]) .drop[data-open] .list {
   position: relative;
   inset: auto;
-  margin: 4px -4px 0;
+  margin: var(--ef-sp-4) calc(-1 * var(--ef-sp-4)) 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

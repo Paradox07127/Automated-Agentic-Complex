@@ -6,7 +6,7 @@
 .grid {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--ef-sp-2);
   font: var(--ef-t-meta);
   outline-offset: 4px;
 }

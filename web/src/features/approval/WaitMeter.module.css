@@ -13,7 +13,7 @@
 
 .cells {
   display: inline-flex;
-  gap: 2px;
+  gap: var(--ef-sp-2);
 }
 
 .cells i {

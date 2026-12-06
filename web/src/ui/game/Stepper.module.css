@@ -10,7 +10,7 @@
   position: relative;
   display: inline-grid;
   flex: none;
-  gap: 4px;
+  gap: var(--ef-sp-4);
   color: #fff;
 }
 
@@ -95,20 +95,20 @@
   justify-content: center;
   gap: 5px;
   min-width: 0;
-  padding: 0 6px;
+  padding: 0 var(--ef-sp-6);
 }
 
 .val {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--ef-sp-6);
   max-width: 100%;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  font: 600 14px / 1 var(--ef-font-ui);
+  font: 600 var(--ef-fs-text) / 1 var(--ef-font-ui);
 }
 
 button.val {
@@ -173,7 +173,7 @@ button.val {
   box-sizing: border-box;
   max-height: 260px;
   margin: 0;
-  padding: 4px 0 0;
+  padding: var(--ef-sp-4) 0 0;
   overflow: auto;
   list-style: none;
   background: var(--st-list);
@@ -186,7 +186,7 @@ button.val {
   content: '';
   display: block;
   height: 6px;
-  margin: 3px 8px 6px;
+  margin: 3px var(--ef-sp-8) var(--ef-sp-6);
   background: var(--st-hatch);
 }
 
@@ -203,11 +203,11 @@ button.val {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ef-sp-8);
   height: 30px;
-  padding: 0 12px 0 16px;
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-16);
   color: rgb(255 255 255 / 82%);
-  font: 500 13px / 1 var(--ef-font-ui);
+  font: 500 var(--ef-fs-body) / 1 var(--ef-font-ui);
   cursor: pointer;
 }
 
@@ -252,7 +252,7 @@ button.val {
 
 .dt {
   flex: none;
-  padding: 0 4px;
+  padding: 0 var(--ef-sp-4);
   border: 1px solid rgb(255 255 255 / 30%);
   color: rgb(255 255 255 / 60%);
   font: 500 12px / 16px var(--ef-font-sans);
@@ -276,7 +276,7 @@ button.val {
   border: 0;
   background: none;
   color: inherit;
-  font: 600 13px / 1 var(--ef-font-num);
+  font: 600 var(--ef-fs-body) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   text-align: center;
   appearance: textfield;
@@ -318,7 +318,7 @@ button.val {
 }
 
 .wrap[data-size='compact'] .val {
-  font-size: 13px;
+  font-size: var(--ef-fs-body);
 }
 
 .wrap[data-size='compact'] .mid {

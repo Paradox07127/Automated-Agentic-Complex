@@ -30,7 +30,7 @@
   z-index: var(--ef-z-tooltip);
   width: max-content;
   max-width: 280px;
-  padding: 5px 8px;
+  padding: 5px var(--ef-sp-8);
   border: 1px solid var(--ef-rule);
   background: var(--ef-raised);
   color: var(--ef-text-1);
@@ -142,8 +142,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 14px;
-  margin-top: 6px;
+  gap: var(--ef-sp-4) 14px;
+  margin-top: var(--ef-sp-6);
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
 }
@@ -152,7 +152,7 @@
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-right: 6px;
+  margin-right: var(--ef-sp-6);
   vertical-align: 0;
 }
 
@@ -205,7 +205,7 @@
 }
 
 .lg .x {
-  margin-right: 4px;
+  margin-right: var(--ef-sp-4);
   color: var(--ef-text-1);
   font-weight: var(--ef-fw-semibold);
 }

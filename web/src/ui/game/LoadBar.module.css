@@ -20,7 +20,7 @@
 
 .bar {
   display: grid;
-  gap: 8px;
+  gap: var(--ef-sp-8);
   width: 100%;
   color: var(--lb-ink);
   pointer-events: none;
@@ -30,14 +30,14 @@
   display: flex;
   gap: 10px;
   align-items: baseline;
-  padding: 0 2px;
+  padding: 0 var(--ef-sp-2);
   font: 600 12px / 1 var(--ef-font-sans);
 }
 
 .name {
   min-width: 0;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ef-fs-text);
   font-weight: 700;
   white-space: nowrap;
   text-overflow: ellipsis;

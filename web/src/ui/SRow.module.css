@@ -5,9 +5,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--cw, 330px);
   align-items: center;
-  column-gap: 20px;
+  column-gap: var(--ef-sp-20);
   min-height: 48px;
-  margin-bottom: 6px;
+  margin-bottom: var(--ef-sp-6);
   padding: 7px 22px 7px 34px;
   border-radius: 3px;
   background: var(--ef-plate-top);
@@ -25,7 +25,7 @@
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 2px auto 2px 2px;
+  inset: var(--ef-sp-2) auto var(--ef-sp-2) var(--ef-sp-2);
   width: 96px;
   max-height: 60px;
   border-radius: 2px 0 0 2px;
@@ -61,7 +61,7 @@
 }
 
 .row[data-sub] {
-  margin-left: 24px;
+  margin-left: var(--ef-sp-24);
 }
 
 .row[data-sub]::before {
@@ -70,8 +70,8 @@
 
 .row[data-tall] {
   align-items: start;
-  padding-top: 12px;
-  padding-bottom: 12px;
+  padding-top: var(--ef-sp-12);
+  padding-bottom: var(--ef-sp-12);
 }
 
 .lab {
@@ -83,9 +83,9 @@
 .tt {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ef-sp-8);
   min-width: 0;
-  font: 500 15px/22px var(--ef-font-sans);
+  font: 500 var(--ef-fs-title-2)/22px var(--ef-font-sans);
 }
 
 .tt > span:first-child {
@@ -142,13 +142,13 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--ef-sp-8);
   min-width: 0;
 }
 
 .ctl[data-wrap] {
   flex-wrap: wrap;
-  row-gap: 4px;
+  row-gap: var(--ef-sp-4);
 }
 
 /* Squeezed by the control, the receipt kept only its check, which read as a stray arrow. */
@@ -165,7 +165,7 @@
 .extra {
   grid-column: 1 / -1;
   min-width: 0;
-  margin-top: 6px;
+  margin-top: var(--ef-sp-6);
 }
 
 .row:has([data-stub='Select'][data-open]) {
@@ -209,9 +209,9 @@
 /* The settings page's narrow layout. */
 @container setp (max-width: 1040px) {
   .row {
-    column-gap: 12px;
+    column-gap: var(--ef-sp-12);
     min-height: 44px;
-    padding: 6px 14px 6px 22px;
+    padding: var(--ef-sp-6) 14px var(--ef-sp-6) 22px;
   }
 
   .row[data-sub] {

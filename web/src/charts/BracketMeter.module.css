@@ -109,7 +109,7 @@
 
 .shape {
   display: inline-flex;
-  margin-left: 2px;
+  margin-left: var(--ef-sp-2);
 }
 
 .readout {

@@ -210,7 +210,7 @@
   }
 
   .role {
-    padding: 0 8px;
+    padding: 0 var(--ef-sp-8);
   }
 }
 

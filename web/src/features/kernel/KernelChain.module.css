@@ -20,7 +20,7 @@
 }
 
 .cmd {
-  padding: 2px var(--ef-sp-8);
+  padding: var(--ef-sp-2) var(--ef-sp-8);
   border-radius: var(--ef-r-2);
   background: var(--ef-surface-3);
   color: var(--ef-text-1);

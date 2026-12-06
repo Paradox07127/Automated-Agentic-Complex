@@ -90,7 +90,7 @@
 /* The game's LightImg: 6 px shorter than the plate, shown only while pressed. */
 .opt::before {
   content: '';
-  inset: 6px 0;
+  inset: var(--ef-sp-6) 0;
   display: none;
   background: var(--os-shade);
   mask: linear-gradient(var(--os-dir), var(--os-hot) calc(100% - var(--os-fade)), transparent);

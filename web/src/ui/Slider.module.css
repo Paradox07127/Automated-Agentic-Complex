@@ -91,7 +91,7 @@
   left: calc(19px + (100% - 38px) * var(--tick-n, 0));
   width: 1px;
   height: 6px;
-  margin-top: 4px;
+  margin-top: var(--ef-sp-4);
   background: var(--ef-text-2);
   pointer-events: none;
 }
@@ -100,7 +100,7 @@
 .edit {
   min-width: 48px;
   height: 24px;
-  padding: 0 4px;
+  padding: 0 var(--ef-sp-4);
   border: 0;
   border-radius: 0;
   background: none;

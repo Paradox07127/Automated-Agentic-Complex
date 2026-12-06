@@ -106,7 +106,7 @@
   gap: var(--ef-sp-12);
   align-items: start;
   min-height: 34px;
-  padding: 8px var(--ef-sp-12) 8px 45.5px;
+  padding: var(--ef-sp-8) var(--ef-sp-12) var(--ef-sp-8) 45.5px;
   isolation: isolate;
 }
 
@@ -129,7 +129,7 @@
 }
 
 .obj dt {
-  padding-top: 2px;
+  padding-top: var(--ef-sp-2);
   color: var(--drawer-label);
 }
 
@@ -147,7 +147,7 @@
 
 .reward dt {
   color: var(--drawer-label);
-  font-size: 13px;
+  font-size: var(--ef-fs-body);
 }
 
 .reward dd {

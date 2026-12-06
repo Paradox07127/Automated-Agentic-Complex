@@ -85,7 +85,7 @@ svg text.plateT {
 }
 
 .tri {
-  margin-right: 6px;
+  margin-right: var(--ef-sp-6);
   color: var(--ef-g-reddot);
   font-weight: var(--ef-fw-regular);
 }

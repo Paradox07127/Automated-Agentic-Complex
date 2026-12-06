@@ -7,7 +7,7 @@
 
 .key {
   display: inline-flex;
-  margin: 0 6px;
+  margin: 0 var(--ef-sp-6);
 }
 
 .tab {
@@ -137,7 +137,7 @@
 }
 
 .count[data-error] {
-  padding: 0 4px;
+  padding: 0 var(--ef-sp-4);
   background: var(--ef-accent);
   color: var(--ef-on-accent);
   font-weight: var(--ef-fw-semibold);

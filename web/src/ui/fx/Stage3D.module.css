@@ -20,7 +20,7 @@
 
 .demoPlane {
   position: absolute;
-  inset: 48px 72px;
+  inset: var(--ef-sp-48) 72px;
   border: 1px solid var(--ef-g-ring-3);
   background: var(--ef-g-ring-1);
 }

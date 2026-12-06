@@ -18,10 +18,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--ef-sp-4);
   width: 100%;
   height: var(--rail-cell, 64px);
-  padding: 6px 0 0;
+  padding: var(--ef-sp-6) 0 0;
   border: 0;
   background: none;
   color: var(--rc-white);

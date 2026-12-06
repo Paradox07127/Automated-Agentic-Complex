@@ -9,7 +9,7 @@
   gap: 10px;
   align-items: center;
   height: 46px;
-  padding: 0 12px 0 16px;
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-16);
   overflow: hidden;
   border-radius: 3px;
   color: var(--ef-text-1);
@@ -62,7 +62,7 @@
 
 .ct {
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ef-fs-text);
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -70,7 +70,7 @@
 }
 
 .n {
-  font: 600 13px var(--ef-font-num);
+  font: 600 var(--ef-fs-body) var(--ef-font-num);
   color: var(--ef-text-2);
 }
 

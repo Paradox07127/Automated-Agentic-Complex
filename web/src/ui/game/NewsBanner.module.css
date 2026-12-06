@@ -63,7 +63,7 @@
 }
 
 .news b {
-  padding: 2px var(--ef-sp-6);
+  padding: var(--ef-sp-2) var(--ef-sp-6);
   background: var(--ef-g-yellow);
   color: var(--ef-on-accent);
   font-weight: var(--ef-fw-semibold);
@@ -94,7 +94,7 @@
   display: inline-flex;
   gap: var(--ef-sp-4);
   align-items: center;
-  padding: 2px 0;
+  padding: var(--ef-sp-2) 0;
   border: 0;
   background: none;
   color: var(--ef-g-watch-ink);

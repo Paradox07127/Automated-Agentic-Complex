@@ -98,7 +98,7 @@
   top: 70px;
   right: 6px;
   display: grid;
-  gap: 8px;
+  gap: var(--ef-sp-8);
   transform-style: preserve-3d;
 }
 

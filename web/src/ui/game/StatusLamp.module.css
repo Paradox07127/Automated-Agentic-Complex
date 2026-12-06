@@ -110,7 +110,7 @@
 }
 
 .lamp[data-tone='cancelled'] .light::after {
-  inset: 6px 3px;
+  inset: var(--ef-sp-6) 3px;
   background: var(--ef-g-lock);
 }
 
@@ -132,7 +132,7 @@
 
 /* sm: an 8 px mark in the word's colour, drawn as the state's shape, beside 12 px words. */
 .lamp[data-size='sm'] {
-  gap: 6px;
+  gap: var(--ef-sp-6);
   font: var(--ef-fw-semibold) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-sans);
 }
 

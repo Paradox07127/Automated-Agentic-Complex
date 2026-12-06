@@ -210,7 +210,7 @@
 }
 
 .kv b {
-  padding: 0 6px;
+  padding: 0 var(--ef-sp-6);
   background: var(--ef-paper-text);
   color: var(--ef-paper);
   font: var(--ef-fw-medium) 11px / 20px var(--ef-font-sans);

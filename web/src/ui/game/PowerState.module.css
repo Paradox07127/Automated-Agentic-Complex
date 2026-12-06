@@ -47,7 +47,7 @@
 .text {
   display: grid;
   flex: 1 1 220px;
-  gap: 2px;
+  gap: var(--ef-sp-2);
   min-width: 0;
 }
 
@@ -90,7 +90,7 @@
 
 .tail {
   width: 14px;
-  margin-left: -4px;
+  margin-left: calc(-1 * var(--ef-sp-4));
   background: color-mix(in srgb, var(--ps-c) 60%, transparent);
   clip-path: polygon(0 0, 8px 0, 100% 50%, 8px 100%, 0 100%, 6px 50%);
 }
@@ -173,13 +173,13 @@
 
 .halo {
   position: absolute;
-  inset: 8px;
+  inset: var(--ef-sp-8);
   border: 2px solid color-mix(in srgb, var(--ps-c) 55%, transparent);
   border-radius: 50%;
 }
 
 .halo + .halo {
-  inset: 16px;
+  inset: var(--ef-sp-16);
   border-width: 1px;
 }
 

@@ -64,7 +64,7 @@
   padding: 0 var(--ef-sp-24) 0 var(--ef-sp-6);
   border-radius: calc(var(--yk-row) / 2);
   background: linear-gradient(180deg, var(--yk-top), var(--yk-mid) 60%, var(--yk-low));
-  font: 600 15px / 1 var(--ef-font-sans);
+  font: 600 var(--ef-fs-title-2) / 1 var(--ef-font-sans);
   white-space: nowrap;
 }
 
@@ -106,7 +106,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: var(--ef-sp-4);
 }
 
 .top > [aria-hidden] {
@@ -173,7 +173,7 @@
 .hint {
   position: relative;
   z-index: 1;
-  padding: 3px 6px;
+  padding: 3px var(--ef-sp-6);
   background: rgb(26 26 26 / 12%);
   font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
 }

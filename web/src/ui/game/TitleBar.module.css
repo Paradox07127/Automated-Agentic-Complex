@@ -9,7 +9,7 @@
   gap: 10px;
   min-width: 0;
   height: 34px;
-  padding: 0 12px 0 16px;
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-16);
   background: linear-gradient(180deg, rgb(255 255 255 / 8%), transparent 70%), var(--tb-bar);
   color: #fff;
   backdrop-filter: blur(8px);
@@ -46,13 +46,13 @@
 .title {
   flex: none;
   margin: 0;
-  font: 600 14px / 1 var(--ef-font-sans);
+  font: 600 var(--ef-fs-text) / 1 var(--ef-font-sans);
   white-space: nowrap;
 }
 
 .count {
   flex: none;
-  font: 700 13px / 1 var(--ef-font-num);
+  font: 700 var(--ef-fs-body) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   opacity: 0.85;
 }
@@ -65,7 +65,7 @@
 .count[data-accent] {
   color: var(--ef-accent);
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--ef-fs-title-2);
   opacity: 1;
 }
 
@@ -109,7 +109,7 @@
 .rule {
   flex: 1;
   height: 1px;
-  margin: 0 3px 0 6px;
+  margin: 0 3px 0 var(--ef-sp-6);
   background: currentColor;
 }
 
@@ -124,5 +124,5 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--ef-sp-6);
 }

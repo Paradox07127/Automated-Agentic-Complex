@@ -16,7 +16,7 @@
   min-width: 360px;
   max-width: 100%;
   min-height: 18.5px;
-  padding: 2px 43px 1px 39px;
+  padding: var(--ef-sp-2) 43px 1px 39px;
   background:
     linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 8px top 3px / 2px 2px no-repeat,
     linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 8px top 3px / 2px 2px no-repeat,
@@ -75,7 +75,7 @@
   gap: 36px;
   min-width: 300px;
   min-height: 67px;
-  padding: 0 18.5px 0 20px;
+  padding: 0 18.5px 0 var(--ef-sp-20);
   border: 1px solid transparent;
   background: none;
   color: var(--ef-toast-sys-text);

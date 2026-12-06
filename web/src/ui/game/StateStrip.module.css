@@ -78,7 +78,7 @@
 /* Running: three chevrons stepping along. */
 .chev {
   display: inline-flex;
-  gap: 2px;
+  gap: var(--ef-sp-2);
   color: var(--ef-mission-accent);
 }
 

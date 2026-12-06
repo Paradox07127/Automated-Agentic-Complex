@@ -137,7 +137,7 @@
 
 .big em {
   color: var(--ef-text-2);
-  font-size: 15px;
+  font-size: var(--ef-fs-title-2);
   font-style: normal;
   font-weight: var(--ef-fw-medium);
 }

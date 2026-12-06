@@ -128,7 +128,7 @@
 .slot {
   position: absolute;
   width: 64px;
-  margin-left: -32px;
+  margin-left: calc(-1 * var(--ef-sp-32));
   text-align: center;
 }
 
@@ -159,7 +159,7 @@
   top: -6px;
   right: 6px;
   color: rgb(255 255 255 / 42%);
-  font: var(--ef-fw-semibold) 10px / 1 var(--ef-font-num);
+  font: var(--ef-fw-semibold) var(--ef-fs-micro) / 1 var(--ef-font-num);
 }
 
 /* The count sits on the icon's other shoulder from the slot number. */
@@ -169,7 +169,7 @@
   left: 8px;
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
+  padding: 0 var(--ef-sp-4);
   border-radius: 8px;
   background: var(--ef-g-reddot);
   color: var(--ef-on-accent);
@@ -215,9 +215,9 @@
 }
 
 .en {
-  margin-bottom: 2px;
+  margin-bottom: var(--ef-sp-2);
   color: rgb(255 255 255 / 45%);
-  font: var(--ef-fw-semibold) 10px / 12px var(--ef-font-num);
+  font: var(--ef-fw-semibold) var(--ef-fs-micro) / 12px var(--ef-font-num);
   letter-spacing: 0.24em;
 }
 
@@ -233,7 +233,7 @@
 .rule {
   width: 150px;
   height: 1.5px;
-  margin: 6px auto;
+  margin: var(--ef-sp-6) auto;
   background: rgb(238 238 238 / 20%);
 }
 
@@ -269,7 +269,7 @@
 }
 
 .help kbd {
-  padding: 0 4px;
+  padding: 0 var(--ef-sp-4);
   background: rgb(255 255 255 / 12%);
   color: #eee;
   font: var(--ef-fw-semibold) 11px / 16px var(--ef-font-num);

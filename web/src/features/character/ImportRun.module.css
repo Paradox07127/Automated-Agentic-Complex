@@ -1,6 +1,6 @@
 .run {
   min-width: 0;
-  padding: 12px 16px 14px;
+  padding: var(--ef-sp-12) var(--ef-sp-16) 14px;
   background: color-mix(in srgb, var(--ef-surface-2) 90%, transparent);
   color: var(--ef-hud-ink);
   backdrop-filter: blur(8px);
@@ -38,6 +38,6 @@
 }
 
 .bar {
-  margin-top: 12px;
+  margin-top: var(--ef-sp-12);
 }
 

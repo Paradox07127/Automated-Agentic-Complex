@@ -9,7 +9,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--ef-sp-8);
   height: 28px;
   padding: 0 14px 0 3px;
   border: 0;
@@ -86,9 +86,9 @@
 
 /* Small: 24 high, the disc 18. */
 .cap[data-size='sm'] {
-  gap: 6px;
+  gap: var(--ef-sp-6);
   height: 24px;
-  padding: 0 12px 0 3px;
+  padding: 0 var(--ef-sp-12) 0 3px;
 }
 
 .cap[data-size='sm'] .ic {
@@ -99,8 +99,8 @@
 /* Large: 32 high, the disc 26, 13 px words. */
 .cap[data-size='lg'] {
   height: 32px;
-  padding: 0 16px 0 3px;
-  font-size: 13px;
+  padding: 0 var(--ef-sp-16) 0 3px;
+  font-size: var(--ef-fs-body);
 }
 
 .cap[data-size='lg'] .ic {

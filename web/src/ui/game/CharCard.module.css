@@ -83,7 +83,7 @@
 
 .charName {
   overflow: hidden;
-  font: var(--ef-fw-semibold) 18px / 1.15 var(--ef-font-ui);
+  font: var(--ef-fw-semibold) var(--ef-fs-title-1) / 1.15 var(--ef-font-ui);
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
   white-space: nowrap;

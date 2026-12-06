@@ -6,7 +6,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--ef-sp-16);
   min-width: 0;
   height: var(--ab-h, 60px);
   background: linear-gradient(180deg, var(--ab-band-top), var(--ab-band-low));
@@ -60,9 +60,9 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--ef-sp-8);
   align-self: stretch;
-  padding-left: 12px;
+  padding-left: var(--ef-sp-12);
 }
 
 .tick {
@@ -106,7 +106,7 @@
   align-items: center;
   align-self: stretch;
   gap: 10px;
-  padding: 0 14px 0 4px;
+  padding: 0 14px 0 var(--ef-sp-4);
   border-left: 1px solid rgb(255 255 255 / 10%);
 }
 

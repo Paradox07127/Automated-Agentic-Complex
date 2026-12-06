@@ -3,10 +3,10 @@
     "btn": 1
   },
   "src/charts/BracketMeter.module.css": {
-    "space": 4
+    "space": 3
   },
   "src/charts/ChartBox.module.css": {
-    "space": 8
+    "space": 3
   },
   "src/charts/ChartState.tsx": {
     "btn": 1
@@ -14,17 +14,11 @@
   "src/charts/ChartTable.tsx": {
     "btn": 2
   },
-  "src/charts/HourArea.module.css": {
-    "space": 1
-  },
   "src/charts/NodeChain.module.css": {
     "space": 3
   },
-  "src/charts/SegMeter.module.css": {
-    "space": 3
-  },
   "src/charts/Waterfall.module.css": {
-    "space": 2
+    "space": 1
   },
   "src/charts/Waterfall.tsx": {
     "btn": 1
@@ -34,33 +28,20 @@
   },
   "src/features/approval/ApprovalCard.module.css": {
     "fontPx": 1,
-    "space": 3,
+    "space": 2,
     "radius": 1
   },
-  "src/features/approval/QuestionBox.module.css": {
-    "space": 1
-  },
-  "src/features/approval/WaitMeter.module.css": {
-    "space": 1
-  },
   "src/features/character/ImportRun.module.css": {
-    "space": 5
+    "space": 2
   },
   "src/features/character/Transport.module.css": {
-    "fontPx": 2,
-    "space": 3
+    "fontPx": 1
   },
   "src/features/character/Transport.tsx": {
     "btn": 1
   },
-  "src/features/delivery/DeliveryBox.module.css": {
-    "space": 1
-  },
   "src/features/delivery/VersionChain.tsx": {
     "btn": 1
-  },
-  "src/features/kernel/KernelChain.module.css": {
-    "space": 1
   },
   "src/features/task/FileImpact.module.css": {
     "space": 1
@@ -72,9 +53,9 @@
     "btn": 1
   },
   "src/features/task/TaskDrawer.module.css": {
-    "fontPx": 2,
+    "fontPx": 1,
     "color": 5,
-    "space": 5
+    "space": 2
   },
   "src/pages/character/Commit.module.css": {
     "fontPx": 4,
@@ -700,7 +681,7 @@
   },
   "src/shell/CommandBar.module.css": {
     "color": 5,
-    "space": 6,
+    "space": 5,
     "radius": 2
   },
   "src/shell/CommandBar.more.module.css": {
@@ -800,7 +781,7 @@
   },
   "src/ui/Btn.module.css": {
     "color": 3,
-    "space": 11,
+    "space": 4,
     "radius": 1
   },
   "src/ui/Btn.tsx": {
@@ -810,7 +791,7 @@
     "color": 2
   },
   "src/ui/CountBadge.module.css": {
-    "space": 8,
+    "space": 6,
     "radius": 2
   },
   "src/ui/DevMark.module.css": {
@@ -818,10 +799,7 @@
   },
   "src/ui/Dialog.module.css": {
     "color": 2,
-    "space": 8
-  },
-  "src/ui/EffectTag.module.css": {
-    "space": 3
+    "space": 7
   },
   "src/ui/ErrBar.module.css": {
     "space": 1
@@ -858,7 +836,7 @@
     "space": 4
   },
   "src/ui/Menu.module.css": {
-    "space": 10
+    "space": 1
   },
   "src/ui/Menu.tsx": {
     "btn": 3
@@ -898,9 +876,9 @@
     "btn": 1
   },
   "src/ui/SRow.module.css": {
-    "fontPx": 3,
+    "fontPx": 2,
     "color": 4,
-    "space": 23,
+    "space": 8,
     "radius": 3
   },
   "src/ui/SearchField.module.css": {
@@ -914,7 +892,7 @@
   },
   "src/ui/Select.module.css": {
     "color": 1,
-    "space": 10,
+    "space": 1,
     "radius": 9
   },
   "src/ui/Select.tsx": {
@@ -925,7 +903,7 @@
     "space": 1
   },
   "src/ui/Slider.module.css": {
-    "space": 3,
+    "space": 1,
     "radius": 3
   },
   "src/ui/Slider.tsx": {
@@ -946,7 +924,7 @@
     "btn": 1
   },
   "src/ui/Tabs.module.css": {
-    "space": 8,
+    "space": 6,
     "radius": 4
   },
   "src/ui/Tabs.tsx": {
@@ -957,7 +935,7 @@
   },
   "src/ui/Toast.module.css": {
     "color": 4,
-    "space": 10
+    "space": 8
   },
   "src/ui/fx/MaskSweep.module.css": {
     "color": 5
@@ -966,26 +944,24 @@
     "color": 3
   },
   "src/ui/fx/Stage3D.module.css": {
-    "space": 2
+    "space": 1
   },
   "src/ui/fx/samples.module.css": {
-    "space": 2
+    "space": 1
   },
   "src/ui/game/ActionBar.module.css": {
     "color": 10,
-    "space": 7
+    "space": 3
   },
   "src/ui/game/AlertTip.module.css": {
-    "fontPx": 1,
     "color": 4,
-    "space": 1,
     "radius": 1
   },
   "src/ui/game/AlertTip.tsx": {
     "btn": 1
   },
   "src/ui/game/CharCard.module.css": {
-    "fontPx": 2,
+    "fontPx": 1,
     "space": 1
   },
   "src/ui/game/CharCard.tsx": {
@@ -995,8 +971,8 @@
     "btn": 1
   },
   "src/ui/game/DarkRow.module.css": {
-    "fontPx": 3,
-    "space": 16
+    "fontPx": 1,
+    "space": 5
   },
   "src/ui/game/DarkRow.tsx": {
     "btn": 2
@@ -1009,7 +985,7 @@
     "btn": 1
   },
   "src/ui/game/ExpandRow.module.css": {
-    "space": 8
+    "space": 6
   },
   "src/ui/game/ExpandRow.tsx": {
     "btn": 1
@@ -1022,7 +998,7 @@
   "src/ui/game/GameSeg.module.css": {
     "fontPx": 2,
     "color": 16,
-    "space": 10,
+    "space": 4,
     "radius": 6
   },
   "src/ui/game/GameSeg.tsx": {
@@ -1032,33 +1008,32 @@
     "space": 2
   },
   "src/ui/game/GameTabs.module.css": {
-    "fontPx": 6,
+    "fontPx": 1,
     "color": 18,
-    "space": 10
+    "space": 3
   },
   "src/ui/game/GameTabs.tsx": {
     "btn": 3
   },
   "src/ui/game/GameWheel.module.css": {
-    "fontPx": 5,
+    "fontPx": 3,
     "color": 25,
-    "space": 8,
+    "space": 3,
     "radius": 1
   },
   "src/ui/game/GameWheel.tsx": {
     "color": 3
   },
   "src/ui/game/IndexCell.module.css": {
-    "fontPx": 2,
-    "space": 3,
+    "space": 1,
     "radius": 1
   },
   "src/ui/game/IndexCell.tsx": {
     "btn": 1
   },
   "src/ui/game/LoadBar.module.css": {
-    "fontPx": 2,
-    "space": 5
+    "fontPx": 1,
+    "space": 3
   },
   "src/ui/game/Marks.module.css": {
     "fontPx": 1,
@@ -1068,29 +1043,25 @@
   "src/ui/game/MoodMark.module.css": {
     "color": 3
   },
-  "src/ui/game/NewsBanner.module.css": {
-    "space": 2
-  },
   "src/ui/game/NewsBanner.tsx": {
     "btn": 4
   },
   "src/ui/game/OptionStack.module.css": {
     "color": 9,
-    "space": 2
+    "space": 1
   },
   "src/ui/game/OptionStack.tsx": {
     "btn": 1
   },
   "src/ui/game/PowerState.module.css": {
-    "space": 5
+    "space": 1
   },
   "src/ui/game/PowerState.tsx": {
     "space": 6,
     "radius": 1
   },
   "src/ui/game/RailCell.module.css": {
-    "fontPx": 2,
-    "space": 2
+    "fontPx": 2
   },
   "src/ui/game/RailCell.tsx": {
     "btn": 1
@@ -1098,7 +1069,7 @@
   "src/ui/game/Readout.module.css": {
     "fontPx": 4,
     "color": 7,
-    "space": 15,
+    "space": 10,
     "radius": 1
   },
   "src/ui/game/Slab.module.css": {
@@ -1106,10 +1077,10 @@
   },
   "src/ui/game/StateStrip.module.css": {
     "color": 4,
-    "space": 2
+    "space": 1
   },
   "src/ui/game/StationCard.module.css": {
-    "fontPx": 3,
+    "fontPx": 2,
     "space": 4
   },
   "src/ui/game/StationCard.tsx": {
@@ -1117,10 +1088,10 @@
   },
   "src/ui/game/StatusLamp.module.css": {
     "color": 9,
-    "space": 8
+    "space": 6
   },
   "src/ui/game/StatusMark.module.css": {
-    "fontPx": 2,
+    "fontPx": 1,
     "color": 5,
     "space": 5,
     "radius": 6
@@ -1132,17 +1103,17 @@
     "btn": 1
   },
   "src/ui/game/Stepper.module.css": {
-    "fontPx": 7,
+    "fontPx": 3,
     "color": 22,
-    "space": 16
+    "space": 6
   },
   "src/ui/game/Stepper.tsx": {
     "btn": 5
   },
   "src/ui/game/TitleBar.module.css": {
-    "fontPx": 5,
+    "fontPx": 2,
     "color": 7,
-    "space": 7
+    "space": 3
   },
   "src/ui/game/TopIcon.tsx": {
     "btn": 1
@@ -1158,17 +1129,16 @@
     "btn": 1
   },
   "src/ui/game/WhiteCapsule.module.css": {
-    "fontPx": 2,
+    "fontPx": 1,
     "color": 19,
-    "space": 8,
+    "space": 4,
     "radius": 1
   },
   "src/ui/game/WhiteCapsule.tsx": {
     "btn": 1
   },
   "src/ui/game/YellowKey.module.css": {
-    "fontPx": 1,
     "color": 16,
-    "space": 6
+    "space": 4
   }
 }

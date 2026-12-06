@@ -11,7 +11,7 @@
   display: inline-grid;
   flex: none;
   justify-items: start;
-  gap: 4px;
+  gap: var(--ef-sp-4);
   color: #fff;
 }
 
@@ -27,7 +27,7 @@
 .cap {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--ef-sp-6);
   font: 500 12px / 1 var(--ef-font-sans);
   color: rgb(255 255 255 / 60%);
   white-space: nowrap;
@@ -100,7 +100,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--ef-sp-4);
   min-width: 44px;
   padding: 0 10px;
   border: 0;
@@ -181,12 +181,12 @@
 /* Compact (925 and alike): a lower, narrower track. */
 .seg[data-size='compact'] .track {
   height: 22px;
-  padding: 0 4px;
+  padding: 0 var(--ef-sp-4);
 }
 
 .seg[data-size='compact'] .opt {
   min-width: 32px;
-  padding: 0 6px;
+  padding: 0 var(--ef-sp-6);
 }
 
 .seg[data-size='compact'] .knob {
@@ -251,7 +251,7 @@
 
 .seg[data-variant='setting'] .opt {
   min-width: 0;
-  padding: 0 6px;
+  padding: 0 var(--ef-sp-6);
   overflow: hidden;
   color: var(--ef-seg-track-text);
   font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-sans);

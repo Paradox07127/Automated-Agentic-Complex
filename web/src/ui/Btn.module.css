@@ -27,7 +27,7 @@
   justify-content: center;
   gap: 10px;
   height: var(--ef-h-md);
-  padding: 0 18px 2px;
+  padding: 0 18px var(--ef-sp-2);
   border: 0;
   border-radius: 0;
   background: none;
@@ -95,18 +95,18 @@
 .lg {
   --btn-contour-alpha: 60%;
   --fill-inset: 4.5px 5.5px 6.5px;
-  gap: 12px;
+  gap: var(--ef-sp-12);
   height: var(--ef-h-lg);
-  padding: 0 19px 2px;
+  padding: 0 19px var(--ef-sp-2);
   font-size: var(--ef-fs-title-2);
 }
 
 /* Smallest: plain pill, no ring, edge drawn by the outline token. */
 .sm {
   --fill-inset: 0;
-  gap: 6px;
+  gap: var(--ef-sp-6);
   height: var(--ef-h-sm);
-  padding: 0 12px;
+  padding: 0 var(--ef-sp-12);
   font-size: var(--ef-fs-caption);
 }
 
@@ -157,13 +157,13 @@
 .lg .sfx {
   width: 20px;
   height: 20px;
-  margin-right: -8px;
+  margin-right: calc(-1 * var(--ef-sp-8));
 }
 
 .sm .sfx {
   width: auto;
   height: auto;
-  margin-right: -2px;
+  margin-right: calc(-1 * var(--ef-sp-2));
   background: none;
   color: inherit;
 }

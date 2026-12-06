@@ -51,7 +51,7 @@
   place-items: center;
   width: 64px;
   height: 64px;
-  margin-top: -32px;
+  margin-top: calc(-1 * var(--ef-sp-32));
   border: 3px solid color-mix(in srgb, var(--ef-on-accent) 25%, transparent);
   border-radius: 50%;
   color: color-mix(in srgb, var(--ef-on-accent) 25%, transparent);

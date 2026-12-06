@@ -42,7 +42,7 @@
   background: color-mix(in srgb, var(--at-bg) 80%, #fff);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 12%, transparent);
   color: var(--ef-g-yellow);
-  font: 700 14px / 1 var(--ef-font-num);
+  font: 700 var(--ef-fs-text) / 1 var(--ef-font-num);
 }
 
 .tx {
@@ -72,7 +72,7 @@
   left: var(--px, 50%);
   width: 12px;
   height: 7px;
-  margin-left: -6px;
+  margin-left: calc(-1 * var(--ef-sp-6));
   background: inherit;
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }

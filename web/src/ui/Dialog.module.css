@@ -84,7 +84,7 @@
 .band::before {
   content: '';
   position: absolute;
-  inset: -28px 0 -24px;
+  inset: -28px 0 calc(-1 * var(--ef-sp-24));
   background: linear-gradient(transparent, var(--popup-halo) 28px, var(--popup-halo) calc(100% - 24px), transparent);
 }
 

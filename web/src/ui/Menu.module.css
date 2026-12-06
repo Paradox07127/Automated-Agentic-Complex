@@ -64,7 +64,7 @@
   max-height: min(320px, calc(100vh - 16px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 0;
+  padding: var(--ef-sp-4) 0;
   border: 1px solid var(--ef-line);
   border-radius: 0;
   background: var(--ef-raised);
@@ -96,7 +96,7 @@
   gap: var(--ef-sp-12);
   width: 100%;
   min-height: var(--ef-h-md);
-  padding: 4px 12px 4px 14px;
+  padding: var(--ef-sp-4) var(--ef-sp-12) var(--ef-sp-4) 14px;
   border: 0;
   border-radius: 0;
   background: none;
@@ -160,7 +160,7 @@
   display: inline-flex;
   flex: none;
   width: 16px;
-  margin-right: -4px;
+  margin-right: calc(-1 * var(--ef-sp-4));
   color: var(--ef-text-2);
 }
 
@@ -222,12 +222,12 @@
 
 .sep {
   height: 1px;
-  margin: 4px 0;
+  margin: var(--ef-sp-4) 0;
   background: var(--ef-line);
 }
 
 .head {
-  padding: 6px 12px 2px;
+  padding: var(--ef-sp-6) var(--ef-sp-12) var(--ef-sp-2);
   color: var(--ef-text-3);
   font-size: var(--ef-fs-caption);
 }

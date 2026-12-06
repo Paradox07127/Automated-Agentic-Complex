@@ -41,7 +41,7 @@
 
 .options {
   display: grid;
-  gap: 2px;
+  gap: var(--ef-sp-2);
   max-width: 380px;
 }
 
