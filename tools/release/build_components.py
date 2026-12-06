@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,11 +33,12 @@ PYTHON_SKIPPED = ('include', 'share', 'lib/pkgconfig', 'lib/libpython3.12.dylib'
                     'lib2to3', 'pydoc_data', 'config-3.12-darwin', 'lib-dynload/_tkinter.cpython-312-darwin.so')))
 # Tcl/Tk libraries in lib/ and the launchers in bin/ of the modules left out; their names carry versions.
 PYTHON_SKIPPED_PREFIXES = {'lib': ('tcl', 'tk', 'itcl', 'thread', 'libtcl'), 'bin': ('2to3', 'idle3', 'pip')}
-# voice.gsv's sources: lock.json, build_mac.sh, stage_frontend.py (the text sidecar) and LICENSES/ (windows/ on Windows only).
+# voice.gsv's sources: lock.json, build_mac.sh, build_windows.py, stage_frontend.py (the text sidecar) and LICENSES/
+# (windows/ on Windows only).
 GSV = ROOT / 'voice/gsv'
-# The macOS gsv_server per build key and the Windows release zip; tools/qa/gate_daemon.py links it into each checkout.
+# The built gsv_server per platform and build key; tools/qa/gate_daemon.py links it into each checkout.
 GSV_CACHE = ROOT / '.local/cache/gsv-server'
-# What the pinned Windows release zip holds, at its top.
+# What voice/gsv/build_windows.py writes: gsv_server.exe and the ggml DLLs it loads from its own directory.
 GSV_WINDOWS_FILES = ('gsv_server.exe', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll', 'ggml-vulkan.dll')
 
 
@@ -283,36 +283,33 @@ def stage_music_tool(music_tool, service, name='music-decode.exe'):
     shutil.copy2(music_tool, service / 'tools' / name)
 
 
-def gsv_server_macos():
-    """gsv_server as voice/gsv/build_mac.sh builds it, kept in GSV_CACHE under the sha256 of lock.json (which pins every
-    patch) and of the build script: it is built again only when one of them changes."""
+def gsv_build(script, command, platform, files):
+    """The directory holding files as voice/gsv/<script> (run by command, its output directory last) builds them, kept in
+    GSV_CACHE under the sha256 of lock.json (which pins every patch) and of the script: it runs again only when one of them
+    changes."""
     key = hashlib.sha256(b''.join(hashlib.sha256((GSV / name).read_bytes()).digest()
-                                  for name in ('lock.json', 'build_mac.sh'))).hexdigest()
-    built = GSV_CACHE / ('macos-arm64-' + key[:16]) / 'gsv_server'
-    if built.is_file(): return built
+                                  for name in ('lock.json', script))).hexdigest()
+    built = GSV_CACHE / (platform + '-' + key[:16])
+    if all((built / name).is_file() for name in files): return built
     GSV_CACHE.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.build-', dir=GSV_CACHE) as temporary:
-        done = subprocess.run(['bash', str(GSV / 'build_mac.sh'), temporary])
+        done = subprocess.run([*command, str(GSV / script), temporary])
         if done.returncode:
-            raise ValueError(f'voice_gsv_build_failed: {GSV / "build_mac.sh"} exited {done.returncode}; its output is above')
-        built.parent.mkdir(exist_ok=True)
-        os.replace(Path(temporary) / 'gsv_server', built)
+            raise ValueError(f'voice_gsv_build_failed: {GSV / script} exited {done.returncode}; its output is above')
+        built.mkdir(exist_ok=True)
+        for name in files: os.replace(Path(temporary) / name, built / name)
     return built
 
 
-def gsv_windows_release(release):
-    """The Windows release zip lock.json's windows entry pins, from GSV_CACHE, where it is downloaded when absent."""
-    archive = GSV_CACHE / ('gsv.cpp-windows-x64-' + release['sha256'] + '.zip')
-    if archive.is_file() and digest(archive) == release['sha256']: return archive
-    GSV_CACHE.mkdir(parents=True, exist_ok=True)
-    partial = archive.with_name(archive.name + '.part')
-    with urllib.request.urlopen(release['url'], timeout=120) as response, partial.open('wb') as out:
-        shutil.copyfileobj(response, out)
-    if digest(partial) != release['sha256']:
-        partial.unlink()
-        raise ValueError('voice_gsv_release_sha256_mismatch: ' + release['url'])
-    os.replace(partial, archive)
-    return archive
+def gsv_server_macos():
+    """gsv_server as voice/gsv/build_mac.sh builds it, from gsv_build's cache."""
+    return gsv_build('build_mac.sh', ['bash'], 'macos-arm64', ('gsv_server',)) / 'gsv_server'
+
+
+def gsv_server_windows():
+    """The directory of gsv_server.exe and its ggml DLLs as voice/gsv/build_windows.py builds them (with Visual Studio's x64
+    tools and the Vulkan SDK), from gsv_build's cache."""
+    return gsv_build('build_windows.py', [sys.executable, '-I'], 'windows-x64', GSV_WINDOWS_FILES)
 
 
 def visual_studios():
@@ -349,7 +346,7 @@ def stage_text_frontend(target):
 
 
 def stage_gsv(payload, platform, python_version):
-    """voice.gsv in payload: gsv_server in bin/ (on Windows the pinned release's exe and ggml DLLs, with the VC++ runtime
+    """voice.gsv in payload: gsv_server in bin/ (on Windows the exe built from source and its ggml DLLs, with the VC++ runtime
     beside them), the text sidecar runtime.python runs in text-frontend/ and the licenses in LICENSES/; return its
     arguments for write_component."""
     payload = Path(payload); payload.mkdir(parents=True)
@@ -358,10 +355,8 @@ def stage_gsv(payload, platform, python_version):
     binaries = payload / 'bin'; binaries.mkdir()
     licenses = [path for path in sorted((GSV / 'LICENSES').iterdir()) if path.is_file()]
     if platform == 'windows-x64':
-        with zipfile.ZipFile(gsv_windows_release(lock['windows'])) as packed:
-            if sorted(packed.namelist()) != sorted(GSV_WINDOWS_FILES):
-                raise ValueError('voice_gsv_release_files: ' + ', '.join(sorted(packed.namelist())))
-            for name in GSV_WINDOWS_FILES: (binaries / name).write_bytes(packed.read(name))
+        built = gsv_server_windows()
+        for name in GSV_WINDOWS_FILES: shutil.copy2(built / name, binaries / name)
         for name, path in vc_runtime(lock['vc_runtime']).items(): shutil.copy2(path, binaries / name)
         licenses += sorted((GSV / 'LICENSES/windows').iterdir())
         server = 'bin/gsv_server.exe'

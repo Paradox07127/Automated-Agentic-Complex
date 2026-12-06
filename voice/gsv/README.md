@@ -1,8 +1,10 @@
-# gsv.cpp engine for macOS
+# gsv.cpp engine for macOS and Windows
 
 `./build_mac.sh <out-dir>` writes `<out-dir>/gsv_server` (arm64, macOS 15+, Metal and CPU, ggml static, links only /usr/lib and /System). Needs Xcode, cmake, git and network on first run; sources are cached in `.local/cache/gsv-build/`.
 
-`lock.json` pins gsv.cpp v0.1.3 (5737e83f), llama.cpp f0c41e01, the sha256 of every patch, and the Windows release zip used by the Windows package.
+`python -I build_windows.py <out-dir>` writes `<out-dir>/gsv_server.exe` with `ggml.dll`, `ggml-base.dll`, `ggml-cpu.dll` and `ggml-vulkan.dll` (x64, Vulkan and CPU, AVX2/FMA/F16C, OpenMP), from the same sources and patches; each loads only these, the VC++ runtime `lock.json` pins and DLLs Windows has. Needs git, Visual Studio's x64 C++ tools (found by vswhere; their CMake and Ninja build) and a Vulkan SDK (headers, `vulkan-1.lib`, `glslc`, SPIRV-Headers) at `VULKAN_SDK`, else at `vulkan-sdk-<vulkan_sdk>` beside the running Python's directory. `tools/release/build_components.py` runs it on the Windows build host and caches the result by the sha256 of `lock.json` and the script.
+
+`lock.json` pins gsv.cpp v0.1.3 (5737e83f), llama.cpp f0c41e01, the sha256 of every patch, the Vulkan SDK version the Windows build expects and the VC++ runtime the Windows package ships.
 
 Patches, applied after gsv.cpp's own ggml patch:
 - `0001` (llama.cpp): Metal `supports_op` accepts IM2COL_FAST_1D under the stock IM2COL rule; the upstream patch already routes it to the stock im2col kernel, but without this entry Metal aborts with `unsupported op 'IM2COL_FAST_1D'`.

@@ -31,6 +31,10 @@ FAKE_PYTHON = '#!/bin/sh\ncase "$*" in *python_version*) printf "3.12.99\\n";; *
 # voice/gsv/build_mac.sh's interface: it writes OUT_DIR/gsv_server. This one also counts its runs beside itself.
 FAKE_GSV_BUILD = ('#!/bin/bash\nset -e\necho built >> "$(dirname "$0")/builds"\n'
                   'printf \'#!/bin/sh\\necho "gsv_server 0.1.3"\\n\' > "$1/gsv_server"\nchmod 755 "$1/gsv_server"\n')
+# voice/gsv/build_windows.py's interface: it writes OUT_DIR/gsv_server.exe and the ggml DLLs. This one also counts its runs.
+FAKE_GSV_WINDOWS_BUILD = ('import pathlib, sys\nhere = pathlib.Path(__file__).parent; out = pathlib.Path(sys.argv[1])\n'
+                          'with (here / "windows-builds").open("a") as count: count.write("built\\n")\n'
+                          'for name in ' + repr(build_components.GSV_WINDOWS_FILES) + ': (out / name).write_text("built " + name)\n')
 # voice/gsv/stage_frontend.py's interface: it writes <out_dir>/tools/text_sidecar.py, frontend/ and LICENSES/.
 FAKE_GSV_FRONTEND = ('import pathlib, sys\nout = pathlib.Path(sys.argv[1])\n'
                      'for name in ("tools/text_sidecar.py", "frontend/__init__.py", "LICENSES/gsv.cpp-LICENSE"):\n'
@@ -44,22 +48,19 @@ def sha256(path):
 
 
 def fake_gsv(test, root):
-    """Points build_components at a synthetic voice/gsv under root (the build script and the frontend stager above,
-    licenses, the Windows release as a file: URL), a Visual Studio redist under root and a gsv cache under root; returns
-    the synthetic voice/gsv."""
+    """Points build_components at a synthetic voice/gsv under root (the build scripts and the frontend stager above and
+    licenses), a Visual Studio redist under root and a gsv cache under root; returns the synthetic voice/gsv."""
     gsv = Path(root) / 'gsv'; (gsv / 'LICENSES/windows').mkdir(parents=True)
     (gsv / 'build_mac.sh').write_text(FAKE_GSV_BUILD)
+    (gsv / 'build_windows.py').write_text(FAKE_GSV_WINDOWS_BUILD)
     (gsv / 'stage_frontend.py').write_text(FAKE_GSV_FRONTEND)
     (gsv / 'LICENSES/gsv.cpp-MIT.txt').write_text('gsv.cpp MIT')
     (gsv / 'LICENSES/windows/Microsoft-VC-Runtime.txt').write_text('vc runtime terms')
-    release = Path(root) / 'gsv release.zip'
-    with zipfile.ZipFile(release, 'w') as packed:
-        for name in build_components.GSV_WINDOWS_FILES: packed.writestr(name, 'release ' + name)
     studio = Path(root) / 'Visual Studio'
     for relative in VC_RUNTIME:
         path = studio / 'VC/Redist/MSVC/14.44.1/x64' / relative
         path.parent.mkdir(parents=True, exist_ok=True); path.write_text('vc ' + relative)
-    lock = dict(version='0.1.3', windows=dict(url=release.as_uri(), sha256=sha256(release)),
+    lock = dict(version='0.1.3',
                 vc_runtime=dict(redist='14.44.1', files={relative: sha256(studio / 'VC/Redist/MSVC/14.44.1/x64' / relative)
                                                          for relative in VC_RUNTIME}))
     (gsv / 'lock.json').write_text(json.dumps(lock))
@@ -210,7 +211,7 @@ class BuildComponentsTests(unittest.TestCase):
         # Only the finished builds stay in the cache.
         self.assertEqual(len(list((self.root / 'gsv cache').iterdir())), 3)
 
-    def test_windows_voice_gsv_takes_the_pinned_release_and_the_vc_runtime_beside_the_server(self):
+    def test_windows_voice_gsv_takes_the_source_build_and_the_vc_runtime_beside_the_server(self):
         component = build_components.stage_gsv(self.stage / 'voice.gsv/payload', 'windows-x64', '3.12.10')
         self.assertEqual(component, dict(id='voice.gsv', version='0.1.3', provides={}, requires={'runtime.python': '3.12.10'},
             entrypoints={'server': 'bin/gsv_server.exe', 'sidecar': 'text-frontend/tools/text_sidecar.py'}))
@@ -218,30 +219,27 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual({name for name in files if name.startswith('bin/')},
                          {'bin/' + name for name in ('gsv_server.exe', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll', 'ggml-vulkan.dll',
                                                      'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'vcomp140.dll')})
-        self.assertEqual(files['bin/ggml-vulkan.dll'], b'release ggml-vulkan.dll')
+        self.assertEqual(files['bin/ggml-vulkan.dll'], b'built ggml-vulkan.dll')
         self.assertEqual(files['bin/vcomp140.dll'], b'vc Microsoft.VC143.OpenMP/vcomp140.dll')
         self.assertEqual(files['LICENSES/Microsoft-VC-Runtime.txt'], b'vc runtime terms')
         self.assertIn('text-frontend/tools/text_sidecar.py', files)
-        # The release is downloaded once.
-        (self.root / 'gsv release.zip').unlink()
+        # The server is built once per lock and build script.
         build_components.stage_gsv(self.root / 'again', 'windows-x64', '3.12.10')
         self.assertEqual(self.files(self.root / 'again'), files)
+        self.assertEqual((self.gsv / 'windows-builds').read_text(), 'built\n')
+        (self.gsv / 'build_windows.py').write_text(FAKE_GSV_WINDOWS_BUILD + '\n')
+        build_components.stage_gsv(self.root / 'changed', 'windows-x64', '3.12.10')
+        self.assertEqual((self.gsv / 'windows-builds').read_text(), 'built\n' * 2)
 
-    def test_a_windows_release_or_vc_runtime_off_its_pin_is_refused(self):
-        lock_path = self.gsv / 'lock.json'; pinned = lock_path.read_text()
-        release = self.root / 'gsv release.zip'
+    def test_a_failed_windows_build_or_a_vc_runtime_off_its_pin_is_refused(self):
+        build = self.gsv / 'build_windows.py'
         dll = self.root / 'Visual Studio/VC/Redist/MSVC/14.44.1/x64/Microsoft.VC143.OpenMP/vcomp140.dll'
-
-        def extra_member():
-            with zipfile.ZipFile(release, 'a') as packed: packed.writestr('readme.txt', 'extra')
-            lock = json.loads(pinned); lock['windows']['sha256'] = sha256(release); lock_path.write_text(json.dumps(lock))
         for damage, change, error in (
-                ('release bytes', lambda: release.write_bytes(release.read_bytes() + b'x'), 'voice_gsv_release_sha256_mismatch: '),
-                ('release files', extra_member, 'voice_gsv_release_files: .*readme.txt'),
+                ('build fails', lambda: build.write_text('raise SystemExit(3)\n'), 'voice_gsv_build_failed: .*build_windows.py exited 3'),
                 ('runtime bytes', lambda: dll.write_text('other'), 'voice_gsv_vc_runtime_mismatch: .*vcomp140.dll'),
                 ('no redist', lambda: shutil.rmtree(self.root / 'Visual Studio'), 'voice_gsv_vc_runtime_missing: 14.44.1')):
             with self.subTest(damage):
-                saved = {path: path.read_bytes() for path in (release, dll, lock_path)}
+                saved = {path: path.read_bytes() for path in (build, dll)}
                 change()
                 with self.assertRaisesRegex(ValueError, error):
                     build_components.stage_gsv(self.root / damage, 'windows-x64', '3.12.10')
@@ -261,6 +259,11 @@ class BuildComponentsTests(unittest.TestCase):
     def test_the_lock_pins_the_vc_runtime_and_the_licenses_cover_what_gsv_server_embeds(self):
         gsv = ROOT / 'voice/gsv'
         lock = json.loads((gsv / 'lock.json').read_text(encoding='utf-8'))
+        # Windows builds gsv_server from the same sources and patches as macOS; no release zip is pinned.
+        self.assertNotIn('windows', lock)
+        self.assertRegex(lock['vulkan_sdk'], r'^\d+\.\d+\.\d+\.\d+$')
+        for patch_entry in [*lock['patches']['llama.cpp'], *lock['patches']['gsv.cpp']]:
+            self.assertEqual(sha256(gsv / patch_entry['file']), patch_entry['sha256'], patch_entry['file'])
         self.assertEqual(sorted(lock['vc_runtime']['files']), sorted(VC_RUNTIME))
         for sha in lock['vc_runtime']['files'].values(): self.assertRegex(sha, '^[0-9a-f]{64}$')
         self.assertEqual({path.name for path in (gsv / 'LICENSES').iterdir() if path.is_file()},

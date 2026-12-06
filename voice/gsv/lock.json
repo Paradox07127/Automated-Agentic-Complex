@@ -9,6 +9,7 @@
       "sha256": "ca9b7507ecd955bd993b9394580fd117662037beae15a0d3704393a112365bb1"
     }
   },
+  "vulkan_sdk": "1.4.363.0",
   "llama.cpp": {
     "url": "https://github.com/ggml-org/llama.cpp",
     "commit": "f0c41e0168dfd4b5ef72b21d1a311b24cc7a894a"
@@ -21,11 +22,6 @@
       {"file": "patches/0002-gsv-metal-macos.patch", "sha256": "2e815ecc3da798c3708ecaed8ff67b4035ba0e1f6350022c63d3b7a8982ac656"},
       {"file": "patches/0003-gsv-memory.patch", "sha256": "29859e81c3f8221a5343370b2422e626c03b524e8631bface1c7ad2c84e481cc"}
     ]
-  },
-  "windows": {
-    "url": "https://github.com/KakaruHayate/gsv.cpp/releases/download/v0.1.3/gsv.cpp-windows-x64-vulkan.zip",
-    "bytes": 15146625,
-    "sha256": "f083aaa28cef019880aaf63e473083a56fb743a250dd9f6ac972652000e2920e"
   },
   "vc_runtime": {
     "source": "Visual Studio 2022 Build Tools 17.14, VC\\Redist\\MSVC\\<redist>\\x64",
