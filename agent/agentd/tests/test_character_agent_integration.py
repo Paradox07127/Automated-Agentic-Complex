@@ -336,6 +336,18 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.request('GET', '/memory/runs?limit=0')[0], 400)
         self.assertEqual(self.request('GET', '/memory/runs/missing')[0], 404)
 
+    def test_memory_runs_say_usage_cap_while_a_daily_cap_holds_back_consolidation(self):
+        from models.usage import UsageMeter
+        limits = {'daily_budget_usd': None, 'daily_token_cap': 500, 'unpriced_usd_per_mtok': {'input': 3.0, 'output': 15.0}}
+        meter = self.server.usage = UsageMeter(self.db, lock=self.server.memory.lock, limits=lambda: limits)
+        meter.record('custom-model', 'judge', SimpleNamespace(input_tokens=1000, output_tokens=0, cache_creation_input_tokens=0,
+                                                              cache_read_input_tokens=0))
+        self.assertIsNone(self.request('GET', '/memory/runs')[1]['paused'])
+        self.assertEqual(meter.attempt('memory_extract', 'admitted')[1], 'usage_cap')
+        self.assertEqual(self.request('GET', '/memory/runs')[1]['paused'], 'usage_cap')
+        limits = {**limits, 'daily_token_cap': 10_000}
+        self.assertIsNone(self.request('GET', '/memory/runs')[1]['paused'])
+
     def test_history_clear_removes_generation_inputs_and_reset_classifies_tables(self):
         self.line('查一下资料，生成记录只在授权范围内保留')
         self.assertEqual(len(self.request('GET', '/memory/runs')[1]['runs']), 1)

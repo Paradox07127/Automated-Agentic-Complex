@@ -36,11 +36,18 @@ export const EVIDENCE_KEYS = [RUN_KEY, EPISODES_KEY] as const;
 const readRun = (id: string) => get<WireRunDetail>(`/memory/runs/${seg(id)}`);
 const runKey = (id: string) => [...RUN_KEY, id] as const;
 
-/** When the last consolidation batch finished; `pending` until the runs are read. */
+/**
+ * When the last consolidation batch finished; `pending` until the runs are read. `capped` while a daily usage cap
+ * holds back the next batch (integration.py `memory_paused`).
+ */
 export function useLastConsolidation(enabled: boolean) {
-  const runs = useQuery({ queryKey: RUNS_KEY, queryFn: () => get<{ runs: WireRun[] }>(`/memory/runs?limit=${RUNS_READ}`), enabled });
+  const runs = useQuery({
+    queryKey: RUNS_KEY,
+    queryFn: () => get<{ runs: WireRun[]; paused: 'usage_cap' | null }>(`/memory/runs?limit=${RUNS_READ}`),
+    enabled,
+  });
   const last = (runs.data?.runs ?? []).find(isExtract);
-  return { lastAt: last ? (last.finished_at ?? last.started_at) * 1000 : null, pending: runs.isPending };
+  return { lastAt: last ? (last.finished_at ?? last.started_at) * 1000 : null, capped: runs.data?.paused === 'usage_cap', pending: runs.isPending };
 }
 
 /** What a fact or candidate was read from: a chat line (agent_run ref) or an activity episode. */

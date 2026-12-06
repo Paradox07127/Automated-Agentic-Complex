@@ -233,7 +233,12 @@ export function MemoryPage() {
       {recording ? '记录中' : '已暂停记录'}
       {lastRun !== undefined && (
         <small data-fold="1">
-          {lastRun != null ? (
+          {runs.capped && !empty ? (
+            <span className={styles.capped} title="可在「设置 › 内核 › 用量上限」中调整">
+              <i aria-hidden="true" />
+              因用量上限暂停
+            </span>
+          ) : lastRun != null ? (
             <>
               上次整理 <span className="num">{formatClock(lastRun)}</span>
             </>

@@ -269,7 +269,9 @@ export const routes: MockRoute[] = [
     handler: ({ query }) => {
       const limit = Number(query.get('limit') ?? '50');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) return bad('invalid_limit');
-      return ok({ runs: { base: RUNS, v31: V31_RUNS, sparse: V31_SPARSE_RUNS }[setKey()].slice(0, limit) });
+      // `?demo=usage_cap`: a daily usage cap holds back the next consolidation.
+      const paused = /[?&]demo=usage_cap(?:&|$)/.test(globalThis.location?.hash ?? '') ? 'usage_cap' : null;
+      return ok({ runs: { base: RUNS, v31: V31_RUNS, sparse: V31_SPARSE_RUNS }[setKey()].slice(0, limit), paused });
     },
   },
   {

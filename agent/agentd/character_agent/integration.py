@@ -1813,6 +1813,11 @@ class CharacterAgentController:
         rows = self.memory_journal.list(limit) if self.memory_journal else []
         return rows
 
+    def memory_paused(self):
+        """"usage_cap" while a daily usage cap holds back the background memory consolidation, else None."""
+        meter = self.server.usage or self.semantic.usage
+        return meter.capped('memory_extract') if meter else None
+
     def memory_run_details(self, run_id):
         return self.memory_journal.get(run_id) if self.memory_journal else None
 

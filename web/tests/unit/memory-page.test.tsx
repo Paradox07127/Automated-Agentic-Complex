@@ -331,6 +331,20 @@ describe('memory › demos', () => {
     expect(screen.getByRole('button', { name: /恢复记录/ })).toBeTruthy();
     expect(screen.getAllByRole('status').some((el) => el.textContent?.startsWith('已暂停记录'))).toBe(true);
   });
+
+  it('usage_cap: 因用量上限暂停 stands in for 上次整理 and points to 设置 › 内核 › 用量上限', async () => {
+    mount('?still=1&demo=usage_cap');
+    await waitFor(() => expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('因用量上限暂停'))).toBe(true));
+    const status = screen.getAllByRole('status').find((el) => el.textContent?.includes('因用量上限暂停'));
+    expect(status?.textContent).not.toContain('上次整理');
+    expect(status?.querySelector('[title*="设置 › 内核 › 用量上限"]')).toBeTruthy();
+  });
+
+  it('no usage_cap: the status says 上次整理 and not 因用量上限暂停', async () => {
+    mount();
+    await waitFor(() => expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('上次整理'))).toBe(true));
+    expect(document.body.textContent).not.toContain('因用量上限暂停');
+  });
 });
 
 describe('memory › model', () => {

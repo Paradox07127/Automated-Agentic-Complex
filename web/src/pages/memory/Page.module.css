@@ -40,7 +40,8 @@
   background: var(--ef-state-running);
 }
 
-.rec[data-off] i {
+.rec[data-off] i,
+.capped i {
   width: 9px;
   height: 10px;
   border-right: 3px solid var(--ef-text-2);
@@ -53,6 +54,13 @@
 .rec small {
   font: 500 12px var(--ef-font-num);
   color: var(--ef-text-2);
+}
+
+/* 因用量上限暂停 in the place of 上次整理, with the paused state's two bars. */
+.capped {
+  display: inline-flex;
+  gap: var(--ef-sp-6);
+  align-items: center;
 }
 
 @media (max-width: 1199px) {

@@ -234,6 +234,14 @@ class UsageMeter:
             self.db.execute("UPDATE semantic_attempts SET outcome=?,counted=counted AND ? WHERE id=?", (outcome,int(counted),ident))
             self.db.commit()
 
+    def capped(self, call):
+        """"usage_cap" while call's latest attempt today was refused by a cap and a daily cap is still over, else None."""
+        with self.lock:
+            row = self.db.execute("SELECT outcome FROM semantic_attempts WHERE day=? AND purpose=? ORDER BY id DESC LIMIT 1",
+                                  (self._day(), call)).fetchone()
+            over = self._over(self._total()[0])
+        return "usage_cap" if row and row[0] == "usage_cap" and over else None
+
     def today(self):
         """Today's calls in total, by call and by channel; over_daily_cap: the day's cost or tokens reached a daily cap,
         so background calls are refused while the foreground still runs."""
