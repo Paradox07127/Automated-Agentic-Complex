@@ -104,8 +104,8 @@ export function normalizeTranscript(s: string): string {
 
 const LOCALES = new Map([['zh-Hans', 'zh-CN'], ['en', 'en-US'], ['ja', 'ja-JP']]);
 
-/** The locale of the reply language; without one the first Chinese or English entry of `preferred` gives zh-CN or
- *  en-US, else zh-CN. */
+/** The locale of the reply language; without one the first Chinese, English or Japanese entry of `preferred` gives
+ *  zh-CN, en-US or ja-JP, else zh-CN. */
 export function speechLocale(replyLanguage: string | null, preferred: readonly string[]): string {
   const locale = replyLanguage === null ? undefined : LOCALES.get(replyLanguage);
   if (locale !== undefined) return locale;
@@ -113,15 +113,17 @@ export function speechLocale(replyLanguage: string | null, preferred: readonly s
     const language = id.split(/[-_]/)[0];
     if (language === 'zh') return 'zh-CN';
     if (language === 'en') return 'en-US';
+    if (language === 'ja') return 'ja-JP';
   }
   return 'zh-CN';
 }
 
-/** speechLocale of the language she replies in now, `GET /state` `reply_language`; null while agentd does not answer. */
+/** speechLocale of the reply language the user picked, `GET /character/runtime` `reply_language`. `auto` starts pinned to
+ *  Chinese before she has heard the user, so `auto`, `harness` and no answer take the system's languages. */
 export async function replyLocale(agentd: AgentdApi['json'], preferred: readonly string[]): Promise<string> {
   let language: unknown = null;
   try {
-    const reply = await agentd('GET', '/state');
+    const reply = await agentd('GET', '/character/runtime');
     if (reply.status === 200) language = reply.body?.reply_language;
   } catch { /* agentd down: the system's language */ }
   return speechLocale(typeof language === 'string' ? language : null, preferred);
@@ -296,6 +298,7 @@ export class PushToTalk {
     if (!running) {
       this.helperEpoch += 1;
       this.modelReady = false;
+      this.dropAsk();
       if (this.registered !== null) {
         this.registered = null;
         // Neither the release nor the recording outlives the helper.
@@ -308,6 +311,7 @@ export class PushToTalk {
   /** Push-to-talk is on while agentd runs. */
   agentd(running: boolean): void {
     this.agentdRunning = running;
+    if (!running) this.dropAsk();
     this.sync();
   }
 
@@ -535,19 +539,12 @@ export class PushToTalk {
     const session = `ptt-${++this.sessions}`;
     this.session = session;
     const locale = await this.ports.locale();
-    const releasedAt = this.releasedAt;
-    if (releasedAt !== null) {
-      // Let go before the microphone opened: a quick tap, which records nothing.
-      this.session = null;
-      this.phase = 'idle';
-      this.ports.log('VOICE discarded');
-      this.emit((h) => h.discarded(HINT.tooShort, releasedAt));
-      return this.dismissLater();
-    }
+    if (this.tapped()) return;
     if (!this.modelReady && !(await this.modelThere(locale))) {
       this.session = null;
       return;
     }
+    if (this.tapped()) return;
     const reply = await this.ports.helper.request('mic.start', { session, locale, level_events: true });
     if (!reply.ok) {
       this.session = null;
@@ -561,6 +558,18 @@ export class PushToTalk {
     this.phase = 'recording';
     this.emit((h) => h.recording(this.ports.now()));
     if (this.releasedAt !== null) await this.stop();
+  }
+
+  /** Let go before the microphone opened: a quick tap, which records nothing. */
+  private tapped(): boolean {
+    const releasedAt = this.releasedAt;
+    if (releasedAt === null) return false;
+    this.session = null;
+    this.phase = 'idle';
+    this.ports.log('VOICE discarded');
+    this.emit((h) => h.discarded(HINT.tooShort, releasedAt));
+    this.dismissLater();
+    return true;
   }
 
   private released(): void {
@@ -632,7 +641,7 @@ export class PushToTalk {
   }
 
   /** speech.model for `locale`: true when the model is there. Else the press ends with the ask before its download, which
-   *  stays until 下载 or 以后再说, or with why it cannot record. */
+   *  stays until 下载, 以后再说 or voice going off, or with why it cannot record. */
   private async modelThere(locale: string): Promise<boolean> {
     const reply = await this.ports.helper.request('speech.model', { locale });
     if (!reply.ok) {
@@ -651,6 +660,13 @@ export class PushToTalk {
     this.cancelDismissal?.();
     this.emit((h) => h.ask(asked.bytes, typeof source === 'string' ? source : ''));
     return false;
+  }
+
+  /** Voice went off: the model's ask or its failure no longer holds, so 下载 on it does nothing. */
+  private dropAsk(): void {
+    this.asked = null;
+    const shown = this.hint.state?.kind;
+    if (shown === 'downloadAsk' || shown === 'downloadFailed') this.emit((h) => h.dismiss());
   }
 
   /** `op` failed before recording: `permission_denied` is the denied card, any other code a reason for `RESULT_LINGER_MS`. */

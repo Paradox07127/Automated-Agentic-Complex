@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type BodyAction, type BodyState, decodeLine } from '../src/common/c3.ts';
-import { agentdForwarding } from '../src/main/agentd/forward.ts';
+import { agentdForwarding, BODY_STATE_RETRY_MS } from '../src/main/agentd/forward.ts';
 import type { ErrorInput } from '../src/common/error-record.ts';
 import { HostLink, LINK_LIMITS, type LinkOptions } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
@@ -212,6 +212,50 @@ test('a body_state still waiting in the queue when the renderer link is lost is 
     release!();
     await sleep(20);
     assert.deepEqual(posts, ['/behavior/receipts']);
+  } finally {
+    fw.stop();
+  }
+});
+
+test('a body_action still waiting in the queue when the renderer link is lost is not posted', async () => {
+  const posts: string[] = [];
+  let release: (() => void) | null = null;
+  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path) => {
+    posts.push(path);
+    if (path === '/behavior/receipts') await new Promise<void>((r) => { release = r; });
+    return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
+  } });
+  try {
+    fw.onBehaviorReceipt({ behavior_id: 'b1', phase: 'running' });
+    fw.onBodyAction({ at_ms: 2, kind: 'walk', phase: 'ended', behavior_id: 'b1', window_id: null, reason: null, from_x: 1, to_x: 2 });
+    assert.ok(await until(1, () => release !== null));
+    fw.linkLost();
+    release!();
+    await sleep(20);
+    assert.deepEqual(posts, ['/behavior/receipts']);
+  } finally {
+    fw.stop();
+  }
+});
+
+test('a body_state that did not reach agentd goes once more while it is her latest; a second miss waits for her capabilities', async () => {
+  const statuses = [0, 0, 0, 204], posts: unknown[] = [], waits: number[] = [];
+  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path, body) => {
+    if (path === '/behavior/body_state') posts.push(body);
+    return { status: statuses.shift() ?? 204, body: null };
+  }, wait: async (ms) => { waits.push(ms); } });
+  const state: BodyState = { rev: 1, at_ms: 1, holder: null, blocks: [],
+    places: { floor_seat: false, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } };
+  try {
+    fw.onBodyState(state);
+    assert.ok(await until(1, () => posts.length === 2));
+    await sleep(20);
+    assert.deepEqual([posts.length, waits], [2, [BODY_STATE_RETRY_MS]]);
+    // her capabilities arriving start it again, with one more try after a miss
+    fw.bodyStateAgain();
+    assert.ok(await until(1, () => posts.length === 4));
+    await sleep(20);
+    assert.deepEqual([posts, waits.length], [[state, state, state, state], 2]);
   } finally {
     fw.stop();
   }

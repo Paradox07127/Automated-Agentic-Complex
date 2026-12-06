@@ -161,16 +161,17 @@ export function agentdForwarding(o: ForwardPorts) {
   // One more at each lost link: what a lost link's renderer sent no longer holds.
   let link = 0;
   const wait = o.wait ?? sleep;
-  const postBody = (state: BodyState) => {
+  /** `missed`: the post before this one did not reach agentd. */
+  const postBody = (state: BodyState, missed = false) => {
     const sentLink = link;
     tail = tail.then(async () => {
       if (sentLink !== link) return;
       const { status } = await o.post('/behavior/body_state', state);
       if (status === 204) return;
       o.log(`body_state forward rev=${state.rev} status=${status}`);
-      // 400 is the state's own fault; agentd unreachable (0) gets it again once its capabilities arrive
-      if (status !== 400 && status !== 0) {
-        void wait(BODY_STATE_RETRY_MS).then(() => { if (body === state && sentLink === link) postBody(state); });
+      // 400 is the state's own fault; agentd unreachable twice in a row (0) gets it again once its capabilities arrive
+      if (status !== 400 && !(status === 0 && missed)) {
+        void wait(BODY_STATE_RETRY_MS).then(() => { if (body === state && sentLink === link) postBody(state, status === 0); });
       }
     });
   };
@@ -209,7 +210,9 @@ export function agentdForwarding(o: ForwardPorts) {
       link += 1;
     },
     onBodyAction: (body: BodyAction) => {
+      const sentLink = link;
       tail = tail.then(async () => {
+        if (sentLink !== link) return;
         const { status } = await o.post('/behavior/body_action', body);
         if (status !== 204) o.log(`body_action forward kind=${body.kind} phase=${body.phase} status=${status}`);
       });

@@ -193,9 +193,9 @@ test('a setting of the wrong type takes its default with a warning, which loadCo
 });
 
 test('services: an unknown field is ignored, a field of the wrong type takes its default, a record that does not hold is its default', () => {
-  const c = parse({ ...ASTER, services: { tts: { mode: 'url', url: 'http://gpu:9888', host: 'x', cwd: 3 },
+  const c = parse({ ...ASTER, services: { tts: { mode: 'url', url: 'http://192.168.1.20:9888', host: 'x', cwd: 3 },
     llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1' } } });
-  assert.deepEqual(c.services, { ...SERVICE_DEFAULTS, tts: { ...SERVICE_DEFAULTS.tts, mode: 'url', url: 'http://gpu:9888' } });
+  assert.deepEqual(c.services, { ...SERVICE_DEFAULTS, tts: { ...SERVICE_DEFAULTS.tts, mode: 'url', url: 'http://192.168.1.20:9888' } });
   assert.deepEqual(c.warnings, ['服务 tts 的 cwd 类型错误，用默认值', '服务 llm 没有命令，用默认值']);
 });
 
@@ -265,8 +265,15 @@ test("the component store is components beside agentd's state dir: agentd's own 
   assert.equal(componentStoreDir(mac, 'mac'), '/Users/a/Library/Application Support/AgenticComplex/components');
   const windows = defaultDirs('win32', { LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }, 'C:\\Users\\a').agentdStateDir;
   assert.equal(componentStoreDir(windows, 'windows'), 'C:\\Users\\a\\AppData\\Local\\Agentic Complex\\components');
-  assert.equal(componentStoreDir('/st/', 'mac'), '/components');
   assert.equal(componentStoreDir('/s/agentd-local.test', 'mac'), '/s/components');
+  assert.equal(componentStoreDir('/s/agentd/', 'mac'), '/s/components');
+});
+
+test('a state dir of another name keeps the component store inside it: its start-up clean-up must not reach the folders beside it', () => {
+  assert.equal(componentStoreDir('/Users/u/proj/state', 'mac'), '/Users/u/proj/state/components');
+  assert.equal(componentStoreDir('/st/', 'mac'), '/st/components');
+  assert.equal(componentStoreDir('D:\\proj\\state\\', 'windows'), 'D:\\proj\\state\\components');
+  assert.equal(componentStoreDir('D:\\proj\\agentd', 'windows'), 'D:\\proj\\components');
 });
 
 test('services: an absent id or field is its default, unknown service ids are tolerated', () => {
@@ -386,6 +393,19 @@ test('a model service over http is allowed for loopback, RFC1918, Tailscale and 
   }
   assert.equal(serviceRecord('llm', { ...SERVICE_DEFAULTS.llm, mode: 'url', url: 'https://api.example.com/v1' }).url, 'https://api.example.com/v1');
   assert.equal(serviceRecord('tts', { ...SERVICE_DEFAULTS.tts, mode: 'url', url: 'http://10.0.0.5:9888' }).url, 'http://10.0.0.5:9888');
+});
+
+test('a voice service, which carries her text and a key, is refused over http to a public host as the model service is', () => {
+  for (const id of ['tts', 'tts_api', 'tts_openai'] as const) {
+    for (const url of ['http://tts.example.com/v1', 'http://gpu-box:9880']) {
+      assert.throws(() => serviceRecord(id, { ...SERVICE_DEFAULTS[id], mode: 'url', url }),
+        (e) => e instanceof ServiceRecordError && e.field === 'url' && e.message === `服务 ${id} 的地址要用 https://（本机或局域网可用 http）`, `${id} ${url}`);
+    }
+    for (const url of ['https://tts.example.com/v1', 'http://192.168.1.50:9880', 'http://mac-studio.local:9880']) {
+      assert.equal(serviceRecord(id, { ...SERVICE_DEFAULTS[id], mode: 'url', url }).url, url, `${id} ${url}`);
+    }
+  }
+  assert.equal(serviceRecord('motion', { ...SERVICE_DEFAULTS.motion, mode: 'url', url: 'http://gpu:48830' }).url, 'http://gpu:48830');
 });
 
 test('a service address agentd would refuse is refused: not http or https, with user information, a query or a fragment, or blank around it', () => {

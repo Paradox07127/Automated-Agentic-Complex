@@ -508,7 +508,7 @@ test('tts_api and tts_openai each delete their own token on a new address and le
     const ops = registry(context(dir)), page = new PageSession(() => {});
     const save = (id: string, url: string) => handle('main', page0, { op: 'services.save', args: [id, { mode: 'url', url }] }, ops, page);
     assert.deepEqual(await save('tts_api', 'http://127.0.0.1:9880/v2'), { ok: true, value: { ok: true } }, 'the same service');
-    assert.deepEqual(await save('tts_api', 'http://gpu-box:9880'), { ok: true, value: { ok: true, ttsTokenCleared: true } });
+    assert.deepEqual(await save('tts_api', 'http://192.168.1.20:9880'), { ok: true, value: { ok: true, ttsTokenCleared: true } });
     assert.deepEqual(refs.map((r) => existsSync(r)), [true, false, true]);
     assert.equal(readFileSync(join(dir, 'tts_api-token.revoked'), 'utf8').trim(), 'reference');
     assert.deepEqual(await save('tts_openai', 'https://speech.example.com/v1'), { ok: true, value: { ok: true, ttsTokenCleared: true } });
@@ -527,7 +527,7 @@ test('a voice token that cannot be set aside puts config.json back and answers t
     writeFileSync(join(dir, 'tts_openai-token.ref'), 'reference\n', { mode: 0o600 });
     // A directory in the way of the rename.
     mkdirSync(join(dir, 'tts_openai-token.revoked', 'x'), { recursive: true });
-    const reply = await handle('main', page0, { op: 'services.save', args: ['tts_openai', { mode: 'url', url: 'http://gpu-box:8880' }] },
+    const reply = await handle('main', page0, { op: 'services.save', args: ['tts_openai', { mode: 'url', url: 'http://192.168.1.20:8880' }] },
       registry(context(dir)), new PageSession(() => {}));
     assert.equal((reply as { ok: true; value: { error: string } }).value.error, 'token_not_cleared', JSON.stringify(reply));
     assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), JSON.parse(before));

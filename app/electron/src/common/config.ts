@@ -111,8 +111,8 @@ export function serviceRecord(id: ServiceId, v: unknown, warnings: string[] = []
     || url.hash !== '' || r.url !== r.url.trim()) {
     throw new ServiceRecordError('url', `服务 ${id} 的地址无效`);
   }
-  // agentd refuses --llm-url over http to non-local hosts; loopback, LAN (RFC1918 / Tailscale) and .local are allowed.
-  if (id === 'llm' && url.protocol === 'http:' && !localNetworkURL(r.url)) throw new ServiceRecordError('url', `服务 ${id} 的地址要用 https://（本机或局域网可用 http）`);
+  // A model or voice key and the text travel in the clear over http: loopback, LAN (RFC1918 / Tailscale) and .local only.
+  if ((id === 'llm' || (r.mode === 'url' && VOICE_SERVICES.includes(id))) && url.protocol === 'http:' && !localNetworkURL(r.url)) throw new ServiceRecordError('url', `服务 ${id} 的地址要用 https://（本机或局域网可用 http）`);
   if (r.mode === 'url') return r;
   if (!loopbackURL(r.url) || servicePort(r.url) === null) throw new ServiceRecordError('url', `服务 ${id} 的地址要是本机地址并写端口`);
   if (r.mode === 'ssh' && (r.ssh_host === '' || unsafeSshHost(r.ssh_host))) {
@@ -443,15 +443,17 @@ export function launchAgentdDir(config: Config): string {
 }
 
 /**
- * agentd's `--component-store` and where the shell looks for installed components: `components` beside agentd's state dir.
- * For the app's own state dir that is agentd's default, `local_support_dir()/components`.
+ * agentd's `--component-store` and where the shell looks for installed components: `components` beside a state dir named
+ * `agentd` or `agentd-<id>` (for the app's own that is agentd's default, `local_support_dir()/components`), else inside it,
+ * as agentd's start-up clean-up deletes every folder of the store its list does not name.
  */
 export function componentStoreDir(agentdStateDir: string, platform: ShellPlatform): string {
   const separators = platform === 'windows' ? /[\\/]/ : /\//;
   const parts = agentdStateDir.split(separators);
   while (parts.length > 1 && parts.at(-1) === '') parts.pop();
   const sep = platform === 'windows' ? '\\' : '/';
-  return [...parts.slice(0, -1), 'components'].join(sep);
+  const name = parts.at(-1)!;
+  return [...(name === 'agentd' || name.startsWith('agentd-') ? parts.slice(0, -1) : parts), 'components'].join(sep);
 }
 
 /** Instances on another support dir (the automated tests) must not look like the installed app in the menu bar. */

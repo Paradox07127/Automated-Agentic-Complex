@@ -132,25 +132,28 @@ test('normalizeTranscript collapses whitespace, drops it between Chinese charact
   assert.equal([...normalizeTranscript('𠀀'.repeat(2001))].length, 2000);
 });
 
-test('speechLocale: a reply language takes its locale; none takes the first Chinese or English preferred language, else zh-CN', () => {
+test('speechLocale: a reply language takes its locale; none takes the first Chinese, English or Japanese preferred language, else zh-CN', () => {
   assert.equal(speechLocale('zh-Hans', ['en-US']), 'zh-CN');
   assert.equal(speechLocale('en', ['zh-CN']), 'en-US');
   assert.equal(speechLocale('ja', ['zh-CN']), 'ja-JP');
-  assert.equal(speechLocale(null, ['ja-JP', 'en-GB', 'zh-Hans-CN']), 'en-US');
+  assert.equal(speechLocale(null, ['ja-JP', 'en-GB', 'zh-Hans-CN']), 'ja-JP');
+  assert.equal(speechLocale(null, ['fr-FR', 'en-GB', 'ja-JP']), 'en-US');
   assert.equal(speechLocale(null, ['zh_TW']), 'zh-CN');
   assert.equal(speechLocale(null, ['fr-FR']), 'zh-CN');
 });
 
-test('replyLocale follows GET /state reply_language; agentd down, refusing or naming none takes the system\'s', async () => {
+test('replyLocale follows a reply language the user picked; 跟随对话, 按内核设置, agentd down or refusing takes the system\'s', async () => {
   const read = (reply: { status: number; body: Record<string, unknown> | null } | 'down') => replyLocale(async (method, path) => {
-    assert.equal(`${method} ${path}`, 'GET /state');
+    assert.equal(`${method} ${path}`, 'GET /character/runtime');
     if (reply === 'down') throw new Error('connect ECONNREFUSED');
     return reply;
   }, ['en-GB']);
   assert.equal(await read({ status: 200, body: { reply_language: 'ja' } }), 'ja-JP');
   assert.equal(await read({ status: 200, body: { reply_language: 'zh-Hans' } }), 'zh-CN');
-  assert.equal(await read({ status: 200, body: { reply_language: null } }), 'en-US');
-  assert.equal(await read({ status: 503, body: { error: 'starting' } }), 'en-US');
+  // 跟随对话 starts pinned to Chinese in agentd: an English system's first press still records in English.
+  assert.equal(await read({ status: 200, body: { reply_language: 'auto' } }), 'en-US');
+  assert.equal(await read({ status: 200, body: { reply_language: 'harness' } }), 'en-US');
+  assert.equal(await read({ status: 503, body: { error: 'character_runtime_unavailable' } }), 'en-US');
   assert.equal(await read('down'), 'en-US');
 });
 
@@ -175,6 +178,19 @@ test('a release before the locale is read opens no microphone and shows 按住�
   await s.settle(20);
   assert.ok(!s.ops().includes('mic.start') && !s.ops().includes('mic.stop'));
   assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
+  assert.deepEqual(s.last(), { phase: 'error', error: HINT.tooShort });
+  await s.advance(1500);
+  assert.deepEqual(s.last(), { phase: 'idle' });
+});
+
+test('a release while speech.model is read opens no microphone and shows 按住不到 0.3 秒 like a quick tap', async () => {
+  const model = later<HelperAnswer>();
+  const s = setup({ helper: { 'speech.model': () => model.promise } });
+  await s.up();
+  await s.hold(500);
+  model.resolve(ok({ state: 'ready', bytes: null, source: 'apple' }));
+  await s.settle(20);
+  assert.ok(!s.ops().includes('mic.start') && !s.ops().includes('mic.stop'), s.ops().join(' '));
   assert.deepEqual(s.last(), { phase: 'error', error: HINT.tooShort });
   await s.advance(1500);
   assert.deepEqual(s.last(), { phase: 'idle' });
@@ -643,6 +659,29 @@ test('a download that fails says why and stays; 重试 fetches again', async () 
   await s.settle(20);
   assert.equal(fetches, 2);
   assert.deepEqual(s.hints.at(-1), { kind: 'downloaded' });
+});
+
+test('voice turned off takes the download ask or its failure away, and its 下载 fetches nothing', async () => {
+  for (const off of ['agentd', 'helper'] as const) {
+    const s = setup({ helper: { 'speech.model': MISSING, 'speech.fetch': err('download_failed') } });
+    await s.up();
+    await s.hold(800);
+    assert.deepEqual(s.hints.at(-1), ASK);
+    if (off === 'helper') {
+      s.ptt.download();
+      await s.settle(20);
+      assert.equal(s.hints.at(-1)?.kind, 'downloadFailed');
+    }
+    if (off === 'agentd') s.ptt.agentd(false);
+    else s.ptt.helper(false);
+    await s.settle(20);
+    assert.equal(s.hints.at(-1), null, off);
+    const fetches = s.ops().filter((op) => op === 'speech.fetch').length;
+    s.ptt.download();
+    await s.settle(20);
+    assert.equal(s.ops().filter((op) => op === 'speech.fetch').length, fetches, off);
+    assert.equal(s.hints.at(-1), null, off);
+  }
 });
 
 test('a ready model records as before; speech.model is read once per helper run', async () => {

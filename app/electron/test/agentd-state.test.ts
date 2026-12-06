@@ -109,7 +109,7 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
   const base = agentdArguments(config(), ctx);
   assert.deepEqual(base.slice(0, base.indexOf('--') + 1), ['/r/agentd_launcher.py', '--agentd-dir', '/a/agentd', '--parent-pid', '42', '--']);
   for (const pair of [['--port', '48810'], ['--state-dir', '/st'], ['--interaction-preset', 'balanced'], ['--character', 'aster'],
-    ['--component-store', '/components'], ['--privacy-config', '/s/config.json'], ['--plugin-on', 'light_ai'],
+    ['--component-store', '/st/components'], ['--privacy-config', '/s/config.json'], ['--plugin-on', 'light_ai'],
     ['--plugin-on', 'voice'], ['--plugin-off', 'computer_use'], ['--voice-provider', 'gsv_cpp'], ['--tts-token-file', '/s/tts-token']]) has(base, ...pair);
   has(agentdArguments(config({ voice_provider: 'gsv_remote' }), ctx), '--voice-provider', 'gsv_remote');
   has(base, '--gsv-variant', 'v5turbo');
@@ -135,14 +135,14 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
   for (const absent of ['--character', '--privacy-config', '--share-agent-sessions', '--motion-ssh-host']) assert.ok(!all.includes(absent), absent);
   // A packaged build's index stands without components_index.
   has(agentdArguments(config(), { ...ctx, componentIndex: 'https://example.test/components-index.json' }),
-    '--component-store', '/components', '--component-index', 'https://example.test/components-index.json');
+    '--component-store', '/st/components', '--component-index', 'https://example.test/components-index.json');
   has(agentdArguments(config({ services: { motion: { mode: 'ssh', url: 'http://127.0.0.1:48830', ssh_host: 'gpu' } } }), ctx),
     '--motion-url', 'http://127.0.0.1:48830', '--motion-ssh-host', 'gpu');
 });
 
 test('of the three voice records agentd gets only the one voice_provider speaks through, and every token file', () => {
   const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', uid: 501 };
-  const services = { tts: { mode: 'url', url: 'http://gpu:9888' },
+  const services = { tts: { mode: 'url', url: 'http://192.168.1.20:9888' },
     tts_api: { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu', start_script: '/g.sh' },
     tts_openai: { mode: 'url', url: 'https://speech.example.com/v1' }, motion: { mode: 'url', url: 'http://gpu:48830' } };
   const urls = (voice_provider: string) => agentdArguments(config({ voice_provider, services }), ctx).filter((a) => /^--[a-z_]+-url$/.test(a));

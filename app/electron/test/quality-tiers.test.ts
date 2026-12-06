@@ -24,6 +24,12 @@ test('one of the three rows changed alone makes 画质总档 自定义; 自定�
   assert.deepEqual(planSave(HIGH, null, { render_quality: 'custom' }, 'mac'), { write: { render_quality: 'custom' }, effects: [], restart: 'none' });
 });
 
+test('undoing a tier over 自定义 takes 自定义 and its three rows back when the rows are sent with it', () => {
+  const mine = { render_quality: 'custom', render_aa: 'taa', render_shadow: '512', render_sharpen: 0.4 };
+  const picked = { ...mine, ...planSave(mine, null, { render_quality: 'low' }, 'mac').write };
+  assert.deepEqual(planSave(picked, null, mine, 'mac').write, { render_quality: 'custom', render_aa: 'taa', render_shadow: '512', render_sharpen: 0.4 });
+});
+
 test('without a stored 画质总档 it reads as the tier its rows match, else 自定义', () => {
   assert.equal(current({}, null).values.render_quality, 'high');
   assert.equal(current({ render_shadow: '512' }, null).values.render_quality, 'medium');
