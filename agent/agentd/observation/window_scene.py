@@ -166,9 +166,8 @@ class WindowScene:
             if window_id is None or window_id != self._sent:
                 return
             if phase == "refused" and reason in ("walking", "busy"):
-                self._answer, self._sent_at = None, self.clock()  # her body is not free yet: it gives way once it is
-            else:
-                self._answer = {"phase": phase, "at": self.clock()}
+                phase = "waiting"  # her body is not free yet: the renderer, still asked, gives way once it is
+            self._answer = {"phase": phase, "at": self.clock()}
 
     def post(self, seq, scene, session):
         """One observation; None when `seq` is older than the last one taken from the same sender `session`."""
@@ -347,7 +346,8 @@ class WindowScene:
 
     def _full(self, scene, ctx, now, mask, reply, recheck):
         """The covered rule: True when it decides this reply. Her give-way lasts until the renderer refuses or ends it,
-        GIVE_WAY_WAIT after it started, or FULL_LIMIT into the cover when the renderer does not answer."""
+        GIVE_WAY_WAIT after it started or refused it while her body was not free, or FULL_LIMIT into the cover when the
+        renderer does not answer."""
         body = scene["body"]
         area = body["w"] * body["h"]
         overlaps = [r for r in (_intersection(w["frame"], body) for w in mask) if r is not None]
@@ -385,7 +385,7 @@ class WindowScene:
                     reply["why"] = "full_cover_give_way"
                     recheck.append(min(FULL_RECHECK, FULL_LIMIT - elapsed))
                     return True
-                if answer is not None and answer["phase"] == "started" and now - answer["at"] < GIVE_WAY_WAIT:
+                if answer is not None and answer["phase"] in ("started", "waiting") and now - answer["at"] < GIVE_WAY_WAIT:
                     reply["why"] = "full_cover_give_way"
                     recheck.append(min(FULL_RECHECK, GIVE_WAY_WAIT - (now - answer["at"])))
                     return True
@@ -406,11 +406,12 @@ class WindowScene:
 
     def _left(self, window_id, now):
         """Seconds the renderer has left for its give-way to window_id, at most 0 once that is over: it refused or ended
-        it, or GIVE_WAY_WAIT went by since it started it or, unanswered, since it was asked."""
+        it, or GIVE_WAY_WAIT went by since it started it, refused it while her body was not free or, unanswered, since it
+        was asked."""
         if self._sent != window_id:
             return GIVE_WAY_WAIT  # asked with this reply
         answer = self._answer
-        if answer is not None and answer["phase"] != "started":
+        if answer is not None and answer["phase"] not in ("started", "waiting"):
             return 0.0
         return GIVE_WAY_WAIT - (now - (self._sent_at if answer is None else answer["at"]))
 

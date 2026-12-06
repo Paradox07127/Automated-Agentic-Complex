@@ -275,7 +275,7 @@ class ScenarioTest(SpatialCase):
         self.spatial.end_walk_for_cover()
         self.spatial.end_walk_for_cover()
         self.flush()
-        self.assertEqual(self.cancels(), [(walk["behavior_id"], spatial.SEAT_COVERED, None)])
+        self.assertEqual(self.cancels(), [(walk["behavior_id"], "covered", None)])
         self.assertNotIn("short_walk", [b["type"] for b in self.spatial.running()])
         self.assertValid()
 
@@ -3997,6 +3997,15 @@ class HandoverTest(SpatialCase):
                          ("think1_start", "think1_loop", "base"))
         self.assertIn(again["behavior_id"], self.spatial.active)
         self.assertValid()
+
+    def test_a_give_way_from_a_covering_window_cancels_her_chosen_performs_as_covered(self):
+        chain = self.think(HELD_THINK)["behavior_id"]
+        self.run_clock(2)
+        self.spatial.body_state.update({"rev": 1, "at_ms": int(self.now * 1000), "holder": "give_way",
+                                        "blocks": ["body_locked:give_way"], "places": BodyHolderTest.PLACES})
+        self.step(0)
+        self.assertIn((chain, "covered", None), self.cancels())
+        self.assertNotIn(chain, self.spatial.active)
 
     OLD = [({"id": "base_loop"}, "hold"), ({"id": "think1_start"}, "session.thinking"),
            ({"id": "think1_loop"}, "next of think1_start"), ({"id": "think1_end"}, "next of think1_loop"),

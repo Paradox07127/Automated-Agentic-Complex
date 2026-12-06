@@ -311,7 +311,7 @@ class Director:
         state hears it ended, a rejected renewal hands her plan and rows back to the behavior it renews, which runs on
         (Spatial._restore), a row or rest the renderer rejected, blocked, lost or let run out is sent again while it
         holds, her routine's activity whose behavior was rejected or blocked never ran (Routine.withdraw), a seat on a
-        window that a window or fullscreen covered keeps that target back as a covered walk does, and the edge walk's
+        window that a window covered keeps that target back as a covered walk does, and the edge walk's
         end parks her unless it was lost or rejected busy, which sends it again."""
         behavior_id, outcome = record["behavior"]["behavior_id"], record["outcome"]
         if self.state is not None and record["state_id"] is not None:
@@ -331,7 +331,7 @@ class Director:
         if outcome in ("rejected", "blocked") and self._plan is not None and behavior_id in self._plan["ids"]:
             self.routine.withdraw(self._plan["name"])
         target = record["behavior"]["target"]
-        if outcome == "interrupted" and reason == "fullscreen" and record["behavior"]["type"] in SEATED \
+        if outcome == "interrupted" and reason == "covered" and record["behavior"]["type"] in SEATED \
                 and target is not None:
             self._latch(record["spec"], "covered")  # a window covered her seat on it
         edge = self._edge

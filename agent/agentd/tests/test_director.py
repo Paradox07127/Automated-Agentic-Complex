@@ -1010,8 +1010,9 @@ class CoveredSeatTest(DirectedCase):
                 if how == "end_window_seat":
                     self.spatial.end_window_seat()
                     self.flush()
+                    self.assertEqual(self.cancels(), [(climb["behavior_id"], "covered", None)])
                 else:
-                    self.receipt(climb["behavior_id"], "cancelled", "fullscreen")
+                    self.receipt(climb["behavior_id"], "cancelled", "covered")
                 for _ in range(5):
                     self.do("window_top", 30)
                 self.assertEqual([m for m in self.sent if m["type"] == "climb_window_top"], [climb])

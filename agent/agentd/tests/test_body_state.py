@@ -60,7 +60,7 @@ class ReceiptDetailTest(unittest.TestCase):
 
     def test_a_receipt_may_carry_a_non_empty_detail(self):
         self.assertEqual(c1.check_message(dict(self.RECEIPT, detail="local_holds")), [])
-        self.assertEqual(c1.check_message(dict(self.RECEIPT, phase="blocked", reason="no_room", detail="cooldown")), [])
+        self.assertEqual(c1.check_message(dict(self.RECEIPT, phase="blocked", reason="no_room", detail="hold_phase")), [])
         for detail in ("", None, 3):
             self.assertTrue(c1.check_message(dict(self.RECEIPT, detail=detail)), detail)
 

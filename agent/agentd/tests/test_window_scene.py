@@ -220,12 +220,21 @@ class FullCoverTest(WindowSceneCase):
                 self.cover(COVER, steps=4)
                 self.now = 0.35
                 self.sp.window_scene.body_action("give_way", "refused", 640, reason)
-                reply = self.post(0.5, scene([COVER, REAR]))
+                for at_s in (0.5, 1.0, 2.0):
+                    reply = self.post(at_s, scene([COVER, REAR]))
+                    self.assertEqual((reply["why"], reply["mask"], reply["covered"]["window_id"]),
+                                     ("full_cover_give_way", [640, 500], 640), f"behind, still asked at {at_s}")
+                self.answer("started", at=2.5)
+                reply = self.post(2.6, scene([COVER, REAR]))
                 self.assertEqual((reply["why"], reply["covered"]["window_id"]), ("full_cover_give_way", 640))
-                front = self.post(1.0, scene([COVER, REAR]))
-                self.assertEqual((front["mask"], front["covered"]["window_id"]), ([], 640), "seen, and still asked")
-                self.answer("started", at=2.0)
-                self.assertEqual(self.post(2.1, scene([COVER, REAR]))["covered"]["window_id"], 640)
+
+    def test_a_give_way_refused_while_she_is_busy_that_never_starts_ends_by_its_wait(self):
+        self.cover(COVER, steps=4)
+        self.now = 0.35
+        self.sp.window_scene.body_action("give_way", "refused", 640, "walking")
+        end = 0.35 + window_scene.GIVE_WAY_WAIT
+        self.assertEqual(self.post(end - 0.05, scene([COVER, REAR]))["why"], "full_cover_give_way")
+        self.assertEqual(self.post(end, scene([COVER, REAR]))["why"], "full_cover_front")
 
     def test_a_full_cover_far_from_a_clear_spot_brings_her_in_front_at_dwell(self):
         replies = self.cover(FAR)
@@ -300,7 +309,7 @@ class FullCoverTest(WindowSceneCase):
             self.assertEqual(reply["why"], "full_cover_wait")
         self.assertEqual(self.post(start + 0.31, scene([], her="attached", attached_visible=0.0))["why"], "seat_covered")
         cancels = [i for i in self.registry.intents if i["event"] == "behavior_cancel"]
-        self.assertEqual([(i["behavior_id"], i["reason"]) for i in cancels], [(climb["behavior_id"], spatial.SEAT_COVERED)])
+        self.assertEqual([(i["behavior_id"], i["reason"]) for i in cancels], [(climb["behavior_id"], "covered")])
         self.assertEqual(c1.check_message(cancels[0]), [])
         self.assertFalse(self.sp.running())
         self.post(start + 0.5, scene([], her="attached", attached_visible=0.0))
@@ -680,9 +689,9 @@ class RouteTest(unittest.TestCase):
         got = []
         self.server.spatial.window_scene.body_action = lambda *report: got.append(report)
         action = {"at_ms": 1, "kind": "give_way", "phase": "refused", "behavior_id": None, "window_id": 640,
-                  "reason": "cooldown", "from_x": None, "to_x": None}
+                  "reason": "walking", "from_x": None, "to_x": None}
         self.assertEqual(self.request("POST", "/behavior/body_action", action), (204, None))
-        self.assertEqual(got, [("give_way", "refused", 640, "cooldown")])
+        self.assertEqual(got, [("give_way", "refused", 640, "walking")])
 
 
 if __name__ == "__main__":

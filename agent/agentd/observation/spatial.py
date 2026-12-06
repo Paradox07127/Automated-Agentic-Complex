@@ -36,7 +36,7 @@ DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window
 # receipt phase -> what agentd records once a behavior ends with it
 OUTCOMES = {"completed": "done", "cancelled": "interrupted", "rejected": "rejected", "blocked": "blocked",
             "expired": "expired"}
-SEAT_COVERED = "fullscreen"  # behavior_cancel reason of a window seat a window covers: C1's give-way reason
+SEAT_COVERED = "covered"  # behavior_cancel reason of a window seat or a walk a window covers
 BODY = ("full_body", "contact")  # what the quiet stage and a held posture keep from task and speech behaviors
 TASK = ("session", "agent", "decision")  # trigger sources of task behaviors
 SPOKEN = ("speech", "agent")  # trigger sources of behaviors her speech drives
@@ -372,7 +372,7 @@ class Spatial:
             if give_way != self._giving_way:
                 self._giving_way = give_way
                 if give_way:
-                    self._give_way(now)
+                    self._give_way(now, "fullscreen" if s["fullscreen"] else SEAT_COVERED)
             self.director.poll(s, now, give_way, facts)
             self._exit(s)
 
@@ -381,15 +381,15 @@ class Spatial:
         for it), or as the body_state's holder says."""
         return bool(s["fullscreen"]) or self.window_scene.covering() or self.body_state.holder == "give_way"
 
-    def _give_way(self, now):
-        """A give-way starts: each chosen base perform but the rest loop gets `behavior_cancel` / fullscreen, as the
+    def _give_way(self, now, reason):
+        """A give-way starts: each chosen base perform but the rest loop gets `behavior_cancel` / reason, as the
         renderer's give-way walk waits while an agent clip holds her body, and the chooser goes on from what the base
         layer plays. Overlay performs and what plays within her sit play on."""
         ended = [r for r in self.active.values() if r["spec"].get("chosen") and r["spec"]["layer"] == "base"
                  and not r["spec"].get("rest") and "within" not in r["spec"]]
         for record in ended:
-            self._end(record, "fullscreen")
-            self._cancel(record, "fullscreen", "_give_way")
+            self._end(record, reason)
+            self._cancel(record, reason, "_give_way")
         if ended and self.chooser is not None and not self._seated:
             self._advance(now)  # its frames up to now, as the poll reads its playhead outside a motion step
             self.chooser.interrupt(*self._played())

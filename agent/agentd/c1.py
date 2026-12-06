@@ -9,7 +9,8 @@ CHANNELS = ("voice", "mouth", "eyes", "head", "left_hand", "right_hand", "full_b
 EXITS = ("focus_change", "session_state", "speech_start", "speech_end", "user_typing", "target_gone", "user_drag",
          "request_end")
 TRIGGERS = ("tick", "session", "user", "speech", "receipt", "agent", "decision")
-CANCEL_REASONS = ("replaced", "switch_off", "fullscreen", "turn_cancelled", "expired", "exit", "character_switch")
+CANCEL_REASONS = ("replaced", "switch_off", "fullscreen", "covered", "turn_cancelled", "expired", "exit",
+                  "character_switch")
 # exit condition agentd judges (behavior_cancel / exit) -> the renderer's receipt after it
 EXIT_RECEIPTS = {"speech_start": "cancelled", "speech_end": "completed", "session_state": "completed",
                  "focus_change": "completed", "user_typing": "cancelled", "request_end": "completed"}
@@ -83,7 +84,7 @@ BODY_ACTION_KINDS = ("seat", "window_seat", "climb", "edge_hold", "walk", "walk_
                      "turn", "auto_facing")
 BODY_ACTION_PHASES = ("started", "ended", "refused")
 # a receipt's detail: a BODY_BLOCKS key for rejected busy, one of these for blocked no_room
-NO_ROOM_DETAILS = ("out_of_reach", "edge_closed", "not_fullscreen", "cooldown", "tip_refused", "no_headroom",
+NO_ROOM_DETAILS = ("out_of_reach", "edge_closed", "not_fullscreen", "hold_phase", "tip_refused", "no_headroom",
                    "title_buttons", "seat_phase", "no_side_room")
 
 
