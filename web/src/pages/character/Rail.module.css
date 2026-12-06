@@ -30,7 +30,6 @@
   height: 34px;
   background: color-mix(in srgb, var(--ef-g-btn-hover) 95%, transparent);
   color: #262626;
-  box-shadow: 0 4px 8px -4px rgb(0 0 0 / 30%);
 }
 
 /* Between 声线 and MMD: ticks every 8 px over a hairline. */
