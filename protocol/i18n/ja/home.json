@@ -12,7 +12,7 @@
       "task": "タスク",
       "agent": "エージェント"
     },
-    "currentApp": "使用中のアプリ：{{app}}",
+    "currentApp": "アプリ：{{app}}",
     "mood": "気分：{{mood}}",
     "openChat": "会話を開く",
     "reminders": "リマインダー",

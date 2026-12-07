@@ -127,7 +127,7 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
                 </span>
                 <span className={styles.t}>
                   <span className={styles.name}>{meta.name}</span>
-                  <small>{meta.src}</small>
+                  <small title={meta.src}>{meta.src}</small>
                 </span>
                 <span className={styles.bar} aria-hidden="true" />
               </div>

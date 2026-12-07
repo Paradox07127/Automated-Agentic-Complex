@@ -30,7 +30,7 @@ export interface StateDecisionChartProps {
 
 const HOUR = 3600_000;
 const LANES: BeatSource[] = ['rules', 'hard'];
-const [L, R, CT, LG, LH, AX] = [62, 8, 24, 10, 22, 22];
+const [L0, R, CT, LG, LH, AX] = [62, 8, 24, 10, 22, 22];
 const [V_MIN, V_MAX] = [-0.4, 1];
 /** Energy under this reads 困 (character_state.py's sleepy line). */
 const SLEEPY = 0.35;
@@ -39,6 +39,8 @@ const TAGS = 4;
 
 export const causeName = (c: StateCause) => CAUSES[c.cause] ?? c.cause;
 const shortName = (c: StateCause) => CAUSE_SHORT[c.cause] ?? causeName(c);
+/** Rough width of caption text: CJK and kana 12 px, Latin and digits 6. */
+const textW = (s: string) => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! >= 0x2e80 ? 12 : 6), 0);
 export const attrName = (c: StateCause) => (c.attr === 'energy' ? i18next.t('diag:behavior.energy') : i18next.t('diag:behavior.mood'));
 export const signed = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`;
 
@@ -84,17 +86,19 @@ export function StateDecisionChart(p: StateDecisionChartProps) {
   const W = Math.max(320, width);
   const H = CT + CH + LG + LANES.length * LH + AX;
   const span = Math.max(1, p.t1 - p.t0);
+  const end = p.stoppedAt ?? p.t1;
+  const beats = p.beats.filter((b) => b.at >= p.t0 && b.at <= end);
+  // The plot starts right of the longest lane label.
+  const L = Math.max(L0, ...LANES.map((k) => textW(`${BEAT_SOURCE[k]} ${beats.filter((b) => b.source === k).length}`) + 10));
   const x = (t: number) => L + ((t - p.t0) / span) * (W - L - R);
   const y = (v: number) => CT + (1 - (v - V_MIN) / (V_MAX - V_MIN)) * CH;
-  const end = p.stoppedAt ?? p.t1;
   const pts = p.log.filter((q) => q.at >= p.t0 && q.at <= end);
   const path = (k: 'energy' | 'valence') => pts.map((q, i) => `${i ? 'L' : 'M'}${x(q.at).toFixed(1)} ${y(q[k]).toFixed(1)}`).join('');
   const causes = p.causes.filter((c) => c.at >= p.t0 && c.at <= end);
-  const beats = p.beats.filter((b) => b.at >= p.t0 && b.at <= end);
   const cur = hover ?? p.pick;
 
   // Cause tags: the picked one first, then the largest moves, none overlapping another, inside the plot.
-  const tagW = (c: StateCause) => shortName(c).length * 12 + 12;
+  const tagW = (c: StateCause) => textW(shortName(c)) + 12;
   const tagAt = (c: StateCause): [number, number] => (x(c.at) + tagW(c) > W - R - 2 ? [x(c.at) - tagW(c), x(c.at)] : [x(c.at), x(c.at) + tagW(c)]);
   const tagged: StateCause[] = [];
   for (const c of [...causes].sort((a, b) => Number(b.at === p.pick) - Number(a.at === p.pick) || Math.abs(b.delta) - Math.abs(a.delta))) {

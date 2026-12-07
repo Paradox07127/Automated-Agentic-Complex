@@ -165,3 +165,8 @@
   transition: none;
   animation: none;
 }
+
+/* English and Japanese names one size smaller, clear of the cell's stripes. */
+.cell:not(:lang(zh)) .ct {
+  font-size: var(--ef-fs-body);
+}

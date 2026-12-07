@@ -41,6 +41,9 @@ def worktrees(repo):
     return items
 
 
+RUNNER = {".claude/worktrees/gr", ".claude/worktrees/gm", ".claude/worktrees/pk"}
+
+
 def main_section(repo):
     lines = [f"main: {git(repo, 'log', '-1', '--format=%h %s', 'main') or '?'}"]
     for ref in GREEN_REFS:
@@ -71,7 +74,7 @@ def worktree_line(repo, wt):
         else:
             parts.append("自有private(无git)")
     if on_main and dirty == 0 and priv_dirty == 0:
-        parts.append("可清理")
+        parts.append("已合入无改动")
     return "  ".join(parts)
 
 
@@ -103,11 +106,13 @@ def report(repo, show_all=False):
         out.append(f"  主检出未提交文件: {count_lines(git(repo, 'status', '--porcelain'))}")
     out += ["", "工作树:"]
     with ThreadPoolExecutor(8) as pool:
-        rows = list(pool.map(lambda w: worktree_line(repo, w), worktrees(repo)[1:]))
-    clean = [r.split("  ")[0] for r in rows if r.endswith("可清理")]
-    out += ["  " + r for r in rows if not r.endswith("可清理")] or ["  (无)"]
+        # gr, gm and pk are the gate runner's own checkouts, never a session's.
+        mine = [w for w in worktrees(repo)[1:] if os.path.relpath(w.get("worktree", ""), repo) not in RUNNER]
+        rows = list(pool.map(lambda w: worktree_line(repo, w), mine))
+    clean = [r.split("  ")[0] for r in rows if r.endswith("已合入无改动")]
+    out += ["  " + r for r in rows if not r.endswith("已合入无改动")] or ["  (无)"]
     if clean:
-        out.append(f"  可清理 {len(clean)} 个: " + " ".join(os.path.basename(c) for c in clean))
+        out.append(f"  已合入无改动 {len(clean)} 个（可能仍有会话在用）: " + " ".join(os.path.basename(c) for c in clean))
     out += ["", "Runner:"] + ["  " + l for l in tool_lines(repo, "tools/qa/gate_daemon.py", 8)]
     out += ["", "锁:"] + ["  " + l for l in tool_lines(repo, "tools/platform/fifo_lock.py")]
     out += ["", "最近落地:"] + ["  " + l for l in landed_section(repo)]

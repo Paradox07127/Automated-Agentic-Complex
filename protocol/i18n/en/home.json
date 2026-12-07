@@ -13,7 +13,7 @@
       "task": "Task",
       "agent": "Agent"
     },
-    "currentApp": "Current app: {{app}}",
+    "currentApp": "App: {{app}}",
     "mood": "Mood: {{mood}}",
     "openChat": "Open Chat",
     "reminders": "Reminders",

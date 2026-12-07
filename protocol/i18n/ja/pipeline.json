@@ -74,7 +74,7 @@
       "quietUntil": "{{time}} までサイレント",
       "meeting": "会議中",
       "shotsUsedUp": "スクリーンショット枠を使い切りました",
-      "queued_other": "{{count}} 件のリクエストが待機中",
+      "queued_other": "待機 {{count}} 件",
       "interpFailed": "理解に失敗",
       "last": "前回 {{time}}",
       "memPaused": "記憶を一時停止中",
@@ -235,7 +235,7 @@
     "noneHint": "会話の後、バックグラウンドで約 2 分ごとに記憶を整理します",
     "toChat": "会話へ",
     "read": {
-      "written": "今日の書き込み（追加・更新・削除）",
+      "written": "今日の追加・更新・削除",
       "failed": "失敗 / 検証不合格",
       "last": "前回の整理"
     },
@@ -304,15 +304,15 @@
     "obsDots_other": "直近 {{count}} 回：{{list}}",
     "card": {
       "shotQuota": "今日のスクリーンショット枠",
-      "shotsRecent_other": "今日のスクリーンショット │ 直近 {{count}} 回",
+      "shotsRecent_other": "撮影 │ 直近 {{count}} 回",
       "noRequests": "まだリクエストはありません",
       "interpToday": "今日の理解",
-      "activity": "現在の活動の推測：<v>{{activity}}</v>",
+      "activity": "推測：<v>{{activity}}</v>",
       "noGuess": "まだ推測はありません",
-      "memToday": "今日の整理バッチ",
-      "written_other": "<num>{{count}}</num> 件書き込み",
+      "memToday": "整理バッチ",
+      "written_other": "書込 <num>{{count}}</num> 件",
       "noNew": "新規なし <num>{{n}}</num>",
-      "stored": "保存済みエントリ",
+      "stored": "保存件数",
       "addedToday": "今日 <num>+{{n}}</num>",
       "added14": "14 日間 <num>+{{n}}</num>",
       "noMemory": "まだ記憶はありません"
@@ -340,7 +340,7 @@
       "home": "ホームへ"
     },
     "since": "今日 00:00 以降",
-    "live": "リアルタイム",
+    "live": "ライブ",
     "offline": "バックグラウンドサービスが切断されました │ パイプラインのデータは切断前のキャッシュです",
     "stationDetail": "工程の詳細"
   }

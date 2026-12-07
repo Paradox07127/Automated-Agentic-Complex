@@ -243,6 +243,7 @@
   .focus [data-stub='ApprovalCard'] > [data-stub='DecisionBar'] {
     grid-row: 1;
     grid-column: 2;
+    max-width: 440px;
     padding: 0;
     border-top: 0;
   }

@@ -63,7 +63,7 @@
   "items": {
     "done": {
       "name": "Completed Tasks",
-      "src": "Finished tasks and their deliverables"
+      "src": "Finished tasks and outputs"
     },
     "err": {
       "name": "Errors",
@@ -71,7 +71,7 @@
     },
     "turn": {
       "name": "Chat Turns",
-      "src": "Back-and-forth turns with the Operator"
+      "src": "Exchanges with the Operator"
     },
     "line": {
       "name": "Operator Lines",
@@ -83,7 +83,7 @@
     },
     "say": {
       "name": "Proactive Remarks",
-      "src": "Times the Operator started a conversation"
+      "src": "Chats the Operator started"
     },
     "motion": {
       "name": "Motions Played",
@@ -114,7 +114,7 @@
       "src": "Screenshots attached by Read My Screen"
     },
     "mask": {
-      "name": "Redacted Before Sending",
+      "name": "Masked Before Sending",
       "src": "Fields redacted before sending to the model"
     },
     "rem": {
@@ -450,7 +450,7 @@
   "timeline": {
     "source": {
       "role": "Operator Task",
-      "own": "Assigned Session",
+      "own": "Session",
       "app": "Foreground",
       "web": "Website"
     },

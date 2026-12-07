@@ -26,7 +26,7 @@ export function BottomBar({ left, right }: { left: BarAction | undefined; right:
   const slot = (k: KeyShape, a: BarAction, end: boolean) => (
     <button type="button" className={styles.slot} style={at(k.box)} onClick={a.onClick}>
       <Slab pts={k.pts} w={k.box.width} h={k.box.height} depth={8} tone="yellow" band={0.64}>
-        <span className={styles.actIn} style={{ left: k.mid[0], top: k.mid[1] }}>
+        <span className={styles.actIn} style={{ left: k.mid[0], top: k.mid[1] }} data-end={end || undefined}>
           {!end && <Icon name={a.icon} size={16} />}
           {a.title}
           {end && <Icon name={a.icon} size={16} />}

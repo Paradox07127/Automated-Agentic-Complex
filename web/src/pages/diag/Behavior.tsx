@@ -152,7 +152,10 @@ export function Behavior(p: BehaviorProps) {
                     <li key={`${c.at}${c.attr}`}>
                       <button type="button" aria-pressed={pick === c.at} onClick={() => setPicked(c.at)}>
                         <span className={styles.tm}>{formatClock(c.at)}</span>
-                        <span className={styles.at}>{attrName(c)}</span>
+                        <span className={styles.at}>
+                          <span>{attrName(c)}</span>
+                          <span aria-hidden="true">{attrName({ ...c, attr: c.attr === 'energy' ? 'valence' : 'energy' })}</span>
+                        </span>
                         <span className={styles.cz}>{causeName(c)}</span>
                         <span className={styles.dl}>{signed(c.delta)}</span>
                       </button>

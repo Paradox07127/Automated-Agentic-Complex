@@ -109,12 +109,30 @@
   },
   "process": {
     "service": {
-      "tts": { "name": "Lip Sync Interface", "sub": "Connects to the lip sync interface" },
-      "tts_api": { "name": "GPT-SoVITS Interface", "sub": "Connects to the GPT-SoVITS interface" },
-      "tts_openai": { "name": "OpenAI-Compatible Interface", "sub": "Connects to the OpenAI-compatible interface" },
-      "motion": { "name": "Motion Service", "sub": "Connects to the motion generation service" },
-      "mocap": { "name": "Mocap Service", "sub": "Connects to the video motion capture service" },
-      "llm": { "name": "Model Service", "sub": "Connects to a compatible model service" }
+      "tts": {
+        "name": "Lip Sync Interface",
+        "sub": "Connects to the lip sync interface"
+      },
+      "tts_api": {
+        "name": "GPT-SoVITS Interface",
+        "sub": "Connects to the GPT-SoVITS interface"
+      },
+      "tts_openai": {
+        "name": "OpenAI-Compatible Interface",
+        "sub": "Connects to the OpenAI-compatible interface"
+      },
+      "motion": {
+        "name": "Motion Service",
+        "sub": "Connects to the motion generation service"
+      },
+      "mocap": {
+        "name": "Mocap Service",
+        "sub": "Connects to the video motion capture service"
+      },
+      "llm": {
+        "name": "Model Service",
+        "sub": "Connects to a compatible model service"
+      }
     },
     "voice": {
       "voice": "GPT-SoVITS Engine",
@@ -428,7 +446,7 @@
     },
     "count_one": "{{count}}×",
     "count_other": "{{count}}×",
-    "station": "Memory Pipeline ›",
+    "station": "Memory ›",
     "tip": {
       "station": "{{node}} │ counts are on the memory pipeline page",
       "count_one": "{{count}}× in the last hour",
@@ -452,10 +470,26 @@
       "quietHours": "In Do Not Disturb hours"
     },
     "cond": {
-      "switch": { "name": "Proactive Speech", "ok": "On", "held": "Off" },
-      "meeting": { "name": "Meeting", "ok": "None", "held": "In Meeting" },
-      "fullscreen": { "name": "Full-Screen App", "ok": "None", "held": "In Front" },
-      "speaking": { "name": "Voice Input", "ok": "None", "held": "Speaking" }
+      "switch": {
+        "name": "Proactive Speech",
+        "ok": "On",
+        "held": "Off"
+      },
+      "meeting": {
+        "name": "Meeting",
+        "ok": "None",
+        "held": "In Meeting"
+      },
+      "fullscreen": {
+        "name": "Full-Screen App",
+        "ok": "None",
+        "held": "In Front"
+      },
+      "speaking": {
+        "name": "Voice Input",
+        "ok": "None",
+        "held": "Speaking"
+      }
     },
     "waitsFor": "Waiting for {{what}}",
     "today": "Proactive Lines Today",
@@ -511,7 +545,7 @@
     "badLine": "High line",
     "justStarted": "Recording just started",
     "cpuTick": "CPU │ Per Core",
-    "memTick": "Memory │ Caution {{value}}",
+    "memTick": "Mem │ Caution {{value}}",
     "memBar": "{{name}} memory; the mark is the caution line, full is the high line"
   },
   "render": {
@@ -520,8 +554,8 @@
     "info": "Frame data comes from the host once a second; it isn’t read while paused.",
     "span": "Last 60 s │ one reading per second",
     "fpsTarget": "Frame Rate │ Target {{target}}",
-    "p95_one": "P95 Frame Time │ {{count}} s over budget",
-    "p95_other": "P95 Frame Time │ {{count}} s over budget",
+    "p95_one": "P95 │ {{count}} s over budget",
+    "p95_other": "P95 │ {{count}} s over budget",
     "requested": "Requested FPS",
     "requestedPaused": "Requested FPS │ Paused",
     "requestedRunning": "Requested FPS │ Not Paused",

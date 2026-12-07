@@ -221,3 +221,8 @@
     grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) auto 170px 30px;
   }
 }
+
+/* English and Japanese names one size smaller, clear of the plate's edge. */
+.row:not(:lang(zh)) .name {
+  font-size: var(--ef-fs-body);
+}

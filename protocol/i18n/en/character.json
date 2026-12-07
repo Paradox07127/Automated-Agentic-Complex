@@ -367,7 +367,7 @@
     "playsToday": "Plays today",
     "required": "Required",
     "all": "All motions",
-    "search": "Search Motions",
+    "search": "Search",
     "clearSearch": "Clear Search",
     "filter": "Filter motions",
     "onlyMissing": "Missing Files Only",
@@ -461,10 +461,10 @@
       "outfits": "Outfits",
       "show": "Visibility",
       "mods": "Mods",
-      "chain": "Sequences"
+      "chain": "Chains"
     },
     "noAvatar": {
-      "dev": "The Operator renderer isn’t connected here, so Motions, Sequences and Import are unavailable for now",
+      "dev": "The Operator renderer isn’t connected here, so Motions, Chains and Import are unavailable for now",
       "user": "The Operator renderer isn’t connected here, so Motions and Import are unavailable for now"
     },
     "readFailed": "Couldn’t read the motions: {{error}}",
@@ -663,5 +663,12 @@
     "changes": "Voice changes",
     "synthesis": "Voice Synthesis",
     "toSetup": "Go to Setup"
+  },
+  "profile": {
+    "code": "Code Name",
+    "gender": "Gender",
+    "identity": "Identity",
+    "birthday": "Birthday",
+    "race": "Race"
   }
 }

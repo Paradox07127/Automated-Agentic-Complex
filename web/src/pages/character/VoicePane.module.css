@@ -87,9 +87,12 @@
   min-width: 0;
 }
 
+/* Chinese situations fit one line; longer English and Japanese ones wrap inside their column. */
 .lb {
+  min-width: 0;
   font-weight: 700;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .tx {

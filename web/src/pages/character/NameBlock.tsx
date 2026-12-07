@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { readCharacterProfile, readVoiceBinding, type ProfileField } from '../../bridge/agentd';
 import { Btn, ErrorNotice, SecHead } from '../../ui';
 import { sizeText } from './Manage';
-import { CODE_NAME, PROFILE_CHIPS } from './profileLabels';
+import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import type { SwitchState } from './useSwitch';
@@ -111,7 +111,7 @@ export function NameBlock(p: NameBlockProps) {
         <ul className={styles.chips} aria-label={t('name.profile')}>
           {items.map((c) => (
             <li key={c.label} className={styles.chip}>
-              <span className={styles.k}>{c.label}</span>
+              <span className={styles.k}>{t(`profile.${PROFILE_KEYS[c.label]}`)}</span>
               {c.value}
             </li>
           ))}

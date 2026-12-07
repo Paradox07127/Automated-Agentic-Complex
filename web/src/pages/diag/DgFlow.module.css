@@ -132,11 +132,14 @@
   outline-offset: 0;
 }
 
+/* A name longer than the plate takes a second line; the plate's height has room for it. */
 .nl {
+  display: -webkit-box;
   overflow: hidden;
   font: var(--ef-fw-semibold) 14px / 18px var(--ef-font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .ns {

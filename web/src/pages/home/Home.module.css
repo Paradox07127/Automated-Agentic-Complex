@@ -25,6 +25,27 @@
     color-mix(in srgb, color-mix(in srgb, var(--ef-g-yellow) 3%, var(--ef-canvas)) var(--ef-glass-alpha), transparent);
 }
 
+/* The status row: a row longer than the Chinese one puts its last items on a line over it rather than run into the
+   pending icon's name; its first line stays over the top triangle as the Chinese row does. */
+.page [data-stub='StatusRow'][data-placed] {
+  flex-wrap: wrap-reverse;
+  row-gap: var(--ef-sp-4);
+}
+
+/* The items overshoot the 22 px row by a pixel each way and the Chinese row its 316 px box: the margins keep a line up
+   to 340 px wide, and each line, where a single centred line was. */
+.page [data-stub='StatusRow'][data-placed] > * {
+  margin-block: -1px;
+}
+
+.page [data-stub='StatusRow'][data-placed] > :first-child {
+  margin-left: calc(-1 * var(--ef-sp-12));
+}
+
+.page [data-stub='StatusRow'][data-placed] > :last-child {
+  margin-right: calc(-1 * var(--ef-sp-12));
+}
+
 /* Only the keys, cards and the disc's controls take the pointer: the tilt puts the face's top half behind the page
    plane, where any box over it would take its clicks. */
 .stage {
@@ -95,4 +116,9 @@
   .tilt {
     transition: none;
   }
+}
+
+/* The top icons' English and Japanese names one size smaller, so neighbours do not run together. */
+.page:not(:lang(zh)) [data-stub='TopIcon'] [data-label] {
+  font-size: var(--ef-fs-eyebrow);
 }

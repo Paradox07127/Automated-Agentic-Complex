@@ -183,7 +183,7 @@
     "otherBases": "その他の立ち姿勢",
     "noTiers": "現在のオペレーターパックには待機段階がありません",
     "tiersLabel": "待機段階",
-    "noTimes": "オペレーターパックにトリガー時間の定義がありません",
+    "noTimes": "トリガー時間が未定義です",
     "hardIn_other": "{{count}} 件にハードカットあり",
     "hardTag_other": "ハードカット {{count}}",
     "count_other": "{{count}}<small> 件</small>"
@@ -246,7 +246,7 @@
   },
   "path": {
     "family": {
-      "dialog": "会話の立ち姿勢",
+      "dialog": "会話姿勢",
       "relax": "リラックスした立ち姿勢",
       "overview": "全体表示の立ち姿勢",
       "sit": "座り姿勢",

@@ -185,16 +185,16 @@
       "v5dev": "高精細 dev"
     },
     "screen_context_level": {
-      "status": "アプリの状態のみ",
-      "focused": "フォーカス中の内容",
-      "window": "ウィンドウの要約"
+      "status": "アプリのみ",
+      "focused": "フォーカス",
+      "window": "要約"
     },
     "avatar_click": {
-      "interact": "オペレーターとの触れ合い",
+      "interact": "触れ合い",
       "quick_input": "クイック入力を開く"
     },
     "app_theme": {
-      "system": "システムに合わせる",
+      "system": "システム",
       "light": "ライト",
       "dark": "ダーク"
     },
@@ -203,7 +203,7 @@
       "opaque": "不透明"
     },
     "reduce_motion": {
-      "system": "システムに合わせる",
+      "system": "システム",
       "on": "ON"
     },
     "notify": {
@@ -212,7 +212,7 @@
       "silent": "通知しない"
     },
     "ui_language": {
-      "system": "システムに合わせる",
+      "system": "システム",
       "zh-Hans": "简体中文",
       "en": "English",
       "ja": "日本語"

@@ -41,7 +41,7 @@ export function RailCell({ label, icon, micro, current = false, mark = false, on
       <span className={styles.ic} data-g={current ? 'icon' : undefined}>
         <Icon name={icon} size={20} />
       </span>
-      <span className={styles.label}>{label}</span>
+      <span className={styles.label} data-label="">{label}</span>
       {mark && (
         <>
           <i className={styles.dia} aria-hidden="true" />

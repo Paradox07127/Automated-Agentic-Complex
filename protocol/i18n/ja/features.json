@@ -151,11 +151,11 @@
     "selfcheck": {
       "passed": "チェック通過",
       "failed": "チェック失敗",
-      "attempted": "セルフチェック済み",
-      "attemptedNoResult": "セルフチェック済み、結果は未記録",
-      "notChecked": "セルフチェックなし",
+      "attempted": "自己確認済み",
+      "attemptedNoResult": "自己確認済み、結果は未記録",
+      "notChecked": "自己確認なし",
       "passedLabel": "{{n}}/{{total}} 件の成果物がチェック通過",
-      "attemptedLabel": "{{n}}/{{total}} 件の成果物をセルフチェック"
+      "attemptedLabel": "{{n}}/{{total}} 件の成果物を自己確認"
     },
     "check": {
       "artifact_current": "ファイルの内容が変わりました",
@@ -324,7 +324,7 @@
     "cause": {
       "session_done": "会話が終わったところ",
       "dispatch_done": "依頼したタスクが完了",
-      "dispatch_failed": "依頼したタスクが未完了",
+      "dispatch_failed": "依頼タスク未完了",
       "task_verified": "タスクが検証を通過",
       "task_failed": "タスクの実行に失敗",
       "session_error": "会話で問題が発生",
@@ -339,7 +339,7 @@
       "dispatch_done": "タスク完了",
       "dispatch_failed": "依頼失敗",
       "task_verified": "チェック通過",
-      "task_failed": "タスクエラー",
+      "task_failed": "タスク失敗",
       "session_error": "会話エラー",
       "user_spoke": "会話",
       "feedback_useful": "役立った",

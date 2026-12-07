@@ -139,7 +139,9 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
             {last.at != null ? clockOf(last.at) : '—'}
             {last.at != null && <i>{clockOf(last.at, true).slice(8)}</i>}
           </span>
-          <span className={g.so}>{logName(last.source)}</span>
+          <span className={g.so} title={logName(last.source)}>
+            {logName(last.source)}
+          </span>
           <span className={g.lvm} title={levelName(last.level)}>
             <LevelMark l={last.level} />
           </span>

@@ -45,7 +45,7 @@ test('every settings row and option has its words in each language', async (t) =
   const en = schema();
   const ui = en.find((r) => r.id === 'uiLang')!;
   assert.deepEqual([ui.group, ui.label, ui.default], ['general', 'Display Language', 'system']);
-  assert.deepEqual((ui.options as { label: string }[]).map((o) => o.label), ['Match System', '简体中文', 'English', '日本語']);
+  assert.deepEqual((ui.options as { label: string }[]).map((o) => o.label), ['System', '简体中文', 'English', '日本語']);
   assert.equal(en.find((r) => r.id === 'plugins.screen_reading')!.label, 'Read My Screen');
   assert.equal(zh.find((r) => r.id === 'plugins.screen_reading')!.label, '屏幕识读');
 });

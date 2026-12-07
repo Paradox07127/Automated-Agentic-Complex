@@ -125,7 +125,7 @@
 
 .causes button {
   display: grid;
-  grid-template-columns: 42px 34px minmax(0, 1fr) auto;
+  grid-template-columns: 42px minmax(34px, max-content) minmax(0, 1fr) auto;
   gap: var(--ef-sp-8);
   align-items: center;
   width: 100%;
@@ -160,11 +160,21 @@
 }
 
 .at {
+  display: grid;
   padding: 0 4px;
   box-shadow: inset 0 0 0 1px currentColor;
   font: var(--ef-t-meta);
   text-align: center;
   opacity: 0.8;
+}
+
+/* Both attribute words share one cell, so every row's tag is as wide as the longer word. */
+.at > * {
+  grid-area: 1 / 1;
+}
+
+.at > [aria-hidden] {
+  visibility: hidden;
 }
 
 .cz {
