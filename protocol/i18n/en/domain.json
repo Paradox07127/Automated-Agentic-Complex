@@ -141,8 +141,7 @@
     "raw": "Original",
     "copyDiagnostics": "Copy Diagnostics",
     "copied": "Copied, without chat content",
-    "copyFailed": "Copy failed",
-    "demoTitle": "Switch to Example C didn’t finish"
+    "copyFailed": "Copy failed"
   },
   "state": {
     "queued": "Queued",

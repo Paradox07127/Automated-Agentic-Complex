@@ -3,7 +3,8 @@ import * as charts from '../../../src/charts';
 import * as ui from '../../../src/ui';
 import * as game from '../../../src/ui/game';
 
-// Every component file exports `<Name>` and `<Name>Demos`; the catalog pairs them by name, so new components need no registration.
+// Each component `<Name>` has its `<Name>Demos` in `<Name>.demos.tsx` beside it; the catalog pairs them by name, so new components
+// need no registration.
 
 export interface CatalogDemo {
   name: string;

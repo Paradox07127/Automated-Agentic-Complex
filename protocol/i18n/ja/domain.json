@@ -141,8 +141,7 @@
     "raw": "原文",
     "copyDiagnostics": "診断情報をコピー",
     "copied": "コピーしました（会話内容は含みません）",
-    "copyFailed": "コピーに失敗しました",
-    "demoTitle": "例丙への切り替えが完了しませんでした"
+    "copyFailed": "コピーに失敗しました"
   },
   "state": {
     "queued": "順番待ち",

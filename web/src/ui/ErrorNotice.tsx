@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import type { FailureComponent } from '../../../protocol/errors/errors.generated.ts';
 import { getBridge } from '../bridge';
 import { failureWords, type Failure } from '../domain/errorText';
-import i18next from '../i18n';
 import { Btn } from './Btn';
 import { ErrBar } from './ErrBar';
 import { Fold } from './Fold';
@@ -123,19 +122,3 @@ export function ErrorNotice({ failure, component, title, inline = false, onDark 
     </div>
   );
 }
-
-export const ErrorNoticeDemos: Array<{ name: string; props: ErrorNoticeProps }> = [
-  { name: 'known', props: { failure: { code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in D:\\Characters\\si' }, onRetry: () => {}, onReimport: () => {} } },
-  {
-    name: 'unknown',
-    props: {
-      failure: { code: 'bundle_mismatch', detail: 'Bundle hash does not match' },
-      component: 'renderer',
-      get title() {
-        return i18next.t('domain:errorNotice.demoTitle');
-      },
-    },
-  },
-  { name: 'warning', props: { failure: { code: 'switching' } } },
-  { name: 'inline', props: { failure: { code: 'host_exit', detail: 'error: Invalid(reason: "unexpected_keys")' }, inline: true } },
-];
