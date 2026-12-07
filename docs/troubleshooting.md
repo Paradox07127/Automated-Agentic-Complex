@@ -190,6 +190,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `quota_exhausted` | agentd | 模型账号的可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「内核」页重新检测 | 打开内核设置 |
 | `refusal` | agentd | 模型拒绝回答这次的内容 | 换个说法再试 | — |
 | `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
+| `no_llm` | agentd | 还没有可用的对话模型 | 在设置的「内核」页登录账号或配置模型后再试 | 打开内核设置、重新测试模型连接 |
 | `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「内核」页选好模型后再试 | 打开内核设置 |
 | `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |
 | `run_busy` | agentd | 角色还在处理上一件事 | 等当前回复结束，或先停下它再发 | — |

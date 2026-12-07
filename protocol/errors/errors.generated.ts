@@ -98,6 +98,7 @@ export type FailureCode =
   | 'quota_exhausted'
   | 'refusal'
   | 'tool_failed'
+  | 'no_llm'
   | 'select_model'
   | 'run_timeout'
   | 'run_busy'

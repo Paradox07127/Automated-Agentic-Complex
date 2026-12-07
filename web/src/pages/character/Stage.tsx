@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NodeChain, type ChainNode } from '../../charts';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
+import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import { Btn, ErrorNotice, IconBtn } from '../../ui';
 import { useExitFade } from '../../ui/overlay';
 import { Diamond, LoadBar, PowerState, WhiteCapsule } from '../../ui/game';
@@ -97,6 +98,7 @@ export function Stage(p: StageProps) {
   const previewNote = previewFailed && (
     <div className={styles.ovlRow} role="status">
       {previewFailed}
+      <FixActions code={preview.failure.code} omit={NOTICE_OFFERS} />
     </div>
   );
   const warn = p.status?.tone === 'warn' ? p.status : null;
@@ -227,6 +229,7 @@ function SwitchOverlay({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<Sw
           {sw.failure ? (
             <div className={styles.ovlNotice}>
               <ErrorNotice inline onDark failure={sw.failure} component={sw.component} />
+              <FixActions code={sw.failure.code} omit={NOTICE_OFFERS} />
             </div>
           ) : (
             <span className={styles.fail}>■ {sw.reason}</span>

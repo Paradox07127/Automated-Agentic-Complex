@@ -190,6 +190,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `quota_exhausted` | agentd | 模型账号的可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「内核」页重新检测 | `open_kernel` |
 | `refusal` | agentd | 模型拒绝回答这次的内容 | 换个说法再试 | — |
 | `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
+| `no_llm` | agentd | 还没有可用的对话模型 | 在设置的「内核」页登录账号或配置模型后再试 | `open_kernel`, `retest_model` |
 | `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「内核」页选好模型后再试 | `open_kernel` |
 | `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |
 | `run_busy` | agentd | 角色还在处理上一件事 | 等当前回复结束，或先停下它再发 | — |

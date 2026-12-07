@@ -103,6 +103,7 @@
     {"code": "quota_exhausted", "component": "agentd", "user_reason": "模型账号的可用额度已经用完", "user_next": "去模型服务那边充值或换个账号，再到设置的「内核」页重新检测", "severity": "error", "actions": ["open_kernel"]},
     {"code": "refusal", "component": "agentd", "user_reason": "模型拒绝回答这次的内容", "user_next": "换个说法再试", "severity": "warning", "actions": []},
     {"code": "tool_failed", "component": "agentd", "user_reason": "角色这次用到的工具没有做成", "user_next": "检查相关的文件或操作后重试", "severity": "error", "actions": []},
+    {"code": "no_llm", "component": "agentd", "user_reason": "还没有可用的对话模型", "user_next": "在设置的「内核」页登录账号或配置模型后再试", "severity": "error", "actions": ["open_kernel", "retest_model"]},
     {"code": "select_model", "component": "agentd", "user_reason": "还没有选好对话用的模型", "user_next": "在设置的「内核」页选好模型后再试", "severity": "error", "actions": ["open_kernel"]},
     {"code": "run_timeout", "component": "agentd", "user_reason": "这件事做得太久，已被停下", "user_next": "再试一次；事情较大时分成几步让角色做", "severity": "error", "actions": []},
     {"code": "run_busy", "component": "agentd", "user_reason": "角色还在处理上一件事", "user_next": "等当前回复结束，或先停下它再发", "severity": "warning", "actions": []},

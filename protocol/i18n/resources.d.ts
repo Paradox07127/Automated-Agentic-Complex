@@ -882,6 +882,10 @@ export interface Resources {
       "reason": "角色这次用到的工具没有做成",
       "next": "检查相关的文件或操作后重试"
     },
+    "no_llm": {
+      "reason": "还没有可用的对话模型",
+      "next": "在设置的「内核」页登录账号或配置模型后再试"
+    },
     "select_model": {
       "reason": "还没有选好对话用的模型",
       "next": "在设置的「内核」页选好模型后再试"
@@ -1602,6 +1606,36 @@ export interface Resources {
       "motionLibrary": {
         "renameFailed": "改名没有完成：{{reason}}",
         "removeFailed": "删除没有完成：{{reason}}"
+      }
+    },
+    "fix": {
+      "copied": "诊断信息已复制",
+      "copyUnsupported": "当前环境暂不支持复制诊断信息",
+      "logsOpened": "已打开日志目录",
+      "logsUnsupported": "当前环境暂不支持打开日志目录",
+      "restarting": "后台服务正在重启",
+      "restartFailed": "没能重启后台服务：桌面端没有响应",
+      "voicePassed": "语音服务测试通过 │ 首包延迟 {{ms}} ms",
+      "voiceFailed": "语音服务测试未通过",
+      "voiceFailedWhy": "语音服务测试未通过：{{why}}",
+      "modelPassed": "已连通 │ {{detail}}",
+      "modelFailed": "未能连通 │ {{detail}}",
+      "modelFailedWhy": "未能连通：{{why}}",
+      "actions": {
+        "copy_diagnostics": "复制诊断信息",
+        "reveal_logs": "打开日志目录",
+        "restart_backend": "重启后台服务",
+        "retest_voice": "重新测试语音服务",
+        "retest_model": "重新测试模型连接",
+        "open_import": "导入角色包",
+        "open_kernel": "打开内核设置",
+        "open_usage_cap": "调整每日用量上限",
+        "open_voice_settings": "打开语音合成设置",
+        "open_proxy": "打开代理设置",
+        "open_permissions": "打开系统权限",
+        "open_exclude_list": "打开排除名单",
+        "open_data_settings": "打开数据设置",
+        "open_tasks": "打开任务页"
       }
     }
   };

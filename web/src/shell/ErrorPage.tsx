@@ -2,6 +2,7 @@ import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../bridge';
+import { FixActions } from '../features/fix';
 import i18next from '../i18n';
 import { Btn, ErrBar, Fold } from '../ui';
 import styles from './ErrorPage.module.css';
@@ -66,9 +67,12 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
           void router.invalidate();
         }}
         extra={
-          <Btn size="sm" variant="ghost" icon="copy" onClick={() => void copy()}>
-            {copied ? t('errorPage.copied') : t('errorPage.copy')}
-          </Btn>
+          <>
+            <Btn size="sm" variant="ghost" icon="copy" onClick={() => void copy()}>
+              {copied ? t('errorPage.copied') : t('errorPage.copy')}
+            </Btn>
+            <FixActions code="page_exception" />
+          </>
         }
       />
       <Fold label={t('common:actions.details')}>

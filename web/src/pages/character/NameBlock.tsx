@@ -4,6 +4,7 @@ import { readCharacterProfile, readVoiceBinding, type ProfileField } from '../..
 import { Btn, ErrorNotice, SecHead } from '../../ui';
 import { sizeText } from './Manage';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
+import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import type { SwitchState } from './useSwitch';
 import styles from './NameBlock.module.css';
 import rows from './StateRows.module.css';
@@ -234,6 +235,7 @@ export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude
     <div className={rows.state} role="alert">
       <StateRow title={`未能切换至 ${sw.target.name}`} sub={sub}>
         {sw.failure && <ErrorNotice inline failure={sw.failure} component={sw.component} />}
+        {sw.failure && <FixActions code={sw.failure.code} omit={NOTICE_OFFERS} />}
         {at != null && (
           <span className={rows.chain}>
             {SWITCH_STAGES.map((stage, i) => (

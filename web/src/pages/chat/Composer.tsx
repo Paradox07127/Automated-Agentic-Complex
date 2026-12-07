@@ -3,6 +3,7 @@ import { getBridge, type PickedHandle } from '../../bridge';
 import type { DroppedHandle } from '../../bridge/adopt';
 import { post } from '../../bridge/agentd';
 import type { RuntimeInfo } from '../../domain';
+import { FixActions } from '../../features/fix';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
@@ -37,6 +38,10 @@ export interface Quote {
  * `{ message: 'kept', scope_id }`: the line stayed, but its files were already made into that scope, which the next send takes in their place. */
 export type SendResult = 'sent' | 'kept' | 'spent' | { message: 'kept'; scope_id: string };
 
+/** What the strips above already offer: 无可用模型 has 前往配置 and 重新检测, the not-ready kernel line links 设置 › 内核. */
+const NO_MODEL_OFFERS = ['open_kernel', 'retest_model'] as const;
+const KERNEL_LINE_OFFERS = ['open_kernel'] as const;
+
 export interface ComposerProps {
   roleName: string;
   /** Stable error code from the latest turn or send refusal. */
@@ -52,7 +57,7 @@ export interface ComposerProps {
   /** Selected kernel when it is not ready (banner only: agentd picks the quick reply or the full kernel itself). */
   kernel: RuntimeInfo | null;
   /** Text of a message that failed to send; kept for 「重新发送」. */
-  failed: { text: string; reason: string; options?: SendOptions } | null;
+  failed: { text: string; reason: string; code?: string; options?: SendOptions } | null;
   sending: boolean;
   /** Why 看一眼屏幕 is off (screenshot sharing is off), else null. */
   lookOff?: string | null;
@@ -296,6 +301,7 @@ export function Composer(p: ComposerProps) {
           <Btn size="sm" variant="text" onClick={p.onDiscardFailed}>
             放弃
           </Btn>
+          {p.failed.code && <FixActions code={p.failed.code} omit={noModel ? NO_MODEL_OFFERS : p.kernel ? KERNEL_LINE_OFFERS : undefined} />}
         </div>
       )}
       {p.notice && <p className={styles.notice}>{p.notice}</p>}

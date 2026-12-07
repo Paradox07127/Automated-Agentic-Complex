@@ -671,5 +671,35 @@
       "renameFailed": "Rename didn’t finish: {{reason}}",
       "removeFailed": "Delete didn’t finish: {{reason}}"
     }
+  },
+  "fix": {
+    "copied": "Diagnostics copied",
+    "copyUnsupported": "Copying diagnostics isn’t available here",
+    "logsOpened": "Log folder opened",
+    "logsUnsupported": "Opening the log folder isn’t available here",
+    "restarting": "Restarting the background service",
+    "restartFailed": "Couldn’t restart the background service: the desktop app didn’t respond",
+    "voicePassed": "Voice service test passed │ first audio in {{ms}} ms",
+    "voiceFailed": "Voice service test failed",
+    "voiceFailedWhy": "Voice service test failed: {{why}}",
+    "modelPassed": "Connected │ {{detail}}",
+    "modelFailed": "Couldn’t connect │ {{detail}}",
+    "modelFailedWhy": "Couldn’t connect: {{why}}",
+    "actions": {
+      "copy_diagnostics": "Copy diagnostics",
+      "reveal_logs": "Open log folder",
+      "restart_backend": "Restart background service",
+      "retest_voice": "Test voice service again",
+      "retest_model": "Test model connection again",
+      "open_import": "Import Operator pack",
+      "open_kernel": "Open AI Engine settings",
+      "open_usage_cap": "Adjust daily usage cap",
+      "open_voice_settings": "Open Voice Synthesis settings",
+      "open_proxy": "Open proxy settings",
+      "open_permissions": "Open system permissions",
+      "open_exclude_list": "Open exclusion list",
+      "open_data_settings": "Open data settings",
+      "open_tasks": "Open tasks"
+    }
   }
 }

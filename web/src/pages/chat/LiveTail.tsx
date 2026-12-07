@@ -1,4 +1,5 @@
 import { failedOf, NEXT } from '../../domain/replyFailure';
+import { FixActions } from '../../features/fix';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
@@ -82,6 +83,7 @@ export function LiveTail({ replies, roleName, headUrl, roleId: _roleId, frontTit
                     重试
                   </Btn>
                 )}
+                {failed.code && <FixActions code={failed.code} omit={next?.to.page === 'settings' ? ['open_kernel'] : undefined} />}
               </p>
             )}
           </div>

@@ -662,5 +662,35 @@
       "renameFailed": "名前の変更が完了しませんでした：{{reason}}",
       "removeFailed": "削除が完了しませんでした：{{reason}}"
     }
+  },
+  "fix": {
+    "copied": "診断情報をコピーしました",
+    "copyUnsupported": "この環境では診断情報をコピーできません",
+    "logsOpened": "ログフォルダを開きました",
+    "logsUnsupported": "この環境ではログフォルダを開けません",
+    "restarting": "バックグラウンドサービスを再起動しています",
+    "restartFailed": "バックグラウンドサービスを再起動できません：デスクトップアプリが応答しません",
+    "voicePassed": "音声サービスのテストに合格 │ 最初の音声まで {{ms}} ms",
+    "voiceFailed": "音声サービスのテストに失敗しました",
+    "voiceFailedWhy": "音声サービスのテストに失敗しました：{{why}}",
+    "modelPassed": "接続しました │ {{detail}}",
+    "modelFailed": "接続できません │ {{detail}}",
+    "modelFailedWhy": "接続できません：{{why}}",
+    "actions": {
+      "copy_diagnostics": "診断情報をコピー",
+      "reveal_logs": "ログフォルダを開く",
+      "restart_backend": "バックグラウンドサービスを再起動",
+      "retest_voice": "音声サービスを再テスト",
+      "retest_model": "モデル接続を再テスト",
+      "open_import": "オペレーターパックをインポート",
+      "open_kernel": "AIエンジンの設定を開く",
+      "open_usage_cap": "1日の使用上限を調整",
+      "open_voice_settings": "音声合成の設定を開く",
+      "open_proxy": "プロキシ設定を開く",
+      "open_permissions": "システム権限を開く",
+      "open_exclude_list": "除外リストを開く",
+      "open_data_settings": "データ設定を開く",
+      "open_tasks": "タスクを開く"
+    }
   }
 }
