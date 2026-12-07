@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { dayKey, formatClock, secToMs } from '../../domain';
+import { labelTable } from '../../features/labelTable';
+import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { useGo } from '../../shell/nav';
@@ -13,17 +16,12 @@ import { useObserve } from '../observe/useObserve';
 import { TIMELINE_CAP, type TimelineEntry, type TodaySource, type WireSessionSummary } from './today';
 import s from './DayTimeline.module.css';
 
-export const SOURCE: Record<TodaySource, { icon: IconName; label: string }> = {
-  claude: { icon: 'tool', label: 'Claude Code' },
-  codex: { icon: 'tool', label: 'Codex' },
-  role: { icon: 'user', label: '角色任务' },
-  own: { icon: 'bolt', label: '派发的会话' },
-  app: { icon: 'grid', label: '前台' },
-  web: { icon: 'hub', label: '网站' },
-  chat: { icon: 'send', label: '对话' },
-};
+const ICON: Record<TodaySource, IconName> = { claude: 'tool', codex: 'tool', role: 'user', own: 'bolt', app: 'grid', web: 'hub', chat: 'send' };
 
-const ORIGIN: Record<TimelineEntry['origin'], string> = { l1: '会话摘要', episode: '活动片段', segment: '智能体记录', conv: '对话记录' };
+export const SOURCE: Record<TodaySource, { icon: IconName; label: string }> = labelTable(['claude', 'codex', 'role', 'own', 'app', 'web', 'chat'] as const, (id) => ({
+  icon: ICON[id],
+  label: id === 'claude' ? 'Claude Code' : id === 'codex' ? 'Codex' : id === 'chat' ? i18next.t('common:nav.chat') : i18next.t(`overview:timeline.source.${id}`),
+}));
 
 export interface DayTimelineProps {
   q: RegionSource<TimelineEntry[]>;
@@ -37,19 +35,20 @@ export interface DayTimelineProps {
 }
 
 function Entry({ e, now, onOpen }: { e: TimelineEntry; now: number; onOpen: () => void }) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const devMode = useDevMode();
   const src = SOURCE[e.source];
-  const span = `${formatClock(e.t0)}–${e.t1 >= now ? '现在' : formatClock(e.t1)}`;
+  const span = `${formatClock(e.t0)}–${e.t1 >= now ? t('timeline.now') : formatClock(e.t1)}`;
   return (
     <li>
-      <button type="button" className={s.entry} data-entry={e.id} data-source={e.source} aria-label={`${span} ${src.label} ${e.title}，查看详情`} onClick={onOpen}>
+      <button type="button" className={s.entry} data-entry={e.id} data-source={e.source} aria-label={t('timeline.entryAria', { span, source: src.label, title: e.title })} onClick={onOpen}>
         <span className={s.time}>{span}</span>
         <span className={s.src} aria-hidden="true">
           <Icon name={src.icon} size={14} />
           {src.label}
         </span>
         <span className={s.title}>{e.title}</span>
-        {devMode && <span className={s.tag}>{ORIGIN[e.origin]}</span>}
+        {devMode && <span className={s.tag}>{t(`timeline.origin.${e.origin}`)}</span>}
         <span className={s.go} aria-hidden="true">
           <Icon name="chev" size={14} />
         </span>
@@ -59,6 +58,7 @@ function Entry({ e, now, onOpen }: { e: TimelineEntry; now: number; onOpen: () =
 }
 
 function SummarySheet({ row, onClose }: { row: WireSessionSummary; onClose: () => void }) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   return (
     <Sheet open title={row.title} width={480} onClose={onClose}>
       <div className={s.sheet}>
@@ -68,12 +68,12 @@ function SummarySheet({ row, onClose }: { row: WireSessionSummary; onClose: () =
         </p>
         {row.goal && (
           <div>
-            <div className={s.eb}>目标</div>
+            <div className={s.eb}>{t('timeline.goal')}</div>
             <p data-selectable="">{row.goal}</p>
           </div>
         )}
         <div>
-          <div className={s.eb}>执行内容</div>
+          <div className={s.eb}>{t('timeline.did')}</div>
           {row.did.length ? (
             <ul className={s.items}>
               {row.did.map((d, i) => (
@@ -83,16 +83,16 @@ function SummarySheet({ row, onClose }: { row: WireSessionSummary; onClose: () =
               ))}
             </ul>
           ) : (
-            <p className={s.cap}>无记录</p>
+            <p className={s.cap}>{t('timeline.noRecord')}</p>
           )}
         </div>
         <div>
-          <div className={s.eb}>结果</div>
-          <p data-selectable="">{row.outcome || '尚无结果'}</p>
+          <div className={s.eb}>{t('timeline.outcome')}</div>
+          <p data-selectable="">{row.outcome || t('timeline.noOutcome')}</p>
         </div>
         {row.next_steps.length > 0 && (
           <div>
-            <div className={s.eb}>下一步</div>
+            <div className={s.eb}>{t('timeline.nextSteps')}</div>
             <ul className={s.items}>
               {row.next_steps.map((x, i) => (
                 <li key={i} data-selectable="">
@@ -108,14 +108,15 @@ function SummarySheet({ row, onClose }: { row: WireSessionSummary; onClose: () =
 }
 
 /** 今日时间线: short rows (time, source icon, title), newest first, the first 30 until 展开全部; a row opens its detail. */
-export function DayTimeline({ q, summaries, now, title = '今日时间线', onOpen }: DayTimelineProps) {
+export function DayTimeline({ q, summaries, now, title, onOpen }: DayTimelineProps) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const [all, setAll] = useState(false);
   const [sum, setSum] = useState<string | null>(null);
   const open = summaries.find((r) => r.id === sum) ?? null;
   return (
     <div data-nav-target="timeline" data-g="rewards">
-      <Fold id="timeline" variant="head" label={title} count={q.data?.length} defaultOpen autoOpen={q.status === 'error'}>
-        <Region q={q} what="时间线" reserve={{ rows: 6 }} empty={{ text: '当日无活动记录' }}>
+      <Fold id="timeline" variant="head" label={title ?? t('timeline.today')} count={q.data?.length} defaultOpen autoOpen={q.status === 'error'}>
+        <Region q={q} what={t('timeline.what')} reserve={{ rows: 6 }} empty={{ text: t('timeline.empty') }}>
           {(entries) => (
             <>
               <ul className={s.list}>
@@ -126,7 +127,7 @@ export function DayTimeline({ q, summaries, now, title = '今日时间线', onOp
               {!all && entries.length > TIMELINE_CAP && (
                 <div className={s.more}>
                   <Btn size="sm" variant="text" onClick={() => setAll(true)}>
-                    展开全部 {entries.length} 条
+                    {t('timeline.showAll', { count: entries.length })}
                   </Btn>
                 </div>
               )}
@@ -141,6 +142,7 @@ export function DayTimeline({ q, summaries, now, title = '今日时间线', onOp
 
 /** One episode's detail in a sheet; `ep` is the `ep` URL value (`{id}` or `{id}@{date}`). Mounts the observe reads only while open. */
 export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void }) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const flags = useDemo();
   const go = useGo();
   const ref = parseEp(ep);
@@ -152,8 +154,8 @@ export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void 
   const mems = e ? memoriesOf(d.facts, e.id) : [];
   return (
     <>
-      <Sheet open title="活动片段" width={480} onClose={onClose}>
-        <Region q={d.src.eps} what="活动片段" reserve={{ height: 160 }} isEmpty={() => !e} empty={{ text: '该活动片段已不存在' }}>
+      <Sheet open title={t('timeline.episode')} width={480} onClose={onClose}>
+        <Region q={d.src.eps} what={t('timeline.episode')} reserve={{ height: 160 }} isEmpty={() => !e} empty={{ text: t('timeline.episodeGone') }}>
           {() => (
             <EpisodeDetail
               episode={e}

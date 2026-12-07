@@ -1,0 +1,479 @@
+{
+  "listSep": ", ",
+  "listComma": ", ",
+  "page": {
+    "tabsLabel": "Report Tabs",
+    "tabTime": "Time",
+    "prevDay": "Previous Day",
+    "nextDay": "Next Day",
+    "backLimit_one": "You can go back at most {{count}} day",
+    "backLimit_other": "You can go back at most {{count}} days",
+    "latestDay": "This is the latest day",
+    "today": "Today",
+    "refreshFailed": "Refresh Failed",
+    "lostUnauthorized": "The background service refused access",
+    "lostNoResponse": "The background service is not responding",
+    "offlineTitle": "Background Service",
+    "offlineReason": "{{lost}}; below is cached data read at {{time}}",
+    "reread": "Read Again",
+    "refreshed": "Data refreshed",
+    "stillOffline": "The background service is still not connected; keeping the data read last time",
+    "restarting": "Restarting the background service…",
+    "restartFailed": "Couldn’t restart the background service; try restarting the app",
+    "runningOff": "“Tasks & Schedules” and “Agent Sessions” are both off in Settings, so running Operator tasks, agent sessions and scheduled tasks are not shown here.",
+    "gateOff": "“Daily Report” is off in Settings: the day’s work is not summarized and no new work records are made."
+  },
+  "dnd": {
+    "label": "Do Not Disturb",
+    "min30": "30 min",
+    "hour1": "1 hour",
+    "morning": "Until 7 AM",
+    "custom": "Custom…",
+    "meeting": "In a Meeting",
+    "pauseObserve": "Pause Observing for 1 Hour",
+    "now": "Now",
+    "dialogTitle": "Do Not Disturb Duration",
+    "needMinutes": "Enter the minutes first",
+    "start": "Start Do Not Disturb",
+    "minutes": "min"
+  },
+  "pause": {
+    "observe": "Observing Paused",
+    "quiet": "Do Not Disturb",
+    "meeting": "Do Not Disturb │ Meeting",
+    "left": "<num>{{left}}</num> min left │ resumes at <num>{{time}}</num>",
+    "manual": "Until you resume it",
+    "resume": "Resume Now"
+  },
+  "links": {
+    "her": "View {{name}}’s day",
+    "herNoName": "View the Operator’s day",
+    "done": "View task history",
+    "err": "View the error list",
+    "turn": "Go to Chat",
+    "fg": "Go to the Time tab",
+    "mem": "Go to Memory",
+    "cost": "Go to usage in Diagnostics",
+    "code": "Go to Tasks"
+  },
+  "actionBand": {
+    "label": "Common Actions",
+    "quickInput": "Quick Input"
+  },
+  "items": {
+    "done": {
+      "name": "Completed Tasks",
+      "src": "Finished tasks and their deliverables"
+    },
+    "err": {
+      "name": "Errors",
+      "src": "Errors in tasks and agent sessions"
+    },
+    "turn": {
+      "name": "Chat Turns",
+      "src": "Back-and-forth turns with the Operator"
+    },
+    "line": {
+      "name": "Operator Lines",
+      "src": "Lines from replies, proactive remarks and reactions"
+    },
+    "fg": {
+      "name": "At the Computer",
+      "src": "Active use time (time away excluded)"
+    },
+    "say": {
+      "name": "Proactive Remarks",
+      "src": "Times the Operator started a conversation"
+    },
+    "motion": {
+      "name": "Motions Played",
+      "src": "Motions the Operator played on the desktop"
+    },
+    "touch": {
+      "name": "Touches",
+      "src": "Head pats, cheek pinches, drags and the Quick Wheel"
+    },
+    "voice": {
+      "name": "Voice Output",
+      "src": "Total synthesized speech played"
+    },
+    "mem": {
+      "name": "New Memories",
+      "src": "Facts written to memory"
+    },
+    "cost": {
+      "name": "Model Cost (Billing Day)",
+      "src": "Spent on chat, the AI Engine and memory upkeep"
+    },
+    "code": {
+      "name": "Agent Sessions",
+      "src": "Claude Code and Codex sessions"
+    },
+    "shot": {
+      "name": "Screenshots",
+      "src": "Screenshots attached by Read My Screen"
+    },
+    "mask": {
+      "name": "Redacted Before Sending",
+      "src": "Fields redacted before sending to the model"
+    },
+    "rem": {
+      "name": "Reminders",
+      "src": "Reminders that went off"
+    },
+    "unit": {
+      "turn_one": "turn",
+      "turn_other": "turns",
+      "line_one": "line",
+      "line_other": "lines",
+      "say_one": "time",
+      "say_other": "times",
+      "motion_one": "time",
+      "motion_other": "times",
+      "touch_one": "time",
+      "touch_other": "times",
+      "mem_one": "fact",
+      "mem_other": "facts",
+      "code_one": "session",
+      "code_other": "sessions",
+      "shot_one": "shot",
+      "shot_other": "shots",
+      "mask_one": "field",
+      "mask_other": "fields",
+      "rem_one": "reminder",
+      "rem_other": "reminders"
+    }
+  },
+  "switch": {
+    "read": "Window Text and Page Text",
+    "shot": "Screenshots with Read My Screen",
+    "code": "Read Agent Sessions",
+    "voice": "Voice Output"
+  },
+  "ov": {
+    "hm": "{{h}} h {{m}} min",
+    "m": "{{m}} min",
+    "summaryToday": "Today’s Summary",
+    "summaryDay": "Day Summary",
+    "localToday": "Today’s figures, not a report written by the Operator",
+    "localDay": "The day’s figures, not a report written by the Operator",
+    "noLine": "No report for this day yet",
+    "readouts": "Readouts",
+    "readoutAria": "{{name}} {{amount}}, {{to}}",
+    "compareLabel": "{{name}}: compared with the 7-day average",
+    "compareLess": "{{amount}} less than the 7-day average",
+    "compareMore": "{{amount}} more than the 7-day average",
+    "latest": "Latest: {{title}}",
+    "untitledTask": "Untitled Task",
+    "doneWhat": "completed tasks",
+    "doneEmptyToday": "No tasks completed today yet",
+    "doneEmptyDay": "No tasks completed this day",
+    "roleTask": "Operator Task",
+    "agentTask": "Agent Task",
+    "convsToday": "Today’s Chats",
+    "convsDay": "Chats This Day",
+    "convsError": "Couldn’t read the chat history",
+    "convsEmpty": "No chats",
+    "turns_one": "<num>{{count}}</num> turn",
+    "turns_other": "<num>{{count}}</num> turns",
+    "open": "Open ›",
+    "reminders": "Reminders",
+    "reminded": "Reminded",
+    "notDue": "Not due yet",
+    "remindersEmptyToday": "No reminders today",
+    "remindersEmptyDay": "No reminders this day",
+    "herToday": "Operator Lines Today",
+    "herDay": "Operator Lines This Day",
+    "herMore": "View Operator Activity ›",
+    "herEmptyToday": "Nothing said yet today",
+    "herEmptyDay": "Nothing said this day",
+    "kind": {
+      "self": "Spoke Up",
+      "reply": "Replied",
+      "miss": "No Reply"
+    }
+  },
+  "obs": {
+    "label": "Previous Day’s Observation Report",
+    "summary": "Records {{details}} │ Issues {{problems}} │ Tips {{steps}}",
+    "full": "Read All ›",
+    "what": "observation reports",
+    "empty": "No observation report for the previous day",
+    "details": "Observations",
+    "problems": "Recurring Issues",
+    "steps": "Suggested Steps"
+  },
+  "errors": {
+    "title": "Errors",
+    "emptyToday": "No errors today",
+    "emptyDay": "No errors this day",
+    "kind": {
+      "task": "Task",
+      "run": "Operator Process",
+      "turn": "Chat",
+      "session": "Agent Session"
+    },
+    "untitled": {
+      "task": "Untitled Task",
+      "run": "Operator run failed",
+      "turn": "This chat turn didn’t finish",
+      "session": "Agent session error"
+    }
+  },
+  "detail": {
+    "item": "Item",
+    "hourly": "Hourly Trend",
+    "today": "Today",
+    "day": "That Day",
+    "avg": "Average",
+    "yesterday": "Yesterday",
+    "dayBefore": "Day Before",
+    "full": "Overview shows at most 6 items; remove one first",
+    "unpin": "Remove from Overview: {{name}}",
+    "pin": "Add to Overview: {{name}}",
+    "trendAria": "{{name}} hourly trend",
+    "off_one": "<num>{{count}}</num> more item isn’t counted because these switches are off: {{list}}",
+    "off_other": "<num>{{count}}</num> more items aren’t counted because these switches are off: {{list}}",
+    "sort": "Sort",
+    "compare": "Compare",
+    "sortDefault": "Default",
+    "sortUp": "Above Average",
+    "sortDown": "Below Average",
+    "avg7": "7-Day Average"
+  },
+  "her": {
+    "barsAria": "{{label}}: {{rows}}",
+    "times_one": "{{count}} time",
+    "times_other": "{{count}} times",
+    "kind": {
+      "self": "Spoke Up",
+      "miss": "Spoke Up │ No Reply",
+      "reply": "Replied"
+    },
+    "touch": {
+      "pat": "Head Pat",
+      "pinch": "Cheek Pinch",
+      "drag": "Drag",
+      "wheel": "Quick Wheel"
+    },
+    "aria": "Operator Activity",
+    "chartLabel": "Lines per hour and state trend",
+    "chartName": "Lines",
+    "chartUnit": "lines / hour",
+    "energy": "Energy",
+    "mood": "Mood",
+    "tip_one": "{{count}} line",
+    "tip_other": "{{count}} lines",
+    "lineUnit_one": "line",
+    "lineUnit_other": "lines",
+    "timesUnit_one": "time",
+    "timesUnit_other": "times",
+    "linesBig": "Lines │ Proactive {{self}}",
+    "motionTop": "Motions │ Most: {{label}}",
+    "linesToday": "Lines Today",
+    "linesDay": "Lines This Day",
+    "allInChat": "View All in Chat",
+    "why": "Why the Operator Spoke Up",
+    "whySub": "{{total}} in all │ {{replied}} answered",
+    "topMotions": "Top Motions",
+    "memUnit_one": "fact",
+    "memUnit_other": "facts",
+    "memAvg": "7-day average {{avg}}",
+    "tools": "Tool Runs",
+    "toolsSub": "Files changed {{files}} │ Ran {{h}} h {{m}} m │ Confirmations asked {{asked}}",
+    "desk": "Desktop Behavior"
+  },
+  "time": {
+    "chartLabel": "Minutes at the computer per hour",
+    "chartUnit": "min / hour",
+    "remMark_one": "{{count}} reminder",
+    "remMark_other": "{{count}} reminders",
+    "tip_one": "At the computer {{count}} min",
+    "tip_other": "At the computer {{count}} min",
+    "away": "Away",
+    "longest": "Longest Stretch",
+    "longestFrom": "Longest Stretch │ from {{time}}",
+    "todayTimeline": "Today’s Timeline",
+    "dayTimeline": "Timeline │ {{m}}/{{d}}",
+    "shotQuota": "Screenshot Quota",
+    "shots_one": "shot",
+    "shots_other": "shots",
+    "shotsOf_one": "/ {{limit}} shot",
+    "shotsOf_other": "/ {{limit}} shots",
+    "maskSub_one": "field │ avg {{avg}}",
+    "maskSub_other": "fields │ avg {{avg}}",
+    "replied": "Remarks Answered",
+    "repliedOf_one": "/ {{count}}",
+    "repliedOf_other": "/ {{count}}",
+    "apps": "Apps",
+    "appsAria": "App share: {{list}}",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
+    "sites": "Websites"
+  },
+  "running": {
+    "state": {
+      "runningTool": "Running a Tool",
+      "inProgress": "In Progress",
+      "thinking": "Thinking",
+      "compacting": "Compacting Context",
+      "subagent": "Running Subtasks",
+      "awaitingApproval": "Awaiting Approval",
+      "awaitingInput": "Awaiting Answer",
+      "idle": "Idle",
+      "working": "Working"
+    },
+    "justStarted": "Just started",
+    "quote": "“{{text}}”",
+    "noReply": "No reply yet",
+    "minutesAgo_one": "<num>{{count}}</num> min ago",
+    "minutesAgo_other": "<num>{{count}}</num> min ago",
+    "turnNo": "Turn <num>{{n}}</num>",
+    "convLabel": "Chat “{{title}}”, go to Chat",
+    "withdrawn": "Withdrawn Task",
+    "roleMeta": "Operator Task │ {{what}}",
+    "steps": "Step <num>{{done}}/{{total}}</num>",
+    "taskLabel": "Operator task “{{title}}”, {{state}}, open task details",
+    "sessionTask": "{{agent}} │ {{title}}, {{state}}, open task details",
+    "sessionGo": "{{agent}} │ {{title}}, {{state}}, go to the agent session",
+    "convs": "Chats <num>{{n}}</num>",
+    "agents": "Agents <num>{{n}}</num>",
+    "schedules": "Scheduled Tasks",
+    "schedulesOn": "Scheduled │ <num>{{n}}</num> on",
+    "what": "work in progress",
+    "noSessions": "No agent sessions right now",
+    "more_one": "{{count}} more",
+    "more_other": "{{count}} more",
+    "restAria": "Other work in progress"
+  },
+  "pending": {
+    "kind": {
+      "approval": "Approval",
+      "question": "Question",
+      "review": "Review"
+    },
+    "empty": "Nothing pending right now",
+    "urgent": "Urgent",
+    "rowAria": "{{title}}, {{kind}}",
+    "paper": "Pending: {{title}}",
+    "unverified": "▲ Not verified",
+    "review": "Go to Review"
+  },
+  "act": {
+    "approved": "Approved",
+    "approvedSession": "Approved (this session)",
+    "denied": "Denied",
+    "allowed": "Allowed",
+    "allowedChat": "Allowed (this chat)",
+    "answered": "Answered",
+    "line": "{{text}}: {{title}}",
+    "conflict": "Couldn’t {{what}}: it was already updated elsewhere, so the data was read again",
+    "failed": "Couldn’t {{what}}: {{reason}}",
+    "what": {
+      "decide": "send the decision",
+      "answer": "send the answer",
+      "seen": "mark the session as read",
+      "jump": "switch to the terminal",
+      "snooze": "snooze the reminder",
+      "complete": "complete the reminder",
+      "cancel": "cancel the reminder",
+      "pause": "pause",
+      "resume": "resume",
+      "copy": "copy",
+      "terminal": "run it in the terminal",
+      "recheck": "check the AI Engine"
+    },
+    "jumped": "Switched to the terminal: {{agent}} │ {{title}}",
+    "snoozed_one": "Snoozed {{count}} min",
+    "snoozed_other": "Snoozed {{count}} min",
+    "canceled": "Reminder canceled",
+    "observePaused": "Observing paused for 1 hour",
+    "quietOn": "Do Not Disturb is on",
+    "meetingOn": "Do Not Disturb is on │ Meeting",
+    "observeResumed": "Observing resumed",
+    "quietOff": "Do Not Disturb is off",
+    "copied": "Copied: {{value}}",
+    "ranInTerminal": "Ran the command in the terminal: {{value}}. After you sign in, click “Check Again”",
+    "rechecked": "AI Engine check finished"
+  },
+  "err": {
+    "client": "The app didn’t finish this action",
+    "offline": "The background service is disconnected",
+    "refused": "The app refused this request",
+    "unfinished": "The app didn’t finish this request",
+    "unauthorized": "The background service refused access",
+    "notFound": "The background service couldn’t find it",
+    "badRequest": "The background service didn’t accept this request",
+    "unavailable": "This part of the background service is unavailable for now",
+    "server": "Background service error ({{status}})"
+  },
+  "load": {
+    "reviewSource": "Operator Task │ {{title}}",
+    "unreadable": "the reply couldn’t be read",
+    "runsFailed": "Couldn’t read the run records: {{reason}}",
+    "codeFailed": "Couldn’t read the agent records: {{reason}}",
+    "otherApp": "Other",
+    "tomorrow": "Tomorrow {{time}}"
+  },
+  "summary": {
+    "sessions_one": "{{count}} agent session today",
+    "sessions_other": "{{count}} agent sessions today",
+    "sessionsDone_one": "{{count}} agent session today, {{done}} finished",
+    "sessionsDone_other": "{{count}} agent sessions today, {{done}} finished",
+    "noSessions": "No agent sessions yet today",
+    "nextReminder": "Next reminder {{time}} {{title}}",
+    "sep": "; ",
+    "line": "{{text}}.",
+    "projectSession": "{{name}} session",
+    "agentSession": "Agent Session"
+  },
+  "role": {
+    "doing": {
+      "idle": "Idle",
+      "observe": "Watching a window",
+      "short_walk": "Walk",
+      "sit": "Sitting",
+      "sitting": "Sitting",
+      "hold_window_edge": "Holding a window edge",
+      "climb_window_top": "On top of a window",
+      "relax": "Relaxing",
+      "think": "Thinking things over",
+      "wait": "Waiting",
+      "sleep": "Sleeping"
+    },
+    "source": {
+      "window_text": "Window Text",
+      "screenshots": "Screenshots",
+      "page_text": "Browser"
+    }
+  },
+  "timeline": {
+    "source": {
+      "role": "Operator Task",
+      "own": "Assigned Session",
+      "app": "Foreground",
+      "web": "Website"
+    },
+    "origin": {
+      "l1": "Session Summary",
+      "episode": "Activity Episode",
+      "segment": "Agent Record",
+      "conv": "Chat Record"
+    },
+    "now": "now",
+    "entryAria": "{{span}} {{source}} {{title}}, view details",
+    "goal": "Goal",
+    "did": "What Was Done",
+    "noRecord": "No records",
+    "outcome": "Result",
+    "noOutcome": "No result yet",
+    "nextSteps": "Next Steps",
+    "today": "Today’s Timeline",
+    "what": "timeline",
+    "empty": "No activity this day",
+    "showAll_one": "Show All {{count}}",
+    "showAll_other": "Show All {{count}}",
+    "episode": "Activity Episode",
+    "episodeGone": "This activity episode no longer exists"
+  }
+}

@@ -1,5 +1,6 @@
 // 导入 MMD 的确认单：mmd.scan 认出的身体动作、口型、镜头、音源，用户挑好后 mmd.importScan。
 import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { MmdImportPlan, MmdScan } from '../../bridge';
 import { Btn, Dialog, Fold, IconBtn, Select } from '../../ui';
 import { MicroLabel } from '../../ui/game';
@@ -43,6 +44,7 @@ export interface ImportDialogProps {
 }
 
 export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: ImportDialogProps) {
+  const { t } = useTranslation(['mmd', 'common', 'features']);
   const s = scan.suggested;
   const tooLong = (i: number) => scan.bodies[i]!.durationS > MAX_SECONDS;
   const [song, setSong] = useState(scan.title);
@@ -57,11 +59,11 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
   const items = picked.map((body) => ({ body, title: itemTitle(song, scan, body) }));
   const why =
     picked.length === 0
-      ? '请至少勾选一条身体动作'
+      ? t('import.needBody')
       : !titleOk(song) || !items.every((i) => titleOk(i.title))
-        ? '名称须为 1–64 个字符'
+        ? t('import.badName')
         : audio !== NONE && bgmStartS === undefined
-          ? '音乐偏移须为数字（秒）'
+          ? t('import.badOffset')
           : null;
   const submit = () => {
     if (why != null) return;
@@ -69,40 +71,40 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
   };
   const toggle = (i: number, on: boolean) => setPicked((p) => (on ? [...p, i].sort((a, b) => a - b) : p.filter((x) => x !== i)));
   const pickAudio = () => void onPickAudio().then((i) => i !== null && setAudio(String(i)));
-  const options = (list: Array<{ name: string }>) => [{ value: NONE, label: '无' }, ...list.map((f, i) => ({ value: String(i), label: f.name }))];
+  const options = (list: Array<{ name: string }>) => [{ value: NONE, label: t('import.none') }, ...list.map((f, i) => ({ value: String(i), label: f.name }))];
 
   return (
     <Dialog
       open
-      title="导入 MMD"
+      title={t('import.title')}
       onClose={onCancel}
       keepOnScrim
       footer={
         <>
           <Btn variant="secondary" onClick={onCancel}>
-            取消
+            {t('common:actions.cancel')}
           </Btn>
           <Btn variant="primary" disabled={why != null} disabledReason={why ?? ''} onClick={submit}>
-            导入
+            {t('common:actions.import')}
           </Btn>
         </>
       }
     >
       <div className={styles.form} data-mmd-import="">
         <label className={`${dialog.field} ${styles.song}`}>
-          舞蹈名称
+          {t('import.name')}
           <input className={dialog.input} value={song} autoComplete="off" spellCheck={false} onChange={(e) => setSong(e.currentTarget.value)} />
         </label>
         <fieldset className={styles.group}>
           <legend className={styles.head}>
-            身体动作 <MicroLabel>BODY</MicroLabel>
+            {t('import.body')} <MicroLabel>BODY</MicroLabel>
           </legend>
-          <ul className={styles.bodies} aria-label="身体动作">
+          <ul className={styles.bodies} aria-label={t('import.body')}>
             {scan.bodies.map((b, i) => {
               const long = tooLong(i);
               return (
                 <li key={b.path} className={styles.body} data-mmd-body={i} data-tone={long ? 'danger' : undefined}>
-                  <label className={styles.pick} title={long ? `动作超过 ${MAX_SECONDS} 秒` : undefined}>
+                  <label className={styles.pick} title={long ? t('import.tooLong', { max: MAX_SECONDS }) : undefined}>
                     <input
                       type="checkbox"
                       className={styles.box}
@@ -119,32 +121,32 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
               );
             })}
           </ul>
-          <span id={longId} hidden>{`动作超过 ${MAX_SECONDS} 秒`}</span>
+          <span id={longId} hidden>{t('import.tooLong', { max: MAX_SECONDS })}</span>
         </fieldset>
         <div className={styles.media}>
-          <Select label="口型" prefix="口型" value={face} options={options(scan.faces)} onChange={setFace} />
-          <Select label="镜头" prefix="镜头" value={camera} options={options(scan.cameras)} onChange={setCamera} />
+          <Select label={t('library.lipSync')} prefix={t('library.lipSync')} value={face} options={options(scan.faces)} onChange={setFace} />
+          <Select label={t('library.camera')} prefix={t('library.camera')} value={camera} options={options(scan.cameras)} onChange={setCamera} />
           <div className={styles.audio}>
-            <Select label="音频" prefix="音频" value={audio} options={options(scan.audio)} onChange={setAudio} />
-            <IconBtn icon="folder" label="选择其他音频" size="sm" onClick={pickAudio} />
+            <Select label={t('import.audio')} prefix={t('import.audio')} value={audio} options={options(scan.audio)} onChange={setAudio} />
+            <IconBtn icon="folder" label={t('import.otherAudio')} size="sm" onClick={pickAudio} />
           </div>
           <label className={styles.offset}>
-            音乐偏移
+            {t('import.offset')}
             <input
               className={dialog.input}
               inputMode="decimal"
-              aria-label="音乐偏移"
+              aria-label={t('import.offset')}
               value={offset}
               disabled={audio === NONE}
               aria-invalid={audio !== NONE && bgmStartS === undefined}
               onChange={(e) => setOffset(e.currentTarget.value)}
             />
-            秒
+            {t('import.seconds')}
           </label>
         </div>
         {scan.ignored.length > 0 && (
-          <Fold label="未使用的文件" count={scan.ignored.length}>
-            <ul className={styles.ignored} aria-label="未使用的文件">
+          <Fold label={t('import.unused')} count={scan.ignored.length}>
+            <ul className={styles.ignored} aria-label={t('import.unused')}>
               {scan.ignored.map((f) => (
                 <li key={f.name}>
                   <span className={styles.file}>{f.name}</span>

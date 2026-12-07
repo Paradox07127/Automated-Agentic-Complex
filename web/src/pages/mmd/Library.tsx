@@ -1,8 +1,10 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import type { MmdEntry, MmdListResult } from '../../bridge';
 import { Empty, IconBtn, SecHead, Skel, Spinner } from '../../ui';
 import { DarkRow, StatusLamp, WhiteCapsule } from '../../ui/game';
 import { motionImportReason } from '../../features/character/labels';
+import i18next from '../../i18n';
 import chips from '../character/ModCard.module.css';
 import styles from './Library.module.css';
 
@@ -14,14 +16,11 @@ const PENDING: MmdState = { id: '', state: 'pending', reason: null };
 export const stateOf = (e: MmdEntry, character: string): MmdState => e.characters.find((c) => c.id === character) ?? PENDING;
 
 /** Why a dance does not play on her; null once it is baked. */
-export const notBaked = (s: MmdState): string | null => (s.state === 'baked' ? null : s.state === 'failed' ? motionImportReason(s.reason ?? '', undefined) : '待同步');
+export const notBaked = (s: MmdState): string | null => (s.state === 'baked' ? null : s.state === 'failed' ? motionImportReason(s.reason ?? '', undefined) : i18next.t('mmd:library.awaitingSync'));
 
 export type MmdFilter = 'all' | 'ready';
 
-const FILTERS: ReadonlyArray<{ id: MmdFilter; label: string }> = [
-  { id: 'all', label: '全部' },
-  { id: 'ready', label: '可播放' },
-];
+const FILTERS: readonly MmdFilter[] = ['all', 'ready'];
 
 /** How many dances she can play; the filter chips show only when some can and some cannot. */
 const counts = (entries: MmdEntry[], current: string) => {
@@ -81,22 +80,29 @@ function Lead({ state }: { state: MmdState['state'] }) {
 
 /** 读取失败：失败灯和原因，下面「重试」。 */
 export function LibraryError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useTranslation(['mmd', 'common', 'features']);
   return (
     <div className={styles.err} role="alert">
       <StatusLamp onDark wrap state="failed" label={message} />
-      <WhiteCapsule label="重试" icon="refresh" onClick={onRetry} />
+      <WhiteCapsule label={t('common:actions.retry')} icon="refresh" onClick={onRetry} />
     </div>
   );
 }
 
 /** 舞曲库：「所有角色共用」标题（右边 全部 / 可播放），每支舞一条深色行：▶、名字、镜头 / 音乐 / 口型标签、条码、时长；选中的行下面展开它的检查器。 */
 export function Library(p: LibraryProps) {
+  const { t } = useTranslation(['mmd', 'common', 'features']);
   const list = useRef<HTMLUListElement>(null);
   const d = p.data;
   if (p.error !== false || d?.ok === false)
     return (
       <LibraryError
-        message={`读取 MMD 舞蹈库失败：${p.error === false && d?.ok === false ? motionImportReason(d.reason, d.detail) : p.error === 'not_implemented' ? '当前版本暂不支持' : '角色渲染进程无响应'}`}
+        message={t('library.readFailed', {
+          reason:
+            p.error === false && d?.ok === false
+              ? motionImportReason(d.reason, d.detail)
+              : t(p.error === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse'),
+        })}
         onRetry={p.onRetry}
       />
     );
@@ -105,12 +111,8 @@ export function Library(p: LibraryProps) {
     return (
       <Empty
         icon="upload"
-        title="MMD 舞蹈库尚无内容"
-        desc={
-          <>
-            点击 <b>导入 MMD…</b> 选择 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。
-          </>
-        }
+        title={t('library.emptyTitle')}
+        desc={<Trans t={t} i18nKey="library.emptyDesc" components={{ b: <b /> }} />}
       />
     );
 
@@ -133,20 +135,20 @@ export function Library(p: LibraryProps) {
   return (
     <>
       <SecHead
-        title="所有角色共用"
+        title={t('library.shared')}
         right={
           tabs && (
-            <span className={`${chips.jump} ${styles.tabs}`} role="group" aria-label="筛选">
+            <span className={`${chips.jump} ${styles.tabs}`} role="group" aria-label={t('library.filter')}>
               {FILTERS.map((x) => (
-                <button key={x.id} type="button" className={chips.chip} aria-current={x.id === f || undefined} onClick={() => p.onFilter?.(x.id)}>
-                  {x.label}
+                <button key={x} type="button" className={chips.chip} aria-current={x === f || undefined} onClick={() => p.onFilter?.(x)}>
+                  {t(x === 'all' ? 'library.all' : 'library.playable')}
                 </button>
               ))}
             </span>
           )
         }
       />
-      <ul ref={list} className={styles.list} aria-label="MMD 舞蹈">
+      <ul ref={list} className={styles.list} aria-label={t('library.dances')}>
         {rows.map((e, i) => {
           const s = stateOf(e, p.current);
           const why = notBaked(s);
@@ -161,9 +163,9 @@ export function Library(p: LibraryProps) {
                   <span className={styles.one}>
                     <span className={styles.nm}>{e.title}</span>
                     {e.role != null && <span className={styles.role}>{e.role}</span>}
-                    {e.hasCamera && <span className={styles.chip}>镜头</span>}
-                    {e.hasBgm ? <span className={styles.chip}>音乐</span> : <span className={styles.chip} data-tone="miss">缺少音乐</span>}
-                    {e.hasFace && <span className={styles.chip}>口型</span>}
+                    {e.hasCamera && <span className={styles.chip}>{t('library.camera')}</span>}
+                    {e.hasBgm ? <span className={styles.chip}>{t('library.music')}</span> : <span className={styles.chip} data-tone="miss">{t('library.noMusic')}</span>}
+                    {e.hasFace && <span className={styles.chip}>{t('library.lipSync')}</span>}
                     {why != null && (
                       <span className={styles.why} data-tone={s.state === 'failed' ? 'danger' : undefined}>
                         {why}
@@ -190,13 +192,15 @@ export function Library(p: LibraryProps) {
 
 /** ＋ at a row's end: puts the dance at the end of her list. */
 export function AddKey({ off, onAdd }: { off: string | null; onAdd: () => void }) {
-  return <IconBtn icon="plus" label="加入演出列表" shape="round" disabled={off != null} disabledReason={off ?? undefined} onClick={onAdd} />;
+  const { t } = useTranslation(['mmd', 'common', 'features']);
+  return <IconBtn icon="plus" label={t('library.add')} shape="round" disabled={off != null} disabledReason={off ?? undefined} onClick={onAdd} />;
 }
 
 /** Her list's place of a dance in its row: yellow and not a control. */
 export function InList({ n }: { n: number }) {
+  const { t } = useTranslation(['mmd', 'common', 'features']);
   return (
-    <span className={styles.inq} title={`演出列表第 ${n} 项`}>
+    <span className={styles.inq} title={t('library.inList', { n })}>
       {two(n)}
     </span>
   );

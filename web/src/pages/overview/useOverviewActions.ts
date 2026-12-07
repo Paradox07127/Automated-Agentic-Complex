@@ -5,6 +5,8 @@ import { isConflict, post, put, seg } from '../../bridge/agentd';
 import { completeReminder, snoozeReminder } from '../../data/reminders';
 import { refreshRuntime } from '../../data/runtime';
 import { approvalDecision, interactionAnswer, isoToMsOrNull, meeting, paused, quiet, type Approval, type PendingItem, type Question, type Session } from '../../domain';
+import PROTOCOL from '../../features/approval/protocolWords.json';
+import i18next from '../../i18n';
 import type { PushToast } from '../../shell/toast';
 import { errText } from './errors';
 import type { OverviewSnapshot, Pause, Reminder } from './load';
@@ -14,8 +16,15 @@ import type { WireCommitment } from './wire';
 
 export type PauseKind = 'observe' | 'quiet' | 'meeting';
 
-const DECISION_TEXT = { allow: '已批准', allow_session: '已批准（本会话）', deny: '已拒绝' } as const;
-const ANSWER_TEXT = { 允许: '已允许', 本对话都允许: '已允许（本对话）', 拒绝: '已拒绝' } as const;
+/** agentd's option label of a character approval (interactions.py APPROVAL_OPTIONS), sent as it is. */
+export type AnswerWord = (typeof PROTOCOL.answers)[keyof typeof PROTOCOL.answers];
+
+type Failing = 'decide' | 'answer' | 'seen' | 'jump' | 'snooze' | 'complete' | 'cancel' | 'pause' | 'resume' | 'copy' | 'terminal' | 'recheck';
+
+const decisionText = (d: 'allow' | 'deny' | 'allow_session') =>
+  i18next.t(d === 'allow' ? 'overview:act.approved' : d === 'allow_session' ? 'overview:act.approvedSession' : 'overview:act.denied');
+const answerText = (label: AnswerWord) =>
+  i18next.t(label === PROTOCOL.answers.allow ? 'overview:act.allowed' : label === PROTOCOL.answers.allow_session ? 'overview:act.allowedChat' : 'overview:act.denied');
 const NO_PAUSE: Pause = { paused_until: null, quiet_until: null, meeting: false, off: false };
 
 /** Next 07:00 local after `now`: 「安静到明早」. */
@@ -41,13 +50,14 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
   }, [read]);
 
   const fail = useCallback(
-    (what: string) => (e: unknown) => {
+    (id: Failing) => (e: unknown) => {
+      const what = i18next.t(`overview:act.what.${id}`);
       if (isConflict(e)) {
-        toast(`${what}：已在其他位置更新，已重新读取`, { severity: 'warning' });
+        toast(i18next.t('overview:act.conflict', { what }), { severity: 'warning' });
         refetch();
         return;
       }
-      toast(`${what}失败：${errText(e)}`, { severity: 'danger', persistent: true });
+      toast(i18next.t('overview:act.failed', { what, reason: errText(e) }), { severity: 'danger', persistent: true });
     },
     [toast, refetch],
   );
@@ -57,7 +67,7 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
       const r = { id: item.id, title: item.title, text, at: now };
       setDecided((d) => ({ ...d, [item.id]: r }));
       setLast(r);
-      toast(`${text}：${item.title}`, { severity: 'success' });
+      toast(i18next.t('overview:act.line', { text, title: item.title }), { severity: 'success' });
     },
     [now, toast],
   );
@@ -75,22 +85,22 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
     (item: Approval, decision: 'allow' | 'deny' | 'allow_session', mode?: string, reason?: string) =>
       once(item.id, () =>
         post(`/approvals/${seg(item.id)}/decision`, approvalDecision(item, decision, mode, reason))
-          .then(() => settle(item, DECISION_TEXT[decision]))
-          .catch(fail('提交决定')),
+          .then(() => settle(item, decisionText(decision)))
+          .catch(fail('decide')),
       ),
     [once, settle, fail],
   );
 
   /** A character approval (interaction kind approval) is answered with the label of its only question. */
   const onAnswer = useCallback(
-    (item: Question, label: '允许' | '拒绝' | '本对话都允许') => {
+    (item: Question, label: AnswerWord) => {
       const q = item.questions[0];
       if (!q) return Promise.resolve();
       const body = interactionAnswer(item, { [q.id]: [label] });
       return once(item.id, () =>
         post(`/agent/interactions/${seg(item.id)}/answer`, body)
-          .then(() => settle(item, ANSWER_TEXT[label]))
-          .catch(fail('提交决定')),
+          .then(() => settle(item, answerText(label)))
+          .catch(fail('decide')),
       );
     },
     [once, settle, fail],
@@ -102,8 +112,8 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
       const body = interactionAnswer(item, answers);
       return once(item.id, () =>
         post(`/agent/interactions/${seg(item.id)}/answer`, body)
-          .then(() => settle(item, '已回答'))
-          .catch(fail('提交回答')),
+          .then(() => settle(item, i18next.t('overview:act.answered')))
+          .catch(fail('answer')),
       );
     },
     [once, settle, fail],
@@ -114,10 +124,10 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
       getBridge()
         .open.jumpToSession(s.id)
         .then(() => {
-          void post('/desktop/sessions/seen', { session_id: s.id }).catch(fail('标记会话已读'));
-          toast(`已切换至终端：${s.agent} │ ${s.title}`);
+          void post('/desktop/sessions/seen', { session_id: s.id }).catch(fail('seen'));
+          toast(i18next.t('overview:act.jumped', { agent: s.agent, title: s.title }));
         })
-        .catch(fail('切换终端'));
+        .catch(fail('jump'));
     },
     [toast, fail],
   );
@@ -125,25 +135,25 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
   const reminderDone = useCallback(
     (r: Reminder, text: string) => () => {
       setGone((g) => ({ ...g, [r.id]: true }));
-      toast(`${text}：${r.title}`);
+      toast(i18next.t('overview:act.line', { text, title: r.title }));
     },
     [toast],
   );
   const onSnooze = useCallback(
     (r: Reminder, minutes: 10 | 60) => {
-      snoozeReminder(r.id, minutes).then(reminderDone(r, `已延后 ${minutes} 分钟`)).catch(fail('延后提醒'));
+      snoozeReminder(r.id, minutes).then(reminderDone(r, i18next.t('overview:act.snoozed', { count: minutes }))).catch(fail('snooze'));
     },
     [reminderDone, fail],
   );
   const onComplete = useCallback(
     (r: Reminder) => {
-      completeReminder(r.id).then(reminderDone(r, '已完成')).catch(fail('完成提醒'));
+      completeReminder(r.id).then(reminderDone(r, i18next.t('common:status.completed'))).catch(fail('complete'));
     },
     [reminderDone, fail],
   );
   const onCancel = useCallback(
     (r: Reminder) => {
-      post<{ commitment: WireCommitment }>(`/commitments/${seg(r.id)}/cancel`).then(reminderDone(r, '已取消提醒')).catch(fail('取消提醒'));
+      post<{ commitment: WireCommitment }>(`/commitments/${seg(r.id)}/cancel`).then(reminderDone(r, i18next.t('overview:act.canceled'))).catch(fail('cancel'));
     },
     [reminderDone, fail],
   );
@@ -155,20 +165,20 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
       if (kind === 'observe') {
         req = put<{ paused_until: string | null }>('/observation/paused', paused(minutes ?? 60)).then((r) => {
           setPause((p) => ({ ...p, paused_until: isoToMsOrNull(r.paused_until) }));
-          toast('已暂停观察 1 小时');
+          toast(i18next.t('overview:act.observePaused'));
         });
       } else if (kind === 'quiet') {
         req = put<{ quiet_until: string | null }>('/observation/quiet', quiet(minutes == null ? nextMorning(now) : now + minutes * 60_000)).then((r) => {
           setPause((p) => ({ ...p, quiet_until: isoToMsOrNull(r.quiet_until) }));
-          toast('已进入免打扰');
+          toast(i18next.t('overview:act.quietOn'));
         });
       } else {
         req = put<{ meeting: boolean }>('/observation/meeting', meeting(true)).then((r) => {
           setPause((p) => ({ ...p, meeting: r.meeting }));
-          toast('已进入免打扰 │ 开会');
+          toast(i18next.t('overview:act.meetingOn'));
         });
       }
-      req.catch(fail('暂停'));
+      req.catch(fail('pause'));
     },
     [now, toast, fail],
   );
@@ -179,7 +189,7 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
       if (kind === 'observe') req = put('/observation/paused', paused(0)).then(() => setPause((p) => ({ ...p, paused_until: null })));
       else if (kind === 'quiet') req = put('/observation/quiet', quiet(null)).then(() => setPause((p) => ({ ...p, quiet_until: null })));
       else req = put('/observation/meeting', meeting(false)).then(() => setPause((p) => ({ ...p, meeting: false })));
-      req.then(() => toast(kind === 'observe' ? '已恢复观察' : '已退出免打扰')).catch(fail('恢复'));
+      req.then(() => toast(i18next.t(kind === 'observe' ? 'overview:act.observeResumed' : 'overview:act.quietOff'))).catch(fail('resume'));
     },
     [toast, fail],
   );
@@ -187,18 +197,18 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
   const onKernel = useCallback(
     (action: 'copy' | 'terminal' | 'switch' | 'recheck', value?: string) => {
       if (action === 'copy' && value) {
-        getBridge().clipboard.writeText(value).then(() => toast(`已复制：${value}`)).catch(fail('复制'));
+        getBridge().clipboard.writeText(value).then(() => toast(i18next.t('overview:act.copied', { value }))).catch(fail('copy'));
       } else if (action === 'terminal' && value) {
         getBridge()
           .open.runInTerminal(value)
-          .then(() => toast(`已在终端运行命令：${value}，完成登录后请点击「重新检测」`))
-          .catch(fail('在终端运行'));
+          .then(() => toast(i18next.t('overview:act.ranInTerminal', { value })))
+          .catch(fail('terminal'));
       } else if (action === 'switch') {
         go({ page: 'settings', group: 'kernel' });
       } else if (action === 'recheck') {
         refreshRuntime(qc)
-          .then(() => toast('已完成执行内核检测'))
-          .catch(fail('检测执行内核'));
+          .then(() => toast(i18next.t('overview:act.rechecked')))
+          .catch(fail('recheck'));
       }
     },
     [toast, fail, go, qc],

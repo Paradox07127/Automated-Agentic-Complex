@@ -1,6 +1,7 @@
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
+import i18next from '../../i18n';
 import { readDiagState } from '../../data/diag';
 import {
   activityLabel,
@@ -124,7 +125,7 @@ function reviewOf(d: Delivery, task: Task | undefined): Review {
     task_id: d.task_id,
     delivery_id: d.id,
     title: `${title} v${d.version}`,
-    source: `角色任务 │ ${title}`,
+    source: i18next.t('overview:load.reviewSource', { title }),
     since: d.presented_at ?? d.produced_at,
     revision: d.revision,
     generation: d.generation,
@@ -261,7 +262,7 @@ export async function readRole(demo: string | null): Promise<RoleRead> {
     role: part(diag, roleOf),
     health: diagView?.health ?? null,
     quota: diagView ? { screenshots: diagView.quota.screenshots, gate: diagView.quota.gate } : null,
-    diag_error: diag.status === 'rejected' ? errText(diag.reason) : diagView ? null : '回复无法读取',
+    diag_error: diag.status === 'rejected' ? errText(diag.reason) : diagView ? null : i18next.t('overview:load.unreadable'),
     pause: part(state, (st) => ({
       paused_until: isoToMsOrNull(st.observation.paused_until),
       quiet_until: isoToMsOrNull(st.observation.quiet_until),
@@ -314,10 +315,10 @@ export function overviewOf(p: OverviewParts): OverviewSnapshot {
   const connection = p.snapshot?.connection ?? roleConnection;
 
   const laneErrors: Record<string, string> = {};
-  if (p.runningError) laneErrors.runs = `读取运行记录失败：${p.runningError}`;
+  if (p.runningError) laneErrors.runs = i18next.t('overview:load.runsFailed', { reason: p.runningError });
   const segments = p.day ? part({ status: 'fulfilled', value: p.day }, (d) => daySegments(d, sessions)) : null;
-  if (p.day && !segments) laneErrors.code = '读取智能体记录失败：回复无法读取';
-  else if (p.dayError) laneErrors.code = `读取智能体记录失败：${p.dayError}`;
+  if (p.day && !segments) laneErrors.code = i18next.t('overview:load.codeFailed', { reason: i18next.t('overview:load.unreadable') });
+  else if (p.dayError) laneErrors.code = i18next.t('overview:load.codeFailed', { reason: p.dayError });
 
   return {
     now,

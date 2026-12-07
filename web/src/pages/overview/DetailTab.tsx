@@ -1,9 +1,10 @@
 // 明细：开着的项一行一个（星标、名牌、每小时走势、今天和对比值），关着的项在列表下合成一行，底部排序和对比两个下拉。
 // 有去处的一行整行可点，和总览读数去同一处。
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
 import { Btn, IconBtn, Select } from '../../ui';
-import { ITEM_ORDER, ITEMS, SWITCH_LABEL, type BriefItem, type BriefItemId, type BriefSwitch } from './briefDay';
+import { ITEM_ORDER, ITEMS, SWITCH_LABEL, unitOf, type BriefItem, type BriefItemId, type BriefSwitch } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
 import { useGo } from './nav';
 import styles from './DetailTab.module.css';
@@ -25,7 +26,8 @@ const W = 240;
 const H = 50;
 
 function plain(id: BriefItemId, v: number): string {
-  const { kind, unit } = ITEMS[id];
+  const { kind } = ITEMS[id];
+  const unit = unitOf(id, v);
   if (kind === 'usd') return `$${v.toFixed(2)}`;
   if (kind === 'min' || kind === 'sec') {
     const n = Math.round(v);
@@ -58,6 +60,7 @@ function Trend({ id, item, lim }: { id: BriefItemId; item: BriefItem; lim: numbe
 }
 
 export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const go = useGo();
   const [sort, setSort] = useState<Sort>('def');
   const [cmp, setCmp] = useState<Cmp>('avg');
@@ -91,16 +94,16 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
   };
 
   const isToday = day.partial;
-  const pastLabel = isToday ? '昨日' : '前一日';
+  const pastLabel = t(isToday ? 'detail.yesterday' : 'detail.dayBefore');
 
   return (
     <div className={styles.dt}>
       <div className={styles.head} aria-hidden="true">
-        <span>项目</span>
-        <span>每小时走势</span>
-        <span>{isToday ? '今日' : '当日'} │ {cmp === 'avg' ? '均值' : pastLabel}</span>
+        <span>{t('detail.item')}</span>
+        <span>{t('detail.hourly')}</span>
+        <span>{t(isToday ? 'detail.today' : 'detail.day')} │ {cmp === 'avg' ? t('detail.avg') : pastLabel}</span>
       </div>
-      <ul className={styles.list} aria-label="明细">
+      <ul className={styles.list} aria-label={t('common:nav.breakdown')}>
         {rows.map((id) => {
           const it = day.items[id];
           const meta = ITEMS[id];
@@ -109,7 +112,7 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
           const link = links[id];
           return (
             <li key={id} className={styles.it} data-pinned={pinned || undefined}>
-              {link && <button type="button" className={styles.hit} aria-label={`${meta.name} ${plain(id, it.today)}，${link.to}`} onClick={link.open} />}
+              {link && <button type="button" className={styles.hit} aria-label={t('ov.readoutAria', { name: meta.name, amount: plain(id, it.today), to: link.to })} onClick={link.open} />}
               <div className={styles.nm}>
                 <span className={styles.star}>
                   <IconBtn
@@ -117,8 +120,8 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
                     shape="round"
                     pressed={pinned}
                     disabled={!pinned && full}
-                    disabledReason="总览最多显示 6 项，请先取消一项"
-                    label={`${pinned ? '从总览移除' : '添加至总览'}：${meta.name}`}
+                    disabledReason={t('detail.full')}
+                    label={t(pinned ? 'detail.unpin' : 'detail.pin', { name: meta.name })}
                     onClick={() => toggle(id)}
                   />
                 </span>
@@ -128,13 +131,13 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
                 </span>
                 <span className={styles.bar} aria-hidden="true" />
               </div>
-              <div className={styles.well} role="img" aria-label={`${meta.name}每小时走势`}>
+              <div className={styles.well} role="img" aria-label={t('detail.trendAria', { name: meta.name })}>
                 <Trend id={id} item={it} lim={lim} />
               </div>
               <div className={styles.vals}>
                 <b className="num">{plain(id, it.today)}</b>
                 <span className="num">
-                  {cmp === 'avg' ? '均值' : pastLabel} {ref == null ? '—' : plain(id, ref)}
+                  {cmp === 'avg' ? t('detail.avg') : pastLabel} {ref == null ? '—' : plain(id, ref)}
                 </span>
               </div>
             </li>
@@ -144,36 +147,36 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
       {offSwitches.length > 0 && (
         <div className={styles.off}>
           <span>
-            另有 <b className="num">{off.length}</b> 项未统计，因以下开关已关闭：{offSwitches.map((s) => SWITCH_LABEL[s]).join('、')}
+            <Trans t={t} i18nKey="detail.off" count={off.length} values={{ list: offSwitches.map((s) => SWITCH_LABEL[s]).join(t('listSep')) }} components={{ num: <b className="num" /> }} />
           </span>
           <Btn variant="text" size="sm" onClick={() => go({ page: 'settings', ...SWITCH_AT[offSwitches[0]!] })}>
-            前往设置
+            {t('common:actions.goToSettings')}
           </Btn>
         </div>
       )}
       <div className={styles.foot}>
         <span className={styles.sel}>
-          <span aria-hidden="true">排序</span>
+          <span aria-hidden="true">{t('detail.sort')}</span>
           <Select
-            label="排序"
+            label={t('detail.sort')}
             width={140}
             value={sort}
             options={[
-              { value: 'def', label: '默认' },
-              { value: 'up', label: '高于均值' },
-              { value: 'down', label: '低于均值' },
+              { value: 'def', label: t('detail.sortDefault') },
+              { value: 'up', label: t('detail.sortUp') },
+              { value: 'down', label: t('detail.sortDown') },
             ]}
             onChange={(v) => setSort(v as Sort)}
           />
         </span>
         <span className={styles.sel}>
-          <span aria-hidden="true">对比</span>
+          <span aria-hidden="true">{t('detail.compare')}</span>
           <Select
-            label="对比"
+            label={t('detail.compare')}
             width={140}
             value={cmp}
             options={[
-              { value: 'avg', label: '近 7 日均值' },
+              { value: 'avg', label: t('detail.avg7') },
               { value: 'y', label: pastLabel },
             ]}
             onChange={(v) => setCmp(v as Cmp)}

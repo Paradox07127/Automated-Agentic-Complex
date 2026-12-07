@@ -1,6 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { PendingItem, Question, Session, VisualStateKey } from '../../domain';
 import { ApprovalCard, approvalView, QuestionBox } from '../../features/approval';
+import PROTOCOL from '../../features/approval/protocolWords.json';
 import { useDevMode } from '../../shell/devMode';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
@@ -9,6 +11,7 @@ import { ExpandRow } from '../../ui/game';
 import { CompleteFx, GroupHead, useCellIn } from './MissionFx';
 import { useNow, type Go } from './nav';
 import { focusOf, isExpired, KIND_LABEL, leftAt, requestKey } from './pending';
+import type { AnswerWord } from './useOverviewActions';
 import styles from './Page.module.css';
 
 /** Receipt of the last decision taken here; the focus item has already moved on. */
@@ -34,7 +37,7 @@ export interface PendingSectionProps {
   /** The decisions settle once agentd has answered; the card's buttons stay off until then. `mode` only with a dispatch. */
   onApprove: (item: PendingItem & { kind: 'approval' }, decision: 'allow' | 'deny' | 'allow_session', mode?: string, reason?: string) => Promise<void>;
   /** A character approval (an interaction of kind approval) is decided with its one label. */
-  onAnswer: (item: Question, label: '允许' | '拒绝' | '本对话都允许') => Promise<void>;
+  onAnswer: (item: Question, label: AnswerWord) => Promise<void>;
   /** A question answered in place. */
   onReply: (item: Question, answers: Record<string, string[]>) => Promise<void>;
   onJumpSession: (session: Session) => void;
@@ -47,6 +50,7 @@ const rowState = (item: PendingItem): VisualStateKey => (item.kind === 'question
 
 /** 01 待处理：「紧要」组头下，排在第一的那项是一张白纸卡，其余是可展开行，行尾黄块写状态；点开一行，它的卡放在行下。 */
 export function PendingSection(p: PendingSectionProps) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const { items, at } = p;
   const liveNow = useNow(items.length > 0 ? p.now : undefined, p.still ?? false, 1000);
   const now = items.length > 0 ? liveNow : p.now;
@@ -57,18 +61,18 @@ export function PendingSection(p: PendingSectionProps) {
   const loaded = p.q.data !== undefined;
   let body;
   if (!focus) {
-    body = <Empty inline title="当前没有待处理事项" />;
+    body = <Empty inline title={t('pending.empty')} />;
   } else {
     body = (
       <>
         {p.receipt && <DoneReceipt key={p.receipt.id} r={p.receipt} />}
         <GroupHead className={styles.grp} icon={<span className={styles.grpIc}>!!!</span>}>
-          紧要
+          {t('pending.urgent')}
         </GroupHead>
         <Card key={requestKey(focus)} p={liveProps} item={focus} nav />
         {rest.map((item) => (
           <RowCell key={item.id} id={item.id}>
-            <ExpandRow label={`${item.title}，${KIND_LABEL[item.kind]}`} end={<StatusTag state={rowState(item)} />} body={<Card key={requestKey(item)} p={liveProps} item={item} />}>
+            <ExpandRow label={t('pending.rowAria', { title: item.title, kind: KIND_LABEL[item.kind] })} end={<StatusTag state={rowState(item)} />} body={<Card key={requestKey(item)} p={liveProps} item={item} />}>
               <span className={styles.rowT}>{item.title}</span>
               <span className={styles.rowS}>
                 {KIND_LABEL[item.kind]} │ {item.source}
@@ -81,9 +85,9 @@ export function PendingSection(p: PendingSectionProps) {
   }
   return (
     <div className={styles.need} data-nav-target="pending" data-g="listBody">
-      <Fold id="pending" variant="head" label="待处理" head={{ no: '01' }} count={loaded ? open.length : undefined} defaultOpen autoOpen={p.q.status === 'error' || open.length > 0}>
+      <Fold id="pending" variant="head" label={t('common:status.pending')} head={{ no: '01' }} count={loaded ? open.length : undefined} defaultOpen autoOpen={p.q.status === 'error' || open.length > 0}>
         {/* About the focus card's height, so the rows below do not jump when it lands. */}
-        <Region q={p.q} what="待处理" reserve={{ height: 220 }} skel="cards" isEmpty={() => false}>
+        <Region q={p.q} what={t('common:status.pending')} reserve={{ height: 220 }} skel="cards" isEmpty={() => false}>
           {() => body}
         </Region>
       </Fold>
@@ -93,10 +97,11 @@ export function PendingSection(p: PendingSectionProps) {
 
 /** A pending card; it fades in as a mission cell. `nav`: the card is the item's landing target (an opened row's card has its row). */
 function Card({ p, item, nav }: { p: PendingSectionProps; item: PendingItem; nav?: boolean }) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const ref = useCellIn<HTMLDivElement>();
   return (
     <div ref={ref} className={styles.focus} data-item={item.id} data-nav-target={nav ? `item-${item.id}` : undefined} data-g="cell">
-      <Paper priority={item.kind !== 'review' && item.dangerous ? 0 : 1} label={`待处理：${item.title}`}>
+      <Paper priority={item.kind !== 'review' && item.dangerous ? 0 : 1} label={t('pending.paper', { title: item.title })}>
         <Focus {...p} item={item} />
       </Paper>
     </div>
@@ -125,8 +130,6 @@ function DoneReceipt({ r }: { r: DecidedReceipt }) {
   );
 }
 
-const ANSWER_LABEL = { allow: '允许', deny: '拒绝', allow_session: '本对话都允许' } as const;
-
 /** An external session jumps to its terminal; anything else opens the task. */
 function openSession(p: PendingSectionProps, item: PendingItem) {
   const session = item.kind === 'approval' ? p.sessions.find((s) => s.id === item.session_id) : undefined;
@@ -139,6 +142,7 @@ function openSession(p: PendingSectionProps, item: PendingItem) {
 
 /** The card's content: approvals decide here, questions are answered here, reviews open their task. */
 function Focus(p: PendingSectionProps & { item: PendingItem }) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const { item, now, at, go } = p;
   const dev = useDevMode();
   const plugins = usePlugins();
@@ -168,7 +172,7 @@ function Focus(p: PendingSectionProps & { item: PendingItem }) {
   if (item.kind === 'question' && item.interaction_kind === 'approval') {
     // The stack's view of the call: its preview, danger rule and session offer; its ⋯ actions belong to the stack.
     const view = { ...approvalView({ id: item.id, kind: 'question', at, item: { ...item, interaction_kind: 'approval', seconds_left: leftAt(item, now, at) } }), extra: [] };
-    return <ApprovalCard view={view} busy={busy} onDecide={(d) => send(p.onAnswer(item, ANSWER_LABEL[d]))} />;
+    return <ApprovalCard view={view} busy={busy} onDecide={(d) => send(p.onAnswer(item, PROTOCOL.answers[d]))} />;
   }
   if (item.kind === 'question') {
     return (
@@ -183,10 +187,10 @@ function Focus(p: PendingSectionProps & { item: PendingItem }) {
     <>
       {head}
       <h4 className={styles.cardT}>{item.title}</h4>
-      {item.verification_source === 'unverified' && <p className={styles.warnText}>▲ 未经验证</p>}
+      {item.verification_source === 'unverified' && <p className={styles.warnText}>{t('pending.unverified')}</p>}
       <div className={styles.btnRow}>
         <Btn variant="secondary" size="sm" tail="chev" onClick={() => go(resolveWorkRoute(plugins, { kind: 'item', id: item.id }))}>
-          前往复核
+          {t('pending.review')}
         </Btn>
       </div>
     </>

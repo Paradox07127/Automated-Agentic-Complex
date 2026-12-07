@@ -1,5 +1,6 @@
 // 每日简报：页头是日期翻页和四个页签（总览 / 角色 / 时间 / 明细），两者写在地址的 tab= 和 date= 里；统计读 GET /brief/day，各列表读原有接口，常用操作在外壳底部操作条。
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
@@ -7,6 +8,7 @@ import { get } from '../../bridge/agentd';
 import { useRuntimePublic } from '../../data/runtime';
 import { dayKey, effectiveState, formatClock, sortPending } from '../../domain';
 import type { WireSchedule } from '../../domain/schedules';
+import { intlLocale } from '../../i18n';
 import { IconBtn, Menu, Btn, PageIssues, Region, Tabs, type IconName, type MenuItem } from '../../ui';
 import { PowerState, StatusLamp } from '../../ui/game';
 import { useDemo } from '../../shell/demo';
@@ -36,13 +38,12 @@ import { useOverviewActions } from './useOverviewActions';
 import { useToday } from './useToday';
 import styles from './Page.module.css';
 
-const TABS: Array<{ id: BriefTab; label: string; icon: IconName }> = [
-  { id: 'ov', label: '总览', icon: 'grid' },
-  { id: 'char', label: '角色', icon: 'user' },
-  { id: 'tm', label: '时间', icon: 'clock' },
-  { id: 'dt', label: '明细', icon: 'data' },
+const TABS: Array<{ id: BriefTab; icon: IconName }> = [
+  { id: 'ov', icon: 'grid' },
+  { id: 'char', icon: 'user' },
+  { id: 'tm', icon: 'clock' },
+  { id: 'dt', icon: 'data' },
 ];
-const WEEK = '日一二三四五六';
 /** Default day pager cap when retention is 'keep' or not yet loaded. */
 const DEFAULT_BACK = 90;
 
@@ -53,6 +54,7 @@ function shift(date: string, n: number): string {
 }
 
 export function OverviewPage() {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const { state, demo, still } = useDemo();
   const dev = useDevMode();
   const go = useGo();
@@ -65,7 +67,7 @@ export function OverviewPage() {
   const offline = !!q.data && snap.connection !== 'connected';
   // A failed refresh keeps the last data; its section tags the time it was read.
   const stale = !!q.data && (q.isError || offline);
-  const lostText = snap.connection === 'unauthorized' ? '后台服务拒绝访问' : '后台服务无响应';
+  const lostText = t(snap.connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
   // A jump elsewhere keeps this page on screen under the new URL until the next page loads; only its own path's query counts.
   const [path] = useState(useRouterState({ select: (s) => s.location.pathname }));
   const search = useRouterState({ select: (s) => (s.location.pathname === path ? s.location.searchStr : '') });
@@ -86,8 +88,9 @@ export function OverviewPage() {
   const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: state !== 'loading' });
   const [pins, setPins] = usePins();
   const timeOn = dayQ.data?.focus.enabled ?? true;
-  const tabs = TABS.filter((t) => t.id !== 'tm' || timeOn);
-  const tab = tabs.find((t) => t.id === url.get('tab'))?.id ?? 'ov';
+  const tabLabel = { ov: t('common:nav.overview'), char: t('common:nav.operator'), tm: t('page.tabTime'), dt: t('common:nav.breakdown') };
+  const tabs = TABS.filter((x) => x.id !== 'tm' || timeOn).map((x) => ({ ...x, label: tabLabel[x.id] }));
+  const tab = tabs.find((x) => x.id === url.get('tab'))?.id ?? 'ov';
 
   const todayReads = useToday(ov, demo, state, date, now);
   // Another day's conversations; the same query useToday reads for that day.
@@ -103,10 +106,10 @@ export function OverviewPage() {
     if (demo !== 'decided' || !q.data) return;
     const first = sortPending(snap.pending)[0];
     if (!first) return;
-    const r = { id: first.id, title: first.title, text: '已批准', at: snap.now };
+    const r = { id: first.id, title: first.title, text: t('act.approved'), at: snap.now };
     setDecided({ [first.id]: r });
     setLast(r);
-  }, [demo, q.data, snap, setDecided, setLast]);
+  }, [demo, q.data, snap, setDecided, setLast, t]);
   const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
   const plugins = usePlugins();
   // 在做 lists 派发任务与定时任务's role tasks and 智能体会话's sessions; with both off it shows 已关闭.
@@ -121,13 +124,13 @@ export function OverviewPage() {
 
   const [quietCustom, setQuietCustom] = useState(false);
   const dnd: MenuItem[] = [
-    { kind: 'item', label: '30 分钟', onSelect: () => a.onPause('quiet', 30) },
-    { kind: 'item', label: '1 小时', onSelect: () => a.onPause('quiet', 60) },
-    { kind: 'item', label: '到明早 7 点', onSelect: () => a.onPause('quiet', null) },
-    { kind: 'item', label: '自定义时长…', onSelect: () => setQuietCustom(true) },
-    { kind: 'item', label: '开会', checked: a.pause.meeting, onSelect: () => a.onPause('meeting', null) },
+    { kind: 'item', label: t('dnd.min30'), onSelect: () => a.onPause('quiet', 30) },
+    { kind: 'item', label: t('dnd.hour1'), onSelect: () => a.onPause('quiet', 60) },
+    { kind: 'item', label: t('dnd.morning'), onSelect: () => a.onPause('quiet', null) },
+    { kind: 'item', label: t('dnd.custom'), onSelect: () => setQuietCustom(true) },
+    { kind: 'item', label: t('dnd.meeting'), checked: a.pause.meeting, onSelect: () => a.onPause('meeting', null) },
     { kind: 'sep' },
-    { kind: 'item', label: '暂停观察 1 小时', hint: '立即', onSelect: () => a.onPause('observe', 60) },
+    { kind: 'item', label: t('dnd.pauseObserve'), hint: t('dnd.now'), onSelect: () => a.onPause('observe', 60) },
   ];
   const paused = a.pause.paused_until != null || a.pause.quiet_until != null || a.pause.meeting;
   const [, mm = 0, dd = 0] = date.split('-').map(Number);
@@ -137,20 +140,20 @@ export function OverviewPage() {
 
   const dayConvs = isToday ? brief?.convs : pastQ.data?.convs;
   const [errs, setErrs] = useState(false);
-  const her = { open: () => put({ tab: 'char' }), to: `查看${snap.character.name ?? '角色'}当日动态` };
+  const her = { open: () => put({ tab: 'char' }), to: snap.character.name ? t('links.her', { name: snap.character.name }) : t('links.herNoName') };
   const links: BriefTabProps['links'] = {
-    done: { open: () => go({ page: 'tasks', tab: 'done' }), to: '查看任务历史记录' },
-    err: { open: () => setErrs(true), to: '查看异常列表' },
-    turn: { open: () => go(dayConvs?.[0] ? { page: 'chat', conv: dayConvs[0].id } : { page: 'chat' }), to: '前往对话' },
+    done: { open: () => go({ page: 'tasks', tab: 'done' }), to: t('links.done') },
+    err: { open: () => setErrs(true), to: t('links.err') },
+    turn: { open: () => go(dayConvs?.[0] ? { page: 'chat', conv: dayConvs[0].id } : { page: 'chat' }), to: t('links.turn') },
     line: her,
     say: her,
     motion: her,
     touch: her,
     voice: her,
-    ...(timeOn && { fg: { open: () => put({ tab: 'tm' }), to: '前往时间页签' } }),
-    mem: { open: () => go({ page: 'memory', view: 'about' }), to: '前往记忆' },
-    ...(dev && { cost: { open: () => go({ page: 'diag', tab: 'flow', item: 'usage' }), to: '前往诊断用量页' } }),
-    code: { open: () => go({ page: 'tasks' }), to: '前往任务' },
+    ...(timeOn && { fg: { open: () => put({ tab: 'tm' }), to: t('links.fg') } }),
+    mem: { open: () => go({ page: 'memory', view: 'about' }), to: t('links.mem') },
+    ...(dev && { cost: { open: () => go({ page: 'diag', tab: 'flow', item: 'usage' }), to: t('links.cost') } }),
+    code: { open: () => go({ page: 'tasks' }), to: t('links.code') },
   };
   const tabProps = (d: BriefTabProps['day']): BriefTabProps => ({
     day: d, pins, onPins: setPins, go: (t) => put({ tab: t }), links,
@@ -199,12 +202,12 @@ export function OverviewPage() {
             <PowerState
               state="off"
               mode="block"
-              title="进行中"
-              reason="「派发任务与定时任务」与「智能体会话」均已在设置中关闭，此处不展示执行中的角色任务、智能体会话与定时任务。"
-              action={{ label: '前往开启', onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' }) }}
+              title={t('common:status.inProgress')}
+              reason={t('page.runningOff')}
+              action={{ label: t('common:actions.turnOnInSettings'), onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' }) }}
               more={
                 <Btn variant="ghost" size="sm" onClick={() => go({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' })}>
-                  智能体会话
+                  {t('plugins:coding_sessions')}
                 </Btn>
               }
             >
@@ -234,45 +237,45 @@ export function OverviewPage() {
     <>
       {paused && (
         <div className={styles.pauses}>
-          {a.pause.paused_until != null && <PauseReadout kind="观察暂停" until={a.pause.paused_until} now={now} onResume={() => a.onResume('observe')} />}
-          {a.pause.quiet_until != null && <PauseReadout kind="免打扰" until={a.pause.quiet_until} now={now} onResume={() => a.onResume('quiet')} />}
-          {a.pause.meeting && <PauseReadout kind="免打扰 │ 开会" until={null} now={now} onResume={() => a.onResume('meeting')} />}
+          {a.pause.paused_until != null && <PauseReadout kind={t('pause.observe')} until={a.pause.paused_until} now={now} onResume={() => a.onResume('observe')} />}
+          {a.pause.quiet_until != null && <PauseReadout kind={t('pause.quiet')} until={a.pause.quiet_until} now={now} onResume={() => a.onResume('quiet')} />}
+          {a.pause.meeting && <PauseReadout kind={t('pause.meeting')} until={null} now={now} onResume={() => a.onResume('meeting')} />}
         </div>
       )}
-      <Region q={dayQ} what="每日简报" reserve={{ height: 480 }} skel="cards">
+      <Region q={dayQ} what={t('common:nav.dailyReport')} reserve={{ height: 480 }} skel="cards">
         {body}
       </Region>
     </>
   );
   const reread = () =>
     void q.refetch().then((result) => {
-      if (result.isSuccess && result.data.connection === 'connected') toast('已刷新数据');
-      else toast('后台服务仍未连接，保留上次读取的数据', { severity: 'warning' });
+      if (result.isSuccess && result.data.connection === 'connected') toast(t('page.refreshed'));
+      else toast(t('page.stillOffline'), { severity: 'warning' });
     });
   const restart = () =>
     void getBridge().supervisor.restart('agentd').then(
-      () => toast('正在重启后台服务…'),
-      () => toast('未能重启后台服务，请尝试重启应用', { severity: 'danger' }),
+      () => toast(t('page.restarting')),
+      () => toast(t('page.restartFailed'), { severity: 'danger' }),
     );
 
   return (
     <div className={styles.page} data-page="overview">
       <PageHeaderSlot
-        tabs={<Tabs label="简报页签" keys={false} value={tab} onChange={(id) => put({ tab: id as BriefTab })} tabs={tabs} />}
+        tabs={<Tabs label={t('page.tabsLabel')} keys={false} value={tab} onChange={(id) => put({ tab: id as BriefTab })} tabs={tabs} />}
         right={
           <>
             <span className={styles.date}>
-              <IconBtn icon="chevl" label="前一日" size="sm" disabled={date <= shift(today, -back)} disabledReason={`最多可回溯 ${back} 天`} onClick={() => put({ date: shift(date, -1) })} />
+              <IconBtn icon="chevl" label={t('page.prevDay')} size="sm" disabled={date <= shift(today, -back)} disabledReason={t('page.backLimit', { count: back })} onClick={() => put({ date: shift(date, -1) })} />
               <span className="num" data-date={date}>
                 {mm}.{dd}
-                <span data-fold="1"> 周{WEEK[new Date(day0).getDay()]}</span>
-                {isToday && <i>今日</i>}
+                <span data-fold="1"> {new Date(day0).toLocaleDateString(intlLocale(), { weekday: 'short' })}</span>
+                {isToday && <i>{t('page.today')}</i>}
               </span>
-              <IconBtn icon="chev" label="后一日" size="sm" disabled={isToday} disabledReason="已是最新日期" onClick={() => put({ date: shift(date, 1) })} />
+              <IconBtn icon="chev" label={t('page.nextDay')} size="sm" disabled={isToday} disabledReason={t('page.latestDay')} onClick={() => put({ date: shift(date, 1) })} />
             </span>
             {/* The top bar says 已连接. */}
-            {(loading || (stale && !offline)) && <span className={styles.conn}><StatusLamp size="sm" state={loading ? 'idle' : 'broken'} label={loading ? '读取中' : '刷新失败'} /></span>}
-            <Menu label="免打扰" align="right" items={dnd} />
+            {(loading || (stale && !offline)) && <span className={styles.conn}><StatusLamp size="sm" state={loading ? 'idle' : 'broken'} label={loading ? t('common:status.loading') : t('page.refreshFailed')} /></span>}
+            <Menu label={t('dnd.label')} align="right" items={dnd} />
             <QuietDialog open={quietCustom} onClose={() => setQuietCustom(false)} onStart={(m) => a.onPause('quiet', m)} />
           </>
         }
@@ -284,12 +287,12 @@ export function OverviewPage() {
             <PowerState
               state="unlinked"
               mode="block"
-              title="后台服务"
-              reason={`${lostText}，以下为 ${formatClock(snap.now)} 读取的缓存数据`}
-              action={{ label: '重启后台服务', onClick: restart }}
+              title={t('page.offlineTitle')}
+              reason={t('page.offlineReason', { lost: lostText, time: formatClock(snap.now) })}
+              action={{ label: t('common:actions.restartBackgroundService'), onClick: restart }}
               more={
                 <Btn variant="ghost" size="sm" icon="refresh" onClick={reread}>
-                  重新读取
+                  {t('page.reread')}
                 </Btn>
               }
             >

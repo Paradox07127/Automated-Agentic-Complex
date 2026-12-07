@@ -3738,6 +3738,220 @@ export interface Resources {
       "appearanceFailedWhy": "没能切换到外观 {{name}}：{{why}}"
     }
   };
+  "mmd": {
+    "listSep": "、",
+    "page": {
+      "tabLibrary": "舞蹈库",
+      "tabMocap": "视频复刻",
+      "noRenderer": "未接入角色渲染进程",
+      "noOperators": "当前无可用角色",
+      "loadingOperator": "正在加载角色",
+      "processDown": "角色进程未运行",
+      "switching": "角色切换中",
+      "editBusy": "上一项修改尚未完成",
+      "importing": "导入中",
+      "saveFailed": "未能保存「{{label}}」",
+      "playFailed": "播放失败：角色渲染进程未确认播放，请检查角色是否已显示且连接正常",
+      "stopFailed": "停止失败：{{reason}}",
+      "rosterFailedCached": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
+      "rosterFailed": "读取角色列表失败：角色目录不可用",
+      "importBusy": "导入中…",
+      "importMmd": "导入 MMD…",
+      "pickFiles": "选择文件",
+      "pickFolder": "选择文件夹",
+      "switchFailed": "切换至 {{name}} 未完成：{{reason}}",
+      "libraryAria": "MMD 舞蹈库",
+      "searchLabel": "搜索舞蹈",
+      "searchPlaceholder": "搜索舞曲",
+      "deckAria": "桌面演出",
+      "stopDesk": "停止桌面播放",
+      "playDesk": "桌面播放",
+      "notSynced": "「{{title}}」{{why}}，同步后才能播放",
+      "playOn": "播放位置",
+      "danceTrack": "舞蹈播放",
+      "removeNote": "将从所有角色中删除该舞蹈，完成后角色将重新加载",
+      "onDesk": "正在桌面端播放",
+      "retryPreview": "重试预览"
+    },
+    "library": {
+      "awaitingSync": "待同步",
+      "all": "全部",
+      "playable": "可播放",
+      "readFailed": "读取 MMD 舞蹈库失败：{{reason}}",
+      "emptyTitle": "MMD 舞蹈库尚无内容",
+      "emptyDesc": "点击 <b>导入 MMD…</b> 选择 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。",
+      "shared": "所有角色共用",
+      "filter": "筛选",
+      "dances": "MMD 舞蹈",
+      "camera": "镜头",
+      "music": "音乐",
+      "noMusic": "缺少音乐",
+      "lipSync": "口型",
+      "add": "加入演出列表",
+      "inList": "演出列表第 {{n}} 项"
+    },
+    "import": {
+      "needBody": "请至少勾选一条身体动作",
+      "badName": "名称须为 1–64 个字符",
+      "badOffset": "音乐偏移须为数字（秒）",
+      "none": "无",
+      "title": "导入 MMD",
+      "name": "舞蹈名称",
+      "body": "身体动作",
+      "tooLong": "动作超过 {{max}} 秒",
+      "audio": "音频",
+      "otherAudio": "选择其他音频",
+      "offset": "音乐偏移",
+      "seconds": "秒",
+      "unused": "未使用的文件"
+    },
+    "inspector": {
+      "offset": "偏移 {{value}} s",
+      "synced": "已同步",
+      "aria": "当前舞蹈",
+      "motion": "动作",
+      "mapped": "<b>{{n}}</b> 种表情已映射",
+      "danceBlink": "沿用舞蹈眨眼动作",
+      "autoBlink": "自动眨眼",
+      "cuts": "<b>{{n}}</b> 次切镜",
+      "fov": "视场角 {{from}}–{{to}}°",
+      "syncAria": "角色同步",
+      "unmapped": "未映射表情",
+      "unmappedList": "<num>{{n}}</num> 种：{{list}}",
+      "opsAria": "MMD 操作",
+      "changeAudio": "更换音频",
+      "rename": "重命名"
+    },
+    "setlist": {
+      "noLoop": "不循环",
+      "one": "单曲",
+      "all": "全部",
+      "aria": "MMD 列表",
+      "title": "演出列表",
+      "playAll": "连播",
+      "addFirst": "请先将舞蹈加入列表",
+      "loop": "循环",
+      "speedLabel": "连播速度",
+      "speed": "速度",
+      "sum": "<num>{{n}}</num> 项 │ 共 <num>{{total}}</num> s",
+      "playing": "桌面正在播放第 <num>{{n}}</num> 项",
+      "empty": "列表为空：点击舞蹈库中已同步舞蹈右侧的 ＋ 添加",
+      "tracks": "演出曲目",
+      "earlier": "前移",
+      "first": "已位于首位",
+      "later": "后移",
+      "last": "已位于末位",
+      "takeOut": "移出",
+      "readFailed": "读取 MMD 列表未完成：{{reason}}",
+      "saveFailed": "修改 MMD 列表未完成：{{reason}}",
+      "stopFailed": "停止连播未完成：{{reason}}",
+      "playFailed": "连播未完成：{{reason}}",
+      "emptyList": "无法开始连播：列表中无舞蹈",
+      "refused": "无法开始连播：角色进程未接受请求"
+    },
+    "timeline": {
+      "once": "一次",
+      "loop": "循环",
+      "aria": "时间线",
+      "notPlaying": "当前未在页内预览中播放该舞蹈",
+      "clock": "时钟",
+      "desktop": "桌面",
+      "preview": "页内预览",
+      "playback": "播放方式",
+      "stagePlayback": "舞台播放方式",
+      "body": "身体",
+      "cuts": "镜头切点",
+      "progress": "播放进度"
+    },
+    "note": {
+      "quoted": "「{{title}}」",
+      "imported": "已导入{{titles}}",
+      "importedHints_other": "已导入{{titles}}，有 {{count}} 条提示",
+      "partial": "已导入{{titles}}，「{{stuck}}」未完成：{{reason}}",
+      "importFailed": "导入未完成：{{reason}}",
+      "parseFailed": "未能解析此 MMD 工程：{{reason}}",
+      "audioFailed": "音频更换失败：{{reason}}",
+      "audioChanged": "已为「{{title}}」更换音频",
+      "audioRemoved": "已移除「{{title}}」的音频"
+    },
+    "status": {
+      "syncAria": "MMD 同步",
+      "importAria": "MMD 导入",
+      "syncing": "正在同步舞蹈库至 {{who}}",
+      "importingTitle": "正在导入「{{title}}」",
+      "importing": "正在导入"
+    },
+    "media": {
+      "pickAudio": "选择音频",
+      "removeAudio": "移除音频",
+      "newAudio": "选择新音频",
+      "noAudio": "无音频",
+      "noBgm": "该舞蹈未绑定音频"
+    },
+    "mocap": {
+      "live": "实时跟跳",
+      "file": "本地视频",
+      "auto": "自动",
+      "instant": "本机极速",
+      "gpu": "高精度 GPU",
+      "reason": {
+        "no_service": "后台未连接动捕服务",
+        "offline": "后台服务未连通",
+        "invalid_handle": "请重新选择视频文件",
+        "capture_unavailable": "未能获取屏幕或窗口画面",
+        "retarget_failed": "提取的动作未能套用至当前角色",
+        "plugin_off": "请先在设置中开启视频动捕",
+        "other": "提取失败：{{reason}}"
+      },
+      "pickFailed": "选择视频文件未完成：{{reason}}",
+      "playFailed": "播放动捕片段未完成：{{reason}}",
+      "noStage": "舞台预览未显示，无法播放",
+      "turnOn": "去开启",
+      "connect": "去连接",
+      "sourceHead": "视频来源",
+      "source": "来源",
+      "sourceDesc": "跟屏幕上在放的视频，或读视频文件",
+      "video": "视频文件",
+      "noVideo": "未选择视频",
+      "pickVideo": "选择视频…",
+      "screen": "共享画面",
+      "screenDesc": "选择一块屏幕或一个网页窗口",
+      "refreshing": "刷新中",
+      "refresh": "刷新画面",
+      "sourcesAria": "可共享的屏幕与窗口",
+      "lockedSource": "实时跟跳中不可切换画面",
+      "recognition": "识别",
+      "hands": "3D 手指",
+      "handsDesc": "识别手指动作，慢一些",
+      "face": "表情与眼神",
+      "faceDesc": "跟着视频里的人做表情、看方向",
+      "anime": "二次元修正",
+      "animeDesc": "按二次元角色的身形修正动作",
+      "engine": "识别方式",
+      "engineDesc": "高精度要连接显卡服务",
+      "previewAria": "实时共享画面预览",
+      "stopLive": "停止跟跳",
+      "noLivePose": "当前渲染器不支持实时跟跳",
+      "startLive": "开始实时跟跳",
+      "statsAria": "实时动捕状态",
+      "statsTitle": "{{fps}} FPS │ 延迟 {{ms}} ms",
+      "bodyLocked": "人体已锁定",
+      "bodySearching": "搜索人体中",
+      "faceControls": "面部 {{n}} 控",
+      "noFace": "未见正脸",
+      "deskSync": "桌面同步中",
+      "analyzeOnly": "仅后台分析",
+      "liveStopped": "实时跟跳已停止",
+      "extracting": "提取动捕",
+      "extracted": "提取的动作",
+      "clipTitle": "{{seconds}} 秒 │ {{engine}}",
+      "clipSub": "自碰撞 {{frames}} │ 指畸变 {{deg}}°",
+      "again": "再提取",
+      "pickFirst": "请先选择视频",
+      "start": "开始提取",
+      "nothing": "没有提取出来"
+    }
+  };
   "motions": {
     "shared": {
       "notSupported": "当前版本暂不支持",
@@ -4030,6 +4244,454 @@ export interface Resources {
     "chainEdit": {
       "stale": "角色包在编辑后已变更，请放弃当前修改后重新编辑",
       "applied": "已应用到角色包（版本 {{version}}）"
+    }
+  };
+  "overview": {
+    "listSep": "、",
+    "listComma": "，",
+    "page": {
+      "tabsLabel": "简报页签",
+      "tabTime": "时间",
+      "prevDay": "前一日",
+      "nextDay": "后一日",
+      "backLimit_other": "最多可回溯 {{count}} 天",
+      "latestDay": "已是最新日期",
+      "today": "今日",
+      "refreshFailed": "刷新失败",
+      "lostUnauthorized": "后台服务拒绝访问",
+      "lostNoResponse": "后台服务无响应",
+      "offlineTitle": "后台服务",
+      "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
+      "reread": "重新读取",
+      "refreshed": "已刷新数据",
+      "stillOffline": "后台服务仍未连接，保留上次读取的数据",
+      "restarting": "正在重启后台服务…",
+      "restartFailed": "未能重启后台服务，请尝试重启应用",
+      "runningOff": "「派发任务与定时任务」与「智能体会话」均已在设置中关闭，此处不展示执行中的角色任务、智能体会话与定时任务。",
+      "gateOff": "已在设置中关闭「每日简报」，将不汇总当日工作摘要与生成新的工作记录。"
+    },
+    "dnd": {
+      "label": "免打扰",
+      "min30": "30 分钟",
+      "hour1": "1 小时",
+      "morning": "到明早 7 点",
+      "custom": "自定义时长…",
+      "meeting": "开会",
+      "pauseObserve": "暂停观察 1 小时",
+      "now": "立即",
+      "dialogTitle": "免打扰时长",
+      "needMinutes": "先填分钟数",
+      "start": "开始免打扰",
+      "minutes": "分钟"
+    },
+    "pause": {
+      "observe": "观察暂停",
+      "quiet": "免打扰",
+      "meeting": "免打扰 │ 开会",
+      "left": "剩余 <num>{{left}}</num> 分 │ <num>{{time}}</num> 恢复",
+      "manual": "直至手动恢复",
+      "resume": "立即恢复"
+    },
+    "links": {
+      "her": "查看{{name}}当日动态",
+      "herNoName": "查看角色当日动态",
+      "done": "查看任务历史记录",
+      "err": "查看异常列表",
+      "turn": "前往对话",
+      "fg": "前往时间页签",
+      "mem": "前往记忆",
+      "cost": "前往诊断用量页",
+      "code": "前往任务"
+    },
+    "actionBand": {
+      "label": "常用操作",
+      "quickInput": "快速输入"
+    },
+    "items": {
+      "done": {
+        "name": "已完成任务",
+        "src": "已完成任务与交付产物"
+      },
+      "err": {
+        "name": "异常",
+        "src": "任务与智能体会话中的异常记录"
+      },
+      "turn": {
+        "name": "对话轮次",
+        "src": "与角色的对话往返轮数"
+      },
+      "line": {
+        "name": "角色发言",
+        "src": "回复、主动触发及交互回应的总句数"
+      },
+      "fg": {
+        "name": "在电脑前",
+        "src": "前台使用时长（不含离开时段）"
+      },
+      "say": {
+        "name": "主动发言",
+        "src": "角色主动发起交互的次数"
+      },
+      "motion": {
+        "name": "动作播放",
+        "src": "角色在桌面上播放的动作次数"
+      },
+      "touch": {
+        "name": "互动触碰",
+        "src": "摸头、脸颊交互、拖动与快捷轮盘"
+      },
+      "voice": {
+        "name": "语音输出",
+        "src": "语音合成播放总时长"
+      },
+      "mem": {
+        "name": "新增记忆",
+        "src": "写入记忆库的事实条目"
+      },
+      "cost": {
+        "name": "模型用量费用（按记账日）",
+        "src": "对话、执行内核与记忆整理消耗"
+      },
+      "code": {
+        "name": "智能体会话",
+        "src": "Claude Code、Codex 会话数"
+      },
+      "shot": {
+        "name": "屏幕截图",
+        "src": "屏幕识读附带的截图数量"
+      },
+      "mask": {
+        "name": "发送前脱敏",
+        "src": "发送给模型前已脱敏处理的字段数"
+      },
+      "rem": {
+        "name": "提醒事项",
+        "src": "已触发的提醒次数"
+      },
+      "unit": {
+        "turn_other": "轮",
+        "line_other": "句",
+        "say_other": "次",
+        "motion_other": "次",
+        "touch_other": "次",
+        "mem_other": "条",
+        "code_other": "个",
+        "shot_other": "张",
+        "mask_other": "处",
+        "rem_other": "个"
+      }
+    },
+    "switch": {
+      "read": "窗口文字与网页正文",
+      "shot": "屏幕识读附带截图",
+      "code": "读取智能体会话",
+      "voice": "语音输出"
+    },
+    "ov": {
+      "hm": "{{h}} 小时 {{m}} 分",
+      "m": "{{m}} 分",
+      "summaryToday": "今日摘要",
+      "summaryDay": "当日摘要",
+      "localToday": "今日数据汇总，非角色生成日报",
+      "localDay": "当日数据汇总，非角色生成日报",
+      "noLine": "当日尚无日报",
+      "readouts": "读数",
+      "readoutAria": "{{name}} {{amount}}，{{to}}",
+      "compareLabel": "{{name}}：与近 7 日均值对比",
+      "compareLess": "较近 7 日均值少 {{amount}}",
+      "compareMore": "较近 7 日均值多 {{amount}}",
+      "latest": "最近：{{title}}",
+      "untitledTask": "未命名任务",
+      "doneWhat": "已完成任务",
+      "doneEmptyToday": "今日尚无已完成任务",
+      "doneEmptyDay": "当日无已完成任务",
+      "roleTask": "角色任务",
+      "agentTask": "智能体任务",
+      "convsToday": "今日对话",
+      "convsDay": "当日对话",
+      "convsError": "未能读取对话记录",
+      "convsEmpty": "无对话记录",
+      "turns_other": "<num>{{count}}</num> 轮",
+      "open": "打开 ›",
+      "reminders": "提醒",
+      "reminded": "已提醒",
+      "notDue": "未到时间",
+      "remindersEmptyToday": "今日无提醒事项",
+      "remindersEmptyDay": "当日无提醒事项",
+      "herToday": "角色今日发言",
+      "herDay": "角色当日发言",
+      "herMore": "查看角色动态 ›",
+      "herEmptyToday": "今日尚未发言",
+      "herEmptyDay": "当日未见发言",
+      "kind": {
+        "self": "主动",
+        "reply": "回你",
+        "miss": "没回"
+      }
+    },
+    "obs": {
+      "label": "前一日观察日报",
+      "summary": "记录 {{details}} │ 问题 {{problems}} │ 建议 {{steps}}",
+      "full": "查看全文 ›",
+      "what": "观察日报",
+      "empty": "前一日无观察日报",
+      "details": "观察记录",
+      "problems": "反复问题",
+      "steps": "建议步骤"
+    },
+    "errors": {
+      "title": "异常记录",
+      "emptyToday": "今日无异常记录",
+      "emptyDay": "当日无异常记录",
+      "kind": {
+        "task": "任务",
+        "run": "角色进程",
+        "turn": "对话",
+        "session": "智能体会话"
+      },
+      "untitled": {
+        "task": "未命名任务",
+        "run": "角色运行失败",
+        "turn": "该轮对话未能完成",
+        "session": "智能体会话出错"
+      }
+    },
+    "detail": {
+      "item": "项目",
+      "hourly": "每小时走势",
+      "today": "今日",
+      "day": "当日",
+      "avg": "均值",
+      "yesterday": "昨日",
+      "dayBefore": "前一日",
+      "full": "总览最多显示 6 项，请先取消一项",
+      "unpin": "从总览移除：{{name}}",
+      "pin": "添加至总览：{{name}}",
+      "trendAria": "{{name}}每小时走势",
+      "off_other": "另有 <num>{{count}}</num> 项未统计，因以下开关已关闭：{{list}}",
+      "sort": "排序",
+      "compare": "对比",
+      "sortDefault": "默认",
+      "sortUp": "高于均值",
+      "sortDown": "低于均值",
+      "avg7": "近 7 日均值"
+    },
+    "her": {
+      "barsAria": "{{label}}：{{rows}}",
+      "times_other": "{{count}} 次",
+      "kind": {
+        "self": "主动",
+        "miss": "主动 │ 未回复",
+        "reply": "回复"
+      },
+      "touch": {
+        "pat": "摸头",
+        "pinch": "捏脸",
+        "drag": "拖动",
+        "wheel": "快捷轮盘"
+      },
+      "aria": "角色动态",
+      "chartLabel": "每小时发言数与状态趋势",
+      "chartName": "发言",
+      "chartUnit": "句 / 小时",
+      "energy": "精力",
+      "mood": "心情",
+      "tip_other": "发言 {{count}} 句",
+      "lineUnit_other": "句",
+      "timesUnit_other": "次",
+      "linesBig": "发言 │ 主动 {{self}}",
+      "motionTop": "动作 │ 高频：{{label}}",
+      "linesToday": "今日发言",
+      "linesDay": "当日发言",
+      "allInChat": "在对话中查看全部",
+      "why": "主动触发原因",
+      "whySub": "共 {{total}} 次 │ 已回复 {{replied}} 次",
+      "topMotions": "高频动作",
+      "memUnit_other": "条",
+      "memAvg": "近 7 日均值 {{avg}} 条",
+      "tools": "工具执行",
+      "toolsSub": "修改 {{files}} 个文件 │ 运行 {{h}} h {{m}} m │ {{asked}} 次询问确认",
+      "desk": "桌面行为"
+    },
+    "time": {
+      "chartLabel": "每小时在电脑前的分钟数",
+      "chartUnit": "分钟 / 小时",
+      "remMark_other": "提醒 {{count}} 个",
+      "tip_other": "在电脑前 {{count}} 分钟",
+      "away": "离开",
+      "longest": "最长一段",
+      "longestFrom": "最长一段 │ {{time}} 起",
+      "todayTimeline": "今日时间线",
+      "dayTimeline": "{{m}} 月 {{d}} 日时间线",
+      "shotQuota": "截图配额",
+      "shots_other": "张",
+      "shotsOf_other": "/ {{limit}} 张",
+      "maskSub_other": "处 │ 均值 {{avg}}",
+      "replied": "主动发言已回复",
+      "repliedOf_other": "/ {{count}} 次",
+      "apps": "应用",
+      "appsAria": "应用占比：{{list}}",
+      "minutes_other": "{{count}} 分钟",
+      "sites": "网站"
+    },
+    "running": {
+      "state": {
+        "runningTool": "工具执行中",
+        "inProgress": "进行中",
+        "thinking": "思考中",
+        "compacting": "整理上下文中",
+        "subagent": "派发子任务中",
+        "awaitingApproval": "待批准",
+        "awaitingInput": "待回答",
+        "idle": "空闲",
+        "working": "执行中"
+      },
+      "justStarted": "刚刚开始",
+      "quote": "「{{text}}」",
+      "noReply": "尚未回复",
+      "minutesAgo_other": "<num>{{count}}</num> 分钟前",
+      "turnNo": "第 <num>{{n}}</num> 轮",
+      "convLabel": "对话「{{title}}」，前往对话页",
+      "withdrawn": "已撤回的任务",
+      "roleMeta": "角色任务 │ {{what}}",
+      "steps": "步骤 <num>{{done}}/{{total}}</num>",
+      "taskLabel": "角色任务「{{title}}」，{{state}}，打开任务详情",
+      "sessionTask": "{{agent}} │ {{title}}，{{state}}，打开任务详情",
+      "sessionGo": "{{agent}} │ {{title}}，{{state}}，前往智能体会话",
+      "convs": "对话 <num>{{n}}</num>",
+      "agents": "智能体 <num>{{n}}</num>",
+      "schedules": "定时任务",
+      "schedulesOn": "定时任务 │ <num>{{n}}</num> 项启用",
+      "what": "进行中的工作",
+      "noSessions": "当前没有智能体会话",
+      "more_other": "另有 {{count}} 项",
+      "restAria": "其余进行中任务"
+    },
+    "pending": {
+      "kind": {
+        "approval": "审批",
+        "question": "提问",
+        "review": "复核"
+      },
+      "empty": "当前没有待处理事项",
+      "urgent": "紧要",
+      "rowAria": "{{title}}，{{kind}}",
+      "paper": "待处理：{{title}}",
+      "unverified": "▲ 未经验证",
+      "review": "前往复核"
+    },
+    "act": {
+      "approved": "已批准",
+      "approvedSession": "已批准（本会话）",
+      "denied": "已拒绝",
+      "allowed": "已允许",
+      "allowedChat": "已允许（本对话）",
+      "answered": "已回答",
+      "line": "{{text}}：{{title}}",
+      "conflict": "{{what}}：已在其他位置更新，已重新读取",
+      "failed": "{{what}}失败：{{reason}}",
+      "what": {
+        "decide": "提交决定",
+        "answer": "提交回答",
+        "seen": "标记会话已读",
+        "jump": "切换终端",
+        "snooze": "延后提醒",
+        "complete": "完成提醒",
+        "cancel": "取消提醒",
+        "pause": "暂停",
+        "resume": "恢复",
+        "copy": "复制",
+        "terminal": "在终端运行",
+        "recheck": "检测执行内核"
+      },
+      "jumped": "已切换至终端：{{agent}} │ {{title}}",
+      "snoozed_other": "已延后 {{count}} 分钟",
+      "canceled": "已取消提醒",
+      "observePaused": "已暂停观察 1 小时",
+      "quietOn": "已进入免打扰",
+      "meetingOn": "已进入免打扰 │ 开会",
+      "observeResumed": "已恢复观察",
+      "quietOff": "已退出免打扰",
+      "copied": "已复制：{{value}}",
+      "ranInTerminal": "已在终端运行命令：{{value}}，完成登录后请点击「重新检测」",
+      "rechecked": "已完成执行内核检测"
+    },
+    "err": {
+      "client": "客户端未完成该操作",
+      "offline": "后台服务已断开",
+      "refused": "客户端拒绝了该请求",
+      "unfinished": "客户端未完成该请求",
+      "unauthorized": "后台服务拒绝访问",
+      "notFound": "后台服务未找到该资源",
+      "badRequest": "后台服务不接受该请求",
+      "unavailable": "后台服务该模块暂不可用",
+      "server": "后台服务异常（{{status}}）"
+    },
+    "load": {
+      "reviewSource": "角色任务 │ {{title}}",
+      "unreadable": "回复无法读取",
+      "runsFailed": "读取运行记录失败：{{reason}}",
+      "codeFailed": "读取智能体记录失败：{{reason}}",
+      "otherApp": "其他",
+      "tomorrow": "明天 {{time}}"
+    },
+    "summary": {
+      "sessions_other": "今天 {{count}} 个智能体会话",
+      "sessionsDone_other": "今天 {{count}} 个智能体会话，已完成 {{done}} 个",
+      "noSessions": "今天还没有智能体会话",
+      "nextReminder": "下一条提醒 {{time}} {{title}}",
+      "sep": "；",
+      "line": "{{text}}。",
+      "projectSession": "{{name}} 会话",
+      "agentSession": "智能体会话"
+    },
+    "role": {
+      "doing": {
+        "idle": "待着",
+        "observe": "看着窗口",
+        "short_walk": "走动",
+        "sit": "坐着",
+        "sitting": "坐着",
+        "hold_window_edge": "扶着窗边",
+        "climb_window_top": "待在窗顶",
+        "relax": "放松",
+        "think": "想事情",
+        "wait": "等着",
+        "sleep": "睡觉"
+      },
+      "source": {
+        "window_text": "窗口文字",
+        "screenshots": "截图",
+        "page_text": "浏览器"
+      }
+    },
+    "timeline": {
+      "source": {
+        "role": "角色任务",
+        "own": "派发的会话",
+        "app": "前台",
+        "web": "网站"
+      },
+      "origin": {
+        "l1": "会话摘要",
+        "episode": "活动片段",
+        "segment": "智能体记录",
+        "conv": "对话记录"
+      },
+      "now": "现在",
+      "entryAria": "{{span}} {{source}} {{title}}，查看详情",
+      "goal": "目标",
+      "did": "执行内容",
+      "noRecord": "无记录",
+      "outcome": "结果",
+      "noOutcome": "尚无结果",
+      "nextSteps": "下一步",
+      "today": "今日时间线",
+      "what": "时间线",
+      "empty": "当日无活动记录",
+      "showAll_other": "展开全部 {{count}} 条",
+      "episode": "活动片段",
+      "episodeGone": "该活动片段已不存在"
     }
   };
   "plugins": {

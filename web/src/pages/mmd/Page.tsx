@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl, type PreviewView } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
+import i18next from '../../i18n';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, Menu, SearchField } from '../../ui';
@@ -40,9 +42,9 @@ const NO_ROSTER: CharacterEntry[] = [];
 
 type MmdTab = 'library' | 'mocap';
 
-const TABS: GameTab[] = [
-  { id: 'library', label: '舞蹈库', icon: 'radio' },
-  { id: 'mocap', label: '视频复刻', icon: 'g-shot' },
+const TABS: Array<Omit<GameTab, 'label'> & { id: MmdTab }> = [
+  { id: 'library', icon: 'radio' },
+  { id: 'mocap', icon: 'g-shot' },
 ];
 
 /** What the character page gives its MMD pane: the heads row's switch and the room under the scene. */
@@ -59,6 +61,7 @@ export interface MmdShell {
 
 /** 角色 › MMD：左边舞台（页内预览）和时间线，右边「舞蹈库 · 视频复刻」两个页签，底下一条桌面播放栏。舞蹈库由所有角色共用；选中的舞蹈在行下展开检查器，她的演出列表在库下面。 */
 export function MmdPage({ shell }: { shell?: MmdShell }) {
+  const { t } = useTranslation(['mmd', 'common', 'features']);
   const qc = useQueryClient();
   const bridge = getBridge();
   const canAvatar = bridge.capabilities.avatar;
@@ -126,10 +129,10 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
   // Each click on a row plays its dance on the stage from the start.
   const [request, setRequest] = useState(0);
 
-  const noCharacter = !canAvatar ? '未接入角色渲染进程' : roster?.length === 0 ? '当前无可用角色' : null;
-  const blocked = noCharacter ?? (!ch ? '正在加载角色' : offline ? '角色进程未运行' : switching ? '角色切换中' : null);
-  const editOff = blocked ?? (library.busy ? '上一项修改尚未完成' : null);
-  const playOff = blocked ?? (mmdImport.running || importing.running ? '导入中' : null);
+  const noCharacter = !canAvatar ? t('page.noRenderer') : roster?.length === 0 ? t('page.noOperators') : null;
+  const blocked = noCharacter ?? (!ch ? t('page.loadingOperator') : offline ? t('page.processDown') : switching ? t('page.switching') : null);
+  const editOff = blocked ?? (library.busy ? t('page.editBusy') : null);
+  const playOff = blocked ?? (mmdImport.running || importing.running ? t('page.importing') : null);
   // A failed refetch keeps the old data; the library shows the failure, so nothing here acts on those entries.
   const entries = ch && list.data?.ok && !list.isError ? list.data.entries : [];
   const visible = filtered(entries, current, filter, query);
@@ -150,7 +153,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
           options: trackRow.options,
           value: String(native.saved['rnd.track'] ?? trackRow.default),
           onChange: (v: string) =>
-            void saveSettings({ 'rnd.track': v }, { ok: '已保存', fail: `未能保存「${trackRow.label}」` }, native.rows, toast).then(
+            void saveSettings({ 'rnd.track': v }, { ok: t('common:status.saved'), fail: t('page.saveFailed', { label: trackRow.label }) }, native.rows, toast).then(
               (ok) => ok && charSettings.merge({ 'rnd.track': v }),
             ),
         }
@@ -179,7 +182,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
     const of = current;
     void (loop ? getBridge().avatar.playAction(id, 1, { loop: true }) : getBridge().avatar.playAction(id, 1)).then(
       () => setLooping(loop ? { character: of, id } : null),
-      (e: unknown) => toast(PLAY_REFUSED[codeOf(e) ?? ''] ?? '播放失败：角色渲染进程未确认播放，请检查角色是否已显示且连接正常', { severity: playRefusedSeverity(codeOf(e) ?? '') }),
+      (e: unknown) => toast(PLAY_REFUSED[codeOf(e) ?? ''] ?? i18next.t('mmd:page.playFailed'), { severity: playRefusedSeverity(codeOf(e) ?? '') }),
     );
   };
   const stop = () =>
@@ -187,7 +190,8 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
       .avatar.stopAction()
       .then(
         () => setLooping(null),
-        (e: unknown) => toast(`停止失败：${codeOf(e) === 'not_implemented' ? '当前版本暂不支持' : '角色渲染进程无响应'}`, { severity: 'danger' }),
+        (e: unknown) =>
+          toast(i18next.t('mmd:page.stopFailed', { reason: i18next.t(codeOf(e) === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' }),
       );
   const add = (id: string) => setlist.put([...setlist.items, id]);
   const addable = (id: string) => ids.includes(id) && !setlist.items.includes(id);
@@ -217,11 +221,11 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
 
   const bar = rosterError && (
     <div className={styles.bars}>
-      <ErrBar message={roster ? '读取角色列表失败：角色目录不可用，以下为上次缓存的数据' : '读取角色列表失败：角色目录不可用'} onRetry={() => void rosterQ.refetch()} />
+      <ErrBar message={t(roster ? 'page.rosterFailedCached' : 'page.rosterFailed')} onRetry={() => void rosterQ.refetch()} />
     </div>
   );
 
-  const importLabel = mmdImport.running ? '导入中…' : '导入 MMD…';
+  const importLabel = t(mmdImport.running ? 'page.importBusy' : 'page.importMmd');
   const importKey =
     bridge.capabilities.filesOrFolderPicker || playOff != null ? (
       <Btn variant="primary" icon="upload" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => mmdImport.scan(false)}>
@@ -232,8 +236,8 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
         label={importLabel}
         align="right"
         items={[
-          { kind: 'item', label: '选择文件', icon: 'file', onSelect: () => mmdImport.scan(false) },
-          { kind: 'item', label: '选择文件夹', icon: 'folder', onSelect: () => mmdImport.scan(true) },
+          { kind: 'item', label: t('page.pickFiles'), icon: 'file', onSelect: () => mmdImport.scan(false) },
+          { kind: 'item', label: t('page.pickFolder'), icon: 'folder', onSelect: () => mmdImport.scan(true) },
         ]}
       />
     );
@@ -257,9 +261,9 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
               request={request}
               loop={loopPick}
               blocked={offline || switching}
-              why={ch ? (offline ? '角色进程未运行' : switching ? '角色切换中' : null) : null}
+              why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
               desk={lib && desk != null}
-              failure={failedSwitch && shell ? { text: `切换至 ${failedSwitch.target.name} 未完成：${failedSwitch.reason}`, onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
+              failure={failedSwitch && shell ? { text: t('page.switchFailed', { name: failedSwitch.target.name, reason: failedSwitch.reason }), onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
             />
             {lib && picked && (
               <div className={styles.tlAt} data-theme="dark">
@@ -278,14 +282,14 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
               </div>
             )}
           </div>
-          <Panel tabs={TABS} value={tab} onTab={(id) => setTab(id as MmdTab)} pane="mmd">
+          <Panel tabs={TABS.map((x) => ({ ...x, label: t(x.id === 'library' ? 'page.tabLibrary' : 'page.tabMocap') }))} value={tab} onTab={(id) => setTab(id as MmdTab)} pane="mmd">
             {lib && (
               <>
-                <section className={styles.lib} aria-label="MMD 舞蹈库">
+                <section className={styles.lib} aria-label={t('page.libraryAria')}>
                   <div className={styles.find}>
                     {entries.length > 0 && (
                       <span className={styles.search}>
-                        <SearchField value={query} label="搜索舞蹈" placeholder="搜索舞曲" onChange={setQuery} />
+                        <SearchField value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} onChange={setQuery} />
                       </span>
                     )}
                     <span className={styles.importKey}>{importKey}</span>
@@ -324,29 +328,29 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
               </>
             )}
             {/* Kept mounted under 舞蹈库 so a capture still running lands its clip here. */}
-            <section className={styles.lib} aria-label="视频复刻" hidden={lib}>
+            <section className={styles.lib} aria-label={t('page.tabMocap')} hidden={lib}>
               {noCharacter ? <p className={styles.why}>{noCharacter}</p> : <MocapTry character={current} toast={toast} hidden={lib} />}
             </section>
           </Panel>
           {lib && (
-            <div className={styles.deck} data-theme="dark" role="group" aria-label="桌面演出">
+            <div className={styles.deck} data-theme="dark" role="group" aria-label={t('page.deckAria')}>
               {picked && baked ? (
                 onDesk ? (
                   <Btn variant="secondary" icon="stop" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={stop}>
-                    停止桌面播放
+                    {t('page.stopDesk')}
                   </Btn>
                 ) : (
                   <Btn variant="primary" tail="play" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => play(picked.id)}>
-                    桌面播放
+                    {t('page.playDesk')}
                   </Btn>
                 )
               ) : (
-                picked && <span className={styles.note}>{`「${picked.title}」${notBaked(stateOf(picked, current)) ?? ''}，同步后才能播放`}</span>
+                picked && <span className={styles.note}>{t('page.notSynced', { title: picked.title, why: notBaked(stateOf(picked, current)) ?? '' })}</span>
               )}
               {track && (
                 <>
-                  <span className={styles.cap}>播放位置</span>
-                  <GameSeg label="舞蹈播放" value={track.value} options={track.options} onChange={track.onChange} />
+                  <span className={styles.cap}>{t('page.playOn')}</span>
+                  <GameSeg label={t('page.danceTrack')} value={track.value} options={track.options} onChange={track.onChange} />
                 </>
               )}
             </div>
@@ -354,7 +358,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
         </>
       )}
       <Rail value="mmd" onGo={(item) => GO[item]()} />
-      {edit && <MotionEditDialog edit={edit} removeNote="将从所有角色中删除该舞蹈，完成后角色将重新加载" onEdit={setEdit} library={library} />}
+      {edit && <MotionEditDialog edit={edit} removeNote={t('page.removeNote')} onEdit={setEdit} library={library} />}
       {mmdImport.pending && <ImportDialog token={mmdImport.pending.token} scan={mmdImport.pending.scan} onImport={mmdImport.confirm} onCancel={mmdImport.cancel} onPickAudio={mmdImport.pickAudio} />}
       {media && (
         <MediaDialog
@@ -387,6 +391,7 @@ interface StageProps {
 
 /** 舞台：外壳把页内预览按这支舞的镜头和音乐画在这个矩形里，停在第 0 帧等时间线的播放键；里面不放可点的东西。 */
 function Stage(p: StageProps) {
+  const { t } = useTranslation(['mmd', 'common', 'features']);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const preview = useLivePreview(p.character ? el : null, { character: p.character, action: p.action, request: p.request, loop: p.loop, stage: true, blocked: p.blocked || p.desk });
   // The stage's place in the preview layer goes to the shell as the view's frame, at most once a frame and only when it changed.
@@ -436,17 +441,17 @@ function Stage(p: StageProps) {
       )}
       {p.desk && !p.blocked && (
         <div className={styles.desk} role="status">
-          <b>正在桌面端播放</b>
+          <b>{t('page.onDesk')}</b>
         </div>
       )}
       {p.failure && (
         <span className={styles.tag} data-at="switch" role="alert">
           {p.failure.text}
           <Btn variant="link" onClick={p.failure.onRetry}>
-            重试
+            {t('common:actions.retry')}
           </Btn>
           <Btn variant="link" onClick={p.failure.onDismiss}>
-            关闭
+            {t('common:actions.close')}
           </Btn>
         </span>
       )}
@@ -455,7 +460,7 @@ function Stage(p: StageProps) {
           {p.why ?? failed}
           {failed && (
             <button type="button" className={styles.retry} onClick={preview.retry}>
-              重试预览
+              {t('page.retryPreview')}
             </button>
           )}
         </span>

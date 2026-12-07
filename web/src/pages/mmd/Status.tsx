@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { LoadBar, StatusLamp } from '../../ui/game';
 import styles from './Status.module.css';
 
@@ -8,6 +9,7 @@ export type StatusLine =
 
 /** 库顶状态条：同一格一次只说一件事（导入 > 同步 > 上次导入的结果）。 */
 export function Status({ line }: { line: StatusLine }) {
+  const { t } = useTranslation(['mmd', 'common', 'features']);
   if (line.kind === 'note')
     return (
       <div className={styles.status}>
@@ -18,9 +20,9 @@ export function Status({ line }: { line: StatusLine }) {
     );
   const sync = line.kind === 'sync';
   return (
-    <div className={styles.status} role="status" aria-label={sync ? 'MMD 同步' : 'MMD 导入'}>
+    <div className={styles.status} role="status" aria-label={t(sync ? 'status.syncAria' : 'status.importAria')}>
       <span className={styles.l1}>
-        <span className={styles.what}>{sync ? `正在同步舞蹈库至 ${line.who}` : line.title ? `正在导入「${line.title}」` : '正在导入'}</span>
+        <span className={styles.what}>{sync ? t('status.syncing', { who: line.who }) : line.title ? t('status.importingTitle', { title: line.title }) : t('status.importing')}</span>
         <StatusLamp onDark state="running" label={line.stage} />
         <span className={styles.sp} />
         {sync && line.total > 0 && <span className={styles.dn}>{`${line.done}/${line.total}`}</span>}

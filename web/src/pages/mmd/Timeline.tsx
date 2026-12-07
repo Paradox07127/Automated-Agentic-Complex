@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionProgress, type MmdDetail, type MmdEntry, type PreviewControl, type PreviewPosition } from '../../bridge';
 import { Icon } from '../../ui';
 import { GameSeg } from '../../ui/game';
@@ -18,10 +19,6 @@ function clock(s: number): string {
 /** The ruler's step: the shortest that leaves at most seven marks. */
 const rulerStep = (total: number) => [5, 10, 15, 30, 60, 120].find((s) => total / s <= 8) ?? 300;
 
-const LOOP = [
-  { value: 'once', label: '一次' },
-  { value: 'loop', label: '循环' },
-];
 
 interface TimelineProps {
   entry: MmdEntry;
@@ -40,6 +37,7 @@ interface TimelineProps {
 
 /** 时间线：播放键、时钟、来源（页内预览 / 桌面）、一次 / 循环；身体、口型、镜头切点、音源四条轨和播放头。桌面在播这支舞时跟着桌面走，否则跟着页内预览走；拖动或 ← → 跳转。 */
 export function Timeline(p: TimelineProps) {
+  const { t: tr } = useTranslation(['mmd', 'common', 'features']);
   const desk = p.desk;
   // The stage preview's last position; one of another dance (the load before, still reporting) is never shown.
   const [pos, setPos] = useState<PreviewPosition | null>(null);
@@ -102,20 +100,20 @@ export function Timeline(p: TimelineProps) {
   const cuts = p.detail?.camera?.cuts;
   const paused = now?.paused === true;
   return (
-    <section className={styles.tl} aria-label="时间线" data-source={desk ? 'desktop' : 'preview'}>
+    <section className={styles.tl} aria-label={tr('timeline.aria')} data-source={desk ? 'desktop' : 'preview'}>
       <div className={styles.ctl}>
-        <button type="button" className={styles.pp} aria-label={paused ? '继续' : '暂停'} title={now ? (paused ? '继续' : '暂停') : '当前未在页内预览中播放该舞蹈'} disabled={!now} onClick={toggle}>
+        <button type="button" className={styles.pp} aria-label={tr(paused ? 'common:actions.continue' : 'common:actions.pause')} title={now ? tr(paused ? 'common:actions.continue' : 'common:actions.pause') : tr('timeline.notPlaying')} disabled={!now} onClick={toggle}>
           {paused ? <Icon name="play" size={14} /> : <i className={styles.pause} aria-hidden="true" />}
         </button>
-        <span className={styles.clock} aria-label="时钟">
+        <span className={styles.clock} aria-label={tr('timeline.clock')}>
           <b>{clock(t)}</b>
           <span className={styles.of}>/ {clock(total)}</span>
         </span>
         <span className={styles.src}>
-          <b>{desk ? '桌面' : '页内预览'}</b>
+          <b>{tr(desk ? 'timeline.desktop' : 'timeline.preview')}</b>
         </span>
         <span className={styles.sp} />
-        {p.baked && <GameSeg label={p.canLoop ? '播放方式' : '舞台播放方式'} value={p.loop ? 'loop' : 'once'} options={LOOP} onChange={(v) => p.onLoop(v === 'loop')} />}
+        {p.baked && <GameSeg label={tr(p.canLoop ? 'timeline.playback' : 'timeline.stagePlayback')} value={p.loop ? 'loop' : 'once'} options={[{ value: 'once', label: tr('timeline.once') }, { value: 'loop', label: tr('timeline.loop') }]} onChange={(v) => p.onLoop(v === 'loop')} />}
       </div>
       <div className={styles.lanes} style={{ '--f': f } as CSSProperties}>
         <div className={styles.ruler} aria-hidden="true">
@@ -125,16 +123,16 @@ export function Timeline(p: TimelineProps) {
             </span>
           ))}
         </div>
-        <Lane row={2} label="身体" lane="body" name="身体">
+        <Lane row={2} label={tr('timeline.body')} lane="body" name={tr('timeline.body')}>
           <i className={styles.body} />
         </Lane>
-        <Lane row={3} label="口型" lane="face" name="口型">
+        <Lane row={3} label={tr('library.lipSync')} lane="face" name={tr('library.lipSync')}>
           {lanes?.mouth && <Bars values={lanes.mouth} kind="mouth" share={share} />}
         </Lane>
-        <Lane row={4} label="镜头" lane="cam" name="镜头切点">
+        <Lane row={4} label={tr('library.camera')} lane="cam" name={tr('timeline.cuts')}>
           {cuts && total > 0 && <Cuts cuts={cuts} total={total} />}
         </Lane>
-        <Lane row={5} label="音频" lane="bgm" name="音频">
+        <Lane row={5} label={tr('import.audio')} lane="bgm" name={tr('import.audio')}>
           {lanes?.loudness && <Bars values={lanes.loudness} kind="wave" share={share} />}
         </Lane>
         <div
@@ -142,7 +140,7 @@ export function Timeline(p: TimelineProps) {
           className={styles.track}
           role="slider"
           tabIndex={now ? 0 : -1}
-          aria-label="播放进度"
+          aria-label={tr('timeline.progress')}
           aria-disabled={!now || undefined}
           aria-valuemin={0}
           aria-valuemax={total}

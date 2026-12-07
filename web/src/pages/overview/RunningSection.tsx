@@ -1,5 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { formatDuration, type ActiveRun, type Session, type VisualStateKey } from '../../domain';
+import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
 import { Btn, Empty, Fold, fxCalm, Icon, Missing, Region, StatusTag, type IconName, type RegionSource } from '../../ui';
 import { StatusLamp } from '../../ui/game';
@@ -29,24 +31,28 @@ export interface RunningSectionProps {
 /** At most this many rows; the rest fold into 「另有 N 个」. */
 const SHOWN = 3;
 
-const CODE_STATE: Readonly<Record<string, [VisualStateKey, string]>> = {
-  running_tool: ['running_tool', '工具执行中'],
-  running: ['running', '进行中'],
-  accepted: ['running', '进行中'],
-  thinking: ['thinking', '思考中'],
-  compacting: ['thinking', '整理上下文中'],
-  subagent: ['running', '派发子任务中'],
-  awaiting_approval: ['awaiting_approval', '待批准'],
-  awaiting_input: ['awaiting_input', '待回答'],
-  idle: ['idle', '空闲'],
+type StateWord = 'runningTool' | 'inProgress' | 'thinking' | 'compacting' | 'subagent' | 'awaitingApproval' | 'awaitingInput' | 'idle' | 'working';
+
+const CODE_STATE: Readonly<Record<string, [VisualStateKey, StateWord]>> = {
+  running_tool: ['running_tool', 'runningTool'],
+  running: ['running', 'inProgress'],
+  accepted: ['running', 'inProgress'],
+  thinking: ['thinking', 'thinking'],
+  compacting: ['thinking', 'compacting'],
+  subagent: ['running', 'subagent'],
+  awaiting_approval: ['awaiting_approval', 'awaitingApproval'],
+  awaiting_input: ['awaiting_input', 'awaitingInput'],
+  idle: ['idle', 'idle'],
 };
 
-const RUN_LABEL: Readonly<Record<string, string>> = { thinking: '思考中', running_tool: '工具执行中', awaiting_approval: '待批准', awaiting_input: '待回答', waiting_user: '待回答' };
+const RUN_LABEL: Readonly<Record<string, StateWord>> = { thinking: 'thinking', running_tool: 'runningTool', awaiting_approval: 'awaitingApproval', awaiting_input: 'awaitingInput', waiting_user: 'awaitingInput' };
+
+const stateText = (w: StateWord) => i18next.t(`overview:running.state.${w}`);
 
 const dirOf = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
 
 /** How long a row has run; under a second reads 刚开始. */
-const elapsed = (ms: number) => (ms < 1000 ? '刚刚开始' : formatDuration(ms));
+const elapsed = (ms: number) => (ms < 1000 ? i18next.t('overview:running.justStarted') : formatDuration(ms));
 
 interface LineProps {
   icon: IconName;
@@ -101,6 +107,7 @@ function Line({ icon, title, meta, metaTitle, state, cap, label, onClick, frame,
 }
 
 function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
+  const { t: tr } = useTranslation(['overview', 'common', 'plugins']);
   const { go, now } = p;
   const devMode = useDevMode();
   if (r.k === 'conv') {
@@ -111,10 +118,10 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
         icon="send"
         frame={c.busy ? 'run' : 'idle'}
         title={c.title}
-        meta={c.last ? `「${c.last}」` : '尚未回复'}
-        state={c.busy ? <StatusLamp state="running" label="执行中" /> : <span className={styles.cap}><span className="num">{ago}</span> 分钟前</span>}
-        cap={devMode && <>第 <span className="num">{c.turn_count}</span> 轮</>}
-        label={`对话「${c.title}」，前往对话页`}
+        meta={c.last ? tr('running.quote', { text: c.last }) : tr('running.noReply')}
+        state={c.busy ? <StatusLamp state="running" label={stateText('working')} /> : <span className={styles.cap}><Trans t={tr} i18nKey="running.minutesAgo" count={ago} components={{ num: <span className="num" /> }} /></span>}
+        cap={devMode && <Trans t={tr} i18nKey="running.turnNo" values={{ n: c.turn_count }} components={{ num: <span className="num" /> }} />}
+        label={tr('running.convLabel', { title: c.title })}
         onClick={() => go({ page: 'chat', conv: c.id })}
       />
     );
@@ -124,23 +131,24 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
     const run = p.activeRuns[t.id];
     const steps = run?.plan && !p.lost ? run.plan.steps : [];
     const step = steps.find((s) => s.status === 'in_progress' || s.status === 'waiting');
-    const label = run ? (RUN_LABEL[run.state] ?? '执行中') : '执行中';
+    const label = stateText((run && RUN_LABEL[run.state]) ?? 'working');
     return (
       <Line
         icon="bolt"
         frame="bg"
         wait={WAIT.has(run?.state ?? '')}
-        title={t.title || '已撤回的任务'}
-        meta={`角色任务 │ ${run?.tool ?? step?.text ?? label}`}
+        title={t.title || tr('running.withdrawn')}
+        meta={tr('running.roleMeta', { what: run?.tool ?? step?.text ?? label })}
         state={<Mark state={run?.state ?? 'running'} label={label} />}
-        cap={steps.length ? <>步骤 <span className="num">{steps.filter((s) => s.status === 'completed').length + (step ? 1 : 0)}/{steps.length}</span></> : <span className="num">{run ? elapsed(now - run.started_at) : <Missing why="na" />}</span>}
-        label={`角色任务「${t.title}」，${label}，打开任务详情`}
+        cap={steps.length ? <Trans t={tr} i18nKey="running.steps" values={{ done: steps.filter((s) => s.status === 'completed').length + (step ? 1 : 0), total: steps.length }} components={{ num: <span className="num" /> }} /> : <span className="num">{run ? elapsed(now - run.started_at) : <Missing why="na" />}</span>}
+        label={tr('running.taskLabel', { title: t.title, state: label })}
         onClick={() => go({ page: 'tasks', sel: t.id })}
       />
     );
   }
   const s = r.session;
-  const [state, text] = CODE_STATE[s.state] ?? ['running', '进行中'];
+  const [state, word] = CODE_STATE[s.state] ?? ['running', 'inProgress'];
+  const text = stateText(word);
   return (
     <Line
       icon="tool"
@@ -150,13 +158,13 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
       meta={
         <>
           {s.agent} │ <span className={styles.mono}>{dirOf(s.cwd)}</span>
-          {s.last_line ? ` │ 「${s.last_line}」` : ''}
+          {s.last_line ? ` │ ${tr('running.quote', { text: s.last_line })}` : ''}
         </>
       }
-      metaTitle={`${s.agent} │ ${dirOf(s.cwd)}${s.last_line ? ` │ 「${s.last_line}」` : ''}`}
+      metaTitle={`${s.agent} │ ${dirOf(s.cwd)}${s.last_line ? ` │ ${tr('running.quote', { text: s.last_line })}` : ''}`}
       state={<Mark state={state} label={text} />}
       cap={<span className="num">{elapsed(now - (r.started ?? s.since))}</span>}
-      label={`${s.agent} │ ${s.title}，${text}，${s.own && s.task_id ? '打开任务详情' : '前往智能体会话'}`}
+      label={tr(s.own && s.task_id ? 'running.sessionTask' : 'running.sessionGo', { agent: s.agent, title: s.title, state: text })}
       onClick={() => {
         // The tasks page lists no external session; its row switches to its terminal.
         if (s.own && s.task_id) go({ page: 'tasks', sel: s.task_id });
@@ -176,13 +184,14 @@ function Cell({ run, children }: { run?: string; children: ReactNode }) {
   );
 }
 
-const titleOf = (r: RunRow) => (r.k === 'conv' ? r.conv.title : r.k === 'task' ? r.task.title || '已撤回的任务' : r.session.title);
+const titleOf = (r: RunRow) => (r.k === 'conv' ? r.conv.title : r.k === 'task' ? r.task.title || i18next.t('overview:running.withdrawn') : r.session.title);
 
 /**
  * 02 进行中：执行中的对话、角色任务和智能体会话，最多 3 行，其余收进「另有 N 个」折叠段。
  * 收起的行里等你的不自动打开：它们要你做的事在 01 待处理。
  */
 export function RunningSection(p: RunningSectionProps) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const { rows, go } = p;
   const shown = rows.slice(0, SHOWN);
   const hidden = rows.slice(SHOWN);
@@ -198,7 +207,7 @@ export function RunningSection(p: RunningSectionProps) {
       <Fold
         id="running"
         variant="head"
-        label="进行中"
+        label={t('common:status.inProgress')}
         head={{ no: '02' }}
         count={loaded ? rows.length : undefined}
         defaultOpen
@@ -207,10 +216,10 @@ export function RunningSection(p: RunningSectionProps) {
           <>
             {loaded && (
               <span className={styles.headCap}>
-                对话 <span className="num">{p.convs}</span>
+                <Trans t={t} i18nKey="running.convs" values={{ n: p.convs }} components={{ num: <span className="num" /> }} />
                 {p.code !== undefined && (
                   <>
-                    {' '}│ 智能体 <span className="num">{p.code}</span>
+                    {' '}│ <Trans t={t} i18nKey="running.agents" values={{ n: p.code }} components={{ num: <span className="num" /> }} />
                   </>
                 )}
               </span>
@@ -219,10 +228,10 @@ export function RunningSection(p: RunningSectionProps) {
               <Btn size="sm" variant="text" onClick={() => go({ page: 'tasks', tab: 'sched' })}>
                 {p.schedules > 0 ? (
                   <>
-                    定时任务 │ <span className="num">{p.schedules}</span> 项启用
+                    <Trans t={t} i18nKey="running.schedulesOn" values={{ n: p.schedules }} components={{ num: <span className="num" /> }} />
                   </>
                 ) : (
-                  '定时任务'
+                  t('running.schedules')
                 )}
               </Btn>
             )}
@@ -230,21 +239,21 @@ export function RunningSection(p: RunningSectionProps) {
         }
       >
         {/* Three rows high. */}
-        <Region q={p.q} what="进行中的工作" reserve={{ height: 180 }} skel="rows" isEmpty={() => false}>
+        <Region q={p.q} what={t('running.what')} reserve={{ height: 180 }} skel="rows" isEmpty={() => false}>
           {() => (
             <>
-              <ul className={styles.rows} aria-label="进行中">
+              <ul className={styles.rows} aria-label={t('common:status.inProgress')}>
                 {cells(shown)}
                 {p.code === 0 && (
                   <Cell>
-                    <Empty inline title="当前没有智能体会话" />
+                    <Empty inline title={t('running.noSessions')} />
                   </Cell>
                 )}
               </ul>
               {hidden.length > 0 && (
                 <div className={styles.rest}>
-                  <Fold id="running-rest" label={`另有 ${hidden.length} 项`} summary={hidden.map(titleOf).join(' │ ')}>
-                    <ul className={styles.rows} aria-label="其余进行中任务">
+                  <Fold id="running-rest" label={t('running.more', { count: hidden.length })} summary={hidden.map(titleOf).join(' │ ')}>
+                    <ul className={styles.rows} aria-label={t('running.restAria')}>
                       {cells(hidden)}
                     </ul>
                   </Fold>

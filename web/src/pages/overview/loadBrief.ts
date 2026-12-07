@@ -1,6 +1,7 @@
 import { get, seg } from '../../bridge/agentd';
 import { readConversations } from '../../data/conversations';
 import { readEpisodes } from '../../data/episodes';
+import i18next from '../../i18n';
 import { dayKey, isoToMs, isoWithOffset, localMidnight, secToMs, type WireEpisode, type WireStatePoint, type WireTurn } from '../../domain';
 import type { WireDecisionEvent } from './wire';
 
@@ -54,7 +55,7 @@ const settle = async <T>(p: Promise<T>): Promise<T | null> => {
   }
 };
 
-const episodeOf = (e: WireEpisode): DayEpisode => ({ id: String(e.id), t0: isoToMs(e.start), t1: isoToMs(e.end), app: e.apps?.[0] ?? '其他', title: e.title });
+const episodeOf = (e: WireEpisode): DayEpisode => ({ id: String(e.id), t0: isoToMs(e.start), t1: isoToMs(e.end), app: e.apps?.[0] ?? i18next.t('overview:load.otherApp'), title: e.title });
 
 async function readConvs(now: number): Promise<DayConv[] | null> {
   const list = await settle(readConversations());

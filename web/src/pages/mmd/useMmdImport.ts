@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { getBridge, type ImportedMotion, type MmdImportPlan, type MmdScan } from '../../bridge';
 import type { MotionImport } from '../character/useMotionImport';
 import { motionImportReason } from '../../features/character/labels';
+import i18next from '../../i18n';
 
 export interface MmdImport {
   /** Scanning, importing or changing a dance's music. */
@@ -20,12 +21,14 @@ export interface MmdImport {
   setMedia: (id: string, media: { bgm: 'pick' | 'none'; bgmStartS: number | null }) => void;
 }
 
-const quoted = (actions: ImportedMotion[]) => actions.map((a) => `「${a.title}」`).join('');
-const thrown = (e: unknown) => ((e as { code?: string } | null)?.code === 'not_implemented' ? '当前版本暂不支持' : '角色渲染进程无响应');
-const hints = (actions: ImportedMotion[]) => {
+const quoted = (actions: ImportedMotion[]) => actions.map((a) => i18next.t('mmd:note.quoted', { title: a.title })).join('');
+const thrown = (e: unknown) => i18next.t((e as { code?: string } | null)?.code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
+const importedText = (actions: ImportedMotion[]) => {
   const n = actions.reduce((sum, a) => sum + a.warnings.length, 0);
-  return n ? `，有 ${n} 条提示` : '';
+  return n ? i18next.t('mmd:note.importedHints', { titles: quoted(actions), count: n }) : i18next.t('mmd:note.imported', { titles: quoted(actions) });
 };
+
+type Fail = 'importFailed' | 'parseFailed' | 'audioFailed';
 
 /** `mmd.scan`, then `mmd.pickScanAudio`, `mmd.importScan` of the choices or `mmd.dropScan`; `mmd.setMedia`. One at a time; `onImported` runs once the
  *  avatar is back with a new dance. */
@@ -33,7 +36,7 @@ export function useMmdImport(onImported: () => void): MmdImport {
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState<MmdImport['note']>(null);
   const [pending, setPending] = useState<MmdImport['pending']>(null);
-  const failed = (reason: string, head = '导入未完成') => setNote({ ok: false, text: `${head}：${reason}`, reason });
+  const failed = (reason: string, key: Fail = 'importFailed') => setNote({ ok: false, text: i18next.t(`mmd:note.${key}`, { reason }), reason });
 
   const scan = (folder: boolean) => {
     setRunning(true);
@@ -44,11 +47,11 @@ export function useMmdImport(onImported: () => void): MmdImport {
         (r) => {
           setRunning(false);
           if (r.ok) setPending({ token: r.token, scan: r.scan });
-          else if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), '未能解析此 MMD 工程');
+          else if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), 'parseFailed');
         },
         (e: unknown) => {
           setRunning(false);
-          failed(thrown(e), '未能解析此 MMD 工程');
+          failed(thrown(e), 'parseFailed');
         },
       );
   };
@@ -62,12 +65,12 @@ export function useMmdImport(onImported: () => void): MmdImport {
         (r) => {
           setRunning(false);
           if (r.actions.length > 0) onImported();
-          if (r.ok) setNote({ ok: true, text: `已导入${quoted(r.actions)}${hints(r.actions)}` });
+          if (r.ok) setNote({ ok: true, text: importedText(r.actions) });
           else {
             const reason = motionImportReason(r.reason, r.detail);
             const stuck = plan.items[r.actions.length]?.title;
             if (r.actions.length === 0) failed(reason);
-            else setNote({ ok: false, text: `已导入${quoted(r.actions)}，「${stuck}」未完成：${reason}`, reason });
+            else setNote({ ok: false, text: i18next.t('mmd:note.partial', { titles: quoted(r.actions), stuck: String(stuck), reason }), reason });
           }
         },
         (e: unknown) => {
@@ -93,11 +96,11 @@ export function useMmdImport(onImported: () => void): MmdImport {
             setPending((p) => (p?.token === was.token ? { token: p.token, scan: r.scan } : p));
             return r.audio;
           }
-          if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), '音频更换失败');
+          if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), 'audioFailed');
           return null;
         },
         (e: unknown) => {
-          failed(thrown(e), '音频更换失败');
+          failed(thrown(e), 'audioFailed');
           return null;
         },
       );
@@ -112,13 +115,13 @@ export function useMmdImport(onImported: () => void): MmdImport {
         (r) => {
           setRunning(false);
           if (r.ok) {
-            setNote({ ok: true, text: media.bgm === 'pick' ? `已为「${r.action.title}」更换音频` : `已移除「${r.action.title}」的音频` });
+            setNote({ ok: true, text: i18next.t(media.bgm === 'pick' ? 'mmd:note.audioChanged' : 'mmd:note.audioRemoved', { title: r.action.title }) });
             onImported();
-          } else if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), '音频更换失败');
+          } else if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), 'audioFailed');
         },
         (e: unknown) => {
           setRunning(false);
-          failed(thrown(e), '音频更换失败');
+          failed(thrown(e), 'audioFailed');
         },
       );
   };

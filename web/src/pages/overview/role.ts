@@ -1,4 +1,6 @@
 import { isoToMs, type WireDiagState } from '../../domain';
+import { labelTable } from '../../features/labelTable';
+import i18next from '../../i18n';
 
 /** The role band's live line, from /diag/state: what she looks at, what her body does, what observation reads. */
 export interface RoleNow {
@@ -13,25 +15,12 @@ export interface RoleNow {
 }
 
 /** spatial.py TICK_TYPES and character_state.py DOING keys. */
-const DOING: Readonly<Record<string, string>> = {
-  idle: '待着',
-  observe: '看着窗口',
-  short_walk: '走动',
-  sit: '坐着',
-  sitting: '坐着',
-  hold_window_edge: '扶着窗边',
-  climb_window_top: '待在窗顶',
-  relax: '放松',
-  think: '想事情',
-  wait: '等着',
-  sleep: '睡觉',
-};
+const DOING: Readonly<Record<string, string>> = labelTable(
+  ['idle', 'observe', 'short_walk', 'sit', 'sitting', 'hold_window_edge', 'climb_window_top', 'relax', 'think', 'wait', 'sleep'] as const,
+  (id) => i18next.t(`overview:role.doing.${id}`),
+);
 
-const SOURCES: ReadonlyArray<[keyof WireDiagState['context']['sources'], string]> = [
-  ['window_text', '窗口文字'],
-  ['screenshots', '截图'],
-  ['page_text', '浏览器'],
-];
+const SOURCES = ['window_text', 'screenshots', 'page_text'] as const satisfies ReadonlyArray<keyof WireDiagState['context']['sources']>;
 
 export function roleOf(d: Pick<WireDiagState, 'context' | 'behavior' | 'observation' | 'body'>): RoleNow {
   const run = d.behavior?.running?.[0]?.type ?? d.body?.activity ?? null;
@@ -40,7 +29,7 @@ export function roleOf(d: Pick<WireDiagState, 'context' | 'behavior' | 'observat
   return {
     app: d.context?.window?.app ?? null,
     doing: run == null ? null : (DOING[run] ?? null),
-    sources: src ? SOURCES.filter(([k]) => src[k] === 'connected').map(([, v]) => v) : [],
+    sources: src ? SOURCES.filter((k) => src[k] === 'connected').map((k) => i18next.t(`overview:role.source.${k}`)) : [],
     last_at: ok ? isoToMs(ok.at) : null,
   };
 }

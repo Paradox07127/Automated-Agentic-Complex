@@ -1,6 +1,7 @@
 // 今天 view types, the work-memory (L1 / L2 / L3) views, and the fallbacks built from today's existing reads.
 import type { MemoryDaysResponse, MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
 import { ellipsize, secToMs, unhidden, type Session } from '../../domain';
+import i18next from '../../i18n';
 import { uuidOf } from '../tasks/board';
 import { codeCounts, nextReminder, reminderTime } from './briefModel';
 import type { OverviewSnapshot } from './load';
@@ -51,10 +52,16 @@ export function summaryText(snap: OverviewSnapshot, now: number, codingOn: boole
   const code = codeCounts(snap);
   const next = nextReminder(snap.reminders, now);
   const parts = [
-    !codingOn ? '' : code.total ? `今天 ${code.total} 个智能体会话${code.done ? `，已完成 ${code.done} 个` : ''}` : '今天还没有智能体会话',
-    next ? `下一条提醒 ${reminderTime(next.due_at, now)} ${next.title}` : '',
+    !codingOn
+      ? ''
+      : code.total
+        ? code.done
+          ? i18next.t('overview:summary.sessionsDone', { count: code.total, done: code.done })
+          : i18next.t('overview:summary.sessions', { count: code.total })
+        : i18next.t('overview:summary.noSessions'),
+    next ? i18next.t('overview:summary.nextReminder', { time: reminderTime(next.due_at, now), title: next.title }) : '',
   ].filter(Boolean);
-  return parts.length ? `${parts.join('；')}。` : null;
+  return parts.length ? i18next.t('overview:summary.line', { text: parts.join(i18next.t('overview:summary.sep')) }) : null;
 }
 
 export type WireSessionSummary = MemorySessionsResponse['sessions'][number];
@@ -121,11 +128,11 @@ export function timelineFromDay(episodes: readonly DayEpisode[], segments: WireD
       const sel = reg?.task_id ?? `ses:${uuidOf(s.session_id) ?? s.session_id}`;
       const t1 = s.ended_at == null ? now : secToMs(s.ended_at);
       const source = reg?.target === 'codex' || reg?.id.startsWith('codex:') ? 'codex' : 'claude';
-      put({ id: `seg:${s.session_id}`, t0: secToMs(s.started_at), t1, title: short(reg?.title ?? `${p.name} 会话`), source, taskId: reg?.task_id ?? null, open: { sel }, origin: 'segment' });
+      put({ id: `seg:${s.session_id}`, t0: secToMs(s.started_at), t1, title: short(reg?.title ?? i18next.t('overview:summary.projectSession', { name: p.name })), source, taskId: reg?.task_id ?? null, open: { sel }, origin: 'segment' });
     }
     for (const o of p.own) {
       const reg = sessions.find((x) => x.id === o.session_id);
-      put({ id: `own:${o.session_id}`, t0: secToMs(o.started_at), t1: secToMs(o.updated_at), title: short(o.title ?? reg?.title ?? '智能体会话'), source: 'own', taskId: reg?.task_id ?? null, open: { sel: reg?.task_id ?? o.session_id }, origin: 'segment' });
+      put({ id: `own:${o.session_id}`, t0: secToMs(o.started_at), t1: secToMs(o.updated_at), title: short(o.title ?? reg?.title ?? i18next.t('overview:summary.agentSession')), source: 'own', taskId: reg?.task_id ?? null, open: { sel: reg?.task_id ?? o.session_id }, origin: 'segment' });
     }
   }
   for (const c of convs) {

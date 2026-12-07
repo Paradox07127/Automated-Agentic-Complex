@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { getBridge, type MotionPlaylist, type PlaylistState } from '../../bridge';
 import type { Toast } from '../../features/character/feedback';
 import { hostReason } from '../../features/character/labels';
+import i18next from '../../i18n';
 
 const EMPTY: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
 const IDLE: PlaylistState = { playing: false, index: null, id: null };
 
-const failed = (what: string, toast: Toast) => (e: unknown) => {
+const failed = (what: 'readFailed' | 'saveFailed' | 'stopFailed' | 'playFailed', toast: Toast) => (e: unknown) => {
   const code = (e as { code?: string } | null)?.code;
-  toast(`${what}未完成：${code === 'not_implemented' ? '当前版本暂不支持' : code === 'character_changed' ? hostReason(code) : '角色渲染进程无响应'}`, { severity: 'danger' });
+  const reason =
+    code === 'not_implemented' ? i18next.t('features:character.notSupported') : code === 'character_changed' ? hostReason(code) : i18next.t('features:character.rendererNoResponse');
+  toast(i18next.t(`mmd:setlist.${what}`, { reason }), { severity: 'danger' });
 };
 
 export interface Setlist {
@@ -49,7 +52,7 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
         if (!live) return;
         setSaved(l);
         setRead(character);
-      }, failed('读取 MMD 列表', toast));
+      }, failed('readFailed', toast));
     return () => {
       live = false;
     };
@@ -77,7 +80,7 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
       .character.setPlaylist(character, next)
       .catch((e: unknown) => {
         if (n === last.current) setSaved(before);
-        failed('修改 MMD 列表', toast)(e);
+        failed('saveFailed', toast)(e);
       });
   };
   // Her new order fills her places in the list; the ids she lacks keep theirs, her added ones go last.
@@ -102,12 +105,12 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
     setSpeed: (speed) => save({ ...saved, speed }),
     toggle: () =>
       void (now.playing
-        ? getBridge().avatar.stopPlaylist().then(poll, failed('停止连播', toast))
+        ? getBridge().avatar.stopPlaylist().then(poll, failed('stopFailed', toast))
         : getBridge()
             .avatar.playPlaylist()
             .then((r) => {
-              if (!r.ok) toast(r.reason === 'empty' ? '无法开始连播：列表中无舞蹈' : '无法开始连播：角色进程未接受请求', { severity: 'danger' });
+              if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
               poll();
-            }, failed('连播', toast))),
+            }, failed('playFailed', toast))),
   };
 }

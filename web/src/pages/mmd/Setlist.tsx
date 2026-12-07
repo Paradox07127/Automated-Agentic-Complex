@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import type { MotionPlaylist } from '../../bridge';
 import { gameClips } from '../../design/gameClips.generated';
 import { Btn, SecHead } from '../../ui';
@@ -8,10 +9,10 @@ import type { Setlist as SetlistState } from './useSetlist';
 import styles from './Setlist.module.css';
 
 const LOOPS = [
-  { value: 'off', label: '不循环' },
-  { value: 'one', label: '单曲' },
-  { value: 'all', label: '全部' },
-];
+  { value: 'off', key: 'setlist.noLoop' },
+  { value: 'one', key: 'setlist.one' },
+  { value: 'all', key: 'setlist.all' },
+] as const;
 const SPEEDS = [
   { value: '0.5', label: '0.5×' },
   { value: '1', label: '1×' },
@@ -52,6 +53,7 @@ function Playing() {
 
 /** 演出列表：舞蹈库下面她的一节。连播 / 停止一个黄键，循环、速度两个分段开关；下面是排好的曲目行，拖动或 ◀ ▶ 排序、移出。 */
 export function Setlist({ who, cards, list, blocked }: SetlistProps) {
+  const { t } = useTranslation(['mmd', 'common', 'features']);
   const [drag, setDrag] = useState<number | null>(null);
   const off = blocked;
   const { items, now } = list;
@@ -77,36 +79,36 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
   };
 
   return (
-    <section className={styles.band} aria-label="MMD 列表" data-playlist="">
-      <SecHead title="演出列表" right={<span className={styles.who}>{who}</span>} />
+    <section className={styles.band} aria-label={t('setlist.aria')} data-playlist="">
+      <SecHead title={t('setlist.title')} right={<span className={styles.who}>{who}</span>} />
       <div className={styles.plate} data-theme="dark">
         <div className={styles.ctl}>
           <YellowKey
-            label={now.playing ? '停止' : '连播'}
+            label={now.playing ? t('common:actions.stop') : t('setlist.playAll')}
             icon={now.playing ? 'stop' : 'play'}
             disabled={off != null || (!now.playing && items.length === 0)}
-            disabledReason={off ?? '请先将舞蹈加入列表'}
+            disabledReason={off ?? t('setlist.addFirst')}
             onClick={list.toggle}
           />
-          <GameSeg variant="setting" label="循环" caption="循环" options={LOOPS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
-          <GameSeg variant="setting" label="连播速度" caption="速度" options={SPEEDS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={String(list.speed)} onChange={(v) => list.setSpeed(Number(v) as MotionPlaylist['speed'])} />
+          <GameSeg variant="setting" label={t('setlist.loop')} caption={t('setlist.loop')} options={LOOPS.map((o) => ({ value: o.value, label: t(o.key), disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
+          <GameSeg variant="setting" label={t('setlist.speedLabel')} caption={t('setlist.speed')} options={SPEEDS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={String(list.speed)} onChange={(v) => list.setSpeed(Number(v) as MotionPlaylist['speed'])} />
         </div>
       <div className={styles.strip}>
         <div className={styles.sum}>
           <span>
-            <span className="num">{items.length}</span> 项 │ 共 <span className="num">{total.toFixed(1)}</span> s
+            <Trans t={t} i18nKey="setlist.sum" values={{ n: items.length, total: total.toFixed(1) }} components={{ num: <span className="num" /> }} />
           </span>
           <i className={styles.ln} aria-hidden="true" />
           {now.playing && now.index != null && (
             <span role="status">
-              桌面正在播放第 <span className="num">{now.index + 1}</span> 项
+              <Trans t={t} i18nKey="setlist.playing" values={{ n: now.index + 1 }} components={{ num: <span className="num" /> }} />
             </span>
           )}
         </div>
         {cards.length === 0 ? (
-          <p className={styles.ghost}>列表为空：点击舞蹈库中已同步舞蹈右侧的 ＋ 添加</p>
+          <p className={styles.ghost}>{t('setlist.empty')}</p>
         ) : (
-          <ol className={styles.track} aria-label="演出曲目">
+          <ol className={styles.track} aria-label={t('setlist.tracks')}>
             {cards.map((c, i) => {
               const on = now.playing && now.id === c.id;
               return (
@@ -135,14 +137,14 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
                   {on && <Playing />}
                   {c.durationS != null && <span className={styles.d}>{`${c.durationS.toFixed(1)} s`}</span>}
                   <span className={styles.mv}>
-                    <Btn variant="text" size="sm" dense label="前移" disabled={off != null || i === 0} disabledReason={off ?? '已位于首位'} onClick={() => list.move(i, -1)}>
+                    <Btn variant="text" size="sm" dense label={t('setlist.earlier')} disabled={off != null || i === 0} disabledReason={off ?? t('setlist.first')} onClick={() => list.move(i, -1)}>
                       ◀
                     </Btn>
-                    <Btn variant="text" size="sm" dense label="后移" disabled={off != null || i === items.length - 1} disabledReason={off ?? '已位于末位'} onClick={() => list.move(i, 1)}>
+                    <Btn variant="text" size="sm" dense label={t('setlist.later')} disabled={off != null || i === items.length - 1} disabledReason={off ?? t('setlist.last')} onClick={() => list.move(i, 1)}>
                       ▶
                     </Btn>
                     <Btn variant="text" size="sm" dense disabled={off != null} disabledReason={off ?? ''} onClick={() => list.put(items.filter((x) => x !== c.id))}>
-                      移出
+                      {t('setlist.takeOut')}
                     </Btn>
                   </span>
                 </li>

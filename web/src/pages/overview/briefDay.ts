@@ -1,6 +1,8 @@
 // 每日简报的统计：GET /brief/day 一次读回一天；做完了、在做、提醒、观察日报等列表仍读各自原有的接口。
 import { get } from '../../bridge/agentd';
 import type { WireBriefError } from '../../domain/wire';
+import { labelTable } from '../../features/labelTable';
+import i18next from '../../i18n';
 
 /** 决定简报显示哪些块的开关，各对应设置里的一行。 */
 export type BriefSwitch = 'scr' | 'read' | 'shot' | 'code' | 'agent' | 'voice';
@@ -78,40 +80,46 @@ export interface ItemMeta {
   name: string;
   /** 名字下的一行说明。 */
   src: string;
-  unit: string;
   kind?: 'min' | 'sec' | 'usd';
   /** 要其中任一个开关开着；空数组表示不需要开关。 */
   need: BriefSwitch[];
 }
 
-export const ITEMS: Record<BriefItemId, ItemMeta> = {
-  done: { name: '已完成任务', src: '已完成任务与交付产物', unit: '', need: ['agent', 'code'] },
-  err: { name: '异常', src: '任务与智能体会话中的异常记录', unit: '', need: ['agent', 'code'] },
-  turn: { name: '对话轮次', src: '与角色的对话往返轮数', unit: '轮', need: [] },
-  line: { name: '角色发言', src: '回复、主动触发及交互回应的总句数', unit: '句', need: [] },
-  fg: { name: '在电脑前', src: '前台使用时长（不含离开时段）', unit: '', kind: 'min', need: ['scr'] },
-  say: { name: '主动发言', src: '角色主动发起交互的次数', unit: '次', need: [] },
-  motion: { name: '动作播放', src: '角色在桌面上播放的动作次数', unit: '次', need: [] },
-  touch: { name: '互动触碰', src: '摸头、脸颊交互、拖动与快捷轮盘', unit: '次', need: [] },
-  voice: { name: '语音输出', src: '语音合成播放总时长', unit: '', kind: 'sec', need: ['voice'] },
-  mem: { name: '新增记忆', src: '写入记忆库的事实条目', unit: '条', need: [] },
-  cost: { name: '模型用量费用（按记账日）', src: '对话、执行内核与记忆整理消耗', unit: '', kind: 'usd', need: [] },
-  code: { name: '智能体会话', src: 'Claude Code、Codex 会话数', unit: '个', need: ['code'] },
-  shot: { name: '屏幕截图', src: '屏幕识读附带的截图数量', unit: '张', need: ['shot'] },
-  mask: { name: '发送前脱敏', src: '发送给模型前已脱敏处理的字段数', unit: '处', need: ['scr', 'shot'] },
-  rem: { name: '提醒事项', src: '已触发的提醒次数', unit: '个', need: [] },
-};
-
 export const ITEM_ORDER: BriefItemId[] = ['done', 'err', 'turn', 'line', 'fg', 'say', 'motion', 'touch', 'voice', 'mem', 'cost', 'code', 'shot', 'mask', 'rem'];
 
-export const SWITCH_LABEL: Record<BriefSwitch, string> = {
-  scr: '屏幕感知',
-  read: '窗口文字与网页正文',
-  shot: '屏幕识读附带截图',
-  code: '读取智能体会话',
-  agent: '派发任务与定时任务',
-  voice: '语音输出',
+const META: Record<BriefItemId, Pick<ItemMeta, 'kind' | 'need'>> = {
+  done: { need: ['agent', 'code'] },
+  err: { need: ['agent', 'code'] },
+  turn: { need: [] },
+  line: { need: [] },
+  fg: { kind: 'min', need: ['scr'] },
+  say: { need: [] },
+  motion: { need: [] },
+  touch: { need: [] },
+  voice: { kind: 'sec', need: ['voice'] },
+  mem: { need: [] },
+  cost: { kind: 'usd', need: [] },
+  code: { need: ['code'] },
+  shot: { need: ['shot'] },
+  mask: { need: ['scr', 'shot'] },
+  rem: { need: [] },
 };
+
+export const ITEMS: Record<BriefItemId, ItemMeta> = labelTable(ITEM_ORDER, (id) => ({
+  ...META[id],
+  name: i18next.t(`overview:items.${id}.name`),
+  src: i18next.t(`overview:items.${id}.src`),
+}));
+
+const COUNTED = ['turn', 'line', 'say', 'motion', 'touch', 'mem', 'code', 'shot', 'mask', 'rem'] as const;
+const counted = (id: BriefItemId): id is (typeof COUNTED)[number] => (COUNTED as readonly string[]).includes(id);
+
+/** The unit after an item's count; '' for an item read as time or money. */
+export const unitOf = (id: BriefItemId, n: number): string => (counted(id) ? i18next.t(`overview:items.unit.${id}`, { count: n }) : '');
+
+export const SWITCH_LABEL: Record<BriefSwitch, string> = labelTable(['scr', 'read', 'shot', 'code', 'agent', 'voice'] as const, (id) =>
+  id === 'scr' ? i18next.t('plugins:screen_awareness') : id === 'agent' ? i18next.t('plugins:personal_agent') : i18next.t(`overview:switch.${id}`),
+);
 
 export const DEFAULT_PINS: BriefItemId[] = ['done', 'err', 'turn', 'fg', 'say', 'cost'];
 /** 星标的项关着时，读数带按这个顺序补够 6 个；这些项都不要开关。 */

@@ -1,6 +1,8 @@
 import type { PendingItem } from '../../domain';
+import { labelTable } from '../../features/labelTable';
+import i18next from '../../i18n';
 
-export const KIND_LABEL: Record<PendingItem['kind'], string> = { approval: '审批', question: '提问', review: '复核' };
+export const KIND_LABEL: Record<PendingItem['kind'], string> = labelTable(['approval', 'question', 'review'] as const, (k) => i18next.t(`overview:pending.kind.${k}`));
 
 /** One request's identity: a card keyed by it starts with fresh decision state and buttons when the request changes. */
 export const requestKey = (item: PendingItem) => `${item.kind}:${item.id}:${item.generation}`;

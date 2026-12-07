@@ -2,16 +2,18 @@
 // 做完了、聊了什么、观察日报和已提醒的提醒是折叠段，默认收起；有出错时自动打开。
 // 读数点开它数的那些：出错是这一天的出错列表，其余去各自的页面或页签。
 import { useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { dayKey, formatClock } from '../../domain';
 import { toCanonical } from '../../domain/ids';
 import { secToMs } from '../../domain/units';
 import type { WireBriefError } from '../../domain/wire';
 import type { Task } from '../../domain/work';
+import i18next from '../../i18n';
 import { Btn, Empty, Fold, InfoTip, Region, Row, SecHead, Sheet } from '../../ui';
 import { useDevMode } from '../../shell/devMode';
 import { BriefsSec } from '../observe/BriefsSec';
 import { useBriefs } from '../observe/useBriefs';
-import { ITEMS, readouts, type ItemMeta } from './briefDay';
+import { ITEMS, readouts, unitOf, type BriefItemId } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
 import type { Reminder } from './load';
 import type { DayConv } from './loadBrief';
@@ -37,7 +39,9 @@ export interface OverviewTabProps extends BriefTabProps {
 }
 
 /** A readout in its item's unit: min as h/m, sec as m, usd as $. */
-function amount(meta: ItemMeta, v: number): ReactNode {
+function amount(id: BriefItemId, v: number): ReactNode {
+  const meta = ITEMS[id];
+  const unit = unitOf(id, v);
   if (meta.kind === 'min') {
     const h = Math.floor(v / 60);
     const m = Math.round(v % 60);
@@ -45,19 +49,21 @@ function amount(meta: ItemMeta, v: number): ReactNode {
   }
   if (meta.kind === 'sec') return <>{Math.round(v / 60)}<small>m</small></>;
   if (meta.kind === 'usd') return <><small>$</small>{v.toFixed(2)}</>;
-  return <>{+v.toFixed(1)}{meta.unit && <small>{meta.unit}</small>}</>;
+  return <>{+v.toFixed(1)}{unit && <small>{unit}</small>}</>;
 }
 
 /** The same amount as plain text, for the ⓘ. */
-function amountText(meta: ItemMeta, v: number): string {
+function amountText(id: BriefItemId, v: number): string {
+  const meta = ITEMS[id];
+  const unit = unitOf(id, v);
   if (meta.kind === 'min') {
     const h = Math.floor(v / 60);
     const m = Math.round(v % 60);
-    return h ? `${h} 小时 ${String(m).padStart(2, '0')} 分` : `${m} 分`;
+    return h ? i18next.t('overview:ov.hm', { h, m: String(m).padStart(2, '0') }) : i18next.t('overview:ov.m', { m });
   }
-  if (meta.kind === 'sec') return `${Math.round(v / 60)} 分`;
+  if (meta.kind === 'sec') return i18next.t('overview:ov.m', { m: Math.round(v / 60) });
   if (meta.kind === 'usd') return `$${v.toFixed(2)}`;
-  return `${+v.toFixed(1)}${meta.unit ? ` ${meta.unit}` : ''}`;
+  return `${+v.toFixed(1)}${unit ? ` ${unit}` : ''}`;
 }
 
 function Panel({ title, count, right, nav, children }: { title: string; count?: number | undefined; right?: ReactNode; nav?: string; children: ReactNode }) {
@@ -71,6 +77,7 @@ function Panel({ title, count, right, nav, children }: { title: string; count?: 
 
 /** The daily observation brief of the day before `date`, folded to its three counts: open, the counts and first detail; 看全文 opens the list. */
 function ObsBrief({ date }: { date: string }) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const b = useBriefs();
   const [open, setOpen] = useState(false);
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
@@ -81,17 +88,17 @@ function ObsBrief({ date }: { date: string }) {
       <Fold
         id="obs"
         variant="head"
-        label="前一日观察日报"
-        summary={r ? `记录 ${r.observed_details.length} │ 问题 ${r.recurring_problems.length} │ 建议 ${r.next_steps.length}` : undefined}
+        label={t('obs.label')}
+        summary={r ? t('obs.summary', { details: r.observed_details.length, problems: r.recurring_problems.length, steps: r.next_steps.length }) : undefined}
         autoOpen={b.list.isError}
-        right={<Btn size="sm" variant="text" onClick={() => setOpen(true)}>查看全文 ›</Btn>}
+        right={<Btn size="sm" variant="text" onClick={() => setOpen(true)}>{t('obs.full')}</Btn>}
       >
-        <Region q={b.list} what="观察日报" reserve={{ rows: 3 }} isEmpty={() => !r} empty={{ text: '前一日无观察日报' }}>
+        <Region q={b.list} what={t('obs.what')} reserve={{ rows: 3 }} isEmpty={() => !r} empty={{ text: t('obs.empty') }}>
           {() =>
             r && (
               <>
                 <div className={s.yb}>
-                  {([[r.observed_details.length, '观察记录'], [r.recurring_problems.length, '反复问题'], [r.next_steps.length, '建议步骤']] as const).map(([n, k]) => (
+                  {([[r.observed_details.length, t('obs.details')], [r.recurring_problems.length, t('obs.problems')], [r.next_steps.length, t('obs.steps')]] as const).map(([n, k]) => (
                     <div key={k}>
                       <b className="num">{n}</b>
                       <span>{k}</span>
@@ -109,7 +116,7 @@ function ObsBrief({ date }: { date: string }) {
         </Region>
       </Fold>
       {open && (
-        <Sheet open title="观察日报" width={480} onClose={() => setOpen(false)}>
+        <Sheet open title={t('obs.what')} width={480} onClose={() => setOpen(false)}>
           <BriefsSec no="01" />
         </Sheet>
       )}
@@ -117,25 +124,19 @@ function ObsBrief({ date }: { date: string }) {
   );
 }
 
-/** Each error kind's word, and the title of a row without one. */
-const ERR_KIND: Record<WireBriefError['kind'], [string, string]> = {
-  task: ['任务', '未命名任务'],
-  run: ['角色进程', '角色运行失败'],
-  turn: ['对话', '该轮对话未能完成'],
-  session: ['智能体会话', '智能体会话出错'],
-};
-
 /** The day's 出错, the very `/brief/day` errors the readout counts, newest first: a row opens its task, else its turn in
  *  诊断 › 对话轮次; a task's row with a trace also opens that trace. A coding session has nowhere to open. */
 export function ErrorSheet({ errors, isToday, go, onClose }: { errors: WireBriefError[] | undefined; isToday: boolean; go: Go; onClose: () => void }) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const dev = useDevMode();
   return (
-    <Sheet open title="异常记录" width={480} onClose={onClose}>
-      <Region q={{ status: errors ? 'success' : 'pending', data: errors && [...errors].sort((a, b) => b.at - a.at) }} what="异常记录" reserve={{ rows: 3 }} empty={{ text: isToday ? '今日无异常记录' : '当日无异常记录' }}>
+    <Sheet open title={t('errors.title')} width={480} onClose={onClose}>
+      <Region q={{ status: errors ? 'success' : 'pending', data: errors && [...errors].sort((a, b) => b.at - a.at) }} what={t('errors.title')} reserve={{ rows: 3 }} empty={{ text: t(isToday ? 'errors.emptyToday' : 'errors.emptyDay') }}>
         {(list) => (
           <div className={s.rows}>
             {list.map((e) => {
-              const [kind, untitled] = ERR_KIND[e.kind];
+              const kind = t(`errors.kind.${e.kind}`);
+              const untitled = t(`errors.untitled.${e.kind}`);
               const trace = e.trace_id ?? e.turn_id;
               const open: NavTarget | null = e.task_id ? { page: 'tasks', sel: toCanonical(e.task_id) } : dev && trace ? { page: 'diag', tab: 'turns', turn: trace } : null;
               return (
@@ -156,7 +157,7 @@ export function ErrorSheet({ errors, isToday, go, onClose }: { errors: WireBrief
                   />
                   {dev && e.task_id && trace && (
                     <Btn size="sm" variant="text" onClick={() => go({ page: 'diag', tab: 'turns', turn: trace })}>
-                      对话轮次 ›
+                      {t('common:nav.chatTurns')} ›
                     </Btn>
                   )}
                 </div>
@@ -169,11 +170,12 @@ export function ErrorSheet({ errors, isToday, go, onClose }: { errors: WireBrief
   );
 }
 
-const KIND: Record<'self' | 'reply' | 'miss', string> = { self: '主动', reply: '回你', miss: '没回' };
-
-const reminderRow = (r: Reminder) => <Row key={r.id} height="compact" title={r.title} sub={r.triggered ? '已提醒' : '未到时间'} right={<span className="num">{formatClock(r.due_at)}</span>} />;
+const reminderRow = (r: Reminder) => (
+  <Row key={r.id} height="compact" title={r.title} sub={i18next.t(r.triggered ? 'overview:ov.reminded' : 'overview:ov.notDue')} right={<span className="num">{formatClock(r.due_at)}</span>} />
+);
 
 export function OverviewTab(p: OverviewTabProps) {
+  const { t } = useTranslation(['overview', 'common', 'plugins']);
   const { day, isToday } = p;
   const sw = day.switches;
   const work = sw.agent || sw.code;
@@ -187,12 +189,12 @@ export function OverviewTab(p: OverviewTabProps) {
   const foldPast = p.reminders.length > 3 && past.length > 0;
   return (
     <div className={s.ov} data-tab="ov">
-      <Panel title={isToday ? '今日摘要' : '当日摘要'} right={p.line?.origin === 'local' ? `${isToday ? '今日' : '当日'}数据汇总，非角色生成日报` : undefined}>
+      <Panel title={t(isToday ? 'ov.summaryToday' : 'ov.summaryDay')} right={p.line?.origin === 'local' ? t(isToday ? 'ov.localToday' : 'ov.localDay') : undefined}>
         <p className={s.line} data-selectable="">
-          {p.line === undefined ? '—' : (p.line?.text ?? '当日尚无日报')}
+          {p.line === undefined ? '—' : (p.line?.text ?? t('ov.noLine'))}
         </p>
       </Panel>
-      <ul className={s.band} aria-label="读数">
+      <ul className={s.band} aria-label={t('ov.readouts')}>
         {ids.map((id) => {
           const meta = ITEMS[id];
           const it = day.items[id];
@@ -200,11 +202,11 @@ export function OverviewTab(p: OverviewTabProps) {
           const link = p.links[id];
           return (
             <li key={id} className={s.ro} data-item={id} data-err={(id === 'err' && it.today > 0) || undefined}>
-              {link && <button type="button" className={s.hit} aria-label={`${meta.name} ${amountText(meta, it.today)}，${link.to}`} onClick={link.open} />}
-              <span className={`${s.v} num`}>{amount(meta, it.today)}</span>
+              {link && <button type="button" className={s.hit} aria-label={t('ov.readoutAria', { name: meta.name, amount: amountText(id, it.today), to: link.to })} onClick={link.open} />}
+              <span className={`${s.v} num`}>{amount(id, it.today)}</span>
               <span className={s.k}>
                 <span className={s.kn}>{meta.name}</span>
-                {diff != null && <InfoTip label={`${meta.name}：与近 7 日均值对比`}>{`较近 7 日均值${diff < 0 ? '少' : '多'} ${amountText(meta, Math.abs(diff))}`}</InfoTip>}
+                {diff != null && <InfoTip label={t('ov.compareLabel', { name: meta.name })}>{t(diff < 0 ? 'ov.compareLess' : 'ov.compareMore', { amount: amountText(id, Math.abs(diff)) })}</InfoTip>}
               </span>
             </li>
           );
@@ -218,13 +220,13 @@ export function OverviewTab(p: OverviewTabProps) {
               <Fold
                 id="done"
                 variant="head"
-                label="已完成"
+                label={t('common:status.completed')}
                 count={p.done?.length}
                 rows={p.done?.length}
                 autoOpen={!!p.done?.some((x) => x.failed)}
-                summary={latest && <>最近：{latest.task.title || '未命名任务'} <span className="num">{formatClock(latest.task.updated_at)}</span></>}
+                summary={latest && <>{t('ov.latest', { title: latest.task.title || t('ov.untitledTask') })} <span className="num">{formatClock(latest.task.updated_at)}</span></>}
               >
-                <Region q={{ status: p.done ? 'success' : 'pending', data: p.done }} what="已完成任务" reserve={{ rows: 3 }} empty={{ text: isToday ? '今日尚无已完成任务' : '当日无已完成任务' }}>
+                <Region q={{ status: p.done ? 'success' : 'pending', data: p.done }} what={t('ov.doneWhat')} reserve={{ rows: 3 }} empty={{ text: t(isToday ? 'ov.doneEmptyToday' : 'ov.doneEmptyDay') }}>
                   {(rows) => (
                     <div className={s.rows}>
                       {rows.map(({ task, failed }) => (
@@ -232,8 +234,8 @@ export function OverviewTab(p: OverviewTabProps) {
                           key={task.id}
                           height="compact"
                           category="mission"
-                          title={task.title || '未命名任务'}
-                          sub={`${task.source === 'role' ? '角色任务' : '智能体任务'}${failed ? ' │ 出错' : ''}`}
+                          title={task.title || t('ov.untitledTask')}
+                          sub={`${t(task.source === 'role' ? 'ov.roleTask' : 'ov.agentTask')}${failed ? ` │ ${t('common:status.error')}` : ''}`}
                           right={<span className="num">{formatClock(task.updated_at)}</span>}
                           data-err={failed || undefined}
                           onClick={() => p.onTask(task.id)}
@@ -249,13 +251,13 @@ export function OverviewTab(p: OverviewTabProps) {
             <Fold
               id="convs"
               variant="head"
-              label={isToday ? '今日对话' : '当日对话'}
+              label={t(isToday ? 'ov.convsToday' : 'ov.convsDay')}
               count={p.convs?.length}
               rows={p.convs?.length}
               autoOpen={p.convs === null}
-              summary={lastConv && <>最近：{lastConv.title} <span className="num">{formatClock(lastConv.turns[0]?.t0 ?? lastConv.updated_at)}</span></>}
+              summary={lastConv && <>{t('ov.latest', { title: lastConv.title })} <span className="num">{formatClock(lastConv.turns[0]?.t0 ?? lastConv.updated_at)}</span></>}
             >
-              <Region q={{ status: p.convs === undefined ? 'pending' : p.convs ? 'success' : 'error', data: p.convs ?? undefined, error: p.convs === null ? new Error('未能读取对话记录') : undefined }} what="对话" reserve={{ rows: 3 }} empty={{ text: '无对话记录' }}>
+              <Region q={{ status: p.convs === undefined ? 'pending' : p.convs ? 'success' : 'error', data: p.convs ?? undefined, error: p.convs === null ? new Error(t('ov.convsError')) : undefined }} what={t('common:nav.chat')} reserve={{ rows: 3 }} empty={{ text: t('ov.convsEmpty') }}>
                 {(rows) => (
                   <div className={s.rows}>
                     {rows.map((c) => (
@@ -265,10 +267,10 @@ export function OverviewTab(p: OverviewTabProps) {
                         title={c.title}
                         sub={
                           <>
-                            <span className="num">{formatClock(c.turns[0]?.t0 ?? c.updated_at)}</span> │ <span className="num">{c.turns.length}</span> 轮
+                            <span className="num">{formatClock(c.turns[0]?.t0 ?? c.updated_at)}</span> │ <Trans t={t} i18nKey="ov.turns" count={c.turns.length} components={{ num: <span className="num" /> }} />
                           </>
                         }
-                        right="打开 ›"
+                        right={t('ov.open')}
                         onClick={() => p.goPage({ page: 'chat', conv: c.id })}
                       />
                     ))}
@@ -280,37 +282,37 @@ export function OverviewTab(p: OverviewTabProps) {
         </div>
         <div className={s.col}>
           {isToday && work && p.running && <div className={s.pn} data-nav-target="running">{p.running}</div>}
-          <Panel title="提醒" count={p.reminders.length} nav="reminders">
+          <Panel title={t('ov.reminders')} count={p.reminders.length} nav="reminders">
             {p.reminders.length ? (
               <div className={s.rows}>
                 {(foldPast ? ahead : p.reminders).map(reminderRow)}
                 {foldPast && (
-                  <Fold id="reminded" label="已提醒" count={past.length} summary={past.map((r) => `${r.title} ${formatClock(r.due_at)}`).join(' │ ')}>
+                  <Fold id="reminded" label={t('ov.reminded')} count={past.length} summary={past.map((r) => `${r.title} ${formatClock(r.due_at)}`).join(' │ ')}>
                     <div className={s.rows}>{past.map(reminderRow)}</div>
                   </Fold>
                 )}
               </div>
             ) : (
-              <Empty inline title={isToday ? '今日无提醒事项' : '当日无提醒事项'} />
+              <Empty inline title={t(isToday ? 'ov.remindersEmptyToday' : 'ov.remindersEmptyDay')} />
             )}
           </Panel>
           {sw.read ? (
             <ObsBrief date={day.date} />
           ) : (
-            <Panel title={isToday ? '角色今日发言' : '角色当日发言'} right={<Btn size="sm" variant="text" onClick={() => p.go('char')}>查看角色动态 ›</Btn>}>
+            <Panel title={t(isToday ? 'ov.herToday' : 'ov.herDay')} right={<Btn size="sm" variant="text" onClick={() => p.go('char')}>{t('ov.herMore')}</Btn>}>
               {her ? (
                 <div className={s.said}>
                   <p data-selectable="">{her.text}</p>
                   <footer>
                     <span className={s.kind} data-kind={her.kind}>
-                      {KIND[her.kind]}
+                      {t(`ov.kind.${her.kind}`)}
                     </span>
                     <span className="num">{formatClock(her.at * 1000)}</span>
                     <span>{her.note}</span>
                   </footer>
                 </div>
               ) : (
-                <Empty inline title={isToday ? '今日尚未发言' : '当日未见发言'} />
+                <Empty inline title={t(isToday ? 'ov.herEmptyToday' : 'ov.herEmptyDay')} />
               )}
             </Panel>
           )}

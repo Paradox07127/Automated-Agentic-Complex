@@ -1,0 +1,448 @@
+{
+  "listSep": "、",
+  "listComma": "、",
+  "page": {
+    "tabsLabel": "日報タブ",
+    "tabTime": "時間",
+    "prevDay": "前日",
+    "nextDay": "翌日",
+    "backLimit_other": "さかのぼれるのは最大 {{count}} 日です",
+    "latestDay": "最新の日付です",
+    "today": "今日",
+    "refreshFailed": "更新失敗",
+    "lostUnauthorized": "バックグラウンドサービスがアクセスを拒否しました",
+    "lostNoResponse": "バックグラウンドサービスが応答しません",
+    "offlineTitle": "バックグラウンドサービス",
+    "offlineReason": "{{lost}}。以下は {{time}} に読み込んだキャッシュです",
+    "reread": "再読み込み",
+    "refreshed": "データを更新しました",
+    "stillOffline": "バックグラウンドサービスにまだ接続できません。前回読み込んだデータを表示しています",
+    "restarting": "バックグラウンドサービスを再起動しています…",
+    "restartFailed": "バックグラウンドサービスを再起動できませんでした。アプリを再起動してください",
+    "runningOff": "「タスクとスケジュール」と「エージェントセッション」が設定でOFFのため、実行中のオペレータータスク・エージェントセッション・定期タスクはここに表示されません。",
+    "gateOff": "設定で「日報」がOFFのため、その日の作業はまとめられず、新しい作業記録も作られません。"
+  },
+  "dnd": {
+    "label": "サイレント",
+    "min30": "30分",
+    "hour1": "1時間",
+    "morning": "明朝7時まで",
+    "custom": "時間を指定…",
+    "meeting": "会議中",
+    "pauseObserve": "観察を1時間停止",
+    "now": "すぐ",
+    "dialogTitle": "サイレントの時間",
+    "needMinutes": "先に分数を入力してください",
+    "start": "サイレント開始",
+    "minutes": "分"
+  },
+  "pause": {
+    "observe": "観察停止中",
+    "quiet": "サイレント",
+    "meeting": "サイレント │ 会議中",
+    "left": "残り <num>{{left}}</num> 分 │ <num>{{time}}</num> に再開",
+    "manual": "手動で再開するまで",
+    "resume": "今すぐ再開"
+  },
+  "links": {
+    "her": "{{name}}のこの日の動向を見る",
+    "herNoName": "オペレーターのこの日の動向を見る",
+    "done": "タスク履歴を見る",
+    "err": "エラー一覧を見る",
+    "turn": "会話へ",
+    "fg": "時間タブへ",
+    "mem": "記憶へ",
+    "cost": "診断の利用量へ",
+    "code": "タスクへ"
+  },
+  "actionBand": {
+    "label": "よく使う操作",
+    "quickInput": "クイック入力"
+  },
+  "items": {
+    "done": {
+      "name": "完了したタスク",
+      "src": "完了したタスクと成果物"
+    },
+    "err": {
+      "name": "エラー",
+      "src": "タスクとエージェントセッションのエラー記録"
+    },
+    "turn": {
+      "name": "会話ターン",
+      "src": "オペレーターとの会話の往復数"
+    },
+    "line": {
+      "name": "オペレーターの発言",
+      "src": "返答・自発的な発言・触れ合いへの反応の合計"
+    },
+    "fg": {
+      "name": "PC前",
+      "src": "操作していた時間（離席を除く）"
+    },
+    "say": {
+      "name": "自発的な発言",
+      "src": "オペレーターから話しかけた回数"
+    },
+    "motion": {
+      "name": "モーション再生",
+      "src": "オペレーターがデスクトップで再生したモーション数"
+    },
+    "touch": {
+      "name": "触れ合い",
+      "src": "なでなで・ほっぺつまみ・ドラッグ・クイックメニュー"
+    },
+    "voice": {
+      "name": "音声出力",
+      "src": "音声合成の再生時間の合計"
+    },
+    "mem": {
+      "name": "新しい記憶",
+      "src": "記憶に書き込まれた事実"
+    },
+    "cost": {
+      "name": "モデル利用料（課金日別）",
+      "src": "会話・AIエンジン・記憶整理での消費"
+    },
+    "code": {
+      "name": "エージェントセッション",
+      "src": "Claude Code・Codex のセッション数"
+    },
+    "shot": {
+      "name": "スクリーンショット",
+      "src": "画面読み取りに添付したスクリーンショット数"
+    },
+    "mask": {
+      "name": "送信前のマスキング",
+      "src": "モデルへ送る前にマスクした項目数"
+    },
+    "rem": {
+      "name": "リマインダー",
+      "src": "通知されたリマインダーの数"
+    },
+    "unit": {
+      "turn_other": "ターン",
+      "line_other": "文",
+      "say_other": "回",
+      "motion_other": "回",
+      "touch_other": "回",
+      "mem_other": "件",
+      "code_other": "件",
+      "shot_other": "枚",
+      "mask_other": "箇所",
+      "rem_other": "件"
+    }
+  },
+  "switch": {
+    "read": "ウィンドウの文字とWebページ本文",
+    "shot": "画面読み取りのスクリーンショット",
+    "code": "エージェントセッションの読み取り",
+    "voice": "音声出力"
+  },
+  "ov": {
+    "hm": "{{h}}時間{{m}}分",
+    "m": "{{m}}分",
+    "summaryToday": "今日の要約",
+    "summaryDay": "この日の要約",
+    "localToday": "今日のデータのまとめです。オペレーターが書いた日報ではありません",
+    "localDay": "この日のデータのまとめです。オペレーターが書いた日報ではありません",
+    "noLine": "この日の日報はまだありません",
+    "readouts": "数値",
+    "readoutAria": "{{name}} {{amount}}、{{to}}",
+    "compareLabel": "{{name}}：直近7日平均との比較",
+    "compareLess": "直近7日平均より {{amount}} 少ない",
+    "compareMore": "直近7日平均より {{amount}} 多い",
+    "latest": "最新：{{title}}",
+    "untitledTask": "無題のタスク",
+    "doneWhat": "完了したタスク",
+    "doneEmptyToday": "今日完了したタスクはまだありません",
+    "doneEmptyDay": "この日に完了したタスクはありません",
+    "roleTask": "オペレータータスク",
+    "agentTask": "エージェントタスク",
+    "convsToday": "今日の会話",
+    "convsDay": "この日の会話",
+    "convsError": "会話の記録を読み込めませんでした",
+    "convsEmpty": "会話の記録はありません",
+    "turns_other": "<num>{{count}}</num> ターン",
+    "open": "開く ›",
+    "reminders": "リマインダー",
+    "reminded": "通知済み",
+    "notDue": "まだ時間前",
+    "remindersEmptyToday": "今日のリマインダーはありません",
+    "remindersEmptyDay": "この日のリマインダーはありません",
+    "herToday": "オペレーターの今日の発言",
+    "herDay": "オペレーターのこの日の発言",
+    "herMore": "オペレーターの動向を見る ›",
+    "herEmptyToday": "今日はまだ発言していません",
+    "herEmptyDay": "この日の発言はありません",
+    "kind": {
+      "self": "自発",
+      "reply": "返答",
+      "miss": "未返答"
+    }
+  },
+  "obs": {
+    "label": "前日の観察レポート",
+    "summary": "記録 {{details}} │ 問題 {{problems}} │ 提案 {{steps}}",
+    "full": "全文を見る ›",
+    "what": "観察レポート",
+    "empty": "前日の観察レポートはありません",
+    "details": "観察記録",
+    "problems": "繰り返す問題",
+    "steps": "提案ステップ"
+  },
+  "errors": {
+    "title": "エラー記録",
+    "emptyToday": "今日のエラー記録はありません",
+    "emptyDay": "この日のエラー記録はありません",
+    "kind": {
+      "task": "タスク",
+      "run": "オペレータープロセス",
+      "turn": "会話",
+      "session": "エージェントセッション"
+    },
+    "untitled": {
+      "task": "無題のタスク",
+      "run": "オペレーターの実行に失敗",
+      "turn": "この会話ターンは完了しませんでした",
+      "session": "エージェントセッションのエラー"
+    }
+  },
+  "detail": {
+    "item": "項目",
+    "hourly": "時間ごとの推移",
+    "today": "今日",
+    "day": "この日",
+    "avg": "平均",
+    "yesterday": "昨日",
+    "dayBefore": "前日",
+    "full": "一覧に表示できるのは最大6項目です。先に1つ外してください",
+    "unpin": "一覧から外す：{{name}}",
+    "pin": "一覧に追加：{{name}}",
+    "trendAria": "{{name}}の時間ごとの推移",
+    "off_other": "ほかに <num>{{count}}</num> 項目は集計されていません。次のスイッチがOFFのためです：{{list}}",
+    "sort": "並べ替え",
+    "compare": "比較",
+    "sortDefault": "デフォルト",
+    "sortUp": "平均より上",
+    "sortDown": "平均より下",
+    "avg7": "直近7日平均"
+  },
+  "her": {
+    "barsAria": "{{label}}：{{rows}}",
+    "times_other": "{{count}} 回",
+    "kind": {
+      "self": "自発",
+      "miss": "自発 │ 未返答",
+      "reply": "返答"
+    },
+    "touch": {
+      "pat": "なでなで",
+      "pinch": "ほっぺつまみ",
+      "drag": "ドラッグ",
+      "wheel": "クイックメニュー"
+    },
+    "aria": "オペレーターの動向",
+    "chartLabel": "1時間ごとの発言数と状態の推移",
+    "chartName": "発言",
+    "chartUnit": "文 / 時間",
+    "energy": "元気",
+    "mood": "気分",
+    "tip_other": "発言 {{count}} 文",
+    "lineUnit_other": "文",
+    "timesUnit_other": "回",
+    "linesBig": "発言 │ 自発 {{self}}",
+    "motionTop": "モーション │ 最多：{{label}}",
+    "linesToday": "今日の発言",
+    "linesDay": "この日の発言",
+    "allInChat": "会話ですべて見る",
+    "why": "自発的に話した理由",
+    "whySub": "計 {{total}} 回 │ 返答あり {{replied}} 回",
+    "topMotions": "よく再生したモーション",
+    "memUnit_other": "件",
+    "memAvg": "直近7日平均 {{avg}} 件",
+    "tools": "ツール実行",
+    "toolsSub": "変更ファイル {{files}} │ 実行 {{h}} h {{m}} m │ 確認 {{asked}} 回",
+    "desk": "デスクトップでの行動"
+  },
+  "time": {
+    "chartLabel": "1時間ごとのPC前の分数",
+    "chartUnit": "分 / 時間",
+    "remMark_other": "リマインダー {{count}} 件",
+    "tip_other": "PC前 {{count}} 分",
+    "away": "離席",
+    "longest": "最長の連続",
+    "longestFrom": "最長の連続 │ {{time}} から",
+    "todayTimeline": "今日のタイムライン",
+    "dayTimeline": "{{m}}月{{d}}日のタイムライン",
+    "shotQuota": "スクリーンショット上限",
+    "shots_other": "枚",
+    "shotsOf_other": "/ {{limit}} 枚",
+    "maskSub_other": "箇所 │ 平均 {{avg}}",
+    "replied": "自発的な発言への返答",
+    "repliedOf_other": "/ {{count}} 回",
+    "apps": "アプリ",
+    "appsAria": "アプリの割合：{{list}}",
+    "minutes_other": "{{count}} 分",
+    "sites": "Webサイト"
+  },
+  "running": {
+    "state": {
+      "runningTool": "ツール実行中",
+      "inProgress": "進行中",
+      "thinking": "思考中",
+      "compacting": "コンテキスト整理中",
+      "subagent": "サブタスク実行中",
+      "awaitingApproval": "承認待ち",
+      "awaitingInput": "回答待ち",
+      "idle": "待機",
+      "working": "実行中"
+    },
+    "justStarted": "開始直後",
+    "quote": "「{{text}}」",
+    "noReply": "まだ返答がありません",
+    "minutesAgo_other": "<num>{{count}}</num> 分前",
+    "turnNo": "<num>{{n}}</num> ターン目",
+    "convLabel": "会話「{{title}}」、会話ページへ",
+    "withdrawn": "取り下げたタスク",
+    "roleMeta": "オペレータータスク │ {{what}}",
+    "steps": "ステップ <num>{{done}}/{{total}}</num>",
+    "taskLabel": "オペレータータスク「{{title}}」、{{state}}、タスクの詳細を開く",
+    "sessionTask": "{{agent}} │ {{title}}、{{state}}、タスクの詳細を開く",
+    "sessionGo": "{{agent}} │ {{title}}、{{state}}、エージェントセッションへ",
+    "convs": "会話 <num>{{n}}</num>",
+    "agents": "エージェント <num>{{n}}</num>",
+    "schedules": "定期タスク",
+    "schedulesOn": "定期タスク │ <num>{{n}}</num> 件有効",
+    "what": "進行中の作業",
+    "noSessions": "現在エージェントセッションはありません",
+    "more_other": "ほか {{count}} 件",
+    "restAria": "その他の進行中タスク"
+  },
+  "pending": {
+    "kind": {
+      "approval": "承認",
+      "question": "質問",
+      "review": "レビュー"
+    },
+    "empty": "現在未対応の項目はありません",
+    "urgent": "緊急",
+    "rowAria": "{{title}}、{{kind}}",
+    "paper": "未対応：{{title}}",
+    "unverified": "▲ 未検証",
+    "review": "レビューへ"
+  },
+  "act": {
+    "approved": "承認済み",
+    "approvedSession": "承認済み（このセッション）",
+    "denied": "拒否済み",
+    "allowed": "許可済み",
+    "allowedChat": "許可済み（この会話）",
+    "answered": "回答済み",
+    "line": "{{text}}：{{title}}",
+    "conflict": "{{what}}：別の場所で更新されていたため、再読み込みしました",
+    "failed": "{{what}}に失敗しました：{{reason}}",
+    "what": {
+      "decide": "決定の送信",
+      "answer": "回答の送信",
+      "seen": "セッションの既読化",
+      "jump": "ターミナルへの切り替え",
+      "snooze": "リマインダーの延期",
+      "complete": "リマインダーの完了",
+      "cancel": "リマインダーの取り消し",
+      "pause": "一時停止",
+      "resume": "再開",
+      "copy": "コピー",
+      "terminal": "ターミナルでの実行",
+      "recheck": "AIエンジンの確認"
+    },
+    "jumped": "ターミナルに切り替えました：{{agent}} │ {{title}}",
+    "snoozed_other": "{{count}} 分延期しました",
+    "canceled": "リマインダーを取り消しました",
+    "observePaused": "観察を1時間停止しました",
+    "quietOn": "サイレントにしました",
+    "meetingOn": "サイレントにしました │ 会議中",
+    "observeResumed": "観察を再開しました",
+    "quietOff": "サイレントを解除しました",
+    "copied": "コピーしました：{{value}}",
+    "ranInTerminal": "ターミナルでコマンドを実行しました：{{value}}。ログイン後に「再確認」を押してください",
+    "rechecked": "AIエンジンの確認が完了しました"
+  },
+  "err": {
+    "client": "アプリがこの操作を完了しませんでした",
+    "offline": "バックグラウンドサービスとの接続が切れました",
+    "refused": "アプリがこのリクエストを拒否しました",
+    "unfinished": "アプリがこのリクエストを完了しませんでした",
+    "unauthorized": "バックグラウンドサービスがアクセスを拒否しました",
+    "notFound": "バックグラウンドサービスに対象が見つかりません",
+    "badRequest": "バックグラウンドサービスがこのリクエストを受け付けません",
+    "unavailable": "バックグラウンドサービスのこの機能は現在使用できません",
+    "server": "バックグラウンドサービスのエラー（{{status}}）"
+  },
+  "load": {
+    "reviewSource": "オペレータータスク │ {{title}}",
+    "unreadable": "返答を読み取れません",
+    "runsFailed": "実行記録を読み込めませんでした：{{reason}}",
+    "codeFailed": "エージェントの記録を読み込めませんでした：{{reason}}",
+    "otherApp": "その他",
+    "tomorrow": "明日 {{time}}"
+  },
+  "summary": {
+    "sessions_other": "今日のエージェントセッションは {{count}} 件",
+    "sessionsDone_other": "今日のエージェントセッションは {{count}} 件、うち {{done}} 件完了",
+    "noSessions": "今日はまだエージェントセッションがありません",
+    "nextReminder": "次のリマインダーは {{time}} {{title}}",
+    "sep": "。",
+    "line": "{{text}}。",
+    "projectSession": "{{name}} のセッション",
+    "agentSession": "エージェントセッション"
+  },
+  "role": {
+    "doing": {
+      "idle": "のんびり中",
+      "observe": "ウィンドウを見ている",
+      "short_walk": "歩く",
+      "sit": "座っている",
+      "sitting": "座っている",
+      "hold_window_edge": "窓の縁につかまっている",
+      "climb_window_top": "窓の上にいる",
+      "relax": "くつろいでいる",
+      "think": "考えごと中",
+      "wait": "待っている",
+      "sleep": "眠っている"
+    },
+    "source": {
+      "window_text": "ウィンドウの文字",
+      "screenshots": "スクリーンショット",
+      "page_text": "ブラウザー"
+    }
+  },
+  "timeline": {
+    "source": {
+      "role": "オペレータータスク",
+      "own": "依頼したセッション",
+      "app": "前面アプリ",
+      "web": "Webサイト"
+    },
+    "origin": {
+      "l1": "セッション要約",
+      "episode": "アクティビティ",
+      "segment": "エージェント記録",
+      "conv": "会話記録"
+    },
+    "now": "現在",
+    "entryAria": "{{span}} {{source}} {{title}}、詳細を見る",
+    "goal": "目標",
+    "did": "実施内容",
+    "noRecord": "記録なし",
+    "outcome": "結果",
+    "noOutcome": "結果はまだありません",
+    "nextSteps": "次のステップ",
+    "today": "今日のタイムライン",
+    "what": "タイムライン",
+    "empty": "この日のアクティビティ記録はありません",
+    "showAll_other": "{{count}} 件をすべて表示",
+    "episode": "アクティビティ",
+    "episodeGone": "このアクティビティはもう存在しません"
+  }
+}
