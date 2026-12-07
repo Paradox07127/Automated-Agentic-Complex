@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { collectErrors } from './shots.ts';
-import { A1, T1 } from '../../src/mock/fixtures/ids';
-import { CODE_FAILED, CODE_REVIEW } from '../../src/mock/tasks';
+import { A1, CODE_FAILED, CODE_REVIEW, T1 } from '../../src/mock/fixtures/ids';
 
 const open = (page: Page, hash: string) => page.goto(`main.html#${hash}${hash.includes('?') ? '&' : '?'}still=1`);
 
