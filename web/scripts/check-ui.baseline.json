@@ -780,9 +780,6 @@
   "src/ui/Btn.tsx": {
     "btn": 1
   },
-  "src/ui/CharacterArt.tsx": {
-    "color": 2
-  },
   "src/ui/CountBadge.module.css": {
     "space": 6,
     "radius": 2
@@ -1048,10 +1045,6 @@
   },
   "src/ui/game/PowerState.module.css": {
     "space": 1
-  },
-  "src/ui/game/PowerState.tsx": {
-    "space": 6,
-    "radius": 1
   },
   "src/ui/game/RailCell.module.css": {
     "fontPx": 2
