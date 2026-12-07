@@ -1,5 +1,6 @@
 // One schedule (MissionInfoNode): ON/OFF, the trigger on the location line, the last run; her proposal as a paper, the
 // failed last run as a red band, the next run as the TimerNode band, the instruction and what it uses.
+import { Trans, useTranslation } from 'react-i18next';
 import type { Schedule } from '../../domain/schedules';
 import { Btn, Pill, SecHead, Switch } from '../../ui';
 import { MicroLabel } from '../../ui/game';
@@ -24,9 +25,12 @@ export interface ScheduleDetailProps {
 const SCOPE_ERR = new Set(['scope_expired', 'scope_revoked', 'unknown_scope', 'scope_changed']);
 
 export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, onDecline, onOpenJob, onGoChat }: ScheduleDetailProps) {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const proposal = s.created_from === 'agent_proposal' && s.accepted_at == null;
   const scope = s.scope_id ? scopes?.find((x) => x.id === s.scope_id) : null;
-  const t = s.trigger;
+  const tr = s.trigger;
+  const tool = tr.kind === 'session_done' ? (tr.target === 'codex' ? 'Codex' : tr.target === 'claude' ? 'Claude Code' : t('form.agentTool')) : '';
+  const expires = scope ? new Date(scope.expires) : null;
   return (
     <>
       <div className={styles.head}>
@@ -39,34 +43,31 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
           {proposal ? (
             <Pill size="lg">
               <span aria-hidden="true">□</span>
-              未启用
+              {t('common:status.disabled')}
             </Pill>
           ) : (
-            <Switch size="compact" label={`启用「${s.title}」`} checked={s.enabled} onChange={onToggle} />
+            <Switch size="compact" label={t('schedule.toggle', { title: s.title })} checked={s.enabled} onChange={onToggle} />
           )}
         </div>
         <div className={styles.where}>
           <Pin />
-          <span>
-            {triggerText(t)}
-            {s.created_from === 'agent_proposal' ? ' │ 由角色建议生成' : ''}
-          </span>
+          <span>{s.created_from === 'agent_proposal' ? t('schedule.proposed', { trigger: triggerText(tr) }) : triggerText(tr)}</span>
         </div>
         <div className={styles.meta}>
           {s.last_run_at != null ? (
             <span>
-              上次 <b>{dayText(s.last_run_at, now)}</b>
+              <Trans t={t} i18nKey="schedule.last" values={{ when: dayText(s.last_run_at, now) }} components={{ b: <b /> }} />
               {s.last_job_id && (
                 <>
                   {' │ '}
                   <Btn size="sm" variant="text" onClick={() => onOpenJob(`job:${s.last_job_id}`)}>
-                    查看该次任务
+                    {t('schedule.openJob')}
                   </Btn>
                 </>
               )}
             </span>
           ) : (
-            <span>尚未运行</span>
+            <span>{t('schedule.neverRun')}</span>
           )}
         </div>
         <div className={styles.sep} />
@@ -74,18 +75,18 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
       <div className={styles.scroll}>
         {proposal && (
           <div className={paper.paper} data-depth="" data-theme="light">
-            <h4>角色建议：{triggerText(t)} {s.title}</h4>
-            <p>启用后将按计划自动执行{scope ? `，并读取「${scope.label}」` : ''}。</p>
+            <h4>{t('schedule.proposal.title', { trigger: triggerText(tr), title: s.title })}</h4>
+            <p>{scope ? t('schedule.proposal.bodyScope', { scope: scope.label }) : t('schedule.proposal.body')}</p>
             <div className={paper.btns}>
               <Btn size="sm" variant="primary" onClick={() => onToggle(true)}>
-                启用
+                {t('schedule.proposal.enable')}
               </Btn>
               <Btn size="sm" variant="secondary" onClick={onDecline}>
-                忽略
+                {t('schedule.proposal.ignore')}
               </Btn>
               <span className={paper.sp} />
               <Btn size="sm" variant="text" onClick={onEdit}>
-                编辑后再启用
+                {t('schedule.proposal.editFirst')}
               </Btn>
             </div>
           </div>
@@ -94,12 +95,12 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
           <div className={page.tipsR} role="status">
             <Warn />
             <span>
-              <b>上次运行失败</b>
-              <small>{scheduleError(s.last_error) ?? '上次执行未能成功提交，请重试或前往诊断页查看详情'}</small>
+              <b>{t('schedule.lastFailed')}</b>
+              <small>{scheduleError(s.last_error) ?? t('schedule.lastFailedNote')}</small>
             </span>
             {SCOPE_ERR.has(s.last_error) && (
               <Btn size="sm" variant="ghost" onClick={onEdit}>
-                重新选择资料
+                {t('schedule.repick')}
               </Btn>
             )}
           </div>
@@ -109,37 +110,35 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
             <Clock size={22} />
             <span>
               {s.next_run_at != null ? (
-                <>
-                  下一次 <b>{dayText(s.next_run_at, now)}</b>
-                </>
-              ) : t.kind === 'session_done' ? (
-                `下一次：${t.target === 'codex' ? 'Codex' : t.target === 'claude' ? 'Claude Code' : '智能体工具'}${t.project ? ` 在 ${t.project}` : ''} 的会话结束时`
+                <Trans t={t} i18nKey="schedule.next" values={{ when: dayText(s.next_run_at, now) }} components={{ b: <b /> }} />
+              ) : tr.kind === 'session_done' ? (
+                tr.project ? t('editor.next.sessionIn', { tool, project: tr.project }) : t('editor.next.session', { tool })
               ) : (
-                '下一次 —'
+                t('schedule.nextNone')
               )}
             </span>
             {s.next_run_at != null && (
               <span className={styles.r}>
-                剩余 <b className="num">{spanText(s.next_run_at - now)}</b>
+                <Trans t={t} i18nKey="schedule.left" values={{ left: spanText(s.next_run_at - now) }} components={{ b: <b className="num" /> }} />
               </span>
             )}
           </div>
         )}
         <p className={styles.desc}>{s.instruction}</p>
-        <SecHead title="关联配置" />
+        <SecHead title={t('schedule.config')} />
         <div className={styles.kv}>
           <div>
-            <span>授权资料</span>
-            <b className="num">{s.scope_id ? (scope?.label ?? (scopes ? '原授权当前不可用' : '—')) : '未关联资料范围'}</b>
-            <em className="num">{scope ? `${new Date(scope.expires).getMonth() + 1}.${new Date(scope.expires).getDate()} 到期` : ''}</em>
+            <span>{t('editor.scope')}</span>
+            <b className="num">{s.scope_id ? (scope?.label ?? (scopes ? t('schedule.scopeGone') : '—')) : t('editor.noScope')}</b>
+            <em className="num">{expires ? t('schedule.expires', { month: expires.getMonth() + 1, day: expires.getDate() }) : ''}</em>
           </div>
           <div>
-            <span>关联对话</span>
-            <b>{s.conversation_id ? `「${convTitle(s.conversation_id) ?? '对话'}」` : '独立定时任务'}</b>
+            <span>{t('editor.conv')}</span>
+            <b>{s.conversation_id ? t('schedule.conv', { title: convTitle(s.conversation_id) ?? t('common:nav.chat') }) : t('editor.noConv')}</b>
             <em>
               {s.conversation_id && (
                 <Btn size="sm" variant="text" onClick={() => onGoChat(s.conversation_id!)}>
-                  打开
+                  {t('common:actions.open')}
                 </Btn>
               )}
             </em>

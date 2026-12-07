@@ -1,9 +1,11 @@
 // One task's detail (MissionInfoNode): kind, title and state plate, the yellow location line, times; then failure, queue,
 // result, the decision papers inside the step she waits on, the coding session's last lines, 产物 and the continue note.
 import { useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { formatClock, formatDuration, isCodingReview, isReviewableDelivery, type PendingItem, type Question, type Task } from '../../domain';
 import { verifyText } from '../../domain/errorText';
+import PROTOCOL from '../../features/approval/protocolWords.json';
 import { useDeliveryVisibility } from '../../features/delivery';
 import { RejectBox } from '../../features/task';
 import { Btn, Field, Fold, Pill, SecHead, Spinner, type PillProps } from '../../ui';
@@ -38,7 +40,7 @@ const CHIP: Record<'wait' | 'run' | 'done' | 'err' | 'off', [NonNullable<PillPro
 function askAnswer(q: Question, v: Verdict): Record<string, string[]> {
   const item = q.questions[0];
   const labels = item ? item.options.map((o) => o.label) : q.options;
-  const pick = v === 'allow_session' ? 'allow_session' : (labels.find((l) => (v === 'allow' ? /允许/.test(l) && !/都/.test(l) : /拒绝/.test(l))) ?? (v === 'allow' ? '允许' : '拒绝'));
+  const pick = v === 'allow_session' ? 'allow_session' : (labels.find((l) => (v === 'allow' ? /允许/.test(l) && !/都/.test(l) : /拒绝/.test(l))) ?? PROTOCOL.answers[v]);
   return { [item?.id ?? '']: [pick] };
 }
 
@@ -55,6 +57,7 @@ export interface TaskDetailProps {
 }
 
 export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote }: TaskDetailProps) {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const view = desk.view!;
   const actions = desk.actions!;
   const extras = useTaskExtras(task, false, desk.retry, 1).data;
@@ -79,51 +82,51 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
   const end = endState(task, view);
   const code = task.source === 'code';
   // A role grant is keyed by the run's conversation when it has one (interactions.py), else by the run.
-  const scopeLabel = (a: AskItem) => (code ? '当前会话均允许' : a.kind === 'question' && a.conversation_id ? '当前对话均允许' : '当前任务均允许');
+  const scopeLabel = (a: AskItem) => t(code ? 'detail.scope.session' : a.kind === 'question' && a.conversation_id ? 'detail.scope.conv' : 'detail.scope.task');
 
   const decide = (a: AskItem, v: Verdict, mode?: string) => {
     if (a.kind === 'approval') void actions.approve([a.id], v, mode);
     else void actions.answer(a, askAnswer(a, v));
   };
-  const mouseOnly = () => desk.push('危险操作仅支持鼠标点击「批准」；回车键不会触发批准');
+  const mouseOnly = () => desk.push(t('detail.mouseOnly'));
   const papers: ReactNode[] = [
     // One yellow button: a question's 提交 first, then the first approval, then the review.
     ...asks.map((a, i) => <ApprovalPaper key={a.id} item={a} kernelName={desk.kernel.data ?? undefined} scopeLabel={scopeLabel(a)} onDecide={(v, m) => decide(a, v, m)} onMouseOnly={mouseOnly} quiet={i > 0 || questions.length > 0} />),
     ...questions.map((q) => <QuestionPaper key={q.id} question={q} now={desk.now} onAnswer={(ans) => void actions.answer(q, ans)} onCancel={() => void actions.cancelQuestion(q)} />),
   ];
   const first = asks[0] ?? questions[0];
-  const decision = first ? { title: first.title, note: asks.length ? '待批准 │ 当前步骤已暂停' : '待回答 │ 当前步骤已暂停', papers } : null;
+  const decision = first ? { title: first.title, note: asks.length ? t('detail.decision.approval') : t('detail.decision.question'), papers } : null;
 
   const chip: { k: keyof typeof CHIP; text: string } = eff === 'waiting'
-    ? { k: 'wait', text: asks.length ? '待批准' : review || codeReview ? '待复核' : questions.length ? '待回答' : '待处理' }
+    ? { k: 'wait', text: t(asks.length ? 'common:status.awaitingApproval' : review || codeReview ? 'board.awaitingReview' : questions.length ? 'common:status.awaitingAnswer' : 'common:status.pending') }
     : ended
       ? { k: end.err ? 'err' : end.shape === 'ok' ? 'done' : 'off', text: end.text }
       : task.status === 'queued'
-        ? { k: 'off', text: '排队中' }
-        : { k: 'run', text: '进行中' };
+        ? { k: 'off', text: t('rows.queued') }
+        : { k: 'run', text: t('common:status.inProgress') };
   const conv = task.conversation_id;
   const where = code ? (
     <span>
-      {task.agent ?? '智能体'} │ 智能体会话{task.cwd ? <> │ <span className="num">{task.cwd}</span></> : null}
+      {t('detail.whereCode', { agent: task.agent ?? t('detail.agent') })}{task.cwd ? <> │ <span className="num">{task.cwd}</span></> : null}
     </span>
   ) : (
     <span>
-      {who} │ 角色任务 │{' '}
+      {who} │ {t('rows.roleTask')} │{' '}
       {conv ? (
         <>
-          来自对话{' '}
+          {t('detail.fromConv')}{' '}
           <Btn size="sm" variant="text" onClick={() => onGoChat(conv)}>
-            「{convTitle(conv) ?? '对话'}」
+            {t('detail.convTitle', { title: convTitle(conv) ?? t('common:nav.chat') })}
           </Btn>
         </>
       ) : (
-        '独立任务'
+        t('detail.standalone')
       )}
     </span>
   );
   const endAt = stoppedAt ?? task.ended_at ?? (ended ? task.updated_at : null);
   const v = task.verify ?? null;
-  const checkText = v ? `${verifyText(v)}${v.exit_code != null ? ` │ 退出码 ${v.exit_code}` : ''}` : '';
+  const checkText = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
   const summary = task.summary?.replace(/^(?:\s*\[(?:int(?:ent)?|motion|point):[^\]\r\n]{1,200}\])+\s*/, '');
 
   return (
@@ -148,18 +151,18 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
         <div className={styles.meta}>
           {ended && endAt != null ? (
             <span>
-              <b>{dayText(endAt, desk.now)}</b> {end.text === '已完成' || end.text === '已接受' ? '已完成' : end.text}
+              <Trans t={t} i18nKey="detail.ended" values={{ when: dayText(endAt, desk.now), state: end.done ? t('common:status.completed') : end.text }} components={{ b: <b /> }} />
             </span>
           ) : task.started_at != null ? (
             <span>
-              <b>{formatClock(task.started_at)}</b> 开始
+              <Trans t={t} i18nKey="detail.started" values={{ time: formatClock(task.started_at) }} components={{ b: <b /> }} />
             </span>
           ) : (
-            <span>尚未开始</span>
+            <span>{t('detail.notStarted')}</span>
           )}
           {task.started_at != null && (
             <span>
-              {ended ? '总耗时' : '已耗时'} <b>{formatDuration((endAt ?? desk.now) - task.started_at)}</b>
+              <Trans t={t} i18nKey={ended ? 'detail.total' : 'detail.elapsed'} values={{ time: formatDuration((endAt ?? desk.now) - task.started_at) }} components={{ b: <b /> }} />
             </span>
           )}
         </div>
@@ -181,22 +184,22 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
         )}
         {stopped && (
           <p className={styles.desc} data-dim="" role="status">
-            已停止 │ <span className="num">{endAt != null ? formatClock(endAt) : '—'}</span> │ 已写入的文件将保留，无法继续执行此任务
+            <Trans t={t} i18nKey="detail.stopped" values={{ time: endAt != null ? formatClock(endAt) : '—' }} components={{ num: <span className="num" /> }} />
           </p>
         )}
         {task.status === 'interrupted' && (
           <p className={styles.desc} data-dim="" role="status">
-            后台服务重启时已中断 │ <span className="num">{endAt != null ? formatClock(endAt) : '—'}</span>
+            <Trans t={t} i18nKey="detail.interrupted" values={{ time: endAt != null ? formatClock(endAt) : '—' }} components={{ num: <span className="num" /> }} />
           </p>
         )}
         {task.status === 'queued' && (
           <div className={styles.timer}>
             <Clock size={22} />
-            <span>排队中：等待当前前台任务结束后自动开始</span>
+            <span>{t('detail.queued')}</span>
           </div>
         )}
         {summary && (
-          <section className={styles.res} aria-label="任务结果">
+          <section className={styles.res} aria-label={t('detail.result')}>
             <MessageText text={summary} />
           </section>
         )}
@@ -205,25 +208,25 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
         {codeLive && session?.own && (
           <>
             <SecHead
-              title="会话"
+              title={t('detail.session')}
               right={
                 lines.isError ? (
                   <Btn size="sm" variant="text" onClick={() => void lines.refetch()}>
-                    重试
+                    {t('common:actions.retry')}
                   </Btn>
                 ) : (
-                  '最近 6 行 │ 完整输出请在终端中查看'
+                  t('detail.lastLines')
                 )
               }
             />
-            <pre className={styles.logs}>{lines.isError ? '未能读取会话输出' : lines.data == null ? <><Spinner label="正在读取会话输出" /> 正在读取会话输出…</> : lines.data.length ? lines.data.slice(-6).map((l) => `› ${l}`).join('\n') : '尚无输出'}</pre>
+            <pre className={styles.logs}>{lines.isError ? t('detail.linesFailed') : lines.data == null ? <><Spinner label={t('detail.linesLoading')} /> {t('detail.linesLoadingText')}</> : lines.data.length ? lines.data.slice(-6).map((l) => `› ${l}`).join('\n') : t('detail.noOutput')}</pre>
             <div className={styles.send}>
-              <Field label="给智能体会话发消息" placeholder="向该会话发送补充指令…" value={msg} onChange={setMsg} />
-              <Btn size="sm" variant="ghost" disabled={!msg.trim()} disabledReason="请先输入发送内容" onClick={async () => {
+              <Field label={t('detail.sendLabel')} placeholder={t('detail.sendPlaceholder')} value={msg} onChange={setMsg} />
+              <Btn size="sm" variant="ghost" disabled={!msg.trim()} disabledReason={t('detail.sendEmpty')} onClick={async () => {
                 const sent = msg;
                 if (await actions.onTask(task)({ kind: 'send_session', text: sent.trim() })) setMsg((m) => (m === sent ? '' : m));
               }}>
-                发送
+                {t('detail.send')}
               </Btn>
             </div>
           </>
@@ -231,12 +234,12 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
         <Steps steps={steps} decision={decision} folded={ended && eff !== 'failed'} />
         {v && !codeReview && (v.output_tail || v.exit_code != null) && (
           v.output_tail ? (
-            <Fold variant="head" id="check" label="检查" right={checkText}>
+            <Fold variant="head" id="check" label={t('detail.check')} right={checkText}>
               <pre className={styles.logs}>{v.output_tail}</pre>
             </Fold>
           ) : (
-            <section aria-label="检查">
-              <SecHead title="检查" right={checkText} />
+            <section aria-label={t('detail.check')}>
+              <SecHead title={t('detail.check')} right={checkText} />
             </section>
           )
         )}
@@ -256,8 +259,8 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
         )}
         {note && (
           <div className={paper.paper} data-depth="" data-theme="light" data-task-note="">
-            <h4>{ended ? '补充说明并继续执行' : '向任务补充说明'}</h4>
-            <p>{ended ? '角色将结合以下补充说明，从中断位置继续执行该任务。' : '角色收到以下补充说明后将据此调整执行。'}</p>
+            <h4>{ended ? t('detail.note.endedTitle') : t('detail.note.title')}</h4>
+            <p>{ended ? t('detail.note.endedBody') : t('detail.note.body')}</p>
             <RejectBox
               mode="continue"
               kernelName={desk.kernel.data ?? undefined}

@@ -48,6 +48,8 @@ export const MIGRATED = [
   'src/pages/character',
   'src/pages/settings',
   'src/pages/diag',
+  'src/pages/tasks',
+  'src/pages/home',
 ];
 
 /** Files under MIGRATED left in Chinese: demo data (as `*.demos.ts(x)` files are), and words other code matches as they are —
@@ -77,6 +79,8 @@ const UNMIGRATED = [
   // Matches the row names of the `full` demo's process history (src/bridge/fake/demos/diag.ts).
   'src/pages/diag/useProcSamples.ts',
   'src/pages/settings/demos.ts',
+  'src/pages/tasks/route.ts',
+  'src/pages/home/route.ts',
   'src/pages/character/modSettingsTable.ts',
   'src/pages/character/profileLabels.ts',
   'src/pages/character/voiceSamples.ts',

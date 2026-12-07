@@ -1,6 +1,7 @@
 // 新建 requests: a role task is a background job, a coding task an own session.
 import { post } from '../../bridge/agentd';
 import { ellipsize } from '../../domain';
+import i18next from '../../i18n';
 import type { CreateDraft, CreateKind } from './CreateForm';
 
 /** workspace.py _relative: a relative POSIX path, no backslash and no empty, `.` or `..` part; the form takes four text formats. */
@@ -11,20 +12,20 @@ const sectionsOf = (s: string) => s.split(/[、,，;；\n]+/).map((x) => x.trim(
 /** Why the draft cannot be sent yet; null when it can. */
 export function draftProblem(d: CreateDraft, canPick: boolean): string | null {
   if (d.kind === 'code') {
-    if (!canPick) return '当前客户端环境不支持原生目录选择';
-    if (!d.cwd) return '请先选择工作目录';
-    return d.brief.trim() ? null : '请填写任务要求';
+    if (!canPick) return i18next.t('tasks:create.noPicker');
+    if (!d.cwd) return i18next.t('tasks:create.noDir');
+    return d.brief.trim() ? null : i18next.t('tasks:create.noBrief');
   }
-  if (!d.title.trim()) return '请填写任务标题';
-  if (!d.brief.trim()) return '请填写任务要求';
+  if (!d.title.trim()) return i18next.t('tasks:create.noTitle');
+  if (!d.brief.trim()) return i18next.t('tasks:create.noBrief');
   const artifact = d.artifact.trim();
-  if (artifact && !artifactOk(artifact)) return '预期产物须为相对路径，支持 .md、.txt、.csv 或 .json';
-  if (!artifact && sectionsOf(d.sections).length > 0) return '请先填写预期产物路径';
+  if (artifact && !artifactOk(artifact)) return i18next.t('tasks:create.badArtifact');
+  if (!artifact && sectionsOf(d.sections).length > 0) return i18next.t('tasks:create.noArtifact');
   return null;
 }
 
 /** The refusal of a send whose plug-in agentd does not run. */
-export const offText = (kind: CreateKind) => `已在设置中关闭「${kind === 'code' ? '智能体会话' : '派发任务与定时任务'}」`;
+export const offText = (kind: CreateKind) => i18next.t('tasks:create.off', { feature: i18next.t(kind === 'code' ? 'plugins:coding_sessions' : 'plugins:personal_agent') });
 
 /** Sends the draft; `select` is the new task row's id (a coding session's own id), `label` names it in the toast. */
 export async function submitDraft(d: CreateDraft): Promise<{ select: string; label: string }> {

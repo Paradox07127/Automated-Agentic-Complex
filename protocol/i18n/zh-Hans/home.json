@@ -1,0 +1,74 @@
+{
+  "page": {
+    "now": "现在",
+    "mainPages": "主要页面",
+    "factsDot_other": "{{count}} 条待处理",
+    "news": {
+      "reminder": "提醒",
+      "delivery": "交付"
+    },
+    "runKind": {
+      "conv": "对话",
+      "task": "任务",
+      "agent": "智能体"
+    },
+    "currentApp": "当前应用：{{app}}",
+    "mood": "心情{{mood}}",
+    "openChat": "打开对话",
+    "reminders": "提醒",
+    "pendingCount": "待处理 {{n}}",
+    "quit": {
+      "confirm": "退出",
+      "body": "退出后后台服务与桌面角色将一并停止"
+    }
+  },
+  "disc": {
+    "dangerHit": "命中危险规则：{{rule}}",
+    "goReview": "前往复核",
+    "goAnswer": "前往回答",
+    "itemLabel": "{{kind}}：{{title}}",
+    "report": {
+      "label": "今日任务 完成 {{done}} / {{total}}",
+      "title": "今日任务",
+      "running": "进行中 {{count}}"
+    },
+    "calmRun": "当前无进行中的任务或对话",
+    "moreRunLabel_other": "另有 {{count}} 项进行中",
+    "moreRun_other": "另有 {{count}} 项",
+    "tablist": "圆盘",
+    "moreWaitLabel_other": "另有 {{count}} 件待处理",
+    "moreWait_other": "另有 {{count}} 件",
+    "calm": "当前无待处理事项"
+  },
+  "cards": {
+    "date": "{{month}}月{{day}}日 周{{weekday}}",
+    "clock": "时钟"
+  },
+  "status": {
+    "backend": "后台",
+    "process": {
+      "external": "外部运行",
+      "starting": "启动中",
+      "backoff": "等待重启",
+      "portInUse": "端口占用",
+      "failed": "异常"
+    },
+    "conn": {
+      "failed": "读取失败",
+      "refused": "拒绝访问",
+      "lost": "未连接",
+      "stale": "刷新失败"
+    }
+  },
+  "right": {
+    "label": "工具",
+    "quickInput": "快速输入",
+    "stopSpeech": "停止语音",
+    "sched": "定时",
+    "her": "当日动态",
+    "time": "时间",
+    "perm": "能力",
+    "privacy": "感知",
+    "pipeline": "管线"
+  }
+}

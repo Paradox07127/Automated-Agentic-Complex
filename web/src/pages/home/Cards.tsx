@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
 import { getBridge } from '../../bridge';
 import { formatClock, fpsReadout } from '../../domain';
+import { weekdayLabel } from '../../domain/schedules';
+import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
 import { Icon, type IconName } from '../../ui';
 import { CharMeta } from '../../ui/game';
@@ -51,10 +53,9 @@ export function LiveCharMeta({ outfit }: { outfit: string | null }) {
   return <CharMeta outfit={outfit} fps={dev ? fpsReadout(fps) : undefined} />;
 }
 
-const WEEK = '日一二三四五六';
-export const dateZh = (t: number) => {
+export const dateText = (t: number) => {
   const d = new Date(t);
-  return `${d.getMonth() + 1}月${d.getDate()}日 周${WEEK[d.getDay()]}`;
+  return i18next.t('home:cards.date', { month: d.getMonth() + 1, day: d.getDate(), weekday: weekdayLabel(d.getDay() || 7) });
 };
 
 /** Top_RightNode: the time to the second and the date on a pill forward of the face, as the game's wallet bar.
@@ -69,14 +70,14 @@ export function Counters({ box, now: base, still }: { box: Box; now: number; sti
     });
   const pill = [...end(box.width - r, -Math.PI / 2), ...end(r, Math.PI / 2)];
   return (
-    <div className={styles.counters} style={at(box)} role="group" aria-label="时钟" data-g="wallet">
+    <div className={styles.counters} style={at(box)} role="group" aria-label={i18next.t('home:cards.clock')} data-g="wallet">
       <Slab pts={pill} w={box.width} h={box.height} depth={5} tone="dark">
         <span className={styles.countersIn}>
           <span className={styles.focus} aria-hidden="true" />
           <time className={`${styles.time} num`} dateTime={new Date(now).toISOString()}>
             {formatClock(now, { seconds: true })}
           </time>
-          <span className={styles.date}>{dateZh(now)}</span>
+          <span className={styles.date}>{dateText(now)}</span>
         </span>
       </Slab>
     </div>

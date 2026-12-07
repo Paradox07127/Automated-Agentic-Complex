@@ -1,16 +1,24 @@
 import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatClock, type PendingItem, type Question } from '../../domain';
 import { dangerRuleText } from '../../features/approval';
+import PROTOCOL from '../../features/approval/protocolWords.json';
 import type { Go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Icon } from '../../ui';
 import { KIND_LABEL, requestKey } from '../overview/pending';
 import { Slab, unit } from '../../ui/game/Slab';
-import { dateZh } from './Cards';
+import type { useOverviewActions } from '../overview/useOverviewActions';
+import { dateText } from './Cards';
 import styles from './Disc.module.css';
 
 type Approval = PendingItem & { kind: 'approval' };
+
+/** The answer a role approval sends: agentd's own option words. */
+type AnswerLabel = Parameters<ReturnType<typeof useOverviewActions>['onAnswer']>[1];
+const ALLOW = PROTOCOL.answers.allow as AnswerLabel;
+const DENY = PROTOCOL.answers.deny as AnswerLabel;
 
 export interface DiscProps {
   /** The disc's accessible name. */
@@ -24,7 +32,7 @@ export interface DiscProps {
   /** Each settles once agentd has answered, so the item's buttons stay off until then. */
   act: {
     onApprove: (item: Approval, decision: 'allow' | 'deny' | 'allow_session') => Promise<void>;
-    onAnswer: (item: Question, label: '允许' | '拒绝') => Promise<void>;
+    onAnswer: (item: Question, label: AnswerLabel) => Promise<void>;
     onReply: (item: Question, answers: Record<string, string[]>) => Promise<void>;
   };
   go: Go;
@@ -37,6 +45,7 @@ const QUICK = 3;
 
 /** The first waiting item, decided here: an approval by 批准 / 拒绝, a one-question choice by its options. */
 function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go: Go }) {
+  const { t } = useTranslation(['home', 'common']);
   const plugins = usePlugins();
   const open = () => go(resolveWorkRoute(plugins, { kind: 'item', id: item.id }));
   // A call that hit a danger rule is not approved from here in one click: its card on 每日简报 shows the whole command.
@@ -48,34 +57,34 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
     void decide().finally(() => setBusy(false));
   };
   return (
-    <div className={styles.focus} data-depth="" role="group" aria-label={`${KIND_LABEL[item.kind]}：${item.title}`}>
+    <div className={styles.focus} data-depth="" role="group" aria-label={t('disc.itemLabel', { kind: KIND_LABEL[item.kind], title: item.title })}>
       <button type="button" className={styles.focusT} onClick={open}>
         <b>{item.title}</b>
         <span>{item.source}</span>
-        {danger && <em>命中危险规则：{danger}</em>}
+        {danger && <em>{t('disc.dangerHit', { rule: danger })}</em>}
       </button>
       <div className={styles.focusActs}>
         {danger && item.kind !== 'review' ? (
           <>
-            <Btn size="sm" variant="secondary" onClick={open}>查看</Btn>
-            <Btn size="sm" variant="secondary" loading={busy} onClick={send(() => (item.kind === 'approval' ? act.onApprove(item, 'deny') : act.onAnswer(item, '拒绝')))}>拒绝</Btn>
+            <Btn size="sm" variant="secondary" onClick={open}>{t('common:actions.view')}</Btn>
+            <Btn size="sm" variant="secondary" loading={busy} onClick={send(() => (item.kind === 'approval' ? act.onApprove(item, 'deny') : act.onAnswer(item, DENY)))}>{t('common:actions.deny')}</Btn>
           </>
         ) : item.kind === 'approval' ? (
           <>
-            <Btn size="sm" variant="primary" loading={busy} onClick={send(() => act.onApprove(item, 'allow'))}>批准</Btn>
-            <Btn size="sm" variant="secondary" loading={busy} onClick={send(() => act.onApprove(item, 'deny'))}>拒绝</Btn>
+            <Btn size="sm" variant="primary" loading={busy} onClick={send(() => act.onApprove(item, 'allow'))}>{t('common:actions.approve')}</Btn>
+            <Btn size="sm" variant="secondary" loading={busy} onClick={send(() => act.onApprove(item, 'deny'))}>{t('common:actions.deny')}</Btn>
           </>
         ) : item.kind === 'question' && item.interaction_kind === 'approval' ? (
           <>
-            <Btn size="sm" variant="primary" loading={busy} onClick={send(() => act.onAnswer(item, '允许'))}>允许</Btn>
-            <Btn size="sm" variant="secondary" loading={busy} onClick={send(() => act.onAnswer(item, '拒绝'))}>拒绝</Btn>
+            <Btn size="sm" variant="primary" loading={busy} onClick={send(() => act.onAnswer(item, ALLOW))}>{t('common:actions.allow')}</Btn>
+            <Btn size="sm" variant="secondary" loading={busy} onClick={send(() => act.onAnswer(item, DENY))}>{t('common:actions.deny')}</Btn>
           </>
         ) : item.kind === 'question' && one && one.options.length > 0 && one.options.length <= QUICK ? (
           one.options.map((o) => (
             <Btn key={o.label} size="sm" variant="secondary" loading={busy} onClick={send(() => act.onReply(item, { [one.id]: [o.label] }))}>{o.label}</Btn>
           ))
         ) : (
-          <Btn size="sm" variant="secondary" onClick={open}>{item.kind === 'review' ? '前往复核' : '前往回答'}</Btn>
+          <Btn size="sm" variant="secondary" onClick={open}>{item.kind === 'review' ? t('disc.goReview') : t('disc.goAnswer')}</Btn>
         )}
       </div>
     </div>
@@ -95,16 +104,17 @@ const REPORT_PTS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 
 /** The report plaque at the disc's foot, as the game's 探索等级 plaque over its stamina bar: done / total and a bar. */
 function ReportPlate({ done, total, running, onClick }: Report & { onClick: () => void }) {
+  const { t } = useTranslation(['home', 'common']);
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
-    <button type="button" className={styles.report} aria-label={`今日任务 完成 ${done} / ${total}`} onClick={onClick}>
+    <button type="button" className={styles.report} aria-label={t('disc.report.label', { done, total })} onClick={onClick}>
       <Slab pts={unit(REPORT_PTS, REPORT.w, REPORT.h)} w={REPORT.w} h={REPORT.h} depth={6} tone="dark">
       <span className={styles.repIn}>
       <span className={styles.repHead}>
-        <span className={styles.repLabel}>今日任务</span>
+        <span className={styles.repLabel}>{t('disc.report.title')}</span>
         <b className="num">{String(done).padStart(2, '0')}</b>
         <span className={`${styles.repOf} num`}>/ {String(total).padStart(2, '0')}</span>
-        {running != null && <span className={styles.repRun}>进行中 {running}</span>}
+        {running != null && <span className={styles.repRun}>{t('disc.report.running', { count: running })}</span>}
       </span>
       <span className={styles.repBar} aria-hidden="true">
         <i style={{ width: `${pct}%` }} />
@@ -119,7 +129,7 @@ function ReportPlate({ done, total, running, onClick }: Report & { onClick: () =
 /** A running conversation, task or coding session on the 在做 page. */
 export interface RunItem {
   id: string;
-  kind: '对话' | '任务' | '智能体';
+  kind: 'conv' | 'task' | 'agent';
   title: string;
   /** Agent or project, when known. */
   sub: string | null;
@@ -132,13 +142,14 @@ type Tab = 'pending' | 'running';
 const RUN_ROWS = 3;
 
 function Running({ items, go }: { items: readonly RunItem[]; go: Go }) {
-  if (items.length === 0) return <p className={styles.calm}>当前无进行中的任务或对话</p>;
+  const { t } = useTranslation(['home', 'common']);
+  if (items.length === 0) return <p className={styles.calm}>{t('disc.calmRun')}</p>;
   const more = items.length - RUN_ROWS;
   return (
     <div className={styles.list}>
       {items.slice(0, RUN_ROWS).map((r) => (
-        <button key={r.id} type="button" className={styles.row} aria-label={`${r.kind}：${r.title}`} onClick={r.go}>
-          <span className={styles.kind}>{r.kind}</span>
+        <button key={r.id} type="button" className={styles.row} aria-label={t('disc.itemLabel', { kind: t(`page.runKind.${r.kind}`), title: r.title })} onClick={r.go}>
+          <span className={styles.kind}>{t(`page.runKind.${r.kind}`)}</span>
           <span className={styles.rowT}>
             {r.title}
             {r.sub && <small>{r.sub}</small>}
@@ -147,9 +158,9 @@ function Running({ items, go }: { items: readonly RunItem[]; go: Go }) {
         </button>
       ))}
       {more > 0 && (
-        <button type="button" className={styles.row} aria-label={`另有 ${more} 项进行中`} onClick={() => go({ page: 'overview', focus: 'running' })}>
+        <button type="button" className={styles.row} aria-label={t('disc.moreRunLabel', { count: more })} onClick={() => go({ page: 'overview', focus: 'running' })}>
           <Icon name="bolt" size={14} />
-          <span className={styles.rowT}>另有 {more} 项</span>
+          <span className={styles.rowT}>{t('disc.moreRun', { count: more })}</span>
           <Icon name="chev" size={12} />
         </button>
       )}
@@ -157,7 +168,7 @@ function Running({ items, go }: { items: readonly RunItem[]; go: Go }) {
   );
 }
 
-const TAB_NAME: Record<Tab, string> = { pending: '待处理', running: '进行中' };
+const TAB_NAME = { pending: 'common:status.pending', running: 'common:status.inProgress' } as const satisfies Record<Tab, string>;
 
 /** A drag or trackpad swipe this far across the panel, in stage px, turns the page. */
 const SWIPE = 40;
@@ -168,6 +179,7 @@ const GESTURE_GAP_MS = 150;
 
 /** The centre disc over the map: tabs for what waits on the user and what runs, over today's report. */
 export function Disc({ title, urgent, report, running, act, go, idle }: DiscProps) {
+  const { t } = useTranslation(['home', 'common']);
   const plugins = usePlugins();
   const tabs: Tab[] = ['pending', ...(running ? (['running'] as const) : [])];
   const [picked, setPicked] = useState<Tab | null>(null);
@@ -228,11 +240,11 @@ export function Disc({ title, urgent, report, running, act, go, idle }: DiscProp
   return (
     <section className={styles.disc} aria-label={title} data-g="map" data-busy={first ? '' : undefined}>
       {tabs.length > 1 && (
-        <div className={styles.tabs} role="tablist" aria-label="圆盘">
-          {tabs.map((t) => (
-            <button key={t} type="button" role="tab" aria-selected={t === tab} className={styles.tab} onClick={() => pick(t)}>
-              {TAB_NAME[t]}
-              {count[t] != null && count[t] > 0 && <b className="num">{count[t]}</b>}
+        <div className={styles.tabs} role="tablist" aria-label={t('disc.tablist')}>
+          {tabs.map((x) => (
+            <button key={x} type="button" role="tab" aria-selected={x === tab} className={styles.tab} onClick={() => pick(x)}>
+              {t(TAB_NAME[x])}
+              {count[x] != null && count[x] > 0 && <b className="num">{count[x]}</b>}
             </button>
           ))}
         </div>
@@ -241,7 +253,7 @@ export function Disc({ title, urgent, report, running, act, go, idle }: DiscProp
         key={tab}
         className={styles.panel}
         role={tabs.length > 1 ? 'tabpanel' : undefined}
-        aria-label={TAB_NAME[tab]}
+        aria-label={t(TAB_NAME[tab])}
         data-dir={dir}
         onPointerDown={tabs.length > 1 ? onDown : undefined}
         onClickCapture={onClickCapture}
@@ -253,15 +265,15 @@ export function Disc({ title, urgent, report, running, act, go, idle }: DiscProp
           <>
             <Focus key={requestKey(first)} item={first} act={act} go={go} />
             {rest.length > 0 && (
-              <button type="button" className={styles.row} aria-label={`另有 ${rest.length} 件待处理`} onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}>
+              <button type="button" className={styles.row} aria-label={t('disc.moreWaitLabel', { count: rest.length })} onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}>
                 <Icon name="hand" size={14} />
-                <span className={styles.rowT}>另有 {rest.length} 件</span>
+                <span className={styles.rowT}>{t('disc.moreWait', { count: rest.length })}</span>
                 <Icon name="chev" size={12} />
               </button>
             )}
           </>
         ) : (
-          <p className={styles.calm}>当前无待处理事项</p>
+          <p className={styles.calm}>{t('disc.calm')}</p>
         )}
       </div>
       {report && <ReportPlate {...report} onClick={() => go({ page: 'overview' })} />}
@@ -276,7 +288,7 @@ export function Now({ now, her }: { now: number; her: string | null }) {
       <time className={`${styles.nowT} num`} dateTime={new Date(now).toISOString()}>
         {formatClock(now)}
       </time>
-      <span className={styles.nowD}>{dateZh(now)}</span>
+      <span className={styles.nowD}>{dateText(now)}</span>
       {her && <span className={styles.nowS}>{her}</span>}
     </>
   );

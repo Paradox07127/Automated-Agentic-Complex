@@ -1,6 +1,7 @@
 // The editor's draft: dispatch a role task or coding session now, or create / edit a schedule; checks and sends it.
 import type { PickedHandle } from '../../bridge/protocol';
 import type { Schedule, ScheduleTrigger } from '../../domain/schedules';
+import i18next from '../../i18n';
 import { draftProblem, submitDraft } from './create';
 import { draftFor, type CodeMode, type CreateDraft } from './CreateForm';
 import type { CreateKind } from './params';
@@ -93,9 +94,9 @@ function createDraft(d: EditDraft): CreateDraft {
 /** Why the draft cannot be sent yet; null when it can. */
 export function problemOf(d: EditDraft, canPick: boolean): string | null {
   if (d.when === 'now') return draftProblem(createDraft(d), canPick);
-  if (!d.title.trim()) return '请填写标题';
-  if (!d.brief.trim()) return '请填写指令';
-  return triggerOf(d) ? null : '请按 HH:MM 格式填写时间（如 18:30）并至少选择一天';
+  if (!d.title.trim()) return i18next.t('tasks:draft.noTitle');
+  if (!d.brief.trim()) return i18next.t('tasks:draft.noBrief');
+  return triggerOf(d) ? null : i18next.t('tasks:draft.badTime');
 }
 
 /** Next run of a schedule draft, for the preview line; null without one. */

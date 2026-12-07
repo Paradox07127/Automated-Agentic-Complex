@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { PickedHandle } from '../../bridge/protocol';
 import type { Goal } from '../../domain';
 import { usePlugins } from '../../shell/plugins';
@@ -43,12 +44,6 @@ export function draftFor(kind: CreateKind): CreateDraft {
   };
 }
 
-/** What each mode lets the coding tool do (own.py MODES: Claude permission mode, Codex sandbox). */
-const MODE_NOTE: Record<CodeMode, string> = {
-  read_only: 'Claude Code 每次修改均须手动批准；Codex 运行于只读沙箱',
-  workspace_write: 'Claude Code 自动接受修改；Codex 允许修改当前目录内文件',
-};
-
 export interface CreateFormProps {
   draft: CreateDraft;
   onChange: (d: CreateDraft) => void;
@@ -60,51 +55,52 @@ export interface CreateFormProps {
 
 /** 新建：类型由菜单项预选；角色任务写标题、要求和验收条件，智能体任务选工具、目录和权限。 */
 export function CreateForm({ draft, onChange, goals, canPick, onPickFolder }: CreateFormProps) {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const set = (patch: Partial<CreateDraft>) => onChange({ ...draft, ...patch });
   const codeOn = usePlugins().coding_sessions;
   return (
     <div className={styles.root} data-nav-target="task-create">
       <GameSeg
-        label="新建类型"
+        label={t('createForm.kind')}
         value={draft.kind}
         onChange={(v) => set({ kind: v as CreateKind })}
-        options={[{ value: 'role', label: '角色任务' }, ...(codeOn ? [{ value: 'code', label: '智能体会话' }] : [])]}
+        options={[{ value: 'role', label: t('rows.roleTask') }, ...(codeOn ? [{ value: 'code', label: t('rows.codeSession') }] : [])]}
       />
       {draft.kind === 'role' && (
         <label className={styles.field}>
-          <span>标题</span>
-          <Field label="标题" placeholder="请输入任务标题" value={draft.title} onChange={(v) => set({ title: v })} />
+          <span>{t('form.title')}</span>
+          <Field label={t('form.title')} placeholder={t('form.titlePlaceholder')} value={draft.title} onChange={(v) => set({ title: v })} />
         </label>
       )}
       <label className={styles.field}>
-        <span>要求</span>
-        <TextArea label="要求" rows={3} placeholder="请描述具体任务内容与预期完成标准" value={draft.brief} onChange={(v) => set({ brief: v })} />
+        <span>{t('createForm.brief')}</span>
+        <TextArea label={t('createForm.brief')} rows={3} placeholder={t('form.briefPlaceholder')} value={draft.brief} onChange={(v) => set({ brief: v })} />
       </label>
       {draft.kind === 'role' && (
         <>
           <div className={styles.field}>
-            <span>关联目标</span>
+            <span>{t('createForm.goal')}</span>
             <Select
-              label="关联目标"
+              label={t('createForm.goal')}
               value={draft.goalId}
               onChange={(v) => set({ goalId: v })}
-              options={[{ value: '', label: '不关联' }, ...goals.map((g) => ({ value: g.id, label: g.title }))]}
+              options={[{ value: '', label: t('createForm.noGoal') }, ...goals.map((g) => ({ value: g.id, label: g.title }))]}
             />
           </div>
-          <Fold label="验收条件" open={draft.acceptanceOpen} onToggle={(open) => set({ acceptanceOpen: open })} summary={draft.artifact.trim() || undefined}>
+          <Fold label={t('form.acceptance')} open={draft.acceptanceOpen} onToggle={(open) => set({ acceptanceOpen: open })} summary={draft.artifact.trim() || undefined}>
             <div className={styles.acc}>
               <label className={styles.field}>
                 <span className={styles.label}>
-                  预期产物
-                  <InfoTip>相对于产物文件夹的路径，后缀 md、txt、csv 或 json。</InfoTip>
+                  {t('form.artifact')}
+                  <InfoTip>{t('createForm.artifactTip')}</InfoTip>
                 </span>
-                <Field label="预期产物" mono placeholder="例如：汇总.md" value={draft.artifact} onChange={(v) => set({ artifact: v })} />
+                <Field label={t('form.artifact')} mono placeholder={t('form.artifactPlaceholder')} value={draft.artifact} onChange={(v) => set({ artifact: v })} />
               </label>
               <label className={styles.field}>
-                <span>必须包含的章节</span>
-                <Field label="必须包含的章节" value={draft.sections} onChange={(v) => set({ sections: v })} />
+                <span>{t('form.sections')}</span>
+                <Field label={t('form.sections')} value={draft.sections} onChange={(v) => set({ sections: v })} />
               </label>
-              <p className={styles.note}>不填预期产物时，结果保留为待复核</p>
+              <p className={styles.note}>{t('createForm.noArtifactNote')}</p>
             </div>
           </Fold>
         </>
@@ -112,9 +108,9 @@ export function CreateForm({ draft, onChange, goals, canPick, onPickFolder }: Cr
       {draft.kind === 'code' && (
         <>
           <div className={styles.field}>
-            <span>智能体工具</span>
+            <span>{t('form.agentTool')}</span>
             <GameSeg
-              label="智能体工具"
+              label={t('form.agentTool')}
               value={draft.agent}
               onChange={(v) => set({ agent: v as CreateDraft['agent'] })}
               options={[
@@ -124,26 +120,26 @@ export function CreateForm({ draft, onChange, goals, canPick, onPickFolder }: Cr
             />
           </div>
           <div className={styles.field}>
-            <span>目录</span>
+            <span>{t('form.dir')}</span>
             <span className={styles.line}>
-              <Field label="目录" mono value={draft.cwd?.displayName ?? ''} placeholder="还没有选目录" readOnly />
-              <Btn size="sm" variant="ghost" icon="folder" disabled={!canPick} disabledReason="当前运行环境不支持原生目录选择" onClick={onPickFolder}>
-                选择…
+              <Field label={t('form.dir')} mono value={draft.cwd?.displayName ?? ''} placeholder={t('createForm.dirPlaceholder')} readOnly />
+              <Btn size="sm" variant="ghost" icon="folder" disabled={!canPick} disabledReason={t('createForm.noPicker')} onClick={onPickFolder}>
+                {t('form.pick')}
               </Btn>
             </span>
           </div>
           <div className={styles.field}>
-            <span>权限</span>
+            <span>{t('form.mode')}</span>
             <Select
-              label="权限"
+              label={t('form.mode')}
               value={draft.mode}
               onChange={(v) => set({ mode: v as CodeMode })}
               options={[
-                { value: 'read_only', label: '只读' },
-                { value: 'workspace_write', label: '允许改动目录内文件', risky: true },
+                { value: 'read_only', label: t('form.readOnly') },
+                { value: 'workspace_write', label: t('form.workspaceWrite'), risky: true },
               ]}
             />
-            <span className={styles.note}>{MODE_NOTE[draft.mode]}</span>
+            <span className={styles.note}>{t(`form.modeNote.${draft.mode}`)}</span>
           </div>
         </>
       )}

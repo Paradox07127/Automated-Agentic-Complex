@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
 import { dayKey, formatDuration, localMidnight, secToMs, secToMsOrNull, type Task } from '../../domain';
+import i18next from '../../i18n';
 import { pendingOf, type TasksView } from './model';
 
 /** day_summary.py ledger session row (epoch seconds). */
@@ -75,7 +76,13 @@ export function useBoard(now: number, enabled: boolean) {
 export type CardTool = 'claude' | 'codex' | 'role';
 export type CardStatus = 'wait' | 'err' | 'tool' | 'think' | 'idle' | 'done';
 
-export const TOOL_LABEL: Record<CardTool, string> = { claude: 'Claude Code', codex: 'Codex', role: '角色任务' };
+export const TOOL_LABEL: Record<CardTool, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  get role() {
+    return i18next.t('tasks:rows.roleTask');
+  },
+};
 
 export interface BoardCard {
   id: string;
@@ -99,7 +106,7 @@ export interface BoardCard {
 
 const toolOf = (t: Pick<Task, 'source' | 'target' | 'agent'>): CardTool => (t.source === 'role' ? 'role' : /codex/i.test(`${t.target ?? ''} ${t.agent ?? ''}`) ? 'codex' : 'claude');
 
-const WAIT_TEXT = { approval: '待批准', question: '待回答', review: '待复核' } as const;
+const WAIT_KEY = { approval: 'common:status.awaitingApproval', question: 'common:status.awaitingAnswer', review: 'tasks:board.awaitingReview' } as const;
 
 /** Which wait the card names when several are open. */
 const WAIT_RANK = { approval: 0, review: 1, question: 2 } as const;
@@ -110,15 +117,15 @@ function statusOf(t: Task, view: TasksView): { status: CardStatus; text: string;
   if (eff === 'waiting') {
     const p = pendingOf(view, t.id);
     const first = [...p].sort((a, b) => WAIT_RANK[a.kind] - WAIT_RANK[b.kind])[0];
-    return { status: 'wait', text: first ? WAIT_TEXT[first.kind] : '待处理', since: p.length > 0 ? Math.min(...p.map((x) => x.since)) : null };
+    return { status: 'wait', text: i18next.t(first ? WAIT_KEY[first.kind] : 'common:status.pending'), since: p.length > 0 ? Math.min(...p.map((x) => x.since)) : null };
   }
-  if (eff === 'failed') return { status: 'err', text: '执行失败', since: null };
-  if (eff === 'done') return { status: 'done', text: '已完成', since: null };
-  if (eff === 'stopped') return { status: 'done', text: '已停止', since: null };
-  if (eff === 'idle') return { status: 'idle', text: '空闲', since: ses?.since ?? null };
+  if (eff === 'failed') return { status: 'err', text: i18next.t('tasks:steps.failed'), since: null };
+  if (eff === 'done') return { status: 'done', text: i18next.t('common:status.completed'), since: null };
+  if (eff === 'stopped') return { status: 'done', text: i18next.t('common:status.stopped'), since: null };
+  if (eff === 'idle') return { status: 'idle', text: i18next.t('common:status.idle'), since: ses?.since ?? null };
   const run = view.activeRuns[t.id];
-  if (run?.state === 'thinking' || ses?.state === 'thinking') return { status: 'think', text: '思考中', since: null };
-  return { status: 'tool', text: run?.tool ? `工具执行中 │ ${run.tool}` : '进行中', since: null };
+  if (run?.state === 'thinking' || ses?.state === 'thinking') return { status: 'think', text: i18next.t('common:status.thinking'), since: null };
+  return { status: 'tool', text: run?.tool ? i18next.t('tasks:board.toolRunning', { tool: run.tool }) : i18next.t('common:status.inProgress'), since: null };
 }
 
 /** Cards active today: every task row, then ledger sessions no row covers. */
@@ -144,7 +151,7 @@ export function buildCards(view: TasksView, board: BoardData | undefined, now: n
       title: t.title,
       dir: t.source === 'role' ? null : (t.cwd ?? own?.cwd ?? day?.dir ?? null),
       ...st,
-      stateText: st.status === 'idle' ? `空闲 │ ${formatDuration(now - (st.since ?? t.updated_at))}` : st.text,
+      stateText: st.status === 'idle' ? i18next.t('tasks:board.idleFor', { time: formatDuration(now - (st.since ?? t.updated_at)) }) : st.text,
       first,
       last,
       lastReply: own?.last_line ?? t.failure?.reason ?? t.summary ?? null,
@@ -158,7 +165,7 @@ export function buildCards(view: TasksView, board: BoardData | undefined, now: n
     used.add(s.key);
     const ended = s.end != null && now - s.end > 10 * 60_000;
     // A failed gate is the session's own business, not a failure of the session.
-    const base = ended ? { status: 'done' as const, stateText: '已完成' } : { status: 'tool' as const, stateText: '执行中' };
+    const base = ended ? { status: 'done' as const, stateText: i18next.t('common:status.completed') } : { status: 'tool' as const, stateText: i18next.t('common:status.working') };
     out.push(sessionCard(`ses:${s.key}`, s, base.status, base.stateText, now));
   }
   return out;
@@ -170,7 +177,7 @@ function sessionCard(id: string, s: DaySession, status: CardStatus, stateText: s
     id,
     taskId: null,
     tool: s.tool ?? 'claude',
-    title: `${TOOL_LABEL[s.tool ?? 'claude']} 会话`,
+    title: i18next.t('tasks:board.session', { tool: TOOL_LABEL[s.tool ?? 'claude'] }),
     dir: s.dir,
     status,
     stateText,

@@ -1,6 +1,7 @@
 // 步骤 (QuestCell list): the plan's steps on a rail; the step she waits on carries the decision papers, and while one is
 // open the steps already done fold into one cell so the decision is on the first screen.
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { PlanStep } from '../../domain';
 import { Fold, SecHead } from '../../ui';
 import styles from './Steps.module.css';
@@ -27,11 +28,18 @@ function StepIcon({ status }: { status: PlanStep['status'] }) {
   return <span className={styles.sq} aria-hidden="true" />;
 }
 
-const WORD: Record<PlanStep['status'], string> = { completed: '已完成', in_progress: '进行中', waiting: '待处理', failed: '执行失败', pending: '未开始' };
+const WORD = {
+  completed: 'common:status.completed',
+  in_progress: 'common:status.inProgress',
+  waiting: 'common:status.pending',
+  failed: 'tasks:steps.failed',
+  pending: 'tasks:steps.pending',
+} as const satisfies Record<PlanStep['status'], string>;
 
 function Cell({ status, children }: { status: PlanStep['status']; children: ReactNode }) {
+  const { t } = useTranslation(['tasks', 'common']);
   return (
-    <div className={styles.q} data-s={status} role="listitem" aria-label={WORD[status]}>
+    <div className={styles.q} data-s={status} role="listitem" aria-label={t(WORD[status])}>
       <div className={styles.qi}>
         <StepIcon status={status} />
       </div>
@@ -49,6 +57,7 @@ export interface StepsProps {
 }
 
 export function Steps({ steps, decision, folded = false }: StepsProps) {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const done = steps.filter((s) => s.status === 'completed');
   const waiting = steps.findIndex((s) => s.status === 'waiting');
   const at = decision ? (waiting >= 0 ? waiting : steps.findIndex((s) => s.status === 'in_progress')) : -1;
@@ -61,10 +70,10 @@ export function Steps({ steps, decision, folded = false }: StepsProps) {
   const fold = decision != null && done.length > 0;
   const list = fold ? shown.filter((s) => s.status !== 'completed') : shown;
   const rail = (
-    <div className={styles.steps} role="list" aria-label="步骤">
+    <div className={styles.steps} role="list" aria-label={t('steps.title')}>
       {fold && (
         <Cell status="completed">
-          <Fold label="已完成" count={done.length} rows={done.length} summary={done.map((s) => s.text).join('、')}>
+          <Fold label={t('common:status.completed')} count={done.length} rows={done.length} summary={done.map((s) => s.text).join('、')}>
             <div className={styles.done}>
               {done.map((s, i) => (
                 <div key={`${i}-${s.text}`} className={styles.d}>
@@ -89,13 +98,13 @@ export function Steps({ steps, decision, folded = false }: StepsProps) {
   );
   if (folded)
     return (
-      <Fold variant="head" id="steps" label="步骤" right={progress}>
+      <Fold variant="head" id="steps" label={t('steps.title')} right={progress}>
         {rail}
       </Fold>
     );
   return (
     <>
-      <SecHead title="步骤" right={progress} />
+      <SecHead title={t('steps.title')} right={progress} />
       {rail}
     </>
   );

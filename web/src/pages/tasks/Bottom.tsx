@@ -1,6 +1,7 @@
 // The bottom bar: 派发任务 / 新建定时任务 over the list, one line saying what the right-hand button does, then the actions
 // for the selection (or 取消 / 派出去 · 保存 while editing).
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import type { Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
@@ -50,19 +51,20 @@ export interface BottomBarProps {
 }
 
 export function BottomBar(p: BottomBarProps) {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const { task, desk, schedule } = p;
   let tip = '';
   let right: ReactNode = null;
   if (p.draft) {
     const repeat = p.draft.when === 'repeat';
-    tip = repeat ? '保存后可在「定时」列表查看' : '派发后可在「进行中」列表查看';
+    tip = repeat ? t('bottom.tip.repeat') : t('bottom.tip.now');
     right = (
       <>
         <Btn variant="secondary" kbd="esc" onClick={p.onCancel}>
-          取消
+          {t('common:actions.cancel')}
         </Btn>
         <Btn variant="primary" kbd={keyText('⌘↵')} loading={p.busy} disabled={p.problem != null} disabledReason={p.problem ?? undefined} onClick={p.onSubmit}>
-          {p.draft.scheduleId ? '保存' : repeat ? '保存定时' : '立即派发'}
+          {p.draft.scheduleId ? t('common:actions.save') : repeat ? t('bottom.saveSchedule') : t('bottom.dispatchNow')}
         </Btn>
       </>
     );
@@ -70,21 +72,21 @@ export function BottomBar(p: BottomBarProps) {
     const act = desk.actions.onTask(task);
     const ended = ['done', 'failed', 'stopped'].includes(desk.view.effective[task.id] ?? '');
     const session = desk.view.sessions.find((s) => s.task_id === task.id) ?? null;
-    const chat = task.conversation_id ? <IconBtn icon="send" label="在对话中打开" onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
+    const chat = task.conversation_id ? <IconBtn icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
     const term =
       task.source === 'code' && session ? (
         <Btn variant="ghost" icon="ext" disabled={!!desk.nativeOff.jump} disabledReason={desk.nativeOff.jump} onClick={() => act({ kind: 'jump_terminal', sessionId: session.id })}>
-          跳转终端
+          {t('bottom.jumpTerminal')}
         </Btn>
       ) : null;
     const trace = p.dev ? (
       <Btn variant="ghost" icon="history" onClick={() => act({ kind: 'open_timeline' })}>
-        对话轮次
+        {t('common:nav.chatTurns')}
       </Btn>
     ) : null;
     const stopped = task.status === 'cancelled' || desk.view.stopped[task.id] != null;
     if (ended) {
-      tip = '再次派发：使用相同标题新建同类任务';
+      tip = t('bottom.tip.ended');
       const more = task.source === 'role' && !stopped && ['failed', 'rejected', 'interrupted'].includes(task.status) || (stopped && canContinue(task));
       right = (
         <>
@@ -93,11 +95,11 @@ export function BottomBar(p: BottomBarProps) {
           {trace}
           {more && (
             <Btn variant="ghost" onClick={p.onNote}>
-              补充说明并继续
+              {t('bottom.noteContinue')}
             </Btn>
           )}
           <Btn variant="ghost" tail="refresh" onClick={p.onAgain}>
-            再派一次
+            {t('bottom.again')}
           </Btn>
         </>
       );
@@ -110,14 +112,14 @@ export function BottomBar(p: BottomBarProps) {
           {trace}
           {task.source === 'role' && task.job_id && RESUMABLE.includes(task.status) && (
             <Btn variant="ghost" onClick={p.onNote}>
-              补充说明…
+              {t('bottom.note')}
             </Btn>
           )}
           {live && (
             <>
-              <InfoTip label="停止任务说明">停止后已写入的文件将保留，但无法继续执行该任务</InfoTip>
+              <InfoTip label={t('bottom.stopTip')}>{t('bottom.stopTipBody')}</InfoTip>
               <Btn variant="secondary" tail="close" onClick={() => act({ kind: 'stop' })}>
-                停止任务
+                {t('bottom.stop')}
               </Btn>
             </>
           )}
@@ -125,15 +127,15 @@ export function BottomBar(p: BottomBarProps) {
       );
     }
   } else if (schedule) {
-    tip = '删除会连同它的运行记录一起删';
+    tip = t('bottom.tip.sched');
     right = (
       <>
-        <IconBtn icon="del" label="删除定时任务" onClick={p.onDelete} />
+        <IconBtn icon="del" label={t('bottom.deleteSchedule')} onClick={p.onDelete} />
         <Btn variant="ghost" icon="tune" onClick={p.onEdit}>
-          编辑
+          {t('common:actions.edit')}
         </Btn>
         <Btn variant="ghost" tail="play" loading={p.runBusy} disabled={p.runOff != null} disabledReason={p.runOff ?? undefined} onClick={p.onRunNow}>
-          立即运行
+          {t('bottom.runNow')}
         </Btn>
       </>
     );

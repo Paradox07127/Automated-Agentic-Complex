@@ -1,6 +1,7 @@
 // List rows of the three tabs: what each row says, its end shape and its corner tag, from the task view and the schedules.
 import { formatClock, formatDuration, type Approval, type Question, type Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
+import i18next from '../../i18n';
 import type { BoardCard } from './board';
 import { pendingOf, type TasksView } from './model';
 import { dayText, triggerText } from './schedules';
@@ -33,7 +34,8 @@ export interface RowGroup {
 }
 
 const toolWho = (t: Pick<Task, 'agent' | 'target'>) => (/codex/i.test(`${t.agent ?? ''} ${t.target ?? ''}`) ? 'CDX' : 'CC');
-const stepsText = (t: Task) => (t.steps_total ? `第 ${Math.min(t.steps_done + 1, t.steps_total)} / ${t.steps_total} 步` : t.steps.length ? `第 ${Math.min(t.steps_done + 1, t.steps.length)} / ${t.steps.length} 步` : null);
+const stepText = (done: number, total: number) => i18next.t('tasks:rows.step', { n: Math.min(done + 1, total), total });
+const stepsText = (t: Task) => (t.steps_total ? stepText(t.steps_done, t.steps_total) : t.steps.length ? stepText(t.steps_done, t.steps.length) : null);
 const dirOf = (t: Task) => (t.cwd ?? '').split(/[\\/]/).filter(Boolean).pop() ?? null;
 
 /** 进行中: the cards still live, waiting ones in 要你处理; external sessions stay with 智能体会话. */
@@ -50,25 +52,25 @@ export function runGroups(view: TasksView, cards: readonly BoardCard[], who: str
     const review = open.find((p) => p.kind === 'review');
     const left = approval?.seconds_left ?? null;
     const sub = queued
-      ? ['等待当前前台任务结束后开始']
+      ? [i18next.t('tasks:rows.queuedSub')]
       : code
         ? [c.tool === 'codex' ? 'Codex' : 'Claude Code', dirOf(t)].filter((x): x is string => !!x)
         : [stepsText(t), t.started_at != null ? formatDuration(now - t.started_at) : null].filter((x): x is string => !!x);
     const row: ListRow = {
       id: t.id,
       title: t.title,
-      state: queued ? '排队中' : c.stateText,
+      state: queued ? i18next.t('tasks:rows.queued') : c.stateText,
       sub,
       shape: c.status === 'wait' ? 'trkY' : queued ? 'hatch' : 'trk',
       src: code ? 'code' : 'role',
       who: code ? toolWho(t) : who,
-      ...(left != null ? { tag: { tone: 'y' as const, text: '', clock: left, icon: 'clock' as const } } : review && t.delivery ? { tag: { tone: 'w' as const, text: `v${t.delivery.version} 待复核` } } : {}),
+      ...(left != null ? { tag: { tone: 'y' as const, text: '', clock: left, icon: 'clock' as const } } : review && t.delivery ? { tag: { tone: 'w' as const, text: i18next.t('tasks:rows.reviewTag', { version: t.delivery.version }) } } : {}),
     };
     (c.status === 'wait' ? wait : run).push(row);
   }
   return [
-    ...(wait.length ? [{ key: 'wait', title: '待处理', vital: true, rows: wait }] : []),
-    ...(run.length ? [{ key: 'run', title: '运行中', note: '角色任务与派发智能体会话', rows: run }] : []),
+    ...(wait.length ? [{ key: 'wait', title: i18next.t('common:status.pending'), vital: true, rows: wait }] : []),
+    ...(run.length ? [{ key: 'run', title: i18next.t('common:status.running'), note: i18next.t('tasks:rows.runNote'), rows: run }] : []),
   ];
 }
 
@@ -79,11 +81,17 @@ export function endedTasks(view: TasksView): Task[] {
 }
 
 /** 已接受、完成、出错、已驳回、已停止… and its shape. */
-export function endState(t: Task, view: TasksView): { text: string; shape: Shape; err: boolean } {
+export function endState(t: Task, view: TasksView): { done: boolean; text: string; shape: Shape; err: boolean } {
   const eff = view.effective[t.id];
-  if (eff === 'failed') return { text: t.status === 'rejected' ? '已驳回' : t.status === 'denied' ? '已拒绝' : '执行失败', shape: 'forbid', err: true };
-  if (eff === 'stopped') return { text: t.status === 'interrupted' ? '已中断' : t.status === 'expired' ? '已过期' : '已停止', shape: 'hatch', err: false };
-  return { text: t.status === 'accepted' ? '已接受' : '已完成', shape: 'ok', err: false };
+  if (eff === 'failed') {
+    const text = i18next.t(t.status === 'rejected' ? 'tasks:rows.end.rejected' : t.status === 'denied' ? 'tasks:rows.end.denied' : 'tasks:rows.end.failed');
+    return { done: false, text, shape: 'forbid', err: true };
+  }
+  if (eff === 'stopped') {
+    const text = i18next.t(t.status === 'interrupted' ? 'tasks:rows.end.interrupted' : t.status === 'expired' ? 'tasks:rows.end.expired' : 'common:status.stopped');
+    return { done: false, text, shape: 'hatch', err: false };
+  }
+  return { done: true, text: i18next.t(t.status === 'accepted' ? 'tasks:rows.end.accepted' : 'common:status.completed'), shape: 'ok', err: false };
 }
 
 const dayKey = (ms: number, now: number) => dayText(ms, now).replace(/ \d\d:\d\d$/, '');
@@ -100,7 +108,7 @@ export function doneGroups(tasks: readonly Task[], view: TasksView, who: string,
       id: t.id,
       title: t.title,
       state: s.text,
-      sub: [t.source === 'role' ? '角色任务' : (t.agent ?? '智能体会话'), formatClock(at), ...(files ? [`产物 ${files}`] : [])],
+      sub: [t.source === 'role' ? i18next.t('tasks:rows.roleTask') : (t.agent ?? i18next.t('tasks:rows.codeSession')), formatClock(at), ...(files ? [i18next.t('tasks:rows.outputs', { count: files })] : [])],
       shape: s.shape,
       src: t.source === 'code' ? 'code' : 'role',
       who: t.source === 'code' ? toolWho(t) : who,
@@ -120,17 +128,22 @@ export function schedGroups(list: readonly Schedule[], now: number): RowGroup[] 
   const row = (s: Schedule): ListRow => ({
     id: s.schedule_id,
     title: s.title,
-    state: s.last_error ? '上次运行失败' : proposal(s) ? '角色建议' : s.enabled ? '已启用' : '已暂停',
-    sub: [triggerText(s.trigger), ...(s.enabled ? [s.next_run_at != null ? `下次 ${dayText(s.next_run_at, now)}` : s.trigger.kind === 'session_done' ? '会话结束后触发' : '下次 —'] : [])],
+    state: i18next.t(s.last_error ? 'tasks:rows.sched.lastFailed' : proposal(s) ? 'tasks:rows.sched.proposal' : s.enabled ? 'tasks:rows.sched.on' : 'common:status.paused'),
+    sub: [
+      triggerText(s.trigger),
+      ...(s.enabled
+        ? [s.next_run_at != null ? i18next.t('tasks:rows.sched.next', { when: dayText(s.next_run_at, now) }) : i18next.t(s.trigger.kind === 'session_done' ? 'tasks:rows.sched.afterSession' : 'tasks:rows.sched.nextNone')]
+        : []),
+    ],
     shape: s.last_error ? 'forbid' : s.enabled ? 'trk' : 'hatch',
     src: 'sched',
     who: '',
-    ...(proposal(s) ? { tag: { tone: 'y' as const, text: '待处理', icon: 'chat' as const } } : {}),
+    ...(proposal(s) ? { tag: { tone: 'y' as const, text: i18next.t('common:status.pending'), icon: 'chat' as const } } : {}),
   });
   const groups: RowGroup[] = [
-    { key: 'proposal', title: '角色建议', vital: true, rows: list.filter(proposal).map(row) },
-    { key: 'on', title: '已启用', rows: list.filter((s) => s.enabled).map(row) },
-    { key: 'off', title: '已暂停', rows: list.filter((s) => !s.enabled && !proposal(s)).map(row) },
+    { key: 'proposal', title: i18next.t('tasks:rows.sched.proposal'), vital: true, rows: list.filter(proposal).map(row) },
+    { key: 'on', title: i18next.t('tasks:rows.sched.on'), rows: list.filter((s) => s.enabled).map(row) },
+    { key: 'off', title: i18next.t('common:status.paused'), rows: list.filter((s) => !s.enabled && !proposal(s)).map(row) },
   ];
   return groups.filter((g) => g.rows.length > 0);
 }

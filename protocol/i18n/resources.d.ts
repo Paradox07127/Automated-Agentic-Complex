@@ -3602,6 +3602,80 @@ export interface Resources {
     },
     "key": "快捷键"
   };
+  "home": {
+    "page": {
+      "now": "现在",
+      "mainPages": "主要页面",
+      "factsDot_other": "{{count}} 条待处理",
+      "news": {
+        "reminder": "提醒",
+        "delivery": "交付"
+      },
+      "runKind": {
+        "conv": "对话",
+        "task": "任务",
+        "agent": "智能体"
+      },
+      "currentApp": "当前应用：{{app}}",
+      "mood": "心情{{mood}}",
+      "openChat": "打开对话",
+      "reminders": "提醒",
+      "pendingCount": "待处理 {{n}}",
+      "quit": {
+        "confirm": "退出",
+        "body": "退出后后台服务与桌面角色将一并停止"
+      }
+    },
+    "disc": {
+      "dangerHit": "命中危险规则：{{rule}}",
+      "goReview": "前往复核",
+      "goAnswer": "前往回答",
+      "itemLabel": "{{kind}}：{{title}}",
+      "report": {
+        "label": "今日任务 完成 {{done}} / {{total}}",
+        "title": "今日任务",
+        "running": "进行中 {{count}}"
+      },
+      "calmRun": "当前无进行中的任务或对话",
+      "moreRunLabel_other": "另有 {{count}} 项进行中",
+      "moreRun_other": "另有 {{count}} 项",
+      "tablist": "圆盘",
+      "moreWaitLabel_other": "另有 {{count}} 件待处理",
+      "moreWait_other": "另有 {{count}} 件",
+      "calm": "当前无待处理事项"
+    },
+    "cards": {
+      "date": "{{month}}月{{day}}日 周{{weekday}}",
+      "clock": "时钟"
+    },
+    "status": {
+      "backend": "后台",
+      "process": {
+        "external": "外部运行",
+        "starting": "启动中",
+        "backoff": "等待重启",
+        "portInUse": "端口占用",
+        "failed": "异常"
+      },
+      "conn": {
+        "failed": "读取失败",
+        "refused": "拒绝访问",
+        "lost": "未连接",
+        "stale": "刷新失败"
+      }
+    },
+    "right": {
+      "label": "工具",
+      "quickInput": "快速输入",
+      "stopSpeech": "停止语音",
+      "sched": "定时",
+      "her": "当日动态",
+      "time": "时间",
+      "perm": "能力",
+      "privacy": "感知",
+      "pipeline": "管线"
+    }
+  };
   "menus": {
     "tray": {
       "home": "打开主页",
@@ -6459,6 +6533,497 @@ export interface Resources {
         "runFailed": "终端运行失败：{{reason}}",
         "copiedCommand": "已复制「{{command}}」 │ 请粘贴至终端运行"
       }
+    }
+  };
+  "tasks": {
+    "page": {
+      "tabs": {
+        "label": "任务页签",
+        "sched": "定时",
+        "waiting": "存在待处理任务"
+      },
+      "pickFolder": {
+        "none": "未选择目录",
+        "unsupported": "当前客户端环境暂不支持选择目录"
+      },
+      "dispatched": "已派发：{{label}}",
+      "dispatchFailed": "派发失败：{{reason}}",
+      "newSchedule": "新建定时任务",
+      "empty": {
+        "run": "当前无运行中的任务",
+        "sched": "尚无定时任务",
+        "done": "尚无历史任务记录"
+      },
+      "codeOff": "已在「设置 › 感知」中关闭「智能体会话」，此处不显示 Claude Code 与 Codex 会话。",
+      "readFailed": {
+        "sched": "未能读取定时任务",
+        "list": "未能读取任务列表"
+      },
+      "pendFailed": "待处理任务未能完整读取",
+      "noMatch": "未找到匹配「{{q}}」的任务",
+      "loadMore_other": "加载更多（{{count}} 项）",
+      "pick": {
+        "notFound": "未在当前列表中找到该项",
+        "sched": "请选择一个定时任务",
+        "task": "请选择一个任务查看详情"
+      },
+      "scopeGone": "请先重新选择资料范围",
+      "list": "任务列表",
+      "search": {
+        "label": "搜索历史任务",
+        "placeholder": "搜索标题或结果"
+      },
+      "deleteSchedule": {
+        "title": "确认删除「{{title}}」？",
+        "body": "将一并删除关联的运行记录，且无法恢复。"
+      },
+      "leave": {
+        "title": "确认放弃未保存的更改？",
+        "keep": "继续编辑",
+        "discard": "放弃更改",
+        "body": "已填写的内容将不会被保存。"
+      }
+    },
+    "gate": {
+      "reason": "已在「设置 › 能力」中关闭「派发任务与定时任务」，角色将不接收新任务且不运行定时任务。"
+    },
+    "actions": {
+      "nativeOff": {
+        "artifact": "当前客户端环境暂不支持打开文件",
+        "copy": "当前客户端环境暂不支持复制路径",
+        "jump": "当前客户端环境暂不支持跳转至终端"
+      },
+      "reason": {
+        "invalid_state": "任务当前状态不支持此操作",
+        "task_not_active": "任务已结束，不在运行中",
+        "unknown_character_task": "未找到该角色任务",
+        "unknown_session": "未找到该会话",
+        "not_own": "外部智能体会话不支持在此操作",
+        "idle": "会话当前未运行，无法发送消息",
+        "archived": "会话已归档",
+        "start_failed": "智能体工具启动失败",
+        "character_busy": "角色正在执行，请稍后再试",
+        "personal_runtime_required": "执行内核尚未就绪",
+        "checkpoint_missing": "未找到可继续的断点进度",
+        "invalid_payload": "请求参数不完整",
+        "invalid_answers": "每个问题均须作答",
+        "invalid_approval": "审批仅支持选择「允许」或「拒绝」",
+        "approval_expired": "该请求已过期",
+        "invalid_goal_update": "不支持变更为该目标状态",
+        "goal_results_not_verified": "目标下仍有任务未通过校验",
+        "goal_results_not_current": "目标关联产物已变更，校验未通过",
+        "job_not_resumable": "该任务当前不可继续执行",
+        "goal_not_active": "所属目标当前未处于进行状态",
+        "job_store_unavailable": "任务存储暂不可用",
+        "not_found": "未找到该条目",
+        "unknown_artifact": "未找到该产物文件",
+        "no_previous_version": "该产物无可用的上一版本"
+      },
+      "pickEach": "请为每个问题选择一项回答",
+      "incomplete": "操作未完成",
+      "incompleteWith": "操作未完成：{{message}}",
+      "offline": "后台服务已断开",
+      "nothingToStop": "这项任务没有可停止的运行",
+      "cannotNote": "这项任务不能补充要求",
+      "copyCode": "复制错误码",
+      "clientFailed": "客户端未完成该操作",
+      "jumped": "已跳转至终端 │ {{session}}",
+      "stoppedOne": "已停止「{{title}}」 │ {{time}}",
+      "stoppedMany_other": "已停止选中的 {{count}} 个任务 │ {{time}}",
+      "accepted": "已接受 v{{version}}",
+      "rejected": "已驳回 v{{version}}",
+      "rejectedWithNote": "已驳回 v{{version}}，角色将按补充要求继续执行",
+      "rejectedNoteFailed": "已驳回 v{{version}}；补充说明未能送达：{{reason}}",
+      "reviewAccepted": "已验收「{{title}}」",
+      "reviewRejected": "已驳回「{{title}}」",
+      "noteSent": "已将补充说明发送至任务",
+      "opened": "已打开：{{name}}",
+      "revealed": "已{{where}}显示：{{name}}",
+      "copied": "已复制路径：{{path}}",
+      "latest": "已切换至最新版本",
+      "noSession": "未找到该任务的智能体会话",
+      "sentToSession": "已发送至智能体会话",
+      "sessionBusy": "会话正在执行当前轮次，请等待结束后发送",
+      "retryingSteps": "正在重新读取步骤…",
+      "approved": "已批准 │ {{session}}",
+      "approvedMany_other": "已批准 {{count}} 张 │ {{session}}",
+      "denied": "已拒绝 │ {{session}}",
+      "deniedMany_other": "已拒绝 {{count}} 张 │ {{session}}",
+      "answered": "已回答：{{answer}}",
+      "resumed": "任务已继续执行",
+      "questionCanceled": "已取消本次提问",
+      "goal": {
+        "paused": "目标已暂停",
+        "resumed": "目标已恢复 │ 已中断的任务不会自动重新运行",
+        "completed": "目标已校验并完成"
+      },
+      "reverted": "已恢复版本：{{name}} 现为 v{{next}}，内容与 v{{prev}} 一致"
+    },
+    "schedules": {
+      "error": {
+        "scope_expired": "资料授权已过期，请编辑任务重新选择资料范围",
+        "scope_revoked": "资料授权已撤销，请编辑任务重新选择资料范围",
+        "unknown_scope": "原资料范围已不可用，请编辑任务重新选择资料范围",
+        "scope_changed": "原资料已移动或替换，请编辑任务重新选择资料范围",
+        "schedule_conversation_unavailable": "原关联对话已不可用，请编辑任务重新选择对话"
+      },
+      "failedRetry": "操作未完成，请稍后重试",
+      "untitledConv": "未命名对话",
+      "started": "已启动「{{title}}」，可在「进行中」查看",
+      "enabled": "已启用「{{title}}」",
+      "paused": "已暂停「{{title}}」",
+      "deleted": "已删除「{{title}}」",
+      "updated": "已更新「{{title}}」",
+      "created": "已新建「{{title}}」",
+      "trigger": {
+        "workdays": "每个工作日 {{time}}",
+        "everyDay": "每天 {{time}}",
+        "days": "每周{{days}} {{time}}",
+        "daySep": "、",
+        "sessionDone": "{{tool}} 会话结束后",
+        "sessionDoneIn": "{{tool}} │ {{project}} 会话结束后",
+        "agent": "智能体"
+      },
+      "day": {
+        "today": "今天",
+        "tomorrow": "明天",
+        "yesterday": "昨天",
+        "date": "{{month}}.{{day}} 周{{weekday}}",
+        "at": "{{day}} {{time}}"
+      },
+      "span": {
+        "minutes": "{{count}} 分",
+        "hours": "{{count}} 小时",
+        "hoursMinutes": "{{hours}} 小时 {{minutes}} 分"
+      }
+    },
+    "rows": {
+      "queuedSub": "等待当前前台任务结束后开始",
+      "queued": "排队中",
+      "reviewTag": "v{{version}} 待复核",
+      "step": "第 {{n}} / {{total}} 步",
+      "runNote": "角色任务与派发智能体会话",
+      "roleTask": "角色任务",
+      "codeSession": "智能体会话",
+      "outputs_other": "产物 {{count}}",
+      "end": {
+        "rejected": "已驳回",
+        "denied": "已拒绝",
+        "failed": "执行失败",
+        "interrupted": "已中断",
+        "expired": "已过期",
+        "accepted": "已接受"
+      },
+      "sched": {
+        "lastFailed": "上次运行失败",
+        "proposal": "角色建议",
+        "on": "已启用",
+        "next": "下次 {{when}}",
+        "afterSession": "会话结束后触发",
+        "nextNone": "下次 —"
+      }
+    },
+    "board": {
+      "awaitingReview": "待复核",
+      "toolRunning": "工具执行中 │ {{tool}}",
+      "idleFor": "空闲 │ {{time}}",
+      "session": "{{tool}} 会话"
+    },
+    "model": {
+      "reviewSource": "角色任务 │ {{title}}"
+    },
+    "data": {
+      "noFirstPage": "还没有第一页"
+    },
+    "create": {
+      "noPicker": "当前客户端环境不支持原生目录选择",
+      "noDir": "请先选择工作目录",
+      "noBrief": "请填写任务要求",
+      "noTitle": "请填写任务标题",
+      "badArtifact": "预期产物须为相对路径，支持 .md、.txt、.csv 或 .json",
+      "noArtifact": "请先填写预期产物路径",
+      "off": "已在设置中关闭「{{feature}}」"
+    },
+    "draft": {
+      "noTitle": "请填写标题",
+      "noBrief": "请填写指令",
+      "badTime": "请按 HH:MM 格式填写时间（如 18:30）并至少选择一天"
+    },
+    "steps": {
+      "title": "步骤",
+      "failed": "执行失败",
+      "pending": "未开始"
+    },
+    "form": {
+      "title": "标题",
+      "titlePlaceholder": "请输入任务标题",
+      "briefPlaceholder": "请描述具体任务内容与预期完成标准",
+      "acceptance": "验收条件",
+      "artifact": "预期产物",
+      "artifactPlaceholder": "例如：汇总.md",
+      "sections": "必须包含的章节",
+      "agentTool": "智能体工具",
+      "dir": "目录",
+      "pick": "选择…",
+      "mode": "权限",
+      "readOnly": "只读",
+      "workspaceWrite": "允许改动目录内文件",
+      "modeNote": {
+        "read_only": "Claude Code 每次修改均须手动批准；Codex 运行于只读沙箱",
+        "workspace_write": "Claude Code 自动接受修改；Codex 允许修改当前目录内文件"
+      }
+    },
+    "createForm": {
+      "kind": "新建类型",
+      "brief": "要求",
+      "goal": "关联目标",
+      "noGoal": "不关联",
+      "artifactTip": "相对于产物文件夹的路径，后缀 md、txt、csv 或 json。",
+      "noArtifactNote": "不填预期产物时，结果保留为待复核",
+      "dirPlaceholder": "还没有选目录",
+      "noPicker": "当前运行环境不支持原生目录选择"
+    },
+    "createDialog": {
+      "title": "新建任务",
+      "submit": "派发"
+    },
+    "editor": {
+      "title": {
+        "edit": "编辑定时任务",
+        "new": "新建定时任务"
+      },
+      "meta": {
+        "repeat": "保存后将按计划自动执行，可随时通过开关停用",
+        "now": "派发后可在「进行中」列表查看执行进度"
+      },
+      "loading": "读取中…",
+      "gone": "原选项当前不可用",
+      "executor": "执行主体",
+      "roleOption": "{{who}}（角色任务）",
+      "how": "执行方式",
+      "now": "立即执行",
+      "repeat": "定时重复",
+      "titleExample": "例如：每日代码变更小结",
+      "instruction": "执行指令",
+      "requirement": "任务要求",
+      "instructionNote": "每次触发均按此指令执行",
+      "requirementNote": "请描述任务目标与完成标准",
+      "instructionPlaceholder": "提供给定时任务的执行指令",
+      "dirPlaceholder": "尚未选择目录",
+      "noPicker": "当前客户端环境暂不支持原生目录选择",
+      "trigger": "触发",
+      "trig": {
+        "daily": "按星期重复",
+        "weekly": "每周一次",
+        "session_done": "智能体会话结束后"
+      },
+      "time": "时间",
+      "days": {
+        "daily": "重复星期",
+        "weekly": "执行星期"
+      },
+      "weekday": "周{{day}}",
+      "triggerTool": "触发工具",
+      "anyTool": "不限",
+      "project": "项目",
+      "projectPlaceholder": "项目名，留空匹配所有项目",
+      "scope": "授权资料",
+      "scopeNote": {
+        "repeat": "仅限读取所选范围；过期后自动暂停",
+        "now": "仅限读取所选范围"
+      },
+      "noScope": "未关联资料范围",
+      "conv": "关联对话",
+      "noConv": "独立定时任务",
+      "artifactNote": "相对于产物输出目录；支持 md / txt / csv / json",
+      "sectionsPlaceholder": "用顿号（、）分隔",
+      "next": {
+        "session": "下一次：{{tool}} 的会话结束时",
+        "sessionIn": "下一次：{{tool}} 在 {{project}} 的会话结束时",
+        "at": "下一次：{{when}} │ 还有 {{left}}"
+      },
+      "badTime": "时间写成 18:30 这样，至少选一天"
+    },
+    "schedule": {
+      "toggle": "启用「{{title}}」",
+      "proposed": "{{trigger}} │ 由角色建议生成",
+      "last": "上次 <b>{{when}}</b>",
+      "openJob": "查看该次任务",
+      "neverRun": "尚未运行",
+      "proposal": {
+        "title": "角色建议：{{trigger}} {{title}}",
+        "body": "启用后将按计划自动执行。",
+        "bodyScope": "启用后将按计划自动执行，并读取「{{scope}}」。",
+        "enable": "启用",
+        "ignore": "忽略",
+        "editFirst": "编辑后再启用"
+      },
+      "lastFailed": "上次运行失败",
+      "lastFailedNote": "上次执行未能成功提交，请重试或前往诊断页查看详情",
+      "repick": "重新选择资料",
+      "next": "下一次 <b>{{when}}</b>",
+      "nextNone": "下一次 —",
+      "left": "剩余 <b>{{left}}</b>",
+      "config": "关联配置",
+      "scopeGone": "原授权当前不可用",
+      "expires": "{{month}}.{{day}} 到期",
+      "conv": "「{{title}}」"
+    },
+    "papers": {
+      "mode": {
+        "read_only": "只读",
+        "workspace_write": "可改工作区"
+      },
+      "session": "会话",
+      "kernel": "{{name}} 内核",
+      "ask": {
+        "danger": "审批：{{title}}，仅支持鼠标点击批准",
+        "enter": "审批：{{title}}，回车键批准"
+      },
+      "requestsTool": "{{who}} 请求调用 <code>{{tool}}</code>，详情如下：",
+      "requestsAnyTool": "{{who}} 请求调用工具，详情如下：",
+      "runMode": "运行模式",
+      "noLimit": "不限时",
+      "expired": "已过期",
+      "expiresIn": "{{count}} 秒后失效",
+      "dangerHint": "危险操作仅支持鼠标点击批准",
+      "review": {
+        "title": "复核 v{{version}}",
+        "titleWith": "复核 v{{version}}：{{name}}",
+        "body": "{{check}}。接受后任务记为已完成；驳回时请填写修改说明，角色将按补充要求继续生成下一版本。",
+        "bodyFiles": "{{check}} │ 产物 <b>{{seen}} / {{total}}</b> 已看。接受后任务记为已完成；驳回时请填写修改说明，角色将按补充要求继续生成下一版本。",
+        "submitting": "正在提交",
+        "accept": "接受 v{{version}}",
+        "collapse": "收起",
+        "reject": "驳回…"
+      },
+      "code": {
+        "title": "验收智能体结果",
+        "pendingReview": "{{check}}，结果待复核",
+        "noCheck": "无检查结果",
+        "accept": "验收"
+      }
+    },
+    "verify": {
+      "auto": "已自动检查",
+      "none": "未验证"
+    },
+    "bottom": {
+      "tip": {
+        "repeat": "保存后可在「定时」列表查看",
+        "now": "派发后可在「进行中」列表查看",
+        "ended": "再次派发：使用相同标题新建同类任务",
+        "sched": "删除会连同它的运行记录一起删"
+      },
+      "saveSchedule": "保存定时",
+      "dispatchNow": "立即派发",
+      "openInChat": "在对话中打开",
+      "jumpTerminal": "跳转终端",
+      "noteContinue": "补充说明并继续",
+      "again": "再派一次",
+      "note": "补充说明…",
+      "stopTip": "停止任务说明",
+      "stopTipBody": "停止后已写入的文件将保留，但无法继续执行该任务",
+      "stop": "停止任务",
+      "deleteSchedule": "删除定时任务",
+      "runNow": "立即运行"
+    },
+    "detail": {
+      "scope": {
+        "session": "当前会话均允许",
+        "conv": "当前对话均允许",
+        "task": "当前任务均允许"
+      },
+      "mouseOnly": "危险操作仅支持鼠标点击「批准」；回车键不会触发批准",
+      "decision": {
+        "approval": "待批准 │ 当前步骤已暂停",
+        "question": "待回答 │ 当前步骤已暂停"
+      },
+      "agent": "智能体",
+      "whereCode": "{{agent}} │ 智能体会话",
+      "fromConv": "来自对话",
+      "convTitle": "「{{title}}」",
+      "standalone": "独立任务",
+      "exitCode": "{{check}} │ 退出码 {{code}}",
+      "ended": "<b>{{when}}</b> {{state}}",
+      "started": "<b>{{time}}</b> 开始",
+      "notStarted": "尚未开始",
+      "total": "总耗时 <b>{{time}}</b>",
+      "elapsed": "已耗时 <b>{{time}}</b>",
+      "stopped": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，无法继续执行此任务",
+      "interrupted": "后台服务重启时已中断 │ <num>{{time}}</num>",
+      "queued": "排队中：等待当前前台任务结束后自动开始",
+      "result": "任务结果",
+      "session": "会话",
+      "lastLines": "最近 6 行 │ 完整输出请在终端中查看",
+      "linesFailed": "未能读取会话输出",
+      "linesLoading": "正在读取会话输出",
+      "linesLoadingText": "正在读取会话输出…",
+      "noOutput": "尚无输出",
+      "sendLabel": "给智能体会话发消息",
+      "sendPlaceholder": "向该会话发送补充指令…",
+      "sendEmpty": "请先输入发送内容",
+      "send": "发送",
+      "check": "检查",
+      "note": {
+        "title": "向任务补充说明",
+        "endedTitle": "补充说明并继续执行",
+        "body": "角色收到以下补充说明后将据此调整执行。",
+        "endedBody": "角色将结合以下补充说明，从中断位置继续执行该任务。"
+      }
+    },
+    "artifacts": {
+      "check": {
+        "passed": "检查通过",
+        "failed": "检查未通过",
+        "self": "已自检",
+        "none": "未检查"
+      },
+      "verdict": {
+        "accepted": "已接受",
+        "acceptedAt": "已接受 {{time}}",
+        "rejected": "已驳回",
+        "pending": "待复核"
+      },
+      "reveal": "{{where}}显示",
+      "copyPath": "复制路径",
+      "revertTo": "撤回到 v{{version}}",
+      "title": "产物",
+      "tip": {
+        "reveal": "{{check}}。点击打开文件；右键可{{where}}显示或复制路径。",
+        "plain": "{{check}}。点击打开文件；右键可复制路径。"
+      },
+      "viewed": "已查看 <num>{{opened}} / {{total}}</num>",
+      "redacted": "该版本已撤回：标题、摘要及产物已隐藏",
+      "unopened": "尚未打开",
+      "versions": "版本",
+      "chain": "版本链",
+      "revert": {
+        "title": "确认将「{{name}}」恢复至 v{{version}}？",
+        "cancel": "算了",
+        "confirm": "撤回",
+        "body": "把上一版写回去，成为 v{{next}}；v{{version}} 留在版本里。"
+      }
+    },
+    "session": {
+      "busy": "会话正在执行当前轮次，请先停止后再归档或删除",
+      "titleLength": "标题长度须为 1–{{max}} 个字符",
+      "current": "当前会话",
+      "readFailed": "未能读取会话信息",
+      "reading": "正在读取会话信息",
+      "menu": "会话操作",
+      "rename": "重命名…",
+      "archive": "归档",
+      "unarchive": "取消归档",
+      "archived": "已归档会话",
+      "unarchived": "已取消归档",
+      "delete": "删除…",
+      "renameTitle": "重命名会话",
+      "renamed": "已重命名为：{{title}}",
+      "titleLabel": "会话标题",
+      "deleteTitle": "确认删除会话「{{name}}」？",
+      "deleteBody": "仅删除 Agentic Complex 中记录的该会话及其输出内容，工作目录中的文件不受影响。删除后无法恢复。",
+      "deleted": "已删除会话"
     }
   };
   "ui": {

@@ -1,0 +1,496 @@
+{
+  "page": {
+    "tabs": {
+      "label": "Task tabs",
+      "sched": "Scheduled",
+      "waiting": "Some tasks need you"
+    },
+    "pickFolder": {
+      "none": "No folder chosen",
+      "unsupported": "Choosing a folder isn’t supported here"
+    },
+    "dispatched": "Assigned: {{label}}",
+    "dispatchFailed": "Couldn’t assign: {{reason}}",
+    "newSchedule": "New Scheduled Task",
+    "empty": {
+      "run": "No tasks running",
+      "sched": "No scheduled tasks yet",
+      "done": "No past tasks yet"
+    },
+    "codeOff": "Agent Sessions is off in Settings › Awareness, so Claude Code and Codex sessions aren’t shown here.",
+    "readFailed": {
+      "sched": "Couldn’t load scheduled tasks",
+      "list": "Couldn’t load the task list"
+    },
+    "pendFailed": "Couldn’t load all pending tasks",
+    "noMatch": "No tasks match “{{q}}”",
+    "loadMore_one": "Load {{count}} More",
+    "loadMore_other": "Load {{count}} More",
+    "pick": {
+      "notFound": "This item isn’t in the current list",
+      "sched": "Select a scheduled task",
+      "task": "Select a task to see its details"
+    },
+    "scopeGone": "Choose the folder access again first",
+    "list": "Task list",
+    "search": {
+      "label": "Search past tasks",
+      "placeholder": "Search titles or results"
+    },
+    "deleteSchedule": {
+      "title": "Delete “{{title}}”?",
+      "body": "Its run records are deleted too. This can’t be undone."
+    },
+    "leave": {
+      "title": "Discard unsaved changes?",
+      "keep": "Keep Editing",
+      "discard": "Discard",
+      "body": "What you entered won’t be saved."
+    }
+  },
+  "gate": {
+    "reason": "Tasks & Schedules is off in Settings › Abilities. The Operator won’t take new tasks or run scheduled ones."
+  },
+  "actions": {
+    "nativeOff": {
+      "artifact": "Opening files isn’t supported here",
+      "copy": "Copying paths isn’t supported here",
+      "jump": "Jumping to Terminal isn’t supported here"
+    },
+    "reason": {
+      "invalid_state": "The task can’t do this in its current state",
+      "task_not_active": "The task has ended and isn’t running",
+      "unknown_character_task": "Operator task not found",
+      "unknown_session": "Session not found",
+      "not_own": "This can’t be done for an external agent session",
+      "idle": "The session isn’t running, so messages can’t be sent",
+      "archived": "The session is archived",
+      "start_failed": "The agent tool failed to start",
+      "character_busy": "The Operator is busy; try again later",
+      "personal_runtime_required": "The AI Engine isn’t ready yet",
+      "checkpoint_missing": "No saved progress to continue from",
+      "invalid_payload": "The request is incomplete",
+      "invalid_answers": "Every question needs an answer",
+      "invalid_approval": "Approvals only take “Allow” or “Deny”",
+      "approval_expired": "This request has expired",
+      "invalid_goal_update": "The goal can’t change to that state",
+      "goal_results_not_verified": "Some tasks under this goal haven’t passed their checks",
+      "goal_results_not_current": "The goal’s outputs have changed, so the check didn’t pass",
+      "job_not_resumable": "This task can’t continue right now",
+      "goal_not_active": "Its goal isn’t in progress",
+      "job_store_unavailable": "Task storage is unavailable",
+      "not_found": "Item not found",
+      "unknown_artifact": "Output file not found",
+      "no_previous_version": "This output has no earlier version"
+    },
+    "pickEach": "Choose an answer for each question",
+    "incomplete": "Couldn’t finish the action",
+    "incompleteWith": "Couldn’t finish the action: {{message}}",
+    "offline": "Background Service disconnected",
+    "nothingToStop": "This task has no run to stop",
+    "cannotNote": "This task can’t take more instructions",
+    "copyCode": "Copy Error Code",
+    "clientFailed": "The app couldn’t finish this action",
+    "jumped": "Jumped to Terminal │ {{session}}",
+    "stoppedOne": "Stopped “{{title}}” │ {{time}}",
+    "stoppedMany_one": "Stopped {{count}} selected task │ {{time}}",
+    "stoppedMany_other": "Stopped {{count}} selected tasks │ {{time}}",
+    "accepted": "Accepted v{{version}}",
+    "rejected": "Rejected v{{version}}",
+    "rejectedWithNote": "Rejected v{{version}}; the Operator will continue with your notes",
+    "rejectedNoteFailed": "Rejected v{{version}}; your notes weren’t delivered: {{reason}}",
+    "reviewAccepted": "Accepted “{{title}}”",
+    "reviewRejected": "Rejected “{{title}}”",
+    "noteSent": "Notes sent to the task",
+    "opened": "Opened: {{name}}",
+    "revealed": "Shown {{where}}: {{name}}",
+    "copied": "Path copied: {{path}}",
+    "latest": "Switched to the latest version",
+    "noSession": "No agent session found for this task",
+    "sentToSession": "Sent to the agent session",
+    "sessionBusy": "The session is busy with its current turn; send when it finishes",
+    "retryingSteps": "Loading steps again…",
+    "approved": "Approved │ {{session}}",
+    "approvedMany_one": "Approved {{count}} request │ {{session}}",
+    "approvedMany_other": "Approved {{count}} requests │ {{session}}",
+    "denied": "Denied │ {{session}}",
+    "deniedMany_one": "Denied {{count}} request │ {{session}}",
+    "deniedMany_other": "Denied {{count}} requests │ {{session}}",
+    "answered": "Answered: {{answer}}",
+    "resumed": "The task is continuing",
+    "questionCanceled": "Question canceled",
+    "goal": {
+      "paused": "Goal paused",
+      "resumed": "Goal resumed │ Interrupted tasks won’t rerun on their own",
+      "completed": "Goal checked and completed"
+    },
+    "reverted": "Version restored: {{name}} is now v{{next}}, the same as v{{prev}}"
+  },
+  "schedules": {
+    "error": {
+      "scope_expired": "Folder access expired; edit the task and choose the folder access again",
+      "scope_revoked": "Folder access was revoked; edit the task and choose the folder access again",
+      "unknown_scope": "The folder access is no longer available; edit the task and choose it again",
+      "scope_changed": "The files were moved or replaced; edit the task and choose the folder access again",
+      "schedule_conversation_unavailable": "The linked chat is no longer available; edit the task and choose a chat again"
+    },
+    "failedRetry": "Couldn’t finish the action; try again later",
+    "untitledConv": "Untitled chat",
+    "started": "Started “{{title}}”; see it under In Progress",
+    "enabled": "Turned on “{{title}}”",
+    "paused": "Paused “{{title}}”",
+    "deleted": "Deleted “{{title}}”",
+    "updated": "Updated “{{title}}”",
+    "created": "Created “{{title}}”",
+    "trigger": {
+      "workdays": "Every weekday {{time}}",
+      "everyDay": "Every day {{time}}",
+      "days": "Every {{days}} {{time}}",
+      "daySep": ", ",
+      "sessionDone": "After a {{tool}} session ends",
+      "sessionDoneIn": "After a {{tool}} │ {{project}} session ends",
+      "agent": "agent"
+    },
+    "day": {
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "yesterday": "Yesterday",
+      "date": "{{weekday}} {{month}}/{{day}}",
+      "at": "{{day}} {{time}}"
+    },
+    "span": {
+      "minutes": "{{count}} min",
+      "hours": "{{count}} hr",
+      "hoursMinutes": "{{hours}} hr {{minutes}} min"
+    }
+  },
+  "rows": {
+    "queuedSub": "Starts when the current foreground task ends",
+    "queued": "Queued",
+    "reviewTag": "v{{version}} Awaiting Review",
+    "step": "Step {{n}} / {{total}}",
+    "runNote": "Operator tasks and assigned agent sessions",
+    "roleTask": "Operator Task",
+    "codeSession": "Agent Session",
+    "outputs_one": "{{count}} output",
+    "outputs_other": "{{count}} outputs",
+    "end": {
+      "rejected": "Rejected",
+      "denied": "Denied",
+      "failed": "Failed",
+      "interrupted": "Interrupted",
+      "expired": "Expired",
+      "accepted": "Accepted"
+    },
+    "sched": {
+      "lastFailed": "Last Run Failed",
+      "proposal": "Suggested",
+      "on": "On",
+      "next": "Next {{when}}",
+      "afterSession": "Runs after a session ends",
+      "nextNone": "Next —"
+    }
+  },
+  "board": {
+    "awaitingReview": "Awaiting Review",
+    "toolRunning": "Running Tool │ {{tool}}",
+    "idleFor": "Idle │ {{time}}",
+    "session": "{{tool}} Session"
+  },
+  "model": {
+    "reviewSource": "Operator Task │ {{title}}"
+  },
+  "data": {
+    "noFirstPage": "The first page isn’t loaded yet"
+  },
+  "create": {
+    "noPicker": "Choosing a folder isn’t supported here",
+    "noDir": "Choose a working folder first",
+    "noBrief": "Describe the task",
+    "noTitle": "Enter a task title",
+    "badArtifact": "The expected output must be a relative path ending in .md, .txt, .csv or .json",
+    "noArtifact": "Enter the expected output path first",
+    "off": "{{feature}} is off in Settings"
+  },
+  "draft": {
+    "noTitle": "Enter a title",
+    "noBrief": "Enter the instructions",
+    "badTime": "Enter the time as HH:MM (like 18:30) and pick at least one day"
+  },
+  "steps": {
+    "title": "Steps",
+    "failed": "Failed",
+    "pending": "Not Started"
+  },
+  "form": {
+    "title": "Title",
+    "titlePlaceholder": "Enter a task title",
+    "briefPlaceholder": "Describe the task and when it counts as done",
+    "acceptance": "Acceptance Criteria",
+    "artifact": "Expected Output",
+    "artifactPlaceholder": "e.g. summary.md",
+    "sections": "Required Sections",
+    "agentTool": "Agent Tool",
+    "dir": "Folder",
+    "pick": "Choose…",
+    "mode": "Permissions",
+    "readOnly": "Read Only",
+    "workspaceWrite": "Can Edit Files in Folder",
+    "modeNote": {
+      "read_only": "Claude Code asks you to approve each change; Codex runs in a read-only sandbox",
+      "workspace_write": "Claude Code accepts changes on its own; Codex can change files in this folder"
+    }
+  },
+  "createForm": {
+    "kind": "Task type",
+    "brief": "Details",
+    "goal": "Linked Goal",
+    "noGoal": "None",
+    "artifactTip": "A path relative to the output folder, ending in md, txt, csv or json.",
+    "noArtifactNote": "Without an expected output, the result waits for your review",
+    "dirPlaceholder": "No folder chosen yet",
+    "noPicker": "Choosing a folder isn’t supported here"
+  },
+  "createDialog": {
+    "title": "New Task",
+    "submit": "Assign"
+  },
+  "editor": {
+    "title": {
+      "edit": "Edit Scheduled Task",
+      "new": "New Scheduled Task"
+    },
+    "meta": {
+      "repeat": "Once saved, it runs on schedule; turn it off anytime with its switch",
+      "now": "Once assigned, follow its progress under In Progress"
+    },
+    "loading": "Loading…",
+    "gone": "The original option is unavailable",
+    "executor": "Assign To",
+    "roleOption": "{{who}} (Operator Task)",
+    "how": "When",
+    "now": "Now",
+    "repeat": "On a Schedule",
+    "titleExample": "e.g. Daily code change summary",
+    "instruction": "Instructions",
+    "requirement": "Task Details",
+    "instructionNote": "Used every time it runs",
+    "requirementNote": "Describe the goal and when it counts as done",
+    "instructionPlaceholder": "Instructions for the scheduled task",
+    "dirPlaceholder": "No folder chosen",
+    "noPicker": "Choosing a folder isn’t supported here",
+    "trigger": "Trigger",
+    "trig": {
+      "daily": "On Weekdays",
+      "weekly": "Once a Week",
+      "session_done": "After Agent Session"
+    },
+    "time": "Time",
+    "days": {
+      "daily": "Repeat on",
+      "weekly": "Run on"
+    },
+    "weekday": "{{day}}",
+    "triggerTool": "Tool",
+    "anyTool": "Any",
+    "project": "Project",
+    "projectPlaceholder": "Project name; leave empty for any project",
+    "scope": "Folder Access",
+    "scopeNote": {
+      "repeat": "Reads only the chosen folders; pauses when access expires",
+      "now": "Reads only the chosen folders"
+    },
+    "noScope": "No folder access",
+    "conv": "Linked Chat",
+    "noConv": "Standalone scheduled task",
+    "artifactNote": "Relative to the output folder; md / txt / csv / json",
+    "sectionsPlaceholder": "Separate with commas",
+    "next": {
+      "session": "Next: when a {{tool}} session ends",
+      "sessionIn": "Next: when a {{tool}} session in {{project}} ends",
+      "at": "Next: {{when}} │ in {{left}}"
+    },
+    "badTime": "Write the time like 18:30 and pick at least one day"
+  },
+  "schedule": {
+    "toggle": "Turn on “{{title}}”",
+    "proposed": "{{trigger}} │ Suggested by the Operator",
+    "last": "Last <b>{{when}}</b>",
+    "openJob": "View That Run",
+    "neverRun": "Hasn’t run yet",
+    "proposal": {
+      "title": "Operator suggests: {{trigger}} {{title}}",
+      "body": "Once turned on, it runs on schedule.",
+      "bodyScope": "Once turned on, it runs on schedule and reads “{{scope}}”.",
+      "enable": "Turn On",
+      "ignore": "Ignore",
+      "editFirst": "Edit Before Turning On"
+    },
+    "lastFailed": "Last run failed",
+    "lastFailedNote": "The last run couldn’t be submitted; retry, or see the Diagnostics page for details",
+    "repick": "Choose Folders Again",
+    "next": "Next <b>{{when}}</b>",
+    "nextNone": "Next —",
+    "left": "In <b>{{left}}</b>",
+    "config": "Linked Settings",
+    "scopeGone": "The original access is unavailable",
+    "expires": "Expires {{month}}/{{day}}",
+    "conv": "“{{title}}”"
+  },
+  "papers": {
+    "mode": {
+      "read_only": "Read Only",
+      "workspace_write": "Can Edit Workspace"
+    },
+    "session": "Session",
+    "kernel": "{{name}} engine",
+    "ask": {
+      "danger": "Approval: {{title}}; approve with the mouse only",
+      "enter": "Approval: {{title}}; press Return to approve"
+    },
+    "requestsTool": "{{who}} wants to use <code>{{tool}}</code>. Details:",
+    "requestsAnyTool": "{{who}} wants to use a tool. Details:",
+    "runMode": "Run mode",
+    "noLimit": "No time limit",
+    "expired": "Expired",
+    "expiresIn": "Expires in {{count}} sec",
+    "dangerHint": "Risky actions can only be approved with the mouse",
+    "review": {
+      "title": "Review v{{version}}",
+      "titleWith": "Review v{{version}}: {{name}}",
+      "body": "{{check}}. Accepting marks the task completed; to reject, say what to change and the Operator makes the next version.",
+      "bodyFiles": "{{check}} │ Outputs <b>{{seen}} / {{total}}</b> seen. Accepting marks the task completed; to reject, say what to change and the Operator makes the next version.",
+      "submitting": "Submitting",
+      "accept": "Accept v{{version}}",
+      "collapse": "Hide",
+      "reject": "Reject…"
+    },
+    "code": {
+      "title": "Review Agent Result",
+      "pendingReview": "{{check}}; the result needs your review",
+      "noCheck": "No check results",
+      "accept": "Accept"
+    }
+  },
+  "verify": {
+    "auto": "Checked automatically",
+    "none": "Not verified"
+  },
+  "bottom": {
+    "tip": {
+      "repeat": "Once saved, find it under Scheduled",
+      "now": "Once assigned, find it under In Progress",
+      "ended": "Assign Again: a new task of the same kind with the same title",
+      "sched": "Deleting also removes its run records"
+    },
+    "saveSchedule": "Save Schedule",
+    "dispatchNow": "Assign Now",
+    "openInChat": "Open in Chat",
+    "jumpTerminal": "Go to Terminal",
+    "noteContinue": "Add Notes and Continue",
+    "again": "Assign Again",
+    "note": "Add Notes…",
+    "stopTip": "About stopping a task",
+    "stopTipBody": "Files written so far are kept, but the task can’t continue after it stops",
+    "stop": "Stop Task",
+    "deleteSchedule": "Delete Scheduled Task",
+    "runNow": "Run Now"
+  },
+  "detail": {
+    "scope": {
+      "session": "Allow for This Session",
+      "conv": "Allow for This Chat",
+      "task": "Allow for This Task"
+    },
+    "mouseOnly": "Risky actions can only be approved by clicking “Approve”; Return won’t approve them",
+    "decision": {
+      "approval": "Awaiting Approval │ This step is paused",
+      "question": "Awaiting Answer │ This step is paused"
+    },
+    "agent": "Agent",
+    "whereCode": "{{agent}} │ Agent Session",
+    "fromConv": "From chat",
+    "convTitle": "“{{title}}”",
+    "standalone": "Standalone task",
+    "exitCode": "{{check}} │ Exit code {{code}}",
+    "ended": "<b>{{when}}</b> {{state}}",
+    "started": "Started <b>{{time}}</b>",
+    "notStarted": "Not started yet",
+    "total": "Total time <b>{{time}}</b>",
+    "elapsed": "Elapsed <b>{{time}}</b>",
+    "stopped": "Stopped │ <num>{{time}}</num> │ Files written so far are kept; this task can’t continue",
+    "interrupted": "Interrupted when the Background Service restarted │ <num>{{time}}</num>",
+    "queued": "Queued: starts on its own when the current foreground task ends",
+    "result": "Task result",
+    "session": "Session",
+    "lastLines": "Last 6 lines │ See the full output in Terminal",
+    "linesFailed": "Couldn’t load the session output",
+    "linesLoading": "Loading session output",
+    "linesLoadingText": "Loading session output…",
+    "noOutput": "No output yet",
+    "sendLabel": "Message the agent session",
+    "sendPlaceholder": "Send more instructions to this session…",
+    "sendEmpty": "Type a message first",
+    "send": "Send",
+    "check": "Check",
+    "note": {
+      "title": "Add Notes to the Task",
+      "endedTitle": "Add Notes and Continue",
+      "body": "The Operator adjusts the task to the notes below.",
+      "endedBody": "The Operator continues the task from where it stopped, following the notes below."
+    }
+  },
+  "artifacts": {
+    "check": {
+      "passed": "Check Passed",
+      "failed": "Check Failed",
+      "self": "Self-Checked",
+      "none": "Not Checked"
+    },
+    "verdict": {
+      "accepted": "Accepted",
+      "acceptedAt": "Accepted {{time}}",
+      "rejected": "Rejected",
+      "pending": "Awaiting Review"
+    },
+    "reveal": "Show {{where}}",
+    "copyPath": "Copy Path",
+    "revertTo": "Revert to v{{version}}",
+    "title": "Outputs",
+    "tip": {
+      "reveal": "{{check}}. Click to open a file; right-click to show it {{where}} or copy its path.",
+      "plain": "{{check}}. Click to open a file; right-click to copy its path."
+    },
+    "viewed": "Viewed <num>{{opened}} / {{total}}</num>",
+    "redacted": "This version was withdrawn: its title, summary and outputs are hidden",
+    "unopened": "Not opened yet",
+    "versions": "Versions",
+    "chain": "Version history",
+    "revert": {
+      "title": "Restore “{{name}}” to v{{version}}?",
+      "cancel": "Never Mind",
+      "confirm": "Revert",
+      "body": "The previous version is written back as v{{next}}; v{{version}} stays in the history."
+    }
+  },
+  "session": {
+    "busy": "The session is busy with its current turn; stop it before archiving or deleting",
+    "titleLength": "Titles must be 1–{{max}} characters",
+    "current": "this session",
+    "readFailed": "Couldn’t load the session",
+    "reading": "Loading the session",
+    "menu": "Session actions",
+    "rename": "Rename…",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "archived": "Session archived",
+    "unarchived": "Session unarchived",
+    "delete": "Delete…",
+    "renameTitle": "Rename Session",
+    "renamed": "Renamed to: {{title}}",
+    "titleLabel": "Session title",
+    "deleteTitle": "Delete session “{{name}}”?",
+    "deleteBody": "Only this session and its output in Agentic Complex are deleted; files in the working folder aren’t affected. This can’t be undone.",
+    "deleted": "Session deleted"
+  }
+}

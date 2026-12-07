@@ -1,4 +1,5 @@
 // Pure state for the task page: local decisions applied on top of what agentd returned.
+import i18next from '../../i18n';
 import {
   countWaiting,
   effectiveState,
@@ -59,7 +60,7 @@ function reviewOf(d: Delivery, task: Task | undefined): Review {
     task_id: d.task_id,
     delivery_id: d.id,
     title: `${title} v${d.version}`,
-    source: `角色任务 │ ${title}`,
+    source: i18next.t('tasks:model.reviewSource', { title }),
     since: d.presented_at ?? d.produced_at,
     revision: d.revision,
     generation: d.generation,

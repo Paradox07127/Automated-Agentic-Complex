@@ -1,5 +1,6 @@
 // 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放新建和对选中项的操作；地址里是 tab=、sel=、create=。
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { resumeOf, StopConfirm } from '../../features/task';
@@ -29,15 +30,16 @@ import { useTaskDesk } from './useTaskDesk';
 import blank from './Empty.module.css';
 import styles from './Page.module.css';
 
-const TABS = [
-  { id: 'run', label: '进行中', icon: 'sync' as const },
-  { id: 'sched', label: '定时', icon: 'clock' as const },
-  { id: 'done', label: '历史记录', icon: 'ok' as const },
-];
 /** 已完成 shows this many more per 再往前. */
 const PAGE = 20;
 
 export function TasksPage() {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
+  const tabList = [
+    { id: 'run', label: t('common:status.inProgress'), icon: 'sync' as const },
+    { id: 'sched', label: t('page.tabs.sched'), icon: 'clock' as const },
+    { id: 'done', label: t('common:nav.history'), icon: 'ok' as const },
+  ];
   const { state, demo } = useDemo();
   const go = useGo();
   const push = useToast();
@@ -60,7 +62,7 @@ export function TasksPage() {
   const [del, setDel] = useState<string | null>(null);
 
   const chars = useCharacters();
-  const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || '角色';
+  const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || t('common:nav.operator');
   const desk = useTaskDesk(state, demo, params.sel);
   const sched = useSchedules(state, true);
   const writes = useScheduleWrites(push);
@@ -116,9 +118,9 @@ export function TasksPage() {
     try {
       const h = await getBridge().files.pickFolder({ purpose: 'session_cwd' });
       if (h && draft) setDraft({ ...draft, cwd: h });
-      else if (!h) push('未选择目录');
+      else if (!h) push(t('page.pickFolder.none'));
     } catch {
-      push('当前客户端环境暂不支持选择目录', { severity: 'danger' });
+      push(t('page.pickFolder.unsupported'), { severity: 'danger' });
     }
   };
   const submit = async () => {
@@ -127,7 +129,7 @@ export function TasksPage() {
     try {
       if (draft.when === 'now') {
         const r = await sendNow(draft);
-        push(`已派发：${r.label}`);
+        push(t('page.dispatched', { label: r.label }));
         close();
         void desk.reload();
         put({ tab: 'run', sel: r.select });
@@ -141,7 +143,7 @@ export function TasksPage() {
       }
     } catch (e) {
       const text = isPluginOff(e) ? offText(draft.type) : failMessage(e);
-      if (text !== null) push(`派发失败：${text}`, { severity: 'danger' });
+      if (text !== null) push(t('page.dispatchFailed', { reason: text }), { severity: 'danger' });
     } finally {
       setBusy(false);
     }
@@ -201,13 +203,13 @@ export function TasksPage() {
   const stopTasks = view && desk.stopIds ? view.tasks.filter((t) => desk.stopIds?.includes(t.id)) : [];
   const delSched = del ? scheds.find((s) => s.schedule_id === del) : undefined;
   const newKind: CreateKind = tab === 'sched' ? 'sched' : 'role';
-  const newLabel = tab === 'sched' ? '新建定时任务' : '派发任务';
-  const emptyText = tab === 'run' ? '当前无运行中的任务' : tab === 'sched' ? '尚无定时任务' : '尚无历史任务记录';
+  const newLabel = tab === 'sched' ? t('page.newSchedule') : t('common:actions.assignTask');
+  const emptyText = t(`page.empty.${tab}`);
   const plugins = usePlugins();
   // Coding sessions are one kind of row in 进行中 and 已完成; with 智能体会话 off that kind says 已关闭 over the list.
   const codeOff =
     plugins.personal_agent && !plugins.coding_sessions && tab !== 'sched' ? (
-      <PowerState state="off" mode="block" title="智能体会话" reason="已在「设置 › 感知」中关闭「智能体会话」，此处不显示 Claude Code 与 Codex 会话。" action={{ label: '前往开启', onClick: () => go({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' }) }}>
+      <PowerState state="off" mode="block" title={t('plugins:coding_sessions')} reason={t('page.codeOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => go({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' }) }}>
         {null}
       </PowerState>
     ) : null;
@@ -223,11 +225,11 @@ export function TasksPage() {
         <div className={styles.tipsR} role="alert">
           <Warn />
           <span>
-            <b>{tab === 'sched' ? '未能读取定时任务' : '未能读取任务列表'}</b>
+            <b>{tab === 'sched' ? t('page.readFailed.sched') : t('page.readFailed.list')}</b>
             <small>{errText}</small>
           </span>
           <Btn size="sm" variant="ghost" onClick={() => void (tab === 'sched' ? sched.refetch() : desk.reload())}>
-            重试
+            {t('common:actions.retry')}
           </Btn>
         </div>
       )}
@@ -235,11 +237,11 @@ export function TasksPage() {
         <div className={styles.tipsR} role="alert">
           <Warn />
           <span>
-            <b>待处理任务未能完整读取</b>
+            <b>{t('page.pendFailed')}</b>
             <small>{pendText}</small>
           </span>
           <Btn size="sm" variant="ghost" onClick={() => void desk.reload()}>
-            重试
+            {t('common:actions.retry')}
           </Btn>
         </div>
       )}
@@ -249,10 +251,10 @@ export function TasksPage() {
       {tab === 'done' && q.trim() && ids.length === 0 && (
         <Empty
           inline
-          title={`未找到匹配「${q.trim()}」的任务`}
+          title={t('page.noMatch', { q: q.trim() })}
           action={
             <Btn size="sm" variant="text" onClick={() => setQ('')}>
-              清除
+              {t('common:actions.clear')}
             </Btn>
           }
         />
@@ -261,7 +263,7 @@ export function TasksPage() {
       {tab === 'done' && !q.trim() && ended.length > limit && (
         <span className={styles.more}>
           <Btn size="sm" variant="text" onClick={() => setLimit(limit + PAGE)}>
-            加载更多（{PAGE} 项）
+            {t('page.loadMore', { count: PAGE })}
           </Btn>
         </span>
       )}
@@ -288,14 +290,14 @@ export function TasksPage() {
     />
   ) : (
     <div className={blank.empty} style={{ gridRow: '1 / -1' }}>
-      <p>{loading ? '' : errText ? '—' : params.sel && !sel ? '未在当前列表中找到该项' : tab === 'sched' ? '请选择一个定时任务' : '请选择一个任务查看详情'}</p>
+      <p>{loading ? '' : errText ? '—' : params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')}</p>
     </div>
   );
 
   return (
     <div className={styles.page} data-page="tasks">
       <PageHeaderSlot
-        tabs={<Tabs label="任务页签" keys={false} value={tab} onChange={setTab} tabs={TABS.map((t) => (t.id === 'run' && waiting ? { ...t, mark: '存在待处理任务' } : t))} />}
+        tabs={<Tabs label={t('page.tabs.label')} keys={false} value={tab} onChange={setTab} tabs={tabList.map((x) => (x.id === 'run' && waiting ? { ...x, mark: t('page.tabs.waiting') } : x))} />}
         bottom={
           <BottomBar
             tab={tab}
@@ -316,7 +318,7 @@ export function TasksPage() {
             onGoChat={(c) => go({ page: 'chat', conv: c })}
             onEdit={() => schedule && open(draftFromSchedule(schedule))}
             onRunNow={() => schedule && void writes.runNow(schedule)}
-            runOff={scopeGone ? '请先重新选择资料范围' : null}
+            runOff={scopeGone ? t('page.scopeGone') : null}
             runBusy={!!schedule && writes.running(schedule.schedule_id)}
             onDelete={() => schedule && setDel(schedule.schedule_id)}
           />
@@ -335,14 +337,14 @@ export function TasksPage() {
         </div>
       ) : (
         <>
-          <section className={styles.list} aria-label="任务列表">
+          <section className={styles.list} aria-label={t('page.list')}>
             <ListHead
               count={count}
               extra={
                 tab === 'done' && (
                   // Esc that clears the search stops here, so it does not also leave the editor or the note.
                   <span className={styles.search} onKeyDown={(e) => e.key === 'Escape' && q && e.stopPropagation()}>
-                    <SearchField value={q} label="搜索历史任务" placeholder="搜索标题或结果" onChange={setQ} />
+                    <SearchField value={q} label={t('page.search.label')} placeholder={t('page.search.placeholder')} onChange={setQ} />
                   </span>
                 )
               }
@@ -350,7 +352,7 @@ export function TasksPage() {
             {listBody}
           </section>
           <div className={styles.vdiv} aria-hidden="true" />
-          <section key={draft ? 'edit' : `${tab}:${sel ?? ''}`} className={styles.detail} data-anim="" aria-label="详情">
+          <section key={draft ? 'edit' : `${tab}:${sel ?? ''}`} className={styles.detail} data-anim="" aria-label={t('common:actions.details')}>
             {detailBody}
           </section>
         </>
@@ -368,29 +370,29 @@ export function TasksPage() {
       />
       <Dialog
         open={delSched != null}
-        title={`确认删除「${delSched?.title ?? ''}」？`}
+        title={t('page.deleteSchedule.title', { title: delSched?.title ?? '' })}
         onClose={() => setDel(null)}
         footer={
           <>
-            <Btn variant="secondary" kbd="esc" onClick={() => setDel(null)}>取消</Btn>
-            <Btn variant="danger" onClick={() => { if (delSched) void writes.remove(delSched); setDel(null); }}>删除</Btn>
+            <Btn variant="secondary" kbd="esc" onClick={() => setDel(null)}>{t('common:actions.cancel')}</Btn>
+            <Btn variant="danger" onClick={() => { if (delSched) void writes.remove(delSched); setDel(null); }}>{t('common:actions.delete')}</Btn>
           </>
         }
       >
-        <p>将一并删除关联的运行记录，且无法恢复。</p>
+        <p>{t('page.deleteSchedule.body')}</p>
       </Dialog>
       <Dialog
         open={leave != null}
-        title="确认放弃未保存的更改？"
+        title={t('page.leave.title')}
         onClose={() => setLeave(null)}
         footer={
           <>
-            <Btn variant="secondary" kbd="esc" onClick={() => setLeave(null)}>继续编辑</Btn>
-            <Btn variant="primary" onClick={() => leave?.()}>放弃更改</Btn>
+            <Btn variant="secondary" kbd="esc" onClick={() => setLeave(null)}>{t('page.leave.keep')}</Btn>
+            <Btn variant="primary" onClick={() => leave?.()}>{t('page.leave.discard')}</Btn>
           </>
         }
       >
-        <p>已填写的内容将不会被保存。</p>
+        <p>{t('page.leave.body')}</p>
       </Dialog>
     </div>
   );

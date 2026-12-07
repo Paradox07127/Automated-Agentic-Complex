@@ -4,6 +4,7 @@ import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import { useRuntimePublic } from '../../data/runtime';
 import { loadRestOfList, loadTasksList, type TasksListPage } from '../../data/tasksBase';
+import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
 import {
   fromRun,
@@ -39,7 +40,7 @@ export function useTasksList(roleFail: boolean, enabled = true, demo: string | n
     queryKey: [...key, 'rest'],
     queryFn: () => {
       const head = qc.getQueryData<TasksListPage>(key);
-      return head ? loadRestOfList(head, roleFail, demo) : Promise.reject(new Error('还没有第一页'));
+      return head ? loadRestOfList(head, roleFail, demo) : Promise.reject(new Error(i18next.t('tasks:data.noFirstPage')));
     },
     enabled: enabled && more,
     staleTime: Number.POSITIVE_INFINITY,

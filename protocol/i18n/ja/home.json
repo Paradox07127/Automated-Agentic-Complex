@@ -1,0 +1,74 @@
+{
+  "page": {
+    "now": "現在",
+    "mainPages": "主なページ",
+    "factsDot_other": "未対応 {{count}} 件",
+    "news": {
+      "reminder": "リマインダー",
+      "delivery": "納品"
+    },
+    "runKind": {
+      "conv": "会話",
+      "task": "タスク",
+      "agent": "エージェント"
+    },
+    "currentApp": "使用中のアプリ：{{app}}",
+    "mood": "気分：{{mood}}",
+    "openChat": "会話を開く",
+    "reminders": "リマインダー",
+    "pendingCount": "未対応 {{n}}",
+    "quit": {
+      "confirm": "終了",
+      "body": "終了するとバックグラウンドサービスとデスクトップのオペレーターも停止します"
+    }
+  },
+  "disc": {
+    "dangerHit": "危険ルールに該当：{{rule}}",
+    "goReview": "レビューへ",
+    "goAnswer": "回答へ",
+    "itemLabel": "{{kind}}：{{title}}",
+    "report": {
+      "label": "今日のタスク 完了 {{done}} / {{total}}",
+      "title": "今日のタスク",
+      "running": "進行中 {{count}}"
+    },
+    "calmRun": "進行中のタスクや会話はありません",
+    "moreRunLabel_other": "ほかに {{count}} 件が進行中",
+    "moreRun_other": "ほかに {{count}} 件",
+    "tablist": "ディスク",
+    "moreWaitLabel_other": "ほかに {{count}} 件が未対応",
+    "moreWait_other": "ほかに {{count}} 件",
+    "calm": "未対応の項目はありません"
+  },
+  "cards": {
+    "date": "{{month}}月{{day}}日（{{weekday}}）",
+    "clock": "時計"
+  },
+  "status": {
+    "backend": "サービス",
+    "process": {
+      "external": "外部で稼働中",
+      "starting": "起動中",
+      "backoff": "再起動待ち",
+      "portInUse": "ポート使用中",
+      "failed": "異常"
+    },
+    "conn": {
+      "failed": "読み込み失敗",
+      "refused": "アクセス拒否",
+      "lost": "未接続",
+      "stale": "更新失敗"
+    }
+  },
+  "right": {
+    "label": "ツール",
+    "quickInput": "クイック入力",
+    "stopSpeech": "音声停止",
+    "sched": "定期",
+    "her": "当日の動き",
+    "time": "時間",
+    "perm": "能力",
+    "privacy": "感知",
+    "pipeline": "パイプライン"
+  }
+}

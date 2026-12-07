@@ -7,6 +7,7 @@ import { readConversations } from '../../data/conversations';
 import { failureText } from '../../domain/errorText';
 import { formatClock, localMidnight } from '../../domain';
 import { fromSchedule, weekdayLabel, type Schedule, type ScheduleTrigger, type WireSchedule } from '../../domain/schedules';
+import i18next from '../../i18n';
 import type { DemoState } from '../../shell/demo';
 import type { PushToast } from '../../shell/toast';
 import type { WireScope } from '../settings/wire';
@@ -14,11 +15,12 @@ import type { WireScope } from '../settings/wire';
 /** Why a schedule could not run or be saved, for the codes that name a fix. */
 export function scheduleError(code: string | null): string | null {
   switch (code) {
-    case 'scope_expired': return '资料授权已过期，请编辑任务重新选择资料范围';
-    case 'scope_revoked': return '资料授权已撤销，请编辑任务重新选择资料范围';
-    case 'unknown_scope': return '原资料范围已不可用，请编辑任务重新选择资料范围';
-    case 'scope_changed': return '原资料已移动或替换，请编辑任务重新选择资料范围';
-    case 'schedule_conversation_unavailable': return '原关联对话已不可用，请编辑任务重新选择对话';
+    case 'scope_expired':
+    case 'scope_revoked':
+    case 'unknown_scope':
+    case 'scope_changed':
+    case 'schedule_conversation_unavailable':
+      return i18next.t(`tasks:schedules.error.${code}`);
     default: return null;
   }
 }
@@ -26,7 +28,7 @@ export function scheduleError(code: string | null): string | null {
 export function scheduleErrMsg(e: unknown): string {
   if (e instanceof AgentdCallError) return scheduleError(e.code) ?? failureText(e).text;
   if (e instanceof Error && e.message) return e.message;
-  return '操作未完成，请稍后重试';
+  return i18next.t('tasks:schedules.failedRetry');
 }
 
 export function useSchedules(state: DemoState | null, enabled: boolean) {
@@ -61,7 +63,7 @@ export function useContextOptions(enabled: boolean) {
         scopes: scopes.scopes
           .filter((s) => !s.revoked && s.expires_at * 1000 > appNow())
           .map((s): Choice & { expires: number } => ({ id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join('、') || s.output.path, expires: s.expires_at * 1000 })),
-        conversations: conversations.conversations.filter((c) => !c.archived).map((c): Choice => ({ id: c.id, label: c.title || '未命名对话' })),
+        conversations: conversations.conversations.filter((c) => !c.archived).map((c): Choice => ({ id: c.id, label: c.title || i18next.t('tasks:schedules.untitledConv') })),
       };
     },
     enabled,
@@ -104,17 +106,17 @@ export function useScheduleWrites(push: PushToast) {
     sending.current.add(id);
     setRunning(new Set(sending.current));
     try {
-      return await run(() => post(`/schedules/${seg(id)}/run`, {}), `已启动「${s.title}」，可在「进行中」查看`);
+      return await run(() => post(`/schedules/${seg(id)}/run`, {}), i18next.t('tasks:schedules.started', { title: s.title }));
     } finally {
       sending.current.delete(id);
       setRunning(new Set(sending.current));
     }
   };
   return {
-    toggle: (s: Schedule, on: boolean) => run(() => put(`/schedules/${seg(s.schedule_id)}`, { enabled: on }), on ? `已启用「${s.title}」` : `已暂停「${s.title}」`),
+    toggle: (s: Schedule, on: boolean) => run(() => put(`/schedules/${seg(s.schedule_id)}`, { enabled: on }), i18next.t(on ? 'tasks:schedules.enabled' : 'tasks:schedules.paused', { title: s.title })),
     runNow,
     running: (id: string) => running.has(id),
-    remove: (s: Schedule) => run(() => del(`/schedules/${seg(s.schedule_id)}`), `已删除「${s.title}」`),
+    remove: (s: Schedule) => run(() => del(`/schedules/${seg(s.schedule_id)}`), i18next.t('tasks:schedules.deleted', { title: s.title })),
     /** Resolves with the schedule's id; null when it failed. */
     save: async (id: string | null, body: SchedulePayload) => {
       const create = async () => {
@@ -136,7 +138,7 @@ export function useScheduleWrites(push: PushToast) {
       };
       const r = await run(
         () => (id ? put<{ schedule: WireSchedule }>(`/schedules/${seg(id)}`, body) : create()),
-        id ? `已更新「${body.title}」` : `已新建「${body.title}」`,
+        i18next.t(id ? 'tasks:schedules.updated' : 'tasks:schedules.created', { title: body.title }),
       );
       return r ? (r.schedule?.schedule_id ?? id) : null;
     },
@@ -149,12 +151,13 @@ const WORKDAYS = '1,2,3,4,5';
 export function triggerText(t: ScheduleTrigger): string {
   if (t.kind === 'daily') {
     const days = [...new Set(t.weekdays)].sort((a, b) => a - b);
-    const when = days.join() === WORKDAYS ? '每个工作日' : days.length === 7 ? '每天' : `每周${days.map(weekdayLabel).join('、')}`;
-    return `${when} ${t.at}`;
+    if (days.join() === WORKDAYS) return i18next.t('tasks:schedules.trigger.workdays', { time: t.at });
+    if (days.length === 7) return i18next.t('tasks:schedules.trigger.everyDay', { time: t.at });
+    return i18next.t('tasks:schedules.trigger.days', { days: days.map(weekdayLabel).join(i18next.t('tasks:schedules.trigger.daySep')), time: t.at });
   }
-  if (t.kind === 'weekly') return `每周${weekdayLabel(t.weekday)} ${t.at}`;
-  const tool = t.target === 'claude' ? 'Claude Code' : t.target === 'codex' ? 'Codex' : '智能体';
-  return `${tool}${t.project ? ` │ ${t.project}` : ''} 会话结束后`;
+  if (t.kind === 'weekly') return i18next.t('tasks:schedules.trigger.days', { days: weekdayLabel(t.weekday), time: t.at });
+  const tool = t.target === 'claude' ? 'Claude Code' : t.target === 'codex' ? 'Codex' : i18next.t('tasks:schedules.trigger.agent');
+  return t.project ? i18next.t('tasks:schedules.trigger.sessionDoneIn', { tool, project: t.project }) : i18next.t('tasks:schedules.trigger.sessionDone', { tool });
 }
 
 const DAY = 86_400_000;
@@ -162,17 +165,21 @@ const DAY = 86_400_000;
 /** 「今天 18:30」「明天 09:00」「昨天 18:30」「11.18 周三 09:26」. */
 export function dayText(ms: number, now: number): string {
   const diff = Math.round((localMidnight(ms) - localMidnight(now)) / DAY);
-  const word = diff === 0 ? '今天' : diff === 1 ? '明天' : diff === -1 ? '昨天' : null;
   const d = new Date(ms);
-  return `${word ?? `${d.getMonth() + 1}.${d.getDate()} 周${'日一二三四五六'[d.getDay()]}`} ${formatClock(ms)}`;
+  const day =
+    diff === 0 ? i18next.t('tasks:schedules.day.today')
+    : diff === 1 ? i18next.t('tasks:schedules.day.tomorrow')
+    : diff === -1 ? i18next.t('tasks:schedules.day.yesterday')
+    : i18next.t('tasks:schedules.day.date', { month: d.getMonth() + 1, day: d.getDate(), weekday: weekdayLabel(d.getDay() || 7) });
+  return i18next.t('tasks:schedules.day.at', { day, time: formatClock(ms) });
 }
 
 /** 「4 小时 16 分」 from minutes, rounded. */
 export function spanText(ms: number): string {
   const m = Math.max(0, Math.round(ms / 60_000));
-  if (m < 60) return `${m} 分`;
+  if (m < 60) return i18next.t('tasks:schedules.span.minutes', { count: m });
   const h = Math.floor(m / 60);
-  return `${h} 小时${m % 60 ? ` ${m % 60} 分` : ''}`;
+  return m % 60 ? i18next.t('tasks:schedules.span.hoursMinutes', { hours: h, minutes: m % 60 }) : i18next.t('tasks:schedules.span.hours', { count: h });
 }
 
 /** Next run of a draft trigger from `now`; null when the time is not HH:MM or no day is picked. */

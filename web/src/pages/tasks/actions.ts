@@ -20,6 +20,7 @@ import {
 } from '../../domain';
 import { DECIDE_FAIL, notStopped, type DecideFailCode, type TaskAction } from '../../features/task';
 import { codeText, conflictText, failureText } from '../../domain/errorText';
+import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
 import type { PushToast } from '../../shell/toast';
 import { nextAfter, stopMark, type TasksLocal, type TasksView } from './model';
@@ -49,58 +50,66 @@ export interface ActionDeps {
 
 export type NativeEntry = 'artifact' | 'copy' | 'jump';
 
-/** Why a native entry is disabled once the shell refused it. */
+/** Why a native entry is disabled once the shell refused it, read in the display language. */
 export const NATIVE_OFF: Readonly<Record<NativeEntry, string>> = {
-  artifact: '当前客户端环境暂不支持打开文件',
-  copy: '当前客户端环境暂不支持复制路径',
-  jump: '当前客户端环境暂不支持跳转至终端',
+  get artifact() {
+    return i18next.t('tasks:actions.nativeOff.artifact');
+  },
+  get copy() {
+    return i18next.t('tasks:actions.nativeOff.copy');
+  },
+  get jump() {
+    return i18next.t('tasks:actions.nativeOff.jump');
+  },
 };
 
 export type NativeOff = Partial<Record<NativeEntry, string>>;
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-/** Short reasons for codes the task page's writes return; others show their code. */
-const REASON: Readonly<Record<string, string>> = {
-  invalid_state: '任务当前状态不支持此操作',
-  task_not_active: '任务已结束，不在运行中',
-  unknown_character_task: '未找到该角色任务',
-  unknown_session: '未找到该会话',
-  not_own: '外部智能体会话不支持在此操作',
-  idle: '会话当前未运行，无法发送消息',
-  archived: '会话已归档',
-  start_failed: '智能体工具启动失败',
-  character_busy: '角色正在执行，请稍后再试',
-  personal_runtime_required: '执行内核尚未就绪',
-  checkpoint_missing: '未找到可继续的断点进度',
-  invalid_payload: '请求参数不完整',
-  invalid_answers: '每个问题均须作答',
-  invalid_approval: '审批仅支持选择「允许」或「拒绝」',
-  approval_expired: '该请求已过期',
-  invalid_goal_update: '不支持变更为该目标状态',
-  goal_results_not_verified: '目标下仍有任务未通过校验',
-  goal_results_not_current: '目标关联产物已变更，校验未通过',
-  job_not_resumable: '该任务当前不可继续执行',
-  goal_not_active: '所属目标当前未处于进行状态',
-  job_store_unavailable: '任务存储暂不可用',
-  not_found: '未找到该条目',
-  unknown_artifact: '未找到该产物文件',
-  no_previous_version: '该产物无可用的上一版本',
-};
+/** Codes the task page's writes return that have a short reason; others show their code. */
+const REASON_CODES = [
+  'invalid_state',
+  'task_not_active',
+  'unknown_character_task',
+  'unknown_session',
+  'not_own',
+  'idle',
+  'archived',
+  'start_failed',
+  'character_busy',
+  'personal_runtime_required',
+  'checkpoint_missing',
+  'invalid_payload',
+  'invalid_answers',
+  'invalid_approval',
+  'approval_expired',
+  'invalid_goal_update',
+  'goal_results_not_verified',
+  'goal_results_not_current',
+  'job_not_resumable',
+  'goal_not_active',
+  'job_store_unavailable',
+  'not_found',
+  'unknown_artifact',
+  'no_previous_version',
+] as const;
+type ReasonCode = (typeof REASON_CODES)[number];
+const hasReason = (code: string): code is ReasonCode => (REASON_CODES as readonly string[]).includes(code);
 
 /** Toast text for a failed write: offline, someone else's change, or a short reason; null when its plug-in is off. */
 export function failMessage(e: unknown): string | null {
-  if (e instanceof RangeError) return '请为每个问题选择一项回答';
-  if (!(e instanceof AgentdCallError)) return e instanceof Error && e.message ? `操作未完成：${e.message}` : '操作未完成';
+  if (e instanceof RangeError) return i18next.t('tasks:actions.pickEach');
+  if (!(e instanceof AgentdCallError)) return e instanceof Error && e.message ? i18next.t('tasks:actions.incompleteWith', { message: e.message }) : i18next.t('tasks:actions.incomplete');
   if (isPluginOff(e)) return null;
-  if (e.code === 'offline') return '后台服务已断开';
+  if (e.code === 'offline') return i18next.t('tasks:actions.offline');
   if (isConflict(e)) return conflictText();
-  return REASON[e.code] ?? failureText(e).text;
+  return hasReason(e.code) ? i18next.t(`tasks:actions.reason.${e.code}`) : failureText(e).text;
 }
 
 /** The raw code of a failure whose toast is a generic sentence; null when the sentence names the cause. */
 function unmappedCode(e: unknown): string | null {
-  if (!(e instanceof AgentdCallError) || REASON[e.code] || isConflict(e)) return null;
+  if (!(e instanceof AgentdCallError) || hasReason(e.code) || isConflict(e)) return null;
   return failureText(e).code;
 }
 
@@ -125,20 +134,20 @@ async function stopOne(t: Task, view: TasksView): Promise<void> {
     await post(`/agent/runs/${seg(run.run_id)}/cancel`, runCancel(run));
     return;
   }
-  throw new Error('这项任务没有可停止的运行');
+  throw new Error(i18next.t('tasks:actions.nothingToStop'));
 }
 
 /** The supplementary note after a reject or while running: a job resumes, a character ledger task continues. */
 async function sendNote(t: Task, text: string, useCurrentKernel: boolean): Promise<void> {
   if (t.job_id) await post(`/agent/jobs/${seg(t.job_id)}/resume`, { text, use_current_backend: useCurrentKernel });
   else if (t.task_id) await post(`/tasks/${seg(t.task_id)}/continue`, { text });
-  else throw new Error('这项任务不能补充要求');
+  else throw new Error(i18next.t('tasks:actions.cannotNote'));
 }
 
 export function createTasksActions(d: ActionDeps) {
   const leave = (id: string) => d.select(nextAfter(d.order, id));
   const resolve = (ids: string[]) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, ...Object.fromEntries(ids.map((i) => [i, true as const])) } }));
-  const copyCode = (code: string | null) => (code ? { action: { label: '复制错误码', onClick: () => void getBridge().clipboard.writeText(code) } } : {});
+  const copyCode = (code: string | null) => (code ? { action: { label: i18next.t('tasks:actions.copyCode'), onClick: () => void getBridge().clipboard.writeText(code) } } : {});
   const fail = (e: unknown) => {
     const text = failMessage(e);
     if (text === null) return;
@@ -158,7 +167,7 @@ export function createTasksActions(d: ActionDeps) {
         d.push(NATIVE_OFF[entry], { severity: 'danger' });
       } else {
         const known = codeText(code);
-        d.push(known ?? '客户端未完成该操作', { severity: 'danger', ...copyCode(known ? null : (code ?? null)) });
+        d.push(known ?? i18next.t('tasks:actions.clientFailed'), { severity: 'danger', ...copyCode(known ? null : (code ?? null)) });
       }
       return false;
     }
@@ -166,7 +175,7 @@ export function createTasksActions(d: ActionDeps) {
   const jump = (sessionId: string) => native('jump', async () => {
     await getBridge().open.jumpToSession(sessionId);
     await post('/desktop/sessions/seen', { session_id: sessionId });
-  }, `已跳转至终端 │ ${sessionId}`);
+  }, i18next.t('tasks:actions.jumped', { session: sessionId }));
 
   const stopNow = async (ids: string[]) => {
     const tasks = ids.flatMap((id) => d.view.tasks.filter((t) => t.id === id));
@@ -176,8 +185,8 @@ export function createTasksActions(d: ActionDeps) {
     const at = d.now();
     if (ok.length > 0) {
       d.setLocal((l) => ({ ...l, stopped: { ...l.stopped, ...Object.fromEntries(ok.map((t) => [t.id, at])) }, stopMark: { ...l.stopMark, ...Object.fromEntries(ok.map((t) => [t.id, stopMark(t, d.view)])) } }));
-      const name = ok.length === 1 && ok[0] ? `「${ok[0].title}」` : `选中的 ${ok.length} 个任务`;
-      d.push(`已停止${name} │ ${formatClock(at)}`);
+      const time = formatClock(at);
+      d.push(ok.length === 1 && ok[0] ? i18next.t('tasks:actions.stoppedOne', { title: ok[0].title, time }) : i18next.t('tasks:actions.stoppedMany', { count: ok.length, time }));
     }
     if (bad) fail(bad.reason);
     d.reload();
@@ -207,14 +216,15 @@ export function createTasksActions(d: ActionDeps) {
     d.setDecideFail(null);
     d.setLocal((l) => ({ ...l, decided: { ...l.decided, [a.deliveryId]: { state: a.kind === 'accept' ? 'accepted' : 'rejected', at: d.now() } } }));
     leave(`r-${a.deliveryId}`);
-    if (a.kind === 'accept') d.push(`已接受 v${delivery.version}`);
+    const version = delivery.version;
+    if (a.kind === 'accept') d.push(i18next.t('tasks:actions.accepted', { version }));
     else {
       try {
         if (a.note) await sendNote(task, a.note, a.useCurrentKernel);
-        d.push(a.note ? `已驳回 v${delivery.version}，角色将按补充要求继续执行` : `已驳回 v${delivery.version}`);
+        d.push(a.note ? i18next.t('tasks:actions.rejectedWithNote', { version }) : i18next.t('tasks:actions.rejected', { version }));
       } catch (e) {
         const text = failMessage(e);
-        if (text !== null) d.push(`已驳回 v${delivery.version}；补充说明未能送达：${text}`, { severity: 'danger' });
+        if (text !== null) d.push(i18next.t('tasks:actions.rejectedNoteFailed', { version, reason: text }), { severity: 'danger' });
       }
     }
     d.reload();
@@ -232,7 +242,7 @@ export function createTasksActions(d: ActionDeps) {
       return;
     }
     resolve([`c-${task.task_id}`]);
-    d.push(`${verdict === 'accept' ? '已验收' : '已驳回'}「${task.title}」`);
+    d.push(verdict === 'accept' ? i18next.t('tasks:actions.reviewAccepted', { title: task.title }) : i18next.t('tasks:actions.reviewRejected', { title: task.title }));
     d.reload();
   };
 
@@ -247,7 +257,7 @@ export function createTasksActions(d: ActionDeps) {
       case 'continue':
         try {
           await sendNote(task, a.note, a.useCurrentKernel);
-          d.push('已将补充说明发送至任务');
+          d.push(i18next.t('tasks:actions.noteSent'));
           d.reload();
           return true;
         } catch (e) {
@@ -268,7 +278,7 @@ export function createTasksActions(d: ActionDeps) {
         await jump(a.sessionId);
         return;
       case 'open_artifact':
-        if (!(await native('artifact', () => bridge.open.artifact(a.path), `已打开：${fileName(a.path)}`))) return;
+        if (!(await native('artifact', () => bridge.open.artifact(a.path), i18next.t('tasks:actions.opened', { name: fileName(a.path) })))) return;
         try {
           if (await sendOpened(d.view.deliveries, task.id, a.path)) d.reload();
         } catch (e) {
@@ -277,10 +287,10 @@ export function createTasksActions(d: ActionDeps) {
         return;
       case 'reveal_artifact':
         // Gated by capabilities.revealInFinder, so a refusal does not turn off opening.
-        await native(null, () => bridge.open.revealInFinder(a.path), revealText(`已在 Finder 中显示：${fileName(a.path)}`));
+        await native(null, () => bridge.open.revealInFinder(a.path), revealText(i18next.t('tasks:actions.revealed', { where: i18next.t('shell:platform.mac.fileManager'), name: fileName(a.path) })));
         return;
       case 'copy_path':
-        await native('copy', () => bridge.clipboard.writeText(a.path), `已复制路径：${a.path}`);
+        await native('copy', () => bridge.clipboard.writeText(a.path), i18next.t('tasks:actions.copied', { path: a.path }));
         return;
       case 'open_settings':
         navigate({ page: 'settings', group: a.group, ...(a.item ? { item: a.item } : {}) });
@@ -289,29 +299,29 @@ export function createTasksActions(d: ActionDeps) {
         d.setDecideFail(null);
         d.select(task.id);
         d.reload();
-        d.push('已切换至最新版本');
+        d.push(i18next.t('tasks:actions.latest'));
         return;
       case 'send_session': {
         const session = d.view.sessions.find((s) => s.own && s.task_id === task.id);
         if (!session) {
-          d.push('未找到该任务的智能体会话', { severity: 'danger' });
+          d.push(i18next.t('tasks:actions.noSession'), { severity: 'danger' });
           return;
         }
         try {
           await post(`/sessions/${seg(session.id)}/messages`, { text: a.text });
-          d.push('已发送至智能体会话');
+          d.push(i18next.t('tasks:actions.sentToSession'));
           d.reload();
           return true;
         } catch (e) {
           // 409 busy: the session is still running its turn (own.py message), not someone else's change.
-          if (e instanceof AgentdCallError && e.code === 'busy') d.push('会话正在执行当前轮次，请等待结束后发送', { severity: 'danger' });
+          if (e instanceof AgentdCallError && e.code === 'busy') d.push(i18next.t('tasks:actions.sessionBusy'), { severity: 'danger' });
           else fail(e);
         }
         return;
       }
       case 'retry_steps':
         d.retrySteps();
-        d.push('正在重新读取步骤…');
+        d.push(i18next.t('tasks:actions.retryingSteps'));
         return;
     }
   };
@@ -327,7 +337,9 @@ export function createTasksActions(d: ActionDeps) {
       const order = d.order.filter((x) => !done.slice(1).includes(x));
       d.select(nextAfter(order, first));
       const sess = cards.find((a) => a.id === first)?.session_id ?? '';
-      d.push(`${decision === 'deny' ? '已拒绝' : '已批准'}${done.length > 1 ? ` ${done.length} 张` : ''} │ ${sess}`);
+      const many = done.length > 1;
+      if (decision === 'deny') d.push(many ? i18next.t('tasks:actions.deniedMany', { count: done.length, session: sess }) : i18next.t('tasks:actions.denied', { session: sess }));
+      else d.push(many ? i18next.t('tasks:actions.approvedMany', { count: done.length, session: sess }) : i18next.t('tasks:actions.approved', { session: sess }));
     }
     if (bad) fail(bad.reason);
     else d.reload();
@@ -348,13 +360,13 @@ export function createTasksActions(d: ActionDeps) {
     const resume = async () => {
       try {
         await post(`/agent/interactions/${seg(q.id)}/continue`, { expected_version: reply.revision });
-        d.push('任务已继续执行');
+        d.push(i18next.t('tasks:actions.resumed'));
         d.reload();
       } catch (e) {
         fail(e);
       }
     };
-    d.push(`已回答：${text}`, reply.resume_required ? { action: { label: '继续', onClick: () => void resume() } } : undefined);
+    d.push(i18next.t('tasks:actions.answered', { answer: text }), reply.resume_required ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void resume() } } : undefined);
     d.reload();
   };
 
@@ -367,7 +379,7 @@ export function createTasksActions(d: ActionDeps) {
     }
     resolve([q.id]);
     leave(q.id);
-    d.push('已取消本次提问');
+    d.push(i18next.t('tasks:actions.questionCanceled'));
     d.reload();
   };
 
@@ -380,14 +392,14 @@ export function createTasksActions(d: ActionDeps) {
       return;
     }
     d.setLocal((l) => ({ ...l, goalStatus: { ...l.goalStatus, [g.id]: status } }));
-    d.push(action === 'pause' ? '目标已暂停' : action === 'resume' ? '目标已恢复 │ 已中断的任务不会自动重新运行' : '目标已校验并完成');
+    d.push(i18next.t(action === 'pause' ? 'tasks:actions.goal.paused' : action === 'resume' ? 'tasks:actions.goal.resumed' : 'tasks:actions.goal.completed'));
     d.reload();
   };
 
   /** POST /agent/artifacts/revert writes the kept previous version back as a new version. */
   const revert = (delivery: Delivery, a: Artifact) =>
     post('/agent/artifacts/revert', { run_id: delivery.run_id, path: a.path, expected_version: a.version }).then(() => {
-      d.push(`已恢复版本：${a.name} 现为 v${a.version + 1}，内容与 v${a.version - 1} 一致`);
+      d.push(i18next.t('tasks:actions.reverted', { name: a.name, next: a.version + 1, prev: a.version - 1 }));
       d.reload();
     }, fail);
 

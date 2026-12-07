@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { keyText } from '../../bridge/platformText';
 import type { Goal } from '../../domain';
@@ -20,6 +21,7 @@ export interface CreateDialogProps {
 
 /** 新建 dialog, 560 wide: kind comes from the menu item; ⌘↵ submits; selects the new task. */
 export function CreateDialog({ draft, setDraft, goals, push, onCreated }: CreateDialogProps) {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const bridge = getBridge();
   const [busy, setBusy] = useState(false);
   const submitRef = useRef<() => void>(() => {});
@@ -40,9 +42,9 @@ export function CreateDialog({ draft, setDraft, goals, push, onCreated }: Create
     try {
       const h = await bridge.files.pickFolder({ purpose: 'session_cwd' });
       if (h) setDraft({ ...draft, cwd: h });
-      else push('未选择目录');
+      else push(t('page.pickFolder.none'));
     } catch {
-      push('当前客户端环境暂不支持选择目录', { severity: 'danger' });
+      push(t('page.pickFolder.unsupported'), { severity: 'danger' });
     }
   };
   const submit = async () => {
@@ -51,11 +53,11 @@ export function CreateDialog({ draft, setDraft, goals, push, onCreated }: Create
     try {
       const r = await submitDraft(draft);
       setDraft(null);
-      push(`已派发：${r.label}`);
+      push(t('page.dispatched', { label: r.label }));
       onCreated(r.select);
     } catch (e) {
       const text = isPluginOff(e) ? offText(draft.kind) : failMessage(e);
-      if (text !== null) push(`派发失败：${text}`, { severity: 'danger' });
+      if (text !== null) push(t('page.dispatchFailed', { reason: text }), { severity: 'danger' });
     } finally {
       setBusy(false);
     }
@@ -64,15 +66,15 @@ export function CreateDialog({ draft, setDraft, goals, push, onCreated }: Create
   return (
     <Dialog
       open
-      title="新建任务"
+      title={t('createDialog.title')}
       onClose={() => setDraft(null)}
       footer={
         <>
           <Btn variant="ghost" kbd="esc" onClick={() => setDraft(null)}>
-            取消
+            {t('common:actions.cancel')}
           </Btn>
           <Btn variant="primary" kbd={keyText('⌘↵')} loading={busy} disabled={problem != null} disabledReason={problem ?? undefined} onClick={() => void submit()}>
-            派发
+            {t('createDialog.submit')}
           </Btn>
         </>
       }

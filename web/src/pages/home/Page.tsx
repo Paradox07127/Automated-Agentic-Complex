@@ -1,6 +1,7 @@
 // 主页：手表菜单（watchpanel_pc）。中间是地图位置上要你批准的事和今日进度，左边四个大键是主要页面，右边两列方键是动作和各页的分页（上下滚动），
 // 左上是设置、提醒和待处理，右上时钟条和消息横幅，左下角色卡，底部两个黄槽是打开对话和每日简报。
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
@@ -13,7 +14,7 @@ import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from '../../shell/desktopOps';
 import { OPEN_PALETTE } from '../../shell/Layout';
-import { useGo, type PageId } from '../../shell/nav';
+import { pageTitle, useGo, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { useVisibleRoutes } from '../../shell/registry';
 import { offReason, routeOff, switchRoute } from '../../shell/switches';
@@ -78,6 +79,7 @@ function connOf(connection: AgentdConnection | undefined, isError: boolean): Con
 }
 
 export function HomePage() {
+  const { t } = useTranslation(['home', 'common', 'shell']);
   const { state, demo, still } = useDemo();
   const go = useGo();
   const plugins = usePlugins();
@@ -149,7 +151,7 @@ export function HomePage() {
       const r = listed(id);
       const closed = r && routeOff(r, plugins);
       if (!r?.icon || (closed && hideOff)) return [];
-      const base = { id, icon: r.icon, title: r.title, hotkey: r.hotkey };
+      const base = { id, icon: r.icon, title: pageTitle(r), hotkey: r.hotkey };
       if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
       // 任务 with 派发任务与定时任务 off: today's runs are on 每日简报, which is on whenever this key shows.
       if (id === 'tasks') return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
@@ -173,7 +175,7 @@ export function HomePage() {
     const cant = k.act && k.act in off ? off[k.act as keyof typeof off] : undefined;
     if (plugin && !plugins[plugin] && !cant) return [{ ...base, dormant: offReason(plugin), onClick: () => go(switchRoute(plugin)) }];
     if (k.act) return [{ ...base, off: cant, onClick: acts[k.act] }];
-    return [{ ...base, dot: k.id === 'facts' && asks > 0 ? `${asks} 条待处理` : undefined, onClick: () => to && go(to) }];
+    return [{ ...base, dot: k.id === 'facts' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined, onClick: () => to && go(to) }];
   });
   // The keys of switched-off plug-ins go to the list's end, under what can be used now.
   const right = [...keys.filter((k) => !k.dormant), ...keys.filter((k) => k.dormant)];
@@ -181,8 +183,8 @@ export function HomePage() {
   const t0 = localMidnight(now);
   const delivered = deliveriesOn && q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
   const news: NewsItem[] = [
-    ...(next ? [{ kind: '提醒', title: next.title, at: reminderTime(next.due_at, now), go: () => go(resolveWorkRoute(plugins, { kind: 'reminders' })) }] : []),
-    ...(delivered ? [{ kind: '交付', title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'tasks', sel: delivered.task_id }) }] : []),
+    ...(next ? [{ kind: t('page.news.reminder'), title: next.title, at: reminderTime(next.due_at, now), go: () => go(resolveWorkRoute(plugins, { kind: 'reminders' })) }] : []),
+    ...(delivered ? [{ kind: t('page.news.delivery'), title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'tasks', sel: delivered.task_id }) }] : []),
   ];
   // A key taking focus out of the window would scroll the page itself; the list scrolls it in.
   const keepPut = (e: UIEvent<HTMLDivElement>) => e.currentTarget.scrollTo(0, 0);
@@ -218,18 +220,18 @@ export function HomePage() {
     runningOn && reads.running.data
       ? run.rows.map((r): RunItem =>
           r.k === 'conv'
-            ? { id: r.id, kind: '对话', title: r.conv.title, sub: null, go: () => go({ page: 'chat', conv: r.id }) }
+            ? { id: r.id, kind: 'conv', title: r.conv.title, sub: null, go: () => go({ page: 'chat', conv: r.id }) }
             : r.k === 'task'
-              ? { id: r.id, kind: '任务', title: r.task.title, sub: r.task.agent ?? null, go: () => go({ page: 'tasks', sel: r.id }) }
+              ? { id: r.id, kind: 'task', title: r.task.title, sub: r.task.agent ?? null, go: () => go({ page: 'tasks', sel: r.id }) }
               : // The tasks page lists no external session; its row switches to its terminal.
-                { id: r.id, kind: '智能体', title: r.session.title, sub: r.session.agent, go: () => (r.session.own ? go({ page: 'tasks', sel: r.session.task_id ?? r.id }) : act.onJumpSession(r.session)) },
+                { id: r.id, kind: 'agent', title: r.session.title, sub: r.session.agent, go: () => (r.session.own ? go({ page: 'tasks', sel: r.session.task_id ?? r.id }) : act.onJumpSession(r.session)) },
         )
       : null;
-  const doing = [snap.role?.app ? `当前应用：${snap.role.app}` : null, snap.role?.doing].filter(Boolean).join(' │ ');
+  const doing = [snap.role?.app ? t('page.currentApp', { app: snap.role.app }) : null, snap.role?.doing].filter(Boolean).join(' │ ');
   // The disc's lists all off: it shows the time and her state from /character/state, which no plug-in owns.
   const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 }).data;
-  const herNow = her ? [doingWord(her.activity), her.labels.mood ? `心情${stateWord('mood', her.labels.mood)}` : null].filter(Boolean).join(' │ ') || null : null;
-  const talk = { icon: 'send', title: '打开对话', onClick: () => go({ page: 'chat' }) } as const;
+  const herNow = her ? [doingWord(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
+  const talk = { icon: 'send', title: t('page.openChat'), onClick: () => go({ page: 'chat' }) } as const;
 
   return (
     <div ref={fit} className={styles.page} data-page="home" onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>
@@ -245,15 +247,15 @@ export function HomePage() {
             <Rings />
             <Logo />
             <div className={styles.layer} style={z(57)}>
-            {settings && <TopIcon box={TOP_ICONS[0]} icon="settings" label={settings.title} named g="topBtn1" onClick={() => go({ page: 'settings' })} />}
+            {settings && <TopIcon box={TOP_ICONS[0]} icon="settings" label={pageTitle(settings)} named g="topBtn1" onClick={() => go({ page: 'settings' })} />}
             {today && (
               <>
-                {!hideOff && <TopIcon box={TOP_ICONS[1]} icon="bell" label="提醒" named g="topBtn3" onClick={() => go(resolveWorkRoute(plugins, { kind: 'reminders' }))} />}
+                {!hideOff && <TopIcon box={TOP_ICONS[1]} icon="bell" label={t('page.reminders')} named g="topBtn3" onClick={() => go(resolveWorkRoute(plugins, { kind: 'reminders' }))} />}
                 {pendingOn && (
                   <TopIcon
                     box={TOP_ICONS[2]}
                     icon="warn"
-                    label={`待处理 ${counts.pending ?? '—'}`}
+                    label={t('page.pendingCount', { n: counts.pending ?? '—' })}
                     named
                     dot={waiting ? (attended ? 'live' : 'still') : undefined}
                     g="topBtn4"
@@ -265,7 +267,7 @@ export function HomePage() {
             </div>
             <div className={styles.layer} style={z(12)}>
             <Disc
-              title={snapshotOn ? '待处理' : '现在'}
+              title={snapshotOn ? t('common:status.pending') : t('page.now')}
               urgent={pendingOn && q.data ? pending : []}
               report={report}
               running={runItems}
@@ -274,7 +276,7 @@ export function HomePage() {
               idle={!snapshotOn && <Now now={now} her={herNow} />}
             />
             </div>
-            <div className={styles.layer} style={z(40)} role="group" aria-label="主要页面" data-guide="home-pages" data-guide-fit="">
+            <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
               {left.map((t, i) => {
                 const k = leftKeys[i]!;
                 return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
@@ -290,7 +292,7 @@ export function HomePage() {
               <div className={styles.layer} style={z(43)}>
               <CharCard
                 box={CARD}
-                name={snap.character.name ?? character.title}
+                name={snap.character.name ?? pageTitle(character)}
                 en={false}
                 head={snap.character.head ?? null}
                 doing={doing}
@@ -300,12 +302,12 @@ export function HomePage() {
               </div>
             )}
             <div className={styles.layer} style={z(12)}>
-            <BottomBar left={hideOff ? undefined : talk} right={hideOff ? talk : today && { icon: 'grid', title: today.title, onClick: () => go({ page: 'overview' }) }} />
+            <BottomBar left={hideOff ? undefined : talk} right={hideOff ? talk : today && { icon: 'grid', title: pageTitle(today), onClick: () => go({ page: 'overview' }) }} />
             </div>
             <Counters box={COUNTERS} now={now} still={still} />
-            <CloseKey box={QUIT} icon="power" danger label="退出 Agentic Complex" onClick={() => setQuitting(true)} />
+            <CloseKey box={QUIT} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => setQuitting(true)} />
             <span className={styles.guideFit} data-guide="home-help" data-guide-fit="">
-              <CloseKey box={HELP} icon="help" label="帮助" onClick={openHelp} />
+              <CloseKey box={HELP} icon="help" label={t('shell:commandBar.help')} onClick={openHelp} />
             </span>
             <CloseKey box={CLOSE} />
             <Status box={STATUS} conn={conn} />
@@ -316,20 +318,20 @@ export function HomePage() {
       </div>
       <Dialog
         open={quitting}
-        title="退出 Agentic Complex"
+        title={t('common:actions.quitAgenticComplex')}
         onClose={() => setQuitting(false)}
         footer={
           <>
             <Btn variant="secondary" onClick={() => setQuitting(false)}>
-              取消
+              {t('common:actions.cancel')}
             </Btn>
             <Btn variant="danger" onClick={() => void getBridge().app.action('quit')}>
-              退出
+              {t('page.quit.confirm')}
             </Btn>
           </>
         }
       >
-        退出后后台服务与桌面角色将一并停止
+        {t('page.quit.body')}
       </Dialog>
       <CreateDialog
         draft={draft}

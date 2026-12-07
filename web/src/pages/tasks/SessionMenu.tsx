@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, del, get, isConflict, put, seg } from '../../bridge/agentd';
 import type { WireSession } from '../../domain';
+import i18next from '../../i18n';
 import { useToast } from '../../shell/toast';
 import { Btn, Dialog, Field, Menu } from '../../ui';
 import { failMessage } from './actions';
@@ -12,8 +14,8 @@ const TITLE_MAX = 80;
 
 /** Why a session write failed; `busy` (a turn is running) is not someone else's change; null when its plug-in is off. */
 function whyNot(e: unknown): string | null {
-  if (e instanceof AgentdCallError && e.code === 'busy') return '会话正在执行当前轮次，请先停止后再归档或删除';
-  if (e instanceof AgentdCallError && e.code === 'invalid_title') return `标题长度须为 1–${TITLE_MAX} 个字符`;
+  if (e instanceof AgentdCallError && e.code === 'busy') return i18next.t('tasks:session.busy');
+  if (e instanceof AgentdCallError && e.code === 'invalid_title') return i18next.t('tasks:session.titleLength', { max: TITLE_MAX });
   return failMessage(e);
 }
 
@@ -21,6 +23,7 @@ const conflict = (e: unknown) => e instanceof AgentdCallError && e.code !== 'bus
 
 /** ⋯ of an own coding session: rename, archive or unarchive, delete (asks first). PUT/DELETE /sessions/{own id} carry the revision read from GET /sessions. */
 export function SessionMenu({ sessionId }: { sessionId: string }) {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const qc = useQueryClient();
   const toast = useToast();
   const key = ['tasks-page', 'session', sessionId];
@@ -32,8 +35,8 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
   const [title, setTitle] = useState('');
   const s = row.data ?? null;
-  const name = s?.title ?? '当前会话';
-  const off = s?.revision == null ? (row.isError ? '未能读取会话信息' : '正在读取会话信息') : null;
+  const name = s?.title ?? t('session.current');
+  const off = s?.revision == null ? (row.isError ? t('session.readFailed') : t('session.reading')) : null;
 
   const write = async (send: (v: number) => Promise<unknown>, done: string) => {
     if (s?.revision == null) return;
@@ -52,74 +55,74 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
   return (
     <>
       <Menu
-        label="会话操作"
+        label={t('session.menu')}
         icon="more"
         align="right"
         items={[
-          { kind: 'item', label: '重命名…', ...(off ? { disabled: true, reason: off } : {}), onSelect: () => (setTitle(s?.title ?? ''), setDialog('rename')) },
+          { kind: 'item', label: t('session.rename'), ...(off ? { disabled: true, reason: off } : {}), onSelect: () => (setTitle(s?.title ?? ''), setDialog('rename')) },
           {
             kind: 'item',
-            label: s?.archived ? '取消归档' : '归档',
+            label: s?.archived ? t('session.unarchive') : t('session.archive'),
             ...(off ? { disabled: true, reason: off } : {}),
-            onSelect: () => void write((v) => put(`/sessions/${seg(sessionId)}`, { expected_version: v, archived: !s?.archived }), s?.archived ? '已取消归档' : '已归档会话'),
+            onSelect: () => void write((v) => put(`/sessions/${seg(sessionId)}`, { expected_version: v, archived: !s?.archived }), s?.archived ? t('session.unarchived') : t('session.archived')),
           },
           { kind: 'sep' },
-          { kind: 'item', label: '删除…', danger: true, ...(off ? { disabled: true, reason: off } : {}), onSelect: () => setDialog('delete') },
+          { kind: 'item', label: t('session.delete'), danger: true, ...(off ? { disabled: true, reason: off } : {}), onSelect: () => setDialog('delete') },
         ]}
       />
       {dialog === 'rename' && (
         <Dialog
           open
-          title="重命名会话"
+          title={t('session.renameTitle')}
           onClose={() => setDialog(null)}
           footer={
             <>
               <Btn variant="secondary" onClick={() => setDialog(null)}>
-                取消
+                {t('common:actions.cancel')}
               </Btn>
               <Btn
                 variant="primary"
                 disabled={!trimmed || trimmed.length > TITLE_MAX}
-                disabledReason={`标题长度须为 1–${TITLE_MAX} 个字符`}
+                disabledReason={t('session.titleLength', { max: TITLE_MAX })}
                 onClick={() => {
                   setDialog(null);
-                  void write((v) => put(`/sessions/${seg(sessionId)}`, { expected_version: v, title: trimmed }), `已重命名为：${trimmed}`);
+                  void write((v) => put(`/sessions/${seg(sessionId)}`, { expected_version: v, title: trimmed }), t('session.renamed', { title: trimmed }));
                 }}
               >
-                保存
+                {t('common:actions.save')}
               </Btn>
             </>
           }
         >
           <label className={form.field}>
-            会话标题
-            <Field label="会话标题" value={title} maxLength={TITLE_MAX + 20} onChange={setTitle} />
+            {t('session.titleLabel')}
+            <Field label={t('session.titleLabel')} value={title} maxLength={TITLE_MAX + 20} onChange={setTitle} />
           </label>
         </Dialog>
       )}
       {dialog === 'delete' && (
         <Dialog
           open
-          title={`确认删除会话「${name}」？`}
+          title={t('session.deleteTitle', { name })}
           onClose={() => setDialog(null)}
           footer={
             <>
               <Btn variant="secondary" onClick={() => setDialog(null)}>
-                取消
+                {t('common:actions.cancel')}
               </Btn>
               <Btn
                 variant="danger"
                 onClick={() => {
                   setDialog(null);
-                  void write((v) => del(`/sessions/${seg(sessionId)}`, { expected_version: v }), '已删除会话');
+                  void write((v) => del(`/sessions/${seg(sessionId)}`, { expected_version: v }), t('session.deleted'));
                 }}
               >
-                删除
+                {t('common:actions.delete')}
               </Btn>
             </>
           }
         >
-          <p>仅删除 Agentic Complex 中记录的该会话及其输出内容，工作目录中的文件不受影响。删除后无法恢复。</p>
+          <p>{t('session.deleteBody')}</p>
         </Dialog>
       )}
     </>

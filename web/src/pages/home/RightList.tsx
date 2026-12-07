@@ -1,4 +1,5 @@
 import { useId, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { WatchKey } from '../../ui/game';
 import { arcX, C, KEY, LIST, LIST_LINES, listKey, listMax, ROW, type Box } from './geometry';
@@ -73,6 +74,7 @@ function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down
  * Tab or the arrow keys bring a key out of view in. `scale` is the stage's on screen.
  */
 export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: number; style: CSSProperties }) {
+  const { t } = useTranslation(['home', 'common']);
   const max = listMax(keys.length);
   const scroll = useListScroll(max, VIEW, scale);
   const root = useRef<HTMLDivElement>(null);
@@ -113,7 +115,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
       className={styles.list}
       style={style}
       role="group"
-      aria-label="工具"
+      aria-label={t('right.label')}
       onWheel={scroll.onWheel}
       onPointerDown={scroll.onPointerDown}
       onClickCapture={scroll.onClickCapture}

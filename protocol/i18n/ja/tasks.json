@@ -1,0 +1,491 @@
+{
+  "page": {
+    "tabs": {
+      "label": "タスクのタブ",
+      "sched": "定期",
+      "waiting": "対応が必要なタスクがあります"
+    },
+    "pickFolder": {
+      "none": "フォルダが選ばれていません",
+      "unsupported": "この環境ではフォルダを選択できません"
+    },
+    "dispatched": "依頼しました：{{label}}",
+    "dispatchFailed": "依頼できませんでした：{{reason}}",
+    "newSchedule": "定期タスクを作成",
+    "empty": {
+      "run": "実行中のタスクはありません",
+      "sched": "定期タスクはまだありません",
+      "done": "過去のタスクはまだありません"
+    },
+    "codeOff": "「設定 › 感知」で「エージェントセッション」がOFFのため、Claude Code と Codex のセッションはここに表示されません。",
+    "readFailed": {
+      "sched": "定期タスクを読み込めませんでした",
+      "list": "タスク一覧を読み込めませんでした"
+    },
+    "pendFailed": "未対応のタスクをすべて読み込めませんでした",
+    "noMatch": "「{{q}}」に一致するタスクはありません",
+    "loadMore_other": "さらに読み込む（{{count}} 件）",
+    "pick": {
+      "notFound": "この項目は現在の一覧にありません",
+      "sched": "定期タスクを選択してください",
+      "task": "タスクを選ぶと詳細を表示します"
+    },
+    "scopeGone": "先にアクセス範囲を選び直してください",
+    "list": "タスク一覧",
+    "search": {
+      "label": "過去のタスクを検索",
+      "placeholder": "タイトルや結果を検索"
+    },
+    "deleteSchedule": {
+      "title": "「{{title}}」を削除しますか？",
+      "body": "関連する実行記録も削除され、元に戻せません。"
+    },
+    "leave": {
+      "title": "保存していない変更を破棄しますか？",
+      "keep": "編集を続ける",
+      "discard": "変更を破棄",
+      "body": "入力した内容は保存されません。"
+    }
+  },
+  "gate": {
+    "reason": "「設定 › 能力」で「タスクとスケジュール」がOFFのため、オペレーターは新しいタスクを受けず、定期タスクも実行しません。"
+  },
+  "actions": {
+    "nativeOff": {
+      "artifact": "この環境ではファイルを開けません",
+      "copy": "この環境ではパスをコピーできません",
+      "jump": "この環境ではターミナルへ移動できません"
+    },
+    "reason": {
+      "invalid_state": "タスクの現在の状態ではこの操作はできません",
+      "task_not_active": "タスクは終了しており、実行中ではありません",
+      "unknown_character_task": "このオペレータータスクが見つかりません",
+      "unknown_session": "このセッションが見つかりません",
+      "not_own": "外部エージェントのセッションはここでは操作できません",
+      "idle": "セッションが実行中でないため、メッセージを送れません",
+      "archived": "セッションはアーカイブ済みです",
+      "start_failed": "エージェントツールの起動に失敗しました",
+      "character_busy": "オペレーターが実行中です。しばらくしてから再試行してください",
+      "personal_runtime_required": "AIエンジンの準備ができていません",
+      "checkpoint_missing": "再開できる途中経過が見つかりません",
+      "invalid_payload": "リクエストの内容が不足しています",
+      "invalid_answers": "すべての質問に回答してください",
+      "invalid_approval": "承認では「許可」か「拒否」のみ選べます",
+      "approval_expired": "このリクエストは期限切れです",
+      "invalid_goal_update": "目標をその状態には変更できません",
+      "goal_results_not_verified": "目標内にチェックを通過していないタスクがあります",
+      "goal_results_not_current": "目標の成果物が変わったため、チェックを通過しませんでした",
+      "job_not_resumable": "このタスクは今は再開できません",
+      "goal_not_active": "所属する目標が進行中ではありません",
+      "job_store_unavailable": "タスクの保存先を利用できません",
+      "not_found": "この項目が見つかりません",
+      "unknown_artifact": "この成果物ファイルが見つかりません",
+      "no_previous_version": "この成果物には前の版がありません"
+    },
+    "pickEach": "各質問に回答を1つ選んでください",
+    "incomplete": "操作を完了できませんでした",
+    "incompleteWith": "操作を完了できませんでした：{{message}}",
+    "offline": "バックグラウンドサービスとの接続が切れました",
+    "nothingToStop": "このタスクには停止できる実行がありません",
+    "cannotNote": "このタスクには指示を追加できません",
+    "copyCode": "エラーコードをコピー",
+    "clientFailed": "アプリがこの操作を完了できませんでした",
+    "jumped": "ターミナルへ移動しました │ {{session}}",
+    "stoppedOne": "「{{title}}」を停止しました │ {{time}}",
+    "stoppedMany_other": "選択した {{count}} 件のタスクを停止しました │ {{time}}",
+    "accepted": "v{{version}} を受け入れました",
+    "rejected": "v{{version}} を差し戻しました",
+    "rejectedWithNote": "v{{version}} を差し戻しました。オペレーターが追加の要望に沿って続けます",
+    "rejectedNoteFailed": "v{{version}} を差し戻しました。追加の説明は届きませんでした：{{reason}}",
+    "reviewAccepted": "「{{title}}」を受け入れました",
+    "reviewRejected": "「{{title}}」を差し戻しました",
+    "noteSent": "追加の説明をタスクに送りました",
+    "opened": "開きました：{{name}}",
+    "revealed": "{{where}}で表示しました：{{name}}",
+    "copied": "パスをコピーしました：{{path}}",
+    "latest": "最新の版に切り替えました",
+    "noSession": "このタスクのエージェントセッションが見つかりません",
+    "sentToSession": "エージェントセッションに送りました",
+    "sessionBusy": "セッションは現在のターンを実行中です。終わってから送ってください",
+    "retryingSteps": "ステップを再読み込み中…",
+    "approved": "承認しました │ {{session}}",
+    "approvedMany_other": "{{count}} 件を承認しました │ {{session}}",
+    "denied": "拒否しました │ {{session}}",
+    "deniedMany_other": "{{count}} 件を拒否しました │ {{session}}",
+    "answered": "回答しました：{{answer}}",
+    "resumed": "タスクの実行を再開しました",
+    "questionCanceled": "この質問をキャンセルしました",
+    "goal": {
+      "paused": "目標を一時停止しました",
+      "resumed": "目標を再開しました │ 中断したタスクは自動では再実行されません",
+      "completed": "目標をチェックし、完了しました"
+    },
+    "reverted": "版を戻しました：{{name}} は v{{next}} になり、内容は v{{prev}} と同じです"
+  },
+  "schedules": {
+    "error": {
+      "scope_expired": "アクセス許可が期限切れです。タスクを編集してアクセス範囲を選び直してください",
+      "scope_revoked": "アクセス許可が取り消されました。タスクを編集してアクセス範囲を選び直してください",
+      "unknown_scope": "元のアクセス範囲は使えなくなりました。タスクを編集して選び直してください",
+      "scope_changed": "元の資料が移動または置き換えられました。タスクを編集してアクセス範囲を選び直してください",
+      "schedule_conversation_unavailable": "関連づけた会話は使えなくなりました。タスクを編集して会話を選び直してください"
+    },
+    "failedRetry": "操作を完了できませんでした。しばらくしてから再試行してください",
+    "untitledConv": "無題の会話",
+    "started": "「{{title}}」を開始しました。「進行中」で確認できます",
+    "enabled": "「{{title}}」をONにしました",
+    "paused": "「{{title}}」を一時停止しました",
+    "deleted": "「{{title}}」を削除しました",
+    "updated": "「{{title}}」を更新しました",
+    "created": "「{{title}}」を作成しました",
+    "trigger": {
+      "workdays": "平日 {{time}}",
+      "everyDay": "毎日 {{time}}",
+      "days": "毎週{{days}} {{time}}",
+      "daySep": "・",
+      "sessionDone": "{{tool}} のセッション終了後",
+      "sessionDoneIn": "{{tool}} │ {{project}} のセッション終了後",
+      "agent": "エージェント"
+    },
+    "day": {
+      "today": "今日",
+      "tomorrow": "明日",
+      "yesterday": "昨日",
+      "date": "{{month}}/{{day}}（{{weekday}}）",
+      "at": "{{day}} {{time}}"
+    },
+    "span": {
+      "minutes": "{{count}}分",
+      "hours": "{{count}}時間",
+      "hoursMinutes": "{{hours}}時間{{minutes}}分"
+    }
+  },
+  "rows": {
+    "queuedSub": "現在のフォアグラウンドタスクの終了後に開始",
+    "queued": "順番待ち",
+    "reviewTag": "v{{version}} レビュー待ち",
+    "step": "ステップ {{n}} / {{total}}",
+    "runNote": "オペレータータスクと依頼したエージェントセッション",
+    "roleTask": "オペレータータスク",
+    "codeSession": "エージェントセッション",
+    "outputs_other": "成果物 {{count}}",
+    "end": {
+      "rejected": "差し戻し済み",
+      "denied": "拒否済み",
+      "failed": "実行失敗",
+      "interrupted": "中断",
+      "expired": "期限切れ",
+      "accepted": "受け入れ済み"
+    },
+    "sched": {
+      "lastFailed": "前回の実行に失敗",
+      "proposal": "オペレーターの提案",
+      "on": "ON",
+      "next": "次回 {{when}}",
+      "afterSession": "セッション終了後に実行",
+      "nextNone": "次回 —"
+    }
+  },
+  "board": {
+    "awaitingReview": "レビュー待ち",
+    "toolRunning": "ツール実行中 │ {{tool}}",
+    "idleFor": "待機 │ {{time}}",
+    "session": "{{tool}} セッション"
+  },
+  "model": {
+    "reviewSource": "オペレータータスク │ {{title}}"
+  },
+  "data": {
+    "noFirstPage": "最初のページがまだ読み込まれていません"
+  },
+  "create": {
+    "noPicker": "この環境ではフォルダを選択できません",
+    "noDir": "先に作業フォルダを選んでください",
+    "noBrief": "タスクの内容を入力してください",
+    "noTitle": "タスクのタイトルを入力してください",
+    "badArtifact": "想定する成果物は相対パスで、.md、.txt、.csv、.json のいずれかにしてください",
+    "noArtifact": "先に想定する成果物のパスを入力してください",
+    "off": "設定で「{{feature}}」がOFFになっています"
+  },
+  "draft": {
+    "noTitle": "タイトルを入力してください",
+    "noBrief": "指示を入力してください",
+    "badTime": "時刻を HH:MM 形式（例：18:30）で入力し、曜日を1つ以上選んでください"
+  },
+  "steps": {
+    "title": "ステップ",
+    "failed": "実行失敗",
+    "pending": "未開始"
+  },
+  "form": {
+    "title": "タイトル",
+    "titlePlaceholder": "タスクのタイトルを入力",
+    "briefPlaceholder": "タスクの内容と完了の基準を書いてください",
+    "acceptance": "受け入れ条件",
+    "artifact": "想定する成果物",
+    "artifactPlaceholder": "例：まとめ.md",
+    "sections": "必須の章",
+    "agentTool": "エージェントツール",
+    "dir": "フォルダ",
+    "pick": "選択…",
+    "mode": "権限",
+    "readOnly": "読み取りのみ",
+    "workspaceWrite": "フォルダ内のファイル変更を許可",
+    "modeNote": {
+      "read_only": "Claude Code は変更のたびに手動の承認が必要、Codex は読み取り専用サンドボックスで動きます",
+      "workspace_write": "Claude Code は変更を自動で受け入れ、Codex はこのフォルダ内のファイルを変更できます"
+    }
+  },
+  "createForm": {
+    "kind": "作成する種類",
+    "brief": "内容",
+    "goal": "関連する目標",
+    "noGoal": "関連づけない",
+    "artifactTip": "成果物フォルダからの相対パス。拡張子は md、txt、csv、json のいずれか。",
+    "noArtifactNote": "想定する成果物を入れない場合、結果はレビュー待ちになります",
+    "dirPlaceholder": "フォルダはまだ選ばれていません",
+    "noPicker": "この環境ではフォルダを選択できません"
+  },
+  "createDialog": {
+    "title": "新しいタスク",
+    "submit": "依頼"
+  },
+  "editor": {
+    "title": {
+      "edit": "定期タスクを編集",
+      "new": "定期タスクを作成"
+    },
+    "meta": {
+      "repeat": "保存すると予定どおり自動で実行されます。スイッチでいつでも停止できます",
+      "now": "依頼後、「進行中」で進み具合を確認できます"
+    },
+    "loading": "読み込み中…",
+    "gone": "元の選択肢は現在使えません",
+    "executor": "実行する主体",
+    "roleOption": "{{who}}（オペレータータスク）",
+    "how": "実行方法",
+    "now": "今すぐ実行",
+    "repeat": "定期的に実行",
+    "titleExample": "例：毎日のコード変更まとめ",
+    "instruction": "実行の指示",
+    "requirement": "タスクの内容",
+    "instructionNote": "実行のたびにこの指示に従います",
+    "requirementNote": "タスクの目標と完了の基準を書いてください",
+    "instructionPlaceholder": "定期タスクに渡す実行の指示",
+    "dirPlaceholder": "フォルダが選ばれていません",
+    "noPicker": "この環境ではフォルダを選択できません",
+    "trigger": "きっかけ",
+    "trig": {
+      "daily": "曜日ごと",
+      "weekly": "週に1回",
+      "session_done": "セッション終了後"
+    },
+    "time": "時刻",
+    "days": {
+      "daily": "繰り返す曜日",
+      "weekly": "実行する曜日"
+    },
+    "weekday": "{{day}}曜日",
+    "triggerTool": "対象ツール",
+    "anyTool": "指定なし",
+    "project": "プロジェクト",
+    "projectPlaceholder": "プロジェクト名（空欄ならすべて）",
+    "scope": "アクセス範囲",
+    "scopeNote": {
+      "repeat": "選んだ範囲のみ読み取り、期限切れで自動停止",
+      "now": "選んだ範囲のみ読み取り"
+    },
+    "noScope": "アクセス範囲なし",
+    "conv": "関連する会話",
+    "noConv": "単独の定期タスク",
+    "artifactNote": "成果物の出力フォルダからの相対パス。md / txt / csv / json",
+    "sectionsPlaceholder": "読点（、）で区切る",
+    "next": {
+      "session": "次回：{{tool}} のセッション終了時",
+      "sessionIn": "次回：{{project}} での {{tool}} のセッション終了時",
+      "at": "次回：{{when}} │ あと {{left}}"
+    },
+    "badTime": "時刻は 18:30 のように書き、曜日を1つ以上選んでください"
+  },
+  "schedule": {
+    "toggle": "「{{title}}」をON",
+    "proposed": "{{trigger}} │ オペレーターの提案から作成",
+    "last": "前回 <b>{{when}}</b>",
+    "openJob": "その回のタスクを確認",
+    "neverRun": "まだ実行されていません",
+    "proposal": {
+      "title": "オペレーターの提案：{{trigger}} {{title}}",
+      "body": "ONにすると予定どおり自動で実行されます。",
+      "bodyScope": "ONにすると予定どおり自動で実行され、「{{scope}}」を読み取ります。",
+      "enable": "ONにする",
+      "ignore": "無視",
+      "editFirst": "編集してからONにする"
+    },
+    "lastFailed": "前回の実行に失敗",
+    "lastFailedNote": "前回の実行を送信できませんでした。再試行するか、診断ページで詳細を確認してください",
+    "repick": "資料を選び直す",
+    "next": "次回 <b>{{when}}</b>",
+    "nextNone": "次回 —",
+    "left": "あと <b>{{left}}</b>",
+    "config": "関連する設定",
+    "scopeGone": "元の許可は現在使えません",
+    "expires": "{{month}}/{{day}} に期限切れ",
+    "conv": "「{{title}}」"
+  },
+  "papers": {
+    "mode": {
+      "read_only": "読み取りのみ",
+      "workspace_write": "ワークスペースを変更可"
+    },
+    "session": "セッション",
+    "kernel": "{{name}} エンジン",
+    "ask": {
+      "danger": "承認：{{title}}。マウスでのみ承認できます",
+      "enter": "承認：{{title}}。Return キーで承認"
+    },
+    "requestsTool": "{{who}} が <code>{{tool}}</code> の使用を求めています。詳細：",
+    "requestsAnyTool": "{{who}} がツールの使用を求めています。詳細：",
+    "runMode": "実行モード",
+    "noLimit": "時間制限なし",
+    "expired": "期限切れ",
+    "expiresIn": "{{count}} 秒後に失効",
+    "dangerHint": "危険な操作はマウスでのみ承認できます",
+    "review": {
+      "title": "レビュー v{{version}}",
+      "titleWith": "レビュー v{{version}}：{{name}}",
+      "body": "{{check}}。受け入れるとタスクは完了になります。差し戻す場合は修正内容を書くと、オペレーターが次の版を作ります。",
+      "bodyFiles": "{{check}} │ 成果物 <b>{{seen}} / {{total}}</b> 確認済み。受け入れるとタスクは完了になります。差し戻す場合は修正内容を書くと、オペレーターが次の版を作ります。",
+      "submitting": "送信中",
+      "accept": "v{{version}} を受け入れる",
+      "collapse": "閉じる",
+      "reject": "差し戻す…"
+    },
+    "code": {
+      "title": "エージェントの結果を確認",
+      "pendingReview": "{{check}}、結果はレビュー待ち",
+      "noCheck": "チェック結果なし",
+      "accept": "受け入れる"
+    }
+  },
+  "verify": {
+    "auto": "自動チェック済み",
+    "none": "未検証"
+  },
+  "bottom": {
+    "tip": {
+      "repeat": "保存後、「定期」の一覧で確認できます",
+      "now": "依頼後、「進行中」の一覧で確認できます",
+      "ended": "もう一度依頼：同じタイトルで同じ種類のタスクを作成",
+      "sched": "削除すると実行記録も一緒に消えます"
+    },
+    "saveSchedule": "定期で保存",
+    "dispatchNow": "今すぐ依頼",
+    "openInChat": "会話で開く",
+    "jumpTerminal": "ターミナルへ",
+    "noteContinue": "説明を追加して続ける",
+    "again": "もう一度依頼",
+    "note": "説明を追加…",
+    "stopTip": "タスクの停止について",
+    "stopTipBody": "停止しても書き込み済みのファイルは残りますが、このタスクは続行できなくなります",
+    "stop": "タスクを停止",
+    "deleteSchedule": "定期タスクを削除",
+    "runNow": "今すぐ実行"
+  },
+  "detail": {
+    "scope": {
+      "session": "このセッションでは常に許可",
+      "conv": "この会話では常に許可",
+      "task": "このタスクでは常に許可"
+    },
+    "mouseOnly": "危険な操作はマウスで「承認」をクリックした場合のみ承認されます。Return キーでは承認されません",
+    "decision": {
+      "approval": "承認待ち │ 現在のステップは一時停止中",
+      "question": "回答待ち │ 現在のステップは一時停止中"
+    },
+    "agent": "エージェント",
+    "whereCode": "{{agent}} │ エージェントセッション",
+    "fromConv": "会話から",
+    "convTitle": "「{{title}}」",
+    "standalone": "単独のタスク",
+    "exitCode": "{{check}} │ 終了コード {{code}}",
+    "ended": "<b>{{when}}</b> {{state}}",
+    "started": "<b>{{time}}</b> 開始",
+    "notStarted": "未開始",
+    "total": "所要時間 <b>{{time}}</b>",
+    "elapsed": "経過時間 <b>{{time}}</b>",
+    "stopped": "停止済み │ <num>{{time}}</num> │ 書き込み済みのファイルは残ります。このタスクは続行できません",
+    "interrupted": "バックグラウンドサービスの再起動で中断 │ <num>{{time}}</num>",
+    "queued": "順番待ち：現在のフォアグラウンドタスクが終わると自動で開始します",
+    "result": "タスクの結果",
+    "session": "セッション",
+    "lastLines": "直近 6 行 │ すべての出力はターミナルで確認してください",
+    "linesFailed": "セッションの出力を読み込めませんでした",
+    "linesLoading": "セッションの出力を読み込み中",
+    "linesLoadingText": "セッションの出力を読み込み中…",
+    "noOutput": "出力はまだありません",
+    "sendLabel": "エージェントセッションにメッセージを送る",
+    "sendPlaceholder": "このセッションに追加の指示を送る…",
+    "sendEmpty": "先に送る内容を入力してください",
+    "send": "送信",
+    "check": "チェック",
+    "note": {
+      "title": "タスクに説明を追加",
+      "endedTitle": "説明を追加して実行を続ける",
+      "body": "オペレーターは以下の説明を受けて実行内容を調整します。",
+      "endedBody": "オペレーターは以下の説明をふまえ、中断した所からタスクを続けます。"
+    }
+  },
+  "artifacts": {
+    "check": {
+      "passed": "チェック通過",
+      "failed": "チェック不通過",
+      "self": "セルフチェック済み",
+      "none": "未チェック"
+    },
+    "verdict": {
+      "accepted": "受け入れ済み",
+      "acceptedAt": "受け入れ済み {{time}}",
+      "rejected": "差し戻し済み",
+      "pending": "レビュー待ち"
+    },
+    "reveal": "{{where}}で表示",
+    "copyPath": "パスをコピー",
+    "revertTo": "v{{version}} に戻す",
+    "title": "成果物",
+    "tip": {
+      "reveal": "{{check}}。クリックでファイルを開きます。右クリックで{{where}}で表示、またはパスをコピーできます。",
+      "plain": "{{check}}。クリックでファイルを開きます。右クリックでパスをコピーできます。"
+    },
+    "viewed": "確認済み <num>{{opened}} / {{total}}</num>",
+    "redacted": "この版は取り下げられました：タイトル、概要、成果物は非表示です",
+    "unopened": "まだ開いていません",
+    "versions": "版",
+    "chain": "版の履歴",
+    "revert": {
+      "title": "「{{name}}」を v{{version}} に戻しますか？",
+      "cancel": "やめる",
+      "confirm": "戻す",
+      "body": "前の版を書き戻して v{{next}} にします。v{{version}} は版の履歴に残ります。"
+    }
+  },
+  "session": {
+    "busy": "セッションは現在のターンを実行中です。停止してからアーカイブまたは削除してください",
+    "titleLength": "タイトルは 1–{{max}} 文字にしてください",
+    "current": "現在のセッション",
+    "readFailed": "セッション情報を読み込めませんでした",
+    "reading": "セッション情報を読み込み中",
+    "menu": "セッションの操作",
+    "rename": "名前を変更…",
+    "archive": "アーカイブ",
+    "unarchive": "アーカイブを解除",
+    "archived": "セッションをアーカイブしました",
+    "unarchived": "アーカイブを解除しました",
+    "delete": "削除…",
+    "renameTitle": "セッション名を変更",
+    "renamed": "名前を変更しました：{{title}}",
+    "titleLabel": "セッションのタイトル",
+    "deleteTitle": "セッション「{{name}}」を削除しますか？",
+    "deleteBody": "Agentic Complex に記録されたこのセッションと出力のみ削除し、作業フォルダ内のファイルには影響しません。削除後は元に戻せません。",
+    "deleted": "セッションを削除しました"
+  }
+}

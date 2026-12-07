@@ -1,0 +1,79 @@
+{
+  "page": {
+    "now": "Now",
+    "mainPages": "Main pages",
+    "factsDot_one": "{{count}} to review",
+    "factsDot_other": "{{count}} to review",
+    "news": {
+      "reminder": "Reminder",
+      "delivery": "Delivery"
+    },
+    "runKind": {
+      "conv": "Chat",
+      "task": "Task",
+      "agent": "Agent"
+    },
+    "currentApp": "Current app: {{app}}",
+    "mood": "Mood: {{mood}}",
+    "openChat": "Open Chat",
+    "reminders": "Reminders",
+    "pendingCount": "Pending {{n}}",
+    "quit": {
+      "confirm": "Quit",
+      "body": "Quitting also stops the Background Service and the desktop Operator"
+    }
+  },
+  "disc": {
+    "dangerHit": "Matches a risk rule: {{rule}}",
+    "goReview": "Go to Review",
+    "goAnswer": "Go to Answer",
+    "itemLabel": "{{kind}}: {{title}}",
+    "report": {
+      "label": "Today’s tasks: {{done}} / {{total}} done",
+      "title": "Today’s Tasks",
+      "running": "In Progress {{count}}"
+    },
+    "calmRun": "No tasks or chats in progress",
+    "moreRunLabel_one": "{{count}} more in progress",
+    "moreRunLabel_other": "{{count}} more in progress",
+    "moreRun_one": "{{count}} more",
+    "moreRun_other": "{{count}} more",
+    "tablist": "Disc",
+    "moreWaitLabel_one": "{{count}} more pending",
+    "moreWaitLabel_other": "{{count}} more pending",
+    "moreWait_one": "{{count}} more",
+    "moreWait_other": "{{count}} more",
+    "calm": "Nothing pending"
+  },
+  "cards": {
+    "date": "{{weekday}}, {{month}}/{{day}}",
+    "clock": "Clock"
+  },
+  "status": {
+    "backend": "Service",
+    "process": {
+      "external": "Running Externally",
+      "starting": "Starting",
+      "backoff": "Waiting to Restart",
+      "portInUse": "Port in Use",
+      "failed": "Error"
+    },
+    "conn": {
+      "failed": "Couldn’t Load",
+      "refused": "Access Denied",
+      "lost": "Not Connected",
+      "stale": "Refresh Failed"
+    }
+  },
+  "right": {
+    "label": "Tools",
+    "quickInput": "Quick Input",
+    "stopSpeech": "Stop Voice",
+    "sched": "Scheduled",
+    "her": "Activity",
+    "time": "Time",
+    "perm": "Abilities",
+    "privacy": "Awareness",
+    "pipeline": "Pipeline"
+  }
+}

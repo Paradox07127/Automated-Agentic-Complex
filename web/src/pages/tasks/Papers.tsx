@@ -1,5 +1,6 @@
 // White decision papers inside a task's detail: approve a call, review a version, answer a question, accept a coding result.
 import { useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { AGENT_NAME, type Approval, type Delivery, type Question } from '../../domain';
 import { verifyText } from '../../domain/errorText';
 import { DiffPreview, QuestionBox, ruleLine } from '../../features/approval';
@@ -25,7 +26,9 @@ function callTool(preview: string | undefined): string | null {
   }
 }
 
-const MODE_LABEL: Readonly<Record<string, string>> = { read_only: '只读', workspace_write: '可改工作区' };
+/** Dispatch modes with a label; others show their id. */
+const MODES = ['read_only', 'workspace_write'] as const;
+const isMode = (m: string): m is (typeof MODES)[number] => (MODES as readonly string[]).includes(m);
 
 export interface ApprovalPaperProps {
   item: AskItem;
@@ -42,6 +45,7 @@ export interface ApprovalPaperProps {
 
 /** The approval paper: what she wants to call, the countdown, 批准 / 放开范围 / 拒绝; ⏎ on the paper approves, Esc never denies. */
 export function ApprovalPaper({ item, kernelName, scopeLabel, onDecide, onMouseOnly, quiet }: ApprovalPaperProps) {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const broker = item.kind === 'approval' ? item : null;
   const role = item.kind === 'question' ? item : null;
   const left = useCountdown(item.seconds_left);
@@ -50,7 +54,7 @@ export function ApprovalPaper({ item, kernelName, scopeLabel, onDecide, onMouseO
   const scope = !danger && (broker ? !!broker.scope_ok && broker.options.includes('allow_session') : !!role?.approval_answers?.includes('allow_session'));
   const [mode, setMode] = useState(broker?.dispatch?.mode);
   const expired = left != null && left <= 0;
-  const who = broker ? (AGENT_NAME[broker.agent] ?? broker.agent ?? '会话') : `${kernelName ?? '角色'} 内核`;
+  const who = broker ? (AGENT_NAME[broker.agent] ?? broker.agent ?? t('papers.session')) : t('papers.kernel', { name: kernelName ?? t('common:nav.operator') });
   const tool = broker ? broker.tool : callTool(role?.preview_text);
   const rule = item.danger_rule ? ruleLine(item.danger_rule) : null;
   const decide = (v: Verdict) => onDecide(v, broker?.dispatch ? mode : undefined);
@@ -61,10 +65,10 @@ export function ApprovalPaper({ item, kernelName, scopeLabel, onDecide, onMouseO
     else decide('allow');
   };
   return (
-    <div className={styles.paper} data-depth="" data-theme="light" data-warn={danger || undefined} tabIndex={0} onKeyDown={onKey} data-focus-card aria-label={danger ? `审批：${item.title}，仅支持鼠标点击批准` : `审批：${item.title}，回车键批准`}>
+    <div className={styles.paper} data-depth="" data-theme="light" data-warn={danger || undefined} tabIndex={0} onKeyDown={onKey} data-focus-card aria-label={t(danger ? 'papers.ask.danger' : 'papers.ask.enter', { title: item.title })}>
       <h4>{item.title}</h4>
       <p>
-        {who} 请求调用 {tool ? <code>{tool}</code> : '工具'}，详情如下：
+        {tool ? <Trans t={t} i18nKey="papers.requestsTool" values={{ who, tool }} components={{ code: <code /> }} /> : t('papers.requestsAnyTool', { who })}
       </p>
       {rule && <p className={styles.rule}>{rule}</p>}
       {broker?.cmd && <CmdBlock cmd={broker.cmd} truncated={broker.summary_truncated} origLen={broker.orig_len} paper />}
@@ -72,22 +76,22 @@ export function ApprovalPaper({ item, kernelName, scopeLabel, onDecide, onMouseO
       {broker?.dispatch && <pre className={styles.pv}>{broker.dispatch.prompt}</pre>}
       {role?.preview_text && <pre className={styles.pv}>{role.preview_text}</pre>}
       {broker?.dispatch && broker.dispatch.modes.length > 1 && (
-        <div className={styles.btns} role="radiogroup" aria-label="运行模式">
+        <div className={styles.btns} role="radiogroup" aria-label={t('papers.runMode')}>
           {broker.dispatch.modes.map((m) => (
             <Btn key={m} size="sm" variant={m === mode ? 'ghost' : 'text'} onClick={() => setMode(m)}>
-              {MODE_LABEL[m] ?? m}
+              {isMode(m) ? t(`papers.mode.${m}`) : m}
             </Btn>
           ))}
         </div>
       )}
       <div className={styles.cd}>
-        <span className="num">{left == null ? '不限时' : expired ? '已过期' : `${left} 秒后失效`}</span>
+        <span className="num">{left == null ? t('papers.noLimit') : expired ? t('papers.expired') : t('papers.expiresIn', { count: left })}</span>
         {left != null && windowS != null && <i style={{ '--left': `${Math.round((Math.max(0, left) / windowS) * 100)}%` } as CSSProperties} />}
       </div>
       {!expired && (
         <div className={styles.btns}>
           <Btn size="sm" variant={danger ? 'danger' : quiet ? 'ghost' : 'primary'} mouseOnly={danger} onClick={() => decide('allow')}>
-            批准
+            {t('common:actions.approve')}
           </Btn>
           {scope && (
             <Btn size="sm" variant="ghost" onClick={() => decide('allow_session')}>
@@ -95,10 +99,10 @@ export function ApprovalPaper({ item, kernelName, scopeLabel, onDecide, onMouseO
             </Btn>
           )}
           <Btn size="sm" variant="secondary" onClick={() => decide('deny')}>
-            拒绝
+            {t('common:actions.deny')}
           </Btn>
           <span className={styles.sp} />
-          <span className={styles.hint}>{danger ? '危险操作仅支持鼠标点击批准' : <><Kbd>⏎</Kbd> 批准</>}</span>
+          <span className={styles.hint}>{danger ? t('papers.dangerHint') : <><Kbd>⏎</Kbd> {t('common:actions.approve')}</>}</span>
         </div>
       )}
     </div>
@@ -116,35 +120,28 @@ export interface ReviewPaperProps {
 
 /** 复核 v2: accept it, or 驳回 with a note she continues from. */
 export function ReviewPaper({ review, kernelName, busy, decideFail, onAction, quiet }: ReviewPaperProps) {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const [rej, setRej] = useState(false);
   const seen = review.artifacts.filter((a) => a.opened).length;
   const fail = decideFail ? DECIDE_FAIL[decideFail] : null;
   const first = review.artifacts[0]?.name;
+  const check = review.verification_source === 'auto' ? t('verify.auto') : t('verify.none');
   return (
     <div className={styles.paper} data-depth="" data-theme="light">
-      <h4>
-        复核 v{review.version}
-        {first ? `：${first}` : ''}
-      </h4>
+      <h4>{first ? t('papers.review.titleWith', { version: review.version, name: first }) : t('papers.review.title', { version: review.version })}</h4>
       <p>
-        {review.verification_source === 'auto' ? '已自动检查' : '未验证'}
-        {review.artifacts.length > 0 && (
-          <>
-            {' │ 产物 '}
-            <b className="num">
-              {seen} / {review.artifacts.length}
-            </b>{' '}
-            已看
-          </>
+        {review.artifacts.length > 0 ? (
+          <Trans t={t} i18nKey="papers.review.bodyFiles" values={{ check, seen, total: review.artifacts.length }} components={{ b: <b className="num" /> }} />
+        ) : (
+          t('papers.review.body', { check })
         )}
-        。接受后任务记为已完成；驳回时请填写修改说明，角色将按补充要求继续生成下一版本。
       </p>
       <div className={styles.btns}>
-        <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} disabled={busy} disabledReason="正在提交" onClick={() => onAction({ kind: 'accept', deliveryId: review.id })}>
-          接受 v{review.version}
+        <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} disabled={busy} disabledReason={t('papers.review.submitting')} onClick={() => onAction({ kind: 'accept', deliveryId: review.id })}>
+          {t('papers.review.accept', { version: review.version })}
         </Btn>
         <Btn size="sm" variant="secondary" onClick={() => setRej(!rej)}>
-          {rej ? '收起' : '驳回…'}
+          {rej ? t('papers.review.collapse') : t('papers.review.reject')}
         </Btn>
       </div>
       {fail && (
@@ -174,16 +171,17 @@ export function ReviewPaper({ review, kernelName, busy, decideFail, onAction, qu
 
 /** A coding task that needs 验收: its check result, 验收 or 驳回. */
 export function CodeReviewPaper({ verify, onReview }: { verify: { exit_code: number | null; reason: string | null } | null; onReview: (v: 'accept' | 'reject') => void }) {
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   return (
     <div className={styles.paper} data-depth="" data-theme="light">
-      <h4>验收智能体结果</h4>
-      <p>{verify ? (verify.reason === 'no_verify_cmd' ? `${verifyText(verify)}，结果待复核` : verifyText(verify)) : '无检查结果'}</p>
+      <h4>{t('papers.code.title')}</h4>
+      <p>{verify ? (verify.reason === 'no_verify_cmd' ? t('papers.code.pendingReview', { check: verifyText(verify) }) : verifyText(verify)) : t('papers.code.noCheck')}</p>
       <div className={styles.btns}>
         <Btn size="sm" variant="primary" onClick={() => onReview('accept')}>
-          验收
+          {t('papers.code.accept')}
         </Btn>
         <Btn size="sm" variant="secondary" onClick={() => onReview('reject')}>
-          驳回
+          {t('common:actions.reject')}
         </Btn>
       </div>
     </div>
