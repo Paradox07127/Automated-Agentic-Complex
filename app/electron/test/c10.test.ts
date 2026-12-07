@@ -39,7 +39,7 @@ test('each privacy-config.json key is a settings row storing the example\'s type
     if (typeof value === 'boolean') assert.equal(c.kind, 'toggle', key);
     else {
       assert.ok(c.kind === 'choice' || c.kind === 'dropdown', key);
-      assert.ok(c.options.some(([v]) => v === value), `${key}: ${String(value)}`);
+      assert.ok(c.options.includes(String(value)), `${key}: ${String(value)}`);
     }
   }
 });

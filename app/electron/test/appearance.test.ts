@@ -26,7 +26,8 @@ test('外观 has one config.json key per row, in 显示, taken at once', () => {
     const row = rowById(id);
     assert.ok(row, id);
     assert.deepEqual([row.group, row.item.key, row.item.restart], ['display', key, 'none'], id);
-    assert.deepEqual(row.item.control, { kind: 'choice', options, value }, id);
+    assert.deepEqual(row.item.control, { kind: 'choice', options: options.map(([v]) => v), value }, id);
+    assert.deepEqual(schema().find((r) => r.id === id)!.options, options.map(([v, label]) => ({ value: v, label })), id);
   }
   // 磨砂强度 and 界面缩放 span their old choices (35–75 %, 90–125 %) by 1, as whole percent.
   for (const [id, key, min, max, value] of [['glassAlpha', 'window_glass_alpha', 35, 75, 55], ['uiZoom', 'ui_zoom', 90, 125, 100]] as const) {
