@@ -1,62 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import {
-  composeHealth,
-  fromApproval,
-  fromAttention,
-  fromCharacterState,
-  fromCodingReview,
-  fromConversation,
-  fromWaiting,
-  fromDelivery,
-  fromDiagBudget,
-  fromEpisode,
-  fromFact,
-  fromGoal,
-  fromInteraction,
-  fromLedgerTask,
-  fromRun,
-  fromRuntimePublic,
-  fromSession,
-  fromStatePoint,
-  fromStep,
-  fromTaskRow,
-  fromToolItem,
-  fromTraceTurn,
-  fromTurnNow,
-  indexActiveRuns,
-  isCodingReview,
-  mergeTasks,
-} from '../../src/domain/adapt';
+import { composeHealth, fromApproval, fromAttention, fromCharacterState, fromCodingReview, fromConversation, fromWaiting, fromDelivery, fromDiagBudget, fromEpisode, fromFact, fromGoal, fromInteraction, fromLedgerTask, fromRun, fromRuntimePublic, fromSession, fromStatePoint, fromStep, fromTaskRow, fromToolItem, fromTraceTurn, fromTurnNow, indexActiveRuns, isCodingReview, mergeTasks } from '../../src/domain/adapt';
 import type { WireRunItem, WireTaskRow } from '../../src/domain/wire';
-import {
-  at,
-  NOW,
-  WIRE_APPROVALS,
-  WIRE_ATTENTION_APP,
-  WIRE_ATTENTION_DOMAIN,
-  WIRE_CHARACTER_STATE,
-  WIRE_CONVERSATIONS,
-  WIRE_DELIVERIES,
-  WIRE_DIAG_BUDGET,
-  WIRE_DIAG_CONNECTIONS,
-  WIRE_DIAG_GATE,
-  WIRE_DIAG_TURN,
-  WIRE_EPISODES,
-  WIRE_FACTS,
-  WIRE_GOALS,
-  WIRE_INTERACTION_APPROVAL,
-  WIRE_INTERACTIONS,
-  WIRE_ITEMS,
-  WIRE_LEDGER,
-  WIRE_RUNTIME,
-  WIRE_SESSIONS,
-  WIRE_STEPS,
-  WIRE_TASK_ROWS,
-  WIRE_TASK_RUNS,
-  WIRE_TRACE_TURNS,
-  WIRE_TURNS,
-} from '../../src/mock/fixtures';
+import { at, NOW, WIRE_APPROVALS, WIRE_ATTENTION_APP, WIRE_ATTENTION_DOMAIN, WIRE_CHARACTER_STATE, WIRE_CONVERSATIONS, WIRE_DELIVERIES, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_TURN, WIRE_EPISODES, WIRE_FACTS, WIRE_GOALS, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_ITEMS, WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_STEPS, WIRE_TASK_ROWS, WIRE_TASK_RUNS, WIRE_TRACE_TURNS, WIRE_TURNS } from '../../src/mock/fixtures';
 import { A1, C1, C2, C4, DLV_T1_V2, DLV_T4_V1, G1, Q1, S_5E10, S_C07A, T1, T2, T2_LEDGER, T3, T4, T5, T7 } from '../../src/mock/fixtures/ids';
+import { renderWhy } from '../../src/pages/diag/renderWhy';
 
 const one = <T>(list: readonly T[], pred: (x: T) => boolean): T => {
   const x = list.find(pred);
@@ -328,5 +275,17 @@ describe('character, diagnostics, kernel', () => {
     expect(off.voice.state).toBe('off');
     expect(off.agentd.up).toBe(false);
   });
+});
 
+describe('composeHealth avatar states', () => {
+
+  it('composeHealth preserves starting, backoff, failed, port_in_use, and external avatar states', () => {
+    const diag = { connections: WIRE_DIAG_CONNECTIONS };
+    expect(composeHealth('connected', null, { avatar: { state: 'starting', pid: null } }, diag).avatar.child).toBe('starting');
+    expect(composeHealth('connected', null, { avatar: { state: 'external', pid: 99 } }, diag).avatar.child).toBe('external');
+    expect(composeHealth('connected', null, { avatar: { state: 'portInUse', pid: null } }, diag).avatar.child).toBe('port_in_use');
+    expect(composeHealth('connected', null, { avatar: { state: 'backoff(4)', pid: null } }, diag).avatar.child).toEqual({ backoff: 4 });
+    expect(composeHealth('connected', null, { avatar: { state: 'failed(crash)', pid: null } }, diag).avatar.child).toBe('failed');
+    expect(renderWhy(true, { child: 'external', fps: null })).not.toContain('角色进程未运行');
+  });
 });

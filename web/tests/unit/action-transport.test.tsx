@@ -52,6 +52,7 @@ const bar = () => within(player()).getByRole('slider', { name: '播放进度' })
 beforeEach(() => void install());
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   delete window.agenticComplex;
 });
@@ -185,8 +186,10 @@ describe('character page bottom bar', () => {
     const { control } = install();
     render(<Op />, { wrapper: WithQuery });
     await act(async () => void fireEvent.click(screen.getByRole('grid', { name: '全部动作' }).querySelector('[data-motion="nod"] button')!));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /桌面预览/ })));
-    await waitFor(() => expect(listeners.size).toBeGreaterThan(0));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(listeners.size).toBeGreaterThan(0);
     expect(within(commit()).queryByRole('group', { name: '播放器' })).toBeNull();
     await push({ id: 'nod', tS: 0.25, durationS: 1.2, paused: false });
     expect(within(commit()).getByRole('group', { name: '播放器' }).textContent).toContain('0:00 / 0:01');
@@ -194,7 +197,8 @@ describe('character page bottom bar', () => {
     await act(async () => void fireEvent.click(within(player()).getByRole('button', { name: '继续' })));
     expect(control).toHaveBeenCalledWith('resume');
     // Past the motion's 1.2 s: paused, it is still her play.
-    await act(async () => void (await new Promise((r) => setTimeout(r, 1500))));
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    vi.useRealTimers();
     const stage = document.querySelector('[data-stage]') as HTMLElement;
     expect(within(stage).getByRole('status').textContent).toContain('桌面播放中 │ 点头附和');
     await push(null);

@@ -19,6 +19,12 @@ function Probe({ action, blocked = false, character = 'birch', request }: { acti
 }
 
 const RECT = { x: 40, y: 120, width: 600, height: 360, top: 120, left: 40, right: 640, bottom: 480, toJSON: () => ({}) } as DOMRect;
+// The preview reports once per animation frame; cases that check nothing more happened run frames by hand.
+const fakeFrames = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+/** `n` animation frames, each in its own act so a frame's state change renders before the next frame. */
+async function frames(n: number) {
+  for (let i = 0; i < n; i++) await act(() => vi.advanceTimersByTimeAsync(16));
+}
 let show: Mock<(at: PreviewPlacement) => Promise<boolean>>;
 let hide: Mock<() => Promise<void>>;
 
@@ -37,6 +43,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   document.getElementById(MODAL_ROOT_ID)?.remove();
   delete window.agenticComplex;
@@ -81,8 +88,9 @@ describe('useLivePreview', () => {
     layer.getBoundingClientRect = () => ({ x: 0, y: 64, width: right, height: 600, top: 64, left: 0, right, bottom: 664, toJSON: () => ({}) }) as DOMRect;
     document.body.append(layer);
     try {
+      fakeFrames();
       render(<Probe />);
-      await new Promise((r) => setTimeout(r, 50));
+      await frames(3);
       expect(show).not.toHaveBeenCalled();
     } finally {
       layer.remove();
@@ -94,8 +102,10 @@ describe('useLivePreview', () => {
     layer.dataset.previewLayer = '';
     layer.getBoundingClientRect = () => ({ x: 0, y: 64, width: 1000, height: 700, top: 64, left: 0, right: 1000, bottom: 764, toJSON: () => ({}) }) as DOMRect;
     document.body.append(layer);
+    fakeFrames();
     render(<Probe />);
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(1);
     const over = { x: 40, y: 120, width: 300, height: 200, top: 120, left: 40, right: 340, bottom: 320, toJSON: () => ({}) } as DOMRect;
     const menu = document.createElement('div');
     menu.setAttribute('role', 'menu');
@@ -111,7 +121,7 @@ describe('useLivePreview', () => {
         document.body.append(menu, toast, dialog);
         document.getElementById(MODAL_ROOT_ID)?.append(sheet);
       });
-      await new Promise((r) => setTimeout(r, 300));
+      await frames(18);
       expect(hide).not.toHaveBeenCalled();
     } finally {
       act(() => [menu, toast, dialog, sheet, layer].forEach((el) => el.remove()));
@@ -137,12 +147,15 @@ describe('useLivePreview', () => {
   });
 
   it('replays the same action when clicked again without reloading it on identical geometry', async () => {
+    fakeFrames();
     const { rerender } = render(<Probe action="wave" request={1} />);
-    await waitFor(() => expect(show).toHaveBeenLastCalledWith({ x: 40, y: 120, w: 600, h: 360, action: 'wave', request: 1 }));
+    await frames(3);
+    expect(show).toHaveBeenLastCalledWith({ x: 40, y: 120, w: 600, h: 360, action: 'wave', request: 1 });
     rerender(<Probe action="wave" request={2} />);
-    await waitFor(() => expect(show).toHaveBeenLastCalledWith({ x: 40, y: 120, w: 600, h: 360, action: 'wave', request: 2 }));
+    await frames(3);
+    expect(show).toHaveBeenLastCalledWith({ x: 40, y: 120, w: 600, h: 360, action: 'wave', request: 2 });
     act(() => window.dispatchEvent(new Event('resize')));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await frames(3);
     expect(show).toHaveBeenCalledTimes(2);
   });
 
@@ -158,25 +171,30 @@ describe('useLivePreview', () => {
   });
 
   it('hides for the command palette, and for a menu or toast only where it overlaps the stage', async () => {
+    fakeFrames();
     render(<Probe />);
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(1);
     const far = document.createElement('div');
     far.dataset.stub = 'Toast';
     far.getBoundingClientRect = () => ({ x: 900, y: 600, width: 100, height: 36, top: 600, left: 900, right: 1000, bottom: 636, toJSON: () => ({}) }) as DOMRect;
     act(() => document.body.append(far));
-    await new Promise((r) => setTimeout(r, 50));
+    await frames(3);
     expect(hide).not.toHaveBeenCalled();
     const menu = document.createElement('div');
     menu.setAttribute('role', 'menu');
     menu.getBoundingClientRect = () => ({ x: 500, y: 100, width: 200, height: 120, top: 100, left: 500, right: 700, bottom: 220, toJSON: () => ({}) }) as DOMRect;
     act(() => document.body.append(menu));
-    await waitFor(() => expect(hide).toHaveBeenCalledTimes(1));
+    await frames(3);
+    expect(hide).toHaveBeenCalledTimes(1);
     act(() => menu.remove());
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(2);
     const palette = document.createElement('div');
     palette.setAttribute('role', 'dialog');
     act(() => document.body.append(palette));
-    await waitFor(() => expect(hide).toHaveBeenCalledTimes(2));
+    await frames(3);
+    expect(hide).toHaveBeenCalledTimes(2);
     act(() => {
       palette.remove();
       far.remove();
@@ -199,10 +217,12 @@ describe('useLivePreview', () => {
 
   it('hides when the shell cannot draw it and does not ask again for the same action', async () => {
     show.mockRejectedValue(Object.assign(new Error('failed'), { code: 'failed' }));
+    fakeFrames();
     const { getByTestId } = render(<Probe />);
-    await waitFor(() => expect(hide).toHaveBeenCalledTimes(1));
+    await frames(3);
+    expect(hide).toHaveBeenCalledTimes(1);
     act(() => window.dispatchEvent(new Event('resize')));
-    await new Promise((r) => setTimeout(r, 50));
+    await frames(3);
     expect(show).toHaveBeenCalledTimes(1);
     expect(getByTestId('stage').dataset.live).toBeUndefined();
   });
@@ -226,19 +246,23 @@ describe('useLivePreview', () => {
     const qc = createQueryClient();
     // `saved` is keyed by row id (app/electron/src/common/settings.ts snapshot()).
     qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'rnd.outline': 'original', 'beh.stay': false }, statuses: {} });
+    fakeFrames();
     const { getByRole, getByTestId } = render(<QueryClientProvider client={qc}><Probe /></QueryClientProvider>);
-    await waitFor(() => expect(getByTestId('stage').dataset.live).toBe('true'));
+    await frames(3);
+    expect(getByTestId('stage').dataset.live).toBe('true');
     // A setting that is not a render one shows nothing again.
     act(() => qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'rnd.outline': 'original', 'beh.stay': true }, statuses: {} }));
-    await new Promise((r) => setTimeout(r, 50));
+    await frames(3);
     expect(show).toHaveBeenCalledTimes(1);
     show.mockRejectedValueOnce(Object.assign(new Error('failed'), { code: 'failed' }));
     act(() => qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'rnd.outline': 'subtle', 'beh.stay': true }, statuses: {} }));
-    await waitFor(() => expect(getByRole('button', { name: '重试预览' })).toBeTruthy());
+    await frames(3);
+    expect(getByRole('button', { name: '重试预览' })).toBeTruthy();
     expect(show).toHaveBeenCalledTimes(2);
     expect(getByTestId('stage').dataset.live).toBeUndefined();
     fireEvent.click(getByRole('button', { name: '重试预览' }));
-    await waitFor(() => expect(getByTestId('stage').dataset.live).toBe('true'));
+    await frames(3);
+    expect(getByTestId('stage').dataset.live).toBe('true');
     expect(show).toHaveBeenCalledTimes(3);
   });
 

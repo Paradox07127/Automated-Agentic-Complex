@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -8,7 +9,15 @@ const DEMO = /\/src\/mock\/|\.demos\.tsx?$|\/src\/pages\/[^/]+\/demos\.ts$/;
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      // The persistent transform cache would keep mock/index.ts's import.meta.glob list as it was when cached.
+      name: 'mock-glob-cache-key',
+      configureVitest: ({ defineCacheKeyGenerator }) =>
+        defineCacheKeyGenerator(({ id }) => (id.endsWith('/src/mock/index.ts') ? readdirSync(new URL('./src/mock', import.meta.url)).join() : undefined)),
+    },
+  ],
   server: {
     // The help panel imports docs/manual's entries `?raw`, which the dev server serves only from allowed directories.
     fs: { allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../docs/manual', import.meta.url))] },
@@ -31,8 +40,6 @@ export default defineConfig(({ mode }) => ({
     },
   },
   test: {
-    // The persistent transform cache misses files added to mock/index.ts's import.meta.glob.
-    fsModuleCache: false,
     environment: 'jsdom',
     pool: 'vmThreads',
     // Unset, each VM worker grows to totalmem / maxWorkers before it is recycled, so one run can fill the machine.

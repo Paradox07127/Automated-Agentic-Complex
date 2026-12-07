@@ -1,6 +1,6 @@
 // 任务页右侧详情：审批纸在她停住的那一步里、放开范围的说法按任务种类、Esc 不拒绝、复核、失败原因、版本链和「回到上一版」。
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -18,6 +18,17 @@ import { TaskDetail } from '../../src/pages/tasks/TaskDetail';
 import { TaskDrawer } from '../../src/features/task';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import type { TasksBase } from '../../src/pages/tasks/useTasksData';
+import { effectiveState, fromDelivery, fromTaskRow } from '../../src/domain';
+import { WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
+import { useState } from 'react';
+import { useDeliveryVisibility } from '../../src/features/delivery';
+import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
+import { useReceipts } from '../../src/pages/tasks/live';
+
+vi.mock('../../src/pages/tasks/deliveryCalls', async (original) => {
+  const real = await original<typeof import('../../src/pages/tasks/deliveryCalls')>();
+  return { ...real, sendReceipt: vi.fn(real.sendReceipt) };
+});
 
 afterEach(() => {
   cleanup();
@@ -282,5 +293,48 @@ describe('create dialog', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(ime).toBe(true);
     expect(onCreated).not.toHaveBeenCalled();
+  });
+});
+
+const wire = { ...WIRE_DELIVERIES[0]!, delivery_version: 1, generation: 42, revision: 1,
+  state: 'produced' as const, decided_at: null, presented_at: null, viewed_at: null, outcome: 'failed',
+  artifacts: [{ ...WIRE_DELIVERIES[0]!.artifacts[0]!, self_checked: true,
+    validation: { ok: false, checks: [{ check: 'calculation', ok: false, column: 'net' }] } }] };
+const delivery = fromDelivery(wire);
+
+it('shows failed checks and repair, without creating a review or claiming the first delivery is v43', () => {
+  const task = fromTaskRow({ ...WIRE_TASK_ROWS[0]!, canonical_task_id:wire.canonical_task_id, state:'failed', delivery:wire, run_id:wire.run_id });
+  const view = deriveView({ tasks:[task],deliveries:[delivery],sessions:[],approvals:[],questions:[],goals:[],activeRuns:{},roleMissing:false,offline:false },emptyLocal());
+  expect(view.pending).toEqual([]);
+  expect(effectiveState(task,{pending:[{ task_id:task.id }]})).toBe('failed');
+  expect(delivery.version).toBe(1);
+  render(<TaskDrawer task={task} effective="failed" now={Date.now()} delivery={delivery} />);
+  expect(screen.queryByRole('button',{name:'接受这一版'})).toBeNull();
+  expect(screen.getByLabelText('产物检查失败').textContent).toContain('计算结果不符（net）');
+  expect(screen.queryByText('已在运行 · 还没有计划')).toBeNull();
+  expect(screen.queryByText('✓ 这一版已退回')).toBeNull();
+});
+
+describe('delivery receipts follow visibility', () => {
+  afterEach(() => vi.mocked(sendReceipt).mockReset());
+
+  it('records presentation and viewing only when visible, serializes revisions and deduplicates remount callbacks', async () => {
+    let notify: IntersectionObserverCallback=()=>{}; let target: Element;
+    vi.stubGlobal('IntersectionObserver',class { constructor(cb:IntersectionObserverCallback){ notify=cb; }
+      observe(el:Element){ target=el; } disconnect(){} });
+    const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('hidden');
+    vi.mocked(sendReceipt).mockImplementation(async(d,kind)=>({...d,revision:d.revision+1,
+      ...(kind==='presented'?{presented_at:10}:{viewed_at:20})}));
+    function Fixture(){ const [d,setD]=useState(delivery); const receipt=useReceipts([d],setD,()=>{});
+      const ref=useDeliveryVisibility(d,receipt,'viewed'); return <div ref={ref}>delivery</div>; }
+    render(<Fixture/>);
+    const intersect=(ratio:number)=>notify([{target,isIntersecting:ratio>0,intersectionRatio:ratio} as IntersectionObserverEntry],{} as IntersectionObserver);
+    await act(async()=>intersect(0)); expect(sendReceipt).not.toHaveBeenCalled();
+    await act(async()=>intersect(.5)); expect(sendReceipt).not.toHaveBeenCalled();
+    visibility.mockReturnValue('visible');
+    await act(async()=>document.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(()=>expect(sendReceipt).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(sendReceipt).mock.calls.map(([d,k])=>[d.revision,k])).toEqual([[1,'presented'],[2,'viewed']]);
+    await act(async()=>intersect(1)); expect(sendReceipt).toHaveBeenCalledTimes(2);
   });
 });

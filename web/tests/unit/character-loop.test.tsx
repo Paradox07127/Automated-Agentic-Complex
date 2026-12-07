@@ -49,6 +49,7 @@ const pickNod = () => act(async () => void fireEvent.click(screen.getByRole('gri
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   delete window.agenticComplex;
 });
@@ -73,10 +74,12 @@ describe('播放方式', () => {
     await pickNod();
     await act(async () => void fireEvent.click(mode('循环')));
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'nod', loop: true })));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /桌面预览/ })));
     expect(play).toHaveBeenCalledWith('nod', 1, { loop: true });
     const stage = document.querySelector('[data-stage]') as HTMLElement;
-    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 1500))));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    vi.useRealTimers();
     expect(within(stage).getByRole('status').textContent).toContain('循环中 │ 点头附和');
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '停止' })));
     expect(stop).toHaveBeenCalledTimes(1);

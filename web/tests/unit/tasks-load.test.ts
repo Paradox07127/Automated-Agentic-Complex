@@ -162,3 +162,15 @@ describe('task page reads split', () => {
     ]);
   });
 });
+
+describe('loadPending with plug-ins off', () => {
+  it('loadPending skips /approvals and /agent/interactions when their plug-ins are off', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    const req = vi.spyOn(bridge.agentd, 'request');
+    window.agenticComplex = bridge;
+    const p = await loadPending({ approvals: false, interactions: false });
+    expect(p.approvals).toEqual([]);
+    expect(p.questions).toEqual([]);
+    expect(req).not.toHaveBeenCalled();
+  });
+});

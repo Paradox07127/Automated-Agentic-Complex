@@ -225,11 +225,21 @@ describe('chat: kernel not ready', () => {
       idle,
       { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: started ? WIRE_RUNTIME : { ...WIRE_RUNTIME, ready: false } }) },
     ]);
-    const thread = await mountDefault();
-    await within(thread).findByText('执行内核未就绪');
+    // This clock drives the reread interval; findBy* would wait on it too, so the page settles through advanceTimersByTimeAsync.
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(NOW);
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={createRouter({ routeTree: createRootRoute({ component: ChatPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) })} />
+      </QueryClientProvider>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    const thread = screen.getByRole('region', { name: '消息' });
+    expect(within(thread).getByText('执行内核未就绪')).toBeTruthy();
     started = true;
-    await waitFor(() => expect(within(thread).queryByText('执行内核未就绪')).toBeNull(), { timeout: 5000 });
-  }, 8000);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(within(thread).queryByText('执行内核未就绪')).toBeNull();
+  });
 
   const piRuntime = (error: string | null) => ({ ...WIRE_RUNTIME, backend: 'pi' as const, ready: false, error, selected_runtime: null });
 

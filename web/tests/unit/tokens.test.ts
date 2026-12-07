@@ -137,6 +137,28 @@ describe('contrast', () => {
   }
 });
 
+const levels = ['canvas', 'base', 'raised', 'overlay'] as const;
+
+describe('four surface levels', () => {
+  for (const theme of ['dark', 'light'] as const) {
+    for (const level of levels) {
+      for (const fg of [`${level}-fg`, 'text-1', 'text-2']) {
+        it(`${theme}: ${fg} on ${level} >= 4.5`, () => {
+          expect(contrast(resolve(theme, fg), resolve(theme, level))).toBeGreaterThanOrEqual(4.5);
+        });
+      }
+    }
+  }
+});
+
+describe('category tokens', () => {
+  it('category colours read at 3:1 on the page base in both themes', () => {
+    for (const theme of ['dark', 'light'] as const) {
+      for (const key of ['cat-1', 'cat-2', 'cat-3']) expect(contrast(resolve(theme, key), resolve(theme, 'base')), `${theme} ${key}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
 /** The last token name an alias chain reaches before a literal value. */
 function aliasRoot(theme: Theme, name: string): string {
   const p = palette(theme);

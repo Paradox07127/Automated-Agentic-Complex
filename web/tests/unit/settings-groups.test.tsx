@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { Capabilities } from '../../src/bridge/protocol';
@@ -17,7 +17,17 @@ import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
 import { useSettingsModel } from '../../src/pages/settings/model';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { createQueryClient } from '../../src/data/queryClient';
+import { SettingsPage } from '../../src/pages/settings/Page';
+import { searchSettings } from '../../src/pages/settings/registry';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
+import { CharGroup } from '../../src/pages/settings/groups/Character';
+import { DataGroup } from '../../src/pages/settings/groups/Data';
+import { setDevMode } from '../../src/shell/devMode';
+import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -550,5 +560,268 @@ describe('settings › 角色内核 › ACP', () => {
     await screen.findByText('DeepSeek API Key', { exact: false });
     expect(document.querySelector('[data-row="acct"]')!.textContent).toContain('使用 API 凭据');
     expect(document.querySelector('[data-row="kernelLogin"]')).toBeNull();
+  });
+});
+
+describe('rows for 简报时间 and 代理', () => {
+  beforeEach(() => {
+    pluginsOn();
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  });
+  afterEach(() => {
+    cleanup();
+    pluginsReset();
+    delete window.agenticComplex;
+    window.location.hash = '';
+  });
+
+  async function mount(search: string) {
+    await pluginsSaved();
+    const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+  }
+
+  const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTMLElement;
+  const click = (el: Element) => act(async () => void fireEvent.click(el));
+  const tip = (id: string) => row(id).querySelector('[role="tooltip"]')?.textContent ?? '';
+
+  describe('感知 › 每日简报 › 简报时间', () => {
+    it('picks the time agentd writes the briefs after, to the minute, through POST /observation/briefs/settings', async () => {
+      const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+      await mount('&group=privacy');
+      const hour = await screen.findByRole('group', { name: '简报生成时间' });
+      const selectHour = await within(hour).findByRole('button', { name: '选择简报生成时间' });
+      expect(hour.textContent).toContain('09:00');
+      await click(selectHour);
+      const list = screen.getByRole('listbox', { name: '简报生成时间 时' });
+      expect(within(list).getAllByRole('option')).toHaveLength(24);
+      await click(within(list).getByRole('option', { name: '08' }));
+      await click(within(screen.getByRole('listbox', { name: '简报生成时间 分' })).getByRole('option', { name: '45' }));
+      await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/observation/briefs/settings', { minute: 8 * 60 + 45 }));
+      await waitFor(() => expect(row('brief_daily').textContent).toContain('每天 08:45 后'));
+    });
+
+    it('has an ⓘ that says more than its line and is found by search', async () => {
+      await mount('&group=privacy');
+      await screen.findByRole('group', { name: '简报生成时间' });
+      expect(tip('briefHour').length).toBeGreaterThan(20);
+      expect(tip('briefHour')).not.toContain(row('briefHour').querySelector('[id$="-desc"]')?.textContent ?? '');
+      expect(searchSettings('简报生成时间').map((r) => r.id)).toContain('briefHour');
+      expect(searchSettings('时间').map((r) => r.id)).toContain('briefHour');
+    });
+  });
+
+  describe('服务 › 网络 › 代理', () => {
+    it('saves an http(s) proxy on blur as a backend setting, and names what is wrong with another form instead', async () => {
+      await mount('&group=services');
+      const field = await screen.findByRole('textbox', { name: '代理' });
+      const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+      fireEvent.change(field, { target: { value: 'socks5://127.0.0.1:1080' } });
+      await act(async () => void fireEvent.blur(field));
+      expect(save).not.toHaveBeenCalled();
+      expect(row('proxy').textContent).toContain('须以 http://');
+      fireEvent.change(field, { target: { value: ' http://127.0.0.1:7890 ' } });
+      await act(async () => void fireEvent.blur(field));
+      await waitFor(() => expect(save).toHaveBeenCalledWith({ proxy: 'http://127.0.0.1:7890' }));
+      await waitFor(() => expect(row('proxy').textContent).toContain('重启后台后生效'));
+      expect(row('proxy').textContent).not.toContain('要以 http://');
+    });
+
+    it('has an ⓘ, is found by search, and 恢复默认 leaves it', async () => {
+      await mount('&group=services');
+      await screen.findByRole('textbox', { name: '代理' });
+      expect(tip('proxy').length).toBeGreaterThan(20);
+      expect(searchSettings('代理').map((r) => r.id)).toContain('proxy');
+      expect(searchSettings('proxy').map((r) => r.id)).toContain('proxy');
+      const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+      const field = screen.getByRole('textbox', { name: '代理' });
+      fireEvent.change(field, { target: { value: 'http://127.0.0.1:7890' } });
+      await act(async () => void fireEvent.blur(field));
+      await waitFor(() => expect(save).toHaveBeenCalledWith({ proxy: 'http://127.0.0.1:7890' }));
+      cleanup();
+      await mount('&group=data');
+      await click(await screen.findByRole('button', { name: /恢复默认…/ }));
+      await click(await screen.findByRole('button', { name: '恢复默认' }));
+      await waitFor(() => expect(save.mock.calls.length).toBeGreaterThan(1));
+      for (const [changes] of save.mock.calls.slice(1)) expect(Object.keys(changes)).not.toContain('proxy');
+    });
+  });
+});
+
+describe('groups follow live state and the agentd-off lock', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    pluginsReset();
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    pluginsReset();
+    delete window.agenticComplex;
+    window.location.hash = '';
+  });
+
+  function mountWithRouter(node: ReactNode, initial = '/?still=1') {
+    const root = createRootRoute({ component: () => <>{node}</> });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [initial] }) });
+    return render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+  }
+
+  describe('data, 画面, about and motion token rows', () => {
+    it('DataGroup keeps wipeLocalData on while agentdOff is true: the shell then runs agentd\'s offline reset', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const wipe = vi.spyOn(bridge.settings, 'wipeLocalData');
+      window.agenticComplex = bridge;
+      const native = await demoNative(null);
+      function Host() {
+        const model = useSettingsModel({}, { native });
+        const ctx: SettingsCtxValue = {
+          model, ro: false, agentdOff: true, hl: null, demo: null, item: null,
+          caps: bridge.capabilities, native, runtime: null, runtimeChecking: false,
+          recheckRuntime: async () => null, models: null, diag: diagView(null),
+          blacklist: null, scopes: [], reload: () => {}, perms: PERMISSIONS,
+          recheckPerms: async () => 'granted', goRow: () => {}, goPage: () => {},
+        };
+        return (
+          <SettingsCtx.Provider value={ctx}>
+            <DataGroup />
+            {model.confirm && (
+              <button type="button" onClick={() => void model.confirm?.onConfirm()}>
+                {model.confirm.confirmLabel}
+              </button>
+            )}
+          </SettingsCtx.Provider>
+        );
+      }
+      render(<Host />);
+      const delAll = within(document.querySelector('[data-row="delall"]') as HTMLElement).getByRole('button', { name: '删除全部…' });
+      expect(delAll.getAttribute('aria-disabled')).not.toBe('true');
+      await act(async () => fireEvent.click(delAll));
+      expect(wipe).not.toHaveBeenCalled();
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: '删除全部' })));
+      expect(wipe).toHaveBeenCalledTimes(1);
+    });
+
+    it('画面 allows editing config rows while she is offline and keeps 调整镜头 disabled', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const save = vi.spyOn(bridge.settings, 'save');
+      const s = await bridge.app.runtime();
+      vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } } });
+      window.agenticComplex = bridge;
+      mountWithRouter(<CharGroup tab="render" />);
+      await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');
+      const adj = await screen.findByRole('button', { name: '调整镜头' });
+      const sw = screen.getAllByRole('switch')[0]!;
+      expect(adj.getAttribute('aria-disabled')).toBe('true');
+      await act(async () => fireEvent.click(sw));
+      expect(save).toHaveBeenCalled();
+    });
+
+    it('AboutGroup keeps 重启后台服务 visible when running; ActGroup links to svc_motion; MotionTokenRow guards on motion_generation', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const realRequest = bridge.agentd.request.bind(bridge.agentd);
+      let compatible = false;
+      const req = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+        if (path === '/motion/settings') return { status: 200, body: { backend: 'generated', token_set: method === 'GET' } } as never;
+        if (path === '/motion/test') return {
+          status: 200, body: compatible ? { ok: true, total_ms: 1480, model: 'SOMA adapter' } : { ok: false, reason: 'http_401' },
+        } as never;
+        return realRequest(method, path, body);
+      });
+      window.agenticComplex = bridge;
+      const native = await demoNative(null);
+      const goRow = vi.fn();
+      function Host({ children }: { children: ReactNode }) {
+        const model = useSettingsModel({}, { native });
+        const ctx: SettingsCtxValue = {
+          model, ro: false, agentdOff: false, hl: null, demo: null, item: null,
+          caps: bridge.capabilities, native, runtime: null, runtimeChecking: false,
+          recheckRuntime: async () => null, models: null, diag: diagView({}),
+          blacklist: null, scopes: [], reload: () => {}, perms: PERMISSIONS,
+          recheckPerms: async () => 'granted', goRow, goPage: () => {},
+        };
+        return <SettingsCtx.Provider value={ctx}>{children}</SettingsCtx.Provider>;
+      }
+      render(
+        <QueryClientProvider client={createQueryClient()}>
+          <Host>
+            <AboutGroup />
+            <ActGroup />
+            <MotionTokenRow pending={false} />
+          </Host>
+        </QueryClientProvider>,
+      );
+      expect(await screen.findByRole('button', { name: '重启后台服务' })).toBeTruthy();
+      expect(req.mock.calls.filter(([, p]) => p === '/motion/settings')).toEqual([]);
+      act(() => pluginsOn('motion_generation'));
+      fireEvent.click(await screen.findByRole('button', { name: '前往配置' }));
+      expect(goRow).toHaveBeenCalledWith('svc_motion', 'services');
+      const testConnection = screen.getByRole('button', { name: '测试连接' });
+      await waitFor(() => expect((testConnection as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(testConnection);
+      expect(await screen.findByText('令牌无效')).toBeTruthy();
+      expect(req.mock.calls.filter(([, p]) => p === '/motion/test').map(([m, , b]) => [m, b])).toEqual([['POST', {}]]);
+      compatible = true;
+      fireEvent.click(testConnection);
+      expect(await screen.findByText('通过 │ 生成延迟 1480 ms │ SOMA adapter')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '移除' }));
+      await waitFor(() => expect(screen.getByLabelText('动作服务令牌')).toBeTruthy());
+      fireEvent.change(screen.getByLabelText('动作服务令牌'), { target: { value: ' draft ' } });
+      fireEvent.click(testConnection);
+      await waitFor(() => expect(req.mock.calls.filter(([, p]) => p === '/motion/test').at(-1)?.[2]).toEqual({ token: 'draft' }));
+    });
+  });
+
+  describe('settings rows that follow live state', () => {
+    async function host(children: ReactNode, setup: (b: ReturnType<typeof createFakeBridge>) => void = () => {}) {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      setup(bridge);
+      window.agenticComplex = bridge;
+      const native = await demoNative(null);
+      function Host({ children: c }: { children: ReactNode }) {
+        const model = useSettingsModel({}, { native });
+        const ctx: SettingsCtxValue = {
+          model, ro: false, agentdOff: false, hl: null, demo: null, item: null,
+          caps: bridge.capabilities, native, runtime: null, runtimeChecking: false,
+          recheckRuntime: async () => null, models: null, diag: diagView({}),
+          blacklist: null, scopes: [], reload: () => {}, perms: PERMISSIONS,
+          recheckPerms: async () => 'granted', goRow: () => {}, goPage: () => {},
+        };
+        return <SettingsCtx.Provider value={ctx}>{c}</SettingsCtx.Provider>;
+      }
+      render(<Host>{children}</Host>);
+    }
+
+    it('lists ⌘N 派发任务 only while personal_agent is on', async () => {
+      await host(<KeysGroup />);
+      expect(document.querySelector('[data-row="hk_new"]')).toBeNull();
+      cleanup();
+      pluginsOn('personal_agent');
+      await host(<KeysGroup />);
+      expect(document.querySelector('[data-row="hk_new"]')).not.toBeNull();
+    });
+
+    it("About shows the restarted agentd's PID", async () => {
+      setDevMode(true);
+      let tell!: (s: RuntimeSnapshot) => void;
+      await host(<AboutGroup />, (b) => {
+        vi.spyOn(b.app, 'onRuntime').mockImplementation((cb) => ((tell = cb), () => {}));
+        vi.spyOn(b.supervisor, 'state').mockResolvedValue({ agentd: { state: 'running', pid: 101 } } as never);
+      });
+      expect(await screen.findByText(/PID 101/)).toBeTruthy();
+      act(() => tell({ processes: { agentd: { state: 'running', pid: 202 } } } as never));
+      expect(screen.getByText(/PID 202/)).toBeTruthy();
+      setDevMode(false);
+    });
   });
 });
