@@ -54,10 +54,12 @@ def v1_package(path):
         'character.json': json.dumps(dict(id='t', version='1.0.0', components=dict(render=dict(native_bundle=dict(file='runtime/bundle.json'))))).encode(),
         'runtime/bundle.json': json.dumps(dict(schema='metal-native-character-bundle/v1', scene=dict(objects=dict(file='scene/objects.json')), characters=[dict(
             id='t', source=dict(file='characters/t/source/manifest.json'), actor_archive=dict(file='characters/t/actor/manifest.json'),
-            vulkan_frame=dict(file='characters/t/vulkan/frame.bin'))])).encode(),
+            vulkan_frame=dict(file='characters/t/vulkan/frame.bin'), graph=dict(file='characters/t/graph/frame-graph.json'))])).encode(),
         'runtime/scene/objects.json': b'{"schema": "endfield-scene-objects-v1"}',
         C+'source/manifest.json': json.dumps(dict(schema='endfield-native-character-manifest-v1', draws=[draw], texture_variants=[texture_variant]),
                                              indent=2).encode(),
+        C+'graph/frame-graph.json': json.dumps(dict(schema='metal-frame-graph-v1', sampler_overrides={'0:%s:1:0' % ('ab'*32): 'clamp', '0:%s:1:0' % ('ef'*32): 'clamp'},
+                                                passes=[dict(name='Forward', sampler_overrides={'draw:3:0:%s:1:2' % ('ab'*32): 'repeat'})])).encode(),
         C+'programs/manifest.json': json.dumps(dict(schema='metal-program-manifest-v1', programs=[program])).encode(),
         C+'programs/artifacts/%s.metallib' % sha(library): library,
         C+'actor/manifest.json': json.dumps(dict(schema='metal-actor-source-export-v1', rig=ref('rig.json', rig), clips=[
@@ -90,7 +92,7 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(self.path.name, 't-1.0.0'+pack_v2.EXTENSION)
         self.assertEqual(self.package.names(), sorted([
             'actor/clips/A.json', 'actor/clips/A.keys', 'actor/clips/SourceUI_A.json', 'actor/manifest.json', 'actor/rig.json', 'bundle.json',
-            'character.json', 'interaction/bone-physics.json', 'interaction/efmi-pass-table.json', 'programs/Body.ForwardLit.vs.metallib', 'programs/manifest.json', 'scene/objects.json',
+            'character.json', 'graph/frame-graph.json', 'interaction/bone-physics.json', 'interaction/efmi-pass-table.json', 'programs/Body.ForwardLit.vs.metallib', 'programs/manifest.json', 'scene/objects.json',
             'source/buffers/UnityPerMaterial.bin', 'source/manifest.json', 'source/meshes/Body_main/position.bin',
             'source/meshes/Body_main/submesh0.idx16', 'source/variants/coat.1.tex', 'vulkan/frame.bin']))
         self.assertFalse([n for n in self.package.names() if re.search('[0-9a-f]{16}', n)])
@@ -127,7 +129,12 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(self.json['source/manifest.json']['texture_variants'], [dict(
             id='coat.1', mesh='Body:main', indices='source/meshes/Body_main/submesh0.idx16', resource_names=['_BaseMap'], file='source/variants/coat.1.tex',
             texture=dict(name='_BaseMap'))])
-        self.assertEqual(self.report['replaced_keys'], dict(source_spirv_sha256=2, source_sha256=1, indices_sha256=1))
+        self.assertEqual(self.report['replaced_keys'], {'source_spirv_sha256': 2, 'source_sha256': 1, 'indices_sha256': 1, 'sampler_overrides key': 2})
+
+    def test_sampler_override_keys_name_programs(self):
+        graph = self.json['graph/frame-graph.json']
+        self.assertEqual(graph['sampler_overrides'], {'0:Body.ForwardLit.vs:1:0': 'clamp'})
+        self.assertEqual(graph['passes'][0]['sampler_overrides'], {'draw:3:0:Body.ForwardLit.vs:1:2': 'repeat'})
 
     def test_frame_version_6(self):
         h, bodies, rows = pack_v2.frame_tables(self.package.read('vulkan/frame.bin'))

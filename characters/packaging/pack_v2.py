@@ -31,6 +31,8 @@ DROPPED = re.compile(r'interaction/physics-source/.*|provenance/edit-[^/]*\.json
 # Payloads besides the hash-named ones that a reference may share with another (naming-design section 5).
 SHARED = re.compile(r'(interaction/entities/[^/]+/)?actor/clips/[^/]+\.keys|lighting/environment/cube\.bc6h')
 PROGRAM_MANIFEST = re.compile(r'programs/manifest[^/]*\.json')
+# A frame graph's sampler override key: [draw:<n>:]<stage>:<SPIR-V sha256>:<set>:<binding>.
+SAMPLER_KEY = re.compile(r'(?P<draw>draw:\d+:)?(?P<stage>\d+):(?P<sha>[0-9a-f]{64}):(?P<slot>\d+:\d+)')
 ACTOR_SCHEMA = 'metal-actor-source-export-v1'
 CHANNELS = {0: 'position', 1: 'normal', 2: 'tangent', 3: 'color', **{4+i: 'uv%d' % i for i in range(8)}, 12: 'blendweight', 13: 'blendindices'}
 STAGES = {0: 'vs', 1: 'ps'}
@@ -640,6 +642,19 @@ class Conversion:
         program, or, for a list of SPIR-V digests (an EFMI pass table row's vertex and fragment SPIR-V), `programs`, their ids; in
         place of each indices_sha256 `indices`, the entry name of that index block. True when one changed."""
         changed = False
+        if isinstance(value, dict) and path and path[-1] == 'sampler_overrides':
+            out = {}
+            for k, v in value.items():
+                m = SAMPLER_KEY.fullmatch(k)
+                if not m: out[k] = v; continue
+                program = self.program_ids.get((m['sha'], int(m['stage'])))
+                # A key no program of the package has is never looked up: it goes.
+                if program is None: self.report['removed_keys']['sampler_overrides key without a program'] += 1; continue
+                out['%s%s:%s:%s' % (m['draw'] or '', m['stage'], program, m['slot'])] = v
+                self.report['replaced_keys']['sampler_overrides key'] += 1
+            changed = out != value
+            value.clear(); value.update(out)
+            return changed
         if isinstance(value, dict):
             for k in value: changed |= self.rekey(value[k], doc, names, path+(k,))
             keys = dict(source_spirv_sha256='program', indices_sha256='indices')
