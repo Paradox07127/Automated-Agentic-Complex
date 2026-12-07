@@ -38,9 +38,16 @@
 - 空状态是一行原因加一个动作；空图表不画坐标轴。同一视图里同一事实只出现一次。
 - 原始报告三段式（`features/trace/RawFold`）：不超过 3 行的摘要，然后是图或表，最后是折叠的原文（CodeBlock，预览不超过 20 行，带「全部 N 行」）。JSON 渲染成键值表；日志先显示各级别的条数。
 
+## 界面语言
+
+- 界面有简体中文、English、日本語三种。设置 › 通用 › 界面语言（config.json `ui_language`）可选一种，或跟随系统：取系统首选语言里第一个本应用支持的语言，任何中文都按简体中文，都不支持时用英文。回复语言为「跟随对话」时，角色回复也跟它。
+- 屏幕上的文字，包括外壳的菜单、对话框和通知，都在 `protocol/i18n/<zh-Hans|en|ja>/<命名空间>.json`，一个区域一个命名空间，以 zh-Hans 为源。`npm run i18n:types` 生成 `protocol/i18n/resources.d.ts`，键名写错或漏传 `{{占位}}` 时 `tsc` 报错。
+- 页面用 `useTranslation('<命名空间>')` 或 `i18next.t('<命名空间>:<键>')` 取文字，不在模块加载时填表。一句话是一个带占位的键，不拼片段。英文复数用 `_one`/`_other` 加 `count`。日期和数字用 `intlLocale()`（`src/i18n.ts`）格式化。
+- 页面起始语言取 URL 的 `lang=zh-Hans|en|ja`（截图和测试用），否则取外壳的语言。之后的切换以 `<html lang>` 到达（预加载设置）；`src/shell/LanguageRoot.tsx` 随之重挂整页，React Query 重新读取外壳和 agentd 发来的文字。
+
 ## 检查
 
-- `check:copy`（`scripts/check-copy.mjs`）扫 `src/pages`、`src/features`、`src/surfaces`、`src/ui`、`src/charts` 里能上屏的字符串（字符串字面量、JSX 文字、CSS `content:`），命中上面禁止上屏的内容就按 `文件:行` 列出并以 1 退出。
+- `check:copy`（`scripts/check-copy.mjs`）扫 `src/pages`、`src/features`、`src/surfaces`、`src/ui`、`src/charts` 里能上屏的字符串（字符串字面量、JSX 文字、CSS `content:`）和 protocol/i18n 的文字表（zh-Hans 按全部规则，en、ja 按与语言无关的规则），命中上面禁止上屏的内容就按 `文件:行` 列出并以 1 退出。列在其 `MIGRATED` 里的源文件出现中文或日文字符串也判红。随后 `scripts/i18n.mjs` 检查三种语言的键和占位一致、`resources.d.ts` 是最新的。
 - `tests/e2e/style-guard.spec.ts` 在亮、暗两种系统外观下打开每个页面的全部 demo 和桌面浮层，检查：可见中文不小于 12px、任何文字不小于 11px；页内元素没有投影（`role=dialog/menu/tooltip`、`[data-overlay]` 和浮层卡片除外；无模糊、无偏移的描边环和内描边不算）；每个视图用 accent 作背景的可见元素不超过 2 个，可见的黄色主按钮不超过 1 个。组件目录挂载页逐个组件打开，同一组件的 demo 并排，只查字号和投影。新浮层加 `data-overlay` 才能带阴影。失败信息逐条列出 `<页面>-<demo>: <规则> <元素>`。
 - `main.tsx` 把只读的路由清单挂在 `window.__EF_ROUTES__`（id、path、demos），smoke 测试从这里读各页的 demo。
 - vitest 关掉了 `fsModuleCache`（`vite.config.ts`）：持久的转换缓存看不到新加进 `src/mock/index.ts` 的 `import.meta.glob` 的文件。

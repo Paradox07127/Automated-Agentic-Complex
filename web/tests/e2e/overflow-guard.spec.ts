@@ -81,8 +81,12 @@ function faults(page: Page): Promise<string[]> {
   });
 }
 
-for (const [w, h] of [[800, 600], [1280, 800]] as const) {
-  for (const hash of PAGES) {
+/** Display languages to check, comma separated; zh-Hans opens the pages without `lang`. */
+const LANGS = (process.env.EF_OVERFLOW_LANGS ?? 'zh-Hans').split(',');
+
+for (const lang of LANGS) for (const [w, h] of [[800, 600], [1280, 800]] as const) {
+  for (const page0 of PAGES) {
+    const hash = lang === 'zh-Hans' ? page0 : `${page0}${page0.includes('?') ? '&' : '?'}lang=${lang}`;
     test(`${w}×${h} ${hash}: no sideways scroll, nothing past the edge, cut text has an ellipsis and a title`, async ({ page }) => {
       await open(page, w, h, hash);
       await expect(page.locator('main').first()).toBeVisible();
