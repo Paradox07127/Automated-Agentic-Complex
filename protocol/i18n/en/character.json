@@ -461,10 +461,10 @@
       "outfits": "Outfits",
       "show": "Visibility",
       "mods": "Mods",
-      "chain": "Sequences"
+      "chain": "Chains"
     },
     "noAvatar": {
-      "dev": "The Operator renderer isn’t connected here, so Motions, Sequences and Import are unavailable for now",
+      "dev": "The Operator renderer isn’t connected here, so Motions, Chains and Import are unavailable for now",
       "user": "The Operator renderer isn’t connected here, so Motions and Import are unavailable for now"
     },
     "readFailed": "Couldn’t read the motions: {{error}}",

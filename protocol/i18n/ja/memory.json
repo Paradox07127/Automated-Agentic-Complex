@@ -19,8 +19,8 @@
     "capped": "利用上限により一時停止中",
     "lastRun": "前回の整理 <num>{{time}}</num>",
     "neverRun": "未整理",
-    "pause": "記録を一時停止",
-    "resume": "記録を再開",
+    "pause": "一時停止",
+    "resume": "再開",
     "storeBusy": "別のプロセスが記憶ストアに書き込み中です",
     "off": {
       "daily_brief": "「設定 › 認識」で「日報」がOFFのため、作業プロジェクトは整理していません。",

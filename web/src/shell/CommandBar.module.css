@@ -159,6 +159,42 @@
   white-space: nowrap;
 }
 
+/* English and Japanese run longer than the Chinese the bar is sized for. Their plate keeps just the selected block's 13 px
+   overhang at its ends, shows no half cells, and scrolls a cell's neighbours into view with it (CommandBar reads
+   --bar-reveal-neighbours). In a narrow window the columns also sit closer, the back key keeps ‹ and esc, and a cut readout
+   folds the page menu (--bar-cut-folds-menu). */
+:global(html:not(:lang(zh))) .cmdbar {
+  --bar-reveal-neighbours: 1;
+}
+
+:global(html:not(:lang(zh))) .plate {
+  padding: 0 13px;
+}
+
+:global(html:not(:lang(zh))) .plate [data-clip] {
+  visibility: hidden;
+}
+
+@media (max-width: 1099px) {
+  :global(html:not(:lang(zh))) .cmdbar {
+    --bar-cut-folds-menu: 1;
+    gap: var(--ef-sp-8);
+  }
+
+  :global(html:not(:lang(zh))) .backName {
+    display: none;
+  }
+}
+
+/* Latin and kana names lack the side bearings that keep Chinese ones off the selected block's 13 px overhang. */
+:global(html:not(:lang(zh))) .plate [role='tab'][data-icon][aria-selected='true'] + [role='tab'][data-icon] {
+  padding-left: 17px;
+}
+
+:global(html:not(:lang(zh))) .plate [role='tab'][data-icon]:has(+ [role='tab'][data-icon][aria-selected='true']) {
+  padding-right: 17px;
+}
+
 .back:hover {
   background-color: var(--ef-chip);
 }
@@ -192,6 +228,11 @@
   display: inline-flex;
   flex: none;
   -webkit-app-region: no-drag;
+}
+
+/* Folded with the tabs in full (data-lean): the lead keeps its own width and the rest goes to the readouts. */
+.cmdbar[data-lean] {
+  grid-template-columns: min-content auto minmax(min-content, 1fr);
 }
 
 /* A page without tabs gives the centre column's room to its readouts. */

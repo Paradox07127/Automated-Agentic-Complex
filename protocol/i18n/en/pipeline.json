@@ -87,7 +87,7 @@
     "line": {
       "trouble_one": "{{count}} station: {{state}}",
       "trouble_other": "{{count}} stations: {{state}}",
-      "ok": "All stations OK"
+      "ok": "All OK"
     }
   },
   "detail": {

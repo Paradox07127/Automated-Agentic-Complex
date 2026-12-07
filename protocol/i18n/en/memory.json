@@ -19,8 +19,8 @@
     "capped": "Paused by usage limit",
     "lastRun": "Last processed <num>{{time}}</num>",
     "neverRun": "Not processed yet",
-    "pause": "Pause Recording",
-    "resume": "Resume Recording",
+    "pause": "Pause",
+    "resume": "Resume",
     "storeBusy": "Another process is writing to the memory store",
     "off": {
       "daily_brief": "Daily Report is off in Settings › Awareness, so work projects aren’t being organized.",

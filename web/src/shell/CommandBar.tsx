@@ -15,15 +15,32 @@ import more from './CommandBar.more.module.css';
 /** Narrower than this, a cut status slot shows none of its readouts. */
 const FOLD_BELOW = 64;
 
-/** Scrolls the plate just enough that the selected cell and its block clear the plate's faded edges. */
+/** A switch CommandBar.module.css sets where the words run longer than the bar is sized for. */
+const cssFlag = (el: Element, name: '--bar-reveal-neighbours' | '--bar-cut-folds-menu') => getComputedStyle(el).getPropertyValue(name).trim() === '1';
+
+/** Scrolls the plate just enough that the selected cell and its block clear the plate's faded edges; with
+ * --bar-reveal-neighbours, the cell after it and then the one before it come into view too where they fit. */
 function reveal(on: HTMLElement | null) {
   const plate = on?.closest<HTMLElement>('[data-slot="tabs"]');
   if (!on || !plate || plate.scrollWidth <= plate.clientWidth) return;
   const pad = parseFloat(getComputedStyle(plate).paddingLeft) || 0;
   const p = plate.getBoundingClientRect();
+  const lo = p.left + pad;
+  const hi = p.right - pad;
   const t = on.getBoundingClientRect();
-  if (t.left < p.left + pad) plate.scrollLeft -= p.left + pad - t.left;
-  else if (t.right > p.right - pad) plate.scrollLeft += t.right - (p.right - pad);
+  let left = t.left;
+  let right = t.right;
+  if (cssFlag(plate, '--bar-reveal-neighbours')) {
+    for (const n of [on.nextElementSibling, on.previousElementSibling]) {
+      if (!n?.matches('[role="tab"], [data-tab]')) continue;
+      const b = n.getBoundingClientRect();
+      if (Math.max(right, b.right) - Math.min(left, b.left) > hi - lo) continue;
+      left = Math.min(left, b.left);
+      right = Math.max(right, b.right);
+    }
+  }
+  if (left < lo) plate.scrollLeft -= lo - left;
+  else if (right > hi) plate.scrollLeft += right - hi;
 }
 
 export interface CommandBarProps {
@@ -68,13 +85,19 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
   const [tabName, setTabName] = useState<string | null>(null);
   // Tabs hidden past either end of the plate: that end shows an arrow that scrolls a plate's width.
   const [hidden, setHidden] = useState({ prev: false, next: false });
-  // Tabs that do not fit fold the page menu to the page's name; a resize or new tabs unfold it again, all before paint.
+  // Tabs that do not fit, or readouts folded away whole (or cut, with --bar-cut-folds-menu), fold the page menu to the page's
+  // name; a resize or new tabs unfold it again.
   const [squeeze, setSqueeze] = useState(0);
   const [refits, setRefits] = useState(0);
+  const [starved, setStarved] = useState(false);
+  // Folded with the tabs in full, the room left over goes to the readouts rather than to centring the tabs.
+  const [lean, setLean] = useState(false);
   useLayoutEffect(() => {
     const plate = bar.current?.querySelector<HTMLElement>('[data-slot="tabs"]');
-    if (squeeze < 1 && plate && plate.scrollWidth > plate.clientWidth + 1) setSqueeze(squeeze + 1);
-  }, [squeeze, refits]);
+    const over = !!plate && plate.scrollWidth > plate.clientWidth + 1;
+    if (squeeze < 1 && (over || starved)) setSqueeze(squeeze + 1);
+    else setLean(squeeze >= 1 && !over);
+  }, [squeeze, refits, starved]);
   useEffect(() => {
     const host = bar.current;
     if (!host) return;
@@ -88,6 +111,14 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
       const prev = plate.scrollLeft > 1;
       const next = plate.scrollLeft + plate.clientWidth < plate.scrollWidth - 1;
       setHidden((h) => (h.prev === prev && h.next === next ? h : { prev, next }));
+      // Cells cut by the plate's ends carry data-clip; where the words run long the stylesheet hides them, not half a name.
+      const pad = parseFloat(getComputedStyle(plate).paddingLeft) || 0;
+      const p = plate.getBoundingClientRect();
+      for (const c of plate.querySelectorAll<HTMLElement>('[role="tab"], [data-tab]')) {
+        const b = c.getBoundingClientRect();
+        const cut = (b.left < p.left + pad - 1 && b.right > p.left) || (b.right > p.right - pad + 1 && b.left < p.right);
+        if (cut !== c.hasAttribute('data-clip')) c.toggleAttribute('data-clip', cut);
+      }
     };
     const read = () => {
       const on = host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], [data-tab][data-on]');
@@ -134,6 +165,7 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
       const fields = [...slot.querySelectorAll<HTMLElement>('[data-fold]')].sort((a, b) => Number(b.dataset.fold) - Number(a.dataset.fold));
       for (const f of fields) delete f.dataset.folded;
       delete slot.dataset.cut;
+      setStarved(false);
       if (!over()) {
         slot.removeAttribute('title');
         return;
@@ -144,6 +176,7 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
         if (!over()) return;
       }
       slot.dataset.cut = slot.clientWidth < FOLD_BELOW ? 'fold' : 'end';
+      setStarved(slot.dataset.cut === 'fold' || cssFlag(slot, '--bar-cut-folds-menu'));
     };
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     const watch = () => {
@@ -185,11 +218,11 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
   }, [activeId]);
 
   return (
-    <nav ref={nav} className={styles.cmdbar} aria-label={t('commandBar.nav')} data-theme="dark">
+    <nav ref={nav} className={styles.cmdbar} aria-label={t('commandBar.nav')} data-theme="dark" data-lean={lean || undefined}>
       <div className={styles.lead}>
         <button type="button" className={styles.back} onClick={home} aria-label={t('commandBar.home')} title={t('commandBar.home')}>
           <Icon name="chevl" size={16} />
-          <span>{t('common:nav.home')}</span>
+          <span className={styles.backName}>{t('common:nav.home')}</span>
           <Kbd>esc</Kbd>
         </button>
         <div className={styles.tools}>
