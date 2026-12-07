@@ -562,6 +562,17 @@ class GateDaemonTest(unittest.TestCase):
     def verdict(self, *mine):
         return gate_daemon.verdict(self.daemon, mine[-1], list(mine))
 
+    def test_wait_names_a_red_mac_profile_and_the_last_mac_pass_and_nothing_when_mac_passed(self):
+        self.daemon.tick()
+        c1 = self.commit_file('one', 'x', 'one')
+        subprocess.run(['git', '-C', str(self.repo), 'update-ref', gate_daemon.GREEN_MAC, f'{c1}^'], check=True)
+        self.daemon.update(last_mac=dict(sha=c1, result='FAIL', red=['render-quality'], finished_at='2026-12-07T00:00:00Z'))
+        self.assertEqual(gate_daemon.mac_note(self.daemon),
+                         f'MAC RED {c1[:12]}: render-quality (last mac PASS {gate_daemon.rev(self.repo, f"{c1}^")[:12]}, '
+                         f'1 main commits ago); logs {self.daemon.logs / (c1[:12] + "-mac")}')
+        self.daemon.update(last_mac=dict(sha=c1, result='PASS', red=[], finished_at='2026-12-07T00:00:00Z'))
+        self.assertIsNone(gate_daemon.mac_note(self.daemon))
+
     def test_wait_has_no_verdict_until_the_runner_judges_the_commits_then_passes_with_green(self):
         self.daemon.tick()
         c1 = self.commit_file('one', 'x', 'one')

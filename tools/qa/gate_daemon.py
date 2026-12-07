@@ -606,6 +606,17 @@ def verdict(daemon, tip, mine):
                           f'main. Read the logs and fix main now. Logs, then the commits since green:', *lines])
 
 
+def mac_note(daemon):
+    """A line when the last mac verdict was red, which the commit verdict of wait does not cover; else None."""
+    last = daemon.load().get('last_mac') or {}
+    if last.get('result') != 'FAIL':
+        return None
+    green = rev(daemon.root, GREEN_MAC)
+    since = f'{green[:12]}, {git(daemon.root, "rev-list", "--count", f"{green}..{MAIN}")} main commits ago' if green else 'never green'
+    return (f'MAC RED {last["sha"][:12]}: {", ".join(last.get("red") or []) or "see gate_daemon.py status"} '
+            f'(last mac PASS {since}); logs {daemon.logs / (last["sha"][:12] + "-mac")}')
+
+
 def wait(daemon, commits):
     base, tip = commits.split('..', 1) if '..' in commits else (f'{commits}^', commits)
     tip = git(daemon.root, 'rev-parse', '--verify', f'{tip}^{{commit}}')
@@ -620,6 +631,8 @@ def wait(daemon, commits):
         found = verdict(daemon, tip, mine)
         if found:
             print(found[1])
+            if note := mac_note(daemon):
+                print(note)
             return found[0]
         if daemon.running_pid() is None:
             print(f'RUNNER STOPPED before judging {tip[:12]}: run gate_daemon.py ensure, then wait again.')
