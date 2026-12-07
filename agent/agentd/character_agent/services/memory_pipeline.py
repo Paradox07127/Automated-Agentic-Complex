@@ -255,7 +255,10 @@ class MemoryPipeline:
         if not s.characters.available(character_id):
             return None  # An installed owner can return after repair; leave its sources pending.
         existing = [fact for kind in ('fact','preference','experience','agreement') for fact in s.memory.similar(text, kind, character_id=character_id)]
-        run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':sources, 'existing':existing},
+        # The model reads content; version digests and an observation's read dependencies are bookkeeping hashes.
+        shown = [{k:({f:x for f,x in v.items() if f!='dependencies'} if k=='content' and source['kind']=='authorized_observation' else v)
+                  for k,v in source.items() if k!='version'} for source in sources]
+        run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown, 'existing':existing},
                              valid=valid, validate_output=validate_output, character_id=character_id)
         try:
             if isinstance(findings, ValueError): raise findings

@@ -302,6 +302,21 @@ class ObservationTests(unittest.TestCase):
             self.assertIsNone(self.o.get(ident))
         finally: attention.db.close();self.server.agent_meta=None;self.server.attention=None
 
+    def test_memory_extract_sends_no_read_dependencies(self):
+        self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
+        self.assertTrue(self.o.events()[0]['dependencies'])
+        sent=[]
+        def factory(definitions):
+            def script(session,prompt,options):
+                sent.append(json.loads(prompt)['evidence'])
+                yield {'type':'result','success':True,'final_text':dump({'no_new_knowledge':True,'projects':[],'memories':[]})}
+            return FakeSession(script)
+        self.c.session_factory_override=factory
+        self.pipeline.run_once()
+        [observed]=[s for s in sent[0]['sources'] if s['kind']=='authorized_observation']
+        self.assertNotIn('dependencies',observed['content']);self.assertNotIn('version',observed)
+        self.assertEqual(self.pipeline.sources(),[])
+
     def test_continuous_events_feed_memory_and_daily_weekly_briefs(self):
         self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
         events=self.o.events();self.assertTrue(events)
