@@ -80,15 +80,25 @@ def failure_code(event, fallback):
 
 def structured(text):
     value = text.strip()
-    if value.startswith('```json') and value.endswith('```'):
-        value = value[7:-3].strip()
-    elif value.startswith('```') and value.endswith('```'):
-        value = value[3:-3].strip()
+    if value.startswith('<think>'):
+        value = value.partition('</think>')[2].strip()
+    if value.startswith('```') and value.endswith('```'):
+        value = re.sub(r'\A(?:[A-Za-z][\w.+-]*[ \t]*\r?\n|json)', '', value[3:-3]).strip()
+    decoder = json.JSONDecoder()
     try:
-        result = json.loads(value)
+        try:
+            result, end = decoder.raw_decode(value)
+        except json.JSONDecodeError:
+            # Start at the first JSON delimiter so broken containers cannot yield nested objects.
+            start = re.search(r'[{}\[\]]', value)
+            if start is None or start.start() == 0:
+                raise
+            result, end = decoder.raw_decode(value, start.start())
         json.dumps(result, allow_nan=False)
-    except (ValueError, TypeError):
+    except ValueError:
         raise ValueError('invalid_semantic_json') from None
+    if re.search(r'[{}\[\]]', value[end:]):
+        raise ValueError('invalid_semantic_json')
     if not isinstance(result,dict):
         raise ValueError('semantic_object_required')
     return result
@@ -300,7 +310,7 @@ class SemanticService:
             call.call_with_context = lambda name, args, context: call(name, args, **context)
             semantic_deadline = time.monotonic() + policy['timeout_seconds']
             attempt_prompt = prompt
-            for validation_attempt in range(2 if purpose == 'observation_brief' else 1):
+            for validation_attempt in range(2):
                 if not current() or not knowledge.valid(): raise ValueError('semantic_cancelled')
                 if validation_attempt:
                     remaining = semantic_deadline-time.monotonic()
@@ -368,11 +378,13 @@ class SemanticService:
                     break
                 except ValueError as exc:
                     code = str(exc)
+                    if validation_attempt or not (
+                        code in ('invalid_semantic_json','semantic_object_required')
+                        or purpose == 'observation_brief' and code in (
+                            'invalid_brief_shape','invalid_brief_evidence','unsupported_brief_recurrence')
+                    ): raise
                     path = getattr(exc,'validation_path',None)
                     if path is not None and not re.fullmatch(r'[a-z_.$0-9\[\]]{1,160}',path): path = None
-                    if purpose != 'observation_brief' or validation_attempt or code not in (
-                        'invalid_semantic_json','semantic_object_required','invalid_brief_shape',
-                        'invalid_brief_evidence','unsupported_brief_recurrence'): raise
                     journal.record('output_validation',{'outcome':'repairing','code':code,'path':path,'attempt':1})
                     attempt_prompt = json.dumps({**context,'output_repair':{'code':code,'path':path,
                         'instruction':REPAIR}},ensure_ascii=False,allow_nan=False)

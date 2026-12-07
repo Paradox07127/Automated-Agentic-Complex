@@ -624,6 +624,7 @@ class SemanticTests(unittest.TestCase):
             backend.answer({},[{'id':'speak','type':'yes_no','text':'搭话？'}])
         row=self.c.memory_journal.get(self.c.memory_journal.list()[0]['run_id'])
         self.assertEqual(row['state'],'failed');self.assertIn('invalid_answers',str(row['events']))
+        self.assertEqual(len(self.sessions), 1)
 
     def test_judge_decides_an_unrecognised_app_from_its_material(self):
         self.reply={'answers':[{'id':'speak','value':False,'prob':.8}]}
@@ -637,6 +638,48 @@ class SemanticTests(unittest.TestCase):
         self.reply={'description':'  '}
         with self.assertRaisesRegex(ValueError,'invalid_observation'):SemanticVision(self.c.semantic).describe(b'png')
         self.assertEqual(self.c.memory_journal.list()[0]['state'],'failed')
+
+    def test_single_semantic_object_is_accepted_on_the_first_call(self):
+        value = {'answer': {'text': 'A literal } is allowed.'}}
+        body = json.dumps(value)
+        for output in (body, f'Here is the result.\n{body}\nDone.', f'```text\n{body}\n```',
+                       f'<think>Consider {{"draft": true}}.</think>\n{body}'):
+            with self.subTest(output=output):
+                def factory(definitions):
+                    def script(session, prompt, options):
+                        yield {'type':'result', 'success':True, 'final_text':output}
+                    session = FakeSession(script); self.sessions.append(session); return session
+                self.c.session_factory_override = factory
+                self.sessions.clear()
+                run = self.c.semantic.run('thought', 'Return a JSON object.', {})
+                self.assertEqual(run['value'], value)
+                self.assertEqual([len(session.calls) for session in self.sessions], [1])
+
+    def test_invalid_semantic_format_gets_one_repair(self):
+        for purpose, output, code, repaired in (
+            ('thought', '{"draft": {}, "answer":', 'invalid_semantic_json', '{}'),
+            ('observation_interpret', '{}\n{"answer": true}', 'invalid_semantic_json', '{}'),
+            ('worklog_fast', '[{"answer": true}]', 'semantic_object_required', '[{"answer": true}]'),
+        ):
+            with self.subTest(purpose=purpose):
+                def factory(definitions):
+                    final_text = repaired if self.sessions else output
+                    def script(session, prompt, options):
+                        yield {'type':'result', 'success':True, 'final_text':final_text}
+                    session = FakeSession(script); self.sessions.append(session); return session
+                self.c.session_factory_override = factory
+                self.sessions.clear()
+                evidence = {'source': 'sample'}
+                if repaired == '{}':
+                    run = self.c.semantic.run(purpose, 'Return a JSON object.', evidence)
+                    self.assertEqual(run['value'], {})
+                else:
+                    with self.assertRaisesRegex(ValueError, code):
+                        self.c.semantic.run(purpose, 'Return a JSON object.', evidence)
+                self.assertEqual([len(session.calls) for session in self.sessions], [1, 1])
+                repair = json.loads(self.sessions[1].calls[0]['prompt'])
+                self.assertEqual(repair['evidence'], evidence)
+                self.assertEqual(repair['output_repair']['code'], code)
 
     def test_non_finite_structured_numbers_are_rejected(self):
         from character_agent.services.semantic import structured
