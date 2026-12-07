@@ -317,7 +317,16 @@
     "noMemory": "シークレット会話",
     "voiceLive": "録音中、クリックで送信",
     "typeFirst": "メッセージを入力してから送信してください",
-    "sendMessage": "メッセージを送信"
+    "sendMessage": "メッセージを送信",
+    "say": {
+      "remember": "これを覚えておいて：{{text}}",
+      "remind": "{{when}}にリマインドして：{{text}}"
+    },
+    "remindSpoken": {
+      "minutes10": "10分後",
+      "hour1": "1時間後",
+      "tomorrow9": "明日の午前9時"
+    }
   },
   "stack": {
     "crashed": "フローティングウィンドウでエラーが発生しました。ログに記録済みです",

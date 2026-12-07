@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import i18n from '../../src/i18n';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
 
@@ -47,7 +48,7 @@ async function openInput(...first: DesktopCommand[]) {
   );
   for (const c of [{ kind: 'close' } as const, ...first, { kind: 'open', mode: 'input' } as const])
     await flush(async () => listeners.forEach((cb) => cb(c)));
-  const dialog = await screen.findByRole('dialog', { name: '快速输入' });
+  const dialog = await screen.findByRole('dialog', { name: i18n.t('surfaces:shared.quickInput') });
   return { bridge, say, request, dialog };
 }
 
@@ -97,6 +98,27 @@ describe('selection actions', () => {
     expect(preview()).toBe(`提醒我1小时后 ${SELECTION.text}`);
     await flush(async () => pick('发送'));
     expect(say).toHaveBeenCalledWith({ text: `提醒我1小时后 ${SELECTION.text}`, attachWindow: false, noMemory: false, surface: 'quick_input' });
+  });
+
+  it.each([
+    ['en', 'Remember', 'Remember this: ', 'Remind', '1 hour', 'Remind me in 1 hour: '],
+    ['ja', '記憶', 'これを覚えておいて：', 'リマインド', '1時間', '1時間後にリマインドして：'],
+  ])('in %s, 記住 and 提醒 say their commands in the display language', async (lang, remember, said, remind, hour, asked) => {
+    await flush(() => i18n.changeLanguage(lang));
+    try {
+      const { say, dialog } = await openInput(SELECTION);
+      const pick = (name: string) => fireEvent.click(within(dialog).getByRole('button', { name }));
+      const preview = () => dialog.querySelector<HTMLElement>('[data-say-preview]')?.textContent;
+      pick(remember);
+      expect(preview()).toBe(`${said}${SELECTION.text}`);
+      pick(remind);
+      pick(hour);
+      expect(preview()).toBe(`${asked}${SELECTION.text}`);
+      await flush(async () => pick(lang === 'en' ? 'Send' : '送信'));
+      expect(say).toHaveBeenCalledWith({ text: `${asked}${SELECTION.text}`, attachWindow: false, noMemory: false, surface: 'quick_input' });
+    } finally {
+      await flush(() => i18n.changeLanguage('zh-Hans'));
+    }
   });
 
   it('a line typed with a selection attached sends the selection as its quote, with the app it came from', async () => {

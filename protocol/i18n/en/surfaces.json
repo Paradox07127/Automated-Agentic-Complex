@@ -328,7 +328,16 @@
     "noMemory": "Incognito Chat",
     "voiceLive": "Recording, click to send",
     "typeFirst": "Type a message first",
-    "sendMessage": "Send Message"
+    "sendMessage": "Send Message",
+    "say": {
+      "remember": "Remember this: {{text}}",
+      "remind": "Remind me {{when}}: {{text}}"
+    },
+    "remindSpoken": {
+      "minutes10": "in 10 minutes",
+      "hour1": "in 1 hour",
+      "tomorrow9": "tomorrow at 9 AM"
+    }
   },
   "stack": {
     "crashed": "The overlay hit an error; it was logged",

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { SayRequest } from '../../../../bridge';
 import { ellipsize } from '../../../../domain';
 import { Btn, FilterChips, IconBtn } from '../../../../ui';
-import { ACTIONS, dropOverflows, REMIND_AT, selectionSay, type Attachment, type SelectionAction } from './selection';
+import { ACTIONS, dropOverflows, REMIND_AT, selectionSay, type Attachment, type RemindAt, type SelectionAction } from './selection';
 import styles from './Attached.module.css';
 
 export interface AttachedProps {
@@ -21,7 +21,7 @@ export interface AttachedProps {
 export function Attached({ attachment: a, typed, sending, onDrop, onSend }: AttachedProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [action, setAction] = useState<SelectionAction | null>(null);
-  const [when, setWhen] = useState<string | null>(null);
+  const [when, setWhen] = useState<RemindAt | null>(null);
 
   if (a.kind === 'selectionRefused') return <p className={styles.line}>{a.message}</p>;
   if (a.kind === 'scope') {
@@ -67,7 +67,7 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
     );
   }
 
-  const request = action && (action !== 'remind' || when) ? selectionSay(action, a.text, when ?? '') : null;
+  const request = action && (action !== 'remind' || when) ? selectionSay(action, a.text, when ?? undefined) : null;
   const meta = [t(`quickInput.source.${a.source}`), a.app, t('quickInput.chars', { count: [...a.text].length }), a.truncated && t('quickInput.truncated')].filter(Boolean).join(' │ ');
   return (
     <div className={styles.att}>
@@ -83,9 +83,9 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
           <>
             <FilterChips
               label={t('quickInput.remindWhen')}
-              options={REMIND_AT.map(([shown, spoken]) => ({ value: spoken, label: t(`quickInput.remindAt.${shown}`) }))}
+              options={REMIND_AT.map((id) => ({ value: id, label: t(`quickInput.remindAt.${id}`) }))}
               value={when ? [when] : []}
-              onChange={(v) => !sending && setWhen(v[0] ?? null)}
+              onChange={(v) => !sending && setWhen((v[0] as RemindAt | undefined) ?? null)}
             />
             <Btn variant="text" size="sm" disabled={sending} disabledReason={t('quickInput.sending')} onClick={() => setAction(null)}>
               {t('common:actions.back')}

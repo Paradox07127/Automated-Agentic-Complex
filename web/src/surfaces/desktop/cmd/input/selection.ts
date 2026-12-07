@@ -83,20 +83,17 @@ export type SelectionAction = 'explain' | 'translate' | 'fix' | 'ask' | 'remembe
 
 export const ACTIONS: readonly SelectionAction[] = ['explain', 'translate', 'fix', 'ask', 'remember', 'remind'];
 
-/** 提醒's times, as shown and as agentd's 「提醒我…」 parser reads them (commitments.py `RELATIVE`, `CLOCK`). */
-export const REMIND_AT: ReadonlyArray<['minutes10' | 'hour1' | 'tomorrow9', string]> = [
-  ['minutes10', '10分钟后'],
-  ['hour1', '1小时后'],
-  ['tomorrow9', '明天上午9点'],
-];
+/** 提醒's times; each is shown as `quickInput.remindAt.*` and said as `quickInput.remindSpoken.*`. */
+export const REMIND_AT = ['minutes10', 'hour1', 'tomorrow9'] as const;
+export type RemindAt = (typeof REMIND_AT)[number];
 
 /** Asked of her alone, out of memory: the instruction, a blank line, then the text. */
 const hasInstruction = (a: SelectionAction): a is 'explain' | 'translate' | 'fix' => a === 'explain' || a === 'translate' || a === 'fix';
 
-/** The `/say` request of `action` on `text`; 提醒 takes `when`, one of `REMIND_AT`'s spoken times. */
-export function selectionSay(action: SelectionAction, text: string, when = ''): SayRequest {
+/** The `/say` request of `action` on `text` in the display language; 提醒 takes `when`. */
+export function selectionSay(action: SelectionAction, text: string, when?: RemindAt): SayRequest {
   if (hasInstruction(action)) return { text: `${i18next.t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}`, attachWindow: false, noMemory: true };
   if (action === 'ask') return { text, attachWindow: false, noMemory: true };
-  const said = action === 'remember' ? `记住 ${text}` : `提醒我${when} ${text}`;
+  const said = action === 'remember' ? i18next.t('surfaces:quickInput.say.remember', { text }) : i18next.t('surfaces:quickInput.say.remind', { when: when ? i18next.t(`surfaces:quickInput.remindSpoken.${when}`) : '', text });
   return { text: said, attachWindow: false, noMemory: false };
 }

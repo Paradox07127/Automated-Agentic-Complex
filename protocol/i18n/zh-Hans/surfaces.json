@@ -317,7 +317,16 @@
     "noMemory": "无痕对话",
     "voiceLive": "录音中，点击发送",
     "typeFirst": "请输入消息后再发送",
-    "sendMessage": "发送消息"
+    "sendMessage": "发送消息",
+    "say": {
+      "remember": "记住 {{text}}",
+      "remind": "提醒我{{when}} {{text}}"
+    },
+    "remindSpoken": {
+      "minutes10": "10分钟后",
+      "hour1": "1小时后",
+      "tomorrow9": "明天上午9点"
+    }
   },
   "stack": {
     "crashed": "浮窗出错，已记到日志",
