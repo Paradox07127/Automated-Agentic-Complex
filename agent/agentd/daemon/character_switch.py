@@ -22,7 +22,7 @@ class CharacterSwitchMixin:
     rebuild_voice = None  # main(): cid -> cid's voice provider made server.voice and speech; None keeps the voice
     voice_kind = None  # the binding provider server.voice was built for
     _voice_lock = threading.Lock()  # one voice rebuild at a time; agentd runs one server
-    _motion_sha = None  # the package SHA-256 her chooser, or her having none, was last made from
+    _motion_key = None  # the Package.key her chooser, or her having none, was last made from
 
     def character_state(self):
         """GET /character/state and the /diag/state block: her real values, whatever affects_behavior says."""
@@ -115,18 +115,17 @@ class CharacterSwitchMixin:
         return self._cut("switch")[1]
 
     def motion_chooser(self, cid):
-        """The MotionChooser of cid's runtime character directory, its random streams at seeds of its own; None for no
-        character or a package without one."""
+        """The MotionChooser of cid's package, its random streams at seeds of its own; None for no character or a
+        package without motion tables."""
         if cid is None:
             return None
         package = self.characters.package(cid)
-        self._motion_sha = package.sha256  # a package whose chooser fails to build is not tried again
-        root = package.root / "runtime" / "characters" / cid
+        self._motion_key = package.key  # a package whose chooser fails to build is not tried again
         seeds = {stream: secrets.randbits(32) for stream in SEEDS}
-        if not (root / "presentation.json").is_file():
+        if not (package.root / "animation" / "intent-motion-map.json").is_file():
             return None
-        chooser = MotionChooser(root, seeds)
-        chooser.package_sha256 = package.sha256
+        chooser = MotionChooser(package.root, seeds)
+        chooser.package_key = package.key_text
         return chooser
 
     def _motion_package_due(self):
@@ -138,12 +137,12 @@ class CharacterSwitchMixin:
             if self.switch is not None or cid is None:
                 return
             try:
-                sha = self.characters.package(cid).sha256
+                key = self.characters.package(cid).key
             except (ValueError, OSError):
                 return  # unavailable now: her chooser stays until the library has her again
-            if sha == self._motion_sha:
+            if key == self._motion_key:
                 return
-            LOG.info("motion package of %s: %s -> %s", cid, (self._motion_sha or "")[:12], sha[:12])
+            LOG.info("motion package of %s: %s -> %s", cid, self._motion_key, key)
             fresh = self.spatial.chooser is None  # a reload keeps the intents queued for the chooser it replaces
             self.spatial.reload_motion(self.motion_chooser(cid))
             if fresh:

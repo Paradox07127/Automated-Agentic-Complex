@@ -1,7 +1,7 @@
 // A launch from the app bundle: the app's `Resources/distribution.json`, its components (components.ts `prepareComponents`), config.json in the support dir and
 // the seed character library. An app without distribution.json (Electron from the repo) prepares nothing.
 import { spawn } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync,
   writeSync,
@@ -133,6 +133,20 @@ export function webRoot(resources: string, launch: PackagedLaunch | null): strin
 
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
+/** `<dir>/<name>`, else `<name>-2`, `-3` … : the first that does not exist. */
+function freePath(dir: string, name: string): string {
+  let path = join(dir, name);
+  for (let n = 2; existsSync(path); n += 1) path = join(dir, `${name}-${n}`);
+  return path;
+}
+
+/** The package file a `characters.` payload holds at its root, its only `.acchar`. */
+function payloadPackage(payload: string): string {
+  const found = readdirSync(payload).filter((name) => name.endsWith('.acchar'));
+  if (found.length !== 1) throw new ConfigError(i18n.t('appMain:packaged.composeFailed', { error: `${payload}: ${found.length} package files` }));
+  return join(payload, found[0]!);
+}
+
 type PackagedOptions = { resources: string; supportBase: string; agentdStateDir: string; platform: ShellPlatform };
 
 /**
@@ -229,7 +243,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
   // Composes the `characters.` payloads into a new library at `output`; returns its `current.json`.
   const compose = async (output: string): Promise<string> => {
     const { agentd, python } = seedTools();
-    const r = await ports.run(python, [...flags, join(agentd, 'character_tool.py'), 'compose', ...resolved.characters.flatMap((p) => ['--package', p]),
+    const r = await ports.run(python, [...flags, join(agentd, 'character_tool.py'), 'compose', ...resolved.characters.flatMap((p) => ['--package', payloadPackage(p)]),
       ...(manifest.defaultCharacter === null ? [] : ['--default', manifest.defaultCharacter]), '--output', output]);
     if (r.status !== 0) throw new ConfigError(i18n.t('appMain:packaged.composeFailed', { error: r.stderr }));
     return join(output, 'current.json');
@@ -251,7 +265,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     }
   } else if (!Object.hasOwn(config, 'character_catalog')) {
     if (!existsSync(library)) {
-      const stage = join(support, `.characters-${randomUUID()}`);
+      const stage = freePath(support, `.characters-${build}`);
       try {
         const problem = catalogProblem(await compose(stage));
         if (problem !== null) throw new ConfigError(problem);
@@ -285,11 +299,11 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     } else if (reseed) {
       const { agentd, python } = seedTools();
       const priorHash = sha256(readFileSync(previous));
-      const next = join(support, 'character-libraries', `seed-${build}-from-${priorHash.slice(0, 16)}`);
+      const next = freePath(join(support, 'character-libraries'), `seed-${build}`);
       const log = join(support, 'seed-migration.log');
       writeFileSync(log, '', { mode: 0o600 });
       chmodSync(log, 0o600);
-      const seed = join(support, `.characters-${randomUUID()}`);
+      const seed = freePath(support, `.characters-${build}`);
       let problem: string | null;
       try {
         const seedCatalog = await compose(seed);

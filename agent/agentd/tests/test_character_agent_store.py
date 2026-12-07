@@ -7,6 +7,7 @@ import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import support  # noqa: E402,F401  (builds the dev library's package files)
 from character_agent.services.store import RunStore
 from tool_gateway.ledger import EffectLedger
 

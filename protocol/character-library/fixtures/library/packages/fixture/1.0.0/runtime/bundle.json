@@ -1,1 +1,0 @@
-{"characters": [{"actor_archive": {"file": "actor.json"}, "default_appearance": "default", "default_clip": "idle", "graph": {"file": "graph.json"}, "id": "fixture", "library": {"file": "programs.json"}, "lighting": {"file": "lighting.json"}, "presentation": {"file": "pack.json"}, "source": {"file": "source.json"}}], "schema": "metal-native-character-bundle/v1"}

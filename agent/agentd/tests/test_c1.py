@@ -345,8 +345,7 @@ class PerformActionTest(unittest.TestCase):
               "turn_generation": 2, "priority": 1, "expires_at_ms": 1760900010000, "intensity": 1.0,
               "channels": ["full_body"], "exit": [], "replaces": None, "trace_id": "t-1",
               "action": {"id": "dialog_single_wave1", "length_s": 2.4}}
-    MOTION = {"id": "gm-0123456789abcdef", "meta_sha256": "a" * 64, "keys_sha256": "b" * 64, "rig_sha256": "c" * 64,
-              "length_s": 3.0}
+    MOTION = {"id": "gm-0123456789abcdef", "package": "yvonne@1.0.14", "length_s": 3.0}
 
     def broken(self, change):
         bad = copy.deepcopy(self.ACTION)

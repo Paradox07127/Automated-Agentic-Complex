@@ -527,10 +527,10 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
 
 
 def package_rig(package):
-    """The package's native rig document and the SHA-256 its actor archive records for it."""
-    native=read_json(package.root/package.native_ref['file']); entry=native['characters'][0]
-    archive_path=package.root/Path(package.native_ref['file']).parent/entry['actor_archive']['file']; archive=read_json(archive_path)
-    return read_json(archive_path.parent/archive['rig']['file']),archive['rig']['sha256']
+    """The package's native rig document and its identity, <id>@<version> of the package, which generated clips carry to the
+    renderers."""
+    archive=read_json(package.resolve(package.native_entry['actor_archive']))
+    return read_json(package.resolve(archive['rig'])),f'{package.id}@{package.version}'
 
 
 def package_face(package):
@@ -642,7 +642,7 @@ def main():
                                  not a.no_foot_ik,source_fps=a.source_fps,morph_vmd=a.morph_vmd,morph_fps=a.morph_fps,
                                  sample_rate=a.sample_rate,preroll=a.preroll)
             reports.append(report);selected[cid]=target
-            if a.export:export_package(target,a.output/(cid+'.endfield-character'))
+            if a.export:export_package(target,a.output/(cid+'.acchar'))
         publish_generation(source,a.output/'library',selected)
         write_json(a.output/'import-result.json',dict(passed=True,catalog=str(a.output/'library/current.json'),reports=reports))
         print(json.dumps(dict(passed=True,catalog=str(a.output/'library/current.json'),reports=reports),ensure_ascii=False))

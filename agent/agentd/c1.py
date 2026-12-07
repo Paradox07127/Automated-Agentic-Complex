@@ -32,7 +32,8 @@ MOVING = ("short_walk", "climb_window_top")  # never sent while the user types
 VARIANTS = ("still", "read", "tea", "ground", "rest")  # sit only; null or absent is the plain sit
 TEXT_HOLD_MAX = 3000  # ms: the longest hold_ms of an ended text_line
 MOTION_ID = re.compile(r"gm-[0-9a-f]{16}")
-SHA256 = re.compile(r"[0-9a-f]{64}")
+MOTION_PACKAGE = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")  # a motion's target character: <id>@<version>
+MOTION_PACKAGE_MAX = 64  # bytes
 MOTION_LENGTH = (0.2, 10)  # s: length_s of a perform's motion or action
 ACTION_ID_MAX = 64  # bytes: the id of a perform's game action
 REQUEST_ID = re.compile(r"mr-[0-9a-f]{16}")
@@ -144,9 +145,9 @@ def _motion(motion):
     problems = []
     if not isinstance(motion.get("id"), str) or not MOTION_ID.fullmatch(motion["id"]):
         problems.append("motion.id is gm- and 16 lowercase hex characters")
-    for key in ("meta_sha256", "keys_sha256", "rig_sha256"):
-        if not isinstance(motion.get(key), str) or not SHA256.fullmatch(motion[key]):
-            problems.append(f"motion.{key} is 64 lowercase hex characters")
+    if not isinstance(motion.get("package"), str) or not MOTION_PACKAGE.fullmatch(motion["package"]) \
+            or len(motion["package"]) > MOTION_PACKAGE_MAX:
+        problems.append(f"motion.package is <id>@<version> of [A-Za-z0-9._-], at most {MOTION_PACKAGE_MAX} bytes")
     length = motion.get("length_s")
     if isinstance(length, bool) or not isinstance(length, (int, float)) or not math.isfinite(length) \
             or not MOTION_LENGTH[0] <= length <= MOTION_LENGTH[1]:
@@ -227,9 +228,6 @@ def _motion_event(m):
         problems.append(f"behavior_id is a string of 1-{BEHAVIOR_ID_MAX} bytes")
     if m.get("ok") is True:
         problems += _motion(m.get("motion"))
-        if isinstance(m.get("motion"), dict) and (not isinstance(m["motion"].get("tracks_sha256"), str)
-                                                  or not SHA256.fullmatch(m["motion"]["tracks_sha256"])):
-            problems.append("motion.tracks_sha256 is 64 lowercase hex characters")
         if "reason" in m:
             problems.append("reason comes with ok false only")
     elif m.get("ok") is False:
