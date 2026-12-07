@@ -762,7 +762,7 @@ test('a fake tool\'s progress lines reach character.onImport in order through ru
 test('character.importPackage reports as package under the folder\'s name; a failed tool\'s reason is answered and recorded as import_failed', async () => {
   const f = fixture();
   try {
-    f.tool = async () => ({ last: JSON.stringify({ revision: 'r', ids: ['si'] }), status: 0, stderr: '' });
+    f.tool = async () => ({ last: JSON.stringify({ revision: 1, ids: ['si'] }), status: 0, stderr: '' });
     await f.call('character.onImport', 1);
     f.picks = [join(f.dir, 'jsspsi-1.2.105')];
     assert.deepEqual(await f.call('character.importPackage'), { ok: true });
@@ -874,7 +874,7 @@ test('character.importPackage install: an installed package names the imports of
   try {
     const b = batch(f);
     f.tool = (_script, args) => (args[0] === 'check' ? b.check()
-      : { last: JSON.stringify({ revision: 'r', ids: ['si'], not_carried_over: ['雨衣', '跳舞'] }), status: 0, stderr: '' });
+      : { last: JSON.stringify({ revision: 1, ids: ['si'], not_carried_over: ['雨衣', '跳舞'] }), status: 0, stderr: '' });
     f.picks = [[b.dir, b.x, b.notes]];
     const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
     const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 1, replace: true }] }) as
@@ -997,7 +997,7 @@ function catalog(f: Fixture, ids: string[], def: string) {
 
 const definition = (id: string, version: string) => ({ id, version, display: { name: { 'zh-Hans': id } } });
 
-const removed = (ids: string[]): ToolResult => ({ last: JSON.stringify({ revision: 'r', ids }), status: 0, stderr: '' });
+const removed = (ids: string[]): ToolResult => ({ last: JSON.stringify({ revision: 1, ids }), status: 0, stderr: '' });
 
 const DAMAGED_PACKAGE = 'packages/si/1.0.0.acchar';
 const foundDamage = (present: boolean): ToolResult => ({

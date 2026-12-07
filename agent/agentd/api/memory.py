@@ -5,7 +5,7 @@ from pathlib import Path
 from stat import S_ISREG
 from urllib.parse import parse_qs, urlparse
 
-from character_library import CURRENT_CATALOG, ID, SHA, UNINSTALL_INTENT, Library, read_json, write_json
+from character_library import CURRENT_CATALOG, ID, UNINSTALL_INTENT, Library, read_json, write_json
 from daemon.constants import NO_HISTORY
 from infra import platform
 from infra.platform import lock_file
@@ -245,8 +245,8 @@ class MemoryMixin:
                 snapshot = library.snapshot()
             except (OSError, ValueError, KeyError, TypeError):
                 return pending
-            revision = snapshot.get("revision")
-            if not isinstance(revision, str) or SHA.fullmatch(revision) is None:
+            # A catalog gone since the lstat reads as revision 0 with no characters: that must not clear the data.
+            if snapshot["revision"] < 1:
                 return pending
             if any(row["id"] == character for row in snapshot["characters"]):
                 return superseded

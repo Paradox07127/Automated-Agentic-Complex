@@ -18,8 +18,8 @@ export interface CatalogDocument {
   root: string;
   entries: CatalogEntry[];
   defaultCharacter: string | null;
-  /** The catalog's generation name; every publication changes it. */
-  revision: string;
+  /** The catalog's revision; every publication counts it up by 1. */
+  revision: number;
 }
 
 export interface CharacterDefinition {
@@ -61,7 +61,7 @@ export function readCatalogDocument(catalogPath: string): CatalogDocument {
   const raw = readJsonObject(catalogPath, () => new CatalogError('unsupported_catalog_schema'));
   const { entries, defaultCharacter } = catalogDocumentFromObject(raw);
   return { root: resolve(dirname(catalogPath)), entries, defaultCharacter,
-    revision: typeof raw.revision === 'string' ? raw.revision : '' };
+    revision: Number.isInteger(raw.revision) ? raw.revision as number : 0 };
 }
 
 /** The package file of `entry` in the library at `root`. */
