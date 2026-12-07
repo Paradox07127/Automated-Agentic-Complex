@@ -1,8 +1,7 @@
 {
   "sep": {
     "clause": ", ",
-    "group": "; ",
-    "names": ", "
+    "group": "; "
   },
   "box": {
     "empty": "{{label}}: no data"
@@ -16,12 +15,6 @@
     "viewChart": "View as Chart",
     "viewTable": "View as Table",
     "time": "Time"
-  },
-  "barList": {
-    "other": "Other",
-    "empty": "{{label}}: nothing to rank",
-    "otherTip": "Other: {{names}}",
-    "otherTipMore": "Other: {{names}} and more"
   },
   "bracket": {
     "baseline": "baseline {{value}}",
@@ -77,26 +70,5 @@
     "unknown": "Status unknown",
     "current": "{{state}}: {{text}}",
     "reconnect": "Steps after reconnect"
-  },
-  "waterfall": {
-    "current": "Current",
-    "interrupted": "Interrupted",
-    "summary_one": "{{count}} stage, {{total}} in total",
-    "summary_other": "{{count}} stages, {{total}} in total",
-    "slowestClause": "slowest {{name}} {{duration}}",
-    "ok": "Succeeded",
-    "empty": "{{label}}: no stages yet",
-    "total": "Total <num>{{duration}}</num>",
-    "slowest": "Slowest: {{name}} <num>{{duration}}</num>",
-    "colRow": "Row",
-    "colStage": "Stage",
-    "colStart": "Start",
-    "colDuration": "Duration",
-    "colStatus": "Status",
-    "gridLabel": "{{label}}, arrow keys move between stages",
-    "finalOk": "Succeeded in the end",
-    "finalFailed": "Failed in the end",
-    "rowOk": "{{row}} succeeded",
-    "rowFailed": "{{row}} failed"
   }
 }

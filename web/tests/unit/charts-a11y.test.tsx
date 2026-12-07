@@ -1,10 +1,9 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BarList, CountdownRing, Waterfall } from '../../src/charts';
+import { CountdownRing } from '../../src/charts';
 import { DataTable } from '../../src/charts/ChartTable';
 import { NodeChain } from '../../src/charts/NodeChain';
 import { NodeChainDemos } from '../../src/charts/NodeChain.demos';
-import { WaterfallDemos } from '../../src/charts/Waterfall.demos';
 import { chartCatalog } from '../fixtures/catalog/catalog';
 
 afterEach(cleanup);
@@ -26,7 +25,7 @@ const titleOf = (el: Element) => ref(el, 'aria-labelledby') || (el.getAttribute(
 // ChartState wraps a chart; CountdownRing is a role=timer readout and CountdownLine its aria-hidden decoration (checked below).
 const NOT_DRAWINGS = new Set(['ChartState', 'CountdownRing', 'CountdownLine']);
 /** Charts that carry a separate description besides the title. */
-const DESCRIBED = new Set(['BarList', 'NodeChain', 'Waterfall']);
+const DESCRIBED = new Set(['NodeChain']);
 
 describe('every chart is a role=img with a title', () => {
   for (const e of chartCatalog.filter((c) => !NOT_DRAWINGS.has(c.name))) {
@@ -35,13 +34,6 @@ describe('every chart is a role=img with a title', () => {
         const { container } = render(<e.component {...d.props} />);
         const root = container.querySelector(`[data-stub="${e.name}"]`);
         if (root?.hasAttribute('data-empty') || root?.hasAttribute('data-table')) return;
-        if (e.name === 'BarList' && d.props.onPick) {
-          // Picking rows are buttons, so the list keeps its role and takes the same title and desc.
-          expect(root?.getAttribute('role')).toBeNull();
-          expect(titleOf(root as Element)).toBe(d.props.label);
-          expect(ref(root as Element, 'aria-describedby')).not.toBe('');
-          return;
-        }
         if (e.name === 'NodeChain' && (d.props.nodes as Array<{ tip?: string }>).some((n) => n.tip)) {
           // Nodes with a tip take focus, so the chain stays a labelled list.
           const ol = container.querySelector('ol') as Element;
@@ -90,47 +82,10 @@ describe('pick targets are keyboard buttons', () => {
 });
 
 describe('chart text reaches assistive tech whole', () => {
-  it('BarList row buttons carry the full label and readout', () => {
-    const label = 'api.example-service.internal';
-    const { container } = render(<BarList label="今日调用" rows={[{ key: 'a', label, value: 12, readout: '12 次' }]} onPick={() => undefined} />);
-    const btn = container.querySelector('li button') as Element;
-    expect(btn.textContent).toContain('…');
-    expect(btn.getAttribute('aria-label')).toBe(`${label} 12 次`);
-  });
-
   it('NodeChain at main size names its segment durations in the description', () => {
     const { container } = render(<NodeChain {...demo(NodeChainDemos, 'delivery')} />);
     const ol = container.querySelector('ol') as Element;
     const desc = ref(ol, 'aria-describedby');
     for (const l of ['1 m', '3 m', '等待 2 m']) expect(desc).toContain(l);
-  });
-});
-
-describe('empty data draws no axes, one line of text instead', () => {
-  const cases: Array<[string, () => ReturnType<typeof render>, string]> = [
-    ['Waterfall', () => render(<Waterfall label="运行瀑布" totalMs={0} rows={[]} />), '运行瀑布：还没有阶段'],
-    ['BarList', () => render(<BarList label="今日调用" rows={[]} />), '今日调用：没有可排行的数据'],
-  ];
-  for (const [name, draw, line] of cases) {
-    it(name, () => {
-      const { container } = draw();
-      const root = container.querySelector(`[data-stub="${name}"]`);
-      expect(root?.hasAttribute('data-empty')).toBe(true);
-      expect(container.querySelector('svg')).toBeNull();
-      expect(container.querySelector('[role="img"], [role="radiogroup"], [data-chart-legend], [data-table-toggle]')).toBeNull();
-      expect(container.querySelectorAll('p')).toHaveLength(1);
-      expect(container.textContent).toBe(line);
-    });
-  }
-});
-
-describe('legend sits under the chart with a count per item', () => {
-  const legendOf = (c: HTMLElement) => [...c.querySelectorAll('[data-chart-legend] li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
-  const after = (a: Element | null, b: Element | null) => !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
-
-  it('Waterfall: one item per stage status present', () => {
-    const { container } = render(<Waterfall {...demo(WaterfallDemos, 'run-ok')} />);
-    expect(after(container.querySelector('[data-chart-legend]'), container.querySelector('button[data-status]'))).toBe(true);
-    expect(legendOf(container)).toEqual(['已完成 4', '失败 1']);
   });
 });

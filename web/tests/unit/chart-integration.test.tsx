@@ -1,27 +1,9 @@
-import { cleanup, render } from '@testing-library/react';
+import { cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Waterfall } from '../../src/charts';
-import { WaterfallDemos } from '../../src/charts/Waterfall.demos';
 import { navRoute } from '../../src/shell/nav';
 import { T1 } from '../../src/mock/fixtures/ids';
 
 afterEach(cleanup);
-
-const demo = <T,>(list: Array<{ name: string; props: T }>, name: string): T => {
-  const d = list.find((x) => x.name === name);
-  if (!d) throw new Error(`no demo ${name}`);
-  return d.props;
-};
-
-describe('chart props', () => {
-  it('Waterfall: each run ends in its own terminal node; a picked tool highlights its ticks', () => {
-    const { container } = render(<Waterfall {...demo(WaterfallDemos, 'run-ok')} />);
-    const nodes = [...container.querySelectorAll('[role="img"][data-terminal]')].map((n) => n.getAttribute('data-terminal'));
-    expect(nodes).toEqual(['failed', 'ok']);
-    expect(container.querySelectorAll('[data-hl="on"]')).toHaveLength(1);
-    expect(container.querySelectorAll('[data-hl="off"]')).toHaveLength(1);
-  });
-});
 
 describe('navRoute', () => {
   it('derives the landing from the selection and keeps view flags', () => {

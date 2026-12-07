@@ -123,7 +123,6 @@
     "artifacts": "Outputs",
     "accepted": "Accepted",
     "rejected": "Rejected",
-    "title": "Delivery v{{version}}",
     "chain": {
       "label": "Delivery status",
       "steps": {
@@ -193,13 +192,6 @@
       "colActions": "Actions",
       "seen": "Seen"
     },
-    "state": {
-      "accepted": "Accepted",
-      "rejected": "Rejected",
-      "produced": "Made │ Undecided",
-      "presented": "Delivered │ Undecided"
-    },
-    "redacted": "This version was withdrawn; its content is no longer shown",
     "versions": {
       "label": "Versions",
       "undecided": "Undecided"
@@ -252,31 +244,6 @@
       "awaitingApprovals_other": "Awaiting Approval │ {{count}}",
       "awaitingReview": "Awaiting Review"
     },
-    "phase": {
-      "prepare": "Prepare",
-      "execute": "Run",
-      "verify": "Verify",
-      "awaiting": "Pending",
-      "suspended": "Paused in background",
-      "end": "End"
-    },
-    "run": {
-      "nth": "Run {{n}}",
-      "rejectedMark": "v{{version}} rejected",
-      "stepsUnavailable": "Run step details are unavailable",
-      "queued": "Not started │ Queued",
-      "noSteps": "No steps recorded yet",
-      "groupLabel": "Run timeline; ←/→ move between segments",
-      "summary": "Runs <num>{{runs}}</num> │ Tool calls <num>{{tools}}</num> │ Slowest: {{phase}} <num>{{duration}}</num>",
-      "gensLabel": "Runs",
-      "hint": "←/→ Switch segment",
-      "notStarted": "Not started yet",
-      "label": "Run timeline",
-      "now": "now",
-      "toolCalls_one": "<num>{{count}}</num> tool call",
-      "toolCalls_other": "<num>{{count}}</num> tool calls",
-      "failedHere": "■ Failed in this segment"
-    },
     "decideFail": {
       "task_not_reviewable": "This task can’t be reviewed now",
       "delivery_superseded": "A newer version exists",
@@ -296,40 +263,11 @@
       "permSettings": "Go to Settings › Abilities"
     },
     "needs": {
-      "approvalsMeta_one": "{{count}} request │ {{remaining}}",
-      "approvalsMeta_other": "{{count}} requests │ {{remaining}}",
-      "dangerCount_one": "{{count}} dangerous",
-      "dangerCount_other": "{{count}} dangerous",
-      "goApprove": "Go to Approval →",
-      "goAnswer": "Go Answer →",
-      "reviewTitle": "Review v{{version}}",
-      "accept": "Accept Version",
-      "hideNote": "Hide Request",
-      "rejectThis": "Reject Version…"
+      "accept": "Accept Version"
     },
     "sections": {
-      "steps": "Steps",
-      "tools": "Tools",
-      "files": "Files",
-      "filesCap": "Files read, written or changed",
-      "sessionControl": "Session Control",
-      "liveInTerminal": "See live output in the terminal",
-      "sendPlaceholder": "Send more instructions to this agent session…",
-      "sendLabel": "Send instructions to the agent session",
-      "sendEmpty": "Type something to send first",
-      "send": "Send",
-      "dir": "Folder",
-      "runs": "Runs",
-      "runCount_one": "<num>{{count}}</num> time",
-      "runCount_other": "<num>{{count}}</num> times",
-      "viewTurns": "View Chat Turns",
-      "queued": "Queued",
-      "queuedNote": "Starts when the foreground task finishes",
-      "interrupted": "Interrupted",
-      "interruptedNote": "The task was interrupted ({{time}}) and won’t run again on its own."
+      "steps": "Steps"
     },
-    "noSession": "No linked session found",
-    "jumpTerminal": "Go to Terminal",
     "drawer": {
       "label": "Task │ {{title}}",
       "close": "Close task drawer",
@@ -343,14 +281,6 @@
       "versionRejected": "✓ This version was rejected",
       "jobRunning": "A background task is running; you can add requests when it ends.",
       "openInTask": "Open in Tasks"
-    },
-    "detail": {
-      "startedAt": "Started {{time}}",
-      "took": "Took {{duration}}",
-      "elapsed": "{{duration}} so far",
-      "runPending": "Run pending",
-      "canContinue": "Outputs made so far are kept; you can continue with more instructions below.",
-      "extNote": "External sessions aren’t started by this app; only their status is shown, with no run timeline."
     },
     "stop": {
       "action": "Stop Task",
@@ -379,21 +309,6 @@
       "useKernelNamed": "Use the selected AI Engine ({{name}})",
       "noteEmpty": "Write your request first",
       "submit": "Reject and Continue"
-    },
-    "files": {
-      "op": {
-        "write": "New",
-        "modify": "Edit"
-      },
-      "empty": "This run wrote no files",
-      "barLabel": "{{added}} lines added, {{removed}} removed"
-    },
-    "tools": {
-      "calls_one": "{{count}} call",
-      "calls_other": "{{count}} calls",
-      "none": "No tools were called.",
-      "label": "Tool time",
-      "tip": "Click a tool to highlight only its calls in the timeline above"
     }
   },
   "trace": {

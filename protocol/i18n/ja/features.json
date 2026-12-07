@@ -123,7 +123,6 @@
     "artifacts": "成果物",
     "accepted": "受け入れ済み",
     "rejected": "差し戻し済み",
-    "title": "納品 v{{version}}",
     "chain": {
       "label": "納品状況",
       "steps": {
@@ -193,13 +192,6 @@
       "colActions": "操作",
       "seen": "確認済み"
     },
-    "state": {
-      "accepted": "受け入れ済み",
-      "rejected": "差し戻し済み",
-      "produced": "作成済み │ 決定待ち",
-      "presented": "届け済み │ 決定待ち"
-    },
-    "redacted": "この版は取り下げられ、内容は表示されません",
     "versions": {
       "label": "バージョン",
       "undecided": "決定待ち"
@@ -251,30 +243,6 @@
       "awaitingApprovals_other": "承認待ち │ {{count}} 件",
       "awaitingReview": "レビュー待ち"
     },
-    "phase": {
-      "prepare": "準備",
-      "execute": "実行",
-      "verify": "検証",
-      "awaiting": "未対応",
-      "suspended": "バックグラウンドで保留",
-      "end": "終了"
-    },
-    "run": {
-      "nth": "{{n}} 回目",
-      "rejectedMark": "v{{version}} 差し戻し",
-      "stepsUnavailable": "実行ステップの詳細は利用できません",
-      "queued": "未開始 │ 待機列",
-      "noSteps": "ステップの記録はまだありません",
-      "groupLabel": "実行タイムライン（←/→ で区間を移動）",
-      "summary": "実行 <num>{{runs}}</num> 回 │ ツール <num>{{tools}}</num> 回 │ 最長：{{phase}} <num>{{duration}}</num>",
-      "gensLabel": "実行回",
-      "hint": "←/→ 区間を切り替え",
-      "notStarted": "まだ実行されていません",
-      "label": "実行タイムライン",
-      "now": "現在",
-      "toolCalls_other": "ツール <num>{{count}}</num> 回",
-      "failedHere": "■ この区間で失敗"
-    },
     "decideFail": {
       "task_not_reviewable": "このタスクは今レビューできません",
       "delivery_superseded": "新しい版があります",
@@ -294,37 +262,11 @@
       "permSettings": "設定 › 機能へ"
     },
     "needs": {
-      "approvalsMeta_other": "{{count}} 件 │ {{remaining}}",
-      "dangerCount_other": "うち危険 {{count}} 件",
-      "goApprove": "承認へ →",
-      "goAnswer": "回答へ →",
-      "reviewTitle": "レビュー v{{version}}",
-      "accept": "この版を受け入れ",
-      "hideNote": "要望を閉じる",
-      "rejectThis": "この版を差し戻し…"
+      "accept": "この版を受け入れ"
     },
     "sections": {
-      "steps": "ステップ",
-      "tools": "ツール",
-      "files": "ファイル",
-      "filesCap": "読み取り・書き込み・変更したファイル",
-      "sessionControl": "セッション操作",
-      "liveInTerminal": "リアルタイム出力はターミナルで確認",
-      "sendPlaceholder": "このエージェントセッションに追加の指示を送る…",
-      "sendLabel": "エージェントセッションに指示を送る",
-      "sendEmpty": "送る内容を先に入力してください",
-      "send": "送信",
-      "dir": "フォルダー",
-      "runs": "実行",
-      "runCount_other": "<num>{{count}}</num> 回",
-      "viewTurns": "会話ターンを確認",
-      "queued": "待機列",
-      "queuedNote": "フォアグラウンドのタスクが終わると開始します",
-      "interrupted": "中断",
-      "interruptedNote": "タスクは中断されました（{{time}}）。自動では再実行されません。"
+      "steps": "ステップ"
     },
-    "noSession": "関連するセッションが見つかりません",
-    "jumpTerminal": "ターミナルへ",
     "drawer": {
       "label": "タスク │ {{title}}",
       "close": "タスクのドロワーを閉じる",
@@ -338,14 +280,6 @@
       "versionRejected": "✓ この版は差し戻し済み",
       "jobRunning": "バックグラウンドのタスクを実行中です。終わったら要望を追加できます。",
       "openInTask": "タスクで開く"
-    },
-    "detail": {
-      "startedAt": "{{time}} 開始",
-      "took": "所要 {{duration}}",
-      "elapsed": "経過 {{duration}}",
-      "runPending": "実行は未対応",
-      "canContinue": "作成済みの成果物は残ります。下で指示を追加して続けられます。",
-      "extNote": "外部セッションはこのアプリが依頼したものではないため、状態のみ表示し、実行タイムラインはありません。"
     },
     "stop": {
       "action": "タスクを停止",
@@ -373,20 +307,6 @@
       "useKernelNamed": "選択中のAIエンジンを使う（{{name}}）",
       "noteEmpty": "先に要望を書いてください",
       "submit": "差し戻して続ける"
-    },
-    "files": {
-      "op": {
-        "write": "新規",
-        "modify": "変更"
-      },
-      "empty": "この実行ではファイルを書き込んでいません",
-      "barLabel": "追加 {{added}} 行、削除 {{removed}} 行"
-    },
-    "tools": {
-      "calls_other": "{{count}} 回",
-      "none": "ツールは呼び出されていません。",
-      "label": "ツールの所要時間",
-      "tip": "ツールをクリックすると、上のタイムラインでそのツールの呼び出しだけが強調されます"
     }
   },
   "trace": {

@@ -1,6 +1,6 @@
 import { act as flush, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BarList, ChartState } from '../../src/charts';
+import { ChartState } from '../../src/charts';
 import type { Message } from '../../src/domain';
 import { FACTS, MESSAGES, NOW, pick, QUESTIONS, TOOL_ITEMS, TURNS } from '../../src/mock/fixtures';
 import { stackScenario } from '../../src/mock/stack';
@@ -107,22 +107,5 @@ describe('cancelling a chat question waits 5 s with 撤销', () => {
     render(<QuestionCard at={q1.since} question={null} roleName="示例甲" now={NOW} answered={null} cancelled onAnswer={() => {}} onCancel={() => {}} />);
     expect(screen.getByRole('status').textContent).toBe('已取消这次提问');
     expect(screen.queryByText(/已回答/)).toBeNull();
-  });
-});
-
-describe('BarList labels', () => {
-  it('puts the full label in title and elides the middle of a long one', () => {
-    const label = 'developer.apple.com';
-    const { container } = render(<BarList label="网站" rows={[{ key: 'a', label, value: 3 }]} />);
-    const el = container.querySelector(`[title="${label}"]`);
-    expect(el).toBeTruthy();
-    const shown = el?.textContent ?? '';
-    expect(shown).not.toBe(label);
-    expect(shown).toMatch(/^dev.+….+com$/);
-  });
-
-  it('leaves a short label whole', () => {
-    const { container } = render(<BarList label="应用" rows={[{ key: 'a', label: 'Xcode', value: 3 }]} />);
-    expect(container.querySelector('[title="Xcode"]')?.textContent).toBe('Xcode');
   });
 });

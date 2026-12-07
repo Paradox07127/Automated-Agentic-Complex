@@ -121,12 +121,6 @@
   padding: 6px 4px 4px;
 }
 
-.qb .p {
-  font: 500 15px var(--ef-font-num);
-  white-space: nowrap;
-  opacity: 0.9;
-}
-
 .q[data-s='completed'] .d,
 .q[data-s='pending'] .d {
   color: var(--ef-text-2);

@@ -7,10 +7,6 @@
   font-weight: 400;
 }
 
-.ok {
-  color: var(--ef-state-ok);
-}
-
 .att {
   color: var(--ef-attention-text);
 }

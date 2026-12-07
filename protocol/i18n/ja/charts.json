@@ -1,8 +1,7 @@
 {
   "sep": {
     "clause": "、",
-    "group": " / ",
-    "names": "、"
+    "group": " / "
   },
   "box": {
     "empty": "{{label}}：データがありません"
@@ -16,12 +15,6 @@
     "viewChart": "グラフで表示",
     "viewTable": "表で表示",
     "time": "時刻"
-  },
-  "barList": {
-    "other": "その他",
-    "empty": "{{label}}：ランキングできるデータがありません",
-    "otherTip": "その他：{{names}}",
-    "otherTipMore": "その他：{{names}} など"
   },
   "bracket": {
     "baseline": "基準 {{value}}",
@@ -75,25 +68,5 @@
     "unknown": "各ステップの状態は不明",
     "current": "{{state}}：{{text}}",
     "reconnect": "再接続後に表示"
-  },
-  "waterfall": {
-    "current": "現在",
-    "interrupted": "中断",
-    "summary_other": "{{count}} 段階、合計 {{total}}",
-    "slowestClause": "最遅 {{name}} {{duration}}",
-    "ok": "成功",
-    "empty": "{{label}}：まだ段階がありません",
-    "total": "合計 <num>{{duration}}</num>",
-    "slowest": "最遅：{{name}} <num>{{duration}}</num>",
-    "colRow": "行",
-    "colStage": "段階",
-    "colStart": "開始",
-    "colDuration": "所要時間",
-    "colStatus": "状態",
-    "gridLabel": "{{label}}、矢印キーで段階間を移動",
-    "finalOk": "最終的に成功",
-    "finalFailed": "最終的に失敗",
-    "rowOk": "{{row}} 成功",
-    "rowFailed": "{{row}} 失敗"
   }
 }

@@ -6,7 +6,6 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { mock, test } from 'node:test';
-import type { BehaviorReceipt } from '../src/common/c3.ts';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
@@ -73,7 +72,7 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
 
 test('a receipt\'s detail and the new cancel reasons reach agentd unchanged', { skip: UNIX_LINK }, async () => {
   const example = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/avatar-to-companion-v29.ndjson');
-  const receipts: BehaviorReceipt[] = readFileSync(example, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l))
+  const receipts: Record<string, unknown>[] = readFileSync(example, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l))
     .filter((m) => m.type === 'behavior_receipt').map(({ v: _v, type: _type, ...r }) => r);
   assert.ok(receipts.some((r) => r.detail !== undefined) && receipts.some((r) => r.reason === 'give_way'));
   const posted: unknown[] = [];

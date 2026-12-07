@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ArtifactList, DeliveryBox } from '../../src/features/delivery';
+import { ArtifactList } from '../../src/features/delivery';
 import { RejectBox, TaskDrawer } from '../../src/features/task';
 import { activeRunOf, DELIVERIES, NOW, pick, TASKS } from '../../src/mock/fixtures';
 import { DLV_T1_V2, T1 } from '../../src/mock/fixtures/ids';
@@ -42,12 +42,6 @@ describe('delivery views', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '复制路径' }));
     expect(onCopyPath).toHaveBeenCalledWith(v2.artifacts[0]!.absolute_path);
     expect(onOpen).not.toHaveBeenCalled();
-  });
-
-  it('the review box says 待决定 and never 已查看', () => {
-    const { container } = render(<DeliveryBox deliveries={DELIVERIES.filter((d) => d.task_id === T1)} now={NOW} />);
-    expect(container.textContent).not.toContain('已查看');
-    expect(container.textContent).toContain('已送达 │ 待决定');
   });
 });
 

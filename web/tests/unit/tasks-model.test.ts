@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { countWaiting, effectiveState } from '../../src/domain';
-import { buildLanes } from '../../src/features/task/waterfall';
-import { ACTIVE_RUNS, APPROVALS, DELIVERIES, GOALS, NOW, PENDING, QUESTIONS, SESSIONS, STEP_EVENTS, TASKS, TOOL_ITEMS } from '../../src/mock/fixtures';
+import { ACTIVE_RUNS, APPROVALS, DELIVERIES, GOALS, NOW, PENDING, QUESTIONS, SESSIONS, TASKS } from '../../src/mock/fixtures';
 import { deriveView, emptyLocal, nextAfter, pendingOf, stopMark, stoppable } from '../../src/pages/tasks/model';
 import type { TasksBase } from '../../src/pages/tasks/useTasksData';
-import { A1, A2, A3, DLV_T1_V2, S_C07A, T1, T2, T3, T4, T6 } from '../../src/mock/fixtures/ids';
+import { A1, A2, A3, DLV_T1_V2, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
 
 const base: TasksBase = {
   tasks: TASKS,
@@ -80,29 +79,5 @@ describe('task page model', () => {
     const code = TASKS.find((t) => t.id === T2)!;
     expect(stoppable(code, view)).toBe(true);
     expect(stoppable(code, { sessions: view.sessions.map((s) => (s.id === S_C07A ? { ...s, state: 'idle' as const } : s)) })).toBe(false);
-  });
-});
-
-describe('run waterfall lanes', () => {
-  it('numbers runs within the task while preserving their isolation generations', () => {
-    const steps = (STEP_EVENTS[T1] ?? []).map((s) => ({ ...s, generation:s.generation+42 }));
-    const lanes = buildLanes(steps, [], [], NOW);
-    expect(lanes?.rows.map((r) => r.label)).toEqual(['第 1 次','第 2 次']);
-    expect(lanes?.generations.map((g) => g.generation)).toEqual([42,43]);
-  });
-  it('draws one lane per generation and no terminal while the last run is live', () => {
-    const lanes = buildLanes(STEP_EVENTS[T1] ?? [], TOOL_ITEMS[T1] ?? [], DELIVERIES, NOW);
-    expect(lanes?.rows.map((r) => r.id)).toEqual(['g0', 'g1']);
-    expect(lanes?.terminal).toBeNull();
-    expect(lanes?.segments.filter((s) => s.status === 'current')).toHaveLength(1);
-    expect(lanes?.marks.map((m) => m.label)).toEqual(expect.arrayContaining(['v1 已驳回', '交付 v2']));
-  });
-
-  it('ends with ✕ on failure and ✓ on success', () => {
-    const failed = buildLanes(STEP_EVENTS[T6] ?? [], TOOL_ITEMS[T6] ?? [], [], NOW);
-    expect(failed?.terminal).toBe('failed');
-    expect(failed?.segments.at(-1)?.status).toBe('failed');
-    expect(buildLanes(STEP_EVENTS[T4] ?? [], [], [], NOW)?.terminal).toBe('ok');
-    expect(buildLanes([], [], [], NOW)).toBeNull();
   });
 });

@@ -1,8 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sortPending } from '../../src/domain';
-import { RunWaterfall, TaskDrawer } from '../../src/features/task';
-import { RunWaterfallDemos } from '../../src/features/task/RunWaterfall.demos';
+import { TaskDrawer } from '../../src/features/task';
 import { TaskDrawerDemos } from '../../src/features/task/TaskDrawer.demos';
 import { ACTIVE_RUNS, NOW, pick, SESSIONS, TASKS } from '../../src/mock/fixtures';
 import { RunningSection } from '../../src/pages/overview/RunningSection';
@@ -55,15 +54,7 @@ describe('sortPending: approvals with ≤ 10 s left become the focus card', () =
   });
 });
 
-describe('the overview run row lands on the run waterfall', () => {
-  it('the waterfall is the landing target in every state', () => {
-    for (const name of ['two-runs', 'queued', 'error']) {
-      const { container, unmount } = render(<RunWaterfall {...demo(RunWaterfallDemos, name)} />);
-      expect(container.querySelector('[data-stub="RunWaterfall"]')?.getAttribute('data-nav-target'), name).toBe('run-waterfall');
-      unmount();
-    }
-  });
-
+describe('the overview run rows', () => {
   it('a role task row and a coding session row with a task open that task on the tasks page', () => {
     const go = vi.fn();
     const own = SESSIONS.find((x) => x.own && x.task_id)!;

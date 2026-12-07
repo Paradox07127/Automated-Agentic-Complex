@@ -1,5 +1,4 @@
 // Pure scale, tick and threshold helpers shared by the charts.
-import { formatElapsed, formatMs } from '../domain';
 import i18next from '../i18n';
 
 export const MAX_TICKS = 6;
@@ -38,30 +37,6 @@ export function niceTicks(min: number, max: number, maxTicks = MAX_TICKS): numbe
   const out: number[] = [];
   for (let t = Math.ceil(min / step - 1e-9) * step; t <= max + step * 1e-9; t += step) out.push(roundTo(t, step));
   return out.slice(0, maxTicks);
-}
-
-const S = 1000;
-const MIN = 60 * S;
-const H = 60 * MIN;
-/** Time steps: 1/2/5 multiples of ms, then clock-friendly second, minute, hour and day steps. */
-const TIME_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, S, 2 * S, 5 * S, 10 * S, 20 * S, 30 * S, MIN, 2 * MIN, 5 * MIN, 10 * MIN, 20 * MIN, 30 * MIN, H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H];
-
-function timeStep(span: number, maxTicks = MAX_TICKS): number {
-  return TIME_STEPS.find((s) => Math.floor(span / s + 1e-9) + 1 <= maxTicks) ?? Math.ceil(span / (maxTicks - 1));
-}
-
-/** Ticks for a relative axis starting at 0 (ms offsets). */
-export function offsetTicks(totalMs: number, maxTicks = MAX_TICKS): number[] {
-  if (!(totalMs > 0)) return [0];
-  const step = timeStep(totalMs, maxTicks);
-  const out: number[] = [];
-  for (let t = 0; t <= totalMs; t += step) out.push(t);
-  return out.slice(0, maxTicks);
-}
-
-/** Relative offset label: `ms`/`s` under one minute, `mm:ss` above. */
-export function offsetTickLabel(ms: number, totalMs: number): string {
-  return totalMs < MIN ? formatMs(ms) : formatElapsed(ms);
 }
 
 export type UsageLevel = 'ok' | 'high' | 'over';

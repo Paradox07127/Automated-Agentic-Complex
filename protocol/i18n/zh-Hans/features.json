@@ -123,7 +123,6 @@
     "artifacts": "产物",
     "accepted": "已接受",
     "rejected": "已驳回",
-    "title": "交付 v{{version}}",
     "chain": {
       "label": "交付状态",
       "steps": {
@@ -193,13 +192,6 @@
       "colActions": "操作",
       "seen": "看过"
     },
-    "state": {
-      "accepted": "已接受",
-      "rejected": "已驳回",
-      "produced": "已产出 │ 待决定",
-      "presented": "已送达 │ 待决定"
-    },
-    "redacted": "这一版已撤回，内容不再显示",
     "versions": {
       "label": "版本链",
       "undecided": "待决定"
@@ -251,30 +243,6 @@
       "awaitingApprovals_other": "待批准 │ {{count}} 张",
       "awaitingReview": "待复核"
     },
-    "phase": {
-      "prepare": "准备",
-      "execute": "执行",
-      "verify": "验证",
-      "awaiting": "待处理",
-      "suspended": "后台挂起",
-      "end": "结束"
-    },
-    "run": {
-      "nth": "第 {{n}} 次",
-      "rejectedMark": "v{{version}} 已驳回",
-      "stepsUnavailable": "运行步骤详情暂不可用",
-      "queued": "尚未开始运行 │ 排队中",
-      "noSteps": "尚无步骤记录",
-      "groupLabel": "运行瀑布，←/→ 在段间移动",
-      "summary": "运行 <num>{{runs}}</num> 次 │ 工具 <num>{{tools}}</num> 次 │ 最慢：{{phase}} <num>{{duration}}</num>",
-      "gensLabel": "运行次数",
-      "hint": "←/→ 切换段",
-      "notStarted": "还没开始运行",
-      "label": "运行瀑布",
-      "now": "现在",
-      "toolCalls_other": "工具 <num>{{count}}</num> 次",
-      "failedHere": "■ 在这一段失败"
-    },
     "decideFail": {
       "task_not_reviewable": "这项任务现在不能复核",
       "delivery_superseded": "已有更新的一版",
@@ -294,37 +262,11 @@
       "permSettings": "前往设置 › 能力"
     },
     "needs": {
-      "approvalsMeta_other": "{{count}} 张 │ {{remaining}}",
-      "dangerCount_other": "其中 {{count}} 张危险",
-      "goApprove": "前往审批 →",
-      "goAnswer": "去回答 →",
-      "reviewTitle": "复核 v{{version}}",
-      "accept": "接受这一版",
-      "hideNote": "收起补充要求",
-      "rejectThis": "驳回这一版…"
+      "accept": "接受这一版"
     },
     "sections": {
-      "steps": "步骤",
-      "tools": "工具",
-      "files": "文件",
-      "filesCap": "读取、写入或修改过的文件",
-      "sessionControl": "会话控制",
-      "liveInTerminal": "实时输出请在终端查看",
-      "sendPlaceholder": "向当前智能体会话发送补充指令…",
-      "sendLabel": "向智能体会话发送指令",
-      "sendEmpty": "请先输入要发送的内容",
-      "send": "发送",
-      "dir": "目录",
-      "runs": "运行",
-      "runCount_other": "<num>{{count}}</num> 次",
-      "viewTurns": "查看对话轮次",
-      "queued": "排队",
-      "queuedNote": "等待前台任务完成后开始",
-      "interrupted": "中断",
-      "interruptedNote": "任务已中断（{{time}}），不会自动重新运行。"
+      "steps": "步骤"
     },
-    "noSession": "未找到关联会话",
-    "jumpTerminal": "跳转至终端",
     "drawer": {
       "label": "任务 │ {{title}}",
       "close": "关闭任务抽屉",
@@ -338,14 +280,6 @@
       "versionRejected": "✓ 当前版本已驳回",
       "jobRunning": "后台任务执行中，结束后可以补充要求。",
       "openInTask": "在任务中打开"
-    },
-    "detail": {
-      "startedAt": "{{time}} 开始",
-      "took": "用时 {{duration}}",
-      "elapsed": "已 {{duration}}",
-      "runPending": "运行待处理",
-      "canContinue": "已生成的产物会保留，可在下方继续补充指令。",
-      "extNote": "外部会话并非由本应用派发，此处仅展示状态，不提供运行瀑布流。"
     },
     "stop": {
       "action": "停止任务",
@@ -373,20 +307,6 @@
       "useKernelNamed": "使用当前选中的内核（{{name}}）",
       "noteEmpty": "先写补充要求",
       "submit": "驳回并继续"
-    },
-    "files": {
-      "op": {
-        "write": "写",
-        "modify": "改"
-      },
-      "empty": "这次运行没有写文件",
-      "barLabel": "增 {{added}} 行，删 {{removed}} 行"
-    },
-    "tools": {
-      "calls_other": "{{count}} 次",
-      "none": "没有调用工具。",
-      "label": "工具耗时",
-      "tip": "点击某个工具后，上方瀑布图仅高亮该工具的调用刻度"
     }
   },
   "trace": {

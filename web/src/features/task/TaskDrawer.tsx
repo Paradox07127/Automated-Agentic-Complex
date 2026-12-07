@@ -56,7 +56,7 @@ export function TaskDrawer({ task, effective, now, delivery: latest = null, deli
   const [rej, setRej] = useState(rejecting);
   const [shown, setShown] = useState<string | null>(null);
   const versions = deliveries ?? (latest ? [latest] : []);
-  // The picked version replaces the latest one in 产物, 版本 and the decision row, as in DeliveryBox.
+  // The picked version replaces the latest one in 产物, 版本 and the decision row.
   const delivery = versions.find((d) => d.id === shown) ?? latest;
   const visible = useDeliveryVisibility<HTMLDivElement>(delivery, onReceipt, 'viewed');
   const stopped = stoppedAt != null || task.status === 'cancelled';

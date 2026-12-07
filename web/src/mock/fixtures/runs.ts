@@ -1,5 +1,5 @@
-import type { ActiveRun, StepEvent, TaskKey, ToolItem } from '../../domain';
-import { fromStep, fromToolItem, indexActiveRuns } from '../../domain/adapt';
+import type { ActiveRun, TaskKey, ToolItem } from '../../domain';
+import { fromToolItem, indexActiveRuns } from '../../domain/adapt';
 import type { WireRun } from '../../domain/wire';
 import { at, MINUTE, NOW, SECOND, seeded } from './clock';
 import { C2, C3, T1, T3 } from './ids';
@@ -50,9 +50,6 @@ const LIVE: Partial<Record<TaskKey, Partial<ActiveRun>>> = {
 export const ACTIVE_RUNS: Record<string, ActiveRun> = Object.fromEntries(
   Object.entries(indexActiveRuns(WIRE_RUNS, TASKS)).map(([k, r]) => [k, { ...r, ...LIVE[k as TaskKey] }]),
 );
-
-/** Step events per task (`/agent/tasks/{id}/steps`). */
-export const STEP_EVENTS: Record<string, StepEvent[]> = Object.fromEntries(Object.entries(WIRE_STEPS).map(([k, v]) => [k, v.map(fromStep)]));
 
 const runIdsOf = (taskId: string) => [...new Set((WIRE_STEPS[taskId] ?? []).flatMap((e) => (e.run_id ? [e.run_id] : [])))];
 

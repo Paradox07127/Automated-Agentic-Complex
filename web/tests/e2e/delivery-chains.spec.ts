@@ -18,13 +18,6 @@ async function sameRow(a: Locator, b: Locator) {
   expect(rb.x).toBeGreaterThanOrEqual(ra.x + ra.width - 1);
 }
 
-test('DeliveryBox puts the version chain and the delivery chain on one row', async ({ page }) => {
-  await open(page, 'DeliveryBox', 'review');
-  const box = page.locator('[data-stub="DeliveryBox"]');
-  await sameRow(box.locator('[data-stub="VersionChain"]'), box.locator('[data-stub="NodeChain"]'));
-  await expect(box).not.toContainText('//');
-});
-
 test('the drawer version row puts both chains on one row', async ({ page }) => {
   await open(page, 'TaskDrawer', 'review');
   const drawer = page.locator('[data-stub="TaskDrawer"]');

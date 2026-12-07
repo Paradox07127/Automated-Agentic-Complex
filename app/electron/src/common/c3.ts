@@ -324,11 +324,6 @@ export class CursorKinematics {
 
 export const TERMINAL_BEHAVIOR_PHASES = ['rejected', 'completed', 'blocked', 'cancelled', 'expired'];
 
-/** A `behavior_receipt` without `v` and `type`; `detail` narrows a rejected `busy` (a BodyBlock) or a blocked `no_room`. */
-export interface BehaviorReceipt {
-  behavior_id: string; phase: string; reason: string | null; detail?: string; at_ms: number; turn_generation: number;
-}
-
 export type BodyHolder = 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn';
 export type BodyBlock = 'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging';
 

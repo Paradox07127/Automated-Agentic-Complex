@@ -2,6 +2,5 @@
 export * from './ArtifactList';
 export * from './ArtifactChecks';
 export * from './useDeliveryVisibility';
-export * from './DeliveryBox';
 export * from './DeliveryChain';
 export * from './VersionChain';

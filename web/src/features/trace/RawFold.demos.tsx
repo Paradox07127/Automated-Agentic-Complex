@@ -1,4 +1,3 @@
-import { BarList } from '../../charts';
 import type { RawFoldProps } from './RawFold';
 
 const LOG_LINES = [
@@ -14,14 +13,12 @@ const LOG_LINES = [
   '14:20:44.115 INFO  companion.hostlink reconnected after 2 heartbeats missed',
 ];
 const LOG_TEXT = LOG_LINES.join('\n');
-const levels = [{ key: 'INFO', label: 'INFO', value: 8 }, { key: 'WARN', label: 'WARN', value: 1 }, { key: 'ERROR', label: 'ERROR', value: 1 }];
 
 export const RawFoldDemos: Array<{ name: string; props: RawFoldProps }> = [
   {
     name: 'default',
     props: {
       summary: [`最近 ${LOG_LINES.length} 行：错误 1，警告 1`, '错误：agentd.observe 14:24:03.901'],
-      children: <BarList rows={levels} label="日志级别" />,
       raw: LOG_TEXT,
       rawLabel: '运行日志',
       actions: [{ kind: 'item', label: '在 Finder 中显示' }],

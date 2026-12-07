@@ -1,14 +1,11 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BracketMeter } from '../../src/charts';
 import { usageText } from '../../src/charts/scale';
-import { DeliveryBox, VersionChain } from '../../src/features/delivery';
+import { VersionChain } from '../../src/features/delivery';
 import { PlanProgress } from '../../src/features/plan';
 import { PlanProgressDemos } from '../../src/features/plan/PlanProgress.demos';
-import { RunWaterfall, TaskDetail } from '../../src/features/task';
-import { RunWaterfallDemos } from '../../src/features/task/RunWaterfall.demos';
-import { TaskDetailDemos } from '../../src/features/task/TaskDetail.demos';
-import { DELIVERIES, NOW } from '../../src/mock/fixtures';
+import { DELIVERIES } from '../../src/mock/fixtures';
 import { T1 } from '../../src/mock/fixtures/ids';
 
 afterEach(cleanup);
@@ -30,11 +27,6 @@ describe('each readout appears once', () => {
     const snap = demo(PlanProgressDemos, 'snapshot').plan!;
     const b = render(<PlanProgress {...demo(PlanProgressDemos, 'snapshot')} />);
     expect(count(b.container.textContent ?? '', `—/${snap.steps.length}`)).toBe(1);
-  });
-
-  it('RunWaterfall has one table switch', () => {
-    render(<RunWaterfall {...demo(RunWaterfallDemos, 'two-runs')} />);
-    expect(screen.getAllByText('以表格查看')).toHaveLength(1);
   });
 
 });
@@ -59,37 +51,10 @@ describe('90–100 % reads 接近上限, above 100 % reads 超限', () => {
   });
 });
 
-describe('version chain buttons switch the shown delivery', () => {
-  it('clicking v1 shows v1 in the delivery box', () => {
-    const { container } = render(<DeliveryBox deliveries={DELIVERIES.filter((d) => d.task_id === T1)} now={NOW} />);
-    const box = container.querySelector('[data-stub="DeliveryBox"]') as HTMLElement;
-    expect(box.getAttribute('aria-label')).toBe('交付 v2');
-    const v1 = within(box).getByRole('button', { name: /^v1/ });
-    fireEvent.click(v1);
-    expect(box.getAttribute('aria-label')).toBe('交付 v1');
-    expect(box.textContent).toContain('交付 v1');
-    expect(v1.getAttribute('aria-pressed')).toBe('true');
-  });
-
+describe('version chain', () => {
   it('without onPick the chain has no dead buttons', () => {
     const { container } = render(<VersionChain deliveries={DELIVERIES.filter((d) => d.task_id === T1)} />);
     expect(container.querySelectorAll('button')).toHaveLength(0);
     expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(2);
-  });
-});
-
-describe('no yellow gradient next to another primary action', () => {
-  it('TaskDetail under review marks the delivery box quiet', () => {
-    const props = demo(TaskDetailDemos, 'review');
-    const { container } = render(<TaskDetail {...props} />);
-    expect(screen.getByText('接受这一版')).toBeTruthy();
-    expect(container.querySelector('[data-stub="DeliveryBox"]')?.hasAttribute('data-quiet')).toBe(true);
-  });
-
-  it('a lone delivery box under review keeps the gradient', () => {
-    const { container } = render(<DeliveryBox deliveries={DELIVERIES.filter((d) => d.task_id === T1)} now={NOW} />);
-    const box = container.querySelector('[data-stub="DeliveryBox"]');
-    expect(box?.hasAttribute('data-review')).toBe(true);
-    expect(box?.hasAttribute('data-quiet')).toBe(false);
   });
 });

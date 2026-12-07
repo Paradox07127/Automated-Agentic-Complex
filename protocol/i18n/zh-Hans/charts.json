@@ -1,8 +1,7 @@
 {
   "sep": {
     "clause": "，",
-    "group": "；",
-    "names": "、"
+    "group": "；"
   },
   "box": {
     "empty": "{{label}}：没有数据"
@@ -16,12 +15,6 @@
     "viewChart": "以图查看",
     "viewTable": "以表格查看",
     "time": "时间"
-  },
-  "barList": {
-    "other": "其他",
-    "empty": "{{label}}：没有可排行的数据",
-    "otherTip": "其他：{{names}}",
-    "otherTipMore": "其他：{{names}} 等"
   },
   "bracket": {
     "baseline": "基线 {{value}}",
@@ -75,25 +68,5 @@
     "unknown": "逐步状态未知",
     "current": "{{state}}：{{text}}",
     "reconnect": "重连后显示步骤"
-  },
-  "waterfall": {
-    "current": "当前",
-    "interrupted": "打断",
-    "summary_other": "{{count}} 个阶段，总 {{total}}",
-    "slowestClause": "最慢 {{name}} {{duration}}",
-    "ok": "成功",
-    "empty": "{{label}}：还没有阶段",
-    "total": "总 <num>{{duration}}</num>",
-    "slowest": "最慢：{{name}} <num>{{duration}}</num>",
-    "colRow": "行",
-    "colStage": "阶段",
-    "colStart": "开始",
-    "colDuration": "时长",
-    "colStatus": "状态",
-    "gridLabel": "{{label}}，方向键在段间移动",
-    "finalOk": "最终成功",
-    "finalFailed": "最终失败",
-    "rowOk": "{{row}}成功",
-    "rowFailed": "{{row}}失败"
   }
 }

@@ -1,8 +1,5 @@
-import { stateVisual, type VisualShape, type VisualStateKey } from '../domain';
+import type { VisualShape } from '../domain';
 import styles from './chart.module.css';
-
-/** Text form of each shape, for tooltips and table cells. */
-export const SHAPE_CHAR: Record<VisualShape, string> = { check: '✓', square: '■', 'hollow-square': '□', triangle: '▲', diamond: '◆', ring: '○', dot: '·' };
 
 /** States that need a look; their glyph is drawn in ink on a yellow block. */
 const LOOK = new Set(['--ef-state-failed', '--ef-state-waiting', '--ef-state-warning']);
@@ -26,16 +23,5 @@ export function ShapeGlyph({ shape, token, size = 10 }: { shape: VisualShape; to
         </g>
       </g>
     </svg>
-  );
-}
-
-/** Colour + shape + text for a state; `label` overrides the text channel. */
-export function StateMark({ state, label, size }: { state: VisualStateKey; label?: string; size?: number }) {
-  const v = stateVisual(state);
-  return (
-    <span className={styles.mark} data-tone={v.tone} data-shape={v.shape}>
-      <ShapeGlyph shape={v.shape} token={v.token} size={size} />
-      <span>{label ?? v.label}</span>
-    </span>
   );
 }

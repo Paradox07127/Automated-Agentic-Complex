@@ -1,7 +1,4 @@
 {
-  "src/charts/BarList.tsx": {
-    "btn": 1
-  },
   "src/charts/BracketMeter.module.css": {
     "space": 3
   },
@@ -16,12 +13,6 @@
   },
   "src/charts/NodeChain.module.css": {
     "space": 3
-  },
-  "src/charts/Waterfall.module.css": {
-    "space": 1
-  },
-  "src/charts/Waterfall.tsx": {
-    "btn": 1
   },
   "src/charts/palette.module.css": {
     "color": 8
@@ -47,15 +38,6 @@
     "btn": 1
   },
   "src/features/delivery/VersionChain.tsx": {
-    "btn": 1
-  },
-  "src/features/task/FileImpact.module.css": {
-    "space": 1
-  },
-  "src/features/task/FileImpact.tsx": {
-    "btn": 1
-  },
-  "src/features/task/RunWaterfall.tsx": {
     "btn": 1
   },
   "src/features/task/TaskDrawer.module.css": {
@@ -141,11 +123,6 @@
   "src/pages/character/Rail.module.css": {
     "color": 4,
     "space": 6
-  },
-  "src/pages/character/Rows.module.css": {
-    "fontPx": 2,
-    "color": 13,
-    "space": 7
   },
   "src/pages/character/SettingRows.module.css": {
     "space": 3
@@ -298,8 +275,8 @@
     "btn": 1
   },
   "src/pages/diag/Flow.module.css": {
-    "fontPx": 6,
-    "space": 19
+    "fontPx": 5,
+    "space": 17
   },
   "src/pages/diag/HourBars.tsx": {
     "btn": 1
@@ -433,8 +410,8 @@
     "space": 1
   },
   "src/pages/observe/Timeline.module.css": {
-    "fontPx": 11,
-    "space": 35
+    "fontPx": 7,
+    "space": 23
   },
   "src/pages/onboarding/Bits.module.css": {
     "fontPx": 1,
@@ -621,7 +598,7 @@
     "radius": 1
   },
   "src/pages/tasks/Steps.module.css": {
-    "fontPx": 3,
+    "fontPx": 2,
     "space": 15,
     "radius": 1
   },
@@ -682,8 +659,7 @@
   },
   "src/shell/CommandBar.module.css": {
     "color": 5,
-    "space": 5,
-    "radius": 2
+    "space": 3
   },
   "src/shell/CommandBar.more.module.css": {
     "space": 2

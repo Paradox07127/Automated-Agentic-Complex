@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fraction, linePath, niceTicks, offsetTickLabel, offsetTicks, usageLevel } from '../../src/charts/scale';
+import { fraction, linePath, niceTicks, usageLevel } from '../../src/charts/scale';
 
 describe('tick calculation', () => {
   it('puts ticks on step multiples inside the range', () => {
@@ -9,14 +9,6 @@ describe('tick calculation', () => {
     const t = niceTicks(3, 47);
     expect(t.length).toBeLessThanOrEqual(6);
     for (const v of t) expect(v >= 3 && v <= 47).toBe(true);
-  });
-
-  it('labels relative axes in ms/s under a minute and mm:ss above', () => {
-    expect(offsetTicks(3100)).toEqual([0, 1000, 2000, 3000]);
-    expect(offsetTickLabel(0, 3100)).toBe('0 ms');
-    expect(offsetTickLabel(1000, 3100)).toBe('1.0 s');
-    expect(offsetTickLabel(120_000, 180_000)).toBe('02:00');
-    expect(offsetTicks(180_000).length).toBeLessThanOrEqual(6);
   });
 
   it('paints an isolated value of a broken line as a zero-length dot', () => {

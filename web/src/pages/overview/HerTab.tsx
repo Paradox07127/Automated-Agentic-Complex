@@ -51,7 +51,7 @@ export function Big({ v, k, lead }: { v: ReactNode; k: string; lead?: boolean })
   );
 }
 
-/** Ranked bars with the whole label: BarList's 64 px label column cuts reasons like「卡住时问要不要帮忙」. */
+/** Ranked bars with the whole label, so reasons like「卡住时问要不要帮忙」are not cut. */
 export function Bars({ rows, label, yellow }: { rows: Array<{ key: string; label: string; value: number; readout: string }>; label: string; yellow?: boolean }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
