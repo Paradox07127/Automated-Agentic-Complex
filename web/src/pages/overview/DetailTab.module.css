@@ -247,6 +247,13 @@
   }
 }
 
+/* English and Japanese units (「Average 1.6 reminders」) keep the wide values column; the trend gives way. */
+@container page (max-width: 1000px) {
+  .dt:not(:lang(zh)) {
+    --dt-cols: minmax(170px, 230px) minmax(0, 1fr) 150px;
+  }
+}
+
 @container page (max-width: 640px) {
   .head {
     display: none;

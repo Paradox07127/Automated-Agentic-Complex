@@ -172,7 +172,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
                 selected={open?.id === item.id}
                 lead={<time dateTime={new Date(item.at * 1000).toISOString()}>{clock(item.at * 1000)}</time>}
                 title={title(item)}
-                sub={summary ? <span className={styles.sum}>{summary}</span> : undefined}
+                sub={summary ? <span className={styles.sum} title={summary}>{summary}</span> : undefined}
                 end={<Pill tone="mission">{kindOf(item)}</Pill>}
                 onClick={() => (setSel(item.id), setDrawer(narrow))}
               />

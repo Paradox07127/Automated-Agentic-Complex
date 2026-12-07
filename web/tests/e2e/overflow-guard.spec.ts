@@ -29,6 +29,10 @@ const PAGES = [
   'onboarding',
   'onboarding?demo=chat-ok',
   ...['general', 'behavior', 'speak', 'perm', 'privacy', 'kernel', 'services', 'keys', 'data', 'about'].map((g) => `settings?plugins=all&group=${g}`),
+  ...['ov', 'char', 'tm', 'dt'].map((t) => `overview?plugins=all&tab=${t}`),
+  ...['run', 'sched', 'done'].map((t) => `tasks?plugins=all&tab=${t}`),
+  ...['projects', 'activity', 'pipeline'].map((v) => `memory?plugins=all&source=dev&view=${v}`),
+  ...['overview', 'proc', 'render', 'flow', 'state', 'turns', 'lanes', 'behavior', 'logs'].map((t) => `diag?plugins=all&source=dev&tab=${t}`),
 ];
 
 async function open(page: Page, w: number, h: number, hash: string) {
@@ -73,7 +77,10 @@ function faults(page: Page): Promise<string[]> {
       const q = b?.getBoundingClientRect();
       if (r.right > vw + 1 && !(q && q.right <= vw + 1)) out.push(`past the right edge: ${say(e)}`);
       // A scroller shows the rest on scrolling; a box that only clips hides it. A box under 3 px holds text for screen readers.
-      if (b && q && q.width > 2 && !['auto', 'scroll'].includes(getComputedStyle(b).overflowX) && (r.right > q.right + 1 || r.left < q.left - 1)) out.push(`cut by its box: ${say(e)}`);
+      // A box that ends in its own ellipsis (text-overflow, or the top bar's data-cut="end") with a title shows the cut as cut.
+      const bs = b && getComputedStyle(b);
+      const marked = !!b && (bs!.textOverflow === 'ellipsis' || (b as HTMLElement).dataset.cut === 'end') && !!b.closest('[title]');
+      if (b && q && q.width > 2 && !marked && !['auto', 'scroll'].includes(bs!.overflowX) && (r.right > q.right + 1 || r.left < q.left - 1)) out.push(`cut by its box: ${say(e)}`);
       // clientWidth ≤ 2: text for screen readers only.
       if (e.clientWidth > 2 && s.overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1 && (s.textOverflow !== 'ellipsis' || !e.closest('[title]'))) {
         out.push(`cut ${e.scrollWidth}>${e.clientWidth}${s.textOverflow === 'ellipsis' ? ' without a title' : ''}: ${say(e)}`);

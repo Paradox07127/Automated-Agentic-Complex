@@ -143,7 +143,7 @@ export function TimeTab({ day, dayTimeline }: BriefTabProps) {
             {focus.apps.map((a, i) => (
               <li key={a.name}>
                 <i style={{ background: INK[i] }} />
-                <span>{a.name}</span>
+                <span title={a.name}>{a.name}</span>
                 <b>{plain(a.minutes)}</b>
               </li>
             ))}

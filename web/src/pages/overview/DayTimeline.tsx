@@ -49,7 +49,9 @@ function Entry({ e, now, onOpen }: { e: TimelineEntry; now: number; onOpen: () =
           <Icon name={src.icon} size={14} />
           {src.label}
         </span>
-        <span className={s.title}>{e.title}</span>
+        <span className={s.title} title={e.title}>
+          {e.title}
+        </span>
         {devMode && <span className={s.tag}>{t(`timeline.origin.${e.origin}`)}</span>}
         <span className={s.go} aria-hidden="true">
           <Icon name="chev" size={14} />

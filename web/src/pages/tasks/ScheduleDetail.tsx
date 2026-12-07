@@ -51,7 +51,7 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
         </div>
         <div className={styles.where}>
           <Pin />
-          <span>{s.created_from === 'agent_proposal' ? t('schedule.proposed', { trigger: triggerText(tr) }) : triggerText(tr)}</span>
+          <span title={s.created_from === 'agent_proposal' ? t('schedule.proposed', { trigger: triggerText(tr) }) : triggerText(tr)}>{s.created_from === 'agent_proposal' ? t('schedule.proposed', { trigger: triggerText(tr) }) : triggerText(tr)}</span>
         </div>
         <div className={styles.meta}>
           {s.last_run_at != null ? (

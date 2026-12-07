@@ -105,18 +105,19 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
         ? { k: 'off', text: t('rows.queued') }
         : { k: 'run', text: t('common:status.inProgress') };
   const conv = task.conversation_id;
+  const convText = conv ? t('detail.convTitle', { title: convTitle(conv) ?? t('common:nav.chat') }) : '';
   const where = code ? (
-    <span>
+    <span title={`${t('detail.whereCode', { agent: task.agent ?? t('detail.agent') })}${task.cwd ? ` │ ${task.cwd}` : ''}`}>
       {t('detail.whereCode', { agent: task.agent ?? t('detail.agent') })}{task.cwd ? <> │ <span className="num">{task.cwd}</span></> : null}
     </span>
   ) : (
-    <span>
+    <span title={`${who} │ ${t('rows.roleTask')} │ ${conv ? `${t('detail.fromConv')} ${convText}` : t('detail.standalone')}`}>
       {who} │ {t('rows.roleTask')} │{' '}
       {conv ? (
         <>
           {t('detail.fromConv')}{' '}
           <Btn size="sm" variant="text" onClick={() => onGoChat(conv)}>
-            {t('detail.convTitle', { title: convTitle(conv) ?? t('common:nav.chat') })}
+            {convText}
           </Btn>
         </>
       ) : (

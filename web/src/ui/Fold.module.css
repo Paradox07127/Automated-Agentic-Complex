@@ -98,6 +98,8 @@
 /* Group-title variant: the SecHead line is the toggle; the body sits under it without hairlines. */
 .sec {
   display: grid;
+  /* The head's long title gives way (its summary ends in …) instead of widening the column. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ef-sp-16);
   min-width: 0;
 }

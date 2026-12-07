@@ -113,7 +113,11 @@ export function Fold({ id, label, count, open: given, onToggle, rule = true, sum
     <>
       <span className={styles.label}>{label}</span>
       {count != null && <span className={`${styles.count} num`}>{count}</span>}
-      {!shown && summary != null && <span className={styles.summary}>{summary}</span>}
+      {!shown && summary != null && (
+        <span className={styles.summary} title={typeof summary === 'string' ? summary : undefined}>
+          {summary}
+        </span>
+      )}
     </>
   );
   return (

@@ -64,7 +64,9 @@ export function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => vo
                     <span className={s.comp}>{last.component}</span>
                     <span className={`${s.n} num`}>×{total}</span>
                     <span className={`${s.at} num`}>{when(last.at, now)}</span>
-                    <span className={s.msg}>{last.message}</span>
+                    <span className={s.msg} title={last.message}>
+                      {last.message}
+                    </span>
                   </button>
                   {open.has(key) && (
                     <ul className={s.recs} aria-label={key}>

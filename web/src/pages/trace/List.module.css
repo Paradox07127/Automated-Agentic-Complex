@@ -30,6 +30,11 @@
   display: none;
 }
 
+/* The result filter's options share one width; English and Japanese labels take one size smaller to stay in the column. */
+.fil:not(:lang(zh)) button {
+  font-size: var(--ef-fs-eyebrow);
+}
+
 .scroll {
   display: grid;
   align-content: start;

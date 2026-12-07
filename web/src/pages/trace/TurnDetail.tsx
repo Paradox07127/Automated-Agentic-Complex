@@ -96,7 +96,7 @@ function Head({ row, no, shape, title, sub }: { row: WireTraceTurn | null; no: n
       </span>
       <span className={d.ttl}>
         <b title={title}>{title}</b>
-        {sub && <small>{sub}</small>}
+        {sub && <small title={typeof sub === 'string' ? sub : undefined}>{sub}</small>}
       </span>
       <span className={d.band}>
         <Band no={no} trace={row?.trace_id ?? null} />
@@ -159,7 +159,7 @@ export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, o
   return (
     <GameFrame label={tr('detail.label')}>
       <div className={d.dt}>
-        <Head row={row} no={no} shape={shape} title={title} sub={<>{convTitle ? `${tr('detail.conv', { title: convTitle })} │ ` : ''}trace {row.trace_id.slice(0, 8)}…</>} />
+        <Head row={row} no={no} shape={shape} title={title} sub={`${convTitle ? `${tr('detail.conv', { title: convTitle })} │ ` : ''}trace ${row.trace_id.slice(0, 8)}…`} />
         <div className={d.scroll} key={row.turn_id}>
           <div className={d.metar}>
             <span className={d.ctag}>{srcLabel(row.source)}</span>

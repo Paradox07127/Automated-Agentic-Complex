@@ -93,7 +93,9 @@ function Line({ icon, title, meta, metaTitle, state, cap, label, onClick, frame,
         {tip && <TrackTip root={ic} tone={tone} onDone={() => setTip(false)} />}
       </span>
       <span className={styles.rrB}>
-        <span className={styles.rrT}>{title}</span>
+        <span className={styles.rrT} title={title}>
+          {title}
+        </span>
         <span className={styles.rrM} title={typeof meta === 'string' ? meta : metaTitle}>
           {meta}
         </span>

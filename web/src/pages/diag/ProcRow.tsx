@@ -60,10 +60,10 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
         <b className={styles.name} title={p.name}>
           {p.name}
         </b>
-        <small className={styles.sub}>{p.pid != null ? `${p.sub} │ pid ${p.pid}` : p.sub}</small>
+        <small className={styles.sub} title={p.pid != null ? `${p.sub} │ pid ${p.pid}` : p.sub}>{p.pid != null ? `${p.sub} │ pid ${p.pid}` : p.sub}</small>
         <span className={styles.state}>
           {busy ? <span className={styles.busy}>{t('proc.restartingMark')}</span> : <StatusLamp state={state} label={stale ? t('common:status.notResponding') : p.state_text} onDark />}
-          <small>{p.backoff_s != null && !busy ? t('proc.backoff', { count: p.backoff_s }) : t('proc.uptime', { time: uptime ?? '—' })}</small>
+          <small title={p.backoff_s != null && !busy ? t('proc.backoff', { count: p.backoff_s }) : t('proc.uptime', { time: uptime ?? '—' })}>{p.backoff_s != null && !busy ? t('proc.backoff', { count: p.backoff_s }) : t('proc.uptime', { time: uptime ?? '—' })}</small>
           {p.cause && !busy && !stale && <ErrorNotice inline onDark failure={p.cause} component={PART_OF[p.key]} onLogs={null} />}
         </span>
         <i className={styles.bar} aria-hidden="true" />

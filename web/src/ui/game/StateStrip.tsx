@@ -30,7 +30,11 @@ export function StateStrip({ state, label, why }: StateStripProps) {
         <StateGlyph shape={v.shape} />
       )}
       <span className={styles.word}>{label ?? v.label}</span>
-      {why != null && <span className={styles.why}>│ {why}</span>}
+      {why != null && (
+        <span className={styles.why} title={typeof why === 'string' ? why : undefined}>
+          │ {why}
+        </span>
+      )}
     </span>
   );
 }

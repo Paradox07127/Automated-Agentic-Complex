@@ -75,7 +75,12 @@ export function SecHead({ title, lead, no, count, info, dev, tone = 'none', righ
             <span>{title}</span>
             {devMark}
             {counter}
-            {fold.summary != null && <span className={styles.summary}>{fold.summary}</span>}
+            {fold.summary != null && (
+              // The summary may hold markup (a time in .num); its tooltip is its text.
+              <span ref={(el) => void (el && (el.title = el.textContent ?? ''))} className={styles.summary}>
+                {fold.summary}
+              </span>
+            )}
           </button>
           {/* A button cannot sit inside the toggle, so the ⓘ follows it. */}
           {tip}

@@ -69,7 +69,11 @@ export function DeviceRow({ icon, name, sub, tag, state, stateLabel, why, action
       </div>
       <div className={styles.mid}>
         <StatusLamp state={state} label={stateLabel} />
-        {why != null && <span className={styles.why}>{why}</span>}
+        {why != null && (
+          <span className={styles.why} title={typeof why === 'string' ? why : undefined}>
+            {why}
+          </span>
+        )}
       </div>
       <div className={styles.acts}>{actions}</div>
       <div className={styles.reads}>{reads ?? (micro && <MicroLabel>{micro}</MicroLabel>)}</div>

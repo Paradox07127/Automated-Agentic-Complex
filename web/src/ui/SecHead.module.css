@@ -114,6 +114,11 @@
   min-width: 0;
 }
 
+/* A folding head's actions keep their width; the title's summary gives way and ends in …. */
+.head[data-fold] .right {
+  flex: 1 0 auto;
+}
+
 .summary {
   min-width: 0;
   overflow: hidden;
