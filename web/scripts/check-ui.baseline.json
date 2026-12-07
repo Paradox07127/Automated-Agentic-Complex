@@ -305,7 +305,8 @@
     "btn": 6
   },
   "src/pages/home/Home.module.css": {
-    "color": 6
+    "color": 6,
+    "space": 1
   },
   "src/pages/home/Rings.module.css": {
     "color": 8,
@@ -659,7 +660,7 @@
   },
   "src/shell/CommandBar.module.css": {
     "color": 5,
-    "space": 3
+    "space": 6
   },
   "src/shell/CommandBar.more.module.css": {
     "space": 2

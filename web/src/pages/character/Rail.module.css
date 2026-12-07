@@ -25,7 +25,7 @@
 
 /* The cell's name: English and Japanese names a size smaller, so 外观's fits 64 px. */
 .rail:not(:lang(zh)) [data-label] {
-  font-size: 11px;
+  font-size: var(--ef-fs-eyebrow);
 }
 
 .top {

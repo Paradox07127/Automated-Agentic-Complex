@@ -39,11 +39,11 @@
 }
 
 .page [data-stub='StatusRow'][data-placed] > :first-child {
-  margin-left: -12px;
+  margin-left: calc(-1 * var(--ef-sp-12));
 }
 
 .page [data-stub='StatusRow'][data-placed] > :last-child {
-  margin-right: -12px;
+  margin-right: calc(-1 * var(--ef-sp-12));
 }
 
 /* Only the keys, cards and the disc's controls take the pointer: the tilt puts the face's top half behind the page
