@@ -489,6 +489,26 @@ describe('MMD stage preview', () => {
     await act(async () => push({ ...rt, character: { ...rt.character, current: 'voice_a', shown: 'voice_a', agentd: 'voice_a' } }));
     await waitFor(() => expect(show.mock.lastCall?.[0]).not.toHaveProperty('action'));
   });
+
+  it('frames her in the stage’s place in the preview layer, left of the panel, and the whole layer again on leaving', async () => {
+    const LAYER = { x: 0, y: 0, width: 1000, height: 800, top: 0, left: 0, right: 1000, bottom: 800, toJSON: () => ({}) } as DOMRect;
+    const LEFT = { ...LAYER, width: 600, right: 600 } as DOMRect;
+    const layer = document.body.appendChild(document.createElement('div'));
+    layer.dataset.previewLayer = '';
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return 'previewLayer' in this.dataset ? LAYER : 'previewStage' in this.dataset ? LEFT : EMPTY;
+    });
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
+    const view = vi.spyOn(bridge.avatar.preview, 'view');
+    try {
+      await mount();
+      await waitFor(() => expect(view).toHaveBeenLastCalledWith({ turn: 0, zoom: 1, frame: [0, 0, 0.6, 1] }));
+      cleanup();
+      expect(view).toHaveBeenLastCalledWith({ turn: 0, zoom: 1, frame: [0, 0, 1, 1] });
+    } finally {
+      layer.remove();
+    }
+  });
 });
 
 describe('MMD page · whose it is', () => {
