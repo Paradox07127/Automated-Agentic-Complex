@@ -126,7 +126,7 @@ describe('每日简报 off', () => {
 });
 
 describe('每日简报 blocks', () => {
-  it('shows 进行中 as 已关闭 with 个人代理 and 智能体会话 both off, leading to 派发任务和定时任务', async () => {
+  it('shows 进行中 as 已关闭 with 派发任务与定时任务 and 智能体会话 both off, leading to 派发任务和定时任务', async () => {
     pluginsOn('daily_brief');
     mount(OverviewPage);
     const strip = await screen.findByRole('status', { name: '进行中' }, { timeout: 3000 });
@@ -170,7 +170,7 @@ describe('任务 off', () => {
     expect(hashQuery().get('item')).toBe('plugins.personal_agent');
   });
 
-  it('shows 智能体会话 as 已关闭 over the list while 个人代理 is on', async () => {
+  it('shows 智能体会话 as 已关闭 over the list while 派发任务与定时任务 is on', async () => {
     pluginsOn('personal_agent');
     mount(TasksPage);
     const strip = await screen.findByRole('status', { name: '智能体会话' }, { timeout: 3000 });

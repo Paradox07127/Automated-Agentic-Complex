@@ -16,7 +16,7 @@ import { pluginsOn, pluginsReset } from './plugins';
 beforeEach(() => {
   localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
-  // 进行中 and 派发任务 need 智能体会话 and 个人代理.
+  // 进行中 and 派发任务 need 智能体会话 and 派发任务与定时任务.
   pluginsOn();
 });
 

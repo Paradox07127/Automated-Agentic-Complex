@@ -82,7 +82,7 @@ export async function readBeats(since: number): Promise<Beat[]> {
     .sort((a, b) => a.at - b.at);
 }
 
-/** Character tasks running now among the newest 100 (`/agent/tasks`, agentd's page maximum); a switch pauses their input for a moment. None without 个人代理. */
+/** Character tasks running now among the newest 100 (`/agent/tasks`, agentd's page maximum); a switch pauses their input for a moment. None without 派发任务与定时任务. */
 export async function readRunningTasks(): Promise<Array<{ title: string }>> {
   if (!getPlugins().personal_agent) return [];
   const r = await get<{ tasks: WireTaskRow[] }>('/agent/tasks?limit=100');

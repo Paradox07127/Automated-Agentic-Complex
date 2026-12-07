@@ -108,9 +108,9 @@ const RAW: Raw[] = [
   ['k_ask', 'perm', '提问', '允许角色通过提问卡向用户提问', '提问 提问卡 澄清 补充信息'],
   ['webAccess', 'perm', '联网', '允许角色联网', '联网 搜索 网页 读网页 web search fetch Brave Tavily Exa SearXNG 密钥'],
   ['plugins.computer_use', 'perm', '能力', '电脑操作', 'computer use 电脑操作 控制 点击'],
-  ['plugins.personal_agent', 'perm', '能力', '派发任务与定时任务', '个人代理 派发任务 定时任务 交付 工作区'],
+  ['plugins.personal_agent', 'perm', '能力', '派发任务与定时任务', '派发任务与定时任务 派发任务 定时任务 交付 工作区'],
   ['scope', 'perm', '能力', '授权访问目录', '资料范围 文件夹 授权 撤销授权'],
-  ['plugins.external_access', 'perm', '能力', '外部接入', 'MCP CLI 接入 外部智能体'],
+  ['plugins.external_access', 'perm', '能力', '外部智能体接入', 'MCP CLI 接入 外部智能体'],
   ['plugins.motion_generation', 'perm', '能力', '动作生成', 'Kimodo 动作 生成 GPU'],
   ['plugins.motion_capture', 'perm', '能力', '视频动捕', '视频 动捕 动作 捕捉 手部 表情 眼神'],
   ['perms', 'perm', '系统权限', '系统权限', '权限 TCC 屏幕录制 辅助功能 麦克风 输入监控 自动化 通知'],
@@ -147,7 +147,7 @@ const RAW: Raw[] = [
   ['uiZoom', 'general', '外观', '界面缩放', '缩放 放大 缩小 字号 字体大小 外观'],
   ['capHide', 'general', '桌面显示', '屏幕录制或共享时隐藏', '录屏 共享屏幕 隐藏'],
   ['switchTitle', 'general', '桌面显示', '切换角色时显示标题动画', '切换角色 名字 标题 显示'],
-  ['plugins.light_ai', 'kernel', '选择内核', '轻量 AI（对话、记忆）', '对话 聊天 轻量 AI 记忆 主动交互 模型账号'],
+  ['plugins.light_ai', 'kernel', '选择内核', 'AI 对话', '对话 聊天 轻量 AI 记忆 主动交互 模型账号'],
   ['plugins.harness_bridge', 'kernel', '选择内核', '外部执行内核接入', '执行内核桥接 Claude Code Codex ACP 内核'],
   ['kcur', 'kernel', '选择内核', '当前执行内核 │ 重新检测', '运行时 codex claude 登录 内核 pi 能力'],
   ['kernel', 'kernel', '选择内核', '执行内核', 'codex claude pi acp 内核 选择内核'],
@@ -231,7 +231,7 @@ const RAW: Raw[] = [
   ['beh.pat', 'behavior', '触碰与注视', '头部抚摸互动', '摸头 抚摸 触摸'],
   ['beh.pinch', 'behavior', '触碰与注视', '脸颊捏持互动（按住脸颊拖动）', '捏脸 捏持 脸颊 触摸'],
   ['beh.greet', 'behavior', '触碰与注视', '唤醒或解锁时问候', '迎接 问候 锁屏 睡眠 唤醒'],
-  ['beh.mood', 'behavior', '表现', '角色状态影响行为表现', '精神 心情 状态 联动 行为'],
+  ['beh.mood', 'behavior', '表现', '角色状态影响行为表现', '精力 心情 状态 联动 行为'],
   ['beh.face', 'behavior', '表现', '语音同步表情', '表情 说话 语气 对话 联动'],
   ['beh.rail', 'behavior', '桌面浮层', '状态图标', '头顶 任务 状态 图标 浮层 浮条'],
   ['beh.bubble', 'behavior', '桌面浮层', '对话气泡', '气泡 对话 台词 想法 头顶 浮层'],
@@ -262,7 +262,7 @@ const RAW: Raw[] = [
   ['rnd.bustPitch', 'render', '镜头', '俯仰角度', '半身 镜头 俯仰 角度 朝向 pitch'],
   ['rnd.bustDistance', 'render', '镜头', '镜头距离', '半身 镜头 距离 远近 推近 缩放 取景'],
   ['rnd.bustFov', 'render', '镜头', '视场角', '半身 镜头 视场角 广角 长焦 透视 fov'],
-  ['about-you', '@memory', '记忆 › 用户档案', '称呼、生日等基本信息', '用户档案'],
+  ['about-you', '@memory', '记忆 › 档案', '称呼、生日等基本信息', '档案'],
 ];
 
 const DELETES = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'delrecent', 'delact', 'delall']);

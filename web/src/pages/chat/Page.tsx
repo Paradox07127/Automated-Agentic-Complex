@@ -128,7 +128,7 @@ export function ChatPage() {
   const requests: Question[] = (tasksQ.data?.base.questions ?? []).filter((r) => (r.conversation_id ?? owner[r.run_id ?? '']) === conv);
   const messages = chatStream(turns.messages, convTasks, requests, feed.allowedTools);
   const replies = feed.replies.filter((r) => r.conversation_id === conv && !turns.turnIds.has(r.line_id));
-  // The foreground line's run from its send reply: with 个人代理 off there is no /agent/runs to name it.
+  // The foreground line's run from its send reply: with 派发任务与定时任务 off there is no /agent/runs to name it.
   const liveTurn = replies.find((r) => r.run_id != null && !r.final && !r.side);
   const turnRun = activeTurn ?? (liveTurn?.run_id != null ? { run_id: liveTurn.run_id, generation: liveTurn.generation } : null);
   const stopRun = turnRun ?? headerRun;

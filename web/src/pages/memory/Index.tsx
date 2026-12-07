@@ -12,12 +12,12 @@ export function LeftCol({ label, children }: { label: string; children: ReactNod
   );
 }
 
-/** The nameplate (operator name band): what she calls the user, the birthday and place; it is the 用户档案 category's cell. */
+/** The nameplate (operator name band): what she calls the user, the birthday and place; it is the 档案 category's cell. */
 export function Plate({ plate, selected, onClick }: { plate: PlateData | null; selected: boolean; onClick: () => void }) {
   const none = plate != null && plate.name == null;
   const fields = plate ? [plate.birthday && `生日 ${plate.birthday}`, plate.place, `共 ${plate.about} 条`].filter(Boolean).join(' │ ') : '—';
   return (
-    <button type="button" className={styles.plate} data-theme="dark" aria-pressed={selected} data-none={none || undefined} aria-label={plate?.name ? `用户档案：${plate.name}` : '用户档案'} onClick={onClick}>
+    <button type="button" className={styles.plate} data-theme="dark" aria-pressed={selected} data-none={none || undefined} aria-label={plate?.name ? `档案：${plate.name}` : '档案'} onClick={onClick}>
       <i className={styles.bar} aria-hidden="true" />
       <span className={styles.halo} aria-hidden="true" />
       <MicroLabel>You / Profile</MicroLabel>

@@ -15,7 +15,7 @@ export interface NoticeStripProps {
   time?: string | undefined;
   /** The body text, three lines at most. */
   text?: string;
-  /** Its one action (打开, 看详情). */
+  /** Its one action (打开, 查看详情). */
   one?: ReactNode;
   /** ✕, on the top right corner, on hover only. */
   close?: ReactNode;

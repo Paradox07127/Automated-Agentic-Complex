@@ -16,7 +16,7 @@ export interface BracketMeterProps {
   size?: 'mini' | 'sm' | 'md' | 'lg';
   /** 轨道宽（px），给了就不按 size 取宽 */
   width?: number;
-  /** usage 按阈值着色；level 是状态量（精神、投入），填主序列色 */
+  /** usage 按阈值着色；level 是状态量（精力、投入），填主序列色 */
   tone?: 'usage' | 'level';
   /** 凹口或参考刻度（与 value 同单位） */
   marks?: number[];
@@ -101,7 +101,7 @@ export function BracketMeter({ value, max, label, reserved = 0, size = 'md', wid
 export const BracketMeterDemos: Array<{ name: string; props: BracketMeterProps }> = [
   { name: 'usage', props: { value: 37, max: 200, reserved: 1, label: '今日截图' } },
   { name: 'high', props: { value: 10, max: 12, label: '主动发言', readout: '10/12 │ 已拦截 3' } },
-  { name: 'level', props: { value: 0.31, max: 1, tone: 'level', marks: [0.2, 0.35, 0.7], label: '精神', readout: '困 0.31', size: 'sm' } },
+  { name: 'level', props: { value: 0.31, max: 1, tone: 'level', marks: [0.2, 0.35, 0.7], label: '精力', readout: '困 0.31', size: 'sm' } },
   { name: 'disabled', props: { value: 0, max: 200, label: '今日截图', disabled: true, disabledReason: '截图未授权' } },
   { name: 'zero', props: { value: 0, max: 48, label: '后台调用', size: 'sm' } },
   { name: 'full', props: { value: 200, max: 200, label: '今日截图', size: 'lg' } },

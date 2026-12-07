@@ -221,7 +221,7 @@ export interface RunningRead {
   runs: WireRun[];
 }
 
-/** 进行中: `/sessions` with 智能体会话 on and `/agent/runs` with 个人代理 on; one that is off reads empty. */
+/** 进行中: `/sessions` with 智能体会话 on and `/agent/runs` with 派发任务与定时任务 on; one that is off reads empty. */
 export async function readRunning(on: { sessions: boolean; runs: boolean }): Promise<RunningRead> {
   const [s, r] = await Promise.all([
     on.sessions ? orNone(get<{ sessions: WireSession[] }>('/sessions'), { sessions: [] }) : { sessions: [] },

@@ -19,7 +19,7 @@ export interface DiscProps {
   urgent: readonly PendingItem[];
   /** Absent while 日报与简报 is off: nothing reads today's runs. */
   report: Report | null;
-  /** What runs now; null while neither 智能体会话 nor 个人代理 is on. */
+  /** What runs now; null while neither 智能体会话 nor 派发任务与定时任务 is on. */
   running: readonly RunItem[] | null;
   /** Each settles once agentd has answered, so the item's buttons stay off until then. */
   act: {

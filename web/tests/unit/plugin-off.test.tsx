@@ -75,7 +75,7 @@ describe('409 plugin_off', () => {
 });
 
 describe('每日简报 with 智能体会话 off', () => {
-  it('keeps 进行中 for 个人代理 with nothing about coding sessions and no 已在其他位置更新', async () => {
+  it('keeps 进行中 for 派发任务与定时任务 with nothing about coding sessions and no 已在其他位置更新', async () => {
     pluginsOn('daily_brief', 'personal_agent');
     asAgentd();
     mount(OverviewPage);
@@ -87,7 +87,7 @@ describe('每日简报 with 智能体会话 off', () => {
     expect(within(run).getByRole('button', { name: /^定时任务/ })).toBeTruthy();
   });
 
-  it('shows 进行中 as 已关闭 without 定时任务 or their reads with 个人代理 off too, and the action band has 屏幕识读 off', async () => {
+  it('shows 进行中 as 已关闭 without 定时任务 or their reads with 派发任务与定时任务 off too, and the action band has 屏幕识读 off', async () => {
     pluginsOn('daily_brief');
     const paths = asAgentd();
     mount(OverviewPage);
@@ -103,7 +103,7 @@ describe('每日简报 with 智能体会话 off', () => {
     expect(document.body.textContent).not.toContain('已在其他位置更新');
   });
 
-  it('reads neither 智能体会话 nor 个人代理 for the task desk and names no 智能体会话 on the page while both are off', async () => {
+  it('reads neither 智能体会话 nor 派发任务与定时任务 for the task desk and names no 智能体会话 on the page while both are off', async () => {
     pluginsOn('daily_brief');
     const paths = asAgentd();
     mount(OverviewPage);
@@ -118,7 +118,7 @@ describe('每日简报 with 智能体会话 off', () => {
     expect(document.body.textContent?.replace(line, '').replace(off, '')).not.toContain('智能体会话');
   });
 
-  it('reads the task desk again once 个人代理 and 智能体会话 turn on after the page read', async () => {
+  it('reads the task desk again once 派发任务与定时任务 and 智能体会话 turn on after the page read', async () => {
     pluginsOn('daily_brief');
     const paths = asAgentd(['daily_brief', 'personal_agent', 'coding_sessions']);
     mount(OverviewPage);
@@ -138,7 +138,7 @@ describe('每日简报 with 智能体会话 off', () => {
     expect(within(band).getAllByRole('button').map((b) => b.textContent?.replace(/[⌃⌥⌘].*$/, ''))).toEqual(['快速输入', '屏幕识读', '命令面板']);
   });
 
-  it('shows no error in 进行中 while agentd still has 智能体会话 and 个人代理 off after they were switched on', async () => {
+  it('shows no error in 进行中 while agentd still has 智能体会话 and 派发任务与定时任务 off after they were switched on', async () => {
     pluginsOn('daily_brief', 'personal_agent', 'coding_sessions');
     const paths = asAgentd(['daily_brief']);
     mount(OverviewPage);
@@ -150,7 +150,7 @@ describe('每日简报 with 智能体会话 off', () => {
   });
 });
 
-describe('任务页「定时」 while agentd still has 个人代理 off', () => {
+describe('任务页「定时」 while agentd still has 派发任务与定时任务 off', () => {
   it('shows no list, no error and nothing to create', async () => {
     pluginsOn('personal_agent');
     asAgentd([]);

@@ -37,7 +37,7 @@ const TAGS = 4;
 
 export const causeName = (c: StateCause) => CAUSES[c.cause] ?? c.cause;
 const shortName = (c: StateCause) => CAUSE_SHORT[c.cause] ?? causeName(c);
-export const attrName = (c: StateCause) => (c.attr === 'energy' ? '精神' : '心情');
+export const attrName = (c: StateCause) => (c.attr === 'energy' ? '精力' : '心情');
 export const signed = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`;
 
 /** The curve's value at `t`, straight between logged points. */
@@ -73,7 +73,7 @@ function hourTicks(t0: number, t1: number, step: number): number[] {
   return out;
 }
 
-/** 精神（实线）和心情（虚线）曲线、变化原因竖线和小牌，下面三条决策泳道，共用一条时间轴和一根光标；图下一行读那一刻。 */
+/** 精力（实线）和心情（虚线）曲线、变化原因竖线和小牌，下面三条决策泳道，共用一条时间轴和一根光标；图下一行读那一刻。 */
 export function StateDecisionChart(p: StateDecisionChartProps) {
   const [box, width] = useWidth<HTMLDivElement>(720);
   const CH = useCurveHeight();
@@ -272,7 +272,7 @@ function PickLine({ at, pts, causes, beats, t0, t1 }: StateDecisionChartProps & 
   if (e != null && v != null)
     parts.push(
       <span key="v" className={`${styles.m} ${styles.then}`}>
-        当时精神 <b className={styles.num}>{e.toFixed(2)}</b>，心情 <b className={styles.num}>{signed(v)}</b>
+        当时精力 <b className={styles.num}>{e.toFixed(2)}</b>，心情 <b className={styles.num}>{signed(v)}</b>
       </span>,
     );
   return (

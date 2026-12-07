@@ -61,7 +61,7 @@ test('settings: plugins.<id> rows restart the backend; they read from and write 
   assert.deepEqual(rows.map((r) => r.id), PLUGIN_IDS.map((id) => `plugins.${id}`));
   assert.ok(rows.every((r) => r.restart === 'backend' && r.kind === 'toggle' && r.group === 'plugins'));
   assert.deepEqual(rows.filter((r) => r.id === 'plugins.light_ai' || r.id === 'plugins.voice').map((r) => [r.label, r.default]),
-    [['轻量 AI（对话、记忆）', true], ['语音', true]]);
+    [['AI 对话', true], ['语音', true]]);
   const saved = settingValues({ mute: true, plugins: { screen_awareness: true }, characters: [] });
   assert.deepEqual(saved, { mute: true, 'plugins.screen_awareness': true });
   assert.equal(current(saved, null).values['plugins.screen_awareness'], true);

@@ -28,7 +28,7 @@ for (const [w, h] of [
 test('行为决策 chart: cause tags, labels and lines stay inside the chart', async ({ page }) => {
   for (const demo of ['sparse', 'default', 'disconnected']) {
     await open(page, `/diag?tab=behavior&demo=${demo}`);
-    const out = await page.locator('svg[aria-label^="精神和心情曲线"]').evaluateAll((svgs) =>
+    const out = await page.locator('svg[aria-label^="精力和心情曲线"]').evaluateAll((svgs) =>
       svgs.flatMap((svg) => {
         const r = svg.getBoundingClientRect();
         return [...svg.querySelectorAll('text, line')]

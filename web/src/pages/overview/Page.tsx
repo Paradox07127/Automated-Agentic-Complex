@@ -109,7 +109,7 @@ export function OverviewPage() {
   }, [demo, q.data, snap, setDecided, setLast]);
   const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
   const plugins = usePlugins();
-  // 在做 lists 个人代理's role tasks and 智能体会话's sessions; with both off it shows 已关闭.
+  // 在做 lists 派发任务与定时任务's role tasks and 智能体会话's sessions; with both off it shows 已关闭.
   const runningOn = plugins.personal_agent || plugins.coding_sessions;
   const schedQ = useQuery({
     queryKey: ['overview', demo, 'schedules'],

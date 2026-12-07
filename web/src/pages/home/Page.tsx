@@ -126,7 +126,7 @@ export function HomePage() {
   );
   const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
   const conn = snapshotOn ? connOf(q.data && snap.connection, q.isError) : connOf(health.data, health.isError);
-  // 在做 counts 智能体会话's sessions and 个人代理's runs.
+  // 在做 counts 智能体会话's sessions and 派发任务与定时任务's runs.
   const counts = { pending: pendingOn && q.data ? pending.length : null, ...(runningOn && { running: reads.running.data ? run.rows.length : null }) };
 
   useEffect(() => {
@@ -150,7 +150,7 @@ export function HomePage() {
       if (!r?.icon || (closed && hideOff)) return [];
       const base = { id, icon: r.icon, title: r.title, hotkey: r.hotkey };
       if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
-      // 任务 with 个人代理 off: today's runs are on 每日简报, which is on whenever this key shows.
+      // 任务 with 派发任务与定时任务 off: today's runs are on 每日简报, which is on whenever this key shows.
       if (id === 'tasks') return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
       const plugin = (r.plugin ?? r.pluginsAny?.[0])!;
       return [{ ...base, dormant: closed, onClick: () => go(switchRoute(plugin)) }];
@@ -209,7 +209,7 @@ export function HomePage() {
   const settings = routeOf('settings');
   const waiting = (counts.pending ?? 0) > 0;
   const runs = snap.day.runs;
-  // Today's runs come from the running read (个人代理's /agent/runs); without that plug-in there are none to wait for.
+  // Today's runs come from the running read (派发任务与定时任务's /agent/runs); without that plug-in there are none to wait for.
   const runsRead = !plugins.personal_agent || reads.running.data != null;
   const done = runs.filter((r) => r.ended_at != null && !FAILED.has(r.state)).length;
   const report = todayOn && q.data && runsRead ? { done, total: runs.length, running: counts.running } : null;

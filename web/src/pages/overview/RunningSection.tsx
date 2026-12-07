@@ -22,7 +22,7 @@ export interface RunningSectionProps {
   lost: boolean;
   go: Go;
   onJumpSession: (session: Session) => void;
-  /** Count of enabled schedules (`enabled === true`); undefined with 个人代理 off, which leaves out the 定时任务 link. */
+  /** Count of enabled schedules (`enabled === true`); undefined with 派发任务与定时任务 off, which leaves out the 定时任务 link. */
   schedules?: number | undefined;
 }
 

@@ -26,8 +26,8 @@ const DEG = (max: number): Slide => ({ min: -max, max, step: 0.5, format: 'degre
 const NOTIFY: Array<[string, string]> = [['sound', '卡片并提示音'], ['card', '仅显示卡片'], ['silent', '不提示']];
 
 const ROWS: Row[] = [
-  // 轻量 AI has a row but no registry entry: the 插件 group shows no switch for it.
-  ...PLUGINS.map((p): Row => [pluginKey(p.id), 'plugins', p.id === 'light_ai' ? '轻量 AI' : labelOf(pluginKey(p.id)), p.default, 'backend']),
+  // AI 对话 has a row but no registry entry: the 插件 group shows no switch for it.
+  ...PLUGINS.map((p): Row => [pluginKey(p.id), 'plugins', p.id === 'light_ai' ? 'AI 对话' : labelOf(pluginKey(p.id)), p.default, 'backend']),
   ['mute', 'speak', '静音（仅文字回复）', false, 'none'],
   ['voice_volume', 'speak', '语音音量', 1, 'none', { min: 0, max: 1, step: 0.05, format: 'percent' }],
   ['proactive', 'speak', '主动交互频率', 'balanced', 'none', [['quiet', '静默'], ['balanced', '均衡'], ['active', '高频']]],

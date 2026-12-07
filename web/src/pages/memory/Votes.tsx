@@ -245,7 +245,7 @@ function Source({ ev, onJump }: { ev: Evidence | null; onJump: (k: 'chat' | 'obs
   if (!ev)
     return (
       <Fold label="来源出处" rows={1}>
-        <span className={styles.src}>由外部接入工具写入，无对话或屏幕观察出处</span>
+        <span className={styles.src}>由外部智能体接入工具写入，无对话或屏幕观察出处</span>
       </Fold>
     );
   const chat = ev.k === 'chat';

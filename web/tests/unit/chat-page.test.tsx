@@ -148,7 +148,7 @@ describe('chat: 停止', () => {
     expect(posts.some((p) => p.path.endsWith('/cancel') && p.path.startsWith('/conversations/'))).toBe(false);
   });
 
-  it('with 个人代理 off, stops the line that is being answered by its run', async () => {
+  it('with 派发任务与定时任务 off, stops the line that is being answered by its run', async () => {
     pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'personal_agent'));
     const posts = recording([{ method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 202, body: { line_id: 'line-x', generation: 2, run_id: 'line-x' } }) }]);
     const thread = await mount();

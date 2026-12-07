@@ -43,7 +43,7 @@ function gate() {
   return { wait, open: () => act(() => open()) };
 }
 
-// 进行中 reads only with 智能体会话 and 个人代理 on.
+// 进行中 reads only with 智能体会话 and 派发任务与定时任务 on.
 beforeEach(() => pluginsOn());
 
 afterEach(() => {

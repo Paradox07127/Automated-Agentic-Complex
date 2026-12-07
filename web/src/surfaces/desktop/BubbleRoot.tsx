@@ -321,7 +321,7 @@ export function BubbleRoot() {
     main = <p className={bubble.text}>{f.title}：{f.reason}</p>;
     text = `${f.title}：${f.reason}`;
     card = f.id;
-    one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute({ page: 'tasks', sel: f.task_id }))}>看详情</Btn>;
+    one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute({ page: 'tasks', sel: f.task_id }))}>查看详情</Btn>;
     onClose = () => putCard(f.id);
     away = { key: pick, text, ms: ERROR_MS };
   } else if (broken && pick === `card:${broken.id}`) {

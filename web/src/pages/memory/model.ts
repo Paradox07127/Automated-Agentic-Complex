@@ -19,10 +19,10 @@ export function howText(f: Pick<Fact, 'source' | 'evidence'>): string {
   return f.evidence.some((r) => r.startsWith('episode:')) ? '来自屏幕观察，经您确认保留' : '由系统推断，经您确认保留';
 }
 
-/** The archive's categories over agentd's kinds (memory.py KINDS); 用户档案 is the nameplate, not a cell. */
+/** The archive's categories over agentd's kinds (memory.py KINDS); 档案 is the nameplate, not a cell. */
 export type Cat = 'about' | 'pref' | 'deal' | 'exp' | 'other';
 export const CATS: Array<{ id: Cat; label: string; en: string }> = [
-  { id: 'about', label: '用户档案', en: 'Profile' },
+  { id: 'about', label: '档案', en: 'Profile' },
   { id: 'pref', label: '偏好', en: 'Preference' },
   { id: 'deal', label: '约定', en: 'Agreement' },
   { id: 'exp', label: '经历', en: 'Experience' },

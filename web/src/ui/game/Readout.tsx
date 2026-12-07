@@ -92,7 +92,7 @@ export const ReadoutPlateDemos: Array<{ name: string; props: ReadoutPlateProps }
       eyebrow: 'STATE CURRENT',
       label: '角色现在的状态',
       cells: [
-        { label: '精神', value: '0.80', word: '很好' },
+        { label: '精力', value: '0.80', word: '很好' },
         { label: '心情', value: '+0.20', word: '平稳' },
         { label: '投入', value: '0.45', word: '一般' },
         { label: '在做', word: '坐着' },
@@ -107,7 +107,7 @@ export const ReadoutPlateDemos: Array<{ name: string; props: ReadoutPlateProps }
       label: '角色现在的状态',
       compact: true,
       cells: [
-        { label: '精神', value: '0.80', word: '很好' },
+        { label: '精力', value: '0.80', word: '很好' },
         { label: '心情', value: '+0.20', word: '平稳' },
         { label: '在做', word: '坐着' },
       ],

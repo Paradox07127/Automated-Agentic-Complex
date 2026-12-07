@@ -65,7 +65,7 @@ export interface BriefDay {
     desk: Array<BriefCount & { minutes: number | null }>;
     /** enabled 跟 switches.agent。 */
     tools: { enabled: boolean; by_name: BriefCount[]; files_changed: number; run_minutes: number; asked: number };
-    /** [unix 秒, 精神, 心情]，取值同 /character/state/history，按时间升序。 */
+    /** [unix 秒, 精力, 心情]，取值同 /character/state/history，按时间升序。 */
     mood: Array<[number, number, number]>;
     /** 她在桌面上的分钟数；没有来源时为 null。 */
     on_desk_min: number | null;
@@ -92,7 +92,7 @@ export const ITEMS: Record<BriefItemId, ItemMeta> = {
   fg: { name: '在电脑前', src: '前台使用时长（不含离开时段）', unit: '', kind: 'min', need: ['scr'] },
   say: { name: '主动发言', src: '角色主动发起交互的次数', unit: '次', need: [] },
   motion: { name: '动作播放', src: '角色在桌面上播放的动作次数', unit: '次', need: [] },
-  touch: { name: '互动触碰', src: '摸头、脸颊交互、拖动与右键轮盘', unit: '次', need: [] },
+  touch: { name: '互动触碰', src: '摸头、脸颊交互、拖动与快捷轮盘', unit: '次', need: [] },
   voice: { name: '语音输出', src: '语音合成播放总时长', unit: '', kind: 'sec', need: ['voice'] },
   mem: { name: '新增记忆', src: '写入记忆库的事实条目', unit: '条', need: [] },
   cost: { name: '模型用量费用（按记账日）', src: '对话、执行内核与记忆整理消耗', unit: '', kind: 'usd', need: [] },

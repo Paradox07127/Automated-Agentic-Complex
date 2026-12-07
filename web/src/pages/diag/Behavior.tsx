@@ -41,8 +41,8 @@ function stateCells(s: CharacterState | null, offline: boolean, compact: boolean
   const on = s?.affects_behavior ?? false;
   return [
     s?.energy != null
-      ? { label: '精神', meter: <BracketMeter value={s.energy} max={1} tone="level" size={size} marks={[0.35]} readout="" label="精神" />, value: s.energy.toFixed(2), word: word(stateWord('energy', s.labels.energy)) }
-      : { label: '精神', value: '—' },
+      ? { label: '精力', meter: <BracketMeter value={s.energy} max={1} tone="level" size={size} marks={[0.35]} readout="" label="精力" />, value: s.energy.toFixed(2), word: word(stateWord('energy', s.labels.energy)) }
+      : { label: '精力', value: '—' },
     s?.valence != null
       ? { label: '心情', meter: <BracketMeter value={s.valence} max={0.6} center={s.baseline ?? 0} size={size} readout="" label="心情" />, value: signed(s.valence), word: word(stateWord('mood', s.labels.mood)) }
       : { label: '心情', value: '—' },
@@ -67,7 +67,7 @@ function stateCells(s: CharacterState | null, offline: boolean, compact: boolean
   ];
 }
 
-/** 行为：她现在的状态，精神与心情曲线和三条决策泳道同轴，旁边列出变化原因；点原因或决策固定光标。 */
+/** 行为：她现在的状态，精力与心情曲线和三条决策泳道同轴，旁边列出变化原因；点原因或决策固定光标。 */
 export function Behavior(p: BehaviorProps) {
   const s = p.state;
   const latest = p.beats.at(-1)?.at ?? null;
@@ -96,7 +96,7 @@ export function Behavior(p: BehaviorProps) {
               <span className={styles.legend} aria-hidden="true">
                 <span>
                   <i data-k="e" />
-                  精神
+                  精力
                 </span>
                 <span>
                   <i data-k="v" />
@@ -114,7 +114,7 @@ export function Behavior(p: BehaviorProps) {
           }
         />
         <div className={styles.grid}>
-          <GameFrame title="精神与心情 │ 行为决策" micro={micro} foot={`AIC BEHAVIOR ${micro}`} label="精神与心情 │ 行为决策">
+          <GameFrame title="精力与心情 │ 行为决策" micro={micro} foot={`AIC BEHAVIOR ${micro}`} label="精力与心情 │ 行为决策">
             {p.capped != null && <span className={styles.capped}>仅显示最近 {p.capped} 条决策</span>}
             {s === undefined ? (
               <div className={styles.chartSkel}>
@@ -133,7 +133,7 @@ export function Behavior(p: BehaviorProps) {
                 noBeats={`${span}尚无行为决策 │ 角色每次选择动作时记录`}
                 pick={pick}
                 onPick={setPicked}
-                label={`精神和心情曲线，下方为同一时间轴上的行为决策（${span}）`}
+                label={`精力和心情曲线，下方为同一时间轴上的行为决策（${span}）`}
               />
             )}
           </GameFrame>

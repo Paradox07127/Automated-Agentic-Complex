@@ -31,7 +31,7 @@ async function read<T>(path: string, missing: string[]): Promise<T | null> {
 
 export async function loadPaletteIndex(): Promise<PaletteIndex> {
   const missing: string[] = [];
-  // Tasks exist only with 个人代理 on.
+  // Tasks exist only with 派发任务与定时任务 on.
   const agent = getPlugins().personal_agent;
   const [role, other, memory] = await Promise.all([
     agent ? read<{ tasks: WireTaskRow[] }>('/agent/tasks', missing) : null,

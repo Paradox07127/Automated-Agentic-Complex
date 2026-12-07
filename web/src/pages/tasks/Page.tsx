@@ -89,7 +89,7 @@ export function TasksPage() {
   const scopeGone = !!schedule?.scope_id && !!opts.data && !opts.data.scopes.some((x) => x.id === schedule.scope_id);
 
   const readError = tab === 'sched' ? sched.error : desk.list.first.error;
-  // agentd still has 个人代理 off: nothing to list and nothing to create.
+  // agentd still has 派发任务与定时任务 off: nothing to list and nothing to create.
   const off = isPluginOff(readError);
   const listError = off ? null : readError;
   const loading = state === 'loading' || (!listError && (tab === 'sched' ? sched.isPending : !desk.listReady));

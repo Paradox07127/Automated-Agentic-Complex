@@ -26,11 +26,11 @@ export type NavTarget =
       /** `pipeline` is the 管线 tab, there only in 开发者模式. */
       view?: 'about' | 'projects' | 'activity' | 'pipeline';
       ep?: string;
-      /** Fact id; opens 用户档案 (`view: 'about'`). */
+      /** Fact id; opens 档案 (`view: 'about'`). */
       sel?: string;
-      /** Source filter of 用户档案: agentd's source name or its short key. */
+      /** Source filter of 档案: agentd's source name or its short key. */
       src?: string;
-      /** Character id: 用户档案 shows only her own facts (`GET /memory?owner=`). */
+      /** Character id: 档案 shows only her own facts (`GET /memory?owner=`). */
       owner?: string;
       /** 管线: the station to open. */
       station?: 'obs' | 'interp' | 'mem' | 'store';

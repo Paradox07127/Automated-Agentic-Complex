@@ -527,7 +527,7 @@ describe('home with the plug-ins at their defaults', () => {
     for (const word of ['已连接', '读取中', '读取失败']) expect(within(clock).queryByText(word)).toBeNull();
   });
 
-  it('leaves the 任务 key out while 个人代理 and 每日简报 are off; with 每日简报 on it carries no mark and opens 每日简报; with 个人代理 on it opens 任务', async () => {
+  it('leaves the 任务 key out while 派发任务与定时任务 and 每日简报 are off; with 每日简报 on it carries no mark and opens 每日简报; with 派发任务与定时任务 on it opens 任务', async () => {
     mount();
     expect(names(await screen.findByRole('group', { name: '主要页面' }))).toEqual(LEFT('character', 'chat', 'memory'));
     cleanup();
@@ -549,7 +549,7 @@ describe('home with the plug-ins at their defaults', () => {
     expect(within(on).getByRole('button', { name: title('tasks') }).querySelector('[data-stub="PowerMark"]')).toBeNull();
   });
 
-  it('offers 派发任务 with 个人代理 on and 日报与简报 off, and opens the dispatch dialog in place', async () => {
+  it('offers 派发任务 with 派发任务与定时任务 on and 日报与简报 off, and opens the dispatch dialog in place', async () => {
     pluginsOn('personal_agent');
     mount();
     expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(noTime, [...OWNED.screen_reading, ...OWNED.screen_awareness, ...OWNED.daily_brief]));
@@ -560,7 +560,7 @@ describe('home with the plug-ins at their defaults', () => {
     expect(window.location.hash).not.toMatch(/overview/);
   });
 
-  it('adds 提醒 and the report once 日报与简报 is on, and 待处理 and 派发任务 once 个人代理 is on too', async () => {
+  it('adds 提醒 and the report once 日报与简报 is on, and 待处理 and 派发任务 once 派发任务与定时任务 is on too', async () => {
     pluginsOn('daily_brief');
     mount();
     expect(await screen.findByRole('button', { name: '提醒' })).toBeTruthy();
@@ -585,7 +585,7 @@ describe('home with the plug-ins at their defaults', () => {
     }
   });
 
-  it('the report counts no 在做 while neither 智能体会话 nor 个人代理 is on', async () => {
+  it('the report counts no 在做 while neither 智能体会话 nor 派发任务与定时任务 is on', async () => {
     pluginsOn('daily_brief');
     mount('&state=empty');
     expect((await screen.findByRole('button', { name: /^今日任务/ }, { timeout: 3000 })).textContent).not.toContain('进行中');
@@ -595,7 +595,7 @@ describe('home with the plug-ins at their defaults', () => {
     expect((await screen.findByRole('button', { name: /^今日任务/ }, { timeout: 3000 })).textContent).toContain('进行中 0');
   });
 
-  it('with 个人代理 on and 每日简报 off the disc lands on /tasks, a banner reminder on the 每日简报 switch, and the 提醒 key is left out', async () => {
+  it('with 派发任务与定时任务 on and 每日简报 off the disc lands on /tasks, a banner reminder on the 每日简报 switch, and the 提醒 key is left out', async () => {
     pluginsOn('personal_agent');
     mount();
     const disc = await screen.findByRole('region', { name: '待处理' });
@@ -611,7 +611,7 @@ describe('home with the plug-ins at their defaults', () => {
     expect(screen.queryByRole('button', { name: '提醒' })).toBeNull();
   });
 
-  it('shows pending approvals and running items when 个人代理 is on and 每日简报 is off, linking to /tasks', async () => {
+  it('shows pending approvals and running items when 派发任务与定时任务 is on and 每日简报 is off, linking to /tasks', async () => {
     pluginsOn('personal_agent');
     mount();
     const wait = await screen.findByRole('button', { name: /^待处理 / }, { timeout: 3000 });

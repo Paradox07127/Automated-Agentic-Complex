@@ -83,7 +83,7 @@ const card = (text: string) => screen.findByRole('region', { name: `待处理记
 const openAsks = async () => await waitFor(() => expect(cards()).toHaveLength(3), { timeout: 3000 });
 /** Leaves 待确认 for 全部 once the list has loaded. */
 const openAll = async () => {
-  await screen.findByRole('button', { name: /^用户档案：/ });
+  await screen.findByRole('button', { name: /^档案：/ });
   fireEvent.click(cell('全部'));
   await waitFor(() => expect(rows().length).toBeGreaterThan(0));
 };
@@ -93,7 +93,7 @@ describe('memory › 档案', () => {
     mount();
     await openAsks();
     expect(cell('待处理').getAttribute('aria-pressed')).toBe('true');
-    const plate = screen.getByRole('button', { name: '用户档案：小林' });
+    const plate = screen.getByRole('button', { name: '档案：小林' });
     expect(plate.textContent).toContain('3月2日');
     expect(plate.textContent).toContain('上海');
     for (const [label, n] of [['待处理', 3], ['全部', 18], ['偏好', 6], ['约定', 4], ['经历', 4], ['其他线索', 1]] as const) expect(cell(label).textContent).toBe(`${label}${n}`);
@@ -165,7 +165,7 @@ describe('memory › 档案', () => {
     mount();
     await openAll();
     expect(rows()).toHaveLength(18);
-    for (const g of ['用户档案', '偏好', '约定', '经历', '其他线索']) expect(screen.getByRole('group', { name: g })).toBeTruthy();
+    for (const g of ['档案', '偏好', '约定', '经历', '其他线索']) expect(screen.getByRole('group', { name: g })).toBeTruthy();
     const detail = screen.getByRole('complementary', { name: '这条记忆' });
     expect(within(detail).getByRole('region', { name: '来源出处' })).toBeTruthy();
     expect(within(detail).getByRole('img', { name: /近 14 天用到 \d+ 次/ })).toBeTruthy();
@@ -303,7 +303,7 @@ describe('memory › demos', () => {
     mount('?still=1&state=empty');
     expect(await screen.findByText('尚未记录您的相关信息')).toBeTruthy();
     expect(screen.getByRole('button', { name: /前往对话/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '用户档案' }).textContent).toContain('尚未记录您的称呼');
+    expect(screen.getByRole('button', { name: '档案' }).textContent).toContain('尚未记录您的称呼');
     expect(document.body.textContent).not.toContain('暂无');
     fireEvent.click(screen.getByRole('button', { name: /^新增/ }));
     expect(await screen.findByRole('dialog', { name: '新增一条记忆' })).toBeTruthy();

@@ -242,13 +242,13 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], 
 
 const fmt1 = (v: number | null) => (v == null ? '—' : (Math.abs(v) < 0.05 ? 0 : v).toFixed(1));
 const pair: LineSeries[] = [
-  { id: 'e', label: '精神', pts: ENERGY },
+  { id: 'e', label: '精力', pts: ENERGY },
   { id: 'm', label: '心情', pts: MOOD },
 ];
 
 export const LineChartDemos: Array<{ name: string; props: LineChartProps }> = [
-  { name: 'mono', props: { label: '精神和心情 24 小时', series: pair, t0: DAY0, t1: NOW, yMin: -0.5, yMax: 1, h: 96, fmtY: fmt1, marks: [{ t: at(9, 0), label: '起床' }, { t: at(12, 0), label: '午饭' }] } },
-  { name: 'emph', props: { label: '精神和心情 24 小时', emph: 'e', area: true, series: pair, t0: DAY0, t1: NOW, yMin: -0.5, yMax: 1, h: 96, fmtY: fmt1 } },
+  { name: 'mono', props: { label: '精力和心情 24 小时', series: pair, t0: DAY0, t1: NOW, yMin: -0.5, yMax: 1, h: 96, fmtY: fmt1, marks: [{ t: at(9, 0), label: '起床' }, { t: at(12, 0), label: '午饭' }] } },
+  { name: 'emph', props: { label: '精力和心情 24 小时', emph: 'e', area: true, series: pair, t0: DAY0, t1: NOW, yMin: -0.5, yMax: 1, h: 96, fmtY: fmt1 } },
   { name: 'limit', props: { label: '每分钟帧耗时', series: [{ id: 'f', label: '帧耗时', pts: Array.from({ length: 30 }, (_, i) => [at(14, i), 9 + ((i * 7) % 11) / 2] as Pt) }], h: 110, now: at(14, 29), limit: { v: 16.7, label: '预算 16.7 ms' }, fmtY: (v) => (v == null ? '—' : v.toFixed(1)) } },
   {
     name: 'limit-tones',

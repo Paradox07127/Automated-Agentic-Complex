@@ -12,7 +12,7 @@ export function resolveWorkRoute(plugins: Pick<PluginState, 'daily_brief' | 'per
     if (intent.kind === 'item') return { page: 'overview', sel: intent.id, focus: `item-${intent.id}` };
     return intent.kind === 'jobs' ? { page: 'overview' } : { page: 'overview', focus: intent.kind };
   }
-  // Only 每日简报 lists reminders; the tasks page takes task ids, not a pending item's, and only 个人代理 opens it.
+  // Only 每日简报 lists reminders; the tasks page takes task ids, not a pending item's, and only 派发任务与定时任务 opens it.
   if (intent.kind === 'reminders') return BRIEF_SWITCH;
   if (plugins.personal_agent) return { page: 'tasks' };
   return intent.kind === 'jobs' ? { page: 'settings', group: 'perm', item: 'plugins.personal_agent' } : BRIEF_SWITCH;

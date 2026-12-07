@@ -35,7 +35,7 @@ export interface HeadBubbleProps {
   acts?: ReactNode;
   /** ✕, on the card's top right corner, on hover only. */
   close?: ReactNode;
-  /** The one action a result or an error always shows (打开, 看详情). */
+  /** The one action a result or an error always shows (打开, 查看详情). */
   one?: ReactNode;
   /** The time line along the bottom: ms left of `total`; it pauses with `paused`. */
   timer?: { key: string; ms: number; total: number; paused: boolean } | null;

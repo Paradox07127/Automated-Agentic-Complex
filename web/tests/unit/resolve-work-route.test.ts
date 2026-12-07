@@ -25,7 +25,7 @@ describe('resolveWorkRoute', () => {
     expect(resolveWorkRoute(p, { kind: 'reminders' })).toEqual(BRIEF_SWITCH);
   });
 
-  it('with 个人代理 on and 每日简报 off opens the tasks page; reminders, which only 每日简报 lists, go to its switch', () => {
+  it('with 派发任务与定时任务 on and 每日简报 off opens the tasks page; reminders, which only 每日简报 lists, go to its switch', () => {
     const p = only('light_ai', 'personal_agent');
     expect(resolveWorkRoute(p, { kind: 'item', id: 'a1' })).toEqual({ page: 'tasks' });
     expect(resolveWorkRoute(p, { kind: 'pending' })).toEqual({ page: 'tasks' });
@@ -33,7 +33,7 @@ describe('resolveWorkRoute', () => {
     expect(resolveWorkRoute(p, { kind: 'reminders' })).toEqual(BRIEF_SWITCH);
   });
 
-  it('does not send 智能体会话 alone to the tasks page, which 个人代理 gates', () => {
+  it('does not send 智能体会话 alone to the tasks page, which 派发任务与定时任务 gates', () => {
     expect(resolveWorkRoute(only('light_ai', 'coding_sessions'), { kind: 'pending' })).toEqual(BRIEF_SWITCH);
   });
 });

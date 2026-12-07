@@ -193,7 +193,7 @@ describe('⌘K keys and reads', () => {
     expect(opts).toEqual({ severity: 'warning' });
   });
 
-  it('reads the index again after 个人代理 flips', async () => {
+  it('reads the index again after 派发任务与定时任务 flips', async () => {
     const spy = serve();
     const qc = createQueryClient();
     const open = () =>

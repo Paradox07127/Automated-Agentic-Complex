@@ -170,7 +170,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(2);
-    const sw = await screen.findByRole('switch', { name: '轻量 AI（对话、记忆）' });
+    const sw = await screen.findByRole('switch', { name: 'AI 对话' });
     await waitFor(() => expect(sw.getAttribute('aria-disabled')).toBeNull());
     fireEvent.click(sw);
     await waitFor(() => expect(saves).toEqual([{ 'plugins.light_ai': false }]));

@@ -61,7 +61,7 @@ describe('monochrome plus one emphasis', () => {
     const { container } = render(<LineChart {...props} w={400} bare />);
     const texts = [...container.querySelectorAll('svg[role="img"] text')].map((t) => t.textContent ?? '');
     expect(texts.some((t) => /^-?\d+(\.\d+)?$/.test(t))).toBe(false);
-    expect(container.textContent).toMatch(/精神 [-\d.]+/);
+    expect(container.textContent).toMatch(/精力 [-\d.]+/);
   });
 
   it('dashes only the limit line and labels it directly', () => {

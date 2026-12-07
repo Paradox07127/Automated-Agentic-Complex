@@ -43,8 +43,8 @@ describe(' 诊断 · 行为决策', () => {
     await waitFor(() => expect(plate.textContent).toContain('低落'));
     expect(plate.textContent).toContain('坐姿待机');
     expect(plate.textContent).toContain('状态影响行为 开');
-    const chart = screen.getByRole('region', { name: '精神与心情 │ 行为决策' });
-    expect(within(chart).getByRole('img', { name: /^精神和心情曲线，下方为同一时间轴上的行为决策/ })).toBeTruthy();
+    const chart = screen.getByRole('region', { name: '精力与心情 │ 行为决策' });
+    expect(within(chart).getByRole('img', { name: /^精力和心情曲线，下方为同一时间轴上的行为决策/ })).toBeTruthy();
     await waitFor(() => expect(chart.querySelector('svg')?.textContent).toContain('规则 1'));
     expect(chart.querySelector('svg')?.textContent).not.toContain('模型');
     expect(chart.querySelector('svg')?.textContent).toContain('硬规则 0');
@@ -71,10 +71,10 @@ describe(' 诊断 · 行为决策', () => {
     await click(first);
     expect(first.getAttribute('aria-pressed')).toBe('true');
     const cause = first.textContent ?? '';
-    const line = screen.getByRole('region', { name: '精神与心情 │ 行为决策' }).querySelector('[aria-live]');
+    const line = screen.getByRole('region', { name: '精力与心情 │ 行为决策' }).querySelector('[aria-live]');
     expect(cause).toContain('与你对话');
     expect(line?.textContent).toContain('与你对话');
-    expect(line?.textContent).toMatch(/当时精神 \d\.\d\d/);
+    expect(line?.textContent).toMatch(/当时精力 \d\.\d\d/);
   });
 
   it('reads the decisions from the start of today, or from 24 hours ago', async () => {

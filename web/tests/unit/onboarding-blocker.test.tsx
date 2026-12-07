@@ -87,7 +87,7 @@ describe('onboarding jumps', () => {
     install();
     mount();
     await toStep(2);
-    await screen.findByRole('switch', { name: '轻量 AI（对话、记忆）' });
+    await screen.findByRole('switch', { name: 'AI 对话' });
     expect(guide().querySelector('[data-miss]')).toBeNull();
   });
 

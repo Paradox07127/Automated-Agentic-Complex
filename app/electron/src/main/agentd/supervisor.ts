@@ -263,7 +263,7 @@ export class AgentdSupervisor {
     void probe();
   }
 
-  /** onboarding.ts `hookScript` (only with `hooks` in the plan) and `cliScript` (only with 外部接入 on) in `<support>/bin`,
+  /** onboarding.ts `hookScript` (only with `hooks` in the plan) and `cliScript` (only with 外部智能体接入 on) in `<support>/bin`,
    *  the fixed paths users' hook and MCP settings run, for this launch's agentd. */
   private writeBinScripts(): void {
     const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = launchAgentdDir(this.config);

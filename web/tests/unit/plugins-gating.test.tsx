@@ -157,7 +157,7 @@ describe('core pages with the plug-ins at their defaults', () => {
   }
   const OFF_READS = /^\/(agent\/(tasks|runs|interactions)|tasks|schedules|observation|memory\/tasks)(\/|$)/;
 
-  it('read nothing of 个人代理, 屏幕感知 or 日报与简报 on 对话 and 记忆, and 记忆 opens on 档案 with 项目 and 回顾 已关闭', async () => {
+  it('read nothing of 派发任务与定时任务, 屏幕感知 or 日报与简报 on 对话 and 记忆, and 记忆 opens on 档案 with 项目 and 回顾 已关闭', async () => {
     const paths = spyPaths();
     for (const Page of [ChatPage, MemoryPage]) {
       const root = createRootRoute({ component: Page });
@@ -168,7 +168,7 @@ describe('core pages with the plug-ins at their defaults', () => {
         </QueryClientProvider>,
       );
       if (Page === MemoryPage) {
-        await screen.findByRole('button', { name: /^用户档案/ }, { timeout: 3000 });
+        await screen.findByRole('button', { name: /^档案/ }, { timeout: 3000 });
         expect(screen.getByRole('tab', { name: /^档案/ }).getAttribute('aria-selected')).toBe('true');
         for (const [name, off] of [['项目', '每日简报'], ['回顾', '屏幕感知']] as const) {
           fireEvent.click(screen.getByRole('tab', { name }));
@@ -183,7 +183,7 @@ describe('core pages with the plug-ins at their defaults', () => {
     expect(paths.filter((p) => OFF_READS.test(p))).toEqual([]);
   });
 
-  it('switch characters without asking 个人代理 for running tasks', async () => {
+  it('switch characters without asking 派发任务与定时任务 for running tasks', async () => {
     const paths = spyPaths();
     expect(await readRunningTasks()).toEqual([]);
     expect(paths).toEqual([]);
@@ -195,15 +195,15 @@ describe('settings › the plug-in bands', () => {
 
   it('give nine plug-ins a band with a switch each in the group they affect; AI has its one 「AI 对话」 switch instead', async () => {
     const bands: Record<string, string[]> = {
-      perm: ['电脑操作', '派发任务与定时任务', '外部接入', '动作生成', '视频动捕'],
+      perm: ['电脑操作', '派发任务与定时任务', '外部智能体接入', '动作生成', '视频动捕'],
       privacy: ['屏幕感知', '屏幕识读', '智能体会话', '每日简报功能'],
-      kernel: ['轻量 AI（对话、记忆）'],
+      kernel: ['AI 对话'],
       speak: ['语音'],
     };
     for (const [group, names] of Object.entries(bands)) {
       await mount(`&group=${group}`);
       await screen.findAllByRole('switch');
-      if (group === 'kernel') await screen.findByRole('switch', { name: '轻量 AI（对话、记忆）' });
+      if (group === 'kernel') await screen.findByRole('switch', { name: 'AI 对话' });
       const shown = [...document.querySelectorAll('[data-row^="plugins."]')];
       expect(shown.map((b) => within(b as HTMLElement).getByRole('switch').getAttribute('aria-label')), group).toEqual(names);
       cleanup();

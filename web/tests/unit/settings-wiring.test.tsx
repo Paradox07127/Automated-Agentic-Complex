@@ -148,7 +148,7 @@ describe('native rows (settings.schema / read / save)', () => {
     render(<Harness d={d}><GeneralGroup /><ActGroup /><ApplyBar /></Harness>);
     await click(screen.getByRole('radio', { name: '完成：不提示' }));
     expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
-    await click(screen.getByRole('switch', { name: '外部接入' }));
+    await click(screen.getByRole('switch', { name: '外部智能体接入' }));
     expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('1 项重启后台服务后生效');
   });
 
@@ -754,7 +754,7 @@ describe('外部语音服务', () => {
 describe('AI 对话 over the AI tab', () => {
   it('holds the account and model rows under the switch and folds them into one line while it is off', async () => {
     const { unmount } = render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
-    expect(screen.getByRole('switch', { name: '轻量 AI（对话、记忆）' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'AI 对话' })).toBeTruthy();
     expect(document.querySelector('[data-row="svc"]')).not.toBeNull();
     expect(screen.getByRole('region', { name: '模型' })).toBeTruthy();
     unmount();

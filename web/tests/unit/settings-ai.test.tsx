@@ -337,7 +337,7 @@ describe('settings › AI › AI 对话', () => {
         <KernelGroup />
       </Harness>,
     );
-    const sw = () => screen.getByRole('switch', { name: '轻量 AI（对话、记忆）' });
+    const sw = () => screen.getByRole('switch', { name: 'AI 对话' });
     expect(sw().getAttribute('aria-checked')).toBe('true');
     await click(sw());
     expect(save).toHaveBeenLastCalledWith({ 'plugins.light_ai': false });

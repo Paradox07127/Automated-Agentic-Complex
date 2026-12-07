@@ -128,7 +128,7 @@ export const frontRunning = (runs: ReadonlyArray<{ run_id: string; state: string
 
 /**
  * The three reads behind the inline task, its panel and the conversation's requests (`/agent/runs` gives the live run).
- * They are 个人代理's: with it off nothing is read, `refetch` included (a query's own refetch reads even while disabled).
+ * They are 派发任务与定时任务's: with it off nothing is read, `refetch` included (a query's own refetch reads even while disabled).
  */
 export function useChatTasks(conv: string | null, enabled: boolean) {
   const agent = usePlugins().personal_agent;

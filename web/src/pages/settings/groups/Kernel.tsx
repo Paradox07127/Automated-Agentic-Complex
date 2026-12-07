@@ -83,7 +83,7 @@ function AiRow({ pi }: { pi: boolean }) {
       id={LIGHT}
       title={labelOf(LIGHT)}
       desc={checked ? '开启后，角色将正常响应对话，语音输出、记忆及主动交互也将按配置运行' : '关闭后，角色将停止回复消息且不记录新对话'}
-      info="Pi 仅依赖此开关；Codex、Claude Code 及 ACP 智能体还需同时开启外部框架桥接，选择时将自动一并开启，关闭时将同时关闭。对话内容将发送至所选内核与模型。更改后需重启后台服务生效。"
+      info="Pi 仅依赖此开关；Codex、Claude Code 及 ACP 智能体还需同时开启外部执行内核接入，选择时将自动一并开启，关闭时将同时关闭。对话内容将发送至所选内核与模型。更改后需重启后台服务生效。"
       control={<Switch checked={checked} label={labelOf(LIGHT)} disabled={!native} disabledReason="尚未读取设置" onChange={setOn} />}
     />
   );
