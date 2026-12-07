@@ -295,7 +295,7 @@ export function GameWheel({ items, center, origin, bounds, held = false, press, 
             {/* Even under the disc, then easing out to nothing past the names: no edge to see. */}
             <radialGradient id={`${uid}s`}>
               {SHADE.map(([o, a]) => (
-                <stop key={o} offset={o} stopColor="#000" stopOpacity={a} />
+                <stop key={o} offset={o} stopColor="black" stopOpacity={a} />
               ))}
             </radialGradient>
           </defs>
