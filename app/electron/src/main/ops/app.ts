@@ -2,6 +2,7 @@
 import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { SERVICE_IDS, type ShellPlatform } from '../../common/config.ts';
 import { diagnosticsText, errorCodeCounts, errorLineCounts, stateCode } from '../../common/diagnostics.ts';
@@ -72,7 +73,7 @@ export function bundleBuild(contents: string | null, platform: ShellPlatform = '
 
 export function appOps(ctx: OpsContext): Ops {
   const supportDir = () => {
-    if (ctx.config.supportDir === null) throw new BridgeFailure('failed', '未配置数据目录（配置异常）');
+    if (ctx.config.supportDir === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDirConfig'));
     return ctx.config.supportDir;
   };
   const opened = async (path: string) => {
@@ -84,7 +85,7 @@ export function appOps(ctx: OpsContext): Ops {
     // Without a coordinator both answer not_implemented.
     ...(runtime && { 'app.runtime': () => runtime.snapshot(), 'app.onRuntime': watch('app.onRuntime', runtime.events) }),
     'app.look': async () => {
-      if (!ctx.look) throw new BridgeFailure('offline', '屏幕识读不可用（配置异常）');
+      if (!ctx.look) throw new BridgeFailure('offline', i18n.t('appMain:app.lookUnavailable'));
       const r = await ctx.look();
       switch (r.kind) {
         case 'requested': return { requestId: r.requestId };
@@ -99,8 +100,8 @@ export function appOps(ctx: OpsContext): Ops {
         version: ctx.app.version, buildGit: ctx.app.buildGit ?? '', os: ctx.app.os,
         loadAverage: loadavg()[0], cores: availableParallelism(), source: ctx.config.devResources === null ? 'bundle' : 'dev',
         ...devReceipt(ctx.config.devResources),
-        hookInstallSteps: hook === '' ? [] : [{ label: '预览将修改的项', command: `${hook} --dry-run`, terminal: true },
-          { label: '确认并执行安装', command: hook, terminal: true }],
+        hookInstallSteps: hook === '' ? [] : [{ label: i18n.t('appMain:app.hookPreview'), command: `${hook} --dry-run`, terminal: true },
+          { label: i18n.t('appMain:app.hookInstall'), command: hook, terminal: true }],
       };
     },
     'app.action': async ([name]) => {
@@ -108,7 +109,7 @@ export function appOps(ctx: OpsContext): Ops {
       if (!ACTIONS.has(name)) throw new BridgeFailure('not_implemented', name);
       switch (name) {
         case 'restart_backend':
-          if (!ctx.supervisor) throw new BridgeFailure('failed', '未配置数据目录（配置异常）');
+          if (!ctx.supervisor) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDirConfig'));
           ctx.supervisor.restart();
           return null;
         case 'reveal_logs':
@@ -138,7 +139,7 @@ export function appOps(ctx: OpsContext): Ops {
         case 'test_announcement':
           if (!ctx.testCard) throw new BridgeFailure('not_implemented', name);
           if (!ctx.testCard(name === 'test_approval_card' ? 'approval' : 'announcement')) {
-            throw new BridgeFailure('failed', '桌面卡片无法显示，请先显示角色');
+            throw new BridgeFailure('failed', i18n.t('appMain:app.cardsHidden'));
           }
           return null;
         case 'quit':
@@ -147,7 +148,7 @@ export function appOps(ctx: OpsContext): Ops {
           return null;
         case 'adjust_camera':
           if (!ctx.adjustCamera) throw new BridgeFailure('not_implemented', name);
-          if (!ctx.adjustCamera()) throw new BridgeFailure('failed', '角色未显示或当前角色不支持调整镜头');
+          if (!ctx.adjustCamera()) throw new BridgeFailure('failed', i18n.t('appMain:app.cameraUnavailable'));
           return null;
         default:
           // open_onboarding
@@ -158,7 +159,7 @@ export function appOps(ctx: OpsContext): Ops {
       }
     },
     'app.openQuickInput': () => {
-      if (!ctx.openQuickInput) throw new BridgeFailure('failed', '快速输入不可用（配置异常）');
+      if (!ctx.openQuickInput) throw new BridgeFailure('failed', i18n.t('appMain:app.quickInputUnavailable'));
       ctx.openQuickInput();
       return null;
     },

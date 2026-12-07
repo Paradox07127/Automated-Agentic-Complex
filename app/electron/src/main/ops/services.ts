@@ -1,6 +1,7 @@
 // `services.*`: config.json's `services` records, and starting and stopping the processes the shell runs for them. A save
 // writes the record whole and restarts the service and agentd, whose arguments carry it.
 import { existsSync, renameSync } from 'node:fs';
+import { i18n } from '../../common/i18n.ts';
 import { serviceTokenFile } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { isServiceId, SERVICE_DEFAULTS, SERVICE_IDS, type ServiceId, serviceRecord, ServiceRecordError, type ServiceRecord } from '../../common/config.ts';
@@ -41,9 +42,10 @@ export function servicesOps(ctx: OpsContext): Ops {
     if (!read()) return { ok: false, error: 'config_unreadable' };
     const ask = record.mode === 'ssh' && record.start_script !== ''
       && (old.mode !== 'ssh' || old.start_script !== record.start_script || old.ssh_host !== record.ssh_host)
-      ? `保存后，按需启动脚本 ${record.start_script} 会经 SSH 在 ${record.ssh_host} 上执行。确定保存？`
+      ? i18n.t('appMain:services.confirmSsh', { script: record.start_script, host: record.ssh_host })
       : record.mode === 'local' && (old.mode !== 'local' || JSON.stringify(old.command) !== JSON.stringify(record.command) || old.cwd !== record.cwd)
-        ? `保存后，命令 ${record.command.join(' ')} 会在这台电脑上${record.cwd === '' ? '' : `的 ${record.cwd} 里`}执行。确定保存？`
+        ? (record.cwd === '' ? i18n.t('appMain:services.confirmLocal', { command: record.command.join(' ') })
+          : i18n.t('appMain:services.confirmLocalIn', { command: record.command.join(' '), cwd: record.cwd }))
         : null;
     if (ask !== null) {
       if (!(await ctx.confirm(ask))) return { ok: false, error: 'declined' };

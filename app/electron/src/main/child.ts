@@ -2,6 +2,7 @@
 // supervisor's; the restart backoff is common/agentd.ts `Backoff`.
 import type { ChildProcess } from 'node:child_process';
 import { closeSync, fchmodSync, fstatSync, openSync } from 'node:fs';
+import { i18n } from '../common/i18n.ts';
 
 export const running = (child: ChildProcess) => child.exitCode === null && child.signalCode === null;
 
@@ -15,7 +16,7 @@ export function spawnWithLog(logPath: string, launch: (fd: number, size: number)
     size = fstatSync(fd).size;
   } catch {
     if (fd !== -1) closeSync(fd);
-    return `无法打开日志 ${logPath}`;
+    return i18n.t('appMain:child.logUnopened', { path: logPath });
   }
   try {
     return launch(fd, size);

@@ -3,6 +3,7 @@
 // and from `app.action('open_onboarding')`. 「完成」 and 「跳过引导」 close it, 「打开主窗口」 then opens the main window at
 // 主页; the close button only closes it, so it opens again next launch.
 import type { BrowserWindow, BrowserWindowConstructorOptions, WebContents } from 'electron';
+import { i18n } from '../../common/i18n.ts';
 import type { Handler } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { ShellPlatform } from '../../common/config.ts';
@@ -100,7 +101,7 @@ export function windowOptions(area: { width: number; height: number }, platform:
   const minWidth = 900, minHeight = 560;
   return {
     width: Math.max(minWidth, Math.min(1080, area.width - FRAME)), height: Math.max(minHeight, Math.min(760, area.height - FRAME)),
-    useContentSize: true, title: '首次设置向导', resizable: true, minWidth, minHeight, maximizable: false, fullscreenable: false,
+    useContentSize: true, title: i18n.t('appMain:onboarding.title'), resizable: true, minWidth, minHeight, maximizable: false, fullscreenable: false,
     minimizable: true, closable: true, show: false,
     ...pageWindowOptions(platform),
   };

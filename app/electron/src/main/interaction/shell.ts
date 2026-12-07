@@ -1,6 +1,7 @@
 // Clicks on her and the desktop actions that act on her, as index.ts wires them: a single click claims a ritual and, with
 // `avatar_click` `quick_input`, opens 快速输入; a double click opens the sessions page; the right button goes to the
 // character menu and is recorded for the daily brief; 送礼物, 自由活动 and 临时全部点穿 from the desktop.
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { type DesktopActionPorts, giftAction, localIso, opensQuickInput, RitualTap, RITUAL, ritualFailure } from '../../common/desktop-action.ts';
 import type { Actions } from '../../common/c3.ts';
@@ -80,7 +81,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
     });
   };
 
-  const changed = () => new Error('当前角色已变更，请重新选择操作');
+  const changed = () => new Error(i18n.t('appMain:interaction.changed'));
 
   const rightClicked = (at: { x: number; y: number }, held: boolean) => {
     // Each right click on her is one `wheel`.
@@ -103,15 +104,15 @@ export function interactionShell(o: InteractionOptions): Interaction {
       claimRitual: () => claimRitual(null, null),
       gift: async () => {
         const link = o.link;
-        if (!link) throw new Error('角色渲染进程未连接（配置异常）');
+        if (!link) throw new Error(i18n.t('appMain:shared.noLink'));
         // Her list, for the character she still is.
         const character = link.currentCharacter;
         if (character === null) throw changed();
         const list = await link.actions(character);
         if (link.currentCharacter !== character || list.character !== character) throw changed();
         const gift = giftAction(list.actions);
-        if (!gift || gift.missing !== null) throw new Error(gift?.missing ?? '当前角色尚未导入原作赠礼动作');
-        if (gift.section === 'move') throw new Error('该动作不支持单独播放');
+        if (!gift || gift.missing !== null) throw new Error(gift?.missing ?? i18n.t('appMain:interaction.noGift'));
+        if (gift.section === 'move') throw new Error(i18n.t('appMain:shared.notPlayable'));
         // Played at speed 1.
         await link.playAction(character, gift.id, 1, false);
         // agentd queues the gift and has her react to it; 202 is its only success.

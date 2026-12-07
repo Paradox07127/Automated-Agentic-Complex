@@ -2,6 +2,7 @@
 // restarts the renderer; not the hot keys'. Hot keys the system refused read as none.
 import { existsSync, readdirSync, readFileSync, truncateSync, lstatSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { storedSwitches, withSwitches } from '../../common/looks.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
@@ -87,7 +88,7 @@ export function settingsOps(ctx: OpsContext): Ops {
   };
   /** The local files cleared after agentd's reset, logged with `agentdLine`. */
   const wipeLocal = (agentdLine: string): void => {
-    if (ctx.config.supportDir === null) throw new BridgeFailure('failed', '没有数据目录（配置出错）');
+    if (ctx.config.supportDir === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
     let files: number;
     try {
       files = wipeLocalFiles(ctx.config.supportDir);
@@ -195,7 +196,7 @@ export function settingsOps(ctx: OpsContext): Ops {
       saved = loadSettings(path);
     } catch {
       // Saving over an unreadable file would drop every other key.
-      return { restart: 'none', notApplied: [], error: 'config.json 读不了，没有保存' };
+      return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.configUnreadable') };
     }
     const plan = planSave(saved, ctx.loginItem.enabled(), changes, platform, refused());
     if (plan.error !== undefined) return { restart: 'none', notApplied: [], error: plan.error };
@@ -203,7 +204,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     try {
       saveSettings(path, plan.write);
     } catch (e) {
-      return { restart: 'none', notApplied: [], error: `没能写入 config.json：${e instanceof Error ? e.message : String(e)}` };
+      return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.writeFailed', { error: e instanceof Error ? e.message : String(e) }) };
     }
     // The save does not wait for the system's prompt.
     const turnedOn = Object.keys(plan.write).filter((k) => k.startsWith('plugins.') && plan.write[k] === true);
@@ -231,7 +232,7 @@ export function settingsOps(ctx: OpsContext): Ops {
         return ctx.desktopShortcut(on);
       } catch (error) {
         ctx.log(`desktop shortcut: ${String(error)}`);
-        throw new BridgeFailure('failed', '无法更改桌面快捷方式');
+        throw new BridgeFailure('failed', i18n.t('appMain:settings.shortcutFailed'));
       }
     },
     'settings.schema': () => schema(platform, ctx.glassSupported ?? true),

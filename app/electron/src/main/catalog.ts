@@ -1,6 +1,7 @@
 // Shared character library catalog and package definition loader with path-containment helpers.
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { i18n } from '../common/i18n.ts';
 import { isPackagePath } from '../common/character.ts';
 import { catalogDocumentFromObject, CatalogError, ConfigError } from '../common/config.ts';
 import { isObject } from '../common/json.ts';
@@ -76,13 +77,13 @@ export function containedPackagePath(root: string, file: string): string {
 /** Parses `text` as a JSON object; throws ConfigError on invalid JSON and `onNonObject()` when not an object. */
 export function parseJsonObject(
   text: string,
-  onNonObject: () => Error = () => new ConfigError('JSON 无效'),
+  onNonObject: () => Error = () => new ConfigError(i18n.t('appMain:catalog.invalidJson')),
 ): Record<string, unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new ConfigError('JSON 无效');
+    throw new ConfigError(i18n.t('appMain:catalog.invalidJson'));
   }
   if (!isObject(parsed)) throw onNonObject();
   return parsed;

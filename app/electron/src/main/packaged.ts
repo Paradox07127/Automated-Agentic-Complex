@@ -7,6 +7,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { i18n } from '../common/i18n.ts';
 import { componentStoreDir, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
 import { asObject } from '../common/json.ts';
 import { current } from '../common/settings.ts';
@@ -27,7 +28,7 @@ function distribution(resources: string): Distribution | null {
   try {
     m = JSON.parse(readFileSync(path, 'utf8'));
   } catch {
-    throw new ConfigError('无效的发行配置');
+    throw new ConfigError(i18n.t('appMain:packaged.invalidDistribution'));
   }
   const o = asObject(m) ?? {};
   const { id, layout, port, buildVersion } = o, defaultCharacter = o.defaultCharacter ?? null;
@@ -36,7 +37,7 @@ function distribution(resources: string): Distribution | null {
     || typeof port !== 'number' || !Number.isInteger(port) || port < 1024 || port > 65535
     || typeof buildVersion !== 'string' || !/^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$/.test(buildVersion)
     || (defaultCharacter !== null && typeof defaultCharacter !== 'string')) {
-    throw new ConfigError('无效的发行配置');
+    throw new ConfigError(i18n.t('appMain:packaged.invalidDistribution'));
   }
   return { id, port, buildVersion, defaultCharacter };
 }
@@ -181,9 +182,9 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     try {
       existing = JSON.parse(original);
     } catch {
-      throw new ConfigError(`配置文件不是有效的 JSON，未改动：${configPath}`);
+      throw new ConfigError(i18n.t('appMain:packaged.configNotJson', { path: configPath }));
     }
-    if (typeof existing !== 'object' || existing === null || Array.isArray(existing)) throw new ConfigError('发行配置不是对象');
+    if (typeof existing !== 'object' || existing === null || Array.isArray(existing)) throw new ConfigError(i18n.t('appMain:packaged.configNotObject'));
     config = existing as Record<string, unknown>;
   } else {
     config = {
@@ -205,7 +206,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
   const resolved = prepareComponents({ resources, platform, store, log: (line) => appendLog(logDir(), 'companion', line) });
   const webUI = resolved.webUI;
   if (webUI === null) {
-    throw new ConfigError(`界面组件无法使用：web-ui ${resolved.missing['web-ui']}。请重新下载完整的安装包；便携版请完整解压后再打开。`);
+    throw new ConfigError(i18n.t('appMain:packaged.webUiUnusable', { reason: resolved.missing['web-ui'] }));
   }
   const flags = pythonFlags(true, platform);
   // The components a seed library needs but lacks.
@@ -213,16 +214,16 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     .filter((id) => id.startsWith('characters.') || id === 'agentd' || id === 'runtime.python').sort();
   const seedTools = (): { agentd: string; python: string } => {
     if (seedLacking.length > 0 || resolved.agentd === null || resolved.python === null) {
-      throw new ConfigError(`发行角色库缺组件：${seedLacking.join(' ')}`);
+      throw new ConfigError(i18n.t('appMain:packaged.seedMissing', { ids: seedLacking.join(' ') }));
     }
     return { agentd: resolved.agentd, python: resolved.python };
   };
   /** Why the library at `path` cannot be read; null when it can. */
   const catalogProblem = (path: string): string | null => {
     try {
-      return readCatalog(path, platform) === null ? `角色目录不存在：${path}` : null;
+      return readCatalog(path, platform) === null ? i18n.t('appMain:packaged.catalogMissing', { path }) : null;
     } catch (e) {
-      return `角色目录无效：${e instanceof Error ? e.message : String(e)}`;
+      return i18n.t('appMain:packaged.catalogInvalid', { error: e instanceof Error ? e.message : String(e) });
     }
   };
   // Composes the `characters.` payloads into a new library at `output`; returns its `current.json`.
@@ -230,7 +231,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     const { agentd, python } = seedTools();
     const r = await ports.run(python, [...flags, join(agentd, 'character_tool.py'), 'compose', ...resolved.characters.flatMap((p) => ['--package', p]),
       ...(manifest.defaultCharacter === null ? [] : ['--default', manifest.defaultCharacter]), '--output', output]);
-    if (r.status !== 0) throw new ConfigError(`发行角色库合成失败：${r.stderr}`);
+    if (r.status !== 0) throw new ConfigError(i18n.t('appMain:packaged.composeFailed', { error: r.stderr }));
     return join(output, 'current.json');
   };
   let migrationLog: string | null = null;

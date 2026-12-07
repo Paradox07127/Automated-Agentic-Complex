@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { isObject } from '../../common/json.ts';
 import type { EventSource } from '../../common/page.ts';
@@ -112,7 +113,7 @@ export function previewOps(ctx: OpsContext): Ops {
         const parts = [];
         for (const part of ['meta', 'keys'] as const) {
           const reply = await agentd.request('GET', `${prefix}/${part}`);
-          if (reply.status !== 200) throw new BridgeFailure('failed', `生成的动作读不到了（HTTP ${reply.status}）`);
+          if (reply.status !== 200) throw new BridgeFailure('failed', i18n.t('appMain:preview.generatedGone', { status: reply.status }));
           parts.push(reply.body);
         }
         // A clip's files are never rewritten: a load still reading one clip's pair cannot get another's.

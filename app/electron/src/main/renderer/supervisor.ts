@@ -7,6 +7,7 @@ import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, rea
 import { constants } from 'node:os';
 import { join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { i18n } from '../../common/i18n.ts';
 import { Backoff, type ChildState, failedState, failureReason, launchFailure, sameState, stateText } from '../../common/agentd.ts';
 import { detailOf, type Failure, failureOf, MAX_DETAIL } from '../../common/c3.ts';
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
@@ -440,14 +441,14 @@ export class RendererSupervisor {
     const windows = this.options.platform === 'windows';
     const executable = this.config.avatarExecutable ?? (windows ? null : bundleExecutable(this.config.avatarApp));
     if (executable === null) {
-      return this.setState({ kind: 'failed', reason: windows ? 'config.json 没有 avatar_executable（Windows 上是 efw.exe 的路径）' : 'Info.plist 缺少 CFBundleExecutable' });
+      return this.setState({ kind: 'failed', reason: windows ? i18n.t('appMain:renderer.noExecutableWindows') : i18n.t('appMain:renderer.noBundleExecutable') });
     }
     this.clearStartupStatus();
     const run = join(this.config.supportDir, 'run');
     try {
       mkdirSync(run, { recursive: true });
     } catch {
-      return this.setState({ kind: 'failed', reason: '无法创建角色启动目录' });
+      return this.setState({ kind: 'failed', reason: i18n.t('appMain:renderer.runDirFailed') });
     }
     const startupPath = join(run, `startup-${randomUUID().toUpperCase()}.json`);
     this.startupPath = startupPath;

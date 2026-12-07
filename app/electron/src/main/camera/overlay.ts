@@ -2,6 +2,7 @@
 // of the screen under her foot, shown without taking the front app. Only the receiving area and the button bar the page
 // reports take the pointer; Esc and a press outside them cancel, Return finishes. Only this page gets the `camera.*` ops.
 // Frames are in the placement space (y up) unless named DIP.
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import { cameraArea, CameraMode, type CameraValue, type Framing } from '../../common/camera-model.ts';
@@ -62,7 +63,7 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
 
   protected ops(): Record<string, Handler<PageSession>> {
     const editing = (): CameraMode => {
-      if (!this.mode) throw new BridgeFailure('failed', '调整镜头已结束');
+      if (!this.mode) throw new BridgeFailure('failed', i18n.t('appMain:camera.ended'));
       return this.mode;
     };
     const numbers = (args: unknown[], n: number, what: string): number[] => {

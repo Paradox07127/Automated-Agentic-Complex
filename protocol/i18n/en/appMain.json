@@ -1,0 +1,300 @@
+{
+  "shared": {
+    "noLink": "The Operator renderer is not connected (config error)",
+    "notLinked": "The Operator renderer is not connected yet",
+    "timeout": "The Operator renderer is not responding",
+    "disconnected": "Disconnected from the Operator",
+    "motionsUnsupported": "This Operator version doesn’t support motion settings",
+    "changed": "The Operator has changed; this change was not applied",
+    "busy": "The Operator is busy with another motion",
+    "notPlayable": "This motion can’t be played on its own",
+    "notConnected": "The Operator isn’t connected yet",
+    "notConnectedConfig": "The Operator isn’t connected yet (config error)",
+    "switchingOrImporting": "The Operator is switching, or another import is still running",
+    "noSupportDir": "No data folder (config error)",
+    "noSupportDirConfig": "No data folder set up (config error)",
+    "missingComponent": "Missing component {{id}}",
+    "noLibraryDir": "No Operator folder set up",
+    "staleScan": "The scan result has expired; import again"
+  },
+  "camera": {
+    "ended": "Adjust View has ended"
+  },
+  "photo": {
+    "ended": "Take Photo has ended"
+  },
+  "resize": {
+    "ended": "Resizing has ended"
+  },
+  "pose": {
+    "titles": {
+      "stand": "Stand",
+      "akimbo": "Hands on Hips",
+      "sit": "Sit",
+      "floor": "Sit on Floor",
+      "lie": "Lie Down"
+    },
+    "noRow": "This Operator has no original motion for this pose",
+    "unsupported": "This Operator version doesn’t support poses",
+    "invalid": "The Operator doesn’t support this pose",
+    "failed": "Couldn’t switch to this pose"
+  },
+  "catalog": {
+    "invalidJson": "Invalid JSON"
+  },
+  "child": {
+    "logUnopened": "Can’t open the log {{path}}"
+  },
+  "components": {
+    "unusable": "Component can’t be used: {{component}} {{reason}}"
+  },
+  "config": {
+    "notFound": "Config file not found: {{path}}"
+  },
+  "context": {
+    "frontWindow": "Front window"
+  },
+  "desktop": {
+    "testMessage": "This is a test message",
+    "nothingPending": "Nothing to handle right now",
+    "notReady": "The desktop overlays aren’t ready yet"
+  },
+  "drop": {
+    "motionImported": "Motion imported: {{title}}",
+    "importFailed": "Import failed: {{detail}}"
+  },
+  "preparing": {
+    "line": "Preparing Operator resources…",
+    "progress": "Preparing Operator resources ({{done}}/{{total}})…"
+  },
+  "missing": {
+    "stillRunning": "The tray menu and the background service are still running.",
+    "bootstrapFailed": "Startup Preparation Failed",
+    "webUi": "Interface Component Missing",
+    "webUiText": "This app is missing its interface files. Download the full installer again; for the portable version, extract all of it before opening.",
+    "webDist": "Interface Files Missing",
+    "webDistText": "{{path}} not found. Run npm --prefix web run build first, then open the main window again."
+  },
+  "dialog": {
+    "cancel": "Cancel",
+    "ok": "OK",
+    "confirm": "Confirm"
+  },
+  "picker": {
+    "choose": "Choose",
+    "folders": {
+      "scope_root": "Choose a folder the Operator can read",
+      "scope_output": "Choose a folder the Operator writes its output to",
+      "session_cwd": "Choose the session’s working folder",
+      "voice_base": "Choose the folder that holds the base model files"
+    },
+    "folder": "Choose a folder",
+    "scopeFile": "Choose a file the Operator can read (text, Office documents, images)",
+    "files": "Files",
+    "mocapVideo": "Choose a video file for motion capture",
+    "video": "Video",
+    "runtime": "Choose the Operator runtime’s executable",
+    "package": "Choose an .endfield-character Operator Pack, a folder containing character.json, or the character.json in an Operator folder",
+    "packageFilter": "Operator Pack"
+  },
+  "capture": {
+    "saved": "Screenshot Saved"
+  },
+  "interaction": {
+    "changed": "The Operator has changed; choose the action again",
+    "noGift": "This Operator has no original gift motion imported yet"
+  },
+  "onboarding": {
+    "title": "First-Time Setup"
+  },
+  "app": {
+    "lookUnavailable": "Read My Screen is unavailable (config error)",
+    "hookPreview": "Preview Changes",
+    "hookInstall": "Confirm and Install",
+    "cardsHidden": "Desktop cards can’t be shown; show the Operator first",
+    "cameraUnavailable": "The Operator is hidden or doesn’t support Adjust View",
+    "quickInputUnavailable": "Quick Input is unavailable (config error)"
+  },
+  "avatar": {
+    "linkLost": "The connection to the Operator dropped",
+    "notConnectedNow": "The Operator isn’t connected",
+    "overridesNotStored": "Couldn’t save the motion settings: {{error}}"
+  },
+  "character": {
+    "noLibrary": "No Operator library folder set up",
+    "importMotion": "Import Motions",
+    "chooseBgm": "Choose Background Music",
+    "chooseBgmMessage": "Optional: audio to play with the motion. Cancel to import without background music",
+    "cleanupUnconfirmed": "The background service isn’t connected or didn’t confirm the cleanup",
+    "importPacks": "Import Operators",
+    "importPacksMessage": "Choose an .endfield-character Operator Pack, the character.json in an Operator folder, a folder containing character.json, or a folder holding several Operators; you can pick more than one",
+    "noPacks": "No Operator Pack at the chosen location",
+    "packProgress": "{{index}} of {{total}}: {{name}}",
+    "importFailed": "Operator Pack import failed: {{error}}",
+    "noStateDir": "The background service’s data folder isn’t set up",
+    "rescanBeforeRemove": "Reload the Operator folder before removing it",
+    "confirmRemoveDamaged": "Remove the damaged Operator Pack {{id}}?\nOnly this Operator Pack is removed; memory, state and sessions are kept. You can also cancel and import it again.",
+    "noRoster": "The Operator tool returned no valid removal list",
+    "exportFailed": "Operator Pack export failed: {{error}}",
+    "exportPack": "Export Operator Pack",
+    "motionFiles": "Choose VMD, BVH, glTF/GLB, VRMA or FBX motion files, or a ZIP archive with VMD files; you can pick more than one",
+    "importOutfit": "Import Appearance Mod",
+    "importOutfitMessage": "Choose an appearance folder containing mod.ini (imported to this computer only)",
+    "expressionsFailed": "Couldn’t read the expressions: {{error}}",
+    "importVoice": "Import Voice Style Pack",
+    "importVoiceMessage": "Choose an .endfield-voice Voice Style Pack",
+    "importMmd": "Import MMD Dance",
+    "importMmdMessage": "Choose an MMD project folder, a ZIP archive, or VMD and audio files; you can pick more than one",
+    "chooseAudio": "Choose Audio",
+    "chooseAudioMessage": "Choose the audio file to play in sync with this dance"
+  },
+  "files": {
+    "exportWithText": "Export this turn with its content? The file holds the full original messages and lines and is saved only where you choose"
+  },
+  "jump": {
+    "cantStart": "Can’t start {{file}}",
+    "timedOut": "Timed out",
+    "exitCode": "Exit code {{code}}",
+    "helperFailed": "The system helper couldn’t finish {{op}} ({{code}})",
+    "noTmux": "tmux not found",
+    "tmuxError": "tmux error: {{error}}",
+    "tmuxNoClient": "The tmux session has no terminal attached",
+    "tmuxSwitchFailed": "tmux couldn’t switch: {{error}}",
+    "noCli": "{{name}} command-line tool not found",
+    "switchFailed": "{{name}} couldn’t switch: {{error}}",
+    "notActivated": "Switched the {{name}} pane, but couldn’t bring {{name}} to the front",
+    "notRunning": "{{name}} is not running",
+    "automation": "Allow Agentic Complex to control {{name}} in System Settings",
+    "appError": "{{name}} error: {{error}}",
+    "sessionNotFoundIn": "This session wasn’t found in {{name}}",
+    "desktopActivated": "This session wasn’t found in Desktop; brought Desktop to the front",
+    "tmuxNoTerminal": "Switched the tmux pane, but found no terminal around it",
+    "noApp": "No app found for process {{pid}}"
+  },
+  "observation": {
+    "notObject": "The background service’s reply is not an object"
+  },
+  "open": {
+    "artifactGone": "The file may have been moved, deleted or replaced. Ask the Operator to check the result again.",
+    "notFound": "File or folder not found",
+    "backendDown": "The background service isn’t responding, so you can’t jump there now",
+    "noSession": "Session not found",
+    "noJump": "There’s no way to jump to this session",
+    "confirmRun": "Run this command in the terminal?\n\n{{command}}",
+    "terminalError": "Terminal error: {{error}}",
+    "terminalAutomation": "Allow Agentic Complex to control Terminal in System Settings",
+    "macTerminalError": "Terminal error: {{error}}"
+  },
+  "permissions": {
+    "openFailed": "Can’t open System Settings"
+  },
+  "preview": {
+    "generatedGone": "Can’t read the generated motion anymore (HTTP {{status}})",
+    "notPreviewable": "This motion can’t be previewed on its own"
+  },
+  "services": {
+    "confirmSsh": "Once saved, the on-demand start script {{script}} runs on {{host}} over SSH. Save?",
+    "confirmLocal": "Once saved, the command {{command}} runs on this computer. Save?",
+    "confirmLocalIn": "Once saved, the command {{command}} runs on this computer in {{cwd}}. Save?",
+    "portInUse": "Port {{port}} is in use",
+    "cwdMissing": "Working folder doesn’t exist: {{cwd}}"
+  },
+  "settings": {
+    "configUnreadable": "Can’t read config.json; nothing was saved",
+    "writeFailed": "Couldn’t write config.json: {{error}}",
+    "shortcutFailed": "Can’t change the desktop shortcut"
+  },
+  "packaged": {
+    "invalidDistribution": "Invalid distribution config",
+    "configNotJson": "The config file is not valid JSON and was left unchanged: {{path}}",
+    "configNotObject": "The distribution config is not an object",
+    "webUiUnusable": "The interface component can’t be used: web-ui {{reason}}. Download the full installer again; for the portable version, extract all of it before opening.",
+    "seedMissing": "The bundled Operator library is missing components: {{ids}}",
+    "catalogMissing": "The Operator folder doesn’t exist: {{path}}",
+    "catalogInvalid": "Invalid Operator folder: {{error}}",
+    "composeFailed": "Couldn’t build the bundled Operator library: {{error}}"
+  },
+  "link": {
+    "missing": "This motion is missing its resource files",
+    "unknownAction": "The Operator doesn’t have this motion",
+    "switching": "Switching Operators",
+    "modUnsupported": "This Operator version doesn’t support appearance mod settings",
+    "modBusy": "Switching Operators; try again shortly",
+    "modRefused": "The Operator didn’t apply these appearance mod settings (the current appearance may have no switch table)",
+    "overridesTooLarge": "Too many changes for one transfer; nothing was applied",
+    "overridesBusy": "Switching Operators, or the motions are still loading; try again shortly",
+    "overridesRefused": "The Operator didn’t accept these motion settings",
+    "socketPathTooLong": "Socket path is longer than {{max}} bytes: {{path}}",
+    "socketDirUnsafe": "The socket folder is not a plain folder of this user: {{dir}}",
+    "listTooLong": "This Operator’s motion list is too long to read",
+    "notSaved": "Switching Operators; the settings weren’t saved",
+    "notPlaying": "No motion is playing",
+    "notDone": "The Operator didn’t carry out this action",
+    "dragged": "The Operator is being dragged",
+    "loading": "The Operator’s motions are still loading; try again shortly"
+  },
+  "looks": {
+    "agentdUnset": "agentd is not set up",
+    "noAppearance": "The Operator doesn’t have this appearance",
+    "appearanceBusy": "The Operator isn’t connected, or is switching appearance",
+    "appearanceFailed": "Appearance switch failed: {{reason}}",
+    "loadFailed": "loading failed",
+    "noLayers": "This Operator has no layers to hide",
+    "noLayer": "This Operator doesn’t have this layer",
+    "layersBusy": "The Operator isn’t connected, or is switching outfit layers",
+    "layersFailed": "Outfit layer switch failed: {{reason}}"
+  },
+  "renderer": {
+    "noExecutableWindows": "config.json has no avatar_executable (on Windows, the path of efw.exe)",
+    "noBundleExecutable": "Info.plist lacks CFBundleExecutable",
+    "runDirFailed": "Can’t create the Operator’s startup folder"
+  },
+  "role": {
+    "checkUnfinished": "The Operator Pack startup check didn’t finish",
+    "checkMismatch": "The Operator Pack startup check returned a different Operator"
+  },
+  "updater": {
+    "checkFailed": "Update Check Failed",
+    "ok": "OK",
+    "upToDate": "You’re Up to Date",
+    "found": "Version {{version}} Is Available",
+    "download": "Download",
+    "later": "Later",
+    "downloadFailed": "Update Download Failed",
+    "downloaded": "Version {{version}} Downloaded",
+    "restartNow": "Restart and Update",
+    "nextLaunch": "Update Next Time",
+    "applyFailed": "Update Failed"
+  },
+  "control": {
+    "targetUpdatedCheck": "The target has changed; check the current window and choose permissions again",
+    "confirming": "Confirming {{permission}}…",
+    "targetChanged": "The target has changed; have the session observe again",
+    "revokedByStop": "A later Stop withdrew this permission request",
+    "grantedPaused": "Permissions updated; click Continue to resume.",
+    "granted": "Permissions updated.",
+    "expired": "The permission has expired; start the task again.",
+    "windowChanged": "The window has changed; start the task again and grant permission.",
+    "tookOver": "You took over the input; click Continue again.",
+    "resumed": "Resumed; the window is observed again first.",
+    "cancelled": "Task canceled",
+    "failed": "The desktop tool couldn’t finish",
+    "observing": "Reading a short summary of the permitted window’s controls",
+    "observed_one": "Returned {{count}} control; actions apply to this observation only",
+    "observed_other": "Returned {{count}} controls; actions apply to this observation only",
+    "executing": "Running {{action}} (your own input can take over and stop it at any time)",
+    "actConfirmed": "Result read back and confirmed; observe again before the next action",
+    "actSent": "Action sent; the result is unverified, so observe again to check",
+    "verifying": "Reading the control’s state to check the result",
+    "verified": "Read back and confirmed the expected result",
+    "unsatisfied": "The current reading doesn’t match the expectation; the action was not replayed",
+    "targetUpdated": "The target has changed; choose permissions again",
+    "stopped": "Task stopped",
+    "revoked": "Permission withdrawn; the other choices stay as they are.",
+    "chipWindow": "Window {{id}}",
+    "chipSession": "Session {{id}}",
+    "chipDuration": "10 min",
+    "grantUsed": "This action’s permission is used up or has expired; allow it again",
+    "taskExpired": "This task’s permission has expired"
+  }
+}

@@ -3,6 +3,7 @@
 // `logs.errors`: 诊断's 错误 panel, the same way over error.jsonl and agentd-error.jsonl.
 import { closeSync, openSync, readSync, type Stats, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { ERROR_FILES, isLogSource, LOG_SOURCES, type LogLine, type LogSourceId, parseLog, type RawLine } from '../../common/log-line.ts';
 import { logPath, webLogs } from '../log.ts';
@@ -50,7 +51,7 @@ function readLines(path: string, start: number, end: number, skipFirst: boolean)
 export function logsOps(ctx: OpsContext): Ops {
   const supportDir = () => {
     const support = ctx.config.supportDir;
-    if (support === null) throw new BridgeFailure('failed', '没有数据目录（配置出错）');
+    if (support === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
     return support;
   };
   // An `agentd` source has no file without agentd's state dir.

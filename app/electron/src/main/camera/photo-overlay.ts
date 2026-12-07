@@ -2,6 +2,7 @@
 // without taking the front app. Only the bar the page reports takes the pointer; Esc and a press outside it close it. While it
 // is open her renderer holds the photo state (C3 `set_render.photo`). Only this page gets the `photo.*` ops.
 // Frames are in the placement space (y up) unless named DIP or page.
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import { placementToCss } from '../../common/desktop-layout.ts';
@@ -68,7 +69,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
 
   protected ops(): Record<string, Handler<PageSession>> {
     const opened = () => {
-      if (!this.state) throw new BridgeFailure('failed', '拍照已结束');
+      if (!this.state) throw new BridgeFailure('failed', i18n.t('appMain:photo.ended'));
     };
     return {
       'photo.onState': watch('photo.onState', this.states),

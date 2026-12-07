@@ -1,5 +1,6 @@
 // The screen context capturer as index.ts starts it: its ports over agentd's client, the blacklist file and config.json.
 import { randomUUID } from 'node:crypto';
+import { i18n } from '../../common/i18n.ts';
 import type { AttentionSample } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import {
@@ -74,7 +75,7 @@ export function agentdLook(agentd: Pick<AgentdApi, 'json'>, log: (line: string) 
 /** A look agentd took puts 已识读 on the desktop stack, when there is one. */
 export function lookReceipt(stack: () => { addLookReceipt(title: string): void } | null): (title: string | null, result: LookResult) => void {
   return (title, result) => {
-    if (result.kind === 'requested') stack()?.addLookReceipt(title ?? '前台窗口');
+    if (result.kind === 'requested') stack()?.addLookReceipt(title ?? i18n.t('appMain:context.frontWindow'));
   };
 }
 

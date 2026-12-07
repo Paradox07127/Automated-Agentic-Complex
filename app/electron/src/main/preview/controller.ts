@@ -1,5 +1,6 @@
 // `avatar.preview.*` over the main window's preview: the current character, playing the
 // first archive clip of the action, a generated clip or her idle, with the expression picked for her.
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Reply } from '../../common/bridge.ts';
 import { knownFailure } from '../../common/agentd.ts';
 import type { ErrorInput } from '../../common/error-record.ts';
@@ -138,7 +139,7 @@ export class PreviewController implements PreviewHost {
     let clip: string | null = null;
     if (action !== null) {
       const found = library.clips.find((c) => c.actionID === action);
-      if (!found) throw hostError('这个动作不能单独预览');
+      if (!found) throw hostError(i18n.t('appMain:preview.notPreviewable'));
       if (generated === null) clip = found.clip;
     }
     // The desktop's mod settings and render arguments as of now, so the preview draws her the same; the page shows again when

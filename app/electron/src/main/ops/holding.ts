@@ -1,5 +1,6 @@
 // A tool run that rewrites the current character's package: the
 // switch is held while it runs, then the renderer restarts on the new package. `avatar.motionChain.apply` and the import ops.
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { AvatarHost } from './avatar.ts';
@@ -32,8 +33,8 @@ export async function reloadAvatar(ctx: { switcher?: { readonly busy: boolean } 
 export async function holdingMotions<T>(link: AvatarHost, sw: NonNullable<OpsContext['switcher']>,
   body: (character: string) => Promise<T>): Promise<T> {
   const character = link.currentCharacter;
-  if (character === null) throw new BridgeFailure('internal', '角色还没连上');
-  if (sw.busy || sw.held) throw new BridgeFailure('busy', '角色正在切换，或另一个导入还没完成');
+  if (character === null) throw new BridgeFailure('internal', i18n.t('appMain:shared.notConnected'));
+  if (sw.busy || sw.held) throw new BridgeFailure('busy', i18n.t('appMain:shared.switchingOrImporting'));
   sw.held = true;
   try {
     return await body(character);

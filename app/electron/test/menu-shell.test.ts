@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ObservationState } from '../src/common/desktop-action.ts';
+import { i18n } from '../src/common/i18n.ts';
 import { RecentAnnouncements } from '../src/common/recent-announcements.ts';
 import type { MenuBarIconState } from '../src/common/menus.ts';
 import type { SwitchOutcome } from '../src/common/switch.ts';
@@ -110,8 +111,19 @@ test('a character pick that fails says why on the stack; one that switched or wa
     ['switch birch', 'notice switch-failed 没能切换到 示例乙：角色渲染进程尚未连接']);
   assert.deepEqual(await pick({ kind: 'noAvatar' }), ['switch birch', 'notice switch-failed 没能切换到 示例乙：角色渲染进程尚未连接']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'prepare', reason: 'unknown_character' }),
-    ['switch birch', 'notice switch-failed 没能切换到 示例乙']);
+    ['switch birch', 'notice switch-failed 没能切换到 示例乙：角色库里没有这个角色']);
+  assert.deepEqual(await pick({ kind: 'failed', stage: 'prepare', reason: 'not_in_table' }), ['switch birch', 'notice switch-failed 没能切换到 示例乙']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'commit', reason: '' }), ['switch birch', 'notice switch-failed 没能切换到 示例乙']);
+});
+
+test('a failed pick says the failure code in the display language', async (t) => {
+  t.after(() => i18n.changeLanguage('zh-Hans'));
+  await i18n.changeLanguage('en');
+  const h = setup();
+  h.outcome.next = { kind: 'failed', stage: 'prepare', reason: 'unknown_character' };
+  h.menus.ports().switchCharacter!('birch');
+  await settle();
+  assert.deepEqual(h.calls, ['switch birch', 'notice switch-failed Could not switch to 示例乙: This Operator isn’t in the Operator library']);
 });
 
 test('自由活动 and 半身 from the menu that were not saved are logged; 调整镜头 begins camera mode', async () => {

@@ -34,6 +34,7 @@ const NEUTRAL = new Set(['issue 编号', '//', 'Delivery //', 'PlanNN', '内部�
 
 /** Source (relative to web/) whose on-screen text has moved to protocol/i18n. */
 export const MIGRATED = [
+  '../app/electron/src/main',
   '../app/electron/src/main/menus',
   '../app/electron/src/common',
   'src/shell',
@@ -116,6 +117,12 @@ const UNMIGRATED = [
   'src/pages/character/modSettingsTable.ts',
   'src/pages/character/profileLabels.ts',
   'src/pages/character/voiceSamples.ts',
+  // The shell's tool errors the agent reads, log lines, a code compared as text, and a regex the scanner misreads.
+  '../app/electron/src/main/control/host.ts',
+  '../app/electron/src/main/packaged.ts',
+  '../app/electron/src/main/platform/windows-installation.ts',
+  '../app/electron/src/main/preview/pipe.ts',
+  '../app/electron/src/main/platform/index.ts',
 ];
 
 /** Key-cap tokens the shell and the page exchange, not text. */

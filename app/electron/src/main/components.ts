@@ -1,6 +1,7 @@
 // The C11 files on disk: finding each component's payload and entrypoints, and the config.json fields a packaged launch writes.
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
+import { i18n } from '../common/i18n.ts';
 import {
   ComponentFailure, type ComponentPlatform, componentPlatform, dropUnmet, isVersion, type LockEntry, type Manifest, parseLock, parseManifest,
   type Reason,
@@ -214,7 +215,7 @@ export function prepareComponents(options: { resources: string; platform: ShellP
       store === undefined ? undefined : { dir: store, installed: installed! });
   } catch (e) {
     if (!(e instanceof ComponentFailure)) throw e;
-    throw new ConfigError(`组件无法使用：${e.component ?? 'composition.lock.json'} ${e.reason}`);
+    throw new ConfigError(i18n.t('appMain:components.unusable', { component: e.component ?? 'composition.lock.json', reason: e.reason }));
   }
   for (const miss of resolved.unused) log(`component ${miss.id} ${miss.version} in ${store} not used: ${miss.reason}`);
   const missing: Record<string, Reason> = {};

@@ -5,6 +5,7 @@
 import { chmodSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs';
 import { createServer, connect, type Server, type Socket } from 'node:net';
 import { dirname } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
   type ActionPlayed, type Actions, type AvatarHello, avatarHello, type BodyAction, type BodyState, type Box, boxContains, type C3Message,
@@ -79,30 +80,28 @@ export class ActionFailure extends Error {
   }
 }
 
-const REJECTED: Record<string, string> = {
-  missing: '该动作缺少资源文件', unknown_action: '角色无此动作', not_playable: '该动作不支持单独播放', busy: '角色正在执行其他动作',
+const rejectedText = (reason: string): string => {
+  switch (reason) {
+    case 'missing': return i18n.t('appMain:link.missing');
+    case 'unknown_action': return i18n.t('appMain:link.unknownAction');
+    case 'not_playable': return i18n.t('appMain:shared.notPlayable');
+    case 'busy': return i18n.t('appMain:shared.busy');
+    default: return i18n.t('appMain:link.switching');
+  }
 };
-const rejected = (reason: string) => new ActionFailure(reason, REJECTED[reason] ?? '正在切换角色');
-const unsupported = () => new ActionFailure('not_implemented', '当前版本角色不支持动作设置');
-const disconnected = () => new ActionFailure('failed', '角色连接已断开');
-const timedOut = () => new ActionFailure('failed', '角色渲染进程无响应');
-
-/** The mod settings failures' texts. */
-const MOD_FAILURES: Record<string, string> = { unsupported: '当前版本角色不支持外观模组设置', busy: '正在切换角色，请稍后再试',
-  refused: '角色未应用该组外观模组设置（当前外观可能不含开关表）' };
+const rejected = (reason: string) => new ActionFailure(reason, rejectedText(reason));
+const unsupported = () => new ActionFailure('not_implemented', i18n.t('appMain:shared.motionsUnsupported'));
+const disconnected = () => new ActionFailure('failed', i18n.t('appMain:shared.disconnected'));
+const timedOut = () => new ActionFailure('failed', i18n.t('appMain:shared.timeout'));
 
 /** A `set_mod_settings` she refused; `ack` is her ack's error. */
 class ModRefusal extends ActionFailure {
   readonly ack: string;
   constructor(ack: string) {
-    super('failed', MOD_FAILURES[ack === 'busy' ? 'busy' : 'refused']!);
+    super('failed', ack === 'busy' ? i18n.t('appMain:link.modBusy') : i18n.t('appMain:link.modRefused'));
     this.ack = ack;
   }
 }
-
-/** The motion override failures' texts. */
-const OVERRIDE_FAILURES = { unsupported: '当前版本角色不支持动作设置', tooLarge: '变更项过多，超出单次传输限制，未能生效',
-  busy: '正在切换角色或动作尚未加载完成，请稍后再试', refused: '角色未接受该动作设置' };
 
 /** Timing in seconds. Retry a busy user play every `playRetry` for up to `playBusy`. */
 export const LINK_TIMING = { tick: 0.1, ack: 2, reply: 2, playStart: 35, relink: 20, reconnect: 0.5, floodLines: 2000, character: 20,
@@ -449,12 +448,12 @@ export class HostLink {
 
   private async listen(): Promise<void> {
     const path = this.options.path;
-    if (Buffer.byteLength(path) > MAX_SOCKET_PATH) throw new Error(`socket 路径超过 ${MAX_SOCKET_PATH} 字节：${path}`);
+    if (Buffer.byteLength(path) > MAX_SOCKET_PATH) throw new Error(i18n.t('appMain:link.socketPathTooLong', { max: MAX_SOCKET_PATH, path }));
     const dir = dirname(path);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     // A symlinked or foreign socket directory would let another user reach or replace the socket.
     const st = lstatSync(dir);
-    if (!st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(`socket 目录不是本用户的普通目录：${dir}`);
+    if (!st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(i18n.t('appMain:link.socketDirUnsafe', { dir }));
     if ((st.mode & 0o077) !== 0) chmodSync(dir, 0o700);
     try { unlinkSync(path); } catch { /* no stale socket */ }
     const server = createServer((socket) => this.accept(socket));
@@ -1132,7 +1131,7 @@ export class HostLink {
       }
       this.overrideRequests.delete(req);
       this.options.log(`ack failed type=set_motion_overrides req=${req} error=${error}`);
-      return overrides.reject(new ActionFailure('failed', error === 'busy' ? OVERRIDE_FAILURES.busy : OVERRIDE_FAILURES.refused));
+      return overrides.reject(new ActionFailure('failed', error === 'busy' ? i18n.t('appMain:link.overridesBusy') : i18n.t('appMain:link.overridesRefused')));
     }
     const capture = this.captures.get(req);
     if (capture && !capture.acked) {
@@ -1333,7 +1332,7 @@ export class HostLink {
           w.notReady = true;
         } else {
           this.listWaiters.delete(w);
-          w.reject(new ActionFailure('failed', m.error === 'too_large' ? '当前角色的动作列表过长，无法读取' : '正在切换角色，设置未保存'));
+          w.reject(new ActionFailure('failed', m.error === 'too_large' ? i18n.t('appMain:link.listTooLong') : i18n.t('appMain:link.notSaved')));
         }
       }
       return;
@@ -1390,15 +1389,15 @@ export class HostLink {
   controlAction(op: TransportOp, at?: number): Promise<void> {
     const c = this.listing('action_transport');
     if (c === null) return Promise.reject(unsupported());
-    if (this.playing === null) return Promise.reject(new ActionFailure('not_playing', '当前没有正在播放的动作'));
+    if (this.playing === null) return Promise.reject(new ActionFailure('not_playing', i18n.t('appMain:link.notPlaying')));
     const m: C3Message = { v: 1, type: 'control_action', play_id: this.playing, op };
     if (op === 'seek') m.at_s = at;
     return new Promise((resolve, reject) => {
-      const refused = new ActionFailure('failed', '角色未执行该操作');
+      const refused = new ActionFailure('failed', i18n.t('appMain:link.notDone'));
       const sent = this.command(c, m, (r) => {
         if (r.ok) return resolve();
         reject(r.reason === 'timeout' ? timedOut() : r.reason === 'disconnected' ? disconnected()
-          : r.reason === 'busy' ? new ActionFailure('busy', '角色正在被拖动') : refused);
+          : r.reason === 'busy' ? new ActionFailure('busy', i18n.t('appMain:link.dragged')) : refused);
       });
       if (!sent) reject(refused);
     });
@@ -1414,7 +1413,7 @@ export class HostLink {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         if (!this.listWaiters.delete(w)) return;
-        reject(w.notReady ? new ActionFailure('not_ready', '角色动作仍在加载，请稍后再试') : timedOut());
+        reject(w.notReady ? new ActionFailure('not_ready', i18n.t('appMain:link.loading')) : timedOut());
       }, LINK_TIMING.reply * 1000);
       const w = { character, notReady: false, resolve: (a: Actions) => { clearTimeout(timer); resolve(a); },
         reject: (e: Error) => { clearTimeout(timer); reject(e); } };
@@ -1545,7 +1544,7 @@ export class HostLink {
   setModSettings(character: string, appearance: string, values: ModValues): Promise<ModReceipt> {
     const c = this.conn;
     if (c?.hello == null || !c.capabilities.includes('mod_settings')) {
-      return Promise.reject(new ActionFailure('failed', MOD_FAILURES.unsupported!));
+      return Promise.reject(new ActionFailure('failed', i18n.t('appMain:link.modUnsupported')));
     }
     return this.sendModSettings(c, character, appearance, values);
   }
@@ -1722,14 +1721,14 @@ export class HostLink {
   setMotionOverrides(character: string, overrides: MotionOverrides): Promise<MotionOverridesReceipt> {
     const c = this.listing('motion_overrides');
     if (c === null || !c.capabilities.includes('actions')) {
-      return Promise.reject(new ActionFailure('failed', OVERRIDE_FAILURES.unsupported));
+      return Promise.reject(new ActionFailure('failed', i18n.t('appMain:shared.motionsUnsupported')));
     }
     const req = c.nextReq;
     const m: C3Message = { v: 1, type: 'set_motion_overrides', req, character, chains: overrides.chains, pools: overrides.pools,
       blend_in: overrides.blend_in };
     if (Buffer.byteLength(JSON.stringify(m)) + 1 > MAX_LINE) {
       this.options.log(`set_motion_overrides character=${character} not sent: over ${MAX_LINE} bytes`);
-      return Promise.reject(new ActionFailure('failed', OVERRIDE_FAILURES.tooLarge));
+      return Promise.reject(new ActionFailure('failed', i18n.t('appMain:link.overridesTooLarge')));
     }
     c.nextReq += 1;
     return new Promise((resolve, reject) => {

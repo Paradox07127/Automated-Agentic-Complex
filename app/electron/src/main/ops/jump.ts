@@ -5,12 +5,13 @@ import { spawn } from 'node:child_process';
 import { accessSync, constants, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { extname, join, win32 } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import type { JumpPlan } from '../../common/session-jump.ts';
 import type { HelperError, HelperReply } from '../helper/client.ts';
 import { windowsFolders } from '../platform/index.ts';
 import type { OpsContext } from './context.ts';
 
-export const JUMPED = '已跳转';
+export const JUMPED = 'jumped';
 const DESKTOP_BUNDLE = 'com.anthropic.claudefordesktop';
 
 /** stdout on exit 0, otherwise the first line of stderr or the exit reason. */
@@ -38,14 +39,14 @@ function run(file: string, args: string[], limit: number | null = 5000): Promise
     child.stderr.on('data', (b: Buffer) => err.push(b));
     child.once('error', () => {
       clearTimeout(timer);
-      resolve({ ok: false, message: `无法启动 ${file}` });
+      resolve({ ok: false, message: i18n.t('appMain:jump.cantStart', { file }) });
     });
     child.once('close', (code) => {
       clearTimeout(timer);
-      if (timedOut) return resolve({ ok: false, message: '超时' });
+      if (timedOut) return resolve({ ok: false, message: i18n.t('appMain:jump.timedOut') });
       if (code === 0) return resolve({ ok: true, stdout: Buffer.concat(out).toString('utf8') });
       const first = Buffer.concat(err).toString('utf8').split('\n').find((l) => l !== '');
-      resolve({ ok: false, message: first ?? `退出码 ${code}` });
+      resolve({ ok: false, message: first ?? i18n.t('appMain:jump.exitCode', { code: String(code) }) });
     });
   });
 }
@@ -64,7 +65,7 @@ export const systemCommands: Commands = {
 
 /** The helper failed (none runs, it broke, it lacks the op): the op fails with this. */
 export function helperFailure(op: string, error: HelperError): Error {
-  return new Error(`系统助手没能完成 ${op}（${error.code}）`);
+  return new Error(i18n.t('appMain:jump.helperFailed', { op, code: error.code }));
 }
 
 /** The reply when it is a result or one of the `allowed` errors; any other error throws `helperFailure`. */
@@ -167,9 +168,9 @@ export function desktopLocalId(cliSessionId: string, root: string): string | nul
 /** Switches the most recently active client to `pane`; its pid, or why not. */
 async function switchTmux(commands: Commands, socket: string, pane: string): Promise<{ pid: number } | { text: string }> {
   const tmux = commands.executable(['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux']);
-  if (tmux === null) return { text: '没找到 tmux' };
+  if (tmux === null) return { text: i18n.t('appMain:jump.noTmux') };
   const listed = await commands.run(tmux, ['-S', socket, 'list-clients', '-F', '#{client_tty} #{client_pid} #{client_activity}']);
-  if (!listed.ok) return { text: `tmux 出错：${listed.message}` };
+  if (!listed.ok) return { text: i18n.t('appMain:jump.tmuxError', { error: listed.message }) };
   let client: { tty: string; pid: number; activity: number } | null = null;
   for (const line of listed.stdout.split('\n')) {
     const parts = line.split(' ').filter((p) => p !== '');
@@ -177,29 +178,29 @@ async function switchTmux(commands: Commands, socket: string, pane: string): Pro
     const c = { tty: parts[0]!, pid: Number(parts[1]), activity: Number(parts[2]) };
     if (client === null || client.activity < c.activity) client = c;
   }
-  if (client === null) return { text: 'tmux 会话未关联终端' };
+  if (client === null) return { text: i18n.t('appMain:jump.tmuxNoClient') };
   const switched = await commands.run(tmux, ['-S', socket, 'switch-client', '-c', client.tty, '-t', pane]);
-  if (!switched.ok) return { text: `tmux 切换失败：${switched.message}` };
+  if (!switched.ok) return { text: i18n.t('appMain:jump.tmuxSwitchFailed', { error: switched.message }) };
   return { pid: client.pid };
 }
 
 async function runThenActivate(ctx: OpsContext, commands: Commands, name: string, candidates: string[], args: string[], bundleId: string):
   Promise<string> {
   const path = commands.executable(candidates);
-  const result: RunResult = path === null ? { ok: false, message: `未找到 ${name} 命令行工具` } : await commands.run(path, args);
-  if (!result.ok) return `${name} 切换失败：${result.message}`;
-  return (await activate(ctx, { app_id: bundleId })) ? JUMPED : `已切换 ${name} 窗格，但未能激活 ${name}`;
+  const result: RunResult = path === null ? { ok: false, message: i18n.t('appMain:jump.noCli', { name }) } : await commands.run(path, args);
+  if (!result.ok) return i18n.t('appMain:jump.switchFailed', { name, error: result.message });
+  return (await activate(ctx, { app_id: bundleId })) ? JUMPED : i18n.t('appMain:jump.notActivated', { name });
 }
 
 /** Only to a running app (an Apple event would launch it), then the helper's `terminal.focus`. */
 async function focusTerminal(ctx: OpsContext, name: string, bundleId: string, params: Record<string, unknown>): Promise<string> {
   const running = await helperResult(ctx, 'apps.running', {});
   const apps = Array.isArray(running.apps) ? running.apps as { app_id?: unknown }[] : [];
-  if (!apps.some((a) => a.app_id === bundleId)) return `${name} 未运行`;
+  if (!apps.some((a) => a.app_id === bundleId)) return i18n.t('appMain:jump.notRunning', { name });
   const r = await helperReply(ctx, 'terminal.focus', params, ['automation_denied', 'not_found', 'script_failed']);
-  if (!r.ok && r.error.code === 'automation_denied') return `请在系统设置中允许 Agentic Complex 控制 ${name}`;
-  if (!r.ok && r.error.code === 'script_failed') return `${name} 出错：${r.error.message}`;
-  return r.ok && r.result.focused === true ? JUMPED : `${name} 中未找到该会话`;
+  if (!r.ok && r.error.code === 'automation_denied') return i18n.t('appMain:jump.automation', { name });
+  if (!r.ok && r.error.code === 'script_failed') return i18n.t('appMain:jump.appError', { name, error: r.error.message });
+  return r.ok && r.result.focused === true ? JUMPED : i18n.t('appMain:jump.sessionNotFoundIn', { name });
 }
 
 export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
@@ -218,12 +219,12 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
         } catch { /* activates Desktop below */ }
       }
       const activated = windows ? await activateWindowsApp(ctx, windowsApp(DESKTOP_BUNDLE)!) : await activate(ctx, { app_id: DESKTOP_BUNDLE });
-      return activated ? 'Desktop 中未找到该会话，已激活 Desktop' : 'Claude Desktop 未运行';
+      return activated ? i18n.t('appMain:jump.desktopActivated') : i18n.t('appMain:jump.notRunning', { name: 'Claude Desktop' });
     }
     case 'tmux': {
       const r = await switchTmux(commands, plan.socket, plan.pane);
       if ('text' in r) return r.text;
-      return (await activate(ctx, { pid: r.pid, ancestors: true })) ? JUMPED : '已切换 tmux 窗格，但未找到外层终端';
+      return (await activate(ctx, { pid: r.pid, ancestors: true })) ? JUMPED : i18n.t('appMain:jump.tmuxNoTerminal');
     }
     case 'wezterm':
       return runThenActivate(ctx, commands, 'WezTerm', ['/Applications/WezTerm.app/Contents/MacOS/wezterm', '/opt/homebrew/bin/wezterm'],
@@ -239,10 +240,10 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
       return focusTerminal(ctx, 'Ghostty', 'com.mitchellh.ghostty', { app: 'ghostty', cwd: plan.cwd });
     case 'activateBundle': {
       const app = windows ? windowsApp(plan.bundleId) : null;
-      if (app !== null) return (await activateWindowsApp(ctx, app)) ? JUMPED : `${app.name} 未运行`;
-      return (await activate(ctx, { app_id: plan.bundleId })) ? JUMPED : `${plan.bundleId} 未运行`;
+      if (app !== null) return (await activateWindowsApp(ctx, app)) ? JUMPED : i18n.t('appMain:jump.notRunning', { name: app.name });
+      return (await activate(ctx, { app_id: plan.bundleId })) ? JUMPED : i18n.t('appMain:jump.notRunning', { name: plan.bundleId });
     }
     case 'activatePid':
-      return (await activate(ctx, { pid: plan.pid, ancestors: true })) ? JUMPED : `未找到进程 ${plan.pid} 所属应用`;
+      return (await activate(ctx, { pid: plan.pid, ancestors: true })) ? JUMPED : i18n.t('appMain:jump.noApp', { pid: plan.pid });
   }
 }

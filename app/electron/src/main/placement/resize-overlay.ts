@@ -2,6 +2,7 @@
 // over the visible frame of the screen under her foot, shown without taking the front app. Only the four handles and the button
 // bar the page reports take the pointer; Esc and a press outside them cancel, Return finishes. Only this page gets the
 // `resize.*` ops. Frames are in the placement space (y up) unless named DIP or page.
+import { i18n } from '../../common/i18n.ts';
 import { type AvatarCorner, CORNERS, limitOf, ResizeMode } from '../../common/avatar-resize.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import { placementToCss } from '../../common/desktop-layout.ts';
@@ -50,7 +51,7 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
 
   protected ops(): Record<string, Handler<PageSession>> {
     const editing = (): ResizeMode => {
-      if (!this.mode) throw new BridgeFailure('failed', '调整大小已结束');
+      if (!this.mode) throw new BridgeFailure('failed', i18n.t('appMain:resize.ended'));
       return this.mode;
     };
     return {

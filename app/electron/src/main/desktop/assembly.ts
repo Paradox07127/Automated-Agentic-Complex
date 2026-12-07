@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type BrowserWindow, globalShortcut, Notification, type Rectangle, type WebContents } from 'electron';
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { desktopAction, type DesktopActionPorts } from '../../common/desktop-action.ts';
@@ -350,7 +351,7 @@ export class DesktopAssembly {
   /** `app.action`'s `test_approval_card` and `test_announcement`; the sample goes through the 简短消息 mode like any brief. */
   testCard(kind: 'approval' | 'announcement'): boolean {
     if (kind === 'approval') return this.source.showTestApproval();
-    return this.source.announce(JSON.stringify({ seq: -Date.now(), level: 'P2', kind: 'settings_test', headline: '这是一条测试消息' }));
+    return this.source.announce(JSON.stringify({ seq: -Date.now(), level: 'P2', kind: 'settings_test', headline: i18n.t('appMain:desktop.testMessage') }));
   }
 
   stop(): void {
@@ -664,7 +665,7 @@ export class DesktopAssembly {
         this.follow.resetOffsets();
         this.kick();
       },
-      openStack: () => (this.stackCards === 0 ? this.notice('现在没有要处理的') : this.bringToFront()),
+      openStack: () => (this.stackCards === 0 ? this.notice(i18n.t('appMain:desktop.nothingPending')) : this.bringToFront()),
       openUnread: () => {
         const item = this.unread.open();
         if (!item) return;

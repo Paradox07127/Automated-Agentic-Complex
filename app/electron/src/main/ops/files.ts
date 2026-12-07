@@ -2,6 +2,7 @@
 // saving an agentd export where the user chooses.
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { agentdError, isExportPath } from '../../common/routes.ts';
 import type { Ops, OpsContext } from './context.ts';
@@ -33,7 +34,7 @@ export function filesOps(ctx: OpsContext): Ops {
       let name = basename(typeof o.suggestedName === 'string' ? o.suggestedName : '');
       if (name === '' || name === '.' || name === '..') name = 'export';
       if (!name.toLowerCase().endsWith('.json')) name += '.json';
-      if (o.path.endsWith('?with_text=1') && !(await ctx.confirm('带内容导出这一轮？导出的文件里有原话和台词全文，只存在你选的位置'))) {
+      if (o.path.endsWith('?with_text=1') && !(await ctx.confirm(i18n.t('appMain:files.exportWithText')))) {
         return false;
       }
       if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');

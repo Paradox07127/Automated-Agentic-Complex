@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
 import { constants } from 'node:os';
 import { win32 } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import { Backoff, crashState, launchFailure, stateText } from '../../common/agentd.ts';
 import { type Config, firstMissingComponent, type ServiceId, type ServiceRecord, serviceInUse, servicePort, type ShellPlatform } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
@@ -350,7 +351,7 @@ export class ServiceSupervisor {
     }
     const r = this.record, port = servicePort(r.url)!;
     const python = firstMissingComponent(this.current, ['runtime.python']);
-    if (python !== undefined) return this.setState({ kind: 'failed', reason: `缺 ${python} 组件` });
+    if (python !== undefined) return this.setState({ kind: 'failed', reason: i18n.t('appMain:shared.missingComponent', { id: python }) });
     if (this.child !== null) return;
     // A later start abandons this one's checks and rechecks.
     this.generation += 1;
@@ -359,7 +360,7 @@ export class ServiceSupervisor {
       if (!(await portAvailable(port))) {
         const listeners = await (this.options.listeners ?? ((p: number) => portListeners(p, this.platform)))(port);
         if (gen !== this.generation) return;
-        if (!ownSshListeners(listeners, this.platform)) return this.setState({ kind: 'failed', reason: `端口 ${port} 被占用` });
+        if (!ownSshListeners(listeners, this.platform)) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.portInUse', { port }) });
         this.setState({ kind: 'external' });
         this.after(SERVICE_TIMING.externalRecheck, () => {
           if (gen === this.generation && this.slot.kind === 'external') void this.startService();
@@ -372,10 +373,10 @@ export class ServiceSupervisor {
       return;
     }
     if (!(await portAvailable(port))) {
-      if (gen === this.generation) this.setState({ kind: 'failed', reason: `端口 ${port} 被占用` });
+      if (gen === this.generation) this.setState({ kind: 'failed', reason: i18n.t('appMain:services.portInUse', { port }) });
       return;
     }
-    if (r.cwd !== '' && !existsSync(r.cwd)) return this.setState({ kind: 'failed', reason: `工作目录不存在 ${r.cwd}` });
+    if (r.cwd !== '' && !existsSync(r.cwd)) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.cwdMissing', { cwd: r.cwd }) });
     if (gen !== this.generation) return;
     // argv as it is, no shell, on either platform.
     if (!(await this.launch(watcherArguments(this.options.watcherScript, r.command, this.platform), r.cwd === '' ? undefined : r.cwd))) return;

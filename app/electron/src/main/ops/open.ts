@@ -3,6 +3,7 @@
 import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import {
   appleScriptError, jumpPlan, parseSessions, runInTerminalScript, type SessionInfo,
@@ -63,13 +64,13 @@ export function openOps(ctx: OpsContext): Ops {
       if (typeof path !== 'string') throw new BridgeFailure('invalid_args', 'path');
       const file = await existingArtifact(path);
       if (file === null || (await ctx.shell.openPath(file)) !== '') {
-        throw new BridgeFailure('failed', '文件可能已被移动、删除或替换，请让角色重新检查结果。');
+        throw new BridgeFailure('failed', i18n.t('appMain:open.artifactGone'));
       }
       return null;
     },
     'open.revealInFinder': async ([path]) => {
       if (typeof path !== 'string' || !localPath(path)) throw new BridgeFailure('invalid_args', 'an absolute path');
-      if (!(await exists(path))) throw new BridgeFailure('failed', '找不到该文件或文件夹');
+      if (!(await exists(path))) throw new BridgeFailure('failed', i18n.t('appMain:open.notFound'));
       ctx.shell.showItemInFolder(path);
       return null;
     },
@@ -79,10 +80,10 @@ export function openOps(ctx: OpsContext): Ops {
       try {
         list = await sessions(ctx);
       } catch {
-        throw new Error('后台服务无响应，暂时无法跳转');
+        throw new Error(i18n.t('appMain:open.backendDown'));
       }
       const session = list.find((s) => s.sessionId === id);
-      if (!session) throw new Error('未找到该会话');
+      if (!session) throw new Error(i18n.t('appMain:open.noSession'));
       // An own session opens on the main window's sessions route.
       if (session.own && ctx.surface === 'main') {
         page.pushRoute(sessionsRoute(id));
@@ -93,7 +94,7 @@ export function openOps(ctx: OpsContext): Ops {
         return null;
       }
       const plan = jumpPlan(session);
-      if (!plan) throw new Error('当前会话无可用跳转方式');
+      if (!plan) throw new Error(i18n.t('appMain:open.noJump'));
       const text = await jump(ctx, plan);
       if (text !== JUMPED) throw new Error(text);
       return null;
@@ -105,20 +106,20 @@ export function openOps(ctx: OpsContext): Ops {
       if (typeof command !== 'string' || command === '' || Buffer.byteLength(command) > 4096 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(command)) {
         throw new BridgeFailure('invalid_args', 'a one-line command');
       }
-      if (!(await ctx.confirm(`确认在终端运行以下命令？\n\n${command}`))) throw new BridgeFailure('declined', 'open.runInTerminal');
+      if (!(await ctx.confirm(i18n.t('appMain:open.confirmRun', { command })))) throw new BridgeFailure('declined', 'open.runInTerminal');
       const commands = ctx.commands ?? systemCommands;
       if (ctx.platform === 'windows') {
         const launch = windowsTerminalLaunch(command, homedir(), commands.executable(windowsTerminalPaths(process.env)));
         const result = await commands.run(launch.file, launch.args, null);
         if (result.ok) return null;
-        throw new Error(`终端出错：${result.message}`);
+        throw new Error(i18n.t('appMain:open.terminalError', { error: result.message }));
       }
       // It may wait on the Automation prompt or on Terminal starting.
       const result = await commands.run('/usr/bin/osascript', ['-e', runInTerminalScript(command)], null);
       if (result.ok) return null;
       const number = appleScriptError(result.message);
-      if (number === -1743) throw new Error('请在系统设置中允许 Agentic Complex 控制终端');
-      throw new Error(`Terminal 出错：${number ?? 'unknown'}`);
+      if (number === -1743) throw new Error(i18n.t('appMain:open.terminalAutomation'));
+      throw new Error(i18n.t('appMain:open.macTerminalError', { error: String(number ?? 'unknown') }));
     },
   };
 }

@@ -1,0 +1,299 @@
+{
+  "shared": {
+    "noLink": "オペレーターの描画プロセスが接続されていません（設定エラー）",
+    "notLinked": "オペレーターの描画プロセスがまだ接続されていません",
+    "timeout": "オペレーターの描画プロセスが応答しません",
+    "disconnected": "オペレーターとの接続が切断されました",
+    "motionsUnsupported": "このバージョンのオペレーターはモーション設定に対応していません",
+    "changed": "オペレーターが切り替わったため、この変更は反映されていません",
+    "busy": "オペレーターは別のモーションを実行中です",
+    "notPlayable": "このモーションは単独で再生できません",
+    "notConnected": "オペレーターがまだ接続されていません",
+    "notConnectedConfig": "オペレーターがまだ接続されていません（設定エラー）",
+    "switchingOrImporting": "オペレーターの切り替え中か、別のインポートが完了していません",
+    "noSupportDir": "データフォルダがありません（設定エラー）",
+    "noSupportDirConfig": "データフォルダが未設定です（設定エラー）",
+    "missingComponent": "コンポーネント {{id}} がありません",
+    "noLibraryDir": "オペレーターフォルダが未設定です",
+    "staleScan": "識別結果が無効になりました。もう一度インポートしてください"
+  },
+  "camera": {
+    "ended": "視点移動は終了しました"
+  },
+  "photo": {
+    "ended": "写真撮影は終了しました"
+  },
+  "resize": {
+    "ended": "サイズ調整は終了しました"
+  },
+  "pose": {
+    "titles": {
+      "stand": "立つ",
+      "akimbo": "腰に手",
+      "sit": "座る",
+      "floor": "床に座る",
+      "lie": "寝そべる"
+    },
+    "noRow": "このオペレーターにはこのポーズの原作モーションがありません",
+    "unsupported": "このバージョンのオペレーターはポーズ設定に対応していません",
+    "invalid": "オペレーターはこのポーズに対応していません",
+    "failed": "このポーズに切り替えられませんでした"
+  },
+  "catalog": {
+    "invalidJson": "JSON が無効です"
+  },
+  "child": {
+    "logUnopened": "ログ {{path}} を開けません"
+  },
+  "components": {
+    "unusable": "コンポーネントを使用できません：{{component}} {{reason}}"
+  },
+  "config": {
+    "notFound": "設定ファイルが見つかりません：{{path}}"
+  },
+  "context": {
+    "frontWindow": "最前面のウィンドウ"
+  },
+  "desktop": {
+    "testMessage": "これはテストメッセージです",
+    "nothingPending": "今は対応が必要なものはありません",
+    "notReady": "デスクトップ表示の準備ができていません"
+  },
+  "drop": {
+    "motionImported": "モーションをインポートしました：{{title}}",
+    "importFailed": "インポートに失敗しました：{{detail}}"
+  },
+  "preparing": {
+    "line": "オペレーターのリソースを準備中…",
+    "progress": "オペレーターのリソースを準備中（{{done}}/{{total}}）…"
+  },
+  "missing": {
+    "stillRunning": "トレイメニューとバックグラウンドサービスは引き続き動作しています。",
+    "bootstrapFailed": "起動準備に失敗しました",
+    "webUi": "UIコンポーネントがありません",
+    "webUiText": "このアプリにはUIファイルがありません。完全なインストーラーを再ダウンロードしてください。ポータブル版はすべて展開してから開いてください。",
+    "webDist": "UIリソースがありません",
+    "webDistText": "{{path}} が見つかりません。先に npm --prefix web run build を実行してから、メインウィンドウを開き直してください。"
+  },
+  "dialog": {
+    "cancel": "キャンセル",
+    "ok": "OK",
+    "confirm": "確認"
+  },
+  "picker": {
+    "choose": "選択",
+    "folders": {
+      "scope_root": "オペレーターが読み取れるフォルダを選択してください",
+      "scope_output": "オペレーターが成果物を書き込むフォルダを選択してください",
+      "session_cwd": "セッションの作業フォルダを選択してください",
+      "voice_base": "ベースモデルのファイルがあるフォルダを選択してください"
+    },
+    "folder": "フォルダを選択してください",
+    "scopeFile": "オペレーターが読み取れるファイルを選択してください（テキスト、Office 文書、画像）",
+    "files": "ファイル",
+    "mocapVideo": "モーションキャプチャに使う動画ファイルを選択してください",
+    "video": "動画",
+    "runtime": "オペレーターランタイムの実行ファイルを選択してください",
+    "package": ".endfield-character オペレーターパック、character.json を含むフォルダ、またはオペレーターフォルダ内の character.json を選択してください",
+    "packageFilter": "オペレーターパック"
+  },
+  "capture": {
+    "saved": "スクリーンショットを保存しました"
+  },
+  "interaction": {
+    "changed": "オペレーターが変わりました。操作を選び直してください",
+    "noGift": "このオペレーターには原作のプレゼントモーションがまだインポートされていません"
+  },
+  "onboarding": {
+    "title": "初期設定ガイド"
+  },
+  "app": {
+    "lookUnavailable": "画面読み取りは使用できません（設定エラー）",
+    "hookPreview": "変更内容をプレビュー",
+    "hookInstall": "確定してインストール",
+    "cardsHidden": "デスクトップカードを表示できません。先にオペレーターを表示してください",
+    "cameraUnavailable": "オペレーターが非表示か、視点移動に対応していません",
+    "quickInputUnavailable": "クイック入力は使用できません（設定エラー）"
+  },
+  "avatar": {
+    "linkLost": "オペレーターとの接続が切れました",
+    "notConnectedNow": "オペレーターが接続されていません",
+    "overridesNotStored": "モーション設定を保存できませんでした：{{error}}"
+  },
+  "character": {
+    "noLibrary": "オペレーターライブラリのフォルダが未設定です",
+    "importMotion": "モーションをインポート",
+    "chooseBgm": "BGMを選択",
+    "chooseBgmMessage": "任意：モーションと一緒に再生する音声です。キャンセルするとBGMなしでインポートします",
+    "cleanupUnconfirmed": "バックグラウンドサービスが未接続か、クリーンアップの結果を確認できていません",
+    "importPacks": "オペレーターをインポート",
+    "importPacksMessage": ".endfield-character オペレーターパック、オペレーターフォルダ内の character.json、character.json を含むフォルダ、または複数のオペレーターを置いたフォルダを選択してください（複数選択可）",
+    "noPacks": "選択した場所にオペレーターパックがありません",
+    "packProgress": "{{index}}/{{total}} 件目：{{name}}",
+    "importFailed": "オペレーターパックのインポートに失敗しました：{{error}}",
+    "noStateDir": "バックグラウンドサービスのデータフォルダが未設定です",
+    "rescanBeforeRemove": "オペレーターフォルダを読み込み直してから削除してください",
+    "confirmRemoveDamaged": "破損したオペレーターパック {{id}} を削除しますか？\nこのオペレーターパックだけを削除し、記憶・状態・セッションは残ります。キャンセルして再インポートすることもできます。",
+    "noRoster": "オペレーターツールが有効な削除リストを返しませんでした",
+    "exportFailed": "オペレーターパックのエクスポートに失敗しました：{{error}}",
+    "exportPack": "オペレーターパックをエクスポート",
+    "motionFiles": "VMD・BVH・glTF/GLB・VRMA・FBX のモーションファイル、または VMD を含む ZIP を選択してください（複数選択可）",
+    "importOutfit": "外見MODをインポート",
+    "importOutfitMessage": "mod.ini を含む外見フォルダを選択してください（このPCにのみインポート）",
+    "expressionsFailed": "表情を読み込めませんでした：{{error}}",
+    "importVoice": "声質パックをインポート",
+    "importVoiceMessage": ".endfield-voice 声質パックを選択してください",
+    "importMmd": "MMDダンスをインポート",
+    "importMmdMessage": "MMDプロジェクトフォルダ、ZIP、または VMD と音声ファイルを選択してください（複数選択可）",
+    "chooseAudio": "音声を選択",
+    "chooseAudioMessage": "このダンスと同期して再生する音声ファイルを選択してください"
+  },
+  "files": {
+    "exportWithText": "このターンを内容付きでエクスポートしますか？ファイルには元の発言とセリフの全文が含まれ、選んだ場所にだけ保存されます"
+  },
+  "jump": {
+    "cantStart": "{{file}} を起動できません",
+    "timedOut": "タイムアウト",
+    "exitCode": "終了コード {{code}}",
+    "helperFailed": "システムヘルパーが {{op}} を完了できませんでした（{{code}}）",
+    "noTmux": "tmux が見つかりません",
+    "tmuxError": "tmux エラー：{{error}}",
+    "tmuxNoClient": "tmux セッションにターミナルが接続されていません",
+    "tmuxSwitchFailed": "tmux の切り替えに失敗しました：{{error}}",
+    "noCli": "{{name}} のコマンドラインツールが見つかりません",
+    "switchFailed": "{{name}} の切り替えに失敗しました：{{error}}",
+    "notActivated": "{{name}} のペインを切り替えましたが、{{name}} を前面に出せませんでした",
+    "notRunning": "{{name}} は起動していません",
+    "automation": "システム設定で Agentic Complex による {{name}} の操作を許可してください",
+    "appError": "{{name}} エラー：{{error}}",
+    "sessionNotFoundIn": "{{name}} にこのセッションが見つかりません",
+    "desktopActivated": "Desktop にこのセッションが見つからないため、Desktop を前面に出しました",
+    "tmuxNoTerminal": "tmux のペインを切り替えましたが、外側のターミナルが見つかりません",
+    "noApp": "プロセス {{pid}} のアプリが見つかりません"
+  },
+  "observation": {
+    "notObject": "バックグラウンドサービスの応答がオブジェクトではありません"
+  },
+  "open": {
+    "artifactGone": "ファイルが移動・削除・置き換えされた可能性があります。オペレーターに結果を確認し直してもらってください。",
+    "notFound": "ファイルまたはフォルダが見つかりません",
+    "backendDown": "バックグラウンドサービスが応答しないため、今は移動できません",
+    "noSession": "セッションが見つかりません",
+    "noJump": "このセッションへ移動する方法がありません",
+    "confirmRun": "次のコマンドをターミナルで実行しますか？\n\n{{command}}",
+    "terminalError": "ターミナルエラー：{{error}}",
+    "terminalAutomation": "システム設定で Agentic Complex によるターミナルの操作を許可してください",
+    "macTerminalError": "Terminal エラー：{{error}}"
+  },
+  "permissions": {
+    "openFailed": "システム設定を開けません"
+  },
+  "preview": {
+    "generatedGone": "生成したモーションを読み込めなくなりました（HTTP {{status}}）",
+    "notPreviewable": "このモーションは単独でプレビューできません"
+  },
+  "services": {
+    "confirmSsh": "保存すると、オンデマンド起動スクリプト {{script}} が SSH 経由で {{host}} 上で実行されます。保存しますか？",
+    "confirmLocal": "保存すると、コマンド {{command}} がこのPCで実行されます。保存しますか？",
+    "confirmLocalIn": "保存すると、コマンド {{command}} がこのPCの {{cwd}} で実行されます。保存しますか？",
+    "portInUse": "ポート {{port}} は使用中です",
+    "cwdMissing": "作業フォルダが存在しません：{{cwd}}"
+  },
+  "settings": {
+    "configUnreadable": "config.json を読み込めないため、保存していません",
+    "writeFailed": "config.json に書き込めませんでした：{{error}}",
+    "shortcutFailed": "デスクトップのショートカットを変更できません"
+  },
+  "packaged": {
+    "invalidDistribution": "配布設定が無効です",
+    "configNotJson": "設定ファイルが有効な JSON ではないため、変更していません：{{path}}",
+    "configNotObject": "配布設定がオブジェクトではありません",
+    "webUiUnusable": "UIコンポーネントを使用できません：web-ui {{reason}}。完全なインストーラーを再ダウンロードしてください。ポータブル版はすべて展開してから開いてください。",
+    "seedMissing": "同梱のオペレーターライブラリにコンポーネントがありません：{{ids}}",
+    "catalogMissing": "オペレーターフォルダが存在しません：{{path}}",
+    "catalogInvalid": "オペレーターフォルダが無効です：{{error}}",
+    "composeFailed": "同梱のオペレーターライブラリを構成できませんでした：{{error}}"
+  },
+  "link": {
+    "missing": "このモーションにはリソースファイルがありません",
+    "unknownAction": "オペレーターにこのモーションはありません",
+    "switching": "オペレーター切り替え中",
+    "modUnsupported": "このバージョンのオペレーターは外見MOD設定に対応していません",
+    "modBusy": "オペレーター切り替え中です。しばらくしてからもう一度お試しください",
+    "modRefused": "オペレーターはこの外見MOD設定を適用しませんでした（現在の外見にスイッチ表がない可能性があります）",
+    "overridesTooLarge": "変更が多すぎて1回の送信上限を超えたため、反映されませんでした",
+    "overridesBusy": "オペレーター切り替え中か、モーションの読み込みが完了していません。しばらくしてからもう一度お試しください",
+    "overridesRefused": "オペレーターはこのモーション設定を受け入れませんでした",
+    "socketPathTooLong": "ソケットのパスが {{max}} バイトを超えています：{{path}}",
+    "socketDirUnsafe": "ソケットのフォルダがこのユーザーの通常フォルダではありません：{{dir}}",
+    "listTooLong": "このオペレーターのモーション一覧が長すぎて読み込めません",
+    "notSaved": "オペレーター切り替え中のため、設定は保存されていません",
+    "notPlaying": "再生中のモーションはありません",
+    "notDone": "オペレーターはこの操作を実行しませんでした",
+    "dragged": "オペレーターはドラッグ中です",
+    "loading": "オペレーターのモーションを読み込み中です。しばらくしてからもう一度お試しください"
+  },
+  "looks": {
+    "agentdUnset": "agentd が設定されていません",
+    "noAppearance": "オペレーターにこの外見はありません",
+    "appearanceBusy": "オペレーターが未接続か、外見を切り替え中です",
+    "appearanceFailed": "外見の切り替えに失敗しました：{{reason}}",
+    "loadFailed": "読み込み失敗",
+    "noLayers": "このオペレーターには非表示にできるレイヤーがありません",
+    "noLayer": "このオペレーターにこのレイヤーはありません",
+    "layersBusy": "オペレーターが未接続か、衣装レイヤーを切り替え中です",
+    "layersFailed": "衣装レイヤーの切り替えに失敗しました：{{reason}}"
+  },
+  "renderer": {
+    "noExecutableWindows": "config.json に avatar_executable がありません（Windows では efw.exe のパス）",
+    "noBundleExecutable": "Info.plist に CFBundleExecutable がありません",
+    "runDirFailed": "オペレーターの起動フォルダを作成できません"
+  },
+  "role": {
+    "checkUnfinished": "オペレーターパックの起動チェックが完了しませんでした",
+    "checkMismatch": "オペレーターパックの起動チェック結果が一致しません"
+  },
+  "updater": {
+    "checkFailed": "アップデートの確認に失敗しました",
+    "ok": "OK",
+    "upToDate": "最新バージョンです",
+    "found": "新しいバージョン {{version}} があります",
+    "download": "ダウンロード",
+    "later": "後で",
+    "downloadFailed": "アップデートのダウンロードに失敗しました",
+    "downloaded": "新しいバージョン {{version}} をダウンロードしました",
+    "restartNow": "今すぐ再起動して更新",
+    "nextLaunch": "次回起動時に更新",
+    "applyFailed": "アップデートに失敗しました"
+  },
+  "control": {
+    "targetUpdatedCheck": "許可の対象が更新されました。現在のウィンドウを確認して、権限を選び直してください",
+    "confirming": "{{permission}}を確認中…",
+    "targetChanged": "許可の対象が変わりました。セッションにもう一度観察させてください",
+    "revokedByStop": "後から行われた停止により、この許可リクエストは取り消されました",
+    "grantedPaused": "許可を更新しました。「続ける」をクリックすると再開します。",
+    "granted": "権限を更新しました。",
+    "expired": "許可の期限が切れました。タスクをもう一度開始してください。",
+    "windowChanged": "ウィンドウが変わりました。タスクをもう一度開始して許可してください。",
+    "tookOver": "入力を引き継ぎました。もう一度「続ける」をクリックしてください。",
+    "resumed": "再開しました。まずウィンドウをもう一度観察します。",
+    "cancelled": "タスクはキャンセル済みです",
+    "failed": "デスクトップツールを完了できませんでした",
+    "observing": "許可されたウィンドウのコントロール概要を読み取り中",
+    "observed_other": "{{count}} 個のコントロールを返しました。操作はこの観察に対してのみ行います",
+    "executing": "{{action}} を実行中（入力操作でいつでも引き継いで中止できます）",
+    "actConfirmed": "結果を読み返して確認しました。次の操作の前にもう一度観察してください",
+    "actSent": "操作を送信しました。結果は未検証のため、もう一度観察して確認してください",
+    "verifying": "結果を検証するため、コントロールの状態を読み取り中",
+    "verified": "読み返して想定どおりの結果を確認しました",
+    "unsatisfied": "現在の値は想定と一致しません。操作は自動で再実行していません",
+    "targetUpdated": "許可の対象が更新されました。権限を選び直してください",
+    "stopped": "タスクは停止中です",
+    "revoked": "権限を取り消しました。ほかのチェック項目はそのままです。",
+    "chipWindow": "ウィンドウ {{id}}",
+    "chipSession": "セッション {{id}}",
+    "chipDuration": "10分",
+    "grantUsed": "この操作の許可は使い切ったか期限切れです。もう一度許可してください",
+    "taskExpired": "このタスクの許可は期限切れです"
+  }
+}

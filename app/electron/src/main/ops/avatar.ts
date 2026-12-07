@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import type { ChildState } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import {
@@ -233,11 +234,11 @@ const TRANSPORT_OPS: readonly unknown[] = ['pause', 'resume', 'seek'];
 const progressJson = (p: ActionProgress | null) => (p === null ? null : { id: p.id, tS: p.t, durationS: p.duration, paused: p.paused });
 /** Metrics.avatarScale. */
 const SCALES = { min: 0.5, max: 2 };
-const NO_LINK = '角色渲染进程未连接（配置异常）';
+const NO_LINK = () => i18n.t('appMain:shared.noLink');
 /** A renderer that does not list the capability. */
-const UNLISTED = '当前版本角色不支持动作设置';
+const UNLISTED = () => i18n.t('appMain:shared.motionsUnsupported');
 /** Said when the character a page meant is no longer the current one. */
-const CHANGED = '当前角色已切换，本次修改未生效';
+const CHANGED = () => i18n.t('appMain:shared.changed');
 
 /** HostLink `listing`: both sides list `capability`, and she lists each of `hers` too. */
 const listing = (host: AvatarHost, capability: string, ...hers: string[]): boolean =>
@@ -321,12 +322,12 @@ const playsAlone = (a: ActionRow): boolean => a.missing === null && a.section !=
 
 export function avatarOps(ctx: OpsContext): Ops {
   const host = (): AvatarHost => {
-    if (!ctx.avatar) throw new BridgeFailure('failed', '角色还没连上（配置出错）');
+    if (!ctx.avatar) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnectedConfig'));
     return ctx.avatar;
   };
   const current = (): string => {
     const id = host().currentCharacter;
-    if (id === null) throw new BridgeFailure('failed', '角色还没连上');
+    if (id === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnected'));
     return id;
   };
   const bridged = async <T>(run: () => Promise<T>): Promise<T> => {
@@ -342,7 +343,7 @@ export function avatarOps(ctx: OpsContext): Ops {
     return ctx.looks;
   };
   const placement = (): AvatarPlacement => {
-    if (!ctx.placement) throw new BridgeFailure('failed', '角色还没连上（配置出错）');
+    if (!ctx.placement) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnectedConfig'));
     return ctx.placement;
   };
   let switchSaving: Promise<unknown> = Promise.resolve();
@@ -377,7 +378,7 @@ export function avatarOps(ctx: OpsContext): Ops {
   const characterId = (): string | null => ctx.avatar?.currentCharacter ?? fallback();
   const characterOrFail = (): string => {
     const id = characterId();
-    if (id === null) throw new BridgeFailure('failed', '角色还没连上');
+    if (id === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnected'));
     return id;
   };
   /** The character a page names (1–64 bytes); `invalid_args` otherwise. */
@@ -387,7 +388,7 @@ export function avatarOps(ctx: OpsContext): Ops {
   };
   /** `character_changed` unless `expected` is `id`. */
   const sameCharacter = (expected: string, id: string): string => {
-    if (id !== expected) throw new BridgeFailure('character_changed', CHANGED);
+    if (id !== expected) throw new BridgeFailure('character_changed', CHANGED());
     return id;
   };
 
@@ -395,7 +396,7 @@ export function avatarOps(ctx: OpsContext): Ops {
   const linked = async (link: AvatarHost): Promise<void> => {
     const deadline = Date.now() + LINK_TIMING.relink * 1000;
     while (link.hello === null) {
-      if (Date.now() >= deadline) throw new BridgeFailure('failed', '和角色的连接断了');
+      if (Date.now() >= deadline) throw new BridgeFailure('failed', i18n.t('appMain:avatar.linkLost'));
       await sleep(100);
     }
   };
@@ -418,7 +419,7 @@ export function avatarOps(ctx: OpsContext): Ops {
     const proposal = chainProposal(value);
     if (proposal === null) throw new BridgeFailure('invalid_args', '{schema, character, package_sha256, edits: 1+ of set, replace, insert or blend}');
     const link = ctx.avatar, sw = ctx.switcher;
-    if (!ctx.library?.catalog || !link || !sw) throw new BridgeFailure('failed', NO_LINK);
+    if (!ctx.library?.catalog || !link || !sw) throw new BridgeFailure('failed', NO_LINK());
     try {
       if (check) return await runChain(proposal, characterOrFail(), true);
       return await holdingMotions(link, sw, async (character) => {
@@ -461,7 +462,7 @@ export function avatarOps(ctx: OpsContext): Ops {
       return null;
     },
     'avatar.stopSpeech': () => {
-      if (!host().stopSpeech()) throw new BridgeFailure('failed', '角色没有连上');
+      if (!host().stopSpeech()) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
       return null;
     },
     'avatar.actions': () => bridged(async () => {
@@ -536,7 +537,7 @@ export function avatarOps(ctx: OpsContext): Ops {
           // The page sends only what it changed; the avatar stores the table it gets as the user's whole table.
           const character = sameCharacter(expected, current());
           const switches = (await host().actions(character)).switches;
-          if (host().currentCharacter !== character) throw new BridgeFailure('character_changed', CHANGED);
+          if (host().currentCharacter !== character) throw new BridgeFailure('character_changed', CHANGED());
           if (!Object.keys(changes).every((id) => Object.hasOwn(switches, id))) throw new BridgeFailure('invalid_args', 'unknown action');
           const reply = await looks('avatar.setActionSwitches').saveSwitches(character, { ...switches, ...changes });
           const value: Record<string, unknown> = { switches: reply.switches, adjusted: reply.adjusted };
@@ -590,9 +591,9 @@ export function avatarOps(ctx: OpsContext): Ops {
         writeObject(ctx.config.path, storeOverrides(readObject(ctx.config.path), character, overrides));
       } catch (e) {
         ctx.log(`motion_overrides ${character} not stored: ${e instanceof Error ? e.message : String(e)}`);
-        throw new BridgeFailure('not_stored', `动作设置保存失败：${e instanceof Error ? e.message : String(e)}`);
+        throw new BridgeFailure('not_stored', i18n.t('appMain:avatar.overridesNotStored', { error: e instanceof Error ? e.message : String(e) }));
       }
-      if (link.hello === null || !listing(link, 'motion_overrides', 'actions', 'ack')) throw new BridgeFailure('not_implemented', UNLISTED);
+      if (link.hello === null || !listing(link, 'motion_overrides', 'actions', 'ack')) throw new BridgeFailure('not_implemented', UNLISTED());
       return bridged(async () => {
         const receipt = await link.setMotionOverrides!(character, sentOverrides(overrides));
         return { applied: { ...receipt.applied }, adjusted: receipt.adjusted };
@@ -605,7 +606,7 @@ export function avatarOps(ctx: OpsContext): Ops {
       if (!link.playChain || !link.on) throw new BridgeFailure('not_implemented', 'avatar.playChain');
       const character = sameCharacter(expected, characterOrFail());
       await linked(link);
-      if (!listing(link, 'play_chain', 'actions', 'ack')) throw new BridgeFailure('not_implemented', UNLISTED);
+      if (!listing(link, 'play_chain', 'actions', 'ack')) throw new BridgeFailure('not_implemented', UNLISTED());
       const playId = randomUUID();
       // Answers once she reports the play started; an `ack` error ends it at once.
       return new Promise<null>((resolve, reject) => {
@@ -618,15 +619,15 @@ export function avatarOps(ctx: OpsContext): Ops {
           if (failure) reject(failure);
           else resolve(null);
         };
-        const timer = setTimeout(() => finish(new BridgeFailure('failed', '角色渲染进程无响应')), LINK_TIMING.playStart * 1000);
+        const timer = setTimeout(() => finish(new BridgeFailure('failed', i18n.t('appMain:shared.timeout'))), LINK_TIMING.playStart * 1000);
         const off = link.on!((e) => {
-          if (e.kind === 'lost') finish(new BridgeFailure('failed', '角色连接已断开'));
+          if (e.kind === 'lost') finish(new BridgeFailure('failed', i18n.t('appMain:shared.disconnected')));
           if (e.kind !== 'message' || e.message.type !== 'action_played' || e.message.play_id !== playId) return;
           const m = e.message as ActionPlayed;
           finish(m.phase === 'rejected' ? chainRejected(m.reason ?? '') : null);
         });
         if (!link.playChain!(playId, character, start, speed, (r) => { if (!r.ok) finish(chainRefused(r.reason)); })) {
-          finish(new BridgeFailure('not_implemented', UNLISTED));
+          finish(new BridgeFailure('not_implemented', UNLISTED()));
         }
       });
     },

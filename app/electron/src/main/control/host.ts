@@ -1,6 +1,7 @@
 // Computer control over the platform helper: agentd's desktop tools come in
 // as `control.request` events from the endpoint `control.listen` made, the grants and refusals are checked here
 // (src/common/computer-control.ts), and only then does the helper observe, act or read. One request runs at a time; a Stop, a cancel or the user's own input interrupts at once and is cleaned up after it.
+import { i18n } from '../../common/i18n.ts';
 import type { BlacklistRules } from '../../common/attention.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import {
@@ -152,12 +153,12 @@ export class ControlHost {
       return;
     }
     if (challenge.id !== shown) {
-      this.update({ ...this.panel, phase: 'waitingPermission', action: '授权目标已更新，请核对当前窗口后重新选择权限' }, false);
+      this.update({ ...this.panel, phase: 'waitingPermission', action: i18n.t('appMain:control.targetUpdatedCheck') }, false);
       return;
     }
     if (!canRequest(this.panel, permission)) return;
     const allowed = grantState(this.panel, permission) === 'allowed';
-    this.update({ ...this.panel, pendingGrants: [...this.panel.pendingGrants, permission], action: `正在确认${PERMISSION_TITLES[permission]}…` }, false);
+    this.update({ ...this.panel, pendingGrants: [...this.panel.pendingGrants, permission], action: i18n.t('appMain:control.confirming', { permission: PERMISSION_TITLES[permission] }) }, false);
     if (allowed) return this.revoke(permission, challenge);
     // Taken at the click: a Stop while the system permissions are read still wins.
     const ticket = this.interruption.ticket();
@@ -173,17 +174,17 @@ export class ControlHost {
     }
     if (!this.inputMonitorAvailable) await this.watchInput();
     return this.enqueue(async () => {
-      if (this.pending !== challenge) return this.publish('waitingPermission', '授权目标已更新，请核对当前窗口后重新选择权限');
+      if (this.pending !== challenge) return this.publish('waitingPermission', i18n.t('appMain:control.targetUpdatedCheck'));
       const fresh = this.ports.enabled() ? await this.resolve({ pid: challenge.target.pid, window_id: challenge.target.windowId }).catch(() => null) : null;
       if (!this.ports.enabled() || fresh === null || !sameTarget(fresh.target, challenge.target)) {
-        return this.publish('failed', '授权目标已改变，请让会话重新观察');
+        return this.publish('failed', i18n.t('appMain:control.targetChanged'));
       }
       if (!(this.userPaused || this.interruption.activate(ticket, challenge.session))) {
-        return this.publish('paused', '授权请求已被后来的停止撤销');
+        return this.publish('paused', i18n.t('appMain:control.revokedByStop'));
       }
       this.consent.grant(challenge.session, fresh.target, permission, this.now());
       this.snapshots.clear();
-      this.publish(this.userPaused ? 'paused' : 'ready', this.userPaused ? '授权已更新；点击继续后恢复。' : '权限已更新。');
+      this.publish(this.userPaused ? 'paused' : 'ready', this.userPaused ? i18n.t('appMain:control.grantedPaused') : i18n.t('appMain:control.granted'));
       this.notify();
     });
   }
@@ -204,14 +205,14 @@ export class ControlHost {
         this.notify();
       };
       if (!this.ports.enabled() || p === null || c.sessionId !== p.session || !sameTarget(c.target, p.target)
-        || c.stopped || !(this.now() < c.expiresAt)) return giveUp('授权已过期，请重新发起任务。');
+        || c.stopped || !(this.now() < c.expiresAt)) return giveUp(i18n.t('appMain:control.expired'));
       const fresh = await this.resolve({ pid: p.target.pid, window_id: p.target.windowId }).catch(() => null);
-      if (fresh === null || !sameTarget(fresh.target, p.target)) return giveUp('窗口已改变，请重新发起任务并授权。');
-      if (!this.interruption.activate(ticket, p.session)) return this.publish('paused', '你已接管输入；请再次点击继续。');
+      if (fresh === null || !sameTarget(fresh.target, p.target)) return giveUp(i18n.t('appMain:control.windowChanged'));
+      if (!this.interruption.activate(ticket, p.session)) return this.publish('paused', i18n.t('appMain:control.tookOver'));
       this.userPaused = false;
       c.invalidateSnapshots();
       this.snapshots.clear();
-      this.publish('ready', '已继续；会先重新观察窗口。');
+      this.publish('ready', i18n.t('appMain:control.resumed'));
       this.notify();
     });
   }
@@ -308,7 +309,7 @@ export class ControlHost {
         this.userPaused = false;
         this.snapshots.clear();
         this.active = false;
-        this.publish('paused', '任务已取消');
+        this.publish('paused', i18n.t('appMain:control.cancelled'));
         this.notify();
       });
       return Promise.resolve(okResponse(id, { cancelled: true, cleanup_pending: true }));
@@ -355,7 +356,7 @@ export class ControlHost {
           return errorResponse(id, e.code, e.message, false);
         }
         this.ports.log(`computer control: ${String(e)}`);
-        this.publish('failed', '桌面工具未能完成');
+        this.publish('failed', i18n.t('appMain:control.failed'));
         return errorResponse(id, 'native_error', '桌面工具未能完成', false);
       }
     });
@@ -463,7 +464,7 @@ export class ControlHost {
     const text = params.include_text === true, image = params.include_image === true;
     if (text) await this.require('text', session, target);
     if (image) await this.require('image', session, target);
-    this.publish('observing', '正在读取已授权窗口的有限控件摘要');
+    this.publish('observing', i18n.t('appMain:control.observing'));
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, include_text: text, include_image: image });
     await this.current(target);
     await this.require('observation', session, target);
@@ -480,7 +481,7 @@ export class ControlHost {
     if (image && picture && typeof picture.data === 'string') {
       result.image = { mime_type: picture.format === 'jpeg' ? 'image/jpeg' : 'image/png', data: picture.data };
     }
-    this.publish('ready', `已返回 ${elements.length} 个控件；只对这次观察执行操作`);
+    this.publish('ready', i18n.t('appMain:control.observed', { count: elements.length }));
     return result;
   }
 
@@ -503,7 +504,7 @@ export class ControlHost {
     if ((action === 'click' || action === 'scroll') && !sameFrame(freshTarget, target)) {
       throw new ControlError('target_changed', '目标进程、窗口或几何位置已改变，请重新观察并授权');
     }
-    this.publish('executing', `正在执行 ${action}（输入操作可随时接管中止）`);
+    this.publish('executing', i18n.t('appMain:control.executing', { action }));
     const text = action === 'set_value' || action === 'type';
     if (text) await this.require('text', session, target);
     const elementId = params.element_id;
@@ -521,13 +522,13 @@ export class ControlHost {
     this.lastActionAt = this.now();
     const effect = r.effect === 'confirmed' ? 'confirmed' : 'unverifiable';
     // A desktop mutation invalidates every old target reference. Verify starts from a fresh observation.
-    this.publish('verifying', effect === 'confirmed' ? '已读回确认结果，后续操作需重新观察' : '操作已发送，结果待验证，请重新观察确认');
+    this.publish('verifying', effect === 'confirmed' ? i18n.t('appMain:control.actConfirmed') : i18n.t('appMain:control.actSent'));
     return { action_id: this.ports.newId(), effect, verified: effect === 'confirmed', requires_fresh_observation: true, target: targetJSON(target) };
   }
 
   private async verify(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     const { id, target, elements } = await this.valid(session, params, 'observation');
-    this.publish('verifying', '正在读取控件状态以核验结果');
+    this.publish('verifying', i18n.t('appMain:control.verifying'));
     const ref = params.element_id;
     if (typeof ref !== 'string' || !elements.has(ref)) throw new ControlError('element_required', '结果核验需要最新观察中的目标控件标识');
     const expectedValue = typeof params.expected_value === 'string' ? params.expected_value : null;
@@ -538,7 +539,7 @@ export class ControlHost {
     const ok = (expectedValue === null || r.value === expectedValue) && (expectedTitle === null || r.title === expectedTitle);
     await this.current(target);
     await this.require('observation', session, target);
-    this.publish(ok ? 'completed' : 'ready', ok ? '已读回确认预期结果' : '当前读数不符合预期；没有自动重放动作');
+    this.publish(ok ? 'completed' : 'ready', ok ? i18n.t('appMain:control.verified') : i18n.t('appMain:control.unsatisfied'));
     return { effect: ok ? 'confirmed' : 'unsatisfied', verified: ok };
   }
 
@@ -567,13 +568,13 @@ export class ControlHost {
     return this.enqueue(() => {
       const c = this.consent;
       if (this.pending !== challenge || c.sessionId !== challenge.session || !sameTarget(c.target, challenge.target)) {
-        return this.publish('waitingPermission', '授权目标已更新，请重新选择权限');
+        return this.publish('waitingPermission', i18n.t('appMain:control.targetUpdated'));
       }
       c.revokeOne(permission);
       this.snapshots.clear();
       this.active = false;
-      if (!(this.userPaused || this.interruption.activate(ticket, challenge.session))) return this.publish('paused', '任务已停止');
-      this.publish(this.userPaused ? 'paused' : 'ready', '权限已取消；其他勾选项保持不变。');
+      if (!(this.userPaused || this.interruption.activate(ticket, challenge.session))) return this.publish('paused', i18n.t('appMain:control.stopped'));
+      this.publish(this.userPaused ? 'paused' : 'ready', i18n.t('appMain:control.revoked'));
       this.notify();
     });
   }
@@ -600,7 +601,8 @@ export class ControlHost {
     this.presented = p;
     this.update({
       phase, targetApp: target ? this.names.get(target.pid) ?? null : null, action,
-      scopeChips: target ? [`窗口 ${target.windowId}`, `会话 ${(p?.session ?? c.sessionId ?? '').slice(-12)}`, '10分钟'] : [],
+      scopeChips: target ? [i18n.t('appMain:control.chipWindow', { id: target.windowId }),
+        i18n.t('appMain:control.chipSession', { id: (p?.session ?? c.sessionId ?? '').slice(-12) }), i18n.t('appMain:control.chipDuration')] : [],
       permissions, pendingGrants: [], showsPermissionChoices: p !== null && this.ports.enabled(),
       canResume: this.userPaused && (p?.session ?? null) === c.sessionId && sameTarget(p?.target ?? null, c.target) && c.sessionId !== null
         && !c.stopped && now < c.expiresAt,
@@ -627,7 +629,7 @@ export class ControlHost {
     this.cancelExpiry = this.ports.after(Math.max(0, at - now) * 1000, () => void this.enqueue(() => {
       if (generation !== this.expiryRefresh) return;
       this.publish(this.userPaused ? 'paused' : 'waitingPermission',
-        this.now() < this.consent.expiresAt ? '本次操作授权已用完或已过期，需要重新允许' : '本次任务授权已过期', false);
+        this.now() < this.consent.expiresAt ? i18n.t('appMain:control.grantUsed') : i18n.t('appMain:control.taskExpired'), false);
     }));
   }
 

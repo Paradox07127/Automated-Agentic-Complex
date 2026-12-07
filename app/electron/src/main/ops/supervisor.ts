@@ -1,6 +1,7 @@
 // `supervisor.*`: the supervised processes' states and restarts: agentd and the avatar renderer; the states also of the
 // `ssh` and `local` services and of agentd's local voice engine.
 import { execFileSync } from 'node:child_process';
+import { i18n } from '../../common/i18n.ts';
 import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { SERVICE_IDS, type ServiceId } from '../../common/config.ts';
@@ -132,7 +133,7 @@ export function supervisorOps(ctx: OpsContext): Ops {
     },
     'supervisor.restart': ([target]) => {
       if (target !== 'agentd' && target !== 'avatar' && target !== 'all') throw new BridgeFailure('invalid_args', 'supervisor target');
-      if (!ctx.supervisor) throw new BridgeFailure('failed', '没有数据目录（配置出错）');
+      if (!ctx.supervisor) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
       if (target === 'avatar' && !ctx.supervisor.restartAvatar) throw new BridgeFailure('not_implemented', 'avatar');
       if (target !== 'avatar') ctx.supervisor.restart();
       if (target !== 'agentd') ctx.supervisor.restartAvatar?.();

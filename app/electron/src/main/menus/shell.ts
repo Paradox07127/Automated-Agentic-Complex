@@ -1,5 +1,6 @@
 // The menus and the menu bar icon as index.ts wires them: the state a menu opens with, the ports its
 // items call, and the icon drawn again on each change it shows.
+import { failureReason, knownFailure } from '../../common/agentd.ts';
 import { i18n } from '../../common/i18n.ts';
 import { iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuOption, type MenuState } from '../../common/menus.ts';
 import type { PushToTalk } from '../../common/push-to-talk.ts';
@@ -71,11 +72,12 @@ function switchFailure(outcome: SwitchOutcome): string | null {
   if (outcome.kind !== 'failed') return null;
   if (outcome.reason === 'timeout') return i18n.t('menus:shell.rendererTimeout');
   if (outcome.reason === 'not_connected') return i18n.t('menus:shell.rendererNotConnected');
-  return chinese(outcome.reason);
+  return readable(outcome.reason);
 }
 
-/** A reason the user can read, else '' (an English code or detail is left to the log). */
-const chinese = (reason: string): string => (/[\u4e00-\u9fff]/.test(reason) ? reason : '');
+/** A reason the user can read: the failure table's words for its code in the display language, else the text itself; '' for a
+ *  code the table lacks (left to the log). */
+const readable = (reason: string): string => (knownFailure(reason) ? failureReason(reason) : /^[a-z0-9_]*$/.test(reason) ? '' : reason);
 
 /** 最近消息's pick, from the menu or the console: read, and the sessions page with its session selected; one without a
  *  session leads nowhere. */
@@ -155,7 +157,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
         looks.setAppearance(id).catch((e: unknown) => {
           o.log(`appearance id=${id} failed: ${message(e)}`);
           const name = link?.appearances.find((a) => a.id === id)?.name ?? id;
-          const why = chinese(message(e));
+          const why = readable(message(e));
           o.notice('appearance-failed', why === '' ? i18n.t('menus:shell.appearanceFailed', { name }) : i18n.t('menus:shell.appearanceFailedWhy', { name, why }));
         });
       } : undefined,

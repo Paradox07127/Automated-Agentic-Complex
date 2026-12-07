@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { i18n } from '../common/i18n.ts';
 import type { ChildState } from '../common/agentd.ts';
 import type { AvatarHello } from '../common/c3.ts';
 import type { Config } from '../common/config.ts';
@@ -17,10 +18,10 @@ export async function verifyStartupRole(c: StartupConfig, id: string, run: RunCh
   const damaged = c.damagedCharacters?.includes(id) === true;
   if (c.characterCatalog === null || !existsSync(join(c.agentdDir, 'character_tool.py'))) return !damaged;
   const reply = await run(['startup', '--catalog', c.characterCatalog, '--character', id]);
-  if (reply.status !== 0) throw new Error(reply.stderr || '角色包启动校验未完成');
+  if (reply.status !== 0) throw new Error(reply.stderr || i18n.t('appMain:role.checkUnfinished'));
   const value = asObject(JSON.parse(reply.last))?.character;
   if (value === null) return false;
-  if (value !== id) throw new Error('角色包启动校验结果不匹配');
+  if (value !== id) throw new Error(i18n.t('appMain:role.checkMismatch'));
   return !damaged;
 }
 

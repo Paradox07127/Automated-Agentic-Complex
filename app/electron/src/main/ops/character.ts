@@ -6,6 +6,7 @@ import { mkdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, type Failure, MAX_DETAIL } from '../../common/c3.ts';
 import { recordError } from '../log.ts';
@@ -37,14 +38,14 @@ import { watch } from './events.ts';
 import { holdingMotions, reloadAvatar } from './holding.ts';
 import { readObject, writeObject } from './settings.ts';
 
-const NOT_LINKED = '角色渲染进程尚未连接';
-const NO_LINK = '角色渲染进程未连接（配置异常）';
-const NO_LIBRARY = '未配置角色库目录';
+const NOT_LINKED = () => i18n.t('appMain:shared.notLinked');
+const NO_LINK = () => i18n.t('appMain:shared.noLink');
+const NO_LIBRARY = () => i18n.t('appMain:character.noLibrary');
 /** Said when the character a page meant is no longer the current one. */
-const CHANGED = '当前角色已切换，本次修改未生效';
+const CHANGED = () => i18n.t('appMain:shared.changed');
 const CLEANUP_PATH = '/memory?scope=uninstalled_character';
 const CATALOG_SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
-const STALE_PACKAGE_CHECK = '识别结果已失效，请重新导入';
+const STALE_PACKAGE_CHECK = () => i18n.t('appMain:shared.staleScan');
 const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 function cleanupReply(body: unknown) {
@@ -110,7 +111,7 @@ function imports(ctx: OpsContext): Imports {
 /** The `缺 … 组件` detail the import panels are not opened with; null for none. */
 function missingComponent(ctx: OpsContext): string | null {
   const id = firstMissingComponent(readObject(ctx.config.path).missing_components);
-  return id === null ? null : `缺 ${id} 组件`;
+  return id === null ? null : i18n.t('appMain:shared.missingComponent', { id });
 }
 
 /** A thrown failure as motion_tool's `{reason, detail}`. */
@@ -130,7 +131,7 @@ async function importMotionWithFiles(
   try {
     const catalog = ctx.library?.catalog, link = ctx.avatar, sw = ctx.switcher;
     if (!catalog) throw new MotionFailureError({ reason: 'internal', detail: noLibrary });
-    if (!link || !sw) throw new MotionFailureError({ reason: 'internal', detail: NO_LINK });
+    if (!link || !sw) throw new MotionFailureError({ reason: 'internal', detail: NO_LINK() });
     return await holdingMotions(link, sw, async (character) => {
       ctx.mmdSync?.sync.checkIdle();
       const missing = missingComponent(ctx);
@@ -155,7 +156,7 @@ export function importDroppedMotion(
   ctx: OpsContext,
   files: { source: string; extras: string[]; bgm: string | null },
 ): Promise<Record<string, unknown>> {
-  return importMotionWithFiles(ctx, 'motion', NO_LIBRARY, async () => files);
+  return importMotionWithFiles(ctx, 'motion', NO_LIBRARY(), async () => files);
 }
 
 /** The panels and motion_tool import on the current character while
@@ -164,11 +165,11 @@ export function importDroppedMotion(
 function importMotion(ctx: OpsContext, picker: ImportPicker, kind: ImportKind, motion: string[], message: string,
   noLibrary: string): Promise<Record<string, unknown>> {
   return importMotionWithFiles(ctx, kind, noLibrary, async () => {
-    const paths = await picker.files({ title: '导入动作', message, extensions: pickerExtensions(motion), multiple: true });
+    const paths = await picker.files({ title: i18n.t('appMain:character.importMotion'), message, extensions: pickerExtensions(motion), multiple: true });
     if (paths.length === 0) return null;
     const files = motionFiles(paths, motion);
     // Cancelling the BGM panel imports without BGM.
-    const bgm = files.asksBgm ? (await picker.files({ title: '选择背景音乐', message: '可选：和动作一起播放的音频；取消则不带背景音乐导入',
+    const bgm = files.asksBgm ? (await picker.files({ title: i18n.t('appMain:character.chooseBgm'), message: i18n.t('appMain:character.chooseBgmMessage'),
       extensions: BGM_EXTENSIONS, multiple: false }))[0] ?? null : null;
     return { source: files.source, extras: files.extras, bgm };
   });
@@ -180,11 +181,11 @@ async function onOutfit<T>(ctx: OpsContext, expected: string | null,
   body: (library: string, character: string, link: NonNullable<OpsContext['avatar']>) => Promise<T>): Promise<T> {
   try {
     const catalog = ctx.library?.catalog, link = ctx.avatar, sw = ctx.switcher;
-    if (!catalog) throw new BridgeFailure('internal', NO_LIBRARY);
-    if (!link || !sw) throw new BridgeFailure('internal', NO_LINK);
+    if (!catalog) throw new BridgeFailure('internal', NO_LIBRARY());
+    if (!link || !sw) throw new BridgeFailure('internal', NO_LINK());
     return await holdingMotions(link, sw, (character) => {
       ctx.mmdSync?.sync.checkIdle();
-      if (expected !== null && character !== expected) throw new BridgeFailure('character_changed', CHANGED);
+      if (expected !== null && character !== expected) throw new BridgeFailure('character_changed', CHANGED());
       return body(dirname(catalog), character, link);
     });
   } catch (e) {
@@ -223,7 +224,7 @@ async function measurePackage(dir: string): Promise<{ bytes: number; changed: bo
 
 /** The directory of the library's `current.json`, which the tools take as `--library`. */
 function libraryDir(ctx: OpsContext): string {
-  if (!ctx.library?.catalog) throw new MotionFailureError({ reason: 'internal', detail: '没有配置角色目录' });
+  if (!ctx.library?.catalog) throw new MotionFailureError({ reason: 'internal', detail: i18n.t('appMain:shared.noLibraryDir') });
   return dirname(ctx.library.catalog);
 }
 
@@ -522,12 +523,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const sw = ctx.switcher;
       const current = async () => {
         const character = await currentCharacter(ctx);
-        if (character === null) throw new MotionFailureError({ reason: 'internal', detail: NOT_LINKED });
-        if (character !== expected) throw new MotionFailureError({ reason: 'character_changed', detail: CHANGED });
+        if (character === null) throw new MotionFailureError({ reason: 'internal', detail: NOT_LINKED() });
+        if (character !== expected) throw new MotionFailureError({ reason: 'character_changed', detail: CHANGED() });
         return motionReply(await body(library, character), true);
       };
       if (!edits) return await current();
-      if (held || sw?.busy || sw?.held) throw new MotionFailureError({ reason: 'busy', detail: '角色正在切换，或另一个导入还没完成' });
+      if (held || sw?.busy || sw?.held) throw new MotionFailureError({ reason: 'busy', detail: i18n.t('appMain:shared.switchingOrImporting') });
       held = true;
       if (sw) sw.held = true;
       try {
@@ -547,14 +548,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** The current character; `character_changed` when it is not `expected` (null: any). */
   async function playlistCharacter(expected: string): Promise<string> {
     const character = await currentCharacter(ctx);
-    if (character === null) throw new BridgeFailure('failed', NOT_LINKED);
-    if (character !== expected) throw new BridgeFailure('character_changed', CHANGED);
+    if (character === null) throw new BridgeFailure('failed', NOT_LINKED());
+    if (character !== expected) throw new BridgeFailure('character_changed', CHANGED());
     return character;
   }
 
   /** Agentd finishes only the cleanup recorded by this removal, even if a retry outlives the package. */
   async function forgetCharacter(id: string, intent: string) {
-    let detail = '后台未连接或未确认清理结果';
+    let detail: string = i18n.t('appMain:character.cleanupUnconfirmed');
     try {
       if (ctx.agentd) {
         const reply = await ctx.agentd.json('DELETE', `${CLEANUP_PATH}&character=${id}&intent=${intent}`);
@@ -575,7 +576,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
       return { ok: false, reason: `HTTP ${status}` };
     } catch {
-      return { ok: false, reason: '后台未连接或未确认清理结果' };
+      return { ok: false, reason: i18n.t('appMain:character.cleanupUnconfirmed') };
     }
   }
 
@@ -588,8 +589,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   async function checkPackages(library: string, folder: boolean): Promise<unknown> {
-    const paths = await picker.filesOrFolder({ title: '导入角色',
-      message: '选择 .endfield-character 角色包、角色目录里的 character.json、包含 character.json 的目录，或存放多个角色的文件夹；支持多选',
+    const paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importPacks'),
+      message: i18n.t('appMain:character.importPacksMessage'),
       extensions: ['endfield-character', 'json'],
       folder });
     if (paths.length === 0) return { ok: false, reason: 'cancelled' };
@@ -598,7 +599,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const reply = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library]);
       if (reply.status !== 0) throw new ToolError(reply.stderr);
       const candidates = checkedPackages(reply.last);
-      if (candidates.length === 0) return { ok: false, reason: '所选位置没有角色包' };
+      if (candidates.length === 0) return { ok: false, reason: i18n.t('appMain:character.noPacks') };
       checked = { token: randomUUID(), candidates };
       return { ok: true, token: checked.token, candidates };
     } catch (e) {
@@ -618,7 +619,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   async function installPackages(catalog: string, token: string, items: { index: number; replace: boolean }[]): Promise<unknown> {
-    if (checked === null || checked.token !== token) return { ok: false, reason: STALE_PACKAGE_CHECK };
+    if (checked === null || checked.token !== token) return { ok: false, reason: STALE_PACKAGE_CHECK() };
     const library = dirname(catalog);
     const sw = ctx.switcher;
     const { candidates } = checked;
@@ -657,7 +658,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
     };
     const hold = sw?.hold();
-    if (sw && !hold) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
+    if (sw && !hold) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };
     checked = null;
     try {
       for (const c of candidates) {
@@ -669,7 +670,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           const i = todo.indexOf(c), replace = c.relation !== 'new';
           let lost: string[] = [];
           try {
-            await imports(ctx).tracker.run('package', `第 ${i + 1}/${todo.length} 个：${c.name}`, async (progress) => {
+            await imports(ctx).tracker.run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
               const before = catalogEntries(catalog);
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
                 ...(replace ? ['--replace'] : []),
@@ -708,7 +709,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   return {
     'character.list': async () => {
       const catalog = ctx.library?.catalog;
-      if (!catalog) throw new BridgeFailure('failed', '没有配置角色目录');
+      if (!catalog) throw new BridgeFailure('failed', i18n.t('appMain:shared.noLibraryDir'));
       const current = await currentCharacter(ctx);
       try {
         const doc = readCatalogDocument(catalog);
@@ -770,13 +771,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (damaged.has(id)) return { ok: false, stage: 'prepare', reason: 'invalid_package' };
       const recovery = await ctx.library?.recoverRole?.(id);
       if (recovery != null) return recovery;
-      if (!ctx.switcher) throw new BridgeFailure('unavailable', NOT_LINKED);
+      if (!ctx.switcher) throw new BridgeFailure('unavailable', NOT_LINKED());
       const outcome = await ctx.switcher.switchOutcome(id);
       switch (outcome.kind) {
         case 'switched': return { ok: true };
         case 'failed': return { ok: false, stage: outcome.stage, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
         case 'superseded': return { ok: false, stage: 'prepare', reason: 'superseded' };
-        case 'noAvatar': throw new BridgeFailure('unavailable', NOT_LINKED);
+        case 'noAvatar': throw new BridgeFailure('unavailable', NOT_LINKED());
       }
     },
     /** No argument: one picked package, refused when its id is installed. `{step: 'check', folder}`: the packages picked (files,
@@ -785,10 +786,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
      *  `replace`; one roster refresh and at most one restart for the batch. */
     'character.importPackage': async ([request]) => {
       const catalog = ctx.library?.catalog;
-      if (!catalog) return { ok: false, reason: '没有配置角色目录' };
+      if (!catalog) return { ok: false, reason: i18n.t('appMain:shared.noLibraryDir') };
       // The install's failure.
       const missing = missingComponent(ctx);
-      if (missing !== null) return { ok: false, reason: `角色包导入失败：${missing}` };
+      if (missing !== null) return { ok: false, reason: i18n.t('appMain:character.importFailed', { error: missing }) };
       if (request !== undefined && request !== null) {
         if (isObject(request) && request.step === 'check' && typeof request.folder === 'boolean') {
           return checkPackages(dirname(catalog), request.folder);
@@ -804,7 +805,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const source = basename(picked) === 'character.json' ? dirname(picked) : picked;
       const sw = ctx.switcher;
       const hold = sw?.hold();
-      if (sw && !hold) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
+      if (sw && !hold) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };
       try {
         await imports(ctx).tracker.run('package', source.endsWith('.endfield-character') ? basename(source, '.endfield-character') : basename(source),
           async (progress) => {
@@ -823,7 +824,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             }
           });
       } catch (e) {
-        if (!(e instanceof ToolError)) return { ok: false, reason: `角色包导入失败：${e instanceof Error ? e.message : String(e)}` };
+        if (!(e instanceof ToolError)) return { ok: false, reason: i18n.t('appMain:character.importFailed', { error: e instanceof Error ? e.message : String(e) }) };
         const failure = packageToolFailure(e.stderr);
         importFailed(source, failure);
         if (e.visible !== null) {
@@ -856,12 +857,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw new BridgeFailure('bad_args', 'character.removePackage');
       }
       const catalog = ctx.library?.catalog;
-      if (!catalog) return { ok: false, reason: '没有配置角色目录' };
+      if (!catalog) return { ok: false, reason: i18n.t('appMain:shared.noLibraryDir') };
       const intent = forget === true ? randomUUID() : null;
       const runtime = ctx.agentd?.runtimePath;
-      if (intent !== null && !runtime) return { ok: false, reason: '后台数据目录未配置' };
+      if (intent !== null && !runtime) return { ok: false, reason: i18n.t('appMain:character.noStateDir') };
       const sw = ctx.switcher;
-      if (sw && (sw.busy || sw.held)) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
+      if (sw && (sw.busy || sw.held)) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };
       try {
         ctx.mmdSync?.sync.checkIdle();
       } catch (e) {
@@ -869,29 +870,29 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw e;
       }
       const hold = sw?.hold();
-      if (sw && !hold) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
+      if (sw && !hold) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };
       let cleanup: Awaited<ReturnType<typeof forgetCharacter>> | undefined;
       try {
         const doc = readCatalogDocument(catalog);
         const selectedDamage = damaged.get(id);
         const knownDamage = selectedDamage !== undefined && doc.entries.some((entry) => entry.id === id && entry.definition === selectedDamage.definition);
-        if (removingDamage !== knownDamage) return { ok: false, reason: 'invalid_package', detail: '请重新读取角色目录后再卸载' };
+        if (removingDamage !== knownDamage) return { ok: false, reason: 'invalid_package', detail: i18n.t('appMain:character.rescanBeforeRemove') };
         const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
         let current = others.length > 0 ? await currentCharacter(ctx) : null;
         if (!removingDamage && current === id) {
-          if (!hold) return { ok: false, reason: NOT_LINKED };
+          if (!hold) return { ok: false, reason: NOT_LINKED() };
           const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
           const outcome = await hold.switchOutcome(target);
           if (outcome.kind === 'failed') return { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
-          if (outcome.kind !== 'switched') return { ok: false, reason: outcome.kind === 'noAvatar' ? NOT_LINKED : CHANGED };
+          if (outcome.kind !== 'switched') return { ok: false, reason: outcome.kind === 'noAvatar' ? NOT_LINKED() : CHANGED() };
           current = target;
         }
         const args = ['remove', id, '--library', dirname(catalog)];
         if (removingDamage) {
           if (!(await scanDamage(catalog)).has(id)) {
-            return { ok: false, reason: 'invalid_package', detail: '请重新读取角色目录后再卸载' };
+            return { ok: false, reason: 'invalid_package', detail: i18n.t('appMain:character.rescanBeforeRemove') };
           }
-          if (!await ctx.confirm(`移除损坏的角色包 ${id}？\n只移除这个角色包，保留记忆、状态和会话。也可取消后重新导入。`)) {
+          if (!await ctx.confirm(i18n.t('appMain:character.confirmRemoveDamaged', { id }))) {
             return { ok: false, reason: 'cancelled' };
           }
           args.push('--damaged');
@@ -917,7 +918,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           ctx.library!.rosterChanged();
           ctx.preview?.packagesChanged();
           ctx.log(`character removal ${id}: no valid roster in the tool's reply`);
-          return { ok: false, reason: 'internal_error', detail: '角色工具未返回有效的卸载名册' };
+          return { ok: false, reason: 'internal_error', detail: i18n.t('appMain:character.noRoster') };
         }
         const emptied = ids.length === 0;
         damaged.delete(id);
@@ -952,18 +953,18 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const id = characterArg(of);
       if (id === null) throw new BridgeFailure('bad_args', 'character.exportPackage');
       const catalog = ctx.library?.catalog;
-      if (!catalog) return { ok: false, reason: '没有配置角色目录' };
+      if (!catalog) return { ok: false, reason: i18n.t('appMain:shared.noLibraryDir') };
       const missing = missingComponent(ctx);
-      if (missing !== null) return { ok: false, reason: `角色包导出失败：${missing}` };
+      if (missing !== null) return { ok: false, reason: i18n.t('appMain:character.exportFailed', { error: missing }) };
       const found = loadCatalogCharacter(catalog, id, { strictSymlinks: true });
       if (found === null) return { ok: false, reason: 'unknown_character', detail: id };
       const version = typeof found.json.version === 'string' ? found.json.version : '';
-      const chosen = await picker.saveAs({ title: '导出角色包', name: `${id}-${version}.endfield-character` });
+      const chosen = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${version}.endfield-character` });
       if (chosen === null) return { ok: false, reason: 'cancelled' };
       const file = chosen.endsWith('.endfield-character') ? chosen : `${chosen}.endfield-character`;
       const sw = ctx.switcher;
       // An install over her package while the export reads it would delete files under it.
-      if (sw && (sw.busy || sw.held)) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
+      if (sw && (sw.busy || sw.held)) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };
       // character_tool refuses an existing output, and a failed export must not cost the file already there.
       const partial = join(dirname(file), `.${randomUUID()}.endfield-character`);
       if (sw) sw.held = true;
@@ -987,11 +988,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
     },
     'character.importMotion': () => importMotion(ctx, picker, 'motion', MOTION_EXTENSIONS,
-      '选择 VMD、BVH、glTF/GLB、VRMA 或 FBX 动作文件，或包含 VMD 的 ZIP 压缩包；支持多选', NO_LIBRARY),
+      i18n.t('appMain:character.motionFiles'), NO_LIBRARY()),
     'character.importOutfit': () => onOutfit(ctx, null, async (library, character, link) => {
       const missing = missingComponent(ctx);
       if (missing !== null) throw new BridgeFailure('internal', missing);
-      const source = await picker.folder({ title: '导入外观模组', message: '选择包含 mod.ini 的外观目录（仅导入至本机）' });
+      const source = await picker.folder({ title: i18n.t('appMain:character.importOutfit'), message: i18n.t('appMain:character.importOutfitMessage') });
       if (source === null) throw new BridgeFailure('cancelled', 'character.importOutfit');
       const outfit = await imports(ctx).tracker.run('outfit', basename(source), async (progress) => {
         const { last, status, stderr } = await ctx.library!.runTool('outfit_tool.py', outfitImportArgs(library, character, source),
@@ -1073,13 +1074,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     'character.expressions': async () => {
       const catalog = ctx.library?.catalog;
-      if (!catalog) throw new BridgeFailure('failed', NO_LIBRARY);
+      if (!catalog) throw new BridgeFailure('failed', NO_LIBRARY());
       const character = await currentCharacter(ctx);
-      if (character === null) throw new BridgeFailure('failed', NOT_LINKED);
+      if (character === null) throw new BridgeFailure('failed', NOT_LINKED());
       try {
         return packageExpressions(catalog, character);
       } catch (e) {
-        throw new BridgeFailure('failed', `读取表情失败：${e instanceof Error ? e.message : String(e)}`);
+        throw new BridgeFailure('failed', i18n.t('appMain:character.expressionsFailed', { error: e instanceof Error ? e.message : String(e) }));
       }
     },
     'motion.tryGenerate': async ([prompt]) => {
@@ -1107,7 +1108,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (character === null) throw new BridgeFailure('bad_args', 'voice.importPack');
       const agentd = ctx.agentd;
       if (!agentd) return { ok: false, reason: 'offline' };
-      const [path] = await picker.files({ title: '导入声线包', message: '选择 .endfield-voice 声线包', extensions: ['endfield-voice'], multiple: false });
+      const [path] = await picker.files({ title: i18n.t('appMain:character.importVoice'), message: i18n.t('appMain:character.importVoiceMessage'), extensions: ['endfield-voice'], multiple: false });
       if (path === undefined) return { ok: false, reason: 'cancelled' };
       try {
         const pack = await imports(ctx).tracker.run('voice', basename(path, '.endfield-voice'),
@@ -1260,7 +1261,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   };
 }
 
-const SCAN_GONE: MotionFailure = { reason: 'scan_gone', detail: '识别结果已失效，请重新导入' };
+const SCAN_GONE = (): MotionFailure => ({ reason: 'scan_gone', detail: i18n.t('appMain:shared.staleScan') });
 
 /** motion_tool `mmd-detail`'s detail as `mmd.detail` sends it (web `MmdDetail`). */
 function mmdDetail(line: Record<string, unknown>): Record<string, unknown> {
@@ -1298,8 +1299,8 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
   /** `body` on the current character while the switch is held, the sync idle and her components there. */
   async function onMmd<T>(body: (link: NonNullable<OpsContext['avatar']>, library: string, character: string) => Promise<T>): Promise<T> {
     const catalog = ctx.library?.catalog, link = ctx.avatar, sw = ctx.switcher;
-    if (!catalog) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY });
-    if (!link || !sw) throw new MotionFailureError({ reason: 'internal', detail: NO_LINK });
+    if (!catalog) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY() });
+    if (!link || !sw) throw new MotionFailureError({ reason: 'internal', detail: NO_LINK() });
     ctx.mmdSync?.sync.checkIdle();
     return await holdingMotions(link, sw, async (character) => {
       ctx.mmdSync?.sync.checkIdle();
@@ -1328,7 +1329,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
       try {
         const library = libraryDir(ctx);
         const character = await currentCharacter(ctx);
-        if (character === null) throw new MotionFailureError({ reason: 'internal', detail: NO_LINK });
+        if (character === null) throw new MotionFailureError({ reason: 'internal', detail: NO_LINK() });
         const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py',
           ['mmd-detail', '--library', library, '--character', character, `--action=${id}`]);
         if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
@@ -1343,11 +1344,11 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
       }
       try {
         const library = ctx.library;
-        if (!library) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY });
+        if (!library) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY() });
         const missing = missingComponent(ctx);
         if (missing !== null) throw new MotionFailureError({ reason: 'internal', detail: missing });
         drop();
-        const paths = await picker.filesOrFolder({ title: '导入 MMD 舞蹈', message: '选择 MMD 工程文件夹、ZIP 压缩包，或 VMD 与音频文件；支持多选',
+        const paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importMmd'), message: i18n.t('appMain:character.importMmdMessage'),
           extensions: MMD_SCAN_EXTENSIONS, folder: (options as { folder: boolean }).folder });
         if (paths.length === 0) return { ok: false, reason: 'cancelled' };
         const token = randomUUID(), dir = join(scanRoot, token);
@@ -1374,11 +1375,11 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
     /** Adds music picked anywhere to the pending scan's audio; `audio` is its index there. */
     'mmd.pickScanAudio': async ([token]) => {
       if (typeof token !== 'string') throw new BridgeFailure('bad_args', 'mmd.pickScanAudio');
-      if (pending === null || pending.token !== token) return motionReply(SCAN_GONE, false);
-      const [path] = await picker.files({ title: '选择配套音频', message: '选择与该舞蹈同步播放的音频文件', extensions: BGM_EXTENSIONS, multiple: false });
+      if (pending === null || pending.token !== token) return motionReply(SCAN_GONE(), false);
+      const [path] = await picker.files({ title: i18n.t('appMain:character.chooseAudio'), message: i18n.t('appMain:character.chooseAudioMessage'), extensions: BGM_EXTENSIONS, multiple: false });
       if (path === undefined) return { ok: false, reason: 'cancelled' };
       // The scan may have been replaced or dropped while the panel was open.
-      if (pending === null || pending.token !== token) return motionReply(SCAN_GONE, false);
+      if (pending === null || pending.token !== token) return motionReply(SCAN_GONE(), false);
       const scan = pending.scan;
       let audio = scan.audio.findIndex((a) => a.path === path);
       if (audio < 0) audio = scan.audio.push({ path, name: basename(path) }) - 1;
@@ -1392,7 +1393,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
       try {
         ctx.mmdSync?.sync.checkIdle();
         const token = typeof value === 'object' && value !== null ? (value as { token?: unknown }).token : undefined;
-        if (pending === null || token !== pending.token) throw new MotionFailureError(SCAN_GONE);
+        if (pending === null || token !== pending.token) throw new MotionFailureError(SCAN_GONE());
         scan = pending.scan;
       } catch (e) {
         return failed(e);
@@ -1441,7 +1442,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
       try {
         return await onMmd(async (link, library, character) => {
           const bgm = m.bgm === 'pick'
-            ? (await picker.files({ title: '选择配套音频', message: '选择与该舞蹈同步播放的音频文件', extensions: BGM_EXTENSIONS, multiple: false }))[0] ?? null
+            ? (await picker.files({ title: i18n.t('appMain:character.chooseAudio'), message: i18n.t('appMain:character.chooseAudioMessage'), extensions: BGM_EXTENSIONS, multiple: false }))[0] ?? null
             : null;
           if (m.bgm === 'pick' && bgm === null) return { ok: false, reason: 'cancelled' };
           const changed = await imports(ctx).tracker.run('mmd', bgm === null ? '' : motionImportTitle(bgm), async (progress) => {

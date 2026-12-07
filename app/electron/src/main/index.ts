@@ -214,13 +214,13 @@ function preparingWindow(): PreparingView {
         fullscreenable: false, title: 'Agentic Complex', webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
       const html = `<!doctype html><meta charset="utf-8"><title>Agentic Complex</title>
 <body style="font: 15px system-ui; margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #222; background: #fff">
-<p id="line">正在准备角色资源…</p></body>`;
+<p id="line">${i18n.t('appMain:preparing.line')}</p></body>`;
       // Rejected when the window closes before the page loads.
       win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {});
     },
     progress(done, total) {
       if (!win || win.isDestroyed()) return;
-      const text = `正在准备角色资源（${done}/${total}）…`;
+      const text = i18n.t('appMain:preparing.progress', { done, total });
       win.webContents.executeJavaScript(`document.getElementById('line').textContent = ${JSON.stringify(text)}`).catch(() => {});
     },
     close() {
@@ -950,7 +950,7 @@ function webMissingPage(): string {
   const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
   const { title, text } = webMissing({ bootstrapError, packaged: CONTENTS !== null, webDist: WEB_DIST });
   const body = `<h2>${title}</h2>
-<p>${escape(text)}</p>${bootstrapError === null ? '\n<p>托盘菜单与后台服务仍在运行。</p>' : ''}`;
+<p>${escape(text)}</p>${bootstrapError === null ? `\n<p>${i18n.t('appMain:missing.stillRunning')}</p>` : ''}`;
   const html = `<!doctype html><meta charset="utf-8"><title>Agentic Complex</title>
 <body style="font: 15px system-ui; margin: 48px; color: #222">
 ${body}</body>`;
@@ -1045,17 +1045,18 @@ function trayIcon(icon: IconBitmap): NativeImage {
 
 /** Asks on the main window; true to go on. */
 async function confirm(text: string): Promise<boolean> {
-  const options = { type: 'question' as const, message: text, buttons: ['取消', '确定'], defaultId: 1, cancelId: 0 };
+  const options = { type: 'question' as const, message: text, buttons: [i18n.t('appMain:dialog.cancel'), i18n.t('appMain:dialog.ok')], defaultId: 1, cancelId: 0 };
   const { response } = mainWindow ? await dialog.showMessageBox(mainWindow, options) : await dialog.showMessageBox(options);
   return response === 1;
 }
 
 /** workspace.py READ_SUFFIXES: agentd reads no other type. */
-const FOLDER_PROMPTS: Record<string, string> = { scope_root: '选择角色可以读取的文件夹', scope_output: '选择角色写入产物的文件夹',
-  session_cwd: '选择会话的工作目录', voice_base: '选择放着底模文件的文件夹' };
+const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base'] as const;
+const folderPrompt = (purpose: string): string => ((FOLDER_PURPOSES as readonly string[]).includes(purpose)
+  ? i18n.t(`appMain:picker.folders.${purpose as (typeof FOLDER_PURPOSES)[number]}`) : i18n.t('appMain:picker.folder'));
 
 async function pick(properties: ('openFile' | 'openDirectory')[], message: string, filters?: { name: string; extensions: string[] }[]) {
-  const options = { properties, message, buttonLabel: '选择', filters };
+  const options = { properties, message, buttonLabel: i18n.t('appMain:picker.choose'), filters };
   // A sheet on a hidden main window never shows; a desktop card asks while the main window may be hidden.
   const parent = mainWindow?.isVisible() ? mainWindow : null;
   const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
@@ -1162,13 +1163,13 @@ function opsContext(surface: Surface): OpsContext {
     clipboard: { writeText: (text) => clipboard.writeText(text) },
     dialog: {
       pickFile: (purpose) => purpose === 'scope_file'
-        ? pick(['openFile'], '选择角色可以读取的文件（文本、Office 文档、图片）', [{ name: '文件', extensions: SCOPE_FILE_TYPES }])
+        ? pick(['openFile'], i18n.t('appMain:picker.scopeFile'), [{ name: i18n.t('appMain:picker.files'), extensions: SCOPE_FILE_TYPES }])
         : purpose === 'mocap_video'
-          ? pick(['openFile'], '选择用于动作捕捉的视频文件', [{ name: '视频', extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi'] }])
-          : pick(['openFile'], '选择角色运行时的可执行文件'),
-      pickFolder: (purpose) => pick(['openDirectory'], FOLDER_PROMPTS[purpose] ?? '选择文件夹'),
-      pickPackage: () => pick(packagePickerProperties(), '选择 .endfield-character 角色包、包含 character.json 的目录，或角色目录里的 character.json',
-        [fileFilter('角色包', ['endfield-character', 'json'])]),
+          ? pick(['openFile'], i18n.t('appMain:picker.mocapVideo'), [{ name: i18n.t('appMain:picker.video'), extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi'] }])
+          : pick(['openFile'], i18n.t('appMain:picker.runtime')),
+      pickFolder: (purpose) => pick(['openDirectory'], folderPrompt(purpose)),
+      pickPackage: () => pick(packagePickerProperties(), i18n.t('appMain:picker.package'),
+        [fileFilter(i18n.t('appMain:picker.packageFilter'), ['endfield-character', 'json'])]),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };
         const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
@@ -1278,7 +1279,7 @@ const guide = onboardingWindow({
   workArea: () => screen.getPrimaryDisplay().workAreaSize,
   // 在桌面上 on the last step reads the desktop panels' state.
   ops: () => (config ? (guideRegistry ??= new Map([...surfaceOps('onboarding'), ['desktop.onState', (args, page) => {
-    if (!desktop) throw new BridgeFailure('unavailable', '桌面悬浮层尚未就绪');
+    if (!desktop) throw new BridgeFailure('unavailable', i18n.t('appMain:desktop.notReady'));
     return watch('desktop.onState', desktop.stateSource)(args, page);
   }]])) : null),
   register: (contents, page, guideOps) => pages.set(contents.id, { surface: 'onboarding', page, ops: guideOps }),
@@ -1342,7 +1343,8 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
 
 /** The stack panel's confirmation: an app-modal alert. */
 async function confirmStack(text: string): Promise<boolean> {
-  const { response } = await dialog.showMessageBox({ type: 'question', message: '确认', detail: text, buttons: ['确定', '取消'], defaultId: 0, cancelId: 1 });
+  const { response } = await dialog.showMessageBox({ type: 'question', message: i18n.t('appMain:dialog.confirm'), detail: text,
+    buttons: [i18n.t('appMain:dialog.ok'), i18n.t('appMain:dialog.cancel')], defaultId: 0, cancelId: 1 });
   return response === 0;
 }
 
@@ -1356,7 +1358,7 @@ function openMainAt(route: string, activate = true): void {
 
 /** A click shows the file. */
 function notifyCaptureSaved(file: string): void {
-  const saved = new Notification({ title: '已保存截图', body: file });
+  const saved = new Notification({ title: i18n.t('appMain:capture.saved'), body: file });
   saved.on('click', () => shell.showItemInFolder(join(CAPTURE_DIR, file)));
   saved.show();
 }

@@ -1,6 +1,7 @@
 // The character card reads pose slots from `actions[].pose`, one `set_pose` per
 // `set`, and the user's lock per character in config.json `pose_lock`, sent again when the character's list arrives; the
 // menu's pose items.
+import { i18n } from '../../common/i18n.ts';
 import type { ActionRow } from '../../common/c3.ts';
 import { isObject } from '../../common/json.ts';
 import type { CommandResult, LinkEvent, PoseState } from '../renderer/link.ts';
@@ -28,17 +29,25 @@ export interface PosePorts {
 
 /** `actions[].pose`, in menu order. */
 export const POSE_SLOTS = ['stand', 'akimbo', 'sit', 'floor', 'lie'] as const;
-export const POSE_TITLES: Readonly<Record<string, string>> = { stand: '站', akimbo: '叉腰', sit: '坐', floor: '坐地', lie: '躺' };
-const NO_ROW = '该角色未配置此姿态的原作动作';
+const poseTitle = (slot: string): string =>
+  ((POSE_SLOTS as readonly string[]).includes(slot) ? i18n.t(`appMain:pose.titles.${slot as (typeof POSE_SLOTS)[number]}`) : slot);
 const REPLY_TIMEOUT = 2;
-const FAILURES: Readonly<Record<string, string>> = { unsupported: '当前版本角色不支持姿态设置', timeout: '角色渲染进程无响应', invalid: '角色不支持该姿态',
-  busy: '角色正在执行其他动作', disconnected: '角色连接已断开' };
+const failureText = (reason: string): string => {
+  switch (reason) {
+    case 'unsupported': return i18n.t('appMain:pose.unsupported');
+    case 'timeout': return i18n.t('appMain:shared.timeout');
+    case 'invalid': return i18n.t('appMain:pose.invalid');
+    case 'busy': return i18n.t('appMain:shared.busy');
+    case 'disconnected': return i18n.t('appMain:shared.disconnected');
+    default: return i18n.t('appMain:pose.failed');
+  }
+};
 
 /** AvatarPoses.Failure: `reason` is `unsupported`, `timeout` or the `ack.error`. */
 export class PoseFailure extends Error {
   readonly reason: string;
   constructor(reason: string) {
-    super(FAILURES[reason] ?? '未能切换至该姿态');
+    super(failureText(reason));
     this.reason = reason;
   }
 }
@@ -70,7 +79,7 @@ export class AvatarPoses {
     this.character = character;
     this.slots = POSE_SLOTS.map((slot) => {
       const row = actions.find((a) => a.pose === slot);
-      return row ? { slot, id: row.id, available: row.missing === null, reason: row.missing } : { slot, id: null, available: false, reason: NO_ROW };
+      return row ? { slot, id: row.id, available: row.missing === null, reason: row.missing } : { slot, id: null, available: false, reason: i18n.t('appMain:pose.noRow') };
     });
     const id = this.ports.lock(character);
     if (id !== null && this.slots.some((s) => s.id === id && s.available)) this.ports.setPose(id, true, () => {});
@@ -107,7 +116,7 @@ export class AvatarPoses {
 /** The menu's pose items; null when no slot has a row, as the avatar then did not list `poses`. */
 export function poseMenu(poses: AvatarPoses): { options: (PoseSlot & { title: string })[]; current: string | null; locked: boolean } | null {
   if (!poses.slots.some((s) => s.id !== null)) return null;
-  return { options: poses.slots.map((s) => ({ ...s, title: POSE_TITLES[s.slot] ?? s.slot })), current: poses.current, locked: poses.locked };
+  return { options: poses.slots.map((s) => ({ ...s, title: poseTitle(s.slot) })), current: poses.current, locked: poses.locked };
 }
 
 /** `desktop.onState` `poses` for the desktop wheel: the menu's slots by title, id and reason, and the held id; null as the menu. */

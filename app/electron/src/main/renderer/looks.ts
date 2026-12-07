@@ -1,5 +1,6 @@
 // Her look: what the renderer reports goes into state.json and config.json,
 // a remembered look that differs at hello is sent once, and the bridge ops wait for the renderer's reply. Platform-free.
+import { i18n } from '../../common/i18n.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import {
   type ModReceipt, type ModValues, storedModSettings, storedSwitches, type SwitchReply, withModSettings, withSwitches, modArgument,
@@ -49,7 +50,7 @@ export function linkSwitchPorts(o: {
   agentd: Pick<AgentdApi, 'json'> | null;
   agentdRunning(): boolean; restartAvatar(id: string): void; renderable(id: string): boolean; known(id: string): boolean; log(line: string): void;
 }): SwitchPorts {
-  const agentd = agentdSwitchPorts(o.agentd ?? { json: async () => { throw new Error('agentd 没有配置'); } });
+  const agentd = agentdSwitchPorts(o.agentd ?? { json: async () => { throw new Error(i18n.t('appMain:looks.agentdUnset')); } });
   return {
     ...agentd, agentdRunning: o.agentdRunning, restartAvatar: o.restartAvatar, renderable: o.renderable, known: o.known,
     setCharacter: (id) => o.link.sendSetCharacter(id, lastAppearance(o.supportDir, id)),
@@ -145,27 +146,27 @@ export class AvatarLooks {
   /** setAppearanceAndWait: returns once the current character wears `id`; throws when she does not. */
   async setAppearance(id: string): Promise<void> {
     const link = this.o.link, character = link.currentCharacter;
-    if (character === null || !link.appearances.some((a) => a.id === id)) throw failed('角色不含该外观');
+    if (character === null || !link.appearances.some((a) => a.id === id)) throw failed(i18n.t('appMain:looks.noAppearance'));
     if (link.currentAppearance === id) return;
-    if (link.appearanceSwitching || !link.sendSetAppearance(id)) throw failed('角色未连接，或正在切换外观');
+    if (link.appearanceSwitching || !link.sendSetAppearance(id)) throw failed(i18n.t('appMain:looks.appearanceBusy'));
     const reason = await this.reply('appearance', (e) => (e.kind === 'appearance' && e.event.kind !== 'list' && e.event.id === id
       ? (e.event.kind === 'changed' ? 'ok' : e.event.reason) : null));
-    if (link.currentCharacter !== character || link.currentAppearance !== id) throw failed(`外观切换失败：${reason === 'ok' ? '加载失败' : reason}`);
+    if (link.currentCharacter !== character || link.currentAppearance !== id) throw failed(i18n.t('appMain:looks.appearanceFailed', { reason: reason === 'ok' ? i18n.t('appMain:looks.loadFailed') : reason }));
   }
 
   /** setLayersAndWait: hides `hide` and shows `show` in the whole hidden set (every appearance's layers), returns once she
    *  reports it; a failure leaves the old set. */
   async setLayers(change: { hide: string[]; show: string[] }): Promise<void> {
     const link = this.o.link, character = link.currentCharacter, ids = link.layers.map((l) => l.id);
-    if (character === null || ids.length === 0) throw failed('当前角色没有可隐藏的图层');
-    if (![...change.hide, ...change.show].every((h) => ids.includes(h))) throw failed('当前角色不含该图层');
+    if (character === null || ids.length === 0) throw failed(i18n.t('appMain:looks.noLayers'));
+    if (![...change.hide, ...change.show].every((h) => ids.includes(h))) throw failed(i18n.t('appMain:looks.noLayer'));
     const hidden = [...new Set([...link.hiddenLayers.filter((h) => !change.show.includes(h)), ...change.hide])];
     const same = (a: string[]) => new Set(a).size === new Set(hidden).size && a.every((h) => hidden.includes(h));
     if (same(link.hiddenLayers)) return;
-    if (link.layersSwitching || !link.sendSetLayers(hidden)) throw failed('角色未连接，或正在切换服装分层');
+    if (link.layersSwitching || !link.sendSetLayers(hidden)) throw failed(i18n.t('appMain:looks.layersBusy'));
     const reason = await this.reply('layers', (e) => (e.kind === 'layers' && e.event.kind !== 'list'
       ? (e.event.kind === 'changed' ? 'ok' : e.event.reason) : null));
-    if (link.currentCharacter !== character || !same(link.hiddenLayers)) throw failed(`服装分层切换失败：${reason === 'ok' ? '加载失败' : reason}`);
+    if (link.currentCharacter !== character || !same(link.hiddenLayers)) throw failed(i18n.t('appMain:looks.layersFailed', { reason: reason === 'ok' ? i18n.t('appMain:looks.loadFailed') : reason }));
   }
 
   /** Stores the user's table, then sends it; the store stays when this throws. */

@@ -1,6 +1,7 @@
 // 交给她 by a drop on her: a motion among the dropped
 // files is imported straight into the current character, the rest is a drop card on the desktop layer, or waits for it.
 import { randomUUID } from 'node:crypto';
+import { i18n } from '../../common/i18n.ts';
 import { DropBacklog, type DropSplit, dropEventItems, splitMotion } from '../../common/handover.ts';
 import type { DropItem, HandedItem } from '../../common/stack-cards.ts';
 import { importDroppedMotion } from '../ops/character.ts';
@@ -69,8 +70,8 @@ export class DropHandover {
 
   private async importMotion(files: DroppedMotion): Promise<void> {
     const reply = await this.o.importMotion(files);
-    if (reply.ok === true) this.o.desktop()?.notice(`已导入动作：${(reply.action as { title?: unknown }).title}`);
-    else if (reply.reason !== 'cancelled') this.o.desktop()?.notice(`导入失败：${reply.detail}`);
+    if (reply.ok === true) this.o.desktop()?.notice(i18n.t('appMain:drop.motionImported', { title: String((reply.action as { title?: unknown }).title) }));
+    else if (reply.reason !== 'cancelled') this.o.desktop()?.notice(i18n.t('appMain:drop.importFailed', { detail: String(reply.detail) }));
   }
 }
 

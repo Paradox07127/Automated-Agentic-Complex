@@ -1,6 +1,7 @@
 // Finds and reads config.json and the character library it names; the decoding is src/common/config.ts.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { i18n } from '../common/i18n.ts';
 import {
   type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, parseConfig, parseVulkanFrame,
   type ShellPlatform,
@@ -79,7 +80,7 @@ export function loadConfig(path: string, platform: ShellPlatform = shellPlatform
   try {
     text = readFileSync(path, 'utf8');
   } catch {
-    throw new ConfigError(`找不到配置文件 ${path}`);
+    throw new ConfigError(i18n.t('appMain:config.notFound', { path }));
   }
   const config = parseConfig(text, { supportDir: DEFAULT_SUPPORT_DIR, agentdStateDir: DEFAULT_AGENTD_STATE_DIR,
     catalog: (p) => readCatalog(p, platform), platform });

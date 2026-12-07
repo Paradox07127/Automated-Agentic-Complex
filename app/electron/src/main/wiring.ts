@@ -1,6 +1,7 @@
 // The pieces index.ts wires between the renderer link, agentd and the system, kept apart so the tests can drive them.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { i18n } from '../common/i18n.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
 import type { Config } from '../common/config.ts';
@@ -101,8 +102,8 @@ export function pagesRoot(o: { devWeb: string | null; webSrc: string; packaged: 
  *  (the repo) that web/dist is not built. */
 export function webMissing(o: { bootstrapError: unknown; packaged: boolean; webDist: string }): { title: string; text: string } {
   if (o.bootstrapError !== null) {
-    return { title: '启动准备失败', text: o.bootstrapError instanceof Error ? o.bootstrapError.message : String(o.bootstrapError) };
+    return { title: i18n.t('appMain:missing.bootstrapFailed'), text: o.bootstrapError instanceof Error ? o.bootstrapError.message : String(o.bootstrapError) };
   }
-  if (o.packaged) return { title: '界面组件缺失', text: '这个应用缺少界面文件。请重新下载完整的安装包；便携版请完整解压后再打开。' };
-  return { title: '界面资源缺失', text: `未找到 ${o.webDist}。请先运行 npm --prefix web run build，再重新打开主窗口。` };
+  if (o.packaged) return { title: i18n.t('appMain:missing.webUi'), text: i18n.t('appMain:missing.webUiText') };
+  return { title: i18n.t('appMain:missing.webDist'), text: i18n.t('appMain:missing.webDistText', { path: o.webDist }) };
 }

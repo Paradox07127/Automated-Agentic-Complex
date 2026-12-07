@@ -246,6 +246,305 @@ export interface Resources {
       "rejectedNote": "已驳回：{{note}}"
     }
   };
+  "appMain": {
+    "shared": {
+      "noLink": "角色渲染进程未连接（配置异常）",
+      "notLinked": "角色渲染进程尚未连接",
+      "timeout": "角色渲染进程无响应",
+      "disconnected": "角色连接已断开",
+      "motionsUnsupported": "当前版本角色不支持动作设置",
+      "changed": "当前角色已切换，本次修改未生效",
+      "busy": "角色正在执行其他动作",
+      "notPlayable": "该动作不支持单独播放",
+      "notConnected": "角色还没连上",
+      "notConnectedConfig": "角色还没连上（配置出错）",
+      "switchingOrImporting": "角色正在切换，或另一个导入还没完成",
+      "noSupportDir": "没有数据目录（配置出错）",
+      "noSupportDirConfig": "未配置数据目录（配置异常）",
+      "missingComponent": "缺 {{id}} 组件",
+      "noLibraryDir": "没有配置角色目录",
+      "staleScan": "识别结果已失效，请重新导入"
+    },
+    "camera": {
+      "ended": "调整镜头已结束"
+    },
+    "photo": {
+      "ended": "拍照已结束"
+    },
+    "resize": {
+      "ended": "调整大小已结束"
+    },
+    "pose": {
+      "titles": {
+        "stand": "站",
+        "akimbo": "叉腰",
+        "sit": "坐",
+        "floor": "坐地",
+        "lie": "躺"
+      },
+      "noRow": "该角色未配置此姿态的原作动作",
+      "unsupported": "当前版本角色不支持姿态设置",
+      "invalid": "角色不支持该姿态",
+      "failed": "未能切换至该姿态"
+    },
+    "catalog": {
+      "invalidJson": "JSON 无效"
+    },
+    "child": {
+      "logUnopened": "无法打开日志 {{path}}"
+    },
+    "components": {
+      "unusable": "组件无法使用：{{component}} {{reason}}"
+    },
+    "config": {
+      "notFound": "找不到配置文件 {{path}}"
+    },
+    "context": {
+      "frontWindow": "前台窗口"
+    },
+    "desktop": {
+      "testMessage": "这是一条测试消息",
+      "nothingPending": "现在没有要处理的",
+      "notReady": "桌面悬浮层尚未就绪"
+    },
+    "drop": {
+      "motionImported": "已导入动作：{{title}}",
+      "importFailed": "导入失败：{{detail}}"
+    },
+    "preparing": {
+      "line": "正在准备角色资源…",
+      "progress": "正在准备角色资源（{{done}}/{{total}}）…"
+    },
+    "missing": {
+      "stillRunning": "托盘菜单与后台服务仍在运行。",
+      "bootstrapFailed": "启动准备失败",
+      "webUi": "界面组件缺失",
+      "webUiText": "这个应用缺少界面文件。请重新下载完整的安装包；便携版请完整解压后再打开。",
+      "webDist": "界面资源缺失",
+      "webDistText": "未找到 {{path}}。请先运行 npm --prefix web run build，再重新打开主窗口。"
+    },
+    "dialog": {
+      "cancel": "取消",
+      "ok": "确定",
+      "confirm": "确认"
+    },
+    "picker": {
+      "choose": "选择",
+      "folders": {
+        "scope_root": "选择角色可以读取的文件夹",
+        "scope_output": "选择角色写入产物的文件夹",
+        "session_cwd": "选择会话的工作目录",
+        "voice_base": "选择放着底模文件的文件夹"
+      },
+      "folder": "选择文件夹",
+      "scopeFile": "选择角色可以读取的文件（文本、Office 文档、图片）",
+      "files": "文件",
+      "mocapVideo": "选择用于动作捕捉的视频文件",
+      "video": "视频",
+      "runtime": "选择角色运行时的可执行文件",
+      "package": "选择 .endfield-character 角色包、包含 character.json 的目录，或角色目录里的 character.json",
+      "packageFilter": "角色包"
+    },
+    "capture": {
+      "saved": "已保存截图"
+    },
+    "interaction": {
+      "changed": "当前角色已变更，请重新选择操作",
+      "noGift": "当前角色尚未导入原作赠礼动作"
+    },
+    "onboarding": {
+      "title": "首次设置向导"
+    },
+    "app": {
+      "lookUnavailable": "屏幕识读不可用（配置异常）",
+      "hookPreview": "预览将修改的项",
+      "hookInstall": "确认并执行安装",
+      "cardsHidden": "桌面卡片无法显示，请先显示角色",
+      "cameraUnavailable": "角色未显示或当前角色不支持调整镜头",
+      "quickInputUnavailable": "快速输入不可用（配置异常）"
+    },
+    "avatar": {
+      "linkLost": "和角色的连接断了",
+      "notConnectedNow": "角色没有连上",
+      "overridesNotStored": "动作设置保存失败：{{error}}"
+    },
+    "character": {
+      "noLibrary": "未配置角色库目录",
+      "importMotion": "导入动作",
+      "chooseBgm": "选择背景音乐",
+      "chooseBgmMessage": "可选：和动作一起播放的音频；取消则不带背景音乐导入",
+      "cleanupUnconfirmed": "后台未连接或未确认清理结果",
+      "importPacks": "导入角色",
+      "importPacksMessage": "选择 .endfield-character 角色包、角色目录里的 character.json、包含 character.json 的目录，或存放多个角色的文件夹；支持多选",
+      "noPacks": "所选位置没有角色包",
+      "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
+      "importFailed": "角色包导入失败：{{error}}",
+      "noStateDir": "后台数据目录未配置",
+      "rescanBeforeRemove": "请重新读取角色目录后再卸载",
+      "confirmRemoveDamaged": "移除损坏的角色包 {{id}}？\n只移除这个角色包，保留记忆、状态和会话。也可取消后重新导入。",
+      "noRoster": "角色工具未返回有效的卸载名册",
+      "exportFailed": "角色包导出失败：{{error}}",
+      "exportPack": "导出角色包",
+      "motionFiles": "选择 VMD、BVH、glTF/GLB、VRMA 或 FBX 动作文件，或包含 VMD 的 ZIP 压缩包；支持多选",
+      "importOutfit": "导入外观模组",
+      "importOutfitMessage": "选择包含 mod.ini 的外观目录（仅导入至本机）",
+      "expressionsFailed": "读取表情失败：{{error}}",
+      "importVoice": "导入声线包",
+      "importVoiceMessage": "选择 .endfield-voice 声线包",
+      "importMmd": "导入 MMD 舞蹈",
+      "importMmdMessage": "选择 MMD 工程文件夹、ZIP 压缩包，或 VMD 与音频文件；支持多选",
+      "chooseAudio": "选择配套音频",
+      "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件"
+    },
+    "files": {
+      "exportWithText": "带内容导出这一轮？导出的文件里有原话和台词全文，只存在你选的位置"
+    },
+    "jump": {
+      "cantStart": "无法启动 {{file}}",
+      "timedOut": "超时",
+      "exitCode": "退出码 {{code}}",
+      "helperFailed": "系统助手没能完成 {{op}}（{{code}}）",
+      "noTmux": "没找到 tmux",
+      "tmuxError": "tmux 出错：{{error}}",
+      "tmuxNoClient": "tmux 会话未关联终端",
+      "tmuxSwitchFailed": "tmux 切换失败：{{error}}",
+      "noCli": "未找到 {{name}} 命令行工具",
+      "switchFailed": "{{name}} 切换失败：{{error}}",
+      "notActivated": "已切换 {{name}} 窗格，但未能激活 {{name}}",
+      "notRunning": "{{name}} 未运行",
+      "automation": "请在系统设置中允许 Agentic Complex 控制 {{name}}",
+      "appError": "{{name}} 出错：{{error}}",
+      "sessionNotFoundIn": "{{name}} 中未找到该会话",
+      "desktopActivated": "Desktop 中未找到该会话，已激活 Desktop",
+      "tmuxNoTerminal": "已切换 tmux 窗格，但未找到外层终端",
+      "noApp": "未找到进程 {{pid}} 所属应用"
+    },
+    "observation": {
+      "notObject": "后台的回包不是对象"
+    },
+    "open": {
+      "artifactGone": "文件可能已被移动、删除或替换，请让角色重新检查结果。",
+      "notFound": "找不到该文件或文件夹",
+      "backendDown": "后台服务无响应，暂时无法跳转",
+      "noSession": "未找到该会话",
+      "noJump": "当前会话无可用跳转方式",
+      "confirmRun": "确认在终端运行以下命令？\n\n{{command}}",
+      "terminalError": "终端出错：{{error}}",
+      "terminalAutomation": "请在系统设置中允许 Agentic Complex 控制终端",
+      "macTerminalError": "Terminal 出错：{{error}}"
+    },
+    "permissions": {
+      "openFailed": "无法打开系统设置"
+    },
+    "preview": {
+      "generatedGone": "生成的动作读不到了（HTTP {{status}}）",
+      "notPreviewable": "这个动作不能单独预览"
+    },
+    "services": {
+      "confirmSsh": "保存后，按需启动脚本 {{script}} 会经 SSH 在 {{host}} 上执行。确定保存？",
+      "confirmLocal": "保存后，命令 {{command}} 会在这台电脑上执行。确定保存？",
+      "confirmLocalIn": "保存后，命令 {{command}} 会在这台电脑上的 {{cwd}} 里执行。确定保存？",
+      "portInUse": "端口 {{port}} 被占用",
+      "cwdMissing": "工作目录不存在 {{cwd}}"
+    },
+    "settings": {
+      "configUnreadable": "config.json 读不了，没有保存",
+      "writeFailed": "没能写入 config.json：{{error}}",
+      "shortcutFailed": "无法更改桌面快捷方式"
+    },
+    "packaged": {
+      "invalidDistribution": "无效的发行配置",
+      "configNotJson": "配置文件不是有效的 JSON，未改动：{{path}}",
+      "configNotObject": "发行配置不是对象",
+      "webUiUnusable": "界面组件无法使用：web-ui {{reason}}。请重新下载完整的安装包；便携版请完整解压后再打开。",
+      "seedMissing": "发行角色库缺组件：{{ids}}",
+      "catalogMissing": "角色目录不存在：{{path}}",
+      "catalogInvalid": "角色目录无效：{{error}}",
+      "composeFailed": "发行角色库合成失败：{{error}}"
+    },
+    "link": {
+      "missing": "该动作缺少资源文件",
+      "unknownAction": "角色无此动作",
+      "switching": "正在切换角色",
+      "modUnsupported": "当前版本角色不支持外观模组设置",
+      "modBusy": "正在切换角色，请稍后再试",
+      "modRefused": "角色未应用该组外观模组设置（当前外观可能不含开关表）",
+      "overridesTooLarge": "变更项过多，超出单次传输限制，未能生效",
+      "overridesBusy": "正在切换角色或动作尚未加载完成，请稍后再试",
+      "overridesRefused": "角色未接受该动作设置",
+      "socketPathTooLong": "socket 路径超过 {{max}} 字节：{{path}}",
+      "socketDirUnsafe": "socket 目录不是本用户的普通目录：{{dir}}",
+      "listTooLong": "当前角色的动作列表过长，无法读取",
+      "notSaved": "正在切换角色，设置未保存",
+      "notPlaying": "当前没有正在播放的动作",
+      "notDone": "角色未执行该操作",
+      "dragged": "角色正在被拖动",
+      "loading": "角色动作仍在加载，请稍后再试"
+    },
+    "looks": {
+      "agentdUnset": "agentd 没有配置",
+      "noAppearance": "角色不含该外观",
+      "appearanceBusy": "角色未连接，或正在切换外观",
+      "appearanceFailed": "外观切换失败：{{reason}}",
+      "loadFailed": "加载失败",
+      "noLayers": "当前角色没有可隐藏的图层",
+      "noLayer": "当前角色不含该图层",
+      "layersBusy": "角色未连接，或正在切换服装分层",
+      "layersFailed": "服装分层切换失败：{{reason}}"
+    },
+    "renderer": {
+      "noExecutableWindows": "config.json 没有 avatar_executable（Windows 上是 efw.exe 的路径）",
+      "noBundleExecutable": "Info.plist 缺少 CFBundleExecutable",
+      "runDirFailed": "无法创建角色启动目录"
+    },
+    "role": {
+      "checkUnfinished": "角色包启动校验未完成",
+      "checkMismatch": "角色包启动校验结果不匹配"
+    },
+    "updater": {
+      "checkFailed": "检查更新失败",
+      "ok": "好",
+      "upToDate": "已是最新版本",
+      "found": "发现新版本 {{version}}",
+      "download": "下载",
+      "later": "以后再说",
+      "downloadFailed": "下载更新失败",
+      "downloaded": "新版本 {{version}} 已下载",
+      "restartNow": "立即重启更新",
+      "nextLaunch": "下次打开时更新",
+      "applyFailed": "更新失败"
+    },
+    "control": {
+      "targetUpdatedCheck": "授权目标已更新，请核对当前窗口后重新选择权限",
+      "confirming": "正在确认{{permission}}…",
+      "targetChanged": "授权目标已改变，请让会话重新观察",
+      "revokedByStop": "授权请求已被后来的停止撤销",
+      "grantedPaused": "授权已更新；点击继续后恢复。",
+      "granted": "权限已更新。",
+      "expired": "授权已过期，请重新发起任务。",
+      "windowChanged": "窗口已改变，请重新发起任务并授权。",
+      "tookOver": "你已接管输入；请再次点击继续。",
+      "resumed": "已继续；会先重新观察窗口。",
+      "cancelled": "任务已取消",
+      "failed": "桌面工具未能完成",
+      "observing": "正在读取已授权窗口的有限控件摘要",
+      "observed_other": "已返回 {{count}} 个控件；只对这次观察执行操作",
+      "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
+      "actConfirmed": "已读回确认结果，后续操作需重新观察",
+      "actSent": "操作已发送，结果待验证，请重新观察确认",
+      "verifying": "正在读取控件状态以核验结果",
+      "verified": "已读回确认预期结果",
+      "unsatisfied": "当前读数不符合预期；没有自动重放动作",
+      "targetUpdated": "授权目标已更新，请重新选择权限",
+      "stopped": "任务已停止",
+      "revoked": "权限已取消；其他勾选项保持不变。",
+      "chipWindow": "窗口 {{id}}",
+      "chipSession": "会话 {{id}}",
+      "chipDuration": "10分钟",
+      "grantUsed": "本次操作授权已用完或已过期，需要重新允许",
+      "taskExpired": "本次任务授权已过期"
+    }
+  };
   "character": {
     "api": {
       "reason": {

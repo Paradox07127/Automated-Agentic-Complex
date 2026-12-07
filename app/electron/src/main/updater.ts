@@ -2,6 +2,7 @@
 // and 检查更新 from the menus. A new version is only announced; it downloads after 下载 and applies on 立即重启更新, else at the
 // next launch (velopackStartup's auto-apply).
 import type { UpdateInfo } from 'velopack';
+import { i18n } from '../common/i18n.ts';
 
 export const FIRST_CHECK_MS = 30_000;
 export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -78,12 +79,12 @@ export class Updater {
       found = await manager.checkForUpdatesAsync();
     } catch (e) {
       this.o.log(`update check failed: ${message(e)}`);
-      if (this.manual && !this.stopped) await this.o.ask('检查更新失败', message(e), ['好']);
+      if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.checkFailed'), message(e), [i18n.t('appMain:updater.ok')]);
       return;
     }
     if (found === null) {
       this.o.log('update check: up to date');
-      if (this.manual && !this.stopped) await this.o.ask('已是最新版本', '', ['好']);
+      if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.upToDate'), '', [i18n.t('appMain:updater.ok')]);
       return;
     }
     const version = found.TargetFullRelease.Version;
@@ -93,24 +94,24 @@ export class Updater {
       // Downloaded and left for later: only 检查更新 asks again; otherwise it applies at the next launch.
       if (!this.manual) return;
     } else {
-      if (await this.o.ask(`发现新版本 ${version}`, '', ['下载', '以后再说']) !== 0 || this.stopped) return;
+      if (await this.o.ask(i18n.t('appMain:updater.found', { version }), '', [i18n.t('appMain:updater.download'), i18n.t('appMain:updater.later')]) !== 0 || this.stopped) return;
       try {
         await manager.downloadUpdateAsync(found);
       } catch (e) {
         this.o.log(`update download failed: ${message(e)}`);
-        if (!this.stopped) await this.o.ask('下载更新失败', message(e), ['好']);
+        if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.downloadFailed'), message(e), [i18n.t('appMain:updater.ok')]);
         return;
       }
       this.downloaded = version;
       this.o.log(`update ${version} downloaded`);
     }
     if (this.stopped) return;
-    if (await this.o.ask(`新版本 ${version} 已下载`, '', ['立即重启更新', '下次打开时更新']) !== 0) return;
+    if (await this.o.ask(i18n.t('appMain:updater.downloaded', { version }), '', [i18n.t('appMain:updater.restartNow'), i18n.t('appMain:updater.nextLaunch')]) !== 0) return;
     try {
       manager.waitExitThenApplyUpdate(found);
     } catch (e) {
       this.o.log(`update apply failed: ${message(e)}`);
-      await this.o.ask('更新失败', message(e), ['好']);
+      await this.o.ask(i18n.t('appMain:updater.applyFailed'), message(e), [i18n.t('appMain:updater.ok')]);
       return;
     }
     this.o.quit();

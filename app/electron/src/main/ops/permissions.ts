@@ -1,6 +1,7 @@
 // `permissions.*`: the system grants the platform helper reads and asks for,
 // and the system settings page of each. macOS's notification grant is the app's, which Electron can neither read nor ask
 // for: the helper does both. Windows' is the toast setting of the app, which the helper reads and the user changes in Settings.
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import type { PluginId } from '../../common/plugins.ts';
@@ -83,7 +84,7 @@ export async function openSettings(ctx: OpsContext, pane: string): Promise<void>
     await ctx.shell.openExternal(url);
   } catch (e) {
     ctx.log(`open settings ${pane} failed: ${e instanceof Error ? e.message : String(e)}`);
-    throw new BridgeFailure('failed', '无法打开系统设置');
+    throw new BridgeFailure('failed', i18n.t('appMain:permissions.openFailed'));
   }
 }
 
