@@ -20,7 +20,7 @@ export function SetSearch({ q, onQ, onEnter }: { q: string; onQ: (q: string) => 
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   return (
-    <label className={styles.search} data-q={q ? '' : undefined}>
+    <label className={styles.search} data-q={q ? '' : undefined} data-guide="set-search">
       <Icon name="search" size={16} />
       <input
         ref={input}
@@ -58,6 +58,6 @@ export interface SetNavProps {
 
 /** The groups as the shared icon tabs. */
 export function SetNav({ group, searching, marks, drafts, onGroup }: SetNavProps) {
-  const tabs = SETTING_GROUPS.map((g) => ({ id: g.id, label: g.label, icon: GROUP_ICON[g.id], mark: marks[g.id], draft: drafts.includes(g.id) }));
+  const tabs = SETTING_GROUPS.map((g) => ({ id: g.id, label: g.label, icon: GROUP_ICON[g.id], mark: marks[g.id], draft: drafts.includes(g.id), guide: g.id === 'perm' ? 'set-perm' : undefined }));
   return <Tabs label="设置分组" keys={false} value={searching ? '' : group} tabs={tabs} onChange={(id) => onGroup(id as GroupId)} />;
 }

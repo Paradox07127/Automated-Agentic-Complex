@@ -231,7 +231,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
   legend.push([['Esc'], '返回主页']);
 
   return (
-    <div className={styles.body} data-wide={wide || undefined}>
+    <div className={styles.body} data-wide={wide || undefined} data-guide="memory-facts">
       <LeftCol label="分类">
         <Plate plate={loaded ? plateOf(all) : null} selected={cat === 'about'} onClick={() => pick('about')} />
         <Sep en="Index" />

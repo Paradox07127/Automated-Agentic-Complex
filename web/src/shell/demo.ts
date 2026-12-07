@@ -14,6 +14,9 @@ export interface DemoFlags {
 
 const states: readonly string[] = ['loading', 'empty', 'error'];
 
+/** `demo=guide`: with `still=1`, the open page's tour shows as a page shows it on a first visit. */
+export const GUIDE_DEMO = 'guide';
+
 export function parseDemo(search: string): DemoFlags {
   const q = new URLSearchParams(search);
   const state = q.get('state');

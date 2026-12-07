@@ -28,6 +28,7 @@ export type IconName =
   | 'side'
   | 'menu'
   | 'info'
+  | 'help'
   | 'warn'
   | 'hand'
   | 'bell'

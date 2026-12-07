@@ -120,7 +120,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
       onFocus={onFocus}
       onKeyDown={onKeyDown}
     >
-      <span className={styles.hit} style={{ ...at(HIT.box), clipPath: HIT.clip }} aria-hidden="true" />
+      <span className={styles.hit} style={{ ...at(HIT.box), clipPath: HIT.clip }} aria-hidden="true" data-guide="home-tools" />
       {rows.map((pair, r) => (
         // Keyed by row: a key coming or going must not remount a group the entrance clip is playing.
         <Group key={r} g={`group${r + 1}`}>

@@ -1,0 +1,156 @@
+// Page tours: a weak tour passes over a step whose target is not on screen and does not open with none on screen; a strong step
+// without a target takes a click anywhere only after 600 ms; Esc skips and marks the tour seen; `{key:…}` shows the saved key.
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getBridge } from '../../src/bridge';
+import { canOpen, fillKeys } from '../../src/guide/engine';
+import { GuideLayer, REPLAY_GUIDE } from '../../src/guide/GuideLayer';
+import { ARM_MS, GuideRun } from '../../src/guide/GuideRun';
+import type { GuideTour } from '../../src/guide/tours';
+
+/** A `[data-guide]` element the page laid out at a box on screen. */
+function anchor(id: string, box = { left: 100, top: 120, width: 80, height: 32 }): HTMLElement {
+  const el = document.createElement('div');
+  el.dataset.guide = id;
+  el.getBoundingClientRect = () => ({ ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height, toJSON: () => box }) as DOMRect;
+  document.body.appendChild(el);
+  return el;
+}
+
+const her = { name: '示例甲' };
+const card = () => screen.queryByRole('dialog');
+
+afterEach(() => {
+  cleanup();
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('weak tour', () => {
+  const tour: GuideTour = {
+    id: 't', page: 'chat', kind: 'weak',
+    steps: [
+      { target: 'gone', speaker: 'tip', text: '不在屏上的一步' },
+      { target: 'here', speaker: 'tip', text: '在屏上的一步' },
+      { speaker: 'her', text: '最后一句' },
+    ],
+  };
+
+  it('passes over a step whose target is not on screen, then ends done', () => {
+    anchor('here');
+    const onEnd = vi.fn();
+    render(<GuideRun tour={tour} saved={{}} her={her} onEnd={onEnd} />);
+    expect(card()?.textContent).toContain('在屏上的一步');
+    expect(screen.queryByText('不在屏上的一步')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    expect(card()?.textContent).toContain('最后一句');
+    expect(card()?.getAttribute('aria-label')).toBe('示例甲');
+    fireEvent.click(screen.getByRole('button', { name: '完成' }));
+    expect(onEnd).toHaveBeenCalledWith('done');
+  });
+
+  it('a click on the target moves on and the target still gets it', () => {
+    const el = anchor('here');
+    const own = vi.fn();
+    el.addEventListener('click', own);
+    render(<GuideRun tour={tour} saved={{}} her={her} onEnd={() => {}} />);
+    fireEvent.click(el);
+    expect(own).toHaveBeenCalledOnce();
+    expect(card()?.textContent).toContain('最后一句');
+  });
+
+  it('does not open while none of its targets is on screen, nor before its first one is', async () => {
+    expect(canOpen(tour)).toBe(false);
+    anchor('here');
+    expect(canOpen(tour)).toBe(false);
+    anchor('gone');
+    expect(canOpen(tour)).toBe(true);
+  });
+
+  it('the page tour opened again with 「?」 does not show with every target gone', async () => {
+    const read = vi.spyOn(getBridge().settings, 'read');
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <GuideLayer page="memory" still={false} demo={null} />
+      </QueryClientProvider>,
+    );
+    act(() => void window.dispatchEvent(new Event(REPLAY_GUIDE)));
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(async () => {});
+    expect(card()).toBeNull();
+  });
+});
+
+describe('strong tour', () => {
+  const tour: GuideTour = {
+    id: 's', page: 'settings', kind: 'strong', title: '按住说话',
+    steps: [
+      { speaker: 'her', text: '第一步' },
+      { speaker: 'her', text: '第二步' },
+    ],
+  };
+
+  it('a step without a target takes a click anywhere only after 600 ms', () => {
+    vi.useFakeTimers();
+    const onEnd = vi.fn();
+    const { container } = render(<GuideRun tour={tour} saved={{}} her={her} onEnd={onEnd} />);
+    const block = () => container.querySelector<HTMLElement>('[data-guide-block]')!;
+    act(() => void vi.advanceTimersByTime(ARM_MS - 1));
+    fireEvent.click(block());
+    expect(card()?.textContent).toContain('第一步');
+    act(() => void vi.advanceTimersByTime(1));
+    fireEvent.click(block());
+    expect(card()?.textContent).toContain('第二步');
+    // The next step waits again.
+    fireEvent.click(block());
+    expect(onEnd).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(ARM_MS));
+    fireEvent.click(block());
+    expect(onEnd).toHaveBeenCalledWith('done');
+  });
+
+  it('ends at a step whose target is missing instead of passing over it', () => {
+    const onEnd = vi.fn();
+    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'gone', speaker: 'tip', text: '二' }] }} saved={{}} her={her} onEnd={onEnd} />);
+    expect(card()).toBeNull();
+    anchor('here');
+    cleanup();
+    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'gone', speaker: 'tip', text: '二' }] }} saved={{}} her={her} onEnd={onEnd} />);
+    fireEvent.click(document.querySelector('[data-guide="here"]')!);
+    expect(onEnd).toHaveBeenCalledWith('missing');
+  });
+});
+
+describe('Esc', () => {
+  it('skips the tour that opened by itself and marks it seen', async () => {
+    anchor('chat-composer', { left: 300, top: 600, width: 600, height: 80 });
+    vi.spyOn(getBridge().guide, 'state').mockResolvedValue({ seen: ['home'] });
+    const mark = vi.spyOn(getBridge().guide, 'mark');
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <GuideLayer page="chat" still={false} demo={null} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(card()).not.toBeNull(), { timeout: 3000 });
+    // The page's other targets are not on screen: this step is the last, and focus is on its 完成.
+    expect(document.activeElement?.textContent).toContain('完成');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(card()).toBeNull();
+    expect(mark).toHaveBeenCalledWith('chat');
+  });
+});
+
+describe('{key:…}', () => {
+  it('shows the key saved for the setting, as the 快捷键 page writes it, and 快捷键 when none is set', () => {
+    expect(fillKeys('按住 {key:hk_ptt} 说话', { hk_ptt: '右⌥' })).toBe('按住 右⌥ 说话');
+    expect(fillKeys('按 {key:hk_quick}', { hk_quick: '' })).toBe('按 快捷键');
+  });
+
+  it('a step shows its text with the key filled in', () => {
+    anchor('here');
+    render(<GuideRun tour={{ id: 'k', page: 'chat', kind: 'weak', steps: [{ target: 'here', speaker: 'tip', text: '按住 {key:hk_ptt} 说话' }] }} saved={{ hk_ptt: '⌃⌥V' }} her={her} onEnd={() => {}} />);
+    expect(card()?.textContent).toContain('按住 ⌃⌥V 说话');
+  });
+});

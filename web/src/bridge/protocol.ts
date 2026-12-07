@@ -8,6 +8,7 @@ import type { CharacterOps, MocapOps, MotionOps, VoiceOps } from './character';
 import type { ComponentsOps } from './components';
 import type { ComputerUseOps } from './computerUse';
 import type { DesktopOps, DesktopWindowOps, GlassRect, Region } from './desktop';
+import type { GuideOps } from './guide';
 import type { LogsOps } from './logs';
 import type { MmdOps } from './mmd';
 import type { OnboardingOps } from './onboarding';
@@ -27,6 +28,7 @@ export type * from './character';
 export type * from './components';
 export type * from './computerUse';
 export type * from './desktop';
+export type * from './guide';
 export type * from './motionOverrides';
 export type * from './onboarding';
 export type * from './permissions';
@@ -212,6 +214,8 @@ export interface AgenticComplexBridge {
   };
   /** Available only on the onboarding surface. */
   onboarding: OnboardingOps;
+  /** The page tours the user has seen; only the main surface. */
+  guide: GuideOps;
   avatar: AvatarOps;
   character: CharacterOps;
   /** 生成试播: the motion model agentd connects to. */

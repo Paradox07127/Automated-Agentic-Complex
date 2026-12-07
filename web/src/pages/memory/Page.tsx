@@ -198,7 +198,7 @@ export function MemoryPage() {
   const tabs = [
     { id: 'about', label: '档案', icon: 'file' as const, ...(asks > 0 && view !== 'about' ? { mark: '有待处理' } : {}) },
     { id: 'projects', label: '项目', icon: 'folder' as const },
-    { id: 'activity', label: '回顾', icon: 'history' as const },
+    { id: 'activity', label: '回顾', icon: 'history' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined },
     ...(dev ? [{ id: 'pipeline', label: '管线', icon: 'hub' as const }] : []),
   ];
   const projects = (

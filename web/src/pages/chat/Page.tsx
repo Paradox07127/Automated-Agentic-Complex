@@ -327,7 +327,7 @@ export function ChatPage() {
         }}
         {...(speaking ? { onStopSpeech: () => void stopSpeech() } : {})}
       />
-      <aside className={styles.list} data-g="list">
+      <aside className={styles.list} data-g="list" data-guide="chat-topics">
         {/* A failed list read shows once, in the message area. */}
         {state === 'loading' ? (
           <Skel rows={5} />
@@ -370,7 +370,7 @@ export function ChatPage() {
           </div>
         )}
         {((current != null && state == null && !empty) || listFailed) && (
-          <div className={styles.compose} data-g="composer">
+          <div className={styles.compose} data-g="composer" data-guide="chat-composer">
             <Composer
               roleName={roleName} modelError={modelError}
               history={history}

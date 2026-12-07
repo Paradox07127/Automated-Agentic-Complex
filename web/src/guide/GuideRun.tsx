@@ -1,0 +1,224 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { Btn, CharacterArt, Icon } from '../ui';
+import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, type Box } from './engine';
+import type { GuideTour } from './tours';
+import styles from './Guide.module.css';
+
+/** A strong step without a target takes a click anywhere only this long after it opens, so a click meant for the last step does not skip it. */
+export const ARM_MS = 600;
+
+/** Room between a target and its frame. */
+const PAD = 6;
+
+export type GuideEnd = 'done' | 'skip' | 'missing';
+
+export interface GuideRunProps {
+  tour: GuideTour;
+  /** settings.read's saved values, for `{key:…}` in the text. */
+  saved: Readonly<Record<string, unknown>>;
+  /** The current character, who speaks in her box. */
+  her: { name: string; head?: string | undefined };
+  /** `done` after the last step, `skip` on 跳过 or Esc, `missing` when a strong tour lost its target. */
+  onEnd: (how: GuideEnd) => void;
+}
+
+type Size = { width: number; height: number };
+
+const sameBox = (a: Box | null, b: Box) => a != null && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
+
+/** The frame round a target: its box grown by PAD; a circle is as wide as the box's longer side. */
+function frameOf(b: Box, circle: boolean): Box {
+  if (!circle) return { left: b.left - PAD, top: b.top - PAD, width: b.width + PAD * 2, height: b.height + PAD * 2 };
+  const d = Math.max(b.width, b.height) + PAD * 2;
+  return { left: b.left + b.width / 2 - d / 2, top: b.top + b.height / 2 - d / 2, width: d, height: d };
+}
+
+const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.width, height: b.height });
+
+/** One tour on screen: the frame over the step's target, the dimmed rest, and the step's card or her box. */
+export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
+  const strong = tour.kind === 'strong';
+  const [index, setIndex] = useState(() => nextStep(tour, 0));
+  const step = index >= 0 ? tour.steps[index] : undefined;
+  const [box, setBox] = useState<Box | null>(null);
+  const [card, setCard] = useState<Size>({ width: 0, height: 0 });
+  const [view, setView] = useState<Size>({ width: window.innerWidth, height: window.innerHeight });
+  const [armed, setArmed] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  const anchor = useRef<HTMLElement | null>(null);
+  const ended = useRef(false);
+
+  const end = (how: GuideEnd) => {
+    if (ended.current) return;
+    ended.current = true;
+    onEnd(how);
+  };
+  const go = (from: number) => {
+    const n = nextStep(tour, from);
+    if (n >= 0) setIndex(n);
+    else end(strong && from < tour.steps.length ? 'missing' : 'done');
+  };
+  const live = useRef({ go, end });
+  live.current = { go, end };
+
+  // Focus returns where it was when the tour ends.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    if (index < 0) live.current.end(strong ? 'missing' : 'done');
+    return () => {
+      if (before?.isConnected) before.focus();
+    };
+  }, []);
+
+  // The frame and the card follow the target as the window resizes, the page scrolls or the target moves.
+  useLayoutEffect(() => {
+    if (!step) return;
+    anchor.current = null;
+    setBox(null);
+    let frame = 0;
+    const measure = () => {
+      if (step.target) {
+        if (!anchor.current?.isConnected || anchor.current.closest('[data-page-exit]')) anchor.current = anchorOf(step.target);
+        if (!anchor.current) return live.current.go(index + 1);
+        const b = boxOf(anchor.current);
+        setBox((p) => (sameBox(p, b) ? p : b));
+      }
+      setView((p) => (sameSize(p, { width: window.innerWidth, height: window.innerHeight }) ? p : { width: window.innerWidth, height: window.innerHeight }));
+      frame = requestAnimationFrame(measure);
+    };
+    measure();
+    return () => cancelAnimationFrame(frame);
+  }, [index]);
+
+  // The card's size, before it paints: its place depends on it.
+  useLayoutEffect(() => {
+    const c = cardRef.current;
+    if (c) setCard((p) => (sameSize(p, { width: c.offsetWidth, height: c.offsetHeight }) ? p : { width: c.offsetWidth, height: c.offsetHeight }));
+  });
+
+  // The card shows once its target's box is known: focus goes to it then.
+  const shown = step != null && (step.target == null || box != null);
+  useEffect(() => {
+    if (shown) (strong ? cardRef.current : nextRef.current)?.focus();
+  }, [index, shown]);
+
+  useEffect(() => {
+    if (!step) return;
+    setArmed(false);
+    const t = setTimeout(() => setArmed(true), ARM_MS);
+    return () => clearTimeout(t);
+  }, [index]);
+
+  // A click on the target moves on; the target still gets it.
+  useEffect(() => {
+    if (!step?.target) return;
+    const onClick = (e: MouseEvent) => {
+      if (e.target instanceof Node && anchor.current?.contains(e.target)) live.current.go(index + 1);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [index]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      live.current.end('skip');
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  if (!step) return null;
+  const aimed = step.target != null;
+  // A targeted step waits for its target's box before it shows.
+  if (aimed && !box) return null;
+  const frame = box && frameOf(box, step.shape === 'circle');
+  const isHer = step.speaker === 'her';
+  const who = isHer && her.name ? her.name : null;
+  const tip = !isHer && frame ? placeTip(frame, card, view) : null;
+  const pos = isHer ? placeHer(frame, card, view) : tip ?? { left: 0, top: 0 };
+  const last = nextStep(tour, index + 1) < 0;
+  const text = fillKeys(step.text, saved);
+  // A strong step without a target goes on with a click anywhere once armed.
+  const anywhere = strong && !aimed ? () => armed && live.current.go(index + 1) : undefined;
+
+  return (
+    <div className={styles.layer} data-guide-layer={tour.kind}>
+      {frame ? (
+        <div className={styles.ring} data-shape={step.shape ?? 'square'} style={at(frame)} aria-hidden="true">
+          {step.gesture && <span className={styles.hand} data-gesture={step.gesture} />}
+        </div>
+      ) : (
+        <div className={styles.dim} aria-hidden="true" />
+      )}
+      {strong && (frame ? <Blockers hole={frame} view={view} /> : <div className={`${styles.block} ${styles.all}`} data-guide-block="" onClick={anywhere} aria-hidden="true" />)}
+      {strong && tour.title && index === nextStep(tour, 0) && (
+        <div className={styles.title} data-theme="dark" aria-hidden="true">
+          <span>{tour.title}</span>
+        </div>
+      )}
+      <div
+        ref={cardRef}
+        className={isHer ? styles.her : styles.card}
+        data-theme="dark"
+        data-guide-card={tour.id}
+        data-side={tip?.side}
+        role="dialog"
+        aria-label={who ?? '导览'}
+        tabIndex={-1}
+        style={{ left: pos.left, top: pos.top, '--arrow': tip ? `${tip.arrow}px` : undefined } as CSSProperties}
+      >
+        {isHer && (
+          <span className={styles.face}>
+            <CharacterArt src={her.head} kind="head" w={56} h={56} fallback={<Icon name="user" size={24} />} />
+          </span>
+        )}
+        <div className={styles.body}>
+          <div className={styles.head}>
+            {who && <b className={styles.who}>{who}</b>}
+            <span className={styles.count} aria-hidden="true">
+              {index + 1}/{tour.steps.length}
+            </span>
+          </div>
+          <p className={styles.text} aria-live="polite">
+            {text}
+          </p>
+          <div className={styles.foot}>
+            {strong && <span className={styles.hint}>{aimed ? '点亮起的位置继续' : armed ? '点任意处继续' : ''}</span>}
+            <Btn size="sm" variant="text" kbd="esc" onClick={() => live.current.end('skip')}>
+              跳过
+            </Btn>
+            {!strong && (
+              <Btn ref={nextRef} size="sm" variant="primary" onClick={() => live.current.go(index + 1)}>
+                {last ? '完成' : '下一步'}
+              </Btn>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A strong step's four click-catchers round the frame: only the framed target takes clicks. */
+function Blockers({ hole, view }: { hole: Box; view: Size }) {
+  const right = hole.left + hole.width;
+  const bottom = hole.top + hole.height;
+  const parts: Box[] = [
+    { left: 0, top: 0, width: view.width, height: Math.max(0, hole.top) },
+    { left: 0, top: bottom, width: view.width, height: Math.max(0, view.height - bottom) },
+    { left: 0, top: hole.top, width: Math.max(0, hole.left), height: hole.height },
+    { left: right, top: hole.top, width: Math.max(0, view.width - right), height: hole.height },
+  ];
+  return (
+    <>
+      {parts.map((p, i) => (
+        <div key={i} className={styles.block} style={at(p)} data-guide-block="" aria-hidden="true" />
+      ))}
+    </>
+  );
+}

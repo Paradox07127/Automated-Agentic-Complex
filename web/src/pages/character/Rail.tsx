@@ -26,7 +26,7 @@ export interface RailProps {
 /** 最右的竖栏：顶上白色条码帽，下面总览、外观、动作、声线，刻度尺之后是去 MMD 页的格；当前项白底黄边。 */
 export function Rail({ value, sub, unsaved, onGo, onMmd }: RailProps) {
   return (
-    <nav className={styles.rail} data-g="menu" aria-label="角色分区">
+    <nav className={styles.rail} data-g="menu" aria-label="角色分区" data-guide="char-sections">
       <div className={styles.top} aria-hidden="true">
         <Barcode width={30} height={5} />
       </div>

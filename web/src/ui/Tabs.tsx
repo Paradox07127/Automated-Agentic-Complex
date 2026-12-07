@@ -31,6 +31,8 @@ export interface TabsProps {
     step?: TabStep;
     /** 读屏名称，默认 label */
     ariaLabel?: string;
+    /** 页面导览指向这一格时的锚点（data-guide） */
+    guide?: string | undefined;
   }>;
   /** avatar：角色头像格（对话页）；steps：步骤格（首次设置） */
   variant?: 'avatar' | 'steps';
@@ -151,6 +153,7 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
             data-icon={cell ? '' : undefined}
             data-tab={t.id}
             data-gap={t.gap || undefined}
+            data-guide={t.guide}
             title={cell ? t.label : undefined}
             onClick={() => go(i, false)}
             onContextMenu={

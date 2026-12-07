@@ -170,7 +170,7 @@ export function CharKeys(p: CharKeysProps) {
       >
         <Icon name="eye" size={16} />
       </button>
-      <button type="button" className={styles.gridKey} aria-label="角色管理" title="角色管理" onClick={p.onManage}>
+      <button type="button" className={styles.gridKey} aria-label="角色管理" title="角色管理" onClick={p.onManage} data-guide="char-manage">
         <Icon name="grid" size={16} />
       </button>
       {p.run && (

@@ -23,6 +23,8 @@ export interface PowerStateProps {
   children: ReactNode;
   /** 在桌面浮层上：HUD 底色，字不小于 13 px，按钮用中号；内容只去色、不降透明度，浮层上的字照样读得清 */
   hud?: boolean;
+  /** block：页面导览指向状态条时的锚点（data-guide） */
+  guide?: string;
 }
 
 const WORD = { off: '已关闭', unlinked: '未接入' } as const;
@@ -61,7 +63,7 @@ function Word({ state }: { state: PowerStateProps['state'] }) {
   );
 }
 
-export function PowerState({ state, mode, title, reason, action, more, children, hud }: PowerStateProps) {
+export function PowerState({ state, mode, title, reason, action, more, children, hud, guide }: PowerStateProps) {
   const id = useId();
   const go = (
     <Btn variant="ghost" size={mode === 'page' || hud ? 'md' : 'sm'} go onClick={action.onClick}>
@@ -71,7 +73,7 @@ export function PowerState({ state, mode, title, reason, action, more, children,
   if (mode === 'block')
     return (
       <div className={styles.block} data-stub="PowerState" data-state={state} data-mode="block" data-hud={hud || undefined}>
-        <div className={styles.strip} role="status" aria-labelledby={id}>
+        <div className={styles.strip} role="status" aria-labelledby={id} data-guide={guide}>
           <span className={styles.mark}>{glyph(state, 20)}</span>
           <Word state={state} />
           <span className={styles.text}>

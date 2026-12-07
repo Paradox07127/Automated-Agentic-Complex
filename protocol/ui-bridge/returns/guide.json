@@ -1,0 +1,30 @@
+[
+  {
+    "op": "guide.state",
+    "surface": "main",
+    "value": {
+      "seen": [
+        "home"
+      ]
+    }
+  },
+  {
+    "op": "guide.mark",
+    "surface": "main",
+    "args": [
+      "chat"
+    ],
+    "value": {
+      "seen": [
+        "chat"
+      ]
+    }
+  },
+  {
+    "op": "guide.reset",
+    "surface": "main",
+    "value": {
+      "seen": []
+    }
+  }
+]

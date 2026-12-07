@@ -9,6 +9,7 @@ import { HeaderSlotContext } from './headerSlot';
 import { navigate, useLandingFocus, type PageId } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
+import { GuideLayer } from '../guide/GuideLayer';
 import type { WireCapabilities } from '../pages/diag/wire';
 import { getPlugins, setRunningPlugins } from './plugins';
 import { findRoute, useVisibleRoutes } from './registry';
@@ -152,6 +153,7 @@ export function Layout() {
           {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} />}
         </div>
       </div>
+      <GuideLayer page={route?.id} still={still} demo={demo} />
       <div id={MODAL_ROOT_ID} className={styles.modalRoot} />
       <ToastHost />
     </HeaderSlotContext.Provider>

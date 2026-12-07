@@ -338,6 +338,7 @@ export function Composer(p: ComposerProps) {
     <PowerState
       state="unlinked"
       mode="block"
+      guide="chat-model"
       title="无可用模型"
       reason="请在「设置 › 内核」中登录 Claude Code / Codex，或为 Pi 配置 API Key"
       action={{ label: '前往配置', onClick: () => navigate({ page: 'settings', group: 'kernel', item: 'svc' }) }}

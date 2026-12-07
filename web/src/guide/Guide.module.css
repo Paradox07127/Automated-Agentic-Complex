@@ -1,0 +1,270 @@
+/* Page tours: the frame drawn after the game's guide frames (a thin white line with a soft glow that breathes), the dimmed
+   rest of the window, a pointer ring for the gesture, and the two text boxes: a card beside the target, her box at the lower left.
+   Above the pages, under menus, drawers, dialogs, the ⌘K palette and toasts. */
+.layer {
+  --guide-line: var(--ef-popup-band);
+  --guide-glow: color-mix(in srgb, var(--ef-popup-band) 55%, transparent);
+  --guide-dim: var(--ef-scrim);
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--ef-z-dropdown) - 1);
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+
+.dim {
+  position: absolute;
+  inset: 0;
+  background: var(--guide-dim);
+}
+
+/* The frame cuts the hole in the dim with its own spread shadow, so the hole follows the frame's shape. */
+.ring {
+  position: absolute;
+  border: 1.5px solid var(--guide-line);
+  box-shadow:
+    0 0 8px var(--guide-glow),
+    0 0 0 200vmax var(--guide-dim);
+}
+
+.ring[data-shape='circle'] {
+  border-radius: 50%;
+}
+
+.ring::after {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  box-shadow:
+    0 0 32px 10px var(--guide-glow),
+    inset 0 0 12px var(--guide-glow);
+  animation: breathe 1.6s var(--ef-ease-standard) infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.25;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* The pointer ring: a hollow thin ring on the target's centre that pulses outward, as the game's pointer circle. */
+.hand {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border: 2px solid var(--guide-line);
+  border-radius: 50%;
+  box-shadow: 0 0 10px var(--guide-glow);
+}
+
+.hand[data-gesture='click'] {
+  animation: tap 1.4s var(--ef-ease-standard) infinite;
+}
+
+.hand[data-gesture='drag'] {
+  animation: drag 1.8s var(--ef-ease-standard) infinite;
+}
+
+@keyframes tap {
+  0% {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+@keyframes drag {
+  0% {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+
+  20%,
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+/* A strong step's click-catchers. */
+.block {
+  position: absolute;
+  pointer-events: auto;
+}
+
+.all {
+  inset: 0;
+}
+
+/* A strong tour's opening names the feature in a bar at the top centre. */
+.title {
+  position: absolute;
+  top: var(--ef-sp-24);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  padding: var(--ef-sp-8) var(--ef-sp-24);
+  transform: translateX(-50%);
+  background: var(--ef-surface-1);
+  color: var(--ef-text-1);
+  font: var(--ef-t-h2);
+  box-shadow: var(--ef-shadow-card);
+}
+
+.title::before,
+.title::after {
+  content: '';
+  width: 28px;
+  height: 1px;
+  background: var(--guide-line);
+}
+
+.card,
+.her {
+  position: absolute;
+  pointer-events: auto;
+  background: var(--ef-surface-1);
+  color: var(--ef-text-1);
+  border-top: 1px solid var(--guide-line);
+  box-shadow: var(--ef-shadow-card);
+  outline: none;
+}
+
+.card {
+  width: min(300px, calc(100vw - var(--ef-sp-24)));
+  padding: var(--ef-sp-12) var(--ef-sp-16);
+}
+
+/* The arrow on the edge that faces the target, at --arrow along it. */
+.card::before {
+  content: '';
+  position: absolute;
+  background: var(--ef-surface-1);
+}
+
+.card[data-side='right']::before,
+.card[data-side='left']::before {
+  top: calc(var(--arrow) - 8px);
+  width: 9px;
+  height: 16px;
+}
+
+.card[data-side='right']::before {
+  left: -9px;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.card[data-side='left']::before {
+  right: -9px;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.card[data-side='below']::before,
+.card[data-side='above']::before {
+  left: calc(var(--arrow) - 8px);
+  width: 16px;
+  height: 9px;
+}
+
+.card[data-side='below']::before {
+  top: -9px;
+  clip-path: polygon(0 100%, 50% 0, 100% 100%);
+}
+
+.card[data-side='above']::before {
+  bottom: -9px;
+  clip-path: polygon(0 0, 50% 100%, 100% 0);
+}
+
+/* Her box: the head in a framed square, then her name over her line. */
+.her {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: var(--ef-sp-16);
+  width: min(460px, calc(100vw - var(--ef-sp-48)));
+  padding: var(--ef-sp-16);
+}
+
+.face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border: 1px solid var(--ef-line-strong);
+  background: var(--ef-surface-2);
+  color: var(--ef-text-2);
+}
+
+.body {
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+}
+
+.who {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--ef-t-h3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  margin-left: auto;
+  color: var(--ef-text-2);
+  font: var(--ef-t-num);
+}
+
+.text {
+  margin: var(--ef-sp-8) 0 var(--ef-sp-12);
+  font: var(--ef-t-text);
+  overflow-wrap: anywhere;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ef-sp-8);
+}
+
+.hint {
+  margin-right: auto;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring::after,
+  .hand {
+    animation: none;
+  }
+}
+
+:global(html.still) .ring::after,
+:global(html.still) .hand {
+  animation: none;
+}

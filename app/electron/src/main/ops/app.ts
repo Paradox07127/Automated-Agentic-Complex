@@ -10,6 +10,7 @@ import { supportDirOf } from '../config.ts';
 import { logPath } from '../log.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
+import { clearGuideSeen } from './guide.ts';
 
 const ACTIONS = new Set(['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder', 'open_config',
   'test_approval_card', 'test_announcement', 'quit']);
@@ -151,6 +152,7 @@ export function appOps(ctx: OpsContext): Ops {
         default:
           // open_onboarding
           if (!ctx.openOnboarding) throw new BridgeFailure('not_implemented', name);
+          clearGuideSeen(ctx.config.path);
           ctx.openOnboarding();
           return null;
       }

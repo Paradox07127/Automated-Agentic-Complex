@@ -273,7 +273,7 @@ export function HomePage() {
               idle={!snapshotOn && <Now now={now} her={herNow} />}
             />
             </div>
-            <div className={styles.layer} style={z(40)} role="group" aria-label="主要页面">
+            <div className={styles.layer} style={z(40)} role="group" aria-label="主要页面" data-guide="home-pages" data-guide-fit="">
               {left.map((t, i) => {
                 const k = leftKeys[i]!;
                 return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;

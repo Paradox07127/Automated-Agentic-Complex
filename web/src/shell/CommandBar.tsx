@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { gameClips } from '../design/gameClips.generated';
 import { keyText } from '../bridge/platformText';
+import { REPLAY_GUIDE } from '../guide/GuideLayer';
+import { pageTour } from '../guide/tours';
 import { fxCalm, Icon, IconBtn, isTyping, Kbd, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
 import { useDevMode } from './devMode';
 import { navigate, type PageId } from './nav';
@@ -200,7 +202,7 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
         <button type="button" className={more.more} data-dir="prev" hidden={!hidden.prev} tabIndex={-1} aria-label="向左滚动页签" title="向左滚动页签" onClick={() => page(-1)}>
           <Icon name="chevl" size={16} />
         </button>
-        <div className={styles.plate} ref={tabsRef} data-slot="tabs" />
+        <div className={styles.plate} ref={tabsRef} data-slot="tabs" data-guide="page-tabs" />
         <button type="button" className={more.more} data-dir="next" hidden={!hidden.next} tabIndex={-1} aria-label="向右滚动页签" title="向右滚动页签" onClick={() => page(1)}>
           <Icon name="chev" size={16} />
         </button>
@@ -211,6 +213,11 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
       <div className={styles.right}>
         <div className={styles.slot} ref={rightRef} data-slot="status" />
         <div className={styles.slot} ref={actionRef} data-slot="action" />
+        {pageTour(activeId) && (
+          <span className={styles.gear}>
+            <IconBtn icon="help" shape="round" label="帮助" onClick={() => window.dispatchEvent(new Event(REPLAY_GUIDE))} />
+          </span>
+        )}
         {activeId !== 'settings' && (
           <span className={styles.gear}>
             <IconBtn icon="settings" label="设置" shortcut={keyText('⌘,')} onClick={() => navigate({ page: 'settings' })} />

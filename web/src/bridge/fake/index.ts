@@ -41,6 +41,7 @@ import { createDispatcher } from './agentd';
 import { createFakeDesktop } from './desktop';
 import { exampleRoutes } from './endpoints';
 import { feedScript, playOnce, replyScript, scriptedStream } from './feed';
+import { createFakeGuide } from './guide';
 import { fakeImports } from './imports';
 import { fakeLogs } from './logs';
 import { fakeHistory } from './processHistory';
@@ -352,6 +353,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       openSettings: done,
     },
     onboarding: createFakeOnboarding(opts.surface),
+    guide: createFakeGuide(hashQuery),
     avatar: {
       state: async () => ({ ...avatar }),
       // `demo=suspended`: rendering is paused, so the host reports why and sends no stats.
