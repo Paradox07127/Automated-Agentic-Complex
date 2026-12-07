@@ -23,18 +23,20 @@ def sha(data):return hashlib.sha256(data).hexdigest()
 def ref(file, data):return dict(file=file, sha256=sha(data), byte_count=len(data))
 
 
-def frame(blobs):
-    """A version 5 vulkan/frame.bin of character `t` whose records are one blob per (name, bytes), a target `color` and a string
-    nothing names."""
-    v5 = pack_v2.LAYOUTS[5]
-    strings = bytearray(b'\0t\0color\0unused\0'); records = b''
+def frame(blobs, version=5):
+    """A vulkan/frame.bin of character `t` (version 5, or 6 of package version 1.0.0) whose records are one blob per (name, bytes),
+    a target `color` and a string nothing names."""
+    layout = pack_v2.LAYOUTS[version]
+    strings = bytearray(b'\0t\0color\0unused\x001.0.0\0'); records = b''
     for name, data in blobs:
-        records += v5['Blob'].pack(dict(sha256=bytes.fromhex(sha(data)), size=len(data), file=len(strings))); strings += name.encode()+b'\0'
+        digest = dict(sha256=bytes.fromhex(sha(data))) if version == 5 else {}
+        records += layout['Blob'].pack(dict(digest, size=len(data), file=len(strings))); strings += name.encode()+b'\0'
     bodies = {t: b'' for t in pf.TABLES}; bodies.update(strings=bytes(strings), blobs=records, targets=pf.table_struct('targets').pack(dict(name=3)))
-    return pack_v2.frame_bytes(dict(v5['Header'].defaults(), magic=pf.MAGIC, version=5, character=1), bodies)
+    package_version = dict(package_version=16) if version == 6 else {}
+    return pack_v2.frame_bytes(dict(layout['Header'].defaults(), magic=pf.MAGIC, version=version, character=1, **package_version), bodies)
 
 
-def v1_package(path):
+def v1_package(path, frame_version=5):
     indices, position, material, keys = b'\1\0\2\0\3\0', b'\0'*36, b'\7'*16, b'EFKEY002'+b'\5'*8
     variant, library = b'\x09'*32, b'MTLB'+b'\3'*12
     files = {name: data for name, data in [('indices', indices), ('position', position), ('material', material), ('variant', variant)]}
@@ -71,7 +73,7 @@ def v1_package(path):
         C+'interaction/physics-source/cab-0123456789abcdef0123-42.json': physics,
         C+'interaction/efmi-pass-table.json': json.dumps(dict(schema='endfield-efmi-pass-table/v1', programs={
             'Body/e1': {'pass': 'ForwardLit', 'source_spirv_sha256': ['ab'*32]}})).encode(),
-        C+'vulkan/frame.bin': frame([('source/'+hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)]),
+        C+'vulkan/frame.bin': frame([('source/'+hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)], frame_version),
     }
     members.update({C+'source/'+hashed[k]: v for k, v in files.items()})
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as z:
@@ -175,6 +177,18 @@ class TreeTest(unittest.TestCase):
             (root/'zip').mkdir()
             self.assertEqual(pack_v2.main(['convert', str(tree), '--out', str(root/'tree')]), 0)
             by_zip, by_tree = container.Package(pack_v2.convert(v1, root/'zip')[0]), container.Package(root/'tree'/('t-1.0.0'+pack_v2.EXTENSION))
+            self.assertEqual(by_tree.names(), by_zip.names())
+            self.assertEqual([n for n in by_zip.names() if by_tree.read(n) != by_zip.read(n)], [])
+
+    def test_a_tree_whose_frame_is_version_6_converts_as_one_of_version_5(self):
+        """A chain build writes frame.bin version 6, its blob records naming the tree's entries."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); v5, v6 = root/('t-1.0.0'+pack_v2.V1_EXTENSION), root/'v6.zip'
+            v1_package(v5); v1_package(v6, frame_version=6)
+            with zipfile.ZipFile(v6) as z: z.extractall(root/'chain-out')
+            (root/'zip').mkdir(); (root/'tree').mkdir()
+            by_zip = container.Package(pack_v2.convert(v5, root/'zip')[0])
+            by_tree = container.Package(pack_v2.convert(root/'chain-out', root/'tree')[0])
             self.assertEqual(by_tree.names(), by_zip.names())
             self.assertEqual([n for n in by_zip.names() if by_tree.read(n) != by_zip.read(n)], [])
 
