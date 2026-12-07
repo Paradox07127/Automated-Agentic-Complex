@@ -1,29 +1,23 @@
 // 编排 with agentd's motion groups: the picked pool's proposals and refusals under its member rows, and the clips no pool takes.
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { MotionGroupPool, MotionGroupProposal, MotionGroups } from '../../../bridge/motionGroups';
 import { Btn, Fold } from '../../../ui';
 import { DarkRow } from '../../../ui/game';
+import { labelTable } from '../../../features/labelTable';
+import i18next from '../../../i18n';
 import { useCompact } from '../compact';
 import { shortName } from './graph';
 import styles from './Groups.module.css';
 
 /** Why a pool does not take a clip (agentd's `rejected`); other reasons show as they come. */
-export const REFUSED: Record<string, string> = {
-  unknown_clip: '未包含在角色包内',
-  excluded_family: '起始或结束处于已排除的姿态族',
-  no_return: '无法回到基础站姿',
-  stance_mismatch: '姿态与动作池不一致',
-};
+export const REFUSED: Record<string, string> = labelTable(['unknown_clip', 'excluded_family', 'no_return', 'stance_mismatch'] as const, (id) =>
+  i18next.t(`motions:groups.refused.${id}`),
+);
 /** Why no pool takes a clip (agentd's `excluded`): the pack plays it, a rule of groups.json, or only a chain reaches it. */
-const EXCLUDED: Record<string, string> = {
-  wired: '角色包已在其他流程调用',
-  in_chain: '仅关联其他动作链',
-  battle: '战斗',
-  monster: '怪物与首领',
-  cutscene: '过场演出',
-  locomotion: '移动与转向',
-  prop: '道具交互',
-};
+const EXCLUDED: Record<string, string> = labelTable(['wired', 'in_chain', 'battle', 'monster', 'cutscene', 'locomotion', 'prop'] as const, (id) =>
+  i18next.t(`motions:groups.excluded.${id}`),
+);
 
 /** A section head that folds its rows. */
 function GroupFold({ title, n, open = false, children }: { title: string; n: number; open?: boolean; children: ReactNode }) {
@@ -47,11 +41,12 @@ export interface PoolProposalsProps {
 
 /** 她建议 (open) and 没收的 (folded) of the picked pool. */
 export function PoolProposals(p: PoolProposalsProps) {
+  const { t } = useTranslation('motions');
   const compact = useCompact();
   return (
     <>
       {p.pending.length > 0 && (
-        <GroupFold title="角色建议" n={p.pending.length} open>
+        <GroupFold title={t('groups.suggested')} n={p.pending.length} open>
           {p.pending.map((x) => (
             <div key={x.clip} className={styles.row} data-proposal={x.clip}>
               <DarkRow
@@ -62,10 +57,10 @@ export function PoolProposals(p: PoolProposalsProps) {
                 end={
                   <>
                     <Btn size="sm" variant="ghost" disabled={p.acceptBlock != null} disabledReason={p.acceptBlock ?? undefined} onClick={() => p.onAccept(x)}>
-                      采纳
+                      {t('groups.accept')}
                     </Btn>
                     <Btn size="sm" variant="secondary" onClick={() => p.onDrop(x.clip)}>
-                      忽略
+                      {t('groups.ignore')}
                     </Btn>
                   </>
                 }
@@ -75,7 +70,7 @@ export function PoolProposals(p: PoolProposalsProps) {
         </GroupFold>
       )}
       {p.group.rejected.length > 0 && (
-        <GroupFold title="未收录" n={p.group.rejected.length}>
+        <GroupFold title={t('groups.rejected')} n={p.group.rejected.length}>
           {p.group.rejected.map((r) => (
             <div key={r.clip} className={styles.row} data-refused={r.clip}>
               <DarkRow title={shortName(r.clip)} sub={REFUSED[r.reason] ?? r.reason} compact={compact} onPress={() => p.onPreview(r.clip)} />
@@ -89,6 +84,7 @@ export function PoolProposals(p: PoolProposalsProps) {
 
 /** 没进任何池 (folded): the excluded clips by reason, then the unclassified ones. */
 export function Outside({ groups, onPreview }: { groups: MotionGroups; onPreview: (clip: string) => void }) {
+  const { t } = useTranslation('motions');
   const n = groups.excluded.length + groups.unclassified.length;
   if (n === 0) return null;
   const reasons = [...new Set(groups.excluded.map((x) => x.reason))];
@@ -109,7 +105,7 @@ export function Outside({ groups, onPreview }: { groups: MotionGroups; onPreview
   );
   return (
     <div className={styles.outside}>
-      <GroupFold title="未归入任何动作池" n={n}>
+      <GroupFold title={t('groups.outside')} n={n}>
         {reasons.map((r) =>
           band(
             r,
@@ -117,7 +113,7 @@ export function Outside({ groups, onPreview }: { groups: MotionGroups; onPreview
             groups.excluded.filter((x) => x.reason === r).map((x) => x.clip),
           ),
         )}
-        {groups.unclassified.length > 0 && band('unclassified', '未分类', groups.unclassified)}
+        {groups.unclassified.length > 0 && band('unclassified', t('groups.unclassified'), groups.unclassified)}
       </GroupFold>
     </div>
   );
@@ -125,13 +121,14 @@ export function Outside({ groups, onPreview }: { groups: MotionGroups; onPreview
 
 /** The counts readout of the pane's head. */
 export function Counts({ counts: c }: { counts: MotionGroups['counts'] }) {
+  const { t } = useTranslation('motions');
   const items: Array<[string, number]> = [
-    ['片段', c.clips],
-    ['已入池', c.pooled],
-    ['建议', c.proposals],
-    ['未收录', c.rejected],
-    ['排除', c.excluded],
-    ['未分类', c.unclassified],
+    [t('groups.counts.clips'), c.clips],
+    [t('groups.counts.pooled'), c.pooled],
+    [t('groups.counts.proposals'), c.proposals],
+    [t('groups.counts.rejected'), c.rejected],
+    [t('groups.counts.excluded'), c.excluded],
+    [t('groups.counts.unclassified'), c.unclassified],
   ];
   return (
     <span className={styles.counts} data-counts="">

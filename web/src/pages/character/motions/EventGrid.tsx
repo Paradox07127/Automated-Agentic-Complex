@@ -1,5 +1,8 @@
 import { useRef, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Diamond, MicroLabel } from '../../../ui/game';
+import { labelTable } from '../../../features/labelTable';
+import i18next from '../../../i18n';
 import type { Lane } from './LoopMap';
 import styles from './Events.module.css';
 
@@ -10,10 +13,11 @@ export interface EventGridProps {
   onSel: (key: string) => void;
 }
 
-const POSTURE: Record<string, string> = { sit: '坐着', floor: '坐地上', lie: '躺着' };
+const POSTURE: Record<string, string> = labelTable(['sit', 'floor', 'lie'] as const, (id) => i18next.t(`motions:posture.${id}`));
 
 /** 事件反应：事件池按图里的分组排成格，每格是事件 key、姿态、条数，已改黄菱形、有会硬切的链红点；点格选这个池。 */
 export function EventGrid({ cells, groupTitle, sel, onSel }: EventGridProps) {
+  const { t } = useTranslation('motions');
   const refs = useRef(new Map<string, HTMLButtonElement>());
   const groups: Array<[string, Lane[]]> = [];
   for (const c of cells) {
@@ -30,9 +34,9 @@ export function EventGrid({ cells, groupTitle, sel, onSel }: EventGridProps) {
     onSel(key);
     refs.current.get(key)?.focus();
   };
-  if (cells.length === 0) return <p className={styles.none}>当前角色包中没有可编辑的事件池</p>;
+  if (cells.length === 0) return <p className={styles.none}>{t('events.none')}</p>;
   return (
-    <div className={styles.events} role="radiogroup" aria-label="事件池" onKeyDown={onKey}>
+    <div className={styles.events} role="radiogroup" aria-label={t('events.label')} onKeyDown={onKey}>
       {groups.map(([id, list]) => (
         <div key={id} className={styles.group}>
           <span className={styles.gt}>{groupTitle(id)}</span>
@@ -54,7 +58,9 @@ export function EventGrid({ cells, groupTitle, sel, onSel }: EventGridProps) {
                   className={styles.cell}
                   data-pool-cell={p.key}
                   data-bad={c.bad || undefined}
-                  title={[p.key, `${c.n} 条`, c.hard > 0 ? `${c.hard} 条会硬切` : null, c.proposed > 0 ? `建议 ${c.proposed}` : null].filter(Boolean).join(' │ ')}
+                  title={[p.key, t('shared.chains', { count: c.n }), c.hard > 0 ? t('events.hard', { count: c.hard }) : null, c.proposed > 0 ? t('shared.proposed', { n: c.proposed }) : null]
+                    .filter(Boolean)
+                    .join(' │ ')}
                   onClick={() => onSel(p.key)}
                 >
                   <span className={styles.band} aria-hidden="true">
@@ -63,8 +69,8 @@ export function EventGrid({ cells, groupTitle, sel, onSel }: EventGridProps) {
                   <b className={styles.key}>{p.key.split('@')[0]}</b>
                   <span className={styles.meta}>
                     {POSTURE[p.posture] && <span className={styles.pos}>{POSTURE[p.posture]}</span>}
-                    {c.n} 条
-                    {c.hard > 0 && <i className={styles.hard} aria-label="有会硬切的链" />}
+                    {t('shared.chains', { count: c.n })}
+                    {c.hard > 0 && <i className={styles.hard} aria-label={t('events.hardLabel')} />}
                     {c.changed && <Diamond tone="yellow" size={6} />}
                     {c.proposed > 0 && (
                       <span className={styles.pr} data-proposed="">

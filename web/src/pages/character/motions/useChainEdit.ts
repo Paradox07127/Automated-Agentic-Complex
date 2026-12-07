@@ -2,14 +2,12 @@
 import { useState } from 'react';
 import { getBridge, type ChainCheck, type ChainEdit, type ChainProblem, type ChainProposal } from '../../../bridge';
 import type { Toast } from '../../../features/character/feedback';
+import i18next from '../../../i18n';
 import { addEdit } from './chainEdit';
 import { chainFailure, reasonText } from './chainReasons';
 
 /** The last check's verdict, or why the last check or apply failed. */
 export type ChainOutcome = { check: ChainCheck } | { failed: string; problems: ChainProblem[] };
-
-/** Said when the graph was read again from another pack since the first edit: its positions may no longer be the ones edited. */
-const STALE = '角色包在编辑后已变更，请放弃当前修改后重新编辑';
 
 /** `sha` is the installed pack's character.json sha256 the graph was read from; `onApplied` reads the rebuilt pack again. */
 export function useChainEdit(character: string, sha: string | undefined, toast: Toast, onApplied: () => void) {
@@ -25,7 +23,8 @@ export function useChainEdit(character: string, sha: string | undefined, toast: 
     setEdits(next);
     setOutcome(null);
   };
-  const stale = edits.length > 0 && pinned !== sha ? STALE : null;
+  // Said when the graph was read again from another pack since the first edit: its positions may no longer be the ones edited.
+  const stale = edits.length > 0 && pinned !== sha ? i18next.t('motions:chainEdit.stale') : null;
   const proposal = (): ChainProposal => ({ schema: 'endfield-motion-chain-proposal/v1', character, package_sha256: pinned ?? '', edits });
   const failed = (e: unknown) => {
     const f = chainFailure(e);
@@ -60,7 +59,7 @@ export function useChainEdit(character: string, sha: string | undefined, toast: 
       void getBridge()
         .avatar.motionChain.apply(proposal())
         .then((r) => {
-          toast(`已应用到角色包（版本 ${r.version}）`);
+          toast(i18next.t('motions:chainEdit.applied', { version: r.version }));
           change([]);
           setEditing(false);
           onApplied();

@@ -1,6 +1,8 @@
 // The pools the runtime draws chain starts from, read off the graph's clip uses. Only event pools and idle tiers can be overridden.
 import type { MotionPoolEntry } from '../../../bridge';
 import type { MotionGroups } from '../../../bridge/motionGroups';
+import { labelTable } from '../../../features/labelTable';
+import i18next from '../../../i18n';
 import type { MotionGraph } from './graph';
 
 export type PoolKind = 'event' | 'tier' | 'activity' | 'intent' | 'speech';
@@ -23,11 +25,7 @@ export interface Pool {
 }
 
 const KINDS = new Set<string>(['event', 'tier', 'activity', 'intent', 'speech']);
-const LOCKED: Record<string, string> = {
-  activity: '活动动作池由行为系统控制，不可在此修改',
-  intent: '对话意图动作池不可在此修改',
-  speech: '对话手势动作池不可在此修改',
-};
+const LOCKED: Record<string, string> = labelTable(['activity', 'intent', 'speech'] as const, (id) => i18next.t(`motions:pool.locked.${id}`));
 
 export const editable = (kind: PoolKind, key: string) => kind === 'event' || (kind === 'tier' && /^idle\.t\d+$/.test(key));
 export const asWeight = (w: number | null | undefined) => Math.min(100000, Math.max(1, Math.round(w ?? 1)));
@@ -43,7 +41,7 @@ export function poolsOf(g: MotionGraph, mg?: MotionGroups): Pool[] {
       let p = pools.get(id);
       if (!p) {
         const posture = kind === 'event' ? (u.posture ?? 'stand') : kind === 'tier' ? (u.stance ?? 'stand') : 'stand';
-        p = { key: u.key, kind, group: u.group ?? 'idle', posture, locked: editable(kind, u.key) ? null : (LOCKED[kind] ?? '该动作池不可修改'), entries: [] };
+        p = { key: u.key, kind, group: u.group ?? 'idle', posture, locked: editable(kind, u.key) ? null : (LOCKED[kind] ?? i18next.t('motions:pool.locked.other')), entries: [] };
         if (u.after_s) p.after_s = u.after_s;
         if (u.interval_s) p.interval_s = u.interval_s;
         if (u.no_repeat != null) p.no_repeat = u.no_repeat;

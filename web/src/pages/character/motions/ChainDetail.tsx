@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Switch } from '../../../ui';
 import { WhiteCapsule, YellowKey } from '../../../ui/game';
 import type { ChainPath } from './chainPath';
@@ -8,7 +9,6 @@ import type { Junction } from './joints';
 import styles from './Detail.module.css';
 
 export const NOTE_MAX = 500;
-export const REQUIRED_TEXT = '基础动作，不可关闭';
 
 export interface ChainDetailProps {
   row: ChainRow;
@@ -43,6 +43,7 @@ export interface ChainDetailProps {
 
 /** 链检视（行内展开，半透明深色板）：链条带、选中衔接的混合滑条、动作条（舞台预览、桌面播一次、编辑结构、备注、从这个池去掉、所有池抽到时 播｜跳过）、备注。 */
 export function ChainDetail(p: ChainDetailProps) {
+  const { t } = useTranslation(['motions', 'common']);
   const { path, row } = p;
   const [sel, setSel] = useState<number | null>(() => {
     const i = path.segs.findIndex((s) => p.blendIn(s.seg.clip) !== undefined);
@@ -57,7 +58,7 @@ export function ChainDetail(p: ChainDetailProps) {
   const flagged = p.joints.filter((j) => j.flags.length > 0);
   const off = p.lock != null;
   return (
-    <section className={styles.insp} aria-label={`链详情 ${row.label}`} data-chain-detail={row.key}>
+    <section className={styles.insp} aria-label={t('chainDetail.label', { name: row.label })} data-chain-detail={row.key}>
       <ChainStrip
         path={path}
         blendOf={blendOf}
@@ -70,10 +71,10 @@ export function ChainDetail(p: ChainDetailProps) {
         {...(p.edit.on ? { edit: p.edit.strip } : {})}
       />
       {flagged.length > 0 && (
-        <ul className={styles.flags} aria-label="衔接问题">
+        <ul className={styles.flags} aria-label={t('chainDetail.flagsLabel')}>
           {flagged.map((j) => (
             <li key={`${j.from}>${j.to}`}>
-              {shortName(j.from)} → {shortName(j.to)}：{j.flags.join('，')}
+              {t('chainDetail.flagLine', { from: shortName(j.from), to: shortName(j.to), flags: j.flags.join(t('chainDetail.flagSep')) })}
             </li>
           ))}
         </ul>
@@ -81,8 +82,8 @@ export function ChainDetail(p: ChainDetailProps) {
       {!p.edit.on &&
         (at != null && clip ? (
           <div className={styles.blend}>
-            <span className={styles.k} title="入向混合时间按动作片段生效：所有接入该片段的位置均使用此数值">
-              进入 <b>{shortName(clip)}</b> 的混合
+            <span className={styles.k} title={t('chainDetail.blendTip')}>
+              <Trans t={t} i18nKey="chainDetail.blendInto" values={{ name: shortName(clip) }} components={{ b: <b /> }} />
             </span>
             <span className={styles.sl}>
               <input
@@ -91,7 +92,7 @@ export function ChainDetail(p: ChainDetailProps) {
                 max={BLEND_MAX}
                 step={0.05}
                 value={blendOf(at)}
-                aria-label={`进入「${shortName(clip)}」的混合`}
+                aria-label={t('chainDetail.blendLabel', { name: shortName(clip) })}
                 aria-valuetext={`${blendOf(at).toFixed(2)} s`}
                 disabled={off}
                 style={{ '--f': `${(blendOf(at) / BLEND_MAX) * 100}%` } as CSSProperties}
@@ -100,33 +101,33 @@ export function ChainDetail(p: ChainDetailProps) {
               <i className={styles.pk} style={{ left: `${(pack(at) / BLEND_MAX) * 100}%` }} aria-hidden="true" />
             </span>
             <span className={styles.val}>{blendOf(at).toFixed(2)} s</span>
-            <span className={styles.pack}>包里 {pack(at).toFixed(2)} s</span>
-            {p.blendIn(clip) !== undefined && <WhiteCapsule label="恢复默认" icon="refresh" disabled={off} {...(off ? { disabledReason: p.lock! } : {})} onClick={() => onBlend(at, null)} />}
+            <span className={styles.pack}>{t('chainDetail.pack', { time: `${pack(at).toFixed(2)} s` })}</span>
+            {p.blendIn(clip) !== undefined && <WhiteCapsule label={t('common:actions.resetToDefault')} icon="refresh" disabled={off} {...(off ? { disabledReason: p.lock! } : {})} onClick={() => onBlend(at, null)} />}
           </div>
         ) : (
-          <p className={styles.hint}>点击衔接节点可调整混合时长；亦支持左右拖拽或使用 ← → 方向键调节。</p>
+          <p className={styles.hint}>{t('chainDetail.hint')}</p>
         ))}
       {p.edit.on && p.edit.panel}
       <div className={styles.acts}>
         <YellowKey
-          label={p.previewing ? '预览中' : '舞台预览'}
+          label={p.previewing ? t('chainDetail.previewing') : t('chainDetail.stagePreview')}
           icon={p.previewing ? 'stop' : 'play'}
           micro="Preview"
           disabled={p.previewBlock != null || p.previewing}
           {...(p.previewBlock != null ? { disabledReason: p.previewBlock } : {})}
           onClick={() => p.onPreview(path.segs.map((s) => s.seg.clip), path.segs.slice(1).map((_, i) => blendOf(i + 1)))}
         />
-        <WhiteCapsule label="桌面播放一次" icon="play" disabled={p.playBlock != null} {...(p.playBlock != null ? { disabledReason: p.playBlock } : {})} onClick={p.onPlay} />
-        <WhiteCapsule label={p.edit.on ? '结束编辑' : '编辑结构'} icon="tool" onClick={p.edit.onToggle} />
-        <WhiteCapsule label="备注" icon="file" onClick={() => setNoting(!noting)} />
-        <WhiteCapsule label="从此动作池移除" icon="del" disabled={p.removeBlock != null} {...(p.removeBlock != null ? { disabledReason: p.removeBlock } : {})} onClick={p.onRemove} />
+        <WhiteCapsule label={t('chainDetail.playOnce')} icon="play" disabled={p.playBlock != null} {...(p.playBlock != null ? { disabledReason: p.playBlock } : {})} onClick={p.onPlay} />
+        <WhiteCapsule label={p.edit.on ? t('chainDetail.endEdit') : t('chainDetail.editStructure')} icon="tool" onClick={p.edit.onToggle} />
+        <WhiteCapsule label={t('shared.note')} icon="file" onClick={() => setNoting(!noting)} />
+        <WhiteCapsule label={t('chainDetail.removeFromPool')} icon="del" disabled={p.removeBlock != null} {...(p.removeBlock != null ? { disabledReason: p.removeBlock } : {})} onClick={p.onRemove} />
         <span className={styles.sp} />
         <span className={styles.oo}>
-          <span className={styles.lbl}>所有动作池触发时</span>
+          <span className={styles.lbl}>{t('chainDetail.whenDrawn')}</span>
           {row.required ? (
-            <span className={styles.req}>{REQUIRED_TEXT}</span>
+            <span className={styles.req}>{t('shared.required')}</span>
           ) : (
-            <Switch label={`所有动作池触发「${row.label}」时`} checked={p.on} disabled={off} onChange={p.onToggle} />
+            <Switch label={t('chainDetail.switchLabel', { name: row.label })} checked={p.on} disabled={off} onChange={p.onToggle} />
           )}
         </span>
       </div>
@@ -141,13 +142,13 @@ export function ChainDetail(p: ChainDetailProps) {
       )}
       {noting && (
         <label className={styles.note}>
-          <span>备注</span>
+          <span>{t('shared.note')}</span>
           <textarea
             value={p.note}
             maxLength={NOTE_MAX}
             rows={2}
             disabled={off}
-            placeholder="仅作本地记录，不会发送给角色"
+            placeholder={t('chainDetail.notePlaceholder')}
             onChange={(e) => p.onNote(e.currentTarget.value.slice(0, NOTE_MAX))}
           />
           <span className={styles.count}>

@@ -254,7 +254,7 @@ button.sg:hover {
 }
 
 .sg[data-new]::after {
-  content: '改';
+  content: attr(data-new);
   position: absolute;
   right: 14px;
   bottom: 3px;

@@ -1,11 +1,13 @@
 import { Fragment, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { MotionPoolEntry } from '../../../bridge';
+import i18next from '../../../i18n';
 import { Btn, IconBtn, SecHead } from '../../../ui';
 import { DarkRow, Stepper, WhiteCapsule } from '../../../ui/game';
 import { useCompact } from '../compact';
 import { chainPath, gapBand, type GraphIndex } from './chainPath';
 import { shortName, type MotionGraph } from './graph';
-import { HARD, POSTURE_BREAKS, type Junction } from './joints';
+import { hardText, postureBreaksText, type Junction } from './joints';
 import { asWeight, candidates, type Pool } from './pools';
 import { secText, segTime } from './timing';
 import styles from './Pool.module.css';
@@ -44,16 +46,15 @@ export interface PoolRowsProps {
   extra?: ReactNode;
 }
 
-const WHERE: Record<Junction['where'], string> = { entry: '进入', inner: '段间', exit: '回站姿' };
 const cm = (gap: number) => `${Math.round(gap * 10) / 10} cm`;
 
 /** The worst joint of a chain in words: red when it cuts hard or breaks the posture, orange from 25 to 40 cm. */
 function flagOf(J: Junction[]): { tone: 'red' | 'orange'; text: string } | null {
-  const hard = J.find((j) => j.flags.includes(HARD));
-  if (hard) return { tone: 'red', text: `${HARD} ${cm(hard.gap!)}` };
-  if (J.some((j) => j.flags.includes(POSTURE_BREAKS))) return { tone: 'red', text: POSTURE_BREAKS };
+  const hard = J.find((j) => j.flags.includes(hardText()));
+  if (hard) return { tone: 'red', text: `${hardText()} ${cm(hard.gap!)}` };
+  if (J.some((j) => j.flags.includes(postureBreaksText()))) return { tone: 'red', text: postureBreaksText() };
   const far = J.find((j) => gapBand(j.gap) === 3);
-  return far ? { tone: 'orange', text: `${WHERE[far.where]} ${cm(far.gap!)}` } : null;
+  return far ? { tone: 'orange', text: `${i18next.t(`motions:pool.where.${far.where}`)} ${cm(far.gap!)}` } : null;
 }
 
 /** 迷你链条：进入菱形和段间细线按衔接色，段宽按时长，循环段黄斜纹；右边是一共多久。 */
@@ -78,6 +79,7 @@ function Mini({ g, ix, chain }: { g: MotionGraph; ix: GraphIndex; chain: string 
 
 /** 选中池子：组头（池、抽法、权重和在 ⓘ 里，已改、恢复默认），每条链一行深色行（▶ 在舞台预览、名字、迷你链条、问题、占比、权重、展开），末行加一条同姿态的链。 */
 export function PoolRows(p: PoolRowsProps) {
+  const { t } = useTranslation(['motions', 'common']);
   const { graph: g, ix, pool } = p;
   const [adding, setAdding] = useState(false);
   const compact = useCompact();
@@ -87,22 +89,22 @@ export function PoolRows(p: PoolRowsProps) {
   const off = p.lock != null;
   const more = candidates(g, pool.posture, p.entries);
   const full = p.entries.length >= MAX_ENTRIES;
-  const addBlock = p.lock ?? (full ? `单个动作池最多包含 ${MAX_ENTRIES} 条` : more.length === 0 ? '无可用的同姿态动作链起始项' : null);
+  const addBlock = p.lock ?? (full ? t('shared.poolFull', { max: MAX_ENTRIES }) : more.length === 0 ? t('pool.noCandidates') : null);
   return (
-    <section className={styles.pool} aria-label={`池子 ${pool.key}`} data-pool={pool.key}>
+    <section className={styles.pool} aria-label={t('pool.label', { key: pool.key })} data-pool={pool.key}>
       <SecHead
         title={p.title}
         info={p.detail}
         right={
           <>
-            {p.overridden && <span className={styles.tag}>已改</span>}
-            {p.overridden && !off && <WhiteCapsule label="恢复默认" icon="refresh" onClick={() => p.onPool(null)} />}
+            {p.overridden && <span className={styles.tag}>{t('pool.changed')}</span>}
+            {p.overridden && !off && <WhiteCapsule label={t('common:actions.resetToDefault')} icon="refresh" onClick={() => p.onPool(null)} />}
           </>
         }
       />
       {p.adjusted && (
         <p className={styles.why} data-adjusted="">
-          上次保存未生效：{p.adjusted}
+          {t('pool.adjusted', { reason: p.adjusted })}
         </p>
       )}
       <div className={styles.rows}>
@@ -117,7 +119,7 @@ export function PoolRows(p: PoolRowsProps) {
           const sub = why ? (
             <span className={styles.red}>{why}</span>
           ) : compact && flag?.tone !== 'red' ? undefined : !on ? (
-            '已关闭 │ 触发时跳过'
+            t('pool.off')
           ) : flag ? (
             <span className={flag.tone === 'red' ? styles.red : styles.orange}>{flag.text}</span>
           ) : (
@@ -136,14 +138,14 @@ export function PoolRows(p: PoolRowsProps) {
                   end={
                     <>
                       <Mini g={g} ix={ix} chain={key} />
-                      <span className={styles.share} title="抽中比例">
+                      <span className={styles.share} title={t('pool.share')}>
                         <span className={styles.bar}>
                           <i style={{ width: `${share}%` }} />
                         </span>
                         <span className={styles.pct}>{share}%</span>
                       </span>
                       <Stepper
-                        label={`「${label}」的权重`}
+                        label={t('pool.weight', { name: label })}
                         value={e.weight}
                         min={1}
                         max={100000}
@@ -155,7 +157,7 @@ export function PoolRows(p: PoolRowsProps) {
                         onChange={(w) => set(i, w)}
                       />
                       {g.chains[key] ? (
-                        <IconBtn icon="chevd" label={open ? `收起「${label}」` : `展开「${label}」`} size="sm" expanded={open} onClick={() => p.onOpen(open ? null : key)} />
+                        <IconBtn icon="chevd" label={open ? t('pool.collapse', { name: label }) : t('pool.expand', { name: label })} size="sm" expanded={open} onClick={() => p.onOpen(open ? null : key)} />
                       ) : (
                         <span className={styles.exp} />
                       )}
@@ -172,16 +174,16 @@ export function PoolRows(p: PoolRowsProps) {
             variant="ghost"
             size="sm"
             icon="plus"
-            label={`往 ${pool.key} 加链`}
+            label={t('pool.addLabel', { key: pool.key })}
             aria-expanded={adding}
             disabled={addBlock != null}
             disabledReason={addBlock ?? undefined}
             onClick={() => setAdding(!adding)}
           >
-            {addBlock ?? '添加同姿态动作链起始项…'}
+            {addBlock ?? t('pool.add')}
           </Btn>
           {adding && addBlock == null && (
-            <ul className={styles.addList} aria-label="能加的链起头">
+            <ul className={styles.addList} aria-label={t('pool.addList')}>
               {more.map((k) => (
                 <li key={k}>
                   <button

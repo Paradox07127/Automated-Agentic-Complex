@@ -44,6 +44,7 @@ export const MIGRATED = [
   'src/charts',
   'src/features',
   'src/surfaces',
+  'src/pages/character/motions',
 ];
 
 /** Files under MIGRATED left in Chinese: demo data (as `*.demos.ts(x)` files are), and words other code matches as they are —

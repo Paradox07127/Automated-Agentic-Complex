@@ -1,5 +1,8 @@
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { gameClips } from '../../../design/gameClips.generated';
+import { labelTable } from '../../../features/labelTable';
+import i18next from '../../../i18n';
 import { useGameClip } from '../../../ui';
 import { Diamond } from '../../../ui/game';
 import { still } from '../charMotion';
@@ -26,8 +29,8 @@ export interface LoopMapProps {
   onSel: (key: string) => void;
 }
 
-const STANCE: Record<string, string> = { stand: '站', sit: '坐', floor: '坐地上', lie: '躺', boss: 'Boss' };
-const WHEN: Record<string, string> = { sit: '坐着时', floor: '坐地上时', lie: '躺着时', boss: 'Boss 姿态时' };
+const STANCE: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:loop.stance.${id}`));
+const WHEN: Record<string, string> = labelTable(['sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:loop.when.${id}`));
 
 export const tierName = (key: string) => `T${/^idle\.t(\d+)$/.exec(key)?.[1] ?? '?'}`;
 export const stanceWord = (posture: string) => STANCE[posture] ?? posture;
@@ -35,7 +38,13 @@ export const stanceWord = (posture: string) => STANCE[posture] ?? posture;
 /** 20–40 s 后 │ 每 25–60 s, with 坐着时 and alike before it off standing; null when the pack gives no times. */
 export function laneText(p: Pool): string | null {
   if (!p.after_s) return null;
-  return [WHEN[p.posture], `${rangeText(p.after_s)} 后`, p.interval_s ? `每 ${rangeText(p.interval_s)}` : null].filter(Boolean).join(' │ ');
+  return [
+    WHEN[p.posture],
+    i18next.t('motions:loop.after', { range: rangeText(p.after_s) }),
+    p.interval_s ? i18next.t('motions:loop.every', { range: rangeText(p.interval_s) }) : null,
+  ]
+    .filter(Boolean)
+    .join(' │ ');
 }
 
 const LANE = 30;
@@ -49,12 +58,18 @@ function Arc() {
 }
 
 function Ring({ ix }: { ix: GraphIndex }) {
+  const { t } = useTranslation('motions');
   const bases = [...ix.bases.values()];
   const hub = bases.find((b) => b.hub) ?? bases[0];
   const clip = hub ? ix.clips.get(hub.clip) : undefined;
   const others = bases.filter((b) => b !== hub);
   const bridgeTo = (base: string) => [...ix.bridges].find(([, to]) => to === base)?.[0];
-  const time = [clip?.length_s != null ? `一圈 ${secText(clip.length_s)}` : null, clip?.hold_s != null ? `保持 ${secText(clip.hold_s)}` : null].filter(Boolean).join(' │ ');
+  const time = [
+    clip?.length_s != null ? t('shared.loopTime', { time: secText(clip.length_s) }) : null,
+    clip?.hold_s != null ? t('shared.holdTime', { time: secText(clip.hold_s) }) : null,
+  ]
+    .filter(Boolean)
+    .join(' │ ');
   return (
     <div className={styles.hub}>
       <div className={styles.ring} data-hub={hub?.clip}>
@@ -75,10 +90,10 @@ function Ring({ ix }: { ix: GraphIndex }) {
             {time && <span className={styles.time}>{time}</span>}
           </>
         ) : (
-          <b>未配置基础站姿</b>
+          <b>{t('loop.noHub')}</b>
         )}
       </div>
-      <ul className={styles.bases} aria-label="其他站姿">
+      <ul className={styles.bases} aria-label={t('loop.otherBases')}>
         {others.map((b) => {
           const bridge = bridgeTo(b.clip);
           const e = bridge && hub ? ix.edges.get(`${hub.clip}>${bridge}`) : undefined;
@@ -86,7 +101,7 @@ function Ring({ ix }: { ix: GraphIndex }) {
             <li key={b.clip} data-base={b.clip}>
               <Diamond tone="hollow" size={7} />
               {baseLabel(b)}
-              <span className={styles.e}>{bridge ? `经桥接${e?.blend_s != null ? ` │ ${Math.round(e.blend_s * 100) / 100} s` : ''}` : shortName(b.clip)}</span>
+              <span className={styles.e}>{bridge ? (e?.blend_s != null ? t('loop.viaBridgeTime', { time: `${Math.round(e.blend_s * 100) / 100} s` }) : t('loop.viaBridge')) : shortName(b.clip)}</span>
             </li>
           );
         })}
@@ -97,6 +112,7 @@ function Ring({ ix }: { ix: GraphIndex }) {
 
 /** 待机循环：左边中心站姿环（一圈、保持）和其余站姿，右边每个空闲档一条泳道，横轴是空闲时长（平方根刻度），实心是第一次抽的时间窗，斜纹是之后每隔多久再抽。 */
 export function LoopMap({ ix, lanes, sel, onSel }: LoopMapProps) {
+  const { t } = useTranslation('motions');
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const at = Math.max(0, lanes.findIndex((l) => l.pool.key === sel));
   const onKey = (e: KeyboardEvent) => {
@@ -112,9 +128,9 @@ export function LoopMap({ ix, lanes, sel, onSel }: LoopMapProps) {
     <div className={styles.map} style={{ '--map-h': `${height}px`, '--lanes': lanes.length } as CSSProperties}>
       <Ring ix={ix} />
       {lanes.length === 0 ? (
-        <p className={styles.none}>当前角色包未配置空闲档位</p>
+        <p className={styles.none}>{t('loop.noTiers')}</p>
       ) : (
-        <div className={styles.lanes} role="radiogroup" aria-label="空闲档" onKeyDown={onKey}>
+        <div className={styles.lanes} role="radiogroup" aria-label={t('loop.tiersLabel')} onKeyDown={onKey}>
           <div className={styles.axis} aria-hidden="true">
             {TICKS.map((t) => (
               <span key={t} style={{ left: `${along(t) * 100}%` }}>
@@ -126,7 +142,15 @@ export function LoopMap({ ix, lanes, sel, onSel }: LoopMapProps) {
             const p = l.pool;
             const text = laneText(p);
             const on = p.key === sel;
-            const full = [`${tierName(p.key)} ${stanceWord(p.posture)}`, text ?? '角色包未定义触发时间', `${l.n} 条`, l.hard > 0 ? `${l.hard} 条存在硬切` : null, l.proposed > 0 ? `建议 ${l.proposed}` : null].filter(Boolean).join(' │ ');
+            const full = [
+              `${tierName(p.key)} ${stanceWord(p.posture)}`,
+              text ?? t('loop.noTimes'),
+              t('shared.chains', { count: l.n }),
+              l.hard > 0 ? t('loop.hardIn', { count: l.hard }) : null,
+              l.proposed > 0 ? t('shared.proposed', { n: l.proposed }) : null,
+            ]
+              .filter(Boolean)
+              .join(' │ ');
             const a = p.after_s ? along(p.after_s[0]) : 0;
             const b = p.after_s ? along(p.after_s[1]) : 0;
             return (
@@ -155,11 +179,11 @@ export function LoopMap({ ix, lanes, sel, onSel }: LoopMapProps) {
                   {p.after_s && <i className={styles.first} style={{ left: `${a * 100}%`, width: `${Math.max(1, (b - a) * 100)}%` }} />}
                   {p.after_s && p.interval_s && <i className={styles.rep} style={{ left: `${b * 100}%` }} />}
                   <span className={styles.tx} style={1 - b >= a ? { left: `${b * 100 + 1.5}%` } : { right: `${100 - a * 100 + 1.5}%` }}>
-                    {text ?? '角色包未定义触发时间'}
+                    {text ?? t('loop.noTimes')}
                   </span>
                   {(l.hard > 0 || l.proposed > 0) && (
                     <span className={styles.tags}>
-                      {l.hard > 0 && <span className={styles.warn}>{l.hard} 硬切</span>}
+                      {l.hard > 0 && <span className={styles.warn}>{t('loop.hardTag', { count: l.hard })}</span>}
                       {l.proposed > 0 && (
                         <span className={styles.pr} data-proposed="">
                           {l.proposed}
@@ -169,8 +193,7 @@ export function LoopMap({ ix, lanes, sel, onSel }: LoopMapProps) {
                   )}
                 </span>
                 <span className={styles.n}>
-                  {l.n}
-                  <small> 条</small>
+                  <Trans t={t} i18nKey="loop.count" count={l.n} components={{ small: <small /> }} />
                 </span>
                 <span className={styles.mk}>{l.changed && <Diamond tone="yellow" size={6} />}</span>
               </button>

@@ -1768,6 +1768,300 @@ export interface Resources {
       "appearanceFailedWhy": "没能切换到外观 {{name}}：{{why}}"
     }
   };
+  "motions": {
+    "shared": {
+      "notSupported": "当前版本暂不支持",
+      "rendererNoResponse": "角色渲染进程无响应",
+      "processNotRunning": "角色进程未运行",
+      "switching": "角色切换中",
+      "unmeasured": "未测",
+      "loopTime": "一圈 {{time}}",
+      "holdTime": "保持 {{time}}",
+      "chains_other": "{{count}} 条",
+      "listSep": "、",
+      "poolFull": "单个动作池最多包含 {{max}} 条",
+      "noChain": "角色包中不存在该动作链",
+      "noClip": "角色包中不存在该动作片段",
+      "required": "基础动作，不可关闭",
+      "proposed": "建议 {{n}}",
+      "note": "备注"
+    },
+    "posture": {
+      "sit": "坐着",
+      "floor": "坐地上",
+      "lie": "躺着"
+    },
+    "settings": {
+      "saveFailed": {
+        "failed": "角色进程未接受",
+        "not_stored": "无法写入配置文件",
+        "character_changed": "当前角色已切换"
+      },
+      "adjusted": {
+        "unknown_pool": "角色包中不存在该动作池，或该动作池不可修改",
+        "unknown_clip": "存在角色包未包含的动作片段",
+        "excluded_family": "部分片段的起始或结束姿态处于已排除姿态族，运行时不会触发",
+        "no_return": "部分动作链末端无法回到基础站姿",
+        "stance_mismatch": "部分动作片段的姿态与动作池不一致"
+      },
+      "noPlay": "当前版本暂不支持于桌面播放",
+      "noSequence": "当前版本渲染器暂不支持预览动作链",
+      "noLive": "实时预览未开启",
+      "noSha": "无法获取当前角色包版本校验值，无法检查或应用",
+      "groupsFail": {
+        "not_current": "非当前加载角色",
+        "motion_graph_missing": "该角色包未包含动作图"
+      },
+      "standby": {
+        "stand": "站姿待机",
+        "sit": "坐姿待机",
+        "floor": "坐地上待机",
+        "boss": "Boss 待机",
+        "other": "{{stance}}待机"
+      },
+      "readGraphFailed": "读取动作图失败：{{reason}}",
+      "noGraph": "该角色包尚未生成动作图，请重新构建角色包",
+      "readGroupsFailed": "读取动作池失败：{{reason}}",
+      "readOverridesFailed": "读取动作设置失败：{{reason}}",
+      "loading": "正在读取动作",
+      "saving": "正在保存",
+      "savedSkipped_other": "已保存 │ {{count}} 项未生效",
+      "saveFailedToast": "动作设置保存失败：{{reason}}",
+      "playing": "正在桌面端播放「{{name}}」",
+      "playFailed": "播放失败：{{reason}}",
+      "previewing": "正在预览播放「{{name}}」",
+      "previewFailed": "预览失败：{{reason}}",
+      "keepOne": "动作池至少须保留一条动作链",
+      "busy": "正在检查或应用",
+      "noRepeat_other": "最近 {{count}} 条不重复",
+      "weightSum": "权重和 {{total}}",
+      "draftPools": "池 {{list}}",
+      "draftBlend": "混合 {{list}}",
+      "draftSwitches": "开关 {{list}}",
+      "draftNotes_other": "备注 {{count}} 条",
+      "modeLabel": "池子类型",
+      "modeIdle": "待机 {{n}} 档",
+      "modeEvent": "事件反应 {{n}}",
+      "legendLabel": "衔接色",
+      "legend": "衔接",
+      "idleLoop": "待机循环",
+      "noPools": "当前角色包中没有可编辑的动作池"
+    },
+    "candidates": {
+      "endHint": "追加至末尾段之后：从下方 8 cm 衔接阈值内匹配的片段中选择（首段不可替换或前置插入）。",
+      "noGhostHint": "8 cm 衔接阈值内无可用后继片段（首段不可替换或前置插入）。",
+      "head": "第 {{n}} 段：替换或在前方插入",
+      "meta_other": "同姿态、同姿势族 │ {{count}} 项 │ 按衔接匹配度排序",
+      "hold": "保持",
+      "holdLabel": "「{{name}}」保持秒数",
+      "noOptions": "无同姿态、同姿势族的可替换片段",
+      "listLabel": "换「{{name}}」或插在它前面的片段",
+      "before": "前",
+      "after": "后",
+      "replace": "替换",
+      "insertBefore": "在此前插入",
+      "ghostsHead": "8 cm 衔接阈值内可连接的片段（全部组）",
+      "ghostsLabel": "8 cm 内能接上的片段",
+      "ghostAt": "接在第 {{n}} 段后",
+      "insertAfter": "在其后插入"
+    },
+    "chainDetail": {
+      "label": "链详情 {{name}}",
+      "flagsLabel": "衔接问题",
+      "flagLine": "{{from}} → {{to}}：{{flags}}",
+      "flagSep": "，",
+      "blendTip": "入向混合时间按动作片段生效：所有接入该片段的位置均使用此数值",
+      "blendInto": "进入 <b>{{name}}</b> 的混合",
+      "blendLabel": "进入「{{name}}」的混合",
+      "pack": "包里 {{time}}",
+      "hint": "点击衔接节点可调整混合时长；亦支持左右拖拽或使用 ← → 方向键调节。",
+      "previewing": "预览中",
+      "stagePreview": "舞台预览",
+      "playOnce": "桌面播放一次",
+      "endEdit": "结束编辑",
+      "editStructure": "编辑结构",
+      "removeFromPool": "从此动作池移除",
+      "whenDrawn": "所有动作池触发时",
+      "switchLabel": "所有动作池触发「{{name}}」时",
+      "notePlaceholder": "仅作本地记录，不会发送给角色"
+    },
+    "editBar": {
+      "noChanges": "当前无修改",
+      "label": "结构提案",
+      "head_other": "结构提案 │ {{count}} 处",
+      "note": "应用修改将重新构建角色包；重建期间（约 1–2 分钟）角色将暂时退出桌面",
+      "checking": "检查中",
+      "check": "检查",
+      "rebuilding": "重建中",
+      "apply": "应用到角色包（重建）",
+      "discard": "放弃改动",
+      "checkOk_other": "检查通过，将修改 {{count}} 条动作链",
+      "rebuild": "重建",
+      "confirmRebuild_other": "将使用当前 {{count}} 处修改重新构建角色包，并在构建完成后重新加载角色。",
+      "confirmWait": "构建过程通常需要 1–2 分钟；期间角色将暂时退出桌面，完成后自动重新加载并按新动作链运行。"
+    },
+    "strip": {
+      "joint": "进入「{{name}}」的衔接：{{gap}}，混合 {{blend}}",
+      "label": "链条",
+      "noEntry": "不从站姿进入",
+      "insertBefore": "在「{{name}}」前插入",
+      "insertAfter": "在「{{name}}」后插入",
+      "seg": "第 {{n}} 段 {{name}}",
+      "backTitle": "回到站姿：{{gap}}",
+      "noBack": "不回站姿",
+      "back": "回到 │ {{time}}",
+      "backVia": "回到 │ {{time}} │ 经 {{name}}",
+      "altVia": "或经桥接 {{name}}",
+      "alt": "或 {{name}}",
+      "changed": "改"
+    },
+    "commit": {
+      "label": "保存动作设置",
+      "offline": "角色进程未运行 │ 只读",
+      "unsaved_other": "未保存 <b>{{count}}</b> 项",
+      "undoAll": "全部撤销"
+    },
+    "events": {
+      "none": "当前角色包中没有可编辑的事件池",
+      "label": "事件池",
+      "hard_other": "{{count}} 条会硬切",
+      "hardLabel": "有会硬切的链"
+    },
+    "joints": {
+      "hard": "会硬切",
+      "postureBreaks": "站坐不一致"
+    },
+    "loop": {
+      "stance": {
+        "stand": "站",
+        "sit": "坐",
+        "floor": "坐地上",
+        "lie": "躺",
+        "boss": "Boss"
+      },
+      "when": {
+        "sit": "坐着时",
+        "floor": "坐地上时",
+        "lie": "躺着时",
+        "boss": "Boss 姿态时"
+      },
+      "after": "{{range}} 后",
+      "every": "每 {{range}}",
+      "viaBridge": "经桥接",
+      "viaBridgeTime": "经桥接 │ {{time}}",
+      "noHub": "未配置基础站姿",
+      "otherBases": "其他站姿",
+      "noTiers": "当前角色包未配置空闲档位",
+      "tiersLabel": "空闲档",
+      "noTimes": "角色包未定义触发时间",
+      "hardIn_other": "{{count}} 条存在硬切",
+      "hardTag_other": "{{count}} 硬切",
+      "count_other": "{{count}}<small> 条</small>"
+    },
+    "pool": {
+      "where": {
+        "entry": "进入",
+        "inner": "段间",
+        "exit": "回站姿"
+      },
+      "label": "池子 {{key}}",
+      "changed": "已改",
+      "adjusted": "上次保存未生效：{{reason}}",
+      "off": "已关闭 │ 触发时跳过",
+      "share": "抽中比例",
+      "weight": "「{{name}}」的权重",
+      "collapse": "收起「{{name}}」",
+      "expand": "展开「{{name}}」",
+      "addLabel": "往 {{key}} 加链",
+      "noCandidates": "无可用的同姿态动作链起始项",
+      "add": "添加同姿态动作链起始项…",
+      "addList": "能加的链起头",
+      "locked": {
+        "activity": "活动动作池由行为系统控制，不可在此修改",
+        "intent": "对话意图动作池不可在此修改",
+        "speech": "对话手势动作池不可在此修改",
+        "other": "该动作池不可修改"
+      }
+    },
+    "groups": {
+      "refused": {
+        "unknown_clip": "未包含在角色包内",
+        "excluded_family": "起始或结束处于已排除的姿态族",
+        "no_return": "无法回到基础站姿",
+        "stance_mismatch": "姿态与动作池不一致"
+      },
+      "excluded": {
+        "wired": "角色包已在其他流程调用",
+        "in_chain": "仅关联其他动作链",
+        "battle": "战斗",
+        "monster": "怪物与首领",
+        "cutscene": "过场演出",
+        "locomotion": "移动与转向",
+        "prop": "道具交互"
+      },
+      "suggested": "角色建议",
+      "accept": "采纳",
+      "ignore": "忽略",
+      "rejected": "未收录",
+      "outside": "未归入任何动作池",
+      "unclassified": "未分类",
+      "counts": {
+        "clips": "片段",
+        "pooled": "已入池",
+        "proposals": "建议",
+        "rejected": "未收录",
+        "excluded": "排除",
+        "unclassified": "未分类"
+      }
+    },
+    "path": {
+      "family": {
+        "dialog": "对话站姿",
+        "relax": "放松站姿",
+        "overview": "总览站姿",
+        "sit": "坐姿",
+        "floor": "坐地上"
+      },
+      "role": {
+        "loop": "循环",
+        "once": "单次",
+        "transition": "过渡",
+        "start": "起",
+        "end": "收",
+        "middle": "接"
+      }
+    },
+    "reasons": {
+      "bad_proposal": "提案无效：格式错误、角色不符或未包含任何修改",
+      "stale": "角色包在编辑后已发生变更，请放弃本次修改后重新编辑",
+      "bad_edit": "该处修改的格式无效",
+      "unknown_clip": "角色包中不存在动作片段 {{x}}",
+      "unknown_chain": "角色包中不存在以 {{x}} 起始的动作链",
+      "bad_index": "位置无效：动作链首段不可替换或前置插入",
+      "bad_hold": "保持时长仅适用于循环段，且不可小于 0",
+      "bad_blend": "混合时长须位于 0–2 s 之间",
+      "source_return": "{{x}} 的后续衔接由片段自带回位动作决定，不可在此修改",
+      "cycle": "以 {{x}} 起始的动作链会形成自身闭环",
+      "no_return": "以 {{x}} 起始的动作链末端无法回到起始站姿",
+      "stance_breaks": "{{x}} 与 {{y}} 的姿态无法连续衔接",
+      "chain_key_lost": "手动动作使用的 {{x}} 不再是动作链起始项",
+      "pool_pose_unmeasured": "动作池中的 {{x}} 尚未测量姿态数据",
+      "pool_start_family_unbridged": "动作池中的 {{x}} 起始姿态与基础站姿间缺少过渡",
+      "pool_chain_end_off_base": "动作池中 {{x}} 所在的动作链末端未回到基础站姿"
+    },
+    "failures": {
+      "chain_refused": "角色包未接受该项修改，具体原因已标注于对应段旁",
+      "busy": "角色切换中或另一项导入尚未完成，请稍后再试",
+      "validate_failed": "重建后的角色包未通过渲染器校验，原角色包未作修改",
+      "invalid_args": "提案参数格式无效",
+      "not_implemented": "当前版本暂不支持修改动作链结构",
+      "incomplete": "操作未完成：{{reason}}"
+    },
+    "chainEdit": {
+      "stale": "角色包在编辑后已变更，请放弃当前修改后重新编辑",
+      "applied": "已应用到角色包（版本 {{version}}）"
+    }
+  };
   "plugins": {
     "light_ai": "AI 对话",
     "voice": "语音",

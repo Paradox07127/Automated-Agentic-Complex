@@ -1,4 +1,6 @@
 // A chain laid out left to right: the stance it is entered from, its segments, the stances it comes back to, and the gap and blend at each joint.
+import i18next from '../../../i18n';
+import { labelTable } from '../../../features/labelTable';
 import { shortName, type GraphClip, type GraphEdge, type GraphSeg, type MotionGraph } from './graph';
 
 /** 1 ≤8 cm, 2 ≤25, 3 ≤40, 4 over 40; 0 unmeasured. */
@@ -6,7 +8,7 @@ export type GapBand = 0 | 1 | 2 | 3 | 4;
 export const gapBand = (gap: number | null | undefined): GapBand =>
   gap == null ? 0 : gap <= 8 ? 1 : gap <= 25 ? 2 : gap <= 40 ? 3 : 4;
 /** The legend's words for each band, in a row: ≤8 ≤25 ≤40 >40 cm 未测. */
-export const BAND_TEXT: Record<GapBand, string> = { 0: '未测', 1: '≤8', 2: '≤25', 3: '≤40', 4: '>40 cm' };
+export const bandText = (b: GapBand) => (b === 0 ? i18next.t('motions:shared.unmeasured') : { 1: '≤8', 2: '≤25', 3: '≤40', 4: '>40 cm' }[b]);
 
 export interface Base {
   clip: string;
@@ -43,7 +45,7 @@ export interface GraphIndex {
   bridges: Map<string, string>;
 }
 
-const FAMILY: Record<string, string> = { dialog: '对话站姿', relax: '放松站姿', overview: '总览站姿', sit: '坐姿', floor: '坐地上' };
+const FAMILY: Record<string, string> = labelTable(['dialog', 'relax', 'overview', 'sit', 'floor'] as const, (id) => i18next.t(`motions:path.family.${id}`));
 export const baseLabel = (b: Base) => FAMILY[b.family] ?? b.family;
 
 export function indexGraph(g: MotionGraph): GraphIndex {
@@ -64,15 +66,17 @@ export function indexGraph(g: MotionGraph): GraphIndex {
   return { clips, edges, bases, bridges };
 }
 
-function role(seg: GraphSeg, i: number, n: number): string {
-  if (seg.loop) return '循环';
-  if (n === 1) return '单次';
+function roleId(seg: GraphSeg, i: number, n: number): 'loop' | 'once' | 'transition' | 'start' | 'end' | 'middle' {
+  if (seg.loop) return 'loop';
+  if (n === 1) return 'once';
   const b = shortName(seg.clip);
-  if (/_to_/.test(b)) return '过渡';
-  if (/(_|^)start(_\d+)?$/.test(b)) return '起';
-  if (/_end(_\d+)?$/.test(b)) return '收';
-  return i === 0 ? '起' : i === n - 1 ? '收' : '接';
+  if (/_to_/.test(b)) return 'transition';
+  if (/(_|^)start(_\d+)?$/.test(b)) return 'start';
+  if (/_end(_\d+)?$/.test(b)) return 'end';
+  return i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
 }
+
+const role = (seg: GraphSeg, i: number, n: number) => i18next.t(`motions:path.role.${roleId(seg, i, n)}`);
 
 const hubFirst = <T extends { base: Base }>(xs: T[]) => xs.sort((a, b) => Number(b.base.hub) - Number(a.base.hub));
 const joint = (e: GraphEdge | undefined, blend?: number | null): Joint => ({ gap: e?.gap ?? null, blend: e?.blend_s ?? blend ?? null });
@@ -112,4 +116,5 @@ export function chainPath(ix: GraphIndex, key: string, all: GraphSeg[]): ChainPa
 
 const sec = (x: number) => `${Math.round(x * 100) / 100} s`;
 
-export const lengthText = (seg: GraphSeg) => (seg.length_s == null ? '—' : seg.loop ? `一圈 ${sec(seg.length_s)}` : sec(seg.length_s));
+export const lengthText = (seg: GraphSeg) =>
+  seg.length_s == null ? '—' : seg.loop ? i18next.t('motions:shared.loopTime', { time: sec(seg.length_s) }) : sec(seg.length_s);

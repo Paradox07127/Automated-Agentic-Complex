@@ -1,5 +1,6 @@
 // A chain's joints and their problems, and the clips of any group close enough to follow it.
 import type { ChainEdit } from '../../../bridge';
+import i18next from '../../../i18n';
 import { poseGap, proposedSegs, withJoints } from './chainEdit';
 import { chainPath, type GraphIndex } from './chainPath';
 import type { MotionGraph } from './graph';
@@ -8,8 +9,9 @@ export const MATCH_CM = 8;
 export const HARD_CM = 40;
 export const CAP = 12;
 
-export const HARD = '会硬切';
-export const POSTURE_BREAKS = '站坐不一致';
+/** The flags' words, in the display language. */
+export const hardText = () => i18next.t('motions:joints.hard');
+export const postureBreaksText = () => i18next.t('motions:joints.postureBreaks');
 
 export interface Junction {
   from: string;
@@ -21,7 +23,7 @@ export interface Junction {
 }
 
 const SIT = new Set(['sit', 'floor', 'lie']);
-const posture = (s: string | undefined) => (s == null ? null : SIT.has(s) ? '坐' : '站');
+const posture = (s: string | undefined) => (s == null ? null : SIT.has(s) ? 'sit' : 'stand');
 
 /** The joints of the chain under the proposal: in from the stance the chain is entered from, between segments, and out to where it rests. */
 export function junctions(g: MotionGraph, ix: GraphIndex, key: string, edits: ChainEdit[]): Junction[] {
@@ -49,8 +51,8 @@ export function junctions(g: MotionGraph, ix: GraphIndex, key: string, edits: Ch
     const flags: string[] = [];
     const a = posture(ix.clips.get(j.from)?.stance?.end);
     const b = posture(ix.clips.get(j.to)?.stance?.start);
-    if (a && b && a !== b && ix.edges.get(`${j.from}>${j.to}`)?.kind !== 'seat') flags.push(POSTURE_BREAKS);
-    if (j.gap != null && j.gap > HARD_CM) flags.push(HARD);
+    if (a && b && a !== b && ix.edges.get(`${j.from}>${j.to}`)?.kind !== 'seat') flags.push(postureBreaksText());
+    if (j.gap != null && j.gap > HARD_CM) flags.push(hardText());
     return { ...j, flags };
   });
 }
