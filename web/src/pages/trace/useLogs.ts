@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
 import type { LogLevel, LogLine, LogSourceId, LogSourceInfo } from '../../bridge/logs';
+import i18next from '../../i18n';
 
 export const LOG_IDS: LogSourceId[] = ['agentd', 'companion', 'avatar', 'helper', 'services', 'voice', 'voiceText', 'ui', 'motion'];
-export const LOG_NAME: Readonly<Record<LogSourceId, string>> = { agentd: '后台服务', companion: '应用宿主', avatar: '角色', helper: '辅助程序', services: '外部服务', voice: '语音引擎', voiceText: '语音文本前端', ui: '界面', motion: '动作' };
-export const LEVEL_NAME: Readonly<Record<LogLevel, string>> = { err: '错误', warn: '警告', info: '信息', dbg: '调试' };
+export const logName = (id: LogSourceId) => i18next.t(`trace:logs.source.${id}`);
+export const levelName = (l: LogLevel) => i18next.t(`trace:logs.level.${l}`);
 
 const POLL_MS = 1500;
 /** Lines kept, newest; older ones drop off the front. */

@@ -1,23 +1,17 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Empty, InfoTip, type IconName } from '../../ui';
 import { Barcode, GameFrame, MicroLabel, ReadTick, StatusLamp, type ReadTickProps } from '../../ui/game';
-import { NAME } from './Line';
-import { PHASE, type StationId, type StationState } from './model';
+import { NAME, stationName } from './Line';
+import { phaseOf, type StationId, type StationState } from './model';
 import { useNarrow } from './narrow';
 import styles from './Detail.module.css';
 
-/** 每个工位一句话讲清这一段做什么。 */
-const DESC: Readonly<Record<StationId, string>> = {
-  obs: '屏幕图像与窗口文本观察请求；截图受每日额度限制',
-  interp: '将观察内容解析为当前活动与任务推断；结果注入本轮上下文与观察记录',
-  mem: '从对话、后台任务结果及观察记录中提炼记忆；约每 2 分钟扫描新来源',
-  store: '管理已写入的记忆条目；条目管理、确认与删除请前往「记忆」页面',
-};
-
 /** 详情头带：主题色双竖条、编号大字、名字和一句说明、状态、条码带。 */
 export function DetailHead({ k, state }: { k: StationId; state: StationState }) {
+  const { t } = useTranslation('pipeline');
   const n = NAME[k];
-  const p = PHASE[state.phase];
+  const p = phaseOf(state.phase);
   return (
     <header className={styles.head} data-phase={state.phase}>
       <span className={styles.bars} aria-hidden="true">
@@ -31,8 +25,8 @@ export function DetailHead({ k, state }: { k: StationId; state: StationState }) 
         </b>
       </span>
       <span className={styles.title}>
-        <h2>{n.name}</h2>
-        <small>{DESC[k]}</small>
+        <h2>{stationName(k)}</h2>
+        <small>{t(`detail.desc.${k}`)}</small>
       </span>
       <span className={styles.state}>
         <StatusLamp state={p.key} label={`${p.label}${state.why ? ` │ ${state.why}` : ''}`} />

@@ -1,0 +1,372 @@
+{
+  "source": {
+    "text": "用户输入",
+    "voice": "用户语音",
+    "desktop": "桌面输入",
+    "gift": "用户交互",
+    "proactive": "主动发起",
+    "tap": "触碰交互",
+    "background": "后台任务"
+  },
+  "srcGroup": {
+    "all": "全部来源",
+    "user": "用户输入（含语音）",
+    "proactive": "主动发起",
+    "tap": "触碰交互",
+    "background": "后台任务"
+  },
+  "shape": {
+    "ok": "已完成",
+    "fail": "失败",
+    "cut": "已中断",
+    "run": "执行中",
+    "wait": "待批准",
+    "skip": "已跳过",
+    "text": "仅文本输出",
+    "unk": "状态未知"
+  },
+  "date": {
+    "day": "{{month}}.{{date}} 周{{weekday}}",
+    "hour": "{{month}}.{{date}} {{hour}} 时",
+    "weekday": {
+      "sun": "日",
+      "mon": "一",
+      "tue": "二",
+      "wed": "三",
+      "thu": "四",
+      "fri": "五",
+      "sat": "六"
+    }
+  },
+  "steps": {
+    "input": {
+      "text": "文本",
+      "voice": "语音",
+      "desktop": "桌面输入",
+      "gift": "用户交互",
+      "proactive": "主动发起",
+      "tap": "触碰交互",
+      "background": "后台任务"
+    },
+    "judgeAnswer": {
+      "speak": "发言",
+      "wait": "等待",
+      "silent": "静默",
+      "want_comment": "评估主动发言",
+      "useful": "内容有效",
+      "need_image": "请求截图",
+      "next_check": "延后重检"
+    },
+    "toolName": {
+      "exec": "执行命令",
+      "read": "读取文件",
+      "list": "列出目录",
+      "write": "写入文件",
+      "edit": "编辑文件",
+      "move": "移动文件",
+      "search": "网页搜索",
+      "fetch": "访问网页"
+    },
+    "name": {
+      "in": "收到",
+      "ctx": "上下文",
+      "judge": "判断",
+      "model": "推理",
+      "line": "回复",
+      "tts": "语音",
+      "motion": "动作"
+    },
+    "chars_other": "{{count}} 字",
+    "inputRaw": "收到的原文",
+    "memsCited_other": "引用记忆 <b>{{count}}</b> 条",
+    "readApp": "读取 {{app}}",
+    "readAppTitle": "读取 {{app}} — {{title}}",
+    "withShot": "含截图",
+    "textOnly": "仅文本",
+    "textAndShot": "文本 + 截图",
+    "injected_other": "已注入 {{count}} 项",
+    "noObservation": "无观察记录",
+    "items_other": "{{count}} 项",
+    "listSep": "、",
+    "kv": {
+      "observation": "观察",
+      "ctxItems": "上下文项",
+      "judgeEngine": "判断引擎",
+      "error": "错误",
+      "decision": "判定",
+      "actedVia": "操作来源",
+      "waited": "等待时长",
+      "model": "模型",
+      "stop": "结束原因",
+      "firstToken": "首字",
+      "cost": "花费"
+    },
+    "gateBlocked": "门禁：拦截",
+    "gatePassed": "门禁：放行",
+    "tool": "工具",
+    "toolOutput": "工具输出",
+    "toolOutputFailed": "工具输出（失败）",
+    "ask": {
+      "pending": "待批准",
+      "retired": "已收回",
+      "denied": "已拒绝",
+      "allowed": "已允许",
+      "choseAllow": "选择「允许」",
+      "choseAllowSession": "选择「本对话都允许」",
+      "choseDeny": "选择「拒绝」",
+      "oneAction": "一次操作",
+      "toConfirm": "待确认",
+      "undecided": "待确定",
+      "viaCard": "用户通过桌面确认卡片操作",
+      "viaDialog": "用户通过系统弹窗操作"
+    },
+    "model": {
+      "noResult": "模型未返回结果",
+      "reasoning": "推理中",
+      "toolsCalledSoFar_other": "已调用工具 {{count}} 次",
+      "toolsCalled_other": "调用工具 {{count}} 次",
+      "reply": "生成回复",
+      "asks_other": "{{count}} 次请求用户确认",
+      "noTools": "未调用工具",
+      "stopLead": "结束原因：",
+      "tokens": "入 {{in}} │ 出 {{out}}",
+      "cache": "缓存 {{n}}"
+    },
+    "lineNoText": "已生成回复（未保留正文）",
+    "lineRaw": "回复全文",
+    "tts": {
+      "firstAudio": "首段音频 <b>{{ms}}</b>",
+      "requested": "已请求语音",
+      "cut": "播放中断：{{reason}}",
+      "ended": "播放完成",
+      "playing": "播放中",
+      "noEnd": "未收到播放完成回执",
+      "degraded": "已降级"
+    },
+    "phase": {
+      "accepted": "宿主已接受",
+      "running": "执行中",
+      "completed": "宿主已完成",
+      "cancelled": "已取消",
+      "interrupted": "已中断",
+      "rejected": "宿主已拒绝",
+      "blocked": "无法执行"
+    }
+  },
+  "stepRows": {
+    "added": "新增：{{text}}",
+    "picked": "◀ 选了",
+    "waiting": "待批准 {{ms}}",
+    "firstToken": "首字 {{ms}}"
+  },
+  "lanes": {
+    "name": {
+      "in": {
+        "coarse": "粗判",
+        "content": "内容",
+        "pointer": "指针",
+        "attention": "注意力",
+        "present": "展示",
+        "touch": "触碰",
+        "override": "手动",
+        "pause": "暂停"
+      },
+      "stage": "舞台",
+      "decide": "决定",
+      "body": "渲染器",
+      "speech": "语音"
+    },
+    "stage": {
+      "offstage": "离场",
+      "quiet": "安静",
+      "normal": "平常",
+      "engaged": "投入"
+    },
+    "phase": {
+      "started": "开始",
+      "cycle_end": "一圈",
+      "ended": "结束",
+      "expired": "到期",
+      "rejected": "拒播",
+      "prepared": "备好",
+      "running": "在播",
+      "completed": "完成",
+      "blocked": "挡下",
+      "cancelled": "取消"
+    },
+    "speech": {
+      "speech": {
+        "requested": "要语音",
+        "first_audio": "首段音频",
+        "finished": "合成完"
+      },
+      "playback": {
+        "started": "开播",
+        "ended": "播完",
+        "interrupted": "打断",
+        "buffering": "缓冲",
+        "resumed": "续播",
+        "degraded": "降级"
+      }
+    },
+    "label": {
+      "chosen": "选 {{clip}}",
+      "refused": "拒绝 {{what}} │ {{reason}}",
+      "dispatched": "发出 {{type}}"
+    },
+    "status": {
+      "ok": "正常",
+      "blocked": "挡下",
+      "failed": "失败",
+      "cancelled": "取消",
+      "expired": "到期",
+      "unknown": "不明"
+    },
+    "view": {
+      "readFailed": "无法读取该时段的事件",
+      "noHistory": "后台服务暂不提供历史时段事件",
+      "none_other": "近 {{count}} 分钟无动作事件",
+      "board": "事件线",
+      "range": "时间范围",
+      "lastMinutes_other": "近 {{count}} 分钟",
+      "count_other": "<num>{{count}}</num>条",
+      "hidden_other": "已隐藏 {{count}} 条线",
+      "filter": "筛选事件线",
+      "visible": "可见事件线",
+      "picked": "所选事件",
+      "pickHint": "请选择事件以查看关联因果",
+      "fields": "字段",
+      "causes": "起因",
+      "effects": "引起",
+      "noLinks": "无"
+    }
+  },
+  "logs": {
+    "source": {
+      "agentd": "后台服务",
+      "companion": "应用宿主",
+      "avatar": "角色",
+      "helper": "辅助程序",
+      "services": "外部服务",
+      "voice": "语音引擎",
+      "voiceText": "语音文本前端",
+      "ui": "界面",
+      "motion": "动作"
+    },
+    "level": {
+      "err": "错误",
+      "warn": "警告",
+      "info": "信息",
+      "dbg": "调试"
+    },
+    "reportHead_other": "日志 {{count}} 条",
+    "view": {
+      "readFailed": "无法读取日志",
+      "noApi": "当前版本应用宿主尚未提供日志读取接口。",
+      "hostSilent": "应用宿主无响应。",
+      "noMatch": "无包含「{{q}}」的日志行",
+      "noneFiltered": "当前筛选条件下无日志",
+      "clearFilters": "清除筛选",
+      "turnLink": "第 {{no}} 轮 ›",
+      "tail": "跟随中 │ 新日志将追加于此",
+      "levelsHead": "显示级别",
+      "sources": "来源",
+      "total_other": "共 {{count}}",
+      "altHint": "{{key}} 点击来源：仅显示该来源",
+      "justNow": "刚刚",
+      "empty": "空",
+      "sourceTip": "{{file}}（{{key}} 点击仅显示该项）",
+      "copiedDir": "已复制日志目录",
+      "copiedUiPath": "已复制界面日志路径",
+      "dir": "目录",
+      "uiDir": "界面",
+      "search": "搜索日志",
+      "sourcesShown": "来源 {{on}}/{{all}}",
+      "levelsShown": "级别 {{on}}/{{all}}",
+      "aroundTurn": "仅显示第 {{no}} 轮前后",
+      "follow": "跟随",
+      "followLatest": "跟随最新",
+      "lines": "日志行",
+      "paused_other": "已暂停 │ 新增 {{count}} 行 │ 回到最新"
+    }
+  },
+  "page": {
+    "copyFailed": "复制失败",
+    "revealed": "已在 Finder 中显示日志文件",
+    "revealFailed": "显示日志失败",
+    "copiedLines_other": "已复制 {{count}} 行",
+    "readFailed": "读取失败",
+    "live": "实时",
+    "agentdDown": "后台服务已断开",
+    "noEvents": "该轮次未保留追踪事件",
+    "pickTurn": "请选择轮次查看执行轨迹",
+    "turnHere": "此处将显示单轮执行轨迹",
+    "today": "今天",
+    "todayLines_other": "<num>{{n}}</num>行",
+    "todayErrors_other": "错误<num>{{count}}</num>",
+    "keys": {
+      "tabs": "切页签",
+      "event": "换一个事件",
+      "turn": "换一轮",
+      "expand": "展开一步",
+      "latest": "回到最新",
+      "click": "点",
+      "multi": "选多行"
+    },
+    "turnLogs": "第 {{no}} 轮日志",
+    "viewLogs": "查看日志",
+    "pickLinesFirst": "请先选择日志行",
+    "copyLines_other": "复制所选 {{count}} 行",
+    "copySelected": "复制所选",
+    "reveal": "在 Finder 中显示",
+    "turnTitle": "第 {{no}} 轮",
+    "closeTurn": "收起这一轮"
+  },
+  "list": {
+    "readFailed": "无法读取对话轮次",
+    "agentdDown": "后台服务已断开。",
+    "agentdDownAt": "后台服务已断开，列表停于 {{at}}。",
+    "none": "近 24 小时无对话轮次",
+    "toChat": "前往对话",
+    "noMatch": "无符合条件的轮次",
+    "showAll": "显示全部",
+    "hourTurns_other": "{{count}} 轮",
+    "hourFailed_other": "失败 {{count}}",
+    "more_other": "再往前 {{count}} 轮 │ 共 {{total}}",
+    "label": "轮次列表",
+    "search": "搜索轮次",
+    "searchHint": "起始文本或轮次号",
+    "bySource": "按来源",
+    "byResult": "按结果筛选",
+    "res": {
+      "all": "全部",
+      "fail": "失败",
+      "cut": "中断",
+      "live": "执行中"
+    },
+    "recent": "近 24 小时的轮次"
+  },
+  "detail": {
+    "readFailed": "无法读取该轮次",
+    "label": "本轮详情",
+    "openInChat": "在对话中打开",
+    "related_other": "本轮前后日志 │ {{count}} 行",
+    "relatedMore": "在日志中查看本轮上下文 ›",
+    "conv": "对话「{{title}}」",
+    "duration": "用时",
+    "cacheShare": "缓存 {{pct}}%",
+    "noModel": "未调用模型",
+    "steps": "执行轨迹",
+    "longest": "最长：{{name}} {{ms}}",
+    "copied": "已复制",
+    "rawEvents": "原始事件",
+    "rawSummary": "含各进程回执",
+    "copiedJson": "已复制这一轮的事件 JSON（不含原文）",
+    "copyJson": "复制 JSON",
+    "col": {
+      "event": "事件",
+      "status": "状态",
+      "process": "进程"
+    }
+  }
+}

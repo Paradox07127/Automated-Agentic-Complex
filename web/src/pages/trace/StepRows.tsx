@@ -1,10 +1,11 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatMs } from '../../domain';
 import { RawFold } from '../../features/trace';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { ExpandRow, InTable, StatusLamp } from '../../ui/game';
-import { LAMP, SHAPE_LABEL, type Shape } from './data';
+import { LAMP, shapeLabel, type Shape } from './data';
 import { StepMark } from './Glyphs';
 import { longestOf, type Part, type Step, type Turn } from './steps';
 import s from './Steps.module.css';
@@ -26,25 +27,26 @@ export const parts = (p: Part[]) =>
 const pct = (n: number, total: number) => `${Math.max(0, Math.min(100, (n / total) * 100))}%`;
 
 function Body({ x, extra, onCopy }: { x: Step; extra: ReactNode; onCopy: (text: string) => void }) {
+  const { t: tr } = useTranslation('trace');
   return (
     <div className={s.sb}>
       {x.mems && x.mems.length > 0 && (
         <div className={s.chips}>
           {x.mems.map((m) => (
             <Btn key={`${m.fresh ? 'n' : 'm'}${m.id}`} variant={m.fresh ? 'secondary' : 'ghost'} size="sm" icon={m.fresh ? 'plus' : 'g-memory'} onClick={() => navigate({ page: 'memory', view: 'about', sel: m.id })}>
-              <span className={s.ct}>{m.fresh ? `新增：${m.text}` : m.text}</span>
+              <span className={s.ct}>{m.fresh ? tr('stepRows.added', { text: m.text }) : m.text}</span>
             </Btn>
           ))}
         </div>
       )}
       {x.judge && (
-        <div className={s.jg} role="list" aria-label="判断">
+        <div className={s.jg} role="list" aria-label={tr('steps.name.judge')}>
           {x.judge.map((j) => (
             <span key={j.label} role="listitem" style={{ display: 'contents' }}>
               <span>{j.label}</span>
               <i data-on={j.on || undefined} style={{ '--p': `${Math.round(j.p * 100)}%` } as CSSProperties} />
               <span className={t.num}>{j.p.toFixed(2)}</span>
-              <em>{j.on ? '◀ 选了' : ''}</em>
+              <em>{j.on ? tr('stepRows.picked') : ''}</em>
             </span>
           ))}
         </div>
@@ -74,6 +76,7 @@ export interface StepRowsProps {
 
 /** 经过's axis and rows (shared expandable rows; a failed step opens by itself); the longest step's bar in the accent colour, 首字 a diamond on 想. */
 export function StepRows({ turn, related, onCopy }: StepRowsProps) {
+  const { t: tr } = useTranslation('trace');
   const top = longestOf(turn.steps);
   const firstFail = turn.steps.find((x) => x.st === 'fail');
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(turn.steps.filter((x) => x.st === 'fail').map((x) => x.id)));
@@ -118,11 +121,11 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
               </span>
               <span className={s.sm}>{parts(x.sum)}</span>
               <span>
-                {sign && <StatusLamp state={LAMP[sign]} label={sign === 'wait' ? `待批准 ${formatMs(x.dur)}` : SHAPE_LABEL[sign]} />}
+                {sign && <StatusLamp state={LAMP[sign]} label={sign === 'wait' ? tr('stepRows.waiting', { ms: formatMs(x.dur) }) : shapeLabel(sign)} />}
               </span>
               <span className={s.trk} title={`${formatMs(x.t0)} – ${formatMs(x.t0 + x.dur)}`}>
                 {(x.dur > 0 || x.id === 'in') && <i data-c={c} style={{ left: pct(x.t0, total), width: `max(2px, ${pct(x.dur, total)})` }} />}
-                {x.ttft != null && <b style={{ left: pct(x.ttft, total) }} title={`首字 ${formatMs(x.ttft)}`} />}
+                {x.ttft != null && <b style={{ left: pct(x.ttft, total) }} title={tr('stepRows.firstToken', { ms: formatMs(x.ttft) })} />}
               </span>
               <span className={s.d}>{x.dur > 0 ? formatMs(x.dur) : '—'}</span>
             </ExpandRow>

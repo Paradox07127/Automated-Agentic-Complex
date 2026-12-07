@@ -1,0 +1,372 @@
+{
+  "source": {
+    "text": "ユーザー入力",
+    "voice": "ユーザー音声",
+    "desktop": "デスクトップ入力",
+    "gift": "ユーザー操作",
+    "proactive": "自発的",
+    "tap": "タッチ",
+    "background": "バックグラウンドタスク"
+  },
+  "srcGroup": {
+    "all": "すべてのソース",
+    "user": "ユーザー入力（音声を含む）",
+    "proactive": "自発的",
+    "tap": "タッチ",
+    "background": "バックグラウンドタスク"
+  },
+  "shape": {
+    "ok": "完了",
+    "fail": "失敗",
+    "cut": "中断",
+    "run": "実行中",
+    "wait": "承認待ち",
+    "skip": "スキップ済み",
+    "text": "テキストのみ",
+    "unk": "状態不明"
+  },
+  "date": {
+    "day": "{{month}}/{{date}}（{{weekday}}）",
+    "hour": "{{month}}/{{date}} {{hour}}時",
+    "weekday": {
+      "sun": "日",
+      "mon": "月",
+      "tue": "火",
+      "wed": "水",
+      "thu": "木",
+      "fri": "金",
+      "sat": "土"
+    }
+  },
+  "steps": {
+    "input": {
+      "text": "テキスト",
+      "voice": "音声",
+      "desktop": "デスクトップ入力",
+      "gift": "ユーザー操作",
+      "proactive": "自発的",
+      "tap": "タッチ",
+      "background": "バックグラウンドタスク"
+    },
+    "judgeAnswer": {
+      "speak": "発言",
+      "wait": "待機",
+      "silent": "沈黙",
+      "want_comment": "自発的な発言を検討",
+      "useful": "内容が有効",
+      "need_image": "スクリーンショットを要求",
+      "next_check": "後で再確認"
+    },
+    "toolName": {
+      "exec": "実行",
+      "read": "読取",
+      "list": "一覧",
+      "write": "書込",
+      "edit": "編集",
+      "move": "移動",
+      "search": "検索",
+      "fetch": "取得"
+    },
+    "name": {
+      "in": "受信",
+      "ctx": "文脈",
+      "judge": "判断",
+      "model": "推論",
+      "line": "返答",
+      "tts": "ボイス",
+      "motion": "モーション"
+    },
+    "chars_other": "{{count}} 文字",
+    "inputRaw": "受信した原文",
+    "memsCited_other": "記憶を <b>{{count}}</b> 件参照",
+    "readApp": "{{app}} を読み取り",
+    "readAppTitle": "{{app}} — {{title}} を読み取り",
+    "withShot": "スクリーンショットあり",
+    "textOnly": "テキストのみ",
+    "textAndShot": "テキスト + スクリーンショット",
+    "injected_other": "{{count}} 項目を注入済み",
+    "noObservation": "観察記録なし",
+    "items_other": "{{count}} 項目",
+    "listSep": "、",
+    "kv": {
+      "observation": "観察",
+      "ctxItems": "コンテキスト項目",
+      "judgeEngine": "判断エンジン",
+      "error": "エラー",
+      "decision": "判定",
+      "actedVia": "操作元",
+      "waited": "待機時間",
+      "model": "モデル",
+      "stop": "終了理由",
+      "firstToken": "初回トークン",
+      "cost": "コスト"
+    },
+    "gateBlocked": "ゲート：ブロック",
+    "gatePassed": "ゲート：通過",
+    "tool": "ツール",
+    "toolOutput": "ツール出力",
+    "toolOutputFailed": "ツール出力（失敗）",
+    "ask": {
+      "pending": "承認待ち",
+      "retired": "取り下げ",
+      "denied": "拒否済み",
+      "allowed": "許可済み",
+      "choseAllow": "「許可」を選択",
+      "choseAllowSession": "「この会話では常に許可」を選択",
+      "choseDeny": "「拒否」を選択",
+      "oneAction": "操作 1 件",
+      "toConfirm": "確認待ち",
+      "undecided": "未確定",
+      "viaCard": "ユーザーがデスクトップの確認カードで操作",
+      "viaDialog": "ユーザーがシステムダイアログで操作"
+    },
+    "model": {
+      "noResult": "モデルが結果を返しませんでした",
+      "reasoning": "推論中",
+      "toolsCalledSoFar_other": "これまでにツールを {{count}} 回呼び出し",
+      "toolsCalled_other": "ツールを {{count}} 回呼び出し",
+      "reply": "返答を生成",
+      "asks_other": "ユーザー確認を {{count}} 回要求",
+      "noTools": "ツール呼び出しなし",
+      "stopLead": "終了理由：",
+      "tokens": "入力 {{in}} │ 出力 {{out}}",
+      "cache": "キャッシュ {{n}}"
+    },
+    "lineNoText": "返答を生成済み（本文は保存されていません）",
+    "lineRaw": "返答全文",
+    "tts": {
+      "firstAudio": "最初の音声 <b>{{ms}}</b>",
+      "requested": "音声をリクエスト済み",
+      "cut": "再生中断：{{reason}}",
+      "ended": "再生完了",
+      "playing": "再生中",
+      "noEnd": "再生完了の応答なし",
+      "degraded": "品質低下"
+    },
+    "phase": {
+      "accepted": "ホストが受理",
+      "running": "実行中",
+      "completed": "ホストが完了",
+      "cancelled": "キャンセル済み",
+      "interrupted": "中断",
+      "rejected": "ホストが拒否",
+      "blocked": "実行不可"
+    }
+  },
+  "stepRows": {
+    "added": "新規：{{text}}",
+    "picked": "◀ 選択",
+    "waiting": "承認待ち {{ms}}",
+    "firstToken": "初回トークン {{ms}}"
+  },
+  "lanes": {
+    "name": {
+      "in": {
+        "coarse": "粗判定",
+        "content": "内容",
+        "pointer": "ポインター",
+        "attention": "注意",
+        "present": "表示",
+        "touch": "タッチ",
+        "override": "手動",
+        "pause": "一時停止"
+      },
+      "stage": "ステージ",
+      "decide": "決定",
+      "body": "レンダラー",
+      "speech": "ボイス"
+    },
+    "stage": {
+      "offstage": "退場",
+      "quiet": "静か",
+      "normal": "通常",
+      "engaged": "集中"
+    },
+    "phase": {
+      "started": "開始",
+      "cycle_end": "1 周",
+      "ended": "終了",
+      "expired": "期限切れ",
+      "rejected": "再生拒否",
+      "prepared": "準備完了",
+      "running": "再生中",
+      "completed": "完了",
+      "blocked": "ブロック",
+      "cancelled": "キャンセル"
+    },
+    "speech": {
+      "speech": {
+        "requested": "音声要求",
+        "first_audio": "最初の音声",
+        "finished": "合成完了"
+      },
+      "playback": {
+        "started": "再生開始",
+        "ended": "再生終了",
+        "interrupted": "中断",
+        "buffering": "バッファリング",
+        "resumed": "再開",
+        "degraded": "品質低下"
+      }
+    },
+    "label": {
+      "chosen": "{{clip}} を選択",
+      "refused": "{{what}} を拒否 │ {{reason}}",
+      "dispatched": "{{type}} を送信"
+    },
+    "status": {
+      "ok": "正常",
+      "blocked": "ブロック",
+      "failed": "失敗",
+      "cancelled": "キャンセル",
+      "expired": "期限切れ",
+      "unknown": "不明"
+    },
+    "view": {
+      "readFailed": "この期間のイベントを読み込めません",
+      "noHistory": "バックグラウンドサービスは過去のイベントにまだ対応していません",
+      "none_other": "直近 {{count}} 分間にモーションイベントはありません",
+      "board": "イベントライン",
+      "range": "期間",
+      "lastMinutes_other": "直近 {{count}} 分",
+      "count_other": "<num>{{count}}</num> 件",
+      "hidden_other": "{{count}} 本を非表示",
+      "filter": "ラインを絞り込み",
+      "visible": "表示するライン",
+      "picked": "選択中のイベント",
+      "pickHint": "イベントを選ぶと因果関係を表示します",
+      "fields": "フィールド",
+      "causes": "原因",
+      "effects": "結果",
+      "noLinks": "なし"
+    }
+  },
+  "logs": {
+    "source": {
+      "agentd": "バックグラウンドサービス",
+      "companion": "アプリホスト",
+      "avatar": "オペレーター",
+      "helper": "ヘルパー",
+      "services": "外部サービス",
+      "voice": "音声エンジン",
+      "voiceText": "音声テキスト処理",
+      "ui": "インターフェース",
+      "motion": "モーション"
+    },
+    "level": {
+      "err": "エラー",
+      "warn": "警告",
+      "info": "情報",
+      "dbg": "デバッグ"
+    },
+    "reportHead_other": "ログ {{count}} 行",
+    "view": {
+      "readFailed": "ログを読み込めません",
+      "noApi": "このバージョンのアプリホストはログの読み取りにまだ対応していません。",
+      "hostSilent": "アプリホストが応答しません。",
+      "noMatch": "「{{q}}」を含むログ行はありません",
+      "noneFiltered": "現在の絞り込み条件に合うログはありません",
+      "clearFilters": "絞り込みを解除",
+      "turnLink": "ターン {{no}} ›",
+      "tail": "フォロー中 │ 新しいログはここに追加されます",
+      "levelsHead": "表示するレベル",
+      "sources": "ソース",
+      "total_other": "全 {{count}}",
+      "altHint": "{{key}} + クリックでそのソースのみ表示",
+      "justNow": "たった今",
+      "empty": "空",
+      "sourceTip": "{{file}}（{{key}} + クリックでこれのみ表示）",
+      "copiedDir": "ログフォルダをコピーしました",
+      "copiedUiPath": "インターフェースログのパスをコピーしました",
+      "dir": "フォルダ",
+      "uiDir": "UI",
+      "search": "ログを検索",
+      "sourcesShown": "ソース {{on}}/{{all}}",
+      "levelsShown": "レベル {{on}}/{{all}}",
+      "aroundTurn": "ターン {{no}} 前後のみ",
+      "follow": "フォロー",
+      "followLatest": "最新を追う",
+      "lines": "ログ行",
+      "paused_other": "一時停止中 │ 新着 {{count}} 行 │ 最新へ"
+    }
+  },
+  "page": {
+    "copyFailed": "コピーできませんでした",
+    "revealed": "ログファイルを Finder で表示しました",
+    "revealFailed": "ログを表示できませんでした",
+    "copiedLines_other": "{{count}} 行をコピーしました",
+    "readFailed": "読み込み失敗",
+    "live": "リアルタイム",
+    "agentdDown": "サービス切断",
+    "noEvents": "このターンのトレースイベントは保存されていません",
+    "pickTurn": "ターンを選ぶと実行の流れを表示します",
+    "turnHere": "ここにターンの実行の流れが表示されます",
+    "today": "今日",
+    "todayLines_other": "<num>{{n}}</num> 行",
+    "todayErrors_other": "エラー<num>{{count}}</num>",
+    "keys": {
+      "tabs": "タブ切り替え",
+      "event": "イベント切り替え",
+      "turn": "ターン切り替え",
+      "expand": "ステップを展開",
+      "latest": "最新へ",
+      "click": "クリック",
+      "multi": "複数行を選択"
+    },
+    "turnLogs": "ターン {{no}} のログ",
+    "viewLogs": "ログを表示",
+    "pickLinesFirst": "先にログ行を選んでください",
+    "copyLines_other": "選択した {{count}} 行をコピー",
+    "copySelected": "選択をコピー",
+    "reveal": "Finder で表示",
+    "turnTitle": "ターン {{no}}",
+    "closeTurn": "このターンを閉じる"
+  },
+  "list": {
+    "readFailed": "会話ターンを読み込めません",
+    "agentdDown": "バックグラウンドサービスが切断されました。",
+    "agentdDownAt": "バックグラウンドサービスが切断されました。一覧は {{at}} で止まっています。",
+    "none": "直近 24 時間に会話ターンはありません",
+    "toChat": "会話へ",
+    "noMatch": "条件に合うターンはありません",
+    "showAll": "すべて表示",
+    "hourTurns_other": "{{count}} ターン",
+    "hourFailed_other": "失敗 {{count}}",
+    "more_other": "さらに前の {{count}} ターン │ 全 {{total}}",
+    "label": "ターン一覧",
+    "search": "ターンを検索",
+    "searchHint": "冒頭のテキストまたはターン番号",
+    "bySource": "ソース別",
+    "byResult": "結果で絞り込み",
+    "res": {
+      "all": "すべて",
+      "fail": "失敗",
+      "cut": "中断",
+      "live": "実行中"
+    },
+    "recent": "直近 24 時間のターン"
+  },
+  "detail": {
+    "readFailed": "このターンを読み込めません",
+    "label": "ターン詳細",
+    "openInChat": "会話で開く",
+    "related_other": "このターン前後のログ │ {{count}} 行",
+    "relatedMore": "ログでこのターンの前後を見る ›",
+    "conv": "会話「{{title}}」",
+    "duration": "所要時間",
+    "cacheShare": "キャッシュ {{pct}}%",
+    "noModel": "モデル未呼び出し",
+    "steps": "実行の流れ",
+    "longest": "最長：{{name}} {{ms}}",
+    "copied": "コピーしました",
+    "rawEvents": "生イベント",
+    "rawSummary": "各プロセスの応答を含む",
+    "copiedJson": "このターンのイベント JSON をコピーしました（原文なし）",
+    "copyJson": "JSON をコピー",
+    "col": {
+      "event": "イベント",
+      "status": "状態",
+      "process": "プロセス"
+    }
+  }
+}

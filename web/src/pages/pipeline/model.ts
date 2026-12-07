@@ -3,6 +3,7 @@ import type { VisualStateKey } from '../../domain/states';
 import { formatClock } from '../../domain';
 import { stateVisual } from '../../domain/status';
 import { isoToMsOrNull } from '../../domain/units';
+import i18next from '../../i18n';
 
 export type StationId = 'obs' | 'interp' | 'mem' | 'store';
 export const STATIONS: readonly StationId[] = ['obs', 'interp', 'mem', 'store'];
@@ -10,16 +11,33 @@ export const isStation = (v: string | null): v is StationId => v != null && (STA
 
 /** 全站状态词：在跑 / 空闲 / 堵住 / 出错了 / 已暂停 / 待确认，加上读取中和读不到。 */
 export type Phase = 'run' | 'idle' | 'block' | 'fail' | 'pause' | 'wait' | 'loading' | 'unread';
-export const PHASE: Readonly<Record<Phase, { key: VisualStateKey; label: string }>> = {
-  run: { key: 'running', label: '运行中' },
-  idle: { key: 'idle', label: '空闲' },
-  block: { key: 'blocked', label: stateVisual('blocked').label },
-  fail: { key: 'failed', label: '异常' },
-  pause: { key: 'paused', label: stateVisual('paused').label },
-  wait: { key: 'waiting', label: '待确认' },
-  loading: { key: 'idle', label: '读取中' },
-  unread: { key: 'idle', label: '读取失败' },
+const PHASE_KEY: Readonly<Record<Phase, VisualStateKey>> = {
+  run: 'running',
+  idle: 'idle',
+  block: 'blocked',
+  fail: 'failed',
+  pause: 'paused',
+  wait: 'waiting',
+  loading: 'idle',
+  unread: 'idle',
 };
+const phaseLabel = (p: Phase): string => {
+  switch (p) {
+    case 'run':
+      return i18next.t('common:status.running');
+    case 'idle':
+      return i18next.t('common:status.idle');
+    case 'block':
+      return stateVisual('blocked').label;
+    case 'pause':
+      return stateVisual('paused').label;
+    case 'loading':
+      return i18next.t('common:status.loading');
+    default:
+      return i18next.t(`pipeline:model.phase.${p}`);
+  }
+};
+export const phaseOf = (p: Phase): { key: VisualStateKey; label: string } => ({ key: PHASE_KEY[p], label: phaseLabel(p) });
 
 export interface StationState {
   phase: Phase;
@@ -39,37 +57,37 @@ export interface ObsSeen {
 
 /** 观察：关 / 暂停 / 安静 / 开会 → 已暂停；额度用完 → 堵住；有等待中的请求 → 在跑。 */
 export function obsState(o: ObsSeen | undefined, shots: { used: number; limit: number } | null): StationState {
-  if (o?.off) return at('pause', '观察已关闭');
+  if (o?.off) return at('pause', i18next.t('pipeline:model.why.obsOff'));
   const paused = isoToMsOrNull(o?.paused_until);
-  if (paused != null) return at('pause', `暂停至 ${formatClock(paused)}`);
+  if (paused != null) return at('pause', i18next.t('pipeline:model.why.pausedUntil', { time: formatClock(paused) }));
   const quiet = isoToMsOrNull(o?.quiet_until);
-  if (quiet != null) return at('pause', `免打扰至 ${formatClock(quiet)}`);
-  if (o?.meeting) return at('pause', '会议中');
-  if (shots && shots.limit > 0 && shots.used >= shots.limit) return at('block', '截图额度已用尽');
+  if (quiet != null) return at('pause', i18next.t('pipeline:model.why.quietUntil', { time: formatClock(quiet) }));
+  if (o?.meeting) return at('pause', i18next.t('pipeline:model.why.meeting'));
+  if (shots && shots.limit > 0 && shots.used >= shots.limit) return at('block', i18next.t('pipeline:model.why.shotsUsedUp'));
   const n = o?.pending?.length ?? 0;
-  return n > 0 ? at('run', `排队 ${n} 个请求`) : at('idle');
+  return n > 0 ? at('run', i18next.t('pipeline:model.why.queued', { count: n })) : at('idle');
 }
 
 /** 理解：最近一次失败 → 出错了（原因只用回包的 error）；否则空闲，写上次的时间。 */
 export function interpState(runs: ReadonlyArray<{ at: number; outcome: string; error: string | null }>): StationState {
   const last = runs[0];
   if (!last) return at('idle');
-  if (last.outcome === 'failed') return at('fail', last.error ?? '理解失败');
-  return at('idle', `上次 ${formatClock(last.at)}`);
+  if (last.outcome === 'failed') return at('fail', last.error ?? i18next.t('pipeline:model.why.interpFailed'));
+  return at('idle', i18next.t('pipeline:model.why.last', { time: formatClock(last.at) }));
 }
 
 /** 整理只看后台整理的批次：记忆暂停 → 已暂停；最新一批在跑 → 在跑；失败或退回 → 出错了。 */
 export function memState(paused: boolean, extract: ReadonlyArray<{ at: number; end: number | null; state: string }>): StationState {
-  if (paused) return at('pause', '记忆已暂停');
+  if (paused) return at('pause', i18next.t('pipeline:model.why.memPaused'));
   const last = extract[0];
   if (!last) return at('idle');
-  if (last.state === 'running') return at('run', `整理 ${formatClock(last.at)} 开始`);
-  if (last.state === 'failed') return at('fail', '整理失败');
-  if (last.state === 'rejected') return at('fail', '校验未通过');
-  return at('idle', `上次 ${formatClock(last.end ?? last.at)}`);
+  if (last.state === 'running') return at('run', i18next.t('pipeline:model.why.memStarted', { time: formatClock(last.at) }));
+  if (last.state === 'failed') return at('fail', i18next.t('pipeline:model.why.memFailed'));
+  if (last.state === 'rejected') return at('fail', i18next.t('pipeline:labels.runState.rejected'));
+  return at('idle', i18next.t('pipeline:model.why.last', { time: formatClock(last.end ?? last.at) }));
 }
 
-export const storeState = (candidates: number): StationState => (candidates > 0 ? at('wait', `${candidates} 条`) : at('idle'));
+export const storeState = (candidates: number): StationState => (candidates > 0 ? at('wait', i18next.t('pipeline:model.why.entries', { count: candidates })) : at('idle'));
 
 export type BeltTone = 'fail' | 'block' | 'pause' | null;
 
@@ -93,9 +111,9 @@ export function lineWord(s: States): { phase: 'fail' | 'block' | 'pause' | 'ok';
   if (STATIONS.some((k) => s[k].phase === 'loading')) return null;
   for (const phase of ['fail', 'block', 'pause'] as const) {
     const n = STATIONS.filter((k) => s[k].phase === phase).length;
-    if (n > 0) return { phase, text: `${n} 处${PHASE[phase].label}` };
+    if (n > 0) return { phase, text: i18next.t('pipeline:model.line.trouble', { count: n, state: phaseLabel(phase) }) };
   }
-  return { phase: 'ok', text: '全线正常' };
+  return { phase: 'ok', text: i18next.t('pipeline:model.line.ok') };
 }
 
 export function median(xs: readonly number[]): number | null {

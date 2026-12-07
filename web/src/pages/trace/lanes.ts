@@ -1,6 +1,10 @@
 // 事件线: the T1 events of one stretch of time as parallel lanes (inputs by source, stage, decisions, renderer
 // feedback, speech), and the walk along `causation_id` up to an event's causes and down to its effects.
 import { isoToMs } from '../../domain';
+import i18next from '../../i18n';
+
+/** Whether `v` is one of `ids`. */
+export const isIn = <K extends string>(ids: readonly K[], v: string): v is K => (ids as readonly string[]).includes(v);
 
 /** A `/trace/*` event with the fields the lanes read (trace_store.py `_emit`). */
 export interface LaneEvent {
@@ -20,10 +24,7 @@ export const SOURCES = ['coarse', 'content', 'pointer', 'attention', 'present', 
 export type Source = (typeof SOURCES)[number];
 export type LaneId = `in.${Source}` | 'stage' | 'decide' | 'body' | 'speech';
 const LANE_ORDER: LaneId[] = [...SOURCES.map((s): LaneId => `in.${s}`), 'stage', 'decide', 'body', 'speech'];
-export const LANE_NAME: Readonly<Record<LaneId, string>> = {
-  'in.coarse': '粗判', 'in.content': '内容', 'in.pointer': '指针', 'in.attention': '注意力', 'in.present': '展示', 'in.touch': '触碰',
-  'in.override': '手动', 'in.pause': '暂停', stage: '舞台', decide: '决定', body: '渲染器', speech: '语音',
-};
+export const laneName = (id: LaneId) => i18next.t(`trace:lanes.name.${id}`);
 
 const DECIDE = new Set(['motion.chosen', 'behavior.refused', 'behavior.dispatched']);
 const BODY = new Set(['motion.state', 'behavior.receipt']);
@@ -105,17 +106,20 @@ export function effectsOf(w: Walk, id: string): LaneEvent[] {
   return out;
 }
 
-const STAGE: Readonly<Record<string, string>> = { offstage: '离场', quiet: '安静', normal: '平常', engaged: '投入' };
-const PHASE: Readonly<Record<string, string>> = {
-  started: '开始', cycle_end: '一圈', ended: '结束', expired: '到期', rejected: '拒播', prepared: '备好', running: '在播', completed: '完成',
-  blocked: '挡下', cancelled: '取消',
-};
-const SPEECH: Readonly<Record<string, string>> = {
-  'speech.requested': '要语音', 'speech.first_audio': '首段音频', 'speech.finished': '合成完', 'playback.started': '开播', 'playback.ended': '播完',
-  'playback.interrupted': '打断', 'playback.buffering': '缓冲', 'playback.resumed': '续播', 'playback.degraded': '降级',
-};
+const STAGE = ['offstage', 'quiet', 'normal', 'engaged'] as const;
+const PHASE = ['started', 'cycle_end', 'ended', 'expired', 'rejected', 'prepared', 'running', 'completed', 'blocked', 'cancelled'] as const;
+const SPEECH = ['speech.requested', 'speech.first_audio', 'speech.finished', 'playback.started', 'playback.ended', 'playback.interrupted', 'playback.buffering',
+  'playback.resumed', 'playback.degraded'] as const;
 
 const str = (v: unknown) => (v == null ? '—' : typeof v === 'object' ? String((v as { head?: unknown }).head ?? '…') : String(v));
+const stage = (v: unknown) => {
+  const s = str(v);
+  return isIn(STAGE, s) ? i18next.t(`trace:lanes.stage.${s}`) : s;
+};
+const phase = (v: unknown) => {
+  const s = str(v);
+  return isIn(PHASE, s) ? i18next.t(`trace:lanes.phase.${s}`) : s;
+};
 
 /** One line naming what the event says. */
 export function labelOf(e: LaneEvent): string {
@@ -124,19 +128,19 @@ export function labelOf(e: LaneEvent): string {
     case 'signal.changed':
       return `${str(a.key)} → ${str(a.value)}`;
     case 'stage.changed':
-      return `${STAGE[str(a.from)] ?? str(a.from)} → ${STAGE[str(a.to)] ?? str(a.to)}`;
+      return `${stage(a.from)} → ${stage(a.to)}`;
     case 'motion.chosen':
-      return `选 ${str(a.clip)}`;
+      return i18next.t('trace:lanes.label.chosen', { clip: str(a.clip) });
     case 'behavior.refused':
-      return `拒绝 ${str(a.trigger_event ?? a.behavior_type)} │ ${str(a.reason)}`;
+      return i18next.t('trace:lanes.label.refused', { what: str(a.trigger_event ?? a.behavior_type), reason: str(a.reason) });
     case 'behavior.dispatched':
-      return `发出 ${str(a.behavior_type)}`;
+      return i18next.t('trace:lanes.label.dispatched', { type: str(a.behavior_type) });
     case 'motion.state':
-      return `${str(a.clip)} ${PHASE[str(a.phase)] ?? str(a.phase)}`;
+      return `${str(a.clip)} ${phase(a.phase)}`;
     case 'behavior.receipt':
-      return `${str(a.behavior_type)} ${PHASE[str(a.phase)] ?? str(a.phase)}${a.reason ? ` │ ${str(a.reason)}` : ''}`;
+      return `${str(a.behavior_type)} ${phase(a.phase)}${a.reason ? ` │ ${str(a.reason)}` : ''}`;
     default:
-      return SPEECH[e.kind] ?? e.kind;
+      return isIn(SPEECH, e.kind) ? i18next.t(`trace:lanes.speech.${e.kind}`) : e.kind;
   }
 }
 

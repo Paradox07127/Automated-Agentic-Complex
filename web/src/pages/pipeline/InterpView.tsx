@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { ACTIVITY_LABEL, formatClock, formatMs } from '../../domain';
 import { Btn, Menu } from '../../ui';
 import { DarkRow, GameTable, StatusLamp, WhiteCapsule, type GameTableRow } from '../../ui/game';
@@ -8,14 +9,7 @@ import { median } from './model';
 import styles from './Views.module.css';
 
 /** Codes a correction may pick: everything but `unknown`. */
-const CHOICES = Object.entries(ACTIVITY_LABEL).filter(([k]) => k !== 'unknown');
-
-const COLS = [
-  { key: 'at', label: '时间', width: '76px' },
-  { key: 'ms', label: '用时', width: '60px' },
-  { key: 'res', label: '结果', width: '84px' },
-  { key: 'piece', label: '片段', width: 'minmax(0, 1fr)' },
-];
+const choices = () => Object.entries(ACTIVITY_LABEL).filter(([k]) => k !== 'unknown');
 
 export interface NowActs {
   onCorrect: (code: string | null, label: string) => void;
@@ -25,73 +19,74 @@ export interface NowActs {
 
 /** 她现在的理解：焦点、推断 [更正]、任务 [否认]、本轮上下文 [清除]；唯一能当场纠正推断的地方。 */
 function Now({ now, guess, onCorrect, onReject, onClear }: { now: NowData | null; guess: TaskGuess | null } & NowActs) {
+  const { t } = useTranslation(['pipeline', 'common']);
   const act = now?.activity;
   const clearable = now?.items.filter((i) => i.clearable) ?? [];
   const key = (k: string) => <span className={styles.key}>{k}</span>;
   return (
     <div className={styles.now}>
       <DarkRow
-        lead={key('焦点')}
+        lead={key(t('interp.now.focus'))}
         title={
           now?.focus ? (
             <>
-              <span className={styles.vh}>焦点：</span>
+              <span className={styles.vh}>{t('interp.now.focusLead')}</span>
               {now.focus.app}
-              {now.focus.dwellS != null && <small className={`${styles.dim} num`}>{Math.round(now.focus.dwellS / 60)} 分</small>}
+              {now.focus.dwellS != null && <small className={`${styles.dim} num`}>{t('interp.now.minutes', { count: Math.round(now.focus.dwellS / 60) })}</small>}
             </>
           ) : (
-            <span className={styles.dim}>无前台活动</span>
+            <span className={styles.dim}>{t('interp.now.noFocus')}</span>
           )
         }
       />
       <DarkRow
-        lead={key('推断')}
+        lead={key(t('interp.now.guess'))}
         title={
           act ? (
             <>
-              <span className={styles.vh}>推断：</span>
+              <span className={styles.vh}>{t('interp.now.guessLead')}</span>
               {act.label}
-              {act.corrected && <span className={styles.chip}>已更正</span>}
+              {act.corrected && <span className={styles.chip}>{t('interp.now.corrected')}</span>}
             </>
           ) : (
-            <span className={styles.dim}>还不确定</span>
+            <span className={styles.dim}>{t('interp.now.unsure')}</span>
           )
         }
         end={
           act && (
             <Menu
-              label="更正"
+              label={t('interp.now.correct')}
               align="right"
               items={[
-                { kind: 'head', label: '更正推断（一小时内按此理解）' },
-                ...CHOICES.filter(([k]) => k !== act.code).map(([k, label]) => ({ kind: 'item' as const, label, onSelect: () => onCorrect(k, label) })),
-                ...(act.corrected ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: '撤销更正', onSelect: () => onCorrect(null, '') }] : []),
+                { kind: 'head', label: t('interp.now.correctHead') },
+                ...choices().filter(([k]) => k !== act.code).map(([k, label]) => ({ kind: 'item' as const, label, onSelect: () => onCorrect(k, label) })),
+                ...(act.corrected ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('interp.now.undoCorrect'), onSelect: () => onCorrect(null, '') }] : []),
               ]}
             />
           )
         }
       />
       <DarkRow
-        lead={key('任务')}
+        lead={key(t('interp.now.task'))}
         title={
           guess ? (
             <>
-              <span className={styles.vh}>任务：</span>
+              <span className={styles.vh}>{t('interp.now.taskLead')}</span>
               {guess.task}
-              {guess.expiresAt != null && <small className={`${styles.dim} num`}>到 {formatClock(guess.expiresAt)}</small>}
+              {guess.expiresAt != null && <small className={`${styles.dim} num`}>{t('interp.now.until', { time: formatClock(guess.expiresAt) })}</small>}
             </>
           ) : (
-            <span className={styles.dim}>无活跃推断</span>
+            <span className={styles.dim}>{t('interp.now.noTask')}</span>
           )
         }
-        end={guess && <WhiteCapsule label="否认" icon="close" onClick={() => onReject(guess)} />}
+        end={guess && <WhiteCapsule label={t('interp.now.deny')} icon="close" onClick={() => onReject(guess)} />}
       />
       <DarkRow
-        lead={key('上下文')}
+        lead={key(t('interp.now.ctx'))}
         title={
           now && now.items.length > 0 ? (
             <span className={styles.chips}>
-              <span className={styles.vh}>本轮上下文：</span>
+              <span className={styles.vh}>{t('interp.now.ctxLead')}</span>
               {now.items.map((i) => (
                 <span key={i.type} className={styles.chip}>
                   {i.label}
@@ -99,10 +94,10 @@ function Now({ now, guess, onCorrect, onReject, onClear }: { now: NowData | null
               ))}
             </span>
           ) : (
-            <span className={styles.dim}>本轮未读取上下文</span>
+            <span className={styles.dim}>{t('interp.now.noCtx')}</span>
           )
         }
-        end={clearable.length > 0 && <WhiteCapsule label="清除" icon="del" onClick={() => onClear(clearable.map((i) => i.type))} />}
+        end={clearable.length > 0 && <WhiteCapsule label={t('common:actions.clear')} icon="del" onClick={() => onClear(clearable.map((i) => i.type))} />}
       />
     </div>
   );
@@ -118,6 +113,13 @@ export function InterpView({
   onEpisode,
   ...acts
 }: { runs: InterpRun[]; now: NowData | null; guess: TaskGuess | null; selected: string | null; onSelect: (id: string) => void; onEpisode: (id: number) => void } & NowActs) {
+  const { t } = useTranslation(['pipeline', 'common']);
+  const cols = [
+    { key: 'at', label: t('col.time'), width: '76px' },
+    { key: 'ms', label: t('col.duration'), width: '60px' },
+    { key: 'res', label: t('col.result'), width: '84px' },
+    { key: 'piece', label: t('interp.col.piece'), width: 'minmax(0, 1fr)' },
+  ];
   const ok = runs.filter((r) => r.outcome !== 'failed');
   const fails = runs.length - ok.length;
   const p50 = median(ok.map((r) => r.durationMs));
@@ -130,14 +132,14 @@ export function InterpView({
       cells: {
         at: <span className="num">{formatClock(r.at, { seconds: true })}</span>,
         ms: <span className="num">{formatMs(r.durationMs)}</span>,
-        res: <StatusLamp state={failed ? 'failed' : 'ok'} label={failed ? '失败' : '完成'} />,
-        piece: failed ? <span className={styles.bad}>{r.error ?? '理解失败'}</span> : (r.piece ?? '—'),
+        res: <StatusLamp state={failed ? 'failed' : 'ok'} label={failed ? t('common:status.failed') : t('interp.done')} />,
+        piece: failed ? <span className={styles.bad}>{r.error ?? t('model.why.interpFailed')}</span> : (r.piece ?? '—'),
       },
       ...(ep != null
         ? {
             end: (
               <Btn size="sm" variant="ghost" onClick={() => onEpisode(ep)}>
-                时间线
+                {t('interp.timeline')}
               </Btn>
             ),
           }
@@ -149,18 +151,18 @@ export function InterpView({
       {runs.length > 0 && (
         <Reads
           cells={[
-            { value: p50 == null ? '—' : (p50 / 1000).toFixed(1), unit: p50 == null ? undefined : 's', label: '用时中位数' },
-            { value: fails, label: '失败', tone: fails > 0 ? 'bad' : 'ink' },
-            { value: <span className={styles.mono}>{runs[0]?.model ?? '—'}</span>, label: '模型', tone: 'ink', opt: true },
+            { value: p50 == null ? '—' : (p50 / 1000).toFixed(1), unit: p50 == null ? undefined : 's', label: t('read.median') },
+            { value: fails, label: t('common:status.failed'), tone: fails > 0 ? 'bad' : 'ink' },
+            { value: <span className={styles.mono}>{runs[0]?.model ?? '—'}</span>, label: t('col.model'), tone: 'ink', opt: true },
           ]}
         />
       )}
       <div className={styles.cols}>
-        <Panel title="当前推断" micro="CURRENT">
+        <Panel title={t('interp.current')} micro="CURRENT">
           <Now now={now} guess={guess} {...acts} />
         </Panel>
-        <Panel title="近期记录" count={runs.length} micro="INTERPRET LOG">
-          {rows.length > 0 ? <GameTable label="近期记录" columns={COLS} endWidth="auto" rows={rows} selected={selected} onSelect={onSelect} /> : <None title="今日尚无理解记录" icon="kernel" />}
+        <Panel title={t('interp.recent')} count={runs.length} micro="INTERPRET LOG">
+          {rows.length > 0 ? <GameTable label={t('interp.recent')} columns={cols} endWidth="auto" rows={rows} selected={selected} onSelect={onSelect} /> : <None title={t('interp.none')} icon="kernel" />}
         </Panel>
       </div>
     </>

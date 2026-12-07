@@ -1,0 +1,347 @@
+{
+  "codeParen": "（{{code}}）",
+  "station": {
+    "obs": "观察",
+    "interp": "理解",
+    "mem": "整理",
+    "store": "记忆库"
+  },
+  "purpose": {
+    "extract": "后台整理",
+    "chat": "对话中",
+    "other": "其他"
+  },
+  "col": {
+    "time": "时间",
+    "duration": "用时",
+    "result": "结果",
+    "purpose": "用途",
+    "model": "模型"
+  },
+  "read": {
+    "median": "用时中位数"
+  },
+  "labels": {
+    "runState": {
+      "running": "进行中",
+      "completed": "完成",
+      "committed": "已写入",
+      "no_new_knowledge": "无新增",
+      "rejected": "校验未通过",
+      "failed": "失败",
+      "cancelled": "已取消",
+      "interrupted": "已中断"
+    },
+    "otherState": "其他状态",
+    "mode": {
+      "image": "截图",
+      "text": "窗口文字",
+      "ocr": "识字"
+    },
+    "obsResult": {
+      "ready": "成功",
+      "failed": "失败",
+      "declined": "拒绝",
+      "unavailable": "不可用",
+      "expired": "过期",
+      "cancelled": "取消"
+    },
+    "obsReason": {
+      "blacklisted": "按名单不读取",
+      "incognito": "隐私/无痕窗口",
+      "budget": "截图额度已用尽",
+      "timeout": "超时",
+      "paused": "观察暂停中",
+      "secure_input": "正在输入密码",
+      "capture_failed": "截图失败",
+      "permission_denied": "未授予截图权限",
+      "window_gone": "窗口已关闭",
+      "vision_error": "视觉模型异常",
+      "policy_changed": "隐私设置已变更",
+      "turn_cancelled": "本轮已取消",
+      "deleted": "已删除"
+    }
+  },
+  "model": {
+    "phase": {
+      "fail": "异常",
+      "wait": "待确认",
+      "unread": "读取失败"
+    },
+    "why": {
+      "obsOff": "观察已关闭",
+      "pausedUntil": "暂停至 {{time}}",
+      "quietUntil": "免打扰至 {{time}}",
+      "meeting": "会议中",
+      "shotsUsedUp": "截图额度已用尽",
+      "queued_other": "排队 {{count}} 个请求",
+      "interpFailed": "理解失败",
+      "last": "上次 {{time}}",
+      "memPaused": "记忆已暂停",
+      "memStarted": "整理 {{time}} 开始",
+      "memFailed": "整理失败",
+      "entries_other": "{{count}} 条"
+    },
+    "line": {
+      "trouble_other": "{{count}} 处{{state}}",
+      "ok": "全线正常"
+    }
+  },
+  "detail": {
+    "desc": {
+      "obs": "屏幕图像与窗口文本观察请求；截图受每日额度限制",
+      "interp": "将观察内容解析为当前活动与任务推断；结果注入本轮上下文与观察记录",
+      "mem": "从对话、后台任务结果及观察记录中提炼记忆；约每 2 分钟扫描新来源",
+      "store": "管理已写入的记忆条目；条目管理、确认与删除请前往「记忆」页面"
+    }
+  },
+  "line": {
+    "alert": "异常工位：{{name}}",
+    "title": "产线",
+    "stations": "工位",
+    "belt": {
+      "requests": "请求",
+      "writes": "写入",
+      "observations": "观察记录",
+      "chatsAndTasks": "对话、任务结果"
+    }
+  },
+  "store": {
+    "col": {
+      "src": "来源",
+      "share": "占比",
+      "n": "条"
+    },
+    "sparkLabel": "14 天新增：共 {{total}} 条，今天 {{today}} 条，单日最多 {{max}} 条",
+    "today": "今天",
+    "srcDesc": {
+      "asserted_by_user": "用户直接陈述",
+      "observed_context": "从观察记录整理",
+      "confirmed_by_user": "经用户确认的推断",
+      "inferred_hypothesis": "系统推断（待确认）"
+    },
+    "emptySource": "该分类尚无记忆条目",
+    "bySource": "按来源",
+    "none": "尚无记忆条目",
+    "added14": "14 天新增",
+    "noneAdded": "近 14 天无新增记忆"
+  },
+  "obs": {
+    "on": "已开启",
+    "col": {
+      "mode": "方式",
+      "why": "原因 / 用时"
+    },
+    "now": "现在",
+    "otherMode": "其他方式",
+    "waiting": "等待中",
+    "waited": "已等待 {{ms}}",
+    "otherResult": "其他结果",
+    "otherReason": "其他原因",
+    "read": {
+      "left": "今日剩余截图额度",
+      "reserved": "已预留（待完成）",
+      "released": "已释放（未使用，已返还）",
+      "switch": "观察开关"
+    },
+    "recent": "最近请求",
+    "recentTip": "后台服务仅保留最近若干条记录；详情暂存于内存，重启服务后清空",
+    "none": "尚无观察请求",
+    "noneHint": "开关与排除名单配置位于底栏「观察设置」"
+  },
+  "obsRecord": {
+    "status": {
+      "pending": "观察中",
+      "ready": "已获取",
+      "declined": "已拦截",
+      "failed": "失败",
+      "expired": "超时",
+      "cancelled": "已取消",
+      "unavailable": "不可用"
+    },
+    "code": {
+      "observation_not_found": "该观察记录已从后台内存中清除",
+      "observation_unavailable": "后台服务未开启观察功能"
+    },
+    "ctx": {
+      "usableUnknown": "读取时可用于当前上下文",
+      "usableUsed": "读取时可用于当前上下文，已用于最近一轮对话",
+      "usableUnused": "读取时可用于当前上下文，未用于最近一轮对话",
+      "unusableUnknown": "读取时不可用于当前上下文",
+      "unusableUsed": "读取时不可用于当前上下文，已用于最近一轮对话",
+      "unusableUnused": "读取时不可用于当前上下文，未用于最近一轮对话"
+    },
+    "desc": {
+      "vision": "以下为视觉模型生成的文本描述，原始截图不保存在此处",
+      "pending": "正在观察中，尚无结果",
+      "none": "无可用视觉描述"
+    },
+    "truncated": "…（只保留前 4000 字）",
+    "rawLabel": "视觉描述",
+    "kv": {
+      "source": "来源",
+      "requestedAt": "请求时间",
+      "observedAt": "观察时间",
+      "reason": "原因",
+      "request": "请求"
+    },
+    "hidden": "已遮蔽或不可见",
+    "noResult": "无结果"
+  },
+  "interp": {
+    "now": {
+      "focus": "焦点",
+      "focusLead": "焦点：",
+      "minutes_other": "{{count}} 分",
+      "noFocus": "无前台活动",
+      "guess": "推断",
+      "guessLead": "推断：",
+      "corrected": "已更正",
+      "unsure": "还不确定",
+      "correct": "更正",
+      "correctHead": "更正推断（一小时内按此理解）",
+      "undoCorrect": "撤销更正",
+      "task": "任务",
+      "taskLead": "任务：",
+      "until": "到 {{time}}",
+      "noTask": "无活跃推断",
+      "deny": "否认",
+      "ctx": "上下文",
+      "ctxLead": "本轮上下文：",
+      "noCtx": "本轮未读取上下文"
+    },
+    "col": {
+      "piece": "片段"
+    },
+    "done": "完成",
+    "timeline": "时间线",
+    "current": "当前推断",
+    "recent": "近期记录",
+    "none": "今日尚无理解记录"
+  },
+  "mem": {
+    "op": {
+      "add": "新增",
+      "upd": "更新",
+      "del": "删除"
+    },
+    "candidate": "待确认",
+    "was": "原：{{text}}",
+    "col": {
+      "what": "写了什么"
+    },
+    "log": "整理记录",
+    "none": "尚无整理记录",
+    "noneHint": "对话后，后台约每 2 分钟执行一次记忆整理",
+    "toChat": "前往对话",
+    "read": {
+      "written": "今日写入（新增、更新、删除）",
+      "failed": "失败 / 校验未通过",
+      "last": "上次整理"
+    },
+    "logTip": "生成记录仅保留 48 小时，过期后仅保留操作回执"
+  },
+  "sheet": {
+    "title": "生成记录",
+    "code": {
+      "unknown_memory_run": "该生成记录已不存在",
+      "no_memory": "后台服务未开启记忆功能"
+    },
+    "raw": {
+      "receipts": "【操作回执】",
+      "output": "【可见生成结果】",
+      "request": "【生成请求】",
+      "requestCut": "【生成请求（已截取）】"
+    },
+    "purpose": {
+      "memory_extract": "记忆提炼（后台整理）",
+      "conversation": "对话记录"
+    },
+    "otherPurpose": "其他用途",
+    "kv": {
+      "start": "开始",
+      "engine": "内核",
+      "record": "记录"
+    },
+    "otherEngine": "其他内核",
+    "redacted": "详细内容已清理（{{why}}），仅保留操作回执。",
+    "redactedWhy": {
+      "expired": "超过 48 小时",
+      "context_revoked": "来源权限已撤回",
+      "scope_revoked": "资料授权已撤回",
+      "context_changed": "隐私设置已变更",
+      "memory_changed": "关联记忆已更正或删除",
+      "other": "已过保留期"
+    },
+    "userInput": "本轮用户陈述",
+    "proposals": "提炼候选项",
+    "noProposals": "本次未产生待记录候选项",
+    "proposal": "候选 {{no}} │ {{op}}",
+    "op": {
+      "add": "新增",
+      "correct": "更正",
+      "forget": "删除",
+      "other": "其他操作"
+    },
+    "evidence": "依据原文：{{text}}",
+    "result": "结果：{{result}}",
+    "invalid": "未通过校验",
+    "outcome": {
+      "stored": "已写入",
+      "candidate": "待确认",
+      "corrected": "已更正",
+      "forgotten": "已删除",
+      "unchanged": "已存在，未变更",
+      "other": "其他结果"
+    },
+    "rawSummary_other": "{{count}} 条操作回执",
+    "rawSummaryWithRequest_other": "{{count}} 条操作回执，含生成请求原文",
+    "rawLabel": "原始记录"
+  },
+  "page": {
+    "other": "其他",
+    "listSep": "，",
+    "obsDots_other": "最近 {{count}} 次：{{list}}",
+    "card": {
+      "shotQuota": "今天的截图额度",
+      "shotsRecent_other": "今天截图 │ 最近 {{count}} 次",
+      "noRequests": "尚无请求",
+      "interpToday": "今日理解",
+      "activity": "推断当前活动：<v>{{activity}}</v>",
+      "noGuess": "尚无推断",
+      "memToday": "今日整理批次",
+      "written_other": "写入 <num>{{count}}</num> 条",
+      "noNew": "无新增 <num>{{n}}</num>",
+      "stored": "已存储条目",
+      "addedToday": "今天 <num>+{{n}}</num>",
+      "added14": "14 天 <num>+{{n}}</num>",
+      "noMemory": "尚无记忆"
+    },
+    "alert": {
+      "mem": "整理失败：{{state}}",
+      "interp": "理解失败：{{why}}",
+      "noReason": "未说明原因",
+      "obs": "截图额度已用尽，当前仅读取窗口文本"
+    },
+    "unread": {
+      "obs": "无法读取观察状态",
+      "interp": "无法读取理解记录",
+      "mem": "无法读取整理记录",
+      "store": "无法读取记忆"
+    },
+    "obsSettings": "观察设置",
+    "review_other": "处理 {{count}} 条待确认",
+    "viewProfile": "查看记忆档案",
+    "keys": {
+      "station": "换工位",
+      "row": "选行",
+      "open": "展开 / 打开",
+      "tabs": "切页签",
+      "home": "回主页"
+    },
+    "since": "今日 00:00 起",
+    "live": "实时",
+    "offline": "后台服务已断开 │ 管线数据显示断开前缓存状态",
+    "stationDetail": "工位详情"
+  }
+}

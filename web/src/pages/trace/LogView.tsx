@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { LogLevel, LogSourceId } from '../../bridge/logs';
 import { keyText } from '../../bridge/platformText';
 import { Btn, Empty, Menu, type MenuItem, MoreLines, Row, SearchField, SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
 import { clockOf, dayOf } from './data';
 import { LevelMark } from './Glyphs';
-import { LEVEL_NAME, LOG_IDS, LOG_NAME, type Logs, type Seq } from './useLogs';
+import { levelName, LOG_IDS, logName, type Logs, type Seq } from './useLogs';
 import g from './Logs.module.css';
 import ra from './Rail.module.css';
 import t from './Trace.module.css';
@@ -65,6 +66,7 @@ export interface LogViewProps {
 }
 
 export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, onTurn, onCopy }: LogViewProps) {
+  const { t: tr } = useTranslation(['trace', 'common']);
   const ll = useRef<HTMLDivElement>(null);
   const [folds, setFolds] = useState<ReadonlySet<string>>(new Set());
   const on = new Set(f.on ?? filledSources(logs));
@@ -92,14 +94,14 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
 
   let body: ReactNode;
   if (logs.status === 'missing' || logs.status === 'error')
-    body = <Empty size="compact" title="无法读取日志" desc={logs.status === 'missing' ? '当前版本应用宿主尚未提供日志读取接口。' : (logs.error ?? '应用宿主无响应。')} />;
+    body = <Empty size="compact" title={tr('logs.view.readFailed')} desc={logs.status === 'missing' ? tr('logs.view.noApi') : (logs.error ?? tr('logs.view.hostSilent'))} />;
   else if (logs.status === 'loading') body = Array.from({ length: 14 }, (_, i) => <div key={i} className={`${t.skel} ${g.skl}`} />);
   else if (lines.length === 0)
     body = (
       <Empty
         size="compact"
-        title={f.q ? `无包含「${f.q}」的日志行` : '当前筛选条件下无日志'}
-        action={<Btn variant="secondary" size="sm" onClick={() => onF({ q: '', win: null, levels: DEFAULT_LEVELS, on: null })}>清除筛选</Btn>}
+        title={f.q ? tr('logs.view.noMatch', { q: f.q }) : tr('logs.view.noneFiltered')}
+        action={<Btn variant="secondary" size="sm" onClick={() => onF({ q: '', win: null, levels: DEFAULT_LEVELS, on: null })}>{tr('logs.view.clearFilters')}</Btn>}
       />
     );
   else {
@@ -137,8 +139,8 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
             {last.at != null ? clockOf(last.at) : '—'}
             {last.at != null && <i>{clockOf(last.at, true).slice(8)}</i>}
           </span>
-          <span className={g.so}>{LOG_NAME[last.source]}</span>
-          <span className={g.lvm} title={LEVEL_NAME[last.level]}>
+          <span className={g.so}>{logName(last.source)}</span>
+          <span className={g.lvm} title={levelName(last.level)}>
             <LevelMark l={last.level} />
           </span>
           <span className={g.ms}>
@@ -154,7 +156,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
           <span className={g.tn}>
             {last.turn && no != null && (last.turn === prevTurn ? <span className={g.tcont} aria-hidden="true" /> : (
               <Btn variant="text" size="sm" onClick={() => onTurn(last.turn!)}>
-                第 {no} 轮 ›
+                {tr('logs.view.turnLink', { no })}
               </Btn>
             ))}
           </span>
@@ -162,7 +164,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
       );
       prevTurn = last.turn;
     }
-    if (f.follow) out.push(<div key="tail" className={g.tail}><i aria-hidden="true" />跟随中 │ 新日志将追加于此</div>);
+    if (f.follow) out.push(<div key="tail" className={g.tail}><i aria-hidden="true" />{tr('logs.view.tail')}</div>);
     body = out;
   }
 
@@ -170,24 +172,24 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   const filled = filledSources(logs);
   const fewer = f.on != null && (f.on.length !== filled.length || f.on.some((id) => !filled.includes(id)));
   const levelItems: MenuItem[] = [
-    { kind: 'head', label: '显示级别' },
-    ...LEVELS.map((l): MenuItem => ({ kind: 'item', label: l === 'err' || l === 'warn' ? `${LEVEL_NAME[l]} ${count(l)}` : LEVEL_NAME[l], checked: f.levels[l], onSelect: () => onF({ levels: { ...f.levels, [l]: !f.levels[l] } }) })),
+    { kind: 'head', label: tr('logs.view.levelsHead') },
+    ...LEVELS.map((l): MenuItem => ({ kind: 'item', label: l === 'err' || l === 'warn' ? `${levelName(l)} ${count(l)}` : levelName(l), checked: f.levels[l], onSelect: () => onF({ levels: { ...f.levels, [l]: !f.levels[l] } }) })),
   ];
   return (
     <div className={t.logs}>
-      <aside className={ra.rail} aria-label="来源">
-        <SecHead title="来源" count={on.size} right={`共 ${LOG_IDS.length}`} info={`${keyText('⌥')} 点击来源：仅显示该来源`} />
+      <aside className={ra.rail} aria-label={tr('logs.view.sources')}>
+        <SecHead title={tr('logs.view.sources')} count={on.size} right={tr('logs.view.total', { count: LOG_IDS.length })} info={tr('logs.view.altHint', { key: keyText('⌥') })} />
         <div className={ra.srcs}>
           {LOG_IDS.map((id) => {
             const s = info(id);
             const e = errs(id);
             const empty = !s || !s.exists || s.bytes === 0;
-            const when = s?.mtime != null ? (now - s.mtime < 60_000 ? '刚刚' : clockOf(s.mtime).slice(0, 5)) : null;
+            const when = s?.mtime != null ? (now - s.mtime < 60_000 ? tr('logs.view.justNow') : clockOf(s.mtime).slice(0, 5)) : null;
             return (
               <Row
                 key={id}
                 height="compact"
-                title={<span className={empty ? ra.miss : undefined}>{LOG_NAME[id]}</span>}
+                title={<span className={empty ? ra.miss : undefined}>{logName(id)}</span>}
                 sub={<span className={empty ? ra.miss : undefined}>{[s?.file ?? id, s ? size(s.bytes) : null, !empty ? when : null].filter(Boolean).join(' │ ')}</span>}
                 right={
                   <span className={ra.ec} data-z={e === 0 || undefined}>
@@ -196,10 +198,10 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
                         <LevelMark l="err" />
                         {e}
                       </>
-                    ) : empty ? '空' : '—'}
+                    ) : empty ? tr('logs.view.empty') : '—'}
                   </span>
                 }
-                tip={`${s?.file ?? id}（${keyText('⌥')} 点击仅显示该项）`}
+                tip={tr('logs.view.sourceTip', { file: s?.file ?? id, key: keyText('⌥') })}
                 selected={on.has(id)}
                 onClick={(ev) => toggle(id, ev.altKey)}
               />
@@ -208,39 +210,39 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
         </div>
         {dirs && (
           <div className={ra.where}>
-            <button type="button" title={dirs.support} onClick={() => onCopy(dirs.support, '已复制日志目录')}>
-              <span>目录</span>…/{dirs.support.split(/[\\/]/).slice(-2).join('/')}
+            <button type="button" title={dirs.support} onClick={() => onCopy(dirs.support, tr('logs.view.copiedDir'))}>
+              <span>{tr('logs.view.dir')}</span>…/{dirs.support.split(/[\\/]/).slice(-2).join('/')}
             </button>
-            <button type="button" title={dirs.web} onClick={() => onCopy(dirs.web, '已复制界面日志路径')}>
-              <span>界面</span>{dirs.web.replace(/^.*?(Library|AppData)/, '~/$1')}
+            <button type="button" title={dirs.web} onClick={() => onCopy(dirs.web, tr('logs.view.copiedUiPath'))}>
+              <span>{tr('logs.view.uiDir')}</span>{dirs.web.replace(/^.*?(Library|AppData)/, '~/$1')}
             </button>
           </div>
         )}
       </aside>
-      <GameFrame label="日志">
+      <GameFrame label={tr('common:nav.logs')}>
         <section className={g.main}>
           <div className={g.tool}>
             <span className={g.q}>
-              <SearchField value={f.q} label="搜索日志" placeholder="搜索日志" inputRef={searchRef} shortcut={keyText('⌘F')} onChange={(q) => onF({ q, follow: false, pausedAt: f.follow ? logs.last : f.pausedAt })} />
+              <SearchField value={f.q} label={tr('logs.view.search')} placeholder={tr('logs.view.search')} inputRef={searchRef} shortcut={keyText('⌘F')} onChange={(q) => onF({ q, follow: false, pausedAt: f.follow ? logs.last : f.pausedAt })} />
             </span>
             <span className={g.srcdd}>
-              <Menu label={`来源 ${on.size}/${LOG_IDS.length}`} icon="tune" narrowed={fewer} items={[{ kind: 'head', label: '来源' }, ...LOG_IDS.map((id): MenuItem => ({ kind: 'item', label: `${LOG_NAME[id]} │ ${info(id)?.file ?? id}`, checked: on.has(id), onSelect: () => toggle(id, false) }))]} />
+              <Menu label={tr('logs.view.sourcesShown', { on: on.size, all: LOG_IDS.length })} icon="tune" narrowed={fewer} items={[{ kind: 'head', label: tr('logs.view.sources') }, ...LOG_IDS.map((id): MenuItem => ({ kind: 'item', label: `${logName(id)} │ ${info(id)?.file ?? id}`, checked: on.has(id), onSelect: () => toggle(id, false) }))]} />
             </span>
-            <Menu label={`级别 ${levels}/${LEVELS.length}`} narrowed={LEVELS.some((l) => f.levels[l] !== DEFAULT_LEVELS[l])} items={levelItems} />
+            <Menu label={tr('logs.view.levelsShown', { on: levels, all: LEVELS.length })} narrowed={LEVELS.some((l) => f.levels[l] !== DEFAULT_LEVELS[l])} items={levelItems} />
             {f.win && (
               <Btn variant="secondary" size="sm" tail="close" onClick={() => onF({ win: null })}>
-                仅显示第 {f.win.no} 轮前后
+                {tr('logs.view.aroundTurn', { no: f.win.no })}
               </Btn>
             )}
             <span className={g.sp} />
             <GameSeg
-              label="跟随"
+              label={tr('logs.view.follow')}
               value={f.follow ? 'follow' : 'pause'}
-              options={[{ value: 'follow', label: '跟随最新' }, { value: 'pause', label: '暂停' }]}
+              options={[{ value: 'follow', label: tr('logs.view.followLatest') }, { value: 'pause', label: tr('common:actions.pause') }]}
               onChange={(v) => onF(v === 'follow' ? { follow: true } : { follow: false, pausedAt: f.follow ? logs.last : f.pausedAt })}
             />
           </div>
-          <div ref={ll} className={g.ll} role="log" aria-live="off" aria-label="日志行">
+          <div ref={ll} className={g.ll} role="log" aria-live="off" aria-label={tr('logs.view.lines')}>
             {body}
           </div>
           <span className={g.cap} aria-hidden="true">
@@ -250,7 +252,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
           {!f.follow && fresh > 0 && logs.status === 'ok' && (
             <span className={g.pill}>
               <Btn variant="primary" size="sm" icon="chevd" onClick={() => onF({ follow: true })}>
-                已暂停 │ 新增 {fresh} 行 │ 回到最新
+                {tr('logs.view.paused', { count: fresh })}
               </Btn>
             </span>
           )}

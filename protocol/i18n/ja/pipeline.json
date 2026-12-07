@@ -1,0 +1,347 @@
+{
+  "codeParen": "（{{code}}）",
+  "station": {
+    "obs": "観察",
+    "interp": "理解",
+    "mem": "整理",
+    "store": "記憶庫"
+  },
+  "purpose": {
+    "extract": "自動整理",
+    "chat": "会話中",
+    "other": "その他"
+  },
+  "col": {
+    "time": "時刻",
+    "duration": "所要時間",
+    "result": "結果",
+    "purpose": "用途",
+    "model": "モデル"
+  },
+  "read": {
+    "median": "所要時間の中央値"
+  },
+  "labels": {
+    "runState": {
+      "running": "進行中",
+      "completed": "完了",
+      "committed": "書き込み済み",
+      "no_new_knowledge": "新規なし",
+      "rejected": "検証不合格",
+      "failed": "失敗",
+      "cancelled": "キャンセル済み",
+      "interrupted": "中断"
+    },
+    "otherState": "その他の状態",
+    "mode": {
+      "image": "画像",
+      "text": "テキスト",
+      "ocr": "文字認識"
+    },
+    "obsResult": {
+      "ready": "成功",
+      "failed": "失敗",
+      "declined": "拒否",
+      "unavailable": "使用不可",
+      "expired": "期限切れ",
+      "cancelled": "キャンセル"
+    },
+    "obsReason": {
+      "blacklisted": "リストにより対象外",
+      "incognito": "プライベート/シークレットウィンドウ",
+      "budget": "スクリーンショット枠を使い切りました",
+      "timeout": "タイムアウト",
+      "paused": "観察を一時停止中",
+      "secure_input": "パスワード入力中",
+      "capture_failed": "スクリーンショットに失敗",
+      "permission_denied": "スクリーンショットの権限がありません",
+      "window_gone": "ウィンドウが閉じられました",
+      "vision_error": "視覚モデルのエラー",
+      "policy_changed": "プライバシー設定が変更されました",
+      "turn_cancelled": "ターンがキャンセルされました",
+      "deleted": "削除済み"
+    }
+  },
+  "model": {
+    "phase": {
+      "fail": "エラー",
+      "wait": "確認待ち",
+      "unread": "読み込み失敗"
+    },
+    "why": {
+      "obsOff": "観察オフ",
+      "pausedUntil": "{{time}} まで一時停止",
+      "quietUntil": "{{time}} までサイレント",
+      "meeting": "会議中",
+      "shotsUsedUp": "スクリーンショット枠を使い切りました",
+      "queued_other": "{{count}} 件のリクエストが待機中",
+      "interpFailed": "理解に失敗",
+      "last": "前回 {{time}}",
+      "memPaused": "記憶を一時停止中",
+      "memStarted": "{{time}} に整理を開始",
+      "memFailed": "整理に失敗",
+      "entries_other": "{{count}} 件"
+    },
+    "line": {
+      "trouble_other": "{{count}} か所が{{state}}",
+      "ok": "全工程正常"
+    }
+  },
+  "detail": {
+    "desc": {
+      "obs": "画面画像とウィンドウテキストの観察リクエスト。スクリーンショットには 1 日の上限があります",
+      "interp": "観察内容を現在の活動とタスクの推測に変換します。結果はこのターンのコンテキストと観察記録に入ります",
+      "mem": "会話、バックグラウンドタスクの結果、観察記録から記憶を抽出します。約 2 分ごとに新しいソースを確認します",
+      "store": "書き込まれた記憶エントリを管理します。管理・確認・削除は「記憶」ページで行います"
+    }
+  },
+  "line": {
+    "alert": "異常のある工程：{{name}}",
+    "title": "パイプライン",
+    "stations": "工程",
+    "belt": {
+      "requests": "リクエスト",
+      "writes": "書き込み",
+      "observations": "観察記録",
+      "chatsAndTasks": "会話・タスク結果"
+    }
+  },
+  "store": {
+    "col": {
+      "src": "ソース",
+      "share": "割合",
+      "n": "件数"
+    },
+    "sparkLabel": "14 日間の新規：計 {{total}} 件、今日 {{today}} 件、1 日最大 {{max}} 件",
+    "today": "今日",
+    "srcDesc": {
+      "asserted_by_user": "ユーザーが直接述べた",
+      "observed_context": "観察記録から整理",
+      "confirmed_by_user": "ユーザーが確認した推測",
+      "inferred_hypothesis": "システムの推測（確認待ち）"
+    },
+    "emptySource": "この分類にはまだ記憶エントリがありません",
+    "bySource": "ソース別",
+    "none": "まだ記憶エントリがありません",
+    "added14": "14 日間の新規",
+    "noneAdded": "直近 14 日間に新しい記憶はありません"
+  },
+  "obs": {
+    "on": "ON",
+    "col": {
+      "mode": "方式",
+      "why": "理由 / 所要時間"
+    },
+    "now": "現在",
+    "otherMode": "その他",
+    "waiting": "待機中",
+    "waited": "{{ms}} 待機",
+    "otherResult": "その他",
+    "otherReason": "その他の理由",
+    "read": {
+      "left": "今日の残りスクリーンショット枠",
+      "reserved": "予約済み（未完了）",
+      "released": "解放済み（未使用・返却）",
+      "switch": "観察の状態"
+    },
+    "recent": "最近のリクエスト",
+    "recentTip": "バックグラウンドサービスは最新の記録のみ保持します。詳細はメモリ上にあり、サービスの再起動で消去されます",
+    "none": "まだ観察リクエストはありません",
+    "noneHint": "オン/オフと除外リストは下部バーの「観察設定」にあります"
+  },
+  "obsRecord": {
+    "status": {
+      "pending": "観察中",
+      "ready": "取得済み",
+      "declined": "ブロック済み",
+      "failed": "失敗",
+      "expired": "タイムアウト",
+      "cancelled": "キャンセル済み",
+      "unavailable": "使用不可"
+    },
+    "code": {
+      "observation_not_found": "この観察記録はバックグラウンドのメモリから消去されました",
+      "observation_unavailable": "バックグラウンドサービスで観察機能がオンになっていません"
+    },
+    "ctx": {
+      "usableUnknown": "読み取り時に現在のコンテキストで使用可",
+      "usableUsed": "読み取り時に現在のコンテキストで使用可、直近のターンで使用済み",
+      "usableUnused": "読み取り時に現在のコンテキストで使用可、直近のターンでは未使用",
+      "unusableUnknown": "読み取り時に現在のコンテキストで使用不可",
+      "unusableUsed": "読み取り時に現在のコンテキストで使用不可、直近のターンで使用済み",
+      "unusableUnused": "読み取り時に現在のコンテキストで使用不可、直近のターンでは未使用"
+    },
+    "desc": {
+      "vision": "以下は視覚モデルが生成したテキスト説明です。元のスクリーンショットはここには保存されません",
+      "pending": "観察中です。まだ結果はありません",
+      "none": "視覚的な説明はありません"
+    },
+    "truncated": "…（最初の 4000 文字のみ保持）",
+    "rawLabel": "視覚説明",
+    "kv": {
+      "source": "ソース",
+      "requestedAt": "リクエスト時刻",
+      "observedAt": "観察時刻",
+      "reason": "理由",
+      "request": "リクエスト"
+    },
+    "hidden": "非表示または見えません",
+    "noResult": "結果なし"
+  },
+  "interp": {
+    "now": {
+      "focus": "フォーカス",
+      "focusLead": "フォーカス：",
+      "minutes_other": "{{count}} 分",
+      "noFocus": "前面のアクティビティなし",
+      "guess": "推測",
+      "guessLead": "推測：",
+      "corrected": "訂正済み",
+      "unsure": "まだ不確か",
+      "correct": "訂正",
+      "correctHead": "推測を訂正（1 時間この理解を使用）",
+      "undoCorrect": "訂正を取り消す",
+      "task": "タスク",
+      "taskLead": "タスク：",
+      "until": "{{time}} まで",
+      "noTask": "有効な推測なし",
+      "deny": "否定",
+      "ctx": "文脈",
+      "ctxLead": "このターンのコンテキスト：",
+      "noCtx": "このターンはコンテキストを読み取っていません"
+    },
+    "col": {
+      "piece": "エピソード"
+    },
+    "done": "完了",
+    "timeline": "タイムライン",
+    "current": "現在の推測",
+    "recent": "最近の記録",
+    "none": "今日はまだ理解の記録がありません"
+  },
+  "mem": {
+    "op": {
+      "add": "追加",
+      "upd": "更新",
+      "del": "削除"
+    },
+    "candidate": "確認待ち",
+    "was": "元：{{text}}",
+    "col": {
+      "what": "書き込み内容"
+    },
+    "log": "整理記録",
+    "none": "まだ整理記録はありません",
+    "noneHint": "会話の後、バックグラウンドで約 2 分ごとに記憶を整理します",
+    "toChat": "会話へ",
+    "read": {
+      "written": "今日の書き込み（追加・更新・削除）",
+      "failed": "失敗 / 検証不合格",
+      "last": "前回の整理"
+    },
+    "logTip": "生成記録は 48 時間のみ保持され、その後は操作の応答のみが残ります"
+  },
+  "sheet": {
+    "title": "生成記録",
+    "code": {
+      "unknown_memory_run": "この生成記録はもう存在しません",
+      "no_memory": "バックグラウンドサービスで記憶機能がオンになっていません"
+    },
+    "raw": {
+      "receipts": "【操作の応答】",
+      "output": "【表示可能な生成結果】",
+      "request": "【生成リクエスト】",
+      "requestCut": "【生成リクエスト（一部）】"
+    },
+    "purpose": {
+      "memory_extract": "記憶の抽出（バックグラウンド整理）",
+      "conversation": "会話記録"
+    },
+    "otherPurpose": "その他の用途",
+    "kv": {
+      "start": "開始",
+      "engine": "AIエンジン",
+      "record": "記録"
+    },
+    "otherEngine": "その他のAIエンジン",
+    "redacted": "詳細は消去されました（{{why}}）。操作の応答のみ残っています。",
+    "redactedWhy": {
+      "expired": "48 時間超過",
+      "context_revoked": "ソースの権限が取り消されました",
+      "scope_revoked": "データへのアクセス許可が取り消されました",
+      "context_changed": "プライバシー設定が変更されました",
+      "memory_changed": "関連する記憶が訂正または削除されました",
+      "other": "保持期間を過ぎました"
+    },
+    "userInput": "このターンのユーザーの発言",
+    "proposals": "抽出候補",
+    "noProposals": "今回は記録する候補がありません",
+    "proposal": "候補 {{no}} │ {{op}}",
+    "op": {
+      "add": "追加",
+      "correct": "訂正",
+      "forget": "削除",
+      "other": "その他の操作"
+    },
+    "evidence": "根拠の原文：{{text}}",
+    "result": "結果：{{result}}",
+    "invalid": "検証不合格",
+    "outcome": {
+      "stored": "書き込み済み",
+      "candidate": "確認待ち",
+      "corrected": "訂正済み",
+      "forgotten": "削除済み",
+      "unchanged": "既存のため変更なし",
+      "other": "その他の結果"
+    },
+    "rawSummary_other": "操作の応答 {{count}} 件",
+    "rawSummaryWithRequest_other": "操作の応答 {{count}} 件、生成リクエストの原文を含む",
+    "rawLabel": "生の記録"
+  },
+  "page": {
+    "other": "その他",
+    "listSep": "、",
+    "obsDots_other": "直近 {{count}} 回：{{list}}",
+    "card": {
+      "shotQuota": "今日のスクリーンショット枠",
+      "shotsRecent_other": "今日のスクリーンショット │ 直近 {{count}} 回",
+      "noRequests": "まだリクエストはありません",
+      "interpToday": "今日の理解",
+      "activity": "現在の活動の推測：<v>{{activity}}</v>",
+      "noGuess": "まだ推測はありません",
+      "memToday": "今日の整理バッチ",
+      "written_other": "<num>{{count}}</num> 件書き込み",
+      "noNew": "新規なし <num>{{n}}</num>",
+      "stored": "保存済みエントリ",
+      "addedToday": "今日 <num>+{{n}}</num>",
+      "added14": "14 日間 <num>+{{n}}</num>",
+      "noMemory": "まだ記憶はありません"
+    },
+    "alert": {
+      "mem": "整理に失敗：{{state}}",
+      "interp": "理解に失敗：{{why}}",
+      "noReason": "理由不明",
+      "obs": "スクリーンショット枠を使い切りました。現在はウィンドウテキストのみ読み取ります"
+    },
+    "unread": {
+      "obs": "観察の状態を読み込めません",
+      "interp": "理解の記録を読み込めません",
+      "mem": "整理記録を読み込めません",
+      "store": "記憶を読み込めません"
+    },
+    "obsSettings": "観察設定",
+    "review_other": "確認待ち {{count}} 件を処理",
+    "viewProfile": "記憶のプロファイルを見る",
+    "keys": {
+      "station": "工程切り替え",
+      "row": "行を選択",
+      "open": "展開 / 開く",
+      "tabs": "タブ切り替え",
+      "home": "ホームへ"
+    },
+    "since": "今日 00:00 以降",
+    "live": "リアルタイム",
+    "offline": "バックグラウンドサービスが切断されました │ パイプラインのデータは切断前のキャッシュです",
+    "stationDetail": "工程の詳細"
+  }
+}

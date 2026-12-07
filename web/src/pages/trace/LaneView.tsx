@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import type { ChartStatus } from '../../charts';
 import { isoToMs } from '../../domain';
+import i18next from '../../i18n';
 import { Empty, isTyping, Menu, type MenuItem, overlayOpen, Pill, Row, SecHead, Skel } from '../../ui';
 import { GameFrame, GameSeg, StatusLamp } from '../../ui/game';
 import { clockOf, LAMP, type Shape } from './data';
-import { causesOf, effectsOf, inWindow, labelOf, LANE_NAME, laneOf, lanesOf, type LaneEvent, type LaneId, pack, type Range, RANGES, toneOf, walkOf } from './lanes';
+import { causesOf, effectsOf, inWindow, isIn, labelOf, laneName as nameOfLane, laneOf, lanesOf, type LaneEvent, type LaneId, pack, type Range, RANGES, toneOf, walkOf } from './lanes';
 import l from './Lanes.module.css';
 import t from './Trace.module.css';
 
@@ -14,16 +16,16 @@ const ROWS_MAX = 3;
 /** Marks closer than this fraction of the width go to the next sub-row. */
 const GAP = 0.012;
 const TICK_MIN: Readonly<Record<Range, number>> = { 5: 1, 15: 3, 60: 10 };
-const STATUS: Readonly<Record<string, [Shape, string]>> = {
-  ok: ['ok', '正常'], blocked: ['skip', '挡下'], failed: ['fail', '失败'], cancelled: ['cut', '取消'], expired: ['cut', '到期'], unknown: ['unk', '不明'],
-};
+type EventStatus = 'ok' | 'blocked' | 'failed' | 'cancelled' | 'expired' | 'unknown';
+const STATUS: Readonly<Record<EventStatus, Shape>> = { ok: 'ok', blocked: 'skip', failed: 'fail', cancelled: 'cut', expired: 'cut', unknown: 'unk' };
+const STATUS_IDS = Object.keys(STATUS) as EventStatus[];
 
 const valueOf = (v: unknown): string => {
   if (v == null) return '—';
   if (Array.isArray(v)) return v.map(valueOf).join(', ') || '—';
   if (typeof v === 'object') {
     const x = v as { len?: unknown; head?: unknown };
-    if (typeof x.len === 'number') return `${String(x.head ?? '')}${typeof x.head === 'string' && x.head.length < x.len ? '…' : ''} │ ${x.len} 字`;
+    if (typeof x.len === 'number') return `${String(x.head ?? '')}${typeof x.head === 'string' && x.head.length < x.len ? '…' : ''} │ ${i18next.t('trace:steps.chars', { count: x.len })}`;
     return JSON.stringify(v);
   }
   return String(v);
@@ -43,6 +45,7 @@ export interface LaneViewProps {
 }
 
 export function LaneView({ events, st, now }: LaneViewProps) {
+  const { t: tr } = useTranslation('trace');
   const [range, setRange] = useState<Range>(5);
   const [hidden, setHidden] = useState<ReadonlySet<LaneId>>(new Set());
   const [sel, setSel] = useState<string | null>(null);
@@ -125,7 +128,7 @@ export function LaneView({ events, st, now }: LaneViewProps) {
   const ticks = Array.from({ length: Math.floor(range / TICK_MIN[range]) + 1 }, (_, i) => t1 - i * step).reverse();
   const laneName = (e: LaneEvent) => {
     const id = laneOf(e);
-    return id ? LANE_NAME[id] : e.kind;
+    return id ? nameOfLane(id) : e.kind;
   };
   const item = (e: LaneEvent) => (
     <li key={e.event_id}>
@@ -137,20 +140,20 @@ export function LaneView({ events, st, now }: LaneViewProps) {
       />
     </li>
   );
-  const msg = st === 'error' ? '无法读取该时段的事件' : st === 'loading' ? null : events == null ? '后台服务暂不提供历史时段事件' : all.length === 0 ? `近 ${range} 分钟无动作事件` : null;
-  const status = picked ? (STATUS[picked.status] ?? (['unk', picked.status] as [Shape, string])) : null;
+  const msg = st === 'error' ? tr('lanes.view.readFailed') : st === 'loading' ? null : events == null ? tr('lanes.view.noHistory') : all.length === 0 ? tr('lanes.view.none', { count: range }) : null;
+  const status: [Shape, string] | null = picked ? (isIn(STATUS_IDS, picked.status) ? [STATUS[picked.status], tr(`lanes.status.${picked.status}`)] : ['unk', picked.status]) : null;
 
   return (
     <div className={l.view}>
-      <section className={l.board} aria-label="事件线">
+      <section className={l.board} aria-label={tr('lanes.view.board')}>
         <div className={l.head}>
-          <GameSeg label="时间范围" value={String(range)} options={RANGES.map((m) => ({ value: String(m), label: `近 ${m} 分钟` }))} onChange={(v) => setRange(Number(v) as Range)} />
+          <GameSeg label={tr('lanes.view.range')} value={String(range)} options={RANGES.map((m) => ({ value: String(m), label: tr('lanes.view.lastMinutes', { count: m }) }))} onChange={(v) => setRange(Number(v) as Range)} />
           <span className={l.count}>
-            <b className={t.num}>{drawn.length}</b>条
+            <Trans t={tr} i18nKey="lanes.view.count" count={drawn.length} components={{ num: <b className={t.num} /> }} />
           </span>
           <span className={l.sp} />
-          {hidden.size > 0 && <span className={l.count}>已隐藏 {hidden.size} 条线</span>}
-          <Menu label="筛选事件线" icon="tune" align="right" narrowed={hidden.size > 0} items={[{ kind: 'head', label: '可见事件线' }, ...lanes.map((id): MenuItem => ({ kind: 'item', label: LANE_NAME[id], checked: !hidden.has(id), onSelect: () => toggle(id) }))]} />
+          {hidden.size > 0 && <span className={l.count}>{tr('lanes.view.hidden', { count: hidden.size })}</span>}
+          <Menu label={tr('lanes.view.filter')} icon="tune" align="right" narrowed={hidden.size > 0} items={[{ kind: 'head', label: tr('lanes.view.visible') }, ...lanes.map((id): MenuItem => ({ kind: 'item', label: nameOfLane(id), checked: !hidden.has(id), onSelect: () => toggle(id) }))]} />
         </div>
         {st === 'loading' ? (
           <Skel rows={3} />
@@ -171,8 +174,8 @@ export function LaneView({ events, st, now }: LaneViewProps) {
                 </svg>
               </div>
               {shown.map((id, i) => (
-                <div key={id} className={l.lane} role="group" aria-label={LANE_NAME[id]} data-g={id.startsWith('in.') ? 'in' : id} style={{ height: heights[i] }}>
-                  <span className={l.name}>{LANE_NAME[id]}</span>
+                <div key={id} className={l.lane} role="group" aria-label={nameOfLane(id)} data-g={id.startsWith('in.') ? 'in' : id} style={{ height: heights[i] }}>
+                  <span className={l.name}>{nameOfLane(id)}</span>
                   <div className={l.track}>
                     {(marks.get(id) ?? []).map((m) => (
                       <button
@@ -196,9 +199,9 @@ export function LaneView({ events, st, now }: LaneViewProps) {
           </div>
         )}
       </section>
-      <GameFrame label="所选事件">
+      <GameFrame label={tr('lanes.view.picked')}>
         {!picked ? (
-          <Empty size="compact" title="请选择事件以查看关联因果" />
+          <Empty size="compact" title={tr('lanes.view.pickHint')} />
         ) : (
           <div className={l.dscroll} key={picked.event_id}>
             <div className={l.dh}>
@@ -210,7 +213,7 @@ export function LaneView({ events, st, now }: LaneViewProps) {
             <span className={l.meta}>
               <span className={t.mono}>{picked.kind}</span> │ {picked.producer} │ trace {picked.trace_id.slice(0, 8)}
             </span>
-            <dl className={l.attrs} aria-label="字段">
+            <dl className={l.attrs} aria-label={tr('lanes.view.fields')}>
               {Object.entries(picked.attrs).map(([k, v]) => (
                 <div key={k}>
                   <dt className={t.mono}>{k}</dt>
@@ -218,10 +221,10 @@ export function LaneView({ events, st, now }: LaneViewProps) {
                 </div>
               ))}
             </dl>
-            <SecHead title="起因" count={causes.length} right={<i className={l.sw} data-rel="cause" aria-hidden="true" />} />
-            {causes.length ? <ol className={l.refs} aria-label="起因">{causes.map(item)}</ol> : <span className={l.none}>无</span>}
-            <SecHead title="引起" count={effects.length} right={<i className={l.sw} data-rel="effect" aria-hidden="true" />} />
-            {effects.length ? <ol className={l.refs} aria-label="引起">{effects.map(item)}</ol> : <span className={l.none}>无</span>}
+            <SecHead title={tr('lanes.view.causes')} count={causes.length} right={<i className={l.sw} data-rel="cause" aria-hidden="true" />} />
+            {causes.length ? <ol className={l.refs} aria-label={tr('lanes.view.causes')}>{causes.map(item)}</ol> : <span className={l.none}>{tr('lanes.view.noLinks')}</span>}
+            <SecHead title={tr('lanes.view.effects')} count={effects.length} right={<i className={l.sw} data-rel="effect" aria-hidden="true" />} />
+            {effects.length ? <ol className={l.refs} aria-label={tr('lanes.view.effects')}>{effects.map(item)}</ol> : <span className={l.none}>{tr('lanes.view.noLinks')}</span>}
           </div>
         )}
       </GameFrame>

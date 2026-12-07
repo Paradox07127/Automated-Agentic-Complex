@@ -2,8 +2,10 @@
 // under it) → 回复 → 语音 → 动作. Times are ms after the turn's start.
 import { formatMs, isoToMs, secToMs } from '../../domain';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
+import i18next, { intlLocale } from '../../i18n';
 import type { TiMem } from '../chat/turnTrace';
 import type { TextEvent } from './data';
+import { isIn } from './lanes';
 
 export type StepSt = 'ok' | 'fail' | 'cut' | 'wait' | 'skip' | 'run';
 export type StepIcon = 'in' | 'ctx' | 'judge' | 'kernel' | 'tool' | 'shield' | 'say' | 'voice' | 'motion';
@@ -53,12 +55,19 @@ const textOf = (e: TextEvent | undefined) => str(e?.text?.text);
 const d = (t: string): Part => ({ t, k: 'd' });
 const m = (t: string): Part => ({ t, k: 'm' });
 
-const INPUT: Readonly<Record<string, string>> = { text: '文本', voice: '语音', desktop: '桌面输入', quick: '桌面输入', gift: '用户交互', proactive: '主动发起',
-  announce: '主动发起', ritual: '主动发起', tap: '触碰交互', background: '后台任务' };
-const JUDGE: Readonly<Record<string, string>> = { speak: '发言', wait: '等待', silent: '静默', want_comment: '评估主动发言', useful: '内容有效', need_image: '请求截图', next_check: '延后重检' };
-const TOOL: Readonly<Record<string, string>> = { exec_command: '执行命令', shell: '执行命令', bash: '执行命令', Bash: '执行命令', read_file: '读取文件', Read: '读取文件',
-  list_dir: '列出目录', write_file: '写入文件', Write: '写入文件', Edit: '编辑文件', apply_patch: '编辑文件', move_files: '移动文件', web_search: '网页搜索', fetch: '访问网页' };
-const toolName = (t: string) => TOOL[t] ?? t;
+/** A translated sentence as parts: `<b>…</b>` bold, the rest plain. */
+const rich = (s: string): Part[] => s.split(/<b>(.*?)<\/b>/).flatMap((t, i): Part[] => (t === '' ? [] : [i % 2 ? { t, k: 'b' } : { t }]));
+
+type InputWord = 'text' | 'voice' | 'desktop' | 'gift' | 'proactive' | 'tap' | 'background';
+const INPUT: Readonly<Record<string, InputWord>> = { text: 'text', voice: 'voice', desktop: 'desktop', quick: 'desktop', gift: 'gift', proactive: 'proactive',
+  announce: 'proactive', ritual: 'proactive', tap: 'tap', background: 'background' };
+const inputName = (source: string) => (INPUT[source] ? i18next.t(`trace:steps.input.${INPUT[source]}`) : source);
+const JUDGE = ['speak', 'wait', 'silent', 'want_comment', 'useful', 'need_image', 'next_check'] as const;
+const judgeName = (id: string) => (isIn(JUDGE, id) ? i18next.t(`trace:steps.judgeAnswer.${id}`) : id);
+type ToolWord = 'exec' | 'read' | 'list' | 'write' | 'edit' | 'move' | 'search' | 'fetch';
+const TOOL: Readonly<Record<string, ToolWord>> = { exec_command: 'exec', shell: 'exec', bash: 'exec', Bash: 'exec', read_file: 'read', Read: 'read',
+  list_dir: 'list', write_file: 'write', Write: 'write', Edit: 'edit', apply_patch: 'edit', move_files: 'move', web_search: 'search', fetch: 'fetch' };
+const toolName = (t: string) => (TOOL[t] ? i18next.t(`trace:steps.toolName.${TOOL[t]}`) : t);
 const lines = (s: string) => s.replace(/\n$/, '').split('\n');
 
 interface At {
@@ -103,10 +112,10 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
   const source = str(input?.e.attrs.source) ?? row.source;
   const len = num((input?.e.attrs.text as Record<string, unknown> | undefined)?.len) ?? row.len;
   steps.push({
-    id: 'in', icon: 'in', name: '收到', sub: false, t0: 0, dur: 0, st: 'ok',
-    sum: [{ t: INPUT[source] ?? source }, ...(len != null ? [d(` │ ${len} 字`)] : [])],
+    id: 'in', icon: 'in', name: i18next.t('trace:steps.name.in'), sub: false, t0: 0, dur: 0, st: 'ok',
+    sum: [{ t: inputName(source) }, ...(len != null ? [d(` │ ${i18next.t('trace:steps.chars', { count: len })}`)] : [])],
     kv: [],
-    ...(inText ? { raw: { label: '收到的原文', lines: lines(inText) } } : {}),
+    ...(inText ? { raw: { label: i18next.t('trace:steps.inputRaw'), lines: lines(inText) } } : {}),
   });
 
   const ctx = of('context.assembled', 'observation.');
@@ -122,15 +131,15 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const ctxItems = Array.isArray(assembled?.e.attrs.items) ? (assembled.e.attrs.items as Array<Record<string, unknown>>) : [];
     const kinds = [...new Set(ctxItems.map((i) => str(i.type)).filter((t): t is string => t !== null))];
     const sum: Part[] = [];
-    if (mems.length > 0) sum.push({ t: '引用记忆 ' }, { t: String(mems.length), k: 'b' }, { t: ' 条' });
-    if (app) sum.push(...(sum.length ? [d(' │ ')] : []), { t: `读取 ${app}${title ? ` — ${title}` : ''}` }, d(shot ? ' │ 含截图' : ' │ 仅文本'));
-    else if (sum.length === 0) sum.push(d(ctxItems.length ? `已注入 ${ctxItems.length} 项` : '无观察记录'));
-    else sum.push(d(' │ 无观察记录'));
+    if (mems.length > 0) sum.push(...rich(i18next.t('trace:steps.memsCited', { count: mems.length })));
+    if (app) sum.push(...(sum.length ? [d(' │ ')] : []), { t: title ? i18next.t('trace:steps.readAppTitle', { app, title }) : i18next.t('trace:steps.readApp', { app }) }, d(` │ ${shot ? i18next.t('trace:steps.withShot') : i18next.t('trace:steps.textOnly')}`));
+    else if (sum.length === 0) sum.push(d(ctxItems.length ? i18next.t('trace:steps.injected', { count: ctxItems.length }) : i18next.t('trace:steps.noObservation')));
+    else sum.push(d(` │ ${i18next.t('trace:steps.noObservation')}`));
     const kv: Step['kv'] = [];
-    if (seen) kv.push(['观察', [{ t: app ?? '—' }, ...(title ? [{ t: ` — ${title}` }] : []), d(` │ ${shot ? '文本 + 截图' : '仅文本'} │ ${str(seen.e.attrs.state) ?? ''}`)]]);
-    if (ctxItems.length) kv.push(['上下文项', [{ t: `${ctxItems.length} 项` }, ...(kinds.length ? [d(` │ ${kinds.join('、')}`)] : [])]]);
+    if (seen) kv.push([i18next.t('trace:steps.kv.observation'), [{ t: app ?? '—' }, ...(title ? [{ t: ` — ${title}` }] : []), d(` │ ${shot ? i18next.t('trace:steps.textAndShot') : i18next.t('trace:steps.textOnly')} │ ${str(seen.e.attrs.state) ?? ''}`)]]);
+    if (ctxItems.length) kv.push([i18next.t('trace:steps.kv.ctxItems'), [{ t: i18next.t('trace:steps.items', { count: ctxItems.length }) }, ...(kinds.length ? [d(` │ ${kinds.join(i18next.t('trace:steps.listSep'))}`)] : [])]]);
     steps.push({
-      id: 'ctx', icon: 'ctx', name: '上下文', sub: false, t0: ctxSpan?.t0 ?? 0, dur: ctxSpan ? ctxSpan.end - ctxSpan.t0 : 0, st: ctx.some((x) => x.e.status === 'failed') ? 'fail' : 'ok',
+      id: 'ctx', icon: 'ctx', name: i18next.t('trace:steps.name.ctx'), sub: false, t0: ctxSpan?.t0 ?? 0, dur: ctxSpan ? ctxSpan.end - ctxSpan.t0 : 0, st: ctx.some((x) => x.e.status === 'failed') ? 'fail' : 'ok',
       sum, kv, mems: [...mems, ...learned.map((f) => ({ ...f, fresh: true }))],
     });
   }
@@ -140,13 +149,13 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
   if (judged || gate) {
     const s = span(of('judge.decided', 'gate.decided'))!;
     const answers = Array.isArray(judged?.e.attrs.answers) ? (judged.e.attrs.answers as Array<Record<string, unknown>>) : [];
-    const rows = answers.map((a) => ({ label: JUDGE[String(a.id)] ?? String(a.id), p: num(a.prob) ?? 0, on: a.value === true || a.value === 'yes' }));
+    const rows = answers.map((a) => ({ label: judgeName(String(a.id)), p: num(a.prob) ?? 0, on: a.value === true || a.value === 'yes' }));
     const pick = rows.find((r) => r.on);
     const sum: Part[] = pick ? [{ t: `${pick.label} ` }, { t: pick.p.toFixed(2), k: 'b' }, d(rows.filter((r) => r !== pick).map((r) => ` │ ${r.label} ${r.p.toFixed(2)}`).join(''))] : [];
-    if (gate) sum.push(...(sum.length ? [d(' │ ')] : []), { t: gate.e.attrs.speak === false ? '门禁：拦截' : '门禁：放行' }, ...(str(gate.e.attrs.reason) ? [d(` │ ${str(gate.e.attrs.reason)}`)] : []));
+    if (gate) sum.push(...(sum.length ? [d(' │ ')] : []), { t: gate.e.attrs.speak === false ? i18next.t('trace:steps.gateBlocked') : i18next.t('trace:steps.gatePassed') }, ...(str(gate.e.attrs.reason) ? [d(` │ ${str(gate.e.attrs.reason)}`)] : []));
     steps.push({
-      id: 'judge', icon: 'judge', name: '判断', sub: false, t0: s.t0, dur: s.end - s.t0, st: gate?.e.status === 'blocked' ? 'skip' : 'ok', sum,
-      kv: [...(str(judged?.e.attrs.backend) ? [['判断引擎', [{ t: String(judged!.e.attrs.backend) }]] as [string, Part[]]] : [])],
+      id: 'judge', icon: 'judge', name: i18next.t('trace:steps.name.judge'), sub: false, t0: s.t0, dur: s.end - s.t0, st: gate?.e.status === 'blocked' ? 'skip' : 'ok', sum,
+      kv: [...(str(judged?.e.attrs.backend) ? [[i18next.t('trace:steps.kv.judgeEngine'), [{ t: String(judged!.e.attrs.backend) }]] as [string, Part[]]] : [])],
       ...(rows.length ? { judge: rows } : {}),
     });
   }
@@ -166,7 +175,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const mine = tools.filter((x) => (str(x.e.attrs.call_id) ?? '') === id);
     const s = span(mine)!;
     const settled = mine.find((x) => x.e.kind === 'tool.settled');
-    const tool = str(mine[0]?.e.attrs.tool) ?? '工具';
+    const tool = str(mine[0]?.e.attrs.tool) ?? i18next.t('trace:steps.tool');
     const outcome = str(settled?.e.attrs.outcome);
     const code = str(settled?.e.attrs.error_code);
     const nth = seenTool.get(tool) ?? 0;
@@ -176,9 +185,9 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const st: StepSt = outcome === 'failed' ? 'fail' : outcome === 'waiting_user' ? 'wait' : !settled ? (open ? 'run' : 'ok') : 'ok';
     subs.push({
       id: `tool-${id || i}`, icon: 'tool', name: toolName(tool), sub: true, t0: s.t0, dur: s.end - s.t0, st,
-      sum: [m(tool), ...(rec?.call.summary ? [d(` │ ${rec.call.summary}`)] : []), ...(code ? [d(' │ '), m(code)] : !settled && open ? [d(' │ 执行中')] : [])],
-      kv: code ? [['错误', [m(code)]]] : [],
-      ...(out ? { raw: { label: st === 'fail' ? '工具输出（失败）' : '工具输出', lines: lines(out), ...(st === 'fail' ? { open: true } : {}) } } : {}),
+      sum: [m(tool), ...(rec?.call.summary ? [d(` │ ${rec.call.summary}`)] : []), ...(code ? [d(' │ '), m(code)] : !settled && open ? [d(` │ ${i18next.t('common:status.working')}`)] : [])],
+      kv: code ? [[i18next.t('trace:steps.kv.error'), [m(code)]]] : [],
+      ...(out ? { raw: { label: st === 'fail' ? i18next.t('trace:steps.toolOutputFailed') : i18next.t('trace:steps.toolOutput'), lines: lines(out), ...(st === 'fail' ? { open: true } : {}) } } : {}),
     });
   });
   if (tools.length === 0) {
@@ -188,10 +197,10 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
       const running = call.status === 'started' || call.status === 'in_progress';
       const out = result?.text || result?.summary || '';
       subs.push({
-        id: `item-${call.item_id}`, icon: 'tool', name: toolName(call.name ?? '工具'), sub: true, t0: Math.max(0, t0), dur: running ? 0 : Math.max(0, secToMs(call.updated_at - call.created_at)),
+        id: `item-${call.item_id}`, icon: 'tool', name: toolName(call.name ?? i18next.t('trace:steps.tool')), sub: true, t0: Math.max(0, t0), dur: running ? 0 : Math.max(0, secToMs(call.updated_at - call.created_at)),
         st: failed ? 'fail' : running ? 'run' : 'ok',
-        sum: [m(call.name ?? '工具'), ...(call.summary ? [d(` │ ${call.summary}`)] : [])], kv: [],
-        ...(out ? { raw: { label: '工具输出', lines: lines(out), ...(failed ? { open: true } : {}) } } : {}),
+        sum: [m(call.name ?? i18next.t('trace:steps.tool')), ...(call.summary ? [d(` │ ${call.summary}`)] : [])], kv: [],
+        ...(out ? { raw: { label: i18next.t('trace:steps.toolOutput'), lines: lines(out), ...(failed ? { open: true } : {}) } } : {}),
       });
     }
   }
@@ -205,11 +214,16 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const tool = str(mine[0]?.e.attrs.tool);
     const decision = str(done?.e.attrs.decision) ?? str(done?.e.attrs.reason);
     const by = str(done?.e.attrs.by);
-    const [name, st]: [string, StepSt] = !done ? ['待批准', 'wait'] : done.e.kind === 'approval.retired' ? ['已收回', 'skip'] : decision === 'deny' ? ['已拒绝', 'fail'] : ['已允许', 'ok'];
+    const [name, st]: [string, StepSt] = !done ? [i18next.t('trace:steps.ask.pending'), 'wait'] : done.e.kind === 'approval.retired' ? [i18next.t('trace:steps.ask.retired'), 'skip']
+      : decision === 'deny' ? [i18next.t('trace:steps.ask.denied'), 'fail'] : [i18next.t('trace:steps.ask.allowed'), 'ok'];
+    const chose = decision === 'allow' ? i18next.t('trace:steps.ask.choseAllow') : decision === 'allow_session' ? i18next.t('trace:steps.ask.choseAllowSession')
+      : decision === 'deny' ? i18next.t('trace:steps.ask.choseDeny') : decision ?? i18next.t('trace:steps.ask.retired');
     subs.push({
       id: `ask-${id}`, icon: 'shield', name, sub: true, t0, dur: wait, st,
-      sum: [...(tool ? [m(tool)] : [{ t: '一次操作' }]), d(done ? ` │ ${decision === 'allow' ? '选择「允许」' : decision === 'allow_session' ? '选择「本对话都允许」' : decision === 'deny' ? '选择「拒绝」' : decision ?? '已收回'}` : ' │ 待确认')],
-      kv: [['判定', [{ t: decision ?? '待确定' }]], ...(by ? [['操作来源', [{ t: by === 'card' ? '用户通过桌面确认卡片操作' : '用户通过系统弹窗操作' }]] as [string, Part[]]] : []), ['等待时长', [{ t: formatMs(wait) }]]],
+      sum: [...(tool ? [m(tool)] : [{ t: i18next.t('trace:steps.ask.oneAction') }]), d(` │ ${done ? chose : i18next.t('trace:steps.ask.toConfirm')}`)],
+      kv: [[i18next.t('trace:steps.kv.decision'), [{ t: decision ?? i18next.t('trace:steps.ask.undecided') }]],
+        ...(by ? [[i18next.t('trace:steps.kv.actedVia'), [{ t: by === 'card' ? i18next.t('trace:steps.ask.viaCard') : i18next.t('trace:steps.ask.viaDialog') }]] as [string, Part[]]] : []),
+        [i18next.t('trace:steps.kv.waited'), [{ t: formatMs(wait) }]]],
     });
   }
   subs.sort((a, b) => a.t0 - b.t0);
@@ -223,21 +237,24 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const toolN = subs.filter((s) => s.icon === 'tool').length;
     const askN = subs.filter((s) => s.icon === 'shield').length;
     const sum: Part[] = failed
-      ? [{ t: '模型未返回结果' }, ...(stop ? [d(' │ '), m(stop)] : [])]
+      ? [{ t: i18next.t('trace:steps.model.noResult') }, ...(stop ? [d(' │ '), m(stop)] : [])]
       : open && !fin
-        ? [{ t: '推理中' }, ...(toolN ? [d(` │ 已调用工具 ${toolN} 次`)] : [])]
-        : [{ t: toolN ? `调用工具 ${toolN} 次` : '生成回复' }, ...(askN ? [d(` │ ${askN} 次请求用户确认`)] : toolN ? [] : [d(' │ 未调用工具')]), ...(stop ? [d(' │ 结束原因：'), m(stop)] : [])];
+        ? [{ t: i18next.t('trace:steps.model.reasoning') }, ...(toolN ? [d(` │ ${i18next.t('trace:steps.model.toolsCalledSoFar', { count: toolN })}`)] : [])]
+        : [{ t: toolN ? i18next.t('trace:steps.model.toolsCalled', { count: toolN }) : i18next.t('trace:steps.model.reply') },
+          ...(askN ? [d(` │ ${i18next.t('trace:steps.model.asks', { count: askN })}`)] : toolN ? [] : [d(` │ ${i18next.t('trace:steps.model.noTools')}`)]),
+          ...(stop ? [d(` │ ${i18next.t('trace:steps.model.stopLead')}`), m(stop)] : [])];
     const tin = num(fin?.e.attrs.input_tokens), tout = num(fin?.e.attrs.output_tokens);
     const cache = num(fin?.e.attrs.cache_read_tokens) ?? num(fin?.e.attrs.cached_tokens);
     const cost = num(fin?.e.attrs.cost_usd);
+    const n = (v: number) => v.toLocaleString(intlLocale());
     const kv: Step['kv'] = [];
-    if (name) kv.push(['模型', [{ t: name }]]);
-    if (tin != null) kv.push(['token', [{ t: `入 ${tin.toLocaleString('en-US')} │ 出 ${(tout ?? 0).toLocaleString('en-US')}` }, ...(cache != null ? [d(` │ 缓存 ${cache.toLocaleString('en-US')}`)] : [])]]);
-    if (stop) kv.push(['结束原因', [m(stop)]]);
-    if (firstTok) kv.push(['首字', [{ t: formatMs(firstTok.at) }]]);
-    kv.push(['花费', [{ t: cost == null ? '—' : `$${cost.toFixed(3)}` }]]);
+    if (name) kv.push([i18next.t('trace:steps.kv.model'), [{ t: name }]]);
+    if (tin != null) kv.push(['token', [{ t: i18next.t('trace:steps.model.tokens', { in: n(tin), out: n(tout ?? 0) }) }, ...(cache != null ? [d(` │ ${i18next.t('trace:steps.model.cache', { n: n(cache) })}`)] : [])]]);
+    if (stop) kv.push([i18next.t('trace:steps.kv.stop'), [m(stop)]]);
+    if (firstTok) kv.push([i18next.t('trace:steps.kv.firstToken'), [{ t: formatMs(firstTok.at) }]]);
+    kv.push([i18next.t('trace:steps.kv.cost'), [{ t: cost == null ? '—' : `$${cost.toFixed(3)}` }]]);
     steps.push({
-      id: 'model', icon: 'kernel', name: '推理', sub: false, t0, dur: Math.max(0, end - t0), st: failed ? 'fail' : open && !fin ? 'run' : 'ok', sum, kv,
+      id: 'model', icon: 'kernel', name: i18next.t('trace:steps.name.model'), sub: false, t0, dur: Math.max(0, end - t0), st: failed ? 'fail' : open && !fin ? 'run' : 'ok', sum, kv,
       ...(firstTok ? { ttft: firstTok.at } : {}),
     });
     steps.push(...subs);
@@ -248,9 +265,9 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const s = span(said)!;
     const text = said.map((x) => textOf(x.e)).find((t) => t !== null) ?? null;
     steps.push({
-      id: 'line', icon: 'say', name: '回复', sub: false, t0: s.t0, dur: s.end - s.t0, st: 'ok',
-      sum: text ? [{ t: lines(text)[0] ?? '' }] : [d('已生成回复（未保留正文）')], kv: [],
-      ...(text ? { raw: { label: '回复全文', lines: lines(text) } } : {}),
+      id: 'line', icon: 'say', name: i18next.t('trace:steps.name.line'), sub: false, t0: s.t0, dur: s.end - s.t0, st: 'ok',
+      sum: text ? [{ t: lines(text)[0] ?? '' }] : [d(i18next.t('trace:steps.lineNoText'))], kv: [],
+      ...(text ? { raw: { label: i18next.t('trace:steps.lineRaw'), lines: lines(text) } } : {}),
     });
   }
 
@@ -264,11 +281,12 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const ended = first('playback.ended');
     const failed = voice.some((x) => x.e.status === 'failed');
     steps.push({
-      id: 'tts', icon: 'voice', name: '语音', sub: false, t0: s.t0, dur: s.end - s.t0, st: failed ? 'fail' : cut ? 'cut' : 'ok',
+      id: 'tts', icon: 'voice', name: i18next.t('trace:steps.name.tts'), sub: false, t0: s.t0, dur: s.end - s.t0, st: failed ? 'fail' : cut ? 'cut' : 'ok',
       sum: [
-        ...(audio && req ? [{ t: '首段音频 ' }, { t: formatMs(audio.at - req.at), k: 'b' as const }] : [{ t: '已请求语音' }]),
-        d(cut ? ` │ 播放中断：${str(cut.e.attrs.reason) ?? ''}` : ended ? ' │ 播放完成' : open ? ' │ 播放中' : ' │ 未收到播放完成回执'),
-        ...(degraded ? [d(` │ ${str(degraded.e.attrs.reason) ?? '已降级'}`)] : []),
+        ...(audio && req ? rich(i18next.t('trace:steps.tts.firstAudio', { ms: formatMs(audio.at - req.at) })) : [{ t: i18next.t('trace:steps.tts.requested') }]),
+        d(` │ ${cut ? i18next.t('trace:steps.tts.cut', { reason: str(cut.e.attrs.reason) ?? '' }) : ended ? i18next.t('trace:steps.tts.ended')
+          : open ? i18next.t('trace:steps.tts.playing') : i18next.t('trace:steps.tts.noEnd')}`),
+        ...(degraded ? [d(` │ ${str(degraded.e.attrs.reason) ?? i18next.t('trace:steps.tts.degraded')}`)] : []),
       ],
       kv: [],
     });
@@ -283,8 +301,8 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const phase = str(receipt?.e.attrs.phase);
     const bad = phase === 'rejected' || phase === 'blocked' || moved.some((x) => x.e.status === 'failed');
     steps.push({
-      id: 'motion', icon: 'motion', name: '动作', sub: false, t0: s.t0, dur: s.end - s.t0, st: bad ? 'fail' : phase === 'cancelled' || phase === 'interrupted' ? 'cut' : 'ok',
-      sum: [...(clip ? [m(clip)] : kind ? [m(kind)] : [{ t: '动作' }]), ...(phase ? [d(` │ ${PHASE[phase] ?? phase}`)] : []), ...(str(receipt?.e.attrs.reason) ? [d(` │ ${str(receipt!.e.attrs.reason)}`)] : [])],
+      id: 'motion', icon: 'motion', name: i18next.t('trace:steps.name.motion'), sub: false, t0: s.t0, dur: s.end - s.t0, st: bad ? 'fail' : phase === 'cancelled' || phase === 'interrupted' ? 'cut' : 'ok',
+      sum: [...(clip ? [m(clip)] : kind ? [m(kind)] : [{ t: i18next.t('trace:steps.name.motion') }]), ...(phase ? [d(` │ ${isIn(PHASE, phase) ? i18next.t(`trace:steps.phase.${phase}`) : phase}`)] : []), ...(str(receipt?.e.attrs.reason) ? [d(` │ ${str(receipt!.e.attrs.reason)}`)] : [])],
       kv: [],
     });
   }
@@ -305,7 +323,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
   };
 }
 
-const PHASE: Readonly<Record<string, string>> = { accepted: '宿主已接受', running: '执行中', completed: '宿主已完成', cancelled: '已取消', interrupted: '已中断', rejected: '宿主已拒绝', blocked: '无法执行' };
+const PHASE = ['accepted', 'running', 'completed', 'cancelled', 'interrupted', 'rejected', 'blocked'] as const;
 
 /** The longest top-level step that did not fail (not 收到): drawn in the accent colour. */
 export const longestOf = (steps: readonly Step[]) => steps.filter((s) => !s.sub && s.st !== 'fail' && s.id !== 'in').reduce<Step | null>((a, s) => (!a || s.dur > a.dur ? s : a), null);

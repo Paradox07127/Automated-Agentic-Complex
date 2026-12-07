@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import type { ChartStatus } from '../../charts';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
 import { Btn, Empty, Menu, type MenuItem, SearchField, Skel } from '../../ui';
 import { GameSeg, StatusLamp } from '../../ui/game';
-import { clockOf, groupOf, hourOf, inFilter, LAMP, no4, type ResFilter, SHAPE_LABEL, shapeOf, SRC_GROUPS, srcLabel, type SrcGroup } from './data';
+import { clockOf, groupOf, hourOf, inFilter, LAMP, no4, type ResFilter, shapeLabel, shapeOf, SRC_GROUPS, srcGroupLabel, srcLabel, type SrcGroup } from './data';
 import s from './List.module.css';
 
 const PAGE = 40;
-const RES: ReadonlyArray<[ResFilter, string]> = [['all', '全部'], ['fail', '失败'], ['cut', '中断'], ['live', '执行中']];
+const RES: readonly ResFilter[] = ['all', 'fail', 'cut', 'live'];
 
 export interface TurnListProps {
   rows: WireTraceTurn[];
@@ -38,6 +39,7 @@ export function visibleTurns(rows: readonly WireTraceTurn[], noOf: ReadonlyMap<s
 }
 
 export function TurnList({ rows, noOf, sel, st, stoppedAt, q, group, res, searchRef, onQ, onGroup, onRes, onPick, onRetry, onChat }: TurnListProps) {
+  const { t } = useTranslation(['trace', 'common']);
   const [shown, setShown] = useState(PAGE);
   const scroll = useRef<HTMLDivElement>(null);
   const list = visibleTurns(rows, noOf, q, group, res);
@@ -52,14 +54,14 @@ export function TurnList({ rows, noOf, sel, st, stoppedAt, q, group, res, search
     body = (
       <Empty
         size="compact"
-        title="无法读取对话轮次"
-        desc={`后台服务已断开${stoppedAt ? `，列表停于 ${stoppedAt}` : ''}。`}
-        action={<Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>重试</Btn>}
+        title={t('list.readFailed')}
+        desc={stoppedAt ? t('list.agentdDownAt', { at: stoppedAt }) : t('list.agentdDown')}
+        action={<Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{t('common:actions.retry')}</Btn>}
       />
     );
-  else if (rows.length === 0) body = <Empty size="compact" title="近 24 小时无对话轮次" action={<Btn variant="secondary" size="sm" icon="send" onClick={onChat}>前往对话</Btn>} />;
+  else if (rows.length === 0) body = <Empty size="compact" title={t('list.none')} action={<Btn variant="secondary" size="sm" icon="send" onClick={onChat}>{t('list.toChat')}</Btn>} />;
   else if (list.length === 0)
-    body = <Empty size="compact" title="无符合条件的轮次" action={<Btn variant="secondary" size="sm" onClick={() => (onQ(''), onGroup('all'), onRes('all'))}>显示全部</Btn>} />;
+    body = <Empty size="compact" title={t('list.noMatch')} action={<Btn variant="secondary" size="sm" onClick={() => (onQ(''), onGroup('all'), onRes('all'))}>{t('list.showAll')}</Btn>} />;
   else {
     const out: ReactNode[] = [];
     let hour = '';
@@ -72,7 +74,7 @@ export function TurnList({ rows, noOf, sel, st, stoppedAt, q, group, res, search
         const bad = inHour.filter((x) => shapeOf(x) === 'fail').length;
         out.push(
           <div key={`h${h}`} className={s.hsep} role="presentation">
-            {h} │ {inHour.length} 轮{bad > 0 && <b> │ 失败 {bad}</b>}
+            {h} │ {t('list.hourTurns', { count: inHour.length })}{bad > 0 && <b> │ {t('list.hourFailed', { count: bad })}</b>}
           </div>,
         );
       }
@@ -85,7 +87,7 @@ export function TurnList({ rows, noOf, sel, st, stoppedAt, q, group, res, search
           <span className={s.h}>{title ?? <span className={s.src}>{src}</span>}</span>
           <span className={s.m}>{[clockOf(at), title ? src : null, formatMs(r.duration_ms)].filter(Boolean).join(' │ ')}</span>
           <span data-sign="" data-s={shape}>
-            <StatusLamp state={LAMP[shape]} label={SHAPE_LABEL[shape]} />
+            <StatusLamp state={LAMP[shape]} label={shapeLabel(shape)} />
           </span>
           <span className={s.no} aria-hidden="true">
             {no4(no)}
@@ -97,27 +99,27 @@ export function TurnList({ rows, noOf, sel, st, stoppedAt, q, group, res, search
       out.push(
         <span key="more" className={s.more}>
           <Btn variant="text" size="sm" onClick={() => setShown(shown + PAGE)}>
-            再往前 {Math.min(PAGE, list.length - shown)} 轮 │ 共 {list.length}
+            {t('list.more', { count: Math.min(PAGE, list.length - shown), total: list.length })}
           </Btn>
         </span>,
       );
     body = out;
   }
   return (
-    <section className={s.lp} aria-label="轮次列表">
+    <section className={s.lp} aria-label={t('list.label')}>
       <div className={s.head}>
-        <SearchField value={q} label="搜索轮次" placeholder="起始文本或轮次号" inputRef={searchRef} shortcut={keyText('⌘F')} onChange={onQ} onSubmit={() => list[0] && onPick(list[0].turn_id)} />
+        <SearchField value={q} label={t('list.search')} placeholder={t('list.searchHint')} inputRef={searchRef} shortcut={keyText('⌘F')} onChange={onQ} onSubmit={() => list[0] && onPick(list[0].turn_id)} />
         <Menu
-          label={SRC_GROUPS.find(([id]) => id === group)?.[1] ?? '全部来源'}
+          label={srcGroupLabel(group)}
           align="right"
           narrowed={group !== 'all'}
-          items={[{ kind: 'head', label: '按来源' }, ...SRC_GROUPS.map(([id, label]): MenuItem => ({ kind: 'item', label, radio: true, checked: id === group, onSelect: () => onGroup(id) }))]}
+          items={[{ kind: 'head', label: t('list.bySource') }, ...SRC_GROUPS.map((id): MenuItem => ({ kind: 'item', label: srcGroupLabel(id), radio: true, checked: id === group, onSelect: () => onGroup(id) }))]}
         />
       </div>
       <div className={s.fil} hidden={st !== 'ok' || rows.length === 0}>
-        <GameSeg label="按结果筛选" value={res} options={RES.map(([f, label]) => ({ value: f, label: `${label} ${count(f)}` }))} onChange={(v) => onRes(v as ResFilter)} />
+        <GameSeg label={t('list.byResult')} value={res} options={RES.map((f) => ({ value: f, label: `${t(`list.res.${f}`)} ${count(f)}` }))} onChange={(v) => onRes(v as ResFilter)} />
       </div>
-      <div ref={scroll} className={s.scroll} role="listbox" aria-label="近 24 小时的轮次">
+      <div ref={scroll} className={s.scroll} role="listbox" aria-label={t('list.recent')}>
         {body}
       </div>
     </section>

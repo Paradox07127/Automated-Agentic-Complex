@@ -2,7 +2,8 @@
 import type { AppInfo } from '../../bridge/appInfo';
 import type { LogLine } from '../../bridge/logs';
 import { isoWithOffset } from '../../domain/units';
-import { LEVEL_NAME, LOG_NAME } from './useLogs';
+import i18next from '../../i18n';
+import { levelName, logName } from './useLogs';
 
 const CODE = /\b(?:error_code|code)=([^\s,;)]+)|"code":\s*"([^"]+)"/;
 const ID = /\b(turn_id|trace_id)=([\w-]+)/;
@@ -13,7 +14,7 @@ const buildOf = (i: AppInfo) => (i.source === 'dev' ? `dev ${i.devCommit.slice(0
 export function logReport(lines: readonly LogLine[], info: AppInfo | null): string {
   const out: string[] = [];
   if (info) out.push(`Agentic Complex ${info.version} │ ${buildOf(info)} │ ${info.os}`);
-  out.push(`日志 ${lines.length} 条`);
+  out.push(i18next.t('trace:logs.reportHead', { count: lines.length }));
   let no = 0;
   for (let i = 0; i < lines.length; i += 1) {
     const l = lines[i]!;
@@ -26,7 +27,7 @@ export function logReport(lines: readonly LogLine[], info: AppInfo | null): stri
     const id = ID.exec(all);
     out.push(
       '',
-      `#${no} ${l.at != null ? isoWithOffset(l.at) : '—'} │ ${LEVEL_NAME[l.level]} │ ${LOG_NAME[l.source]} (${l.source})${times > 1 ? ` │ ×${times}` : ''}`,
+      `#${no} ${l.at != null ? isoWithOffset(l.at) : '—'} │ ${levelName(l.level)} │ ${logName(l.source)} (${l.source})${times > 1 ? ` │ ×${times}` : ''}`,
       l.text,
       ...l.more,
       ...(code ? [`code: ${code[1] ?? code[2]}`] : []),

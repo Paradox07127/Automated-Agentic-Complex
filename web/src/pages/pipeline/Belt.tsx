@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { BeltTone } from './model';
 import styles from './Belt.module.css';
 
@@ -22,15 +23,16 @@ export function Belt({ label, flow, tone }: BeltProps) {
 
 /** 合流带：上道从「理解」来（观察记录），下道从「对话、任务结果」来源牌出发，两道都进整理。 */
 export function MergeBelt({ flow, tone }: Omit<BeltProps, 'label'>) {
+  const { t } = useTranslation('pipeline');
   return (
     <span className={styles.merge}>
       <span className={styles.lane} data-at="up">
-        <Belt label="观察记录" flow={flow} tone={tone} />
+        <Belt label={t('line.belt.observations')} flow={flow} tone={tone} />
       </span>
       <span className={styles.lane} data-at="low">
         <Belt flow={flow} tone={tone} />
       </span>
-      <span className={styles.src}>对话、任务结果</span>
+      <span className={styles.src}>{t('line.belt.chatsAndTasks')}</span>
     </span>
   );
 }

@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ChartStatus } from '../../charts';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
 import { Btn, Empty, Fold, SecHead, Skel } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
-import { clockOf, dayOf, fmtK, LAMP, SHAPE_LABEL, shapeOf, srcLabel } from './data';
+import { clockOf, dayOf, fmtK, LAMP, shapeLabel, shapeOf, srcLabel } from './data';
 import { StepRows } from './StepRows';
 import { longestOf, type Turn } from './steps';
 import type { Seq } from './useLogs';
-import { LOG_NAME } from './useLogs';
+import { logName } from './useLogs';
 import cd from './Card.module.css';
 import d from './Detail.module.css';
 import rw from './Raw.module.css';
@@ -105,11 +106,12 @@ function Head({ row, no, shape, title, sub }: { row: WireTraceTurn | null; no: n
 }
 
 export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, onRetry, onOpenChat, onLogs, onCopy }: TurnDetailProps) {
+  const { t: tr } = useTranslation(['trace', 'common']);
   const shape = row ? shapeOf(row) : null;
   if (!row || !turn || st !== 'ok') {
-    const msg = st === 'error' ? '无法读取该轮次' : emptyText;
+    const msg = st === 'error' ? tr('detail.readFailed') : emptyText;
     return (
-      <GameFrame label="本轮详情">
+      <GameFrame label={tr('detail.label')}>
         <div className={d.dt}>
           <Head row={row} no={no} title={row?.head ?? ''} />
           <div className={d.scroll}>
@@ -121,9 +123,9 @@ export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, o
                 title={msg}
                 action={
                   st === 'error' ? (
-                    <Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>重试</Btn>
+                    <Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{tr('common:actions.retry')}</Btn>
                   ) : row && onOpenChat ? (
-                    <Btn variant="secondary" size="sm" icon="ext" onClick={onOpenChat}>在对话中打开</Btn>
+                    <Btn variant="secondary" size="sm" icon="ext" onClick={onOpenChat}>{tr('detail.openInChat')}</Btn>
                   ) : undefined
                 }
               />
@@ -140,93 +142,93 @@ export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, o
   const relatedBlock: ReactNode =
     related.length > 0 ? (
       <div className={cd.related}>
-        <span>本轮前后日志 │ {related.length} 行</span>
+        <span>{tr('detail.related', { count: related.length })}</span>
         {related.map((l) => (
           <div key={l.key} className={cd.rl} data-l={l.level}>
             <span>{l.at != null ? clockOf(l.at, true) : '—'}</span>
-            <span>{LOG_NAME[l.source]}</span>
+            <span>{logName(l.source)}</span>
             <span title={l.text}>{l.text}</span>
           </div>
         ))}
         <span>
-          <Btn variant="text" size="sm" onClick={onLogs}>在日志中查看本轮上下文 ›</Btn>
+          <Btn variant="text" size="sm" onClick={onLogs}>{tr('detail.relatedMore')}</Btn>
         </span>
       </div>
     ) : null;
   const failed = turn.steps.some((x) => x.st === 'fail');
   return (
-    <GameFrame label="本轮详情">
+    <GameFrame label={tr('detail.label')}>
       <div className={d.dt}>
-        <Head row={row} no={no} shape={shape} title={title} sub={<>{convTitle ? `对话「${convTitle}」 │ ` : ''}trace {row.trace_id.slice(0, 8)}…</>} />
+        <Head row={row} no={no} shape={shape} title={title} sub={<>{convTitle ? `${tr('detail.conv', { title: convTitle })} │ ` : ''}trace {row.trace_id.slice(0, 8)}…</>} />
         <div className={d.scroll} key={row.turn_id}>
           <div className={d.metar}>
             <span className={d.ctag}>{srcLabel(row.source)}</span>
             <span className={d.when}>
               &lt; {dayOf(start)} {clockOf(start)} &gt;
             </span>
-            {shape && <StatusLamp state={LAMP[shape]} label={SHAPE_LABEL[shape]} />}
+            {shape && <StatusLamp state={LAMP[shape]} label={shapeLabel(shape)} />}
             {turn.code && <span className={`${t.mono} ${d.code}`}>{turn.code}</span>}
             <span className={d.sp} />
             {onOpenChat && (
               <Btn variant="secondary" size="sm" icon="ext" onClick={onOpenChat}>
-                在对话中打开
+                {tr('detail.openInChat')}
               </Btn>
             )}
           </div>
           <div className={d.rband}>
             <div className={d.ro} data-k={shape === 'fail' ? 'bad' : undefined}>
               <b>{shape === 'run' ? `${formatMs(row.duration_ms)}…` : unit(formatMs(row.duration_ms))}</b>
-              <span>用时</span>
+              <span>{tr('detail.duration')}</span>
             </div>
             <div className={d.ro}>
               <b>{turn.ttft != null ? unit(formatMs(turn.ttft)) : '—'}</b>
-              <span>首字</span>
+              <span>{tr('steps.kv.firstToken')}</span>
             </div>
             <div className={d.ro}>
               <b>{tok ? fmtK(tok.in + tok.out) : '—'}</b>
-              <span>{tok && tok.cache != null && tok.in > 0 ? `token │ 缓存 ${Math.round((tok.cache / tok.in) * 100)}%` : 'token'}</span>
+              <span>{tok && tok.cache != null && tok.in > 0 ? `token │ ${tr('detail.cacheShare', { pct: Math.round((tok.cache / tok.in) * 100) })}` : 'token'}</span>
             </div>
             <div className={d.ro}>
               <b>{turn.cost != null ? <><small>$</small>{turn.cost.toFixed(3)}</> : '—'}</b>
-              <span>花费</span>
+              <span>{tr('steps.kv.cost')}</span>
             </div>
             <div className={d.ro} data-k="txt">
-              <b>{turn.model ?? '未调用模型'}</b>
+              <b>{turn.model ?? tr('detail.noModel')}</b>
               <span>{[row.provider, row.account_label].filter(Boolean).join(' │ ') || '—'}</span>
             </div>
           </div>
-          <section className={cd.pn} aria-label="执行轨迹">
+          <section className={cd.pn} aria-label={tr('detail.steps')}>
             <SecHead
-              title="执行轨迹"
+              title={tr('detail.steps')}
               count={turn.steps.length}
               right={
                 <span className={cd.sub}>
                   {top && top.dur > 0 && (
                     <span className={cd.lg}>
                       <i aria-hidden="true" />
-                      最长：{top.name} {formatMs(top.dur)}
+                      {tr('detail.longest', { name: top.name, ms: formatMs(top.dur) })}
                     </span>
                   )}
                   {turn.ttft != null && (
                     <span className={cd.lg}>
                       <i data-d="" aria-hidden="true" />
-                      首字
+                      {tr('steps.kv.firstToken')}
                     </span>
                   )}
                 </span>
               }
             />
-            <StepRows turn={turn} related={relatedBlock} onCopy={(text) => onCopy(text, '已复制')} />
+            <StepRows turn={turn} related={relatedBlock} onCopy={(text) => onCopy(text, tr('detail.copied'))} />
           </section>
           {!failed && relatedBlock}
           <Fold
             id="raw-events"
-            label="原始事件"
+            label={tr('detail.rawEvents')}
             count={turn.events.length}
-            summary="含各进程回执"
+            summary={tr('detail.rawSummary')}
             right={
-              <Btn variant="text" size="sm" icon="copy" onClick={() => onCopy(JSON.stringify(turn.events.map(({ text: _text, ...e }) => blankHeads(e)), null, 2), '已复制这一轮的事件 JSON（不含原文）')}>
-                复制 JSON
+              <Btn variant="text" size="sm" icon="copy" onClick={() => onCopy(JSON.stringify(turn.events.map(({ text: _text, ...e }) => blankHeads(e)), null, 2), tr('detail.copiedJson'))}>
+                {tr('detail.copyJson')}
               </Btn>
             }
           >
@@ -235,9 +237,9 @@ export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, o
                 <thead>
                   <tr>
                     <th>+ms</th>
-                    <th>事件</th>
-                    <th>状态</th>
-                    <th>进程</th>
+                    <th>{tr('detail.col.event')}</th>
+                    <th>{tr('detail.col.status')}</th>
+                    <th>{tr('detail.col.process')}</th>
                   </tr>
                 </thead>
                 <tbody>

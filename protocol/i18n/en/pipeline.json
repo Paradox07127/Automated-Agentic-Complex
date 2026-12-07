@@ -1,0 +1,357 @@
+{
+  "codeParen": " ({{code}})",
+  "station": {
+    "obs": "Observe",
+    "interp": "Interpret",
+    "mem": "Consolidate",
+    "store": "Memory Store"
+  },
+  "purpose": {
+    "extract": "Background",
+    "chat": "In Chat",
+    "other": "Other"
+  },
+  "col": {
+    "time": "Time",
+    "duration": "Duration",
+    "result": "Result",
+    "purpose": "Purpose",
+    "model": "Model"
+  },
+  "read": {
+    "median": "Median Duration"
+  },
+  "labels": {
+    "runState": {
+      "running": "In Progress",
+      "completed": "Completed",
+      "committed": "Written",
+      "no_new_knowledge": "Nothing New",
+      "rejected": "Failed Validation",
+      "failed": "Failed",
+      "cancelled": "Canceled",
+      "interrupted": "Interrupted"
+    },
+    "otherState": "Other State",
+    "mode": {
+      "image": "Screenshot",
+      "text": "Window Text",
+      "ocr": "OCR"
+    },
+    "obsResult": {
+      "ready": "Succeeded",
+      "failed": "Failed",
+      "declined": "Declined",
+      "unavailable": "Unavailable",
+      "expired": "Expired",
+      "cancelled": "Canceled"
+    },
+    "obsReason": {
+      "blacklisted": "Excluded by the list",
+      "incognito": "Private/incognito window",
+      "budget": "Screenshot quota used up",
+      "timeout": "Timed out",
+      "paused": "Observation paused",
+      "secure_input": "A password is being typed",
+      "capture_failed": "Screenshot failed",
+      "permission_denied": "No screenshot permission",
+      "window_gone": "Window closed",
+      "vision_error": "Vision model error",
+      "policy_changed": "Privacy settings changed",
+      "turn_cancelled": "Turn canceled",
+      "deleted": "Deleted"
+    }
+  },
+  "model": {
+    "phase": {
+      "fail": "Error",
+      "wait": "Needs Review",
+      "unread": "Read Failed"
+    },
+    "why": {
+      "obsOff": "Observation off",
+      "pausedUntil": "Paused until {{time}}",
+      "quietUntil": "Do Not Disturb until {{time}}",
+      "meeting": "In a meeting",
+      "shotsUsedUp": "Screenshot quota used up",
+      "queued_one": "{{count}} request queued",
+      "queued_other": "{{count}} requests queued",
+      "interpFailed": "Interpretation failed",
+      "last": "Last at {{time}}",
+      "memPaused": "Memory paused",
+      "memStarted": "Consolidation started at {{time}}",
+      "memFailed": "Consolidation failed",
+      "entries_one": "{{count}} entry",
+      "entries_other": "{{count}} entries"
+    },
+    "line": {
+      "trouble_one": "{{count}} station: {{state}}",
+      "trouble_other": "{{count}} stations: {{state}}",
+      "ok": "All stations OK"
+    }
+  },
+  "detail": {
+    "desc": {
+      "obs": "Requests to observe screen images and window text; screenshots have a daily quota",
+      "interp": "Turns observations into guesses about the current activity and task; results go into this turn’s context and the observation log",
+      "mem": "Distills memories from chats, background task results and observation logs; checks for new sources about every 2 minutes",
+      "store": "Holds the memory entries written so far; manage, confirm and delete entries on the Memory page"
+    }
+  },
+  "line": {
+    "alert": "Station with an issue: {{name}}",
+    "title": "Pipeline",
+    "stations": "Stations",
+    "belt": {
+      "requests": "Requests",
+      "writes": "Writes",
+      "observations": "Observations",
+      "chatsAndTasks": "Chats, task results"
+    }
+  },
+  "store": {
+    "col": {
+      "src": "Source",
+      "share": "Share",
+      "n": "#"
+    },
+    "sparkLabel": "Added in 14 days: {{total}} in total, {{today}} today, at most {{max}} in a day",
+    "today": "Today",
+    "srcDesc": {
+      "asserted_by_user": "Stated by the user",
+      "observed_context": "Distilled from observations",
+      "confirmed_by_user": "Guess confirmed by the user",
+      "inferred_hypothesis": "System guess (needs review)"
+    },
+    "emptySource": "No memory entries in this category yet",
+    "bySource": "By Source",
+    "none": "No memory entries yet",
+    "added14": "Added in 14 Days",
+    "noneAdded": "No new memories in the last 14 days"
+  },
+  "obs": {
+    "on": "On",
+    "col": {
+      "mode": "Method",
+      "why": "Reason / Duration"
+    },
+    "now": "Now",
+    "otherMode": "Other",
+    "waiting": "Waiting",
+    "waited": "Waited {{ms}}",
+    "otherResult": "Other",
+    "otherReason": "Other reason",
+    "read": {
+      "left": "Screenshots Left Today",
+      "reserved": "Reserved (Pending)",
+      "released": "Released (Unused, Returned)",
+      "switch": "Observation"
+    },
+    "recent": "Recent Requests",
+    "recentTip": "The background service keeps only the latest records; details stay in memory and are cleared when the service restarts",
+    "none": "No observation requests yet",
+    "noneHint": "The switch and exclusion list are under “Observation Settings” in the bottom bar"
+  },
+  "obsRecord": {
+    "status": {
+      "pending": "Observing",
+      "ready": "Captured",
+      "declined": "Blocked",
+      "failed": "Failed",
+      "expired": "Timed Out",
+      "cancelled": "Canceled",
+      "unavailable": "Unavailable"
+    },
+    "code": {
+      "observation_not_found": "This observation was cleared from the background service’s memory",
+      "observation_unavailable": "The background service hasn’t turned on observation"
+    },
+    "ctx": {
+      "usableUnknown": "Usable in the current context when read",
+      "usableUsed": "Usable in the current context when read, used in the latest turn",
+      "usableUnused": "Usable in the current context when read, not used in the latest turn",
+      "unusableUnknown": "Not usable in the current context when read",
+      "unusableUsed": "Not usable in the current context when read, used in the latest turn",
+      "unusableUnused": "Not usable in the current context when read, not used in the latest turn"
+    },
+    "desc": {
+      "vision": "Below is a text description from the vision model; the original screenshot is not kept here",
+      "pending": "Observing, no result yet",
+      "none": "No vision description available"
+    },
+    "truncated": "…(only the first 4,000 characters are kept)",
+    "rawLabel": "Vision Description",
+    "kv": {
+      "source": "Source",
+      "requestedAt": "Requested",
+      "observedAt": "Observed",
+      "reason": "Reason",
+      "request": "Request"
+    },
+    "hidden": "Hidden or not visible",
+    "noResult": "No result"
+  },
+  "interp": {
+    "now": {
+      "focus": "Focus",
+      "focusLead": "Focus: ",
+      "minutes_one": "{{count}} min",
+      "minutes_other": "{{count}} min",
+      "noFocus": "No foreground activity",
+      "guess": "Guess",
+      "guessLead": "Guess: ",
+      "corrected": "Corrected",
+      "unsure": "Not sure yet",
+      "correct": "Correct",
+      "correctHead": "Correct the guess (used for one hour)",
+      "undoCorrect": "Undo Correction",
+      "task": "Task",
+      "taskLead": "Task: ",
+      "until": "until {{time}}",
+      "noTask": "No active guess",
+      "deny": "Deny",
+      "ctx": "Context",
+      "ctxLead": "This turn’s context: ",
+      "noCtx": "No context read this turn"
+    },
+    "col": {
+      "piece": "Episode"
+    },
+    "done": "Done",
+    "timeline": "Timeline",
+    "current": "Current Guess",
+    "recent": "Recent Records",
+    "none": "No interpretations yet today"
+  },
+  "mem": {
+    "op": {
+      "add": "Added",
+      "upd": "Updated",
+      "del": "Deleted"
+    },
+    "candidate": "Needs Review",
+    "was": "Was: {{text}}",
+    "col": {
+      "what": "What Was Written"
+    },
+    "log": "Consolidation Log",
+    "none": "No consolidation records yet",
+    "noneHint": "After a chat, the background service consolidates memory about every 2 minutes",
+    "toChat": "Go to Chat",
+    "read": {
+      "written": "Written Today (Added, Updated, Deleted)",
+      "failed": "Failed / Failed Validation",
+      "last": "Last Consolidation"
+    },
+    "logTip": "Generation records are kept for only 48 hours; after that only the receipts remain"
+  },
+  "sheet": {
+    "title": "Generation Record",
+    "code": {
+      "unknown_memory_run": "This generation record no longer exists",
+      "no_memory": "The background service hasn’t turned on memory"
+    },
+    "raw": {
+      "receipts": "[Receipts]",
+      "output": "[Visible Output]",
+      "request": "[Generation Request]",
+      "requestCut": "[Generation Request (Truncated)]"
+    },
+    "purpose": {
+      "memory_extract": "Memory distillation (background)",
+      "conversation": "Chat record"
+    },
+    "otherPurpose": "Other purpose",
+    "kv": {
+      "start": "Started",
+      "engine": "AI Engine",
+      "record": "Record"
+    },
+    "otherEngine": "Other AI engine",
+    "redacted": "Details were cleared ({{why}}); only the receipts remain.",
+    "redactedWhy": {
+      "expired": "older than 48 hours",
+      "context_revoked": "source permission revoked",
+      "scope_revoked": "data access revoked",
+      "context_changed": "privacy settings changed",
+      "memory_changed": "a linked memory was corrected or deleted",
+      "other": "retention period passed"
+    },
+    "userInput": "User’s Words This Turn",
+    "proposals": "Candidates",
+    "noProposals": "No candidates to record this time",
+    "proposal": "Candidate {{no}} │ {{op}}",
+    "op": {
+      "add": "Add",
+      "correct": "Correct",
+      "forget": "Delete",
+      "other": "Other action"
+    },
+    "evidence": "Source text: {{text}}",
+    "result": "Result: {{result}}",
+    "invalid": "Failed validation",
+    "outcome": {
+      "stored": "Written",
+      "candidate": "Needs review",
+      "corrected": "Corrected",
+      "forgotten": "Deleted",
+      "unchanged": "Already exists, unchanged",
+      "other": "Other result"
+    },
+    "rawSummary_one": "{{count}} receipt",
+    "rawSummary_other": "{{count}} receipts",
+    "rawSummaryWithRequest_one": "{{count}} receipt, with the generation request",
+    "rawSummaryWithRequest_other": "{{count}} receipts, with the generation request",
+    "rawLabel": "Raw Record"
+  },
+  "page": {
+    "other": "Other",
+    "listSep": ", ",
+    "obsDots_one": "Last {{count}}: {{list}}",
+    "obsDots_other": "Last {{count}}: {{list}}",
+    "card": {
+      "shotQuota": "Today’s screenshot quota",
+      "shotsRecent_one": "Screenshots today │ last {{count}}",
+      "shotsRecent_other": "Screenshots today │ last {{count}}",
+      "noRequests": "No requests yet",
+      "interpToday": "Interpreted Today",
+      "activity": "Current activity guess: <v>{{activity}}</v>",
+      "noGuess": "No guesses yet",
+      "memToday": "Batches Today",
+      "written_one": "Wrote <num>{{count}}</num> entry",
+      "written_other": "Wrote <num>{{count}}</num> entries",
+      "noNew": "Nothing new <num>{{n}}</num>",
+      "stored": "Stored Entries",
+      "addedToday": "Today <num>+{{n}}</num>",
+      "added14": "14 days <num>+{{n}}</num>",
+      "noMemory": "No memories yet"
+    },
+    "alert": {
+      "mem": "Consolidation failed: {{state}}",
+      "interp": "Interpretation failed: {{why}}",
+      "noReason": "no reason given",
+      "obs": "Screenshot quota used up; reading window text only for now"
+    },
+    "unread": {
+      "obs": "Can’t read the observation state",
+      "interp": "Can’t read interpretation records",
+      "mem": "Can’t read consolidation records",
+      "store": "Can’t read memory"
+    },
+    "obsSettings": "Observation Settings",
+    "review_one": "Review {{count}} Pending Entry",
+    "review_other": "Review {{count}} Pending Entries",
+    "viewProfile": "View Memory Profile",
+    "keys": {
+      "station": "Switch Station",
+      "row": "Select Row",
+      "open": "Expand / Open",
+      "tabs": "Switch Tabs",
+      "home": "Back to Home"
+    },
+    "since": "Since 00:00 today",
+    "live": "Live",
+    "offline": "Background service disconnected │ Pipeline data shows the cached state from before",
+    "stationDetail": "Station Details"
+  }
+}

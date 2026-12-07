@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { MemorySource } from '../../domain';
 import { Btn } from '../../ui';
 import { GameFrame, GameTable, type GameTableRow } from '../../ui/game';
@@ -5,23 +6,9 @@ import { md, SRC, SRC_ORDER, sum } from '../memory/model';
 import { None, Panel } from './Detail';
 import styles from './Views.module.css';
 
-/** Each source in a few words: who it came from. */
-const SRC_DESC: Readonly<Record<MemorySource, string>> = {
-  asserted_by_user: '用户直接陈述',
-  observed_context: '从观察记录整理',
-  confirmed_by_user: '经用户确认的推断',
-  inferred_hypothesis: '系统推断（待确认）',
-};
-
-const COLS = [
-  { key: 'src', label: '来源', width: 'minmax(0, 1fr)' },
-  { key: 'bar', label: '占比', width: 'minmax(100px, 1.3fr)' },
-  { key: 'n', label: '条', width: '36px' },
-  { key: 'pct', label: '%', width: '44px' },
-];
-
 /** 14 天新增：放大的火花线，今天的点是黄色。 */
 function Spark({ pts, since }: { pts: number[]; since: number }) {
+  const { t } = useTranslation('pipeline');
   const W = 100;
   const H = 56;
   const mx = Math.max(1, ...pts);
@@ -29,7 +16,7 @@ function Spark({ pts, since }: { pts: number[]; since: number }) {
   const d = pts.map((v, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * W).toFixed(2)} ${y(v).toFixed(2)}`).join('');
   const today = pts.at(-1) ?? 0;
   return (
-    <div className={styles.spark} role="img" aria-label={`14 天新增：共 ${sum(pts)} 条，今天 ${today} 条，单日最多 ${mx} 条`}>
+    <div className={styles.spark} role="img" aria-label={t('store.sparkLabel', { total: sum(pts), today, max: mx })}>
       <div className={styles.plot}>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           <path d={`${d}L${W} ${H}L0 ${H}Z`} className={styles.area} />
@@ -39,7 +26,7 @@ function Spark({ pts, since }: { pts: number[]; since: number }) {
       </div>
       <span className={`${styles.axis} num`} aria-hidden="true">
         <span>{md(since)}</span>
-        <span>今天</span>
+        <span>{t('store.today')}</span>
       </span>
     </div>
   );
@@ -58,6 +45,13 @@ export interface StoreViewProps {
 
 /** 记忆库：记忆从哪来（每一类能去记忆页看），14 天里每天写进来多少。 */
 export function StoreView({ bySource, added, since, selected, onSelect, onSource }: StoreViewProps) {
+  const { t } = useTranslation(['pipeline', 'common']);
+  const cols = [
+    { key: 'src', label: t('store.col.src'), width: 'minmax(0, 1fr)' },
+    { key: 'bar', label: t('store.col.share'), width: 'minmax(100px, 1.3fr)' },
+    { key: 'n', label: t('store.col.n'), width: '36px' },
+    { key: 'pct', label: '%', width: '44px' },
+  ];
   const total = sum(SRC_ORDER.map((s) => bySource[s]));
   const most = Math.max(1, ...SRC_ORDER.map((s) => bySource[s]));
   const rows: GameTableRow[] = SRC_ORDER.map((s) => ({
@@ -66,7 +60,7 @@ export function StoreView({ bySource, added, since, selected, onSelect, onSource
       src: (
         <span className={styles.src}>
           <b>{SRC[s].short}</b>
-          <span>{SRC_DESC[s]}</span>
+          <span>{t(`store.srcDesc.${s}`)}</span>
         </span>
       ),
       bar: (
@@ -78,18 +72,18 @@ export function StoreView({ bySource, added, since, selected, onSelect, onSource
       pct: <span className={`${styles.right} ${styles.dimText} num`}>{total ? Math.round((bySource[s] / total) * 100) : 0}%</span>,
     },
     end: (
-      <Btn size="sm" variant="ghost" disabled={bySource[s] === 0} disabledReason="该分类尚无记忆条目" onClick={() => onSource(SRC[s].key)}>
-        查看
+      <Btn size="sm" variant="ghost" disabled={bySource[s] === 0} disabledReason={t('store.emptySource')} onClick={() => onSource(SRC[s].key)}>
+        {t('common:actions.view')}
       </Btn>
     ),
   }));
   return (
     <div className={styles.cols}>
-      <Panel title="按来源" count={total} micro="BY SOURCE">
-        {total > 0 ? <GameTable label="按来源" columns={COLS} rows={rows} selected={selected} onSelect={onSelect} /> : <None title="尚无记忆条目" icon="hub" />}
+      <Panel title={t('store.bySource')} count={total} micro="BY SOURCE">
+        {total > 0 ? <GameTable label={t('store.bySource')} columns={cols} rows={rows} selected={selected} onSelect={onSelect} /> : <None title={t('store.none')} icon="hub" />}
       </Panel>
-      <GameFrame variant="chart" title="14 天新增" micro="ADDED / 14 DAYS" label="14 天新增">
-        <div className={styles.chart}>{sum(added) > 0 ? <Spark pts={added} since={since} /> : <None title="近 14 天无新增记忆" icon="hub" />}</div>
+      <GameFrame variant="chart" title={t('store.added14')} micro="ADDED / 14 DAYS" label={t('store.added14')}>
+        <div className={styles.chart}>{sum(added) > 0 ? <Spark pts={added} since={since} /> : <None title={t('store.noneAdded')} icon="hub" />}</div>
       </GameFrame>
     </div>
   );

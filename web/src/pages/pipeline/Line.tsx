@@ -1,19 +1,22 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { AlertTip, GameFrame, StationCard } from '../../ui/game';
 import { StateGlyph } from '../../ui/game/StateGlyph';
 import { stateVisual } from '../../domain/status';
+import i18next from '../../i18n';
 import { Belt, MergeBelt } from './Belt';
-import { belts, PHASE, type Phase, type StationId, type States } from './model';
+import { belts, phaseOf, type Phase, type StationId, type States } from './model';
 import { useNarrow } from './narrow';
 import styles from './Line.module.css';
 
-export const NAME: Readonly<Record<StationId, { no: string; micro: string; name: string; icon: IconName }>> = {
-  obs: { no: '01', micro: 'OBSERVE', name: '观察', icon: 'look' },
-  interp: { no: '02', micro: 'INTERPRET', name: '理解', icon: 'kernel' },
-  mem: { no: '03', micro: 'CONSOLIDATE', name: '整理', icon: 'data' },
-  store: { no: '04', micro: 'MEMORY', name: '记忆库', icon: 'hub' },
+export const NAME: Readonly<Record<StationId, { no: string; micro: string; icon: IconName }>> = {
+  obs: { no: '01', micro: 'OBSERVE', icon: 'look' },
+  interp: { no: '02', micro: 'INTERPRET', icon: 'kernel' },
+  mem: { no: '03', micro: 'CONSOLIDATE', icon: 'data' },
+  store: { no: '04', micro: 'MEMORY', icon: 'hub' },
 };
+export const stationName = (k: StationId) => i18next.t(`pipeline:station.${k}`);
 
 /** What a station card shows besides its name and state. */
 export interface CardRead {
@@ -49,8 +52,8 @@ function Legend() {
     <span className={styles.legend}>
       {LEGEND.map(([p, opt]) => (
         <span key={p} className={styles.sign} data-opt={opt || undefined}>
-          <StateGlyph shape={stateVisual(PHASE[p].key).shape} />
-          {PHASE[p].label}
+          <StateGlyph shape={stateVisual(phaseOf(p).key).shape} />
+          {phaseOf(p).label}
         </span>
       ))}
     </span>
@@ -59,6 +62,7 @@ function Legend() {
 
 /** 产线：观察 → 理解 → 整理 → 记忆库四个工位卡，中间是传送带；工位就是这页的选择器。 */
 export function Line({ states, cards, selected, onSelect, flow, stale, alert }: LineProps) {
+  const { t } = useTranslation('pipeline');
   const [b1, b2, b3] = belts(states, stale);
   const compact = useNarrow();
   const card = (k: StationId) => {
@@ -68,9 +72,10 @@ export function Line({ states, cards, selected, onSelect, flow, stale, alert }: 
         <StationCard
           tab
           {...NAME[k]}
+          name={stationName(k)}
           {...cards[k]}
-          state={PHASE[s.phase].key}
-          stateLabel={PHASE[s.phase].label}
+          state={phaseOf(s.phase).key}
+          stateLabel={phaseOf(s.phase).label}
           why={s.why ?? undefined}
           selected={selected === k}
           compact={compact}
@@ -78,7 +83,7 @@ export function Line({ states, cards, selected, onSelect, flow, stale, alert }: 
         />
         {alert?.at === k && (
           <span className={styles.alert} data-at={k}>
-            <AlertTip label={`异常工位：${NAME[k].name}`} pointAt={k === 'obs' ? '50cqw' : k === 'store' ? 'calc(100% - 50cqw)' : undefined} onClick={alert.onClick}>
+            <AlertTip label={t('line.alert', { name: stationName(k) })} pointAt={k === 'obs' ? '50cqw' : k === 'store' ? 'calc(100% - 50cqw)' : undefined} onClick={alert.onClick}>
               {alert.text}
             </AlertTip>
           </span>
@@ -87,19 +92,19 @@ export function Line({ states, cards, selected, onSelect, flow, stale, alert }: 
     );
   };
   return (
-    <GameFrame title="产线" micro="OBSERVE → MEMORY / TODAY" label="产线">
+    <GameFrame title={t('line.title')} micro="OBSERVE → MEMORY / TODAY" label={t('line.title')}>
       <div className={styles.frame}>
         <div className={styles.head}>
           <span className={styles.rule} aria-hidden="true" />
           <Legend />
         </div>
-        <div className={styles.row} role="tablist" aria-label="工位" data-stale={stale || undefined}>
+        <div className={styles.row} role="tablist" aria-label={t('line.stations')} data-stale={stale || undefined}>
           {card('obs')}
-          <Belt label="请求" flow={!stale && flow.obs} tone={b1} />
+          <Belt label={t('line.belt.requests')} flow={!stale && flow.obs} tone={b1} />
           {card('interp')}
           <MergeBelt flow={!stale && flow.mem} tone={b2} />
           {card('mem')}
-          <Belt label="写入" flow={false} tone={b3} />
+          <Belt label={t('line.belt.writes')} flow={false} tone={b3} />
           {card('store')}
         </div>
       </div>

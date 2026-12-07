@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trans, useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../bridge/agentd';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY, useDiagState } from '../../data/diag';
@@ -18,10 +19,10 @@ import { useActions } from '../observe/useActions';
 import { RUNS_KEY, useInterp, useRuns } from './data';
 import { DetailHead } from './Detail';
 import { InterpView } from './InterpView';
-import { OBS_RESULT, RUN_STATE } from './labels';
+import { obsResult, runState } from './labels';
 import { Line, type CardRead } from './Line';
 import { MemView } from './MemView';
-import { interpState, isStation, lineWord, memState, obsState, PHASE, STATIONS, storeState, troubled, type StationId, type StationState, type States } from './model';
+import { interpState, isStation, lineWord, memState, obsState, phaseOf, STATIONS, storeState, troubled, type StationId, type StationState, type States } from './model';
 import { ObsView } from './ObsView';
 import { RunSheet } from './RunSheet';
 import { StoreView } from './StoreView';
@@ -31,21 +32,17 @@ const DAY_MS = 86_400_000;
 const NO_DIAG: Partial<WireDiagState> = {};
 const offlineOf = (e: unknown) => e instanceof AgentdCallError && e.code === 'offline';
 
-const KEYS: KbdItem[] = [
-  { keys: ['←', '→'], label: '换工位' },
-  { keys: ['↑', '↓'], label: '选行' },
-  { keys: ['↵'], label: '展开 / 打开', more: true },
-  { keys: ['Q', 'E'], label: '切页签', more: true },
-  { keys: ['esc'], label: '回主页' },
-];
-
 /** The big number while a read is on its way. */
-const SKEL = <span className={styles.skel} role="img" aria-label="读取中"><SkelShapes shape="block" /></span>;
+function Skeleton() {
+  const { t } = useTranslation('common');
+  return <span className={styles.skel} role="img" aria-label={t('status.loading')}><SkelShapes shape="block" /></span>;
+}
 
 /** 最近 6 次观察的结果：实心成功、红失败、空心被挡。 */
 function ObsDots({ recent }: { recent: ReadonlyArray<{ request_id: string; state: string }> }) {
+  const { t } = useTranslation('pipeline');
   return (
-    <span className={styles.dots} aria-label={`最近 ${recent.length} 次：${recent.map((r) => OBS_RESULT[r.state]?.label ?? '其他').join('，')}`}>
+    <span className={styles.dots} aria-label={t('page.obsDots', { count: recent.length, list: recent.map((r) => obsResult(r.state)?.label ?? t('page.other')).join(t('page.listSep')) })}>
       {recent.map((r) => (
         <i key={r.request_id} data-r={r.state === 'ready' ? 'ok' : r.state === 'failed' ? 'fail' : 'skip'} />
       ))}
@@ -55,6 +52,7 @@ function ObsDots({ recent }: { recent: ReadonlyArray<{ request_id: string; state
 
 /** 记忆页的管线页签（开发者）：观察 → 理解 → 整理 → 记忆库四个工位排成一条线，选中一个看它的详情；Q / E 留给记忆页的页签。 */
 export function PipelineView() {
+  const { t } = useTranslation(['pipeline', 'common']);
   const { state } = useDemo();
   const params = usePageParams();
   const go = useGo();
@@ -115,77 +113,77 @@ export function PipelineView() {
   const active = facts?.filter((f) => !isCandidate(f)) ?? [];
   const added = added14(facts ?? [], now);
   const todayDone = today.filter((r) => r.state !== 'running');
-  const big = (v: number | undefined, k: StationId) => (v !== undefined ? v || '—' : states[k].phase === 'loading' ? SKEL : '—');
+  const big = (v: number | undefined, k: StationId) => (v !== undefined ? v || '—' : states[k].phase === 'loading' ? <Skeleton /> : '—');
+  const num = <b className="num" />;
   const cards: Record<StationId, CardRead> = {
     obs: {
       value: diagData ? (shots ? shots.used : '—') : big(undefined, 'obs'),
-      ...(shots ? { unit: `/${shots.limit}`, note: <LoadBar variant="port" fraction={shots.limit > 0 ? shots.used / shots.limit : 0} label="今天的截图额度" /> } : {}),
+      ...(shots ? { unit: `/${shots.limit}`, note: <LoadBar variant="port" fraction={shots.limit > 0 ? shots.used / shots.limit : 0} label={t('page.card.shotQuota')} /> } : {}),
       sub:
         recent.length > 0 ? (
           <>
-            <span>今天截图 │ 最近 {recent.slice(0, 6).length} 次</span>
+            <span>{t('page.card.shotsRecent', { count: recent.slice(0, 6).length })}</span>
             <ObsDots recent={recent.slice(0, 6)} />
           </>
         ) : diagData ? (
-          '尚无请求'
+          t('page.card.noRequests')
         ) : null,
     },
     interp: {
       value: big(interpData?.length, 'interp'),
-      note: '今日理解',
+      note: t('page.card.interpToday'),
       sub: nowData?.activity ? (
-        <>
-          推断当前活动：<b className={styles.subValue}>{nowData.activity.label}</b>
-        </>
+        <Trans t={t} i18nKey="page.card.activity" values={{ activity: nowData.activity.label }} components={{ v: <b className={styles.subValue} /> }} />
       ) : diagData ? (
-        '尚无推断'
+        t('page.card.noGuess')
       ) : null,
     },
     mem: {
       value: big(runData && todayDone.length, 'mem'),
-      note: '今日整理批次',
+      note: t('page.card.memToday'),
       sub:
         runData && runData.length > 0 ? (
           <>
             <span>
-              写入 <b className="num">{sum(today.map((r) => runs.digest.get(r.id)?.changes.length ?? 0))}</b> 条
+              <Trans t={t} i18nKey="page.card.written" count={sum(today.map((r) => runs.digest.get(r.id)?.changes.length ?? 0))} components={{ num }} />
             </span>
             <span>
-              无新增 <b className="num">{today.filter((r) => r.state === 'no_new_knowledge').length}</b>
+              <Trans t={t} i18nKey="page.card.noNew" values={{ n: today.filter((r) => r.state === 'no_new_knowledge').length }} components={{ num }} />
             </span>
           </>
         ) : runData ? (
-          '尚无整理记录'
+          t('mem.none')
         ) : null,
     },
     store: {
       value: big(facts && active.length, 'store'),
-      note: '已存储条目',
+      note: t('page.card.stored'),
       sub:
         facts && facts.length > 0 ? (
           <>
             <span>
-              今天 <b className="num">+{added.at(-1) ?? 0}</b>
+              <Trans t={t} i18nKey="page.card.addedToday" values={{ n: added.at(-1) ?? 0 }} components={{ num }} />
             </span>
             <span>
-              14 天 <b className="num">+{sum(added)}</b>
+              <Trans t={t} i18nKey="page.card.added14" values={{ n: sum(added) }} components={{ num }} />
             </span>
           </>
         ) : facts ? (
-          '尚无记忆'
+          t('page.card.noMemory')
         ) : null,
     },
   };
 
   const lastExtract = extract[0];
+  const lastCode = lastExtract ? runs.digest.get(lastExtract.id)?.code : null;
   const alert: { at: StationId; text: ReactNode; onClick: () => void } | null =
     trouble === 'mem' && lastExtract
       ? {
           at: 'mem',
           text: (
             <>
-              <span className="num">{formatClock(lastExtract.at)}</span> 整理失败：{RUN_STATE[lastExtract.state]}
-              {runs.digest.get(lastExtract.id)?.code ? `（${runs.digest.get(lastExtract.id)?.code}）` : ''}
+              <span className="num">{formatClock(lastExtract.at)}</span> {t('page.alert.mem', { state: runState(lastExtract.state) ?? '' })}
+              {lastCode ? t('codeParen', { code: lastCode }) : ''}
             </>
           ),
           onClick: () => {
@@ -199,13 +197,13 @@ export function PipelineView() {
             at: 'interp',
             text: (
               <>
-                <span className="num">{formatClock(interpData[0].at)}</span> 理解失败：{interpData[0].error ?? '未说明原因'}
+                <span className="num">{formatClock(interpData[0].at)}</span> {t('page.alert.interp', { why: interpData[0].error ?? t('page.alert.noReason') })}
               </>
             ),
             onClick: () => pick('interp'),
           }
         : trouble === 'obs'
-          ? { at: 'obs', text: '截图额度已用尽，当前仅读取窗口文本', onClick: () => pick('obs') }
+          ? { at: 'obs', text: t('page.alert.obs'), onClick: () => pick('obs') }
           : null;
 
   // Row ids of the open station, in table order, for ↑ / ↓.
@@ -264,7 +262,7 @@ export function PipelineView() {
   const detail = (): ReactNode => {
     const st = states[sel];
     if (st.phase === 'loading') return <Skel rows={5} />;
-    if (sel === 'obs') return diagData ? <ObsView diag={diagData} readAt={diag.dataUpdatedAt || now} now={now} selected={row} onSelect={setRow} /> : <Unread onRetry={retry} what="观察状态" />;
+    if (sel === 'obs') return diagData ? <ObsView diag={diagData} readAt={diag.dataUpdatedAt || now} now={now} selected={row} onSelect={setRow} /> : <Unread onRetry={retry} message={t('page.unread.obs')} />;
     if (sel === 'interp')
       return interpData ? (
         <InterpView
@@ -279,67 +277,74 @@ export function PipelineView() {
           onClear={act.clearItems}
         />
       ) : (
-        <Unread onRetry={retry} what="理解记录" />
+        <Unread onRetry={retry} message={t('page.unread.interp')} />
       );
     if (sel === 'mem')
       return runData ? (
         <MemView runs={runData} digest={runs.digest} today={today} picked={params.get('run')} selected={row} onSelect={setRow} onRecord={setSheet} onChat={() => go({ page: 'chat' })} />
       ) : (
-        <Unread onRetry={retry} what="整理记录" />
+        <Unread onRetry={retry} message={t('page.unread.mem')} />
       );
     return facts ? (
       <StoreView bySource={bySource} added={added} since={now - 13 * DAY_MS} selected={row} onSelect={setRow} onSource={(src) => go({ page: 'memory', view: 'about', src })} />
     ) : (
-      <Unread onRetry={retry} what="记忆" />
+      <Unread onRetry={retry} message={t('page.unread.store')} />
     );
   };
 
   const action =
     sel === 'obs' ? (
       <Btn variant="secondary" onClick={() => go({ page: 'settings', group: 'privacy' })}>
-        观察设置
+        {t('page.obsSettings')}
       </Btn>
     ) : sel === 'store' && candidates > 0 ? (
       <Btn variant="primary" onClick={() => go({ page: 'memory', view: 'about' })}>
-        处理 {candidates} 条待确认
+        {t('page.review', { count: candidates })}
       </Btn>
     ) : sel === 'mem' || sel === 'store' ? (
       <Btn variant="secondary" onClick={() => go({ page: 'memory', view: 'about' })}>
-        查看记忆档案
+        {t('page.viewProfile')}
       </Btn>
     ) : null;
+  const keys: KbdItem[] = [
+    { keys: ['←', '→'], label: t('page.keys.station') },
+    { keys: ['↑', '↓'], label: t('page.keys.row') },
+    { keys: ['↵'], label: t('page.keys.open'), more: true },
+    { keys: ['Q', 'E'], label: t('page.keys.tabs'), more: true },
+    { keys: ['esc'], label: t('page.keys.home') },
+  ];
 
   return (
     <div className={styles.page} data-view="pipeline" data-state={state ?? 'ok'}>
       <PageHeaderSlot
         right={
           <span className={styles.reads}>
-            <span data-fold="1">今日 00:00 起</span>
+            <span data-fold="1">{t('page.since')}</span>
             {word && (
               <>
                 <i className={styles.sl} data-fold="1" aria-hidden="true" />
                 <span className={styles.word} data-phase={word.phase} role="status">
-                  <StateGlyph shape={word.phase === 'ok' ? 'check' : stateVisual(PHASE[word.phase].key).shape} />
+                  <StateGlyph shape={word.phase === 'ok' ? 'check' : stateVisual(phaseOf(word.phase).key).shape} />
                   {word.text}
                 </span>
               </>
             )}
-            <StatusLamp state={offline ? 'broken' : 'ok'} label={offline ? '已断开' : '实时'} onDark />
+            <StatusLamp state={offline ? 'broken' : 'ok'} label={offline ? t('common:status.disconnected') : t('page.live')} onDark />
           </span>
         }
       />
       <BottomBarSlot
         lead={
           <span aria-hidden="true">
-            <Kbd variant="bar" held items={KEYS.map((it) => ({ ...it, keys: it.keys.map((k) => keyText(k)) }))} />
+            <Kbd variant="bar" held items={keys.map((it) => ({ ...it, keys: it.keys.map((k) => keyText(k)) }))} />
           </span>
         }
         actions={action}
       />
-      {offline && <ErrBar message="后台服务已断开 │ 管线数据显示断开前缓存状态" staleAt={diag.dataUpdatedAt || undefined} onRetry={retry} />}
+      {offline && <ErrBar message={t('page.offline')} staleAt={diag.dataUpdatedAt || undefined} onRetry={retry} />}
       <Line states={states} cards={cards} selected={sel} onSelect={pick} flow={{ obs: (diagData?.observation?.pending?.length ?? 0) > 0, mem: lastExtract?.state === 'running' }} stale={offline} alert={alert} />
       <div className={styles.detail}>
-        <GameFrame label="工位详情">
+        <GameFrame label={t('page.stationDetail')}>
           <div className={styles.dt}>
             <DetailHead k={sel} state={states[sel]} />
             <div key={sel} ref={detailRef} className={styles.scroll} data-station={sel}>
@@ -353,6 +358,6 @@ export function PipelineView() {
   );
 }
 
-function Unread({ what, onRetry }: { what: string; onRetry: () => void }) {
-  return <ErrBar message={`无法读取${what}`} onRetry={onRetry} />;
+function Unread({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return <ErrBar message={message} onRetry={onRetry} />;
 }

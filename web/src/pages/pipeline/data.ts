@@ -4,6 +4,7 @@ import { get, seg } from '../../bridge/agentd';
 import { useEpisodes } from '../../data/episodes';
 import { fromSummaryRun, type SummaryRun, type WireSummaryRun } from '../../domain';
 import { secToMs } from '../../domain/units';
+import i18next from '../../i18n';
 
 /** One interpretation run, with the episode it produced read as 「应用 · 标题」. */
 export interface InterpRun extends SummaryRun {
@@ -53,7 +54,7 @@ interface WireRunDetail extends WireRun {
 /** 用途：后台整理（memory_pipeline.py）或对话中（这一轮对话里写的）。 */
 export type Purpose = 'extract' | 'chat' | 'other';
 const PURPOSE: Readonly<Record<string, Purpose>> = { memory_extract: 'extract', conversation: 'chat' };
-export const PURPOSE_LABEL: Readonly<Record<Purpose, string>> = { extract: '后台整理', chat: '对话中', other: '其他' };
+export const purposeLabel = (p: Purpose) => i18next.t(`pipeline:purpose.${p}`);
 
 export interface Run {
   id: string;

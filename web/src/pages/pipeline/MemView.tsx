@@ -1,23 +1,15 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
 import { Btn } from '../../ui';
 import { GameTable, StatusLamp, type GameTableRow } from '../../ui/game';
-import { PURPOSE_LABEL, type Change, type Digest, type Run } from './data';
+import { purposeLabel, type Change, type Digest, type Run } from './data';
 import { None, Panel, Reads } from './Detail';
-import { isBad, RUN_STATE, runLamp } from './labels';
+import { isBad, runLamp, runState } from './labels';
 import { median } from './model';
 import styles from './Views.module.css';
 
-const COLS = [
-  { key: 'at', label: '时间', width: '52px' },
-  { key: 'use', label: '用途', width: '68px' },
-  { key: 'res', label: '结果', width: '108px' },
-  { key: 'what', label: '写了什么', width: 'minmax(0, 1fr)' },
-  { key: 'ms', label: '用时', width: '56px', opt: true },
-  { key: 'model', label: '模型', width: 'minmax(80px, 0.5fr)', opt: true },
-];
-
-const SYM: Readonly<Record<Change['op'], [string, string]>> = { add: ['+', '新增'], upd: ['~', '更新'], del: ['−', '删除'] };
+const SYM: Readonly<Record<Change['op'], string>> = { add: '+', upd: '~', del: '−' };
 
 export const countOps = (xs: readonly Change[]) => ({
   add: xs.filter((x) => x.op === 'add').length,
@@ -29,10 +21,11 @@ export const countOps = (xs: readonly Change[]) => ({
 const opsText = (n: ReturnType<typeof countOps>) =>
   (['add', 'upd', 'del'] as const)
     .filter((op) => n[op] > 0)
-    .map((op) => `${SYM[op][0]}${n[op]}`)
+    .map((op) => `${SYM[op]}${n[op]}`)
     .join(' ');
 
 function Ops({ changes }: { changes: readonly Change[] }) {
+  const { t } = useTranslation('pipeline');
   const n = countOps(changes);
   return (
     <span className={styles.ops}>
@@ -41,10 +34,10 @@ function Ops({ changes }: { changes: readonly Change[] }) {
         .map((op) => (
           <span key={op}>
             <b className="num">
-              {SYM[op][0]}
+              {SYM[op]}
               {n[op]}
             </b>
-            {SYM[op][1]}
+            {t(`mem.op.${op}`)}
           </span>
         ))}
     </span>
@@ -53,17 +46,18 @@ function Ops({ changes }: { changes: readonly Change[] }) {
 
 /** 一批写进了什么：+ 新增 / ~ 更新 / − 删除，内容，原来的写法，等你确认的标出来。 */
 function Changes({ changes }: { changes: readonly Change[] }) {
+  const { t } = useTranslation('pipeline');
   return (
     <div className={styles.changes}>
       {changes.map((c, i) => (
         <div key={i} className={styles.change} data-op={c.op}>
           <span className={styles.op}>
-            <b aria-hidden="true">{SYM[c.op][0]}</b>
-            {SYM[c.op][1]}
+            <b aria-hidden="true">{SYM[c.op]}</b>
+            {t(`mem.op.${c.op}`)}
           </span>
           <span className={styles.tx}>{c.text}</span>
-          {c.cand && <span className={styles.cand}>待确认</span>}
-          {c.was && <span className={styles.was}>原：{c.was}</span>}
+          {c.cand && <span className={styles.cand}>{t('mem.candidate')}</span>}
+          {c.was && <span className={styles.was}>{t('mem.was', { text: c.was })}</span>}
         </div>
       ))}
     </div>
@@ -85,6 +79,15 @@ export interface MemViewProps {
 
 /** 整理：今天写了多少、多快、几次没成；整理记录一行一批，展开看增删改，行尾开生成记录。 */
 export function MemView({ runs, digest, today, picked, selected, onSelect, onRecord, onChat }: MemViewProps) {
+  const { t } = useTranslation('pipeline');
+  const cols = [
+    { key: 'at', label: t('col.time'), width: '52px' },
+    { key: 'use', label: t('col.purpose'), width: '68px' },
+    { key: 'res', label: t('col.result'), width: '108px' },
+    { key: 'what', label: t('mem.col.what'), width: 'minmax(0, 1fr)' },
+    { key: 'ms', label: t('col.duration'), width: '56px', opt: true },
+    { key: 'model', label: t('col.model'), width: 'minmax(80px, 0.5fr)', opt: true },
+  ];
   const done = today.filter((r) => r.state !== 'running');
   const all = countOps(today.flatMap((r) => digest.get(r.id)?.changes ?? []));
   const fails = today.filter((r) => isBad(r.state)).length;
@@ -107,12 +110,12 @@ export function MemView({ runs, digest, today, picked, selected, onSelect, onRec
       ...(bad ? { tone: 'fail' as const } : r.state === 'running' ? { tone: 'run' as const } : {}),
       cells: {
         at: <span className="num">{formatClock(r.at)}</span>,
-        use: PURPOSE_LABEL[r.purpose],
+        use: purposeLabel(r.purpose),
         res: <StatusLamp {...runLamp(r.state)} />,
         what: bad ? (
           <span className={styles.bad}>
-            {RUN_STATE[r.state]}
-            {d?.code ? `（${d.code}）` : ''}
+            {runState(r.state)}
+            {d?.code ? t('codeParen', { code: d.code }) : ''}
           </span>
         ) : changes.length > 0 ? (
           <Ops changes={changes} />
@@ -127,7 +130,7 @@ export function MemView({ runs, digest, today, picked, selected, onSelect, onRec
         ? {
             end: (
               <Btn size="sm" variant="ghost" onClick={() => onRecord(r.id)}>
-                生成记录
+                {t('sheet.title')}
               </Btn>
             ),
           }
@@ -136,14 +139,14 @@ export function MemView({ runs, digest, today, picked, selected, onSelect, onRec
   });
   if (runs.length === 0)
     return (
-      <Panel title="整理记录" count={0} micro="CONSOLIDATE LOG">
+      <Panel title={t('mem.log')} count={0} micro="CONSOLIDATE LOG">
         <None
-          title="尚无整理记录"
-          desc="对话后，后台约每 2 分钟执行一次记忆整理"
+          title={t('mem.none')}
+          desc={t('mem.noneHint')}
           icon="data"
           action={
             <Btn size="sm" variant="secondary" onClick={onChat}>
-              前往对话
+              {t('mem.toChat')}
             </Btn>
           }
         />
@@ -153,14 +156,14 @@ export function MemView({ runs, digest, today, picked, selected, onSelect, onRec
     <>
       <Reads
         cells={[
-          { value: all.add + all.upd + all.del, unit: opsText(all) || undefined, label: '今日写入（新增、更新、删除）' },
-          { value: p50 == null ? '—' : Math.round(p50 / 1000), unit: p50 == null ? undefined : 's', label: '用时中位数', opt: true },
-          { value: fails, label: '失败 / 校验未通过', tone: fails > 0 ? 'bad' : 'ink' },
-          { value: last ? formatClock(last.end ?? last.at) : '—', label: '上次整理', tone: 'ink' },
+          { value: all.add + all.upd + all.del, unit: opsText(all) || undefined, label: t('mem.read.written') },
+          { value: p50 == null ? '—' : Math.round(p50 / 1000), unit: p50 == null ? undefined : 's', label: t('read.median'), opt: true },
+          { value: fails, label: t('mem.read.failed'), tone: fails > 0 ? 'bad' : 'ink' },
+          { value: last ? formatClock(last.end ?? last.at) : '—', label: t('mem.read.last'), tone: 'ink' },
         ]}
       />
-      <Panel title="整理记录" count={runs.length} micro="CONSOLIDATE LOG" tip="生成记录仅保留 48 小时，过期后仅保留操作回执">
-        <GameTable label="整理记录" columns={COLS} endWidth="auto" rows={rows} selected={selected} onSelect={onSelect} expanded={expanded} onExpandedChange={setExpanded} />
+      <Panel title={t('mem.log')} count={runs.length} micro="CONSOLIDATE LOG" tip={t('mem.logTip')}>
+        <GameTable label={t('mem.log')} columns={cols} endWidth="auto" rows={rows} selected={selected} onSelect={onSelect} expanded={expanded} onExpandedChange={setExpanded} />
       </Panel>
     </>
   );

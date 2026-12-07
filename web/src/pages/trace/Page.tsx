@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { keyText, revealText } from '../../bridge/platformText';
@@ -10,6 +11,7 @@ import type { ChartStatus } from '../../charts';
 import { isoToMs, isoWithOffset } from '../../domain';
 import type { VisualStateKey } from '../../domain/states';
 import type { WireTraceTurn } from '../../domain/wire';
+import { intlLocale } from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as jump } from '../../shell/nav';
@@ -70,6 +72,7 @@ export interface TraceViewProps {
 
 /** 诊断's 对话轮次, 事件线 and 日志 tabs. */
 export function TraceView({ tab, tabs }: TraceViewProps) {
+  const { t: tr } = useTranslation(['trace', 'common']);
   const { state, demo, still } = useDemo();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -146,12 +149,12 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const laneSt: ChartStatus = state === 'loading' || (live && lanes.isPending) ? 'loading' : state === 'error' || lanes.isError ? 'error' : 'ok';
 
   const copy = useCallback((text: string, done: string) => {
-    getBridge().clipboard.writeText(text).then(() => toast(done)).catch(() => toast('复制失败', { severity: 'danger' }));
-  }, [toast]);
+    getBridge().clipboard.writeText(text).then(() => toast(done)).catch(() => toast(tr('page.copyFailed'), { severity: 'danger' }));
+  }, [toast, tr]);
   const reveal = () => {
-    getBridge().app.action('reveal_logs').then(() => toast(revealText('已在 Finder 中显示日志文件'))).catch(() => toast('显示日志失败', { severity: 'danger' }));
+    getBridge().app.action('reveal_logs').then(() => toast(revealText(tr('page.revealed')))).catch(() => toast(tr('page.revealFailed'), { severity: 'danger' }));
   };
-  const copySel = () => sel.size > 0 && copy(logReport(logs.lines.filter((l) => sel.has(l.key)), app.data ?? null), `已复制 ${sel.size} 行`);
+  const copySel = () => sel.size > 0 && copy(logReport(logs.lines.filter((l) => sel.has(l.key)), app.data ?? null), tr('page.copiedLines', { count: sel.size }));
 
   const start = selRow ? isoToMs(selRow.started_at) : 0;
   const win = selRow ? { no, t0: start - 2000, t1: start + selRow.duration_ms + 3000 } : null;
@@ -255,9 +258,9 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     return { lines, errors };
   }, [tab, f.on, logLines, logSources, logDay]);
   const lamp: [VisualStateKey, string] = tab === 'logs'
-    ? logs.status === 'missing' || logs.status === 'error' ? ['broken', '读取失败'] : !f.follow ? ['stopped', '已暂停'] : ['ok', '实时']
-    : tab === 'lanes' && lanes.isError ? ['broken', '读取失败']
-    : listSt === 'error' ? ['broken', '后台服务已断开'] : ['ok', '实时'];
+    ? logs.status === 'missing' || logs.status === 'error' ? ['broken', tr('page.readFailed')] : !f.follow ? ['stopped', tr('common:status.paused')] : ['ok', tr('page.live')]
+    : tab === 'lanes' && lanes.isError ? ['broken', tr('page.readFailed')]
+    : listSt === 'error' ? ['broken', tr('page.agentdDown')] : ['ok', tr('page.live')];
   const conv = selRow?.conversation_id ?? null;
   const detail = (
     <TurnDetail
@@ -265,7 +268,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
       no={no}
       turn={turn}
       st={detailSt}
-      emptyText={turnParam ? '该轮次未保留追踪事件' : all.length ? '请选择轮次查看执行轨迹' : '此处将显示单轮执行轨迹'}
+      emptyText={turnParam ? tr('page.noEvents') : all.length ? tr('page.pickTurn') : tr('page.turnHere')}
       convTitle={conv ? (convs.data?.get(conv) ?? null) : null}
       related={related}
       onRetry={() => void (selRow ? ev.refetch() : exact.refetch())}
@@ -284,8 +287,10 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
           <span className={bs.reads}>
             {tab === 'logs' && logs.status === 'ok' && (
               <>
-                <span className={bs.long}>今天</span>
-                <b>{today.lines.toLocaleString('en-US')}</b>行<span className={bs.sl} />错误<b data-bad={today.errors > 0 || undefined}>{today.errors}</b>
+                <span className={bs.long}>{tr('page.today')}</span>
+                <Trans t={tr} i18nKey="page.todayLines" count={today.lines} values={{ n: today.lines.toLocaleString(intlLocale()) }} components={{ num: <b /> }} />
+                <span className={bs.sl} />
+                <Trans t={tr} i18nKey="page.todayErrors" count={today.errors} components={{ num: <b data-bad={today.errors > 0 || undefined} /> }} />
               </>
             )}
             <span role="status">
@@ -301,13 +306,13 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
               variant="bar"
               held
               items={[
-                { keys: ['Q', 'E'], label: '切页签' },
+                { keys: ['Q', 'E'], label: tr('page.keys.tabs') },
                 ...(tab === 'lanes'
-                  ? [{ keys: ['←', '→'], label: '换一个事件' }]
+                  ? [{ keys: ['←', '→'], label: tr('page.keys.event') }]
                   : tab === 'turns'
-                    ? [{ keys: ['↑', '↓'], label: '换一轮' }, { keys: ['↵'], label: '展开一步', more: true }]
-                    : [{ keys: ['/'], label: '搜索' }, { keys: ['End'], label: '回到最新', more: true }, { keys: ['⇧', '点'], label: '选多行', more: true }]),
-                { keys: ['esc'], label: '主页' },
+                    ? [{ keys: ['↑', '↓'], label: tr('page.keys.turn') }, { keys: ['↵'], label: tr('page.keys.expand'), more: true }]
+                    : [{ keys: ['/'], label: tr('common:actions.search') }, { keys: ['End'], label: tr('page.keys.latest'), more: true }, { keys: ['⇧', tr('page.keys.click')], label: tr('page.keys.multi'), more: true }]),
+                { keys: ['esc'], label: tr('common:nav.home') },
               ].map((it: KbdItem) => ({ ...it, keys: it.keys.map((k) => keyText(k)) }))}
             />
           </span>
@@ -316,14 +321,14 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
           tab === 'lanes' ? undefined : tab === 'turns' ? (
             selRow ? (
               <>
-                <span className={bs.note}>第 {no} 轮日志</span>
-                <Btn variant="ghost" icon="file" onClick={toLogs}>查看日志</Btn>
+                <span className={bs.note}>{tr('page.turnLogs', { no })}</span>
+                <Btn variant="ghost" icon="file" onClick={toLogs}>{tr('page.viewLogs')}</Btn>
               </>
             ) : undefined
           ) : (
             <>
-              <Btn variant="ghost" icon="copy" disabled={sel.size === 0} disabledReason="请先选择日志行" onClick={copySel}>{sel.size ? `复制所选 ${sel.size} 行` : '复制所选'}</Btn>
-              <Btn variant="secondary" tail="folder" onClick={reveal}>{revealText('在 Finder 中显示')}</Btn>
+              <Btn variant="ghost" icon="copy" disabled={sel.size === 0} disabledReason={tr('page.pickLinesFirst')} onClick={copySel}>{sel.size ? tr('page.copyLines', { count: sel.size }) : tr('page.copySelected')}</Btn>
+              <Btn variant="secondary" tail="folder" onClick={reveal}>{revealText(tr('page.reveal'))}</Btn>
             </>
           )
         }
@@ -353,7 +358,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
             onChat={() => jump({ page: 'chat' })}
           />
           {narrow ? (
-            <Sheet open={drawer && selId != null} title={`第 ${no} 轮`} head="close" width={640} closeLabel="收起这一轮" onClose={() => setDrawer(false)}>
+            <Sheet open={drawer && selId != null} title={tr('page.turnTitle', { no })} head="close" width={640} closeLabel={tr('page.closeTurn')} onClose={() => setDrawer(false)}>
               {detail}
             </Sheet>
           ) : (
