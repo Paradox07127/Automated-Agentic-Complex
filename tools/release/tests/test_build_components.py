@@ -23,9 +23,9 @@ from test_harness_runtime import prepared_fixture
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'agent/agentd/tests'))
-from test_character_library import fixture as character_fixture
-from character_library import Package
-import pool_codec
+from test_character_library import fixture as character_fixture, imported_overlay
+from character_library import Library, Package
+from support import pack
 LIBRARY = ROOT / 'protocol/character-library/fixtures/library'
 FAKE_PYTHON = '#!/bin/sh\ncase "$*" in *python_version*) printf "3.12.99\\n";; *) exec "' + sys.executable + '" "$@";; esac\n'
 # voice/gsv/build_mac.sh's interface: it writes OUT_DIR/gsv_server. This one also counts its runs beside itself.
@@ -183,9 +183,8 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual((ui / 'ui/main.html').read_bytes(), (self.web / 'main.html').read_bytes())
         self.assertEqual((ui / 'ui/art/brand/AppIcon.icns').read_bytes(), b'icon')
         self.assertEqual((ui / 'ui-bridge/routes.json').read_bytes(), (ROOT / 'protocol/ui-bridge/routes.json').read_bytes())
-        catalog = json.loads((LIBRARY / 'current.json').read_text())
-        package = (LIBRARY / catalog['characters'][0]['definition']['file']).parent
-        self.assertEqual(self.files(self.stage / 'characters.fixture/payload'), self.files(package))
+        self.assertEqual(self.files(self.stage / 'characters.fixture/payload'),
+                         {'fixture-1.0.0.acchar': Library(LIBRARY).package('fixture').path.read_bytes()})
 
     def test_voice_gsv_holds_the_built_server_the_text_sidecar_and_the_licenses(self):
         self.stage_components()
@@ -470,6 +469,34 @@ class BuildComponentsTests(unittest.TestCase):
         (library / 'notes.txt').write_text('built in /Users/someone/library')
         with self.assertRaisesRegex(ValueError, 'release library holds 1 local absolute paths: notes.txt'):
             build_components.stage_release_content(dict(agentd=payload), overrides, library)
+
+    def test_a_package_with_a_user_overlay_is_refused_for_release(self):
+        library = self.installed('aaa')
+        library.publish_overlay('aaa', imported_overlay(library.package('aaa'), self.root / 'overlay', 'mine'))
+        with self.assertRaisesRegex(ValueError, r'^release_contains_imported_appearance: aaa: user overlay, aaa/mine$'):
+            build_components.stage_release_content({}, {}, library.root)
+
+    def installed(self, *ids):
+        """A library under root holding the fixture package of each of ids."""
+        library = Library(self.root / 'library')
+        for id in ids:
+            character_fixture(self.root / 'sources' / id, id)
+            library.install(pack(self.root / 'sources' / id))
+        return library
+
+    def test_a_character_payload_is_one_package_file_its_overlay_merged_in(self):
+        library = self.installed('aaa')
+        lore = {'budget_tokens': 100, 'entries': []}
+        (self.root / 'overlay/persona').mkdir(parents=True)
+        (self.root / 'overlay/persona/lore.json').write_text(json.dumps(lore))
+        package = library.publish_overlay('aaa', self.root / 'overlay')
+        payload = self.root / 'payload'
+        staged = build_components.stage_character(package, payload)
+        self.assertEqual([path.name for path in payload.iterdir()], ['aaa-1.0.0.acchar'])
+        self.assertEqual(build_components.payload_package(payload), staged)
+        staged = Package(staged)
+        self.assertEqual((staged.id, staged.version, staged.has_overlay(), staged.files()), ('aaa', '1.0.0', False, package.files()))
+        self.assertEqual(json.loads(staged.root.joinpath('persona/lore.json').read_bytes()), lore)
 
 
 if __name__ == '__main__': unittest.main()

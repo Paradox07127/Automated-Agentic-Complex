@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -32,6 +33,8 @@ FORBIDDEN_PORT = 48800
 ELECTRON_ARGUMENTS = ['--no-push-to-talk', '--no-attention']
 # Import roots as the VMD import helper sets them: payload/, payload/content, payload/agentd.
 CONTENT_PROBE = 'import sys; sys.path[:0] = sys.argv[1:4]; import numpy, content.import_vmd'
+# A character package file, a zip: agent/agentd/character_library.py SUFFIX.
+PACKAGE_SUFFIX = '.acchar'
 
 
 class SmokeFailure(Exception):
@@ -68,6 +71,13 @@ def fbx_tool_error(config):
     return 'fbx-motion --version: ' + (lines[-1] if lines else 'exit %d' % run.returncode)
 
 
+def payload_package(payload):
+    """The one package file at the root of a characters.<id> payload, as app/electron/src/main/packaged.ts takes it."""
+    found = sorted(path for path in payload.iterdir() if path.name.endswith(PACKAGE_SUFFIX))
+    if len(found) != 1: raise SmokeFailure('%s holds %d package files, not one' % (payload, len(found)))
+    return found[0]
+
+
 def build_config(app, support, port=PORT):
     """Config for `--config`: managed paths from the components, the fresh-install defaults of
     PackagedDistribution.prepare, and all user state under support."""
@@ -87,7 +97,7 @@ def build_config(app, support, port=PORT):
     library = support / 'characters'
     command = [str(python), str(agentd / 'character_tool.py'), 'compose']
     for id in sorted(payloads):
-        if id.startswith('characters.'): command.extend(['--package', str(payloads[id])])
+        if id.startswith('characters.'): command.extend(['--package', str(payload_package(payloads[id]))])
     if manifest['defaultCharacter'] is not None: command.extend(['--default', manifest['defaultCharacter']])
     command.extend(['--output', str(library)])
     run = subprocess.run(command, capture_output=True, text=True)
@@ -158,10 +168,12 @@ def agentd_from_bundle(lines, agentd_dir):
 
 
 def default_has_renderer(catalog, character):
+    """Whether the package of character in the composed library has a render component; a composed library has no overlay."""
     if character is None: return False
     catalog = Path(catalog)
     row = next(row for row in json.loads(catalog.read_text())['characters'] if row['id'] == character)
-    return 'render' in json.loads((catalog.parent / row['definition']['file']).read_text())['components']
+    with zipfile.ZipFile(catalog.parent / row['package']) as package:
+        return 'render' in json.loads(package.read('character.json'))['components']
 
 
 def quit_and_reap(pid, proc, support, seconds):

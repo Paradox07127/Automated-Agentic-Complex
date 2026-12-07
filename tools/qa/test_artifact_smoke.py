@@ -17,12 +17,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
 import artifact_smoke
 import component_manifest
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'agent/agentd/tests'))
+from support import pack
 
 F = 'F' * 64
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = ROOT / 'protocol/character-library/fixtures/library'
-# A text-only character: the app starts no renderer for it.
-TEXT_PACKAGE = ROOT / 'agent/agentd/tests/fixtures/characters/packages/cedar/1.0.0'
+# A text-only character's package tree: the app starts no renderer for it.
+TEXT_SOURCE = ROOT / 'agent/agentd/tests/fixtures/characters/sources/cedar'
 # Stands in for Companion: logs as Companion does, starts the bundle's agentd and handles SIGTERM.
 STUB = r'''#!/bin/bash
 cfg=$2
@@ -101,8 +103,9 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
         'harness.pi': {'node': 'node/bin/node'}}
     catalog = json.loads((library / 'current.json').read_text())
     if catalog['characters']:
-        package = (library / catalog['characters'][0]['definition']['file']).parent
-        shutil.copytree(package, components / 'characters.fixture/payload')
+        row = catalog['characters'][0]
+        (components / 'characters.fixture/payload').mkdir(parents=True)
+        shutil.copyfile(library / row['package'], components / 'characters.fixture/payload' / (row['id'] + '-' + row['version'] + '.acchar'))
         entries['characters.fixture'] = {}
     refs = []
     for id, entrypoints in entries.items():
@@ -179,7 +182,8 @@ class ArtifactSmokeTests(unittest.TestCase):
     def test_text_only_default_character_passes_without_hello(self):
         library = self.root / 'text'
         subprocess.run([sys.executable, '-I', '-B', str(ROOT / 'agent/agentd/character_tool.py'), 'compose', '--package',
-                        str(TEXT_PACKAGE), '--default', 'cedar', '--output', str(library)], check=True, capture_output=True)
+                        str(pack(TEXT_SOURCE, self.root / 'cedar-1.0.0.acchar')), '--default', 'cedar', '--output', str(library)],
+                       check=True, capture_output=True)
         result = self.smoke(stub_app(self.root, hello=False, library=library), hello_s=3)
         self.assertEqual(result['result'], 'PASS', result)
 
@@ -220,7 +224,8 @@ class ArtifactSmokeTests(unittest.TestCase):
 
     def test_unsigned_app_fails(self):
         app = stub_app(self.root)
-        (app / 'Contents/Resources/components/characters.fixture/payload/character.json').write_text('{"changed": true}')
+        with (app / 'Contents/Resources/components/characters.fixture/payload/fixture-1.0.0.acchar').open('ab') as package:
+            package.write(b'changed')
         with mock.patch.object(artifact_smoke, 'launch', side_effect=AssertionError('launched')):
             result = self.smoke(app, port=artifact_smoke.PORT)
         self.assertEqual(result['result'], 'FAIL')
@@ -243,10 +248,9 @@ class ArtifactSmokeTests(unittest.TestCase):
         self.assertTrue(catalog_path.is_relative_to(support))
         self.assertEqual(catalog_path.name, 'current.json')
         self.assertEqual(catalog_path.read_bytes(), (LIBRARY / 'current.json').read_bytes())
-        catalog = json.loads(catalog_path.read_text())
-        self.assertTrue((catalog_path.parent / catalog['native_bundle']['file']).is_file())
-        for row in catalog['characters']:
-            self.assertTrue((catalog_path.parent / row['definition']['file']).is_file())
+        for row in json.loads(catalog_path.read_text())['characters']:
+            self.assertEqual((catalog_path.parent / row['package']).read_bytes(),
+                             (payloads['characters.fixture'] / 'fixture-1.0.0.acchar').read_bytes())
         self.assertFalse((resources / 'characters').exists())
         self.assertTrue((resources / 'composition.lock.json').exists())
         self.assertEqual((config['agentd_port'], config['support_dir'], config['agentd_state_dir']),
