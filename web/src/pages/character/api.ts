@@ -1,6 +1,7 @@
 // Character page agentd reads and writes: wire shapes in, domain objects out.
 import { AgentdCallError, del, get, isConflict } from '../../bridge/agentd';
 import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
+import i18next from '../../i18n';
 import { getPlugins } from '../../shell/plugins';
 import {
   characterStateReset,
@@ -89,24 +90,20 @@ export async function readRunningTasks(): Promise<Array<{ title: string }>> {
   return r.tasks.map((row) => fromTaskRow(row)).filter((t) => t.status === 'running');
 }
 
-const REASONS: Record<string, string> = {
-  no_state: '还没有状态',
-  invalid_character_id: '没有读到当前角色',
-  invalid_since: '时间范围不对',
-  invalid_limit: '条数超出范围',
-  not_found: '后台没有这个接口',
-};
+const REASONS = ['no_state', 'invalid_character_id', 'invalid_since', 'invalid_limit', 'not_found'] as const;
+const reason = (code: string) =>
+  (REASONS as readonly string[]).includes(code) ? i18next.t(`character:api.reason.${code as (typeof REASONS)[number]}`) : undefined;
 
 export type Failure = { kind: 'offline' | 'conflict' | 'other'; text: string };
 
 /** What the page says about a failed agentd call. */
 export function failure(e: unknown): Failure {
   if (e instanceof AgentdCallError) {
-    if (e.code === 'offline') return { kind: 'offline', text: '后台已断开' };
+    if (e.code === 'offline') return { kind: 'offline', text: i18next.t('character:api.offline') };
     const fault = serverFaultText(e);
     if (fault) return { kind: 'other', text: fault };
     if (isConflict(e)) return { kind: 'conflict', text: conflictText() };
-    return { kind: 'other', text: REASONS[e.code] ?? (e.status === 0 ? '请求没有发出' : codeText(e.code) ?? `后台返回 ${e.status}`) };
+    return { kind: 'other', text: reason(e.code) ?? (e.status === 0 ? i18next.t('character:api.notSent') : codeText(e.code) ?? i18next.t('character:api.status', { status: e.status })) };
   }
-  return { kind: 'other', text: '没有给出原因' };
+  return { kind: 'other', text: i18next.t('character:api.noReason') };
 }

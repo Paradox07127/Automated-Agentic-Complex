@@ -1,12 +1,14 @@
 // 角色页「模组设置」: the current appearance's switches from agentd's table (C6), each change sent through avatar.modSettings.set.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type ModSettingAdjusted, type ModSettingValues } from '../../bridge';
 import { ErrBar, Icon, SecHead, SRow, Switch } from '../../ui';
 import { Diamond, Stepper, WhiteCapsule } from '../../ui/game';
 import { useAppTheme } from './CharacterSettings';
 import { useCompact } from './compact';
 import type { Toast } from '../../features/character/feedback';
-import type { ModSettingRow } from './modSettingsTable';
+import i18next from '../../i18n';
+import { SHOWN_NAMES, type ModSettingRow } from './modSettingsTable';
 import { previewLookChanged } from '../../features/character/usePreview';
 import head from './ModCard.module.css';
 import rowStyles from './SettingRows.module.css';
@@ -22,32 +24,23 @@ export interface ModSettingsProps {
   toast: Toast;
 }
 
-const ADJUSTED: Record<ModSettingAdjusted['reason'], string> = {
-  defaulted: '当前角色包未包含该配置值，已按默认值渲染',
-  unsupported: '当前角色模型不支持该开关',
-};
+const adjusted = (r: ModSettingAdjusted['reason']) => i18next.t(`character:mods.adjusted.${r}`);
 
 const why = (e: unknown) => {
   const code = (e as { code?: string } | null)?.code;
-  return code === 'failed' ? '角色渲染进程拒绝了该设置' : code === 'not_implemented' ? '当前版本暂不支持此功能' : '角色渲染进程无响应';
+  return i18next.t(code === 'failed' ? 'character:mods.refused' : code === 'not_implemented' ? 'character:mods.notSupported' : 'features:character.rendererNoResponse');
 };
 
 const nameOf = (s: ModSettingRow, v: number) => s.values.find((x) => x.value === v)?.name ?? String(v);
 
 /** Groups in drawing order; a switch without a category, or with one this page does not know, is 其他. */
-const GROUPS: ReadonlyArray<[NonNullable<ModSettingRow['category']>, string]> = [
-  ['clothing', '衣服'],
-  ['accessory', '道具'],
-  ['hair', '发型'],
-  ['color', '颜色'],
-  ['other', '其他'],
-];
-const groupOf = (s: ModSettingRow) => (GROUPS.some(([c]) => c === s.category) ? s.category : 'other');
+const GROUPS: ReadonlyArray<NonNullable<ModSettingRow['category']>> = ['clothing', 'accessory', 'hair', 'color', 'other'];
+const groupOf = (s: ModSettingRow) => (GROUPS.some((c) => c === s.category) ? s.category : 'other');
 
 /** The importer names the two values of a part that can be hidden 显示 and 隐藏. */
 const shownValue = (s: ModSettingRow) => {
-  const on = s.values.find((x) => x.name === '显示');
-  const off = s.values.find((x) => x.name === '隐藏');
+  const on = s.values.find((x) => x.name === SHOWN_NAMES.on);
+  const off = s.values.find((x) => x.name === SHOWN_NAMES.off);
   return s.values.length === 2 && on && off ? { on: on.value, off: off.value } : null;
 };
 
@@ -62,6 +55,7 @@ interface Change {
 
 /** How the preview stands and 全部恢复默认, the category chips, then one heading per category over its rows; ↑↓ pick a row, ←→ change it, X goes back to its last value. */
 export function ModSettings({ character, appearance, settings, ro, toast }: ModSettingsProps) {
+  const { t } = useTranslation(['character', 'common']);
   const id = appearance.id;
   const [stored, setStored] = useState<{ character: string; values: Record<string, ModSettingValues> }>();
   // Why the stored values could not be read: until a read succeeds the rows are read only, or a change would send defaults for the rest.
@@ -94,7 +88,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
         (e: unknown) => {
           if (!live) return;
           setStored((x) => (x?.character === character ? x : { character, values: {} }));
-          setUnread({ character, why: (e as { code?: string } | null)?.code === 'not_implemented' ? '当前版本暂不支持此功能' : '角色渲染进程无响应' });
+          setUnread({ character, why: i18next.t((e as { code?: string } | null)?.code === 'not_implemented' ? 'character:mods.notSupported' : 'features:character.rendererNoResponse') });
         },
       );
     return () => {
@@ -126,7 +120,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
         (res) => {
           put(res.values);
           previewLookChanged();
-          setMarks({ appearance: id, notes: Object.fromEntries(res.adjusted.map((a) => [a.id, ADJUSTED[a.reason]])), fail: null });
+          setMarks({ appearance: id, notes: Object.fromEntries(res.adjusted.map((a) => [a.id, adjusted(a.reason)])), fail: null });
           if (res.adjusted.length === 0) toast(c.done);
         },
         (e: unknown) => {
@@ -139,10 +133,22 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
   };
   const pick = (s: ModSettingRow, v: number) => {
     const was = value(s);
-    send({ values: { [s.id]: v }, what: s.name, done: `「${s.name}」已调整为「${nameOf(s, v)}」`, fail: (w) => `「${s.name}」未能更改：${w}，已还原为「${nameOf(s, was)}」`, at: s.id });
+    send({
+      values: { [s.id]: v },
+      what: s.name,
+      done: t('mods.done', { name: s.name, value: nameOf(s, v) }),
+      fail: (w) => t('mods.fail', { name: s.name, reason: w, value: nameOf(s, was) }),
+      at: s.id,
+    });
   };
   const reset = (title: string, rows: ModSettingRow[], at: string | null) =>
-    send({ values: Object.fromEntries(rows.map((s) => [s.id, s.default])), what: title, done: `「${title}」已恢复默认`, fail: (w) => `「${title}」未能恢复默认：${w}`, at });
+    send({
+      values: Object.fromEntries(rows.map((s) => [s.id, s.default])),
+      what: title,
+      done: t('mods.resetDone', { title }),
+      fail: (w) => t('mods.resetFail', { title, reason: w }),
+      at,
+    });
   const flip = (s: ModSettingRow) => {
     const v = before[s.id];
     if (v !== undefined && v !== value(s) && !off) pick(s, v);
@@ -154,7 +160,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     if (x && x.value !== value(s) && !off) pick(s, x.value);
   };
 
-  const groups = GROUPS.map(([category, title]) => ({ category, title, rows: settings.filter((s) => groupOf(s) === category) })).filter((g) => g.rows.length > 0);
+  const groups = GROUPS.map((category) => ({ category, title: t(`mods.group.${category}`), rows: settings.filter((s) => groupOf(s) === category) })).filter((g) => g.rows.length > 0);
   const moved = (s: ModSettingRow) => value(s) !== s.default;
   const current = cur && settings.some((s) => s.id === cur) ? cur : groups[0]?.rows[0]?.id;
   const here = at && groups.some((g) => g.category === at) ? at : groups[0]?.category;
@@ -202,25 +208,25 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           ROLLBACK
         </span>
         <span role="alert">{mark.fail.text}</span>
-        <WhiteCapsule label="再试一次" icon="refresh" disabled={off} onClick={() => mark.fail && send(mark.fail)} />
+        <WhiteCapsule label={t('mods.retry')} icon="refresh" disabled={off} onClick={() => mark.fail && send(mark.fail)} />
       </div>
     ) : null;
 
-  const sync = ro ?? (failedRead ? '无法读取已保存的设置（当前只读）' : run ? `正在应用「${run.what}」…` : mark?.fail ? '上次修改未生效，已恢复原值' : '设置与实时显示一致');
+  const sync = ro ?? (failedRead ? t('mods.sync.unread') : run ? t('mods.sync.applying', { what: run.what }) : mark?.fail ? t('mods.sync.failed') : t('mods.sync.ok'));
   const anyMoved = settings.some(moved);
 
   return (
-    <div ref={root} className={styles.mods} role="group" aria-label="模组设置" data-off={off || undefined} onKeyDown={onKey}>
+    <div ref={root} className={styles.mods} role="group" aria-label={t('mods.label')} data-off={off || undefined} onKeyDown={onKey}>
       <div className={head.top} data-mod-top="">
         <span className={head.sync} role="status" data-sync={ro ? 'ro' : run ? 'busy' : mark?.fail ? 'fail' : 'ok'}>
           <i aria-hidden="true" />
           {sync}
         </span>
-        <WhiteCapsule label="全部恢复默认" icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? '' : '已是默认'} onClick={() => reset('全部开关', settings, null)} />
+        <WhiteCapsule label={t('mods.resetAll')} icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? '' : t('mods.atDefault')} onClick={() => reset(t('mods.allSwitches'), settings, null)} />
       </div>
-      {failedRead && <ErrBar message={`读取模组设置失败：${failedRead}`} onRetry={() => setReads((n) => n + 1)} />}
+      {failedRead && <ErrBar message={t('mods.readFailed', { error: failedRead })} onRetry={() => setReads((n) => n + 1)} />}
       {failBar(null)}
-      <div className={head.jump} role="group" aria-label="跳到类别">
+      <div className={head.jump} role="group" aria-label={t('mods.jump')}>
         {groups.map((g) => (
           <button
             key={g.category}
@@ -238,7 +244,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           </button>
         ))}
         <span className={head.keys} aria-hidden="true">
-          <kbd>↑↓</kbd>选行<kbd>←→</kbd>换值<kbd>X</kbd>对比上一值
+          <kbd>↑↓</kbd>{t('mods.keys.row')}<kbd>←→</kbd>{t('mods.keys.value')}<kbd>X</kbd>{t('mods.keys.compare')}
         </span>
       </div>
       {groups.map((g) => {
@@ -254,7 +260,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
             aria-label={g.title}
             data-mod-group={g.category}
           >
-            <SecHead title={g.title} right={<WhiteCapsule label="恢复默认" icon="refresh" disabled={off || changed === 0} disabledReason={changed ? '' : '已是默认'} onClick={() => reset(g.title, g.rows, `group:${g.category}`)} />} />
+            <SecHead title={g.title} right={<WhiteCapsule label={t('common:actions.resetToDefault')} icon="refresh" disabled={off || changed === 0} disabledReason={changed ? '' : t('mods.atDefault')} onClick={() => reset(g.title, g.rows, `group:${g.category}`)} />} />
             {failBar(`group:${g.category}`)}
             {g.rows.map((s) => {
               const note = mark?.notes[s.id];
@@ -284,7 +290,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
                       id={`mod-${s.id}`}
                       title={s.name}
                       className={rowStyles.row}
-                      desc={busy ? '应用中' : (note ?? (moved(s) ? `默认：${nameOf(s, s.default)}` : undefined))}
+                      desc={busy ? t('mods.applying') : (note ?? (moved(s) ? t('rows.default', { value: nameOf(s, s.default) }) : undefined))}
                       modified={moved(s)}
                       data-focused={focused === s.id || undefined}
                       data-state={busy ? 'busy' : fail ? 'fail' : undefined}
@@ -293,7 +299,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
                           {was !== undefined && was !== value(s) && !busy && (
                             <button type="button" className={styles.flip} disabled={off} onClick={() => flip(s)}>
                               <Icon name="sync" size={12} />
-                              对比「{nameOf(s, was)}」
+                              {t('mods.compare', { value: nameOf(s, was) })}
                               <kbd aria-hidden="true">X</kbd>
                             </button>
                           )}

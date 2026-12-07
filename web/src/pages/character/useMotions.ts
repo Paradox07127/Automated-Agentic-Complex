@@ -1,19 +1,17 @@
 import { createElement, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } from '../../bridge';
 import type { Toast } from '../../features/character/feedback';
+import i18next from '../../i18n';
 import { failureLine } from '../../domain/errorText';
 import { ADJUSTED, PLAY_REFUSED, playRefusedSeverity, SECTIONS } from '../../features/character/labels';
 import type { MotionGroup } from './MotionTable';
 import type { StageStatus } from './Stage';
 
 const ORDER = Object.keys(SECTIONS);
-const SAVE_REFUSED: Record<string, string> = {
-  wrong_character: '当前加载的角色不匹配',
-  switching: '角色切换进行中',
-  not_ready: '角色仍在加载中',
-  not_implemented: '当前版本暂不支持',
-  character_changed: '当前角色已切换',
-};
+const SAVE_REFUSED = ['wrong_character', 'switching', 'not_ready', 'character_changed'] as const;
+const saveRefused = (code: string) =>
+  code === 'not_implemented' ? i18next.t('features:character.notSupported')
+    : (SAVE_REFUSED as readonly string[]).includes(code) ? i18next.t(`character:save.refused.${code as (typeof SAVE_REFUSED)[number]}`) : undefined;
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? '';
 /** How long the stage says 桌面播放中 for a motion without a duration. */
 const UNTIMED_MS = 3000;
@@ -24,18 +22,18 @@ export function groupMotions(actions: AvatarAction[]): MotionGroup[] {
   let n = 0;
   return keys.map((key) => ({
     key,
-    name: SECTIONS[key]?.name ?? (key || '其他'),
+    name: SECTIONS[key]?.name ?? (key || i18next.t('character:sections.other')),
     rows: actions.filter((a) => (a.section ?? '') === key).map((a) => ({ a, no: String(++n).padStart(2, '0') })),
   }));
 }
 
 /** Why the desktop cannot preview the motion now; null when it can. */
 export function blockedReason(a: AvatarAction | undefined, offline: boolean, switching: boolean): string | null {
-  if (offline) return '角色未运行';
-  if (switching) return '切换中 │ 输入暂停';
-  if (!a) return '没有选中动作';
-  if (a.missing) return `${a.missingReason ?? '缺少资源'} │ 不支持预览`;
-  if (a.playable === false) return '由行为触发 │ 不支持单独预览';
+  if (offline) return i18next.t('character:shared.notRunning');
+  if (switching) return i18next.t('character:shared.switchLock');
+  if (!a) return i18next.t('character:preview.noPick');
+  if (a.missing) return i18next.t('character:preview.missing', { reason: a.missingReason ?? i18next.t('character:motionTable.missing') });
+  if (a.playable === false) return i18next.t('character:motionTable.noPlay');
   return null;
 }
 
@@ -43,10 +41,11 @@ export function blockedReason(a: AvatarAction | undefined, offline: boolean, swi
 export function deckLine(why: string | null, blocked: string | null, play: ReturnType<typeof useMotions>['play'], oneSpeed: boolean): StageStatus | null {
   if (why) return { text: why, tone: 'warn' };
   if (blocked) return { text: blocked };
-  if (play?.loop) return { text: `循环中 │ ${play.label}` };
-  if (play?.clock && play.durationS != null) return { text: createElement(Fragment, null, `桌面播放中 │ ${play.label}`, createElement(PlayTime, { clock: play.clock, durationS: play.durationS })) };
-  if (play) return { text: `桌面播放中 │ ${play.label}${play.progress != null && play.durationS != null ? ` ${(play.progress * play.durationS).toFixed(1)} / ${play.durationS.toFixed(1)} s` : ''}` };
-  return oneSpeed ? { text: '带背景音乐 │ 只能 1× 播放' } : null;
+  if (play?.loop) return { text: i18next.t('character:preview.looping', { label: play.label }) };
+  const playing = play && i18next.t('character:preview.playing', { label: play.label });
+  if (play?.clock && play.durationS != null) return { text: createElement(Fragment, null, playing, createElement(PlayTime, { clock: play.clock, durationS: play.durationS })) };
+  if (play) return { text: `${playing}${play.progress != null && play.durationS != null ? ` ${(play.progress * play.durationS).toFixed(1)} / ${play.durationS.toFixed(1)} s` : ''}` };
+  return oneSpeed ? { text: i18next.t('character:preview.bgm') } : null;
 }
 
 /** A play the page times itself: from `t0` (ms since the epoch) over `ms`. */
@@ -149,19 +148,23 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
         (r) => {
           if (r.error) {
             if (once) settle();
-            return o.toast(`保存失败：${SAVE_REFUSED[r.error] ?? failureLine({ code: r.error }, 'renderer')}`, { severity: 'danger' });
+            return o.toast(i18next.t('character:save.failed', { reason: saveRefused(r.error) ?? failureLine({ code: r.error }, 'renderer') }), { severity: 'danger' });
           }
           // The host's table is the truth: it may keep required, missing or last-in-section actions on.
           setSaved((x) => ({ ...x, ...Object.fromEntries(Object.entries(r.switches).filter(([id]) => !stale(id))) }));
           setSavedOver(o.actions);
           settle();
-          const back = r.adjusted.map((a) => `${o.actions.find((m) => m.id === a.id)?.label ?? a.id}（${ADJUSTED[a.reason] ?? failureLine({ code: a.reason }, 'renderer')}）`);
-          if (back.length) o.toast(`动作开关已保存 │ 以下项目已自动恢复：${back.join('、')}`);
-          else if (!once) o.toast(`动作开关已保存 │ ${n} 项`);
+          const back = r.adjusted.map((a) =>
+            i18next.t('character:save.backItem', {
+              label: o.actions.find((m) => m.id === a.id)?.label ?? a.id,
+              reason: ADJUSTED[a.reason] ?? failureLine({ code: a.reason }, 'renderer'),
+            }));
+          if (back.length) o.toast(i18next.t('character:save.restored', { items: back.join(i18next.t('character:save.join')) }));
+          else if (!once) o.toast(i18next.t('character:save.saved', { count: n }));
         },
         (e: unknown) => {
           if (once) settle();
-          o.toast(`保存失败：${SAVE_REFUSED[codeOf(e)] ?? '角色渲染进程无响应'}`, { severity: 'danger' });
+          o.toast(i18next.t('character:save.failed', { reason: saveRefused(codeOf(e)) ?? i18next.t('features:character.rendererNoResponse') }), { severity: 'danger' });
         },
       )
       .finally(() => setSaving((x) => x - 1));
@@ -183,7 +186,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       if (!(await avatar.state()).visible) {
         await avatar.setVisible(true);
         if (!(await avatar.state()).visible) {
-          o.toast('播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色', { severity: 'danger' });
+          o.toast(i18next.t('character:preview.hidden'), { severity: 'danger' });
           return;
         }
       }
@@ -191,7 +194,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       else await avatar.playAction(a.id, speed);
       setPlay({ id: a.id, t0: Date.now(), speed, loop });
     } catch (e) {
-      o.toast(PLAY_REFUSED[codeOf(e)] ?? '播放失败：角色渲染进程未确认播放，请检查角色是否已显示且连接正常', { severity: playRefusedSeverity(codeOf(e)) });
+      o.toast(PLAY_REFUSED[codeOf(e)] ?? i18next.t('character:preview.unconfirmed'), { severity: playRefusedSeverity(codeOf(e)) });
     } finally { setPreviewing(false); }
   };
 
@@ -200,7 +203,10 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       .avatar.stopAction()
       .then(
         () => setPlay(null),
-        (e: unknown) => o.toast(`停止失败：${codeOf(e) === 'not_implemented' ? '当前版本暂不支持' : '角色渲染进程无响应'}`, { severity: 'danger' }),
+        (e: unknown) =>
+          o.toast(i18next.t('character:preview.stopFailed', {
+            reason: i18next.t(codeOf(e) === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse'),
+          }), { severity: 'danger' }),
       );
 
   return {

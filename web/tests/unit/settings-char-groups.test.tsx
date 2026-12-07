@@ -31,7 +31,7 @@ function mount(component: RouteComponent, search: string) {
 /** Row ids CHAR_SECTIONS puts in this group's section, as drawn for these saved values: the light pad is one row under 主光源水平角度's id. */
 function expected(tab: CharTab, saved: Record<string, unknown>, rows: Record<string, unknown>) {
   return CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => [
-    s.title,
+    s.title(),
     s.rows.filter((id) => id in rows && id !== LIGHT_PAD.pitch && (SHOWN_WHEN[id]?.(saved) ?? true)),
   ]);
 }
@@ -100,7 +100,7 @@ describe('settings 行为 and 画面', () => {
 
   it('files every character row in the search under its group and section', () => {
     for (const s of CHAR_SECTIONS)
-      for (const id of s.rows) expect(REGISTRY.find((r) => r.id === id), id).toMatchObject({ group: s.tab, section: s.title });
+      for (const id of s.rows) expect(REGISTRY.find((r) => r.id === id), id).toMatchObject({ group: s.tab, section: s.title() });
   });
 });
 

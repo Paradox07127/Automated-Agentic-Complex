@@ -1,15 +1,16 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { TILT_MAX, type Inspect } from './useInspect';
 import styles from './ViewCube.module.css';
 
 /** Each face's view; without `turn` the camera keeps its own. The right face is turn −90, where a drag to the left takes the camera. */
 const FACES = [
-  { face: 'front', label: '正面', turn: 0, tilt: 0 },
-  { face: 'right', label: '右面', turn: -90, tilt: 0 },
-  { face: 'back', label: '背面', turn: 180, tilt: 0 },
-  { face: 'left', label: '左面', turn: 90, tilt: 0 },
-  { face: 'top', label: '顶面', tilt: TILT_MAX },
-  { face: 'bottom', label: '底面', tilt: -TILT_MAX },
+  { face: 'front', turn: 0, tilt: 0 },
+  { face: 'right', turn: -90, tilt: 0 },
+  { face: 'back', turn: 180, tilt: 0 },
+  { face: 'left', turn: 90, tilt: 0 },
+  { face: 'top', tilt: TILT_MAX },
+  { face: 'bottom', tilt: -TILT_MAX },
 ] as const;
 const AXES = ['x', 'y', 'z'] as const;
 /** Pixels a press moves before it is a drag. */
@@ -20,6 +21,7 @@ const nearest = (to: number, from: number) => to + 360 * Math.round((from - to) 
 
 /** 视角方块: a cube turned with the inspection camera, the X, Y and Z axes on its corner; a face pressed turns the camera to it, a drag on it turns the camera as one on her does. */
 export function ViewCube({ inspect }: { inspect: Inspect }) {
+  const { t } = useTranslation('character');
   const drag = useRef<{ id: number; x: number; y: number; on: boolean } | null>(null);
   // The last press was a drag: its release makes no press on a face.
   const dragged = useRef(false);
@@ -54,7 +56,7 @@ export function ViewCube({ inspect }: { inspect: Inspect }) {
     <div
       className={styles.cube}
       role="group"
-      aria-label="视角方块"
+      aria-label={t('viewCube.label')}
       data-turning={turning || undefined}
       onPointerDown={down}
       onPointerMove={move}
@@ -73,7 +75,7 @@ export function ViewCube({ inspect }: { inspect: Inspect }) {
             type="button"
             className={styles.face}
             data-face={f.face}
-            aria-label={`镜头转到${f.label}`}
+            aria-label={t(`viewCube.to.${f.face}`)}
             onClick={() => inspect.aim('turn' in f ? nearest(f.turn, inspect.turn) : inspect.turn, f.tilt)}
           />
         ))}

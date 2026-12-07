@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
 import { Btn, FilterChips, Icon, IconBtn, SecHead, Switch } from '../../ui';
 import { DarkRow, Diamond, type DarkRowMark } from '../../ui/game';
@@ -50,7 +51,6 @@ export interface MotionTableProps {
 
 const NO_IMPORTS: Record<string, ImportedMotionEntry> = {};
 const sum = (v: number[] | undefined) => (v ?? []).reduce((a, b) => a + b, 0);
-const NO_PLAY = '由行为触发 │ 不支持单独预览';
 
 function Lock() {
   return (
@@ -80,6 +80,7 @@ interface LineProps {
 
 /** One motion row; memo, so a new selection or switch draws only the rows it changes. */
 const Line = memo(function Line({ a, dev, selected, checked, changed, count, format, lockReason, compact, onPick, onToggle }: LineProps) {
+  const { t } = useTranslation('character');
   const mark: DarkRowMark = dev && a.missing ? 'missing' : a.playable === false ? 'auto' : 'play';
   const sw = <Switch size="compact" label={a.label} checked={checked} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => onToggle(a, on)} />;
   return (
@@ -92,7 +93,7 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
       data-motion={a.id}
       data-miss={a.missing || undefined}
       data-off={(!checked && !a.missing) || undefined}
-      title={dev && mark === 'auto' ? NO_PLAY : undefined}
+      title={dev && mark === 'auto' ? t('motionTable.noPlay') : undefined}
     >
       <div role="gridcell">
         <DarkRow
@@ -108,20 +109,20 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
                     <span className={styles.lb} title={a.label}>
                       {a.label}
                     </span>
-                    {a.isNew && <span className={styles.new}>新</span>}
+                    {a.isNew && <span className={styles.new}>{t('motionTable.new')}</span>}
                     {format != null && <span className={styles.fmt}>{format}</span>}
                     {a.media?.bgm && <span className={styles.media}>BGM</span>}
-                    {a.media?.face && <span className={styles.media}>表情</span>}
-                    {a.media?.camera && <span className={styles.media}>相机</span>}
+                    {a.media?.face && <span className={styles.media}>{t('motionTable.media.face')}</span>}
+                    {a.media?.camera && <span className={styles.media}>{t('motionTable.media.camera')}</span>}
                     {changed && (
-                      <span className={styles.chg} role="img" title="未保存" aria-label="未保存">
+                      <span className={styles.chg} role="img" title={t('motionTable.unsaved')} aria-label={t('motionTable.unsaved')}>
                         <Diamond tone="yellow" size={8} />
                       </span>
                     )}
                   </span>
                   {(a.missing || a.trigger) && (
                     <span className={styles.tr} title={a.missing ? (a.missingReason ?? undefined) : undefined}>
-                      {a.missing ? '缺少资源' : a.trigger}
+                      {a.missing ? t('motionTable.missing') : a.trigger}
                     </span>
                   )}
                 </span>
@@ -137,7 +138,7 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
                   )}
                 </span>
                 {count != null && (
-                  <span className={styles.ct} title="今日播放次数" data-zero={count === 0 || undefined}>
+                  <span className={styles.ct} title={t('motionTable.playsToday')} data-zero={count === 0 || undefined}>
                     {a.missing ? '' : count}
                   </span>
                 )}
@@ -158,7 +159,7 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
                   {a.requiredReason && (
                     <span className={styles.tag} title={a.requiredReason}>
                       <Lock />
-                      <span className={styles.tagT}>必需</span>
+                      <span className={styles.tagT}>{t('motionTable.required')}</span>
                     </span>
                   )}
                 </span>
@@ -179,6 +180,7 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
 
 /** 动作表：搜索和两个筛选、分区跳转条、列头，然后按分区的深色行（吸顶组头，分区说明在 ⓘ 里）；点行在舞台上预览，开关整组提交。不在开发者模式时只有分区组头和各行的名字、触发、▶、开关（缺资源的行不列）。 */
 export function MotionTable(p: MotionTableProps) {
+  const { t } = useTranslation(['character', 'common']);
   const [q, setQ] = useState('');
   const [onlyMiss, setOnlyMiss] = useState(false);
   const [onlyImpOn, setOnlyImp] = useState(false);
@@ -232,7 +234,7 @@ export function MotionTable(p: MotionTableProps) {
         changed={a.id in p.changed}
         count={p.hours ? sum(p.hours[a.id]) : null}
         format={imp ? motionFormatLabel(imp.format) : null}
-        lockReason={(p.offline ? '角色进程未运行' : p.lock ? '切换中 │ 输入暂停' : a.missing ? '缺少资源' : a.requiredReason) ?? null}
+        lockReason={(p.offline ? t('commit.offline') : p.lock ? t('shared.switchLock') : a.missing ? t('motionTable.missing') : a.requiredReason) ?? null}
         compact={compact}
         onPick={pick}
         onToggle={toggle}
@@ -243,7 +245,7 @@ export function MotionTable(p: MotionTableProps) {
   const importKey = p.onImport && (
     <span className={styles.imp}>
       <Btn variant="primary" icon="upload" onClick={p.onImport}>
-        导入动作…
+        {t('importPane.start')}
       </Btn>
     </span>
   );
@@ -252,7 +254,7 @@ export function MotionTable(p: MotionTableProps) {
     return (
       <div className={styles.mt} data-motions="">
         {importKey && <div className={styles.bar}>{importKey}</div>}
-        <div className={styles.list} ref={listRef} role="grid" aria-label="全部动作">
+        <div className={styles.list} ref={listRef} role="grid" aria-label={t('motionTable.all')}>
           {p.groups.map((g) => {
             const present = g.rows.filter((x) => !x.a.missing);
             return (
@@ -280,8 +282,8 @@ export function MotionTable(p: MotionTableProps) {
           <input
             className={styles.qin}
             value={q}
-            placeholder="搜索动作"
-            aria-label="搜索动作"
+            placeholder={t('motionTable.search')}
+            aria-label={t('motionTable.search')}
             onChange={(e) => setQ(e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape' && q) setQ('');
@@ -289,14 +291,14 @@ export function MotionTable(p: MotionTableProps) {
           />
           {q && (
             <span className={styles.qx}>
-              <IconBtn icon="close" label="清除搜索" size="sm" onClick={() => setQ('')} />
+              <IconBtn icon="close" label={t('motionTable.clearSearch')} size="sm" onClick={() => setQ('')} />
             </span>
           )}
         </span>
         <FilterChips
-          label="筛选动作"
+          label={t('motionTable.filter')}
           multiple
-          options={[{ value: 'miss', label: '仅显示缺少资源', count: missN }, ...(impN > 0 ? [{ value: 'imp', label: '仅显示导入动作', count: impN }] : [])]}
+          options={[{ value: 'miss', label: t('motionTable.onlyMissing'), count: missN }, ...(impN > 0 ? [{ value: 'imp', label: t('motionTable.onlyImported'), count: impN }] : [])]}
           value={[...(onlyMiss ? ['miss'] : []), ...(onlyImp ? ['imp'] : [])]}
           onChange={(v) => {
             setOnlyMiss(v.includes('miss'));
@@ -305,23 +307,23 @@ export function MotionTable(p: MotionTableProps) {
         />
         {importKey}
       </div>
-      <span className={styles.jump} role="group" aria-label="跳转到分区" data-hscroll="">
+      <span className={styles.jump} role="group" aria-label={t('motionTable.jump')} data-hscroll="">
         {p.groups.map((g) => (
-          <button key={g.key} type="button" aria-label={`跳转到 ${g.name}`} aria-current={g.key === here || undefined} onClick={() => jump(g.key)}>
+          <button key={g.key} type="button" aria-label={t('motionTable.jumpTo', { name: g.name })} aria-current={g.key === here || undefined} onClick={() => jump(g.key)}>
             {g.name}
           </button>
         ))}
       </span>
       <div className={styles.cols} aria-hidden="true">
         <span className={styles.cells}>
-          <span>名称</span>
+          <span>{t('motionTable.col.name')}</span>
           <span />
-          <span className={styles.duH}>时长</span>
-          {p.hours && <span className={styles.ctH}>今日</span>}
+          <span className={styles.duH}>{t('motionTable.col.length')}</span>
+          {p.hours && <span className={styles.ctH}>{t('motionTable.col.today')}</span>}
         </span>
-        <span className={styles.colsEnd}>开关</span>
+        <span className={styles.colsEnd}>{t('motionTable.col.switch')}</span>
       </div>
-      <div className={styles.list} ref={listRef} role="grid" aria-label="全部动作">
+      <div className={styles.list} ref={listRef} role="grid" aria-label={t('motionTable.all')}>
         {p.groups.map((g) => {
           const shown = g.rows.filter((x) => (!onlyMiss || x.a.missing) && (!onlyImp || x.a.id in imported) && (!qq || `${x.a.label}${x.a.trigger ?? ''}`.includes(qq)));
           return (
@@ -330,7 +332,7 @@ export function MotionTable(p: MotionTableProps) {
                 <SecHead title={g.name} {...(SECTIONS[g.key] ? { info: SECTIONS[g.key]?.note } : {})} />
               </div>
               {shown.map(row)}
-              {shown.length === 0 && <div className={styles.none}>{onlyMiss ? '本组无缺少资源的动作' : onlyImp ? '本组无导入动作' : '无匹配动作'}</div>}
+              {shown.length === 0 && <div className={styles.none}>{onlyMiss ? t('motionTable.none.missing') : onlyImp ? t('motionTable.none.imported') : t('motionTable.none.match')}</div>}
             </div>
           );
         })}
@@ -342,10 +344,10 @@ export function MotionTable(p: MotionTableProps) {
             <>
               <span className={styles.sp} />
               <Btn variant="text" onClick={p.onUndo}>
-                撤销
+                {t('common:actions.undo')}
               </Btn>
               <Btn variant="primary" loading={p.saving} onClick={p.onSave}>
-                保存
+                {t('common:actions.save')}
               </Btn>
             </>
           )}

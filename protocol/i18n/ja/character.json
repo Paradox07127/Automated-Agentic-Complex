@@ -1,0 +1,646 @@
+{
+  "api": {
+    "reason": {
+      "no_state": "まだ状態がありません",
+      "invalid_character_id": "現在のオペレーターを読み込めませんでした",
+      "invalid_since": "期間が正しくありません",
+      "invalid_limit": "件数が範囲外です",
+      "not_found": "バックグラウンドサービスにこの機能がありません"
+    },
+    "offline": "バックグラウンドサービスとの接続が切れました",
+    "notSent": "リクエストを送信できませんでした",
+    "status": "バックグラウンドサービスが {{status}} を返しました",
+    "noReason": "理由は示されていません"
+  },
+  "scene": {
+    "failed": "{{what}}が完了しませんでした：{{reason}}"
+  },
+  "panel": {
+    "tabs": "オペレーターのタブ"
+  },
+  "rail": {
+    "label": "オペレーターの区分"
+  },
+  "layers": {
+    "failed": "衣装レイヤーの変更が完了しませんでした：{{reason}}",
+    "shown": "「{{name}}」を表示しました",
+    "hidden": "「{{name}}」を非表示にしました",
+    "allShown": "すべて表示しました"
+  },
+  "motionImport": {
+    "done": "「{{title}}」（{{format}}）をインポートしました",
+    "doneWithNotes_other": "「{{title}}」（{{format}}）をインポートしました。注意点が {{count}} 件あります"
+  },
+  "outfitImport": {
+    "done": "「{{name}}」をインポートしました",
+    "doneWarned_other": "「{{name}}」をインポートしました。注意点が {{count}} 件あります：{{words}}",
+    "warningJoin": "；",
+    "failed": "外見のインポートが完了しませんでした：{{reason}}",
+    "removed": "「{{name}}」を削除しました",
+    "removeFailed": "外見の削除が完了しませんでした：{{reason}}"
+  },
+  "switch": {
+    "refused": {
+      "not_implemented": "このバージョンではここからオペレーターを切り替えられません",
+      "unavailable": "オペレーターがまだ接続されていません"
+    },
+    "title": "{{name}} に切り替えますか？",
+    "confirm": "切り替え",
+    "cancel": "今はしない",
+    "currentName": "現在のオペレーター",
+    "first": "リソースの読み込みが終わると {{name}} を有効にします。",
+    "swap": "{{current}} がデスクトップから退出し、リソースの読み込みが終わると {{name}} が表示されます。切り替え中の約 2 秒間は入力を受け付けません。",
+    "tasks_other": "{{swap}}実行中のタスクが {{count}} 件あります（{{titles}}）。タスクは中断されません。",
+    "titleJoin": "、",
+    "tasksUnread": "{{swap}}タスク一覧を読み込めませんでした。"
+  },
+  "settings": {
+    "configUnreadable": "config.json を読み込めません",
+    "noResponse": "アプリの設定サービスが応答しません",
+    "restart": {
+      "none": "すぐに反映されます",
+      "avatar": "オペレータープロセスを再読み込み中",
+      "backend": "バックグラウンドサービスの再起動後に反映されます"
+    },
+    "failed": "{{fail}}：{{reason}}",
+    "saved": "{{ok}} │ {{restart}}",
+    "notApplied_other": "{{names}}は Agentic Complex の再起動後に反映されます",
+    "unitDays": "日",
+    "on": "ON",
+    "off": "OFF"
+  },
+  "rows": {
+    "default": "デフォルト：{{value}}",
+    "reset": "「{{label}}」をデフォルトに戻す",
+    "light": {
+      "title": "キーライトの方向",
+      "default": "デフォルト：{{value}}（中央）",
+      "desc": "点をドラッグしてキーライトの方向を調整、ダブルクリックで元に戻ります",
+      "yaw": "水平",
+      "pitch": "上下"
+    },
+    "adjustView": "視点移動"
+  },
+  "sections": {
+    "behavior": {
+      "common": "よく使う項目",
+      "window": "ウィンドウとの触れ合い",
+      "touch": "タッチと視線",
+      "show": "表現",
+      "overlay": "デスクトップ表示"
+    },
+    "render": {
+      "quality": "グラフィックとパフォーマンス",
+      "light": "キーライトと輪郭",
+      "ground": "影と被写界深度",
+      "camera": "カメラ",
+      "weather": "天候",
+      "scene": "シーン"
+    },
+    "other": "その他"
+  },
+  "rowDesc": {
+    "beh": {
+      "sit": "ウィンドウの上端に座ります",
+      "depth": "ウィンドウの端を通るとき少し奥に入り、端から身を乗り出せます",
+      "push": "ウィンドウの端までドラッグして離します。Mac ではアクセシビリティの権限が必要です",
+      "lean": "ウィンドウの端に近づくとウィンドウにつかまります",
+      "mouse": "視線がカーソルを追います",
+      "inertia": "離した後、慣性で少し滑ります",
+      "mood": "元気が少ないときは移動が遅くなります"
+    },
+    "avatar_click": "オペレーターとの触れ合い：なでなでやあいさつなどが起こります。クイック入力：オペレーターをクリックして文字を入力します",
+    "rnd": {
+      "dof": "上半身、クローズアップ、または足元が画面外に出るまでズームしたとき、焦点の外をぼかします",
+      "sway": "足元が画面外に出るまでズームすると、画面がゆっくりわずかに揺れます",
+      "quality": "画質向上、影の品質、シャープネスをまとめて設定します。いずれかを個別に変えるとカスタマイズになります",
+      "aa": "オペレーターの輪郭や髪のギザギザを滑らかにします。テンポラル TAA のほうが GPU 負荷が低くなります",
+      "sharpen": "最終合成の前に輪郭をくっきりさせます。0 はゲームのデフォルトと同じです",
+      "texture": "斜めから見た服や装飾の模様がくっきりします"
+    }
+  },
+  "rowTip": {
+    "rnd": {
+      "aa": "スーパーサンプリング SSAA は 2 倍の解像度で描画して縮小します。輪郭や髪が最も滑らかですが、GPU 負荷は最も高くなります。テンポラル TAA は元の解像度で描画し、フレームごとにカメラをわずかに動かして前のフレームと合成します。GPU 負荷は低めですが、速い動きでは輪郭がわずかに尾を引くことがあります。OFF にすると輪郭にギザギザが見えます。変更後、オペレーターが再読み込みされます。",
+      "texture": "「オリジナル」はゲーム本来のテクスチャサンプリングです。倍率が高いほど、斜めから見た布や装飾の模様がぼやけずにくっきりします。Mac では GPU 時間の増加は測定できず（0.05 ミリ秒未満）、メモリも増えません。変更するとオペレーターを再読み込みします。"
+    }
+  },
+  "viewCube": {
+    "label": "ビューキューブ",
+    "to": {
+      "front": "カメラを正面へ",
+      "right": "カメラを右側面へ",
+      "back": "カメラを背面へ",
+      "left": "カメラを左側面へ",
+      "top": "カメラを上面へ",
+      "bottom": "カメラを底面へ"
+    }
+  },
+  "heads": {
+    "label": "オペレーターのアイコン",
+    "damaged": "オペレーターパックが破損しています。再インポートで修復できます",
+    "switching": "切り替え中",
+    "current": "{{name}} │ 現在",
+    "importing": "インポート中",
+    "switchTo": "{{name}} に切り替え"
+  },
+  "keys": {
+    "hideUi": "UI を非表示",
+    "showUi": "UI を表示",
+    "modelOnly": "モデルのみ表示",
+    "manage": "オペレーター管理"
+  },
+  "expressions": {
+    "emotion": {
+      "normal": "平静",
+      "happy": "嬉しい",
+      "happysquint": "にっこり",
+      "serious": "真剣",
+      "thinkcloseeyes": "目を閉じて考える",
+      "thinklookleft": "横目で考える",
+      "sad": "悲しい",
+      "angry": "怒り",
+      "surprised": "驚き",
+      "worried": "心配",
+      "puzzle": "困惑",
+      "confidence": "自信",
+      "shy": "照れ",
+      "afraid": "怯え",
+      "tsundere": "ツンデレ",
+      "favour": "好意",
+      "relax": "リラックス",
+      "sleepy": "眠い",
+      "dead": "呆然",
+      "despise": "軽蔑",
+      "disdain": "冷ややか",
+      "pain": "苦痛",
+      "vertigo": "めまい",
+      "fightidle": "警戒"
+    },
+    "size": {
+      "s": "弱",
+      "m": "中",
+      "l": "強"
+    },
+    "sized": "{{emotion}}·{{size}}{{take}}",
+    "play": "表情の再生",
+    "stop": "表情の停止",
+    "search": "表情を検索",
+    "searchPlaceholder": "表情名で検索",
+    "readFailed": "表情を読み込めませんでした：{{error}}",
+    "none": "このオペレーターのパックには表情がありません",
+    "noMatch": "「{{q}}」を含む表情はありません"
+  },
+  "generate": {
+    "reason": {
+      "invalid": "モーションモデルがこの説明を受け付けませんでした。言い方を変えてもう一度お試しください",
+      "offline": "バックグラウンドサービスに接続されていません",
+      "generate_failed": "モーションモデルが生成できませんでした",
+      "retarget_failed": "生成したモーションをこのオペレーターに適用できません",
+      "other": "生成に失敗しました：{{reason}}"
+    },
+    "play": "生成したモーションの再生",
+    "turnOn": "ONにする",
+    "connect": "接続へ",
+    "prompt": "モーションの説明",
+    "placeholder": "楽しそうに手を振って、くるっと一回転",
+    "busy": "モーション生成中",
+    "result": "生成したモーション",
+    "seconds": "{{seconds}} 秒",
+    "again": "再生成",
+    "failed": "生成できませんでした"
+  },
+  "commit": {
+    "offline": "オペレータープロセス停止中",
+    "readOnly": "読み取り専用",
+    "changed_other": "<num>{{count}}</num> 件変更",
+    "sparse": "今日の再生は少なめです",
+    "noLoop": "このバージョンのオペレーターはまだループ再生に対応していません",
+    "toOn": "OFF→ON",
+    "toOff": "ON→OFF",
+    "preview": "デスクトップでプレビュー",
+    "showAndPreview": "オペレーターを表示してプレビュー",
+    "speed": "再生速度",
+    "speedCaption": "速度",
+    "mode": "再生方法",
+    "once": "1回",
+    "loop": "ループ"
+  },
+  "shared": {
+    "notRunning": "オペレーターは停止中です",
+    "switchLock": "切り替え中 │ 入力停止中",
+    "importFailed": "インポートが完了しませんでした：{{reason}}"
+  },
+  "importPane": {
+    "busy": "前の変更がまだ完了していません",
+    "running": "インポート中…",
+    "start": "モーションをインポート…",
+    "hint": "モーションファイルを選び、BGM も追加できます",
+    "drop": "モーションファイルをデスクトップのオペレーターにドロップしても追加できます",
+    "vmd": "インポートした VMD ダンスは MMD ページにあります",
+    "progress": "インポートの進捗",
+    "untitled": "モーション",
+    "stage": "モーションをインポート │ {{stage}}",
+    "failed": "インポートが完了しませんでした",
+    "readFailed": "インポートしたモーションを読み込めませんでした：{{error}}",
+    "imported": "インポート済みモーション",
+    "importedList": "インポートしたモーション",
+    "warnings_other": "{{count}} 件",
+    "rename": "名前を変更",
+    "removeNote": "削除後、オペレーターが一度再読み込みされます"
+  },
+  "packages": {
+    "relation": {
+      "older": "インストール済みより古いバージョン",
+      "same_version_different_content": "同じバージョンで内容が異なります",
+      "damaged": "インストール済みのオペレーターパックが破損しています"
+    },
+    "kept": {
+      "outfits_other": "{{count}} 着の衣装",
+      "motions_other": "{{count}} 個のモーション",
+      "join": "、",
+      "text": "インポートした {{parts}}は新しいバージョンに引き継がれます"
+    },
+    "title_other": "オペレーターパックを {{count}} 件インポートしますか？",
+    "nothing": "インポートするオペレーターパックがありません",
+    "install_other": "{{count}} 件をインポート",
+    "intro": "選択したパックはすべてチェック済みです。インストール済みのオペレーターを上書きするかどうか、1つずつ選んでください。",
+    "list": "オペレーターパック",
+    "noteJoin": "；",
+    "repair": "インストール済みパックを修復",
+    "reinstall": "再インストール",
+    "replace": "インストール済みを上書き",
+    "new": "新しいオペレーター",
+    "version": "インストール済み {{from}} → {{to}}",
+    "switch": "{{action}}：{{name}}",
+    "notSupported": "このバージョンではこの機能にまだ対応していません",
+    "sum": {
+      "text": "成功 {{installed}}、スキップ {{skipped}}、失敗 {{failed}}{{pending}}{{details}}{{lost}}",
+      "pending": "、同期確認待ち {{count}}",
+      "detail": "；{{name}}：{{reason}}",
+      "lost": "；「{{name}}」は新しいバージョンに引き継げませんでした"
+    },
+    "canceled": "インポートをキャンセルしました"
+  },
+  "manage": {
+    "all": "すべてのオペレーター",
+    "total": "合計 {{size}}",
+    "multi": "複数選択",
+    "picked_other": "{{count}} 件選択中",
+    "freed": "│ {{size}} 解放",
+    "selectAll": "すべて選択",
+    "leave": "選択をやめる",
+    "pickFirst": "アンインストールするオペレーターを先に選んでください",
+    "removePicked": "選択したものをアンインストール",
+    "import": "オペレーターパックをインポート…",
+    "importFolder": "フォルダーをインポート…",
+    "tag": {
+      "current": "現在",
+      "desk": "デスクトップ表示中",
+      "damaged": "パック破損"
+    },
+    "reimportOf": "{{name}} を再インポート",
+    "reimport": "再インポート",
+    "exportOf": "{{name}} をエクスポート",
+    "export": "エクスポート",
+    "removeOf": "{{name}} をアンインストール"
+  },
+  "mods": {
+    "adjusted": {
+      "defaulted": "現在のオペレーターパックにこの値がないため、デフォルト値で描画しています",
+      "unsupported": "現在のオペレーターモデルはこのスイッチに対応していません"
+    },
+    "refused": "オペレーターの描画プロセスがこの設定を拒否しました",
+    "notSupported": "このバージョンではこの機能にまだ対応していません",
+    "group": {
+      "clothing": "衣装",
+      "accessory": "小物",
+      "hair": "髪型",
+      "color": "カラー",
+      "other": "その他"
+    },
+    "done": "「{{name}}」を「{{value}}」に変更しました",
+    "fail": "「{{name}}」を変更できませんでした：{{reason}}。「{{value}}」に戻しました",
+    "resetDone": "「{{title}}」をデフォルトに戻しました",
+    "resetFail": "「{{title}}」をデフォルトに戻せませんでした：{{reason}}",
+    "retry": "もう一度試す",
+    "sync": {
+      "unread": "保存済みの設定を読み込めません（現在は読み取り専用）",
+      "applying": "「{{what}}」を適用中…",
+      "failed": "前回の変更は反映されなかったため、元の値に戻しました",
+      "ok": "設定はリアルタイム表示と一致しています"
+    },
+    "label": "MOD設定",
+    "resetAll": "すべてリセット",
+    "atDefault": "デフォルトのままです",
+    "allSwitches": "すべてのスイッチ",
+    "readFailed": "MOD設定を読み込めませんでした：{{error}}",
+    "jump": "カテゴリーへ移動",
+    "keys": {
+      "row": "行を選択",
+      "value": "値を変更",
+      "compare": "前の値と比較"
+    },
+    "applying": "適用中",
+    "compare": "「{{value}}」と比較"
+  },
+  "motionTable": {
+    "noPlay": "行動で発生 │ 単独ではプレビューできません",
+    "new": "NEW",
+    "media": {
+      "face": "表情",
+      "camera": "カメラ"
+    },
+    "unsaved": "未保存",
+    "missing": "リソース不足",
+    "playsToday": "今日の再生回数",
+    "required": "必須",
+    "all": "すべてのモーション",
+    "search": "モーションを検索",
+    "clearSearch": "検索をクリア",
+    "filter": "モーションを絞り込む",
+    "onlyMissing": "リソース不足のみ",
+    "onlyImported": "インポートのみ",
+    "jump": "セクションへ移動",
+    "jumpTo": "{{name}} へ移動",
+    "col": {
+      "name": "名前",
+      "length": "長さ",
+      "today": "今日",
+      "switch": "ON/OFF"
+    },
+    "none": {
+      "missing": "このグループにリソース不足のモーションはありません",
+      "imported": "このグループにインポートしたモーションはありません",
+      "match": "一致するモーションはありません"
+    }
+  },
+  "look": {
+    "landed": {
+      "tag": "新規インポート",
+      "micro": "外見MOD",
+      "imported": "<b>「{{name}}」</b>をインポートしました",
+      "switches_other": "、{{count}} 個のスイッチをカテゴリー別に整理しました",
+      "dismiss": "注意を閉じる"
+    },
+    "warnings_other": "インポート時の注意 {{count}} 件",
+    "warnsOf": "「{{name}}」のインポート時の注意",
+    "removing": "外見の削除がまだ完了していません",
+    "otherImport": "別のインポートがまだ完了していません",
+    "label": "オペレーターの外見",
+    "import": "外見をインポート…",
+    "unreadable": "設定テーブルを読み込めません：インストール後にファイルが変更されています",
+    "deleting": "削除中…",
+    "delete": "削除…",
+    "layers": "衣装レイヤー",
+    "allShown": "すべて表示中",
+    "showAll": "すべて表示",
+    "importMod": "外見MODをインポート",
+    "pickFolder": "MODフォルダーを選択…",
+    "pickHint": "mod.ini を含む外見MODフォルダーを選択します（このPCにのみインポート）",
+    "pickNote": "インポート完了後、この外見が自動で適用されます。設定可能なスイッチがある場合は「MOD設定」が開きます",
+    "pausePreview": "インポート中はモーションのプレビューを停止します",
+    "reloadAfter": "完了後、オペレーターが再読み込みされます",
+    "removeTitle": "「{{name}}」を削除",
+    "removeNote": "この外見と MOD設定を削除し、オペレーターパックをインポート前の状態に戻します。完了後、オペレーターが再読み込みされます。"
+  },
+  "name": {
+    "version": "バージョン",
+    "size": "容量",
+    "deskTitle": "現在デスクトップに表示中のオペレーター",
+    "desk": "デスクトップ表示中",
+    "profile": "オペレーターのプロファイル",
+    "voice": "ボイスの割り当て",
+    "status": "現在の状態",
+    "records": "人事ファイル",
+    "retryIn": "{{seconds}} 秒後に再試行します",
+    "restart": "オペレータープロセスを再起動",
+    "switching": "{{name}} に切り替え中",
+    "inputPaused": "入力停止中",
+    "still": "現在も {{name}} のままです",
+    "stillWhy": "現在も {{name}} のままです │ ■ {{reason}}",
+    "switchFailed": "{{name}} に切り替えられませんでした",
+    "stoppedHere": "、この手順で中断",
+    "stepDone": "、完了"
+  },
+  "stage": {
+    "retryPreview": "プレビューを再試行",
+    "desk": "デスクトップのオペレーター",
+    "offlineRetry": "オペレータープロセスが停止しています。{{seconds}} 秒後に再試行します",
+    "offlinePaused": "オペレータープロセスが停止しているため、リアルタイムプレビューを一時停止しています",
+    "none": "オペレーターがいません。選択するか再インポートしてください",
+    "resetView": "視点リセット",
+    "stoppedHere": "ここで停止",
+    "done": "完了",
+    "switchFailed": "{{name}} への切り替えが完了しませんでした"
+  },
+  "operator": {
+    "wore": "外見を「{{name}}」に切り替えました",
+    "wear": "外見の切り替え",
+    "requesting": "リアルタイムプレビューを要求中",
+    "leave": {
+      "title": "未保存のモーション切り替えを破棄しますか？",
+      "note_other": "{{count}} 件のモーション切り替えが未保存です。MMD ページへ移動するとこれらの変更は失われます。",
+      "confirm": "破棄して移動"
+    },
+    "tab": {
+      "outfits": "衣装",
+      "show": "表示",
+      "mods": "MOD",
+      "chain": "シーケンス"
+    },
+    "noAvatar": {
+      "dev": "この実行環境ではオペレーターの描画プロセスに接続していないため、モーション・シーケンス・インポートは現在利用できません",
+      "user": "この実行環境ではオペレーターの描画プロセスに接続していないため、モーションとインポートは現在利用できません"
+    },
+    "readFailed": "モーションを読み込めませんでした：{{error}}",
+    "switches": "モーションの切り替え",
+    "generate": "生成して試す",
+    "switching": "切り替え中",
+    "importPaused": "オペレータープロセスが停止しているため、インポートを一時停止しています"
+  },
+  "save": {
+    "refused": {
+      "wrong_character": "読み込まれているオペレーターが一致しません",
+      "switching": "オペレーターを切り替え中です",
+      "not_ready": "オペレーターはまだ読み込み中です",
+      "character_changed": "現在のオペレーターが切り替わりました"
+    },
+    "failed": "保存できませんでした：{{reason}}",
+    "backItem": "{{label}}（{{reason}}）",
+    "join": "、",
+    "restored": "モーションの切り替えを保存しました │ 次の項目は自動で元に戻りました：{{items}}",
+    "saved_other": "モーションの切り替えを保存しました │ {{count}} 件"
+  },
+  "preview": {
+    "noPick": "モーションが選択されていません",
+    "missing": "{{reason}} │ プレビューできません",
+    "looping": "ループ再生中 │ {{label}}",
+    "playing": "デスクトップで再生中 │ {{label}}",
+    "bgm": "BGM あり │ 1× のみ再生可能",
+    "hidden": "再生できませんでした：オペレーターが非表示のままです。先にオペレーターメニューから表示してください",
+    "unconfirmed": "再生できませんでした：オペレーターの描画プロセスが再生を確認しませんでした。オペレーターが表示され、正常に接続されているか確認してください",
+    "stopFailed": "停止できませんでした：{{reason}}"
+  },
+  "voiceLines": {
+    "group": {
+      "daily": "日常",
+      "work": "仕事"
+    },
+    "line": {
+      "morning": "おはよう",
+      "poke": "クリックされたとき",
+      "sitting": "休憩のお知らせ",
+      "night": "深夜",
+      "done": "タスク完了",
+      "due": "時間のお知らせ",
+      "approve": "承認が必要"
+    }
+  },
+  "page": {
+    "cleanup": {
+      "removed": "{{label}} をアンインストールしました。{{status}}",
+      "of": "{{label}} のアンインストール後の整理：{{status}}",
+      "complete": "通常の記憶と状態を整理しました",
+      "superseded": "今回の整理の許可は失効しました",
+      "state": "通常の記憶は整理済み、状態はまだ整理待ちです",
+      "facts": "通常の記憶の整理が完了せず、状態はまだ整理待ちです",
+      "unknown": "整理の進捗はまだ確認できていません",
+      "unconfirmed": "{{label}} の整理の進捗はまだ確認できていません",
+      "retry": "整理を再試行",
+      "readFailed": "アンインストール後の整理の進捗を読み込めませんでした：{{reason}}"
+    },
+    "forget": "{{name}} の記憶と状態も削除",
+    "forgetAll_other": "この {{count}} 人のオペレーターの記憶と状態も削除",
+    "chosen": "アンインストールするオペレーター",
+    "damaged": "破損",
+    "keep": "残す",
+    "switched": "{{name}} に切り替えました",
+    "restarting": "オペレータープロセスを再起動中…",
+    "restartFailed": "オペレータープロセスを再起動できませんでした：オペレーターの描画プロセスが応答しません",
+    "removeFailed": "アンインストールが完了しませんでした：{{reason}}",
+    "removedUnclean": "{{name}} をアンインストールしましたが、整理が完了しませんでした",
+    "removed": "{{name}} をアンインストールしました",
+    "remove": {
+      "title": "{{name}} をアンインストールしますか？",
+      "note": "オペレーターパックはこのPCから削除されます。{{more}}",
+      "last": "これは最後のオペレーターです。アンインストール後はデスクトップにオペレーターが表示されなくなります。",
+      "current": "アンインストールの前に別のオペレーターへ切り替えます。",
+      "confirm": "アンインストール"
+    },
+    "batch": {
+      "line": "{{name}}：{{reason}}",
+      "unclean": "{{name}}：アンインストール済み、整理は未完了",
+      "sep": "；{{line}}",
+      "sum_other": "{{done}}/{{count}} 人のオペレーターをアンインストールしました{{lines}}",
+      "title_other": "{{count}} 人のオペレーターをアンインストールしますか？",
+      "note": "オペレーターパックはこのPCから削除されます{{freed}}。記憶はまとめて残すか、まとめて削除するかのどちらかです。{{more}}",
+      "freed": "（{{size}} 解放）",
+      "all": "これはすべてのオペレーターです。アンインストール後はデスクトップにオペレーターが表示されなくなります。",
+      "confirm_other": "{{count}} 件をアンインストール"
+    },
+    "exportFailed": "エクスポートが完了しませんでした：{{reason}}",
+    "exported": "{{file}} にエクスポートしました{{stripped}}",
+    "stripped_other": "。このPCでインポートした外見 {{count}} 着はエクスポートされていません",
+    "listFailed": "オペレーター一覧を読み込めませんでした：オペレーターカタログを利用できません",
+    "listStale": "オペレーター一覧を読み込めませんでした：オペレーターカタログを利用できません。前回キャッシュしたデータを表示しています",
+    "empty": "利用できるオペレーターがいません",
+    "importOperator": "オペレーターをインポート",
+    "importFolder": "フォルダーをインポート",
+    "more": "その他",
+    "reload": "オペレーターカタログを再読み込み",
+    "reloadFailed": "オペレーター一覧を更新できませんでした。もう一度お試しください",
+    "reloaded_other": "再読み込みしました │ オペレーター {{count}} 人",
+    "stateFailed": "オペレーターの状態を読み込めませんでした：{{reason}}",
+    "rereading": "再読み込み中…",
+    "agentd": "バックグラウンドサービス",
+    "agentdDown": "バックグラウンドサービスとの接続が切れました。切断前のオペレーターの状態とパラメーターを表示しています{{at}}",
+    "recordedAt": "（記録時刻：{{time}}）",
+    "reconnecting": "バックグラウンドサービスに再接続中…"
+  },
+  "voice": {
+    "variant": {
+      "v5turbo": "高速 turbo",
+      "v5dev": "繊細 dev"
+    },
+    "param": {
+      "temperature": "ランダム性",
+      "top_k": "候補数",
+      "sample_steps": "サンプリングステップ数",
+      "cfg_rate": "ガイダンス強度"
+    },
+    "serviceDefault": "サービスのデフォルト",
+    "lang": {
+      "zh": "中国語",
+      "ja": "日本語"
+    },
+    "langJoin": "、",
+    "failure": {
+      "badToken": "トークンが無効です",
+      "status": "サービスがステータスコード {{status}} を返しました",
+      "unreachable": "接続できません",
+      "bad_stream": "応答が有効な音声ストリームではありません",
+      "timeout": "リクエストがタイムアウトしました",
+      "no_voice": "現在のオペレーターにはボイスがありません",
+      "no_tts": "音声合成が無効です",
+      "other": "試聴に失敗しました"
+    },
+    "pack": {
+      "failure": {
+        "invalid_pack": "ボイスパックが無効です",
+        "base_mismatch": "リップシンクAPIのサービスに、このボイスに必要なベースモデルがありません",
+        "voice_id_mismatch": "ボイスパックがアップロード先と一致しません",
+        "disk_full": "リップシンクAPIのサービスのディスク容量が不足しています",
+        "offline": "バックグラウンドサービスが停止しています",
+        "internal_error": "バックグラウンドサービスから異常な応答がありました"
+      },
+      "failed": "ボイスパックをインポートできませんでした：{{reason}}",
+      "done": "ボイスパック {{version}} をインポートしました",
+      "import": "ボイスパックをインポート",
+      "title": "ボイスパック"
+    },
+    "readFailed": "ボイスを読み込めませんでした：{{error}}",
+    "settingsFailed": "設定を読み込めませんでした：{{error}}",
+    "notOnService": "リップシンクAPIにこのボイスがありません",
+    "previewFailed": "試聴が完了しませんでした：{{reason}}",
+    "refFailed": "参照音声を再生できませんでした：{{error}}",
+    "saved": "ボイスを保存しました",
+    "saveFailed": "ボイスを保存できませんでした：{{error}}",
+    "line": "試聴するセリフ",
+    "linePlaceholder": "試聴するセリフを入力",
+    "lineFirst": "先にセリフを入力してください",
+    "preview": "試聴",
+    "cached": "キャッシュ済み",
+    "against": "試聴に使う設定",
+    "draft": "変更後",
+    "firstAudio": "最初の音声 <b>{{seconds}} s</b>",
+    "loudness": "音量補正",
+    "loudnessTip": "このオペレーターの声が大きすぎる・小さすぎるときに調整し、オペレーター間の音量をそろえます",
+    "advanced": "詳細パラメーター",
+    "interface": "API",
+    "toServices": "サービスへ",
+    "unsupported": "非対応：{{reason}}",
+    "canSpeak": "読み上げ可能",
+    "model": "音声モデル",
+    "fromPack": "オペレーターパック内蔵",
+    "reference": "参照音声",
+    "playReference": "参照音声を再生",
+    "gptWeights": "GPT 重み",
+    "sovitsWeights": "SoVITS 重み",
+    "weightsPlaceholder": "サーバー上のファイルパス、または gsv.cpp/MLX のボイス名",
+    "wavPlaceholder": "サーバー上の wav パス",
+    "referenceText": "参照テキスト",
+    "referenceLang": "参照音声の言語",
+    "openaiModel": "モデル",
+    "modelNeeded": "モデル名を入力してください",
+    "openaiVoice": "ボイス",
+    "openaiVoicePlaceholder": "サービスが対応しているボイス名",
+    "profile": "モード",
+    "defaultProfile": "デフォルト",
+    "postprocess": "語尾処理",
+    "allDefault": "すべてデフォルト値です",
+    "changes": "ボイスの変更",
+    "synthesis": "音声合成",
+    "toSetup": "設定へ"
+  }
+}

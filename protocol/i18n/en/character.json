@@ -1,0 +1,667 @@
+{
+  "api": {
+    "reason": {
+      "no_state": "No state yet",
+      "invalid_character_id": "Couldn’t read the current Operator",
+      "invalid_since": "The time range isn’t valid",
+      "invalid_limit": "Too many entries requested",
+      "not_found": "The background service doesn’t offer this"
+    },
+    "offline": "The background service is disconnected",
+    "notSent": "The request wasn’t sent",
+    "status": "The background service returned {{status}}",
+    "noReason": "No reason given"
+  },
+  "scene": {
+    "failed": "{{what}} didn’t finish: {{reason}}"
+  },
+  "panel": {
+    "tabs": "Operator tabs"
+  },
+  "rail": {
+    "label": "Operator sections"
+  },
+  "layers": {
+    "failed": "Outfit layers didn’t finish: {{reason}}",
+    "shown": "Showing “{{name}}”",
+    "hidden": "Hid “{{name}}”",
+    "allShown": "Showing all"
+  },
+  "motionImport": {
+    "done": "Imported “{{title}}” ({{format}})",
+    "doneWithNotes_one": "Imported “{{title}}” ({{format}}), with {{count}} note",
+    "doneWithNotes_other": "Imported “{{title}}” ({{format}}), with {{count}} notes"
+  },
+  "outfitImport": {
+    "done": "Imported “{{name}}”",
+    "doneWarned_one": "Imported “{{name}}”; {{count}} thing to check: {{words}}",
+    "doneWarned_other": "Imported “{{name}}”; {{count}} things to check: {{words}}",
+    "warningJoin": "; ",
+    "failed": "Appearance import didn’t finish: {{reason}}",
+    "removed": "Deleted “{{name}}”",
+    "removeFailed": "Deleting the appearance didn’t finish: {{reason}}"
+  },
+  "switch": {
+    "refused": {
+      "not_implemented": "This version can’t switch Operators from here yet",
+      "unavailable": "The Operator isn’t connected yet"
+    },
+    "title": "Switch to {{name}}?",
+    "confirm": "Switch",
+    "cancel": "Not Now",
+    "currentName": "The current Operator",
+    "first": "{{name}} starts once its files finish loading.",
+    "swap": "{{current}} leaves the desktop first, and {{name}} appears once its files finish loading. Input pauses for about 2 seconds during the switch.",
+    "tasks_one": "{{swap}} {{count}} task is running ({{titles}}); it won’t be interrupted.",
+    "tasks_other": "{{swap}} {{count}} tasks are running ({{titles}}); they won’t be interrupted.",
+    "titleJoin": ", ",
+    "tasksUnread": "{{swap}} Couldn’t read the task list."
+  },
+  "settings": {
+    "configUnreadable": "Can’t read config.json",
+    "noResponse": "The app’s settings service is not responding",
+    "restart": {
+      "none": "Takes effect now",
+      "avatar": "Reloading the Operator process",
+      "backend": "Takes effect after the background service restarts"
+    },
+    "failed": "{{fail}}: {{reason}}",
+    "saved": "{{ok}} │ {{restart}}",
+    "notApplied_one": "{{names}} takes effect after you restart Agentic Complex",
+    "notApplied_other": "{{names}} take effect after you restart Agentic Complex",
+    "unitDays": "d",
+    "on": "On",
+    "off": "Off"
+  },
+  "rows": {
+    "default": "Default: {{value}}",
+    "reset": "Reset “{{label}}” to default",
+    "light": {
+      "title": "Key Light Direction",
+      "default": "Default: {{value}} (centered)",
+      "desc": "Drag the dot to aim the key light; double-click to reset",
+      "yaw": "Horizontal",
+      "pitch": "Vertical"
+    },
+    "adjustView": "Adjust View"
+  },
+  "sections": {
+    "behavior": {
+      "common": "Common",
+      "window": "Window Interaction",
+      "touch": "Touch & Gaze",
+      "show": "Presentation",
+      "overlay": "Desktop Overlays"
+    },
+    "render": {
+      "quality": "Graphics & Performance",
+      "light": "Key Light & Outline",
+      "ground": "Shadows & Depth of Field",
+      "camera": "Camera",
+      "weather": "Weather",
+      "scene": "Scene"
+    },
+    "other": "Other"
+  },
+  "rowDesc": {
+    "beh": {
+      "sit": "Sits on the top edge of windows",
+      "depth": "Steps a little behind a window when passing its edge, and can lean out from it",
+      "push": "Drag to a window edge and let go; on Mac this needs Accessibility permission",
+      "lean": "Holds onto a window when near its edge",
+      "mouse": "Eyes follow the pointer",
+      "inertia": "Glides on a little after you let go",
+      "mood": "Moves more slowly when Energy is low"
+    },
+    "avatar_click": "Operator Interaction: head pats, greetings and more; Quick Input: click the Operator to type",
+    "rnd": {
+      "dof": "Blurs what’s out of focus in Upper Body, in close-ups, or when zoomed in until the feet leave the frame",
+      "sway": "Once zoomed in until the feet leave the frame, the view drifts slowly and slightly",
+      "quality": "Sets Image Enhancement, Shadow Quality and Sharpening at once; changing one of them on its own makes it Custom",
+      "aa": "Smooths jagged edges on the Operator and its hair; Temporal TAA uses less GPU",
+      "sharpen": "Sharpens edges before the final composite; 0 matches the game’s default",
+      "texture": "Clothing and accessory patterns stay sharp when seen at an angle"
+    }
+  },
+  "rowTip": {
+    "rnd": {
+      "aa": "Supersampling SSAA draws at twice the resolution and scales down: the smoothest edges and hair, and the most GPU use. Temporal TAA draws at the original resolution, shifts the camera slightly each frame and blends it with earlier frames: less GPU use, though edges may trail a little during fast motion. With it Off, edges look jagged. The Operator reloads after a change.",
+      "texture": "Original keeps the game’s own texture sampling. A higher multiple keeps cloth and accessory patterns clear at an angle instead of blurring them. On a Mac it adds no measurable GPU time (under 0.05 ms) and no extra memory. The Operator reloads after a change."
+    }
+  },
+  "viewCube": {
+    "label": "View cube",
+    "to": {
+      "front": "Turn the camera to the front",
+      "right": "Turn the camera to the right side",
+      "back": "Turn the camera to the back",
+      "left": "Turn the camera to the left side",
+      "top": "Turn the camera to the top",
+      "bottom": "Turn the camera to the bottom"
+    }
+  },
+  "heads": {
+    "label": "Operator portraits",
+    "damaged": "The Operator pack is damaged; re-import it to fix it",
+    "switching": "Switching",
+    "current": "{{name}} │ Current",
+    "importing": "Importing",
+    "switchTo": "Switch to {{name}}"
+  },
+  "keys": {
+    "hideUi": "Hide Interface",
+    "showUi": "Show Interface",
+    "modelOnly": "Model Only",
+    "manage": "Manage Operators"
+  },
+  "expressions": {
+    "emotion": {
+      "normal": "Calm",
+      "happy": "Happy",
+      "happysquint": "Squinting Smile",
+      "serious": "Serious",
+      "thinkcloseeyes": "Thinking, Eyes Closed",
+      "thinklookleft": "Thinking, Glancing Aside",
+      "sad": "Sad",
+      "angry": "Angry",
+      "surprised": "Surprised",
+      "worried": "Worried",
+      "puzzle": "Puzzled",
+      "confidence": "Confident",
+      "shy": "Shy",
+      "afraid": "Afraid",
+      "tsundere": "Tsundere",
+      "favour": "Fond",
+      "relax": "Relaxed",
+      "sleepy": "Sleepy",
+      "dead": "Stunned",
+      "despise": "Contemptuous",
+      "disdain": "Disdainful",
+      "pain": "In Pain",
+      "vertigo": "Dizzy",
+      "fightidle": "On Guard"
+    },
+    "size": {
+      "s": "Light",
+      "m": "Medium",
+      "l": "Strong"
+    },
+    "sized": "{{emotion}} ({{size}}){{take}}",
+    "play": "Playing the expression",
+    "stop": "Stopping the expression",
+    "search": "Search Expressions",
+    "searchPlaceholder": "Search by name",
+    "readFailed": "Couldn’t read the expressions: {{error}}",
+    "none": "This Operator’s pack has no expressions",
+    "noMatch": "No expression names contain “{{q}}”"
+  },
+  "generate": {
+    "reason": {
+      "invalid": "The motion model didn’t accept this description; try wording it differently",
+      "offline": "The background service isn’t connected",
+      "generate_failed": "The motion model didn’t produce a motion",
+      "retarget_failed": "The generated motion doesn’t fit this Operator",
+      "other": "Generation failed: {{reason}}"
+    },
+    "play": "Playing the generated motion",
+    "turnOn": "Turn On",
+    "connect": "Connect",
+    "prompt": "Motion Description",
+    "placeholder": "Wave happily, then spin around once",
+    "busy": "Generating Motion",
+    "result": "Generated motion",
+    "seconds": "{{seconds}} s",
+    "again": "Regenerate",
+    "failed": "Nothing was generated"
+  },
+  "commit": {
+    "offline": "Operator Process Not Running",
+    "readOnly": "Read-Only",
+    "changed_one": "<num>{{count}}</num> change",
+    "changed_other": "<num>{{count}}</num> changes",
+    "sparse": "Few plays today",
+    "noLoop": "This version of the Operator can’t loop motions yet",
+    "toOn": "Off→On",
+    "toOff": "On→Off",
+    "preview": "Desktop Preview",
+    "showAndPreview": "Show Operator & Preview",
+    "speed": "Playback Speed",
+    "speedCaption": "Speed",
+    "mode": "Play Mode",
+    "once": "Once",
+    "loop": "Loop"
+  },
+  "shared": {
+    "notRunning": "The Operator isn’t running",
+    "switchLock": "Switching │ Input paused",
+    "importFailed": "Import didn’t finish: {{reason}}"
+  },
+  "importPane": {
+    "busy": "The last change hasn’t finished yet",
+    "running": "Importing…",
+    "start": "Import Motion…",
+    "hint": "Pick a motion file, and a background track if you like",
+    "drop": "You can also drop motion files onto the Operator on your desktop",
+    "vmd": "Imported VMD dances are on the MMD page",
+    "progress": "Import progress",
+    "untitled": "Motion",
+    "stage": "Importing Motion │ {{stage}}",
+    "failed": "Import didn’t finish",
+    "readFailed": "Couldn’t read the imported motions: {{error}}",
+    "imported": "Imported Motions",
+    "importedList": "Imported motions",
+    "warnings_one": "{{count}} note",
+    "warnings_other": "{{count}} notes",
+    "rename": "Rename",
+    "removeNote": "The Operator reloads once after the deletion"
+  },
+  "packages": {
+    "relation": {
+      "older": "Older than the installed version",
+      "same_version_different_content": "Same version, different content",
+      "damaged": "The installed Operator pack is damaged"
+    },
+    "kept": {
+      "outfits_one": "{{count}} outfit",
+      "outfits_other": "{{count}} outfits",
+      "motions_one": "{{count}} motion",
+      "motions_other": "{{count}} motions",
+      "join": " and ",
+      "text": "The {{parts}} you imported will carry over to the new version"
+    },
+    "title_one": "Import {{count}} Operator Pack?",
+    "title_other": "Import {{count}} Operator Packs?",
+    "nothing": "No Operator packs to import",
+    "install_one": "Import {{count}}",
+    "install_other": "Import {{count}}",
+    "intro": "All the selected packs have been checked. For each installed Operator, choose whether to replace it.",
+    "list": "Operator packs",
+    "noteJoin": "; ",
+    "repair": "Repair Installed Pack",
+    "reinstall": "Reinstall",
+    "replace": "Replace Installed Version",
+    "new": "New Operator",
+    "version": "Installed {{from}} → {{to}}",
+    "switch": "{{action}}: {{name}}",
+    "notSupported": "This feature isn’t supported in this version yet",
+    "sum": {
+      "text": "Installed {{installed}}, skipped {{skipped}}, failed {{failed}}{{pending}}{{details}}{{lost}}",
+      "pending": ", awaiting sync confirmation {{count}}",
+      "detail": "; {{name}}: {{reason}}",
+      "lost": "; “{{name}}” couldn’t carry over to the new version"
+    },
+    "canceled": "Import canceled"
+  },
+  "manage": {
+    "all": "All Operators",
+    "total": "{{size}} in total",
+    "multi": "Select",
+    "picked_one": "{{count}} selected",
+    "picked_other": "{{count}} selected",
+    "freed": "│ Frees {{size}}",
+    "selectAll": "Select All",
+    "leave": "Cancel Selection",
+    "pickFirst": "Check the Operators to uninstall first",
+    "removePicked": "Uninstall Selected",
+    "import": "Import Operator Pack…",
+    "importFolder": "Import Folder…",
+    "tag": {
+      "current": "Current",
+      "desk": "On Desktop",
+      "damaged": "Pack Damaged"
+    },
+    "reimportOf": "Re-import {{name}}",
+    "reimport": "Re-import",
+    "exportOf": "Export {{name}}",
+    "export": "Export",
+    "removeOf": "Uninstall {{name}}"
+  },
+  "mods": {
+    "adjusted": {
+      "defaulted": "The current Operator pack doesn’t include this value, so the default is shown",
+      "unsupported": "The current Operator model doesn’t support this switch"
+    },
+    "refused": "The Operator renderer refused this setting",
+    "notSupported": "This feature isn’t supported in this version yet",
+    "group": {
+      "clothing": "Clothing",
+      "accessory": "Accessories",
+      "hair": "Hair",
+      "color": "Colors",
+      "other": "Other"
+    },
+    "done": "Set “{{name}}” to “{{value}}”",
+    "fail": "Couldn’t change “{{name}}”: {{reason}}. Restored to “{{value}}”",
+    "resetDone": "Reset “{{title}}” to default",
+    "resetFail": "Couldn’t reset “{{title}}” to default: {{reason}}",
+    "retry": "Try Again",
+    "sync": {
+      "unread": "Can’t read the saved settings (read-only for now)",
+      "applying": "Applying “{{what}}”…",
+      "failed": "The last change didn’t take effect; the previous value is back",
+      "ok": "Settings match the live view"
+    },
+    "label": "Mod settings",
+    "resetAll": "Reset All",
+    "atDefault": "Already at default",
+    "allSwitches": "All Switches",
+    "readFailed": "Couldn’t read the mod settings: {{error}}",
+    "jump": "Jump to category",
+    "keys": {
+      "row": "Select row",
+      "value": "Change value",
+      "compare": "Compare with last value"
+    },
+    "applying": "Applying",
+    "compare": "Compare “{{value}}”"
+  },
+  "motionTable": {
+    "noPlay": "Triggered by behavior │ Can’t be previewed alone",
+    "new": "New",
+    "media": {
+      "face": "Face",
+      "camera": "Camera"
+    },
+    "unsaved": "Unsaved",
+    "missing": "Missing Files",
+    "playsToday": "Plays today",
+    "required": "Required",
+    "all": "All motions",
+    "search": "Search Motions",
+    "clearSearch": "Clear Search",
+    "filter": "Filter motions",
+    "onlyMissing": "Missing Files Only",
+    "onlyImported": "Imported Only",
+    "jump": "Jump to section",
+    "jumpTo": "Jump to {{name}}",
+    "col": {
+      "name": "Name",
+      "length": "Length",
+      "today": "Today",
+      "switch": "On/Off"
+    },
+    "none": {
+      "missing": "No motions with missing files in this group",
+      "imported": "No imported motions in this group",
+      "match": "No matching motions"
+    }
+  },
+  "look": {
+    "landed": {
+      "tag": "Newly Imported",
+      "micro": "Appearance Mod",
+      "imported": "Imported <b>“{{name}}”</b>",
+      "switches_one": ", with {{count}} switch sorted by category",
+      "switches_other": ", with {{count}} switches sorted by category",
+      "dismiss": "Hide Notes"
+    },
+    "warnings_one": "{{count}} import note",
+    "warnings_other": "{{count}} import notes",
+    "warnsOf": "Import notes for “{{name}}”",
+    "removing": "Deleting the appearance hasn’t finished yet",
+    "otherImport": "Another import hasn’t finished yet",
+    "label": "Operator appearance",
+    "import": "Import Appearance…",
+    "unreadable": "Can’t read the settings table: the installed files have been changed",
+    "deleting": "Deleting…",
+    "delete": "Delete…",
+    "layers": "Outfit Layers",
+    "allShown": "All shown",
+    "showAll": "Show All",
+    "importMod": "Import Appearance Mod",
+    "pickFolder": "Choose Mod Folder…",
+    "pickHint": "Choose an appearance mod folder that contains mod.ini (imported on this computer only)",
+    "pickNote": "The appearance is applied when the import finishes; if it has switches, Mod Settings opens",
+    "pausePreview": "Motion preview pauses during the import",
+    "reloadAfter": "The Operator reloads when it’s done",
+    "removeTitle": "Delete “{{name}}”",
+    "removeNote": "This deletes the appearance and its mod settings and returns the Operator pack to how it was before the import. The Operator reloads when it’s done."
+  },
+  "name": {
+    "version": "Version",
+    "size": "Size",
+    "deskTitle": "The Operator shown on your desktop now",
+    "desk": "On Desktop Now",
+    "profile": "Operator profile",
+    "voice": "Voice binding",
+    "status": "Status",
+    "records": "Personnel File",
+    "retryIn": "Retrying in {{seconds}} s",
+    "restart": "Restart Operator Process",
+    "switching": "Switching to {{name}}",
+    "inputPaused": "Input paused",
+    "still": "Still {{name}}",
+    "stillWhy": "Still {{name}} │ ■ {{reason}}",
+    "switchFailed": "Couldn’t switch to {{name}}",
+    "stoppedHere": ", stopped at this step",
+    "stepDone": ", done"
+  },
+  "stage": {
+    "retryPreview": "Retry Preview",
+    "desk": "Desktop Operator",
+    "offlineRetry": "The Operator process isn’t running; retrying in {{seconds}} s",
+    "offlinePaused": "The Operator process isn’t running; live preview is paused",
+    "none": "No Operator: pick one or re-import",
+    "resetView": "Reset View",
+    "stoppedHere": "Stopped here",
+    "done": "Done",
+    "switchFailed": "Switch to {{name}} didn’t finish"
+  },
+  "operator": {
+    "wore": "Switched the appearance to “{{name}}”",
+    "wear": "Switching the appearance",
+    "requesting": "Requesting the live preview",
+    "leave": {
+      "title": "Discard Unsaved Motion Switches?",
+      "note_one": "{{count}} motion switch hasn’t been saved; going to the MMD page discards this change.",
+      "note_other": "{{count}} motion switches haven’t been saved; going to the MMD page discards these changes.",
+      "confirm": "Discard and Go"
+    },
+    "tab": {
+      "outfits": "Outfits",
+      "show": "Visibility",
+      "mods": "Mods",
+      "chain": "Sequences"
+    },
+    "noAvatar": {
+      "dev": "The Operator renderer isn’t connected here, so Motions, Sequences and Import are unavailable for now",
+      "user": "The Operator renderer isn’t connected here, so Motions and Import are unavailable for now"
+    },
+    "readFailed": "Couldn’t read the motions: {{error}}",
+    "switches": "Motion switches",
+    "generate": "Generate and try",
+    "switching": "Switching",
+    "importPaused": "The Operator process isn’t running; import is paused"
+  },
+  "save": {
+    "refused": {
+      "wrong_character": "The loaded Operator doesn’t match",
+      "switching": "An Operator switch is in progress",
+      "not_ready": "The Operator is still loading",
+      "character_changed": "The current Operator has changed"
+    },
+    "failed": "Couldn’t save: {{reason}}",
+    "backItem": "{{label}} ({{reason}})",
+    "join": ", ",
+    "restored": "Motion switches saved │ These were turned back automatically: {{items}}",
+    "saved_one": "Motion switches saved │ {{count}} item",
+    "saved_other": "Motion switches saved │ {{count}} items"
+  },
+  "preview": {
+    "noPick": "No motion selected",
+    "missing": "{{reason}} │ Can’t be previewed",
+    "looping": "Looping │ {{label}}",
+    "playing": "Playing on Desktop │ {{label}}",
+    "bgm": "Has BGM │ 1× only",
+    "hidden": "Couldn’t play: the Operator is still hidden. Show it from the Operator menu first.",
+    "unconfirmed": "Couldn’t play: the Operator renderer didn’t confirm playback. Check that the Operator is shown and connected.",
+    "stopFailed": "Couldn’t stop: {{reason}}"
+  },
+  "voiceLines": {
+    "group": {
+      "daily": "Daily",
+      "work": "Work"
+    },
+    "line": {
+      "morning": "Good Morning",
+      "poke": "When Clicked",
+      "sitting": "Break Reminder",
+      "night": "Late Night",
+      "done": "Task Done",
+      "due": "Time Reminder",
+      "approve": "Needs Approval"
+    }
+  },
+  "page": {
+    "cleanup": {
+      "removed": "Uninstalled {{label}}; {{status}}",
+      "of": "Uninstall cleanup for {{label}}: {{status}}",
+      "complete": "memories and state cleared",
+      "superseded": "the permission for this cleanup has expired",
+      "state": "memories cleared, state still to be cleared",
+      "facts": "memory cleanup didn’t finish, state still to be cleared",
+      "unknown": "cleanup progress isn’t confirmed yet",
+      "unconfirmed": "Cleanup progress for {{label}} isn’t confirmed yet",
+      "retry": "Retry Cleanup",
+      "readFailed": "Couldn’t read the uninstall cleanup progress: {{reason}}"
+    },
+    "forget": "Also delete {{name}}’s memories and state",
+    "forgetAll_one": "Also delete the memories and state of this {{count}} Operator",
+    "forgetAll_other": "Also delete the memories and state of these {{count}} Operators",
+    "chosen": "Operators to uninstall",
+    "damaged": "Damaged",
+    "keep": "Keep",
+    "switched": "Switched to {{name}}",
+    "restarting": "Restarting the Operator process…",
+    "restartFailed": "Couldn’t restart the Operator process: the Operator renderer is not responding",
+    "removeFailed": "Uninstall didn’t finish: {{reason}}",
+    "removedUnclean": "Uninstalled {{name}}, but cleanup didn’t finish",
+    "removed": "Uninstalled {{name}}",
+    "remove": {
+      "title": "Uninstall {{name}}?",
+      "note": "The Operator pack will be deleted from this computer.{{more}}",
+      "last": " This is the last Operator; after uninstalling, no Operator appears on the desktop.",
+      "current": " It switches to another Operator first.",
+      "confirm": "Uninstall"
+    },
+    "batch": {
+      "line": "{{name}}: {{reason}}",
+      "unclean": "{{name}}: uninstalled, but cleanup didn’t finish",
+      "sep": "; {{line}}",
+      "sum_one": "Uninstalled {{done}}/{{count}} Operator{{lines}}",
+      "sum_other": "Uninstalled {{done}}/{{count}} Operators{{lines}}",
+      "title_one": "Uninstall {{count}} Operator?",
+      "title_other": "Uninstall {{count}} Operators?",
+      "note": "The Operator packs will be deleted from this computer{{freed}}. Memories can only be kept or deleted together.{{more}}",
+      "freed": ", freeing {{size}}",
+      "all": " These are all your Operators; after uninstalling, no Operator appears on the desktop.",
+      "confirm_one": "Uninstall {{count}}",
+      "confirm_other": "Uninstall {{count}}"
+    },
+    "exportFailed": "Export didn’t finish: {{reason}}",
+    "exported": "Exported to {{file}}{{stripped}}",
+    "stripped_one": "; {{count}} appearance imported on this computer wasn’t exported",
+    "stripped_other": "; {{count}} appearances imported on this computer weren’t exported",
+    "listFailed": "Couldn’t read the Operator list: the Operator catalog is unavailable",
+    "listStale": "Couldn’t read the Operator list: the Operator catalog is unavailable. Showing the last cached data.",
+    "empty": "No Operators available",
+    "importOperator": "Import Operator",
+    "importFolder": "Import Folder",
+    "more": "More",
+    "reload": "Reload Operator Catalog",
+    "reloadFailed": "Couldn’t refresh the Operator list; try again",
+    "reloaded_one": "Reloaded │ {{count}} Operator",
+    "reloaded_other": "Reloaded │ {{count}} Operators",
+    "stateFailed": "Couldn’t read the Operator state: {{reason}}",
+    "rereading": "Reloading…",
+    "agentd": "Background Service",
+    "agentdDown": "The background service is disconnected; showing the Operator’s state and settings from before{{at}}",
+    "recordedAt": " (recorded at {{time}})",
+    "reconnecting": "Reconnecting to the background service…"
+  },
+  "voice": {
+    "variant": {
+      "v5turbo": "Fast turbo",
+      "v5dev": "Detailed dev"
+    },
+    "param": {
+      "temperature": "Randomness",
+      "top_k": "Candidates",
+      "sample_steps": "Sampling Steps",
+      "cfg_rate": "Guidance Strength"
+    },
+    "serviceDefault": "Service Default",
+    "lang": {
+      "zh": "Chinese",
+      "ja": "Japanese"
+    },
+    "langJoin": ", ",
+    "failure": {
+      "badToken": "Invalid token",
+      "status": "The service returned status {{status}}",
+      "unreachable": "Can’t connect",
+      "bad_stream": "The response isn’t a valid audio stream",
+      "timeout": "The request timed out",
+      "no_voice": "The current Operator has no voice",
+      "no_tts": "Voice Synthesis is off",
+      "other": "The preview didn’t work"
+    },
+    "pack": {
+      "failure": {
+        "invalid_pack": "The voice pack isn’t valid",
+        "base_mismatch": "The Lip Sync API service is missing the base model this voice needs",
+        "voice_id_mismatch": "The voice pack doesn’t match the upload target",
+        "disk_full": "The Lip Sync API service is out of disk space",
+        "offline": "The background service isn’t running",
+        "internal_error": "The background service sent an unexpected reply"
+      },
+      "failed": "Couldn’t import the voice pack: {{reason}}",
+      "done": "Imported voice pack {{version}}",
+      "import": "Import Voice Pack",
+      "title": "Voice Pack"
+    },
+    "readFailed": "Couldn’t read the voice: {{error}}",
+    "settingsFailed": "Couldn’t read the settings: {{error}}",
+    "notOnService": "The Lip Sync API doesn’t have this voice",
+    "previewFailed": "Preview didn’t finish: {{reason}}",
+    "refFailed": "Couldn’t play the reference audio: {{error}}",
+    "saved": "Voice saved",
+    "saveFailed": "Couldn’t save the voice: {{error}}",
+    "line": "Preview Line",
+    "linePlaceholder": "Type a line to preview",
+    "lineFirst": "Type a line first",
+    "preview": "Preview",
+    "cached": "Cached",
+    "against": "Preview With",
+    "draft": "Edited",
+    "firstAudio": "First audio <b>{{seconds}} s</b>",
+    "loudness": "Loudness Adjustment",
+    "loudnessTip": "Adjust this when this Operator’s voice is too loud or too quiet, so every Operator sounds equally loud",
+    "advanced": "Advanced Parameters",
+    "interface": "API",
+    "toServices": "Go to Services",
+    "unsupported": "Unsupported: {{reason}}",
+    "canSpeak": "Can Speak",
+    "model": "Voice Model",
+    "fromPack": "From Operator Pack",
+    "reference": "Reference Audio",
+    "playReference": "Play Reference Audio",
+    "gptWeights": "GPT Weights",
+    "sovitsWeights": "SoVITS Weights",
+    "weightsPlaceholder": "A file path on the server, or a gsv.cpp/MLX voice name",
+    "wavPlaceholder": "A wav path on the server",
+    "referenceText": "Reference Text",
+    "referenceLang": "Reference Language",
+    "openaiModel": "Model",
+    "modelNeeded": "Enter a model name",
+    "openaiVoice": "Voice",
+    "openaiVoicePlaceholder": "A voice name the service supports",
+    "profile": "Mode",
+    "defaultProfile": "Default",
+    "postprocess": "Tail Cleanup",
+    "allDefault": "Everything is at default",
+    "changes": "Voice changes",
+    "synthesis": "Voice Synthesis",
+    "toSetup": "Go to Setup"
+  }
+}

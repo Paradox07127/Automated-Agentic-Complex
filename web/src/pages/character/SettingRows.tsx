@@ -1,14 +1,16 @@
 // The settings page's 行为 or 画面 group: its sections from sections.ts, then 「其他」 for unplaced @character rows; each section the settings page's SetSection, each row the shared SRow.
 import { useContext } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
 import { isDevMode, useDevMode } from '../../shell/devMode';
 import { getBridge } from '../../bridge';
+import i18next from '../../i18n';
 import type { Toast } from '../../features/character/feedback';
 import { Btn, DevMark, EffectTag, IconBtn, OrbitPad, Select, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { SetSection } from '../settings/SetSection';
-import { CHAR_SECTIONS, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, OPTION_SLIDERS, OTHER_TITLE, placedTab, ROW_DESC, ROW_TIP, SHOWN_WHEN, SWITCH_ROWS, tabOf,
+import { CHAR_SECTIONS, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, OPTION_SLIDERS, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS, tabOf,
   DEV_ONLY_ROWS, type CharTab } from './sections';
 import { gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
@@ -35,7 +37,8 @@ const visible = (n: Native, id: string) =>
 /** A two-option row that is 关闭 or on: drawn as a switch, on = the other option. Two modes (原地 / 全屏居中) stay segments. */
 function onOff(r: SchemaRow): { on: string; off: string } | null {
   const options = r.options ?? [];
-  const off = options.find((o) => o.value === 'off' && o.label === '关闭');
+  // The shell labels the options from settingsItems in the display language.
+  const off = options.find((o) => o.value === 'off' && o.label === i18next.t('settingsItems:options.render_dof.off'));
   const on = options.find((o) => o !== off);
   return options.length === 2 && off && on ? { on: on.value, off: off.value } : null;
 }
@@ -72,6 +75,7 @@ const savedOf = (r: SchemaRow, x: number): SettingValue => (r.kind === 'slider' 
 
 export function SettingRows({ n, tab, set, setMany, pending, failed, offline, toast }: SettingRowsProps) {
   // The row a settings search or link landed on flashes, as on the page's other groups.
+  const { t } = useTranslation('character');
   const hl = useContext(SettingsCtx)?.hl;
   // Re-renders when 开发者模式 flips; visible() reads it.
   useDevMode();
@@ -86,11 +90,11 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
     const held = OFF_WHEN[id]?.(n.saved) ?? false;
     const off = held;
     return (
-      <div key={id} title={changed ? ROW_DESC[id] : undefined}>
+      <div key={id} title={changed ? rowDesc(id) : undefined}>
         <SRow
           id={id}
           title={r.label}
-          tip={ROW_TIP[id]}
+          tip={rowTip(id)}
           className={hl === id ? rowStyles.hl : undefined}
           disabled={held}
           data-changed={changed || undefined}
@@ -104,12 +108,12 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
               </span>
             )
           }
-          desc={failed[id] ?? n.statuses[id] ?? (changed ? `默认：${valueText(r, r.default)}` : (ROW_DESC[id] ?? when))}
+          desc={failed[id] ?? n.statuses[id] ?? (changed ? t('rows.default', { value: valueText(r, r.default) }) : (rowDesc(id) ?? when))}
           descTone={failed[id] ? 'bad' : undefined}
           modified={changed}
           control={
             <>
-              {changed && <IconBtn icon="refresh" size="sm" label={`恢复「${r.label}」默认值`} disabled={off} onClick={() => set(id, n.rows[id]!.default)} />}
+              {changed && <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: r.label })} disabled={off} onClick={() => set(id, n.rows[id]!.default)} />}
               {DROPDOWN_ROWS.has(id) ? (
                 <Select label={r.label} value={String(value)} options={r.options ?? []} disabled={off} onChange={save} />
               ) : (
@@ -130,23 +134,23 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
       <SRow
         key="pad"
         id={LIGHT_PAD.yaw}
-        title="主光方向"
+        title={t('rows.light.title')}
         className={hl === LIGHT_PAD.yaw || hl === LIGHT_PAD.pitch ? rowStyles.hl : undefined}
         data-changed={changed || undefined}
         data-pad=""
         data-row={LIGHT_PAD.yaw}
         data-nav-target={`set-${LIGHT_PAD.yaw}`}
-        desc={changed ? `默认：${valueText(yaw, yaw.default)}（正中）` : '拖动圆点调整主光方向，双击归位'}
+        desc={changed ? t('rows.light.default', { value: valueText(yaw, yaw.default) }) : t('rows.light.desc')}
         modified={changed}
         control={
           <>
             {changed && (
-              <IconBtn icon="refresh" size="sm" label="恢复「主光方向」默认值" onClick={() => setMany({ [LIGHT_PAD.yaw]: yaw.default, [LIGHT_PAD.pitch]: pitch.default })} />
+              <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: t('rows.light.title') })} onClick={() => setMany({ [LIGHT_PAD.yaw]: yaw.default, [LIGHT_PAD.pitch]: pitch.default })} />
             )}
             <OrbitPad
-              label="主光方向"
-              x={axisOf(yaw, n.saved[LIGHT_PAD.yaw], '水平')}
-              y={axisOf(pitch, n.saved[LIGHT_PAD.pitch], '俯仰')}
+              label={t('rows.light.title')}
+              x={axisOf(yaw, n.saved[LIGHT_PAD.yaw], t('rows.light.yaw'))}
+              y={axisOf(pitch, n.saved[LIGHT_PAD.pitch], t('rows.light.pitch'))}
               onChange={(x, y) => setMany({ [LIGHT_PAD.yaw]: savedOf(yaw, x), [LIGHT_PAD.pitch]: savedOf(pitch, y) })}
             />
           </>
@@ -168,7 +172,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         right={
           key === 'render/camera' && (
             <Btn size="sm" disabled={offline} onClick={adjustCamera}>
-              调整镜头
+              {t('rows.adjustView')}
             </Btn>
           )
         }
@@ -180,8 +184,8 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
 
   return (
     <>
-      {CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => section(s.id, s.title, s.rows.filter((id) => visible(n, id))))}
-      {section('other', OTHER_TITLE, others(n, tab))}
+      {CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => section(s.id, s.title(), s.rows.filter((id) => visible(n, id))))}
+      {section('other', otherTitle(), others(n, tab))}
     </>
   );
 }

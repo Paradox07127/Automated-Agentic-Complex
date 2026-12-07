@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } from '../../bridge';
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
@@ -98,6 +99,7 @@ const NO_LOOKS: Readonly<Record<string, unknown>> = {};
 
 /** 角色页：训练场上的实机舞台，每页顶上一排头像、最右竖栏。总览是名字块和舞台；外观 / 动作 / 声线没有名字块，舞台在左，右边是按页取宽的面板。 */
 export function Operator(p: OperatorProps) {
+  const { t } = useTranslation(['character', 'common']);
   const actions = p.actions ?? NO_ACTIONS;
   // `mmd_` dances belong to the shared MMD library, not to her own actions.
   const groups = useMemo(() => groupMotions(actions.filter((a) => !a.id.startsWith('mmd_'))), [actions]);
@@ -152,7 +154,7 @@ export function Operator(p: OperatorProps) {
   // The shell holds the face across a hide; the page that showed the rows lit lets it go when it goes.
   const held = useRef(false);
   held.current = facial.id != null;
-  useEffect(() => () => void (held.current && getBridge().avatar.preview.facial(null).catch(failed('停止表情', p.toast))), []);
+  useEffect(() => () => void (held.current && getBridge().avatar.preview.facial(null).catch(failed(t('expressions.stop'), p.toast))), []);
   // 导入 sits under both 外观 (outfit mods) and 动作 (motions); the rail lights the one it was opened from, 动作 for a URL that opens it.
   const [importOf, setImportOf] = useState<'look' | 'motion'>('motion');
   const at: RailItem = pane === 'overview' || pane === 'manage' ? 'overview' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
@@ -168,11 +170,11 @@ export function Operator(p: OperatorProps) {
       .then(
         () => {
           look.setId(l.id);
-          p.toast(`已切换外观为「${l.name}」`);
+          p.toast(t('operator.wore', { name: l.name }));
           return true;
         },
         (e: unknown) => {
-          failed('切换外观', p.toast)(e);
+          failed(t('operator.wear'), p.toast)(e);
           return false;
         },
       );
@@ -197,7 +199,7 @@ export function Operator(p: OperatorProps) {
   const switching = p.switching ?? p.sw.state.phase === 'running';
   const importing = importState.running || p.motionImport?.running === true || outfit.state === 'busy';
   const why = blockedReason(motion, p.offline, switching);
-  const blocked = why ?? (importing ? '导入中' : m.previewing ? '正在请求实时预览' : null);
+  const blocked = why ?? (importing ? t('heads.importing') : m.previewing ? t('operator.requesting') : null);
   // A renderer that sends `media` retimes the BGM; without it BGM plays at 1× only.
   const oneSpeed = motion != null && motion.media == null && (p.library?.byId[motion.id]?.hasBgm ?? false);
   const appearances = ch?.appearances ?? [];
@@ -224,22 +226,28 @@ export function Operator(p: OperatorProps) {
   const toMmd = () => {
     const leave = () => navigate({ page: 'character', pane: 'mmd' });
     if (changes.length === 0 || !p.ask) return leave();
-    p.ask({ title: '放弃未保存的动作开关？', note: `${changes.length} 项动作开关还没保存，去 MMD 页会丢掉这些改动。`, danger: true, confirmLabel: '放弃并前往', onConfirm: leave });
+    p.ask({
+      title: t('operator.leave.title'),
+      note: t('operator.leave.note', { count: changes.length }),
+      danger: true,
+      confirmLabel: t('operator.leave.confirm'),
+      onConfirm: leave,
+    });
   };
   const asked = previewAction?.character === p.current ? previewAction : undefined;
 
   const tabs: GameTab[] =
     at === 'look'
       ? [
-          { id: 'look', label: '服装', icon: 'look' },
-          ...(layers.length > 0 ? [{ id: 'show', label: '显示', icon: 'eye' as const }] : []),
-          ...(mods ? [{ id: 'mod', label: '模组', icon: 'tune' as const }] : []),
+          { id: 'look', label: t('operator.tab.outfits'), icon: 'look' },
+          ...(layers.length > 0 ? [{ id: 'show', label: t('operator.tab.show'), icon: 'eye' as const }] : []),
+          ...(mods ? [{ id: 'mod', label: t('operator.tab.mods'), icon: 'tune' as const }] : []),
         ]
       : [
-          { id: 'motion', label: '动作表', icon: 'play' },
-          { id: 'expression', label: '表情', icon: 'user' },
-          { id: 'generate', label: '生成', icon: 'bolt' },
-          ...(chains ? [{ id: 'chain', label: '编排', icon: 'hub' as const }] : []),
+          { id: 'motion', label: t('common:nav.motionList'), icon: 'play' },
+          { id: 'expression', label: t('common:nav.expressions'), icon: 'user' },
+          { id: 'generate', label: t('common:nav.generate'), icon: 'bolt' },
+          ...(chains ? [{ id: 'chain', label: t('operator.tab.chain'), icon: 'hub' as const }] : []),
         ];
   const tab = at === 'look' && pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
   // 导入 is a key beside its list now, not a tab; the rail keeps lighting the item it was opened from.
@@ -259,15 +267,15 @@ export function Operator(p: OperatorProps) {
   };
 
   // Without an avatar host 动作表, 编排 and 导入 stay under 未接入; 导入 also while she is not running.
-  const noAvatar = canAvatar ? null : `当前运行环境未接入角色渲染进程，${dev ? '动作、编排与导入' : '动作与导入'}功能暂不可用`;
+  const noAvatar = canAvatar ? null : t(dev ? 'operator.noAvatar.dev' : 'operator.noAvatar.user');
   const unlinked = (reason: string | null, node: ReactNode) =>
     reason == null ? node : (
-      <PowerState state="unlinked" mode="block" title="桌面角色" reason={reason} action={{ label: '重启角色进程', onClick: p.onRestart }}>
+      <PowerState state="unlinked" mode="block" title={t('stage.desk')} reason={reason} action={{ label: t('name.restart'), onClick: p.onRestart }}>
         {node}
       </PowerState>
     );
   const table = p.motionsError ? (
-    <ErrBar message={`读取动作失败：${p.motionsError}`} onRetry={p.onRetryMotions} />
+    <ErrBar message={t('operator.readFailed', { error: p.motionsError })} onRetry={p.onRetryMotions} />
   ) : p.actions == null ? (
     <Skel rows={8} />
   ) : (
@@ -311,23 +319,23 @@ export function Operator(p: OperatorProps) {
         <Panel tabs={tabs} value={tab} onTab={onTab} pane={pane}>
           {(pane === 'motion' || pane === 'chain') && (
             // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
-            <section className={styles.motions} aria-label="动作开关" hidden={!(pane === 'motion' && motionTab === 'motion')}>
+            <section className={styles.motions} aria-label={t('operator.switches')} hidden={!(pane === 'motion' && motionTab === 'motion')}>
               {unlinked(noAvatar, table)}
             </section>
           )}
           {pane === 'motion' && motionTab === 'expression' ? (
-            <section className={styles.motions} aria-label="表情">
+            <section className={styles.motions} aria-label={t('common:nav.expressions')}>
               {unlinked(
                 noAvatar,
                 <ExpressionList character={p.current} playing={playingFacial} onPlaying={(id) => setFacial({ character: p.current, id })} toast={p.toast} />,
               )}
             </section>
           ) : pane === 'motion' && motionTab === 'generate' ? (
-            <section className={styles.motions} aria-label="生成试播">
+            <section className={styles.motions} aria-label={t('operator.generate')}>
               {unlinked(noAvatar, <GenerateTry character={p.current} toast={p.toast} />)}
             </section>
           ) : pane === 'motion' ? null : pane === 'chain' ? (
-            <section className={styles.chain} aria-label="编排">{unlinked(noAvatar, chains)}</section>
+            <section className={styles.chain} aria-label={t('operator.tab.chain')}>{unlinked(noAvatar, chains)}</section>
           ) : pane === 'look' || (pane === 'import' && importOf === 'look') ? (
             <LookPane
               tab={pane === 'import' ? 'import' : lt}
@@ -340,7 +348,7 @@ export function Operator(p: OperatorProps) {
               onShowAll={showAll}
               mods={mods}
               modsUnreadable={modTable.unreadable}
-              ro={p.offline ? '角色进程未运行' : switching ? '切换中' : null}
+              ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
               outfit={{
                 ...outfit,
                 run: () => {
@@ -354,7 +362,7 @@ export function Operator(p: OperatorProps) {
             />
           ) : (
             unlinked(
-              noAvatar ?? (p.offline ? '角色进程未运行，导入功能已暂停' : null),
+              noAvatar ?? (p.offline ? t('operator.importPaused') : null),
               <ImportPane
                 offline={p.offline}
                 lock={switching}
@@ -368,7 +376,7 @@ export function Operator(p: OperatorProps) {
       commit: deck && (
         <Commit
           offline={p.offline}
-          lock={switching ? '切换中 │ 输入暂停' : null}
+          lock={switching ? t('shared.switchLock') : null}
           changes={changes}
           saving={m.saving}
           onUndo={m.undo}

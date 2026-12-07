@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import type { AvatarAction } from '../../bridge';
+import i18next from '../../i18n';
 import { useCompactScene } from './compact';
 import type { Toast } from '../../features/character/feedback';
 import type { Pane } from './Operator';
@@ -24,7 +25,7 @@ export const firstPick = (actions: AvatarAction[]) => actions.find((a) => !a.req
 
 export const failed = (what: string, toast: Toast) => (e: unknown) => {
   const code = (e as { code?: string } | null)?.code;
-  toast(`${what}未完成：${code === 'not_implemented' ? '当前版本暂不支持' : '角色渲染进程无响应'}`, { severity: 'danger' });
+  toast(i18next.t('character:scene.failed', { what, reason: i18next.t(code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' });
 };
 
 /** Tells `report` the drawn scene's deck and whether `scene` is compact, before paint so the room moves with the stage. */

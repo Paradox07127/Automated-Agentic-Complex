@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { MotionImportResult } from '../../bridge';
+import i18next from '../../i18n';
 import { motionFormatLabel, motionImportReason } from '../../features/character/labels';
 
 export interface MotionImport {
@@ -22,18 +23,19 @@ export function useMotionImport(call: () => Promise<MotionImportResult>, onImpor
           setRunning(false);
           if (r.ok) {
             const n = r.action.warnings.length;
-            setNote({ ok: true, text: `已导入「${r.action.title}」（${motionFormatLabel(r.action.format)}）${n ? `，有 ${n} 条提示` : ''}` });
+            const opts = { title: r.action.title, format: motionFormatLabel(r.action.format) };
+            setNote({ ok: true, text: n ? i18next.t('character:motionImport.doneWithNotes', { ...opts, count: n }) : i18next.t('character:motionImport.done', opts) });
             onImported();
           } else if (r.reason === 'cancelled') setNote(null);
           else {
             const reason = motionImportReason(r.reason, r.detail);
-            setNote({ ok: false, text: `导入未完成：${reason}`, reason });
+            setNote({ ok: false, text: i18next.t('character:shared.importFailed', { reason }), reason });
           }
         },
         (e: unknown) => {
           setRunning(false);
-          const reason = (e as { code?: string } | null)?.code === 'not_implemented' ? '当前版本暂不支持' : '角色渲染进程无响应';
-          setNote({ ok: false, text: `导入未完成：${reason}`, reason });
+          const reason = i18next.t((e as { code?: string } | null)?.code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
+          setNote({ ok: false, text: i18next.t('character:shared.importFailed', { reason }), reason });
         },
       );
   };

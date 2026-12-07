@@ -1,4 +1,5 @@
 import { Fragment, useRef, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Btn, StatusTag } from '../../ui';
 import { ActionBar, GameSeg } from '../../ui/game';
 import { useCompactScene } from './compact';
@@ -14,22 +15,23 @@ export interface SaveNoteProps {
 
 /** Where the switch drafts stand: read-only, n changed, or none. */
 export function SaveNote({ offline, n, sparse }: SaveNoteProps) {
+  const { t } = useTranslation('character');
   if (offline)
     return (
       <>
-        <StatusTag state="unreachable" label="角色进程未运行" />
-        <span className={styles.cap}>只读</span>
+        <StatusTag state="unreachable" label={t('commit.offline')} />
+        <span className={styles.cap}>{t('commit.readOnly')}</span>
       </>
     );
   if (n > 0)
     return (
       <>
         <span>
-          已修改 <span className={styles.num}>{n}</span> 项
+          <Trans t={t} i18nKey="commit.changed" count={n} components={{ num: <span className={styles.num} /> }} />
         </span>
       </>
     );
-  return sparse ? <span className={styles.cap}>今日播放较少</span> : null;
+  return sparse ? <span className={styles.cap}>{t('commit.sparse')}</span> : null;
 }
 
 export interface CommitProps {
@@ -66,10 +68,10 @@ export interface CommitProps {
 }
 
 const SPEEDS = ['0.5', '1', '2'].map((s) => ({ value: s, label: `${s}×` }));
-const NO_LOOP = '当前版本角色暂不支持循环播放';
 
 /** 动作页底部动作条：左边桌面预览（循环时换成停止）、速度和播放方式，桌面播放时换成播放器；右边改了哪些、撤销、保存。 */
 export function Commit(p: CommitProps) {
+  const { t } = useTranslation(['character', 'common']);
   const ref = useRef<HTMLDivElement>(null);
   const size = useCompactScene(ref) ? 'compact' : 'normal';
   const progress = useClock(p.clock) ?? p.progress;
@@ -83,55 +85,55 @@ export function Commit(p: CommitProps) {
     <>
       <span className={styles.st}>
         <span className={styles.h}>
-          已修改 <b className={styles.n}>{n}</b> 项
+          <Trans t={t} i18nKey="commit.changed" count={n} components={{ num: <b className={styles.n} /> }} />
         </span>
         <span className={styles.l}>
           {p.changes.map((c, i) => (
             <Fragment key={c.label + i}>
               {i > 0 && ' │ '}
-              <b>{c.label}</b> {c.on ? '关→开' : '开→关'}
+              <b>{c.label}</b> {c.on ? t('commit.toOn') : t('commit.toOff')}
             </Fragment>
           ))}
         </span>
       </span>
       <Btn icon="refresh" disabled={p.lock != null} {...(p.lock != null ? { disabledReason: p.lock } : {})} onClick={p.onUndo}>
-        撤销
+        {t('common:actions.undo')}
       </Btn>
       <Btn variant="primary" loading={p.saving} disabled={p.lock != null} {...(p.lock != null ? { disabledReason: p.lock } : {})} onClick={p.onSave}>
-        保存
+        {t('common:actions.save')}
       </Btn>
     </>
   ) : undefined;
   return (
     <div ref={ref} className={styles.deck} data-commit="" data-switch="band">
       <ActionBar
-        label="桌面预览"
+        label={t('commit.preview')}
         {...(progress != null ? { progress } : {})}
         looping={p.looping}
         left={
           <span className={styles.left}>
             {p.looping ? (
               <Btn icon="stop" onClick={p.onStop}>
-                停止
+                {t('common:actions.stop')}
               </Btn>
             ) : (
               <Btn variant="secondary" icon="play" disabled={off} {...(p.blocked ? { disabledReason: p.blocked } : {})} onClick={p.onPlay}>
-                {p.hidden ? '显示角色并预览' : '桌面预览'}
+                {p.hidden ? t('commit.showAndPreview') : t('commit.preview')}
               </Btn>
             )}
             {p.transport || (
               <>
-                <GameSeg variant="setting" label="播放速度" caption="速度" size={size} value={p.speed} onChange={p.onSpeed} disabled={off || p.oneSpeed} options={SPEEDS} />
+                <GameSeg variant="setting" label={t('commit.speed')} caption={t('commit.speedCaption')} size={size} value={p.speed} onChange={p.onSpeed} disabled={off || p.oneSpeed} options={SPEEDS} />
                 <GameSeg
                   variant="setting"
-                  label="播放方式"
-                  caption="播放方式"
+                  label={t('commit.mode')}
+                  caption={t('commit.mode')}
                   size={size}
                   value={p.loop ? 'loop' : 'once'}
                   onChange={(v) => p.onLoop(v === 'loop')}
                   options={[
-                    { value: 'once', label: '一次' },
-                    { value: 'loop', label: '循环', disabled: !p.canLoop, ...(p.canLoop ? {} : { title: NO_LOOP }) },
+                    { value: 'once', label: t('commit.once') },
+                    { value: 'loop', label: t('commit.loop'), disabled: !p.canLoop, ...(p.canLoop ? {} : { title: t('commit.noLoop') }) },
                   ]}
                 />
               </>

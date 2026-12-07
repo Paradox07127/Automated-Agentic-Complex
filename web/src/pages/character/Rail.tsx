@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { Barcode, RailCell } from '../../ui/game';
 import { navigate } from '../../shell/nav';
@@ -5,11 +6,11 @@ import styles from './Rail.module.css';
 
 export type RailItem = 'overview' | 'look' | 'motion' | 'voice';
 
-const ITEMS: ReadonlyArray<{ id: RailItem; label: string; icon: IconName }> = [
-  { id: 'overview', label: '总览', icon: 'user' },
-  { id: 'look', label: '外观', icon: 'look' },
-  { id: 'motion', label: '动作', icon: 'play' },
-  { id: 'voice', label: '声线', icon: 'mic' },
+const ITEMS: ReadonlyArray<{ id: RailItem; label: 'overview' | 'appearance' | 'motions' | 'voiceStyle'; icon: IconName }> = [
+  { id: 'overview', label: 'overview', icon: 'user' },
+  { id: 'look', label: 'appearance', icon: 'look' },
+  { id: 'motion', label: 'motions', icon: 'play' },
+  { id: 'voice', label: 'voiceStyle', icon: 'mic' },
 ];
 
 export interface RailProps {
@@ -25,15 +26,16 @@ export interface RailProps {
 
 /** 最右的竖栏：顶上白色条码帽，下面总览、外观、动作、声线，刻度尺之后是去 MMD 页的格；当前项白底黄边。 */
 export function Rail({ value, sub, unsaved, onGo, onMmd }: RailProps) {
+  const { t } = useTranslation(['character', 'common']);
   return (
-    <nav className={styles.rail} data-g="menu" aria-label="角色分区" data-guide="char-sections">
+    <nav className={styles.rail} data-g="menu" aria-label={t('rail.label')} data-guide="char-sections">
       <div className={styles.top} aria-hidden="true">
         <Barcode width={30} height={5} />
       </div>
       {ITEMS.map((x) => (
         <RailCell
           key={x.id}
-          label={x.label}
+          label={t(`common:nav.${x.label}`)}
           icon={x.icon}
           current={x.id === value}
           mark={x.id === 'motion' && unsaved === true}

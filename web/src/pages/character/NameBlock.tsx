@@ -1,8 +1,10 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { readCharacterProfile, readVoiceBinding, type ProfileField } from '../../bridge/agentd';
 import { Btn, ErrorNotice, SecHead } from '../../ui';
 import { sizeText } from './Manage';
+import { CODE_NAME, PROFILE_CHIPS } from './profileLabels';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import type { SwitchState } from './useSwitch';
@@ -42,13 +44,10 @@ export interface NameFacts {
   profile?: PackageProfile | null | undefined;
 }
 
-/** The profile items the chips show, in this order; 英文名 is the Latin name the plate already shows. */
-const CHIPS = ['代号', '性别', '身份认证', '生日', '种族'];
-
 const chips = (name: string, fields: ProfileField[]) =>
-  CHIPS.flatMap((label) => {
+  PROFILE_CHIPS.flatMap((label) => {
     const f = fields.find((x) => x.label === label);
-    return f?.value && !(label === '代号' && f.value === name) ? [{ label, value: f.value }] : [];
+    return f?.value && !(label === CODE_NAME && f.value === name) ? [{ label, value: f.value }] : [];
   });
 
 /** The desktop monitor on the 在桌面 marks. */
@@ -79,12 +78,13 @@ const EN_INLINE = 12;
 
 /** 名字块（游戏 CharInfo 名字栏）：白色大名字、「在桌面」蓝标和拉丁名；下面是档案条、语音绑定、「在做」标签板、外观 / 版本 / 占用和默认收起的人事档案。名字按长度缩到一行放下，最小一档时换行，从不截断。 */
 export function NameBlock(p: NameBlockProps) {
+  const { t } = useTranslation(['character', 'common']);
   const f = p.facts;
   const items = chips(p.name, f?.profile?.fields ?? []);
   const lines = [
-    ...(f?.look ? [{ label: '外观', value: f.look }] : []),
-    ...(f?.version ? [{ label: '版本', value: f.version }] : []),
-    ...(f?.bytes !== undefined ? [{ label: '占用', value: sizeText(f.bytes) }] : []),
+    ...(f?.look ? [{ label: t('common:nav.appearance'), value: f.look }] : []),
+    ...(f?.version ? [{ label: t('name.version'), value: f.version }] : []),
+    ...(f?.bytes !== undefined ? [{ label: t('name.size'), value: sizeText(f.bytes) }] : []),
   ];
   const records = f?.profile?.records ?? [];
   return (
@@ -96,9 +96,9 @@ export function NameBlock(p: NameBlockProps) {
           {(p.active || p.en) && (
             <span className={styles.row} data-wrap={(p.en && p.en.length > EN_INLINE) || undefined}>
               {p.active && (
-                <span className={styles.desk} title="当前在桌面展示的角色">
+                <span className={styles.desk} title={t('name.deskTitle')}>
                   <DeskGlyph />
-                  当前在桌面
+                  {t('name.desk')}
                 </span>
               )}
               {p.active && p.en && <i className={styles.rule} aria-hidden="true" />}
@@ -108,7 +108,7 @@ export function NameBlock(p: NameBlockProps) {
         </span>
       </div>
       {items.length > 0 && (
-        <ul className={styles.chips} aria-label="角色档案">
+        <ul className={styles.chips} aria-label={t('name.profile')}>
           {items.map((c) => (
             <li key={c.label} className={styles.chip}>
               <span className={styles.k}>{c.label}</span>
@@ -118,7 +118,7 @@ export function NameBlock(p: NameBlockProps) {
         </ul>
       )}
       {p.voice && (
-        <div className={styles.voice} title="语音绑定">
+        <div className={styles.voice} title={t('name.voice')}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true" focusable="false">
             <path d="M9 3h6v10H9zM5 11c0 4 3 7 7 7s7-3 7-7M12 18v3" />
           </svg>
@@ -129,7 +129,7 @@ export function NameBlock(p: NameBlockProps) {
       {!p.offline && p.activity && (
         <div className={styles.tags} data-g="tags">
           <span className={styles.tag}>
-            <span className={styles.tagK}>当前状态</span>
+            <span className={styles.tagK}>{t('name.status')}</span>
             <span className={styles.tagV} title={p.activity}>
               {p.activity}
             </span>
@@ -153,6 +153,7 @@ export function NameBlock(p: NameBlockProps) {
 
 /** 人事档案：分组标题当开合键，默认收起；打开后各段在左栏里自己滚动。 */
 function Records({ records }: { records: string[] }) {
+  const { t } = useTranslation('character');
   const [open, setOpen] = useState(false);
   const bodyId = useId();
   const chev = (
@@ -161,9 +162,9 @@ function Records({ records }: { records: string[] }) {
     </svg>
   );
   return (
-    <section className={styles.records} data-open={open || undefined} aria-label="人事档案">
+    <section className={styles.records} data-open={open || undefined} aria-label={t('name.records')}>
       <SecHead
-        title="人事档案"
+        title={t('name.records')}
         fold={{
           open,
           bodyId,
@@ -208,12 +209,13 @@ function StateRow({ title, sub, children }: { title: string; sub?: ReactNode; ch
 
 /** 角色未运行：退避秒数和「重启角色」。 */
 export function OfflineRow({ backoff, onRestart }: { backoff: number | null; onRestart: () => void }) {
+  const { t } = useTranslation('character');
   return (
     <div className={rows.state} role="status">
-      <StateRow title="角色进程未运行" {...(backoff != null ? { sub: `将在 ${backoff} 秒后重试` } : {})} />
+      <StateRow title={t('commit.offline')} {...(backoff != null ? { sub: t('name.retryIn', { seconds: backoff }) } : {})} />
       <div className={rows.acts}>
         <Btn variant="primary" size="sm" icon="refresh" onClick={onRestart}>
-          重启角色进程
+          {t('name.restart')}
         </Btn>
       </div>
     </div>
@@ -222,18 +224,19 @@ export function OfflineRow({ backoff, onRestart }: { backoff: number | null; onR
 
 /** 切换中：「正在切换到 X · 输入暂停」；失败：原因、停在哪一格（卸载 / 加载资源 / 待机就绪）、重试和关闭。 */
 export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<SwitchState, { phase: 'idle' }>; currentName: string; onRetry: () => void; onDismiss: () => void }) {
+  const { t } = useTranslation(['character', 'common']);
   if (sw.phase === 'running')
     return (
       <div className={rows.state} role="status">
-        <StateRow title={`正在切换至 ${sw.target.name}`} sub="输入暂停" />
+        <StateRow title={t('name.switching', { name: sw.target.name })} sub={t('name.inputPaused')} />
       </div>
     );
   const at = sw.stage;
-  const sub = currentName ? (sw.failure ? `当前仍为 ${currentName}` : `当前仍为 ${currentName} │ ■ ${sw.reason}`)
+  const sub = currentName ? (sw.failure ? t('name.still', { name: currentName }) : t('name.stillWhy', { name: currentName, reason: sw.reason }))
     : sw.failure ? undefined : sw.reason;
   return (
     <div className={rows.state} role="alert">
-      <StateRow title={`未能切换至 ${sw.target.name}`} sub={sub}>
+      <StateRow title={t('name.switchFailed', { name: sw.target.name })} sub={sub}>
         {sw.failure && <ErrorNotice inline failure={sw.failure} component={sw.component} />}
         {sw.failure && <FixActions code={sw.failure.code} omit={NOTICE_OFFERS} />}
         {at != null && (
@@ -241,7 +244,7 @@ export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude
             {SWITCH_STAGES.map((stage, i) => (
               <span key={stage} className={rows.node} data-state={i === at ? 'broken' : i < at ? 'done' : 'unreachable'}>
                 {SWITCH_STAGE_LABELS[stage]}
-                {i <= at && <span className={rows.vh}>{i === at ? '，中止于此步骤' : '，已完成'}</span>}
+                {i <= at && <span className={rows.vh}>{i === at ? t('name.stoppedHere') : t('name.stepDone')}</span>}
               </span>
             ))}
           </span>
@@ -249,10 +252,10 @@ export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude
       </StateRow>
       <div className={rows.acts}>
         <Btn variant="primary" size="sm" icon="refresh" onClick={onRetry}>
-          重试
+          {t('common:actions.retry')}
         </Btn>
         <Btn size="sm" icon="close" onClick={onDismiss}>
-          关闭
+          {t('common:actions.close')}
         </Btn>
       </div>
     </div>

@@ -1,9 +1,11 @@
 // 角色页 动作 →「生成」: a line of text to the user's motion model, the clip it makes played on the live preview. Without a model
 // connected, only the way to connect one.
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { MOTION_PROMPT_MAX } from '../../bridge/character';
 import type { Toast } from '../../features/character/feedback';
+import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { switchRoute } from '../../shell/switches';
@@ -26,14 +28,13 @@ type Run =
 
 /** What the user reads for `motion.tryGenerate`'s reason. */
 export function tryReason(reason: string): string {
-  if (reason === 'invalid') return '动作模型不接受这段描述，换个说法再试';
-  if (reason === 'offline') return '后台没有连上';
-  if (reason === 'generate_failed') return '动作模型没有生成出来';
-  if (reason === 'retarget_failed') return '生成的动作套不到这个角色身上';
-  return `生成失败：${reason}`;
+  if (reason === 'invalid' || reason === 'offline' || reason === 'generate_failed' || reason === 'retarget_failed')
+    return i18next.t(`character:generate.reason.${reason}`);
+  return i18next.t('character:generate.reason.other', { reason });
 }
 
 export function GenerateTry(p: GenerateTryProps) {
+  const { t } = useTranslation(['character', 'common']);
   // null until services.read answers; a failed read leaves it to the model's own answer.
   const [off, setOff] = useState<boolean | null>(null);
   const [text, setText] = useState('');
@@ -73,43 +74,43 @@ export function GenerateTry(p: GenerateTryProps) {
         (e: unknown) => mine() && setRun({ character, run: { phase: 'failed', reason: tryReason(e instanceof Error ? e.message : String(e)) } }),
       );
   };
-  const play = (id: string) => void getBridge().avatar.preview.playGenerated(id).catch(failed('播放生成的动作', p.toast));
+  const play = (id: string) => void getBridge().avatar.preview.playGenerated(id).catch(failed(t('generate.play'), p.toast));
 
   if (!enabled)
     return (
       <div className={styles.connect} data-generate="plugin-off">
-        <YellowKey label="去开启" icon="sync" micro="Motion generation" onClick={() => navigate(switchRoute('motion_generation'))} />
+        <YellowKey label={t('generate.turnOn')} icon="sync" micro="Motion generation" onClick={() => navigate(switchRoute('motion_generation'))} />
       </div>
     );
   if (off === null) return null;
   if (off)
     return (
       <div className={styles.connect} data-generate="off">
-        <YellowKey label="去连接" icon="sync" micro="Motion model" onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_motion' })} />
+        <YellowKey label={t('generate.connect')} icon="sync" micro="Motion model" onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_motion' })} />
       </div>
     );
   const busy = now.phase === 'busy';
   return (
     <div className={styles.pane} data-generate="">
-      <TextArea label="动作描述" value={text} onChange={setText} maxLength={MOTION_PROMPT_MAX} rows={4} placeholder="开心地挥手，再转一圈" disabled={busy} />
+      <TextArea label={t('generate.prompt')} value={text} onChange={setText} maxLength={MOTION_PROMPT_MAX} rows={4} placeholder={t('generate.placeholder')} disabled={busy} />
       {busy ? (
-        <LoadBar fraction={0} name="生成动作" indeterminate />
+        <LoadBar fraction={0} name={t('generate.busy')} indeterminate />
       ) : now.phase === 'done' ? (
-        <div className={styles.done} role="group" aria-label="生成的动作">
-          <DarkRow mark="ok" title={now.prompt} sub={`${now.seconds.toFixed(1)} 秒`} />
+        <div className={styles.done} role="group" aria-label={t('generate.result')}>
+          <DarkRow mark="ok" title={now.prompt} sub={t('generate.seconds', { seconds: now.seconds.toFixed(1) })} />
           <div className={styles.keys}>
-            <WhiteCapsule label="播放" icon="play" tone="accent" size="lg" onClick={() => play(now.id)} />
-            <WhiteCapsule label="再生成" icon="refresh" size="lg" disabled={text.trim() === ''} onClick={generate} />
+            <WhiteCapsule label={t('common:actions.play')} icon="play" tone="accent" size="lg" onClick={() => play(now.id)} />
+            <WhiteCapsule label={t('generate.again')} icon="refresh" size="lg" disabled={text.trim() === ''} onClick={generate} />
           </div>
         </div>
       ) : (
         <div className={styles.keys}>
-          <YellowKey label="生成" icon="bolt" micro="Generate" disabled={text.trim() === ''} onClick={generate} />
+          <YellowKey label={t('common:nav.generate')} icon="bolt" micro="Generate" disabled={text.trim() === ''} onClick={generate} />
         </div>
       )}
       {now.phase === 'failed' && (
         <div role="alert">
-          <DarkRow mark="warn" title="没有生成出来" sub={now.reason} />
+          <DarkRow mark="warn" title={t('generate.failed')} sub={now.reason} />
         </div>
       )}
     </div>

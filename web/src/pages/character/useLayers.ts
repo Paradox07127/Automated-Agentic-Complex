@@ -1,6 +1,7 @@
 import { useContext, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
+import i18next from '../../i18n';
 import type { Toast } from '../../features/character/feedback';
 import { hostReason } from '../../features/character/labels';
 import { previewLookChanged } from '../../features/character/usePreview';
@@ -56,7 +57,8 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
         (e: unknown) => {
           const code = (e as { code?: string } | null)?.code;
           answered(character, shown);
-          toast(`服装分层未完成：${code === 'not_implemented' ? '当前版本暂不支持' : code === 'character_changed' ? hostReason(code) : '角色渲染进程无响应'}`, { severity: 'danger' });
+          const reason = code === 'character_changed' ? hostReason(code) : i18next.t(code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
+          toast(i18next.t('character:layers.failed', { reason }), { severity: 'danger' });
           settle();
         },
       );
@@ -69,7 +71,7 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
   };
   return {
     layers,
-    setLayer: (id: string, on: boolean, name: string) => send({ [id]: on }, on ? `已显示「${name}」` : `已隐藏「${name}」`),
-    showAll: () => send(Object.fromEntries(layers.map((l) => [l.id, true])), '已全部显示'),
+    setLayer: (id: string, on: boolean, name: string) => send({ [id]: on }, i18next.t(on ? 'character:layers.shown' : 'character:layers.hidden', { name })),
+    showAll: () => send(Object.fromEntries(layers.map((l) => [l.id, true])), i18next.t('character:layers.allShown')),
   };
 }

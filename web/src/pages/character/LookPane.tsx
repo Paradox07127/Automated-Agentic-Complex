@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type CharacterAppearance, type CharacterLayer, type ImportState } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { Btn, Dialog, Fold, Icon, SecHead, SRow, Switch } from '../../ui';
@@ -94,27 +95,28 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** The last import, right under the tabs: what it was, how many switches it has, and each warning in words until 收起提示. */
 function Landed({ outfit, switches }: { outfit: OutfitImport; switches: number | undefined }) {
+  const { t } = useTranslation('character');
   const l = outfit.landed;
   if (!l) return null;
   return (
     <>
       <div className={imp.landed} role="status">
         <span className={imp.landedTag}>
-          新导入
-          <MicroLabel>外观模组</MicroLabel>
+          {t('look.landed.tag')}
+          <MicroLabel>{t('look.landed.micro')}</MicroLabel>
         </span>
         <span className={imp.landedTx}>
-          已导入<b>「{l.name}」</b>
-          {switches != null && <span className={imp.wide}>，已按类别整理 {switches} 个开关项</span>}
+          <Trans t={t} i18nKey="look.landed.imported" values={{ name: l.name }} components={{ b: <b /> }} />
+          {switches != null && <span className={imp.wide}>{t('look.landed.switches', { count: switches })}</span>}
           {l.warnings.length > 0 && (
             <>
               {' │ '}
-              <b className={imp.amber}>{l.warnings.length} 处导入提示</b>
+              <b className={imp.amber}>{t('look.warnings', { count: l.warnings.length })}</b>
             </>
           )}
         </span>
         <Btn size="sm" onClick={outfit.dismiss}>
-          收起提示
+          {t('look.landed.dismiss')}
         </Btn>
       </div>
       {l.warnings.length > 0 && <Warns name={l.name} warnings={l.warnings} />}
@@ -124,8 +126,9 @@ function Landed({ outfit, switches }: { outfit: OutfitImport; switches: number |
 
 /** An import's warnings in words, numbered. */
 function Warns({ name, warnings }: { name: string; warnings: string[] }) {
+  const { t } = useTranslation('character');
   return (
-    <ul className={imp.warns} aria-label={`「${name}」导入提示`}>
+    <ul className={imp.warns} aria-label={t('look.warnsOf', { name })}>
       {warnings.map((w, i) => (
         <li key={i}>
           <span className={imp.wix} aria-hidden="true">
@@ -140,6 +143,7 @@ function Warns({ name, warnings }: { name: string; warnings: string[] }) {
 
 /** 外观的四个页签：外观（换外观、删除导入的）、显示（服装分层）、模组设置、导入（外观模组）；一按就换，亮起的是她现在的样子。 */
 export function LookPane(p: LookPaneProps) {
+  const { t } = useTranslation(['character', 'common']);
   const { outfit, importing } = p;
   const compact = useCompact();
   // Rows on the window's theme, as the settings page draws them; the training room itself stays light; no theme set reads as the dark default.
@@ -156,32 +160,32 @@ export function LookPane(p: LookPaneProps) {
   // The landed banner goes on 模组设置 when she wears the new appearance and it has switches, else on 外观.
   const landedOnMod = p.mods != null && outfit.landed?.id === p.lookId;
   const hidden = p.layers.filter((l) => !l.visible).length;
-  const keyOff = p.ro ?? (outfit.state === 'busy' ? null : outfitBusy ? '删除外观尚未完成' : importing.running ? '另一项导入尚未完成' : null);
+  const keyOff = p.ro ?? (outfit.state === 'busy' ? null : outfitBusy ? t('look.removing') : importing.running ? t('look.otherImport') : null);
   const stage = STAGES.indexOf(importing.stage ?? '');
   const pct = Math.round(importing.fraction * 100);
 
   return (
-    <section className={styles.look} aria-label="角色外观" data-g="bottomMenu" inert={p.ro != null || undefined} data-ro={p.ro != null || undefined}>
+    <section className={styles.look} aria-label={t('look.label')} data-g="bottomMenu" inert={p.ro != null || undefined} data-ro={p.ro != null || undefined}>
       {p.tab === 'look' && (
         <>
           {!landedOnMod && <Landed outfit={outfit} switches={undefined} />}
           {p.appearances.length > 0 && (
             <>
               <SecHead
-                title="外观"
+                title={t('common:nav.appearance')}
                 right={
                   p.onImport && (
                     <Btn variant="primary" icon="upload" onClick={p.onImport}>
-                      导入外观…
+                      {t('look.import')}
                     </Btn>
                   )
                 }
               />
-              <div className={styles.list} role="group" aria-label="外观">
+              <div className={styles.list} role="group" aria-label={t('common:nav.appearance')}>
                 {p.appearances.map((l) => {
                   const worn = l.id === p.lookId;
                   const imported = l.kind === 'imported';
-                  const sub = imported && p.modsUnreadable ? '无法读取设置表：安装后的文件已被修改' : l.desc;
+                  const sub = imported && p.modsUnreadable ? t('look.unreadable') : l.desc;
                   const removing = outfit.removing && removingId === l.id;
                   return (
                     <div key={l.id} className={styles.item} data-look={l.id} data-imported={imported || undefined}>
@@ -208,7 +212,7 @@ export function LookPane(p: LookPaneProps) {
                             {imported && (
                               <span className={styles.del}>
                                 <Btn size="sm" disabled={outfitBusy || importing.running} onClick={() => setRemoveLook(l)}>
-                                  {removing ? '删除中…' : '删除…'}
+                                  {removing ? t('look.deleting') : t('look.delete')}
                                 </Btn>
                               </span>
                             )}
@@ -216,7 +220,7 @@ export function LookPane(p: LookPaneProps) {
                         }
                       />
                       {imported && l.warnings && l.warnings.length > 0 && (
-                        <Fold label={`${l.warnings.length} 处导入提示`}>
+                        <Fold label={t('look.warnings', { count: l.warnings.length })}>
                           <Warns name={l.name} warnings={l.warnings} />
                         </Fold>
                       )}
@@ -231,14 +235,14 @@ export function LookPane(p: LookPaneProps) {
       {p.tab === 'show' && (
         <>
           <SecHead
-            title="服装分层"
+            title={t('look.layers')}
             right={
-              <Btn size="sm" icon="eye" disabled={hidden === 0} disabledReason="都已显示" onClick={p.onShowAll}>
-                全部显示
+              <Btn size="sm" icon="eye" disabled={hidden === 0} disabledReason={t('look.allShown')} onClick={p.onShowAll}>
+                {t('look.showAll')}
               </Btn>
             }
           />
-          <div className={`${styles.list} ${styles.plate}`} data-theme={theme ?? 'dark'} role="group" aria-label="服装分层">
+          <div className={`${styles.list} ${styles.plate}`} data-theme={theme ?? 'dark'} role="group" aria-label={t('look.layers')}>
             {p.layers.map((l) => (
               <div key={l.id} data-layer={l.id}>
                 <SRow id={`layer-${l.id}`} title={l.name} className={rowStyles.row} control={<Switch label={l.name} checked={l.visible} onChange={(on) => p.onLayer(l.id, on, l.name)} />} />
@@ -255,15 +259,15 @@ export function LookPane(p: LookPaneProps) {
       )}
       {p.tab === 'import' && (
         <>
-          <SecHead title="导入外观模组" />
+          <SecHead title={t('look.importMod')} />
           {getBridge().capabilities.nativeFilePicker && (
             <div className={imp.drop}>
-              <Btn variant="primary" icon="folder" disabled={outfit.state === 'busy' || keyOff != null} disabledReason={keyOff ?? '导入中'} onClick={outfit.run}>
-                {outfit.state === 'busy' || importing.kind === 'outfit' ? '导入中…' : '选择模组目录…'}
+              <Btn variant="primary" icon="folder" disabled={outfit.state === 'busy' || keyOff != null} disabledReason={keyOff ?? t('heads.importing')} onClick={outfit.run}>
+                {outfit.state === 'busy' || importing.kind === 'outfit' ? t('importPane.running') : t('look.pickFolder')}
               </Btn>
               <span className={imp.dropTx}>
-                <b>选择包含 mod.ini 的外观模组目录（仅导入至本地）</b>
-                <span>导入完成后将自动应用该外观；若包含可配置开关，将自动打开「模组设置」</span>
+                <b>{t('look.pickHint')}</b>
+                <span>{t('look.pickNote')}</span>
               </span>
             </div>
           )}
@@ -272,7 +276,7 @@ export function LookPane(p: LookPaneProps) {
               <div className={imp.progHd}>
                 <Icon name="folder" size={16} />
                 <span className={imp.fd}>{importing.title}</span>
-                <MicroLabel>{stage < 0 ? '准备中' : `${stage + 1} / ${STAGES.length}`}</MicroLabel>
+                <MicroLabel>{stage < 0 ? t('common:status.preparing') : `${stage + 1} / ${STAGES.length}`}</MicroLabel>
                 <span className={imp.pct} aria-hidden="true">
                   {pct}
                   <small>%</small>
@@ -288,8 +292,8 @@ export function LookPane(p: LookPaneProps) {
               </ol>
               <LoadBar fraction={importing.fraction} name={importStageLabel(importing.stage)} tone="dark" bare />
               <div className={imp.ft}>
-                <span>导入期间将暂停动作预览</span>
-                <span>完成后角色将重新加载</span>
+                <span>{t('look.pausePreview')}</span>
+                <span>{t('look.reloadAfter')}</span>
               </div>
             </div>
           )}
@@ -298,12 +302,12 @@ export function LookPane(p: LookPaneProps) {
       {removeLook && (
         <Dialog
           open
-          title={`删除「${removeLook.name}」`}
+          title={t('look.removeTitle', { name: removeLook.name })}
           onClose={() => setRemoveLook(null)}
           footer={
             <>
               <Btn variant="secondary" onClick={() => setRemoveLook(null)}>
-                取消
+                {t('common:actions.cancel')}
               </Btn>
               <Btn
                 variant="danger"
@@ -313,12 +317,12 @@ export function LookPane(p: LookPaneProps) {
                   outfit.remove(removeLook.id, removeLook.name);
                 }}
               >
-                删除
+                {t('common:actions.delete')}
               </Btn>
             </>
           }
         >
-          <p>将删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载</p>
+          <p>{t('look.removeNote')}</p>
         </Dialog>
       )}
     </section>

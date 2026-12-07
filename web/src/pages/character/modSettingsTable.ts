@@ -12,6 +12,9 @@ export interface ModSettingRow {
   icon?: string;
 }
 
+/** The names the importer gives the two values of a part that can be hidden. */
+export const SHOWN_NAMES = { on: '显示', off: '隐藏' } as const;
+
 export interface ModSettingsTable {
   character: string;
   package_sha256: string;

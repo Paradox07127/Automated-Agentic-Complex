@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type CharacterEntry, type ImportState } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
@@ -41,6 +42,7 @@ export function bytesOf(cs: readonly CharacterProfile[]): number | null {
 
 /** 角色管理：全部角色一行一个，头像、名字、当前 / 在桌面、大小、导出和卸载；损坏的包换成「重新导入」。「多选」把行换成勾选框，上方深色条写已选几个、释放多少，一次卸载。 */
 export function Manage(p: ManageProps) {
+  const { t } = useTranslation('character');
   const [multi, setMulti] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const chosen = p.roster.filter((c) => picked.has(c.id));
@@ -67,7 +69,7 @@ export function Manage(p: ManageProps) {
     return () => document.removeEventListener('keydown', esc);
   }, [multi]);
 
-  const busy = p.pending != null ? '正在切换' : p.importing ? '导入中' : null;
+  const busy = p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : null;
   const total = bytesOf(p.roster);
   const freed = bytesOf(chosen);
   const toggle = (id: string) =>
@@ -78,11 +80,11 @@ export function Manage(p: ManageProps) {
     });
 
   return (
-    <section className={styles.manage} aria-label="角色管理" data-manage="">
+    <section className={styles.manage} aria-label={t('keys.manage')} data-manage="">
       <div className={styles.hd}>
-        <h2>全部角色</h2>
+        <h2>{t('manage.all')}</h2>
         <i aria-hidden="true" />
-        {total !== null && <span>共占用 {sizeText(total)}</span>}
+        {total !== null && <span>{t('manage.total', { size: sizeText(total) })}</span>}
       </div>
       {/* The list covers the stage's left column, so the offline row stands here. */}
       {p.offline && p.current !== '' && (
@@ -91,26 +93,26 @@ export function Manage(p: ManageProps) {
         </div>
       )}
       {multi ? (
-        <div className={styles.bar} role="toolbar" aria-label="多选" data-theme="dark">
+        <div className={styles.bar} role="toolbar" aria-label={t('manage.multi')} data-theme="dark">
           <span className={styles.count} role="status">
-            <b>已选 {chosen.length} 个</b>
-            {freed !== null && <span>│ 释放 {sizeText(freed)}</span>}
+            <b>{t('manage.picked', { count: chosen.length })}</b>
+            {freed !== null && <span>{t('manage.freed', { size: sizeText(freed) })}</span>}
           </span>
           <Btn variant="secondary" size="sm" onClick={() => setPicked(new Set(p.roster.map((c) => c.id)))}>
-            全选
+            {t('manage.selectAll')}
           </Btn>
           <Btn ref={cancelKey} variant="secondary" size="sm" onClick={leave}>
-            取消选择
+            {t('manage.leave')}
           </Btn>
           {p.onRemove && (
             <Btn
               variant="danger"
               size="sm"
               disabled={chosen.length === 0 || busy != null}
-              disabledReason={busy ?? '先勾选要卸载的角色'}
+              disabledReason={busy ?? t('manage.pickFirst')}
               onClick={() => p.onRemove?.(chosen)}
             >
-              卸载所选
+              {t('manage.removePicked')}
             </Btn>
           )}
         </div>
@@ -119,18 +121,18 @@ export function Manage(p: ManageProps) {
           {p.onImport && (
             <>
               <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
-                导入角色包…
+                {t('manage.import')}
               </Btn>
               {!getBridge().capabilities.filesOrFolderPicker && (
                 <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.(true)}>
-                  导入文件夹…
+                  {t('manage.importFolder')}
                 </Btn>
               )}
             </>
           )}
           {p.onRemove && (
             <Btn ref={multiKey} size="sm" onClick={() => setMulti(true)}>
-              多选
+              {t('manage.multi')}
             </Btn>
           )}
         </div>
@@ -140,7 +142,7 @@ export function Manage(p: ManageProps) {
           <ImportRun state={p.run} />
         </div>
       )}
-      <ul className={styles.rows} aria-label="角色包">
+      <ul className={styles.rows} aria-label={t('packages.list')}>
         {p.roster.map((c) => {
           const on = c.id === p.current;
           const face = c.damaged ? (
@@ -160,9 +162,9 @@ export function Manage(p: ManageProps) {
           );
           const tags = (
             <span className={styles.tags}>
-              {on && <span data-tag="current">当前</span>}
-              {c.active && <span data-tag="desk">在桌面</span>}
-              {c.damaged && <span data-tag="bad">角色包损坏</span>}
+              {on && <span data-tag="current">{t('manage.tag.current')}</span>}
+              {c.active && <span data-tag="desk">{t('manage.tag.desk')}</span>}
+              {c.damaged && <span data-tag="bad">{t('manage.tag.damaged')}</span>}
             </span>
           );
           const size = <span className={styles.size}>{c.damaged ? '—' : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>;
@@ -187,8 +189,8 @@ export function Manage(p: ManageProps) {
                 className={styles.who}
                 data-target={p.pending === c.id || undefined}
                 disabled={c.damaged || p.pending != null || (((p.offline && p.current !== '') || p.importing) && !on)}
-                title={c.damaged ? '角色包损坏，可重新导入修复' : p.pending != null ? '正在切换' : on ? `${c.name} │ 当前`
-                  : p.offline && p.current !== '' ? '角色未运行' : p.importing ? '导入中' : `切换到 ${c.name}`}
+                title={c.damaged ? t('heads.damaged') : p.pending != null ? t('heads.switching') : on ? t('heads.current', { name: c.name })
+                  : p.offline && p.current !== '' ? t('shared.notRunning') : p.importing ? t('heads.importing') : t('heads.switchTo', { name: c.name })}
                 onClick={() => !on && p.onPick(c)}
               >
                 {face}
@@ -199,16 +201,16 @@ export function Manage(p: ManageProps) {
                 {size}
                 {c.damaged
                   ? p.onImport && (
-                      <Btn variant="primary" size="sm" label={`重新导入 ${c.name}`} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
-                        重新导入
+                      <Btn variant="primary" size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
+                        {t('manage.reimport')}
                       </Btn>
                     )
                   : p.onExport && (
-                      <Btn variant="secondary" size="sm" icon="upload" label={`导出 ${c.name}`} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onExport?.(c)}>
-                        导出
+                      <Btn variant="secondary" size="sm" icon="upload" label={t('manage.exportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onExport?.(c)}>
+                        {t('manage.export')}
                       </Btn>
                     )}
-                {p.onRemove && <IconBtn icon="del" label={`卸载 ${c.name}`} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRemove?.([c])} />}
+                {p.onRemove && <IconBtn icon="del" label={t('manage.removeOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRemove?.([c])} />}
               </span>
             </li>
           );

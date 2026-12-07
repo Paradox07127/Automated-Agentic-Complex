@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { NodeChain, type ChainNode } from '../../charts';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
@@ -75,6 +76,7 @@ export function StageSkel() {
 
 /** The live preview stage on the training room floor. On 总览 the name block and the state rows (not running, a switch) stand beside it; on a detail page one status line stands in the slot under it, outside the rect the live preview covers. */
 export function Stage(p: StageProps) {
+  const { t } = useTranslation('character');
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [grip, setGrip] = useState<HTMLDivElement | null>(null);
   const blocked = p.offline || p.sw.phase !== 'idle' || p.switching === true;
@@ -110,7 +112,7 @@ export function Stage(p: StageProps) {
           text: (
             <>
               {preview.message}
-              <WhiteCapsule label="重试预览" icon="refresh" tone="accent" size="sm" onClick={preview.retry} />
+              <WhiteCapsule label={t('stage.retryPreview')} icon="refresh" tone="accent" size="sm" onClick={preview.retry} />
             </>
           ),
           tone: 'warn',
@@ -132,9 +134,9 @@ export function Stage(p: StageProps) {
             <PowerState
               state="unlinked"
               mode="page"
-              title="桌面角色"
-              reason={p.backoff != null ? `角色进程未运行，将在 ${p.backoff} 秒后重试` : '角色进程未运行，实时预览已暂停'}
-              action={{ label: '重启角色进程', onClick: p.onRestart }}
+              title={t('stage.desk')}
+              reason={p.backoff != null ? t('stage.offlineRetry', { seconds: p.backoff }) : t('stage.offlinePaused')}
+              action={{ label: t('name.restart'), onClick: p.onRestart }}
             >
               {null}
             </PowerState>
@@ -158,7 +160,7 @@ export function Stage(p: StageProps) {
           {/* The state row takes the place of 在做 while she is not running or a switch is on. */}
           {p.name && <NameBlock name={p.name} en={p.en} active={p.active} voice={p.voice} facts={p.facts} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
           {overview && p.characterId === '' && p.sw.phase === 'idle' && (
-            <span className={styles.tag} role="status">无角色，选择角色或重新导入</span>
+            <span className={styles.tag} role="status">{t('stage.none')}</span>
           )}
           {overview && p.offline && p.characterId !== '' && !p.manage && <OfflineRow backoff={p.backoff} onRestart={p.onRestart} />}
           {overview && p.sw.phase !== 'idle' && <SwitchRow sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
@@ -192,15 +194,17 @@ function useHeldLoad(progress: number | null, failed: boolean): { fraction: numb
 
 /** 镜头回正: back to the default view, only while the view is off it. */
 function ResetKey({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation('character');
   return (
     <span className={styles.reset}>
-      <IconBtn icon="look" label="镜头回正" onClick={onClick} />
+      <IconBtn icon="look" label={t('stage.resetView')} onClick={onClick} />
     </span>
   );
 }
 
 /** 切换中：「正在切换到 X · 输入暂停」；失败时节点链停在外壳报出的那一格并写原因。 */
 function SwitchOverlay({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<SwitchState, { phase: 'idle' }>; currentName: string; onRetry: () => void; onDismiss: () => void }) {
+  const { t } = useTranslation(['character', 'common']);
   // The shell reports a stage only when a switch fails, so a running switch shows no progress.
   const at = sw.phase === 'failed' ? sw.stage : null;
   const nodes: ChainNode[] =
@@ -209,19 +213,19 @@ function SwitchOverlay({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<Sw
       : SWITCH_STAGES.map((stage, i) => ({
           label: SWITCH_STAGE_LABELS[stage],
           state: i === at ? 'broken' : i < at ? 'done' : 'unreachable',
-          sub: i === at ? '停在这里' : i < at ? '完成' : '',
+          sub: i === at ? t('stage.stoppedHere') : i < at ? t('stage.done') : '',
         }));
   const failed = sw.phase === 'failed';
   const ref = useRef<HTMLDivElement>(null);
   useExitFade(ref);
   return (
     <div ref={ref} className={styles.ovl} data-theme="dark" role={failed ? 'alert' : 'status'}>
-      <b>{failed ? `切换至 ${sw.target.name} 未完成` : `正在切换至 ${sw.target.name}`}</b>
-      <span className={styles.cap}>{failed ? `当前仍为 ${currentName}` : '输入暂停'}</span>
+      <b>{failed ? t('stage.switchFailed', { name: sw.target.name }) : t('name.switching', { name: sw.target.name })}</b>
+      <span className={styles.cap}>{failed ? t('name.still', { name: currentName }) : t('name.inputPaused')}</span>
       {!failed && <LoadBar fraction={0} indeterminate tone="dark" bare />}
       {nodes.length > 0 && (
         <div className={styles.chain}>
-          <NodeChain label={`切换到 ${sw.target.name}`} nodes={nodes} size="compact" />
+          <NodeChain label={t('heads.switchTo', { name: sw.target.name })} nodes={nodes} size="compact" />
         </div>
       )}
       {failed && (
@@ -236,10 +240,10 @@ function SwitchOverlay({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<Sw
           )}
           <div className={styles.ovlRow}>
             <Btn size="sm" variant="ghost" onClick={onDismiss}>
-              关闭
+              {t('common:actions.close')}
             </Btn>
             <Btn size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
-              重试
+              {t('common:actions.retry')}
             </Btn>
           </div>
         </>

@@ -45,10 +45,49 @@ export const MIGRATED = [
   'src/features',
   'src/surfaces',
   'src/pages/character/motions',
+  'src/pages/character/CharacterSettings.tsx',
+  'src/pages/character/Commit.tsx',
+  'src/pages/character/ExpressionList.tsx',
+  'src/pages/character/GenerateTry.tsx',
+  'src/pages/character/HeadStrip.tsx',
+  'src/pages/character/ImportPane.tsx',
+  'src/pages/character/LookPane.tsx',
+  'src/pages/character/Manage.tsx',
+  'src/pages/character/ModSettings.tsx',
+  'src/pages/character/MotionTable.tsx',
+  'src/pages/character/NameBlock.tsx',
+  'src/pages/character/Operator.tsx',
+  'src/pages/character/PackageImport.tsx',
+  'src/pages/character/Page.tsx',
+  'src/pages/character/Panel.tsx',
+  'src/pages/character/Rail.tsx',
+  'src/pages/character/SettingRows.tsx',
+  'src/pages/character/Side.tsx',
+  'src/pages/character/Stage.tsx',
+  'src/pages/character/ViewCube.tsx',
+  'src/pages/character/VoicePane.tsx',
+  'src/pages/character/api.ts',
+  'src/pages/character/charMotion.tsx',
+  'src/pages/character/compact.ts',
+  'src/pages/character/demoSlot.ts',
+  'src/pages/character/demos.ts',
+  'src/pages/character/operatorScene.ts',
+  'src/pages/character/sections.ts',
+  'src/pages/character/settings.tsx',
+  'src/pages/character/useInspect.ts',
+  'src/pages/character/useLayers.ts',
+  'src/pages/character/useLook.ts',
+  'src/pages/character/useMotionImport.ts',
+  'src/pages/character/useMotions.ts',
+  'src/pages/character/useOutfitImport.ts',
+  'src/pages/character/useSectionSwitch.ts',
+  'src/pages/character/useSwitch.ts',
+  'src/pages/character/voiceLines.ts',
 ];
 
 /** Files under MIGRATED left in Chinese: demo data (as `*.demos.ts(x)` files are), and words other code matches as they are —
- *  agentd's commitment commands, the route titles Tiles.tsx copies, the receipt stack/actions.ts compares. */
+ *  agentd's commitment commands, the route titles Tiles.tsx copies, the receipt stack/actions.ts compares, the profile labels
+ *  and mod value names character packages write; and the sample lines the voice speaks in its own language. */
 const UNMIGRATED = [
   'src/bridge/fake/',
   'src/surfaces/desktop/bubble/demo.ts',
@@ -60,6 +99,10 @@ const UNMIGRATED = [
   'src/surfaces/desktop/cmd/input/selection.ts',
   'src/surfaces/desktop/cmd/console/Tiles.tsx',
   'src/surfaces/stack/actions.ts',
+  'src/pages/character/route.ts',
+  'src/pages/character/modSettingsTable.ts',
+  'src/pages/character/profileLabels.ts',
+  'src/pages/character/voiceSamples.ts',
 ];
 
 /** Key-cap tokens the shell and the page exchange, not text. */

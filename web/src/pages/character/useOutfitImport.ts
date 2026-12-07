@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { getBridge, type BridgeError } from '../../bridge';
+import i18next from '../../i18n';
 import type { Toast } from '../../features/character/feedback';
 import { outfitImportReason, outfitImportWarning } from '../../features/character/labels';
 
@@ -46,7 +47,7 @@ export function useOutfitImport(
   }
   const why = (e: unknown) => {
     const err = e as Partial<BridgeError> | null;
-    return err?.code === 'not_implemented' ? '当前版本暂不支持' : err?.code ? outfitImportReason(err.code, err.detail) : '角色渲染进程无响应';
+    return err?.code === 'not_implemented' ? i18next.t('features:character.notSupported') : err?.code ? outfitImportReason(err.code, err.detail) : i18next.t('features:character.rendererNoResponse');
   };
   const run = () => {
     const of = character;
@@ -57,10 +58,10 @@ export function useOutfitImport(
       .then(
         (r) => {
           if (owns()) setLanded({ ...r.appearance, warnings: r.warnings });
-          if (r.warnings.length === 0) toast(`已导入「${r.appearance.name}」`);
+          if (r.warnings.length === 0) toast(i18next.t('character:outfitImport.done', { name: r.appearance.name }));
           else {
-            const words = r.warnings.slice(0, 2).map(outfitImportWarning).join('；');
-            toast(`已导入「${r.appearance.name}」，有 ${r.warnings.length} 处要留意：${words}`, { severity: 'warning' });
+            const words = r.warnings.slice(0, 2).map(outfitImportWarning).join(i18next.t('character:outfitImport.warningJoin'));
+            toast(i18next.t('character:outfitImport.doneWarned', { name: r.appearance.name, count: r.warnings.length, words }), { severity: 'warning' });
           }
           void Promise.resolve(qc?.invalidateQueries({ queryKey: ['character', 'list'] }))
             .then(() => (owns() ? now.current.onImported?.(r.appearance, owns) : undefined))
@@ -72,7 +73,7 @@ export function useOutfitImport(
             return;
           }
           setState('error');
-          toast(`导入外观没有完成：${why(e)}`, { severity: 'danger' });
+          toast(i18next.t('character:outfitImport.failed', { reason: why(e) }), { severity: 'danger' });
         },
       );
   };
@@ -84,12 +85,12 @@ export function useOutfitImport(
         () => {
           setRemoving(false);
           setLanded((l) => (l?.id === id ? null : l));
-          toast(`已删除「${name}」`);
+          toast(i18next.t('character:outfitImport.removed', { name }));
           void qc?.invalidateQueries({ queryKey: ['character', 'list'] });
         },
         (e: unknown) => {
           setRemoving(false);
-          toast(`删除外观没有完成：${why(e)}`, { severity: 'danger' });
+          toast(i18next.t('character:outfitImport.removeFailed', { reason: why(e) }), { severity: 'danger' });
         },
       );
   };

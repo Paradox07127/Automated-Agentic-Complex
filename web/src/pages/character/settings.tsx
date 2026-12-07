@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
+import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
 import { Select, Slider, Switch } from '../../ui';
 import { GameSeg } from '../../ui/game';
@@ -13,7 +14,7 @@ const KEY = ['character', 'settings'];
 /** Why settings.read failed, for the 读取设置失败 bars. */
 export const readFail = (e: unknown): string => {
   const code = (e as { code?: string } | null)?.code;
-  return code === 'config_unreadable' ? '无法读取 config.json' : code === 'not_implemented' ? '当前版本暂不支持' : '应用设置服务无响应';
+  return i18next.t(code === 'config_unreadable' ? 'character:settings.configUnreadable' : code === 'not_implemented' ? 'features:character.notSupported' : 'character:settings.noResponse');
 };
 
 export function useCharSettings(enabled = true) {
@@ -35,7 +36,9 @@ function omit<T>(rows: Record<string, T>, id: string): Record<string, T> {
   return rest;
 }
 
-const RESTART: Record<string, string> = { none: '立即生效', avatar: '正在重载角色进程', backend: '重启后台服务后生效' };
+const RESTART = ['none', 'avatar', 'backend'] as const;
+const restartText = (r: string) =>
+  i18next.t(`character:settings.restart.${(RESTART as readonly string[]).includes(r) ? (r as (typeof RESTART)[number]) : 'none'}`);
 
 /** settings.save and one toast from its receipt: `ok · what happened`, or `fail：the shell's reason`. */
 export async function saveSettings(
@@ -48,19 +51,23 @@ export async function saveSettings(
   try {
     res = await getBridge().settings.save(changes);
   } catch {
-    toast(`${text.fail}：应用设置服务无响应`, { severity: 'danger', persistent: true });
+    toast(i18next.t('character:settings.failed', { fail: text.fail, reason: i18next.t('character:settings.noResponse') }), { severity: 'danger', persistent: true });
     return false;
   }
   if (res.error) {
-    toast(`${text.fail}：${saveRefused(res.error)}`, { severity: 'danger', persistent: true });
+    toast(i18next.t('character:settings.failed', { fail: text.fail, reason: saveRefused(res.error) }), { severity: 'danger', persistent: true });
     return false;
   }
-  toast(`${text.ok} │ ${RESTART[res.restart] ?? RESTART.none}`);
-  if (res.notApplied.length) toast(`${res.notApplied.map((id) => `「${rows[id]?.label ?? id}」`).join('')}须重启 Agentic Complex 后生效`, { severity: 'warning', persistent: true });
+  toast(i18next.t('character:settings.saved', { ok: text.ok, restart: restartText(res.restart) }));
+  if (res.notApplied.length) {
+    const names = i18next.t('features:character.quoted', { names: res.notApplied.map((id) => rows[id]?.label ?? id).join(i18next.t('features:character.quoteJoin')) });
+    toast(i18next.t('character:settings.notApplied', { names, count: res.notApplied.length }), { severity: 'warning', persistent: true });
+  }
   return true;
 }
 
-const UNIT: Record<string, string> = { percent: '%', degrees: '°', days: '天' };
+const UNIT: Record<string, () => string> = { percent: () => '%', degrees: () => '°', days: () => i18next.t('character:settings.unitDays') };
+const unitOf = (format: string | undefined) => UNIT[format ?? '']?.();
 const SEND_GAP_MS = 1000 / 30;
 /** How long keyboard and wheel steps on a row that reloads her wait for the next one before they are sent. */
 const HOLD_MS = 400;
@@ -159,7 +166,7 @@ function SettingSlider({ row, value, disabled, options, onChange }: SettingSlide
         step={stops ? Math.min(...stops.slice(1).map((s, i) => s.at - stops[i]!.at)) : shown(row.step ?? 0.01)}
         value={live ?? stored}
         defaultValue={shown(Number(row.default))}
-        unit={UNIT[format ?? '']}
+        unit={unitOf(format)}
         disabled={disabled}
         onChange={change}
       />
@@ -187,7 +194,7 @@ export function gameControl(
 
 /** The text of a value: an option's label, 开 / 关, or a slider reading with its unit. */
 export function valueText(row: SchemaRow, v: SettingValue | undefined): string {
-  if (row.kind === 'toggle') return v === true ? '开' : '关';
-  if (row.kind === 'slider') return `${Number((Number(v) * (row.format === 'percent' ? 100 : 1)).toFixed(6))}${UNIT[row.format ?? ''] ?? ''}`;
+  if (row.kind === 'toggle') return i18next.t(v === true ? 'character:settings.on' : 'character:settings.off');
+  if (row.kind === 'slider') return `${Number((Number(v) * (row.format === 'percent' ? 100 : 1)).toFixed(6))}${unitOf(row.format) ?? ''}`;
   return row.options?.find((o) => o.value === String(v))?.label ?? String(v);
 }

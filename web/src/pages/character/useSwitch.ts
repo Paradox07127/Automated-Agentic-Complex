@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { FailureComponent } from '../../../../protocol/errors/errors.generated.ts';
 import { getBridge, type BridgeError, type CharacterSwitchResult } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
+import i18next from '../../i18n';
 import { failureLine, parseFailure, type Failure } from '../../domain/errorText';
 import { SWITCH_STAGES } from '../../features/character/tables';
 
@@ -21,7 +22,9 @@ export interface SwitchOptions {
 }
 
 /** Bridge refusals the failure table has no code for. */
-const REFUSED: Record<string, string> = { not_implemented: '这个版本还不能从这里切换角色', unavailable: '角色还没连上' };
+const REFUSED = ['not_implemented', 'unavailable'] as const;
+const refused = (code: string) =>
+  (REFUSED as readonly string[]).includes(code) ? i18next.t(`character:switch.refused.${code as (typeof REFUSED)[number]}`) : undefined;
 
 /** prepare and commit are agentd's steps, avatar the renderer's. */
 const STAGE_PART: Record<Extract<CharacterSwitchResult, { ok: false }>['stage'], FailureComponent> = { prepare: 'agentd', avatar: 'renderer', commit: 'agentd' };
@@ -50,23 +53,33 @@ export function useSwitch(o: SwitchOptions) {
       .catch((e: unknown) => {
         const err = (e ?? {}) as Partial<BridgeError>;
         const failure = { code: err.code ?? '', ...(err.detail ? { detail: err.detail } : {}) };
-        const reason = REFUSED[failure.code] ?? failureLine(failure, 'shell');
+        const reason = refused(failure.code) ?? failureLine(failure, 'shell');
         setState({ phase: 'failed', target, stage: null, reason, failure, component: 'shell' });
       });
   };
 
   const confirm = (target: CharacterProfile, note: string) =>
-    o.ask({ title: `切换至 ${target.name}？`, note, confirmLabel: '切换', cancelLabel: '暂不切换', onConfirm: () => start(target) });
+    o.ask({
+      title: i18next.t('character:switch.title', { name: target.name }),
+      note,
+      confirmLabel: i18next.t('character:switch.confirm'),
+      cancelLabel: i18next.t('character:switch.cancel'),
+      onConfirm: () => start(target),
+    });
 
   /** Always confirms; the note names the tasks that keep running while input pauses. */
-  const request = (target: CharacterProfile, current: string, currentName = '当前角色') => {
+  const request = (target: CharacterProfile, current: string, currentName: string = i18next.t('character:switch.currentName')) => {
     if (target.id === current || state.phase === 'running') return;
-    const swap = current === '' ? `资源加载完成后启用 ${target.name}。`
-      : `${currentName} 将先退出桌面显示，资源加载完成后显示 ${target.name}。切换期间约 2 秒暂不接收输入。`;
+    const swap = current === '' ? i18next.t('character:switch.first', { name: target.name })
+      : i18next.t('character:switch.swap', { current: currentName, name: target.name });
     const n = ++asked.current;
     o.runningTasks().then(
-      (tasks) => n === asked.current && confirm(target, tasks.length === 0 ? swap : `${swap}当前有 ${tasks.length} 个任务正在运行（${tasks.map((t) => t.title).join('、')}），任务不会中断。`),
-      () => n === asked.current && confirm(target, `${swap}未能读取任务列表。`),
+      (tasks) => n === asked.current && confirm(target, tasks.length === 0 ? swap : i18next.t('character:switch.tasks', {
+        swap,
+        count: tasks.length,
+        titles: tasks.map((t) => t.title).join(i18next.t('character:switch.titleJoin')),
+      })),
+      () => n === asked.current && confirm(target, i18next.t('character:switch.tasksUnread', { swap })),
     );
   };
 

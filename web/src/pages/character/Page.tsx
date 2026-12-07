@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { PackageCleanup } from '../../bridge/character';
 import { formatClock, type CharacterProfile } from '../../domain';
 import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
+import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, ErrBar, Icon, Menu, Spinner, Switch } from '../../ui';
@@ -37,25 +39,27 @@ const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 const opFailure = (e: unknown) => failureLine({ code: codeOf(e) ?? '', detail: (e as { detail?: string } | null)?.detail });
 
 function reportUninstallCleanup(cleanup: PackageCleanup, label: string, toast: Toast, removed = false) {
-  const prefix = removed ? `已卸载 ${label}，` : `${label} 的卸载清理，`;
-  if (cleanup.stage === 'complete') return toast(`${prefix}普通记忆和状态已清理`);
-  if (cleanup.stage === 'superseded') return toast(`${prefix}此轮清理授权已失效`, { severity: 'warning' });
-  const status = cleanup.stage === 'state' ? '普通记忆已清理，状态仍待清理'
-    : cleanup.stage === 'facts' ? '普通记忆清理未完成，状态仍待清理' : '清理进度尚未确认';
+  const line = (status: string) => i18next.t(removed ? 'character:page.cleanup.removed' : 'character:page.cleanup.of', { label, status });
+  if (cleanup.stage === 'complete') return toast(line(i18next.t('character:page.cleanup.complete')));
+  if (cleanup.stage === 'superseded') return toast(line(i18next.t('character:page.cleanup.superseded')), { severity: 'warning' });
+  const status = i18next.t(cleanup.stage === 'state' ? 'character:page.cleanup.state'
+    : cleanup.stage === 'facts' ? 'character:page.cleanup.facts' : 'character:page.cleanup.unknown');
   const { id, intent } = cleanup;
-  toast(prefix + status, {
+  const unconfirmed = () => toast(i18next.t('character:page.cleanup.unconfirmed', { label }), { severity: 'danger' });
+  toast(line(status), {
     severity: 'danger', persistent: true,
-    action: { label: '重试清理', onClick: () => void getBridge().character.removePackage({ id, intent }).then(
-      (r) => r.cleanup ? reportUninstallCleanup(r.cleanup, label, toast) : toast(`${label} 的清理进度尚未确认`, { severity: 'danger' }),
-      () => toast(`${label} 的清理进度尚未确认`, { severity: 'danger' }),
+    action: { label: i18next.t('character:page.cleanup.retry'), onClick: () => void getBridge().character.removePackage({ id, intent }).then(
+      (r) => r.cleanup ? reportUninstallCleanup(r.cleanup, label, toast) : unconfirmed(),
+      unconfirmed,
     ) },
   });
 }
 
 /** The uninstall confirm's 同时删除…的记忆和状态: off unless switched on. */
 function ForgetRow({ name, onChange }: { name: string; onChange: (on: boolean) => void }) {
+  const { t } = useTranslation('character');
   const [on, setOn] = useState(false);
-  const label = `同时删除 ${name} 的记忆和状态`;
+  const label = t('page.forget', { name });
   return (
     <div className={styles.forget}>
       <span aria-hidden="true">{label}</span>
@@ -66,17 +70,18 @@ function ForgetRow({ name, onChange }: { name: string; onChange: (on: boolean) =
 /** The batch uninstall confirm: the chosen characters as chips, then one 删除 | 保留 for all their memories (保留 unless switched);
  *  a damaged package keeps its memories either way, so only the healthy ones count and none leaves no switch. */
 function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange: (forget: boolean) => void }) {
+  const { t } = useTranslation(['character', 'common']);
   const [forget, setForget] = useState(false);
   const healthy = chosen.filter((c) => !c.damaged).length;
-  const label = `同时删除这 ${healthy} 个角色的记忆和状态`;
+  const label = t('page.forgetAll', { count: healthy });
   return (
     <>
-      <ul className={styles.chips} aria-label="要卸载的角色">
+      <ul className={styles.chips} aria-label={t('page.chosen')}>
         {chosen.map((c) => (
           <li key={c.id}>
             <CharacterArt src={c.head} kind="head" w={22} h={22} fallback={<Icon name="user" size={12} />} />
             <b>{c.name}</b>
-            <span>{c.damaged ? '损坏' : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>
+            <span>{c.damaged ? t('page.damaged') : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>
           </li>
         ))}
       </ul>
@@ -88,7 +93,7 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
             size="compact"
             label={label}
             value={forget ? 'forget' : 'keep'}
-            options={[{ value: 'forget', label: '删除' }, { value: 'keep', label: '保留' }]}
+            options={[{ value: 'forget', label: t('common:actions.delete') }, { value: 'keep', label: t('page.keep') }]}
             onChange={(v) => (setForget(v === 'forget'), onChange(v === 'forget'))}
           />
         </div>
@@ -113,6 +118,7 @@ function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchS
 
 /** 角色：训练场上的实机舞台。默认（`?pane=overview`）是总览，`?pane=manage` 是角色管理；`?pane=motion|chain|look|import|voice` 是外观、动作、声线的详情；她的状态曲线在诊断 › 行为决策。 */
 export function CharacterPage() {
+  const { t } = useTranslation(['character', 'common', 'features']);
   const { state, demo } = useDemo();
   const fb = useFeedback();
   const params = usePageParams();
@@ -145,7 +151,7 @@ export function CharacterPage() {
     void getBridge().character.removePackage({ recover: true }).then((r) => {
       if (!closed) for (const cleanup of r.cleanups ?? []) reportUninstallCleanup(cleanup, cleanup.id, toast);
     }, (e: unknown) => {
-      if (!closed) toast(`未能读取卸载清理进度：${opFailure(e)}`, { severity: 'danger' });
+      if (!closed) toast(t('page.cleanup.readFailed', { reason: opFailure(e) }), { severity: 'danger' });
     });
     return () => { closed = true; };
   }, [canAvatar, conn.data, toast]);
@@ -185,7 +191,7 @@ export function CharacterPage() {
     onDone: (c) => {
       host.confirm(c.id);
       for (const queryKey of PER_CHARACTER) void qc.invalidateQueries({ queryKey });
-      fb.toast(`已切换到 ${c.name}`);
+      fb.toast(t('page.switched', { name: c.name }));
     },
   });
   const seeded = useSwitchDemo(sw, demo, roster);
@@ -209,8 +215,8 @@ export function CharacterPage() {
     void getBridge()
       .supervisor.restart('avatar')
       .then(
-        () => fb.toast('正在重启角色进程…'),
-        () => fb.toast('未能重启角色进程：角色渲染进程无响应', { severity: 'danger' }),
+        () => fb.toast(t('page.restarting')),
+        () => fb.toast(t('page.restartFailed'), { severity: 'danger' }),
       );
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
@@ -229,24 +235,24 @@ export function CharacterPage() {
             void qc.invalidateQueries({ queryKey: ['character'] });
             return fb.toast(catalogSyncWarning(), { severity: 'warning', persistent: true });
           }
-          return fb.toast(`卸载未完成：${failureLine(parseFailure(r.reason))}`, { severity: 'danger', persistent: true });
+          return fb.toast(t('page.removeFailed', { reason: failureLine(parseFailure(r.reason)) }), { severity: 'danger', persistent: true });
         }
         if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
-        else if (r.forgetFailed) fb.toast(`已卸载 ${c.name}，清理未完成`, { severity: 'danger', persistent: true });
-        else fb.toast(`已卸载 ${c.name}`);
+        else if (r.forgetFailed) fb.toast(t('page.removedUnclean', { name: c.name }), { severity: 'danger', persistent: true });
+        else fb.toast(t('page.removed', { name: c.name }));
         void qc.invalidateQueries({ queryKey: ['character'] });
       },
-      (e: unknown) => fb.toast(`卸载未完成：${opFailure(e)}`, { severity: 'danger' }),
+      (e: unknown) => fb.toast(t('page.removeFailed', { reason: opFailure(e) }), { severity: 'danger' }),
     );
     if (c.damaged) return remove(); // the shell asks for this exact damaged package
     const last = roster?.length === 1;
     let forget = false;
     fb.ask({
-      title: `卸载 ${c.name}？`,
-      note: `角色包会从本机删除。${last ? '这是最后一个角色，卸载后桌面上不再显示角色。' : c.id === cur ? '卸载前会先切换到其他角色。' : ''}`,
+      title: t('page.remove.title', { name: c.name }),
+      note: t('page.remove.note', { more: last ? t('page.remove.last') : c.id === cur ? t('page.remove.current') : '' }),
       children: <ForgetRow name={c.name} onChange={(on) => (forget = on)} />,
       danger: true,
-      confirmLabel: '卸载',
+      confirmLabel: t('page.remove.confirm'),
       onConfirm: () => remove(forget),
     });
   };
@@ -256,14 +262,14 @@ export function CharacterPage() {
       (r): Outcome => {
         if (!r.ok) {
           if (r.reason === 'cancelled') return { removed: false };
-          if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, line: `${c.name}：${catalogSyncWarning()}` };
-          return { removed: false, line: `${c.name}：${failureLine(parseFailure(r.reason))}`, danger: true };
+          if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, line: t('page.batch.line', { name: c.name, reason: catalogSyncWarning() }) };
+          return { removed: false, line: t('page.batch.line', { name: c.name, reason: failureLine(parseFailure(r.reason)) }), danger: true };
         }
         if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
-        else if (r.forgetFailed) return { removed: true, line: `${c.name}：已卸载，清理未完成`, danger: true };
+        else if (r.forgetFailed) return { removed: true, line: t('page.batch.unclean', { name: c.name }), danger: true };
         return { removed: true };
       },
-      (e: unknown) => ({ removed: false, line: `${c.name}：${opFailure(e)}`, danger: true }),
+      (e: unknown) => ({ removed: false, line: t('page.batch.line', { name: c.name, reason: opFailure(e) }), danger: true }),
     );
   const removePackages = (cs: CharacterProfile[]) => {
     if (cs.length === 0) return;
@@ -278,18 +284,21 @@ export function CharacterPage() {
       const outcomes: Outcome[] = [];
       for (const c of order) outcomes.push(await removeOne(c, forget));
       void qc.invalidateQueries({ queryKey: ['character'] });
-      const lines = outcomes.flatMap((o) => (o.line ? [`；${o.line}`] : []));
-      const sum = `已卸载 ${outcomes.filter((o) => o.removed).length}/${order.length} 个角色${lines.join('')}`;
+      const lines = outcomes.flatMap((o) => (o.line ? [t('page.batch.sep', { line: o.line })] : []));
+      const sum = t('page.batch.sum', { done: outcomes.filter((o) => o.removed).length, count: order.length, lines: lines.join('') });
       if (outcomes.some((o) => o.danger)) fb.toast(sum, { severity: 'danger', persistent: true });
       else if (lines.length > 0) fb.toast(sum, { severity: 'warning', persistent: true });
       else fb.toast(sum);
     };
     fb.ask({
-      title: `卸载 ${cs.length} 个角色？`,
-      note: `角色包会从本机删除${freed !== null ? `，释放 ${sizeText(freed)}` : ''}。记忆只能一起保留或一起删除。${all ? '这是全部角色，卸载后桌面上不再显示角色。' : withCur ? '卸载前会先切换到其他角色。' : ''}`,
+      title: t('page.batch.title', { count: cs.length }),
+      note: t('page.batch.note', {
+        freed: freed !== null ? t('page.batch.freed', { size: sizeText(freed) }) : '',
+        more: all ? t('page.batch.all') : withCur ? t('page.remove.current') : '',
+      }),
       children: <BatchRows chosen={cs} onChange={(on) => (forget = on)} />,
       danger: true,
-      confirmLabel: `卸载 ${cs.length} 个`,
+      confirmLabel: t('page.batch.confirm', { count: cs.length }),
       onConfirm: () => void run(),
     });
   };
@@ -298,28 +307,28 @@ export function CharacterPage() {
       .character.exportPackage(c.id)
       .then(
         (r) => {
-          if (!r.ok) return r.reason === 'cancelled' ? undefined : fb.toast(`导出未完成：${failureLine({ code: r.reason, detail: r.detail })}`, { severity: 'danger', persistent: true });
-          fb.toast(`已导出到 ${r.file}${r.stripped > 0 ? `，本机导入的 ${r.stripped} 套外观没有导出` : ''}`);
+          if (!r.ok) return r.reason === 'cancelled' ? undefined : fb.toast(t('page.exportFailed', { reason: failureLine({ code: r.reason, detail: r.detail }) }), { severity: 'danger', persistent: true });
+          fb.toast(t('page.exported', { file: r.file, stripped: r.stripped > 0 ? t('page.stripped', { count: r.stripped }) : '' }));
         },
-        (e: unknown) => fb.toast(`导出未完成：${opFailure(e)}`, { severity: 'danger' }),
+        (e: unknown) => fb.toast(t('page.exportFailed', { reason: opFailure(e) }), { severity: 'danger' }),
       );
   // Her actions are read once she runs; a stopped renderer would leave the list loading.
-  const motionsError = motions.isError ? (codeOf(motions.error) === 'not_implemented' ? '当前版本暂不支持该功能' : '角色渲染进程无响应')
-    : offline && motions.data == null ? '角色进程未运行' : null;
+  const motionsError = motions.isError ? t(codeOf(motions.error) === 'not_implemented' ? 'packages.notSupported' : 'features:character.rendererNoResponse')
+    : offline && motions.data == null ? t('commit.offline') : null;
 
   let body;
   if (loading) body = <OperatorSkel />;
   // A failed reread keeps the roster it had, and the drafts with it.
-  else if (!roster) body = <ErrBar message="读取角色列表失败：角色目录不可用" onRetry={() => void list.refetch()} />;
+  else if (!roster) body = <ErrBar message={t('page.listFailed')} onRetry={() => void list.refetch()} />;
   else if (empty)
     body = (
-      <section className={styles.empty} aria-label="当前无可用角色" data-character-empty="">
+      <section className={styles.empty} aria-label={t('page.empty')} data-character-empty="">
         <Btn size="sm" variant="secondary" onClick={importPackage}>
-          导入角色
+          {t('page.importOperator')}
         </Btn>
         {!bridge.capabilities.filesOrFolderPicker && (
           <Btn size="sm" variant="secondary" onClick={() => packages.start(true)}>
-            导入文件夹
+            {t('page.importFolder')}
           </Btn>
         )}
       </section>
@@ -327,7 +336,7 @@ export function CharacterPage() {
   else if (mmd)
     body = (
       <div className={styles.sw}>
-        {listError && <ErrBar message="读取角色列表失败：角色目录不可用，以下为上次缓存的数据" onRetry={() => void list.refetch()} />}
+        {listError && <ErrBar message={t('page.listStale')} onRetry={() => void list.refetch()} />}
         <MmdPage
           key={replaced}
           shell={{
@@ -345,7 +354,7 @@ export function CharacterPage() {
   else
     body = (
       <div className={styles.sw}>
-        {listError && <ErrBar message="读取角色列表失败：角色目录不可用，以下为上次缓存的数据" onRetry={() => void list.refetch()} />}
+        {listError && <ErrBar message={t('page.listStale')} onRetry={() => void list.refetch()} />}
         <Operator
           key={replaced}
           roster={roster}
@@ -389,26 +398,26 @@ export function CharacterPage() {
       {fb.node}
       {packages.node}
       <PageHeaderSlot
-        sub={({ manage: '角色管理', look: '外观', motion: '动作', chain: '动作', voice: '声线', import: '导入', mmd: 'MMD' } as Record<string, string>)[pane ?? ''] ?? '总览'}
+        sub={paneTitle(pane)}
         right={
           <>
             {loading && (
               <span className={styles.loading} role="status">
-                <Spinner label="读取中" />
+                <Spinner label={t('common:status.loading')} />
               </span>
             )}
             {!noCatalog && (
               <Menu
-                label="更多"
+                label={t('page.more')}
                 icon="more"
                 align="right"
                 items={[
                   {
                     kind: 'item',
-                    label: '重新读取角色目录',
+                    label: t('page.reload'),
                     onSelect: () => void list.refetch().then((r) => {
-                      if (r.isError) fb.toast('角色列表刷新失败，请重试', { severity: 'danger' });
-                      else fb.toast(`已重新读取 │ ${r.data?.length ?? 0} 个角色`);
+                      if (r.isError) fb.toast(t('page.reloadFailed'), { severity: 'danger' });
+                      else fb.toast(t('page.reloaded', { count: r.data?.length ?? 0 }));
                     }),
                   },
                 ]}
@@ -420,15 +429,19 @@ export function CharacterPage() {
       {(stateError || disconnected) && !loading && !empty && (
         <div className={styles.bars}>
           {stateError && (
-            <ErrBar message={`读取角色状态失败：${cs.error ? failure(cs.error).text : '角色渲染进程无响应'}`} {...(readAt != null ? { staleAt: readAt } : {})} onRetry={() => void cs.refetch().then(() => fb.toast('正在重新读取…'))} />
+            <ErrBar
+              message={t('page.stateFailed', { reason: cs.error ? failure(cs.error).text : t('features:character.rendererNoResponse') })}
+              {...(readAt != null ? { staleAt: readAt } : {})}
+              onRetry={() => void cs.refetch().then(() => fb.toast(t('page.rereading')))}
+            />
           )}
           {disconnected && (
             <PowerState
               state="unlinked"
               mode="block"
-              title="后台服务"
-              reason={`后台服务已断开，当前显示断开前的角色状态与参数${readAt != null ? `（记录时间：${formatClock(readAt)}）` : ''}`}
-              action={{ label: '重启后台服务', onClick: () => void getBridge().supervisor.restart('agentd').then(() => fb.toast('正在重新连接后台服务…')) }}
+              title={t('page.agentd')}
+              reason={t('page.agentdDown', { at: readAt != null ? t('page.recordedAt', { time: formatClock(readAt) }) : '' })}
+              action={{ label: t('common:actions.restartBackgroundService'), onClick: () => void getBridge().supervisor.restart('agentd').then(() => fb.toast(t('page.reconnecting'))) }}
             >
               {null}
             </PowerState>
@@ -438,6 +451,17 @@ export function CharacterPage() {
       <div className={styles.body}>{body}</div>
     </div>
   );
+}
+
+/** The header's sub title of a `pane`. */
+function paneTitle(pane: string | null): string {
+  if (pane === 'manage') return i18next.t('character:keys.manage');
+  if (pane === 'look') return i18next.t('common:nav.appearance');
+  if (pane === 'motion' || pane === 'chain') return i18next.t('common:nav.motions');
+  if (pane === 'voice') return i18next.t('common:nav.voiceStyle');
+  if (pane === 'import') return i18next.t('common:actions.import');
+  if (pane === 'mmd') return 'MMD';
+  return i18next.t('common:nav.overview');
 }
 
 /** Puts URL demos (switching, switchfail, switch-confirm) into the switch flow once the roster is known. */
