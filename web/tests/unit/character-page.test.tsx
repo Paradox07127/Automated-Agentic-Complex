@@ -1,17 +1,38 @@
 // Character page: switcher row; stage │ motion switches; commit line in the bottom bar; demos and mock-only blocks.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
-import { MOTIONS } from '../../src/mock/character';
-import { Operator } from '../../src/pages/character/Operator';
+import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
+import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { toast as pushToast } from '../../src/shell/toast';
 import { WithQuery } from './withQuery';
+import type { AvatarAction, AgenticComplexBridge, CharacterEntry, MmdSyncState, ImportedMotionEntry } from '../../src/bridge/protocol';
+import { HeadStrip } from '../../src/pages/character/HeadStrip';
+import { Manage } from '../../src/pages/character/Manage';
+import { MotionEditDialog } from '../../src/features/character/MotionEditDialog';
+import type { MotionLibrary } from '../../src/features/character/useMotionLibrary';
+import { useSwitch } from '../../src/pages/character/useSwitch';
+import type { ImportState } from '../../src/bridge';
+import type { CharacterProfile } from '../../src/domain';
+import { CHARACTER_LAYERS, CHARACTER_LOOKS } from '../../src/mock/fixtures';
+import { useMotions } from '../../src/pages/character/useMotions';
+import { setNavRouter } from '../../src/shell/nav';
+import { LookPane } from '../../src/pages/character/LookPane';
+import { ModSettings } from '../../src/pages/character/ModSettings';
+import { outfitImportWarning } from '../../src/features/character/labels';
+import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
+import { MotionTable, type MotionTableProps } from '../../src/pages/character/MotionTable';
+import { useVoiceBinding } from '../../src/pages/character/NameBlock';
+import { CharGroup, SizeSection } from '../../src/pages/settings/groups/Character';
+import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
+import { setDevMode } from '../../src/shell/devMode';
+import { useOutfitImport, type OutfitImport } from '../../src/pages/character/useOutfitImport';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -301,5 +322,705 @@ describe('character · availability and refetches', () => {
     await mount();
     await screen.findAllByText('示例甲');
     expect(document.querySelector('[data-stage]')?.textContent).not.toContain('坐着');
+  });
+});
+
+describe('head strip, rename, operator and switch confirm edge cases', () => {
+  const noop = () => {};
+  const ROSTER = [
+    { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
+    { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false, voice: true, appearances: [] },
+    { id: 'cedar', name: '示例丙', en: 'CEDAR', active: false, voice: true, appearances: [] },
+  ];
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  const strip = (over: Partial<Parameters<typeof HeadStrip>[0]> = {}) =>
+    render(<HeadStrip roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={noop} {...over} />);
+
+  describe('head strip', () => {
+    it('leaves 多选 of 角色管理 on Escape', async () => {
+      render(<Manage roster={ROSTER} current="si" pending={null} offline={false} backoff={null} onRestart={noop} importing={false} onPick={noop} onRemove={noop} />);
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: '多选' })));
+      expect(screen.getByRole('toolbar', { name: '多选' })).toBeTruthy();
+      await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
+      expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
+    });
+
+    it('says 角色未运行 on a head it cannot switch to while she is not running', () => {
+      strip({ offline: true });
+      expect(within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '示例甲' }).getAttribute('title')).toBe('角色未运行');
+    });
+  });
+
+  describe('rename dialog', () => {
+    it('does not save on the Enter that ends an IME composition', () => {
+      const rename = vi.fn();
+      const library = { rename, remove: noop, busy: false } as unknown as MotionLibrary;
+      render(<MotionEditDialog edit={{ kind: 'rename', id: 'm', title: 'shi' }} removeNote="" onEdit={noop} library={library} />);
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', isComposing: true });
+      expect(rename).not.toHaveBeenCalled();
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+      expect(rename).toHaveBeenCalledWith('m', 'shi');
+    });
+  });
+
+  const props: OperatorProps = {
+    roster: ROSTER,
+    current: 'si',
+    sw: { state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop },
+    offline: false,
+    backoff: null,
+    onRestart: noop,
+    actions: MOTIONS,
+    motionsError: null,
+    onRetryMotions: noop,
+    charState: null,
+    toast: noop,
+    pane: 'motion',
+  };
+
+  describe('operator', () => {
+    it('opens on a motion the table shows when the first playable action is an MMD dance', () => {
+      const dance: AvatarAction = { id: 'mmd_a', label: '舞蹈甲', enabled: true, section: 'talk', durationS: 12, playable: true };
+      const { container } = render(<Operator {...props} actions={[dance, ...MOTIONS]} />, { wrapper: WithQuery });
+      expect(container.querySelector('[data-motion][aria-selected="true"]')?.getAttribute('data-motion')).toBe('nod');
+    });
+
+    it('opens 动作表 for ?pane=chain without 编排', () => {
+      render(<Operator {...props} pane="chain" />, { wrapper: WithQuery });
+      expect(screen.getByRole('tabpanel', { name: '动作表' })).toBeTruthy();
+    });
+
+    it('has no 模组设置 for an appearance whose id is an Object member', () => {
+      render(<Operator {...props} pane="look" roster={[{ ...ROSTER[0]!, appearances: [{ id: 'constructor', name: '构造', desc: '', kind: 'imported' }] }]} />, { wrapper: WithQuery });
+      expect(screen.queryByRole('tab', { name: /模组设置/ })).toBeNull();
+    });
+  });
+
+  describe('switch confirm', () => {
+    it('asks only about the head clicked last when an earlier task read answers later', async () => {
+      const reads: Array<(t: Array<{ title: string }>) => void> = [];
+      const ask = vi.fn();
+      const { result } = renderHook(() => useSwitch({ initial: { phase: 'idle' }, runningTasks: () => new Promise((r) => reads.push(r)), ask, onDone: noop }));
+      act(() => result.current.request(ROSTER[1]!, 'si'));
+      act(() => result.current.request(ROSTER[2]!, 'si'));
+      await act(async () => reads[1]!([]));
+      await act(async () => reads[0]!([]));
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(ask.mock.calls[0]?.[0].title).toBe('切换至 示例丙？');
+    });
+  });
+});
+
+describe('switches, layers and motions around the page', () => {
+  // The stage as what it is asked to play.
+  let bridge: AgenticComplexBridge;
+
+  beforeEach(() => {
+    bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+  });
+  afterEach(() => {
+    cleanup();
+    delete window.agenticComplex;
+    vi.restoreAllMocks();
+  });
+
+  const noop = () => {};
+  const click = (el: Element) => act(async () => void fireEvent.click(el));
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-motion="${id}"]`);
+  /** Clicks a 开 / 关 switch only when it is not at `on` yet. */
+  const turn = async (sw: HTMLElement, on: boolean) => {
+    if ((sw.getAttribute('aria-checked') === 'true') !== on) await click(sw);
+  };
+  const rail = (name: string) => within(screen.getByRole('navigation', { name: '角色分区' })).getByRole('button', { name });
+  const page = () => document.querySelector<HTMLElement>('[data-page="character"]')!;
+  const deferred = <T,>() => {
+    let ok!: (v: T) => void;
+    const p = new Promise<T>((r) => (ok = r));
+    return { p, ok };
+  };
+
+  async function mount(search = '') {
+    const root = createRootRoute({ component: CharacterPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+    setNavRouter(router);
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('navigation', { name: '角色分区' });
+    return router;
+  }
+
+  const si = (layers?: CharacterEntry['layers']): CharacterEntry => ({
+    id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: CHARACTER_LOOKS.si ?? [], ...(layers ? { layers } : {}),
+  });
+
+  const props: OperatorProps = {
+    roster: [si(CHARACTER_LAYERS.map((l) => ({ ...l, visible: true })))],
+    current: 'si',
+    sw: { state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop },
+    offline: false,
+    backoff: null,
+    onRestart: noop,
+    actions: MOTIONS,
+    motionsError: null,
+    onRetryMotions: noop,
+    charState: STATE_WITH_CAUSES,
+    toast: noop,
+    pane: 'motion',
+  };
+
+  describe('a switch the page did not start', () => {
+    it('locks the motion switches while the host switches from the tray', async () => {
+      let push: (s: RuntimeSnapshot) => void = noop;
+      vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => {
+        push = cb;
+        return noop;
+      });
+      await mount('&pane=motion');
+      await waitFor(() => expect(row('nod')).not.toBeNull());
+      const off = () => within(row('nod')!).getByRole('switch').getAttribute('aria-disabled') === 'true';
+      expect(off()).toBe(false);
+      const s = await bridge.app.runtime();
+      await act(async () => push({ ...s, character: { ...s.character, switching: true } }));
+      expect(off()).toBe(true);
+    });
+  });
+
+  describe('useSwitch', () => {
+    it('drops a head’s pending confirm once 重试 starts another run', async () => {
+      const tasks = deferred<ReadonlyArray<{ title: string }>>();
+      const ask = vi.fn();
+      vi.spyOn(bridge.character, 'switchTo').mockImplementation(() => new Promise(noop));
+      const b = { id: 'voice_a', name: '示例甲' } as CharacterProfile;
+      const c = { id: 'third', name: '示例丙' } as CharacterProfile;
+      const { result } = renderHook(() => useSwitch({ initial: { phase: 'failed', target: c, stage: null, reason: '' }, runningTasks: () => tasks.p, ask, onDone: noop }));
+      act(() => result.current.request(b, 'si', '示例乙'));
+      act(() => void result.current.retry());
+      expect(result.current.state.phase).toBe('running');
+      await act(async () => tasks.ok([]));
+      expect(ask).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the room under the stage', () => {
+    it('lifts the room floor with the stage when 外观 shows the action bar for unsaved switches', async () => {
+      await mount('&pane=motion');
+      await waitFor(() => expect(row('nod')).not.toBeNull());
+      await turn(within(row('nod')!).getByRole('switch'), false);
+      await click(rail('外观'));
+      await waitFor(() => expect(stage().dataset.deck).toBe('true'));
+      expect(page().dataset.stageSpan).toBe('deck');
+    });
+
+    it('marks the page compact when the scene is wide but short, as the scene’s own rules do', async () => {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const [width, height] = this.dataset.view === 'operator' ? [1280, 520] : [0, 0];
+        return { x: 0, y: 0, width, height, top: 0, left: 0, right: width, bottom: height, toJSON: () => ({}) } as DOMRect;
+      });
+      await mount('&pane=look');
+      await waitFor(() => expect(page().hasAttribute('data-compact')).toBe(true));
+    });
+  });
+
+  describe('useMotions', () => {
+    it('drops the loop of the character before', async () => {
+      const { result, rerender } = renderHook((p: { character: string }) => useMotions({ character: p.character, actions: MOTIONS, toast: noop }), { initialProps: { character: 'si' } });
+      const nod = MOTIONS.find((a) => a.id === 'nod')!;
+      await act(async () => result.current.preview(nod, 1, true));
+      expect(result.current.play?.loop).toBe(true);
+      rerender({ character: 'voice_a' });
+      expect(result.current.play).toBeNull();
+    });
+  });
+
+  describe('useLayers', () => {
+    const layer = (name: string) => within(screen.getByRole('group', { name: '服装分层' })).getByRole('switch', { name });
+
+    it('sends a second switch only once the first one answers, with every click in it', async () => {
+      const pending: Array<() => void> = [];
+      const set = vi.spyOn(bridge.avatar, 'setLayers').mockImplementation(() => new Promise<void>((ok) => void pending.push(ok)));
+      render(<Operator {...props} pane="look" />, { wrapper: WithQuery });
+      await click(screen.getByRole('tab', { name: '显示' }));
+      await turn(layer('外套'), false);
+      await turn(layer('披风'), false);
+      expect(set).toHaveBeenCalledTimes(1);
+      await act(async () => pending[0]!());
+      expect(set).toHaveBeenCalledTimes(2);
+      expect(set).toHaveBeenLastCalledWith('si', { hide: ['cape'], show: [] });
+      await act(async () => pending[1]!());
+      expect(layer('披风').getAttribute('aria-checked')).toBe('false');
+      expect(layer('外套').getAttribute('aria-checked')).toBe('false');
+    });
+
+    it('shows a layer the menu bar showed again once the roster is read again', async () => {
+      await mount('&pane=look');
+      await click(await screen.findByRole('tab', { name: '显示' }));
+      await turn(layer('外套'), false);
+      await waitFor(() => expect(layer('外套').getAttribute('aria-checked')).toBe('false'));
+      // The menu bar shows it on the host.
+      await act(async () => bridge.avatar.setLayers('si', { hide: [], show: ['coat'] }));
+      await click(screen.getByRole('button', { name: '更多' }));
+      await click(screen.getByRole('menuitem', { name: '重新读取角色目录' }));
+      await waitFor(() => expect(layer('外套').getAttribute('aria-checked')).toBe('true'));
+    });
+  });
+
+  describe('the page around 动作', () => {
+    it('asks before MMD drops unsaved motion switches, and goes there once confirmed', async () => {
+      const router = await mount('&pane=motion');
+      await waitFor(() => expect(row('nod')).not.toBeNull());
+      await turn(within(row('nod')!).getByRole('switch'), false);
+      await click(rail('MMD'));
+      const ask = screen.getByRole('dialog', { name: '放弃未保存的动作开关？' });
+      expect(router.state.location.search).toMatchObject({ pane: 'motion' });
+      await click(within(ask).getByRole('button', { name: '放弃并前往' }));
+      await waitFor(() => expect(router.state.location.search).toMatchObject({ pane: 'mmd' }));
+    });
+
+    it('says her process is not running in place of a list that never loads', async () => {
+      const s = await bridge.app.runtime();
+      vi.spyOn(bridge.app, 'runtime').mockResolvedValue({
+        ...s, character: { ...s.character, shown: null }, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } },
+      });
+      await mount('&pane=motion');
+      expect(await screen.findByText('读取动作失败：角色进程未运行')).toBeTruthy();
+    });
+
+    it('reads her actions and 编排 again when a motion import from the desktop ends', async () => {
+      const pushes: Array<(s: ImportState) => void> = [];
+      vi.spyOn(bridge.character, 'onImport').mockImplementation((cb) => (pushes.push(cb), noop));
+      const actions = vi.spyOn(bridge.avatar, 'actions');
+      await mount('&pane=motion');
+      await waitFor(() => expect(row('nod')).not.toBeNull());
+      const reads = actions.mock.calls.length;
+      const push = (s: ImportState) => act(async () => pushes.forEach((p) => p(s)));
+      await push({ running: true, kind: 'motion', title: 'wave', stage: 'write', fraction: 0.5 });
+      expect(actions.mock.calls.length).toBe(reads);
+      await push({ running: false, kind: null, title: null, stage: null, fraction: 0 });
+      await waitFor(() => expect(actions.mock.calls.length).toBeGreaterThan(reads));
+    });
+  });
+});
+
+describe('switching characters on the page', () => {
+  let bridge: AgenticComplexBridge;
+  /** The character the fake host has on the desktop. */
+  let who = 'si';
+
+  const NOD = MOTIONS.find((a) => a.id === 'nod')!;
+  const B_ONLY: AvatarAction = { id: 'b_only', label: '只有示例甲', enabled: true, section: 'talk', durationS: 1, playable: true };
+  const IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
+
+  beforeEach(() => {
+    bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    who = 'si';
+    const switchTo = bridge.character.switchTo.bind(bridge.character);
+    vi.spyOn(bridge.character, 'switchTo').mockImplementation(async (id) => {
+      const r = await switchTo(id);
+      if (r.ok) who = id;
+      return r;
+    });
+    const actions = bridge.avatar.actions.bind(bridge.avatar);
+    // 示例甲 has nod too, and one action 示例乙 lacks.
+    vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => (who === 'voice_a' ? [{ ...NOD }, { ...B_ONLY }] : actions()));
+  });
+  afterEach(() => {
+    cleanup();
+    delete window.agenticComplex;
+    vi.restoreAllMocks();
+  });
+
+  async function mount(search = '') {
+    const root = createRootRoute({ component: CharacterPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+    setNavRouter(router);
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('navigation', { name: '角色分区' });
+    return router;
+  }
+
+  const click = (el: Element) => act(async () => void fireEvent.click(el));
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-motion="${id}"]`);
+  /** Turns a motion row's 开 / 关 switch off, clicking it only while it is on. */
+  const turnOff = async (id: string) => {
+    const sw = within(row(id)!).getByRole('switch');
+    if (sw.getAttribute('aria-checked') === 'true') await click(sw);
+  };
+  const rail = (name: string) => within(screen.getByRole('navigation', { name: '角色分区' })).getByRole('button', { name });
+
+  /** Switches on 总览 (the only page with the head strip), then goes back to 动作. */
+  async function switchTo(name: string) {
+    await click(rail('总览'));
+    const heads = await screen.findByRole('group', { name: '角色头像' });
+    await click(within(heads).getByRole('button', { name }));
+    await click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换' }));
+    await waitFor(() => expect(within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name }).getAttribute('aria-current')).toBe('true'));
+    await click(rail('动作'));
+  }
+
+  describe('a switch on the character page', () => {
+    it('reads her actions again: 示例甲 does not keep 示例乙’s table', async () => {
+      await mount('&pane=motion');
+      await waitFor(() => expect(row('nod')).not.toBeNull());
+      expect(row('b_only')).toBeNull();
+      await switchTo('示例甲');
+      await waitFor(() => expect(row('b_only')).not.toBeNull());
+      expect(row('think')).toBeNull();
+    });
+
+    it('drops the unsaved switches of the character before', async () => {
+      await mount('&pane=motion');
+      await waitFor(() => expect(row('nod')).not.toBeNull());
+      await turnOff('nod');
+      expect(within(row('nod')!).queryByLabelText('未保存')).not.toBeNull();
+      await switchTo('示例甲');
+      await waitFor(() => expect(row('b_only')).not.toBeNull());
+      expect(within(row('nod')!).queryByLabelText('未保存')).toBeNull();
+      expect(screen.queryByText(/已修改/)).toBeNull();
+    });
+
+    it('reads her actions again when the MMD sync after a switch ends, on 角色', async () => {
+      let push: (s: MmdSyncState) => void = () => {};
+      vi.spyOn(bridge.mmd, 'onSync').mockImplementation((cb) => {
+        push = cb;
+        return () => {};
+      });
+      await mount('&pane=motion');
+      await waitFor(() => expect(row('nod')).not.toBeNull());
+      const reads = vi.mocked(bridge.avatar.actions).mock.calls.length;
+      await act(async () => push({ ...IDLE, running: true, character: 'si', total: 1 }));
+      await act(async () => push(IDLE));
+      await waitFor(() => expect(vi.mocked(bridge.avatar.actions).mock.calls.length).toBeGreaterThan(reads));
+    });
+  });
+
+
+  describe('隐藏界面', () => {
+    const props: OperatorProps = {
+      roster: [
+        { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
+        { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false, voice: true, appearances: [] },
+      ],
+      current: 'si',
+      sw: { state: { phase: 'idle' }, request: () => {}, retry: () => {}, dismiss: () => {} },
+      offline: false,
+      backoff: null,
+      onRestart: () => {},
+      actions: MOTIONS,
+      motionsError: null,
+      onRetryMotions: () => {},
+      charState: null,
+      toast: () => {},
+      // 隐藏界面 is on 总览 only.
+      pane: 'overview',
+      seed: { stretch: false },
+    };
+
+    function inShell(p: OperatorProps) {
+      const bottom = document.createElement('div');
+      document.body.append(bottom);
+      const node = (q: OperatorProps) => (
+        <HeaderSlotContext.Provider value={{ setSub: () => {}, right: null, action: null, bottom }}>
+          <Operator {...q} />
+        </HeaderSlotContext.Provider>
+      );
+      const ui = render(node(p), { wrapper: WithQuery });
+      return { bottom, ui, rerender: (q: OperatorProps) => ui.rerender(node(q)) };
+    }
+
+    it('has no action bar on 总览; an unsaved switch waits for it on the detail pages', async () => {
+      const { bottom, ui, rerender } = inShell(props);
+      expect(ui.container.querySelector('[data-commit]')).toBeNull();
+      await click(screen.getByRole('button', { name: '隐藏界面' }));
+      await click(screen.getByRole('button', { name: '隐藏界面', pressed: true }));
+      rerender({ ...props, pane: 'look' });
+      expect(within(ui.container.querySelector('[data-commit]') as HTMLElement).getByText(/已修改/).textContent).toContain('1');
+      expect(bottom.childElementCount).toBe(0);
+      bottom.remove();
+    });
+
+    it('is not on 角色管理, which shows the list in place of the name block', async () => {
+      const { bottom, rerender } = inShell(props);
+      expect(screen.queryByRole('region', { name: '角色管理' })).toBeNull();
+      rerender({ ...props, pane: 'manage' });
+      expect(screen.getByRole('region', { name: '角色管理' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: '隐藏界面' })).toBeNull();
+      bottom.remove();
+    });
+  });
+});
+
+describe('panes: import banner, size, voice, mod settings and motion table', () => {
+  let bridge: AgenticComplexBridge;
+  const noop = () => {};
+
+  beforeEach(() => {
+    bridge = createFakeBridge({ surface: 'main', still: true, capabilities: { nativeFilePicker: true } });
+    window.agenticComplex = bridge;
+  });
+  afterEach(() => {
+    cleanup();
+    delete window.agenticComplex;
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  const client = () => createQueryClient();
+  const FIELD = { ok: true as const, appearance: { id: 'imported_field', name: '野外装' }, warnings: [] };
+
+  describe('外观 · 刚导入', () => {
+    const hook = () => renderHook(({ character }) => useOutfitImport(noop, character), { initialProps: { character: 'si' } });
+
+    it('does not carry her banner over to the next character', async () => {
+      vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue(FIELD);
+      const { result, rerender } = hook();
+      await act(async () => result.current.run());
+      expect(result.current.landed?.id).toBe('imported_field');
+      rerender({ character: 'voice_a' });
+      expect(result.current.landed).toBeNull();
+    });
+
+    it('does not land an import on the character switched to meanwhile', async () => {
+      let done!: (r: typeof FIELD) => void;
+      vi.spyOn(bridge.character, 'importOutfit').mockReturnValue(new Promise((r) => (done = r)));
+      const { result, rerender } = hook();
+      act(() => result.current.run());
+      rerender({ character: 'voice_a' });
+      await act(async () => done(FIELD));
+      expect(result.current.landed).toBeNull();
+    });
+
+    it('folds the banner away when that appearance is deleted', async () => {
+      vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue(FIELD);
+      vi.spyOn(bridge.character, 'removeOutfit').mockResolvedValue({ ok: true } as never);
+      const { result } = hook();
+      await act(async () => result.current.run());
+      await act(async () => result.current.remove('imported_field', '野外装'));
+      expect(result.current.landed).toBeNull();
+    });
+  });
+
+  describe('外观 · 导入进度', () => {
+    it('says 准备中, not Stage 0, before the first progress line', () => {
+      const importing: ImportState = { running: true, kind: 'outfit', title: 'FieldWear', stage: null, fraction: 0 };
+      const outfit: OutfitImport = { state: 'busy', run: noop, remove: noop, removing: false, landed: null, warned: null, dismiss: noop };
+      render(
+        <LookPane
+          tab="import"
+          character="si"
+          appearances={[]}
+          lookId="default"
+          onWear={noop}
+          layers={[]}
+          onLayer={noop}
+          onShowAll={noop}
+          mods={undefined}
+          modsUnreadable={false}
+          ro={null}
+          outfit={outfit}
+          importing={importing}
+          toast={noop}
+        />,
+      );
+      const card = document.querySelector('[data-import-progress]') as HTMLElement;
+      expect(card.textContent).not.toContain('Stage 0');
+      expect(card.textContent).toContain('准备中');
+    });
+  });
+
+  describe('设置 · 画面 · 大小 · 先后两次请求', () => {
+    it('keeps the newer size when an older size request fails, and rolls back only the newest one', async () => {
+      const asks: Array<{ resolve: () => void; reject: (e: unknown) => void }> = [];
+      vi.spyOn(bridge.avatar, 'setScale').mockImplementation(() => new Promise<void>((resolve, reject) => asks.push({ resolve, reject })));
+      render(<SizeSection toast={noop} offline={false} />);
+      const range = screen.getByRole('slider', { name: '大小' }) as HTMLInputElement;
+      await waitFor(() => expect(range.value).toBe('100'));
+      fireEvent.change(range, { target: { value: '120' } });
+      fireEvent.change(range, { target: { value: '140' } });
+      await act(async () => asks[0]!.reject({ code: 'failed' }));
+      expect(range.value).toBe('140');
+      await act(async () => asks[1]!.reject({ code: 'failed' }));
+      expect(range.value).toBe('120');
+    });
+  });
+
+  describe('外观 · 导入提示', () => {
+    it('keeps each imported appearance\'s import warnings under its row, folded until opened, and none under an original one', () => {
+      const idle: ImportState = { running: false, kind: null, title: null, stage: null, fraction: 0 };
+      const outfit: OutfitImport = { state: 'idle', run: noop, remove: noop, removing: false, landed: null, warned: null, dismiss: noop };
+      render(
+        <LookPane
+          tab="look"
+          character="si"
+          appearances={[
+            { id: 'default', name: '日常', desc: '', kind: 'original' },
+            { id: 'mod_1', name: '野外装', desc: '', kind: 'imported', warnings: ['setting_fixed:glow', 'texture_unbound:Tex/14.dds'] },
+          ]}
+          lookId="default"
+          onWear={noop}
+          layers={[]}
+          onLayer={noop}
+          onShowAll={noop}
+          mods={undefined}
+          modsUnreadable={false}
+          ro={null}
+          outfit={outfit}
+          importing={idle}
+          toast={noop}
+        />,
+      );
+      const row = within(document.querySelector('[data-look="mod_1"]') as HTMLElement);
+      const fold = row.getByRole('button', { name: '2 处导入提示' });
+      expect(fold.getAttribute('aria-expanded')).toBe('false');
+      expect(row.queryByRole('list', { name: '「野外装」导入提示' })).toBeNull();
+      fireEvent.click(fold);
+      const items = () => within(row.getByRole('list', { name: '「野外装」导入提示' })).getAllByRole('listitem').map((li) => li.textContent);
+      expect(items()).toEqual(['01该开关已在模组中固定，不支持切换', `02${outfitImportWarning('texture_unbound:Tex/14.dds')}`]);
+      fireEvent.click(fold);
+      expect(row.queryByRole('list', { name: '「野外装」导入提示' })).toBeNull();
+      fireEvent.click(fold);
+      expect(items()).toHaveLength(2);
+      const original = within(document.querySelector('[data-look="default"]') as HTMLElement);
+      expect(original.queryByRole('button', { name: /导入提示/ })).toBeNull();
+    });
+  });
+
+  describe('设置 · 画面 · 大小 sits on 画面 only', () => {
+    it('draws 大小 first on 画面 with an avatar host, and not on 行为', async () => {
+      const ui = render(
+        <QueryClientProvider client={client()}>
+          <CharGroup tab="render" />
+        </QueryClientProvider>,
+      );
+      await screen.findByRole('switch', { name: '景深效果' });
+      const sections = [...document.querySelectorAll('section[aria-label]')].map((s) => s.getAttribute('aria-label'));
+      expect(sections[0]).toBe('大小');
+      ui.rerender(
+        <QueryClientProvider client={client()}>
+          <CharGroup tab="behavior" />
+        </QueryClientProvider>,
+      );
+      await waitFor(() => expect(screen.queryByRole('slider', { name: '大小' })).toBeNull());
+    });
+  });
+
+  describe('设置 · 画面 · 大小 while she is not running', () => {
+    it('holds the slider: a size sent then reaches no renderer and is not kept for her restart', async () => {
+      const s = await bridge.app.runtime();
+      vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } } });
+      render(
+        <QueryClientProvider client={client()}>
+          <CharGroup tab="render" />
+        </QueryClientProvider>,
+      );
+      await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');
+      expect((screen.getByRole('slider', { name: '大小' }) as HTMLInputElement).disabled).toBe(true);
+    });
+  });
+
+  describe('设置 › 画面 · deep link', () => {
+    it('brings the linked row into view once, not again after each save', async () => {
+      setDevMode(false);
+      const into = vi.fn();
+      Element.prototype.scrollIntoView = into;
+      const save = vi.spyOn(bridge.settings, 'save');
+      try {
+        render(
+          <QueryClientProvider client={client()}>
+            <SettingsCtx.Provider value={{ item: 'rnd.dof' } as SettingsCtxValue}>
+              <CharGroup tab="render" />
+            </SettingsCtx.Provider>
+          </QueryClientProvider>,
+        );
+        await screen.findByRole('switch', { name: '景深效果' });
+        await waitFor(() => expect(into).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('switch', { name: '景深效果' }));
+        await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
+        await waitFor(() => expect(screen.getByRole('switch', { name: '景深效果' }).getAttribute('aria-checked')).toBe('true'));
+        expect(into).toHaveBeenCalledTimes(1);
+      } finally {
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      }
+    });
+  });
+
+  describe('名字块 · 语音绑定', () => {
+    it('reads her voice again after a failed read', async () => {
+      const req = vi.spyOn(bridge.agentd, 'request').mockRejectedValueOnce({ code: 'unavailable' });
+      const { result, rerender } = renderHook(({ on }) => useVoiceBinding('si', on), { initialProps: { on: true }, wrapper: WithQuery });
+      await waitFor(() => expect(req).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      req.mockResolvedValue({ status: 200, body: { voice: { voice_id: 'v_si', language: 'zh' } } } as never);
+      rerender({ on: false });
+      rerender({ on: true });
+      await waitFor(() => expect(result.current).toEqual({ voiceId: 'v_si', language: 'zh' }));
+    });
+  });
+
+  describe('模组设置 · 类别', () => {
+    const row = (id: string, category: ModSettingRow['category']): ModSettingRow => ({ id, name: id, category, default: 0, values: [{ value: 0, name: '一' }, { value: 1, name: '二' }, { value: 2, name: '三' }] });
+
+    it('marks the first chip when the new appearance has no category the old one was on', async () => {
+      Element.prototype.scrollIntoView = vi.fn();
+      try {
+        const at = (id: string, settings: ModSettingRow[]) => <ModSettings character="si" appearance={{ id, name: id }} settings={settings} ro={null} toast={noop} />;
+        const ui = render(at('a', [row('coat', 'clothing'), row('tail', 'hair')]));
+        const chips = () => within(screen.getByRole('group', { name: '跳到类别' })).getAllByRole('button');
+        await waitFor(() => expect(chips()).toHaveLength(2));
+        fireEvent.click(chips()[1]!);
+        expect(chips()[1]!.getAttribute('aria-current')).toBe('true');
+        ui.rerender(at('b', [row('coat', 'clothing'), row('glow', 'color')]));
+        expect(chips().map((c) => c.getAttribute('aria-current'))).toEqual(['true', null]);
+      } finally {
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      }
+    });
+  });
+
+  describe('动作表 · 只看导入', () => {
+    const a = MOTIONS[0]!;
+    const imp: ImportedMotionEntry = { id: a.id, clip: `imported_${a.id}`, title: a.label, format: 'vmd', durationS: 2, hasBgm: false, createdAt: null, warnings: [] };
+    const at = (imported: Record<string, ImportedMotionEntry>) => {
+      const p: MotionTableProps = {
+        groups: [{ key: 'idle', name: '待机', rows: MOTIONS.slice(0, 3).map((x, i) => ({ a: x, no: String(i + 1) })) }],
+        value: () => true,
+        changed: {},
+        sel: '',
+        onSel: noop,
+        onToggle: noop,
+        hours: null,
+        offline: false,
+        lock: false,
+        sparse: false,
+        saving: false,
+        onUndo: noop,
+        onSave: noop,
+        imported,
+        dev: true,
+      };
+      return <MotionTable {...p} />;
+    };
+
+    it('stays off after the last imported row goes and a new one comes', () => {
+      const ui = render(at({ [a.id]: imp }));
+      fireEvent.click(screen.getByRole('button', { name: '仅显示导入动作1' }));
+      expect(screen.getByRole('button', { name: '仅显示导入动作1' }).getAttribute('aria-pressed')).toBe('true');
+      ui.rerender(at({}));
+      ui.rerender(at({ [a.id]: imp }));
+      expect(screen.getByRole('button', { name: '仅显示导入动作1' }).getAttribute('aria-pressed')).toBe('false');
+    });
   });
 });

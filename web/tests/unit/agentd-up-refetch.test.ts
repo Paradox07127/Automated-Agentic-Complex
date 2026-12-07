@@ -62,3 +62,29 @@ describe('refetchFailedWhenAgentdUp', () => {
     off();
   });
 });
+
+describe('refetchFailedWhenAgentdUp with an external agentd', () => {
+  it('refetchFailedWhenAgentdUp treats external agentd state as running', async () => {
+    const client = createQueryClient();
+    let push: (s: RuntimeSnapshot) => void = () => {};
+    refetchFailedWhenAgentdUp(client, (cb) => ((push = cb), () => {}));
+    let up = false;
+    let reads = 0;
+    const obs = new QueryObserver(client, {
+      queryKey: ['brief', 'ext'],
+      queryFn: () => {
+        reads += 1;
+        return up ? Promise.resolve('ok') : Promise.reject(new Error('down'));
+      },
+    });
+    push({ processes: { agentd: { state: 'starting' } } } as unknown as RuntimeSnapshot);
+    const off = obs.subscribe(() => {});
+    await new Promise((r) => setTimeout(r, 0));
+    up = true;
+    push({ processes: { agentd: { state: 'external' } } } as unknown as RuntimeSnapshot);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(reads).toBe(2);
+    expect(obs.getCurrentResult().data).toBe('ok');
+    off();
+  });
+});

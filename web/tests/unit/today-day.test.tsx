@@ -20,6 +20,9 @@ import type { DayEpisode } from '../../src/pages/overview/loadBrief';
 import { setPlugins } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
+import { createFakeBridge } from '../../src/bridge/fake';
+import { ITEM_ORDER, type BriefDay } from '../../src/pages/overview/briefDay';
+import { DetailTab } from '../../src/pages/overview/DetailTab';
 
 beforeEach(() => {
   localStorage.clear();
@@ -230,5 +233,51 @@ describe('timeline titles', () => {
     expect([...cut!.title]).toHaveLength(24);
     expect(cut!.title.endsWith('…')).toBe(true);
     expect(timelineFromL1([row('二'.repeat(24))])[0]!.title).toBe('二'.repeat(24));
+  });
+});
+
+describe('disabled star and day pager give their reason', () => {
+  const noop = async () => {};
+
+  afterEach(() => {
+    cleanup();
+    sessionStorage.clear();
+  });
+
+  describe('每日简报: shared components', () => {
+    it('a star that cannot be added says why', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const day = (await bridge.agentd.request<BriefDay>('GET', '/brief/day?date=2026-11-20')).body!;
+      const pins = ITEM_ORDER.slice(0, 6);
+      render(<DetailTab day={day} pins={pins} onPins={noop} go={noop} links={{}} />);
+      const star = screen.getAllByRole('button', { name: /^添加至总览：/ })[0]!;
+      expect(star.getAttribute('aria-disabled')).toBe('true');
+      expect(document.getElementById(star.getAttribute('aria-describedby')!)?.textContent).toMatch(/6/);
+    });
+  });
+
+  describe('每日简报: the day pager says why it stops', () => {
+    beforeEach(() => {
+      pluginsReset();
+      pluginsOn('daily_brief');
+      Element.prototype.scrollIntoView = vi.fn();
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      pluginsReset();
+    });
+
+    it('后一天 on today is disabled with a reason', async () => {
+      const root = createRootRoute({ component: OverviewPage });
+      const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+      render(
+        <QueryClientProvider client={createQueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+      const next = await screen.findByRole('button', { name: '后一日' });
+      await waitFor(() => expect(next.getAttribute('aria-disabled')).toBe('true'));
+      expect(document.getElementById(next.getAttribute('aria-describedby')!)?.textContent).toContain('最新日期');
+    });
   });
 });

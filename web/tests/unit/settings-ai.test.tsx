@@ -392,3 +392,67 @@ describe('settings › AI tab and old links', () => {
     expect(searchSettings('轻量 AI').map((r) => r.id)).toContain('plugins.light_ai');
   });
 });
+
+describe('applyAll order and refusal', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    pluginsReset();
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    pluginsReset();
+    delete window.agenticComplex;
+    window.location.hash = '';
+  });
+
+  describe('saving the draft', () => {
+    it('applyAll saves agentd before native and preserves notApplied warning toast', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const order: string[] = [];
+      vi.spyOn(bridge.settings, 'save').mockImplementation(async () => {
+        order.push('native');
+        return { restart: 'none', notApplied: ['uiZoom'] };
+      });
+      const realReq = bridge.agentd.request.bind(bridge.agentd);
+      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (m, p, b) => {
+        if (m === 'PUT' && p === '/character/runtime') order.push('agentd');
+        return realReq(m, p, b);
+      });
+      window.agenticComplex = bridge;
+      const native = await demoNative(null);
+      const runtime = (await realReq('GET', '/character/runtime')).body as never;
+      let modelRef!: ReturnType<typeof useSettingsModel>;
+      function Grab() {
+        modelRef = useSettingsModel({ draft: { uiZoom: '1.1', maxCost: 5 } }, { native, runtime });
+        return modelRef.toast ? <output data-testid="toast">{modelRef.toast.message}</output> : null;
+      }
+      render(<Grab />);
+      await act(async () => void (await modelRef.applyAll()));
+      expect(order).toEqual(['agentd', 'native']);
+      expect(screen.getByTestId('toast').textContent).toContain('重启 Agentic Complex 后生效');
+    });
+
+    it('applyAll leaves the plug-in drafted with a kernel unsaved when agentd refuses the kernel', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const save = vi.spyOn(bridge.settings, 'save');
+      const realReq = bridge.agentd.request.bind(bridge.agentd);
+      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (m, p, b) =>
+        m === 'PUT' && p === '/character/runtime' ? ({ status: 409, body: { error: 'character_busy' }, error: { code: 'character_busy' } } as never) : realReq(m, p, b));
+      window.agenticComplex = bridge;
+      const native = await demoNative(null);
+      const runtime = (await realReq('GET', '/character/runtime')).body as never;
+      let modelRef!: ReturnType<typeof useSettingsModel>;
+      function Grab() {
+        modelRef = useSettingsModel({ draft: { kernel: 'codex', 'plugins.harness_bridge': true } }, { native, runtime });
+        return null;
+      }
+      render(<Grab />);
+      await act(async () => void (await modelRef.applyAll()));
+      expect(save).not.toHaveBeenCalled();
+      expect(modelRef.draft).toEqual({ kernel: 'codex', 'plugins.harness_bridge': true });
+    });
+  });
+});

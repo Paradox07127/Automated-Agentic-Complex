@@ -170,7 +170,7 @@ describe('CharGroup', () => {
     expect(toast).toHaveBeenCalledWith('已保存 │ 立即生效', { action: expect.objectContaining({ label: '撤销' }) });
   });
 
-  it('R20-12: puts a slider back on the stored value when the shell refuses the value it was moved to', async () => {
+  it('puts a slider back on the stored value when the shell refuses the value it was moved to', async () => {
     view('render');
     const pitch = (await screen.findByRole('slider', { name: '俯仰角度' })) as HTMLInputElement;
     const stored = pitch.value;
@@ -185,7 +185,7 @@ describe('CharGroup', () => {
     }
   });
 
-  it('R20-11: greys 恢复原作 while a row save is out, so the reset cannot miss that row', async () => {
+  it('greys 恢复原作 while a row save is out, so the reset cannot miss that row', async () => {
     setDevMode(false);
     view('render');
     fireEvent.click(await screen.findByRole('switch', { name: '景深效果' }));
@@ -204,7 +204,7 @@ describe('CharGroup', () => {
     }
   });
 
-  it('R20-11: drops a restart row\'s 重启后生效 once the runtime reports her running again after the save', async () => {
+  it('drops a restart row\'s 重启后生效 once the runtime reports her running again after the save', async () => {
     let push: (s: RuntimeSnapshot) => void = () => {};
     const on = vi.spyOn(getBridge().app, 'onRuntime').mockImplementation((cb) => {
       push = cb;

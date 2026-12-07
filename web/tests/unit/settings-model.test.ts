@@ -144,3 +144,11 @@ describe('RUNTIME_ERROR ACP and Pi connection codes', () => {
     expect(RUNTIME_ERROR.pi_login_required).toBeUndefined();
   });
 });
+
+it('changes scope, limits, tools and retention without returning a saved executable; a new selection still sends its handle', () => {
+  const current = { ...WIRE_RUNTIME, executable: '/opt/bin/codex' };
+  expect(runtimeBody(current,{ scope:'scope-new', maxCost:2, archive:'7d' }))
+    .toEqual({ scope_id:'scope-new',max_budget_usd:2,history_retention:'7d' });
+  const handle = { handle:'fresh-picker-handle', displayName:'codex' };
+  expect(runtimeBody(current,{ exe:'codex' },{ exe:handle })).toEqual({ executable:handle });
+});

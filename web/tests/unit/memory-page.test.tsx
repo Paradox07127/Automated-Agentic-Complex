@@ -9,7 +9,7 @@ import { getBridge } from '../../src/bridge';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/memory-v31';
-import { added14 } from '../../src/pages/memory/model';
+import { added14, catOf, plateOf } from '../../src/pages/memory/model';
 import { readMemory } from '../../src/data/memory';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
@@ -355,4 +355,11 @@ describe('memory › model', () => {
     expect(added).toHaveLength(14);
     expect(added[13]).toBe(4);
   });
+});
+
+it('keeps project facts outside personal profile without discarding their evidence', () => {
+  expect(catOf({kind:'fact',text:'测试：通过'})).toBe('other');
+  expect(catOf({kind:'fact',text:'时区：上海'})).toBe('about');
+  expect(catOf({kind:'experience',text:'改过 HostLink 后断线'})).toBe('exp');
+  expect(plateOf([])).toEqual({ name: null, birthday: null, place: null, about: 0 });
 });

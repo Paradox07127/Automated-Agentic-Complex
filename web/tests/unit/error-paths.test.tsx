@@ -36,7 +36,7 @@ afterEach(() => {
   vi.mocked(pushToast).mockClear();
 });
 
-describe('P9 errorText: codes the shared table covers', () => {
+describe('errorText: codes the shared table covers', () => {
   it('reads them from the table', () => {
     expect(codeText('unknown_character')).toBe(`${row('unknown_character').user_reason}，${row('unknown_character').user_next}`);
     expect(codeText('switching')).toContain(row('switching').user_reason);
@@ -46,7 +46,7 @@ describe('P9 errorText: codes the shared table covers', () => {
 const CEDAR = { id: 'cedar', name: '示例丙', en: 'CEDAR', active: false };
 const stageProps: StageProps = { name: '示例乙', activity: null, offline: false, backoff: null, onRestart: noop, sw: { phase: 'idle' }, currentName: '示例乙', onRetry: noop, onDismiss: noop };
 
-describe('P1/P2/P9 character switch', () => {
+describe('character switch', () => {
   function Harness() {
     const sw = useSwitch({ initial: { phase: 'idle' }, runningTasks: async () => [], ask: (spec) => spec.onConfirm(), onDone: noop });
     return (
@@ -86,7 +86,7 @@ describe('P1/P2/P9 character switch', () => {
   });
 });
 
-describe('P7 live preview', () => {
+describe('live preview', () => {
   const RECT = { x: 40, y: 120, width: 600, height: 360, top: 120, left: 40, right: 640, bottom: 480, toJSON: () => ({}) } as DOMRect;
   function Probe() {
     const [el, setEl] = useState<HTMLDivElement | null>(null);
@@ -112,7 +112,7 @@ describe('P7 live preview', () => {
   });
 });
 
-describe('P10 package import', () => {
+describe('package import', () => {
   it('shows a check failure inline: the table reason and next step, the code and the tool detail under 详情', () => {
     const candidates: PackageCandidate[] = [{ index: 0, source: '/p/x', file: 'x', error: 'file_length_mismatch: runtime/frame.bin length differs' }];
     render(<PackageDialog candidates={candidates} onInstall={noop} onCancel={noop} />);
@@ -157,7 +157,7 @@ describe('P10 package import', () => {
   });
 });
 
-describe('P4/P12 diag process rows', () => {
+describe('diag process rows', () => {
   const sup = (avatar: ProcessState & { code?: string; detail?: string }) => ({ agentd: { state: 'running', pid: 1 }, avatar });
 
   it('says why the renderer restarts, from the code the shell reports beside the state', () => {
@@ -178,7 +178,7 @@ describe('P4/P12 diag process rows', () => {
   });
 });
 
-describe('P9 onboarding toasts', () => {
+describe('onboarding toasts', () => {
   function Probe() {
     const o = useOnboarding();
     return (
