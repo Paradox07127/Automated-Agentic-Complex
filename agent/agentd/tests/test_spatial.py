@@ -2845,6 +2845,15 @@ class LocalMotionsTest(SpatialCase):
         snapshot = next(m for m in reversed(self.log) if m["event"] == "snapshot")
         self.assertEqual(c1.check_message(snapshot), [])
 
+    def test_with_land_start_the_lift_ends_at_its_hold_so_she_lands_once(self):
+        # The renderer plays the drop after the lift's list, so a lift_end left in that list lands her twice.
+        roles = {"lift_start": "pat_start", "lift_end": "land", "land_start": "land"}
+        self.start(local_pack(Path(self.root) / "roles", roles))
+        table = self.spatial.reactions()
+        self.assertEqual(table["drag_lift"], [{"clip": "pat_start", "weight": 1, "layer": "base",
+                                               "chain": ["pat_loop"], "hold": "pat_loop"}])
+        self.assertEqual([r["clip"] for r in table["drop"]], ["land"])
+
     def test_she_enters_on_launch_and_after_a_switch_but_not_after_a_quick_restart(self):
         self.start()
         self.run_clock(spatial.MOTION_WAKE)

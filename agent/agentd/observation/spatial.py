@@ -114,7 +114,8 @@ def _reactions(chooser, standing, posture):
     """C1 snapshot `reactions`: each trigger the chooser's pack has a pool for -> its clips, weights and layer; a clip
     that starts a pack chain plays it, a clip in it for its pack hold_seconds, and on a trigger with an end its first
     loop is held instead. A region trigger draws from the first of its region's pools the pack has; with the pack's
-    lift roles the pick-up is their chain and the drop plays nothing more, or land_start's chain when the pack has it.
+    lift roles the pick-up is their chain and the drop plays nothing more; with land_start too, the pick-up stops at its
+    held loop and the drop plays land_start's chain, since the renderer plays the drop after the pick-up's list.
     Hover's pool is standing, so it plays only while she stands. Standing, every row is on the base layer: the game's
     clips are whole-body, and on the overlay their spine keeps the lean that offsets their own pelvis; the renderer still
     plays a click's or a head pat's row over her upper body while the base clip plays on under it. posture: her body's,
@@ -125,18 +126,21 @@ def _reactions(chooser, standing, posture):
         pools[trigger] = pool(event) if standing or trigger != "hover" else []
     for trigger, region in REGION_TRIGGERS.items():
         pools[trigger] = next((rows for rows in map(pool, REGION_KEYS[region]) if rows), [])
-    ends = {}
+    ends, land = {}, None
     if pack.lift is not None:
         pools["drag_lift"] = [(pack.lift[0], 1)] if chooser._open(pack.lift[0], posture) else []
         pools["drop"], ends["drag_lift"] = [], pack.lift[1]
         if pack.land is not None and chooser._open(pack.land, posture):
-            pools["drop"] = [(pack.land, 1)]
+            pools["drop"], land = [(pack.land, 1)], pack.land
     table = {}
     for trigger, pool in pools.items():
         layer = "base" if standing or trigger in BASE_REACTIONS else "overlay"
         for clip, weight in pool:
             entry = {"clip": clip, "weight": weight, "layer": layer}
             chain, hold, timed = pack.reaction_chain(clip, trigger in c1.HOLD_TRIGGERS, ends.get(trigger))
+            if trigger == "drag_lift" and land is not None and hold is not None:
+                chain = chain[:chain.index(hold) + 1] if hold in chain else []
+                timed = {c: t for c, t in timed.items() if c in chain}
             if chain:
                 entry["chain"] = chain
             if hold is not None:
