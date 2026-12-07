@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import type { Fact } from '../../domain';
 import { toast } from '../../shell/toast';
 import { Btn, Fold, InfoTip, pageKeysOff, SecHead, TextArea } from '../../ui';
@@ -34,6 +35,7 @@ export interface VotesProps {
 
 /** 待确认：SNS 投票卡（白纸），出处收在卡内折叠里，「对，记住 / 差不多，我来改 / 不是这样」，键 1 2 3 处理第一张；选完卡上是 [已选] 和结果条，然后滑出。 */
 export function Votes({ asks, now, still, onConfirm, onFix, onDeny, onJump }: VotesProps) {
+  const { t } = useTranslation(['memory', 'common']);
   const [held, setHeld] = useState<ReadonlyMap<string, Held>>(new Map());
   const [editing, setEditing] = useState<Record<string, string>>({});
   // First-seen order, so a confirmed card keeps its place after the reread drops it from `asks`.
@@ -70,15 +72,15 @@ export function Votes({ asks, now, still, onConfirm, onFix, onDeny, onJump }: Vo
       };
       denies.current.set(f.id, commit);
       timers.current.set(f.id, setTimeout(commit, UNDO_MS));
-      toast('已忽略该条，将不再记录', {
+      toast(t('votes.ignored'), {
         action: {
-          label: '撤销',
+          label: t('common:actions.undo'),
           onClick: () => {
-            if (!denies.current.has(f.id)) return void toast('操作已提交，无法撤销');
+            if (!denies.current.has(f.id)) return void toast(t('votes.undoLate'));
             clearTimeout(timers.current.get(f.id));
             denies.current.delete(f.id);
             put(f.id, null);
-            toast('已撤销，条目已恢复至待处理列表');
+            toast(t('votes.undone'));
           },
         },
       });
@@ -127,21 +129,21 @@ export function Votes({ asks, now, still, onConfirm, onFix, onDeny, onJump }: Vo
   }, []);
 
   return (
-    <section className={styles.votes} aria-label="待处理">
+    <section className={styles.votes} aria-label={t('common:status.pending')}>
       <SecHead
-        title="待处理"
+        title={t('common:status.pending')}
         right={
           <>
-            <InfoTip>系统推测与观察到的待定记忆会暂存于此，确认前不用于对话引用。点击「确认并记住」，或在 3 个不同日期均稳定观察到后将自动转入正式记忆。</InfoTip>
+            <InfoTip>{t('votes.tip')}</InfoTip>
             <Btn
               variant="primary"
               disabled={open.length === 0}
-              disabledReason="当前无待处理条目"
+              disabledReason={t('votes.noneOpen')}
               onClick={() => {
                 for (const f of open) decide(f, 'keep');
               }}
             >
-              全部确认（{open.length} 条）
+              {t('votes.confirmAll', { count: open.length })}
             </Btn>
           </>
         }
@@ -165,8 +167,6 @@ export function Votes({ asks, now, still, onConfirm, onFix, onDeny, onJump }: Vo
   );
 }
 
-const RESULT: Record<How, string> = { keep: '已确认记住', fix: '修改并记住', no: '不属实 / 忽略' };
-
 interface CardProps {
   fact: Fact;
   i: number;
@@ -179,12 +179,13 @@ interface CardProps {
 }
 
 function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardProps) {
+  const { t } = useTranslation(['memory', 'common']);
   const { ev } = useEvidence(f, now);
   return (
-    <section className={styles.vote} data-theme="light" data-leaving={held?.phase === 'leave' || undefined} data-ask={f.id} style={{ '--i': i } as CSSProperties} aria-label={`待处理记忆：${f.text}`}>
+    <section className={styles.vote} data-theme="light" data-leaving={held?.phase === 'leave' || undefined} data-ask={f.id} style={{ '--i': i } as CSSProperties} aria-label={t('votes.cardLabel', { text: f.text })}>
       <div className={styles.vt}>
         <Glyph name="vote" />
-        <b>请确认以下记忆是否准确</b>
+        <b>{t('votes.ask')}</b>
         <span>
           {catLabel(f)} │ {SRC[f.source].full}
         </span>
@@ -195,7 +196,7 @@ function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardP
       <Source ev={ev} onJump={onJump} />
       {held ? (
         <div className={styles.vres} data-no={held.how === 'no' || undefined} role="status">
-          <span>[已选]&nbsp; {RESULT[held.how]}</span>
+          <span>{t('votes.picked', { result: t(`votes.result.${held.how}`) })}</span>
           <div className={styles.bar}>
             <i />
           </div>
@@ -203,7 +204,7 @@ function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardP
       ) : draft != null ? (
         <>
           <TextArea
-            label="修改内容"
+            label={t('votes.editLabel')}
             value={draft}
             maxLength={500}
             rows={2}
@@ -218,22 +219,22 @@ function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardP
           />
           <div className={styles.row2}>
             <Btn variant="secondary" onClick={() => onDraft(null)}>
-              取消
+              {t('common:actions.cancel')}
             </Btn>
-            <Btn icon="check" disabled={!draft.trim()} disabledReason="内容不能为空" onClick={() => onDecide('fix', draft.trim())}>
-              保存并记住
+            <Btn icon="check" disabled={!draft.trim()} disabledReason={t('contentEmpty')} onClick={() => onDecide('fix', draft.trim())}>
+              {t('votes.saveKeep')}
             </Btn>
           </div>
         </>
       ) : (
-        <div className={styles.opts} role="group" aria-label="确认操作">
+        <div className={styles.opts} role="group" aria-label={t('votes.actions')}>
           <Btn variant="secondary" tail="check" onClick={() => onDecide('keep')}>
-            确认并记住
+            {t('votes.keep')}
           </Btn>
           <Btn variant="secondary" onClick={() => onDraft(f.text)}>
-            修改后记住
+            {t('votes.fix')}
           </Btn>
-          <Btn onClick={() => onDecide('no')}>不属实</Btn>
+          <Btn onClick={() => onDecide('no')}>{t('votes.deny')}</Btn>
         </div>
       )}
     </section>
@@ -242,20 +243,22 @@ function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardP
 
 /** 出处, folded inside the card: closed, the kind and the time; open, the line she read or what she saw, and the jump to it. */
 function Source({ ev, onJump }: { ev: Evidence | null; onJump: (k: 'chat' | 'obs') => void }) {
+  const { t } = useTranslation('memory');
   if (!ev)
     return (
-      <Fold label="来源出处" rows={1}>
-        <span className={styles.src}>由外部智能体接入工具写入，无对话或屏幕观察出处</span>
+      <Fold label={t('detail.evidence')} rows={1}>
+        <span className={styles.src}>{t('source.external')}</span>
       </Fold>
     );
   const chat = ev.k === 'chat';
   return (
-    <Fold label="来源出处" summary={`${chat ? '对话' : '观察'} │ ${ev.when}`}>
-      <span className={styles.src}>{chat ? (ev.quote ? `「${ev.quote}」` : '原文仅保留 48 小时，该片段已过期清理') : `观察摘要：${ev.title ?? '屏幕观察片段'}`}</span>
+    <Fold label={t('detail.evidence')} summary={chat ? t('source.summaryChat', { when: ev.when }) : t('source.summaryObs', { when: ev.when })}>
+      <span className={styles.src}>
+        {chat ? (ev.quote ? t('source.quote', { quote: ev.quote }) : t('source.expired')) : t('source.obsSummary', { title: ev.title ?? t('source.obsFallback') })}
+      </span>
       <span className={styles.srcm}>
-        {chat && '对话 │ '}
-        <span className="num">{ev.when}</span>
-        <Lnk onClick={() => onJump(ev.k)}>{chat ? '查看对话原文 ›' : '在简报中查看此段 ›'}</Lnk>
+        {chat ? <Trans t={t} i18nKey="source.chatMeta" values={{ when: ev.when }} components={{ num: <span className="num" /> }} /> : <span className="num">{ev.when}</span>}
+        <Lnk onClick={() => onJump(ev.k)}>{chat ? t('source.viewChat') : t('source.viewBrief')}</Lnk>
       </span>
     </Fold>
   );

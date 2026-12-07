@@ -1,33 +1,36 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ObservationBriefsResponse } from '../../bridge/agentd-routes.generated';
 import { Btn, ErrBar } from '../../ui';
 import { toast } from '../../shell/toast';
 import { briefError } from './useBriefs';
 
-const STATE: Record<string, string> = { completed: '已生成', empty: '无可用资料', queued: '排队中', running: '正在生成',
-  failed: '生成失败', interrupted: '生成中断', cancelled: '已取消' };
-const ERROR: Record<string, string> = { invalid_brief_shape: '输出结构不符合要求', invalid_brief_evidence: '引用未通过逐字核验',
-  unsupported_brief_recurrence: '反复出现的依据不足', usage_cap: '已达用量上限', timeout: '生成超时',
-  brief_sources_changed: '生成期间来源或授权发生变化', invalid_semantic_json: '模型未返回有效 JSON',
-  semantic_repair_budget: '结构修复已达到本次限额', semantic_output_limit: '输出超过长度上限' };
+const STATE = { completed: 'observe:health.state.completed', empty: 'observe:health.state.empty', queued: 'observe:health.state.queued',
+  running: 'observe:health.state.running', failed: 'observe:health.state.failed', interrupted: 'observe:health.state.interrupted',
+  cancelled: 'common:status.canceled' } as const;
+const ERRORS = ['invalid_brief_shape', 'invalid_brief_evidence', 'unsupported_brief_recurrence', 'usage_cap', 'timeout',
+  'brief_sources_changed', 'invalid_semantic_json', 'semantic_repair_budget', 'semantic_output_limit'] as const;
 
 /** Switches express intent; this readout shows only a failed or interrupted production and its bounded retry state. */
 export function BriefHealth({ attempts, onRetry }: { attempts: ObservationBriefsResponse['attempts'] | undefined;
   onRetry: (period: string, date: string) => Promise<void> }) {
+  const { t } = useTranslation(['observe', 'common']);
   const [busy, setBusy] = useState<string | null>(null);
   const latest = ['daily','weekly'].flatMap((period) => attempts?.find((a) => a.period === period) ?? []);
   const retry = async (a: (typeof latest)[number]) => {
     setBusy(a.id);
-    try { await onRetry(a.period,a.date); toast('已请求重新生成，用量上限仍然生效'); }
-    catch (e) { toast(`重试失败：${briefError(e)}`); }
+    try { await onRetry(a.period,a.date); toast(t('health.retryRequested')); }
+    catch (e) { toast(t('health.retryFailed', { reason: briefError(e) })); }
     finally { setBusy(null); }
   };
+  const stateText = (state: string) => (Object.hasOwn(STATE, state) ? t(STATE[state as keyof typeof STATE]) : state);
+  const errorText = (code: string) => ((ERRORS as readonly string[]).includes(code) ? t(`health.error.${code as (typeof ERRORS)[number]}`) : t('health.errorOther'));
   const failed = latest.filter((a) => a.state === 'failed' || a.state === 'interrupted');
   if (failed.length === 0) return null;
-  return <div aria-label="简报生成状态" role="status">{failed.map((a) => <div key={a.id} title={a.validation_path ? `失败的输出字段：${a.validation_path}` : undefined}>
-    <ErrBar message={[`${a.period === 'daily' ? '日报' : '周报'} ${a.date}`, STATE[a.state] ?? a.state, `已尝试 ${a.attempts} 次`,
-      a.error_code && (ERROR[a.error_code] ?? '后台生成未完成'),
-      a.automatic_retry && a.retry_at != null ? `${new Date(a.retry_at * 1000).toLocaleString()} 后自动重试` : a.can_retry ? '自动重试已停止' : null].filter(Boolean).join(' │ ')}
-      extra={a.can_retry && <Btn size="sm" variant="text" disabled={busy != null} loading={busy === a.id} onClick={() => void retry(a)}>重试这一期</Btn>} />
+  return <div aria-label={t('health.label')} role="status">{failed.map((a) => <div key={a.id} title={a.validation_path ? t('health.failedField', { path: a.validation_path }) : undefined}>
+    <ErrBar message={[`${a.period === 'daily' ? t('briefs.period.daily') : t('briefs.period.weekly')} ${a.date}`, stateText(a.state), t('health.attempts', { count: a.attempts }),
+      a.error_code && errorText(a.error_code),
+      a.automatic_retry && a.retry_at != null ? t('health.retryAt', { time: new Date(a.retry_at * 1000).toLocaleString() }) : a.can_retry ? t('health.retryStopped') : null].filter(Boolean).join(' │ ')}
+      extra={a.can_retry && <Btn size="sm" variant="text" disabled={busy != null} loading={busy === a.id} onClick={() => void retry(a)}>{t('health.retry')}</Btn>} />
   </div>)}</div>;
 }

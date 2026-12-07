@@ -1,6 +1,8 @@
 // 从记忆页 EpisodeEvidence 复制：GET /episodes/{id}/evidence 的依据行和运行回执，只在抽屉打开时读。
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { get, seg } from '../../bridge/agentd';
+import i18next from '../../i18n';
 import { formatMs } from '../../domain';
 import { RawFold } from '../../features/trace';
 import { ErrBar, KV, Pill, Sheet, Skel } from '../../ui';
@@ -22,23 +24,24 @@ interface WireEvidence {
   } | null;
 }
 
-const OUTCOME: Readonly<Record<string, string>> = {
-  committed: '记忆已写入',
-  completed: '生成完成',
-  no_new_knowledge: '无新增知识',
-  failed: '生成失败',
-  rejected: '校验未通过',
-  cancelled: '已取消',
-};
-const TAG: Readonly<Record<string, string>> = {
-  你: '用户',
-  agent: '角色',
-  自动: '自动',
-  猜测: '推断',
-  conversation: '对话',
-  external_work_record: '工作记录',
-  role_task: '角色任务',
-};
+const OUTCOME = {
+  committed: 'observe:evidence.outcome.committed',
+  completed: 'observe:evidence.outcome.completed',
+  no_new_knowledge: 'observe:evidence.outcome.no_new_knowledge',
+  failed: 'observe:evidence.outcome.failed',
+  rejected: 'observe:evidence.outcome.rejected',
+  cancelled: 'common:status.canceled',
+} as const;
+/** The tags agentd writes on an evidence line, some of them in Chinese. */
+const TAG = {
+  你: 'observe:evidence.tag.user',
+  agent: 'common:nav.operator',
+  自动: 'observe:evidence.tag.auto',
+  猜测: 'observe:evidence.tag.guess',
+  conversation: 'common:nav.chat',
+  external_work_record: 'observe:evidence.tag.workRecord',
+  role_task: 'observe:evidence.tag.roleTask',
+} as const;
 
 const isObj = (v: unknown): v is Record<string, unknown> => v != null && typeof v === 'object' && !Array.isArray(v);
 const textOf = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -47,9 +50,12 @@ const textOf = (v: unknown) => (typeof v === 'string' ? v : '');
 function contentText(item: Record<string, unknown>): string | null {
   const c = item.content;
   if (c == null || c === '') return null;
-  if (typeof c === 'string') return `内容：${c}`;
+  if (typeof c === 'string') return i18next.t('observe:evidence.content', { text: c });
   if (!isObj(c)) return null;
-  if (item.kind === 'role_task') return `结果：${item.verified === true ? '任务已完成' : c.error != null || c.reason != null ? '任务未完成' : '任务已产出结果，待复核'}`;
+  if (item.kind === 'role_task') {
+    const result = item.verified === true ? 'observe:evidence.taskDone' : c.error != null || c.reason != null ? 'observe:evidence.taskNotDone' : 'observe:evidence.taskReview';
+    return i18next.t('observe:evidence.result', { text: i18next.t(result) });
+  }
   return textOf(c.text) || null;
 }
 
@@ -58,14 +64,19 @@ function lineOf(text: string): { text: string; raw: boolean } {
   if (!text.startsWith('{')) return { text, raw: false };
   try {
     const item = JSON.parse(text) as Record<string, unknown>;
-    const parts = [textOf(item.user) && `用户：${textOf(item.user)}`, textOf(item.assistant) && `回复：${textOf(item.assistant)}`, contentText(item)].filter(Boolean);
-    return parts.length > 0 ? { text: parts.join(' │ '), raw: isObj(item.content) } : { text: '该条目无可用显示内容', raw: true };
+    const parts = [
+      textOf(item.user) && i18next.t('observe:evidence.user', { text: textOf(item.user) }),
+      textOf(item.assistant) && i18next.t('observe:evidence.reply', { text: textOf(item.assistant) }),
+      contentText(item),
+    ].filter(Boolean);
+    return parts.length > 0 ? { text: parts.join(' │ '), raw: isObj(item.content) } : { text: i18next.t('observe:evidence.nothing'), raw: true };
   } catch {
     return { text, raw: false };
   }
 }
 
 export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const { t } = useTranslation(['observe', 'common']);
   const q = useQuery({
     queryKey: ['observe', 'evidence', id],
     queryFn: () => get<WireEvidence>(`/episodes/${seg(id ?? '')}/evidence`),
@@ -78,48 +89,48 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
   const lines = (d?.lines ?? []).map((l) => ({ ...l, shown: lineOf(l.text) }));
   const raw = [...(d?.header ?? []), ...lines.filter((l) => l.shown.raw).map((l) => `${l.n} ${l.text}`)];
   return (
-    <Sheet open={id != null} title="片段出处" width={480} onClose={onClose}>
+    <Sheet open={id != null} title={t('evidence.title')} width={480} onClose={onClose}>
       {q.isError ? (
         <ErrBar message={errorText(q.error)} onRetry={() => void q.refetch()} />
       ) : !d ? (
         <Skel rows={5} />
       ) : (
-        <RawFold summary={[`${d.lines.length} 条依据，出处保留 48 小时`]} {...(raw.length > 0 ? { raw: raw.join('\n'), rawLabel: '原始事实单' } : {})}>
+        <RawFold summary={[t('evidence.summary', { count: d.lines.length })]} {...(raw.length > 0 ? { raw: raw.join('\n'), rawLabel: t('evidence.rawLabel') } : {})}>
           <div className={s.evBody}>
             <KV
               items={
                 run
                   ? [
                       {
-                        key: '结果',
-                        value: OUTCOME[run.outcome] ?? '其他结果',
+                        key: t('evidence.resultKey'),
+                        value: Object.hasOwn(OUTCOME, run.outcome) ? t(OUTCOME[run.outcome as keyof typeof OUTCOME]) : t('evidence.outcomeOther'),
                       },
                       {
-                        key: '内核',
-                        value: <span title={run.backend}>{BACKEND[run.backend] ?? '其他内核'}</span>,
+                        key: t('evidence.engine'),
+                        value: <span title={run.backend}>{BACKEND[run.backend] ?? t('evidence.engineOther')}</span>,
                       },
-                      { key: '模型', value: run.model, mono: true },
+                      { key: t('evidence.model'), value: run.model, mono: true },
                       {
-                        key: '用时',
+                        key: t('evidence.duration'),
                         value: <span className="num">{formatMs(run.duration_ms)}</span>,
                       },
                       ...(run.attempt > 1
                         ? [
                             {
-                              key: '尝试',
-                              value: <span className="num">第 {run.attempt} 次</span>,
+                              key: t('evidence.attempt'),
+                              value: <span className="num">{t('evidence.attemptN', { n: run.attempt })}</span>,
                             },
                           ]
                         : []),
                     ]
-                  : [{ key: '结果', value: '无运行回执' }]
+                  : [{ key: t('evidence.resultKey'), value: t('evidence.noRun') }]
               }
             />
             <ol className={s.evLines}>
               {lines.map((l) => (
                 <li key={l.n} className={s.evLine}>
                   <span className={`${s.cap} num`}>{l.n}</span>
-                  <Pill tone="neutral">{TAG[l.tag] ?? '其他'}</Pill>
+                  <Pill tone="neutral">{Object.hasOwn(TAG, l.tag) ? t(TAG[l.tag as keyof typeof TAG]) : t('evidence.tagOther')}</Pill>
                   <span className={s.evText} data-selectable="">
                     {l.shown.text}
                   </span>

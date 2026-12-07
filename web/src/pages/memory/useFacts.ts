@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { del, get, isConflict, patch, post, put, seg } from '../../bridge/agentd';
 import { FACTS_KEY, factsKey, type MemoryView } from '../../data/memory';
 import { factWrite, type Fact, type FactCounts, type FactKind, type WireFactVersion } from '../../domain';
+import i18next from '../../i18n';
 import { errorText } from './errors';
 
 export type WriteResult = { ok: true } | { ok: false; conflict: boolean; message: string };
@@ -59,7 +60,7 @@ export function useFacts(facts: Fact[], owner: string | null = null): FactsModel
     confirm: (f) =>
       run(async () => {
         const r = await post<{ version: number }>(`/memory/facts/${seg(f.id)}/confirm`, factWrite(f));
-        setRow(f.id, ({ state: _candidate, ...x }) => ({ ...x, version: r.version, source: 'confirmed_by_user', how: '推断后由你确认' }));
+        setRow(f.id, ({ state: _candidate, ...x }) => ({ ...x, version: r.version, source: 'confirmed_by_user', how: i18next.t('memory:fact.confirmedHow') }));
       }),
     reject: (f) =>
       run(async () => {

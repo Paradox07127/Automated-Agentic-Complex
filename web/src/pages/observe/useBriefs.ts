@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, del, get, post, seg } from '../../bridge/agentd';
 import type { ObservationBriefsResponse } from '../../bridge/agentd-routes.generated';
+import i18next from '../../i18n';
 import { errorText } from './data';
 
 export type Brief = ObservationBriefsResponse['reports'][number];
@@ -12,16 +13,10 @@ export type BriefStatus = Partial<Brief> & { id: string; state: string };
 
 const LIST = ['observe', 'briefs'] as const;
 
-const REASON: Readonly<Record<string, string>> = {
-  brief_busy: '已有简报正在生成，请稍后再试',
-  brief_disabled: '简报未开启，或观察功能已关闭/暂停',
-  brief_period_incomplete: '当前统计周期尚未结束',
-  brief_period_expired: '该时段的观察记录已清理',
-  brief_not_found: '该简报已不存在',
-  observation_briefs_unavailable: '后台简报模块未运行',
-};
+const REASONS = ['brief_busy', 'brief_disabled', 'brief_period_incomplete', 'brief_period_expired', 'brief_not_found', 'observation_briefs_unavailable'] as const;
 
-export const briefError = (e: unknown): string => (e instanceof AgentdCallError && REASON[e.code]) || errorText(e);
+export const briefError = (e: unknown): string =>
+  e instanceof AgentdCallError && (REASONS as readonly string[]).includes(e.code) ? i18next.t(`observe:briefErrors.${e.code as (typeof REASONS)[number]}`) : errorText(e);
 
 export function useBriefs() {
   const qc = useQueryClient();

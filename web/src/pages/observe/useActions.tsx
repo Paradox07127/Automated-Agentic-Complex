@@ -1,6 +1,7 @@
 // 观察页的写操作：暂停（/observation/paused）、按时间段清除（DELETE /observation）、删除片段、排除名单（/blacklist）、更正推断、清除本轮上下文。
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { del, post, put, seg } from '../../bridge/agentd';
 import { dropRecordReads } from '../../data/accessReset';
 import { BLACKLIST_KEY } from '../../data/blacklist';
@@ -27,11 +28,10 @@ export interface ConfirmSpec {
 const CORRECTION_MIN = 60;
 
 export type ClearRange = '15m' | '1h' | 'today';
-export const CLEAR_LABEL: Record<ClearRange, string> = {
-  '15m': '最近 15 分钟',
-  '1h': '最近 1 小时',
-  today: '今天',
-};
+const RANGE_KEY = { '15m': 'last15m', '1h': 'lastHour', today: 'today' } as const satisfies Record<ClearRange, string>;
+
+/** What a failed write says it did not do (`actions.failed.*`). */
+type Verb = 'resume' | 'add' | 'exclude' | 'undo' | 'remove' | 'correct' | 'reject' | 'clear' | 'pause';
 
 export interface ObserveActions {
   confirmNode: ReactNode;
@@ -49,20 +49,22 @@ export interface ObserveActions {
 
 /** `setPausedDemo` overrides the read pause in the paused demo; undefined hands it back to /diag/state. */
 export function useActions(setPausedDemo: (v: number | null | undefined) => void): ObserveActions {
+  const { t } = useTranslation(['observe', 'common']);
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const refresh = (...keys: ReadonlyArray<readonly unknown[]>) => keys.forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
   /** `undo` gets the reply and returns the undo, or undefined when this write changed nothing to take back. */
-  const run = async <R,>(what: string, write: () => Promise<R>, done: string, keys: ReadonlyArray<readonly unknown[]>, undo?: (r: R) => (() => void) | undefined) => {
+  const run = async <R,>(what: Verb, write: () => Promise<R>, done: string, keys: ReadonlyArray<readonly unknown[]>, undo?: (r: R) => (() => void) | undefined) => {
     try {
       const r = await write();
       const back = undo?.(r);
-      toast(done, back ? { action: { label: '撤销', onClick: back } } : {});
+      toast(done, back ? { action: { label: t('common:actions.undo'), onClick: back } } : {});
     } catch (e) {
-      toast(`没有${what}：${errorText(e)}`);
+      toast(t(`actions.failed.${what}`, { reason: errorText(e) }));
     }
     refresh(...keys);
   };
+  const range = (r: ClearRange) => t(`actions.range.${RANGE_KEY[r]}`);
   const setPause = async (minutes: number) => {
     const r = await put<{ paused_until: string | null }>('/observation/paused', paused(minutes));
     setPausedDemo(undefined);
@@ -74,16 +76,16 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
       observation: { ...d.observation, paused_until: r.paused_until },
     }, { updatedAt: qc.getQueryState(DIAG_STATE_KEY)?.dataUpdatedAt });
   };
-  const resume = () => void run('恢复', () => setPause(0), '已恢复观察', []);
+  const resume = () => void run('resume', () => setPause(0), t('actions.resumed'), []);
 
-  const addRule = (kind: ExKind, value: string, what = '加入') => {
+  const addRule = (kind: ExKind, value: string, what: Verb = 'add') => {
     const field = FIELD_OF[kind];
     void run(
       what,
       () => post<{ added: boolean }>('/blacklist', { field, value, delete_existing: false }),
-      `已加入排除名单：${ruleLabel({ field, kind, value })}`,
+      t('actions.added', { rule: ruleLabel({ field, kind, value }) }),
       [BLACKLIST_KEY],
-      (r) => (r.added === true ? () => void run('撤销', () => del('/blacklist', { field, value }), '已撤销', [BLACKLIST_KEY]) : undefined),
+      (r) => (r.added === true ? () => void run('undo', () => del('/blacklist', { field, value }), t('actions.undone'), [BLACKLIST_KEY]) : undefined),
     );
   };
 
@@ -95,7 +97,7 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
       footer={
         <>
           <Btn variant="secondary" kbd="esc" onClick={() => setConfirm(null)}>
-            {confirm.cancelLabel ?? '取消'}
+            {confirm.cancelLabel ?? t('common:actions.cancel')}
           </Btn>
           <Btn
             variant={confirm.danger ? 'danger' : 'primary'}
@@ -116,22 +118,22 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
 
   return {
     confirmNode,
-    pause: (minutes, until) => void run('暂停', () => setPause(minutes), `观察已暂停 │ ${until}`, [], () => resume),
+    pause: (minutes, until) => void run('pause', () => setPause(minutes), t('actions.paused', { until }), [], () => resume),
     resume,
-    clear: (range) =>
+    clear: (r) =>
       setConfirm({
-        title: `清除${CLEAR_LABEL[range]}的观察记录？`,
-        note: '该时段内的截图、窗口文字和活动片段将被删除。由这些记录生成的记忆也会一并删除。',
-        warning: '清除后无法恢复',
+        title: t('actions.clearTitle', { range: range(r) }),
+        note: t('actions.clearNote'),
+        warning: t('actions.clearWarning'),
         danger: true,
-        confirmLabel: '清除',
+        confirmLabel: t('common:actions.clear'),
         onConfirm: () =>
           void (async () => {
             try {
-              const r = await del<{ facts?: number }>(`/observation?range=${range}`);
-              toast(`已清除${CLEAR_LABEL[range]}的观察记录${r.facts ? ` │ 连带删除 ${r.facts} 条记忆` : ''}`);
+              const reply = await del<{ facts?: number }>(`/observation?range=${r}`);
+              toast(reply.facts ? t('actions.clearedFacts', { range: range(r), count: reply.facts }) : t('actions.cleared', { range: range(r) }));
             } catch (e) {
-              toast(`清除失败：${errorText(e)}`);
+              toast(t('actions.clearFailed', { reason: errorText(e) }));
             }
             // The episodes and memories it took are also copied into the briefing and timeline reads.
             dropRecordReads(qc);
@@ -139,74 +141,77 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
       }),
     deleteEpisode: (e, memories, done) =>
       setConfirm({
-        title: `删除片段「${e.title}」？`,
+        title: t('actions.deleteTitle', { title: e.title }),
         // `memories` counts the facts of /memory, which reads 0 until it answers.
-        note: `该片段的摘要将被删除${
-          qc.getQueryData(FACTS_KEY) === undefined ? '，相关记忆亦将删除。' : memories > 0 ? `，由其生成的 ${memories} 条记忆亦将一并删除。` : '。'
-        }`,
-        warning: '删除后无法恢复',
+        note:
+          qc.getQueryData(FACTS_KEY) === undefined
+            ? t('actions.deleteNoteUnknown')
+            : memories > 0
+              ? t('actions.deleteNoteFacts', { count: memories })
+              : t('actions.deleteNote'),
+        warning: t('actions.deleteWarning'),
         danger: true,
-        confirmLabel: '删除片段',
+        confirmLabel: t('episode.delete'),
         onConfirm: () =>
           void (async () => {
             try {
               const r = await del<{ facts: number }>(`/episodes/${seg(e.id)}`);
-              toast(r.facts > 0 ? `已删除片段 │ 连带删除 ${r.facts} 条记忆` : '已删除片段');
+              toast(r.facts > 0 ? t('actions.deletedFacts', { count: r.facts }) : t('actions.deleted'));
               done();
             } catch (err) {
-              toast(`删除失败：${errorText(err)}`);
+              toast(t('actions.deleteFailed', { reason: errorText(err) }));
             }
             dropRecordReads(qc);
           })(),
       }),
     exclude: (app) =>
       setConfirm({
-        title: `排除 ${app}？`,
-        note: `此后 ${app} 位于前台时，不截图、不读取窗口文字。已有记录保留，可在排除名单中移除。`,
-        confirmLabel: '排除此应用',
-        onConfirm: () => addRule('app', app, '排除'),
+        title: t('actions.excludeTitle', { app }),
+        note: t('actions.excludeNote', { app }),
+        confirmLabel: t('actions.excludeConfirm'),
+        onConfirm: () => addRule('app', app, 'exclude'),
       }),
     addRule: (kind, value) => addRule(kind, value),
     removeRule: (r) =>
       void run(
-        '移除',
+        'remove',
         () => del<{ removed: boolean }>('/blacklist', { field: r.field, value: r.value }),
-        `已移除：${ruleLabel(r)}`,
+        t('actions.removed', { rule: ruleLabel(r) }),
         [BLACKLIST_KEY],
         (reply) =>
           reply.removed === true
             ? () =>
                 void run(
-                  '撤销',
+                  'undo',
                   () =>
                     post('/blacklist', {
                       field: r.field,
                       value: r.value,
                       delete_existing: false,
                     }),
-                  '已撤销',
+                  t('actions.undone'),
                   [BLACKLIST_KEY],
                 )
             : undefined,
       ),
     correct: (code, label) =>
       void run(
-        '更正',
+        'correct',
         () => put('/context/activity', code == null ? { activity: null } : { activity: code, minutes: CORRECTION_MIN }),
-        code == null ? '已撤销更正' : `已更正：${label} │ 一小时内按此理解`,
+        code == null ? t('actions.correctionUndone') : t('actions.corrected', { label }),
         [DIAG_STATE_KEY],
       ),
     rejectGuess: (g) =>
       void run(
-        '否认',
+        'reject',
         () =>
           post(`/task-understanding/${seg(g.id)}/correct`, {
             revision: g.revision,
             action: 'reject',
           }),
-        `已记录：当前任务不是「${g.task}」`,
+        t('actions.rejected', { task: g.task }),
         [KEY.task],
       ),
-    clearItems: (types) => void run('清除', () => Promise.all(types.map((t) => del(`/context/items/${seg(t)}`))), '已清除本轮的上下文', [DIAG_STATE_KEY]),
+    clearItems: (types) => void run('clear', () => Promise.all(types.map((type) => del(`/context/items/${seg(type)}`))), t('actions.itemsCleared'), [DIAG_STATE_KEY]),
   };
 }

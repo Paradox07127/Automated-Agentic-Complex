@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MicroLabel } from '../../ui/game';
 import type { Plate as PlateData } from './model';
 import styles from './Index.module.css';
@@ -14,18 +15,19 @@ export function LeftCol({ label, children }: { label: string; children: ReactNod
 
 /** The nameplate (operator name band): what she calls the user, the birthday and place; it is the 档案 category's cell. */
 export function Plate({ plate, selected, onClick }: { plate: PlateData | null; selected: boolean; onClick: () => void }) {
+  const { t } = useTranslation(['memory', 'common']);
   const none = plate != null && plate.name == null;
-  const fields = plate ? [plate.birthday && `生日 ${plate.birthday}`, plate.place, `共 ${plate.about} 条`].filter(Boolean).join(' │ ') : '—';
+  const fields = plate ? [plate.birthday && t('plate.birthday', { date: plate.birthday }), plate.place, t('plate.total', { count: plate.about })].filter(Boolean).join(' │ ') : '—';
   return (
-    <button type="button" className={styles.plate} data-theme="dark" aria-pressed={selected} data-none={none || undefined} aria-label={plate?.name ? `档案：${plate.name}` : '档案'} onClick={onClick}>
+    <button type="button" className={styles.plate} data-theme="dark" aria-pressed={selected} data-none={none || undefined} aria-label={plate?.name ? t('plate.label', { name: plate.name }) : t('common:nav.profile')} onClick={onClick}>
       <i className={styles.bar} aria-hidden="true" />
       <span className={styles.halo} aria-hidden="true" />
       <MicroLabel>You / Profile</MicroLabel>
       <span className={styles.who}>
-        <b title={plate?.name ?? undefined}>{plate == null ? '—' : (plate.name ?? '尚未记录您的称呼')}</b>
-        {plate?.name != null && <small>当前使用的称呼</small>}
+        <b title={plate?.name ?? undefined}>{plate == null ? '—' : (plate.name ?? t('plate.noName'))}</b>
+        {plate?.name != null && <small>{t('plate.nameNote')}</small>}
       </span>
-      <span className={styles.pkv} title={none ? undefined : fields}>{none ? '在对话中提及一次即可自动记录' : fields}</span>
+      <span className={styles.pkv} title={none ? undefined : fields}>{none ? t('plate.noNameHint') : fields}</span>
     </button>
   );
 }

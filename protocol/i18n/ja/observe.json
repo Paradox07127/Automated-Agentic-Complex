@@ -1,0 +1,214 @@
+{
+  "now": {
+    "item": {
+      "view": "スクリーンショット",
+      "window_text": "ウィンドウの文字",
+      "page": "ページの文字",
+      "selection": "選択した文字",
+      "lore": "設定資料",
+      "other": "その他のコンテキスト"
+    },
+    "mode": {
+      "image": "スクリーンショット",
+      "text": "ウィンドウの文字",
+      "ocr": "認識した文字"
+    },
+    "reason": {
+      "blacklisted": "リストにより読み取らない",
+      "incognito": "シークレットウィンドウは常に除外",
+      "budget": "スクリーンショットの枠を使い切りました",
+      "paused": "観察を一時停止中",
+      "other": "未完了"
+    },
+    "blocked": "ブロック済み │ {{reason}}"
+  },
+  "rule": {
+    "title": "ウィンドウタイトルに「{{value}}」を含む"
+  },
+  "errors": {
+    "unknown_fact": "この項目はすでに存在しません",
+    "no_episodes": "アクティビティ記録がOFFです",
+    "unknown_episode": "このアクティビティセグメントはすでに存在しません",
+    "evidence_expired": "出典は48時間のみ保存され、すでに消去されました",
+    "task_understanding_unavailable": "タスク推測機能がOFFです",
+    "no_attention": "観察機能がOFFです",
+    "invalid_range": "時間範囲が無効です",
+    "invalid_payload": "リクエストの内容が無効です",
+    "bridgeRefused": "このウィンドウにはこのリクエストを送る権限がありません",
+    "rejected": "バックグラウンドサービスが受け付けませんでした（{{status}}）"
+  },
+  "briefErrors": {
+    "brief_busy": "別の簡易レポートを作成中です。しばらくしてからもう一度お試しください",
+    "brief_disabled": "簡易レポートがOFFか、観察機能がOFF／一時停止中です",
+    "brief_period_incomplete": "現在の集計期間はまだ終わっていません",
+    "brief_period_expired": "この期間の観察記録は消去されました",
+    "brief_not_found": "この簡易レポートはすでに存在しません",
+    "observation_briefs_unavailable": "バックグラウンドの簡易レポート機能が動作していません"
+  },
+  "briefs": {
+    "period": {
+      "daily": "日報",
+      "weekly": "週報"
+    },
+    "state": {
+      "completed": "作成済み",
+      "queued": "待機中",
+      "running": "作成中",
+      "scheduled": "予約済み",
+      "empty": "この期間に使える内容はありません",
+      "interrupted": "作成中断",
+      "dismissed": "非表示"
+    },
+    "source": {
+      "segment": "タスクセグメント",
+      "episode": "アクティビティセグメント",
+      "work_event": "作業記録"
+    },
+    "sourceOther": "出典",
+    "quote": "「{{quote}}」",
+    "date": "{{month}}月{{day}}日",
+    "week": "{{month}}月{{day}}日からの1週間",
+    "report": "簡易レポート",
+    "unreadable": "この簡易レポートは現在読めません",
+    "caption_other": "{{period}} │ {{date}} │ 記録 <num>{{count}}</num> 件を抽出（使用記録の全体ではありません）",
+    "details": "観察の詳細",
+    "problems": "繰り返し起きている問題",
+    "fix": "改善：{{text}}",
+    "steps": "次のステップの提案",
+    "why": "根拠：{{text}}",
+    "unknowns": "不確かな点",
+    "disclaimer": "提案は参考用です。自動では実行されず、記憶にも書き込まれません。",
+    "hidden": "この簡易レポートを非表示にしました",
+    "actionFailed": "完了しませんでした：{{reason}}",
+    "dismiss": "今後表示しない",
+    "started": "前日の日報の作成を開始しました。完了するとここに表示されます",
+    "generateFailed": "作成できませんでした：{{reason}}",
+    "count_other": "{{count}} 件",
+    "generate": "今すぐ作成",
+    "empty": "簡易レポートはまだありません。観察をONにすると、毎日 {{hour}} 以降に前日の観察記録から自動で作成されます",
+    "otherState": "その他の状態"
+  },
+  "health": {
+    "state": {
+      "completed": "作成済み",
+      "empty": "使える資料がありません",
+      "queued": "待機中",
+      "running": "作成中",
+      "failed": "作成失敗",
+      "interrupted": "作成中断"
+    },
+    "error": {
+      "invalid_brief_shape": "出力の構造が要件を満たしていません",
+      "invalid_brief_evidence": "引用が原文と一致しませんでした",
+      "unsupported_brief_recurrence": "繰り返しの根拠が不足しています",
+      "usage_cap": "利用上限に達しました",
+      "timeout": "作成がタイムアウトしました",
+      "brief_sources_changed": "作成中に出典または権限が変わりました",
+      "invalid_semantic_json": "モデルが有効な JSON を返しませんでした",
+      "semantic_repair_budget": "構造の修復が今回の上限に達しました",
+      "semantic_output_limit": "出力が長さの上限を超えました"
+    },
+    "errorOther": "バックグラウンドでの作成が完了しませんでした",
+    "label": "簡易レポートの作成状況",
+    "failedField": "失敗した出力フィールド：{{path}}",
+    "attempts_other": "{{count}} 回試行",
+    "retryAt": "{{time}} 以降に自動で再試行",
+    "retryStopped": "自動再試行は停止しました",
+    "retryRequested": "再作成を要求しました。利用上限は引き続き適用されます",
+    "retryFailed": "再試行できませんでした：{{reason}}",
+    "retry": "この回を再試行"
+  },
+  "episode": {
+    "none": "タイムライン上のアクティビティセグメントを選ぶと、要約・使用したアプリ・生まれた記憶を確認できます",
+    "plate": "選択中のセグメント",
+    "ongoing": "現在",
+    "minutes_other": "{{count}} 分",
+    "memories": "生まれた記憶",
+    "viewMemory": "記憶ページで見る",
+    "noMemories": "記憶は生まれていません",
+    "exclude": "{{app}}を除外",
+    "delete": "セグメントを削除",
+    "viewSource": "出典を見る"
+  },
+  "evidence": {
+    "outcome": {
+      "committed": "記憶を書き込み済み",
+      "completed": "作成完了",
+      "no_new_knowledge": "新しい知識なし",
+      "failed": "作成失敗",
+      "rejected": "検証に失敗"
+    },
+    "outcomeOther": "その他の結果",
+    "tag": {
+      "user": "ユーザー",
+      "auto": "自動",
+      "guess": "推測",
+      "workRecord": "作業記録",
+      "roleTask": "オペレータータスク"
+    },
+    "tagOther": "その他",
+    "content": "内容：{{text}}",
+    "result": "結果：{{text}}",
+    "taskDone": "タスク完了",
+    "taskNotDone": "タスク未完了",
+    "taskReview": "タスクの結果あり、レビュー待ち",
+    "user": "ユーザー：{{text}}",
+    "reply": "返答：{{text}}",
+    "nothing": "この項目には表示できる内容がありません",
+    "title": "セグメントの出典",
+    "summary_other": "根拠 {{count}} 件。出典は48時間保存されます",
+    "rawLabel": "元の事実リスト",
+    "resultKey": "結果",
+    "engine": "AIエンジン",
+    "engineOther": "その他のAIエンジン",
+    "model": "モデル",
+    "duration": "所要時間",
+    "attempt": "試行",
+    "attemptN": "{{n}} 回目",
+    "noRun": "実行記録なし"
+  },
+  "actions": {
+    "range": {
+      "last15m": "直近15分",
+      "lastHour": "直近1時間",
+      "today": "今日"
+    },
+    "failed": {
+      "resume": "再開しませんでした：{{reason}}",
+      "add": "追加しませんでした：{{reason}}",
+      "exclude": "除外しませんでした：{{reason}}",
+      "undo": "元に戻しませんでした：{{reason}}",
+      "remove": "削除しませんでした：{{reason}}",
+      "correct": "訂正しませんでした：{{reason}}",
+      "reject": "否定しませんでした：{{reason}}",
+      "clear": "消去しませんでした：{{reason}}",
+      "pause": "一時停止しませんでした：{{reason}}"
+    },
+    "resumed": "観察を再開しました",
+    "added": "除外リストに追加しました：{{rule}}",
+    "undone": "元に戻しました",
+    "paused": "観察を一時停止しました │ {{until}}",
+    "clearTitle": "{{range}}の観察記録を消去しますか？",
+    "clearNote": "この期間のスクリーンショット、ウィンドウの文字、アクティビティセグメントが削除されます。これらの記録から生まれた記憶もまとめて削除されます。",
+    "clearWarning": "消去後は元に戻せません",
+    "cleared": "{{range}}の観察記録を消去しました",
+    "clearedFacts_other": "{{range}}の観察記録を消去しました │ 記憶 {{count}} 件も削除",
+    "clearFailed": "消去できませんでした：{{reason}}",
+    "deleteTitle": "セグメント「{{title}}」を削除しますか？",
+    "deleteNoteUnknown": "このセグメントの要約が削除され、関連する記憶も削除されます。",
+    "deleteNoteFacts_other": "このセグメントの要約が削除され、ここから生まれた記憶 {{count}} 件もまとめて削除されます。",
+    "deleteNote": "このセグメントの要約が削除されます。",
+    "deleteWarning": "削除後は元に戻せません",
+    "deleted": "セグメントを削除しました",
+    "deletedFacts_other": "セグメントを削除しました │ 記憶 {{count}} 件も削除",
+    "deleteFailed": "削除できませんでした：{{reason}}",
+    "excludeTitle": "{{app}}を除外しますか？",
+    "excludeNote": "今後、{{app}}が前面にある間はスクリーンショットを撮らず、ウィンドウの文字も読みません。既存の記録は残り、除外リストから外せます。",
+    "excludeConfirm": "このアプリを除外",
+    "removed": "削除しました：{{rule}}",
+    "correctionUndone": "訂正を取り消しました",
+    "corrected": "訂正しました：{{label}} │ 1時間はこの理解で進めます",
+    "rejected": "記録しました：現在のタスクは「{{task}}」ではありません",
+    "itemsCleared": "今回のコンテキストを消去しました"
+  }
+}

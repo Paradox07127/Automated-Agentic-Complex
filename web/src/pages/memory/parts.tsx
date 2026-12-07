@@ -1,4 +1,5 @@
 import { useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { MemorySource } from '../../domain';
 import { Btn, IconBtn, SecHead, Sheet } from '../../ui';
 import { Barcode, MicroLabel } from '../../ui/game';
@@ -100,6 +101,7 @@ export function Row({ lead, title, sub, end, selected, label, i, fresh, onClick 
 
 /** Detail title bar (profile tab, picked): yellow divider, title, micro label, barcode; the drawer adds a close button. */
 export function DetailHead({ title, micro, onClose }: { title: ReactNode; micro: string; onClose?: () => void }) {
+  const { t } = useTranslation('common');
   return (
     <div className={side.dh}>
       <i className={side.y} aria-hidden="true" />
@@ -108,7 +110,7 @@ export function DetailHead({ title, micro, onClose }: { title: ReactNode; micro:
       <span className={side.bcode}>
         <Barcode width={86} height={18} />
       </span>
-      {onClose && <IconBtn icon="close" label="关闭" size="sm" onClick={onClose} />}
+      {onClose && <IconBtn icon="close" label={t('actions.close')} size="sm" onClick={onClose} />}
     </div>
   );
 }

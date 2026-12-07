@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { formatClock, type Fact } from '../../domain';
 import { Btn, Menu, Pill, TextArea } from '../../ui';
 import { useEvidence } from './data';
-import { BY, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
+import { byText, catName, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
 import { Block, DetailHead, Kv, Lnk, PANEL, Quote, SrcMark } from './parts';
 import { useVersions } from './useFacts';
 import styles from './Detail.module.css';
@@ -11,11 +12,12 @@ const DAY_MS = 86_400_000;
 
 /** 她用到它: a 14-day ruler, one tick per day with uses (a count when more than one), today a yellow line. */
 function UseAxis({ spark, now }: { spark: number[]; now: number }) {
+  const { t } = useTranslation('memory');
   const at = (i: number) => `${((i + 0.5) / 14) * 100}%`;
   const day = (i: number) => new Date(now - (13 - i) * DAY_MS);
   const label = (d: Date) => `${d.getMonth() + 1}.${d.getDate()}`;
   return (
-    <div className={styles.ax} role="img" aria-label={`近 14 天用到 ${sum(spark)} 次`}>
+    <div className={styles.ax} role="img" aria-label={t('detail.axisLabel', { count: sum(spark) })}>
       <div className={styles.trk} />
       {spark.map((n, i) =>
         n > 0 ? (
@@ -32,7 +34,7 @@ function UseAxis({ spark, now }: { spark: number[]; now: number }) {
         <span className="num" style={{ left: at(7) }}>
           {label(day(7))}
         </span>
-        <span style={{ left: at(13) }}>今天</span>
+        <span style={{ left: at(13) }}>{t('day.today')}</span>
       </div>
     </div>
   );
@@ -40,19 +42,20 @@ function UseAxis({ spark, now }: { spark: number[]; now: number }) {
 
 /** 出处: the chat line it was read from, or the episode she saw; nothing at all means the user added it here. */
 export function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (k: 'chat' | 'obs') => void }) {
+  const { t } = useTranslation('memory');
   const { ev } = useEvidence(fact, now);
-  if (!ev) return <Quote>由手动添加，或由外部工具写入（无关联对话或观察记录）</Quote>;
+  if (!ev) return <Quote>{t('source.manual')}</Quote>;
   if (ev.k === 'chat')
     return (
       <Quote
         meta={
           <>
-            对话 │ <span className="num">{ev.when}</span>
-            <Lnk onClick={() => onJump('chat')}>查看对话原文 ›</Lnk>
+            <Trans t={t} i18nKey="source.chatMeta" values={{ when: ev.when }} components={{ num: <span className="num" /> }} />
+            <Lnk onClick={() => onJump('chat')}>{t('source.viewChat')}</Lnk>
           </>
         }
       >
-        {ev.quote ? `「${ev.quote}」` : '原文仅保留 48 小时，该片段已过期清理'}
+        {ev.quote ? t('source.quote', { quote: ev.quote }) : t('source.expired')}
       </Quote>
     );
   return (
@@ -60,11 +63,11 @@ export function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump:
       meta={
         <>
           <span className="num">{ev.when}</span>
-          <Lnk onClick={() => onJump('obs')}>在简报中查看此段 ›</Lnk>
+          <Lnk onClick={() => onJump('obs')}>{t('source.viewBrief')}</Lnk>
         </>
       }
     >
-      观察摘要：{ev.title ?? '屏幕观察片段'}
+      {t('source.obsSummary', { title: ev.title ?? t('source.obsFallback') })}
       {ev.quote && <span className={styles.apps}>{ev.quote}</span>}
     </Quote>
   );
@@ -112,6 +115,7 @@ export interface DetailProps {
 
 /** 这条记忆：标题条、正文（修改时是文本框）、来源和记下时间、出处、她用到它、版本历史；底部修改、锁定和不再提及、危险红删除。 */
 export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark, onJump, onClose }: DetailProps) {
+  const { t } = useTranslation(['memory', 'common']);
   const [draft, setDraft] = useState(f.text);
   // The version the edit started from: a newer one read meanwhile is not silently written over.
   const [base, setBase] = useState(f);
@@ -152,44 +156,44 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
       {editing ? (
         <>
           <Btn size="md" variant="secondary" onClick={() => onEdit(false)}>
-            取消
+            {t('common:actions.cancel')}
           </Btn>
-          <Btn size="md" icon="check" loading={saving} disabled={!draft.trim()} disabledReason="内容不能为空" onClick={save}>
-            保存
+          <Btn size="md" icon="check" loading={saving} disabled={!draft.trim()} disabledReason={t('contentEmpty')} onClick={save}>
+            {t('common:actions.save')}
           </Btn>
-          <Note>Enter 保存 │ Esc 取消</Note>
+          <Note>{t('detail.editKeys')}</Note>
         </>
       ) : (
         <>
           <Btn size="md" onClick={() => onEdit(true)}>
-            修改
+            {t('detail.edit')}
           </Btn>
           <Menu
-            label="更多"
+            label={t('detail.more')}
             icon="more"
             items={[
-              { kind: 'item', label: f.locked ? '解锁' : '锁定', onSelect: () => onMark('locked', !f.locked) },
-              { kind: 'item', label: f.quiet ? '恢复提及' : '不再提及', onSelect: () => onMark('quiet', !f.quiet) },
+              { kind: 'item', label: f.locked ? t('detail.unlock') : t('detail.lock'), onSelect: () => onMark('locked', !f.locked) },
+              { kind: 'item', label: f.quiet ? t('detail.unquiet') : t('tag.quiet'), onSelect: () => onMark('quiet', !f.quiet) },
             ]}
           />
         </>
       )}
       <Spacer />
       <Btn variant="danger" onClick={onDelete}>
-        删除
+        {t('common:actions.delete')}
       </Btn>
     </>
   );
   return (
-    <Frame id={f.id} head={<DetailHead title={cat?.label ?? ''} micro={`${cat?.en ?? ''} / ${f.id.slice(0, 6)}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
+    <Frame id={f.id} head={<DetailHead title={cat ? catName(cat.id) : ''} micro={`${cat?.en ?? ''} / ${f.id.slice(0, 6)}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
         {editing && base.version !== f.version && (
           <Note>
-            已在其他位置更新为「{factText(f)}」 <Lnk onClick={reload}>载入最新版本</Lnk>
+            {t('detail.updatedElsewhere', { text: factText(f) })} <Lnk onClick={reload}>{t('detail.loadLatest')}</Lnk>
           </Note>
         )}
         {editing ? (
           <TextArea
-            label="编辑此条记忆"
+            label={t('detail.editLabel')}
             value={draft}
             maxLength={500}
             rows={3}
@@ -213,62 +217,54 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
         )}
         {(isDormant(f) || f.locked || f.quiet) && (
           <div className={styles.tags}>
-            {f.locked && <Pill tone="mission">已锁定</Pill>}
-            {f.quiet && <Pill tone="mission">不再提及</Pill>}
-            {isDormant(f) && <Pill dashed>30 天未使用</Pill>}
+            {f.locked && <Pill tone="mission">{t('tag.locked')}</Pill>}
+            {f.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
+            {isDormant(f) && <Pill dashed>{t('tag.dormant')}</Pill>}
           </div>
         )}
         <div className={styles.kv}>
-          <Kv k="来源">
+          <Kv k={t('detail.source')}>
             <SrcMark src={f.source} />
             {SRC[f.source].full}
             <small>{howText(f)}</small>
           </Kv>
-          <Kv k="记录时间">
+          <Kv k={t('detail.recordedAt')}>
             <span className="num">
               {ymd(f.recorded_at)} {formatClock(f.recorded_at)}
             </span>
           </Kv>
         </div>
-        <Block title="来源出处">
+        <Block title={t('detail.evidence')}>
           <Source fact={f} now={now} onJump={onJump} />
         </Block>
         <Block
-          title="调用记录"
-          note={
-            <>
-              近 14 日 <span className="num">{recentText(f, now) ?? 0}</span> 次
-            </>
-          }
+          title={t('detail.uses')}
+          note={<Trans t={t} i18nKey="detail.usesNote" values={{ n: recentText(f, now) ?? 0 }} components={{ num: <span className="num" /> }} />}
         >
           <UseAxis spark={spark} now={now} />
           {f.uses.length > 0 ? (
             <Lines>
               {f.uses.slice(0, 3).map((u) => (
                 <Line key={`${u.line_id}-${u.at}`} at={stamp(u.at, now)}>
-                  {u.how === 'injected' ? '注入角色回复上下文' : '在回复中被提及'}
+                  {t(`detail.use.${u.how}`)}
                 </Line>
               ))}
             </Lines>
           ) : (
-            <Note>{isDormant(f) ? '已连续 30 天未调用，将不再主动提及（被问及时仍可检索）' : '尚未被调用过'}</Note>
+            <Note>{isDormant(f) ? t('detail.dormantNote') : t('detail.neverUsed')}</Note>
           )}
         </Block>
         {versions && versions.length > 1 && (
           <Block
-            title="版本历史"
-            note={
-              <>
-                <span className="num">{versions.length}</span> 版
-              </>
-            }
+            title={t('detail.versions')}
+            note={<Trans t={t} i18nKey="detail.versionCount" count={versions.length} components={{ num: <span className="num" /> }} />}
           >
             <Lines>
               {versions.toReversed().map((v) => (
                 <Line
                   key={v.version}
-                  at={v.by ? `${stamp(v.at * 1000, now)} │ ${BY[v.by]}` : stamp(v.at * 1000, now)}
-                  end={v.version === f.version ? <Note>当前</Note> : v.text !== f.text && <Lnk onClick={() => void onSave(v.text, f)}>恢复</Lnk>}
+                  at={v.by ? `${stamp(v.at * 1000, now)} │ ${byText(v.by)}` : stamp(v.at * 1000, now)}
+                  end={v.version === f.version ? <Note>{t('detail.current')}</Note> : v.text !== f.text && <Lnk onClick={() => void onSave(v.text, f)}>{t('detail.restore')}</Lnk>}
                 >
                   {v.text}
                 </Line>

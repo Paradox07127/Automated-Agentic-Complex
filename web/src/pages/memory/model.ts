@@ -1,48 +1,61 @@
 import { formatClock, localMidnight, type Fact, type FactKind, type MemorySource, type WireFactVersion } from '../../domain';
+import i18next from '../../i18n';
 
-/** Source words: short tag and full name; the key is `?src=`'s short form. */
-export const SRC: Record<MemorySource, { short: string; full: string; key: string }> = {
-  asserted_by_user: { short: '陈述', full: '用户陈述', key: 'asserted' },
-  observed_context: { short: '观察', full: '观察所得', key: 'observed' },
-  confirmed_by_user: { short: '确认', full: '用户确认', key: 'confirmed' },
-  inferred_hypothesis: { short: '推断', full: '推断', key: 'inferred' },
+/** Source words: short tag and full name, read in the display language; the key is `?src=`'s short form. */
+const src = (s: MemorySource, key: string) => ({
+  key,
+  get short() {
+    return i18next.t(`memory:src.short.${s}`);
+  },
+  get full() {
+    return i18next.t(`domain:fact.source.${s}`);
+  },
+});
+export const SRC: Record<MemorySource, { readonly short: string; readonly full: string; key: string }> = {
+  asserted_by_user: src('asserted_by_user', 'asserted'),
+  observed_context: src('observed_context', 'observed'),
+  confirmed_by_user: src('confirmed_by_user', 'confirmed'),
+  inferred_hypothesis: src('inferred_hypothesis', 'inferred'),
 };
 /** Who wrote a version (`GET /memory/facts/{id}/versions` `by`). */
-export const BY: Record<NonNullable<WireFactVersion['by']>, string> = { user: '你', character: '角色', pipeline: '后台整理', integration: '外部工具' };
+export const byText = (by: NonNullable<WireFactVersion['by']>): string => (by === 'character' ? i18next.t('common:nav.operator') : i18next.t(`memory:by.${by}`));
 export const SRC_ORDER: MemorySource[] = ['asserted_by_user', 'observed_context', 'confirmed_by_user', 'inferred_hypothesis'];
 
 /** The line under 来源 in the detail; a confirmed fact read from an episode was seen before it was confirmed. */
 export function howText(f: Pick<Fact, 'source' | 'evidence'>): string {
-  if (f.source === 'asserted_by_user') return '由您在对话中直接陈述';
-  if (f.source === 'observed_context') return '由屏幕观察记录提取，尚未经过您确认';
-  if (f.source === 'inferred_hypothesis') return '由系统推断生成';
-  return f.evidence.some((r) => r.startsWith('episode:')) ? '来自屏幕观察，经您确认保留' : '由系统推断，经您确认保留';
+  if (f.source === 'asserted_by_user') return i18next.t('memory:how.asserted');
+  if (f.source === 'observed_context') return i18next.t('memory:how.observed');
+  if (f.source === 'inferred_hypothesis') return i18next.t('memory:how.inferred');
+  return f.evidence.some((r) => r.startsWith('episode:')) ? i18next.t('memory:how.confirmedObserved') : i18next.t('memory:how.confirmedInferred');
 }
 
 /** The archive's categories over agentd's kinds (memory.py KINDS); 档案 is the nameplate, not a cell. */
 export type Cat = 'about' | 'pref' | 'deal' | 'exp' | 'other';
-export const CATS: Array<{ id: Cat; label: string; en: string }> = [
-  { id: 'about', label: '档案', en: 'Profile' },
-  { id: 'pref', label: '偏好', en: 'Preference' },
-  { id: 'deal', label: '约定', en: 'Agreement' },
-  { id: 'exp', label: '经历', en: 'Experience' },
-  { id: 'other', label: '其他线索', en: 'Clue' },
+export const CATS: Array<{ id: Cat; en: string }> = [
+  { id: 'about', en: 'Profile' },
+  { id: 'pref', en: 'Preference' },
+  { id: 'deal', en: 'Agreement' },
+  { id: 'exp', en: 'Experience' },
+  { id: 'other', en: 'Clue' },
 ];
+/** A category's name in the display language. */
+export const catName = (c: Cat): string => (c === 'about' ? i18next.t('common:nav.profile') : i18next.t(`memory:cat.${c}`));
 const CAT_OF: Record<FactKind, Cat> = { name: 'about', birthday: 'about', fact: 'other', preference: 'pref', agreement: 'deal', experience: 'exp' };
 /** A `fact` that reads as a field (时区：上海) is about the user; other facts are clues, kept with their evidence. */
 export const catOf = (f: Pick<Fact, 'kind' | 'text'>): Cat => (f.kind === 'fact' && FIELD.test(f.text) ? 'about' : CAT_OF[f.kind]);
-export const catLabel = (f: Pick<Fact, 'kind' | 'text'>) => CATS.find((c) => c.id === catOf(f))?.label ?? '';
+export const catLabel = (f: Pick<Fact, 'kind' | 'text'>) => catName(catOf(f));
 
 /** Categories 新增 may take, with the kind each writes; name and birthday stay with onboarding. */
-export const ADD_CATS: Array<{ kind: FactKind; label: string }> = [
-  { kind: 'preference', label: '偏好' },
-  { kind: 'agreement', label: '约定' },
-  { kind: 'experience', label: '经历' },
-  { kind: 'fact', label: '其他线索' },
+export const ADD_CATS: Array<{ kind: FactKind; cat: Cat }> = [
+  { kind: 'preference', cat: 'pref' },
+  { kind: 'agreement', cat: 'deal' },
+  { kind: 'experience', cat: 'exp' },
+  { kind: 'fact', cat: 'other' },
 ];
 
 /** The line a fact shows: name and birthday carry their label, everything else is the text itself. */
-export const factText = (f: Pick<Fact, 'kind' | 'text'>) => (f.kind === 'name' ? `称呼：${f.text}` : f.kind === 'birthday' ? `生日：${f.text}` : f.text);
+export const factText = (f: Pick<Fact, 'kind' | 'text'>) =>
+  f.kind === 'name' ? i18next.t('memory:fact.name', { text: f.text }) : f.kind === 'birthday' ? i18next.t('memory:fact.birthday', { text: f.text }) : f.text;
 
 export const isCandidate = (f: Fact) => f.state === 'candidate';
 /** memory.py STALE_AFTER: unused for 30 days. */
@@ -59,11 +72,16 @@ export const ymd = (t: number) => {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** 「今天 14:22」「昨天 21:30」「10月8日 20:14」. */
-export function stamp(t: number, now: number): string {
+/** 「今天」「昨天」「10月8日」. */
+export function dayText(t: number, now: number): string {
   const d = daysAgo(t, now);
   const x = new Date(t);
-  return `${d === 0 ? '今天' : d === 1 ? '昨天' : `${x.getMonth() + 1}月${x.getDate()}日`} ${formatClock(t)}`;
+  return d === 0 ? i18next.t('memory:day.today') : d === 1 ? i18next.t('memory:day.yesterday') : i18next.t('memory:day.date', { month: x.getMonth() + 1, day: x.getDate() });
+}
+
+/** 「今天 14:22」「昨天 21:30」「10月8日 20:14」. */
+export function stamp(t: number, now: number): string {
+  return `${dayText(t, now)} ${formatClock(t)}`;
 }
 
 /** Uses per day over the last 14 days (index 13 = today) from `recent_uses`. */
@@ -98,11 +116,7 @@ export function added14(facts: readonly Fact[], now: number): number[] {
 export const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 export type Sort = 'new' | 'used' | 'idle';
-export const SORTS: Array<{ value: Sort; label: string }> = [
-  { value: 'new', label: '最新记录' },
-  { value: 'used', label: '最常调用' },
-  { value: 'idle', label: '最久未用' },
-];
+export const SORTS: Sort[] = ['new', 'used', 'idle'];
 const lastUse = (f: Fact) => f.last_used_at ?? f.recorded_at;
 export const SORTERS: Record<Sort, (a: Fact, b: Fact) => number> = {
   new: (a, b) => b.recorded_at - a.recorded_at,

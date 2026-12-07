@@ -1,0 +1,222 @@
+{
+  "now": {
+    "item": {
+      "view": "Screenshot",
+      "window_text": "Window Text",
+      "page": "Page Text",
+      "selection": "Selected Text",
+      "lore": "Lore",
+      "other": "Other Context"
+    },
+    "mode": {
+      "image": "Screenshot",
+      "text": "Window Text",
+      "ocr": "Recognized Text"
+    },
+    "reason": {
+      "blacklisted": "Excluded by list",
+      "incognito": "Private window, always excluded",
+      "budget": "Screenshot allowance used up",
+      "paused": "Observation paused",
+      "other": "Not finished"
+    },
+    "blocked": "Blocked │ {{reason}}"
+  },
+  "rule": {
+    "title": "Window title contains “{{value}}”"
+  },
+  "errors": {
+    "unknown_fact": "This item no longer exists",
+    "no_episodes": "Activity records are off",
+    "unknown_episode": "This activity segment no longer exists",
+    "evidence_expired": "Sources are kept for 48 hours and have been cleared",
+    "task_understanding_unavailable": "Task inference is off",
+    "no_attention": "Observation is off",
+    "invalid_range": "Invalid time range",
+    "invalid_payload": "Invalid request",
+    "bridgeRefused": "This window isn’t allowed to send this request",
+    "rejected": "The background service didn’t accept it ({{status}})"
+  },
+  "briefErrors": {
+    "brief_busy": "A report is already being written; try again later",
+    "brief_disabled": "Reports are off, or observation is off or paused",
+    "brief_period_incomplete": "The current period hasn’t ended yet",
+    "brief_period_expired": "The observation records for this period were cleared",
+    "brief_not_found": "This report no longer exists",
+    "observation_briefs_unavailable": "The background report module isn’t running"
+  },
+  "briefs": {
+    "period": {
+      "daily": "Daily Report",
+      "weekly": "Weekly Report"
+    },
+    "state": {
+      "completed": "Ready",
+      "queued": "Queued",
+      "running": "Writing",
+      "scheduled": "Scheduled",
+      "empty": "Nothing to report for this period",
+      "interrupted": "Interrupted",
+      "dismissed": "Hidden"
+    },
+    "source": {
+      "segment": "Task Segment",
+      "episode": "Activity Segment",
+      "work_event": "Work Record"
+    },
+    "sourceOther": "Source",
+    "quote": "“{{quote}}”",
+    "date": "{{month}}/{{day}}",
+    "week": "Week of {{month}}/{{day}}",
+    "report": "Report",
+    "unreadable": "This report can’t be read right now",
+    "caption_one": "{{period}} │ {{date}} │ Sampled <num>{{count}}</num> record (not a full usage log)",
+    "caption_other": "{{period}} │ {{date}} │ Sampled <num>{{count}}</num> records (not a full usage log)",
+    "details": "Observed Details",
+    "problems": "Recurring Problems",
+    "fix": "Improvement: {{text}}",
+    "steps": "Suggested Next Steps",
+    "why": "Based on: {{text}}",
+    "unknowns": "Uncertain Points",
+    "disclaimer": "Suggestions are for reference only; nothing runs automatically or is written to memory.",
+    "hidden": "Report hidden",
+    "actionFailed": "Didn’t finish: {{reason}}",
+    "dismiss": "Don’t Show Again",
+    "started": "Started writing yesterday’s daily report; it appears here when done",
+    "generateFailed": "Couldn’t write the report: {{reason}}",
+    "count_one": "{{count}} report",
+    "count_other": "{{count}} reports",
+    "generate": "Write Now",
+    "empty": "No reports yet. With observation on, one is written each day from {{hour}} based on the day before",
+    "otherState": "Other status"
+  },
+  "health": {
+    "state": {
+      "completed": "Ready",
+      "empty": "No usable material",
+      "queued": "Queued",
+      "running": "Writing",
+      "failed": "Failed to write",
+      "interrupted": "Interrupted"
+    },
+    "error": {
+      "invalid_brief_shape": "The output didn’t have the required structure",
+      "invalid_brief_evidence": "Quotes didn’t match the sources word for word",
+      "unsupported_brief_recurrence": "Not enough evidence that it recurs",
+      "usage_cap": "Usage limit reached",
+      "timeout": "Writing timed out",
+      "brief_sources_changed": "Sources or permissions changed while writing",
+      "invalid_semantic_json": "The model didn’t return valid JSON",
+      "semantic_repair_budget": "Structure repairs reached this run’s limit",
+      "semantic_output_limit": "The output was too long"
+    },
+    "errorOther": "Background writing didn’t finish",
+    "label": "Report status",
+    "failedField": "Failed output field: {{path}}",
+    "attempts_one": "Tried {{count}} time",
+    "attempts_other": "Tried {{count}} times",
+    "retryAt": "Retries automatically after {{time}}",
+    "retryStopped": "Automatic retries stopped",
+    "retryRequested": "Asked to write it again; the usage limit still applies",
+    "retryFailed": "Couldn’t retry: {{reason}}",
+    "retry": "Retry This One"
+  },
+  "episode": {
+    "none": "Click an activity segment on the timeline to see its summary, the apps used and the memories it produced",
+    "plate": "Selected Segment",
+    "ongoing": "now",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
+    "memories": "Memories Produced",
+    "viewMemory": "View on the Memory page",
+    "noMemories": "No memories produced",
+    "exclude": "Exclude {{app}}",
+    "delete": "Delete Segment",
+    "viewSource": "View Sources"
+  },
+  "evidence": {
+    "outcome": {
+      "committed": "Memory written",
+      "completed": "Done",
+      "no_new_knowledge": "Nothing new learned",
+      "failed": "Failed",
+      "rejected": "Failed validation"
+    },
+    "outcomeOther": "Other outcome",
+    "tag": {
+      "user": "User",
+      "auto": "Auto",
+      "guess": "Inferred",
+      "workRecord": "Work Record",
+      "roleTask": "Operator Task"
+    },
+    "tagOther": "Other",
+    "content": "Content: {{text}}",
+    "result": "Result: {{text}}",
+    "taskDone": "task completed",
+    "taskNotDone": "task not completed",
+    "taskReview": "task produced a result, awaiting review",
+    "user": "User: {{text}}",
+    "reply": "Reply: {{text}}",
+    "nothing": "Nothing to show for this item",
+    "title": "Segment Sources",
+    "summary_one": "{{count}} piece of evidence; sources are kept for 48 hours",
+    "summary_other": "{{count}} pieces of evidence; sources are kept for 48 hours",
+    "rawLabel": "Raw fact sheet",
+    "resultKey": "Outcome",
+    "engine": "AI Engine",
+    "engineOther": "Other AI Engine",
+    "model": "Model",
+    "duration": "Time",
+    "attempt": "Attempt",
+    "attemptN": "#{{n}}",
+    "noRun": "No run receipt"
+  },
+  "actions": {
+    "range": {
+      "last15m": "the last 15 minutes",
+      "lastHour": "the last hour",
+      "today": "today"
+    },
+    "failed": {
+      "resume": "Didn’t resume: {{reason}}",
+      "add": "Didn’t add: {{reason}}",
+      "exclude": "Didn’t exclude: {{reason}}",
+      "undo": "Didn’t undo: {{reason}}",
+      "remove": "Didn’t remove: {{reason}}",
+      "correct": "Didn’t correct: {{reason}}",
+      "reject": "Didn’t reject: {{reason}}",
+      "clear": "Didn’t clear: {{reason}}",
+      "pause": "Didn’t pause: {{reason}}"
+    },
+    "resumed": "Observation resumed",
+    "added": "Added to the exclusion list: {{rule}}",
+    "undone": "Undone",
+    "paused": "Observation paused │ {{until}}",
+    "clearTitle": "Clear observation records from {{range}}?",
+    "clearNote": "Screenshots, window text and activity segments from that time are deleted, along with the memories made from them.",
+    "clearWarning": "This can’t be undone",
+    "cleared": "Cleared observation records from {{range}}",
+    "clearedFacts_one": "Cleared observation records from {{range}} │ Also deleted {{count}} memory",
+    "clearedFacts_other": "Cleared observation records from {{range}} │ Also deleted {{count}} memories",
+    "clearFailed": "Couldn’t clear: {{reason}}",
+    "deleteTitle": "Delete segment “{{title}}”?",
+    "deleteNoteUnknown": "The segment’s summary is deleted, and so are the related memories.",
+    "deleteNoteFacts_one": "The segment’s summary is deleted, along with the {{count}} memory made from it.",
+    "deleteNoteFacts_other": "The segment’s summary is deleted, along with the {{count}} memories made from it.",
+    "deleteNote": "The segment’s summary is deleted.",
+    "deleteWarning": "This can’t be undone",
+    "deleted": "Segment deleted",
+    "deletedFacts_one": "Segment deleted │ Also deleted {{count}} memory",
+    "deletedFacts_other": "Segment deleted │ Also deleted {{count}} memories",
+    "deleteFailed": "Couldn’t delete: {{reason}}",
+    "excludeTitle": "Exclude {{app}}?",
+    "excludeNote": "From now on, while {{app}} is in front, no screenshots are taken and its window text isn’t read. Existing records stay; you can remove it from the exclusion list.",
+    "excludeConfirm": "Exclude This App",
+    "removed": "Removed: {{rule}}",
+    "correctionUndone": "Correction undone",
+    "corrected": "Corrected: {{label}} │ Used for the next hour",
+    "rejected": "Noted: the current task isn’t “{{task}}”",
+    "itemsCleared": "Cleared this turn’s context"
+  }
+}

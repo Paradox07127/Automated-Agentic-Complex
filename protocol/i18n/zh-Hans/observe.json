@@ -1,0 +1,214 @@
+{
+  "now": {
+    "item": {
+      "view": "截图",
+      "window_text": "窗口文字",
+      "page": "页面文字",
+      "selection": "选中文字",
+      "lore": "设定资料",
+      "other": "其他上下文"
+    },
+    "mode": {
+      "image": "截图",
+      "text": "窗口文字",
+      "ocr": "识别文字"
+    },
+    "reason": {
+      "blacklisted": "按名单不读取",
+      "incognito": "无痕窗口，始终排除",
+      "budget": "截图额度已满",
+      "paused": "观察暂停中",
+      "other": "未完成"
+    },
+    "blocked": "已拦截 │ {{reason}}"
+  },
+  "rule": {
+    "title": "窗口标题含「{{value}}」"
+  },
+  "errors": {
+    "unknown_fact": "该条目已不存在",
+    "no_episodes": "活动记录未开启",
+    "unknown_episode": "该活动片段已不存在",
+    "evidence_expired": "出处仅保留 48 小时，现已清理",
+    "task_understanding_unavailable": "任务推断功能未开启",
+    "no_attention": "观察功能未开启",
+    "invalid_range": "时间范围无效",
+    "invalid_payload": "请求内容无效",
+    "bridgeRefused": "当前窗口无权发送此请求",
+    "rejected": "后台服务未接受（{{status}}）"
+  },
+  "briefErrors": {
+    "brief_busy": "已有简报正在生成，请稍后再试",
+    "brief_disabled": "简报未开启，或观察功能已关闭/暂停",
+    "brief_period_incomplete": "当前统计周期尚未结束",
+    "brief_period_expired": "该时段的观察记录已清理",
+    "brief_not_found": "该简报已不存在",
+    "observation_briefs_unavailable": "后台简报模块未运行"
+  },
+  "briefs": {
+    "period": {
+      "daily": "日报",
+      "weekly": "周报"
+    },
+    "state": {
+      "completed": "已生成",
+      "queued": "排队中",
+      "running": "生成中",
+      "scheduled": "已排队",
+      "empty": "该时段无可用内容",
+      "interrupted": "生成中断",
+      "dismissed": "已隐藏"
+    },
+    "source": {
+      "segment": "任务片段",
+      "episode": "活动片段",
+      "work_event": "工作记录"
+    },
+    "sourceOther": "来源",
+    "quote": "「{{quote}}」",
+    "date": "{{month}}月{{day}}日",
+    "week": "{{month}}月{{day}}日起一周",
+    "report": "简报",
+    "unreadable": "此简报暂不可读",
+    "caption_other": "{{period}} │ {{date}} │ 抽样 <num>{{count}}</num> 条记录（非完整使用记录）",
+    "details": "观察细节",
+    "problems": "反复出现的问题",
+    "fix": "改进：{{text}}",
+    "steps": "下一步建议",
+    "why": "依据：{{text}}",
+    "unknowns": "信息存疑部分",
+    "disclaimer": "建议仅供参考，不会自动执行，亦不会写入记忆。",
+    "hidden": "已隐藏此简报",
+    "actionFailed": "操作未完成：{{reason}}",
+    "dismiss": "不再显示",
+    "started": "已开始生成前一日的日报，完成后将在此显示",
+    "generateFailed": "生成失败：{{reason}}",
+    "count_other": "{{count}} 份",
+    "generate": "立即生成",
+    "empty": "尚无简报。开启观察后，每日 {{hour}} 起将基于前一日的观察记录自动生成",
+    "otherState": "其他状态"
+  },
+  "health": {
+    "state": {
+      "completed": "已生成",
+      "empty": "无可用资料",
+      "queued": "排队中",
+      "running": "正在生成",
+      "failed": "生成失败",
+      "interrupted": "生成中断"
+    },
+    "error": {
+      "invalid_brief_shape": "输出结构不符合要求",
+      "invalid_brief_evidence": "引用未通过逐字核验",
+      "unsupported_brief_recurrence": "反复出现的依据不足",
+      "usage_cap": "已达用量上限",
+      "timeout": "生成超时",
+      "brief_sources_changed": "生成期间来源或授权发生变化",
+      "invalid_semantic_json": "模型未返回有效 JSON",
+      "semantic_repair_budget": "结构修复已达到本次限额",
+      "semantic_output_limit": "输出超过长度上限"
+    },
+    "errorOther": "后台生成未完成",
+    "label": "简报生成状态",
+    "failedField": "失败的输出字段：{{path}}",
+    "attempts_other": "已尝试 {{count}} 次",
+    "retryAt": "{{time}} 后自动重试",
+    "retryStopped": "自动重试已停止",
+    "retryRequested": "已请求重新生成，用量上限仍然生效",
+    "retryFailed": "重试失败：{{reason}}",
+    "retry": "重试这一期"
+  },
+  "episode": {
+    "none": "点选时间线上的活动片段，查看摘要、使用的应用和生成的记忆",
+    "plate": "选中片段",
+    "ongoing": "现在",
+    "minutes_other": "{{count}} 分",
+    "memories": "生成的记忆",
+    "viewMemory": "在记忆页查看",
+    "noMemories": "未生成记忆",
+    "exclude": "排除 {{app}}",
+    "delete": "删除片段",
+    "viewSource": "查看出处"
+  },
+  "evidence": {
+    "outcome": {
+      "committed": "记忆已写入",
+      "completed": "生成完成",
+      "no_new_knowledge": "无新增知识",
+      "failed": "生成失败",
+      "rejected": "校验未通过"
+    },
+    "outcomeOther": "其他结果",
+    "tag": {
+      "user": "用户",
+      "auto": "自动",
+      "guess": "推断",
+      "workRecord": "工作记录",
+      "roleTask": "角色任务"
+    },
+    "tagOther": "其他",
+    "content": "内容：{{text}}",
+    "result": "结果：{{text}}",
+    "taskDone": "任务已完成",
+    "taskNotDone": "任务未完成",
+    "taskReview": "任务已产出结果，待复核",
+    "user": "用户：{{text}}",
+    "reply": "回复：{{text}}",
+    "nothing": "该条目无可用显示内容",
+    "title": "片段出处",
+    "summary_other": "{{count}} 条依据，出处保留 48 小时",
+    "rawLabel": "原始事实单",
+    "resultKey": "结果",
+    "engine": "内核",
+    "engineOther": "其他内核",
+    "model": "模型",
+    "duration": "用时",
+    "attempt": "尝试",
+    "attemptN": "第 {{n}} 次",
+    "noRun": "无运行回执"
+  },
+  "actions": {
+    "range": {
+      "last15m": "最近 15 分钟",
+      "lastHour": "最近 1 小时",
+      "today": "今天"
+    },
+    "failed": {
+      "resume": "没有恢复：{{reason}}",
+      "add": "没有加入：{{reason}}",
+      "exclude": "没有排除：{{reason}}",
+      "undo": "没有撤销：{{reason}}",
+      "remove": "没有移除：{{reason}}",
+      "correct": "没有更正：{{reason}}",
+      "reject": "没有否认：{{reason}}",
+      "clear": "没有清除：{{reason}}",
+      "pause": "没有暂停：{{reason}}"
+    },
+    "resumed": "已恢复观察",
+    "added": "已加入排除名单：{{rule}}",
+    "undone": "已撤销",
+    "paused": "观察已暂停 │ {{until}}",
+    "clearTitle": "清除{{range}}的观察记录？",
+    "clearNote": "该时段内的截图、窗口文字和活动片段将被删除。由这些记录生成的记忆也会一并删除。",
+    "clearWarning": "清除后无法恢复",
+    "cleared": "已清除{{range}}的观察记录",
+    "clearedFacts_other": "已清除{{range}}的观察记录 │ 连带删除 {{count}} 条记忆",
+    "clearFailed": "清除失败：{{reason}}",
+    "deleteTitle": "删除片段「{{title}}」？",
+    "deleteNoteUnknown": "该片段的摘要将被删除，相关记忆亦将删除。",
+    "deleteNoteFacts_other": "该片段的摘要将被删除，由其生成的 {{count}} 条记忆亦将一并删除。",
+    "deleteNote": "该片段的摘要将被删除。",
+    "deleteWarning": "删除后无法恢复",
+    "deleted": "已删除片段",
+    "deletedFacts_other": "已删除片段 │ 连带删除 {{count}} 条记忆",
+    "deleteFailed": "删除失败：{{reason}}",
+    "excludeTitle": "排除 {{app}}？",
+    "excludeNote": "此后 {{app}} 位于前台时，不截图、不读取窗口文字。已有记录保留，可在排除名单中移除。",
+    "excludeConfirm": "排除此应用",
+    "removed": "已移除：{{rule}}",
+    "correctionUndone": "已撤销更正",
+    "corrected": "已更正：{{label}} │ 一小时内按此理解",
+    "rejected": "已记录：当前任务不是「{{task}}」",
+    "itemsCleared": "已清除本轮的上下文"
+  }
+}

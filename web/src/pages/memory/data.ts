@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
 import { EPISODES_KEY, useEpisodes } from '../../data/episodes';
 import { formatClock, fromEpisode, type Fact } from '../../domain';
-import { stamp } from './model';
+import i18next from '../../i18n';
+import { dayText, stamp } from './model';
 
 /** GET /memory/runs row (memory_service.py `list`). */
 interface WireRun {
@@ -78,8 +79,8 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
   if (ep) {
     const w = epQ.data?.episodes.find((e) => String(e.id) === ep[1]);
     const e = w ? fromEpisode(w) : null;
-    const [, m, d] = ep[2]?.split('-').map(Number) ?? [];
-    const day = e ? stamp(e.start, now).split(' ')[0] : `${m}月${d}日`;
+    const [, m = 0, d = 0] = ep[2]?.split('-').map(Number) ?? [];
+    const day = e ? dayText(e.start, now) : i18next.t('memory:day.date', { month: m, day: d });
     const span = e ? `${formatClock(e.start)}${e.end != null ? `–${formatClock(e.end)}` : ''}` : '';
     return {
       ev: { k: 'obs', when: `${day}${span ? ` ${span}` : ''}`, title: e?.title ?? null, quote: e?.apps.length ? e.apps.join(' │ ') : null },

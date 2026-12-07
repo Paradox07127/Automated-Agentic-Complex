@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import type { Fact, FactKind } from '../../domain';
 import { BottomBarSlot } from '../../shell/headerSlot';
@@ -8,7 +9,7 @@ import { IndexCell } from '../../ui/game';
 import { Detail } from './Detail';
 import { Keys } from './Keys';
 import { LeftCol, Plate } from './Index';
-import { catOf, CATS, factText, isCandidate, isDormant, matches, plateOf, recentText, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
+import { catName, catOf, CATS, factText, isCandidate, isDormant, matches, plateOf, recentText, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
 import { AddPop, DeleteCard } from './Papers';
 import { DetailCol, Glyph, List, Lnk, Panel, Row, Sep, SrcMark, useNarrow, type GlyphName } from './parts';
 import { errorText } from './errors';
@@ -49,6 +50,7 @@ export interface ArchiveProps {
 
 /** 档案：左栏名牌和分类格，中栏搜索、排序、新增和记录行，右栏这条记忆（窄窗是抽屉）；有待确认时先停在「待确认」的投票卡。 */
 export function Archive({ facts, error, onRetry, now, still, fresh, initial, write, onJump, onChat, tabbed = false, actions }: ArchiveProps) {
+  const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const all = facts ?? [];
   const asks = all.filter(isCandidate);
@@ -65,7 +67,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
   const askDelete = (f: Fact) =>
     void readCascade(f).then(
       (gone) => setDeleting({ fact: f, gone }),
-      (e: unknown) => toast(`没有删除：${errorText(e)}`),
+      (e: unknown) => toast(t('archive.deleteFailed', { reason: errorText(e) })),
     );
   const [adding, setAdding] = useState(false);
 
@@ -141,16 +143,16 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
               <span className="num">{ymd(f.recorded_at)}</span>
               {uses && (
                 <span>
-                  近 14 天用到 <span className="num">{uses}</span> 次
+                  <Trans t={t} i18nKey="archive.uses" count={Number.parseInt(uses, 10)} values={{ n: uses }} components={{ num: <span className="num" /> }} />
                 </span>
               )}
             </>
           }
           end={
             <>
-              {f.locked && <Pill tone="mission">已锁定</Pill>}
-              {f.quiet && <Pill tone="mission">不再提及</Pill>}
-              {isDormant(f) && <Pill dashed>30 天没用到</Pill>}
+              {f.locked && <Pill tone="mission">{t('tag.locked')}</Pill>}
+              {f.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
+              {isDormant(f) && <Pill dashed>{t('tag.dormantRow')}</Pill>}
             </>
           }
           onClick={() => select(f)}
@@ -160,7 +162,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
   };
 
   let list: ReactNode;
-  if (error != null) list = <List>{<ErrBar message={`未能读取记忆：${error}`} onRetry={onRetry} />}</List>;
+  if (error != null) list = <List>{<ErrBar message={t('archive.readFailed', { reason: error })} onRetry={onRetry} />}</List>;
   else if (facts == null)
     list = (
       <List>
@@ -172,11 +174,11 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
       <List>
         <Empty
           icon="data"
-          title="尚未记录您的相关信息"
-          desc="您在对话中表达的偏好、约定与经历将记录于此；发送「记住……」可立即写入记忆。"
+          title={t('archive.emptyTitle')}
+          desc={t('archive.emptyDesc')}
           action={
             <Btn icon="send" onClick={onChat}>
-              前往对话
+              {t('archive.goChat')}
             </Btn>
           }
         />
@@ -185,18 +187,18 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
   else if (shown.length === 0)
     list = (
       <List>
-        <Empty inline title="无匹配的记忆条目" action={<Lnk onClick={() => setQ('')}>清除条件</Lnk>} />
+        <Empty inline title={t('archive.noMatch')} action={<Lnk onClick={() => setQ('')}>{t('archive.clearFilter')}</Lnk>} />
       </List>
     );
   else if (grouped) {
     let i = 0;
     list = (
-      <List label="记住的事">
+      <List label={t('archive.listLabel')}>
         {CATS.map((c) => {
           const rows = shown.filter((f) => catOf(f) === c.id);
           return rows.length === 0 ? null : (
-            <div key={c.id} role="group" aria-label={c.label} className={styles.grp}>
-              <SecHead title={c.label} count={rows.length} micro={c.en} />
+            <div key={c.id} role="group" aria-label={catName(c.id)} className={styles.grp}>
+              <SecHead title={catName(c.id)} count={rows.length} micro={c.en} />
               {rows.map((f) => row(f, i++))}
             </div>
           );
@@ -206,33 +208,33 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
   } else {
     const c = CATS.find((x) => x.id === cat);
     list = (
-      <List label="记住的事">
-        <SecHead title={c?.label ?? '全部'} count={shown.length} {...(c ? { micro: c.en } : {})} />
+      <List label={t('archive.listLabel')}>
+        <SecHead title={c ? catName(c.id) : t('archive.all')} count={shown.length} {...(c ? { micro: c.en } : {})} />
         {shown.map(row)}
       </List>
     );
   }
 
   const cells: Array<{ id: Pick; label: string; icon: GlyphName }> = [
-    ...(asks.length > 0 ? [{ id: 'pending' as const, label: '待处理', icon: 'vote' as const }] : []),
-    { id: 'all', label: '全部', icon: 'grid' },
-    ...CATS.filter((c) => c.id !== 'about').map((c) => ({ id: c.id, label: c.label, icon: ICON[c.id as Exclude<Cat, 'about'>] })),
+    ...(asks.length > 0 ? [{ id: 'pending' as const, label: t('common:status.pending'), icon: 'vote' as const }] : []),
+    { id: 'all', label: t('archive.all'), icon: 'grid' },
+    ...CATS.filter((c) => c.id !== 'about').map((c) => ({ id: c.id, label: catName(c.id), icon: ICON[c.id as Exclude<Cat, 'about'>] })),
   ];
   const wide = cat === 'pending' || !listing;
   const legend: Array<[string[], string]> =
     cat === 'pending'
-      ? [[['1', '2', '3'], '确认 / 修改 / 不属实']]
+      ? [[['1', '2', '3'], t('keys.vote')]]
       : [
-          [['↑', '↓'], '选择'],
-          [['Enter'], '编辑'],
-          [['Del'], '删除'],
+          [['↑', '↓'], t('keys.select')],
+          [['Enter'], t('common:actions.edit')],
+          [['Del'], t('common:actions.delete')],
         ];
-  if (tabbed) legend.push([['Q', 'E'], '切页签']);
-  legend.push([['Esc'], '返回主页']);
+  if (tabbed) legend.push([['Q', 'E'], t('keys.tabs')]);
+  legend.push([['Esc'], t('keys.home')]);
 
   return (
     <div className={styles.body} data-wide={wide || undefined} data-guide="memory-facts">
-      <LeftCol label="分类">
+      <LeftCol label={t('archive.categories')}>
         <Plate plate={loaded ? plateOf(all) : null} selected={cat === 'about'} onClick={() => pick('about')} />
         <Sep en="Index" />
         {cells.map((c, i) => (
@@ -242,22 +244,22 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
       {cat === 'pending' ? (
         <Votes asks={asks} now={now} still={still} onConfirm={write.confirm} onFix={write.correct} onDeny={write.reject} onJump={onJump} />
       ) : (
-        <section className={styles.ccol} aria-label="记忆">
+        <section className={styles.ccol} aria-label={t('common:nav.memory')}>
           <div className={styles.crow}>
             <span className={styles.search}>
-              <SearchField value={q} label="搜索记忆" placeholder="搜索记忆条目" shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
+              <SearchField value={q} label={t('archive.search')} placeholder={t('archive.searchPlaceholder')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
             </span>
             <span className={styles.sp} />
-            <Select label="排序" prefix="排序" value={sort} options={SORTS} width={124} onChange={(v) => setSort(v as Sort)} />
+            <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} width={124} onChange={(v) => setSort(v as Sort)} />
             <Btn icon="plus" onClick={() => setAdding(true)}>
-              新增
+              {t('archive.add')}
             </Btn>
           </div>
           <Panel>{list}</Panel>
         </section>
       )}
       {!wide && open && (
-        <DetailCol narrow={narrow} open={drawer} label="这条记忆" onClose={() => (setDrawer(false), setEditing(false))}>
+        <DetailCol narrow={narrow} open={drawer} label={t('archive.detailLabel')} onClose={() => (setDrawer(false), setEditing(false))}>
           <Detail
             key={open.id}
             fact={open}

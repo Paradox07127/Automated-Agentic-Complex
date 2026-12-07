@@ -1,27 +1,28 @@
 import { BRIDGE_REFUSED, isConflict } from '../../bridge/agentd';
 import { callErrorText } from '../../domain/errorText';
+import i18next from '../../i18n';
 
-const REASON: Readonly<Record<string, string>> = {
-  no_memory: '记忆功能未开启',
-  unknown_fact: '该记忆条目已不存在',
-  invalid_text: '内容为空或超过 500 字符',
-  invalid_kind: '记忆类型无效',
-  no_episodes: '活动记录未开启',
-  unknown_episode: '该活动片段已不存在',
-  invalid_title: '标题为空或过长',
-  invalid_description: '描述为空或过长',
-  page_text_off: '未开启读取窗口文字权限',
-  source_permission_revoked: '来源授权已撤销',
-  evidence_expired: '出处原文仅保留 48 小时，该片段已过期清理',
-  task_understanding_unavailable: '任务理解功能未开启',
-  no_attention: '屏幕感知未开启',
-};
+const reasons = (): Readonly<Record<string, string>> => ({
+  no_memory: i18next.t('memory:errors.no_memory'),
+  unknown_fact: i18next.t('memory:errors.unknown_fact'),
+  invalid_text: i18next.t('memory:errors.invalid_text'),
+  invalid_kind: i18next.t('memory:errors.invalid_kind'),
+  no_episodes: i18next.t('memory:errors.no_episodes'),
+  unknown_episode: i18next.t('memory:errors.unknown_episode'),
+  invalid_title: i18next.t('memory:errors.invalid_title'),
+  invalid_description: i18next.t('memory:errors.invalid_description'),
+  page_text_off: i18next.t('memory:errors.page_text_off'),
+  source_permission_revoked: i18next.t('memory:errors.source_permission_revoked'),
+  evidence_expired: i18next.t('memory:errors.evidence_expired'),
+  task_understanding_unavailable: i18next.t('memory:errors.task_understanding_unavailable'),
+  no_attention: i18next.t('memory:errors.no_attention'),
+});
 
 /** One short line for a failed request; never the raw JSON. */
 export const errorText = (e: unknown): string =>
   callErrorText(e, {
-    codes: REASON,
+    codes: reasons(),
     isConflict,
     bridgeRefused: BRIDGE_REFUSED,
-    bridgeRefusedText: '当前窗口无权发起该请求',
+    bridgeRefusedText: i18next.t('memory:errors.bridgeRefused'),
   });

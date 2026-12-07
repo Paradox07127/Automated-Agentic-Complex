@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trans, useTranslation } from 'react-i18next';
 import { get, isConflict, patch, seg } from '../../bridge/agentd';
 import type { MemoryTaskResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import { formatClock } from '../../domain/time';
@@ -21,12 +22,13 @@ import styles from './Cols.module.css';
 export type WorkTask = MemoryTasksResponse['tasks'][number];
 type WorkSession = MemoryTaskResponse['sessions'][number];
 
+type Status = 'active' | 'parked' | 'done' | 'uncertain';
 /** worklog.py task statuses, in the order the cells are listed. */
-const STATUS: ReadonlyArray<{ id: string; label: string; icon: GlyphName }> = [
-  { id: 'active', label: '进行中', icon: 'arrow' },
-  { id: 'parked', label: '搁置', icon: 'pause' },
-  { id: 'done', label: '完成', icon: 'check' },
-  { id: 'uncertain', label: '不确定', icon: 'dots' },
+const STATUS: ReadonlyArray<{ id: Status; icon: GlyphName }> = [
+  { id: 'active', icon: 'arrow' },
+  { id: 'parked', icon: 'pause' },
+  { id: 'done', icon: 'check' },
+  { id: 'uncertain', icon: 'dots' },
 ];
 const AGENT: Readonly<Record<string, string>> = { claude: 'Claude Code', codex: 'Codex' };
 
@@ -48,55 +50,57 @@ export interface ProjectsProps {
 
 /** 项目：左栏四种状态，中栏「00.101 名称 / 项目 日期 会话数」行，右栏目标、进展、下一步和会话；目标记错了可以改。 */
 export function Projects({ tasks, error, onRetry, initialQ, onSession }: ProjectsProps) {
+  const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const [q, setQ] = useState(initialQ);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const all = [...(tasks ?? [])].sort((a, b) => STATUS.findIndex((s) => s.id === a.status) - STATUS.findIndex((s) => s.id === b.status) || b.last_at - a.last_at);
-  const cur = status ?? STATUS.find((s) => all.some((t) => t.status === s.id))?.id ?? 'active';
-  const shown = all.filter((t) => t.status === cur && projectMatches(t, q));
-  const open = shown.find((t) => t.id === sel) ?? (narrow ? undefined : shown[0]);
-  const label = STATUS.find((s) => s.id === cur)?.label ?? '';
+  const cur = status ?? STATUS.find((s) => all.some((x) => x.status === s.id))?.id ?? 'active';
+  const shown = all.filter((x) => x.status === cur && projectMatches(x, q));
+  const open = shown.find((x) => x.id === sel) ?? (narrow ? undefined : shown[0]);
+  const statusName = (s: Status) => (s === 'active' ? t('common:status.inProgress') : t(`projects.status.${s}`));
+  const label = statusName(cur);
 
   let list;
-  if (error != null) list = <List>{<ErrBar message={`未能读取项目：${error}`} onRetry={onRetry} />}</List>;
+  if (error != null) list = <List>{<ErrBar message={t('projects.readFailed', { reason: error })} onRetry={onRetry} />}</List>;
   else if (tasks == null)
     list = (
       <List>
         <Skel rows={6} height={58} />
       </List>
     );
-  else if (tasks.length === 0) list = <List>{<Empty size="compact" title="尚无项目记录，后台服务整理会话后将列于此处" />}</List>;
-  else if (shown.length === 0) list = <List>{<Empty inline title={q.trim() ? '无匹配的项目' : `尚无${label}的项目`} {...(q.trim() ? { action: <Lnk onClick={() => setQ('')}>清除条件</Lnk> } : {})} />}</List>;
+  else if (tasks.length === 0) list = <List>{<Empty size="compact" title={t('projects.none')} />}</List>;
+  else if (shown.length === 0) list = <List>{<Empty inline title={q.trim() ? t('projects.noMatch') : t(`projects.emptyStatus.${cur}`)} {...(q.trim() ? { action: <Lnk onClick={() => setQ('')}>{t('archive.clearFilter')}</Lnk> } : {})} />}</List>;
   else
     list = (
       <List label={label}>
         <SecHead title={label} count={shown.length} micro="Work" />
-        {shown.map((t, i) => (
-          <div key={t.id} data-project={t.id}>
+        {shown.map((task, i) => (
+          <div key={task.id} data-project={task.id}>
             <Row
               i={i}
-              selected={open?.id === t.id}
+              selected={open?.id === task.id}
               lead={<Glyph name="folder" size={18} />}
               title={
                 <>
                   <span className={detail.code} aria-hidden="true">
-                    {`00.1${String(all.indexOf(t) + 1).padStart(2, '0')}`}
+                    {`00.1${String(all.indexOf(task) + 1).padStart(2, '0')}`}
                   </span>
-                  {t.title}
+                  {task.title}
                 </>
               }
               sub={
                 <>
-                  <span>{t.project ?? '—'}</span>
-                  <span className="num">{ymd(secToMs(t.last_at))}</span>
+                  <span>{task.project ?? '—'}</span>
+                  <span className="num">{ymd(secToMs(task.last_at))}</span>
                   <span>
-                    会话 <span className="num">{t.sessions}</span>
+                    <Trans t={t} i18nKey="projects.sessions" values={{ n: task.sessions }} components={{ num: <span className="num" /> }} />
                   </span>
                 </>
               }
-              onClick={() => (setSel(t.id), setDrawer(narrow))}
+              onClick={() => (setSel(task.id), setDrawer(narrow))}
             />
           </div>
         ))}
@@ -105,22 +109,22 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
 
   return (
     <div className={styles.body} data-wide={!open || undefined}>
-      <LeftCol label="状态">
+      <LeftCol label={t('projects.statusCol')}>
         <Sep en="Work / Memory" />
         {STATUS.map((s, i) => (
-          <IndexCell key={s.id} i={i} icon={<Glyph name={s.icon} />} label={s.label} count={tasks ? tasks.filter((t) => t.status === s.id).length : '—'} pressed={cur === s.id} onClick={() => (setStatus(s.id), setSel(null), setDrawer(false))} />
+          <IndexCell key={s.id} i={i} icon={<Glyph name={s.icon} />} label={statusName(s.id)} count={tasks ? tasks.filter((x) => x.status === s.id).length : '—'} pressed={cur === s.id} onClick={() => (setStatus(s.id), setSel(null), setDrawer(false))} />
         ))}
       </LeftCol>
-      <section className={styles.ccol} aria-label="项目">
+      <section className={styles.ccol} aria-label={t('common:nav.projects')}>
         <div className={styles.crow}>
           <span className={styles.search}>
-            <SearchField value={q} label="搜索项目" placeholder="搜索项目" shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
+            <SearchField value={q} label={t('projects.search')} placeholder={t('projects.search')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
           </span>
         </div>
         <Panel>{list}</Panel>
       </section>
       {open && (
-        <DetailCol narrow={narrow} open={drawer} label="这个项目" onClose={() => setDrawer(false)}>
+        <DetailCol narrow={narrow} open={drawer} label={t('projects.detailLabel')} onClose={() => setDrawer(false)}>
           <ProjectDetail key={open.id} task={open} onSession={onSession} {...(narrow ? { onClose: () => setDrawer(false) } : {})} />
         </DetailCol>
       )}
@@ -128,9 +132,9 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
         lead={
           <Keys
             keys={[
-              [['Q', 'E'], '切页签'],
-              [['⌘F'], '搜索'],
-              [['Esc'], '回主页'],
+              [['Q', 'E'], t('keys.tabs')],
+              [['⌘F'], t('common:actions.search')],
+              [['Esc'], t('keys.homeShort')],
             ]}
           />
         }
@@ -141,6 +145,7 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
 
 /** GET /memory/tasks/{id}: the goal, progress and next step, and the sessions that worked on it; 改目标 is PATCH with the revision. */
 function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession: (id: string) => void; onClose?: () => void }) {
+  const { t: tr } = useTranslation(['memory', 'common']);
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['memory', 'task', task.id], queryFn: () => get<MemoryTaskResponse>(`/memory/tasks/${seg(task.id)}`) });
   const t = q.data?.task ?? task;
@@ -150,7 +155,7 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
   const typed = useRef(goal);
   typed.current = goal;
   const [busy, setBusy] = useState(false);
-  const session = (s: WorkSession) => `${AGENT[s.agent ?? ''] ?? '角色'} │ ${formatClock(secToMs(s.start))}`;
+  const session = (s: WorkSession) => `${AGENT[s.agent ?? ''] ?? tr('common:nav.operator')} │ ${formatClock(secToMs(s.start))}`;
   const edit = () => {
     setGoal(t.goal);
     setRev(t.revision);
@@ -166,9 +171,9 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
           // Text typed while the save ran stays in the editor, now over the revision just written.
           if (typed.current === sent) setGoal(null);
           else setRev(r.revision);
-          toast('已更新目标，后续将继续沿此推进');
+          toast(tr('projects.goalUpdated'));
         },
-        (e: unknown) => toast(isConflict(e) ? '未能修改：已在其他位置更新，已重新读取' : `未能修改：${errorText(e)}`),
+        (e: unknown) => toast(tr('toast.failed.correct', { reason: isConflict(e) ? tr('toast.conflict') : errorText(e) })),
       )
       .finally(() => {
         setBusy(false);
@@ -180,31 +185,31 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
     goal != null ? (
       <>
         <Btn variant="secondary" onClick={() => setGoal(null)}>
-          取消
+          {tr('common:actions.cancel')}
         </Btn>
-        <Btn icon="check" loading={busy} disabled={!goal.trim()} disabledReason="目标不能为空" onClick={save}>
-          保存
+        <Btn icon="check" loading={busy} disabled={!goal.trim()} disabledReason={tr('projects.goalEmpty')} onClick={save}>
+          {tr('common:actions.save')}
         </Btn>
       </>
     ) : (
       <>
-        <Btn onClick={edit}>修改目标</Btn>
-        <Note>如有偏差可直接修改，后续任务将沿新目标推进</Note>
+        <Btn onClick={edit}>{tr('projects.editGoal')}</Btn>
+        <Note>{tr('projects.editNote')}</Note>
         <Spacer />
       </>
     );
   return (
     <Frame id={t.id} head={<DetailHead title={t.title} micro={`Task / ${t.status}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
       <div className={detail.kv}>
-        <Kv k="目标">
+        <Kv k={tr('projects.goal')}>
           {goal != null && rev !== t.revision && (
             <Note>
-              已在其他位置更新为「{t.goal}」 <Lnk onClick={edit}>载入最新目标</Lnk>
+              {tr('detail.updatedElsewhere', { text: t.goal })} <Lnk onClick={edit}>{tr('projects.loadLatest')}</Lnk>
             </Note>
           )}
           {goal != null ? (
             <TextArea
-              label="目标"
+              label={tr('projects.goal')}
               value={goal}
               maxLength={500}
               rows={2}
@@ -221,30 +226,24 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
             t.goal
           )}
         </Kv>
-        <Kv k="进展">{t.progress}</Kv>
-        <Kv k="下一步">{t.next_step ?? '—'}</Kv>
-        <Kv k="项目">{t.project ?? '—'}</Kv>
+        <Kv k={tr('projects.progress')}>{t.progress}</Kv>
+        <Kv k={tr('projects.nextStep')}>{t.next_step ?? '—'}</Kv>
+        <Kv k={tr('projects.project')}>{t.project ?? '—'}</Kv>
       </div>
       <Block
-        title="会话"
-        note={
-          q.data && (
-            <>
-              <span className="num">{q.data.sessions.length}</span> 次
-            </>
-          )
-        }
+        title={tr('projects.sessionsTitle')}
+        note={q.data && <Trans t={tr} i18nKey="projects.sessionCount" count={q.data.sessions.length} components={{ num: <span className="num" /> }} />}
       >
         {q.isError ? (
-          <ErrBar message={`未能读取会话：${errorText(q.error)}`} onRetry={() => void q.refetch()} />
+          <ErrBar message={tr('projects.sessionsFailed', { reason: errorText(q.error) })} onRetry={() => void q.refetch()} />
         ) : !q.data ? (
           <Skel rows={3} />
         ) : q.data.sessions.length === 0 ? (
-          <Note>尚无关联会话</Note>
+          <Note>{tr('projects.noSessions')}</Note>
         ) : (
           <Lines>
             {q.data.sessions.map((s) => (
-              <Line key={s.id} at={session(s)} end={<Lnk onClick={() => onSession(s.id)}>在简报中查看 ›</Lnk>}>
+              <Line key={s.id} at={session(s)} end={<Lnk onClick={() => onSession(s.id)}>{tr('projects.viewInBrief')}</Lnk>}>
                 {s.title}
               </Line>
             ))}

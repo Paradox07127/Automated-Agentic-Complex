@@ -52,6 +52,8 @@ export const MIGRATED = [
   'src/pages/home',
   'src/pages/overview',
   'src/pages/mmd',
+  'src/pages/memory',
+  'src/pages/observe',
 ];
 
 /** Files under MIGRATED left in Chinese: demo data (as `*.demos.ts(x)` files are), and words other code matches as they are —
@@ -87,6 +89,10 @@ const UNMIGRATED = [
   'src/pages/character/modSettingsTable.ts',
   'src/pages/character/profileLabels.ts',
   'src/pages/character/voiceSamples.ts',
+  'src/pages/memory/route.ts',
+  'src/pages/memory/demos.ts',
+  // agentd's own name for the rest bucket of /attention/summary, compared as text.
+  'src/pages/observe/model.ts',
   // The shell's tool errors the agent reads, log lines, a code compared as text, and a regex the scanner misreads.
   '../app/electron/src/main/control/host.ts',
   '../app/electron/src/main/packaged.ts',

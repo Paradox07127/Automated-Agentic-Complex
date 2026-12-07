@@ -4,6 +4,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { BRIDGE_REFUSED, get, isConflict } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { callErrorText } from '../../domain/errorText';
+import i18next from '../../i18n';
 import { activityLabel, isoToMs, isoToMsOrNull, secToMs, type BlacklistField, type Fact, type WireBlacklist, type WireDiagState } from '../../domain';
 
 export const KEY = {
@@ -54,27 +55,23 @@ export function parseEp(ep: string | null): { id: string; date: string | null } 
 }
 
 /** agentd daemon/constants.py CLEARABLE plus `lore`, which only the turn itself drops. */
-const ITEM_LABEL: Readonly<Record<string, string>> = {
-  view: '截图',
-  window_text: '窗口文字',
-  page: '页面文字',
-  selection: '选中文字',
-  lore: '设定资料',
-};
+const ITEMS = ['view', 'window_text', 'page', 'selection', 'lore'] as const;
 /** agentd daemon/constants.py CLEARABLE: the kinds DELETE /context/items/{type} takes. */
 export const CLEARABLE: ReadonlySet<string> = new Set(['view', 'window_text', 'page', 'selection']);
-const MODE_LABEL: Readonly<Record<string, string>> = {
-  image: '截图',
-  text: '窗口文字',
-  ocr: '识别文字',
-};
-const REASON_LABEL: Readonly<Record<string, string>> = {
-  blacklisted: '按名单不读取',
-  incognito: '无痕窗口，始终排除',
-  budget: '截图额度已满',
-  timeout: '超时',
-  paused: '观察暂停中',
-};
+const MODES = ['image', 'text', 'ocr'] as const;
+const REASON_LABEL = {
+  blacklisted: 'observe:now.reason.blacklisted',
+  incognito: 'observe:now.reason.incognito',
+  budget: 'observe:now.reason.budget',
+  timeout: 'common:status.timedOut',
+  paused: 'observe:now.reason.paused',
+} as const;
+
+const isOne = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
+const itemLabel = (type: string) => (isOne(ITEMS, type) ? i18next.t(`observe:now.item.${type}`) : i18next.t('observe:now.item.other'));
+const modeLabel = (mode: string) => (isOne(MODES, mode) ? i18next.t(`observe:now.mode.${mode}`) : i18next.t('plugins:screen_reading'));
+const reasonLabel = (reason: string | null | undefined) =>
+  reason && Object.hasOwn(REASON_LABEL, reason) ? i18next.t(REASON_LABEL[reason as keyof typeof REASON_LABEL]) : i18next.t('observe:now.reason.other');
 
 export interface ContextItem {
   type: string;
@@ -124,7 +121,7 @@ export function nowOf(w: Partial<WireDiagState> | undefined): NowData | null {
       .filter((i) => !i.expired)
       .map((i) => ({
         type: i.type,
-        label: ITEM_LABEL[i.type] ?? '其他上下文',
+        label: itemLabel(i.type),
         clearable: CLEARABLE.has(i.type),
       })),
     screenshots: w?.budget?.screenshots ?? null,
@@ -133,7 +130,7 @@ export function nowOf(w: Partial<WireDiagState> | undefined): NowData | null {
       at: isoToMs(r.at),
       mode: r.mode,
       ok: r.state === 'ready',
-      text: r.state === 'ready' ? (MODE_LABEL[r.mode] ?? '屏幕识读') : `已拦截 │ ${(r.reason && REASON_LABEL[r.reason]) ?? '未完成'}`,
+      text: r.state === 'ready' ? modeLabel(r.mode) : i18next.t('observe:now.blocked', { reason: reasonLabel(r.reason) }),
     })),
   };
 }
@@ -189,25 +186,25 @@ export function rulesOf(b: WireBlacklist | undefined): ExRule[] {
   return fields.flatMap((field) => (b[field] ?? []).map((value) => ({ field, kind: KIND_OF[field], value })));
 }
 
-export const ruleLabel = (r: ExRule) => (r.kind === 'title' ? `窗口标题含「${r.value}」` : r.value);
+export const ruleLabel = (r: ExRule) => (r.kind === 'title' ? i18next.t('observe:rule.title', { value: r.value }) : r.value);
 
-const REASON: Readonly<Record<string, string>> = {
-  unknown_fact: '该条目已不存在',
-  no_episodes: '活动记录未开启',
-  unknown_episode: '该活动片段已不存在',
-  evidence_expired: '出处仅保留 48 小时，现已清理',
-  task_understanding_unavailable: '任务推断功能未开启',
-  no_attention: '观察功能未开启',
-  invalid_range: '时间范围无效',
-  invalid_payload: '请求内容无效',
-};
+const reasons = (): Readonly<Record<string, string>> => ({
+  unknown_fact: i18next.t('observe:errors.unknown_fact'),
+  no_episodes: i18next.t('observe:errors.no_episodes'),
+  unknown_episode: i18next.t('observe:errors.unknown_episode'),
+  evidence_expired: i18next.t('observe:errors.evidence_expired'),
+  task_understanding_unavailable: i18next.t('observe:errors.task_understanding_unavailable'),
+  no_attention: i18next.t('observe:errors.no_attention'),
+  invalid_range: i18next.t('observe:errors.invalid_range'),
+  invalid_payload: i18next.t('observe:errors.invalid_payload'),
+});
 
 /** One short line for a failed request; never the raw JSON. */
 export const errorText = (e: unknown): string =>
   callErrorText(e, {
-    codes: REASON,
+    codes: reasons(),
     isConflict,
     bridgeRefused: BRIDGE_REFUSED,
-    bridgeRefusedText: '当前窗口无权发送此请求',
-    fallback: (err) => `后台服务未接受（${err.status}）`,
+    bridgeRefusedText: i18next.t('observe:errors.bridgeRefused'),
+    fallback: (err) => i18next.t('observe:errors.rejected', { status: err.status }),
   });
