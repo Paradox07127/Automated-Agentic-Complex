@@ -776,14 +776,13 @@ test('a main-window message agentd took gets its T1 marks from the reply, timed 
   }
 });
 
-test('a single package import picks a file or a folder on macOS and only a file on Windows, where a folder is picked by its character.json', () => {
-  assert.deepEqual(packagePickerProperties('darwin'), ['openFile', 'openDirectory']);
-  assert.deepEqual(packagePickerProperties('win32'), ['openFile']);
+test('a single package import picks one package file, never a folder', () => {
+  assert.deepEqual(packagePickerProperties(), ['openFile']);
 });
 
 test('a file filter names its extensions, which the Windows open panel shows only in the name', () => {
-  assert.deepEqual(fileFilter('导入角色', ['endfield-character', 'json']),
-    { name: '导入角色 (*.endfield-character;*.json)', extensions: ['endfield-character', 'json'] });
+  assert.deepEqual(fileFilter('导入角色', ['acchar', 'json']),
+    { name: '导入角色 (*.acchar;*.json)', extensions: ['acchar', 'json'] });
 });
 
 test('open.* takes a POSIX absolute path on macOS and drive or UNC paths on Windows', () => {

@@ -11,7 +11,7 @@ export const routes: MockRoute[] = [
       if (!CHARACTERS.some((c) => c.id === id)) return { status: 404, body: { error: 'unknown_character' } };
       return {
         status: 200,
-        body: { character: id, package_sha256: 'a'.repeat(64), schema: 'endfield-mod-settings/v1', appearances: MOD_SETTINGS[id] ?? {} },
+        body: { character: id, package_key: `${id}@1.0.0#0`, schema: 'endfield-mod-settings/v1', appearances: MOD_SETTINGS[id] ?? {} },
       };
     },
   },

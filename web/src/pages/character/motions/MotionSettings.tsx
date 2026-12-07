@@ -73,7 +73,7 @@ function Settings({ character: id, switching, offline, toast }: MotionSettingsPr
   // `${character}\n${pool}\n${clip}` of each proposal 不要 hid on this visit.
   const [dropped, setDropped] = useState<ReadonlySet<string>>(() => new Set());
   const d = useMotionDraft(ov.data);
-  const ce = useChainEdit(id, graph.data?.package_sha256, toast, () => {
+  const ce = useChainEdit(id, graph.data?.package_key, toast, () => {
     void qc.invalidateQueries({ queryKey: ['character', 'motion-graph', id] });
     void qc.invalidateQueries({ queryKey: ['character', 'motion-groups', id] });
   });
@@ -365,7 +365,7 @@ function Settings({ character: id, switching, offline, toast }: MotionSettingsPr
       {ce.editing && (
         <ChainEditBar
           n={ce.edits.length}
-          block={lock ?? (ce.hasSha ? ce.stale : t('settings.noSha'))}
+          block={lock ?? (ce.hasKey ? ce.stale : t('settings.noSha'))}
           busy={ce.busy}
           outcome={ce.outcome}
           general={ce.general(openRow ? proposedSegs(g, ix, openRow.key, ce.edits).map((s) => s.clip) : [])}

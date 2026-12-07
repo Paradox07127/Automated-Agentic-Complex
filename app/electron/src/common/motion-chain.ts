@@ -12,11 +12,11 @@ const sameKeys = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).
 
 export const CHAIN_SCHEMA = 'endfield-motion-chain-proposal/v1';
 
-/** Exactly `{schema, character, package_sha256, edits}`, and each edit with exactly its op's
- *  keys and types (`index` ≥ 1, `hold` ≥ 0, `seconds` 0–2); null otherwise. Whether its clips and chains exist is the tool's. */
+/** Exactly `{schema, character, package_key, edits}` (`package_key` 1–200 bytes, agentd's `<id>@<version>#<overlay revision>`),
+ *  and each edit with exactly its op's keys and types (`index` ≥ 1, `hold` ≥ 0, `seconds` 0–2); null otherwise. Whether its clips and chains exist is the tool's. */
 export function chainProposal(value: unknown): Record<string, unknown> | null {
-  if (!isObject(value) || !sameKeys(value, ['schema', 'character', 'package_sha256', 'edits']) || value.schema !== CHAIN_SCHEMA
-    || !bytesIn(value.character, 1, 64) || typeof value.package_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(value.package_sha256)
+  if (!isObject(value) || !sameKeys(value, ['schema', 'character', 'package_key', 'edits']) || value.schema !== CHAIN_SCHEMA
+    || !bytesIn(value.character, 1, 64) || !bytesIn(value.package_key, 1, 200)
     || !Array.isArray(value.edits) || value.edits.length === 0) return null;
   for (const e of value.edits) {
     if (!isObject(e) || !editHolds(e)) return null;

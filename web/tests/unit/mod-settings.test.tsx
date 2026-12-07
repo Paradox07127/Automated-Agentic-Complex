@@ -62,7 +62,7 @@ const table = (settings: ModSettingRow[]) => {
   const real = bridge.agentd.request.bind(bridge.agentd);
   return vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) =>
     path === '/characters/si/mod-settings'
-      ? { status: 200, body: { character: 'si', package_sha256: 'a'.repeat(64), schema: 'endfield-mod-settings/v1', appearances: { imported_summer: { settings } } } }
+      ? { status: 200, body: { character: 'si', package_key: 'si@1.0.0#0', schema: 'endfield-mod-settings/v1', appearances: { imported_summer: { settings } } } }
       : real(method, path, body),
   );
 };

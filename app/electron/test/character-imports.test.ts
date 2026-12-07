@@ -802,7 +802,7 @@ test('character.importPackage check: a folder\'s packages and the picked files, 
     f.picks = [[b.dir, b.x, b.notes]];
     const reply = await f.call('character.importPackage', { step: 'check', folder: false }) as { ok: boolean; token: string; candidates: unknown[] };
     assert.deepEqual(f.asked, [{ title: '导入角色',
-      message: '选择 .endfield-character 角色包、角色目录里的 character.json、包含 character.json 的目录，或存放多个角色的文件夹；支持多选',
+      message: '选择 .acchar 角色包，或存放多个角色包的文件夹；支持多选',
       extensions: ['acchar'], folder: false }]);
     assert.deepEqual(f.tools, [['character_tool.py', 'check', b.dir, b.x, b.notes, '--library', LIBRARY(f)]]);
     assert.equal(reply.ok, true);

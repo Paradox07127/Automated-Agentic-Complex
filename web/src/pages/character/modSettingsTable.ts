@@ -17,7 +17,7 @@ export const SHOWN_NAMES = { on: '显示', off: '隐藏' } as const;
 
 export interface ModSettingsTable {
   character: string;
-  package_sha256: string;
+  package_key: string;
   schema: string;
   /** `{}` when the package has no table. */
   appearances: Record<string, { settings: ModSettingRow[] }>;

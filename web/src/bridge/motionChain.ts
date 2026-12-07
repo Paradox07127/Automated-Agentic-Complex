@@ -7,11 +7,11 @@ export type ChainEdit =
   | { op: 'insert'; chain: string; index: number; clip: string }
   | { op: 'blend'; clip: string; seconds: number };
 
-/** `package_sha256` is the sha256 of the installed pack's character.json the edits were made against. */
+/** `package_key` is agentd's `<id>@<version>#<overlay revision>` of the installed pack the edits were made against. */
 export interface ChainProposal {
   schema: 'endfield-motion-chain-proposal/v1';
   character: string;
-  package_sha256: string;
+  package_key: string;
   edits: ChainEdit[];
 }
 

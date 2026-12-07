@@ -138,10 +138,9 @@ export function fileFilter(name: string, extensions: string[]): { name: string; 
   return { name: `${name} (${extensions.map((e) => `*.${e}`).join(';')})`, extensions };
 }
 
-/** The panel of a single package import: macOS's takes a package file or folder; Windows's takes files or a folder, not both,
- *  so there a package folder is picked by its character.json. */
-export function packagePickerProperties(platform: NodeJS.Platform = process.platform): ('openFile' | 'openDirectory')[] {
-  return platform === 'darwin' ? ['openFile', 'openDirectory'] : ['openFile'];
+/** The panel of a single package import: a package is one `.acchar` file, so it takes a file, never a folder. */
+export function packagePickerProperties(): 'openFile'[] {
+  return ['openFile'];
 }
 
 /**

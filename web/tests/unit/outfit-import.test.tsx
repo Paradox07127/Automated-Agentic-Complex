@@ -313,7 +313,7 @@ describe('角色页 · 导入外观之后', () => {
       () =>
         new Promise((r) =>
           replies.push((id) =>
-            r({ status: 200, body: { character: 'si', package_sha256: '', schema: '', appearances: { [id]: { settings: [{ id: 'glow', name: '发光', default: 0, values: [{ value: 0, name: '关' }] }] } } } as never }),
+            r({ status: 200, body: { character: 'si', package_key: '', schema: '', appearances: { [id]: { settings: [{ id: 'glow', name: '发光', default: 0, values: [{ value: 0, name: '关' }] }] } } } as never }),
           ),
         ),
     );
