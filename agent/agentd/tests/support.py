@@ -29,7 +29,8 @@ def pack(root, output=None):
 
 def build_dev_library():
     """Write packages/<id>/<version>.acchar of each source tree the catalog names; a file with the same bytes
-    stays, so test processes running at once leave the others' readers alone."""
+    stays, so test processes running at once leave the others' readers alone. The packages are committed: the
+    Electron tests and artifact smoke read them without running this, so commit them again after a source edit."""
     for entry in json.loads((DEV_LIBRARY / "current.json").read_text(encoding="utf-8"))["characters"]:
         output = DEV_LIBRARY / entry["package"]
         output.parent.mkdir(parents=True, exist_ok=True)
