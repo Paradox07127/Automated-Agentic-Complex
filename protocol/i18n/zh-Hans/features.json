@@ -627,6 +627,19 @@
       "open_exclude_list": "打开排除名单",
       "open_data_settings": "打开数据设置",
       "open_tasks": "打开任务页"
+    },
+    "look": {
+      "ask": "让角色看看",
+      "send": "发送",
+      "off": "「AI 对话」已关闭",
+      "down": "后台服务未运行",
+      "items": {
+        "error": "错误",
+        "records": "最近记录",
+        "app": "版本与进程",
+        "status": "后台状态",
+        "manual": "手册条目"
+      }
     }
   },
   "help": {

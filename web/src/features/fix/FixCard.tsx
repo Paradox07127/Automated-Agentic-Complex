@@ -12,6 +12,7 @@ import { navigate, type NavTarget } from '../../shell/nav';
 import { toast, type ToastOptions } from '../../shell/toast';
 import { Btn, Fold } from '../../ui';
 import styles from './FixCard.module.css';
+import { LookPanel } from './LookPanel';
 
 const ACTIONS = (errors as FailureTable).actions;
 
@@ -59,13 +60,15 @@ export interface FixActionsProps {
   omit?: readonly FailureActionId[];
   /** nav 修法跳转前调用，比如关掉盖在页面上的抽屉 */
   onNav?: () => void;
+  /** 给了就用这些修法代替码表里这个码的（角色在「让角色看看」里挑的） */
+  ids?: readonly FailureActionId[];
 }
 
 /** 修法按钮行：码表里这个码的 actions，nav 跳转，op 执行时转圈、完成后 toast。 */
-export function FixActions({ code, omit = [], onNav }: FixActionsProps) {
+export function FixActions({ code, omit = [], onNav, ids: given }: FixActionsProps) {
   const { t } = useTranslation('features');
   const [busy, setBusy] = useState<FailureActionId | null>(null);
-  const ids = (failureEntry(code)?.actions ?? UNKNOWN).filter((id) => !omit.includes(id));
+  const ids = (given ?? failureEntry(code)?.actions ?? UNKNOWN).filter((id) => !omit.includes(id));
   if (ids.length === 0) return null;
   const run = (id: FailureActionId) => {
     const a = ACTIONS[id];
@@ -108,7 +111,7 @@ export function FixCard({ code, detail, onNav }: FixCardProps) {
     <div className={styles.card} data-stub="FixCard" data-code={code}>
       <p className={styles.reason}>{w.reason}</p>
       {w.next && <p className={styles.next}>{w.next}</p>}
-      <FixActions code={code} onNav={onNav} />
+      <LookPanel code={code} detail={detail} actions={<FixActions code={code} onNav={onNav} />} />
       {raw && (
         <Fold label={t('actions.details')}>
           <pre className={styles.raw} data-selectable="">

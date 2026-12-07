@@ -1,6 +1,6 @@
 // The fix card: a code's reason, next step and fix buttons from protocol/errors/errors.json; nav buttons jump, op buttons
 // call the bridge method the page that owns them calls and toast the outcome.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import errors from '../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureTable } from '../../../protocol/errors/errors.generated.ts';
@@ -27,7 +27,7 @@ describe('FixCard', () => {
     render(<FixCard code="internal_error" />);
     expect(screen.getByText('后台服务处理这项请求时出错')).toBeTruthy();
     expect(screen.getByText('查看日志')).toBeTruthy();
-    const labels = screen.getAllByRole('button').map((b) => b.textContent);
+    const labels = within(document.querySelector<HTMLElement>('[data-stub="FixActions"]')!).getAllByRole('button').map((b) => b.textContent);
     expect(labels).toEqual(['重启后台服务', '复制诊断信息']);
     expect(screen.queryByRole('button', { name: '详情' })).toBeNull();
   });

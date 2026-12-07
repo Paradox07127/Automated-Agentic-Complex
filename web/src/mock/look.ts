@@ -1,5 +1,10 @@
-// 「让她看看」: POST /say/look/preview's masked items and POST /say/look's answer.
+// 「让角色看看」: POST /say/look/preview's masked items and POST /say/look's answer.
+// `demo=look-fail`: /say/look answers auth_expired; `demo=look-off`: generation is unavailable, so the look is off.
+import { hashParam } from './fixtures/pick';
 import type { MockRoute } from './types';
+
+/** `GET /capabilities` items the look demos change. */
+export const lookDemoItems = () => (hashParam('demo') === 'look-off' ? { generation: { state: 'unavailable', reason: 'sign_in_required' } } : {});
 
 export const routes: MockRoute[] = [
   {
@@ -21,9 +26,12 @@ export const routes: MockRoute[] = [
   {
     method: 'POST',
     path: '/say/look',
-    handler: () => ({
-      status: 200,
-      body: { text: '服务那边两天前还好好的，这一小时每次都超时，多半是那台机器没开或者地址换了。先重新测试一下连接，不通的话去看看地址。', actions: ['retest_voice', 'open_voice_settings'] },
-    }),
+    handler: () =>
+      hashParam('demo') === 'look-fail'
+        ? { status: 400, body: { error: 'auth_expired' } }
+        : {
+            status: 200,
+            body: { text: '服务那边两天前还好好的，这一小时每次都超时，多半是那台机器没开或者地址换了。先重新测试一下连接，不通的话去看看地址。', actions: ['retest_voice', 'open_voice_settings'] },
+          },
   },
 ];
