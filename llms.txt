@@ -1,0 +1,39 @@
+# Agentic Complex
+
+> A cross-platform 3D desktop character companion and modular personal agent framework. An Electron shell carries a React web UI and supervises the Python backend `agentd`, a native platform helper and a character renderer; the renderer is a private component that is not in this repository, so a build from source shows characters as text. Documents are in Chinese (`X.md`) with English versions (`X.en.md`).
+
+Start with the development guide for coding agents: it lists the build and test commands per component, the dev console and the rules a change must follow. Contribution rules are in CONTRIBUTING.md.
+
+## Start here
+
+- [Development guide for coding agents](docs/agent-guide.en.md): process map, build and test commands, dev console, hard rules, where troubleshooting starts
+- [Troubleshooting](docs/troubleshooting.en.md): log and error record locations and format, reading a turn's trace, steps by component, every error code with its fix
+- [Documentation index](docs/README.en.md): every public document by group
+- [Contributing](CONTRIBUTING.md): what the repository does not accept, and what a pull request needs
+
+## Using the app
+
+- [Product guide](docs/product.en.md): control panel pages, plug-ins, desktop interaction, kernels, memory, voice, privacy
+- [Release components and installation](docs/components.en.md): bundle components, installation and upgrades, downloadable components, macOS and Windows layouts
+- [Importing external motion](docs/guides/motion-import.en.md): VMD, BVH, glTF, GLB, VRMA and FBX import, MMD projects
+- [Deploying the voice service](docs/guides/tts-deploy.en.md): self-hosting the GPT-SoVITS voice service and connecting to it
+- [Browser extension](docs/guides/browser-extension.en.md): tab status, opt-in page text, privacy rules, setup
+
+## Architecture and contracts
+
+- [Repository and runtime architecture](docs/architecture/overview.en.md): directory layout, process topology, external services, release structure
+- [Electron shell and platform helper](docs/architecture/shell.en.md): main process, desktop overlays, `ac-helper`, hotkeys, Windows differences
+- [agentd](docs/architecture/agentd.en.md): package layering, character sessions, kernels, voice engine, state directory
+- [Web UI](docs/architecture/web-ui.en.md): frontend layout, visual rules, demo states, fake bridge, checks
+- [Tool gateway](docs/architecture/tool-gateway.en.md): tool authorization, computer-use leases and revocation
+- [Character packages, motion generation and mocap](docs/architecture/characters.en.md): package tooling, bundle format, motion and mocap services
+- [Speech synthesis service](docs/architecture/voice.en.md): voice service endpoints, voice packs, lip-sync cues
+- [Shared error codes](protocol/errors/README.md): the error table every layer reports from, and how codes are passed
+
+## Development
+
+- [Development and release](docs/development.en.md): environment, dev console, build and test, Windows, gate
+
+## Optional
+
+- [Motion provider interface](docs/architecture/motion-provider.md): the HTTP contract of an external motion generation service (Chinese only)

@@ -10,8 +10,12 @@ export interface Failure {
 
 const FAILURES: ReadonlyMap<string, FailureEntry> = new Map((errors as FailureTable).errors.map((e) => [e.code, e]));
 
-/** The shared table's row for `code`; null for a code it lacks. */
-export const failureEntry = (code: string | null | undefined): FailureEntry | null => (code ? (FAILURES.get(code) ?? null) : null);
+/** Rows whose code ends in `_`: each stands for every code that starts with it (`cli_exit_` for `cli_exit_<n>`). */
+const PREFIX_ROWS: readonly FailureEntry[] = (errors as FailureTable).errors.filter((e) => e.code.endsWith('_'));
+
+/** The shared table's row for `code`, or the prefix row it starts with; null for a code it lacks. */
+export const failureEntry = (code: string | null | undefined): FailureEntry | null =>
+  code ? (FAILURES.get(code) ?? PREFIX_ROWS.find((e) => code.startsWith(e.code)) ?? null) : null;
 
 /** Who did not finish, for a code the table lacks: the part the caller knows it came from. */
 const PART: Readonly<Record<FailureComponent, string>> = {

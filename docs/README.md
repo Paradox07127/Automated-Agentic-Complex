@@ -11,6 +11,7 @@
 - [导入外部动作](guides/motion-import.md)：VMD、BVH、glTF、GLB、VRMA、FBX 导入与重定向限制、MMD 整包工程导入与桌面窗沿互动。
 - [部署语音服务](guides/tts-deploy.md)：自部署 GPT-SoVITS 口型同步语音服务、声线包上传以及直连/SSH/本机连接方式。
 - [浏览器扩展](guides/browser-extension.md)：Chrome MV3 扩展的标签页状态、可选网页正文、隐私规则与安装步骤。
+- [排障](troubleshooting.md)：日志与错误记录的位置和格式、查一轮对话的追踪、复制诊断信息、按组件的排障步骤与全部错误码。
 
 ## 架构与接口
 
@@ -25,5 +26,6 @@
 
 ## 源码开发与发行
 
+- [给编码智能体的开发手册](agent-guide.md)：给编码智能体和新贡献者的目录：进程地图、各组件的构建与测试命令、开发面板、硬规则和排障入口。
 - [开发与发行](development.md)：从公开源码搭建环境、本机开发面板（Dev Console）、单组件构建与测试、Windows 开发、macOS 开发热部署（`dev_deploy.py`）、公开门禁校验与打包流程。
 - [内核运行时打包](components.md#内核运行时)：随应用打包的 Pi 运行时与依赖锁说明（Codex、Claude Code 与 ACP 使用本机安装的版本）。

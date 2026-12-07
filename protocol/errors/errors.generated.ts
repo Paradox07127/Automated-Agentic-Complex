@@ -16,7 +16,7 @@ export type FailureSeverity =
   | 'error'
   | 'warning';
 
-/** Every code of protocol/errors/errors.json. */
+/** Every code of protocol/errors/errors.json; one ending in `_` stands for every code that starts with it. */
 export type FailureCode =
   | 'switching'
   | 'load_failed'
@@ -60,6 +60,7 @@ export type FailureCode =
   | 'preview_request_invalid'
   | 'preview_render_failed'
   | 'preview_disconnected'
+  | 'preview_failed'
   | 'superseded'
   | 'not_connected'
   | 'connection_lost'
@@ -69,6 +70,11 @@ export type FailureCode =
   | 'pipe_in_use'
   | 'link_start_failed'
   | 'crash_loop'
+  | 'op_failed'
+  | 'host_message_rejected'
+  | 'page_exception'
+  | 'switch_failed'
+  | 'import_failed'
   | 'no_state'
   | 'no_library'
   | 'character_changed'
@@ -78,22 +84,72 @@ export type FailureCode =
   | 'agentd_exit'
   | 'local_data_newer_version'
   | 'task_already_accepted'
+  | 'http_4xx'
+  | 'http_5xx'
+  | 'speech_failed'
+  | 'tts_token_missing'
+  | 'blacklist_pattern_invalid'
+  | 'blacklist_unreadable'
+  | 'timeout'
+  | 'auth_expired'
+  | 'rate_limited'
+  | 'network'
+  | 'cli_exit_'
+  | 'quota_exhausted'
+  | 'refusal'
+  | 'tool_failed'
+  | 'select_model'
+  | 'run_timeout'
+  | 'run_busy'
+  | 'runner_disconnected'
+  | 'runner_not_running'
+  | 'sdk_startup_timeout'
+  | 'sdk_unavailable'
+  | 'pi_runtime_unavailable'
+  | 'tool_unavailable'
+  | 'unknown_tool'
+  | 'frame_too_large'
   | 'helper_exit'
   | 'helper_protocol_mismatch'
   | 'permission_denied';
 
-/** One row: `user_reason` one Chinese sentence of what went wrong, `user_next` what the user can do. */
+/** Every fix of protocol/errors/errors.json's `actions`. */
+export type FailureActionId =
+  | 'copy_diagnostics'
+  | 'reveal_logs'
+  | 'restart_backend'
+  | 'retest_voice'
+  | 'retest_model'
+  | 'open_import'
+  | 'open_kernel'
+  | 'open_usage_cap'
+  | 'open_voice_settings'
+  | 'open_proxy'
+  | 'open_permissions'
+  | 'open_exclude_list'
+  | 'open_data_settings'
+  | 'open_tasks';
+
+/** A fix the user can take: `nav` opens a NavTarget (web/src/shell/nav.ts); `op` runs `<bridge op>[ <argument>]` or
+ *  the agentd route `<METHOD> <path>`. */
+export type FailureAction =
+  | { label: string; kind: 'nav'; target: { page: string; [field: string]: string } }
+  | { label: string; kind: 'op'; target: string };
+
+/** One row: `user_reason` one Chinese sentence of what went wrong, `user_next` what the user can do, `actions` its fixes in order. */
 export interface FailureEntry {
   code: FailureCode;
   component: FailureComponent;
   user_reason: string;
   user_next: string;
   severity: FailureSeverity;
+  actions: FailureActionId[];
 }
 
 /** protocol/errors/errors.json; `detail_max` is the longest `detail` in characters. */
 export interface FailureTable {
   schema: 'endfield-errors/v1';
   detail_max: number;
+  actions: Record<FailureActionId, FailureAction>;
   errors: FailureEntry[];
 }

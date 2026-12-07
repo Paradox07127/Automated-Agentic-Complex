@@ -1,6 +1,6 @@
 # 共用错误码表
 
-`errors.json` 是各层报给用户的失败原因表（`schema` `endfield-errors/v1`）。`errors` 每条 `{code, component, user_reason, user_next, severity}`：`code` 是稳定的 snake_case 码，各层只传它，不自造文案；`component` 是出问题的进程或部分（`renderer` 角色渲染程序、`preview` 实时预览、`agentd` 后台服务、`shell` Electron 外壳、`helper` 系统助手、`import` 导入流程、`library` 角色库与角色包内容）；`user_reason` 是给用户的一句中文原因，只说哪个东西出了什么问题；`user_next` 是一句中文下一步；`severity` 是 `error`（出了故障）或 `warning`（没坏，只是请求多余或要用户选择）。`detail_max` 是 `detail` 的最大字符数（Unicode 码点）。只加码不改名；改表后跑 `python3 -I protocol/tools/gen_errors.py --write`（或 `gen_all.py --write`），`protocol/tools/tests/test_generated_files.py` 在生成物过期时失败。
+`errors.json` 是各层报给用户的失败原因表（`schema` `endfield-errors/v1`）。`errors` 每条 `{code, component, user_reason, user_next, severity, actions}`：`code` 是稳定的 snake_case 码，各层只传它，不自造文案；`component` 是出问题的进程或部分（`renderer` 角色渲染程序、`preview` 实时预览、`agentd` 后台服务、`shell` Electron 外壳、`helper` 系统助手、`import` 导入流程、`library` 角色库与角色包内容）；`user_reason` 是给用户的一句中文原因，只说哪个东西出了什么问题；`user_next` 是一句中文下一步；`severity` 是 `error`（出了故障）或 `warning`（没坏，只是请求多余或要用户选择）。`actions` 是修法动作 id 的有序列表（可为空），每个 id 在顶层 `actions` 表里：`{label, kind, target}`，`kind` 为 `nav`（`target` 是 `web/src/shell/nav.ts` 的 NavTarget）或 `op`（`target` 是 bridge op 或 agentd 路由）。以 `_` 结尾的 `code` 是前缀条目，代表所有以它开头的码（`cli_exit_` 代表 `cli_exit_<n>`）。`unknown` 不进表：它表示没认出原因，读取方显示各自的兜底文案。外壳 `ERROR_CODES` 和 agentd `daemon/error_record.py` 的 `CODES` 里的每个码都要有一条，`protocol/tools/tests/test_errors.py` 检查。`detail_max` 是 `detail` 的最大字符数（Unicode 码点）。只加码不改名；改表后跑 `python3 -I protocol/tools/gen_errors.py --write`（或 `gen_all.py --write`），`protocol/tools/tests/test_generated_files.py` 在生成物过期时失败。
 
 ## 传递形状
 
@@ -19,6 +19,6 @@
   - `app/electron/src/...`：`import errors from '<相对路径>/protocol/errors/errors.json' with { type: 'json' };`（与 `protocol/ui-bridge/*.json` 相同写法），`import type { FailureCode, FailureEntry, FailureTable } from '<相对路径>/protocol/errors/errors.generated.ts';`
   - `web/src/...`：`import errors from '<相对路径>/protocol/errors/errors.json';`，类型同上用 `import type`。
   - 读表时把 JSON 断言成 `FailureTable`，按 `code` 建索引；`FailureCode` 用于各层自己发出的码。
-- agentd：`from infra.errors_generated import ERRORS, DETAIL_MAX`；`ERRORS` 是 `code -> {component, user_reason, user_next, severity}`。
+- agentd：`from infra.errors_generated import ERRORS, DETAIL_MAX`；`ERRORS` 是 `code -> {component, user_reason, user_next, severity, actions}`。
 - C3 校验器 `protocol/C3-host-ipc/validate.py` 直接读 `errors.json`。
 - 渲染器（C/C++/Swift）不读表，只写 code 字符串和 detail；`hc_status.h` 的 `HC_STATUS_DETAIL_MAX` 要与 `detail_max` 一致。

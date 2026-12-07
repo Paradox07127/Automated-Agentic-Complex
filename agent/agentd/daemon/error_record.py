@@ -13,6 +13,8 @@ Codes (every `code` a record carries):
 - `speech_failed`: the TTS gave a turn's speech no audio, once per turn; `message` `<reason> from <host>`.
 - `tts_token_missing`: agentd starts with a TTS URL but no saved token.
 - `permission_denied`: the shell reports a missing system grant; `message` names the grant.
+- `blacklist_pattern_invalid`, `blacklist_unreadable`: blacklist.json has a bad title pattern, or cannot be read.
+CODES lists them all but a route's own reply code.
 """
 from datetime import datetime, timezone
 import json
@@ -27,6 +29,15 @@ WINDOW_S = 60  # repeats within it fold into one count line
 MESSAGE_MAX, DETAIL_MAX = 300, 500
 FILE = "agentd-error.jsonl"
 SLUG = re.compile(r"[a-z][a-z0-9_]{0,99}")
+# Each needs a row in protocol/errors/errors.json; `cli_exit_` stands for every `cli_exit_<n>`. `unknown` has no row:
+# readers show their own fallback for a code the table lacks. The turn codes past `cli_exit_` are the ones
+# classify_failure and HarnessError name.
+CODES = ("http_4xx", "http_5xx", "internal_error", "speech_failed", "tts_token_missing", "permission_denied",
+         "blacklist_pattern_invalid", "blacklist_unreadable",
+         "timeout", "auth_expired", "rate_limited", "network", "cli_exit_",
+         "quota_exhausted", "refusal", "tool_failed", "select_model", "run_timeout", "run_busy", "runner_disconnected",
+         "runner_not_running", "sdk_startup_timeout", "sdk_unavailable", "pi_runtime_unavailable", "tool_unavailable",
+         "unknown_tool", "frame_too_large")
 
 
 def failure(error):

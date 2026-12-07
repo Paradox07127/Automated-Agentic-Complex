@@ -1,0 +1,207 @@
+# 排障
+
+[English](troubleshooting.en.md) · [文档索引](README.md)
+
+app 里的每条失败都带一个稳定的错误码。界面显示这个码对应的原因和下一步；本页先说日志在哪、怎么读，再按组件列排障步骤，最后是全部错误码的表。错误码的来源是 `protocol/errors/errors.json`，各层怎么传见 [protocol/errors/README.md](../protocol/errors/README.md)。
+
+## 日志在哪
+
+下文的**应用数据目录**是外壳的支持目录：
+
+| 平台 | 应用数据目录 | 后台服务状态目录 | 页面日志目录 |
+|---|---|---|---|
+| macOS | `~/Library/Application Support/local.agenticcomplex.companion` | `~/Library/Application Support/AgenticComplex/agentd` | `~/Library/Logs/AgenticComplex` |
+| Windows | `%APPDATA%\Agentic Complex` | `%LOCALAPPDATA%\Agentic Complex\agentd` | `%LOCALAPPDATA%\Agentic Complex\Logs` |
+
+config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir` 可以把前两个目录换到别处，换了 `support_dir` 时页面日志改在 `<应用数据目录>/logs`。开发面板用的是另一套目录，见[开发与发行](development.md#开发运行dev-console)。
+
+`<应用数据目录>/logs/` 里：
+
+| 文件 | 写入方 | 内容 |
+|---|---|---|
+| `companion.log` | 外壳 | 外壳的运行日志：子进程启停、与角色渲染程序的连接、桥接 op |
+| `agentd.log` | 后台服务 | 后台服务的标准输出和标准错误 |
+| `avatar.log` | 角色渲染程序 | 渲染程序的输出；非 0 退出前最后一行是 `error: <码>: <详情>` |
+| `helper.log` | 系统助手 | 平台 helper 的标准错误 |
+| `services.log` | 外壳 | 外置服务（语音、动作、动捕、模型接口）的 ssh 转发和本机命令 |
+| `error.jsonl` | 外壳 | 外壳见到的每条错误，一行一条，格式见下 |
+| `agentd-error.jsonl` | 后台服务 | 后台服务见到的每条错误，格式同上 |
+
+页面日志目录里是 `ui.log`（网页面板的日志）。后台服务状态目录里有 `agentd.sqlite`（对话、记忆、追踪事件），本机语音引擎的输出在 `gsv_cpp/logs/server.out` 和 `gsv_cpp/logs/sidecar.out`。日志超过 20 MiB 时改名为 `<文件名>.1`（替换上一份），再从新文件记起。
+
+打开 **设置 › 关于 › 开发者模式** 后，「诊断」页的「日志」标签能直接看这些文件。
+
+## 错误记录的格式
+
+`error.jsonl` 和 `agentd-error.jsonl` 每行一个 JSON 对象：
+
+```json
+{"t":"2026-01-01T08:00:00.000Z","component":"agentd","code":"timeout","message":"background turn failed: TimeoutError","turn_id":"…","trace_id":"…","count":1}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `t` | UTC 时间，ISO 8601，到毫秒 |
+| `component` | 写入的部分。`error.jsonl`：`shell`、`renderer-link`、`bridge`、`page`、`agentd`、`host`、`helper`、`tts`；`agentd-error.jsonl`：`agentd` |
+| `code` | 错误码，查本页末尾的表 |
+| `message` | 一行英文说明，最多 300 字符；各码的写法见 `app/electron/src/common/error-record.ts` 的 `ERROR_CODES` 和 `agent/agentd/daemon/error_record.py` 的模块说明 |
+| `detail` | 可选，原文细节（异常、退出原因、渲染程序的 `error:` 行），最多 500 字符 |
+| `turn_id`、`trace_id` | 可选，出错的对话轮次，用来查 `trace_events` |
+| `req` | 可选，出错的 op 或路由（`<方法> <路径>`） |
+| `count` | 这一行代表几次。同一 `component`、`code`、`message` 在一分钟内重复时合成一行并计数 |
+
+记录里不放提示词、对话正文、工具输入、文件内容、查询参数和密钥。外壳和后台服务各写各的文件。
+
+## 查角色的一轮对话
+
+角色答非所问、动作或语音不对、一轮没有结束时，查后台服务状态目录里 `agentd.sqlite` 的 `trace_events` 表。**只读打开**，后台服务在运行时也不会被打扰：
+
+```sh
+python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True); [print(*r, sep=' | ') for r in db.execute(\"SELECT t_wall, producer, kind, status, turn_id FROM trace_events ORDER BY id DESC LIMIT 50\")]" "<后台服务状态目录>/agentd.sqlite"
+```
+
+每行是一轮里的一个事件：`kind` 如 `input.received`、`tool.started`、`tool.settled`、`turn.settled`，`status` 是 `ok`、`failed`、`cancelled` 等，完整事件在 `event` 列（JSON），`turn.settled` 的 `event` 里有这一轮的 `error_code`。拿错误记录里的 `turn_id` 加 `WHERE turn_id = '<turn_id>'` 就能只看那一轮。事件格式见 `agent/agentd/traces/trace_format.py`。开发者模式下「诊断」页的「对话轮次」标签显示的也是这张表。
+
+## 复制诊断信息
+
+**设置 › 关于 › 复制诊断信息** 把一段纯文本放进剪贴板：版本和构建号、平台、各子进程（后台服务、角色渲染程序、外置服务）的状态、`error.jsonl` 里各错误码的次数和最近一次时间，以及 `companion.log`、`agentd.log` 的错误行数。不含对话正文和记忆内容。提 issue 时附上它，再附相关日志的片段。旁边的「日志目录」直接打开 `<应用数据目录>/logs`。
+
+## 按组件排障
+
+### 角色包与画面
+
+- 角色没出现、只显示文字：从源码构建时没有渲染程序，这是正常的（见[参与贡献](../CONTRIBUTING.md)）。发行版里先看 `avatar.log` 的最后一行 `error: <码>: <详情>`，再看 `error.jsonl` 里的 `host_exit`。
+- `pack_*`、`invalid_*`、`missing_*` 等码说明角色包本身不完整或格式不对：到「角色」页的导入重新导入这个包；仍失败时换一个完整的包。`pack_abi_mismatch` 说明包和当前版本不配套。
+- `gpu_unavailable`：更新显卡驱动；Windows 上渲染程序需要装了 Vulkan 的驱动。
+- 实时预览（`preview_*`）失败时先点重试；`preview_adapter_mismatch` 在系统的图形设置里给 app 指定同一块显卡。
+- 角色切换失败（`switch_failed`）的 `message` 是 `<原角色> -> <新角色> <码>`，按其中的码查下表。
+
+### 对话与模型
+
+- 一轮对话失败时，`agentd-error.jsonl` 里有一行 `<来源> turn failed: …`，码是 `timeout`、`auth_expired`、`rate_limited`、`network`、`quota_exhausted`、`cli_exit_<n>`、`unknown` 等。
+- 先到 **设置 › 内核** 点「重新检测」，看停在哪一步；登录过期或没选模型都在这里改。Pi 内核在「模型」区有「测试连接」。
+- `network`：检查网络和 **设置 › 服务 › 代理**。`rate_limited`、`quota_exhausted`：等一会儿或检查模型账号的额度；app 自己的每日上限在 **设置 › 内核 › 用量上限**。
+- 后台服务没有响应（界面显示「后台服务已断开」）：看 `agentd.log` 的最后几行和 `error.jsonl` 里的 `agentd_exit`。开发者模式下 **设置 › 关于 › 后台服务** 有「重启后台服务」。
+- 想知道这一轮里角色看到了什么、调了哪些工具，按上面的方法查 `trace_events`。
+
+### 声音
+
+- `speech_failed`：这一句没合成出声音。到 **设置 › 交流 › 语音合成** 点「测试」，看语音服务能否连上。
+- `tts_token_missing`：语音服务填了地址没填令牌，在同一处填好。
+- 本机语音引擎的输出在后台服务状态目录的 `gsv_cpp/logs/`；外置语音服务的连接（ssh 转发、本机命令）记在 `services.log`。部署外置语音服务见[部署语音服务](guides/tts-deploy.md)。
+
+### 系统权限
+
+- `permission_denied`：系统没有授予需要的权限，`message` 写着是哪一项。到 **设置 › 能力 › 系统权限** 看各项状态，并按提示去系统设置授权。
+- `helper_exit`、`helper_protocol_mismatch`：看 `helper.log`；后者说明系统助手与 app 版本不一致，重新安装 app。
+- 屏幕感知读不到窗口时，再看 `agentd-error.jsonl` 里有没有 `blacklist_unreadable`：排除名单读不出来时，所有窗口都会被挡住，到 **设置 › 感知 › 排除名单与允许名单** 重新保存。
+
+### 页面与外壳
+
+- `page_exception`：页面抛了异常，`message` 带路由，`detail` 带出错的组件或源码位置。切到别的页面再回来；反复出现时复制诊断信息提 issue。
+- `op_failed`：页面调用的一个 op 失败了，`message` 是 `<op> <码>`。
+- `host_message_rejected`：渲染程序发来一条不合协议的消息，被外壳丢掉；偶尔一次可以不管。
+- `crash_loop`：某个子进程 300 秒内崩溃了 5 次，外壳不再自动重启它；看对应的日志后重新打开 app。
+
+## 错误码
+
+修法一栏是界面里给这个码的修复动作。`cli_exit_<n>` 代表所有以 `cli_exit_` 开头的码。本表由 `python3 -I protocol/tools/gen_errors.py --write` 从 `protocol/errors/errors.json` 生成，不要手改。
+
+<!-- BEGIN:error-codes -->
+| 码 | 组件 | 原因 | 下一步 | 修法 |
+|---|---|---|---|---|
+| `switching` | renderer | 另一次角色切换还没有完成 | 等当前切换结束后再试 | — |
+| `load_failed` | renderer | 角色渲染程序没能载入这个角色 | 查看日志里的详情；反复出现时重新导入这个角色包 | 打开日志目录、导入角色包 |
+| `pack_rejected` | renderer | 角色包没有通过角色渲染程序的检查 | 重新导入这个角色包 | 导入角色包 |
+| `pack_frame_missing` | renderer | 角色包缺少渲染数据文件（frame.bin） | 重新导入这个角色包 | 导入角色包 |
+| `pack_clip_missing` | renderer | 角色包缺少它要用的动作文件 | 重新导入这个角色包 | 导入角色包 |
+| `pack_rest_loop_missing` | renderer | 角色包缺少待机循环动作 | 重新导入这个角色包 | 导入角色包 |
+| `pack_abi_mismatch` | renderer | 角色包的数据格式版本与当前 app 不一致 | 更新 app，或导入与当前 app 版本配套的角色包 | 导入角色包 |
+| `pack_corrupt` | renderer | 角色包里的数据已损坏，无法读取 | 重新导入这个角色包 | 导入角色包 |
+| `expression_mapping_unadaptable` | renderer | 角色包的表情映射与当前 app 的表情驱动不匹配 | 更新 app，或重新导入这个角色包 | 导入角色包 |
+| `player_core_rejected` | renderer | 动画核心拒绝了这个角色包的数据 | 查看日志里的详情，再重新导入这个角色包 | 打开日志目录、导入角色包 |
+| `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色渲染 | 更新显卡驱动后重新打开 app | — |
+| `host_exit` | renderer | 角色渲染程序意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |
+| `startup_timeout` | renderer | 角色渲染程序没有在限定时间内完成启动 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
+| `unknown_character` | library | 角色库里没有这个角色 | 重新导入这个角色包 | 导入角色包 |
+| `file_length_mismatch` | library | 角色包里的文件大小与清单不一致，包可能已损坏 | 重新导入这个角色包 | 导入角色包 |
+| `catalog_character_identity_mismatch` | library | 角色库条目指向的是另一个角色的包 | 重新导入这个角色包 | 导入角色包 |
+| `missing_or_escaping_file` | library | 角色包缺少文件，或有文件指向包外 | 重新导入这个角色包 | 导入角色包 |
+| `invalid_persona_or_lore` | library | 角色包里的人设或设定资料已损坏 | 重新导入这个角色包 | 导入角色包 |
+| `missing_character_definition` | library | 角色包缺少 character.json | 换一个完整的角色包再导入 | 导入角色包 |
+| `invalid_json` | library | 角色包里的 JSON 文件无法解析 | 重新导入这个角色包 | 导入角色包 |
+| `invalid_character_id` | library | 角色包里的角色 ID 无效 | 换一个正确的角色包再导入 | 导入角色包 |
+| `invalid_character_version` | library | 角色包的版本号无效 | 换一个正确的角色包再导入 | 导入角色包 |
+| `missing_display_name` | library | 角色包缺少角色名 | 换一个正确的角色包再导入 | 导入角色包 |
+| `character_definition_too_large` | library | 角色包的 character.json 过大 | 换一个正确的角色包再导入 | 导入角色包 |
+| `invalid_package` | library | 角色包内容损坏或格式不对 | 重新导入这个角色包 | 导入角色包 |
+| `upgrade_base_changed` | library | 升级时这个角色同时在别处被改动了，这次升级没有生效 | 再升级一次 | — |
+| `upgrade_requires_higher_version` | library | 这个角色包的版本不比已有的新，不能用来升级 | 换一个版本更新的角色包再升级 | 导入角色包 |
+| `runtime_symlink` | library | 角色包里有链接或快捷方式 | 换一个不含链接的角色包再导入 | 导入角色包 |
+| `archive_unindexed_payload` | library | 角色包里有清单之外的文件 | 换一个正确的角色包再导入 | 导入角色包 |
+| `file_manager_metadata_in_inventory` | library | 角色包的文件清单含 .DS_Store 等系统文件 | 重新打包后再导入 | 导入角色包 |
+| `unsupported_package_file` | import | 所选文件不是角色包 | 选择角色包文件后重试 | 导入角色包 |
+| `duplicate_character_in_selection` | import | 所选位置里有多个同一角色的包，只导入了其中一个 | 只选一个版本的包再导入 | 导入角色包 |
+| `character_installed_requires_replace` | import | 已装有同一角色 | 打开「覆盖」后再导入 | 导入角色包 |
+| `same_version_different_content` | import | 与已装角色版本相同、内容不同 | 确认要替换时打开「覆盖」后再导入 | 导入角色包 |
+| `alias_collision` | import | 角色别名与已装角色冲突 | 先删除冲突的角色，或换一个角色包 | 导入角色包 |
+| `preview_adapter_mismatch` | preview | 实时预览与本窗口不在同一块显卡上，画面无法共享 | 查看日志；在系统图形设置里给 app 指定同一块显卡后重试 | 打开日志目录 |
+| `preview_first_frame_timeout` | preview | 实时预览没有按时送来第一帧画面 | 点击重试 | — |
+| `preview_shared_texture_failed` | preview | 实时预览的画面无法交给窗口显示 | 点击重试；仍失败时查看日志 | 打开日志目录 |
+| `preview_pack_load_failed` | preview | 实时预览没能载入这个角色包 | 重新导入这个角色包 | 导入角色包 |
+| `preview_request_invalid` | preview | 实时预览收到了它不能执行的请求 | 重试；仍失败时查看日志 | 打开日志目录 |
+| `preview_render_failed` | preview | 实时预览画这一帧时出错 | 点击重试；反复出现时查看日志 | 打开日志目录 |
+| `preview_disconnected` | preview | 实时预览服务断开了 | 点击重试 | — |
+| `preview_failed` | preview | 实时预览没有显示出来 | 点击重试；反复出现时重新导入这个角色包 | 导入角色包 |
+| `superseded` | shell | 这次请求已被之后的请求取代 | 无需处理 | — |
+| `not_connected` | shell | app 还没有连上角色渲染程序 | 等角色出现后再试 | — |
+| `connection_lost` | shell | app 与角色渲染程序的连接中断了 | 稍后重试；app 会自动重连 | — |
+| `switch_timeout` | shell | 角色渲染程序没有在限定时间内完成角色切换 | 重试；仍失败时查看日志 | 打开日志目录 |
+| `same_character` | shell | 当前已是这个角色 | 无需处理 | — |
+| `wrong_character` | shell | 桌面上载入的是另一个角色 | 查看日志里所请求角色的失败原因 | 打开日志目录 |
+| `pipe_in_use` | shell | 角色连接通道被另一个进程占用 | 退出其他正在运行的 app 后重新打开 | — |
+| `link_start_failed` | shell | app 没能建立与角色渲染程序的连接通道 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
+| `crash_loop` | shell | 这个进程在 300 秒内崩溃了 5 次，已停止自动重启 | 查看日志后重新打开 app | 打开日志目录、复制诊断信息 |
+| `op_failed` | shell | 界面要求的一项操作没有完成 | 再试一次；反复出现时复制诊断信息 | 复制诊断信息 |
+| `host_message_rejected` | shell | 角色画面发来了一条无法识别的消息，已被忽略 | 无需处理；反复出现时更新到最新版本 | 打开日志目录 |
+| `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | 复制诊断信息 |
+| `switch_failed` | shell | 角色没有切换成功 | 看提示里的原因后再切换一次 | 打开日志目录 |
+| `import_failed` | shell | 角色包没有导入成功 | 看提示里的原因，换一个完整的角色包再导入 | 导入角色包 |
+| `no_state` | agentd | 后台服务尚未就绪 | 稍后重试 | — |
+| `no_library` | agentd | 后台服务没有角色库 | 导入一个角色包 | 导入角色包 |
+| `character_changed` | agentd | 角色状态已变更 | 刷新后重试 | — |
+| `unknown_switch` | agentd | 后台服务找不到这次切换的记录 | 重新发起切换 | — |
+| `commit_failed` | agentd | 后台服务没能完成角色切换 | 查看日志后重试 | 打开日志目录 |
+| `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | 重启后台服务、复制诊断信息 |
+| `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |
+| `local_data_newer_version` | agentd | 本地数据来自更新版本的 app，当前版本无法读取 | 重置本地数据，或装回更新版本的 app | 打开数据设置 |
+| `task_already_accepted` | agentd | 这项任务已被接受，不能再继续 | 在任务页用「再派一次」重新派发 | 打开任务页 |
+| `http_4xx` | agentd | 后台服务没有接受这项请求 | 检查填写的内容后重试；反复出现时复制诊断信息 | 复制诊断信息 |
+| `http_5xx` | agentd | 后台服务处理这项请求时出错 | 稍后重试；反复出现时重启后台服务 | 重启后台服务、复制诊断信息 |
+| `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到设置里检查语音合成 | 重新测试语音服务、打开语音合成设置 |
+| `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在设置的「交流」页填好语音服务的令牌 | 打开语音合成设置 |
+| `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，已被跳过 | 在设置的「感知」页改正这条规则 | 打开排除名单 |
+| `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在设置的「感知」页重新保存排除名单 | 打开排除名单 |
+| `timeout` | agentd | 这次请求等了太久没有回应，已经超时 | 再试一次；反复出现时测试一下模型连接 | 重新测试模型连接 |
+| `auth_expired` | agentd | 对话用的模型账号登录已过期 | 在设置的「内核」页重新登录后再试 | 打开内核设置、重新测试模型连接 |
+| `rate_limited` | agentd | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
+| `network` | agentd | 连不上需要的网络服务 | 检查网络和代理设置后重试 | 打开代理设置、重新测试模型连接 |
+| `cli_exit_<n>` | agentd | 负责对话的程序意外退出了 | 再发一次；反复出现时在设置的「内核」页重新检测 | 打开内核设置、打开日志目录 |
+| `quota_exhausted` | agentd | 模型账号的可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「内核」页重新检测 | 打开内核设置 |
+| `refusal` | agentd | 模型拒绝回答这次的内容 | 换个说法再试 | — |
+| `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
+| `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「内核」页选好模型后再试 | 打开内核设置 |
+| `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步交给角色 | — |
+| `run_busy` | agentd | 角色还在处理上一件事 | 等当前回复结束，或先停下它再发 | — |
+| `runner_disconnected` | agentd | 负责对话的程序中途断开了 | 再发一次；反复出现时重启后台服务 | 重启后台服务 |
+| `runner_not_running` | agentd | 负责对话的程序没有在运行 | 在设置的「内核」页重新检测；仍不行时重启后台服务 | 打开内核设置、重启后台服务 |
+| `sdk_startup_timeout` | agentd | 负责对话的程序没有按时启动 | 在设置的「内核」页重新检测后再试 | 打开内核设置 |
+| `sdk_unavailable` | agentd | 负责对话的程序缺少需要的部分 | 在设置的「内核」页重新检测；仍不行时重新安装 | 打开内核设置 |
+| `pi_runtime_unavailable` | agentd | 内置的对话程序没能启动 | 在设置的「内核」页重新检测后再试 | 打开内核设置、打开日志目录 |
+| `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 在设置的「能力」页确认相关开关已打开后重试 | — |
+| `unknown_tool` | agentd | 角色想用一个不存在的工具 | 再发一次；反复出现时复制诊断信息 | 复制诊断信息 |
+| `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |
+| `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |
+| `helper_protocol_mismatch` | helper | 系统助手与当前 app 的版本不一致 | 重新安装 app | — |
+| `permission_denied` | helper | 系统没有授予 app 这项操作所需的权限 | 在系统设置里授权后重试 | 打开系统权限 |
+<!-- END:error-codes -->
