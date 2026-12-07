@@ -511,7 +511,7 @@ def groups(mod, component, controlled, warn):
 
 
 def block_runs(mod, component, first_index, draws, read_blob, controlled, warn):
-    """(indices sha256, runs) on the template block a component without geometry of its own draws, or None: its draw calls index
+    """(indices entry, runs) on the template block a component without geometry of its own draws, or None: its draw calls index
     its own buffer, which must equal the block, or the game's, whose ranges start at `first_index`."""
     if not controlled:return None
     ib = component.ib or {}
@@ -534,14 +534,14 @@ def block_runs(mod, component, first_index, draws, read_blob, controlled, warn):
         elif runs and runs[-1][2] == when and sum(runs[-1][:2]) == f:runs[-1] = (runs[-1][0], runs[-1][1]+count, when)
         else:runs.append((f, count, copy.deepcopy(when)))
     if len(runs) > MAX_RUNS:warn('condition_unsupported:'+component.section); runs = runs[:MAX_RUNS]
-    return hit['indices']['sha256'], runs
+    return hit['indices']['file'], runs
 
 
 def place_variants(appearance, source, items, read, put, warn):
     """(texture_variants entries, textures[] of the table, bytes stored) of `items`, (setting id, value, clone mesh, resource,
-    file, index block sha256 or None for every draw of the mesh) in table order; read(file) is its TextureBlob, put(raw) stores
-    a blob beside the source manifest. A file of fewer mip levels than its slot gets the slot's (texture_mips). A switch whose
-    variants would pass MAX_VARIANTS or MAX_VARIANT_BYTES keeps its defaults' textures."""
+    file, index block entry or None for every draw of the mesh) in table order; read(file) is its TextureBlob, put(raw, name)
+    stores bytes as an entry named like name and returns its reference. A file of fewer mip levels than its slot gets the
+    slot's (texture_mips). A switch whose variants would pass MAX_VARIANTS or MAX_VARIANT_BYTES keeps its defaults' textures."""
     placed, count, stored, size = [], 0, {}, 0
     for sid in dict.fromkeys(i[0] for i in items):
         mine, files = [], {}
@@ -549,14 +549,14 @@ def place_variants(appearance, source, items, read, put, warn):
         for _, v, mesh, resource, f, block in dict.fromkeys(i for i in items if i[0] == sid):
             try:blob = read(f)
             except ValueError:warn('variant_unplaced:'+f); continue
-            draws = [d for d in source['draws'] if d['mesh'] == mesh and (block is None or d['indices']['sha256'] == block)]
+            draws = [d for d in source['draws'] if d['mesh'] == mesh and (block is None or d['indices']['file'] == block)]
             def slots_of(ds):
                 return [r for d in ds for r in d['resources'] if r['category'] == 'separate_images' and r.get('texture') and resource in r['names']]
             spans = [(block, slots_of(draws))]
             # A variant must equal every slot it covers; slots of one mesh whose mip counts differ take one variant per index block.
             if block is None and len({r['texture']['mip_count'] for r in spans[0][1]}) > 1:
-                spans = [(b, s) for b in dict.fromkeys(d['indices']['sha256'] for d in draws)
-                         if (s := slots_of([d for d in draws if d['indices']['sha256'] == b]))]
+                spans = [(b, s) for b in dict.fromkeys(d['indices']['file'] for d in draws)
+                         if (s := slots_of([d for d in draws if d['indices']['file'] == b]))]
             for at, slots in spans:
                 levels = slots[0]['texture']['mip_count'] if slots else 0
                 mips = texture_mips.chain(blob.rd_format_name, blob.width, blob.height, levels) \
@@ -579,11 +579,13 @@ def place_variants(appearance, source, items, read, put, warn):
     entries, textures = [], {}
     for sid, mine in placed:
         for v, mesh, resource, f, spec, names, block in mine:
-            variant = '/'.join((appearance, mesh.split('/', 1)[-1], *([block[:12]] if block else []), resource, sid, str(v)))
-            entries.append(dict(id=variant, mesh=mesh, **(dict(indices_sha256=block) if block else {}), resource_names=list(names),
-                                **put(blobs[f].data), texture=spec))
+            # A block's part of the id is its entry's last name without the extension (<mesh>.indices-2).
+            variant = '/'.join((appearance, mesh.split('/', 1)[-1], *([PurePosixPath(block).stem] if block else []), resource, sid, str(v)))
+            entries.append(dict(id=variant, mesh=mesh, **(dict(indices=block) if block else {}), resource_names=list(names),
+                                **put(blobs[f].data, 'outfits/%s/variants/%s.tex' % (appearance, variant.split('/', 1)[1].replace('/', '.'))),
+                                texture=spec))
             textures.setdefault((mesh, block, resource), []).append(dict(variant=variant, when={sid: [v]}))
-    return entries, [dict(mesh=m, **(dict(indices_sha256=b) if b else {}), resource=r, variants=v) for (m, b, r), v in textures.items()], size
+    return entries, [dict(mesh=m, **(dict(indices=b) if b else {}), resource=r, variants=v) for (m, b, r), v in textures.items()], size
 
 
 def category(setting, segments):

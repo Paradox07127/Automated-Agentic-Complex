@@ -7,11 +7,13 @@ Standard library and agentd only: this module ships in the app's content.
 """
 import array
 import copy
-import hashlib
 from dataclasses import dataclass, field
 
 from character import pack_rows
 
+# The names of a mesh's vertex streams by Unity source_channel, as the package converter gives them (pack_v2.CHANNELS).
+CHANNELS = {0: 'position', 1: 'normal', 2: 'tangent', 3: 'color', **{4+i: 'uv%d' % i for i in range(8)}, 12: 'blendweight', 13: 'blendindices'}
+MOD_SETTINGS = 'interaction/mod-settings.json'
 # DXGI_FORMAT values of a DDS DX10 header -> the renderer's rd_format_name.
 DXGI_FORMATS = {98: 'BC7_UNORM_BLOCK', 99: 'BC7_SRGB_BLOCK', 83: 'BC5_UNORM_BLOCK', 95: 'BC6H_UFLOAT_BLOCK',
                 77: 'BC3_UNORM_BLOCK', 78: 'BC3_SRGB_BLOCK', 28: 'R8G8B8A8_UNORM', 29: 'R8G8B8A8_SRGB'}
@@ -60,7 +62,7 @@ class SegmentGroup:
 
 @dataclass
 class GeometryReplacement:
-    """Mod geometry for the draws of `mesh` whose indices blob has sha256 `submesh`, the clone's other submeshes keeping theirs."""
+    """Mod geometry for the draws of `mesh` whose indices are the entry `submesh`, the clone's other submeshes keeping theirs."""
     mesh: str
     # None replaces every draw of the mesh, as a MeshReplacement does.
     submesh: str | None
@@ -79,24 +81,36 @@ def srgb(texture):
     return texture['storage_color_space_raw'] == 1
 
 
+def entries(name):
+    """The entry name prefix of the bytes of clone mesh `name` (outfit:<appearance id>/<mesh>): outfits/<appearance id>/<mesh>."""
+    return 'outfits/'+name.split(':', 1)[1]
+
+
+def texture_entry(name, resource):
+    """The entry name of a texture clone mesh `name` samples as `resource`: outfits/<appearance id>/<texture name>.tex."""
+    return '%s/%s.tex' % (entries(name).rsplit('/', 1)[0], resource['texture'].get('name') or resource['names'][0])
+
+
 def clone_draw(template, name, vertex_count, channels, indices, index_bytes, textures, put):
-    """(the template draw with these bytes under mesh `name`, the set:binding slots of its replaced textures)."""
+    """(the template draw with these bytes under mesh `name`, the set:binding slots of its replaced textures). put(raw, name,
+    like) stores bytes as an entry named like `name`, the entry of reference `like` when that holds them; returns its reference."""
     if index_bytes not in (2, 4):raise ValueError('index_format')
-    new = copy.deepcopy(template); new['mesh'] = name
-    new.update(vertex_count=vertex_count, index_count=len(indices)//index_bytes, index_component_bytes=index_bytes, indices=put(indices))
+    new = copy.deepcopy(template); new['mesh'] = name; base = entries(name)
+    new.update(vertex_count=vertex_count, index_count=len(indices)//index_bytes, index_component_bytes=index_bytes,
+               indices=put(indices, '%s.indices.idx%d' % (base, 8*index_bytes), template['indices']))
     for attribute in new['attributes']:
         c = attribute['source_channel']
         if c not in channels:raise ValueError(f'missing_channel:{c}')
         raw = channels[c]
         if len(raw) != attribute['stride']*vertex_count:raise ValueError(f'channel_size:{c}')
-        attribute.update(put(raw))
+        attribute.update(put(raw, '%s.%s.bin' % (base, CHANNELS.get(c, 'channel%d' % c)), attribute))
     replaced = []
     for resource in new['resources']:
         hits = [k for n in resource['names'] for k in ((template.get('material'), n), n) if k in textures]
         if resource['category'] != 'separate_images' or not hits:continue
         blob = textures[hits[0]]
         if blob.rd_format_name not in TEXTURE_FORMATS:raise ValueError('unsupported_texture_format')
-        resource.update(put(blob.data))
+        resource.update(put(blob.data, texture_entry(name, resource), resource))
         resource['texture'].update(width=blob.width, height=blob.height, mip_count=len(blob.mips), rd_format_name=blob.rd_format_name, mips=copy.deepcopy(blob.mips))
         replaced.append(f"separate_images:{resource['set']}:{resource['binding']}")
     return new, replaced
@@ -141,14 +155,16 @@ def shift_indices(raw, width, offset, vertex_count):
     return out.tobytes(), out.itemsize
 
 
-def grow_skin(resources, bones, extra, put):
-    """Give each `_VertexSkinMatrices` record of `bones` (a 48-byte header row, then one or two rows a bone) `extra` more bones."""
+def grow_skin(resources, bones, extra, put, read_blob, name):
+    """Give each `_VertexSkinMatrices` record of `bones` (a 48-byte header row, then one or two rows a bone) `extra` more bones,
+    stored as an entry named after clone mesh `name`."""
     for r in resources:
         if not extra or '_VertexSkinMatrices' not in r['names'] or not r.get('file'):continue
-        per, left = divmod(r['byte_count']//48-1, bones)
-        if r['byte_count'] % 48 or left or per not in (1, 2):raise ValueError('skin_matrices_layout')
+        size = len(read_blob(r))
+        per, left = divmod(size//48-1, bones)
+        if size % 48 or left or per not in (1, 2):raise ValueError('skin_matrices_layout')
         # The host writes every row each frame, so only the size counts.
-        r.update(put(bytes(48*(1+per*(bones+extra)))))
+        r.update(put(bytes(48*(1+per*(bones+extra))), entries(name)+'.VertexSkinMatrices.bin'))
 
 
 def remap_bones(raw, remap):
@@ -163,11 +179,12 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
     `replacement` is a list of GeometryReplacements of the mesh, each for its own submesh (or one for every draw); the clone holds
     their vertices one after another, then the template's when a draw is left that none of them replaces, which keeps its template
     indices and takes `textures`. A single GeometryReplacement, or a MeshReplacement for one group on every draw, stands for a list
-    of it; `mesh` names the mesh of an empty list. `put(raw)` stores a blob beside the source manifest and `put_graph(raw)` one
-    beside the frame graph; without `put_graph` the atlas entries only reuse blobs the graph holds and keep their template's
-    textures. `read_blob(ref)` reads a source blob. Each extra bone must be in `rig_ids`; one that several replacements append
-    gets one palette index. A group with `draws` is drawn by clones of that mesh's draws a pass draws (SegmentGroup.draws). The
-    result's `blocks` holds, per replacement, the indices sha256 of each group's draws."""
+    of it; `mesh` names the mesh of an empty list. `put(raw, name, like)` stores the bytes of a source draw (clone_draw) and
+    `put_graph` those of a frame graph geometry entry; without `put_graph` the atlas entries only reuse entries their templates
+    name and keep their template's textures. `read_blob(ref)` reads the entry a reference names. Each extra bone must be in
+    `rig_ids`; one that several replacements append gets one palette index. A group with `draws` is drawn by clones of that
+    mesh's draws a pass draws (SegmentGroup.draws). The result's `blocks` holds, per replacement, the indices entry of each
+    group's draws."""
     if isinstance(replacement, MeshReplacement):
         replacement = GeometryReplacement(replacement.mesh, None, replacement.vertex_count, replacement.channels,
                                           [SegmentGroup(replacement.indices, replacement.index_bytes, replacement.textures)])
@@ -178,7 +195,7 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
     if not templates or any(r.mesh != mesh for r in replacements):raise ValueError('absent_template_mesh')
     submeshes = [r.submesh for r in replacements]
     if len(set(submeshes)) < len(submeshes) or (None in submeshes and len(submeshes) > 1):raise ValueError('duplicate_submesh')
-    def owner(d):return next((k for k, r in enumerate(replacements) if r.submesh is None or d['indices']['sha256'] == r.submesh), None)
+    def owner(d):return next((k for k, r in enumerate(replacements) if r.submesh is None or d['indices']['file'] == r.submesh), None)
     if any(not any(owner(draws[t]) == k for t in templates) for k in range(len(replacements))):raise ValueError('absent_template_submesh')
     [entry] = [m for m in palette['meshes'] if m['mesh'] == mesh]
     bones = len(entry['bones'])
@@ -216,7 +233,7 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
         if k is not None:
             return [(*shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures, g.condition, g.runs, (k, i))
                     for i, g in enumerate(replacements[k].groups) if g.draws is None]
-        key = d['indices']['sha256']
+        key = d['indices']['file']
         if key not in shifted:
             raw = read_blob(d['indices'])
             shifted[key] = shift_indices(raw, d['index_component_bytes'], mod_vertices, total) if mod_vertices else (raw, d['index_component_bytes'])
@@ -232,29 +249,26 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
                 template, slots = lend(draws[t], draws[lender])
                 new, replaced = clone_draw(template, name, total, channels, *shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures, put)
                 clones.append((t, new, replaced+slots, g.condition, g.runs, (k, i), lender))
-    known = {r['sha256']: r for p in graph['passes'] for e in p.get('geometry', [])
-             for r in [e['indices'], *e['attributes'], *e['resources']] if r.get('file')}
-    def graph_put(raw):
-        h = hashlib.sha256(raw).hexdigest()
-        if h in known:return {k: known[h][k] for k in ('file', 'sha256', 'byte_count')}
-        if put_graph is None:raise ValueError('graph_store_missing')
-        return put_graph(raw)
+    def graph_put(raw, file, like=None):
+        if put_graph is not None:return put_graph(raw, file, like)
+        if like is not None and read_blob(like) == raw:return dict(file=like['file'])
+        raise ValueError('graph_store_missing')
     casters = []
     for p in graph['passes']:
         for e in [e for e in p.get('geometry', []) if e['mesh'] == mesh]:
             for indices, width, bound, *_ in parts(e):
                 new, _ = clone_draw(e, name, total, channels, indices, width, bound if put_graph else {}, graph_put)
-                grow_skin(new['resources'], bones, len(extra), graph_put); casters.append((p, new))
+                grow_skin(new['resources'], bones, len(extra), graph_put, read_blob, name); casters.append((p, new))
     added, segments, blocks = [], [], {}
     for t, new, replaced, condition, runs, group, lender in clones:
-        grow_skin(new['resources'], bones, len(extra), put)
+        grow_skin(new['resources'], bones, len(extra), put, read_blob, name)
         n = len(draws); draws.append(new); added.append(n)
-        block = new['indices']['sha256']
+        block = new['indices']['file']
         if group is not None:blocks[group] = block
-        if block not in {s['indices_sha256'] for s in segments}:
+        if block not in {s['indices'] for s in segments}:
             if condition is not None:
-                segments.append(dict(mesh=name, indices_sha256=block, first=0, count=new['index_count'], visible_when=copy.deepcopy(condition)))
-            segments += [dict(mesh=name, indices_sha256=block, first=f, count=c, visible_when=copy.deepcopy(w)) for f, c, w in runs]
+                segments.append(dict(mesh=name, indices=block, first=0, count=new['index_count'], visible_when=copy.deepcopy(condition)))
+            segments += [dict(mesh=name, indices=block, first=f, count=c, visible_when=copy.deepcopy(w)) for f, c, w in runs]
         for schedule in graph['passes']:
             if t not in schedule.get('draws', []):continue
             # A valid pass is already in frame order, so the clone goes after every draw that sorts before it.
@@ -273,7 +287,7 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
                 copies = [o for o in copies if not set(o['resource']['names'][:1]) & set(MESH_RESOURCES)]+[
                     dict(copy.deepcopy(o), draw_index=n, resource=lent(slots[o['resource']['names'][0]], o['resource'])) for o in inputs[key]
                     if o['draw_index'] == lender and set(o['resource']['names'][:1]) & set(slots)]
-            if key == 'overrides':grow_skin([o['resource'] for o in copies], bones, len(extra), graph_put)
+            if key == 'overrides':grow_skin([o['resource'] for o in copies], bones, len(extra), graph_put, read_blob, name)
             inputs[key] += copies
     atlas = {}
     for p, new in casters:
@@ -345,7 +359,7 @@ def remove_appearance(source, graph, palette, pack, appearance_id, mod_settings=
     if mod_settings is not None:
         mod_settings['appearances'].pop(appearance_id, None); state = 'kept'
         if not mod_settings['appearances']:
-            pack['interaction']['data'] = [dict(file=x) for x in pack_rows.names(pack, 'interaction') if x != 'mod-settings.json']; state = 'removed'
+            pack['interaction']['data'] = [dict(file=x) for x in pack_rows.names(pack, 'interaction') if x != MOD_SETTINGS]; state = 'removed'
     return dict(appearance=appearance_id, meshes=meshes, draws=removed, atlas=atlas, texture_variants=variants, mod_settings=state)
 
 
@@ -415,7 +429,7 @@ def graft_appearance(source, graph, palette, pack, old, appearance_id, mod_setti
     if entry is not None:
         if mod_settings is None:
             mod_settings = dict(schema=old_settings['schema'], appearances={})
-            pack['interaction']['data'].append(dict(file='mod-settings.json'))
+            pack['interaction']['data'].append(dict(file=MOD_SETTINGS))
         mod_settings['appearances'][appearance_id] = copy.deepcopy(entry)
     return dict(appearance=appearance_id, meshes=[m['mesh'] for m in clones], draws=list(index.values()), atlas=atlas,
                 texture_variants=[v['id'] for v in variants], mod_settings=mod_settings)

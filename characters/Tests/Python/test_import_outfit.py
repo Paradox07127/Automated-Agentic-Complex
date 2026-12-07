@@ -26,5 +26,11 @@ class ImportOutfitTests(unittest.TestCase):
                     if n < lanes*3:self.assertEqual(efmi_geometry.crc32c(data, seed), reference(data, seed))
 
 
+    def test_mod_folder_imported_once(self):
+        pack = dict(appearances=[dict(id='mod_ink', source=dict(folder='Ink'))])
+        with self.assertRaisesRegex(ValueError, 'duplicate_appearance'):import_outfit.new_appearance(pack, 'Ink', 'efmi', None, 'Ink')
+        self.assertEqual(import_outfit.new_appearance(pack, 'Ink 2', 'efmi', None, 'ink')['id'], 'mod_ink-2')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -115,7 +115,7 @@ def main():
             stripped = imported(package)
             if stripped:
                 with tempfile.TemporaryDirectory(prefix="endfield-export-") as temporary:
-                    export_package(strip(package, Path(temporary) / "overlay", stripped, local=False), args.output)
+                    export_package(strip(package, Path(temporary) / "overlay", stripped), args.output)
             else: export_package(package, args.output)
             result = dict(file=str(args.output), stripped_appearances=stripped)
         else:

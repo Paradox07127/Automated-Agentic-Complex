@@ -6,15 +6,17 @@ program, state and sampler they draw with is already in the table, so this copie
 the game's SPIR-V again: a clone's draw takes the template draw's programs, layout, states and samplers, and its own vertex
 buffers, indices, textures and dynamic address defaults; its palette mesh gets a mesh record and bone records, the new
 appearance an appearance record, and every mesh's appearance gate follows the palette. Each variant texture gets a Texture
-row, found by its blob's SHA-256. drop takes an imported appearance out again; prune then drops the texture rows and blobs
-nothing uses.
+row, found by its blob's file, the variant's entry. drop takes an imported appearance out again; prune then drops the texture
+rows and blobs nothing uses.
+
+A blob record names a package entry holding its bytes as they are: the entry a manifest or graph reference names, or one that
+put(raw, name) stores for bytes no reference holds (an appearance gate, a uniform block cut to its size).
 """
-import hashlib
 import struct
 
 import package_format as fmt
 
-E, NONE, OWN = fmt.ENUMS, fmt.NONE, 'vulkan/blobs/'
+E, NONE = fmt.ENUMS, fmt.NONE
 INDEX_FORMAT = {2: 57, 4: 42}
 # DXGI values of the texture encodings an outfit can carry (windows_package.py FORMATS).
 TEXTURE_FORMAT = {'BC1_RGB_UNORM_BLOCK': 71, 'BC1_RGBA_UNORM_BLOCK': 71, 'BC1_RGB_SRGB_BLOCK': 72, 'BC1_RGBA_SRGB_BLOCK': 72, 'BC3_UNORM_BLOCK': 77,
@@ -29,9 +31,6 @@ class Failure(ValueError):pass
 
 def need(ok, message):
     if not ok:raise Failure('vulkan_outfit: '+message)
-
-
-def sha(data):return hashlib.sha256(data).hexdigest()
 
 
 def rkey(r):return '%s:%s:%s' % (r.get('category'), r.get('set'), r.get('binding'))
@@ -77,17 +76,27 @@ def texture_rows(spec, data):
     return dxgi, out
 
 
+def text(strings, offset):return None if offset == NONE else bytes(strings[offset:strings.index(b'\0', offset)]).decode()
+
+
+def blob_names(data):
+    """The entry name of each blob record of frame table `data`."""
+    _, t = read_table(data)
+    return {text(t['strings'], b['file']) for b in t['blobs']}
+
+
 class Table:
-    def __init__(self, data, character_dir, read):
-        self.header, self.t = read_table(data); self.dir = character_dir; self.read = read
-        self.blob_index = {b['sha256'].hex(): i for i, b in enumerate(self.t['blobs'])}
+    def __init__(self, data, read, put):
+        """read(ref) returns the bytes of the entry a reference {file} names; put(raw, name) stores bytes no entry holds and
+        returns their reference."""
+        self.header, self.t = read_table(data); self.read, self.put = read, put
         self.string_index = {}; at = 0; s = self.t['strings']
         while at < len(s):
             end = s.index(b'\0', at); self.string_index.setdefault(s[at:end].decode(), at); at = end+1
-        self.written = {}
+        self.blob_index = {}
+        for i, b in enumerate(self.t['blobs']):self.blob_index.setdefault(self.text(b['file']), i)
 
-    def text(self, offset):
-        s = self.t['strings']; return None if offset == NONE else s[offset:s.index(b'\0', offset)].decode()
+    def text(self, offset):return text(self.t['strings'], offset)
 
     def string(self, value):
         if value is None:return NONE
@@ -96,22 +105,21 @@ class Table:
 
     def add(self, table, record):fmt.table_struct(table).pack(record); self.t[table].append(record); return len(self.t[table])-1
 
-    def blob(self, data):
-        """The blob record of `data`: a file of the character directory with its bytes, else vulkan/blobs/<sha256>."""
-        digest = sha(data)
-        if digest not in self.blob_index:
-            name = next((n for n in ('source/Files/%s.bytes' % digest, 'graph/Files/%s.bytes' % digest)
-                         if (self.dir/n).is_file() and (self.dir/n).stat().st_size == len(data)), None)
-            if name is None:name = OWN+digest; self.written[digest] = data
-            self.blob_index[digest] = self.add('blobs', dict(sha256=bytes.fromhex(digest), size=len(data), file=self.string(name)))
-        return self.blob_index[digest]
+    def blob(self, data, name):
+        """The blob record of the entry `name`, which holds `data`."""
+        if name not in self.blob_index:self.blob_index[name] = self.add('blobs', dict(size=len(data), file=self.string(name)))
+        return self.blob_index[name]
 
-    def blob_sha(self, index):return self.t['blobs'][index]['sha256'].hex()
+    def new_blob(self, data, name):
+        """The blob record of `data`, which no reference names: put stores it as `name` or a name like it."""
+        return self.blob(data, self.put(data, name)['file'])
 
-    def texture(self, resource, store):
+    def blob_file(self, index):return self.text(self.t['blobs'][index]['file'])
+
+    def texture(self, resource):
         """A Texture row for a source image resource, shared with a row of the same blob and format."""
-        spec, data = resource['texture'], self.read(resource, store)
-        dxgi, subresources = texture_rows(spec, data); blob = self.blob(data)
+        spec, data = resource['texture'], self.read(resource)
+        dxgi, subresources = texture_rows(spec, data); blob = self.blob(data, resource['file'])
         for i, x in enumerate(self.t['textures']):
             if x['blob'] == blob and x['format'] == dxgi and (x['width'], x['height'], x['mip_count']) == (spec['width'], spec['height'], spec['mip_count']):return i
         first = len(self.t['subresources'])
@@ -126,7 +134,7 @@ def draw_addresses(t, draw):
             if b['source'] == E['BindingSource']['dynamic']]
 
 
-def clone_draw(t, draw, index, old, new, store, overrides, mesh):
+def clone_draw(t, draw, index, old, new, overrides, mesh):
     """A copy of frame table draw `draw` (drawing geometry `old`) that draws geometry `new`, as kind index `index` of its pass."""
     resources = {rkey(r): r for r in new['resources']}; template = {rkey(r): r for r in old['resources']}
     layout = t.t['input_layouts'][draw['input_layout']]
@@ -135,10 +143,10 @@ def clone_draw(t, draw, index, old, new, store, overrides, mesh):
     for slot in range(draw['vertex_buffer_count']):
         element = next(e for e in elements if e['input_slot'] == slot); a = attributes.get(element['location'])
         need(a is not None, '%s draws no attribute at location %d' % (mesh, element['location']))
-        vb = t.t['vertex_buffers'][draw['first_vertex_buffer']+slot]; data = t.read(a, store)
+        vb = t.t['vertex_buffers'][draw['first_vertex_buffer']+slot]; data = t.read(a)
         need(a['stride'] == vb['stride'] and len(data) == a['stride']*new['vertex_count'], '%s location %d: vertex layout differs from its template' % (mesh, element['location']))
-        t.add('vertex_buffers', dict(blob=t.blob(data), stride=a['stride'], byte_count=len(data)))
-    width, count = new['index_component_bytes'], new['index_count']; indices = t.read(new['indices'], store)
+        t.add('vertex_buffers', dict(blob=t.blob(data, a['file']), stride=a['stride'], byte_count=len(data)))
+    width, count = new['index_component_bytes'], new['index_count']; indices = t.read(new['indices'])
     need(width in INDEX_FORMAT and count > 0 and count % 3 == 0 and len(indices) == width*count, '%s: invalid index stream' % mesh)
     moved, first_binding = {}, len(t.t['bindings'])
     for b in t.t['bindings'][draw['first_binding']:draw['first_binding']+draw['binding_count']]:
@@ -146,36 +154,39 @@ def clone_draw(t, draw, index, old, new, store, overrides, mesh):
                             'separate_images', b['set'], b['binding'])
         record = dict(b)
         if b['source'] == E['BindingSource']['texture'] and key in template and key in resources:
-            if t.blob_sha(t.t['textures'][b['index']]['blob']) == template[key].get('sha256') and resources[key].get('sha256') != template[key].get('sha256'):
-                record['index'] = t.texture(resources[key], store)
+            if t.blob_file(t.t['textures'][b['index']]['blob']) == template[key].get('file') and resources[key].get('file') != template[key].get('file'):
+                record['index'] = t.texture(resources[key])
         elif b['source'] == E['BindingSource']['dynamic']:
             if b['index'] not in moved:
                 a = dict(t.t['dynamic_addresses'][b['index']], draw_index=index, mesh=t.string(mesh))
                 source = overrides.get(key) or resources.get(key)
                 if source is not None:
-                    data = t.read(source, overrides.get(key) and 'graph' or store)
-                    if a['category'] == E['Category']['ubos']:need(len(data) >= a['byte_count'], '%s %s: short uniform block' % (mesh, key)); data = data[:a['byte_count']]
+                    data = t.read(source)
+                    if a['category'] == E['Category']['ubos']:need(len(data) >= a['byte_count'], '%s %s: short uniform block' % (mesh, key))
                     else:a.update(byte_count=len(data), byte_width=len(data))
-                    a['default_blob'] = t.blob(data)
+                    if len(data) > a['byte_count']:
+                        a['default_blob'] = t.new_blob(data[:a['byte_count']], 'vulkan/meshes/%s/%s.bin' % (mesh, t.text(a['name']) or key))
+                    else:a['default_blob'] = t.blob(data, source['file'])
                 moved[b['index']] = t.add('dynamic_addresses', a)
             record['index'] = moved[b['index']]
         t.add('bindings', record)
-    return dict(draw, first_vertex_buffer=first_vb, index_blob=t.blob(indices), index_format=INDEX_FORMAT[width], index_count=count,
+    return dict(draw, first_vertex_buffer=first_vb, index_blob=t.blob(indices, new['indices']['file']), index_format=INDEX_FORMAT[width], index_count=count,
                 vertex_count=new['vertex_count'], mesh=t.string(mesh), first_binding=first_binding)
 
 
 def template_of(candidates, new, label):
     """The template draw of clone geometry `new`: a draw of the same mesh, material and programs, the same indices when one has them."""
     same = [(i, g) for i, g in candidates if g.get('material') == new.get('material') and
-            [s['source_spirv_sha256'] for s in g.get('stages') or []] == [s['source_spirv_sha256'] for s in new.get('stages') or []]]
+            [s['program'] for s in g.get('stages') or []] == [s['program'] for s in new.get('stages') or []]]
     need(same, '%s has no template draw in the frame table' % label)
-    return next(((i, g) for i, g in same if g['indices']['sha256'] == new['indices']['sha256']), same[0])
+    return next(((i, g) for i, g in same if g['indices']['file'] == new['indices']['file']), same[0])
 
 
-def extend(character_dir, data, manifest, graph, palette, pack, rig, read):
-    """The bytes of frame table `data` with the clones, appearances, texture variants and cutout masks the import added, and
-    {sha256: bytes} of the blobs to write under vulkan/blobs/. read(ref, 'source' | 'graph') returns a blob's bytes."""
-    t = Table(data, character_dir, read); draws, passes = t.t['draws'], t.t['passes']; K = E['DrawKind']
+def extend(data, manifest, graph, palette, pack, rig, read, put):
+    """The bytes of frame table `data` with the clones, appearances, texture variants and cutout masks the import added.
+    read(ref) returns the bytes of the entry a reference {file} names; put(raw, name) stores bytes no entry holds as the entry
+    `name` or a name like it and returns their reference {file}."""
+    t = Table(data, read, put); draws, passes = t.t['draws'], t.t['passes']; K = E['DrawKind']
     mesh_of = {i: d['mesh'] for i, d in enumerate(manifest['draws'])}
     by_pass = []
     for pi, p in enumerate(passes):
@@ -201,26 +212,24 @@ def extend(character_dir, data, manifest, graph, palette, pack, rig, read):
             # A group drawn with another mesh's draws (outfit_compose.lend) finds its template among that mesh's; its own mesh's come first.
             candidates = sorted(((s, manifest['draws'][s]) for s in source), key=lambda c: mesh_of.get(c[0]) != template_mesh)
             s, old = template_of(candidates, new, new['mesh'])
-            order.append(dict(clone_draw(t, source[s], d, old, new, 'source', overrides.get(d, {}), new['mesh']), source_draw=d))
+            order.append(dict(clone_draw(t, source[s], d, old, new, overrides.get(d, {}), new['mesh']), source_draw=d))
         geometry = p.get('geometry') or []
         for j, g in enumerate(geometry):
             if j in aux:order.append(aux[j]); continue
             if not g['mesh'].startswith('outfit:') or g['mesh'] in known:continue
             template_mesh = g['mesh'].split('/', 1)[1]
             i, old = template_of([(i, geometry[i]) for i in aux if geometry[i]['mesh'] == template_mesh], g, g['mesh'])
-            order.append(clone_draw(t, aux[i], j, old, g, 'graph', {}, g['mesh']))
+            order.append(clone_draw(t, aux[i], j, old, g, {}, g['mesh']))
         need(sum(d['mesh'] in known for d in [manifest['draws'][x] for x in p.get('draws') or [] if x in source]) == len(source)
              and all(j < len(geometry) for j in aux), 'pass %s: the frame graph no longer lists every draw of the frame table' % p['id'])
         rebuilt.append(order+other)
     t.t['draws'] = []
     for p, order in zip(passes, rebuilt):p.update(first_draw=len(t.t['draws']), draw_count=len(order)); t.t['draws'] += order
     actors(t, palette, pack, rig)
-    for v in manifest.get('texture_variants') or []:t.texture(v, 'source')
+    for v in manifest.get('texture_variants') or []:t.texture(v)
     for d in manifest['draws']:
-        if 'cutout' in d:t.texture(d['cutout'], 'source')
-    # No reader checks these two header digests.
-    t.header.update(manifest_sha256=bytes(32), scene_sha256=bytes(32))
-    return write_table(t.header, t.t), t.written
+        if 'cutout' in d:t.texture(d['cutout'])
+    return write_table(t.header, t.t)
 
 
 def drop(data, appearance, removed, geometry):
@@ -272,11 +281,11 @@ def drop(data, appearance, removed, geometry):
 
 def prune(data, manifest):
     """The bytes of frame table `data` without the texture rows and blobs nothing uses. A texture row is used when a draw binds it,
-    a pass reads it or a texture variant or cutout of `manifest` names its blob (the renderer finds those by SHA-256)."""
+    a pass reads it or a texture variant or cutout of `manifest` names its blob's file (the renderer finds those by it)."""
     header, t = read_table(data); B, R = E['BindingSource'], E['ReadSource']
-    named = {v['sha256'] for v in manifest.get('texture_variants') or []} | {d['cutout']['sha256'] for d in manifest['draws'] if 'cutout' in d}
+    named = {v['file'] for v in manifest.get('texture_variants') or []} | {d['cutout']['file'] for d in manifest['draws'] if 'cutout' in d}
     rows = sorted({b['index'] for b in t['bindings'] if b['source'] == B['texture']} | {r['index'] for r in t['pass_reads'] if r['source'] == R['texture']}
-                  | {i for i, x in enumerate(t['textures']) if t['blobs'][x['blob']]['sha256'].hex() in named})
+                  | {i for i, x in enumerate(t['textures']) if text(t['strings'], t['blobs'][x['blob']]['file']) in named})
     row, textures, subresources = {old: new for new, old in enumerate(rows)}, [], []
     for old in rows:
         x = t['textures'][old]; textures.append(dict(x, first_subresource=len(subresources)))
@@ -311,7 +320,8 @@ def actors(t, palette, pack, rig):
     sources = {n['source_id']: n['index'] for n in rig['nodes'] if n.get('source_id')}
     def gate(r, m):
         worn = None if m.get('appearances') is None else b''.join(struct.pack('<I', ai) for ai, a in enumerate(looks) if a in m['appearances'])
-        r['oracle_blob'] = NONE if worn is None else t.blob(worn)
+        if worn is None or r['oracle_blob'] == NONE or t.read(dict(file=t.blob_file(r['oracle_blob']))) != worn:
+            r['oracle_blob'] = NONE if worn is None else t.new_blob(worn, 'vulkan/actor/mesh/%s.appearances' % m['mesh'])
         r['flags'] = r['flags'] & ~F['appearance_gate'] | (0 if worn is None else F['appearance_gate'])
     for m in palette['meshes']:
         if m['mesh'] in meshes:gate(meshes[m['mesh']], m); continue
