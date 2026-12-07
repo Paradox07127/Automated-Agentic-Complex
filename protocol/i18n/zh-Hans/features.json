@@ -117,6 +117,20 @@
     "wait": {
       "label": "已等待 {{duration}}，{{level}}/3 格",
       "text": "等了 {{duration}}"
+    },
+    "receiptText": {
+      "allowed": "已允许",
+      "approved": "已批准",
+      "approvedSession": "已批准（本会话同类操作）",
+      "answeredAllow": "已回答：允许",
+      "answeredAllowChat": "已回答：本对话都允许",
+      "denied": "已拒绝",
+      "answeredDeny": "已回答：拒绝",
+      "cancelledRequest": "已取消这个请求",
+      "expired": "已过期",
+      "elsewhere": "已在别处处理",
+      "elsewhereOther": "已在其他位置处理",
+      "cancelledAsk": "已取消这次提问"
     }
   },
   "delivery": {

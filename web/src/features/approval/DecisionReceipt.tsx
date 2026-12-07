@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
 import { Btn } from '../../ui';
 import type { ApprovalOutcome } from './ApprovalCard';
-import { expiredNote, type ApprovalOrigin } from './approvalView';
+import { expiredNote, receiptText, type ApprovalOrigin } from './approvalView';
 import styles from './DecisionReceipt.module.css';
 
 /** 决定回执：已批准 / 已拒绝 / 已超时写后果加「去终端」/ 没送达 / 被别处处理「已在终端批准 · hh:mm」。 */
@@ -21,7 +21,7 @@ export function DecisionReceipt({ outcome, agent, onGoTerminal, origin }: Decisi
   const { t } = useTranslation('features');
   const { kind } = outcome;
   const hook = origin === 'hook';
-  const label = kind === 'expired' && hook ? t('approval.receipt.expiredHook') : kind === 'failed' || kind === 'expired' ? t(`approval.receipt.${kind}`) : (outcome.text ?? t(`approval.receipt.${kind}`));
+  const label = kind === 'expired' && hook ? t('approval.receipt.expiredHook') : kind === 'failed' || kind === 'expired' ? t(`approval.receipt.${kind}`) : (outcome.text != null ? receiptText(outcome.text) : t(`approval.receipt.${kind}`));
   return (
     <div data-stub="DecisionReceipt" className={styles.root} data-kind={kind} role="status">
       <div className={styles.line}>

@@ -1,6 +1,6 @@
 // One view of a stack approval, whether the broker (`/approvals`) or a role exact-call approval (`/agent/interactions` kind approval) asked.
 import { AGENT_NAME, type Approval, type ApprovalDispatch, type ApprovalOutcome, type Question, type StackCard } from '../../domain';
-import i18next from '../../i18n';
+import i18next, { tKey } from '../../i18n';
 import { CANCEL_RECEIPT, type CardAction } from '../../surfaces/stack/actions';
 import { labelTable } from '../labelTable';
 // agentd's Chinese option labels (interactions.py APPROVAL_OPTIONS, accepted in any reply language) and the shell's receipts:
@@ -59,6 +59,16 @@ const RECEIPT_OUTCOME: Record<string, ApprovalOutcome['kind']> = {
   ...(PROTOCOL.receipts as Record<string, ApprovalOutcome['kind']>),
   [CANCEL_RECEIPT]: 'denied',
 };
+
+/** The receipt words above by their key in `approval.receiptText`. */
+/** The receipt words above by their key in `approval.receiptText`. */
+const RECEIPT_TEXT: Record<string, string> = { ...PROTOCOL.receiptText, [CANCEL_RECEIPT]: 'cancelledAsk' };
+
+/** A receipt in the display language; a reason agentd wrote in its own words stays as written. */
+export function receiptText(text: string): string {
+  const key = RECEIPT_TEXT[text];
+  return key ? tKey(`features:approval.receiptText.${key}`) : text;
+}
 
 function outcomeOfReceipt(receipt: string | undefined, at: number): ApprovalOutcome | null {
   const kind = receipt == null ? undefined : RECEIPT_OUTCOME[receipt];

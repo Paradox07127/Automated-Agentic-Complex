@@ -117,6 +117,20 @@
     "wait": {
       "label": "{{duration}} 待機中、{{level}}/3",
       "text": "{{duration}} 待機"
+    },
+    "receiptText": {
+      "allowed": "許可済み",
+      "approved": "承認済み",
+      "approvedSession": "承認済み（このセッションの同種の操作）",
+      "answeredAllow": "回答済み：許可",
+      "answeredAllowChat": "回答済み：この会話ではすべて許可",
+      "denied": "拒否済み",
+      "answeredDeny": "回答済み：拒否",
+      "cancelledRequest": "このリクエストを取り消しました",
+      "expired": "期限切れ",
+      "elsewhere": "別の場所で処理済み",
+      "elsewhereOther": "別の場所で処理済み",
+      "cancelledAsk": "この質問を取り消しました"
     }
   },
   "delivery": {
