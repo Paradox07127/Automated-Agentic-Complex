@@ -108,12 +108,30 @@
   },
   "process": {
     "service": {
-      "tts": { "name": "リップシンクインターフェース", "sub": "リップシンクインターフェースに接続" },
-      "tts_api": { "name": "GPT-SoVITS インターフェース", "sub": "GPT-SoVITS インターフェースに接続" },
-      "tts_openai": { "name": "OpenAI 互換インターフェース", "sub": "OpenAI 互換インターフェースに接続" },
-      "motion": { "name": "モーションサービス", "sub": "モーション生成サービスに接続" },
-      "mocap": { "name": "モーキャプサービス", "sub": "動画モーションキャプチャサービスに接続" },
-      "llm": { "name": "モデルサービス", "sub": "互換モデルサービスに接続" }
+      "tts": {
+        "name": "リップシンクインターフェース",
+        "sub": "リップシンクインターフェースに接続"
+      },
+      "tts_api": {
+        "name": "GPT-SoVITS インターフェース",
+        "sub": "GPT-SoVITS インターフェースに接続"
+      },
+      "tts_openai": {
+        "name": "OpenAI 互換インターフェース",
+        "sub": "OpenAI 互換インターフェースに接続"
+      },
+      "motion": {
+        "name": "モーションサービス",
+        "sub": "モーション生成サービスに接続"
+      },
+      "mocap": {
+        "name": "モーキャプサービス",
+        "sub": "動画モーションキャプチャサービスに接続"
+      },
+      "llm": {
+        "name": "モデルサービス",
+        "sub": "互換モデルサービスに接続"
+      }
     },
     "voice": {
       "voice": "GPT-SoVITS エンジン",
@@ -318,7 +336,7 @@
       "go": "設定 › AIエンジン"
     },
     "avatar": {
-      "name": "デスクトップのオペレーター",
+      "name": "オペレーター表示",
       "subPid": "描画ホスト │ pid {{pid}}",
       "overBudget_other": "直近60秒で P95 が予算を {{count}} 秒超過",
       "steady": "フレームレート安定",
@@ -440,10 +458,26 @@
       "quietHours": "サイレント時間帯中"
     },
     "cond": {
-      "switch": { "name": "自発的な発言スイッチ", "ok": "ON", "held": "OFF" },
-      "meeting": { "name": "会議状態", "ok": "なし", "held": "会議中" },
-      "fullscreen": { "name": "前面の全画面", "ok": "いいえ", "held": "全画面中" },
-      "speaking": { "name": "音声入力状態", "ok": "なし", "held": "音声入力中" }
+      "switch": {
+        "name": "自発的な発言スイッチ",
+        "ok": "ON",
+        "held": "OFF"
+      },
+      "meeting": {
+        "name": "会議状態",
+        "ok": "なし",
+        "held": "会議中"
+      },
+      "fullscreen": {
+        "name": "前面の全画面",
+        "ok": "いいえ",
+        "held": "全画面中"
+      },
+      "speaking": {
+        "name": "音声入力状態",
+        "ok": "なし",
+        "held": "音声入力中"
+      }
     },
     "waitsFor": "{{what}}待ち",
     "today": "今日の自発的な発言",
@@ -496,7 +530,7 @@
     "badLine": "過大ライン",
     "justStarted": "記録を開始したばかりです",
     "cpuTick": "CPU │ 1コアあたり",
-    "memTick": "メモリ │ 注意ライン {{value}}",
+    "memTick": "メモリ注意 {{value}}",
     "memBar": "{{name}}のメモリ。目盛りは注意ライン、満タンは過大ライン"
   },
   "render": {
@@ -505,7 +539,7 @@
     "info": "フレームデータはホストが1秒に1回送信します。一時停止中は読み取りません。",
     "span": "直近60秒 │ 1秒ごとに読み取り",
     "fpsTarget": "フレームレート │ 目標 {{target}}",
-    "p95_other": "P95 フレーム時間 │ 予算超過 {{count}} 秒",
+    "p95_other": "P95 │ 予算超過 {{count}} 秒",
     "requested": "要求フレームレート",
     "requestedPaused": "要求フレームレート │ 一時停止中",
     "requestedRunning": "要求フレームレート │ 稼働中",

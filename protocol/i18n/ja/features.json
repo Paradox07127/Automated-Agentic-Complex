@@ -324,7 +324,7 @@
     "cause": {
       "session_done": "会話が終わったところ",
       "dispatch_done": "依頼したタスクが完了",
-      "dispatch_failed": "依頼したタスクが未完了",
+      "dispatch_failed": "依頼タスク未完了",
       "task_verified": "タスクが検証を通過",
       "task_failed": "タスクの実行に失敗",
       "session_error": "会話で問題が発生",

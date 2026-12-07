@@ -328,10 +328,10 @@
     "cause": {
       "session_done": "A chat just ended",
       "dispatch_done": "An assigned task finished",
-      "dispatch_failed": "An assigned task didn’t finish",
-      "task_verified": "A task passed verification",
+      "dispatch_failed": "Task didn’t finish",
+      "task_verified": "Task verified",
       "task_failed": "A task failed",
-      "session_error": "A chat ran into a problem",
+      "session_error": "Chat error",
       "user_spoke": "Chatted with you",
       "feedback_useful": "You marked something useful",
       "short_walk": "Took a short walk",

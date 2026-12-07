@@ -183,7 +183,7 @@
     "otherBases": "その他の立ち姿勢",
     "noTiers": "現在のオペレーターパックには待機段階がありません",
     "tiersLabel": "待機段階",
-    "noTimes": "オペレーターパックにトリガー時間の定義がありません",
+    "noTimes": "トリガー時間が未定義です",
     "hardIn_other": "{{count}} 件にハードカットあり",
     "hardTag_other": "ハードカット {{count}}",
     "count_other": "{{count}}<small> 件</small>"

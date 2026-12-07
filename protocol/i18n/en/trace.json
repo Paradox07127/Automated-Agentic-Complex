@@ -254,7 +254,7 @@
   },
   "logs": {
     "source": {
-      "agentd": "Background Service",
+      "agentd": "Service",
       "companion": "App Host",
       "avatar": "Operator",
       "helper": "Helper",

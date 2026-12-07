@@ -324,7 +324,7 @@
     },
     "appearance": "Appearance",
     "appTheme": {
-      "desc": "Match System follows the system’s light or dark mode",
+      "desc": "System follows the system’s light or dark mode",
       "info": "Applies to the main window, desktop bubbles and panels, menus and system dialogs."
     },
     "winBg": {
@@ -339,8 +339,8 @@
     },
     "reduceMotion": {
       "desc": "Turns off transitions such as page changes, expanding and button feedback",
-      "infoWindows": "Match System reads the system’s Animation effects setting; On always turns motion off. Applies only to the main window.",
-      "infoMac": "Match System reads the system’s Reduce motion setting; On always turns motion off. Applies only to the main window."
+      "infoWindows": "System reads the system’s Animation effects setting; On always turns motion off. Applies only to the main window.",
+      "infoMac": "System reads the system’s Reduce motion setting; On always turns motion off. Applies only to the main window."
     },
     "uiZoom": {
       "desc": "Scales text and controls in the main window evenly",
@@ -626,7 +626,7 @@
     "wintextDesc": "Reads the text visible in the front window",
     "grain": {
       "desc": "Finer detail gives better context but sends more text to the model",
-      "info": "App Only: records only the front app, without reading window text. Focused Content: also reads the visible text around the focus. Window Summary: on top of that, uses OCR on windows whose text can’t be taken directly (needs “{{shot}}” on too)."
+      "info": "App Only: records only the front app, without reading window text. Focused: also reads the visible text around the focus. Summary: on top of that, uses OCR on windows whose text can’t be taken directly (needs “{{shot}}” on too)."
     },
     "turnOn": "Turn On",
     "needFirst": "Turn on “{{label}}” first",
@@ -692,7 +692,7 @@
       "off": "Off",
       "url": "Address",
       "ssh": "SSH",
-      "local": "Local Command"
+      "local": "Local"
     },
     "builtin": "Built-In",
     "variant": {
@@ -714,7 +714,7 @@
       "sync": "This app’s voice service, which also gives lip sync timing; needs an NVIDIA graphics card"
     },
     "section": "Services",
-    "info": "Only SSH and Local Command modes are started and stopped by the app. After a change, click Apply at the bottom; the service and the background service then restart. Changing a service address clears its access token or API Key.",
+    "info": "Only SSH and Local modes are started and stopped by the app. After a change, click Apply at the bottom; the service and the background service then restart. Changing a service address clears its access token or API Key.",
     "field": {
       "url": "Address",
       "ssh_host": "SSH Host",
@@ -843,7 +843,7 @@
     "level": {
       "off": "Off",
       "search": "Search Only",
-      "search_and_fetch": "Search and Read Pages"
+      "search_and_fetch": "Read Pages"
     },
     "saveFailed": "Search service not saved: {{error}}",
     "viaKernel": "the current engine’s own",

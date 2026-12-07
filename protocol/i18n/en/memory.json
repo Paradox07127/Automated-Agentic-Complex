@@ -282,8 +282,8 @@
   },
   "review": {
     "kinds": {
-      "work_events": "Work Segments",
-      "raw": "Raw Observations"
+      "work_events": "Segments",
+      "raw": "Observations"
     },
     "origin": {
       "work_event": "Organized Segment",

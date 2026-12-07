@@ -74,7 +74,7 @@
       "quietUntil": "{{time}} までサイレント",
       "meeting": "会議中",
       "shotsUsedUp": "スクリーンショット枠を使い切りました",
-      "queued_other": "{{count}} 件のリクエストが待機中",
+      "queued_other": "待機 {{count}} 件",
       "interpFailed": "理解に失敗",
       "last": "前回 {{time}}",
       "memPaused": "記憶を一時停止中",
@@ -235,7 +235,7 @@
     "noneHint": "会話の後、バックグラウンドで約 2 分ごとに記憶を整理します",
     "toChat": "会話へ",
     "read": {
-      "written": "今日の書き込み（追加・更新・削除）",
+      "written": "今日の追加・更新・削除",
       "failed": "失敗 / 検証不合格",
       "last": "前回の整理"
     },
@@ -307,7 +307,7 @@
       "shotsRecent_other": "今日のスクリーンショット │ 直近 {{count}} 回",
       "noRequests": "まだリクエストはありません",
       "interpToday": "今日の理解",
-      "activity": "現在の活動の推測：<v>{{activity}}</v>",
+      "activity": "活動の推測：<v>{{activity}}</v>",
       "noGuess": "まだ推測はありません",
       "memToday": "今日の整理バッチ",
       "written_other": "<num>{{count}}</num> 件書き込み",

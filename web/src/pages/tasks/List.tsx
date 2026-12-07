@@ -104,8 +104,8 @@ export function Row({ row, index, selected, onSelect }: RowProps) {
       </span>
       <span className={styles.dv} aria-hidden="true" />
       <span className={styles.tt}>
-        <b>{row.title}</b>
-        <small>
+        <b title={row.title}>{row.title}</b>
+        <small title={[row.state, ...row.sub].join(' │ ')}>
           <StatusLamp size="sm" state={LAMP[row.shape]} label={row.state} />
           {row.sub.map((s) => ` │ ${s}`).join('')}
         </small>

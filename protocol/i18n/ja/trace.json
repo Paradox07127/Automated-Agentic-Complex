@@ -243,7 +243,7 @@
   },
   "logs": {
     "source": {
-      "agentd": "バックグラウンドサービス",
+      "agentd": "サービス",
       "companion": "アプリホスト",
       "avatar": "オペレーター",
       "helper": "ヘルパー",

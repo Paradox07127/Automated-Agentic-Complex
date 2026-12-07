@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ObservationBriefsResponse } from '../../bridge/agentd-routes.generated';
+import { intlLocale } from '../../i18n';
 import { Btn, ErrBar } from '../../ui';
 import { toast } from '../../shell/toast';
 import { briefError } from './useBriefs';
@@ -30,7 +31,7 @@ export function BriefHealth({ attempts, onRetry }: { attempts: ObservationBriefs
   return <div aria-label={t('health.label')} role="status">{failed.map((a) => <div key={a.id} title={a.validation_path ? t('health.failedField', { path: a.validation_path }) : undefined}>
     <ErrBar message={[`${a.period === 'daily' ? t('briefs.period.daily') : t('briefs.period.weekly')} ${a.date}`, stateText(a.state), t('health.attempts', { count: a.attempts }),
       a.error_code && errorText(a.error_code),
-      a.automatic_retry && a.retry_at != null ? t('health.retryAt', { time: new Date(a.retry_at * 1000).toLocaleString() }) : a.can_retry ? t('health.retryStopped') : null].filter(Boolean).join(' │ ')}
+      a.automatic_retry && a.retry_at != null ? t('health.retryAt', { time: new Date(a.retry_at * 1000).toLocaleString(intlLocale()) }) : a.can_retry ? t('health.retryStopped') : null].filter(Boolean).join(' │ ')}
       extra={a.can_retry && <Btn size="sm" variant="text" disabled={busy != null} loading={busy === a.id} onClick={() => void retry(a)}>{t('health.retry')}</Btn>} />
   </div>)}</div>;
 }

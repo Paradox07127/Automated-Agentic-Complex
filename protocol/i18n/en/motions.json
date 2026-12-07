@@ -247,14 +247,14 @@
     "ignore": "Ignore",
     "rejected": "Not Included",
     "outside": "Not in Any Motion Pool",
-    "unclassified": "Unclassified",
+    "unclassified": "Unsorted",
     "counts": {
       "clips": "Clips",
       "pooled": "Pooled",
       "proposals": "Suggested",
       "rejected": "Not Included",
       "excluded": "Excluded",
-      "unclassified": "Unclassified"
+      "unclassified": "Unsorted"
     }
   },
   "path": {

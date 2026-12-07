@@ -2,7 +2,7 @@
   "general": {
     "uiLang": {
       "desc": "The language of the main window, desktop bubbles and menus",
-      "info": "Match System uses the first of your system’s preferred languages that the app supports, or English when it supports none. While Reply Language is Follow the Chat, replies also start in this language."
+      "info": "System uses the first of your system’s preferred languages that the app supports, or English when it supports none. While Reply Language is Follow the Chat, replies also start in this language."
     }
   },
   "listSep": ", ",

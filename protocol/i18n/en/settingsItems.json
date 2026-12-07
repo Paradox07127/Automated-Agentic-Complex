@@ -185,16 +185,16 @@
       "v5dev": "Detailed (dev)"
     },
     "screen_context_level": {
-      "status": "App Status Only",
-      "focused": "Focused Content",
-      "window": "Window Summary"
+      "status": "App Only",
+      "focused": "Focused",
+      "window": "Summary"
     },
     "avatar_click": {
       "interact": "Operator Interaction",
       "quick_input": "Open Quick Input"
     },
     "app_theme": {
-      "system": "Match System",
+      "system": "System",
       "light": "Light",
       "dark": "Dark"
     },
@@ -203,7 +203,7 @@
       "opaque": "Opaque"
     },
     "reduce_motion": {
-      "system": "Match System",
+      "system": "System",
       "on": "On"
     },
     "notify": {
@@ -212,7 +212,7 @@
       "silent": "No Alert"
     },
     "ui_language": {
-      "system": "Match System",
+      "system": "System",
       "zh-Hans": "简体中文",
       "en": "English",
       "ja": "日本語"

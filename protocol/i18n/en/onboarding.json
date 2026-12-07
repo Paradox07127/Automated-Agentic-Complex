@@ -47,12 +47,12 @@
     "char": {
       "label": "Operator",
       "title": "Choose an Operator",
-      "lead": "The Operator you choose appears on your desktop. Pick one from the roster, or import an Operator Pack."
+      "lead": "Pick an Operator to show on your desktop."
     },
     "chat": {
       "label": "Chat",
       "title": "Connect a Model Account",
-      "lead": "Connect a model account to chat with the Operator and keep memories. If you skip this, the Operator still keeps you company on the desktop."
+      "lead": "Connect a model account to chat and keep memories."
     },
     "voice": {
       "label": "Voice",
