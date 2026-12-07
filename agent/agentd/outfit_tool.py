@@ -1,8 +1,8 @@
-"""Import and remove EFMI mod appearances: import publishes one installed character rebuilt with the mod's textures and geometry as a new
-imported appearance, remove publishes it rebuilt without one; Companion's outfit import runs it by script path.
+"""Import and remove EFMI mod appearances: import publishes the overlay of one installed character with the mod's textures and geometry
+as a new imported appearance, remove publishes it without one; Companion's outfit import runs it by script path.
 
 On success stdout ends with one JSON result line, after import's progress lines; on failure the last stderr line is {"ok": false, "reason", "detail"}.
-The mod's files are never kept: the library records only its fingerprint, name and time.
+The mod's files are never kept: the library records only its folder name, name and time.
 """
 import argparse
 import datetime
@@ -16,11 +16,10 @@ from types import SimpleNamespace
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import Library, Package, PackageError, read_json, relative, skip_file_manager_files, write_json
+from character_library import Library, PackageError, read_json, relative, write_json
 from infra.platform import lock_file
 from motion.zip_import import Failure, fail
 from motion_tool import Progress
-from resource_store import clone_or_copy
 
 INDEX_SCHEMA = "endfield-outfit-imports/v1"
 # Each stage's share of the import's progress bar, in order: roughly its share of a timed outfit import.
@@ -57,7 +56,7 @@ def find(library, character):
 def imported(package):
     """The ids of package's kind=imported appearances, in pack order."""
     if not package.render_enabled: return []
-    pack = read_json(package.root / Path(package.native_ref["file"]).parent / package.native_entry["presentation"]["file"])
+    pack = read_json(package.resolve(package.native_entry["presentation"]))
     return [a["id"] for a in pack["appearances"] if a.get("kind") == "imported"]
 
 
@@ -74,133 +73,95 @@ def inside(folder, name):
     except PackageError as error: fail("unsupported_mod", "%s: %r" % (error, name))
 
 
-def documents(root, package):
-    """The documents package's appearances live in, read from root: package's directory or a clone of it."""
-    d = SimpleNamespace(native_path=root / package.native_ref["file"]); d.runtime = d.native_path.parent
-    d.native = read_json(d.native_path); d.entry = d.native["characters"][0]
-    d.source_path, d.graph_path, d.pack_path = (d.runtime / d.entry[k]["file"] for k in ("source", "graph", "presentation"))
-    d.source, d.graph, d.pack = read_json(d.source_path), read_json(d.graph_path), read_json(d.pack_path)
-    d.animation = d.pack_path.parent / "animation"
-    d.palette_path = pack_rows.resolve(d.animation, pack_rows.single(d.pack, "animation", "palette_contract")); d.palette = read_json(d.palette_path)
-    d.settings_path = d.pack_path.parent / "interaction" / "mod-settings.json"
-    d.settings = read_json(d.settings_path) if pack_rows.listed(d.pack, "interaction", "mod-settings.json") else None
-    # A blob name is relative to the folder of the document naming it: the source manifest or the graph.
-    d.folders = {d.source_path.parent: [d.source]}
-    d.folders.setdefault(d.graph_path.parent, []).append(d.graph)
+def documents(package):
+    """The documents package's appearances live in, by their entry names, read from package (its overlay over its file)."""
+    root = package.root
+    d = SimpleNamespace(entry=package.native_entry)
+    d.source_name, d.graph_name, d.pack_name = (d.entry[k]["file"] for k in ("source", "graph", "presentation"))
+    d.source, d.graph, d.pack = (read_json(root / name) for name in (d.source_name, d.graph_name, d.pack_name))
+    d.palette_name = pack_rows.single(d.pack, "animation", "palette_contract")
+    d.palette = read_json(pack_rows.resolve(root, d.palette_name))
+    d.settings_name = "interaction/mod-settings.json"
+    d.settings = read_json(root / d.settings_name) if pack_rows.listed(d.pack, "interaction", "mod-settings.json") else None
     # (appearance, manifest draw indices removed, each pass id's geometry meshes before) of each appearance strip removed, in order.
     d.dropped = []
     return d
 
 
-def clone(package_root, output):
-    """The package's documents read from its copy in the NEW directory output."""
-    package = Package(package_root)
-    shutil.copytree(package.root, output, symlinks=True, copy_function=clone_or_copy, ignore=skip_file_manager_files)
-    return documents(output, package)
-
-
-def reference(path, root):
-    """The reference {file} of path, relative to root."""
-    return dict(file=path.relative_to(root).as_posix())
-
-
-def extend_frame(d, frame_path):
-    """Carry the appearances d's documents gained and lost into the Windows frame table at frame_path, the gained as import_outfit
-    does, and delete the vulkan/blobs files the table no longer names; returns its new reference."""
-    native_bundle, pool_codec, vulkan_outfit = map(importlib.import_module, ("native_bundle", "pool_codec", "vulkan_outfit"))
-    character_dir = frame_path.parent.parent
-    def read(r, where):
-        path = inside(d.source_path.parent if where == "source" else d.graph_path.parent, r["file"])
-        if not path.is_file(): path = d.source_path.parent / "Files" / (r["sha256"] + ".bytes")
-        return pool_codec.read_raw(path.read_bytes())
-    archive = d.runtime / d.entry["actor_archive"]["file"]
-    rig = read_json(archive.parent / read_json(archive)["rig"]["file"])
-    table = frame_path.read_bytes()
+def extend_frame(d, package):
+    """Carry the appearances d's documents gained and lost into package's Windows frame table, the gained as import_outfit
+    does, writing it into package's overlay stage, where the entries under vulkan/ the table no longer names are deleted."""
+    vulkan_outfit = importlib.import_module("vulkan_outfit")
+    root, stage, name = package.root, package.overlay, d.entry["vulkan_frame"]["file"]
+    rig = read_json(root / read_json(root / d.entry["actor_archive"]["file"])["rig"]["file"])
+    table = (root / name).read_bytes()
     for appearance, removed, geometry in d.dropped: table = vulkan_outfit.drop(table, appearance, removed, geometry)
-    table, written = vulkan_outfit.extend(character_dir, table, d.source, d.graph, d.palette, d.pack, rig, read)
+    table = vulkan_outfit.extend(table, d.source, d.graph, d.palette, d.pack, rig, lambda r: (root / r["file"]).read_bytes(),
+                                 outfit_module("package_copy").Entries(package).put)
     if d.dropped: table = vulkan_outfit.prune(table, d.source)
-    blobs = character_dir / vulkan_outfit.OWN; blobs.mkdir(parents=True, exist_ok=True)
-    for name, raw in written.items(): (blobs / name).write_bytes(raw)
-    named = {name for name, _, _ in native_bundle.vulkan_blobs(table)}
-    for path in blobs.iterdir():
-        if vulkan_outfit.OWN + path.name not in named: path.unlink()
-    frame_path.write_bytes(table)
-    return reference(frame_path, d.runtime)
+    inside(stage, name).parent.mkdir(parents=True, exist_ok=True); inside(stage, name).write_bytes(table)
+    named = vulkan_outfit.blob_names(table) | {name}
+    for path in [p for p in (stage / "vulkan").rglob("*") if p.is_file()]:
+        if path.relative_to(stage).as_posix() not in named: path.unlink()
 
 
-def finish(output, d, definition):
-    """Write the changed documents d of the copy output and its native bundle."""
-    native_bundle = importlib.import_module("native_bundle")  # the importer package puts it on sys.path
-    runtime, entry, native, animation, pack = d.runtime, d.entry, d.native, d.animation, d.pack
-    # write_neutral drops the Windows frame table, which was built from the old graph.
-    frame = entry.get(native_bundle.VULKAN[0])
-    write_json(d.source_path, d.source)
-    d.graph.pop("manifest_sha256", None); native_bundle.write_neutral(runtime, entry, d.graph)
-    write_json(d.palette_path, d.palette)
-    if (animation / "supplemental-clips.json").exists():
-        clips = read_json(animation / "supplemental-clips.json"); clips.pop("base_contract_sha256", None)
-        write_json(animation / "supplemental-clips.json", clips)
-    write_json(d.pack_path, pack)
-    for key, path in (("source", d.source_path), ("graph", d.graph_path), ("presentation", d.pack_path)): entry[key] = reference(path, runtime)
-    if frame is not None: entry[native_bundle.VULKAN[0]] = extend_frame(d, runtime / frame["file"])
-    native_bundle.prune(runtime, native)
-    write_json(d.native_path, native)
-    definition["components"]["render"]["native_bundle"] = reference(d.native_path, output)
-    write_json(output / "character.json", definition)
-    return Package(output)
+def finish(d, package):
+    """Write the changed documents d of package and its Windows frame table into package's overlay stage."""
+    for name, document in ((d.source_name, d.source), (d.graph_name, d.graph), (d.palette_name, d.palette), (d.pack_name, d.pack)):
+        write_json(inside(package.overlay, name), document)
+    if "vulkan_frame" in d.entry: extend_frame(d, package)
 
 
-def strip(package_root, output, appearances, local):
-    """Clone the package to the NEW directory output without the imported appearances, their draws, the blobs only they used
-    and their import reports; local makes the result a local change of the package so it can replace the package in its library."""
+def unimport(package, appearances):
+    """Write into package's overlay stage its documents without the imported appearances, their draws and import reports, and
+    delete there the entries only they used."""
     compose = outfit_module("outfit_compose")
-    output = Path(output); d = clone(package_root, output)
-    before = {folder: named_files(docs) for folder, docs in d.folders.items()}
+    d, stage = documents(package), package.overlay
+    before = named_files([d.source, d.graph])
     settings = d.settings
     for appearance in appearances:
         geometry = {p["id"]: [g["mesh"] for g in p.get("geometry") or []] for p in d.graph["passes"]}
         result = compose.remove_appearance(d.source, d.graph, d.palette, d.pack, appearance, mod_settings=settings)
         d.dropped.append((appearance, result["draws"], geometry)); state = result["mod_settings"]
-        inside(output / "provenance", "outfit-" + appearance + ".json").unlink(missing_ok=True)
-        if state == "removed": d.settings_path.unlink(); settings = None
-    if settings is not None: write_json(d.settings_path, settings)
-    for folder, docs in d.folders.items():
-        for name in before[folder] - named_files(docs): inside(folder, name).unlink(missing_ok=True)
-    definition = read_json(output / "character.json")
-    if local: outfit_module("package_copy").local_change(definition, Package(package_root))
-    return finish(output, d, definition)
+        inside(stage, "provenance/outfit-" + appearance + ".json").unlink(missing_ok=True)
+        if state == "removed": inside(stage, d.settings_name).unlink(missing_ok=True); settings = None
+    if settings is not None: write_json(inside(stage, d.settings_name), settings)
+    for name in before - named_files([d.source, d.graph]): inside(stage, name).unlink(missing_ok=True)
+    finish(d, package)
 
 
-def graft(package_root, donor_root, output, appearances):
-    """Clone the package to the NEW directory output as a local change of it with the imported appearances of the package at
-    donor_root (the same character built from another base), their draws, blobs and import reports."""
+def strip(package, output, appearances):
+    """package read with the NEW directory output as its overlay: a copy of package's overlay without the imported appearances
+    (unimport)."""
+    staged = outfit_module("package_copy").overlay_stage(package, output)
+    unimport(staged, appearances)
+    return staged
+
+
+def graft(package, donor, overlay, appearances):
+    """Write into overlay, the overlay stage package reads, the imported appearances of donor (a package of the same character
+    built from another base), their draws, the entries they name that package lacks and their import reports."""
     compose = outfit_module("outfit_compose")
-    output = Path(output); d = clone(package_root, output)
-    donor = Package(donor_root); old = documents(donor.root, donor)
-    origins = {d.source_path.parent: old.source_path.parent, d.graph_path.parent: old.graph_path.parent}
-    before = {folder: named_files(docs) for folder, docs in d.folders.items()}
+    d, old = documents(package), documents(donor)
+    before = named_files([d.source, d.graph])
     settings = d.settings
-    (output / "provenance").mkdir(exist_ok=True)
     for appearance in appearances:
         settings = compose.graft_appearance(d.source, d.graph, d.palette, d.pack, (old.source, old.graph, old.palette, old.pack), appearance,
                                             mod_settings=settings, old_settings=old.settings)["mod_settings"]
-        report = "outfit-" + appearance + ".json"
-        shutil.copyfile(inside(donor.root / "provenance", report), inside(output / "provenance", report))
-    if settings is not None: write_json(d.settings_path, settings)
-    for folder, docs in d.folders.items():
-        for name in named_files(docs) - before[folder]:
-            origin, target = inside(origins[folder], name), inside(folder, name)
-            # A graph blob absent beside the donor's graph is one the runtime reads from its source Files by SHA.
-            if not origin.exists(): origin, target = (f / "Files" / Path(name).name for f in (old.source_path.parent, d.source_path.parent))
-            if not target.exists(): target.parent.mkdir(exist_ok=True); shutil.copyfile(origin, target)
-    definition = read_json(output / "character.json")
-    outfit_module("package_copy").local_change(definition, Package(package_root))
-    return finish(output, d, definition)
+        report = "provenance/outfit-" + appearance + ".json"
+        inside(overlay, report).parent.mkdir(parents=True, exist_ok=True)
+        inside(overlay, report).write_bytes((donor.root / relative(report)).read_bytes())
+    if settings is not None: write_json(inside(overlay, d.settings_name), settings)
+    for name in named_files([d.source, d.graph]) - before:
+        if not (package.root / relative(name)).is_file():
+            inside(overlay, name).parent.mkdir(parents=True, exist_ok=True); inside(overlay, name).write_bytes((donor.root / name).read_bytes())
+    finish(d, package)
 
 
 def locked(library, package, build, progress=lambda stage, fraction: None):
-    """Under the library's outfit lock: build(stage) writes the package's new version to stage, which is published in place
-    of package; the stage is always removed. Returns the published package."""
+    """Under the library's outfit lock: build(staged) writes into the overlay stage of staged, package read with a new stage holding
+    a copy of its overlay as its overlay; the stage is published as package's overlay and always removed. Returns the
+    published package."""
     stages = library.root / ".outfit-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
@@ -208,13 +169,11 @@ def locked(library, package, build, progress=lambda stage, fraction: None):
         stage = stages / package.id
         shutil.rmtree(stage, ignore_errors=True)  # left by a killed import
         try:
-            build(stage)
-            staged = Package(stage)
+            build(outfit_module("package_copy").overlay_stage(package, stage))
             progress("publish", 0)
-            library.upgrade(stage)
+            return library.publish_overlay(package.id, stage, built_from=package.key_text)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
-        return staged
 
 
 def run_import(args):
@@ -222,20 +181,20 @@ def run_import(args):
     library = Library(args.library)
     package = find(library, args.character)
     report = {}
-    def build(stage):
-        try: report.update(outfit_module("import_outfit").import_outfit(package.root, args.source, stage, name=args.name, mapping=args.map,
+    def build(staged):
+        try: report.update(outfit_module("import_outfit").import_outfit(staged, args.source, name=args.name, mapping=args.map,
                                                                         progress=progress))
         except ValueError as error:
             reason = str(error).split(":")[0]
             fail(reason if reason in IMPORT_REASONS else "unsupported_mod", error)
-    staged = locked(library, package, build, progress)
-    index = library.root / "outfit-imports" / package.id / "imports.json"
+    published = locked(library, package, build, progress)
+    index = library.imports_dir(package.id) / "outfit" / "imports.json"
     imports = read_json(index) if index.exists() else dict(schema=INDEX_SCHEMA, imports=[])
     imports["imports"].append(dict(appearance=report["appearance"]["id"], name=report["appearance"]["name"],
-                                   fingerprint=report["source"]["fingerprint"], created_at=report["source"]["imported_at"], removed_at=None))
+                                   folder=report["source"]["folder"], created_at=report["source"]["imported_at"], removed_at=None))
     write_json(index, imports)
     progress("publish", 1)
-    return dict(ok=True, character=package.id, version=staged.version, appearance=report["appearance"],
+    return dict(ok=True, character=package.id, version=published.version, appearance=report["appearance"],
                 warnings=report.get("warnings", []))
 
 
@@ -243,16 +202,15 @@ def run_remove(args):
     library = Library(args.library)
     package = find(library, args.character)
     if args.appearance not in imported(package): fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
-    def build(stage): strip(package.root, stage, [args.appearance], local=True)
-    staged = locked(library, package, build)
-    index = library.root / "outfit-imports" / package.id / "imports.json"
+    published = locked(library, package, lambda staged: unimport(staged, [args.appearance]))
+    index = library.imports_dir(package.id) / "outfit" / "imports.json"
     if index.exists():
         imports = read_json(index)
         now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
         for entry in imports["imports"]:
             if entry["appearance"] == args.appearance and entry["removed_at"] is None: entry["removed_at"] = now
         write_json(index, imports)
-    return dict(ok=True, character=package.id, version=staged.version, appearance=dict(id=args.appearance))
+    return dict(ok=True, character=package.id, version=published.version, appearance=dict(id=args.appearance))
 
 
 def main():

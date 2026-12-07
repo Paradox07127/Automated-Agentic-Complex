@@ -1,6 +1,5 @@
 """avatar_outfits_list and avatar_outfit: she changes her own worn appearance, layers or mod switches through Companion,
 which answers each `/feed` `looks` event with POST /avatar/looks/receipts."""
-import hashlib
 import json
 from pathlib import Path
 import sys
@@ -14,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from brain.characters import Repository  # noqa: E402
 from character_library import Library, write_json  # noqa: E402
 from route_registry import REGISTRY, UI  # noqa: E402
+import support  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
 from mod_settings_fixture import TABLE, modded  # noqa: E402
 
@@ -25,8 +25,8 @@ SETTINGS = [{"id": "coat", "name": "外套", "category": "clothing", "default": 
 
 
 def with_layers(root, layers):
-    """modded()'s source with a top-level layers[] in its pack.json."""
-    path = root / "runtime/pack.json"
+    """modded()'s source with a top-level layers[] in its presentation.json."""
+    path = root / "presentation.json"
     pack = json.loads(path.read_text(encoding="utf-8"))
     path.write_bytes((json.dumps({**pack, "layers": layers}, ensure_ascii=False, sort_keys=True) + "\n").encode())
 
@@ -37,7 +37,7 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
         source, library = self.root / "source", self.root / "library"
         modded(source, TABLE)
         with_layers(source, LAYERS)
-        Library(library).install(source)
+        Library(library).install(support.pack(source))
         self.addCleanup(setattr, self.server, "characters", self.server.characters)
         self.addCleanup(setattr, self.server, "character", self.server.character)
         self.server.characters, self.server.character = Repository(library / "current.json"), "fixture"

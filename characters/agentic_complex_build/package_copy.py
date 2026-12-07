@@ -10,8 +10,9 @@ import re
 import shutil
 import tempfile
 import unicodedata
+import zlib
 
-from character_library import Library, Package, need, skip_file_manager_files, write_json
+from character_library import Library, Package, container, need, skip_file_manager_files, write_json
 from resource_store import clone_or_copy
 
 # The longest slug: an imported clip's entries (actor/clips/imported_vmd_<slug>-<n>.oracle) stay well under the 120-character name limit.
@@ -33,6 +34,23 @@ def unique(base, taken):
     return name
 
 
+def segment(value):
+    """A readable value as one entry name segment, as the package converter makes one (characters/packaging/pack_v2.py san):
+    each run of characters outside [A-Za-z0-9._-] one '_', no '_' at either end, no leading '.', no '..'."""
+    text = re.sub(r'\.{2,}', '.', re.sub(r'[^A-Za-z0-9._-]+', '_', str(value or '')).strip('_')).lstrip('.')
+    return text or 'unnamed'
+
+
+def entry_name(name, n=1):
+    """The entry name name, each '/'-separated part a segment, with -n before the extension of its last part when n > 1;
+    that part's stem is cut so that the name stays within the longest entry name."""
+    *folders, last = [segment(part) for part in name.split('/')]
+    stem, dot, extension = last.rpartition('.') if '.' in last else (last, '', '')
+    tail = (f'-{n}' if n > 1 else '') + dot + extension
+    head = ''.join(folder + '/' for folder in folders)
+    return head + stem[:max(1, container.MAX_NAME - len(head) - len(tail))] + tail
+
+
 def overlay_stage(package, stage):
     """package read with the NEW directory stage as its overlay, stage holding a copy of package's overlay: what an import
     writes there takes the place of package's entries of the same name."""
@@ -40,6 +58,34 @@ def overlay_stage(package, stage):
     if package.has_overlay(): shutil.copytree(package.overlay, stage, copy_function=clone_or_copy, ignore=skip_file_manager_files)
     else: stage.mkdir()
     return Package(package.path, stage, package.unpacked)
+
+
+class Entries:
+    """The entries an import adds to package, read with the stage it writes as its overlay (overlay_stage)."""
+
+    def __init__(self, package):
+        self.root, self.stage, self.added = package.root, package.overlay, {}
+
+    def holds(self, file, raw):
+        entry = self.root / file
+        return entry.is_file() and entry.read_bytes() == raw
+
+    def put(self, raw, name, like=None):
+        """The reference {file} of an entry holding raw: like's (a reference) when its entry holds raw, else one an earlier put
+        stored raw as, else entry_name(name, n) for the first n from 1 that no entry of other bytes has, written to the stage."""
+        if like is not None and self.holds(like['file'], raw): return dict(file=like['file'])
+        # Only an index to find what this import already stored; the bytes decide.
+        key = (len(raw), zlib.crc32(raw))
+        found = next((file for file in self.added.get(key, ()) if self.holds(file, raw)), None)
+        if found is not None: return dict(file=found)
+        n = 1
+        while (self.root / entry_name(name, n)).is_file():
+            if self.holds(entry_name(name, n), raw): return dict(file=entry_name(name, n))
+            n += 1
+        file = entry_name(name, n)
+        path = self.stage.joinpath(*file.split('/')); path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(raw)
+        self.added.setdefault(key, []).append(file)
+        return dict(file=file)
 
 
 def new_output(package, output):
@@ -67,15 +113,6 @@ def staged(package, output, prefix):
 def bump_patch(version):
     major, minor, patch = map(int, version.split('.'))
     return f'{major}.{minor}.{patch+1}'
-
-
-def local_change(definition, package):
-    """Make definition, package's character.json as a user change rewrites it, a local change of package: package's version, the
-    base_sha256 of the published package package derives from, and previous_sha256, package's own, which tells each change's
-    character.json from the last one's."""
-    definition['version'] = package.version
-    definition['base_sha256'] = package.base_sha256 or package.sha256
-    definition['previous_sha256'] = package.sha256
 
 
 def finish(stage, definition, output):

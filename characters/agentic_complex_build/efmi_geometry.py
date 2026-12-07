@@ -188,13 +188,13 @@ def index_groups(mod, component, vertex_count):
 
 
 def template_submesh(component, draws, read_blob):
-    """(indices sha256 or None for a one-submesh mesh, its draw): the submesh of the component's match_index_count, told apart
+    """(indices entry or None for a one-submesh mesh, its draw): the submesh of the component's match_index_count, told apart
     by its region hash when several have that count."""
-    shas = {d['indices']['sha256']: d for d in draws}
-    if len(shas) == 1:return None, next(iter(shas.values()))
-    hits = {sha: d for sha, d in shas.items() if d['index_count'] == component.index_count}
+    blocks = {d['indices']['file']: d for d in draws}
+    if len(blocks) == 1:return None, next(iter(blocks.values()))
+    hits = {block: d for block, d in blocks.items() if d['index_count'] == component.index_count}
     if len(hits) > 1:
-        hits = {sha: d for sha, d in hits.items() if d['index_component_bytes'] == 2 and '%08x' % crc32c(read_blob(d['indices'])) == component.hash}
+        hits = {block: d for block, d in hits.items() if d['index_component_bytes'] == 2 and '%08x' % crc32c(read_blob(d['indices'])) == component.hash}
     if len(hits) != 1:raise ValueError('unsupported_geometry:submesh:'+component.section)
     return next(iter(hits.items()))
 
@@ -372,7 +372,7 @@ def build(parts, palette, read_blob, rig_ids, bone):
         channels[2] = rows.tobytes()
     channels[0] = positions.tobytes()
     # A package whose weather effects map from TexCoord5 holds the bind-pose positions there.
-    if 9 in t and t[9]['sha256'] == t[0]['sha256']:channels[9] = channels[0]
+    if 9 in t and t[9]['file'] == t[0]['file']:channels[9] = channels[0]
     if 4 in t and uvs is not None and written(4) == WRITTEN[4]:channels[4] = uvs.tobytes()
     if 5 in t and 'TEXCOORD1' in parts.elements and written(5) == WRITTEN[5]:channels[5] = parts.elements['TEXCOORD1'][0].tobytes()
     extra = []
