@@ -251,6 +251,6 @@ describe('编辑结构', () => {
     await click(within(cand(FIDGET)).getByRole('button', { name: '替换' }));
     expect((within(band()).getByRole('button', { name: '检查' }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(band()).getByRole('button', { name: '应用到角色包（重建）' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(band().textContent).toContain('无法获取当前角色包版本校验值，无法检查或应用');
+    expect(band().textContent).toContain('无法读取当前角色包的版本，无法检查或应用');
   });
 });
