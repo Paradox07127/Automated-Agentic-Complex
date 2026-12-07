@@ -25,8 +25,9 @@ FIFO = Path(__file__).resolve().parents[1] / 'platform/fifo_lock.py'
 
 # Fails every suite named in <checkout>/broken, <checkout>/broken-also or $GATE_STUB_CTL/red, those named in
 # <checkout>/broken-mac under --profile mac, and once the suite 'web' while $GATE_STUB_CTL/flaky exists. A *-unit suite logs
-# to a directory of module logs. With $GATE_STUB_CTL/empty the profile has no suite.
-STUB = '''import json, os, subprocess, sys
+# to a directory of module logs. With $GATE_STUB_CTL/empty the profile has no suite. With $GATE_STUB_CTL/hold-mac a mac run
+# writes mac-started and runs until release-mac exists there.
+STUB = '''import json, os, subprocess, sys, time
 from pathlib import Path
 a = sys.argv[1:]
 opt = lambda k: a[a.index(k) + 1] if k in a else None
@@ -34,7 +35,11 @@ checkout, logs, ctl = Path(opt('--checkout')), Path(opt('--logs')), Path(os.envi
 head = subprocess.run(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
 with open(ctl / 'calls.jsonl', 'a') as f:
     f.write(json.dumps(dict(argv=a, head=head, release_profile=os.environ.get('AAC_RELEASE_PROFILE'),
-                            runner_held=os.environ.get('LOCK_HELD_runner'))) + '\\n')
+                            runner_held=os.environ.get('LOCK_HELD_runner'), first=os.environ.get('AAC_LOCK_FIRST'))) + '\\n')
+if opt('--profile') == 'mac' and (ctl / 'hold-mac').exists():
+    (ctl / 'mac-started').write_text(head)
+    while ctl.exists() and not (ctl / 'release-mac').exists():
+        time.sleep(0.05)
 red = []
 if (ctl / 'flaky').exists():
     (ctl / 'flaky').unlink()
@@ -152,6 +157,7 @@ class GateDaemonTest(unittest.TestCase):
                                         '--logs', str(self.repo / '.local/gate-daemon/logs' / self.c0[:12])])
         # A runner-lock marker would make gate-selftest's own runner tests skip the lock.
         self.assertIsNone(call['runner_held'])
+        self.assertEqual(call['first'], 'gate')
         for name in ['.local/inputs', '.local/cache/character-system',
                      '.local/output/rel-1', '.local/output/ui-art-1', '.local/gate-receipts',
                      '.local/pi-runtime']:
@@ -166,6 +172,12 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(self.status()['last_full']['sha'], self.c0)
         self.daemon.tick()
         self.assertEqual(len(self.calls()), 2)
+
+    def test_a_pending_reload_runs_no_no_cache_run_that_would_check_out_an_older_daemon(self):
+        self.assertFalse(self.daemon.tick())
+        self.daemon.self_hash = 'another daemon'
+        self.assertTrue(self.daemon.tick())
+        self.assertEqual(len(self.calls()), 1)
 
     def test_fail_reruns_same_sha_and_second_pass_records_flaky(self):
         (self.ctl / 'flaky').touch()
@@ -183,7 +195,8 @@ class GateDaemonTest(unittest.TestCase):
     def test_a_retry_runs_on_a_restored_checkout(self):
         gr = self.daemon.gr
 
-        def gate(logs, **kw):
+        def gate(checkout, logs, **kw):
+            self.assertEqual(checkout, gr)
             tracked, extra, cache = gr / 'characters/library/current.json', gr / 'suite.tmp', gr / '.local/build'
             if not logs.endswith('-rerun'):
                 tracked.write_text('suite edit')
@@ -275,12 +288,12 @@ class GateDaemonTest(unittest.TestCase):
     def test_a_mac_profile_red_reruns_once_and_names_the_commits_since_green_mac(self):
         with mock.patch.object(gate_daemon, 'idle_seconds', lambda: 600):
             self.daemon.tick()
-            self.daemon.tick()
+            self.daemon.mac_tick()
             c1 = self.commit_file('one', 'x', 'one')
             c2 = self.commit_file('broken-mac', 'renderer', 'Break renderer')
             self.daemon.tick()
             before = len(self.calls())
-            self.daemon.tick()
+            self.daemon.mac_tick()
             calls = self.calls()[before:]
             self.assertEqual([(c['head'], c['argv'][1]) for c in calls], [(c2, 'mac'), (c2, 'mac')])
             self.assertEqual(calls[1]['argv'][calls[1]['argv'].index('--changed') + 1], self.c0)
@@ -312,9 +325,10 @@ class GateDaemonTest(unittest.TestCase):
     def test_an_idle_mac_runs_the_mac_profile_once_per_green_with_changed_since_the_last_mac_green(self):
         with mock.patch.object(gate_daemon, 'idle_seconds', lambda: 600):
             self.daemon.tick()
-            self.daemon.tick()
+            self.daemon.mac_tick()
             mac = self.calls()[-1]
             self.assertEqual((mac['head'], mac['argv'][:2]), (self.c0, ['--profile', 'mac']))
+            self.assertEqual(mac['argv'][mac['argv'].index('--checkout') + 1], str(self.daemon.gm))
             self.assertNotIn('--changed', mac['argv'])
             self.assertEqual(Path(mac['argv'][-1]).name, f'{self.c0[:12]}-mac')
             self.assertEqual(self.git('rev-parse', 'refs/endfield/green-mac'), self.c0)
@@ -324,13 +338,13 @@ class GateDaemonTest(unittest.TestCase):
             self.assertIn('--no-cache', self.calls()[-1]['argv'])
             c1 = self.commit_file('one', 'x', 'one')
             self.daemon.tick()
-            self.daemon.tick()
+            self.daemon.mac_tick()
             mac = self.calls()[-1]
             self.assertEqual((mac['head'], mac['argv'][:2]), (c1, ['--profile', 'mac']))
             self.assertEqual(mac['argv'][mac['argv'].index('--changed') + 1], self.c0)
             self.assertEqual(self.git('rev-parse', 'refs/endfield/green-mac'), c1)
             count = len(self.calls())
-            self.daemon.tick()
+            self.daemon.mac_tick()
             self.assertEqual(len(self.calls()), count)
         self.assertEqual([e['sha'] for e in self.events('green-mac')], [self.c0, c1])
 
@@ -339,9 +353,107 @@ class GateDaemonTest(unittest.TestCase):
             with self.subTest(idle=idle), mock.patch.object(gate_daemon, 'idle_seconds', lambda: idle):
                 self.commit_file('one', str(idle), f'idle {idle}')
                 self.daemon.tick()
-                self.daemon.tick()
+                self.daemon.mac_tick()
                 self.assertNotIn('mac', [c['argv'][1] for c in self.calls()])
                 self.assertIsNone(self.daemon.load().get('mac_verified'))
+
+    def test_a_red_mac_profile_is_skipped_until_a_file_under_a_red_suite_s_paths_changes(self):
+        import gate
+        doc = {'suites': {'renderer': {'paths': ['renderer/']}, 'web': {'paths': ['web/']}, 'qa': {'paths': ['tools/']}},
+               'full_on': [], 'no_suite': []}
+        with mock.patch.object(gate_daemon, 'idle_seconds', lambda: 600), \
+                mock.patch.object(gate, 'load_suites', return_value=doc):
+            self.daemon.tick()
+            self.daemon.mac_tick()
+            c1 = self.commit_file('broken-mac', 'renderer', 'Break renderer')
+            self.daemon.tick()
+            self.daemon.mac_tick()
+            self.assertEqual(self.status()['last_mac']['result'], 'FAIL')
+            c2 = self.commit_file('web/page', 'x', 'web')
+            self.daemon.tick()
+            before = len(self.calls())
+            self.daemon.mac_tick()
+            self.daemon.mac_tick()
+            self.assertEqual(self.calls()[before:], [])
+            [skip] = self.events('mac-skip')
+            self.assertEqual(skip['sha'], c2)
+            self.assertTrue(skip['reason'].startswith(f'renderer red on {c1[:12]}; none of their paths changed in 1 files'),
+                            skip['reason'])
+            self.assertEqual(self.status()['last_mac']['sha'], c1)
+            # A changed suite table may give a red suite new paths: it runs.
+            c2b = self.commit_file('tools/qa/suites.json', '{}', 'suites')
+            self.daemon.tick()
+            before = len(self.calls())
+            self.daemon.mac_tick()
+            self.assertEqual([(c['head'], c['argv'][1]) for c in self.calls()[before:]], [(c2b, 'mac')])
+            c3 = self.commit_file('renderer/shader', 'x', 'renderer')
+            self.daemon.tick()
+            before = len(self.calls())
+            self.daemon.mac_tick()
+            self.assertEqual([(c['head'], c['argv'][1]) for c in self.calls()[before:]], [(c3, 'mac')])
+            self.assertEqual(len(self.events('mac-skip')), 1)
+
+    SERVE = ('import sys\n'
+             'sys.path.insert(0, sys.argv[1])\n'
+             'import gate_daemon\n'
+             'gate_daemon.idle_seconds = lambda: None if sys.argv[3] == "None" else float(sys.argv[3])\n'
+             'gate_daemon.POLL_S = float(sys.argv[4])\n'
+             'gate_daemon.notify = lambda title, text: None\n'
+             'sys.exit(gate_daemon.serve(gate_daemon.Daemon(sys.argv[2])))\n')
+
+    def serve(self, idle, poll):
+        """serve of this checkout's gate_daemon.py on the test repo, with idle_seconds() idle and POLL_S poll."""
+        with open(self.tmp / 'serve.log', 'w') as out:
+            proc = subprocess.Popen([sys.executable, '-I', '-c', self.SERVE, str(DAEMON.parent), str(self.repo), str(idle),
+                                     str(poll)], stdout=out, stderr=subprocess.STDOUT)
+        self.addCleanup(lambda: (proc.kill(), proc.wait()))
+        return proc
+
+    def until(self, condition, seconds=30):
+        deadline = time.monotonic() + seconds
+        while not condition():
+            if time.monotonic() > deadline:
+                self.fail(f'not reached in {seconds} s; serve log:\n' + (self.tmp / 'serve.log').read_text())
+            time.sleep(0.05)
+
+    def test_a_new_main_is_verified_while_a_mac_run_runs_and_a_reload_lets_that_run_finish(self):
+        (self.ctl / 'hold-mac').touch()
+        serve = self.serve(600, 0.2)
+        # Runs before the kill: a stub left waiting would outlive the test.
+        self.addCleanup((self.ctl / 'release-mac').touch)
+        self.until(lambda: (self.ctl / 'mac-started').exists())
+        self.assertEqual((self.ctl / 'mac-started').read_text(), self.c0)
+        self.write('tools/qa/gate_daemon.py', 'import os, sys\n'
+                                              'open(os.path.join(os.environ["GATE_STUB_CTL"], "reloaded"), "w").write(sys.argv[1])\n')
+        c1 = self.commit('Change the runner')
+        self.until(lambda: self.green() == c1)
+        self.until(lambda: self.events('restart-wait'))
+        [wait] = self.events('restart-wait')
+        self.assertEqual((wait['mac']['sha'], wait['mac']['kind']), (self.c0, 'mac'))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            gate_daemon.status(self.daemon, False)
+        self.assertIn(f'checking: {self.c0[:12]} (mac) since ', out.getvalue())
+        self.assertIsNone(serve.poll())
+        self.assertEqual((self.events('restart'), self.events('green-mac')), ([], []))
+        self.assertFalse((self.ctl / 'reloaded').exists())
+        (self.ctl / 'release-mac').touch()
+        self.assertEqual(serve.wait(30), 0)
+        self.assertEqual((self.ctl / 'reloaded').read_text(), 'serve')
+        lines = (self.repo / '.local/gate-daemon/events.jsonl').read_text().splitlines()
+        kinds = [json.loads(line)['event'] for line in lines]
+        self.assertLess(kinds.index('green-mac'), kinds.index('restart'))
+        self.assertEqual(self.git('rev-parse', 'refs/endfield/green-mac'), self.c0)
+        self.assertIsNone(self.status()['current_mac'])
+
+    def test_a_move_of_main_wakes_serve_before_its_poll(self):
+        hook = self.repo / '.git/hooks/reference-transaction'
+        hook.write_text(gate_daemon.main_moved.HOOK)
+        hook.chmod(0o755)
+        self.serve(None, 600)
+        self.until(lambda: gate_daemon.rev(self.repo, gate_daemon.GREEN) == self.c0)
+        c1 = self.commit_file('one', 'x', 'one')
+        self.until(lambda: self.green() == c1, 15)
 
     def test_pack_reinstalls_web_and_electron_packages_before_building(self):
         bin_dir = self.tmp / 'bin'
@@ -491,7 +603,7 @@ class GateDaemonTest(unittest.TestCase):
         (self.ctl / 'empty').touch()
         with mock.patch.object(gate_daemon, 'idle_seconds', lambda: 600):
             self.daemon.tick()
-            self.daemon.tick()
+            self.daemon.mac_tick()
         self.assertEqual(self.calls()[-1]['argv'][:2], ['--profile', 'mac'])
         self.assertIsNone(gate_daemon.rev(self.repo, gate_daemon.GREEN_MAC))
 
@@ -584,6 +696,7 @@ class GateDaemonTest(unittest.TestCase):
                    f'sys.path.insert(0, {str(DAEMON.parent)!r})\n'
                    'import gate_daemon\n'
                    f'daemon = gate_daemon.Daemon({str(self.repo)!r})\n'
+                   'gate_daemon.idle_seconds = lambda: None\n'
                    'with daemon.daemon_lock.open() as lock:\n'
                    '    try: fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)\n'
                    '    except BlockingIOError: pass\n'

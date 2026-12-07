@@ -8,6 +8,9 @@ SLOTS[name] (default 1) live tickets hold the lock. The lock dir is $AAC_LOCK_DI
 run holds the lock while <command> runs with LOCK_HELD_<name>=1 and exits with its code; with that variable already 1 it
 runs <command> directly. With --yield the command stops (SIGTERM, SIGKILL after 30 s) whenever a ticket without --yield
 queues behind it, and runs again once it holds the lock again.
+A process whose $AAC_LOCK_FIRST lists the lock's name (the gate runner's gate.py runs, for `gate`) queues its ticket
+ahead of the other waiting tickets, behind those that hold the lock and the waiting ones it lists too; status marks it
+"first".
 """
 import contextlib
 import datetime
@@ -24,6 +27,7 @@ SLOTS = {'gate': 2}
 POLL_S = 1
 STOP_S = 30
 TICKET = re.compile(r'\d{20}-\d+')
+FIRST_ENV = 'AAC_LOCK_FIRST'
 
 
 def lock_dir(directory=None):
@@ -81,19 +85,37 @@ def holders(name, directory=None):
     return [ticket for ticket in queue(name, directory) if ticket['holding']]
 
 
-def enter(folder, label, yields):
-    """Writes this process's ticket at the end of the queue in folder and returns its path."""
+@contextlib.contextmanager
+def entering(folder):
+    """Holds folder's .lock, under which tickets come in and a waiter settles that it holds."""
     # POSIX only: on Windows the gate and the dev console import this module but queue no ticket.
     import fcntl
     folder.mkdir(parents=True, exist_ok=True)
     with open(folder / '.lock', 'w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def enter(folder, label, yields):
+    """Writes this process's ticket at the end of the queue in folder, or with $AAC_LOCK_FIRST ahead of the other
+    waiters, and returns its path."""
+    name = folder.name[:-len('.queue')]
+    first = name in os.environ.get(FIRST_ENV, '').split(',')
+    with entering(folder):
         # Under the lock no other ticket comes in, so this one sorts after all that are there, whatever the clock does.
         last = max((int(p.name.split('-')[0]) for p in folder.iterdir() if TICKET.fullmatch(p.name)), default=0)
-        path = folder / f'{max(time.time_ns(), last + 1):020d}-{os.getpid()}'
+        stamp = max(time.time_ns(), last + 1)
+        if first:
+            tickets = queue(name, folder.parent)
+            # Just ahead of the first waiter not listed first: every holder keeps its slot.
+            behind = next((n for n, t in enumerate(tickets) if not t['holding'] and not t.get('first')), None)
+            if behind is not None:
+                ahead, after = (int(tickets[n]['ticket'].split('-')[0]) for n in (behind - 1, behind))
+                stamp = ahead + 1 if after - ahead > 1 else stamp
+        path = folder / f'{stamp:020d}-{os.getpid()}'
         partial = folder / f'.{path.name}'
-        partial.write_text(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields}),
-                           encoding='utf-8')
+        partial.write_text(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields,
+                                       'first': first}), encoding='utf-8')
         os.replace(partial, path)
     return path
 
@@ -110,7 +132,11 @@ def wait(name, directory, path, label, on_wait):
         tickets = queue(name, directory)
         mine = next(t for t in tickets if t['ticket'] == path.name)
         if mine['holding']:
-            return time.monotonic() - start
+            # Settled under the lock a first ticket enters by, so that none goes ahead of a ticket that holds.
+            with entering(path.parent):
+                if next(t for t in queue(name, directory) if t['ticket'] == path.name)['holding']:
+                    return time.monotonic() - start
+            continue
         if on_wait and mine['position'] != told:
             told = mine['position']
             on_wait(waiting(name, label, mine, tickets))
@@ -206,7 +232,7 @@ def status():
             print(folder.name[:-len('.queue')])
             for t in tickets:
                 place = 'holds' if t['holding'] else f'waits at {t["position"]}'
-                print(f'  {place}: {t["label"]} since {t["since"]} (pid {t["pid"]})')
+                print(f'  {place}: {t["label"]} since {t["since"]} (pid {t["pid"]}{", first" if t.get("first") else ""})')
     return 0
 
 

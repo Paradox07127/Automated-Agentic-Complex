@@ -565,16 +565,50 @@ class Remote(unittest.TestCase):
 
 
 class Store(unittest.TestCase):
+    def write(self, store, n):
+        receipt = {'schema': gate_receipt.SCHEMA, 'profile': 'p', 'result': 'FAIL', 'partial': False,
+                   'started_at': f'2026-10-31T00:{n // 60:02d}:{n % 60:02d}Z', 'source': {'fingerprint': 'f' * 64}}
+        gate_receipt.write(receipt, store=store)
+
+    def names(self, store):
+        return sorted(p.name for p in (store / 'p').glob('*.json'))
+
+    def age(self, store, seconds):
+        then = time.time() - seconds
+        for path in (store / 'p').glob('*.json'):
+            os.utime(path, (then, then))
+
     def test_keeps_the_newest_receipts_per_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = Path(tmp)
-            for n in range(gate_receipt.KEEP + 2):
-                receipt = {'schema': gate_receipt.SCHEMA, 'profile': 'p', 'result': 'FAIL', 'partial': False,
-                           'started_at': f'2026-10-31T00:00:{n:02d}Z', 'source': {'fingerprint': 'f' * 64}}
-                gate_receipt.write(receipt, store=store)
-            names = sorted(p.name for p in (store / 'p').glob('*.json'))
+            for n in range(gate_receipt.KEEP + 1):
+                self.write(store, n)
+            self.age(store, gate_receipt.KEEP_S + 60)
+            self.write(store, gate_receipt.KEEP + 1)
+            names = self.names(store)
             self.assertEqual(len(names), gate_receipt.KEEP)
             self.assertTrue(names[0].startswith('20261031T000002Z'), names[0])
+
+    def test_keeps_receipts_younger_than_the_age_limit_beyond_the_newest_and_prunes_older_ones(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Path(tmp)
+            for n in range(5):
+                self.write(store, n)
+            self.age(store, gate_receipt.KEEP_S + 60)
+            for n in range(5, gate_receipt.KEEP + 15):
+                self.write(store, n)
+            names = self.names(store)
+            self.assertEqual(len(names), gate_receipt.KEEP + 10)
+            self.assertTrue(names[0].startswith('20261031T000005Z'), names[0])
+
+    def test_keeps_no_more_than_the_upper_bound_however_young(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gate_receipt, 'MAX_KEEP', gate_receipt.KEEP + 3):
+            store = Path(tmp)
+            for n in range(gate_receipt.KEEP + 6):
+                self.write(store, n)
+            names = self.names(store)
+            self.assertEqual(len(names), gate_receipt.KEEP + 3)
+            self.assertTrue(names[0].startswith('20261031T000003Z'), names[0])
 
 
 class Schedule(unittest.TestCase):

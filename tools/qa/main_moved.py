@@ -3,7 +3,8 @@
 
 Run by the git reference-transaction hook that tools/qa/gate_daemon.py ensure installs (HOOK below), so every tool
 that moves main is recorded: a Claude session (its CLAUDE_CODE_SESSION_ID), another agent, a terminal, the runner.
-Reads the hook's state as its argument and its "<old> <new> <ref>" lines for refs/heads/main on stdin.
+Reads the hook's state as its argument and its "<old> <new> <ref>" lines for refs/heads/main on stdin. Each move also
+rewrites <main checkout>/.local/gate-daemon/TRIGGER, whose change wakes the runner's serve and its mac tier.
 """
 import json
 import os
@@ -20,6 +21,7 @@ printf '%s\\n' "$lines" | exec python3 -I "$(cd "$(git rev-parse --git-common-di
 '''
 # How many parent processes a record names: enough to reach the agent app above git, its shell and its tool runner.
 ANCESTORS = 8
+TRIGGER = 'main-moved'
 
 
 def ancestors():
@@ -63,6 +65,7 @@ def main(phase):
             f.write(json.dumps(dict(at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                                     session=os.environ.get('CLAUDE_CODE_SESSION_ID'), cwd=os.getcwd(),
                                     processes=ancestors(), base=old, tip=new, commits=commits)) + '\n')
+        (state / TRIGGER).write_text(new + '\n')
     return 0
 
 

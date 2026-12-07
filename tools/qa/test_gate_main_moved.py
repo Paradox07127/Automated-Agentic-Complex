@@ -48,6 +48,7 @@ class MainMovedTest(unittest.TestCase):
         self.git('update-ref', 'refs/heads/main', c2)
         [record] = self.records()
         self.assertEqual((record['base'], record['tip'], record['commits']), (self.c1, c2, [c2]))
+        self.assertEqual((self.landed.parent / main_moved.TRIGGER).read_text(), c2 + '\n')
 
     def test_an_update_that_leaves_main_where_it_was_is_no_move(self):
         c2 = self.commit('two')

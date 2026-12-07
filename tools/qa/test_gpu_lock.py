@@ -36,8 +36,9 @@ class FifoLock(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
-        # A command fifo_lock.py run starts (a gpu block's suites) has LOCK_HELD_<name>; these runs must queue.
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_')}
+        # A command fifo_lock.py run starts (a gpu block's suites) has LOCK_HELD_<name>; these runs must queue. Under the
+        # gate runner they inherit its AAC_LOCK_FIRST.
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_') and k != fifo_lock.FIRST_ENV}
         self.env.update(AAC_LOCK_DIR=self.tmp.name, AAC_LOCK='gpu')
 
     def start(self, *argv, out=None, env=None):
@@ -92,6 +93,36 @@ class FifoLock(unittest.TestCase):
         for proc in runs:
             self.assertEqual(proc.wait(60), 0)
         self.assertEqual(self.order()[2], 'g2')
+
+    def test_a_waiting_first_ticket_takes_the_next_free_gate_slot_ahead_of_earlier_waiters(self):
+        hold = lambda mark: ['bash', '-c', f'echo {mark} >> "$0/order"; until [ -f "$0/release-{mark}" ]; do sleep 0.05; done',
+                             self.tmp.name]
+        runs = [self.start('gate', f'g{n}', *hold(f'g{n}')) for n in range(2)]
+        until(lambda: sorted(self.order()) == ['g0', 'g1'])
+        runs.append(self.start('gate', 's1', *hold('s1')))
+        until(lambda: len(self.labels('gate')) == 3)
+        first = dict(self.env, AAC_LOCK_FIRST='gate')
+        for n, label in enumerate(['r1', 'r2'], 4):
+            runs.append(self.start('gate', label, *hold(label), env=first))
+            until(lambda: len(self.labels('gate')) == n)
+        runs.append(self.start('gate', 's2', *hold('s2')))
+        until(lambda: len(self.labels('gate')) == 6)
+        labels = self.labels('gate')
+        self.assertEqual(sorted(labels[:2]), [('g0', True), ('g1', True)])
+        self.assertEqual(labels[2:], [('r1', False), ('r2', False), ('s1', False), ('s2', False)])
+        done = subprocess.run([sys.executable, '-I', str(FIFO), 'status'], env=self.env, capture_output=True, text=True,
+                              timeout=30)
+        self.assertRegex(done.stdout, r'  waits at 3: r1 since \S+ \(pid \d+, first\)')
+        self.assertRegex(done.stdout, r'  waits at 5: s1 since \S+ \(pid \d+\)\n')
+        # Each release frees one slot: the next ticket in line starts.
+        for mark, started in [('g0', 3), ('r1', 4), ('g1', 5), ('r2', 6), ('s1', 6), ('s2', 6)]:
+            (self.dir / f'release-{mark}').touch()
+            until(lambda: len(self.order()) == started)
+        for proc in runs:
+            self.assertEqual(proc.wait(60), 0)
+        # g0 and g1 start at once and may write their marks in either order.
+        self.assertEqual(sorted(self.order()[:2]), ['g0', 'g1'])
+        self.assertEqual(self.order()[2:], ['r1', 'r2', 's1', 's2'])
 
     def test_a_ticket_of_a_dead_pid_is_removed(self):
         queue = self.dir / 'gpu.queue'

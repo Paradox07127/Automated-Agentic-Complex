@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """Gate receipts (schema endfield-gate-receipt/v1): what tools/qa/gate.py ran, on which sources, and the result.
 
-The store is <checkout>/.local/gate-receipts/<profile>/: one <UTC>-<fingerprint[:12]>.json per run, the newest KEEP kept,
-and gate-receipt.json, a copy of the latest receipt that validate() accepts. Stdlib only.
+The store is <checkout>/.local/gate-receipts/<profile>/: one <UTC>-<fingerprint[:12]>.json per run, the newest KEEP and
+those written in the last KEEP_S seconds kept, at most MAX_KEEP, and gate-receipt.json, a copy of the latest receipt
+that validate() accepts. Stdlib only.
 """
 import hashlib
 import json
 from pathlib import Path
 import shutil
+import time
 
 import source_fingerprint
 
 SCHEMA = 'endfield-gate-receipt/v1'
 KEEP = 20
+# All worktrees share one store: a session's dev receipt must outlast a day of other runs until it lands.
+KEEP_S = 24 * 3600
+MAX_KEEP = 500
 LATEST = 'gate-receipt.json'
 RELEASE_PROFILES = ('commit', 'release')
 # gate.py hashes private/suites.json too when it exists.
@@ -50,8 +55,14 @@ def write(receipt, logs=None, store=None):
             path = folder / f'{stem}-{n}.json'
     if not validate(receipt):
         shutil.copyfile(path, folder / LATEST)
-    for old in runs(folder)[:-KEEP]:
-        old.unlink(missing_ok=True)
+    listed = runs(folder)
+    stale = time.time() - KEEP_S
+    for n, old in enumerate(listed[:-KEEP]):
+        try:
+            if n < len(listed) - MAX_KEEP or old.stat().st_mtime < stale:
+                old.unlink()
+        except FileNotFoundError:
+            pass
     return path
 
 
