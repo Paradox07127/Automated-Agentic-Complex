@@ -53,6 +53,7 @@ class FakeLink implements AvatarHost {
   async actions(): Promise<Actions> { return { v: 1, type: 'actions', character: 'si', switches: {}, actions: this.rows }; }
   async playAction() {}
   stopAction() {}
+  async controlAction() {}
   setMotionOverrides(character: string, overrides: MotionOverrides): Promise<MotionOverridesReceipt> {
     this.overrides.push({ character, overrides });
     return this.overridesReply();

@@ -63,8 +63,8 @@ export interface AvatarHost {
   readonly speaking?: boolean;
   /** HostLink.capture: her `captured` file name and size; without it `photo.capture` is `not_implemented`. */
   capture?(background: string): Promise<{ file: string; width: number; height: number }>;
-  /** HostLink.controlAction and actionProgress; without them `avatar.controlAction` is `not_implemented`. */
-  controlAction?(op: TransportOp, at?: number): Promise<void>;
+  /** HostLink.controlAction and actionProgress. */
+  controlAction(op: TransportOp, at?: number): Promise<void>;
   readonly actionProgress?: ActionProgress | null;
 }
 
@@ -497,9 +497,8 @@ export function avatarOps(ctx: OpsContext): Ops {
         throw new BridgeFailure('invalid_args', 'op pause, resume or seek, and at_s ≥ 0 with seek only');
       }
       const link = host();
-      if (!link.controlAction) throw new BridgeFailure('not_implemented', 'avatar.controlAction');
       return bridged(async () => {
-        await link.controlAction!(op as TransportOp, at as number | undefined);
+        await link.controlAction(op as TransportOp, at as number | undefined);
         return null;
       });
     },

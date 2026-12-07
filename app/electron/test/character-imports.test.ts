@@ -40,6 +40,7 @@ class Link implements AvatarHost {
   async actions(): Promise<Actions> { return { v: 1, type: 'actions', character: 'si', switches: {}, actions: [] }; }
   async playAction() {}
   stopAction() {}
+  async controlAction() {}
 }
 
 interface Fixture {

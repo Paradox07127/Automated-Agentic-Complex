@@ -42,7 +42,7 @@ const IMPLEMENTED = [
   'character.renameMotion', 'character.removeMotion', 'character.importState', 'character.getPlaylist', 'character.setPlaylist',
   'mmd.list', 'mmd.dropScan', 'mmd.syncState', 'onboarding.state', 'onboarding.advance', 'onboarding.back', 'onboarding.goto', 'onboarding.skip',
   'onboarding.complete', 'guide.state', 'guide.mark', 'guide.reset',
-  'avatar.state', 'avatar.details', 'avatar.setVisible', 'avatar.stopSpeech', 'avatar.actions', 'avatar.playAction', 'avatar.stopAction',
+  'avatar.state', 'avatar.details', 'avatar.setVisible', 'avatar.stopSpeech', 'avatar.actions', 'avatar.playAction', 'avatar.stopAction', 'avatar.controlAction',
   'avatar.setScale', 'avatar.keepClearOfMain', 'avatar.preview.show', 'avatar.preview.hide',
   'avatar.preview.sequence', 'avatar.preview.view', 'avatar.preview.control','avatar.setAppearance', 'avatar.setLayers', 'avatar.setActionSwitches', 'avatar.modSettings.get',
   'avatar.modSettings.set', 'character.switchTo', 'permissions.status', 'permissions.request', 'permissions.openSettings',
@@ -81,7 +81,7 @@ const avatar: AvatarHost = {
   lastPipeline: { v: 1, type: 'pipeline', renderer: 'metal', character: 'si', appearance: 'default', appearance_fallback: null,
     render: { ssaa: 2, shadow_resolution: 1024, outline: 'on', unsupported: [] }, fps: { requested: 60, target: 60 },
     suspended: null, gpu: { allocated_mb: 1 }, frames: { submitted: 1, completed: 1 }, clip: 'idle', error: null },
-  setVisible: () => true, stopSpeech: () => true, stopAction: () => {}, playAction: async () => {},
+  setVisible: () => true, stopSpeech: () => true, stopAction: () => {}, controlAction: async () => {}, playAction: async () => {},
   actions: async () => ({ v: 1, type: 'actions', character: 'si', switches: { talk: true },
     actions: [{ id: 'talk', name: 'Talk', section: 'talk', duration: 1, trigger: 'speech', required_reason: 'Required', missing: null },
       // The fixtures' MMD list item, so avatar.playPlaylist has one she can play.
