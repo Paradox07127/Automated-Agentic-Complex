@@ -252,9 +252,8 @@ export function settingsOps(ctx: OpsContext): Ops {
       } catch (e) {
         return { restart: 'none', notApplied: [], error: e instanceof Rejection ? e.message : String(e) };
       }
-      // The guide has no 重启后台 button: a row it saves that the backend takes only at start restarts it at once.
       const task = saving.then(() => write(parsed)).then((r) => {
-        if (guide && r.restart === 'backend') ctx.supervisor?.restart();
+        if (r.restart === 'backend') ctx.supervisor?.restartSoon();
         return r;
       });
       // The page gets this save's failure from `task`; the next save waits for it but not on it.

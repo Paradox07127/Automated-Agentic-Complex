@@ -60,7 +60,7 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
   const ctx: OpsContext = {
     surface, routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd, store: null, diag: null,
     avatar: fake.avatar as AvatarHost | undefined, switcher: fake.switcher,
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => { fake.restarts += 1; }, avatar: () => ({ kind: 'stopped' }),
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => { fake.restarts += 1; }, avatar: () => ({ kind: 'stopped' }),
       restartAvatar: () => { fake.avatarRestarts += 1; } },
     library: {
       catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: "'py' hooks.py",

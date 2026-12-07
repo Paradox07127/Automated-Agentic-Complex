@@ -226,7 +226,7 @@ function context(surface: Surface): OpsContext {
     components: () => [{ id: 'harness.pi', version: '1.2.0', bytes: 1024, source: 'store' }],
     // supervisor.state lists the voice engine's two processes only while agentd names their pids.
     voicePids: () => ({ server: process.pid, sidecar: process.pid }),
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => process.pid, restart: () => { calls.push('restart'); },
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => process.pid, restartSoon: () => {}, restart: () => { calls.push('restart'); },
       avatar: () => ({ kind: 'stopped' }),
       restartAvatar: () => {
         const hello = avatar.hello;

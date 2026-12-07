@@ -10,6 +10,14 @@ import { CpuSampler } from './avatar.ts';
 import type { Ops, OpsContext } from './context.ts';
 
 /** A slot's state as text, `external` included. */
+/** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
+ *  `restartSoon`, so a page's saves and its 立即重启后台 restart agentd once. One per app: every window's saves share it. */
+export function coalescedRestart(run: () => void, ms = 2000): { restart(): void; restartSoon(): void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const restart = () => { clearTimeout(timer); timer = undefined; run(); };
+  return { restart, restartSoon: () => { clearTimeout(timer); timer = setTimeout(restart, ms); } };
+}
+
 export function slotText(state: SlotState): string {
   return state.kind === 'external' ? 'external' : stateText(state);
 }

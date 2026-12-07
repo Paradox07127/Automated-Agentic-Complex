@@ -353,20 +353,6 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     return true;
   }, [bridge]);
 
-  /** 不重启: the rows waiting for a restart go back to the values the backend runs with. True once saved. */
-  const discardPending = useCallback(async (): Promise<boolean> => {
-    const back = Object.fromEntries(Object.entries(pending).map(([id, e]) => [id, e.old]));
-    if (Object.keys(back).length === 0) return true;
-    const res = await bridge.settings.save(back).catch(() => ({ error: 'no reply' }));
-    if (res.error) {
-      setToast({ message: i18next.t('settings:model.discardFailed', { reason: saveRefused(res.error) }), severity: 'danger', persistent: true });
-      return false;
-    }
-    setVals((v) => ({ ...v, ...back }));
-    setPending({});
-    return true;
-  }, [bridge, pending]);
-
   /** 恢复默认: the schema defaults of these rows, consent logged for each destructive one that goes off. */
   const resetTo = useCallback(
     async (defaults: Vals): Promise<boolean> => {
@@ -396,7 +382,6 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     applyAll,
     revertAll,
     restartBackend,
-    discardPending,
     resetTo,
     setVals,
     setDraft,

@@ -278,7 +278,6 @@
     "applied_other": "Applied {{count}} changes",
     "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
     "restarting": "The background service is restarting; changes take effect when it’s done",
-    "discardFailed": "Couldn’t undo the changes waiting for a restart: {{reason}}",
     "defaults": "Default settings"
   },
   "services": {
@@ -316,20 +315,17 @@
     "ready": "Checked again: {{name}} is ready"
   },
   "leave": {
-    "skipRestart": "Not Now",
     "discard": "Discard Changes",
     "title_one": "{{count}} change hasn’t taken effect yet",
     "title_other": "{{count}} changes haven’t taken effect yet",
     "stay": "Stay in Settings",
-    "pending": "Takes effect after the background service restarts: {{list}}",
     "drafts": "Not applied yet: {{list}}",
     "agentdOff": "The background service isn’t running, so these changes can’t be applied now; discarding undoes the changes that haven’t taken effect.",
-    "restartNote": "Chat and Screen Awareness pause for a few seconds during the restart; choosing Not Now undoes the changes above.",
     "applyNote": "Leaving before applying undoes the changes above."
   },
   "applyBar": {
-    "pending_one": "<num>{{count}}</num> setting applies after the background service restarts:",
-    "pending_other": "<num>{{count}}</num> settings apply after the background service restarts:",
+    "pending_one": "<num>{{count}}</num> setting takes effect once the background service has restarted:",
+    "pending_other": "<num>{{count}}</num> settings take effect once the background service has restarted:",
     "drafts_one": "<num>{{count}}</num> change not applied │ Click “Apply” to save them together",
     "drafts_other": "<num>{{count}}</num> changes not applied │ Click “Apply” to save them together",
     "readOnly": "AI settings are read-only for now",

@@ -65,7 +65,7 @@ function fixture(avatar: AvatarHost | null, extra: Partial<OpsContext> = {}): Fi
   const ctx: OpsContext = {
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
     diag: null, avatar,
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }) },
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }) },
     library: null, confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
     dialog: { pickFile: async () => null, pickFolder: async () => null, pickPackage: async () => null, saveFile: async () => true },
@@ -133,7 +133,7 @@ test('avatar.onStats: cpuPercent is the renderer process\'s share of one core ×
   const link = new FakeLink();
   link.lastStats = { v: 1, type: 'stats', fps: 50, frame_ms_p95: 21, gpu_ms: null };
   const read: number[] = [];
-  const supervisor = { state: () => ({ kind: 'running' }) as const, pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }) as const,
+  const supervisor = { state: () => ({ kind: 'running' }) as const, pid: () => 1, restart: () => {}, restartSoon: () => {}, avatar: () => ({ kind: 'running' }) as const,
     avatarPid: () => 77 };
   // A process that uses a quarter of a core.
   const sampled = fixture(linkAvatarHost(link, () => true), { supervisor, cpuSeconds: (pid) => {

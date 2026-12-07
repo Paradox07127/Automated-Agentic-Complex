@@ -19,6 +19,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd, windowOptions } from '../src/main/onboarding/window.ts';
 import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
 import { bundleBuild } from '../src/main/ops/app.ts';
+import { coalescedRestart } from '../src/main/ops/supervisor.ts';
 import { shellPlatform } from '../src/main/platform/index.ts';
 import type { WebGuardPorts } from '../src/main/web-guard.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
@@ -348,7 +349,7 @@ function closing(dir: string, config: Record<string, unknown>) {
     },
     openQuickInput: () => { quick += 1; },
     greet: (destination) => { greets.push(destination); },
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => { restarts += 1; }, avatar: () => ({ kind: 'stopped' }) },
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }), avatar: () => ({ kind: 'stopped' }) },
   }));
   const complete = async (...args: unknown[]) => {
     for (let i = 0; i < 3; i += 1) assert.ok((await call(ops, 'onboarding.advance')).ok);
@@ -465,16 +466,20 @@ test('完成 that cannot write config.json keeps the guide open with the error',
   }
 });
 
-test('the guide saves only its own rows, at once, restarts agentd for a row the backend takes at start and tells the other windows', async () => {
+test('the guide saves only its own rows, at once, restarts agentd for a row the backend takes at start and tells the other windows', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const dir = tempDir();
   try {
     const g = closing(dir, { plugins: { light_ai: false } });
     assert.deepEqual(await call(g.ops, 'settings.save', [{ 'plugins.light_ai': true }]), { ok: true, value: { restart: 'backend', notApplied: [] } });
     assert.deepEqual(g.config(), { plugins: { light_ai: true } });
+    t.mock.timers.tick(2000);
     assert.equal(g.restarts(), 1);
     assert.deepEqual(await call(g.ops, 'settings.save', [{ hk_ptt: '⌃⌥V' }]), { ok: true, value: { restart: 'none', notApplied: [] } });
+    t.mock.timers.tick(2000);
     assert.equal(g.restarts(), 1, 'a hot key needs no restart');
     assert.deepEqual(await call(g.ops, 'settings.save', [{ 'plugins.harness_bridge': true }]), { ok: true, value: { restart: 'backend', notApplied: [] } });
+    t.mock.timers.tick(2000);
     assert.equal(g.restarts(), 2, 'a local kernel the guide picks runs on the bridge');
     for (const id of ['plugins.computer_use', 'login', 'kernel']) {
       assert.deepEqual(await call(g.ops, 'settings.save', [{ mute: true, [id]: true }]),
@@ -482,10 +487,35 @@ test('the guide saves only its own rows, at once, restarts agentd for a row the 
     }
     assert.deepEqual(g.config(), { plugins: { light_ai: true, harness_bridge: true }, voice_hotkey: 'control+option+v' });
     assert.deepEqual(g.told, [['plugins.light_ai'], ['voice_hotkey'], ['plugins.harness_bridge']], 'refused saves tell no one');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the settings page restarts agentd once, 2 s after the last save of a row the backend takes at start, and not for other rows', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dir = tempDir();
+  try {
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ plugins: { light_ai: false } }));
+    let restarts = 0;
     const main = registry(context(dir, { surface: 'main',
-      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => assert.fail('main restarts from its own bar'), avatar: () => ({ kind: 'stopped' }) } }));
+      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }), avatar: () => ({ kind: 'stopped' }) } }));
     assert.deepEqual(await call(main, 'settings.save', [{ 'plugins.computer_use': true }], undefined, 'main'),
       { ok: true, value: { restart: 'backend', notApplied: [] } });
+    t.mock.timers.tick(1500);
+    assert.deepEqual(await call(main, 'settings.save', [{ 'plugins.light_ai': true }], undefined, 'main'),
+      { ok: true, value: { restart: 'backend', notApplied: [] } });
+    t.mock.timers.tick(1999);
+    assert.equal(restarts, 0, 'a save within 2 s of the last one waits for it');
+    t.mock.timers.tick(1);
+    assert.equal(restarts, 1);
+    assert.deepEqual(await call(main, 'settings.save', [{ mute: true }], undefined, 'main'), { ok: true, value: { restart: 'none', notApplied: [] } });
+    t.mock.timers.tick(2000);
+    assert.equal(restarts, 1, 'a row agentd reads live needs no restart');
+    await call(main, 'settings.save', [{ 'plugins.computer_use': false }], undefined, 'main');
+    assert.deepEqual(await call(main, 'supervisor.restart', ['agentd'], undefined, 'main'), { ok: true, value: null });
+    t.mock.timers.tick(2000);
+    assert.equal(restarts, 2, '立即重启后台 drops the restart a save started');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -696,7 +726,7 @@ test('复制诊断 lists the renderer\'s real state beside agentd\'s', async () 
     let copied = '';
     const ops = registry(context(dir, {
       surface: 'main', clipboard: { writeText: (text) => { copied = text; } },
-      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'failed', reason: 'exit 3' }) },
+      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'failed', reason: 'exit 3' }) },
     }));
     assert.ok((await call(ops, 'app.action', ['copy_diagnostics'], undefined, 'main')).ok);
     assert.deepEqual(copied.split('\n').slice(3, 7), ['子进程', 'agentd: running', 'avatar: failed(?)', '']);
@@ -705,7 +735,7 @@ test('复制诊断 lists the renderer\'s real state beside agentd\'s', async () 
       : { mode: 'url', state: null, pid: null, detail: null, reachable: null });
     const tunneled = registry(context(dir, {
       surface: 'main', clipboard: { writeText: (text) => { copied = text; } },
-      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }) },
+      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }) },
       services: { view, start: async () => ({ ok: true, line: null }), stop: async () => ({ ok: true, line: null }),
         restart: async () => ({ ok: true, line: null }), saved: () => {} },
     }));

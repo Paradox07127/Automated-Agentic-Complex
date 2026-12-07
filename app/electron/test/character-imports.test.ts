@@ -106,7 +106,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
   const ctx: OpsContext = {
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: o.agentd ?? null, store: null,
     diag: null, avatar: o.link === false ? null : link, switcher: o.link === false ? null : switcher, mmdSync: o.mmdSync, preview: o.preview,
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => { calls.push(`restart held=${switcher.held}`); }, avatar: () => ({ kind: 'running' }),
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => { calls.push(`restart held=${switcher.held}`); }, avatar: () => ({ kind: 'running' }),
       restartAvatar: () => {
         calls.push(`restartAvatar held=${switcher.held}`);
         const hello = link.hello;

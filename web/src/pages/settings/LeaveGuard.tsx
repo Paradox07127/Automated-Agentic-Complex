@@ -7,21 +7,18 @@ import { labelOf } from './registry';
 import { serviceOf } from './servicesDraft';
 
 /**
- * Leaving 设置 with drafts not applied or saved rows waiting for a backend restart asks first: 重启后台 (or 应用) applies the
- * drafts and restarts, 不重启 (or 放弃改动) drops the drafts and puts the waiting rows back to the values the backend runs with;
- * 留在设置, Escape and the backdrop stay with everything kept.
+ * Leaving 设置 with drafts not applied asks first: 应用 applies them, 放弃改动 drops them; 留在设置, Escape and the backdrop stay
+ * with everything kept. Saved rows waiting for a backend restart do not ask: the shell restarts the backend after a save.
  */
 export function LeaveGuard() {
-  const { model, agentdOff, native } = useSettings();
+  const { model, agentdOff } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const [ask, setAsk] = useState<((stay: boolean) => void) | null>(null);
   const busy = useRef(false);
   const drafts = Object.keys(model.draft);
-  // A stopped backend reads the waiting rows when it starts.
-  const pending = agentdOff ? [] : Object.keys(model.pending);
   // The blocker keeps the function it was first given.
   const waiting = useRef(false);
-  waiting.current = drafts.length + pending.length > 0;
+  waiting.current = drafts.length > 0;
 
   useBlocker({
     shouldBlockFn: ({ next }) => {
@@ -47,21 +44,19 @@ export function LeaveGuard() {
     }
   };
   const stay = () => !busy.current && answer(true);
-  // A drafted config.json row (the plug-in a picked kernel needs) waits for a restart once applied.
-  const restart = pending.length > 0 || (!agentdOff && drafts.some((id) => native?.rows[id]?.restart === 'backend'));
-  // agentd's own drafts need it running; service cards and waiting rows go through the shell.
+  // agentd's own drafts need it running; service cards go through the shell.
   const canApply = !agentdOff || drafts.every((id) => serviceOf(id));
-  const go = () => run(async () => (await model.applyAll()) && (!restart || (await model.restartBackend())));
+  const go = () => run(() => model.applyAll());
   const drop = () =>
     run(async () => {
       model.revertAll();
-      return !restart || (await model.discardPending());
+      return true;
     });
-  const dropLabel = restart ? t('leave.skipRestart') : t('leave.discard');
+  const dropLabel = t('leave.discard');
   return (
     <Dialog
       open
-      title={t('leave.title', { count: drafts.length + pending.length })}
+      title={t('leave.title', { count: drafts.length })}
       onClose={stay}
       footer={
         <>
@@ -70,14 +65,13 @@ export function LeaveGuard() {
           </Btn>
           {canApply && <Btn onClick={() => void drop()}>{dropLabel}</Btn>}
           <Btn variant={!canApply ? 'danger' : 'primary'} onClick={() => void (canApply ? go() : drop())}>
-            {!canApply ? dropLabel : restart ? t('common:actions.restartBackgroundService') : t('common:actions.apply')}
+            {!canApply ? dropLabel : t('common:actions.apply')}
           </Btn>
         </>
       }
     >
-      {pending.length > 0 && <p>{t('leave.pending', { list: pending.map(labelOf).join(t('listSep')) })}</p>}
       {drafts.length > 0 && <p>{t('leave.drafts', { list: drafts.map(labelOf).join(t('listSep')) })}</p>}
-      <p>{!canApply ? t('leave.agentdOff') : restart ? t('leave.restartNote') : t('leave.applyNote')}</p>
+      <p>{!canApply ? t('leave.agentdOff') : t('leave.applyNote')}</p>
     </Dialog>
   );
 }

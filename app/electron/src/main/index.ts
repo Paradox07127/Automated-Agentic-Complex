@@ -98,7 +98,7 @@ import { ObservationControl } from './ops/observation.ts';
 import { sessionsRoute } from './ops/open.ts';
 import { helperStatus } from './ops/permissions.ts';
 import { saveSettings, settingsOps } from './ops/settings.ts';
-import { ProcessHistory, processState } from './ops/supervisor.ts';
+import { coalescedRestart, ProcessHistory, processState } from './ops/supervisor.ts';
 import { runAgentdTool } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
@@ -521,6 +521,7 @@ const supervisor = config && new AgentdSupervisor({
   },
   onHealth: (stage, degraded) => runtime.send({ kind: 'agentdHealth', stage, degraded }),
 });
+const agentdRestart = supervisor && coalescedRestart(() => { void supervisor.restart(); restartServices('backend'); });
 /** shellPlan of the plug-ins agentd runs with: a 重启后台 after a plug-in changed applies it to what starts with agentd. */
 const plan = (): ReadonlySet<Subsystem> => shellPlan(supervisor?.plugins ?? DEFAULT_PLUGINS);
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
@@ -1098,8 +1099,8 @@ function opsContext(surface: Surface): OpsContext {
     agentd: agentdClient, store, feedSource,
     diag: diagSource,
     components: () => composition?.inUse ?? [],
-    supervisor: supervisor && {
-      state: () => supervisor.state, pid: () => supervisor.pid, restart: () => { void supervisor.restart(); restartServices('backend'); }, avatar: () => rendererState,
+    supervisor: supervisor && agentdRestart && {
+      state: () => supervisor.state, pid: () => supervisor.pid, ...agentdRestart, avatar: () => rendererState,
       restartAvatar: renderer ? restartAfterPackageChange : undefined, avatarPid: () => renderer?.pid,
       whileStopped: (work) => supervisor.whileStopped(work), resetLocalData: () => supervisor.resetLocalData(),
     },

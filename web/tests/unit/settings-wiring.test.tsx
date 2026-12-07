@@ -149,7 +149,7 @@ describe('native rows (settings.schema / read / save)', () => {
     await click(screen.getByRole('radio', { name: '完成：不提示' }));
     expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
     await click(screen.getByRole('switch', { name: '外部智能体接入' }));
-    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('1 项重启后台服务后生效');
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('1 项在后台服务重启后生效');
   });
 
   it('a refused save shows a fixed reason instead of a fake saved toast; the shell text goes to the console', async () => {

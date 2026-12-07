@@ -6394,7 +6394,6 @@ export interface Resources {
       "applied_other": "已应用 {{count}} 项",
       "restartFailed": "没能重启后台服务：桌面端没有响应",
       "restarting": "后台服务正在重启，完成后改动生效",
-      "discardFailed": "没能撤销等重启的改动：{{reason}}",
       "defaults": "默认设置"
     },
     "services": {
@@ -6432,18 +6431,15 @@ export interface Resources {
       "ready": "已重新检测：{{name}} 已就绪"
     },
     "leave": {
-      "skipRestart": "暂不重启",
       "discard": "放弃更改",
       "title_other": "有 {{count}} 项更改尚未生效",
       "stay": "留在设置",
-      "pending": "需重启后台服务后生效：{{list}}",
       "drafts": "尚未应用：{{list}}",
       "agentdOff": "后台服务未运行，当前无法应用这些更改；放弃后将撤销未生效的改动。",
-      "restartNote": "重启期间对话与屏幕感知将暂停数秒；暂不重启将撤销上述更改。",
       "applyNote": "未应用前离开将撤销上述更改。"
     },
     "applyBar": {
-      "pending_other": "<num>{{count}}</num> 项重启后台服务后生效：",
+      "pending_other": "<num>{{count}}</num> 项在后台服务重启后生效：",
       "drafts_other": "未应用 <num>{{count}}</num> 项 │ 要一起生效，点「应用」后保存",
       "readOnly": "AI 设置暂时只读",
       "instant": "改动立即生效 │ 每次改动后几秒内可在提示里撤销",

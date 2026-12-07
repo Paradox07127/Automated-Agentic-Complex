@@ -54,9 +54,9 @@ export interface OpsContext {
   /** The components agentd last launched with (components.ts Composition `inUse`); null or absent without a packaged launch. */
   components?: (() => ComponentInUse[]) | null;
   /** `avatar` is the renderer's state; `restartAvatar` and `avatarPid` are there once the renderer is supervised.
-   *  `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
+   *  `restart` and `restartSoon`: supervisor.ts coalescedRestart's. `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
   supervisor: {
-    state(): ChildState; pid(): number | undefined; restart(): void; avatar(): ChildState; restartAvatar?(): void;
+    state(): ChildState; pid(): number | undefined; restart(): void; restartSoon(): void; avatar(): ChildState; restartAvatar?(): void;
     avatarPid?(): number | undefined; whileStopped?<T>(work: () => Promise<T>): Promise<T>; resetLocalData?(): Promise<ToolResult>;
   } | null;
   /** The `services` supervisors (services/supervisor.ts); null or absent when config.json did not load. */

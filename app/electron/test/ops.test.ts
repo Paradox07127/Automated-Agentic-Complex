@@ -204,7 +204,7 @@ test('复制诊断信息 is a summary: version, build, platform, process states,
     writeFileSync(join(dir, 'logs', 'avatar.log'), 'window 秘密 文档\n');
     let copied = '';
     const ops = registry({ ...context(dir), clipboard: { writeText: (text) => { copied = text; } }, app: { version: '1.2', os: 'macOS 26.2', build: '77' },
-      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {},
+      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {},
         avatar: () => ({ kind: 'failed', reason: '打开 秘密.txt 失败', code: 'host_exit', detail: '秘密' }) } });
     assert.deepEqual(await handle('main', page0, { op: 'app.action', args: ['copy_diagnostics'] }, ops, new PageSession(() => {})), { ok: true, value: null });
     assert.doesNotMatch(copied, /秘密|status=1|Uncaught|\/Users/);
@@ -946,7 +946,7 @@ test('settings.wipeLocalData empties the web log and keeps config.json', async (
  *  size is recorded as agentd starts again. */
 function wipeSupervisor(dir: string, kind: string, calls: string[], reply = { status: 0, last: '{"deleted":{"facts":2,"events":1},"logs":["capture.jsonl"],"removed_corrupt":["agentd.sqlite"],"rows":{}}', stderr: '' }): OpsContext['supervisor'] {
   return {
-    state: () => ({ kind }) as ReturnType<NonNullable<OpsContext['supervisor']>['state']>, pid: () => undefined, restart: () => calls.push('restart'), avatar: () => ({ kind: 'stopped' }),
+    state: () => ({ kind }) as ReturnType<NonNullable<OpsContext['supervisor']>['state']>, pid: () => undefined, restartSoon: () => {}, restart: () => calls.push('restart'), avatar: () => ({ kind: 'stopped' }),
     whileStopped: async <T,>(work: () => Promise<T>) => {
       calls.push('stop');
       try {
