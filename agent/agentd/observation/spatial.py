@@ -683,7 +683,7 @@ class Spatial:
                     "capability_character": self.capability_character, "capabilities": self.capabilities,
                     "refused": dict(self._refused), "consumed": len(self.consumed.ids()), **self.director.diag(),
                     "return": self.last_return and {**self.last_return, "played": list(self.last_return["played"])},
-                    "motion_package": self.chooser and self.chooser.package_sha256}
+                    "motion_package": self.chooser and self.chooser.package_key}
 
     def admit(self, spec, s, now, lapsed=()):
         """Whether a proposal may run now: (True, None), or (False, the first check that fails): stale (its

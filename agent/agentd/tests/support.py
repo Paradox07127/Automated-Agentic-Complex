@@ -1,14 +1,50 @@
-"""Shared test support: puts agentd on sys.path and sends JSON requests to a test case's live server."""
+"""Shared test support: puts agentd on sys.path, builds the package files of the development library
+($AGENTD_DEV_CATALOG) from their sources and sends JSON requests to a test case's live server."""
+import filecmp
 import http.client
 import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character_library import SUFFIX, container  # noqa: E402
+
 UI = "ui-token"
+# The development library: sources/<id>/ is each package's tree, packages/ the files built from them (not in git).
+DEV_LIBRARY = Path(__file__).resolve().parent / "fixtures" / "characters"
+
+
+def pack(root, output=None):
+    """The package file of the tree at root, written by container.write beside it unless output is given; returns its path."""
+    root = Path(root)
+    output = Path(output) if output is not None else root.with_name(root.name + SUFFIX)
+    container.write(output, {path.relative_to(root).as_posix(): path for path in root.rglob("*") if path.is_file()})
+    return output
+
+
+def build_dev_library():
+    """Write packages/<id>/<version>.acchar of each source tree the catalog names; a file with the same bytes
+    stays, so test processes running at once leave the others' readers alone."""
+    for entry in json.loads((DEV_LIBRARY / "current.json").read_text(encoding="utf-8"))["characters"]:
+        output = DEV_LIBRARY / entry["package"]
+        output.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix=".build-", suffix=".tmp", dir=output.parent)
+        os.close(fd)
+        try:
+            pack(DEV_LIBRARY / "sources" / entry["id"], temporary)
+            if not output.exists() or not filecmp.cmp(temporary, output, shallow=False):
+                os.replace(temporary, output)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+
+build_dev_library()
 
 
 def enable_plugins(case, *ids):

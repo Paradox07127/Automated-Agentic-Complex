@@ -19,7 +19,7 @@
     "languages": ["ja", "zh"]
   },
   "schemas": {
-    "catalog": "endfield-character-library/v1",
+    "catalog": "endfield-character-library/v2",
     "definition": {"schema": "endfield-character-definition", "schema_version": 1},
     "native_bundle": "metal-native-character-bundle/v1",
     "pack": "endfield-character-pack/v1",

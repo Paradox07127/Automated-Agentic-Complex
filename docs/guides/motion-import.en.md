@@ -64,7 +64,7 @@ Output:
 - `packages-built/<id>/`: the character packages after import.
 - `library/current.json`: the new library, with every original character; the selected characters' package versions get a patch increment and the default character is kept. Packages are copied as APFS clones; the input library is not changed.
 - `import-result.json`: an array with one entry per character, each the result of `take.build_result(...)`, with `created_at` in UTC seconds; `take.check_result` validates it.
-- With `--export`, also `<id>.endfield-character`.
+- With `--export`, also `<id>.acchar`.
 
 On failure the whole output directory is removed. The offline entry point writes no library index `motion-imports/<character>/imports.json`; only the app's `motion_tool.py import` does that step.
 
@@ -125,7 +125,7 @@ Coverage:
   --title '导入舞蹈' --output .local/cache/my-vmd-generation --export
 ```
 
-- The output is the same as for `import_motion`: `packages-built/<id>/`, `library/current.json`, `import-result.json`, and each character's `.endfield-character` with `--export`. The imported motion appears in the character's existing action menu.
+- The output is the same as for `import_motion`: `packages-built/<id>/`, `library/current.json`, `import-result.json`, and each character's `.acchar` with `--export`. The imported motion appears in the character's existing action menu.
 - `--source-model original.pmd` calibrates with the PMD skeleton of the motion's original model; without it, the project's own standard MMD control skeleton is used. A different original model proportion affects the retargeting result. The character skeleton, rest scale, existing actions, meshes, shaders and lighting assets are kept.
 - `--start 30 --duration 4` imports one excerpt, with start and end quantized to 30 fps. One excerpt is at most 360 seconds, and the input range and evaluation memory are bounded; import a long file in parts. `--no-foot-ik` turns off the target foot correction.
 - Each output must be a new directory, not inside the input package or library. On failure the run's staging directory is cleaned up.

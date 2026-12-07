@@ -1,5 +1,5 @@
 """POST /motions/try: the character page's own words generated, retargeted and kept for the preview to fetch."""
-import hashlib
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -23,10 +23,11 @@ class TryRouteTest(base.MotionCase):
         self.assertEqual(self.client.calls, [(base.SERVICE_URL, base.SERVICE["token"], "a person waves with both hands", 3)])
         self.assertEqual(self.client.timeout, 30.0)
         self.assertRegex(motion["id"], r"^gm-[0-9a-f]{16}$")
-        self.assertEqual((motion["rig_sha256"], motion["length_s"]), ("c" * 64, 3.0))
-        for name, key in (("meta", "meta_sha256"), ("keys", "keys_sha256")):
-            status, _, data = self.fetch(f"/motions/{motion['id']}/{name}")
-            self.assertEqual((status, hashlib.sha256(data).hexdigest()), (200, motion[key]), name)
+        self.assertEqual((motion["package"], motion["length_s"]), ("pkg@1.0.0", 3.0))
+        status, _, meta = self.fetch(f"/motions/{motion['id']}/meta")
+        self.assertEqual((status, json.loads(meta)["name"]), (200, motion["id"]))
+        status, _, keys = self.fetch(f"/motions/{motion['id']}/keys")
+        self.assertEqual((status, json.loads(meta)["keys"], keys[:8]), (200, {"file": f"{motion['id']}.keys"}, b"EFKEY001"))
         self.assertEqual(self.behaviors(), [])
         self.assertEqual([e for e in self.server.registry.intents if e.get("event") == "motion"], [])
 

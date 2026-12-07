@@ -41,7 +41,7 @@ def main():
             created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
             results.append(take.build_result(character=cid,version=Package(target).version,created_at=created_at,**parts))
             selected[cid]=target
-            if a.export:export_package(target,a.output/(cid+'.endfield-character'))
+            if a.export:export_package(target,a.output/(cid+'.acchar'))
         publish_generation(source,a.output/'library',selected)
         write_json(a.output/'import-result.json',results)
         print(json.dumps(results,ensure_ascii=False))

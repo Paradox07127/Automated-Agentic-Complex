@@ -15,6 +15,7 @@ import re
 import numpy as np
 
 from character import pack_rows
+from character_library import Package
 from . import keys_v2
 from .common import need
 from .mmd.rig_math import DIGITS, bone, humanoid_ids, pack_humanoid
@@ -57,9 +58,8 @@ def rig_humanoid(rig_doc, humanoid=None):
 
 
 def pack_pelvis(pack_path):
-    """The path the rig-profile.json that the presentation document at pack_path lists in interaction.data gives its PELVIS slot, None
-    without either."""
-    pack_path = Path(pack_path)
+    """The path the rig-profile.json that the presentation document at pack_path (a Traversable at the package root) lists in
+    interaction.data gives its PELVIS slot, None without either."""
     path = pack_rows.find(pack_path.parent, json.loads(pack_path.read_text()), 'interaction', 'rig-profile.json')
     if path is None:
         return None
@@ -126,21 +126,14 @@ def roll(d, axis):
     return (a+np.pi) % (2*np.pi)-np.pi
 
 
-# Package reading.
-def actor_dir(package_dir):
-    characters = sorted((Path(package_dir)/'runtime'/'characters').iterdir())
-    need(len(characters) == 1, 'package_has_one_character')
-    return characters[0]/'actor'
-
-
-def _clips(actor):
-    manifest = json.loads((actor/'manifest.json').read_text())
+# Package reading: root is the package root, a Traversable; a clip's files are entry names from it.
+def _clips(root, manifest):
     for entry in manifest['clips']:
-        yield entry['name'], json.loads((actor/entry['file']).read_text())
+        yield entry['name'], json.loads((root/entry['file']).read_text())
 
 
-def _oracle(actor, clip):
-    data = (actor/clip['oracle']['file']).read_bytes()
+def _oracle(root, clip):
+    data = (root/clip['oracle']['file']).read_bytes()
     need(data[:8] == b'EFPOSE01', 'not_an_efpose01_oracle')
     for s in clip['samples']:
         need(s['stride'] == 40 and s['offset']+40*s['node_count'] <= len(data), 'oracle_sample_out_of_range')
@@ -184,9 +177,9 @@ def evaluate_curve(keys, pre, post, time):
     return np.where(time < t[0], v[0], np.where(time >= t[-1], v[-1], value))
 
 
-def sample_clip(actor, clip, rest, times, nodes):
+def sample_clip(root, clip, rest, times, nodes):
     """Local TRS (F, len(nodes), 10) of the clip at times in [0, length]; unanimated channels keep rest."""
-    raw = (actor/clip['keys']['file']).read_bytes()
+    raw = (root/clip['keys']['file']).read_bytes()
     curves = clip.get('curves')
     if raw[:8] == keys_v2.MAGIC2:
         if curves is None:
@@ -207,18 +200,18 @@ def sample_clip(actor, clip, rest, times, nodes):
     return pose
 
 
-def dataset(package_dir, rate=RATE):
-    """Dense samples of the character's own clips at the body, corrective, twist and finger nodes."""
-    actor = actor_dir(package_dir)
-    rig_doc = json.loads((actor/'rig.json').read_text())
-    humanoid = pack_humanoid(actor.parent/'presentation.json')
-    body, kinds, fingers = roles(rig_doc, humanoid, pack_pelvis(actor.parent/'presentation.json'))
+def dataset(root, rate=RATE):
+    """Dense samples of the character's own clips at the body, corrective, twist and finger nodes; root: the package root."""
+    manifest = json.loads((root/'actor'/'manifest.json').read_text())
+    rig_doc = json.loads((root/manifest['rig']['file']).read_text())
+    humanoid = pack_humanoid(root/'presentation.json')
+    body, kinds, fingers = roles(rig_doc, humanoid, pack_pelvis(root/'presentation.json'))
     names = node_names(rig_doc)
     rest = np.array([n['position']+n['rotation']+n['scale'] for n in rig_doc['nodes']], float)
     nodes = [i for i, n in enumerate(names) if n in body or n in kinds]
     poses, groups, clip_names = [], [], []
     skipped, check = {}, dict(position=0., rotation_deg=0., samples=0)
-    for name, clip in _clips(actor):
+    for name, clip in _clips(root, manifest):
         source = clip.get('curve_provenance', {}).get('kind')
         if source in FOREIGN:
             skipped.setdefault(source, []).append(name)
@@ -226,9 +219,9 @@ def dataset(package_dir, rate=RATE):
         times = np.linspace(0, clip['length'], max(2, int(round(clip['length']*rate))+1))
         # Runtime packages can omit the validation samples. The fit is still based on the production keys.
         oracle_file = (clip.get('oracle') or {}).get('file')
-        oracle = list(_oracle(actor, clip)) if oracle_file and (actor/oracle_file).is_file() else []
+        oracle = list(_oracle(root, clip)) if oracle_file and (root/oracle_file).is_file() else []
         try:
-            pose = sample_clip(actor, clip, rest, np.concatenate([times, [t for t, _ in oracle]]), nodes)
+            pose = sample_clip(root, clip, rest, np.concatenate([times, [t for t, _ in oracle]]), nodes)
         except ValueError as error:
             skipped.setdefault(str(error), []).append(name)
             continue
@@ -376,8 +369,8 @@ def fit_data(data, mask=None, children=None):
                 bones=bones, fingers=fit_fingers(names, pose, data['fingers']))
 
 
-def fit(package_dir):
-    return fit_data(dataset(package_dir))
+def fit(root):
+    return fit_data(dataset(root))
 
 
 def apply(model, rig_doc, q, t):
@@ -517,9 +510,10 @@ def main(argv=None):
     parser.add_argument('--out', required=True)
     parser.add_argument('--report', required=True)
     args = parser.parse_args(argv)
-    data = dataset(args.package)
+    package = Package(args.package)
+    data = dataset(package.root)
     model = fit_data(data)
-    model['character'] = actor_dir(args.package).parent.name
+    model['character'] = package.id
     report = dict(evaluate(data), character=model['character'], rate=data['rate'], clips=len(data['clip_names']),
                   samples=len(data['pose']), skipped={k: dict(count=len(v), clips=v) for k, v in data['skipped'].items()},
                   dense_vs_oracle_max_abs=data['oracle_check'])

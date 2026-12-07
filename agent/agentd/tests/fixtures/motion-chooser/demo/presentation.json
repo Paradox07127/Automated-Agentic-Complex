@@ -2,10 +2,10 @@
   "schema": "endfield-character-pack/v1",
   "id": "demo",
   "animation": {
-    "palette_contract": {"file": "palette-contract.json"},
-    "data": [{"file": "intent-motion-map.json"}, {"file": "motion-bindings.json"}, {"file": "actions.json"}]
+    "palette_contract": {"file": "animation/palette-contract.json"},
+    "data": [{"file": "animation/intent-motion-map.json"}, {"file": "animation/motion-bindings.json"}, {"file": "animation/actions.json"}]
   },
   "interaction": {
-    "data": [{"file": "motion-metadata.json"}, {"file": "blend-times.json"}, {"file": "actions.json"}]
+    "data": [{"file": "interaction/motion-metadata.json"}, {"file": "interaction/blend-times.json"}, {"file": "interaction/actions.json"}]
   }
 }

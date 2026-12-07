@@ -22,6 +22,7 @@ import { characterOps, type ImportPicker, mmdOps } from '../src/main/ops/charact
 import type { LinkEvent } from '../src/main/renderer/link.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { generatedClipDir } from '../src/main/ops/preview.ts';
+import { writeLibrary } from './character-package.ts';
 
 const RETURNS = new URL('../../../protocol/ui-bridge/returns/', import.meta.url);
 
@@ -195,8 +196,9 @@ async function motionTool(args: string[]): Promise<{ last: string; status: numbe
 /** character_tool as the fixtures have it: removing leaves si; an export writes its file with one appearance stripped. */
 function characterTool(args: string[]): { last: string; status: number; stderr: string } {
   if (args[0] === 'export') {
-    writeFileSync(args[3]!, 'zip');
-    return { last: JSON.stringify({ file: args[3], stripped_appearances: ['mod_1a2b3c4d'] }), status: 0, stderr: '' };
+    const output = args[args.indexOf('--output') + 1]!;
+    writeFileSync(output, 'zip');
+    return { last: JSON.stringify({ file: output, stripped_appearances: ['mod_1a2b3c4d'] }), status: 0, stderr: '' };
   }
   return { last: JSON.stringify({ revision: 'r', ids: ['si'] }), status: 0, stderr: '' };
 }
@@ -313,10 +315,7 @@ before(async () => {
   writeFileSync(join(dir, 'agentd', 'ui-runtime.json'), JSON.stringify({ base_url: `http://127.0.0.1:${port}`, ui_token: 'token' }));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ mute: false }));
   writeFileSync(join(dir, 'artifact.md'), '# done\n');
-  mkdirSync(join(dir, 'library', 'si'), { recursive: true });
-  writeFileSync(join(dir, 'library', 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1',
-    characters: [{ id: 'si', definition: { file: 'si/character.json' } }] }));
-  writeFileSync(join(dir, 'library', 'si', 'character.json'), JSON.stringify({ id: 'si', display: { name: { 'zh-Hans': 'Si', en: 'SI' } } }));
+  writeLibrary(join(dir, 'library'), [{ id: 'si', entries: { 'character.json': { id: 'si', display: { name: { 'zh-Hans': 'Si', en: 'SI' } } } } }]);
   store = new AgentStore(join(dir, 'agentd', 'ui-runtime.json'));
   store.start();
   const deadline = Date.now() + 5000;
@@ -390,8 +389,8 @@ test('character.list gives each kind of appearance its fixture shape, an importe
   const fixture = cases.find((c) => c.op === 'character.list')!;
   const looks = (fixture.value as { appearances: { kind: string }[] }[])[0]!.appearances;
   const original = looks.find((a) => a.kind === 'original')!, imported = looks.find((a) => a.kind === 'imported')!;
-  mkdirSync(join(dir, 'library', 'si', 'provenance'), { recursive: true });
-  writeFileSync(join(dir, 'library', 'si', 'provenance', 'outfit-mod_1a2b3c4d.json'), JSON.stringify({ warnings: ['texture_unbound:Tex/14.dds'] }));
+  mkdirSync(join(dir, 'library', 'user', 'si', '1.0.0', 'provenance'), { recursive: true });
+  writeFileSync(join(dir, 'library', 'user', 'si', '1.0.0', 'provenance', 'outfit-mod_1a2b3c4d.json'), JSON.stringify({ warnings: ['texture_unbound:Tex/14.dds'] }));
   const host = avatar as { appearances: AvatarHost['appearances'] };
   host.appearances = [{ id: 'default', name: 'Default', kind: 'original' }, { id: 'mod_1a2b3c4d', name: '示例外观', kind: 'imported' }];
   try {

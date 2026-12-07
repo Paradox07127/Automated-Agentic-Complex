@@ -26,7 +26,7 @@ from character_library import Library  # noqa: E402
 from infra import platform  # noqa: E402
 from infra.platform import lock_file  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, deny_blacklist  # noqa: E402
+from support import add_episode, deny_blacklist, pack  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.history import History  # noqa: E402
@@ -566,8 +566,8 @@ class UninstallCleanupTest(MemoryServerCase):
         super().setUp()
         self.server.state_dir = root = Path(self.data.name)
         self.library = Library(root / "library")
-        self.source = root / "shared"
-        text_fixture(self.source, "shared")
+        text_fixture(root / "shared", "shared")
+        self.source = pack(root / "shared")
         self.library.install(self.source)
         self.server.characters = Repository(self.library.root / "current.json")
         db = open_store(self.db)

@@ -83,6 +83,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
     write(service / 'content/__init__.py', '')
     write(service / 'content/import_vmd.py', 'import numpy, character_library_stub, content_root_stub\n')
     write(service / 'content/content_root_stub.py', '')
+    write(service / 'content/container.py', (ROOT / 'characters/packaging/container.py').read_text())
     write(service / 'agentd/character_library_stub.py', '')
     write(service / 'tools/fbx-motion', '#!/bin/sh\necho \'{"tool":"fbx-motion/1","ufbx":"0.23.1"}\'\n', 0o755)
     write(components / 'runtime.python/payload/bin/agentic-complex-python', f'#!/bin/sh\nexec "{sys.executable}" -I -B "$@"\n', 0o755)

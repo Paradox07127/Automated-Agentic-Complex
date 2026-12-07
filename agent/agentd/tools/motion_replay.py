@@ -6,8 +6,8 @@ decisions they make (motion.chosen, behavior.dispatched, behavior.refused) are c
 usage: motion_replay.py <trace.ndjson> [--from ISO] [--to ISO] [--out DIR] [--packs DIR]
 
 --from / --to bound the decisions compared; the inputs go from the last spatial.began at or before --from.
---packs: a directory with one runtime character directory per pack id; without it a pack is the character library's
-($AGENTD_DEV_CATALOG) runtime directory of that id.
+--packs: a directory with one package tree per pack id; without it a pack is the root of the character library's
+($AGENTD_DEV_CATALOG) package of that id.
 Writes to --out (default .) replayed.ndjson (the replay's motion lane, T1 events), c1.ndjson (its C1 messages) and
 diff.json; prints one summary line; exit 1 when a decision differs."""
 import argparse
@@ -254,7 +254,7 @@ class Replay:
         if self.packs is not None:
             return Path(self.packs) / pack_id
         from brain.characters import Repository
-        return Repository().package(pack_id).root / "runtime" / "characters" / pack_id
+        return Repository().package(pack_id).root
 
     def observed(self, a):
         """observe() as situation.observed recorded it."""
