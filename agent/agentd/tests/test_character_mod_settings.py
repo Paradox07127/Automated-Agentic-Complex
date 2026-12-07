@@ -23,14 +23,14 @@ class ModSettingsRouteTest(BindingCase):
     def install(self, table):
         source, self.library = self.state_dir / "source", self.state_dir / "library"
         modded(source, table)
-        Library(self.library).install(source)
+        Library(self.library).install(support.pack(source))
         self.server.characters = Repository(self.library / "current.json")
         return self.server.characters.package("fixture")
 
     def test_the_settings_of_each_appearance(self):
-        sha = self.install(TABLE).sha256
+        key = self.install(TABLE).key_text
         self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"),
-                         (200, {"character": "fixture", "package_sha256": sha, "schema": "endfield-mod-settings/v1",
+                         (200, {"character": "fixture", "package_key": key, "schema": "endfield-mod-settings/v1",
                                 "appearances": {"mod_a": {"settings": SETTINGS}}}))
 
     def test_a_setting_s_icon_is_answered_with_it(self):
@@ -41,9 +41,10 @@ class ModSettingsRouteTest(BindingCase):
         self.assertEqual((status, body["appearances"]["mod_a"]["settings"]), (200, [dict(SETTINGS[0], icon=icon), SETTINGS[1]]))
 
     def test_a_pack_without_a_table(self):
-        sha = self.install(None).sha256
+        key = self.install(None).key_text
+        self.assertEqual(key, "fixture@1.0.0#0")
         self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"),
-                         (200, {"character": "fixture", "package_sha256": sha, "schema": "endfield-mod-settings/v1",
+                         (200, {"character": "fixture", "package_key": key, "schema": "endfield-mod-settings/v1",
                                 "appearances": {}}))
 
     def test_unknown_character(self):

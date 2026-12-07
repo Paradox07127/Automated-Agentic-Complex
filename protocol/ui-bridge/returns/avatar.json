@@ -191,7 +191,7 @@
     ],
     "value": {
       "ok": true,
-      "file": "/Users/demo/Downloads/si-1.2.116.endfield-character",
+      "file": "/Users/demo/Downloads/si-1.2.116.acchar",
       "stripped": 1
     }
   },
@@ -979,7 +979,7 @@
       {
         "schema": "endfield-motion-chain-proposal/v1",
         "character": "si",
-        "package_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "package_key": "si@1.0.0#0",
         "edits": [
           {
             "op": "set",
@@ -1020,7 +1020,7 @@
       {
         "schema": "endfield-motion-chain-proposal/v1",
         "character": "si",
-        "package_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "package_key": "si@1.0.0#0",
         "edits": [
           {
             "op": "insert",

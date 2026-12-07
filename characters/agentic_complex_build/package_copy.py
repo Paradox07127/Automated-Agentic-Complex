@@ -1,14 +1,45 @@
-"""Derive a new version of a character package in a stage beside its output, and publish a library generation of packages.
+"""Stage what a user import writes into a character's overlay, name what it adds, and publish a library generation.
 
-A caller keeps what differs between derivations: the bundle and package checks.
+An import never rewrites the package file: it writes the entries it changes or adds into a stage, a directory holding a copy of
+the package's overlay that the package reads as its overlay (overlay_stage); Library.publish_overlay then makes the stage the
+overlay. motion_graph.graft still derives whole package directories (new_output, staged, finish, bump_patch).
 """
 from contextlib import contextmanager
 from pathlib import Path
+import re
 import shutil
 import tempfile
+import unicodedata
 
 from character_library import Library, Package, need, skip_file_manager_files, write_json
 from resource_store import clone_or_copy
+
+# The longest slug: an imported clip's entries (actor/clips/imported_vmd_<slug>-<n>.oracle) stay well under the 120-character name limit.
+SLUG_MAX = 40
+
+
+def slug(name, default):
+    """The readable name of a user's file name (or title): lowercase, each run of characters outside [a-z0-9_-] one '_', no '_'
+    at either end, at most SLUG_MAX characters; default when nothing is left."""
+    text = re.sub(r'[^a-z0-9_-]+', '_', unicodedata.normalize('NFKC', name).lower()).strip('_')
+    return text[:SLUG_MAX].strip('_') or default
+
+
+def unique(base, taken):
+    """base, else base-2, base-3 ...: the first name taken(name) refuses."""
+    name, n = base, 1
+    while taken(name):
+        n += 1; name = f'{base}-{n}'
+    return name
+
+
+def overlay_stage(package, stage):
+    """package read with the NEW directory stage as its overlay, stage holding a copy of package's overlay: what an import
+    writes there takes the place of package's entries of the same name."""
+    stage = Path(stage)
+    if package.has_overlay(): shutil.copytree(package.overlay, stage, copy_function=clone_or_copy, ignore=skip_file_manager_files)
+    else: stage.mkdir()
+    return Package(package.path, stage, package.unpacked)
 
 
 def new_output(package, output):
@@ -54,19 +85,17 @@ def finish(stage, definition, output):
     write_json(stage/'character.json', definition); Package(stage); stage.rename(output)
 
 
-def publish_generation(source, root, replaced):
-    """A NEW library at root with a copy of each package of the Library source, the package directory replaced[id] in place of
-    the one of an id it names, and source's default character; returns the new catalog snapshot."""
+def publish_generation(source, root, overlays):
+    """A NEW library at root with each package of the Library source, the overlay stage overlays[id] published as the overlay
+    of each id it names (another keeps its overlay in source), and source's default character; returns the new catalog snapshot."""
     library = Library(root); library.root.mkdir()
-    built = []
-    # One snapshot for the packages and the default: source may change while the callers built their replacements.
+    # One snapshot for the packages and the default: source may change while the callers built their overlays.
     snapshot = source.snapshot()
-    need(set(replaced) <= {e['id'] for e in snapshot['characters']}, 'replaced_character_not_in_library')
-    # A new offline generation owns real APFS clones, never write-through
-    # symlinks/hardlinks or a replacement underneath a live character-switch transaction.
-    for original in map(source.load_entry, snapshot['characters']):
-        package = Package(replaced.get(original.id, original.root))
-        destination = library.root/'packages'/package.id/package.version; destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(package.root, destination, symlinks=True, copy_function=clone_or_copy)
-        built.append(Package(destination))
-    return library.publish(built, default=snapshot['default_character'])
+    need(set(overlays) <= {e['id'] for e in snapshot['characters']}, 'replaced_character_not_in_library')
+    packages = sorted(map(source.load_entry, snapshot['characters']), key=lambda p: p.id != snapshot.get('default_character'))
+    # The first installed is the default the library keeps.
+    for package in packages: library.install(package.path)
+    for package in packages:
+        overlay = overlays.get(package.id, package.overlay if package.has_overlay() else None)
+        if overlay is not None: library.publish_overlay(package.id, overlay)
+    return library.snapshot()

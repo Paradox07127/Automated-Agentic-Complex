@@ -10,7 +10,6 @@ import tempfile
 
 import numpy as np
 
-from resource_store import digest
 from .gltf import rotations
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
 from .take import FPS, MotionTake, bad_source, frame_count
@@ -75,6 +74,6 @@ def load(path, take=0, options=None):
     columns = {name: column[k] for name, k in mapping.items()}; fingers = finger_arrays(columns, xyz, R)
     xyz, R, warnings = canonical_arrays(columns, [column[k] for k in chain], xyz, R)
     warnings += ['unmapped_bones'] if unmapped else []
-    return MotionTake(format='fbx', source_name=Path(path).name, source_sha256=digest(path), frame_rate=float(FPS),
+    return MotionTake(format='fbx', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=len(G) - 1,
                       fingers=fingers, unmapped=unmapped, warnings=warnings + ['fingers_rest'])

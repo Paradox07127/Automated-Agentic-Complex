@@ -54,8 +54,8 @@ class GeometryRetarget(base.FakeRetarget):
     to_kimodo = staticmethod(to_kimodo)
     headings = ([0.0] * 121,)  # heading() answers these in turn, the last one again and again
 
-    def __init__(self, package_root, cache_dir):
-        super().__init__(package_root, cache_dir)
+    def __init__(self, package, cache_dir):
+        super().__init__(package, cache_dir)
         self.headed = []
 
     def heading(self, npz_bytes):
@@ -301,7 +301,7 @@ class GenerateRouteTest(base.MotionCase):
     def performer(self, service_url=base.SERVICE_URL, ensurer=None, **client):
         self.client = GeometryClient(self.clock, **client)
         self.server.motion = base.Performer(self.settings, self.server.registry.publish_event,
-                                            lambda: self.state / "pkg", self.state / "cache",
+                                            lambda: base.fixture_package(self.state / "pkg"), self.state / "cache",
                                             offer=self.server.spatial.offer, trace=self.trace,
                                             client=self.client, retarget=GeometryRetarget, clock=self.clock,
                                             service_url=service_url, ensurer=ensurer)
@@ -323,14 +323,12 @@ class GenerateRouteTest(base.MotionCase):
                          ("mr-0123456789abcdef", "b-walk-1", True))
         motion = event["motion"]
         self.assertAlmostEqual(by_time(self.client.constraints["root"])[-1]["x"], 1.2 / S, places=6)
-        for name, key in (("meta", "meta_sha256"), ("keys", "keys_sha256"), ("tracks", "tracks_sha256")):
-            status, _, data = self.fetch(f"/motions/{motion['id']}/{name}")
-            self.assertEqual(status, 200, name)
-            self.assertEqual(hashlib.sha256(data).hexdigest(), motion[key], name)
+        for name in ("meta", "keys", "tracks"):
+            self.assertEqual(self.fetch(f"/motions/{motion['id']}/{name}")[0], 200, name)
         status, kind, tracks = self.fetch(f"/motions/{motion['id']}/tracks")
         self.assertEqual(kind, "application/json")
         self.assertEqual(json.loads(tracks)["kind"], "walk")
-        self.assertEqual((motion["rig_sha256"], motion["length_s"]), ("c" * 64, 3.0))
+        self.assertEqual(motion, {"id": motion["id"], "package": "pkg@1.0.0", "length_s": 3.0})
         self.assertEqual(self.behaviors(), [])
 
     def test_a_request_gives_the_service_the_hosts_2_5_s_less_the_retarget_reserve(self):
@@ -531,7 +529,7 @@ class MotionTestRouteTest(base.MotionCase):
     def performer(self, service_url=base.SERVICE_URL, ensurer=None, **client):
         self.client = TestClient(self.clock, **client)
         self.server.motion = base.Performer(self.settings, self.server.registry.publish_event,
-                                            lambda: self.state / "pkg", self.state / "cache",
+                                            lambda: base.fixture_package(self.state / "pkg"), self.state / "cache",
                                             offer=self.server.spatial.offer, trace=self.trace,
                                             client=self.client, retarget=base.FakeRetarget, clock=self.clock,
                                             service_url=service_url, ensurer=ensurer)
@@ -590,7 +588,8 @@ class MotionTestRouteTest(base.MotionCase):
 
 class PrewarmLogTest(base.MotionCase):
     def test_a_failed_prewarm_logs_its_reason_once(self):
-        performer = base.Performer(self.settings, self.server.registry.publish_event, lambda: self.state / "pkg",
+        performer = base.Performer(self.settings, self.server.registry.publish_event,
+                                   lambda: base.fixture_package(self.state / "pkg"),
                                    self.state / "cache", offer=self.server.spatial.offer,
                                    client=base.FakeClient(self.clock), retarget=base.FakeRetarget, clock=self.clock,
                                    service_url=base.SERVICE_URL, ensurer=base.FakeEnsurer(self.clock, ready=False))

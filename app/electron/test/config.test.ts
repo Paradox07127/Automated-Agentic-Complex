@@ -14,6 +14,7 @@ import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
 import { defaultDirs, windowsFolders } from '../src/main/platform/index.ts';
 import { hostSocketPath } from '../src/main/renderer/link.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
+import { writeLibrary } from './character-package.ts';
 
 const EMPTY_LIBRARY = fileURLToPath(new URL('../../../protocol/character-library/fixtures/empty-library/current.json', import.meta.url));
 const BASE = { agentd_dir: '/a/agentd', python: '/a/python', agentd_port: 48810 };
@@ -115,59 +116,37 @@ test('characters: empty, fallback on unknown selection, and the library that doe
     renderEnabled: false });
 });
 
-/** A library of `aster` (bundle entry with `vulkan_frame`), `birch` (unless `framed` names it, no `vulkan_frame`, only a stale
- * `vulkan/frame.bin` on disk) and text-only `aide`. */
-function writeVulkanLibrary(dir: string, framed = ['aster']): { catalog: string; aster: string; birch: string } {
-  const library = join(dir, 'library');
-  const write = (file: string, value: unknown) => {
-    mkdirSync(dirname(join(library, file)), { recursive: true });
-    writeFileSync(join(library, file), typeof value === 'string' ? value : JSON.stringify(value));
-  };
-  const ref = (file: string) => ({ file, sha256: '0'.repeat(64), byte_count: 0 });
-  write('current.json', { schema: 'endfield-character-library/v1', default_character: 'aster', characters: ['aster', 'birch', 'aide']
-    .map((id) => ({ id, definition: ref(`packages/${id}/${id[0]!.repeat(64)}/character.json`) })) });
-  for (const id of ['aster', 'birch']) {
-    write(`packages/${id}/${id[0]!.repeat(64)}/character.json`, { id, display: { name: { 'zh-Hans': id } },
-      components: { render: { native_bundle: ref('runtime/bundle.json') } } });
-    write(`packages/${id}/${id[0]!.repeat(64)}/runtime/bundle.json`, { schema: 'metal-native-character-bundle/v1', characters: [{ id,
-      graph: ref(`characters/${id}/graph/frame-graph.json`), ...(framed.includes(id) ? { vulkan_frame: ref(`characters/${id}/vulkan/frame.bin`) } : {}) }] });
-  }
-  write(`packages/birch/${'birch'[0]!.repeat(64)}/runtime/characters/birch/vulkan/frame.bin`, 'stale');
-  write(`packages/aide/${'a'.repeat(64)}/character.json`, { id: 'aide', display: { name: { 'zh-Hans': 'aide' } }, components: {} });
-  return { catalog: join(library, 'current.json'), aster: join(library, `packages/aster/${'aster'[0]!.repeat(64)}/runtime/characters/aster`),
-    birch: join(library, `packages/birch/${'birch'[0]!.repeat(64)}/runtime/characters/birch`) };
+/** A library of `aster` (bundle entry with `vulkan_frame`), `birch` (unless `framed` names it, no `vulkan_frame`) and text-only
+ * `aide`, as package files. */
+function writeVulkanLibrary(dir: string, framed = ['aster']): string {
+  const ref = (file: string) => ({ file });
+  const drawn = (id: string) => ({ id, entries: {
+    'character.json': { id, display: { name: { 'zh-Hans': id } }, components: { render: { native_bundle: ref('bundle.json') } } },
+    'bundle.json': { schema: 'metal-native-character-bundle/v1', characters: [{ id, graph: ref('graph/frame-graph.json'),
+      ...(framed.includes(id) ? { vulkan_frame: ref('vulkan/frame.bin') } : {}) }] } } });
+  return writeLibrary(join(dir, 'library'), [drawn('aster'), drawn('birch'),
+    { id: 'aide', entries: { 'character.json': { id: 'aide', display: { name: { 'zh-Hans': 'aide' } }, components: {} } } }],
+  { default_character: 'aster' });
 }
 
-test('Windows: a library character launches efw with --package <its character directory> only when its bundle entry has vulkan_frame', () => {
+test('both renderers get only --character-catalog; on Windows a character draws only when its bundle entry has vulkan_frame', () => {
   withTemp((dir) => {
-    const { catalog, aster } = writeVulkanLibrary(dir);
+    const catalog = writeVulkanLibrary(dir);
     const path = join(dir, 'config.json');
     writeFileSync(path, JSON.stringify({ ...BASE, avatar_app: '/efw', character_catalog: catalog, support_dir: dir }));
     const windows = loadConfig(path, 'windows');
     assert.deepEqual(windows.characters.map((c) => [c.id, c.avatarArgs, c.renderEnabled]),
-      [['aster', ['--package', aster, '--package-of', `aster=${aster}`], true], ['birch', [], false], ['aide', [], false]]);
+      [['aster', ['--character-catalog', catalog], true], ['birch', ['--character-catalog', catalog], false],
+        ['aide', ['--character-catalog', catalog], false]]);
     const args = rendererArguments({ config: windows, settings: {}, state: {}, character: 'aster', parentPid: 1, startupPath: '/s',
       socketPath: '\\\\.\\pipe\\p', captureDir: '/c', platform: 'windows' });
-    assert.deepEqual(args.slice(-6), ['--package', aster, '--package-of', `aster=${aster}`, '--agentic-complex-host-socket', '\\\\.\\pipe\\p']);
-    assert.ok(!args.includes('--character-catalog'));
-    // macOS: every character gets the library, as before.
+    assert.deepEqual(args.slice(-4), ['--character-catalog', catalog, '--agentic-complex-host-socket', '\\\\.\\pipe\\p']);
+    assert.ok(!args.includes('--package') && !args.includes('--package-of'));
     assert.deepEqual(loadConfig(path, 'mac').characters.map((c) => [c.id, c.avatarArgs, c.renderEnabled]),
       [['aster', ['--character-catalog', catalog], true], ['birch', ['--character-catalog', catalog], true],
         ['aide', ['--character-catalog', catalog], false]]);
-  });
-});
-
-test('Windows: efw gets --package-of <id>=<character directory> for every character it can draw, so set_character needs no restart', () => {
-  withTemp((dir) => {
-    const { catalog, aster, birch } = writeVulkanLibrary(dir, ['aster', 'birch']);
-    const path = join(dir, 'config.json');
-    writeFileSync(path, JSON.stringify({ ...BASE, avatar_app: '/efw', character_catalog: catalog, support_dir: dir }));
-    const both = ['--package-of', `aster=${aster}`, '--package-of', `birch=${birch}`];
-    // The text-only aide has no vulkan_frame, so it is in no list.
-    assert.deepEqual(loadConfig(path, 'windows').characters.map((c) => [c.id, c.avatarArgs, c.renderEnabled]),
-      [['aster', ['--package', aster, ...both], true], ['birch', ['--package', birch, ...both], true], ['aide', [], false]]);
-    assert.deepEqual(loadConfig(path, 'mac').characters.map((c) => c.avatarArgs),
-      [['--character-catalog', catalog], ['--character-catalog', catalog], ['--character-catalog', catalog]]);
+    writeVulkanLibrary(dir, ['aster', 'birch']);
+    assert.deepEqual(loadConfig(path, 'windows').characters.map((c) => c.renderEnabled), [true, true, false]);
   });
 });
 

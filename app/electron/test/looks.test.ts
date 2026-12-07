@@ -533,7 +533,7 @@ test("the preview's load carries the character's remembered mod settings, none w
   const mods: Record<string, Record<string, Record<string, number>>> = { aster: { summer: { coat: 1 } } };
   let character = 'aster';
   const preview = new PreviewController({ view, avatar: () => ({ character, appearance: 'summer' }), modSettings: (id) => mods[id] ?? {},
-    library: async (id) => ({ bundle: '/b', sha256: 'x', character: id, clips: [] }) });
+    library: async (id) => ({ package: '/b.acchar', overlay: null, character: id, clips: [] }) });
   await preview.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 1);
   character = 'birch';
   await preview.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 2);

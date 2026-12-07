@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { ShellPlatform } from '../src/common/config.ts';
 import type { PackagedPorts } from '../src/main/packaged.ts';
+import { packageBytes } from './character-package.ts';
 
 export const ID = 'local.agenticcomplex.distribution-test';
 export const ZERO = '0'.repeat(64);
-export function write(path: string, text: string, mode = 0o644): void {
+export function write(path: string, text: string | Buffer, mode = 0o644): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
   chmodSync(path, mode);
@@ -20,12 +21,13 @@ export function temp(t: { after: (fn: () => void) => void }): string {
   return dir;
 }
 
-/** A library `character_tool.py compose` would make: one text-only character `fixture`; `version` changes its bytes. */
-export function library(version: string): Record<string, string> {
+/** A library `character_tool.py compose` would make: one text-only character `fixture` of version 1.0.`version`. */
+export function library(version: string): Record<string, string | Buffer> {
+  const pkg = `packages/fixture/1.0.${version}.acchar`;
   return {
-    'current.json': JSON.stringify({ schema: 'endfield-character-library/v1', default_character: 'fixture',
-      characters: [{ id: 'fixture', version, definition: { file: 'packages/fixture/character.json' } }] }),
-    'packages/fixture/character.json': JSON.stringify({ id: 'fixture', display: { name: { 'zh-Hans': '测试角色' } } }),
+    'current.json': JSON.stringify({ schema: 'endfield-character-library/v2', default_character: 'fixture',
+      characters: [{ id: 'fixture', version: `1.0.${version}`, package: pkg }] }),
+    [pkg]: packageBytes({ 'character.json': { id: 'fixture', version: `1.0.${version}`, display: { name: { 'zh-Hans': '测试角色' } } } }),
   };
 }
 
@@ -59,7 +61,7 @@ export function packagedApp(root: string, os: ShellPlatform = 'mac') {
   const resources = join(contents, windows ? 'resources' : 'Resources'), platform = windows ? 'windows-x64' : 'macos-arm64';
   const host = windows ? 'Agentic Complex.exe' : 'MacOS/AgenticComplex', renderer = windows ? 'efw.exe' : 'MacOS/AgenticComplexMetalAvatar';
   const rendererPlaced = windows ? 'bin/efw.exe' : renderer;
-  const parts: { id: string; entrypoints: Record<string, string>; placed?: Record<string, string>; files: Record<string, string> }[] = [
+  const parts: { id: string; entrypoints: Record<string, string>; placed?: Record<string, string>; files: Record<string, string | Buffer> }[] = [
     { id: 'host', entrypoints: { executable: host }, placed: { [host]: host }, files: {} },
     { id: 'renderer', entrypoints: { executable: renderer }, placed: { [renderer]: rendererPlaced }, files: {} },
     { id: 'web-ui', entrypoints: { index: 'ui/main.html' }, files: { 'ui/main.html': '<p>', 'ui/art/brand/mark.png': 'png', 'ui-bridge/routes.json': '{}' } },
@@ -68,7 +70,7 @@ export function packagedApp(root: string, os: ShellPlatform = 'mac') {
     { id: 'agentd', entrypoints: { launcher: 'agentd_launcher.py' },
       files: { 'agentd_launcher.py': '', 'agentd/character_tool.py': '', 'agentd/distribution_seed.py': '' } },
     { id: 'harness.pi', entrypoints: { node: 'node/bin/node' }, files: { 'node/bin/node': '' } },
-    { id: 'characters.fixture', entrypoints: {}, files: { 'character.json': '{"id": "fixture"}' } },
+    { id: 'characters.fixture', entrypoints: {}, files: { 'fixture-1.0.0.acchar': packageBytes({ 'character.json': { id: 'fixture' } }) } },
   ];
   const refs: Record<string, unknown>[] = [];
   for (const part of parts) {

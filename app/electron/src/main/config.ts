@@ -1,12 +1,12 @@
 // Finds and reads config.json and the character library it names; the decoding is src/common/config.ts.
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import {
   type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, parseConfig, parseVulkanFrame,
   type ShellPlatform,
 } from '../common/config.ts';
-import { containedPath, readCatalogDocument, readCatalogEntry } from './catalog.ts';
+import { readCatalogDocument, readCatalogEntry } from './catalog.ts';
 import { appendLog } from './log.ts';
 import { defaultDirs, shellPlatform } from './platform/index.ts';
 
@@ -42,9 +42,9 @@ export function supportDirOf(configPath: string, fallback: string): string {
 }
 
 /**
- * A library's packages as far as the shell needs them: ids, names and whether the renderer has anything to show; on Windows
- * also the character directory efw reads, as agentd's Package walks to it: `current.json` entry → `character.json` →
- * `components.render.native_bundle` → the bundle entry's `vulkan_frame` → the directory holding its `vulkan/`.
+ * A library's packages as far as the shell needs them: ids, names and whether the renderer has anything to show, which on
+ * Windows also needs the native bundle's entry to name a `vulkan_frame`, as efw reads it: `current.json` entry → the package's
+ * `character.json` → `components.render.native_bundle` → the bundle entry's `vulkan_frame`.
  */
 export function readCatalog(path: string, platform: ShellPlatform): Catalog | null {
   if (!existsSync(path)) return null;
@@ -52,17 +52,14 @@ export function readCatalog(path: string, platform: ShellPlatform): Catalog | nu
   const damagedCharacters: string[] = [];
   const characters = doc.entries.flatMap((entry) => {
     try {
-      const { pkgDir, json } = readCatalogEntry(doc.root, entry, {
+      const { package: pkg, json } = readCatalogEntry(doc.root, entry, {
         onNonObject: () => new CatalogError('catalog_character_identity_mismatch'),
       });
       const { id, name, renderEnabled, nativeBundle } = characterDefinitionFromObject(json, entry.id);
       if (platform !== 'windows' || !renderEnabled) return [{ id, name, renderEnabled }];
       if (nativeBundle === null) throw new CatalogError('missing_base_component');
-      const bundle = containedPath(pkgDir, nativeBundle);
-      if (!existsSync(bundle)) throw new CatalogError('missing_or_escaping_file');
-      const frame = parseVulkanFrame(readFileSync(bundle, 'utf8'), id);
       // efw checks the frame table itself (exit 78), so a missing one fails only this character's renderer.
-      return [{ id, name, renderEnabled, vulkanPackage: frame === null ? null : dirname(dirname(containedPath(pkgDir, join(dirname(nativeBundle), frame)))) }];
+      return [{ id, name, renderEnabled: parseVulkanFrame(pkg.read(nativeBundle).toString('utf8'), id) !== null }];
     } catch {
       // Keep the host and its recovery tools reachable when one package cannot start.
       damagedCharacters.push(entry.id);

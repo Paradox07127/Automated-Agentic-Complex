@@ -27,7 +27,7 @@ from .package_copy import bump_patch, finish, new_output, publish_generation, st
 from .pose_family import Poses, gap_cm, nearest
 
 
-def read(path): return json.loads(Path(path).read_text(encoding='utf-8-sig'))
+def read(path): return json.loads((Path(path) if isinstance(path, str) else path).read_text(encoding='utf-8-sig'))
 
 
 SCHEMA = 'endfield-motion-graph/v1'
@@ -968,14 +968,16 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
     """The graph of the presentation document at `pack` and its actor archive; `animation` and `interaction`
     ({file: document}) replace the pack's files, `added` ({clip: row with length and loop}) are clips the archive
     does not hold yet. With `previous`, the pack's graph before an edit that left every clip's frames as they were,
-    clip poses come from it and the archive is not sampled; a clip it lacks is unmeasured."""
-    pack, archive_path = Path(pack), Path(archive_path)
+    clip poses come from it and the archive is not sampled; a clip it lacks is unmeasured. pack and archive_path are files or
+    Traversables (a character_library PackagePath) at the package root, whose `file` references name entries from it."""
+    pack, archive_path = (Path(p) if isinstance(p, str) else p for p in (pack, archive_path))
+    root = pack.parent
     planned = dict(animation=animation or {}, interaction=interaction or {})
     documents = {}
     for section, name in DOCUMENTS:
-        path = pack.parent/section/name
+        path = root/section/name
         documents[f'{section}/{name}'] = planned[section].get(name) or (read(path) if path.is_file() else None)
-    documents['palette'] = read(pack_rows.resolve(pack.parent/'animation', pack_rows.single(read(pack), 'animation', 'palette_contract')))
+    documents['palette'] = read(pack_rows.resolve(root, pack_rows.single(read(pack), 'animation', 'palette_contract')))
     archive = read(archive_path)
     clips = {r['name']: r for r in archive['clips']}
     humanoid = pack_humanoid(pack)
@@ -983,9 +985,9 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
         ends, meta, failed = archive_frames(archive_path, list(clips), humanoid)
     else:
         ends, failed = {}, [n for n in clips if n not in previous['poses']]
-        meta = {n: read(archive_path.parent/r['file']) for n, r in clips.items() if n not in failed}
+        meta = {n: read(root/r['file']) for n, r in clips.items() if n not in failed}
     clips.update({n: r for n, r in (added or {}).items() if n not in clips})
-    return graph(character, documents, clips, read(archive_path.parent/archive['rig']['file']), ends, meta,
+    return graph(character, documents, clips, read(root/archive['rig']['file']), ends, meta,
                  failed + [n for n in (added or {}) if n not in ends], previous, humanoid)
 
 

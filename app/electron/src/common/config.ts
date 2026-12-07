@@ -162,8 +162,8 @@ export interface AvatarCharacter {
 
 /** What the main process read from a character library's `current.json` and its packages' `character.json`. */
 export interface Catalog {
-  /** `vulkanPackage`: read only for Windows, the character directory of a bundle entry with `vulkan_frame`, else null. */
-  characters: { id: string; name: string; renderEnabled: boolean; vulkanPackage?: string | null }[];
+  /** `renderEnabled` on Windows also needs the bundle entry's `vulkan_frame`. */
+  characters: { id: string; name: string; renderEnabled: boolean }[];
   /** null only for a library without characters. */
   defaultCharacterID: string | null;
   damagedCharacters?: string[];
@@ -338,13 +338,9 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
       warnings.push(`角色目录读不了，没有角色：${characterCatalog}：${reason}`);
       loaded = { characters: [], defaultCharacterID: null };
     }
-    // On Windows, efw takes the character directory, and draws only a character whose bundle entry has `vulkan_frame`;
-    // `--package-of` names every such character's directory, for set_character.
+    // Both renderers find every character's package through the catalog.
     const catalogPath = characterCatalog;
-    const packageOf = loaded.characters.flatMap((c) => (c.renderEnabled && c.vulkanPackage ? ['--package-of', `${c.id}=${c.vulkanPackage}`] : []));
-    const launches = loaded.characters.map((c) => (ctx.platform !== 'windows'
-      ? { args: ['--character-catalog', catalogPath], renderEnabled: c.renderEnabled }
-      : { args: c.vulkanPackage ? ['--package', c.vulkanPackage, ...packageOf] : [], renderEnabled: c.renderEnabled && !!c.vulkanPackage }));
+    const launches = loaded.characters.map((c) => ({ args: ['--character-catalog', catalogPath], renderEnabled: c.renderEnabled }));
     // Text-only characters start no renderer, so a library of only them needs no host.
     const host = avatarAppKey ?? characters[0]?.avatarApp;
     if (host === undefined && launches.some((l) => l.renderEnabled)) throw new ConfigError(i18n.t('appCommon:config.catalogNeedsHost'));
@@ -478,17 +474,24 @@ export function startupCharacter(config: Config, last: string | undefined): stri
   return config.damagedStartup ?? config.character;
 }
 
-export function catalogDocumentFromObject(doc: unknown): { entries: { id: string; definition: string }[]; defaultCharacter: string | null } {
-  if (!isObject(doc) || !Array.isArray(doc.characters)) throw new CatalogError('unsupported_catalog_schema');
+/** A catalog entry's package file: `packages/<id>/<version>.acchar`, `-2`, `-3` … after the version for a re-import. */
+const PACKAGE_FILE = /^packages\/([a-z0-9_]+)\/([0-9]+\.[0-9]+\.[0-9]+)(?:-(?:[2-9]|[1-9][0-9]+))?\.acchar$/;
+
+/** A `endfield-character-library/v2` catalog's entries `{id, version, package}`. */
+export function catalogDocumentFromObject(doc: unknown):
+  { entries: { id: string; version: string; package: string }[]; defaultCharacter: string | null } {
+  if (!isObject(doc) || doc.schema !== 'endfield-character-library/v2' || !Array.isArray(doc.characters)) {
+    throw new CatalogError('unsupported_catalog_schema');
+  }
   // A bad or repeated entry is skipped; the first of an id wins.
-  const kept = new Map<string, string>();
+  const kept = new Map<string, { id: string; version: string; package: string }>();
   for (const e of doc.characters) {
-    if (isObject(e) && typeof e.id === 'string' && /^[a-z0-9_]+$/.test(e.id) && isObject(e.definition) &&
-        typeof e.definition.file === 'string' && !kept.has(e.id)) {
-      kept.set(e.id, e.definition.file);
+    const m = isObject(e) && typeof e.package === 'string' ? PACKAGE_FILE.exec(e.package) : null;
+    if (m !== null && isObject(e) && m[1] === e.id && m[2] === e.version && !kept.has(m[1]!)) {
+      kept.set(m[1]!, { id: m[1]!, version: m[2]!, package: m[0] });
     }
   }
-  const entries = [...kept].map(([id, definition]) => ({ id, definition }));
+  const entries = [...kept.values()];
   const named = doc.default_character;
   const defaultCharacter = typeof named === 'string' && kept.has(named) ? named : (entries[0]?.id ?? null);
   return { entries, defaultCharacter };

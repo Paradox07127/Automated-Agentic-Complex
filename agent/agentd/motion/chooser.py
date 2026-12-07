@@ -1,9 +1,9 @@
 """Second-level motion selection: which clip the character starts, when, and why, from the presentation tables of a
-character directory (`runtime/characters/<id>/`). It makes the same choices as the mac renderer's `ActorMotionController`
-and models the playhead from the manifest's clip lengths instead of sampling animation; a chain goes on from a clip where
-the renderers' chain perform does (Pack.goes_on_at).
+character package (its root: a PackagePath, or a directory of the same files). It makes the same choices as the mac
+renderer's `ActorMotionController` and models the playhead from the manifest's clip lengths instead of sampling animation;
+a chain goes on from a clip where the renderers' chain perform does (Pack.goes_on_at).
 
-    chooser = MotionChooser(character_dir)
+    chooser = MotionChooser(package.root)
     chooser.send({"kind": "intent", "intent": "think", "state": "thinking"})   # the scenario input kinds
     chooser.tick(1 / 60)                                       # -> [{t_s, clip, why, id, kind, plan, ...}, ...]
 
@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 import json
 import logging
 import math
-from pathlib import Path
 import struct
 
 from character import pack_rows
@@ -115,7 +114,7 @@ def _floats(x):
 
 
 def _read(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 @dataclass
@@ -218,17 +217,16 @@ class PoseFamilies:
 
 
 class Pack:
-    """The policy tables of one character directory."""
+    """The policy tables of one character package; root: its root, a Traversable."""
 
     def __init__(self, root):
-        root = Path(root)
-        self.id = root.name
         pack = _read(root / "presentation.json")
+        self.id = pack["id"]
         animation = set(pack_rows.names(pack, "animation"))
         manifest = {c["name"]: c for c in _read(root / "actor" / "manifest.json")["clips"]}
         self.lengths = {name: f32(c["length"]) for name, c in manifest.items()}
-        rows = _read(pack_rows.resolve(root / "animation", pack_rows.single(pack, "animation", "palette_contract")))["clips"]
-        if "supplemental-clips.json" in animation:
+        rows = _read(pack_rows.resolve(root, pack_rows.single(pack, "animation", "palette_contract")))["clips"]
+        if "animation/supplemental-clips.json" in animation:
             rows = rows + _read(root / "animation" / "supplemental-clips.json")["clips"]
         self.rules = {r["name"]: Rule(loop=r["loop"], return_clip=r.get("auto_return_clip"),
                                       return_at=None if r.get("auto_return_exit_normalized") is None
@@ -265,7 +263,7 @@ class Pack:
         # The clip a lift lands with, cutting the lift's list; None: that list plays on.
         self.land = roles.get("land_start")
         self.families = None
-        if "pose-families.json" in animation:
+        if "animation/pose-families.json" in animation:
             self.families = PoseFamilies(_read(root / "animation" / "pose-families.json"))
             self.normal = self.families.bases[self.families.hub]
             self.idle_bases = {self.normal, self.relax}
@@ -311,7 +309,7 @@ class Pack:
         self.actions, self.missing = self._actions(root)
         # motion-graph.json's chain keys (without it any clip of the archive starts a chain) and its edges, from -> to ->
         # edge row.
-        graph = _read(root / "animation" / "motion-graph.json") if "motion-graph.json" in animation else None
+        graph = _read(root / "animation" / "motion-graph.json") if "animation/motion-graph.json" in animation else None
         self.chain_starts = None if graph is None else set(graph["chains"])
         self.edges = {}
         for e in (graph or {}).get("edges") or []:
@@ -612,10 +610,10 @@ class MotionChooser:
       seat     the seat's own clip; move: enter or loop
       other    none of these"""
 
-    def __init__(self, character_dir, seeds=SEEDS):
-        """seeds: stream -> the 32-bit value it starts at."""
-        self.pack = Pack(character_dir)
-        self.package_sha256 = None  # the SHA-256 of the library package's character.json it was built from, set by agentd
+    def __init__(self, root, seeds=SEEDS):
+        """root: the character package's root; seeds: stream -> the 32-bit value it starts at."""
+        self.pack = Pack(root)
+        self.package_key = None  # the Package.key_text of the library package it was built from, set by agentd
         self.seeds = dict(seeds)
         self.t_s = 0.0
         self.choices = []

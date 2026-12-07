@@ -482,7 +482,7 @@ def main(secret_store=None):
         except ValueError:
             return []
         return catalog.phrases(catalog.load(root))
-    factory = lambda cid: Mouth(character=cid, persona_path=repository.card_path(cid), lore_path=repository.lore_path(cid),
+    factory = lambda cid: Mouth(character=cid, persona=repository.card_file(cid), lore=repository.lore_file(cid),
                                 motion_phrases=motion_phrases(cid))  # noqa: E731
     # No character: no mouth, and the routes in api.handler.CHARACTER_ROUTES answer 409 no_character.
     chat = light or plugins.on("harness_bridge")
@@ -547,12 +547,12 @@ def main(secret_store=None):
     generation = plugins.on("motion_generation")
     # Off, the performer plays the game's motions only: without a service URL or ensurer it never reaches the service.
     server.motion = Performer(motion_settings, server.registry.publish_event,
-                              lambda: server.characters.package(server.character).root, state_dir / "motion-cache",
+                              lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, trace=server._trace,
                               service_url=args.motion_url if generation else None,
                               ensurer=ensurer("motion", args.motion_ensure_host, args.motion_ensure_script) if generation else None)
     server.mocap = MocapService(mocap_settings,
-                                lambda: server.characters.package(server.character).root, state_dir / "mocap-cache",
+                                lambda: server.characters.package(server.character), state_dir / "mocap-cache",
                                 service_url=args.mocap_url,
                                 ensurer=ensurer("mocap", args.mocap_ensure_host, args.mocap_ensure_script)) \
         if plugins.on("motion_capture") else None

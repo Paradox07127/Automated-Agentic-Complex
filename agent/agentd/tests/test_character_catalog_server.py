@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import support
 from test_character_library import fixture
 from character_library import Library
 from brain import characters
@@ -30,7 +31,7 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.packages = tempfile.TemporaryDirectory(); self.addCleanup(self.packages.cleanup)
         root = Path(self.packages.name); library = Library(root / "library")
         for cid in ("aster", "birch", "third"):
-            source = root / cid; fixture(source, cid, voice=cid != "third"); library.install(source)
+            source = root / cid; fixture(source, cid, voice=cid != "third"); library.install(support.pack(source))
         self.server.characters = Repository(library.root / "current.json")
 
     def test_catalog_silent_switch_keeps_text_and_never_uses_previous_voice(self):

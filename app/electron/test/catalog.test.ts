@@ -1,32 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, parse, relative } from 'node:path';
+import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { CatalogError, ConfigError } from '../src/common/config.ts';
-import { containedPackagePath, containedPath, containedRealPath, parseJsonObject } from '../src/main/catalog.ts';
+import { loadCatalogCharacter, parseJsonObject, readCatalogDocument } from '../src/main/catalog.ts';
+import { CharacterPackage, entryNameOk, PackageError } from '../src/main/character-package.ts';
+import { packageBytes, writeLibrary, writePackage } from './character-package.ts';
 
-const SYMLINKS = process.platform === 'win32' ? 'symbolic links need a privilege on Windows' : false;
 const tmp = mkdtempSync(join(tmpdir(), 'catalog-helper-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
-
-test('containedPath rejects escaping paths and accepts paths inside base', () => {
-  const base = join(tmp, 'base');
-  assert.equal(containedPath(base, 'a/character.json'), join(base, 'a', 'character.json'));
-  assert.throws(() => containedPath(base, '../secret.json'), CatalogError);
-  assert.throws(() => containedPath(base, '/etc/passwd'), CatalogError);
-  assert.throws(() => containedPath(base, '.'), CatalogError);
-});
-
-test('containedPath and containedRealPath accept a child of a filesystem root', () => {
-  // The root of the temporary directory's own drive: on Windows the working directory may be on another one.
-  const root = parse(realpathSync(tmp)).root;
-  assert.equal(containedPath(root, 'a/character.json'), join(root, 'a', 'character.json'));
-  const file = join(tmp, 'at-root.json');
-  writeFileSync(file, '{}');
-  const real = realpathSync(file);
-  assert.equal(containedRealPath(root, relative(realpathSync(root), real)), real);
-});
 
 test('parseJsonObject distinguishes syntax errors from non-object JSON', () => {
   assert.deepEqual(parseJsonObject('{"id":"a"}'), { id: 'a' });
@@ -34,19 +17,75 @@ test('parseJsonObject distinguishes syntax errors from non-object JSON', () => {
   assert.throws(() => parseJsonObject('[]', () => new CatalogError('not_object')), { message: 'not_object' });
 });
 
-test('containedRealPath and containedPackagePath reject symlinks escaping or inside packages', { skip: SYMLINKS }, () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'catalog-sym-')));
-  try {
-    const pkg = join(dir, 'pkg');
-    const outside = join(dir, 'outside');
-    mkdirSync(pkg, { recursive: true });
-    mkdirSync(outside, { recursive: true });
-    writeFileSync(join(outside, 'secret.json'), '{"ok":true}');
-    symlinkSync(join(outside, 'secret.json'), join(pkg, 'link.json'));
-    assert.throws(() => containedRealPath(pkg, 'link.json', () => new Error('escaped')), { message: 'escaped' });
-    assert.throws(() => containedPackagePath(pkg, 'link.json'), { message: 'runtime_symlink' });
-    assert.throws(() => containedPackagePath(pkg, '../outside/secret.json'), { message: 'escaping_or_executable_path' });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test('entry names keep container.py\'s rule', () => {
+  for (const name of ['character.json', 'ui/head.png', 'graph/passes/a-b_c.1/x.bin']) assert.ok(entryNameOk(name), name);
+  for (const name of ['', '/abs', 'a//b', 'a/../b', '..', './a', 'a\\b', 'ä.json', 'a b', 'x'.repeat(121)]) assert.ok(!entryNameOk(name), name);
+});
+
+test('a package file reads each entry at its offset, its overlay\'s files first', () => {
+  const file = join(tmp, 'p.acchar'), overlay = join(tmp, 'overlay');
+  writePackage(file, { 'character.json': { id: 'a' }, 'ui/head.png': 'head', 'b/c.bin': Buffer.alloc(33, 7) });
+  mkdirSync(join(overlay, 'ui'), { recursive: true });
+  writeFileSync(join(overlay, 'ui', 'head.png'), 'mine!');
+  writeFileSync(join(overlay, 'added.json'), '{}');
+  const bare = CharacterPackage.open(file);
+  assert.equal(bare.read('ui/head.png').toString(), 'head');
+  assert.deepEqual(bare.read('b/c.bin'), Buffer.alloc(33, 7));
+  assert.equal(bare.bytes(), 10 + 4 + 33);
+  const pkg = CharacterPackage.open(file, overlay);
+  assert.equal(pkg.read('ui/head.png').toString(), 'mine!');
+  assert.equal(pkg.read('added.json').toString(), '{}');
+  assert.ok(pkg.has('added.json') && pkg.has('character.json') && !pkg.has('missing.json') && !pkg.has('../x'));
+  assert.equal(pkg.bytes(), 10 + 5 + 33 + 2);
+  assert.throws(() => pkg.read('missing.json'), PackageError);
+  assert.throws(() => pkg.read('../p.acchar'), PackageError);
+  assert.equal(CharacterPackage.open(file, join(tmp, 'no-overlay')).read('ui/head.png').toString(), 'head', 'an absent overlay');
+  // Opened again after it was replaced: the new file's entries.
+  writePackage(file, { 'character.json': { id: 'b' } });
+  assert.equal(CharacterPackage.open(file).read('character.json').toString(), '{"id":"b"}');
+});
+
+test('a file that is no package is refused: no zip, a compressed entry, a bad name, an entry past the end', () => {
+  const bad = (name: string, bytes: Buffer) => {
+    const file = join(tmp, `${name}.acchar`);
+    writeFileSync(file, bytes);
+    assert.throws(() => CharacterPackage.open(file), PackageError, name);
+  };
+  bad('empty', Buffer.alloc(0));
+  bad('text', Buffer.from('not a zip at all, only text that is long enough'));
+  const good = packageBytes({ 'a.json': '{}' });
+  const cd = good.readUInt32LE(good.length - 6);
+  const deflated = Buffer.from(good);
+  deflated.writeUInt16LE(8, cd + 10);
+  bad('deflated', deflated);
+  const encrypted = Buffer.from(good);
+  encrypted.writeUInt16LE(encrypted.readUInt16LE(cd + 8) | 1, cd + 8);
+  bad('encrypted', encrypted);
+  const long = Buffer.from(good);
+  long.writeUInt32LE(1 << 20, cd + 20);
+  long.writeUInt32LE(1 << 20, cd + 24);
+  bad('long', long);
+  bad('name', packageBytes({ 'a b.json': '{}' }));
+});
+
+test('a v2 catalog\'s entries name their package file; other rows are skipped and another schema is refused', () => {
+  const library = join(tmp, 'library');
+  const catalog = writeLibrary(library, [
+    { id: 'aster', entries: { 'character.json': { id: 'aster', version: '1.2.0' } }, overlay: { 'character.json': { id: 'aster', version: '1.2.0', mine: true } } },
+  ], { default_character: 'aster' });
+  const doc = JSON.parse(readFileSync(catalog, 'utf8')) as { characters: unknown[] };
+  doc.characters.push({ id: 'birch', version: '1.0.0', package: 'packages/aster/1.0.0.acchar' }, { id: 'cedar', version: '1.0.0', package: '../x.acchar' },
+    { id: 'aster', version: '2.0.0', package: 'packages/aster/2.0.0.acchar' }, { id: 'dawn', version: '1.0.0', package: 'packages/dawn/1.0.0-2.acchar' });
+  writeFileSync(catalog, JSON.stringify(doc));
+  const read = readCatalogDocument(catalog);
+  assert.deepEqual(read.entries, [{ id: 'aster', version: '1.2.0', package: 'packages/aster/1.2.0.acchar' },
+    { id: 'dawn', version: '1.0.0', package: 'packages/dawn/1.0.0-2.acchar' }]);
+  assert.equal(read.defaultCharacter, 'aster');
+  const aster = loadCatalogCharacter(catalog, 'aster')!;
+  assert.equal(aster.package.path, join(library, 'packages', 'aster', '1.2.0.acchar'));
+  assert.equal(aster.package.overlay, join(library, 'user', 'aster', '1.2.0'));
+  assert.equal(aster.json.mine, true, 'the overlay\'s character.json');
+  assert.equal(loadCatalogCharacter(catalog, 'nobody'), null);
+  writeFileSync(catalog, JSON.stringify({ ...doc, schema: 'endfield-character-library/v1' }));
+  assert.throws(() => readCatalogDocument(catalog), { message: 'unsupported_catalog_schema' });
 });

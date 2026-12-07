@@ -12,9 +12,9 @@ import json
 import shutil
 import sys
 
-from character_library import Package, Library, read_json, write_json, need, export_package
+from character_library import Library, read_json, write_json, need, export_package
 from agentic_complex_build.motion_import import pipeline, take
-from agentic_complex_build.package_copy import publish_generation
+from agentic_complex_build.package_copy import overlay_stage, publish_generation
 
 
 def main():
@@ -35,13 +35,13 @@ def main():
     a.output.mkdir(parents=True);results=[];selected={}
     try:
         for cid in a.character:
-            target=a.output/'packages-built'/cid
-            parts=pipeline.import_file(by[cid].root,a.source,a.format,target,take=a.take,title=a.title,bgm=a.bgm,
+            target=a.output/'overlays'/cid;target.parent.mkdir(exist_ok=True);package=overlay_stage(by[cid],target)
+            parts=pipeline.import_file(package,a.source,a.format,target,take=a.take,title=a.title,bgm=a.bgm,
                                        bgm_start=a.bgm_start,foot_lock=not a.no_foot_lock,bone_map=bone_map)
             created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
-            results.append(take.build_result(character=cid,version=Package(target).version,created_at=created_at,**parts))
+            results.append(take.build_result(character=cid,version=package.version,created_at=created_at,**parts))
             selected[cid]=target
-            if a.export:export_package(target,a.output/(cid+'.endfield-character'))
+            if a.export:export_package(package,a.output/(cid+'.acchar'))
         publish_generation(source,a.output/'library',selected)
         write_json(a.output/'import-result.json',results)
         print(json.dumps(results,ensure_ascii=False))

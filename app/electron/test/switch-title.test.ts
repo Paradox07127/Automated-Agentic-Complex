@@ -1,7 +1,7 @@
 // 雷霆大字 (src/main/title/overlay.ts): the title window over her screen while a character switch runs, from its start until
 // the avatar shows the new character, fed the switch's views as index.ts feeds it, over fake windows; and its 设置 row's key.
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
@@ -11,6 +11,7 @@ import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
 import { OVERLAY_LEVELS } from '../src/main/platform/index.ts';
 import { TITLE_MAX_MS, TITLE_MIN_MS, TitleOverlay, titleNames, titleScreen } from '../src/main/title/overlay.ts';
 import { settle } from './wait.ts';
+import { writeLibrary } from './character-package.ts';
 
 
 type Handler = (...args: unknown[]) => void;
@@ -266,10 +267,7 @@ test('the title covers the screen she stands on, else the main screen', () => {
 test('the title\'s names come from the library\'s character.json: display.name zh-Hans and en', () => {
   const dir = mkdtempSync(join(tmpdir(), 'title-'));
   try {
-    mkdirSync(join(dir, 'a'));
-    writeFileSync(join(dir, 'a', 'character.json'), JSON.stringify({ id: 'a', display: { name: { 'zh-Hans': '佩丽卡', en: 'Perlica' } } }));
-    writeFileSync(join(dir, 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1',
-      characters: [{ id: 'a', definition: { file: 'a/character.json' } }] }));
+    writeLibrary(dir, [{ id: 'a', entries: { 'character.json': { id: 'a', display: { name: { 'zh-Hans': '佩丽卡', en: 'Perlica' } } } } }]);
     assert.deepEqual(titleNames(join(dir, 'current.json'), 'a'), { name: '佩丽卡', en: 'Perlica' });
     assert.equal(titleNames(join(dir, 'current.json'), 'x'), null);
     assert.equal(titleNames(join(dir, 'missing.json'), 'a'), null);

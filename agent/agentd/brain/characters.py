@@ -26,12 +26,12 @@ def default():
     return _DEV.default()
 
 
-def card_path(cid):
-    return _DEV.card_path(cid)
+def card_file(cid):
+    return _DEV.card_file(cid)
 
 
-def lore_path(cid):
-    return _DEV.lore_path(cid)
+def lore_file(cid):
+    return _DEV.lore_file(cid)
 
 
 def load_card(cid):
@@ -71,8 +71,8 @@ class Repository:
         self._unavailable = {}
         self._checks = {}
         self._isolate_damage = isolate_damage
-        self._verified = None  # (paths, stamps): the catalog, native bundle and definitions the last refresh read
-        self._cards = {}  # card path -> (identity, parsed card, original bytes)
+        self._verified = None  # (paths, stamps): the catalog, package files and overlays the last refresh read
+        self._cards = {}  # (Package.key, card entry) -> (Package.key, parsed card, original bytes)
         self._default = None
 
     def _refresh(self):
@@ -87,8 +87,8 @@ class Repository:
                 try:
                     self._reload()
                 finally:
-                    paths = (package.root / package.card_ref["file"] for package in self._packages.values())
-                    self._cards = {path: cached for path in paths if (cached := self._cards.get(path)) is not None}
+                    keys = ((package.key, package.card_ref["file"]) for package in self._packages.values())
+                    self._cards = {key: cached for key in keys if (cached := self._cards.get(key)) is not None}
 
     def _reload(self):
         from character_library import Library
@@ -106,30 +106,19 @@ class Repository:
         packages = self._packages
         if snapshot["revision"] != self._revision:
             packages = {entry["id"]: library.load_entry(entry) for entry in snapshot["characters"]}
-        if "native_bundle" in snapshot:
-            paths.append(library.root / snapshot["native_bundle"]["file"])
-            stamps += _stamps(paths[-1:])
         for p in packages.values():
-            paths.append(p.root / "character.json")
-            stamps += _stamps(paths[-1:])
+            paths += [p.path, p.overlay]
+            stamps += _stamps(paths[-2:])
         self._packages = packages
         self._default = snapshot.get("default_character")
         self._revision = snapshot["revision"]
         self._verified = (paths, stamps)
 
     def _reload_runtime(self, library, snapshot, paths, stamps):
-        from character_library import PackageError, package_failure, read_json
-        native = snapshot.get("native_bundle")
-        if native is not None:
-            path = library.root / native["file"]
-            paths.append(path)
-            stamps += _stamps([path])
-            manifest = read_json(path)
-            if not isinstance(manifest, dict) or not isinstance(manifest.get("characters"), list):
-                raise PackageError("invalid_native_catalog")
+        from character_library import PackageError, package_failure
         checks, packages, unavailable = {}, {}, {}
         for entry in snapshot["characters"]:
-            cid, ref = entry["id"], entry["definition"]
+            cid, ref = entry["id"], entry["package"]
             previous = self._checks.get(cid)
             watch = previous[1] if previous is not None and previous[0] == ref else []
             seen = _stamps(watch)
@@ -138,15 +127,14 @@ class Repository:
             else:
                 try:
                     package, error = library.load_entry(entry), None
-                    watch = list(dict.fromkeys((library.root / ref["file"], package.root / "character.json",
-                                                package.resolve(package.card_ref), package.resolve(package.lore_ref))))
+                    watch = [package.path, package.overlay]
                     seen = _stamps(watch)
                     self._read_package_card(package, preparing=True)
                 except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as caught:
                     if not watch:
                         # An entry outside the library's own layout has nothing to watch; the catalog changes with it.
                         with suppress(PackageError, OSError):
-                            watch = [library.damaged_root(entry) / "character.json"]
+                            watch = [library.damaged_root(entry)]
                         seen = _stamps(watch)
                     code, detail = package_failure(caught)
                     if isinstance(caught, OSError):
@@ -203,26 +191,24 @@ class Repository:
         if package is None: raise ValueError(f"unknown character {cid!r}")
         return package
 
-    def card_path(self, cid):
+    def card_file(self, cid):
         package = self.package(cid)
         return package.resolve(package.card_ref)
 
-    def lore_path(self, cid):
+    def lore_file(self, cid):
         package = self.package(cid)
         return package.resolve(package.lore_ref)
 
     def _read_card(self, cid):
-        """Parsed card from cache, parsed again (and validated) only when its file changed."""
+        """Parsed card from cache, parsed again (and validated) only when its package's key changed."""
         return self._read_package_card(self.package(cid))[1]
 
     def _read_package_card(self, package, *, preparing=False):
         cards = self._cards
-        path = package.resolve(package.card_ref)
-        # A new publication can reuse this path and its timestamps; it loads a new Package.
-        identity = (_stamps([path])[0], package)
-        cached = cards.get(path)
-        if cached is None or cached[0] != identity:
-            data = path.read_bytes()
+        key = (package.key, package.card_ref["file"])
+        cached = cards.get(key)
+        if cached is None:
+            data = package.resolve(package.card_ref).read_bytes()
             card = json.loads(data.decode("utf-8"))
             lines = card.get("lines", {})
             if not isinstance(lines, dict):
@@ -235,10 +221,10 @@ class Repository:
                             code in SUPPORTED and isinstance(text, str) and text.strip() for code, text in entry.items()):
                         raise ValueError(f"persona card lines.{event}[{index}] must map reply languages to non-empty text")
             validate_i18n(card)
-            cached = (identity, card, data)
+            cached = (package.key, card, data)
             # A reader that already holds a retired generation must not put it back in the cache.
             if preparing or self._packages.get(package.id) is package:
-                cards[path] = cached
+                cards[key] = cached
         return cached
 
     def load_card(self, cid):
