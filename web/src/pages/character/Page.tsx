@@ -19,6 +19,7 @@ import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
 import { SWITCH_STAGES } from '../../features/character/tables';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
+import { PER_CHARACTER } from '../../data/characterSwitch';
 import { useMotionImport } from './useMotionImport';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
@@ -183,6 +184,7 @@ export function CharacterPage() {
     ask: fb.ask,
     onDone: (c) => {
       host.confirm(c.id);
+      for (const queryKey of PER_CHARACTER) void qc.invalidateQueries({ queryKey });
       fb.toast(`已切换到 ${c.name}`);
     },
   });

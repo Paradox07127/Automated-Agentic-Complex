@@ -18,12 +18,9 @@ export interface HostCharacter {
 export const RUNTIME_DOWN: ReadonlySet<string> = new Set(['stopped', 'backoff', 'port_in_use', 'failed']);
 
 const UNKNOWN: HostCharacter = { current: null, shown: null, known: false, switching: false, avatar: null };
-/** What a switch changes: the roster's active one and her appearances, her actions, state and imported motions. */
-const PER_CHARACTER = [['character', 'list'], ['character', 'motions'], ['character', 'state'], ['character', 'importedMotions']];
 
-/** The host's current character and avatar process from `app.runtime` and its pushes; a change of character reads her data again. `confirm` takes a switch the page saw succeed. */
+/** The host's current character and avatar process from `app.runtime` and its pushes. `confirm` takes a switch the page saw succeed. */
 export function useHostCharacter(canAvatar: boolean): HostCharacter & { confirm: (id: string) => void } {
-  const qc = useQueryClient();
   const [host, setHost] = useState<HostCharacter>(UNKNOWN);
   // Set by a push or a confirmed switch: the first read may be older.
   const fresh = useRef(false);
@@ -43,12 +40,6 @@ export function useHostCharacter(canAvatar: boolean): HostCharacter & { confirm:
       off();
     };
   }, [canAvatar]);
-  const seen = useRef<string | null>(null);
-  useEffect(() => {
-    if (host.current == null) return;
-    if (seen.current != null && seen.current !== host.current) for (const queryKey of PER_CHARACTER) void qc.invalidateQueries({ queryKey });
-    seen.current = host.current;
-  }, [host.current, qc]);
   const confirm = (id: string) => {
     fresh.current = true;
     setHost((h) => ({ ...h, current: id, known: true }));

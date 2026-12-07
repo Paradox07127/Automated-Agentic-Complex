@@ -301,7 +301,7 @@ export function HomePage() {
             <div className={styles.layer} style={z(12)}>
             <BottomBar left={hideOff ? undefined : talk} right={hideOff ? talk : today && { icon: 'grid', title: today.title, onClick: () => go({ page: 'overview' }) }} />
             </div>
-            <Counters box={COUNTERS} now={now} />
+            <Counters box={COUNTERS} now={now} still={still} />
             <CloseKey box={QUIT} icon="power" danger label="退出 Agentic Complex" onClick={() => setQuitting(true)} />
             <CloseKey box={CLOSE} />
             <Status box={STATUS} conn={conn} />

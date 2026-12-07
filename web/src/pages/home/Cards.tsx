@@ -6,6 +6,7 @@ import { Icon, type IconName } from '../../ui';
 import { CharMeta } from '../../ui/game';
 import { Slab, type Pt } from '../../ui/game/Slab';
 import { useRenderStats } from '../diag/useDiag';
+import { useNow } from '../overview/nav';
 import { BAR, BAR_SLOTS, type Box, type KeyShape } from './geometry';
 import styles from './Cards.module.css';
 
@@ -56,8 +57,10 @@ export const dateZh = (t: number) => {
   return `${d.getMonth() + 1}月${d.getDate()}日 周${WEEK[d.getDay()]}`;
 };
 
-/** Top_RightNode: the time to the second and the date on a pill forward of the face, as the game's wallet bar. */
-export function Counters({ box, now }: { box: Box; now: number }) {
+/** Top_RightNode: the time to the second and the date on a pill forward of the face, as the game's wallet bar.
+ *  It ticks each second on its own, so the page around it does not draw again. */
+export function Counters({ box, now: base, still }: { box: Box; now: number; still: boolean }) {
+  const now = useNow(base, still, 1000);
   const r = box.height / 2;
   const end = (cx: number, from: number): Pt[] =>
     Array.from({ length: 9 }, (_, i) => {

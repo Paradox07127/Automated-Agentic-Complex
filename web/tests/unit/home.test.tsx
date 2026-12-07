@@ -6,6 +6,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
+import { rereadOnCharacterSwitch } from '../../src/data/characterSwitch';
 import { createQueryClient } from '../../src/data/queryClient';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3, S_9A41 } from '../../src/mock/fixtures/ids';
@@ -34,15 +36,16 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-function mount(search = '') {
+function mount(search = '', still = true) {
   const root = createRootRoute({ component: HomePage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=${still ? 1 : 0}${search}`] }) });
   const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const title = (id: string) => pageRoutes.find((r) => r.id === id)!.title;
@@ -616,5 +619,44 @@ describe('home with the plug-ins at their defaults', () => {
     expect(screen.queryByRole('button', { name: /^今日任务/ })).toBeNull();
     fireEvent.click(wait);
     expect(window.location.hash).toMatch(/^#\/tasks\??$/);
+  });
+});
+
+describe('home after a character switch', () => {
+  it('names the character a switch made outside the home page once the shell reports it done', async () => {
+    const b = getBridge();
+    const pushes: Array<(s: RuntimeSnapshot) => void> = [];
+    vi.spyOn(b.app, 'onRuntime').mockImplementation((cb) => {
+      pushes.push(cb);
+      return () => {};
+    });
+    const client = mount();
+    rereadOnCharacterSwitch(client, (cb) => b.app.onRuntime(cb));
+    const push = (s: RuntimeSnapshot) => act(() => pushes.forEach((cb) => cb(s)));
+    await screen.findByRole('button', { name: '角色：示例乙' });
+    const before = await b.app.runtime();
+    push({ ...before, character: { ...before.character, switching: true } });
+    try {
+      expect((await b.character.switchTo('voice_a')).ok).toBe(true);
+      push(await b.app.runtime());
+      expect(await screen.findByRole('button', { name: '角色：示例甲' })).toBeTruthy();
+    } finally {
+      await b.character.switchTo('si');
+    }
+  });
+});
+
+describe('home clock', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('moves its seconds every second', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    mount('', false);
+    await screen.findAllByRole('button', { name: /^待处理 \d/ }, { timeout: 3000 });
+    const clock = screen.getByRole('group', { name: '时钟' });
+    const shown = () => within(clock).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+    const start = shown();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(shown()).not.toBe(start);
   });
 });
