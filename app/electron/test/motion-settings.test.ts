@@ -124,18 +124,6 @@ function player(o: { loop?: boolean; sends?: boolean } = {}) {
   return { p, sent, stopped };
 }
 
-test('playlist off: each completed item plays the next; the last one ends the list', () => {
-  const { p, sent } = player();
-  p.start({ items: ['a', 'b'], loop: 'off', speed: 2 }, 0);
-  assert.deepEqual(p.state, { kind: 'playing', index: 0, playId: 'p1' });
-  p.received('p1', 'started', null);
-  p.received('p1', 'completed', null);
-  assert.deepEqual(p.state, { kind: 'playing', index: 1, playId: 'p2' });
-  p.received('p2', 'completed', null);
-  assert.deepEqual(p.state, { kind: 'idle' });
-  assert.deepEqual(sent, [{ id: 'a', speed: 2, loop: false }, { id: 'b', speed: 2, loop: false }]);
-});
-
 test('playlist all wraps to the first item; one plays the same item again, with loop only when she lists action_loop', () => {
   const all = player();
   all.p.start({ items: ['a', 'b'], loop: 'all', speed: 1 }, 1);

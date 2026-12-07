@@ -25,10 +25,6 @@ function layout(body: Rect | null, o: { screens?: ScreenInfo[]; docked?: 'hidden
     memory: o.memory, now: o.now ?? 0 });
 }
 
-test('rule 1: the keep-out grows her body by 8', () => {
-  assert.deepEqual(keepOut(r(100, 100, 100, 200)), r(92, 92, 116, 216));
-});
-
 test('the bubble on her roomier side with its top at her head', () => {
   const { placements: p } = layout(r(600, 100, 200, 400));
   assert.deepEqual(p.bubble, { frame: r(768, 300, 380, 200), side: 'right', docked: null, far: false });

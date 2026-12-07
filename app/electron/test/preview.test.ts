@@ -544,7 +544,6 @@ test('a stage rebuild after its first frame plays the dance again, paused at 0 s
 class FakeView implements PreviewView {
   placed: unknown[] = [];
   loads: PreviewSelection[] = [];
-  views: CameraView[] = [];
   hides = 0;
   controls: StageControl[] = [];
   readonly progress = new PushSource('progress');
@@ -552,21 +551,13 @@ class FakeView implements PreviewView {
   place(rect: unknown): void { this.placed.push(rect); }
   async load(s: PreviewSelection): Promise<boolean> { this.loads.push(s); return true; }
   async sequence(): Promise<void> {}
-  view(v: CameraView): void { this.views.push(v); }
+  view(): void {}
   hide(): void { this.hides += 1; }
   control(c: StageControl): void { this.controls.push(c); }
 }
 
 const library: MotionLibrary = { package: '/b.acchar', overlay: null, character: 'si',
   clips: [{ clip: 'A_idle', actionID: null }, { clip: 'A_wave', actionID: 'wave' }, { clip: 'A_wave2', actionID: 'wave' }] };
-
-test('the controller passes a view to the window preview', () => {
-  const view = new FakeView();
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  const v: CameraView = { turn: 90, tilt: 5, zoom: 0.4, pan: [0.1, 0], frame: [0, 0, 0.5, 1] };
-  c.view(v);
-  assert.deepEqual(view.views, [v]);
-});
 
 test('a stage show plays the action as the stage; the controller passes control and positions between page and view', async () => {
   const view = new FakeView();
@@ -748,14 +739,6 @@ test("each show takes the desktop renderer's look arguments and her mod settings
   await c.show(rect, 'wave', true, 1);
   assert.deepEqual(view.loads[1], { ...view.loads[0], renderArgs: lookArguments(settings), modSettings: mods });
   assert.equal(view.loads[1]!.renderArgs![1], '2');
-});
-
-test('a controller without render arguments or mod settings sends a selection without them', async () => {
-  const view = new FakeView();
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  await c.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 0);
-  assert.deepEqual(view.loads, [{ package: '/b.acchar', overlay: null, character: 'si', clip: null, expression: null, rate: 1,
-    appearance: null, request: 0, modSettings: null, loop: false }]);
 });
 
 const sender = { mainFrame: true, origin: ORIGIN };

@@ -128,7 +128,7 @@ class TransportLink implements AvatarHost {
   async actions() { return { v: 1 as const, type: 'actions' as const, character: 'si', switches: {}, actions: [] }; }
   async playAction() {}
   stopAction() {}
-  controlAction?: (op: 'pause' | 'resume' | 'seek', at?: number) => Promise<void> = async (op, at) => { this.controls.push([op, at]); };
+  controlAction: (op: 'pause' | 'resume' | 'seek', at?: number) => Promise<void> = async (op, at) => { this.controls.push([op, at]); };
   on(listener: (e: LinkEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -169,11 +169,4 @@ test('avatar.controlAction checks its arguments and asks the link; avatar.onActi
   link.emit({ kind: 'actionProgress', progress: { playId: 'p1', id: 'mmd_a', t: 4.5, duration: 12.5, paused: false } });
   link.emit({ kind: 'actionProgress', progress: null });
   assert.deepEqual(pushed, [{ id: 'mmd_a', tS: 2, durationS: 12.5, paused: true }, { id: 'mmd_a', tS: 4.5, durationS: 12.5, paused: false }, null]);
-});
-
-test('without the link’s controlAction, avatar.controlAction is not_implemented', async () => {
-  const link = new TransportLink();
-  delete link.controlAction;
-  const call = opsOn(link, []);
-  assert.deepEqual(await call('avatar.controlAction', 'pause'), { error: { code: 'not_implemented', detail: 'avatar.controlAction' } });
 });

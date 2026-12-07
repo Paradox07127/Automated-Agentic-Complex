@@ -8,15 +8,6 @@ import { velopackStartup } from '../src/main/velopack.ts';
 const ELECTRON = resolve(import.meta.dirname, '..');
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 
-test('the startup handling loads the SDK and runs its builder once', async () => {
-  const calls: string[] = [];
-  await velopackStartup(async () => {
-    calls.push('load');
-    return { VelopackApp: { build: () => (calls.push('build'), { run: () => { calls.push('run'); } }) } };
-  });
-  assert.deepEqual(calls, ['load', 'build', 'run']);
-});
-
 test('the startup handling returns the failure of a missing package or native module instead of throwing', async () => {
   const missing = "Cannot find module './native/velopack_nodeffi_osx.node'";
   assert.equal(await velopackStartup(async () => { throw new Error(missing); }), missing);

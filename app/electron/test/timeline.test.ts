@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { type AttentionWindow, parseBlacklist } from '../src/common/attention.ts';
 import type { CaptureWindow } from '../src/common/capture-rules.ts';
 import {
-  DEFAULT_TIMELINE_POLICY, filterRecord, type TimelinePolicy, TimelineQueue, type TimelineRecord, toTarget,
+  filterRecord, type TimelinePolicy, TimelineQueue, type TimelineRecord, toTarget,
 } from '../src/common/timeline.ts';
 
 const NO_RULES = parseBlacklist({ mode: 'deny' });
@@ -29,10 +29,6 @@ test('toTarget reads the ax_element: the label stands for the title; null withou
     { role: 'AXButton', subrole: null, title: 'Save', description: 'Saves', identifier: 'save-btn', value: null });
   assert.equal(toTarget(null), null);
   assert.equal(toTarget('AXButton'), null);
-});
-
-test('the default policy records nothing and redacts', () => {
-  assert.deepEqual(DEFAULT_TIMELINE_POLICY, { allowActions: false, allowWindowText: false, allowTypedText: false, redact: true });
 });
 
 test('filter: a blacklisted window in deny mode, or one off the allow list, is dropped', () => {

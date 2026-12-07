@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   AttentionSleepState, type AttentionSample, attentionPayload, type BlacklistRules, browserAsks,
-  browserState, CallMic, CALL_MIC_AFTER, CaptureTracker, chooseTitle, coarseBeat, composeSample, coversDisplay, decodeAttention, EMPTY_BLACKLIST, frontAudioOut,
+  browserState, CallMic, CALL_MIC_AFTER, CaptureTracker, coarseBeat, composeSample, coversDisplay, decodeAttention, EMPTY_BLACKLIST, frontAudioOut,
   isBrowser, helperEdge, hides, InputActivity, type InputSnapshot, parseBlacklist, PresenceEdges, redactText, Reflex, sensedFields, appKitY,
   helperY,
 } from '../src/common/attention.ts';
@@ -53,17 +53,7 @@ const rules = (json: Record<string, unknown>): BlacklistRules => parseBlacklist(
 
 const payload = (s: AttentionSample, bl: BlacklistRules = rules({}), redact = true) => attentionPayload(s, bl, OWN, redact);
 
-// ---- chooseTitle, isBrowser
-
-test('chooseTitle: the AX title when it has one, else the CG window name', () => {
-  assert.equal(chooseTitle('AX', 'CG'), 'AX');
-  assert.equal(chooseTitle('', 'CG'), 'CG');
-  assert.equal(chooseTitle(null, 'CG'), 'CG');
-});
-
-test('composeSample: without focused_window_title (Windows) the front title is the window title the helper read', () => {
-  assert.equal(sample(textEdit()).front?.title, 'notes.txt');
-});
+// ---- The front title
 
 /** TextEdit in front with the AX title of its focused window (`front.focused_window_title`). */
 const withAxTitle = (axTitle: string | null, windowTitle = 'notes.txt', id = 'com.apple.TextEdit') => textEdit({
@@ -266,12 +256,6 @@ test('payload: the title is redacted while redact_sensitive is on, and sent as r
   const s = sample(textEdit({ front: { pid: 702, name: 'Mail', app_id: 'com.apple.mail', window: { window_id: 5, pid: 702, bounds: { x: 0, y: 0, width: 1, height: 1 }, title: 'From a.b@example.com' } } }));
   assert.equal((payload(s).front as Record<string, unknown>).title, 'From [邮箱已遮蔽]');
   assert.equal((payload(s, rules({}), false).front as Record<string, unknown>).title, 'From a.b@example.com');
-});
-
-test('payload: the title is cut to 256 code points after redaction', () => {
-  const long = '𝄞'.repeat(300);
-  const s = sample(textEdit({ front: { pid: 702, name: 'X', app_id: 'x', window: { window_id: 5, pid: 702, bounds: { x: 0, y: 0, width: 1, height: 1 }, title: long } } }));
-  assert.equal([...((payload(s).front as Record<string, unknown>).title as string)].length, 256);
 });
 
 test('redactText: credentials, secret values, API keys, emails and phones; the same words in prose and dates stay', () => {

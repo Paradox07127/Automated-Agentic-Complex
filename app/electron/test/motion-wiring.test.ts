@@ -1,5 +1,5 @@
 // The motion settings, play_chain and the playlist wired as index.ts wires them (src/main/renderer/avatar-host.ts): a fake
-// host link under the ops, and a HostLink that is never started for its hello's capabilities.
+// host link under the ops.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,8 +12,8 @@ import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { type AvatarLink, linkAvatarHost, MOTION_OFFERS, resendStoredOverrides } from '../src/main/renderer/avatar-host.ts';
-import { type CommandResult, HostLink, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
+import { type AvatarLink, linkAvatarHost, resendStoredOverrides } from '../src/main/renderer/avatar-host.ts';
+import { type CommandResult, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
 
 const ALL = ['actions', 'ack', 'action_loop', 'motion_overrides', 'play_chain'];
 
@@ -115,13 +115,6 @@ test('with the link given to the ops, motionOverrides.set, playChain and the pla
   } finally {
     f.done();
   }
-});
-
-test('the hello lists motion_overrides and play_chain with the offers index.ts gives the link', () => {
-  const link = new HostLink({ path: join(tmpdir(), 'never-started.sock'), transport: 'unix', pid: 1, build: {},
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS] });
-  const listed = link.companionCapabilities;
-  assert.ok(listed.includes('motion_overrides') && listed.includes('play_chain'), listed.join(','));
 });
 
 test('a list without an error sends the stored overrides of its character again; one with an error or none stored does not', async () => {

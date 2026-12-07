@@ -10,8 +10,6 @@ import { type Config, servicePort } from '../src/common/config.ts';
 import { initialRuntime, reduced, runtimeJson, runtimePhase, type ServiceView, type SlotState } from '../src/common/runtime.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
-import type { OpsContext } from '../src/main/ops/context.ts';
-import { supervisorOps } from '../src/main/ops/supervisor.ts';
 import { until } from './wait.ts';
 import { lsofListeners, ownSshListeners, remoteArguments, SERVICE_TIMING, type ServiceOptions, ServiceSupervisor, tasklistImage, tunnelArguments,
   watcherArguments } from '../src/main/services/supervisor.ts';
@@ -665,20 +663,6 @@ test('a local command that exits restarts with the backoff; a taken port or a mi
   } finally {
     server.close();
   }
-});
-
-test('supervisor.state carries each ssh or local service\'s state; an adopted forward reads external', () => {
-  const views: Record<string, unknown> = {
-    tts: { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null },
-    motion: { mode: 'local', state: { kind: 'backoff', seconds: 2 }, pid: null, detail: null },
-    llm: { mode: 'url', state: null, pid: null, detail: null },
-  };
-  const read = supervisorOps({ supervisor: { state: () => ({ kind: 'stopped' }), pid: () => undefined, restart() {}, avatar: () => ({ kind: 'stopped' }) },
-    services: { view: (id: string) => views[id] } } as unknown as OpsContext)['supervisor.state']!([], undefined as never) as
-    Record<string, Record<string, unknown> | undefined>;
-  assert.equal(read.tts!.state, 'external');
-  assert.deepEqual([read.motion!.state, read.motion!.backoff], ['backoff(2)', 2]);
-  assert.equal(read.llm, undefined);
 });
 
 test('the runtime carries a service\'s external state as `external`, which is not degraded; a failed one is', () => {

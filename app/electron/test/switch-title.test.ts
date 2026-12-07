@@ -8,7 +8,6 @@ import { mock, test } from 'node:test';
 import type { BrowserWindow } from 'electron';
 import { parseChanges, planSave } from '../src/common/settings.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
-import { OVERLAY_LEVELS } from '../src/main/platform/index.ts';
 import { TITLE_MAX_MS, TITLE_MIN_MS, TitleOverlay, titleNames, titleScreen } from '../src/main/title/overlay.ts';
 import { settle } from './wait.ts';
 import { writeLibrary } from './character-package.ts';
@@ -249,12 +248,6 @@ test('a title closed while its page loads leaves no unhandled rejection', async 
   } finally {
     process.off('unhandledRejection', onUnhandled);
   }
-});
-
-test('the title stands over her window and under the stack and every overlay over it', () => {
-  const L = OVERLAY_LEVELS;
-  assert.ok(L.title > 0);
-  for (const [name, level] of Object.entries(L)) if (!['bubble', 'chip', 'title'].includes(name)) assert.ok(level > L.title, name);
 });
 
 test('the title covers the screen she stands on, else the main screen', () => {

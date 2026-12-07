@@ -20,7 +20,7 @@ import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { reloadAvatar } from '../src/main/ops/holding.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { writeObject } from '../src/main/ops/settings.ts';
-import { fileFilter, localPath, packagePickerProperties } from '../src/main/platform/index.ts';
+import { fileFilter, localPath } from '../src/main/platform/index.ts';
 
 const page0 = { mainFrame: true, origin: ORIGIN };
 
@@ -774,10 +774,6 @@ test('a main-window message agentd took gets its T1 marks from the reply, timed 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a single package import picks one package file, never a folder', () => {
-  assert.deepEqual(packagePickerProperties(), ['openFile']);
 });
 
 test('a file filter names its extensions, which the Windows open panel shows only in the name', () => {

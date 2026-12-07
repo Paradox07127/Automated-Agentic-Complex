@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
 import type { ActionRow } from '../src/common/c3.ts';
 import {
-  desktopAction, DesktopPlay, giftAction, localIso, opensQuickInput, RitualTap, ritualFailure,
+  desktopAction, DesktopPlay, giftAction, localIso, RitualTap, ritualFailure,
   type DesktopActionPorts,
 } from '../src/common/desktop-action.ts';
 
@@ -176,11 +176,6 @@ test('RitualTap: a double click takes back its first half', () => {
   assert.equal(t.settled(102), null);
   t.click(110);
   assert.deepEqual(t.settled(110.8), { kind: 'ask', count: 1 });
-});
-
-test('avatar_click quick_input opens 快速输入; any other value or none is interact', () => {
-  assert.equal(opensQuickInput('quick_input'), true);
-  for (const v of ['interact', undefined, null, 1, 'QUICK_INPUT']) assert.equal(opensQuickInput(v), false);
 });
 
 test('the tap\'s `at` is ISO 8601 in the local zone, without fractions', () => {

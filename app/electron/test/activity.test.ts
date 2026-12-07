@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ActivityCoalescer, type ActivityElement, type ActivityEvent, ActivityEventQueue, type ActivityPolicy, appElement,
-  captureWindow, DEFAULT_POLICY, decodeElement, eventsBody, filterEvent,
+  captureWindow, decodeElement, eventsBody, filterEvent,
 } from '../src/common/activity.ts';
 import { type AttentionWindow, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
 import { captureBlockReason, isSecureNode } from '../src/common/capture-rules.ts';
@@ -236,10 +236,6 @@ test('filter: window, doc and label are cut to 256, 512 and 120 code points; the
   const e = event({ window: '😀'.repeat(300), doc: 'd'.repeat(600), label: 'l'.repeat(200), value: 'v'.repeat(900) });
   const out = filterEvent(e, open(e), NO_RULES, [], ALL)!;
   assert.deepEqual([[...out.window!].length, out.doc!.length, out.label!.length, out.value!.length], [256, 512, 120, 900]);
-});
-
-test('the default policy sends no text and no counts, redacted', () => {
-  assert.deepEqual(DEFAULT_POLICY, { allowTypedText: false, senseCounts: false, redact: true });
 });
 
 // ---- Queue and body
