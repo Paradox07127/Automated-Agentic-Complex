@@ -1,0 +1,13 @@
+{
+  "groups": [
+    { "id": "her", "label": "认识她" },
+    { "id": "basics", "label": "基本操作" },
+    { "id": "talk", "label": "对话与声音" },
+    { "id": "character", "label": "角色与外观" },
+    { "id": "sense", "label": "感知与简报" },
+    { "id": "tasks", "label": "任务" },
+    { "id": "look", "label": "画面与行为" },
+    { "id": "privacy", "label": "隐私与数据" },
+    { "id": "trouble", "label": "排障" }
+  ]
+}

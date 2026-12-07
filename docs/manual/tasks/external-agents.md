@@ -1,0 +1,15 @@
+---
+id: external-agents
+group: tasks
+title: 外部智能体接入
+order: 3
+plugin: external_access
+target: {"page":"settings","group":"perm","item":"plugins.external_access"}
+related: other-kernels
+---
+
+**做什么**：让你电脑上的其他智能体程序接入进来，和角色对话。开关在「设置 › 能力」的「外部智能体接入」，默认关着。
+
+**要什么、花多少**：不需要额外的系统权限。每次外部程序来找她，都用你当前配置的模型额度。
+
+**关着时**：其他程序连不上她。改了开关要重启后台服务才生效。

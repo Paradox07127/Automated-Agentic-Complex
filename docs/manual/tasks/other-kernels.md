@@ -1,0 +1,15 @@
+---
+id: other-kernels
+group: tasks
+title: 外部执行内核接入
+order: 4
+plugin: harness_bridge
+target: {"page":"settings","group":"kernel","item":"kernel"}
+related: ai-chat, model-offline, coding-sessions
+---
+
+**做什么**：改用你电脑上已经装好的 Claude Code、Codex 或其他兼容的智能体来执行对话和任务。不开时只用应用自带的 Pi 内核。
+
+**怎么开**：在「设置 › 内核」的执行内核列表里选中 Claude Code 或 Codex 等，「外部执行内核接入」会跟着一起打开，再点底部的「应用」保存。用之前要先在电脑上装好并登录对应的程序。
+
+**花费**：它们用自己的账号和额度，不走应用里配的模型账号。改了之后要重启后台服务才生效。
