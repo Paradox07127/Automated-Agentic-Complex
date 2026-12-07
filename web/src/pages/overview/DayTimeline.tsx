@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dayKey, formatClock, secToMs } from '../../domain';
 import { labelTable } from '../../features/labelTable';
@@ -32,6 +32,8 @@ export interface DayTimelineProps {
   title?: string;
   /** Entries other than a session summary, which opens here. */
   onOpen: (e: TimelineEntry) => void;
+  /** The summary open on arrival (the URL's `sum`); null for none. */
+  sum?: string | null;
 }
 
 function Entry({ e, now, onOpen }: { e: TimelineEntry; now: number; onOpen: () => void }) {
@@ -108,10 +110,11 @@ function SummarySheet({ row, onClose }: { row: WireSessionSummary; onClose: () =
 }
 
 /** 今日时间线: short rows (time, source icon, title), newest first, the first 30 until 展开全部; a row opens its detail. */
-export function DayTimeline({ q, summaries, now, title, onOpen }: DayTimelineProps) {
+export function DayTimeline({ q, summaries, now, title, onOpen, sum: asked = null }: DayTimelineProps) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const [all, setAll] = useState(false);
-  const [sum, setSum] = useState<string | null>(null);
+  const [sum, setSum] = useState<string | null>(asked);
+  useEffect(() => setSum(asked), [asked]);
   const open = summaries.find((r) => r.id === sum) ?? null;
   return (
     <div data-nav-target="timeline" data-g="rewards">

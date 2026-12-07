@@ -8,7 +8,7 @@ import type { BridgeError } from '../../bridge/protocol';
 import { dropRecordReads } from '../../data/accessReset';
 import { EPISODES_KEY } from '../../data/episodes';
 import { characterMemoryOwner, FACTS_KEY, factsKey, useMemory, type MemoryView } from '../../data/memory';
-import { formatClock, type Fact, type FactKind } from '../../domain';
+import { dayKey, formatClock, type Fact, type FactKind } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -214,7 +214,7 @@ export function MemoryPage() {
       error={work.isError ? errorText(work.error) : null}
       onRetry={() => void work.refetch()}
       initialQ={q}
-      onSession={(id) => go({ page: 'tasks', sel: id })}
+      onSession={(id, at) => go({ page: 'overview', tab: 'tm', date: dayKey(at), sum: id })}
     />
   );
   const archive = (

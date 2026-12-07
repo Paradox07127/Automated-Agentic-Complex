@@ -20,6 +20,10 @@ export type NavTarget =
       /** Episode id, `id@YYYY-MM-DD` for another day. */
       ep?: string;
       day?: string;
+      /** The day shown, `YYYY-MM-DD`; today when absent or past the history kept. */
+      date?: string;
+      /** A work session id: its summary opens over the 时段 timeline of `date`. */
+      sum?: string;
       focus?: string;
     }
   | { page: 'chat'; conv?: string; turn?: string; focus?: string }

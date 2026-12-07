@@ -78,7 +78,7 @@ function DayLine({ date, partial, dayTimeline }: { date: string; partial: boolea
   const [, m, d] = date.split('-').map(Number);
   return (
     <>
-      <DayTimeline q={dayTimeline.q} summaries={dayTimeline.summaries} now={dayTimeline.now} title={partial ? t('time.todayTimeline') : t('time.dayTimeline', { m: String(m), d: String(d) })} onOpen={open} />
+      <DayTimeline q={dayTimeline.q} summaries={dayTimeline.summaries} now={dayTimeline.now} sum={dayTimeline.sum} title={partial ? t('time.todayTimeline') : t('time.dayTimeline', { m: String(m), d: String(d) })} onOpen={open} />
       {ep && <EpisodeSheet ep={ep} onClose={() => setEp(null)} />}
     </>
   );

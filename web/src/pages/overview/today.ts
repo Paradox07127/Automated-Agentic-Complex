@@ -35,13 +35,14 @@ export interface TodayParams {
   create: 'role' | 'code' | 'sched' | null;
   ep: string | null;
   day: string | null;
+  sum: string | null;
 }
 
 export function parseTodayParams(search: string): TodayParams {
   const q = new URLSearchParams(search);
   const c = q.get('create');
   const create = c === 'role' || c === 'code' || c === 'sched' ? c : null;
-  return { sel: q.get('sel'), open: q.get('open'), create, ep: q.get('ep'), day: q.get('day') };
+  return { sel: q.get('sel'), open: q.get('open'), create, ep: q.get('ep'), day: q.get('day'), sum: q.get('sum') };
 }
 
 /**

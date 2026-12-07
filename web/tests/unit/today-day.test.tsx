@@ -210,6 +210,17 @@ describe('今天: work memory first, today’s reads when it is absent', () => {
     expect(sheet.textContent).toContain(L1.outcome);
   });
 
+  it('#/overview?tab=tm&sum=<id> opens that session summary directly', async () => {
+    const request = getBridge().agentd.request.bind(getBridge().agentd);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>
+      method === 'GET' && path.startsWith('/memory/sessions?')
+        ? Promise.resolve({ status: 200, body: { day: new URLSearchParams(path.split('?')[1]).get('day'), sessions: memorySessions.sessions } })
+        : request(method as never, path, body)) as typeof request);
+    mount(`&tab=tm&sum=${L1.id}`);
+    const sheet = await screen.findByRole('dialog', { name: L1.title }, { timeout: 3000 });
+    expect(sheet.textContent).toContain(L1.outcome);
+  });
+
   it('allows stepping back beyond 6 days according to configured history_retention', async () => {
     const request = getBridge().agentd.request.bind(getBridge().agentd);
     vi.spyOn(getBridge().agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>

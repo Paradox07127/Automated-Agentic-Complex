@@ -44,8 +44,8 @@ export interface ProjectsProps {
   error: string | null;
   onRetry: () => void;
   initialQ: string;
-  /** Opens a session on 今天. */
-  onSession: (id: string) => void;
+  /** Opens a session's summary on the briefing of its day; `at` is its start, epoch ms. */
+  onSession: (id: string, at: number) => void;
 }
 
 /** 项目：左栏四种状态，中栏「00.101 名称 / 项目 日期 会话数」行，右栏目标、进展、下一步和会话；目标记错了可以改。 */
@@ -144,7 +144,7 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
 }
 
 /** GET /memory/tasks/{id}: the goal, progress and next step, and the sessions that worked on it; 改目标 is PATCH with the revision. */
-function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession: (id: string) => void; onClose?: () => void }) {
+function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession: (id: string, at: number) => void; onClose?: () => void }) {
   const { t: tr } = useTranslation(['memory', 'common']);
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['memory', 'task', task.id], queryFn: () => get<MemoryTaskResponse>(`/memory/tasks/${seg(task.id)}`) });
@@ -243,7 +243,7 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
         ) : (
           <Lines>
             {q.data.sessions.map((s) => (
-              <Line key={s.id} at={session(s)} end={<Lnk onClick={() => onSession(s.id)}>{tr('projects.viewInBrief')}</Lnk>}>
+              <Line key={s.id} at={session(s)} end={<Lnk onClick={() => onSession(s.id, secToMs(s.start))}>{tr('projects.viewInBrief')}</Lnk>}>
                 {s.title}
               </Line>
             ))}

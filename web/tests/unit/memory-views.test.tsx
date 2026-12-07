@@ -69,7 +69,7 @@ describe('记忆页', () => {
     await waitFor(() => expect(projects()).toEqual(['task-hostlink']), { timeout: 3000 });
   });
 
-  it('a project opens its goal, progress and sessions; a session opens on 今天', async () => {
+  it('a project opens its goal, progress and sessions; a session opens its summary on the briefing timeline of its day', async () => {
     mount('&view=projects');
     await waitFor(() => expect(projects()).toEqual(['task-hostlink']), { timeout: 3000 });
     const detail = await screen.findByRole('complementary', { name: '这个项目' });
@@ -78,7 +78,11 @@ describe('记忆页', () => {
     expect(detail.textContent).toContain('已定位心跳超时');
     expect(await within(detail).findByText(/验证断线恢复/)).toBeTruthy();
     fireEvent.click(within(detail).getByRole('button', { name: /在简报中查看/ }));
-    expect(window.location.hash).toContain('/tasks?sel=ses-');
+    const hash = new URLSearchParams(window.location.hash.split('?')[1]);
+    expect(window.location.hash).toContain('/overview?');
+    expect(hash.get('tab')).toBe('tm');
+    expect(hash.get('sum')).toMatch(/^ses-/);
+    expect(hash.get('date')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it('改目标 patches the goal with the task revision', async () => {

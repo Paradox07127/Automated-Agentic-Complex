@@ -157,7 +157,7 @@ export function OverviewPage() {
   };
   const tabProps = (d: BriefTabProps['day']): BriefTabProps => ({
     day: d, pins, onPins: setPins, go: (t) => put({ tab: t }), links,
-    dayTimeline: { q: todayReads.timeline, summaries: todayReads.summaries, now },
+    dayTimeline: { q: todayReads.timeline, summaries: todayReads.summaries, now, sum: params.sum },
   });
   const body = (d: BriefTabProps['day']) => {
     if (tab === 'char') return <HerTab {...tabProps(d)} />;
