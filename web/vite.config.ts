@@ -30,6 +30,9 @@ export default defineConfig(({ mode }) => ({
     fsModuleCache: false,
     environment: 'jsdom',
     pool: 'vmThreads',
+    // Unset, each VM worker grows to totalmem / maxWorkers before it is recycled, so one run can fill the machine.
+    vmMemoryLimit: '512MB',
+    maxWorkers: '50%',
     include: ['tests/unit/**/*.test.{ts,tsx}'],
   },
 }));
