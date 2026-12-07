@@ -46,7 +46,7 @@
   "commit": {"phases": [{"lanes": [["agentd-unit"], ["electron-build"], ["web-ci"]]}, {"lanes": [["py-release", "runtime-python-smoke", "c3-validate", "protocol", "cross-paths", "xplat-guard", "repo-scan"], ["gate-selftest", "qa-unit", "characters-py", "t5-watch", "gsv-frontend", "motion-http", "mocap-http", "tts-unit", "mlx-unit", "browser-unit"], ["web-types", "web-unit", "web-ui", "web-copy", "web-routes", "web-build"], ["web-visual"], ["helper-mac-build", "electron-unit", "helper-mac"], ["electron-e2e"]]}]},
   "dev": {"from": "commit", "swap": {"web-visual": "web-smoke"}, "empty_changes": "none"},
   "release": {"from": "commit"},
-  "mac": {"phases": []},
+  "mac": {"phases": [{"lanes": [["electron-build"]]}]},
   "public": {"phases": [{"lanes": [["c3-validate", "protocol", "xplat-guard", "py-release", "qa-unit", "repo-scan", "characters-py", "browser-unit", "motion-http", "mocap-http", "tts-unit"], ["web-ci", "web-types", "web-unit", "web-ui", "web-copy", "web-routes", "web-build"], ["electron-build"]]}]},
   "win-ci": {"phases": [{"lanes": [["win-sync", "protocol-win", "agentd-unit-win", "release-win", "helper-win", "electron-unit-win"]]}]}
  }
