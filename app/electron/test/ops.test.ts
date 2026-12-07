@@ -1118,12 +1118,13 @@ test('a save of an agentd setting puts every live value to agentd and needs no r
       got.push([method, path, json]);
       return { status, body: Buffer.from('{}') };
     } } as unknown as OpsContext['agentd'];
-    const ops = registry({ ...context(dir), agentd }), page = new PageSession(() => {});
+    const ops = registry({ ...context(dir), agentd, uiLanguage: () => 'ja' }), page = new PageSession(() => {});
     const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
     assert.deepEqual(await call('settings.save', { mute: true }), { ok: true, value: { restart: 'none', notApplied: [] } });
     assert.deepEqual(got, [['PUT', '/settings/live', {
       mute: true, proactive_speech: true, interaction_preset: 'balanced', redact_sensitive: true, share_page_text: false,
-      share_window_text: false, share_typed_text: false, share_agent_sessions: false, share_screenshots: false, voice_volume: 1 }]]);
+      share_window_text: false, share_typed_text: false, share_agent_sessions: false, share_screenshots: false, voice_volume: 1,
+      ui_language: 'ja' }]]);
     status = 500;
     assert.deepEqual(await call('settings.save', { mute: false }), { ok: true, value: { restart: 'none', notApplied: ['mute'] } });
     assert.deepEqual(await call('settings.save', { 'plugins.daily_brief': true }), { ok: true, value: { restart: 'backend', notApplied: [] } });

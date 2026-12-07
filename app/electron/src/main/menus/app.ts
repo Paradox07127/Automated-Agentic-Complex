@@ -2,16 +2,17 @@
 // while a window of the app is key. ⌘0–⌘4 and ⌘, open pages; the close, minimize and edit items act on the focused window.
 import type { Input } from 'electron';
 import type { ShellPlatform } from '../../common/config.ts';
+import { i18n } from '../../common/i18n.ts';
 import type { Plugins } from '../../common/plugins.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { isOverlay } from '../platform/index.ts';
 import { item, type MenuItem, type MenuPorts, SEPARATOR } from './items.ts';
 import type { TrayPorts } from './tray.ts';
 
-/** 设置 and 前往's pages by each page's route.ts `hotkey` (角色's ⌘4 is the menu's own): id, label, the key after Command+,
- *  route. */
-const PAGES = [['settings', '设置…', ',', '/settings'], ['go.home', '主页', '0', '/home'], ['go.overview', '每日简报', '1', '/overview'],
-  ['go.chat', '对话', '2', '/chat'], ['go.memory', '记忆', '3', '/memory'], ['go.character', '角色', '4', '/character']] as const;
+/** 设置 and 前往's pages by each page's route.ts `hotkey` (角色's ⌘4 is the menu's own): id, its `menus:app` label, the key after
+ *  Command+, route. */
+const PAGES = [['settings', 'settings', ',', '/settings'], ['go.home', 'home', '0', '/home'], ['go.overview', 'overview', '1', '/overview'],
+  ['go.chat', 'chat', '2', '/chat'], ['go.memory', 'memory', '3', '/memory'], ['go.character', 'character', '4', '/character']] as const;
 
 /** PAGES without the pages of the plug-ins that are off in `plugins`. */
 function pages(plugins: Plugins) {
@@ -22,23 +23,23 @@ function pages(plugins: Plugins) {
 /** `plugins` are the ones agentd runs with: 前往 leaves out the pages of those that are off. */
 export function appMenu(ports: Pick<MenuPorts, 'openMain' | 'quit'> & Pick<TrayPorts, 'checkUpdates'>, plugins: Plugins): MenuItem[] {
   const [settings, ...go] = pages(plugins).map(([id, label, key, route]): MenuItem =>
-    ({ id, label, accelerator: `Command+${key}`, click: () => ports.openMain(route) }));
+    ({ id, label: i18n.t(`menus:app.${label}`), accelerator: `Command+${key}`, click: () => ports.openMain(route) }));
   return [
-    { label: 'Agentic Complex', submenu: [settings!, item('checkUpdates', '检查更新', ports.checkUpdates), SEPARATOR,
-      { id: 'quit', label: '退出 Agentic Complex', accelerator: 'Command+Q', click: () => ports.quit() }] },
+    { label: 'Agentic Complex', submenu: [settings!, item('checkUpdates', i18n.t('menus:app.checkUpdates'), ports.checkUpdates), SEPARATOR,
+      { id: 'quit', label: i18n.t('menus:app.quit'), accelerator: 'Command+Q', click: () => ports.quit() }] },
     // `role: 'close'` would close a desktop panel that has the keyboard for good.
-    { label: '文件', submenu: [{ id: 'close', label: '关闭窗口', accelerator: 'Command+W', click: (_item, win) => {
+    { label: i18n.t('menus:app.file'), submenu: [{ id: 'close', label: i18n.t('menus:app.close'), accelerator: 'Command+W', click: (_item, win) => {
       if (win && !isOverlay(win)) win.close();
     } }] },
-    { label: '编辑', submenu: [
-      { id: 'undo', label: '撤销', role: 'undo', accelerator: 'Command+Z' },
-      { id: 'redo', label: '重做', role: 'redo', accelerator: 'Shift+Command+Z' }, SEPARATOR,
-      { id: 'cut', label: '剪切', role: 'cut', accelerator: 'Command+X' },
-      { id: 'copy', label: '复制', role: 'copy', accelerator: 'Command+C' },
-      { id: 'paste', label: '粘贴', role: 'paste', accelerator: 'Command+V' },
-      { id: 'selectAll', label: '全选', role: 'selectAll', accelerator: 'Command+A' }] },
-    { label: '前往', submenu: go },
-    { label: '窗口', submenu: [{ id: 'minimize', label: '最小化', role: 'minimize', accelerator: 'Command+M' }] },
+    { label: i18n.t('menus:app.edit'), submenu: [
+      { id: 'undo', label: i18n.t('menus:app.undo'), role: 'undo', accelerator: 'Command+Z' },
+      { id: 'redo', label: i18n.t('menus:app.redo'), role: 'redo', accelerator: 'Shift+Command+Z' }, SEPARATOR,
+      { id: 'cut', label: i18n.t('menus:app.cut'), role: 'cut', accelerator: 'Command+X' },
+      { id: 'copy', label: i18n.t('menus:app.copy'), role: 'copy', accelerator: 'Command+C' },
+      { id: 'paste', label: i18n.t('menus:app.paste'), role: 'paste', accelerator: 'Command+V' },
+      { id: 'selectAll', label: i18n.t('menus:app.selectAll'), role: 'selectAll', accelerator: 'Command+A' }] },
+    { label: i18n.t('menus:app.go'), submenu: go },
+    { label: i18n.t('menus:app.window'), submenu: [{ id: 'minimize', label: i18n.t('menus:app.minimize'), role: 'minimize', accelerator: 'Command+M' }] },
   ];
 }
 

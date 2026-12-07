@@ -6,6 +6,7 @@ import c1
 from api.views import _query_date
 from character.interactions import PRESETS
 from personal.brief_day import brief_day
+from brain.language import SUPPORTED
 
 RESET_CONFIRM = "delete all local data"  # POST /reset's body must be {"confirm": RESET_CONFIRM}
 # PUT /settings/live: the check of each member; the body has exactly these members
@@ -14,6 +15,7 @@ LIVE_SETTINGS = {
                      "share_typed_text", "share_agent_sessions", "share_screenshots"), lambda v: type(v) is bool),
     "interaction_preset": lambda v: isinstance(v, str) and v in PRESETS,
     "voice_volume": lambda v: type(v) in (int, float) and 0 <= v <= 1,
+    "ui_language": lambda v: isinstance(v, str) and v in SUPPORTED,
 }
 
 

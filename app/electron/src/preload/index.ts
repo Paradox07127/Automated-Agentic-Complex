@@ -5,9 +5,10 @@ import { MAX_SCOPE_FILES, pastedImages } from '../common/adoption.ts';
 import { applyPage, type PageAppearance } from '../common/appearance.ts';
 import type { Boot, Reply } from '../common/bridge.ts';
 import {
-  APPEARANCE_CHANNEL, BRIDGE_BOOT, BRIDGE_INVOKE, BRIDGE_PUSH, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, PREVIEW_CLEAR, PREVIEW_HIDE,
+  APPEARANCE_CHANNEL, BRIDGE_BOOT, LANGUAGE_CHANNEL, BRIDGE_INVOKE, BRIDGE_PUSH, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, PREVIEW_CLEAR, PREVIEW_HIDE,
   PREVIEW_PLACE,
 } from '../common/channels.ts';
+import { HTML_LANG, type UiLanguage } from '../common/language.ts';
 import { installBridge, type Push } from '../common/shim.ts';
 
 /** Frames from the main process, fitted inside the rect the page reported; clicks pass through to the page. The canvas fills the
@@ -82,4 +83,6 @@ if (boot) {
   if (boot.surface === 'main' || boot.surface === 'onboarding') {
     ipcRenderer.on(APPEARANCE_CHANNEL, (_e, page: PageAppearance) => applyPage(document.documentElement, page));
   }
+  // The page's i18n watches `<html lang>` (web/src/i18n.ts) and switches to it.
+  ipcRenderer.on(LANGUAGE_CHANNEL, (_e, language: UiLanguage) => { document.documentElement.lang = HTML_LANG[language]; });
 }

@@ -62,10 +62,14 @@ def mismatch(code, text):
 
 
 class ReplyLanguage:
-    """The language "auto" has pinned from the user's messages; it starts in the app's own language, Chinese."""
+    """The language "auto" has pinned from the user's messages; it starts in the app's display language."""
 
-    def __init__(self):
-        self.pinned = "zh-Hans"
+    def __init__(self, display="zh-Hans"):
+        self.pinned = display
+
+    def follow(self, display):
+        """The user changed the display language: "auto" replies in it until their words pin another."""
+        self.pinned = display
 
     def observe(self, setting, user_text):
         if setting == "auto":

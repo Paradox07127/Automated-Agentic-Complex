@@ -17,3 +17,5 @@ export const PREVIEW_CLEAR = 'preview:clear';
 
 /** The main and guide windows' root attributes (common/appearance.ts `PageAppearance`). */
 export const APPEARANCE_CHANNEL = 'appearance';
+/** main → every page's preload: the display language changed (a UiLanguage); the preload sets `<html lang>`. */
+export const LANGUAGE_CHANNEL = 'language';

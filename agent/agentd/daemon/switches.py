@@ -89,6 +89,9 @@ class SwitchesMixin:
             if self.voice is not None:
                 self.voice.set_muted(self.muted)
             self.voice_volume = settings["voice_volume"]
+            if settings["ui_language"] != self.ui_language and self.character_agent is not None:
+                self.character_agent.reply_language.follow(settings["ui_language"])
+            self.ui_language = settings["ui_language"]
             if self.egress is not None:
                 self.egress.set_redact(settings["redact_sensitive"])
             awareness, capture = plugins.on("screen_awareness"), self.capture

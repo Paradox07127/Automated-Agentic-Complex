@@ -28,7 +28,7 @@ import support  # noqa: E402
 # what an agentd started without arguments runs with
 DEFAULTS = {"mute": False, "proactive_speech": True, "interaction_preset": "balanced", "redact_sensitive": True,
             "share_page_text": False, "share_window_text": False, "share_typed_text": False,
-            "share_agent_sessions": False, "share_screenshots": False, "voice_volume": 1}
+            "share_agent_sessions": False, "share_screenshots": False, "voice_volume": 1, "ui_language": "zh-Hans"}
 NOON = datetime.datetime(2026, 11, 23, 12, 0)
 SWITCHES = {"share_page_text": "page_text", "share_window_text": "window_text", "share_typed_text": "typed_text",
             "share_agent_sessions": "agent_sessions", "share_screenshots": "screenshots"}
@@ -151,6 +151,15 @@ class LiveSettingsTest(unittest.TestCase):
         self.assertEqual(self.server.voice_volume, 0.35)
         self.put(voice_volume=0)
         self.assertEqual(self.server.voice_volume, 0)
+
+    def test_a_new_display_language_repins_auto_replies(self):
+        followed = []
+        self.server.character_agent.reply_language = SimpleNamespace(follow=followed.append)
+        self.put(ui_language="en")
+        self.assertEqual((self.server.ui_language, followed), ("en", ["en"]))
+        self.put(ui_language="en")
+        self.assertEqual(followed, ["en"])
+        self.assertEqual(self.request({**DEFAULTS, "ui_language": "fr"})[0], 400)
 
     def test_redact(self):
         self.assertNotIn("a@b.example", self.server.egress.observed("mail a@b.example"))

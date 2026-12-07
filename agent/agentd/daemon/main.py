@@ -173,6 +173,8 @@ def parse_args(argv=None):
                         help="mask API keys, tokens, emails and phone numbers before any model call; on by default")
     parser.add_argument("--mute", action=argparse.BooleanOptionalAction, default=False,
                         help="lines are shown as text only, as after the spoken 静音; off by default")
+    parser.add_argument("--ui-language", choices=("zh-Hans", "en", "ja"), default="zh-Hans",
+                        help="the app's display language, which her replies follow while reply_language is auto")
     parser.add_argument("--voice-volume", type=float, default=1.0,
                         help="her speech volume for every character, 0 to 1; 1 by default")
     parser.add_argument("--ledger-root", default=DEFAULT_ROOT,
@@ -516,6 +518,7 @@ def main(secret_store=None):
     server.privacy_config = args.privacy_config
     server.muted = args.mute
     server.voice_volume = args.voice_volume
+    server.ui_language = args.ui_language
     if chat or plugins.on("personal_agent"):
         server.history = History(store_db, lock=store_lock, character_id=server.character, catalog=repository)
     if light:

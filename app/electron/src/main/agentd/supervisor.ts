@@ -1,5 +1,6 @@
 // Starts agentd as C9 describes, probes /health until ready, restarts it after a crash with the backoff, and stops it on
 // quit.
+import type { UiLanguage } from '../../common/language.ts';
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -68,6 +69,8 @@ export interface SupervisorOptions {
   character: string | ((config: Config) => string);
   /** The config.json path, passed as `--privacy-config`. */
   privacyConfigPath?: string;
+  /** LaunchContext `uiLanguage`, asked at each launch. */
+  uiLanguage?: () => UiLanguage;
   /** config.json read again for each restart; throws when it does not load.
    *  Absent restarts with `config`. */
   reload?: () => Config;
@@ -200,6 +203,7 @@ export class AgentdSupervisor {
     const character = typeof this.options.character === 'string' ? this.options.character : this.options.character(this.config);
     return agentdArguments(this.config, { pythonFlags: this.options.pythonFlags, launcherScript: this.options.launcherScript,
       parentPid: process.pid, character, privacyConfigPath: this.options.privacyConfigPath, platform: shellPlatform(),
+      ...(this.options.uiLanguage && { uiLanguage: this.options.uiLanguage() }),
       uid: process.getuid?.() ?? 0, ...(this.options.componentIndex !== undefined && { componentIndex: this.options.componentIndex }) });
   }
 

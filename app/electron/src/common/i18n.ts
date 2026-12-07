@@ -1,0 +1,32 @@
+// The shell's own text (menus, dialogs, notifications, settings rows) from protocol/i18n, in the display language main sets.
+import { createInstance } from 'i18next';
+import enMenus from '../../../../protocol/i18n/en/menus.json' with { type: 'json' };
+import enPlugins from '../../../../protocol/i18n/en/plugins.json' with { type: 'json' };
+import enSettings from '../../../../protocol/i18n/en/settingsItems.json' with { type: 'json' };
+import jaMenus from '../../../../protocol/i18n/ja/menus.json' with { type: 'json' };
+import jaPlugins from '../../../../protocol/i18n/ja/plugins.json' with { type: 'json' };
+import jaSettings from '../../../../protocol/i18n/ja/settingsItems.json' with { type: 'json' };
+import zhMenus from '../../../../protocol/i18n/zh-Hans/menus.json' with { type: 'json' };
+import zhPlugins from '../../../../protocol/i18n/zh-Hans/plugins.json' with { type: 'json' };
+import zhSettings from '../../../../protocol/i18n/zh-Hans/settingsItems.json' with { type: 'json' };
+import { UI_LANGUAGES } from './language.ts';
+
+export const i18n = createInstance();
+void i18n.init({
+  resources: {
+    'zh-Hans': { menus: zhMenus, plugins: zhPlugins, settingsItems: zhSettings },
+    en: { menus: enMenus, plugins: enPlugins, settingsItems: enSettings },
+    ja: { menus: jaMenus, plugins: jaPlugins, settingsItems: jaSettings },
+  },
+  lng: 'zh-Hans',
+  fallbackLng: false,
+  supportedLngs: [...UI_LANGUAGES],
+  ns: ['menus', 'plugins', 'settingsItems'],
+  defaultNS: 'menus',
+  initAsync: false,
+  interpolation: { escapeValue: false },
+});
+
+/** `i18n.t` for a key built at run time (a config key, an option value), which the types cannot check; tests resolve every
+ *  such key in each language. */
+export const tKey = i18n.t as unknown as (key: string, options?: Record<string, unknown>) => string;

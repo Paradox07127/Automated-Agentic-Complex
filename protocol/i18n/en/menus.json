@@ -1,0 +1,62 @@
+{
+  "tray": {
+    "home": "Open Home",
+    "conversation": "Chat",
+    "recent": "Recent Messages",
+    "markAllRead": "Mark All as Read",
+    "resetPosition": "Reset Operator Position",
+    "resetPanels": "Reset Desktop Panels",
+    "characters": "Switch Operator",
+    "settings": "Settings…",
+    "checkUpdates": "Check for Updates",
+    "diag": "Diagnostics",
+    "turns": "Chat Turns",
+    "restartChildren": "Restart Background Service and Operator",
+    "quit": "Quit Agentic Complex",
+    "configError": "Config error: {{error}}"
+  },
+  "app": {
+    "settings": "Settings…",
+    "home": "Home",
+    "overview": "Daily Report",
+    "chat": "Chat",
+    "memory": "Memory",
+    "character": "Operator",
+    "checkUpdates": "Check for Updates",
+    "quit": "Quit Agentic Complex",
+    "file": "File",
+    "close": "Close Window",
+    "edit": "Edit",
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select All",
+    "go": "Go",
+    "window": "Window",
+    "minimize": "Minimize"
+  },
+  "items": {
+    "quiet": "Do Not Disturb",
+    "halfHour": "30 Minutes",
+    "hour": "1 Hour",
+    "untilMorning": "Until 7:00 Tomorrow",
+    "endQuiet": "End Do Not Disturb",
+    "freeRoam": "Free Roam",
+    "framing": "Upper Body",
+    "adjustCamera": "Adjust View…",
+    "characterPage": "Open Operator Page…",
+    "appearances": "Appearance",
+    "switching": "{{name}} (Switching)"
+  },
+  "shell": {
+    "rendererNotConnected": "The Operator renderer is not connected yet",
+    "rendererTimeout": "The Operator renderer is not responding",
+    "configError": "Check the config file, or look in Settings",
+    "switchFailed": "Could not switch to {{name}}",
+    "switchFailedWhy": "Could not switch to {{name}}: {{why}}",
+    "appearanceFailed": "Could not switch to appearance {{name}}",
+    "appearanceFailedWhy": "Could not switch to appearance {{name}}: {{why}}"
+  }
+}

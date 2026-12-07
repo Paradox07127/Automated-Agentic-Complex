@@ -1,0 +1,62 @@
+{
+  "tray": {
+    "home": "ホームを開く",
+    "conversation": "会話",
+    "recent": "最近のメッセージ",
+    "markAllRead": "すべて既読にする",
+    "resetPosition": "オペレーターの位置をリセット",
+    "resetPanels": "デスクトップパネルをリセット",
+    "characters": "オペレーター切り替え",
+    "settings": "設定…",
+    "checkUpdates": "アップデートを確認",
+    "diag": "診断",
+    "turns": "会話ターン",
+    "restartChildren": "バックグラウンドサービスとオペレーターを再起動",
+    "quit": "Agentic Complexを終了",
+    "configError": "設定エラー：{{error}}"
+  },
+  "app": {
+    "settings": "設定…",
+    "home": "ホーム",
+    "overview": "日報",
+    "chat": "会話",
+    "memory": "記憶",
+    "character": "オペレーター",
+    "checkUpdates": "アップデートを確認",
+    "quit": "Agentic Complexを終了",
+    "file": "ファイル",
+    "close": "ウインドウを閉じる",
+    "edit": "編集",
+    "undo": "元に戻す",
+    "redo": "やり直す",
+    "cut": "カット",
+    "copy": "コピー",
+    "paste": "ペースト",
+    "selectAll": "すべてを選択",
+    "go": "移動",
+    "window": "ウインドウ",
+    "minimize": "しまう"
+  },
+  "items": {
+    "quiet": "サイレント",
+    "halfHour": "30分",
+    "hour": "1時間",
+    "untilMorning": "明朝7:00まで",
+    "endQuiet": "サイレントを終了",
+    "freeRoam": "自由行動",
+    "framing": "上半身",
+    "adjustCamera": "視点移動…",
+    "characterPage": "オペレーターページを開く…",
+    "appearances": "外見",
+    "switching": "{{name}}（切り替え中）"
+  },
+  "shell": {
+    "rendererNotConnected": "オペレーターの描画プロセスがまだ接続されていません",
+    "rendererTimeout": "オペレーターの描画プロセスが応答しません",
+    "configError": "設定ファイルを確認するか、設定画面で原因を調べてください",
+    "switchFailed": "{{name}} に切り替えられませんでした",
+    "switchFailedWhy": "{{name}} に切り替えられませんでした：{{why}}",
+    "appearanceFailed": "外見 {{name}} に切り替えられませんでした",
+    "appearanceFailedWhy": "外見 {{name}} に切り替えられませんでした：{{why}}"
+  }
+}

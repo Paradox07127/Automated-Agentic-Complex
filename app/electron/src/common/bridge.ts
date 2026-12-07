@@ -2,6 +2,7 @@
 import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import onboarding from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import type { ShellPlatform } from './config.ts';
+import type { UiLanguage } from './language.ts';
 import { ORIGIN } from './ui.ts';
 
 export type Surface = 'main' | 'stack' | 'onboarding';
@@ -20,6 +21,8 @@ export interface Boot {
   capabilities: Record<string, boolean>;
   ops: string[];
   kinds: Kinds;
+  /** The display language the page starts in; LANGUAGE_CHANNEL brings changes. */
+  language: UiLanguage;
 }
 
 /** The frame that sent a message. */
@@ -37,7 +40,7 @@ const HELPER_BIT_OPS: Readonly<Record<string, readonly string[]>> = {
  *  `action_loop`, and while not known (a page loads before her hello; a loop she cannot play fails at the call).
  *  `avatarHost` is whether this launch has an avatar host (a renderer is configured): `host:avatar` follows it. */
 export function boot(surface: Surface, platform: ShellPlatform = 'mac', helperOps: readonly string[] | null = null,
-  avatarCapabilities: readonly string[] | null = [], avatarHost = false): Boot {
+  avatarCapabilities: readonly string[] | null = [], avatarHost = false, language: UiLanguage = 'zh-Hans'): Boot {
   const helperBit = (name: string) => helperOps === null || (HELPER_BIT_OPS[name] ?? []).every((op) => helperOps.includes(op));
   const loopBit = avatarCapabilities === null || avatarCapabilities.includes('action_loop');
   const bits = Object.fromEntries(Object.entries(ops.capabilities[surface])
@@ -47,7 +50,7 @@ export function boot(surface: Surface, platform: ShellPlatform = 'mac', helperOp
     // Windows's open panel takes files or a folder, not both (platform/index.ts filesOrFolderProperties).
     bits.filesOrFolderPicker = false;
   }
-  return { surface, platform, capabilities: bits, ops: [...ops.ops, ...onboarding.ops], kinds: ops.kinds };
+  return { surface, platform, capabilities: bits, ops: [...ops.ops, ...onboarding.ops], kinds: ops.kinds, language };
 }
 
 const allowed: Record<Surface, ReadonlySet<string>> = {

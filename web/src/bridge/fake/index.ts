@@ -18,6 +18,7 @@ import type {
   Surface,
   Unsubscribe,
 } from '../protocol';
+import { HTML_LANG, isUiLanguage, systemLanguage } from '../../i18n';
 import {
   type CharacterExpression, type CharacterOps, MOTION_PROMPT_MAX, type PackageCandidate, type PackageCheckResult, type PackageImportRequest,
   type PackageInstallResult, type PackageOutcome,
@@ -283,6 +284,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     surface: opts.surface,
     platform: 'mac',
     capabilities: { ...nativeCapabilities(opts.surface), ...opts.capabilities },
+    language: 'zh-Hans',
     app: {
       // `source=dev`: the app runs a dirty dev deployment.
       info: async () => ({
@@ -324,7 +326,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       // The demo copy of the native schema; `demo=configerr` rejects like an unreadable config.json, `demo=pending` reads web off, `plugins=` turns plug-ins on.
       schema: async () => Object.values((await demoNative(hashQuery().get('demo'))).rows),
       read: async () => ({ saved: { ...(await demoNative(hashQuery().get('demo'))).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {} }),
-      save: async (changes) => (Object.assign(saved, changes), { restart: 'none', notApplied: [] }),
+      save: async (changes) => {
+        Object.assign(saved, changes);
+        // As the shell's preload does for 界面语言; 跟随系统 reads the browser's languages.
+        const lng = changes.uiLang === 'system' ? systemLanguage(navigator.languages) : changes.uiLang;
+        if (isUiLanguage(lng)) document.documentElement.lang = HTML_LANG[lng];
+        return { restart: 'none', notApplied: [] };
+      },
       confirmDestructive: async () => true,
       previewDestructive: async () => ({
         total: 188,

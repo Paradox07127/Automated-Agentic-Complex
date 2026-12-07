@@ -1,4 +1,5 @@
 // What the op handlers reach outside themselves. index.ts fills it from Electron; the tests from fakes.
+import type { UiLanguage } from '../../common/language.ts';
 import type { ChildState } from '../../common/agentd.ts';
 import type { Handler, Surface } from '../../common/bridge.ts';
 import type { ServiceId, ShellPlatform } from '../../common/config.ts';
@@ -150,10 +151,12 @@ export interface OpsContext {
   /** `app.action`'s desktop test cards; false when the desktop cannot show one; absent without the desktop panels. */
   testCard?: ((kind: 'approval' | 'announcement') => boolean) | null;
   /** A saved setting the running shell takes at once (`fpsSettingsSaved`, `hotkeySaved`, `touchSettingsSaved`,
-   *  `renderLiveSaved`: renderer/saved.ts; `appearance`: the 外观 rows onto the main window; `weather`: renderer/weather.ts); absent
-   *  without one. */
+   *  `renderLiveSaved`: renderer/saved.ts; `appearance`: the 外观 rows onto the main window; `weather`: renderer/weather.ts;
+   *  `language`: 界面语言 onto the menus and every page); absent without one. */
   saved?: { fps(): void; hotkey(key: string, name: string): void; touch?(): void; renderLive?(keys: string[]): void; appearance?(): void;
-    weather?(): void } | null;
+    weather?(): void; language?(): void } | null;
+  /** The display language config.json's `ui_language` resolves to now; absent is zh-Hans. */
+  uiLanguage?(): UiLanguage;
   /** Native changes to saved settings (`settings.onChange`). */
   settingsChanges: EventSource;
   /** Tells `settingsChanges` which config keys a save wrote; absent tells no one. */

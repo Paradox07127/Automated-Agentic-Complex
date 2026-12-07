@@ -1,0 +1,14 @@
+{
+  "light_ai": "AI Chat",
+  "voice": "Voice",
+  "screen_awareness": "Screen Awareness",
+  "screen_reading": "Read My Screen",
+  "daily_brief": "Daily Report",
+  "coding_sessions": "Agent Sessions",
+  "personal_agent": "Tasks & Schedules",
+  "harness_bridge": "External AI Engines",
+  "computer_use": "Computer Control",
+  "external_access": "External Agent Access",
+  "motion_generation": "Motion Generation",
+  "motion_capture": "Video Motion Capture"
+}

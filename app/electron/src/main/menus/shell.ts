@@ -1,5 +1,6 @@
 // The menus and the menu bar icon as index.ts wires them: the state a menu opens with, the ports its
 // items call, and the icon drawn again on each change it shows.
+import { i18n } from '../../common/i18n.ts';
 import { iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuOption, type MenuState } from '../../common/menus.ts';
 import type { PushToTalk } from '../../common/push-to-talk.ts';
 import type { RecentAnnouncements } from '../../common/recent-announcements.ts';
@@ -66,10 +67,10 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Why a switch did not reach its character, in the words the shell uses for the same failure elsewhere; null when it
  *  switched or a later pick took its place. */
 function switchFailure(outcome: SwitchOutcome): string | null {
-  if (outcome.kind === 'noAvatar') return '角色渲染进程尚未连接';
+  if (outcome.kind === 'noAvatar') return i18n.t('menus:shell.rendererNotConnected');
   if (outcome.kind !== 'failed') return null;
-  if (outcome.reason === 'timeout') return '角色渲染进程无响应';
-  if (outcome.reason === 'not_connected') return '角色渲染进程尚未连接';
+  if (outcome.reason === 'timeout') return i18n.t('menus:shell.rendererTimeout');
+  if (outcome.reason === 'not_connected') return i18n.t('menus:shell.rendererNotConnected');
   return chinese(outcome.reason);
 }
 
@@ -108,7 +109,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
     return {
       ...MENU_STATE_DEFAULTS,
       recent: o.recent?.rows() ?? [],
-      configError: characters ? null : '请检查配置文件或前往设置排查',
+      configError: characters ? null : i18n.t('menus:shell.configError'),
       quiet: (observation?.quietUntil() ?? null) !== null,
       freeRoam: saved.stay_mode !== 'stay' && saved.framing !== 'bust',
       bust: saved.framing === 'bust',
@@ -147,7 +148,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
           const why = switchFailure(outcome);
           if (why === null) return;
           const name = o.characters()?.find((c) => c.id === id)?.name ?? id;
-          o.notice('switch-failed', why === '' ? `没能切换到 ${name}` : `没能切换到 ${name}：${why}`);
+          o.notice('switch-failed', why === '' ? i18n.t('menus:shell.switchFailed', { name }) : i18n.t('menus:shell.switchFailedWhy', { name, why }));
         });
       } : undefined,
       switchAppearance: looks ? (id) => {
@@ -155,7 +156,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
           o.log(`appearance id=${id} failed: ${message(e)}`);
           const name = link?.appearances.find((a) => a.id === id)?.name ?? id;
           const why = chinese(message(e));
-          o.notice('appearance-failed', why === '' ? `没能切换到外观 ${name}` : `没能切换到外观 ${name}：${why}`);
+          o.notice('appearance-failed', why === '' ? i18n.t('menus:shell.appearanceFailed', { name }) : i18n.t('menus:shell.appearanceFailedWhy', { name, why }));
         });
       } : undefined,
       restartChildren: o.restartChildren,

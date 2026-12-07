@@ -1,0 +1,235 @@
+{
+  "items": {
+    "launch_at_login": "Open at Login",
+    "stay_mode": "Movement Mode",
+    "framing": "Framing",
+    "sit_on_windows": "Allow Sitting on Window Tops",
+    "desktop_window_depth": "Hide Behind Windows and Peek Out",
+    "allow_window_push": "Allow Operator to Nudge Windows",
+    "lean_on_edges": "Allow Leaning on Window Edges",
+    "look_at_cursor": "Look at the Mouse Pointer",
+    "drag_inertia": "Drag Inertia",
+    "render_secondary_motion": "Hair and Clothing Physics",
+    "speech_expressions": "Expressions Synced with Voice",
+    "touch_regions": "Per-Region Touch Responses",
+    "head_pat": "Head Pat Interaction",
+    "cheek_pinch": "Cheek Pinch Interaction (Hold and Drag the Cheek)",
+    "greet_on_resume": "Greet on Wake or Unlock",
+    "state_affects_behavior": "Operator State Affects Behavior",
+    "viewport": "Activity Area",
+    "scene_mode": "Scene Mode",
+    "scene_parallax": "Background Parallax",
+    "hide_on_screen_capture": "Hide While Screen Recording or Sharing",
+    "switch_title": "Title Animation on Operator Switch",
+    "interaction_preset": "Proactive Interaction Frequency",
+    "render_quality": "Graphics Quality",
+    "render_aa": "Image Enhancement",
+    "render_sharpen": "Sharpening",
+    "render_shadow": "Shadow Quality",
+    "render_fps": "FPS Limit",
+    "render_outline": "Operator Outline",
+    "render_ground_shadow": "Ground Shadow",
+    "render_weather": "Weather",
+    "render_weather_intensity": "Intensity",
+    "render_dof": "Depth of Field",
+    "render_light_yaw": "Main Light Horizontal Angle",
+    "render_light_pitch": "Main Light Vertical Angle",
+    "render_light_strength": "Main Light Intensity",
+    "render_facing_mode": "Facing",
+    "render_camera_yaw": "Horizontal Rotation",
+    "render_camera_pitch": "Vertical Angle",
+    "render_camera_zoom": "Camera Zoom",
+    "bust_camera_yaw": "Horizontal Rotation",
+    "bust_camera_pitch": "Vertical Angle",
+    "bust_camera_distance": "Camera Distance",
+    "bust_camera_fov": "Field of View",
+    "render_camera_sway": "Breathing Sway",
+    "render_camera_auto_closeup": "Auto Close-Up",
+    "render_camera_track": "Dance Playback",
+    "idle_low_fps": "Drop to 30 fps When Idle",
+    "battery_low_fps": "Lower Frame Rate on Battery",
+    "hotkey_toggle_avatar": "Show or Hide Operator",
+    "hotkey_click_through": "Toggle Click-Through",
+    "hotkey_quick_input": "Open Quick Input",
+    "hotkey_radial_menu": "Open Quick Wheel",
+    "hotkey_selection": "Read Selected Text",
+    "desktop_presence": "Status Icon",
+    "desktop_bubble": "Speech Bubble",
+    "desktop_bubble_opacity": "Bubble Opacity",
+    "desktop_hover_hints": "Shortcut Hints on Hover",
+    "voice_hotkey": "Hold to Talk",
+    "mute": "Mute (Text Replies Only)",
+    "voice_volume": "Voice Volume",
+    "proactive_speech": "Proactive Interaction",
+    "proxy_url": "Proxy",
+    "voice_provider": "Voice Synthesis",
+    "gsv_variant": "Synthesis Mode",
+    "screen_context_level": "Screen Reading Detail",
+    "share_page_text": "Allow Reading Web Page Text",
+    "share_window_text": "Allow Reading Window Text",
+    "share_typed_text": "Allow Reading Text Being Typed",
+    "share_actions": "Record Action Timeline",
+    "share_agent_sessions": "Allow Reading Agent Sessions",
+    "share_screenshots": "Attach Screenshots to Read My Screen",
+    "sense_input_counts": "Count Keyboard and Mouse Activity",
+    "redact_sensitive": "Redact Sensitive Info Before Sending",
+    "system_notifications": "Use System Notifications",
+    "notify_done": "Completed",
+    "notify_approval": "Awaiting Approval",
+    "notify_error": "Error",
+    "notify_brief": "Short Messages",
+    "notify_reminder": "Reminder",
+    "avatar_click": "Clicking the Operator",
+    "hotkey_look": "Trigger Read My Screen",
+    "app_theme": "Theme",
+    "window_background": "Window Background",
+    "window_glass_alpha": "Frosted Glass Strength",
+    "reduce_motion": "Reduce Motion",
+    "ui_zoom": "Interface Scale",
+    "ui_language": "Display Language"
+  },
+  "options": {
+    "stay_mode": {
+      "stay": "Stay in Place",
+      "roam": "Free Roam"
+    },
+    "framing": {
+      "full": "Full Body",
+      "bust": "Upper Body"
+    },
+    "viewport": {
+      "window": "Small Window",
+      "fullscreen": "Full Screen"
+    },
+    "scene_mode": {
+      "off": "Off",
+      "box": "Stage Box",
+      "stage": "Display Stand"
+    },
+    "interaction_preset": {
+      "quiet": "Quiet",
+      "balanced": "Balanced",
+      "active": "Frequent"
+    },
+    "render_quality": {
+      "ultra": "Very High",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "custom": "Custom"
+    },
+    "render_aa": {
+      "ssaa": "Supersampling SSAA",
+      "taa": "Temporal TAA",
+      "off": "Off"
+    },
+    "render_shadow": {
+      "2048": "Very High (2048)",
+      "1024": "High (1024)",
+      "512": "Medium (512)",
+      "256": "Low (256)"
+    },
+    "render_fps": {
+      "120": "120 fps",
+      "60": "60 fps",
+      "45": "45 fps",
+      "30": "30 fps"
+    },
+    "render_outline": {
+      "original": "Original",
+      "subtle": "Soft Outline",
+      "contrast": "Strong Outline"
+    },
+    "render_ground_shadow": {
+      "off": "Off",
+      "contact": "Contact Shadow",
+      "cast": "Real-Time Shadow"
+    },
+    "render_weather": {
+      "clear": "Clear",
+      "rain": "Rain",
+      "snow": "Snow"
+    },
+    "render_dof": {
+      "off": "Off",
+      "closeup": "Close-Ups Only"
+    },
+    "render_facing_mode": {
+      "auto": "Auto",
+      "front": "Facing You",
+      "side": "Turned 30°",
+      "back": "Facing Away (180°)"
+    },
+    "render_camera_auto_closeup": {
+      "off": "Off",
+      "session": "While a Task Runs"
+    },
+    "render_camera_track": {
+      "off": "In Place",
+      "stage": "Centered on Full Screen"
+    },
+    "voice_provider": {
+      "gsv_cpp": "GPT-SoVITS API │ Built-in",
+      "gsv_api": "GPT-SoVITS API",
+      "openai_speech": "OpenAI-Compatible API",
+      "gsv_remote": "Lip Sync API"
+    },
+    "gsv_variant": {
+      "v5turbo": "Fast (turbo)",
+      "v5dev": "Detailed (dev)"
+    },
+    "screen_context_level": {
+      "status": "App Status Only",
+      "focused": "Focused Content",
+      "window": "Window Summary"
+    },
+    "avatar_click": {
+      "interact": "Operator Interaction",
+      "quick_input": "Open Quick Input"
+    },
+    "app_theme": {
+      "system": "Match System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "window_background": {
+      "glass": "Frosted",
+      "opaque": "Opaque"
+    },
+    "reduce_motion": {
+      "system": "Match System",
+      "on": "On"
+    },
+    "notify": {
+      "sound": "Card and Sound",
+      "card": "Card Only",
+      "silent": "No Alert"
+    },
+    "ui_language": {
+      "system": "Match System",
+      "zh-Hans": "简体中文",
+      "en": "English",
+      "ja": "日本語"
+    }
+  },
+  "messages": {
+    "noGlass": "Frosted glass needs Windows 11 22H2 or later",
+    "brokenHotkey": "“{{raw}}” in the config file is not a valid shortcut, so the default is shown",
+    "unregisteredHotkey": "Shortcut {{keys}} could not be registered. Another app may be using it; choose a different one",
+    "loginDev": "A development build does not change the system’s login items",
+    "noBust": "This Operator’s version does not support Upper Body framing yet",
+    "launchKey": "“{{key}}” is a launch setting; change it in the config file",
+    "notHere": "“{{id}}” cannot be changed here",
+    "choices": "Allowed values: {{list}}",
+    "choice": "{{value}} ({{label}})",
+    "hotkeyRule": "Use a combination with ⌃, ⌥ or ⌘, or F1–F12",
+    "hotkeyRuleRightOption": "Use a combination with ⌃, ⌥ or ⌘, F1–F12, or right ⌥",
+    "hotkeyRuleRightBoth": "Use a combination with ⌃, ⌥ or ⌘, F1–F12, right ⌃ or right ⌥",
+    "range": "Range {{min}}…{{max}}",
+    "proxyRule": "Must start with http://, https://, socks5:// or socks5h:// and hold only a host and port, without credentials; or leave it empty",
+    "boolRule": "Allowed values: true / false",
+    "cannotSet": "“{{label}}” cannot be set to {{value}}: {{allowed}}",
+    "palette": "Quick Search",
+    "hotkeyTaken": "{{keys}} is already used by “{{other}}”"
+  }
+}

@@ -119,7 +119,8 @@
         "winBg": "glass",
         "glassAlpha": 55,
         "reduceMotion": "system",
-        "uiZoom": 100
+        "uiZoom": 100,
+        "uiLang": "system"
       },
       "statuses": {
         "setting": "pending"

@@ -121,12 +121,13 @@ export function settingsOps(ctx: OpsContext): Ops {
         ctx.loginItem.set(effect.on);
         if (ctx.loginItem.enabled() !== effect.on) failed.push('launch_at_login');
       } else if (effect.kind === 'restartAvatar' || effect.kind === 'fps' || effect.kind === 'hotkeys' || effect.kind === 'renderLive'
-        || effect.kind === 'touch' || effect.kind === 'actionSwitch' || effect.kind === 'appearance' || effect.kind === 'weather') {
+        || effect.kind === 'touch' || effect.kind === 'actionSwitch' || effect.kind === 'appearance' || effect.kind === 'weather'
+        || effect.kind === 'language') {
         continue;
       } else if (effect.kind === 'agentdLive') {
         let s = 0;
         try {
-          s = await status('PUT', '/settings/live', agentdLive(readObject(path)));
+          s = await status('PUT', '/settings/live', { ...agentdLive(readObject(path)), ui_language: ctx.uiLanguage?.() ?? 'zh-Hans' });
         } catch (e) {
           ctx.log(`settings live: ${e instanceof Error ? e.message : String(e)}`);
         }
@@ -216,6 +217,7 @@ export function settingsOps(ctx: OpsContext): Ops {
       else if (effect.kind === 'actionSwitch') setSwitch(effect.id, effect.on);
       else if (effect.kind === 'appearance') ctx.saved?.appearance?.();
       else if (effect.kind === 'weather') ctx.saved?.weather?.();
+      else if (effect.kind === 'language') ctx.saved?.language?.();
     }
     const failed = plan.effects.length === 0 || !ctx.agentd ? [] : await apply(plan.effects);
     ctx.settingsChanged?.(Object.keys(plan.write));

@@ -132,25 +132,24 @@ test('normalizeTranscript collapses whitespace, drops it between Chinese charact
   assert.equal([...normalizeTranscript('𠀀'.repeat(2001))].length, 2000);
 });
 
-test('speechLocale: a reply language takes its locale; none takes the first Chinese, English or Japanese preferred language, else zh-CN', () => {
-  assert.equal(speechLocale('zh-Hans', ['en-US']), 'zh-CN');
-  assert.equal(speechLocale('en', ['zh-CN']), 'en-US');
-  assert.equal(speechLocale('ja', ['zh-CN']), 'ja-JP');
-  assert.equal(speechLocale(null, ['ja-JP', 'en-GB', 'zh-Hans-CN']), 'ja-JP');
-  assert.equal(speechLocale(null, ['fr-FR', 'en-GB', 'ja-JP']), 'en-US');
-  assert.equal(speechLocale(null, ['zh_TW']), 'zh-CN');
-  assert.equal(speechLocale(null, ['fr-FR']), 'zh-CN');
+test('speechLocale: a reply language takes its locale; auto, harness and none take the display language\'s', () => {
+  assert.equal(speechLocale('zh-Hans', 'en'), 'zh-CN');
+  assert.equal(speechLocale('en', 'zh-Hans'), 'en-US');
+  assert.equal(speechLocale('ja', 'zh-Hans'), 'ja-JP');
+  assert.equal(speechLocale(null, 'ja'), 'ja-JP');
+  assert.equal(speechLocale('auto', 'en'), 'en-US');
+  assert.equal(speechLocale('harness', 'zh-Hans'), 'zh-CN');
 });
 
-test('replyLocale follows a reply language the user picked; 跟随对话, 按内核设置, agentd down or refusing takes the system\'s', async () => {
+test('replyLocale follows a reply language the user picked; 跟随对话, 按内核设置, agentd down or refusing takes the display language', async () => {
   const read = (reply: { status: number; body: Record<string, unknown> | null } | 'down') => replyLocale(async (method, path) => {
     assert.equal(`${method} ${path}`, 'GET /character/runtime');
     if (reply === 'down') throw new Error('connect ECONNREFUSED');
     return reply;
-  }, ['en-GB']);
+  }, 'en');
   assert.equal(await read({ status: 200, body: { reply_language: 'ja' } }), 'ja-JP');
   assert.equal(await read({ status: 200, body: { reply_language: 'zh-Hans' } }), 'zh-CN');
-  // 跟随对话 starts pinned to Chinese in agentd: an English system's first press still records in English.
+  // 跟随对话 starts pinned to the display language in agentd: an English display's first press records in English.
   assert.equal(await read({ status: 200, body: { reply_language: 'auto' } }), 'en-US');
   assert.equal(await read({ status: 200, body: { reply_language: 'harness' } }), 'en-US');
   assert.equal(await read({ status: 503, body: { error: 'character_runtime_unavailable' } }), 'en-US');

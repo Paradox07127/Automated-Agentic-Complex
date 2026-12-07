@@ -174,6 +174,8 @@ export interface AgenticComplexBridge {
   readonly surface: Surface;
   readonly platform: 'mac' | 'windows';
   readonly capabilities: Readonly<Capabilities>;
+  /** The display language the page starts in (src/i18n.ts); later changes come as `<html lang>`. */
+  readonly language: 'zh-Hans' | 'en' | 'ja';
   app: {
     info(): Promise<AppInfo>;
     action(name: AppActionName): Promise<void>;

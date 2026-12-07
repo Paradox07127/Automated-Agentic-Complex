@@ -1,0 +1,62 @@
+{
+  "tray": {
+    "home": "打开主页",
+    "conversation": "对话",
+    "recent": "最近消息",
+    "markAllRead": "全部标为已读",
+    "resetPosition": "重置角色位置",
+    "resetPanels": "重置桌面浮窗",
+    "characters": "切换角色",
+    "settings": "设置…",
+    "checkUpdates": "检查更新",
+    "diag": "诊断",
+    "turns": "对话轮次",
+    "restartChildren": "重启后台服务与角色",
+    "quit": "退出 Agentic Complex",
+    "configError": "配置错误：{{error}}"
+  },
+  "app": {
+    "settings": "设置…",
+    "home": "主页",
+    "overview": "每日简报",
+    "chat": "对话",
+    "memory": "记忆",
+    "character": "角色",
+    "checkUpdates": "检查更新",
+    "quit": "退出 Agentic Complex",
+    "file": "文件",
+    "close": "关闭窗口",
+    "edit": "编辑",
+    "undo": "撤销",
+    "redo": "重做",
+    "cut": "剪切",
+    "copy": "复制",
+    "paste": "粘贴",
+    "selectAll": "全选",
+    "go": "前往",
+    "window": "窗口",
+    "minimize": "最小化"
+  },
+  "items": {
+    "quiet": "免打扰",
+    "halfHour": "30 分钟",
+    "hour": "1 小时",
+    "untilMorning": "到明早 7:00",
+    "endQuiet": "结束免打扰",
+    "freeRoam": "自由活动",
+    "framing": "半身",
+    "adjustCamera": "调整镜头…",
+    "characterPage": "打开角色页…",
+    "appearances": "外观",
+    "switching": "{{name}}（切换中）"
+  },
+  "shell": {
+    "rendererNotConnected": "角色渲染进程尚未连接",
+    "rendererTimeout": "角色渲染进程无响应",
+    "configError": "请检查配置文件或前往设置排查",
+    "switchFailed": "没能切换到 {{name}}",
+    "switchFailedWhy": "没能切换到 {{name}}：{{why}}",
+    "appearanceFailed": "没能切换到外观 {{name}}",
+    "appearanceFailedWhy": "没能切换到外观 {{name}}：{{why}}"
+  }
+}

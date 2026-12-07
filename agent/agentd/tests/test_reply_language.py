@@ -78,6 +78,15 @@ class InitialPinTests(unittest.TestCase):
             with self.subTest(languages=languages), patch.dict(os.environ, {} if languages is None else {"AAC_SYSTEM_LANGUAGES": languages}):
                 self.assertEqual(ReplyLanguage().current("auto"), "zh-Hans")
 
+    def test_auto_starts_in_the_display_language_and_follows_a_change_of_it(self):
+        lang = ReplyLanguage("ja")
+        self.assertEqual(lang.tag("auto"), "<reply_language>Japanese</reply_language>")
+        lang.observe("auto", "Can you check why the build failed?")
+        self.assertEqual(lang.current("auto"), "en")
+        lang.follow("zh-Hans")
+        self.assertEqual(lang.current("auto"), "zh-Hans")
+        self.assertEqual(lang.current("ja"), "ja")
+
 
 class ReplyLanguageTests(unittest.TestCase):
     def test_auto_starts_in_chinese_and_follows_clear_messages_only(self):

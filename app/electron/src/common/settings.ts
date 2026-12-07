@@ -2,17 +2,13 @@
 // the caller's.
 import type { ShellPlatform } from './config.ts';
 import { isObject } from './json.ts';
-import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
+import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
+import { i18n, tKey } from './i18n.ts';
+import { UI_LANGUAGES } from './language.ts';
 
 /** A config.json value a setting stores. */
 export type SettingValue = boolean | number | string;
-
-const PLUGIN_LABELS: Readonly<Record<PluginId, string>> = {
-  light_ai: 'AI 对话', voice: '语音', screen_awareness: '屏幕感知', screen_reading: '屏幕识读', daily_brief: '每日简报',
-  coding_sessions: '智能体会话', personal_agent: '派发任务与定时任务', harness_bridge: '外部执行内核接入', computer_use: '电脑操作',
-  external_access: '外部智能体接入', motion_generation: '动作生成', motion_capture: '视频动捕',
-};
 
 /** config.json's top-level scalars, and each entry of its `plugins` object as `plugins.<id>`. */
 export function settingValues(raw: Record<string, unknown>): Record<string, SettingValue> {
@@ -44,118 +40,127 @@ type Restart = 'none' | 'backend' | 'avatar';
 type SliderFormat = 'percent' | 'points' | 'days' | 'degrees';
 type Control =
   | { kind: 'toggle'; value: boolean }
-  | { kind: 'choice' | 'dropdown'; options: [string, string][]; value: string }
+  | { kind: 'choice' | 'dropdown'; options: string[]; value: string }
   | { kind: 'slider'; min: number; max: number; step: number; format: SliderFormat; value: number }
   | { kind: 'hotkey'; value: string }
   | { kind: 'text'; value: string };
 
-export interface Item { key: string; label: string; control: Control; restart: Restart }
+export interface Item { key: string; control: Control; restart: Restart }
 
-const toggle = (key: string, label: string, value: boolean, restart: Restart = 'none'): Item =>
-  ({ key, label, control: { kind: 'toggle', value }, restart });
-const choice = (key: string, label: string, options: [string, string][], value: string, restart: Restart = 'none'): Item =>
-  ({ key, label, control: { kind: 'choice', options, value }, restart });
-const dropdown = (key: string, label: string, options: [string, string][], value: string, restart: Restart = 'none'): Item =>
-  ({ key, label, control: { kind: 'dropdown', options, value }, restart });
-const slider = (key: string, label: string, min: number, max: number, step: number, format: Exclude<SliderFormat, 'days'>, value: number,
-  restart: Restart = 'none'): Item => ({ key, label, control: { kind: 'slider', min, max, step, format, value }, restart });
-const hotkey = (key: string, label: string, value: string): Item => ({ key, label, control: { kind: 'hotkey', value }, restart: 'none' });
-const text = (key: string, label: string, value: string): Item => ({ key, label, control: { kind: 'text', value }, restart: 'backend' });
+const toggle = (key: string, value: boolean, restart: Restart = 'none'): Item => ({ key, control: { kind: 'toggle', value }, restart });
+const choice = (key: string, options: string[], value: string, restart: Restart = 'none'): Item =>
+  ({ key, control: { kind: 'choice', options, value }, restart });
+const dropdown = (key: string, options: string[], value: string, restart: Restart = 'none'): Item =>
+  ({ key, control: { kind: 'dropdown', options, value }, restart });
+const slider = (key: string, min: number, max: number, step: number, format: Exclude<SliderFormat, 'days'>, value: number,
+  restart: Restart = 'none'): Item => ({ key, control: { kind: 'slider', min, max, step, format, value }, restart });
+const hotkey = (key: string, value: string): Item => ({ key, control: { kind: 'hotkey', value }, restart: 'none' });
+const text = (key: string, value: string): Item => ({ key, control: { kind: 'text', value }, restart: 'backend' });
 
-const NOTIFY: [string, string][] = [['sound', '卡片并提示音'], ['card', '仅显示卡片'], ['silent', '不提示']];
+const NOTIFY = ['sound', 'card', 'silent'];
+
+/** A row's name in the display language: protocol/i18n settingsItems `items.<key>`, a plug-in's its `plugins` name. */
+export function itemLabel(key: string): string {
+  return tKey(key.startsWith('plugins.') ? `plugins:${key.slice('plugins.'.length)}` : `settingsItems:items.${key}`);
+}
+
+/** An option's name: settingsItems `options.<key>.<value>`; the notify rows share `options.notify`. */
+export function optionLabel(key: string, value: string): string {
+  return tKey(`settingsItems:options.${key.startsWith('notify_') ? 'notify' : key}.${value}`);
+}
 
 /** The items the web rows use (the first item of each key). */
 const ITEMS: Item[] = [
-  toggle('launch_at_login', '登录后自动启动', true),
-  choice('stay_mode', '活动模式', [['stay', '原地停驻'], ['roam', '自由活动']], 'roam'),
-  choice('framing', '展示方式', [['full', '全身'], ['bust', '半身']], 'full'),
-  toggle('sit_on_windows', '允许坐在窗口顶部', true),
-  toggle('desktop_window_depth', '窗口遮挡与探身', true),
-  toggle('allow_window_push', '允许角色轻推窗口', false),
-  toggle('lean_on_edges', '允许扶靠窗口边缘', true),
-  toggle('look_at_cursor', '注视鼠标指针', true),
-  toggle('drag_inertia', '拖动惯性', true),
-  toggle('render_secondary_motion', '头发与衣物物理模拟', true, 'avatar'),
-  toggle('speech_expressions', '语音同步表情', true, 'avatar'),
-  toggle('touch_regions', '分区域触碰响应', true),
-  toggle('head_pat', '头部抚摸互动', true),
-  toggle('cheek_pinch', '脸颊捏持互动（按住脸颊拖动）', false),
-  toggle('greet_on_resume', '唤醒或解锁时问候', true),
-  toggle('state_affects_behavior', '角色状态影响行为表现', true),
-  choice('viewport', '活动范围', [['window', '小窗口'], ['fullscreen', '全屏']], 'fullscreen', 'avatar'),
-  choice('scene_mode', '场景模式', [['off', '关闭'], ['box', '舞台盒'], ['stage', '展示台']], 'off', 'avatar'),
-  toggle('scene_parallax', '背景视差', true, 'avatar'),
-  toggle('hide_on_screen_capture', '屏幕录制或共享时隐藏', true),
-  toggle('switch_title', '切换角色时显示标题动画', true),
-  dropdown('interaction_preset', '主动交互频率', [['quiet', '静默'], ['balanced', '均衡'], ['active', '高频']], 'balanced'),
-  dropdown('render_quality', '画质总档', [['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低'], ['custom', '自定义']], 'high'),
-  dropdown('render_aa', '画面增强', [['ssaa', '超采样 SSAA'], ['taa', '时域 TAA'], ['off', '关闭']], 'taa', 'avatar'),
-  slider('render_sharpen', '锐化', 0, 1, 0.05, 'percent', 0, 'avatar'),
-  dropdown('render_shadow', '自阴影精度', [['2048', '极高（2048）'], ['1024', '高（1024）'], ['512', '中（512）'], ['256', '低（256）']], '1024', 'avatar'),
-  dropdown('render_fps', '帧率上限', [['120', '120 fps'], ['60', '60 fps'], ['45', '45 fps'], ['30', '30 fps']], '60'),
-  dropdown('render_outline', '角色描边', [['original', '原作'], ['subtle', '柔和外轮廓'], ['contrast', '增强外轮廓']], 'original'),
-  dropdown('render_ground_shadow', '地面阴影', [['off', '关闭'], ['contact', '接触阴影'], ['cast', '实时投影']], 'cast'),
-  choice('render_weather', '环境天气', [['clear', '晴朗'], ['rain', '降雨'], ['snow', '降雪']], 'clear'),
-  slider('render_weather_intensity', '强度', 0, 1, 0.05, 'percent', 0.6),
-  dropdown('render_dof', '景深效果', [['off', '关闭'], ['closeup', '仅近景启用']], 'off'),
-  slider('render_light_yaw', '主光源水平角度', -180, 180, 1, 'degrees', 0),
-  slider('render_light_pitch', '主光源俯仰角度', -60, 60, 1, 'degrees', 0),
-  slider('render_light_strength', '主光源强度', 0.25, 2, 0.05, 'percent', 1),
-  dropdown('render_facing_mode', '伴随朝向', [['auto', '自动调整'], ['front', '面向用户'], ['side', '侧身 30°'], ['back', '背向（180°）']], 'auto'),
-  slider('render_camera_yaw', '水平旋转', -180, 180, 0.5, 'degrees', 0),
-  slider('render_camera_pitch', '俯仰角度', -20, 20, 0.5, 'degrees', 0),
-  slider('render_camera_zoom', '镜头缩放', 1, 4, 0.05, 'percent', 1),
+  toggle('launch_at_login', true),
+  choice('stay_mode', ['stay', 'roam'], 'roam'),
+  choice('framing', ['full', 'bust'], 'full'),
+  toggle('sit_on_windows', true),
+  toggle('desktop_window_depth', true),
+  toggle('allow_window_push', false),
+  toggle('lean_on_edges', true),
+  toggle('look_at_cursor', true),
+  toggle('drag_inertia', true),
+  toggle('render_secondary_motion', true, 'avatar'),
+  toggle('speech_expressions', true, 'avatar'),
+  toggle('touch_regions', true),
+  toggle('head_pat', true),
+  toggle('cheek_pinch', false),
+  toggle('greet_on_resume', true),
+  toggle('state_affects_behavior', true),
+  choice('viewport', ['window', 'fullscreen'], 'fullscreen', 'avatar'),
+  choice('scene_mode', ['off', 'box', 'stage'], 'off', 'avatar'),
+  toggle('scene_parallax', true, 'avatar'),
+  toggle('hide_on_screen_capture', true),
+  toggle('switch_title', true),
+  dropdown('interaction_preset', ['quiet', 'balanced', 'active'], 'balanced'),
+  dropdown('render_quality', ['ultra', 'high', 'medium', 'low', 'custom'], 'high'),
+  dropdown('render_aa', ['ssaa', 'taa', 'off'], 'taa', 'avatar'),
+  slider('render_sharpen', 0, 1, 0.05, 'percent', 0, 'avatar'),
+  dropdown('render_shadow', ['2048', '1024', '512', '256'], '1024', 'avatar'),
+  dropdown('render_fps', ['120', '60', '45', '30'], '60'),
+  dropdown('render_outline', ['original', 'subtle', 'contrast'], 'original'),
+  dropdown('render_ground_shadow', ['off', 'contact', 'cast'], 'cast'),
+  choice('render_weather', ['clear', 'rain', 'snow'], 'clear'),
+  slider('render_weather_intensity', 0, 1, 0.05, 'percent', 0.6),
+  dropdown('render_dof', ['off', 'closeup'], 'off'),
+  slider('render_light_yaw', -180, 180, 1, 'degrees', 0),
+  slider('render_light_pitch', -60, 60, 1, 'degrees', 0),
+  slider('render_light_strength', 0.25, 2, 0.05, 'percent', 1),
+  dropdown('render_facing_mode', ['auto', 'front', 'side', 'back'], 'auto'),
+  slider('render_camera_yaw', -180, 180, 0.5, 'degrees', 0),
+  slider('render_camera_pitch', -20, 20, 0.5, 'degrees', 0),
+  slider('render_camera_zoom', 1, 4, 0.05, 'percent', 1),
   // 半身's own camera, aimed at her face: its distance in metres, drawn as a share of 1 m, and its vertical field of view.
-  slider('bust_camera_yaw', '水平旋转', -180, 180, 0.5, 'degrees', 0),
-  slider('bust_camera_pitch', '俯仰角度', -30, 30, 0.5, 'degrees', 0),
-  slider('bust_camera_distance', '镜头距离', 0.5, 3, 0.05, 'percent', 1),
-  slider('bust_camera_fov', '视场角', 20, 60, 1, 'degrees', 35),
-  toggle('render_camera_sway', '呼吸微动', false),
-  choice('render_camera_auto_closeup', '自动近景切换', [['off', '关闭'], ['session', '总览任务进行时']], 'off'),
-  choice('render_camera_track', '舞蹈播放', [['off', '原地'], ['stage', '全屏居中']], 'stage'),
-  toggle('idle_low_fps', '空闲时降至 30 fps', false),
-  toggle('battery_low_fps', '使用电池供电时降低帧率', true),
-  hotkey('hotkey_toggle_avatar', '显示或隐藏角色', 'control+option+h'),
-  hotkey('hotkey_click_through', '切换全局鼠标穿透', 'control+option+p'),
-  hotkey('hotkey_quick_input', '打开快速输入', 'control+option+space'),
-  hotkey('hotkey_radial_menu', '打开快捷轮盘', 'control+option+r'),
-  hotkey('hotkey_selection', '读取当前选中文本', 'control+option+s'),
-  toggle('desktop_presence', '状态图标', true),
-  toggle('desktop_bubble', '对话气泡', true),
-  slider('desktop_bubble_opacity', '气泡透明度', 0.6, 1, 0.05, 'percent', 0.9),
-  toggle('desktop_hover_hints', '悬浮快捷键提示', true),
-  hotkey('voice_hotkey', '按住语音输入', 'right_option'),
-  toggle('mute', '静音（仅文字回复）', false),
-  slider('voice_volume', '语音音量', 0, 1, 0.05, 'percent', 1),
-  toggle('proactive_speech', '主动交互', true),
-  text('proxy_url', '代理', ''),
-  choice('voice_provider', '语音合成', [['gsv_cpp', 'GPT-SoVITS 接口 │ 应用内置'], ['gsv_api', 'GPT-SoVITS 接口'],
-    ['openai_speech', 'OpenAI 兼容接口'], ['gsv_remote', '口型同步接口']], 'gsv_cpp', 'backend'),
-  choice('gsv_variant', '合成档位', [['v5turbo', '快速 turbo'], ['v5dev', '细腻 dev']], 'v5turbo', 'backend'),
-  dropdown('screen_context_level', '屏幕读取粒度', [['status', '仅应用状态'], ['focused', '焦点内容'], ['window', '窗口摘要']], 'focused'),
-  toggle('share_page_text', '允许读取网页正文', false),
-  toggle('share_window_text', '允许读取窗口文本', false),
-  toggle('share_typed_text', '允许读取当前输入文本', false),
-  toggle('share_actions', '记录操作时间线', false, 'none'),
-  toggle('share_agent_sessions', '允许读取智能体会话', false),
-  toggle('share_screenshots', '屏幕识读时附带截图', false),
-  toggle('sense_input_counts', '记录键鼠交互频次', true),
-  toggle('redact_sensitive', '发送前脱敏敏感信息', true),
-  toggle('system_notifications', '使用系统通知', true),
-  choice('notify_done', '完成', NOTIFY, 'card'),
-  choice('notify_approval', '待批准', NOTIFY, 'sound'),
-  choice('notify_error', '出错', NOTIFY, 'sound'),
-  choice('notify_brief', '简短消息', NOTIFY, 'card'),
-  choice('notify_reminder', '提醒', NOTIFY, 'sound'),
-  choice('avatar_click', '点击角色', [['interact', '角色互动'], ['quick_input', '打开快速输入']], 'interact'),
-  hotkey('hotkey_look', '触发屏幕识读', 'control+option+l'),
-  choice('app_theme', '界面主题', [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']], 'system'),
-  choice('window_background', '窗口背景', [['glass', '磨砂'], ['opaque', '不透明']], 'glass'),
-  slider('window_glass_alpha', '磨砂强度', 35, 75, 1, 'points', 55),
-  choice('reduce_motion', '减弱动态效果', [['system', '跟随系统'], ['on', '开启']], 'system'),
-  slider('ui_zoom', '界面缩放', 90, 125, 1, 'points', 100),
+  slider('bust_camera_yaw', -180, 180, 0.5, 'degrees', 0),
+  slider('bust_camera_pitch', -30, 30, 0.5, 'degrees', 0),
+  slider('bust_camera_distance', 0.5, 3, 0.05, 'percent', 1),
+  slider('bust_camera_fov', 20, 60, 1, 'degrees', 35),
+  toggle('render_camera_sway', false),
+  choice('render_camera_auto_closeup', ['off', 'session'], 'off'),
+  choice('render_camera_track', ['off', 'stage'], 'stage'),
+  toggle('idle_low_fps', false),
+  toggle('battery_low_fps', true),
+  hotkey('hotkey_toggle_avatar', 'control+option+h'),
+  hotkey('hotkey_click_through', 'control+option+p'),
+  hotkey('hotkey_quick_input', 'control+option+space'),
+  hotkey('hotkey_radial_menu', 'control+option+r'),
+  hotkey('hotkey_selection', 'control+option+s'),
+  toggle('desktop_presence', true),
+  toggle('desktop_bubble', true),
+  slider('desktop_bubble_opacity', 0.6, 1, 0.05, 'percent', 0.9),
+  toggle('desktop_hover_hints', true),
+  hotkey('voice_hotkey', 'right_option'),
+  toggle('mute', false),
+  slider('voice_volume', 0, 1, 0.05, 'percent', 1),
+  toggle('proactive_speech', true),
+  text('proxy_url', ''),
+  choice('voice_provider', ['gsv_cpp', 'gsv_api', 'openai_speech', 'gsv_remote'], 'gsv_cpp', 'backend'),
+  choice('gsv_variant', ['v5turbo', 'v5dev'], 'v5turbo', 'backend'),
+  dropdown('screen_context_level', ['status', 'focused', 'window'], 'focused'),
+  toggle('share_page_text', false),
+  toggle('share_window_text', false),
+  toggle('share_typed_text', false),
+  toggle('share_actions', false, 'none'),
+  toggle('share_agent_sessions', false),
+  toggle('share_screenshots', false),
+  toggle('sense_input_counts', true),
+  toggle('redact_sensitive', true),
+  toggle('system_notifications', true),
+  choice('notify_done', NOTIFY, 'card'),
+  choice('notify_approval', NOTIFY, 'sound'),
+  choice('notify_error', NOTIFY, 'sound'),
+  choice('notify_brief', NOTIFY, 'card'),
+  choice('notify_reminder', NOTIFY, 'sound'),
+  choice('avatar_click', ['interact', 'quick_input'], 'interact'),
+  hotkey('hotkey_look', 'control+option+l'),
+  choice('app_theme', ['system', 'light', 'dark'], 'system'),
+  choice('window_background', ['glass', 'opaque'], 'glass'),
+  slider('window_glass_alpha', 35, 75, 1, 'points', 55),
+  choice('reduce_motion', ['system', 'on'], 'system'),
+  slider('ui_zoom', 90, 125, 1, 'points', 100),
+  dropdown('ui_language', ['system', ...UI_LANGUAGES], 'system'),
   // config.json's `plugins` object, one `plugins.<id>` item each.
-  ...PLUGINS.map((p) => toggle(`plugins.${p.id}`, PLUGIN_LABELS[p.id], p.default, 'backend')),
+  ...PLUGINS.map((p) => toggle(`plugins.${p.id}`, p.default, 'backend')),
 ];
 
 const REGISTRY_ROWS: [string, string, string][] = [
@@ -179,7 +184,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
   ['login', 'about', 'launch_at_login'],
   ['proxy', 'services', 'proxy_url'], ['voiceProvider', 'services', 'voice_provider'], ['gsvVariant', 'services', 'gsv_variant'],
   ['appTheme', 'display', 'app_theme'], ['winBg', 'display', 'window_background'], ['glassAlpha', 'display', 'window_glass_alpha'],
-  ['reduceMotion', 'display', 'reduce_motion'], ['uiZoom', 'display', 'ui_zoom'],
+  ['reduceMotion', 'display', 'reduce_motion'], ['uiZoom', 'display', 'ui_zoom'], ['uiLang', 'general', 'ui_language'],
   ['beh.stay', '@character', 'stay_mode'], ['beh.framing', '@character', 'framing'], ['beh.range', '@character', 'viewport'], ['rnd.fps', '@character', 'render_fps'],
   ['rnd.track', '@mmd', 'render_camera_track'],
   ...PLUGINS.map((p): [string, string, string] => [`plugins.${p.id}`, 'plugins', `plugins.${p.id}`]),
@@ -252,7 +257,6 @@ export function firstQuality(saved: Record<string, unknown>, tier: QualityTier):
 }
 
 /** What 窗口背景 says on a system that draws no window glass (Windows before 11 22H2). */
-const NO_GLASS = '需要 Windows 11 22H2 或更高版本以启用磨砂效果';
 
 export const rowById = (id: string) => ROWS.find((r) => r.id === id);
 const rowByKey = (key: string) => ROWS.find((r) => r.item.key === key);
@@ -356,7 +360,7 @@ function accepts(item: Item, value: SettingValue): boolean {
   const c = item.control;
   switch (c.kind) {
     case 'toggle': return typeof value === 'boolean';
-    case 'choice': case 'dropdown': return typeof value === 'string' && c.options.some(([k]) => k === value);
+    case 'choice': case 'dropdown': return typeof value === 'string' && c.options.includes(value);
     case 'slider': return typeof value === 'number' && value >= c.min && value <= c.max;
     case 'text': return typeof value === 'string' && (item.key !== 'proxy_url' || validProxyUrl(value));
     default: return typeof value === 'string';
@@ -372,11 +376,11 @@ export function schema(platform: ShellPlatform = 'mac', glass = true): Record<st
   return ROWS.map((row) => {
     const c = row.item.control;
     const def = !glass && row.id === 'winBg' ? 'opaque' : defaultOf(row.item, platform);
-    const entry: Record<string, unknown> = { id: row.id, group: row.group, label: row.item.label, default: webValue(row, def, platform) };
+    const entry: Record<string, unknown> = { id: row.id, group: row.group, label: itemLabel(row.item.key), default: webValue(row, def, platform) };
     if (c.kind === 'toggle') entry.kind = 'toggle';
     else if (c.kind === 'choice' || c.kind === 'dropdown') {
       entry.kind = 'select';
-      entry.options = c.options.map(([value, label]) => ({ value, label }));
+      entry.options = c.options.map((value) => ({ value, label: optionLabel(row.item.key, value) }));
     } else if (c.kind === 'text') entry.kind = 'text';
     else if (c.kind === 'slider') Object.assign(entry, { kind: 'slider', min: c.min, max: c.max, step: c.step, format: c.format });
     else entry.kind = 'hotkey';
@@ -432,15 +436,15 @@ export function snapshot(saved: Record<string, SettingValue>, login: boolean | n
   platform: ShellPlatform = 'mac', refused: Record<string, string> = {}, glass = true): Record<string, unknown> {
   const state = current(saved, login, platform, refused);
   const statuses: Record<string, string> = {};
-  for (const [id, raw] of Object.entries(state.broken)) statuses[id] = `配置中的「${raw}」不是有效的快捷键格式，已按默认值显示`;
+  for (const [id, raw] of Object.entries(state.broken)) statuses[id] = i18n.t('settingsItems:messages.brokenHotkey', { raw });
   const caps = (name: string) => (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name) ?? name);
-  for (const [id, name] of Object.entries(state.unregistered)) statuses[id] = `快捷键「${caps(name)}」未能注册，可能已被其他应用占用，请更换`;
-  if (!state.loginFromSystem) statuses.login = '非正式打包实例不修改系统开机启动项';
-  if (!cameraBust) statuses['beh.framing'] = '当前版本角色暂不支持半身固定模式';
+  for (const [id, name] of Object.entries(state.unregistered)) statuses[id] = i18n.t('settingsItems:messages.unregisteredHotkey', { keys: caps(name) });
+  if (!state.loginFromSystem) statuses.login = i18n.t('settingsItems:messages.loginDev');
+  if (!cameraBust) statuses['beh.framing'] = i18n.t('settingsItems:messages.noBust');
   const values = Object.fromEntries(ROWS.map((row) => [row.id, webValue(row, state.values[row.item.key]!, platform)]));
   if (!glass) {
     values.winBg = 'opaque';
-    statuses.winBg = NO_GLASS;
+    statuses.winBg = i18n.t('settingsItems:messages.noGlass');
   }
   return { saved: values, statuses };
 }
@@ -482,12 +486,12 @@ export function parseChanges(changes: Record<string, unknown>, log: (line: strin
   const launch = ids.find((id) => LAUNCH_KEYS.has(id));
   if (launch !== undefined) {
     log(`settings save refused launch key ${launch}`);
-    throw new Rejection(`「${launch}」属于启动参数，须在配置文件中修改`);
+    throw new Rejection(i18n.t('settingsItems:messages.launchKey', { key: launch }));
   }
   const values: Record<string, SettingValue> = {};
   for (const id of ids) {
     const row = rowById(id);
-    if (!row) throw new Rejection(`「${id}」不支持在此处修改`);
+    if (!row) throw new Rejection(i18n.t('settingsItems:messages.notHere', { id }));
     values[row.item.key] = parseValue(changes[id], row, platform);
   }
   return values;
@@ -507,16 +511,19 @@ function parseValue(raw: unknown, row: Row, platform: ShellPlatform): SettingVal
       return row.item.key === 'proxy_url' ? canonicalProxyUrl(value as string) : value;
     }
   }
+  const key = row.item.key;
   let allowed: string;
-  if (c.kind === 'choice' || c.kind === 'dropdown') allowed = '可选值：' + c.options.map(([k, l]) => `${k}（${l}）`).join(' / ');
-  else if (c.kind === 'hotkey') {
-    allowed = '须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12' + (allowsRightOption(row) ? (platform === 'windows' ? '，或右 ⌃、右 ⌥' : '，或右 ⌥') : '');
+  if (c.kind === 'choice' || c.kind === 'dropdown') {
+    allowed = i18n.t('settingsItems:messages.choices', { list: c.options.map((value) => i18n.t('settingsItems:messages.choice', { value, label: optionLabel(key, value) })).join(' / ') });
+  } else if (c.kind === 'hotkey') {
+    allowed = allowsRightOption(row) ? (platform === 'windows' ? i18n.t('settingsItems:messages.hotkeyRuleRightBoth')
+      : i18n.t('settingsItems:messages.hotkeyRuleRightOption')) : i18n.t('settingsItems:messages.hotkeyRule');
   }
-  else if (c.kind === 'slider') allowed = `范围 ${c.min.toFixed(1)}…${c.max.toFixed(1)}`;
-  else if (c.kind === 'text') allowed = '须以 http://、https://、socks5:// 或 socks5h:// 开头，仅包含主机与端口，不含凭据，或留空';
-  else allowed = '可选值：true / false';
+  else if (c.kind === 'slider') allowed = i18n.t('settingsItems:messages.range', { min: c.min.toFixed(1), max: c.max.toFixed(1) });
+  else if (c.kind === 'text') allowed = i18n.t('settingsItems:messages.proxyRule');
+  else allowed = i18n.t('settingsItems:messages.boolRule');
   const shown = c.kind === 'hotkey' && platform === 'windows' ? windowsCaps : (s: string) => s;
-  throw new Rejection(`「${row.item.label}」不可设为 ${shown(describe(raw))}：${shown(allowed)}`);
+  throw new Rejection(i18n.t('settingsItems:messages.cannotSet', { label: itemLabel(key), value: shown(describe(raw)), allowed: shown(allowed) }));
 }
 
 /** The page's fixed ⌘K, which it reads as Ctrl+K on Windows. */
@@ -529,11 +536,11 @@ export function validateHotkey(id: string, combo: unknown, load: () => Record<st
   const row = rowById(id)!;
   const name = typeof combo === 'string' ? hotkeyName(combo, allowsRightOption(row), platform) : null;
   if (name === null) return { error: 'invalid_hotkey' };
-  if (name === PALETTE_HOTKEY[platform]) return { ok: false, conflictWith: '命令面板' };
+  if (name === PALETTE_HOTKEY[platform]) return { ok: false, conflictWith: i18n.t('settingsItems:messages.palette') };
   const values = current(load(), login, platform, refused).values;
   if (values[row.item.key] !== name) {
     const other = ROWS.find((r) => isHotkey(r) && r.item.key !== row.item.key && values[r.item.key] === name);
-    if (other) return { ok: false, conflictWith: other.item.label };
+    if (other) return { ok: false, conflictWith: itemLabel(other.item.key) };
   }
   return { ok: true };
 }
@@ -559,6 +566,8 @@ export type SaveEffect =
   | { kind: 'hotkeys'; saved: [string, string][] }
   /** The changed ones of LIVE_RENDER_KEYS in that order, then `framing`; only without `restartAvatar`. */
   | { kind: 'renderLive'; keys: string[] }
+  /** `ui_language` changed: the shell's menus and pages take the language it resolves to. */
+  | { kind: 'language' }
   /** The changed ones of AGENTD_LIVE_KEYS: agentd takes them all again (`PUT /settings/live`). */
   | { kind: 'agentdLive'; keys: string[] }
   /** `touch_regions`, `head_pat`, `cheek_pinch` or `greet_on_resume` changed. */
@@ -571,7 +580,7 @@ export type SaveEffect =
 /** What the running renderer takes in a `set_render`. */
 /** The keys config.ts agentdLive sends to a running agentd. */
 const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'redact_sensitive', 'share_page_text', 'share_window_text',
-  'share_typed_text', 'share_agent_sessions', 'share_screenshots', 'voice_volume'];
+  'share_typed_text', 'share_agent_sessions', 'share_screenshots', 'voice_volume', 'ui_language'];
 const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength',
   'render_camera_yaw', 'render_camera_pitch', 'render_facing_mode', 'render_ground_shadow',
   'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch',
@@ -604,10 +613,11 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     if (changes[row.item.key] === undefined) continue;
     const name = next[row.item.key];
     if (typeof name !== 'string' || name === '') continue;
-    const other = name === PALETTE_HOTKEY[platform] ? '命令面板' : hotkeys.find((r) => r.item.key !== row.item.key && next[r.item.key] === name)?.item.label;
+    const taken = hotkeys.find((r) => r.item.key !== row.item.key && next[r.item.key] === name);
+    const other = name === PALETTE_HOTKEY[platform] ? i18n.t('settingsItems:messages.palette') : taken && itemLabel(taken.item.key);
     if (other !== undefined) {
       const caps = webHotkey(name, platform) ?? name;
-      return { write: {}, effects: [], restart: 'none', error: `${platform === 'windows' ? windowsCaps(caps) : caps} 已被「${other}」占用` };
+      return { write: {}, effects: [], restart: 'none', error: i18n.t('settingsItems:messages.hotkeyTaken', { keys: platform === 'windows' ? windowsCaps(caps) : caps, other }) };
     }
   }
   const changed = Object.keys(next).filter((k) => old[k] !== next[k]);
@@ -653,6 +663,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   if (agentdLive.length > 0) effects.push({ kind: 'agentdLive', keys: agentdLive });
   if (['touch_regions', 'head_pat', 'cheek_pinch', 'greet_on_resume'].some((k) => changed.includes(k))) effects.push({ kind: 'touch' });
   if (APPEARANCE_KEYS.some((k) => changed.includes(k))) effects.push({ kind: 'appearance' });
+  if (changed.includes('ui_language')) effects.push({ kind: 'language' });
   if (['render_weather', 'render_weather_intensity'].some((k) => changed.includes(k))) effects.push({ kind: 'weather' });
   const backend = changed.some((k) => rowByKey(k)?.item.restart === 'backend');
   return { write, effects, restart: backend ? 'backend' : restartAvatar ? 'avatar' : 'none' };

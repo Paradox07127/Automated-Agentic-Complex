@@ -14,7 +14,9 @@ import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from 
 import { type ChildState } from '../common/agentd.ts';
 import type { Rect as HelperRect } from '../common/attention.ts';
 import { boot, BridgeFailure, handle, type Handler, type Reply, type Surface } from '../common/bridge.ts';
-import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE } from '../common/channels.ts';
+import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, LANGUAGE_CHANNEL } from '../common/channels.ts';
+import { i18n } from '../common/i18n.ts';
+import { uiLanguage, type UiLanguage } from '../common/language.ts';
 import { computerUseState } from '../common/computer-control.ts';
 import type { ActionPlayed } from '../common/c3.ts';
 import { DesktopPlay } from '../common/desktop-action.ts';
@@ -230,6 +232,9 @@ function preparingWindow(): PreparingView {
 
 // The packaged launch prepares with the app ready, for its progress window; everything below runs after it.
 await app.whenReady();
+/** 界面语言: config.json's `ui_language`, or the first of the system's languages the app has. */
+const uiLanguageNow = (): UiLanguage => uiLanguage(readObject(configPath).ui_language, app.getPreferredSystemLanguages());
+await i18n.changeLanguage(uiLanguageNow());
 let packaged: PackagedLaunch | null = null;
 if (!explicitConfig && bootstrapError === null) {
   // The seed tools write the library under the instance lock: no quit until they are done.
@@ -483,7 +488,7 @@ const supervisor = config && new AgentdSupervisor({
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/latest/download/components-index.json` }),
   // Read at each start: a switch or the first import changes it.
   character: (c) => activatingAgentdRole ?? childCharacter(c),
-  privacyConfigPath: configPath, onStatus: (state) => {
+  privacyConfigPath: configPath, uiLanguage: uiLanguageNow, onStatus: (state) => {
     agentdState = state;
     // Another run or none: its voice engine's pids are no longer known.
     voicePids = null;
@@ -750,7 +755,7 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
       menus.refreshIcon();
     },
     onTrial: (trial) => voiceTrials.send(trial),
-    locale: () => replyLocale(client.json.bind(client), app.getPreferredSystemLanguages()),
+    locale: () => replyLocale(client.json.bind(client), i18n.language as UiLanguage),
     now: Date.now,
     after: (ms, fn) => {
       const timer = setTimeout(fn, ms);
@@ -967,6 +972,15 @@ const applyAppearanceNow = () => {
   applyAppearance(appearanceNow(), shellPlatform(), { theme: nativeTheme, window: mainWindow });
   applyGuideAppearance();
 };
+/** A saved 界面语言: the menus, then every page (its preload sets `<html lang>`, which the page's i18n follows). The tray menu
+ *  is built at each open. */
+const applyLanguageNow = () => {
+  const language = uiLanguageNow();
+  if (language === i18n.language) return;
+  void i18n.changeLanguage(language);
+  setAppMenu();
+  for (const contents of webContents.getAllWebContents()) contents.send(LANGUAGE_CHANNEL, language);
+};
 
 /** `activate: false` shows it without taking the front app. */
 function openMain(activate = true): void {
@@ -1179,6 +1193,7 @@ function opsContext(surface: Surface): OpsContext {
     },
     desktopShortcut: windowsLauncher && !explicitConfig ? (on) => windowsDesktopShortcut(windowsLauncher, on) : undefined,
     testCard: desktop && ((kind) => desktop!.testCard(kind)),
+    uiLanguage: uiLanguageNow,
     saved: {
       fps: () => { hostLink?.fpsSettingsChanged(); },
       hotkey: (key, name) => {
@@ -1187,6 +1202,7 @@ function opsContext(surface: Surface): OpsContext {
         desktop?.hotkeySaved(key, name);
       },
       appearance: applyAppearanceNow,
+      language: applyLanguageNow,
       weather: () => weather?.saved(),
       ...savedRender,
     },
@@ -1511,7 +1527,7 @@ ipcMain.on(BRIDGE_BOOT, (e) => {
   const entry = pages.get(e.sender.id);
   const helperOps = helper?.hello?.ops;
   e.returnValue = entry ? boot(entry.surface, shellPlatform(), Array.isArray(helperOps) ? helperOps as string[] : null,
-    hostLink ? (hostLink.connected ? hostLink.capabilities : null) : [], hostLink != null) : null;
+    hostLink ? (hostLink.connected ? hostLink.capabilities : null) : [], hostLink != null, i18n.language as UiLanguage) : null;
 });
 
 // Dropped and pasted files, from the preload only (src/main/ops/adopt.ts); the main frame's page gets handles back.

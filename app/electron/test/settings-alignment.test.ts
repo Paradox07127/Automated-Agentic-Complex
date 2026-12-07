@@ -33,7 +33,7 @@ test('语音合成 picks the provider every character speaks through and restart
   for (const id of ['n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind', 'sysnotify']) {
     assert.equal(rows.find((r) => r.id === id)!.group, 'general', id);
   }
-  assert.equal(rowById('n_brief')?.item.label, '简短消息');
+  assert.equal(rows.find((r) => r.id === 'n_brief')!.label, '简短消息');
 });
 
 test('代理 is empty, or an http(s)/socks5(h) proxy URL with host and port, no credentials', () => {

@@ -1,0 +1,14 @@
+{
+  "light_ai": "AIチャット",
+  "voice": "ボイス",
+  "screen_awareness": "画面認識",
+  "screen_reading": "画面読み取り",
+  "daily_brief": "日報",
+  "coding_sessions": "エージェントセッション",
+  "personal_agent": "タスクとスケジュール",
+  "harness_bridge": "外部AIエンジン接続",
+  "computer_use": "PC操作",
+  "external_access": "外部エージェント接続",
+  "motion_generation": "モーション生成",
+  "motion_capture": "動画モーションキャプチャ"
+}

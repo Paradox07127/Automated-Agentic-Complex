@@ -38,6 +38,7 @@ const ROWS: Row[] = [
   ['n_brief', 'general', '简短消息', 'card', 'none', NOTIFY],
   ['n_remind', 'general', '提醒', 'sound', 'none', NOTIFY],
   ['sysnotify', 'general', '使用系统通知', true, 'none'],
+  ['uiLang', 'general', '界面语言', 'system', 'none', [['system', '跟随系统'], ['zh-Hans', '简体中文'], ['en', 'English'], ['ja', '日本語']]],
   ['capHide', 'speak', '屏幕录制或共享时隐藏', true, 'none'],
   ['switchTitle', 'speak', '切换角色时显示标题动画', true, 'none'],
   ['avatar_click', '@character', '点击角色', 'interact', 'none', [['interact', '角色互动'], ['quick_input', '打开快速输入']]],

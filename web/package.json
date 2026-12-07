@@ -14,16 +14,19 @@
     "e2e": "playwright test",
     "e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",
     "gen:tokens": "node src/design/gen-tokens.ts",
-    "check:copy": "node scripts/check-copy.mjs",
+    "check:copy": "node scripts/check-copy.mjs && node scripts/i18n.mjs",
     "check:boundary": "node scripts/check-boundary.mjs",
     "check:ui": "node scripts/check-ui.mjs",
-    "check:routes": "node scripts/route-contract.ts"
+    "check:routes": "node scripts/route-contract.ts",
+    "i18n:types": "node scripts/i18n.mjs --write"
   },
   "dependencies": {
     "@tanstack/react-query": "5.105.0",
     "@tanstack/react-router": "1.170.46",
+    "i18next": "27.2.11",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-i18next": "18.0.3",
     "zustand": "5.0.16"
   },
   "devDependencies": {

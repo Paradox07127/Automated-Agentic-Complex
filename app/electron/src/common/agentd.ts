@@ -1,5 +1,6 @@
 // agentd's supervision:
 // the states, the restart backoff, the health deadlines and the C9 command line. Processes and timers are src/main's.
+import type { UiLanguage } from './language.ts';
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
@@ -182,6 +183,8 @@ export interface LaunchContext {
   uid: number;
   /** `--component-index` when config.json sets none: a packaged build's release index; absent passes none. */
   componentIndex?: string;
+  /** `--ui-language`: the display language, which her replies follow while 回复语言 is auto; absent passes none. */
+  uiLanguage?: UiLanguage;
 }
 
 /** The basename of the TTS credential reference shared with agentd (C10). */
@@ -231,6 +234,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   const index = config.componentsIndex ?? ctx.componentIndex;
   if (index !== undefined) args.push('--component-index', index);
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);
+  if (ctx.uiLanguage !== undefined) args.push('--ui-language', ctx.uiLanguage);
   for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
   if (config.plugins.computer_use) {
     args.push('--computer-control-socket', controlEndpoint(config.supportDir, ctx.platform ?? 'mac', ctx.uid));

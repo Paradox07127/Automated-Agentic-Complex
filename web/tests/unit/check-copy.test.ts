@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { copyHits, oldWordHits, run, tsPieces } from '../../scripts/check-copy.mjs';
+import { cjkHits, copyHits, oldWordHits, resourceHits, run, tsPieces } from '../../scripts/check-copy.mjs';
 
 const texts = (src: string) => tsPieces(src).map(([, t]) => t.trim());
 
@@ -34,16 +34,29 @@ describe('check-copy old wording', () => {
   });
 
   it('fails the check on a replaced word', () => {
-    const root = mkdtempSync(join(tmpdir(), 'check-copy-'));
+    const base = mkdtempSync(join(tmpdir(), 'check-copy-')), root = join(base, 'web');
     for (const d of ['src/pages/p', 'src/features', 'src/surfaces', 'src/ui', 'src/charts']) mkdirSync(join(root, d), { recursive: true });
+    mkdirSync(join(base, 'protocol/i18n/zh-Hans'), { recursive: true });
     writeFileSync(join(root, 'src/pages/p/A.tsx'), 'export const A = () => <p>等你回答</p>;\n');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      expect(run(root)).toBe(1);
+      expect(run(root, [])).toBe(1);
     } finally {
       vi.restoreAllMocks();
-      rmSync(root, { recursive: true, force: true });
+      rmSync(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe('check-copy display text', () => {
+  it('checks zh-Hans tables by every rule and the others by the language-neutral ones', () => {
+    expect(resourceHits('zh-Hans', { a: { b: '暂无数据' }, c: '等你批准' })).toEqual(['a.b  [暂无]  暂无数据', 'c  [等你]  等你批准']);
+    expect(resourceHits('en', { a: 'NOW // later', b: 'Needs you' })).toEqual(['a  [//]  NOW // later']);
+  });
+
+  it('finds Chinese and Japanese strings a migrated file shows, not comments or key caps', () => {
+    expect(cjkHits('x.ts', "// 注释\nconst a = t('k');\nconst b = '保存';\nconst c = 'キャンセル';\nconst d = '右⌥';\n"))
+      .toEqual(['3  [中文字面量]  保存', '4  [中文字面量]  キャンセル']);
   });
 });

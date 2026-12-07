@@ -1,0 +1,235 @@
+{
+  "items": {
+    "launch_at_login": "ログイン時に起動",
+    "stay_mode": "行動モード",
+    "framing": "表示方式",
+    "sit_on_windows": "ウィンドウの上に座る",
+    "desktop_window_depth": "ウィンドウの陰に隠れて覗く",
+    "allow_window_push": "オペレーターがウィンドウを軽く押す",
+    "lean_on_edges": "ウィンドウの端にもたれる",
+    "look_at_cursor": "マウスポインターを見る",
+    "drag_inertia": "ドラッグ時の慣性",
+    "render_secondary_motion": "髪と衣服の物理演算",
+    "speech_expressions": "音声に合わせた表情",
+    "touch_regions": "部位ごとのタッチ反応",
+    "head_pat": "なでなで",
+    "cheek_pinch": "ほっぺつまみ（ほっぺを押したままドラッグ）",
+    "greet_on_resume": "スリープ・ロック解除時にあいさつ",
+    "state_affects_behavior": "オペレーターの状態を行動に反映",
+    "viewport": "行動範囲",
+    "scene_mode": "シーンモード",
+    "scene_parallax": "背景の視差",
+    "hide_on_screen_capture": "画面収録・共有中は非表示",
+    "switch_title": "オペレーター切り替え時のタイトル演出",
+    "interaction_preset": "自発的な交流の頻度",
+    "render_quality": "グラフィック",
+    "render_aa": "画質向上",
+    "render_sharpen": "シャープネス",
+    "render_shadow": "影の品質",
+    "render_fps": "フレームレート上限",
+    "render_outline": "オペレーターの輪郭線",
+    "render_ground_shadow": "地面の影",
+    "render_weather": "天候",
+    "render_weather_intensity": "強さ",
+    "render_dof": "被写界深度",
+    "render_light_yaw": "メインライトの水平角",
+    "render_light_pitch": "メインライトの仰角",
+    "render_light_strength": "メインライトの強さ",
+    "render_facing_mode": "向き",
+    "render_camera_yaw": "水平回転",
+    "render_camera_pitch": "仰角",
+    "render_camera_zoom": "カメラズーム",
+    "bust_camera_yaw": "水平回転",
+    "bust_camera_pitch": "仰角",
+    "bust_camera_distance": "カメラ距離",
+    "bust_camera_fov": "視野角",
+    "render_camera_sway": "呼吸の揺れ",
+    "render_camera_auto_closeup": "自動クローズアップ",
+    "render_camera_track": "ダンス再生",
+    "idle_low_fps": "待機中は30 fpsに下げる",
+    "battery_low_fps": "バッテリー駆動時はフレームレートを下げる",
+    "hotkey_toggle_avatar": "オペレーターの表示・非表示",
+    "hotkey_click_through": "クリック透過の切り替え",
+    "hotkey_quick_input": "クイック入力を開く",
+    "hotkey_radial_menu": "クイックメニューを開く",
+    "hotkey_selection": "選択中のテキストを読み取る",
+    "desktop_presence": "ステータスアイコン",
+    "desktop_bubble": "吹き出し",
+    "desktop_bubble_opacity": "吹き出しの透明度",
+    "desktop_hover_hints": "ホバー時のショートカット表示",
+    "voice_hotkey": "長押しで音声入力",
+    "mute": "ミュート（テキストのみで返答）",
+    "voice_volume": "ボイス音量",
+    "proactive_speech": "自発的な交流",
+    "proxy_url": "プロキシ",
+    "voice_provider": "音声合成",
+    "gsv_variant": "合成モード",
+    "screen_context_level": "画面読み取りの詳しさ",
+    "share_page_text": "Webページ本文の読み取りを許可",
+    "share_window_text": "ウィンドウテキストの読み取りを許可",
+    "share_typed_text": "入力中テキストの読み取りを許可",
+    "share_actions": "操作タイムラインを記録",
+    "share_agent_sessions": "エージェントセッションの読み取りを許可",
+    "share_screenshots": "画面読み取りにスクリーンショットを添付",
+    "sense_input_counts": "キーボード・マウス操作の回数を記録",
+    "redact_sensitive": "送信前に機密情報を伏せる",
+    "system_notifications": "システム通知を使用",
+    "notify_done": "完了",
+    "notify_approval": "承認待ち",
+    "notify_error": "エラー",
+    "notify_brief": "短いメッセージ",
+    "notify_reminder": "リマインダー",
+    "avatar_click": "オペレーターをクリック",
+    "hotkey_look": "画面読み取りを実行",
+    "app_theme": "テーマ",
+    "window_background": "ウィンドウ背景",
+    "window_glass_alpha": "すりガラスの濃さ",
+    "reduce_motion": "視差効果を減らす",
+    "ui_zoom": "表示倍率",
+    "ui_language": "表示言語"
+  },
+  "options": {
+    "stay_mode": {
+      "stay": "その場に留まる",
+      "roam": "自由行動"
+    },
+    "framing": {
+      "full": "全身",
+      "bust": "上半身"
+    },
+    "viewport": {
+      "window": "小ウィンドウ",
+      "fullscreen": "全画面"
+    },
+    "scene_mode": {
+      "off": "OFF",
+      "box": "ステージボックス",
+      "stage": "展示台"
+    },
+    "interaction_preset": {
+      "quiet": "控えめ",
+      "balanced": "標準",
+      "active": "活発"
+    },
+    "render_quality": {
+      "ultra": "最高",
+      "high": "高",
+      "medium": "中",
+      "low": "低",
+      "custom": "カスタマイズ"
+    },
+    "render_aa": {
+      "ssaa": "スーパーサンプリング SSAA",
+      "taa": "テンポラル TAA",
+      "off": "OFF"
+    },
+    "render_shadow": {
+      "2048": "最高（2048）",
+      "1024": "高（1024）",
+      "512": "中（512）",
+      "256": "低（256）"
+    },
+    "render_fps": {
+      "120": "120 fps",
+      "60": "60 fps",
+      "45": "45 fps",
+      "30": "30 fps"
+    },
+    "render_outline": {
+      "original": "オリジナル",
+      "subtle": "ソフトな外輪郭",
+      "contrast": "強調した外輪郭"
+    },
+    "render_ground_shadow": {
+      "off": "OFF",
+      "contact": "接地影",
+      "cast": "リアルタイム影"
+    },
+    "render_weather": {
+      "clear": "晴れ",
+      "rain": "雨",
+      "snow": "雪"
+    },
+    "render_dof": {
+      "off": "OFF",
+      "closeup": "クローズアップ時のみ"
+    },
+    "render_facing_mode": {
+      "auto": "オート",
+      "front": "こちらを向く",
+      "side": "斜め30°",
+      "back": "後ろ向き（180°）"
+    },
+    "render_camera_auto_closeup": {
+      "off": "OFF",
+      "session": "タスク実行中"
+    },
+    "render_camera_track": {
+      "off": "その場",
+      "stage": "全画面の中央"
+    },
+    "voice_provider": {
+      "gsv_cpp": "GPT-SoVITS API │ アプリ内蔵",
+      "gsv_api": "GPT-SoVITS API",
+      "openai_speech": "OpenAI互換API",
+      "gsv_remote": "リップシンクAPI"
+    },
+    "gsv_variant": {
+      "v5turbo": "高速 turbo",
+      "v5dev": "高精細 dev"
+    },
+    "screen_context_level": {
+      "status": "アプリの状態のみ",
+      "focused": "フォーカス中の内容",
+      "window": "ウィンドウの要約"
+    },
+    "avatar_click": {
+      "interact": "オペレーターとの触れ合い",
+      "quick_input": "クイック入力を開く"
+    },
+    "app_theme": {
+      "system": "システムに合わせる",
+      "light": "ライト",
+      "dark": "ダーク"
+    },
+    "window_background": {
+      "glass": "すりガラス",
+      "opaque": "不透明"
+    },
+    "reduce_motion": {
+      "system": "システムに合わせる",
+      "on": "ON"
+    },
+    "notify": {
+      "sound": "カードと通知音",
+      "card": "カードのみ",
+      "silent": "通知しない"
+    },
+    "ui_language": {
+      "system": "システムに合わせる",
+      "zh-Hans": "简体中文",
+      "en": "English",
+      "ja": "日本語"
+    }
+  },
+  "messages": {
+    "noGlass": "すりガラス効果には Windows 11 22H2 以降が必要です",
+    "brokenHotkey": "設定ファイルの「{{raw}}」はショートカットとして無効なため、既定値を表示しています",
+    "unregisteredHotkey": "ショートカット「{{keys}}」を登録できませんでした。ほかのアプリが使用している可能性があります。別のキーを選んでください",
+    "loginDev": "開発ビルドではシステムのログイン項目を変更しません",
+    "noBust": "このバージョンのオペレーターは上半身表示に未対応です",
+    "launchKey": "「{{key}}」は起動時の設定です。設定ファイルで変更してください",
+    "notHere": "「{{id}}」はここでは変更できません",
+    "choices": "選択できる値：{{list}}",
+    "choice": "{{value}}（{{label}}）",
+    "hotkeyRule": "⌃、⌥、⌘ のいずれかを含む組み合わせ、または F1〜F12 を使ってください",
+    "hotkeyRuleRightOption": "⌃、⌥、⌘ のいずれかを含む組み合わせ、F1〜F12、または右 ⌥ を使ってください",
+    "hotkeyRuleRightBoth": "⌃、⌥、⌘ のいずれかを含む組み合わせ、F1〜F12、または右 ⌃・右 ⌥ を使ってください",
+    "range": "範囲 {{min}}〜{{max}}",
+    "proxyRule": "http://、https://、socks5://、socks5h:// のいずれかで始まり、ホストとポートのみを含めてください（認証情報は不可）。空欄でもかまいません",
+    "boolRule": "選択できる値：true / false",
+    "cannotSet": "「{{label}}」を {{value}} にはできません：{{allowed}}",
+    "palette": "クイック検索",
+    "hotkeyTaken": "{{keys}} は「{{other}}」で使用中です"
+  }
+}

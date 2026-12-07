@@ -1,14 +1,15 @@
-// The search table's titles of 角色 rows against the labels the character page draws (app/electron/src/common/settings.ts).
+// The search table's titles of 角色 rows against the labels the character page draws (app/electron/src/common/settings.ts, its
+// labels in protocol/i18n settingsItems).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import settingsItems from '../../../protocol/i18n/zh-Hans/settingsItems.json';
 import { REGISTRY } from '../../src/pages/settings/registry';
 
-/** Web id → schema label, read from settings.ts's item calls and its id tables. */
+/** Web id → schema label: settings.ts's id tables over the zh-Hans settingsItems labels by config key. */
 function schemaLabels(): Map<string, string> {
   const src = readFileSync(resolve(__dirname, '../../../app/electron/src/common/settings.ts'), 'utf8');
-  const labelOfKey = new Map<string, string>();
-  for (const m of src.matchAll(/\b(?:slider|dropdown|toggle|choice)\('([\w.]+)', '([^']+)'/g)) if (!labelOfKey.has(m[1]!)) labelOfKey.set(m[1]!, m[2]!);
+  const labelOfKey = new Map(Object.entries(settingsItems.items));
   const out = new Map<string, string>();
   for (const m of src.matchAll(/\['([\w.]+)', (?:'[@\w]+', )?'(\w+)'\]/g)) {
     const label = labelOfKey.get(m[2]!);

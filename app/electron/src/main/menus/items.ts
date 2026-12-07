@@ -1,5 +1,6 @@
 // The commands every menu item calls and the items the tray menu and the character menu share. An action whose port is not given is greyed.
 import type { MenuItemConstructorOptions } from 'electron';
+import { i18n } from '../../common/i18n.ts';
 import { idsOfKeys } from '../../common/settings.ts';
 import { MENU_ROUTES, type MenuState, type QuietSpan, quietUntil } from '../../common/menus.ts';
 import { PushSource } from '../../common/push.ts';
@@ -72,10 +73,10 @@ function setQuiet(ports: MenuPorts, span: QuietSpan | null): (() => void) | unde
 
 /** 免打扰: checked while quiet, with its spans and 结束免打扰. */
 export function quietItem(s: MenuState, ports: MenuPorts): MenuItem {
-  return submenu('quiet', '免打扰', [
-    item('quiet.halfHour', '30 分钟', setQuiet(ports, 'halfHour')), item('quiet.hour', '1 小时', setQuiet(ports, 'hour')),
-    item('quiet.untilMorning', '到明早 7:00', setQuiet(ports, 'untilMorning')), SEPARATOR,
-    item('quiet.end', '结束免打扰', setQuiet(ports, null), { enabled: s.quiet }),
+  return submenu('quiet', i18n.t('menus:items.quiet'), [
+    item('quiet.halfHour', i18n.t('menus:items.halfHour'), setQuiet(ports, 'halfHour')), item('quiet.hour', i18n.t('menus:items.hour'), setQuiet(ports, 'hour')),
+    item('quiet.untilMorning', i18n.t('menus:items.untilMorning'), setQuiet(ports, 'untilMorning')), SEPARATOR,
+    item('quiet.end', i18n.t('menus:items.endQuiet'), setQuiet(ports, null), { enabled: s.quiet }),
   ], { checked: s.quiet });
 }
 
@@ -83,12 +84,12 @@ export function quietItem(s: MenuState, ports: MenuPorts): MenuItem {
 export function freeRoamItem(s: MenuState, ports: MenuPorts): MenuItem | null {
   if (s.bust) return null;
   const toggle = ports.toggleFreeRoam;
-  return item('freeRoam', '自由活动', toggle, { checked: s.freeRoam });
+  return item('freeRoam', i18n.t('menus:items.freeRoam'), toggle, { checked: s.freeRoam });
 }
 
 /** 半身, checked in bust, and 调整镜头…. */
 export function framingItems(s: MenuState, ports: MenuPorts): MenuItem[] {
-  return [item('framing', '半身', ports.toggleFraming, { checked: s.bust }), item('adjustCamera', '调整镜头…', ports.adjustCamera)];
+  return [item('framing', i18n.t('menus:items.framing'), ports.toggleFraming, { checked: s.bust }), item('adjustCamera', i18n.t('menus:items.adjustCamera'), ports.adjustCamera)];
 }
 
 /** The character list and 打开角色页…, under 切换角色. */
@@ -97,7 +98,7 @@ export function characterEntries(s: MenuState, ports: MenuPorts): MenuItem[] {
   return [
     ...s.characters.map((c) => item(`character.${c.id}`, c.name, pick && (() => pick(c.id)),
       { checked: c.id === s.currentCharacter, enabled: !s.characterSwitching })),
-    SEPARATOR, item('characterCard', '打开角色页…', page(ports, MENU_ROUTES.character)),
+    SEPARATOR, item('characterCard', i18n.t('menus:items.characterPage'), page(ports, MENU_ROUTES.character)),
   ];
 }
 
@@ -105,8 +106,8 @@ export function characterEntries(s: MenuState, ports: MenuPorts): MenuItem[] {
 export function appearanceItem(s: MenuState, ports: MenuPorts): MenuItem | null {
   if (s.appearances.length < 2) return null;
   const enabled = !s.characterSwitching && s.appearanceSwitchingTo === null, pick = ports.switchAppearance;
-  return submenu('appearances', '外观', s.appearances.map((a) => item(`appearance.${a.id}`,
-    a.id === s.appearanceSwitchingTo ? `${a.name}（切换中）` : a.name, pick && (() => pick(a.id)),
+  return submenu('appearances', i18n.t('menus:items.appearances'), s.appearances.map((a) => item(`appearance.${a.id}`,
+    a.id === s.appearanceSwitchingTo ? i18n.t('menus:items.switching', { name: a.name }) : a.name, pick && (() => pick(a.id)),
     { checked: a.id === s.currentAppearance, enabled })), { enabled });
 }
 

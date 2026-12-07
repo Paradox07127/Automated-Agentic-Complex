@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { hotkeyText } from '../../../bridge/platformText';
 import { Btn, RadioDot, RadioDotGroup, Switch } from '../../../ui';
@@ -23,6 +24,7 @@ const NOTIFY: Array<[id: string, label: string, note: string]> = [
 /** 通用: how the app's own windows look (外观), the reply language, how the character shows on the desktop, the login item, and how
  *  notices reach you. */
 export function GeneralGroup() {
+  const { t } = useTranslation('settings');
   const { model, ro, native, perms, recheckPerms } = useSettings();
   const c = useControls();
   const shown = useRowShown();
@@ -96,11 +98,12 @@ export function GeneralGroup() {
       </SetSection>
 
       <SetSection title="语言">
+        <SetRow id="uiLang" title={labelOf('uiLang')} desc={t('general.uiLang.desc')} info={t('general.uiLang.info')} control={c.select('uiLang')} />
         <SetRow
           id="replyLang"
           title={labelOf('replyLang')}
           desc="角色回复、念出回复和识别你说话都用这种语言"
-          info="跟随对话：按你最近一条消息的语言回复、念出和识别，还没有对话时用简体中文。按内核设置：回复语言交由执行内核自身配置决定，识别说话用系统语言。"
+          info="跟随对话：按你最近一条消息的语言回复、念出和识别，还没有对话时用界面语言。按内核设置：回复语言交由执行内核自身配置决定，识别说话用界面语言。"
           control={c.select('replyLang', REPLY_LANGUAGE)}
         />
       </SetSection>

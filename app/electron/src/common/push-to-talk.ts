@@ -2,6 +2,7 @@
 // sends ptt.down and ptt.up, this barges in, reads the microphone grant and whether the recognition model is there (asking
 // before speech.fetch downloads it), records with mic.start and mic.stop, keeps the recording hint and hands the transcript
 // to agentd's POST /say.
+import type { UiLanguage } from './language.ts';
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
 import { asObject } from './json.ts';
@@ -104,29 +105,20 @@ export function normalizeTranscript(s: string): string {
 
 const LOCALES = new Map([['zh-Hans', 'zh-CN'], ['en', 'en-US'], ['ja', 'ja-JP']]);
 
-/** The locale of the reply language; without one the first Chinese, English or Japanese entry of `preferred` gives
- *  zh-CN, en-US or ja-JP, else zh-CN. */
-export function speechLocale(replyLanguage: string | null, preferred: readonly string[]): string {
-  const locale = replyLanguage === null ? undefined : LOCALES.get(replyLanguage);
-  if (locale !== undefined) return locale;
-  for (const id of preferred) {
-    const language = id.split(/[-_]/)[0];
-    if (language === 'zh') return 'zh-CN';
-    if (language === 'en') return 'en-US';
-    if (language === 'ja') return 'ja-JP';
-  }
-  return 'zh-CN';
+/** The locale of the reply language; without one (`auto`, `harness`) the display language's. */
+export function speechLocale(replyLanguage: string | null, uiLanguage: UiLanguage): string {
+  return LOCALES.get(replyLanguage ?? uiLanguage) ?? LOCALES.get(uiLanguage)!;
 }
 
 /** speechLocale of the reply language the user picked, `GET /character/runtime` `reply_language`. `auto` starts pinned to
- *  Chinese before she has heard the user, so `auto`, `harness` and no answer take the system's languages. */
-export async function replyLocale(agentd: AgentdApi['json'], preferred: readonly string[]): Promise<string> {
+ *  the display language before she has heard the user, so `auto`, `harness` and no answer take the display language. */
+export async function replyLocale(agentd: AgentdApi['json'], uiLanguage: UiLanguage): Promise<string> {
   let language: unknown = null;
   try {
     const reply = await agentd('GET', '/character/runtime');
     if (reply.status === 200) language = reply.body?.reply_language;
   } catch { /* agentd down: the system's language */ }
-  return speechLocale(typeof language === 'string' ? language : null, preferred);
+  return speechLocale(typeof language === 'string' ? language : null, uiLanguage);
 }
 
 /** ErrorText.recovery with `short`. */

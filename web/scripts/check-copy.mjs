@@ -1,8 +1,10 @@
 // Lists banned on-screen strings (dev notes, issue numbers, `//`, bilingual labels) as file:line; exits 1 on any hit.
 // On-screen = string literals and JSX text in .ts/.tsx, and `content:` values in .css; comments are skipped.
 // Decoration strings (`//`, APPROVAL, NOW) pass inside an aria-hidden element.
-// Visible wording that has been replaced, anywhere under src/, fails it too.
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+// Visible wording that has been replaced, anywhere under src/, fails it too. The display text in protocol/i18n is checked
+// alike: zh-Hans by every rule, en and ja by the language-neutral ones. Under MIGRATED, a Chinese or Japanese string fails:
+// its text belongs in protocol/i18n.
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -26,6 +28,16 @@ export const RULES = [
   // Meta items are split by ` │ `; a `·` inside a Chinese phrase (免打扰·安静) has no space beside it.
   ['· 分隔', /\s·|·\s/],
 ];
+
+/** The rules that hold in every language. */
+const NEUTRAL = new Set(['issue 编号', '//', 'Delivery //', 'PlanNN', '内部字段名', '· 分隔']);
+
+/** Source (relative to web/) whose on-screen text has moved to protocol/i18n. */
+export const MIGRATED = ['../app/electron/src/main/menus', '../app/electron/src/common/settings.ts'];
+
+/** Key-cap tokens the shell and the page exchange, not text. */
+const KEY_CAPS = /^右[⌥⌃]$/;
+const CJK = /[\u3040-\u30ff\u3400-\u9fff]/;
 
 /** Rules that let a string through when it sits in an aria-hidden element. */
 export const DECOR = new Set(['//', 'APPROVAL', 'NOW']);
@@ -299,8 +311,30 @@ export function titleHits(file, src) {
   return [...src.matchAll(UNSUPPORTED_TITLE)].map((m) => `${src.slice(0, m.index).split('\n').length}  [title 后台暂不提供]  ${m[0].replace(/\s+/g, ' ')}`);
 }
 
-/** Checks the tree under `root`, prints the hits and returns the exit code. */
-export function run(root) {
+/** `line  [中文字面量]  text` for each Chinese or Japanese string a TS/TSX file can show. */
+export function cjkHits(file, src) {
+  if (!/\.tsx?$/.test(file)) return [];
+  return tsPieces(src).filter(([, text]) => CJK.test(text) && !KEY_CAPS.test(text.trim()))
+    .map(([line, text]) => `${line}  [中文字面量]  ${text.trim().replace(/\s+/g, ' ').slice(0, 80)}`);
+}
+
+/** `key  [rules]  text` for each value of one protocol/i18n table that breaks a rule of its language. */
+export function resourceHits(lng, table) {
+  const rules = lng === 'zh-Hans' ? [...RULES, ...OLD_WORDS] : RULES.filter(([name]) => NEUTRAL.has(name));
+  const out = [];
+  const visit = (node, key) => {
+    if (typeof node === 'string') {
+      const broken = rules.filter(([, re]) => re.test(node)).map(([name]) => name);
+      if (broken.length > 0) out.push(`${key}  [${broken.join(', ')}]  ${node.slice(0, 80)}`);
+    } else for (const [k, v] of Object.entries(node)) visit(v, key ? `${key}.${k}` : k);
+  };
+  visit(table, '');
+  return out;
+}
+
+/** Checks web/ at `root` and protocol/i18n beside it, and `migrated` (relative to `root`); prints the hits and returns the exit
+ *  code. */
+export function run(root, migrated = MIGRATED) {
   // One entry per file:line and text, naming every rule it breaks.
   const hits = new Set();
   for (const d of dirs) {
@@ -308,6 +342,19 @@ export function run(root) {
       const rel = relative(root, file).split('\\').join('/');
       const src = readFileSync(file, 'utf8');
       for (const h of [...copyHits(file, src), ...titleHits(file, src)]) hits.add(`${rel}:${h}`);
+    }
+  }
+
+  const i18n = join(root, '../protocol/i18n');
+  for (const lng of readdirSync(i18n, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
+    for (const file of walk(join(i18n, lng))) {
+      for (const h of resourceHits(lng, JSON.parse(readFileSync(file, 'utf8')))) hits.add(`protocol/i18n/${lng}/${file.split(/[\\/]/).pop()}:${h}`);
+    }
+  }
+  for (const m of migrated) {
+    const at = join(root, m);
+    for (const file of statSync(at).isDirectory() ? walk(at) : [at]) {
+      for (const h of cjkHits(file, readFileSync(file, 'utf8'))) hits.add(`${relative(root, file).split('\\').join('/')}:${h}`);
     }
   }
 
