@@ -126,8 +126,9 @@ STRUCTS = {
     'Actor':Struct('Actor', 'kind:u32 name:u32 index:u32 parent:u32 node:u32 blob:u32 aux_blob:u32 oracle_blob:u32 first:u32 count:u32 '
                     'flags:u32 values:f32[16]'),
     # frame.bin (fixture-f60/, producer-golden/<case>/): FrameHeader, FrameEntry per dynamic address, visible source draw
-    # indices (u32), then the 16-aligned byte data the entries point into (offsets from the file start).
-    'FrameHeader': Struct('FrameHeader', 'magic:u8[8] version:u32 frame_index:u32 address_count:u32 visible_draw_count:u32 package_sha256:u8[32]'),
+    # indices (u32), then the 16-aligned byte data the entries point into (offsets from the file start). package: the
+    # "<id>@<version>" of the character package it was made for, UTF-8, NUL-padded.
+    'FrameHeader': Struct('FrameHeader', 'magic:u8[8] version:u32 frame_index:u32 address_count:u32 visible_draw_count:u32 package:u8[64]'),
     'FrameEntry': Struct('FrameEntry', 'offset:u32 byte_count:u32'),
     # spirv_blob: the game's original SPIR-V; entry: the name of its one OpEntryPoint.
     'VkProgram': Struct('VkProgram', 'stage:u32 spirv_blob:u32 first_binding:u32 binding_count:u32 name:u32 entry:u32'),
@@ -141,7 +142,7 @@ STRUCTS = {
     'VkBinding': Struct('VkBinding', 'stage:u32 set:u32 binding:u32 source:u32 index:u32'),
 }
 FRAME_MAGIC = b'EFWFRM01'
-FRAME_VERSION = 4
+FRAME_VERSION = 5
 TABLE_STRUCTS = {'blobs': 'Blob', 'targets': 'Target', 'textures': 'Texture', 'subresources': 'Subresource', 'programs': 'VkProgram',
                  'program_bindings': 'VkProgramBinding', 'input_layouts': 'InputLayout', 'input_elements': 'VkInputElement', 'samplers': 'Sampler',
                  'blend_states': 'BlendState', 'depth_stencil_states': 'DepthStencilState', 'rasterizer_states': 'RasterizerState',
