@@ -76,7 +76,12 @@
   align-items: center;
   font: var(--ef-fw-semibold) var(--ef-fs-body) / 1 var(--ef-font-ui);
   white-space: nowrap;
-  translate: -50% -50%;
+  /* Centred; wider than the Chinese (72 px at most), it reaches no further toward the slots' meeting edge and grows outward. */
+  translate: calc(min(50%, 36px) - 100%) -50%;
+}
+
+.actIn[data-end] {
+  translate: max(-50%, -36px) -50%;
 }
 
 /* Top_RightNode: stands forward of the face. Not turned to the game's -45°: Chromium's depth sort then cuts the text. */

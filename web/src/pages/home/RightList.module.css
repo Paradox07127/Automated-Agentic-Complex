@@ -5,6 +5,15 @@
   transform-style: preserve-3d;
 }
 
+/* A name wider than the key's face goes onto two lines; a Chinese name (four characters at most) never does. */
+.list [data-g='label'] {
+  width: max-content;
+  max-width: 56px;
+  text-align: center;
+  white-space: normal;
+  word-break: auto-phrase;
+}
+
 /* Takes the wheel and the drag between the keys. */
 .hit {
   position: absolute;

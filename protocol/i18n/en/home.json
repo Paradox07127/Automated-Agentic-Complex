@@ -13,10 +13,10 @@
       "task": "Task",
       "agent": "Agent"
     },
-    "currentApp": "Current app: {{app}}",
+    "currentApp": "App: {{app}}",
     "mood": "Mood: {{mood}}",
     "openChat": "Open Chat",
-    "reminders": "Reminders",
+    "reminders": "Alerts",
     "pendingCount": "Pending {{n}}",
     "quit": {
       "confirm": "Quit",
@@ -68,8 +68,12 @@
   "right": {
     "label": "Tools",
     "quickInput": "Quick Input",
+    "look": "Read My Screen",
     "stopSpeech": "Stop Voice",
-    "sched": "Scheduled",
+    "sched": "Schedule",
+    "profile": "Profile",
+    "outfit": "Outfit",
+    "motions": "Motion List",
     "her": "Activity",
     "time": "Time",
     "perm": "Abilities",

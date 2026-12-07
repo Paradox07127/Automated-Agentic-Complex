@@ -12,10 +12,10 @@
       "task": "タスク",
       "agent": "エージェント"
     },
-    "currentApp": "使用中のアプリ：{{app}}",
+    "currentApp": "アプリ：{{app}}",
     "mood": "気分：{{mood}}",
     "openChat": "会話を開く",
-    "reminders": "リマインダー",
+    "reminders": "アラート",
     "pendingCount": "未対応 {{n}}",
     "quit": {
       "confirm": "終了",
@@ -63,8 +63,12 @@
   "right": {
     "label": "ツール",
     "quickInput": "クイック入力",
+    "look": "画面読取",
     "stopSpeech": "音声停止",
     "sched": "定期",
+    "profile": "プロフ",
+    "outfit": "外見",
+    "motions": "動作一覧",
     "her": "当日の動き",
     "time": "時間",
     "perm": "能力",
