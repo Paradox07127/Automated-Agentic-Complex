@@ -68,7 +68,7 @@ const SLOTS = 8;
 
 const ang = (i: number) => -Math.PI / 2 + (i * Math.PI) / 4;
 const pt = (r: number, a: number) => `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`;
-const arc = (r: number, a0: number, a1: number) => `M${pt(r, a0)}A${r} ${r} 0 0 1 ${pt(r, a1)}`;
+const arc = (r: number, a0: number, a1: number) => `M${pt(r, a0)}A${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${pt(r, a1)}`;
 
 type Sel = number | 'cancel' | null;
 

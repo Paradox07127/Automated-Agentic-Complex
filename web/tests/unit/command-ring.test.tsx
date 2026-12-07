@@ -171,6 +171,13 @@ describe('the wheel', () => {
     await screen.findByRole('menu', { name: '角色的轮盘' });
   });
 
+  it('draws the outer line as nearly a whole circle, not the short reversed arc across its gap', () => {
+    const { container } = render(<CommandRing items={wheelItems(STATE)} center={center} onRun={() => {}} onClose={() => {}} />);
+    const outer = [...container.querySelectorAll('path')].map((p) => p.getAttribute('d') ?? '').find((d) => d.includes('A99 99 '));
+    // SVG arc flags: large-arc then sweep; the outer line spans about 337°, so it must take the large arc.
+    expect(outer).toMatch(/A99 99 0 1 1 /);
+  });
+
   it('shows 8 slots with their names, one level, and the key help only while ⌘ is held', () => {
     render(<CommandRing items={wheelItems(STATE)} center={center} onRun={() => {}} onClose={() => {}} />);
     const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
