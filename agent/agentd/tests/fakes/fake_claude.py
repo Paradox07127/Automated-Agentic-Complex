@@ -1,6 +1,7 @@
 """Stand-in for `claude -p --input-format stream-json --output-format stream-json` in tests.
 
-"慢" streams until interrupted; "写文件" asks agentd's PermissionRequest hook from --settings first."""
+"慢" streams until interrupted; "等" streams nothing until interrupted; "写文件" asks agentd's PermissionRequest hook
+from --settings first."""
 import json
 import queue
 import sys
@@ -64,6 +65,13 @@ while True:
                 interrupted = True
                 break
         result("", "aborted_streaming" if interrupted else "completed")
+    elif "等" in text:
+        control = inbox.get()
+        if control is None:
+            break
+        if control.get("type") == "control_request":
+            emit({"type": "control_response", "response": {"subtype": "success", "request_id": control["request_id"]}})
+        result("", "aborted_streaming")
     elif "写文件" in text:
         emit({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "name": "Write", "input": {"file_path": "x.txt", "content": "hi"}}]}})

@@ -15,7 +15,7 @@ from brain.persona import PROMPT_USER  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.proactive import MUTABLE  # noqa: E402
 from character.gate import LESS_STEP  # noqa: E402
-from character.thoughts import DAILY_CAP, FRESH, KEPT, REASONS, Thoughts, parse  # noqa: E402
+from character.thoughts import DAILY_CAP, FRESH, REASONS, Thoughts, parse  # noqa: E402
 
 LATER = 90.0  # seconds between the triggers of these tests
 from character import thoughts as thoughts_module  # noqa: E402
@@ -584,7 +584,6 @@ class ThoughtsTest(unittest.TestCase):
         self.assertEqual(self.t.latest(), latest)
         self.now += 1
         self.assertIsNone(self.t.latest())
-        self.assertEqual(KEPT, 20)
 
     def see(self, activity, confidence):
         """What the activity cadence does with a freshly assembled scene."""

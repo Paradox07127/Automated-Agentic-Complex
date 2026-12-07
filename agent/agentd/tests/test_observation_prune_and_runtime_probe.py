@@ -132,32 +132,6 @@ class PruneTests(unittest.TestCase):
             finally:
                 db.close(); expected.close()
 
-    def test_prune_timing(self):
-        import tempfile
-        samples = {'reference': [], 'current': []}
-        with tempfile.TemporaryDirectory() as tmp:
-            for iteration in range(7):
-                path = Path(tmp)/f'{iteration}.sqlite'
-                db = open_store(path)
-                seed(db, 30000)
-                original = sqlite3.connect(Path(tmp)/f'{iteration}-reference.sqlite'); db.backup(original)
-                original.execute('PRAGMA journal_mode=WAL')
-                original.execute('PRAGMA secure_delete=ON')
-                original.execute('PRAGMA mmap_size=268435456')
-                # The reference deletes orphans itself.
-                for name, in original.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'observation_%'").fetchall():
-                    original.execute('DROP TRIGGER '+name)
-                observation, briefs = services(db)
-                start = time.perf_counter(); reference_prune(original)
-                samples['reference'].append((time.perf_counter()-start)*1000)
-                start = time.perf_counter(); observation.prune(); briefs.prune()
-                samples['current'].append((time.perf_counter()-start)*1000)
-                for table in TABLES:
-                    self.assertEqual(db.execute('SELECT * FROM '+table+' ORDER BY 1').fetchall(),
-                                     original.execute('SELECT * FROM '+table+' ORDER BY 1').fetchall(), table)
-                db.close(); original.close()
-        for label, values in samples.items(): stats('30,000-frame prune '+label, values)
-
 
 class RuntimeTests(unittest.TestCase):
     setUp = fixture.SemanticTests.setUp

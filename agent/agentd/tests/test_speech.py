@@ -67,13 +67,13 @@ def upstream_lines(body, segments=2, end="complete", cues=False):
 
 
 class FakeTTS(ThreadingHTTPServer):
-    def __init__(self, segments=2, end="complete", delay=0.0, cues=False, status=200, fail=None):
+    def __init__(self, segments=2, end="complete", delay=0.0, cues=False, status=200, fail=None, hold=None):
         """fail: request number (from 0) -> 500 (refused), "drop" (the stream stops without an end), or a callable
-        that rewrites the lines sent."""
+        that rewrites the lines sent. hold: request number -> an Event that stream waits for after its first line."""
         self.segments, self.end, self.delay, self.cues, self.bodies = segments, end, delay, cues, []
         self.status, self.auth = status, []
         self.registry = {}  # /health's installed voices, "<voice>:<language>[@<profile>]" -> entry
-        self.fail = fail or {}
+        self.fail, self.hold = fail or {}, hold or {}
         self.lock = threading.Lock()
         self.active = self.max_active = 0  # requests synthesizing at once
         super().__init__(("127.0.0.1", 0), _TTSHandler)
@@ -93,7 +93,7 @@ class _TTSHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         with self.server.lock:
-            fail = self.server.fail.get(len(self.server.bodies))
+            fail, hold = self.server.fail.get(len(self.server.bodies)), self.server.hold.get(len(self.server.bodies))
             self.server.bodies.append((self.path, body))
             self.server.active += 1
             self.server.max_active = max(self.server.max_active, self.server.active)
@@ -130,6 +130,8 @@ class _TTSHandler(BaseHTTPRequestHandler):
                     leave()
                 self.wfile.write((json.dumps(line) + "\n").encode())
                 self.wfile.flush()
+                if n == 0 and hold is not None:
+                    hold.wait(10)
                 time.sleep(self.server.delay)
         except OSError:
             pass
@@ -155,6 +157,13 @@ class SpeechRelayTest(unittest.TestCase):
         self.addCleanup(tts.shutdown)
         return tts, SpeechRelay(f"http://127.0.0.1:{tts.server_port}", epoch=1792300000, character="voice_a",
                                 language="zh", token=token)
+
+    def held(self, *requests, **fake):
+        """relay() whose streams for `requests` stop after their first line until the event returned is set."""
+        release = threading.Event()
+        tts, relay = self.relay(hold=dict.fromkeys(requests, release), **fake)
+        self.addCleanup(release.set)
+        return tts, relay, release
 
     def failures(self, relay):
         seen = []
@@ -191,12 +200,12 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertEqual(relay.lines.since(0), [])
 
     def test_cut_before_begin_is_not_a_failure(self):
-        tts, relay = self.relay(delay=0.2)
+        tts, relay = self.relay()
         seen = self.failures(relay)
-        relay.speak("line-1", "一")
+        first = relay.speak("line-1", "一")
         relay.speak("line-2", "二")
         self.collect(relay, 1)
-        time.sleep(0.3)
+        self.assertTrue(relay._speeches[first].done.wait(5))
         self.assertNotIn("speech.failed", [kind for kind, _, _ in seen])
 
     def collect(self, relay, speeches, timeout=5.0):
@@ -253,9 +262,9 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertLess(len(lines), 30)
 
     def test_new_speech_supersedes_the_running_one(self):
-        _, relay = self.relay(segments=20, delay=0.05)
+        _, relay, _ = self.held(0, segments=20)
         relay.speak("line-1", "第一句")
-        time.sleep(0.3)
+        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
         relay.speak("line-2", "第二句")
         lines = self.collect(relay, 2)
         first = [l for l in lines if l["turn_id"] == "line-1"]
@@ -365,11 +374,12 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertFalse(relay.busy())
 
     def test_cancel_by_old_speech_id_leaves_the_current_one_alone(self):
-        _, relay = self.relay(segments=20, delay=0.05)
+        _, relay, release = self.held(0, 1, segments=20)
         old = relay.speak("line-1", "一")
-        time.sleep(0.2)
+        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
         relay.speak("line-2", "二")
         self.assertEqual(relay.cancel_speech(old), "ended")
+        release.set()
         lines = self.collect(relay, 2)
         self.assertEqual(lines[-1]["event"], "complete")
 
@@ -402,7 +412,7 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertEqual(lines[-1]["event"], "complete")
 
     def test_cancel_returns_once_the_end_line_is_out_so_it_precedes_the_next_begin(self):
-        _, relay = self.relay(segments=20, delay=0.05)
+        _, relay, _ = self.held(0, segments=20)
         relay.speak("line-1", "很长的一句")
         self.assertTrue(wait_for(lambda: relay.lines.since(0)))
         relay.cancel()
@@ -519,6 +529,7 @@ TRACE = "7d0c2f1e-5a3b-4c6d-8e9f-0a1b2c3d4e5f"
 class UtteranceTest(unittest.TestCase):
     """One line spoken clause by clause, one C2 stream per clause."""
     relay = SpeechRelayTest.relay
+    held = SpeechRelayTest.held
     failures = SpeechRelayTest.failures
     collect = SpeechRelayTest.collect
 
@@ -674,7 +685,7 @@ class UtteranceTest(unittest.TestCase):
     def test_clause_end_cut_lets_the_current_stream_finish_and_drops_the_queue(self):
         for how in ("by_id", "current"):
             with self.subTest(how=how):
-                tts, relay = self.relay(segments=10, delay=0.02)
+                tts, relay, release = self.held(0, segments=10)
                 utterance_id, _ = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"],
                                               interrupt_policy="clause_end")
                 self.assertTrue(wait_for(lambda: relay.lines.since(0)))
@@ -682,6 +693,7 @@ class UtteranceTest(unittest.TestCase):
                     self.assertTrue(relay.cancel_utterance(utterance_id, "client_cancel"))
                 else:
                     self.assertTrue(relay.cancel())
+                release.set()
                 lines = self.collect(relay, 1)
                 self.assertEqual(lines[-1]["event"], "complete")
                 self.assertNotIn("cancelled", [l["event"] for l in lines])
@@ -694,7 +706,7 @@ class UtteranceTest(unittest.TestCase):
         for policy, end, first_state in (("immediate", "cancelled", "cancelled"),
                                          ("clause_end", "complete", "ready")):
             with self.subTest(policy=policy):
-                tts, relay = self.relay(segments=10, delay=0.02)
+                tts, relay, release = self.held(0, segments=10)
                 old = relay.begin_utterance("line-1", interrupt_policy=policy)
                 relay.add_clause(old, "旧台词第一句，")
                 relay.add_clause(old, "旧台词第二句。")
@@ -702,6 +714,7 @@ class UtteranceTest(unittest.TestCase):
                 new = relay.begin_utterance("line-2")
                 relay.add_clause(new, "新台词的一句。")
                 relay.end_utterance(new)
+                release.set()
                 lines = self.collect(relay, 2)
                 first = [l for l in lines if l["turn_id"] == "line-1"]
                 second = [l for l in lines if l["turn_id"] == "line-2"]
@@ -729,7 +742,7 @@ class UtteranceTest(unittest.TestCase):
 
     def test_clause_end_supersede_keeps_the_streaming_clause_across_a_generation_bump(self):
         # The clause streaming now goes on to its end although turn_generation moved.
-        tts, relay = self.relay(segments=10, delay=0.02)
+        tts, relay, release = self.held(0, segments=10)
         relay.generation = 1
         old = relay.begin_utterance("line-1", generation=1, interrupt_policy="clause_end")
         relay.add_clause(old, "旧台词第一句，")
@@ -739,6 +752,7 @@ class UtteranceTest(unittest.TestCase):
         relay.generation = 2
         relay.add_clause(new, "新台词的一句。")
         relay.end_utterance(new)
+        release.set()
         lines = self.collect(relay, 2)
         first = [l for l in lines if l["turn_id"] == "line-1"]
         self.assertEqual(first[-1]["event"], "complete")
@@ -766,7 +780,7 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual(relay.interrupted(), "line-1")
 
     def test_clause_end_supersede_cuts_after_the_playing_clause_not_the_streaming_one(self):
-        tts, relay = self.relay(segments=10, delay=0.02)
+        tts, relay, _ = self.held(2, segments=10)
         relay.generation = 1
         old = relay.begin_utterance("line-1", generation=1, interrupt_policy="clause_end")
         ids = [relay.add_clause(old, text) for text in ("甲乙丙丁，", "一二三四，", "五六七八。")]

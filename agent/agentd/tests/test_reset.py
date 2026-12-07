@@ -792,18 +792,42 @@ class ResetTest(unittest.TestCase):
         self.consent(True, True)
         self.server.sync_privacy()
         episodes, _ = self.episodes_with(typed, typed=True)
-        entered, release = threading.Event(), threading.Event()
+        entered, release, waiting, seen = threading.Event(), threading.Event(), threading.Event(), []
+        turn_lock = self.server._turn_lock
 
         def cancel(*args, **kwargs):
             if not entered.is_set():
                 entered.set()
                 release.wait(10)
+
+        class TurnLock:
+            """The server's turn lock; tells the test when the turn's sync is about to wait for it."""
+            def __enter__(self):
+                if threading.current_thread() is turn:
+                    waiting.set()
+                return turn_lock.__enter__()
+
+            def __exit__(self, *exc):
+                return turn_lock.__exit__(*exc)
+
+        def sync():
+            try:
+                self.server.sync_privacy()
+                seen.append(episodes.between(0, time.time()))
+            finally:
+                waiting.set()
+        turn = threading.Thread(target=sync)
         try:
-            with patch.object(self.server.character_agent, "cancel", side_effect=cancel):
+            with patch.object(self.server.character_agent, "cancel", side_effect=cancel), \
+                    patch.object(self.server, "_turn_lock", TurnLock()):
                 self.consent(True, False)
                 self.assertTrue(entered.wait(10))
-                self.server.sync_privacy()
-                self.assertEqual(episodes.between(0, time.time()), [])
+                turn.start()
+                # The ticker stays in its cancel until the turn's sync waits for it or has returned without waiting.
+                self.assertTrue(waiting.wait(10))
+                release.set()
+                turn.join(10)
+            self.assertEqual(seen, [[]])
         finally:
             release.set()
 

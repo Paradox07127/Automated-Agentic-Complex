@@ -518,7 +518,8 @@ class SessionsTest(unittest.TestCase):
         first = self.stored_manager(path)
         session = first.create("claude", self.tmp.name, "第一问")
         self.wait(lambda: session.state == "done")
-        self.assertEqual(first.message(session.session_id, "慢"), "started")
+        # A turn that writes no line: what the restart reads is what message() stored, however late it reads.
+        self.assertEqual(first.message(session.session_id, "等"), "started")
         second = self.stored_manager(path)  # the first one never got to end the turn
         self.assertIn(session.session_id, second.sessions)
         restored = second.sessions[session.session_id]

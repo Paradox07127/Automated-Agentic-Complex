@@ -331,6 +331,7 @@ class ManagedTransportTests(unittest.TestCase):
         for session in (self.session(), ManagedAcpSession(acp, runner_path=self.runner)):
             with self.subTest(type(session).__name__):
                 self.sessions.append(session)
+                session.CLOSE_WAIT = 0.05
                 list(session.stream("hello", system_prompt="stubborn"))
                 proc = session._proc
                 start = time.monotonic()

@@ -1,4 +1,5 @@
 """Run main in an isolated process and inspect its workers at the ready boundary."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -128,10 +129,12 @@ class PluginStartupTest(unittest.TestCase):
         owners = {"workspace": "personal_agent", "discovery": "harness_bridge", "jobs": "personal_agent",
                   "observations": "screen_awareness", "observation_briefs": "daily_brief", "worklog": "daily_brief",
                   "memory_pipeline": "light_ai"}
+        with ThreadPoolExecutor(len(IDS)) as pool:
+            states = {plugin: pool.submit(self.snapshot, "--plugin-on", plugin,
+                                          *([] if plugin == "light_ai" else ["--plugin-off", "light_ai"])) for plugin in IDS}
         for plugin in IDS:
             with self.subTest(plugin=plugin):
-                flags = [] if plugin == "light_ai" else ["--plugin-off", "light_ai"]
-                state = self.snapshot("--plugin-on", plugin, *flags)
+                state = states[plugin].result()
                 self.assertEqual(state["services"], {name: owner == plugin for name, owner in owners.items()})
                 self.assertEqual(state["degraded"], [])
 

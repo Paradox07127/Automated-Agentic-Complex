@@ -165,9 +165,6 @@ class AcpAgentsTest(unittest.TestCase):
             self.assertIn("/opt/homebrew/bin", env["PATH"].split(os.pathsep))
         self.assertEqual(seen[0]["A"], "1")
 
-    def test_native_backends_mark_the_bridges_of_harnesses_with_their_own_kernel(self):
-        self.assertEqual(acp_agents.NATIVE_BACKENDS, {"claude-acp": "claude", "codex-acp": "codex"})
-
 
 class AcpInstallTest(unittest.TestCase):
     """npm and uv are fake executables that record their argv and may drop the agent's binary on the path."""

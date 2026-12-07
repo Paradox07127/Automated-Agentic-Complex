@@ -504,6 +504,7 @@ class OwnComputerWiringTest(unittest.TestCase):
     def busy_session(self):
         session = OwnSession("codex", self.tmp.name, "desktop task", "workspace_write")
         session.busy, session.run, session.backend = True, SessionRun(), Mock()
+        session.run.started.set()  # its send has settled, as for a turn the backend runs; close() waits for that
         self.manager.sessions[session.session_id] = session
         return session
 

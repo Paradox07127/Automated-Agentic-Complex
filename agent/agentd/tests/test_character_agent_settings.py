@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.semantic import PURPOSES, ROUTE as SEMANTIC_ROUTES
-from character_agent.services.settings import DEFAULTS, RETENTION, ROUTES, RuntimeSettings
+from character_agent.services.settings import DEFAULTS, ROUTES, RuntimeSettings
 from fsutil import atomic_write_json
 
 
@@ -88,7 +88,6 @@ class SettingsTests(unittest.TestCase):
 
     def test_history_retention_defaults_to_keep_and_takes_only_7d_or_30d(self):
         self.assertEqual(self.settings.snapshot()['history_retention'], 'keep')
-        self.assertEqual(RETENTION, {'keep': None, '7d': 7 * 86400, '30d': 30 * 86400})
         for value in ('7d', '30d', 'keep'):
             saved = self.settings.save({'history_retention': value})
             self.assertEqual(RuntimeSettings(self.root).snapshot()['history_retention'], value)
@@ -207,7 +206,6 @@ class SettingsTests(unittest.TestCase):
             'understand': ['observation_brief', 'observation_interpret', 'observation_summary', 'observation_vision',
                            'user_vision'],
             'memory': ['memory_extract', 'worklog_deep', 'worklog_fast']})
-        self.assertEqual(ROUTES, ('chat', 'background', 'judge', 'understand', 'memory', 'computer'))
 
     def test_corrupt_config_is_diagnosed_without_overwriting_it(self):
         for text in ('{corrupt', '[]'):

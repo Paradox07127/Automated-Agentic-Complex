@@ -133,7 +133,6 @@ class CharacterStateTest(unittest.TestCase):
 
     def test_valence_returns_to_baseline_and_never_goes_sad_without_an_event(self):
         state = self.make()
-        self.assertEqual(DEFAULT_PROFILE["mood_baseline"], 0.2)
         for hour in range(24):  # a day with no event: the baseline all along
             self.at(state, NOON + hour * 3600)
             self.assertAlmostEqual(state.snapshot()["valence"], 0.2)

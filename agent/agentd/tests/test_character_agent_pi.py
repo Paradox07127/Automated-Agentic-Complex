@@ -274,6 +274,16 @@ sdk.AgentSession.prototype.prompt = async function (...args) {
 await import(RUNNER_URL);
 """
 
+# pi_runner.mjs whose Pi retries a failed model call at once; every other retry setting stays as the runner leaves it.
+QUICK_RETRY_RUNNER = """
+const sdk = await import(SDK_URL);
+const inMemory = sdk.SettingsManager.inMemory;
+sdk.SettingsManager.inMemory = function (settings = {}, ...rest) {
+  return inMemory.call(this, { ...settings, retry: { ...settings.retry, baseDelayMs: 0 } }, ...rest);
+};
+await import(RUNNER_URL);
+"""
+
 NODE, RUNTIME = resolve_pi_runtime()
 HAS_SDK = Path(NODE).is_file() and (Path(RUNTIME) / 'node_modules/@earendil-works/pi-coding-agent/package.json').is_file()
 
@@ -294,11 +304,18 @@ class PiSDKTests(unittest.TestCase):
     def model(self, *args, **kwargs):
         model = FixtureModel(*args, **kwargs); self.resources.append(model); return model
 
-    def session(self, model_server=None, definitions=None, handler=None, **changes):
+    def session(self, model_server=None, definitions=None, handler=None, runner_path=None, **changes):
         config = PiConfig(self.root / 'private', 'endfield-fixture', 'fixture', node=NODE, runtime_dir=RUNTIME,
                           auth_source='none', base_url=(model_server.url if model_server else 'http://127.0.0.1:1/v1'))
-        session = ManagedPiSession(replace(config, **changes), definitions, handler)
+        session = ManagedPiSession(replace(config, **changes), definitions, handler, runner_path=runner_path)
         self.resources.append(session); return session
+
+    def quick_retry_runner(self):
+        runner = self.root / 'quick_retry_runner.mjs'
+        sdk = Path(RUNTIME) / 'node_modules/@earendil-works/pi-coding-agent/dist/index.js'
+        runner.write_text(QUICK_RETRY_RUNNER.replace('SDK_URL', json.dumps(sdk.as_uri()))
+                          .replace('RUNNER_URL', json.dumps(RUNNER.as_uri())), encoding='utf-8')
+        return runner
 
     def run_session(self, session, prompt='Make a useful report.', **kwargs):
         return list(session.stream(prompt, system_prompt='You are Mira, a concise personal companion.', run_id='run-1', **kwargs))
@@ -681,7 +698,8 @@ class PiSDKTests(unittest.TestCase):
                  (401, 'Incorrect API key provided.', 'auth_expired'))
         for status, message, code in cases:
             with self.subTest(status=status):
-                result = self.run_session(self.session(self.model(status=status, error_message=message)))[-1]
+                model = self.model(status=status, error_message=message)
+                result = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))[-1]
                 self.assertEqual((result['success'], result['error'], result['failure']['code']), (False, 'model_error', code))
                 self.assertNotIn(message, json.dumps(result))
 
@@ -767,7 +785,7 @@ class PiSDKTests(unittest.TestCase):
 
     def test_model_error_is_retried_with_the_sdk_defaults(self):
         model = self.model([{'status': 503}, 'Recovered.'])
-        events = self.run_session(self.session(model))
+        events = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))
         self.assertTrue(events[-1]['success'], events[-1])
         self.assertEqual(len(model.requests), 2)
 

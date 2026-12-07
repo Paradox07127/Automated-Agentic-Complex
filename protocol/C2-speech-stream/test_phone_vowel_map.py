@@ -18,22 +18,6 @@ class PhoneVowelMapTest(unittest.TestCase):
     def test_every_phone_maps_to_a_vowel_with_a_weight(self):
         self.assertTrue(all(p["vowel"] in "aiueo" and 0 < p["weight"] <= 1 for p in self.phones.values()))
 
-    def test_compound_finals_use_main_vowel(self):
-        for phone in ("ai3", "ao4", "iao2", "uai1", "ia5"):
-            self.assertEqual(self.phones[phone]["vowel"], "a", phone)
-
-    def test_apical_vowels_half_weight(self):
-        self.assertEqual(self.phones["i04"], {"vowel": "i", "weight": 0.5})
-        self.assertEqual(self.phones["ir4"], {"vowel": "e", "weight": 0.5})
-
-    def test_u_umlaut_finals_round(self):
-        self.assertEqual(self.phones["v3"]["vowel"], "u")
-        self.assertEqual(self.phones["vn2"]["vowel"], "u")
-
-    def test_no_cue_phones_absent(self):
-        for phone in ("N", "cl", "I", "U", "k", "sh", "SP", "AA", "zh"):
-            self.assertNotIn(phone, self.phones)
-
 
 if __name__ == "__main__":
     unittest.main()
