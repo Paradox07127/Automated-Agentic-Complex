@@ -39,6 +39,7 @@
 - [回复语言](talk/reply-language.md)
 - [提醒](talk/reminders.md)
 - [记忆页：看她记住了什么](talk/memory.md)
+- [陪你专注](talk/focus.md)
 
 ## 角色与外观
 

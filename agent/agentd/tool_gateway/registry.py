@@ -62,7 +62,9 @@ BUILTIN = {
         ("reminder_update", "write", "run_actions", False), ("goals_list", "read", "none", False),
         ("goal_create", "write", "run_actions", False), ("goal_update", "write", "run_actions", False),
         ("background_start", "write", "run_actions", False), ("background_status", "read", "none", False),
-        ("background_cancel", "write", "run_actions", False), ("task_continue", "write", "run_actions", False)]),
+        ("background_cancel", "write", "run_actions", False), ("task_continue", "write", "run_actions", False),
+        ("focus_start", "write", "run_actions", False), ("focus_stop", "write", "run_actions", False)]),
+    **_family("orchestration", ("actions", "read_only"), _FOREGROUND, [("focus_status", "read", "none", False)]),
     **_family("interaction", ("actions", "background"), _WORK, [("ask_user", "read", "none", False)]),
     # web_fetch asks once per host in a run (policy.web).
     **_family("web", ("actions", "read_only", "background"), _WORK, [

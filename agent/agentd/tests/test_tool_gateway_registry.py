@@ -16,7 +16,8 @@ import test_character_agent_integration as integration  # noqa: E402
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act', 'desktop_verify', 'desktop_cancel']
 EMBODIED = ['avatar_face', 'avatar_facing_status', 'avatar_motions_list', 'avatar_motion', 'avatar_outfits_list', 'avatar_outfit']
 ORCHESTRATION = ['reminders_list', 'reminder_create', 'reminder_update', 'dispatch_session', 'dispatch_status', 'schedule_propose', 'schedules_list', 'schedule_update', 'settings_read', 'settings_update', 'goals_list', 'goal_create', 'goal_update',
-                 'background_start', 'background_status', 'background_cancel', 'task_continue']
+                 'background_start', 'background_status', 'background_cancel', 'task_continue',
+                 'focus_start', 'focus_status', 'focus_stop']
 
 
 class RegistryOfferTests(integration.IntegrationFixture):

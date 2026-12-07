@@ -43,12 +43,15 @@ class OrchestrationTurn:
         self.spawned = []
         from character_agent.services.reminders import ReminderTurn
         self.reminders = ReminderTurn(controller, text, source_run_id)
+        from character_agent.services.focus_tool import FocusTurn
+        self.focus = FocusTurn(controller)
         from character_agent.services.dispatch_tool import DispatchTurn
         self.dispatch = DispatchTurn(controller, text if utterance is None else utterance, source_run_id, character_id)
 
     def open(self, current):
         self.current = current
         self.reminders.open(current)
+        self.focus.open(current)
         self.dispatch.open(current)
 
     def tool_definitions(self):
@@ -62,6 +65,7 @@ class OrchestrationTurn:
         ident = {'type': 'string', 'minLength': 1, 'maxLength': 128}
         page = {'offset': {'type': 'integer', 'minimum': 0, 'maximum': 90}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 10}}
         from character_agent.services.reminders import ReminderTurn
+        from character_agent.services.focus_tool import FocusTurn
         from character_agent.services.dispatch_tool import DispatchTurn
         from observation.privacy import PAUSE_MAX
         from brain import language
@@ -96,7 +100,7 @@ class OrchestrationTurn:
                  'with the values allowed. Other settings are not readable or changeable here.'),
             tool('settings_update', 'Change one or more of the settings settings_read returns when the user asks; give only those to change. '
                  'Applies directly and returns the new settings.', settings)]
-        base = [*ReminderTurn.tool_definitions(), *(DispatchTurn.tool_definitions() if dispatch else [])]
+        base = [*ReminderTurn.tool_definitions(), *FocusTurn.tool_definitions(), *(DispatchTurn.tool_definitions() if dispatch else [])]
         if not jobs:
             return [*base, *settings_tools]
         return [*base,
@@ -159,6 +163,8 @@ class OrchestrationTurn:
     def call(self, name, args, tool_call_id=None):
         if name in {t['name'] for t in self.reminders.tool_definitions()}:
             value = self.reminders.call(name, args, tool_call_id)
+        elif name in {t['name'] for t in self.focus.tool_definitions()}:
+            value = self.focus.call(name, args, tool_call_id)
         elif name in {t['name'] for t in self.dispatch.tool_definitions()}:
             value = self.dispatch.call(name, args, tool_call_id)
         else:
