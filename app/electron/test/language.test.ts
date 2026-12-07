@@ -12,6 +12,8 @@ import { appMenu } from '../src/main/menus/app.ts';
 import type { MenuItem } from '../src/main/menus/items.ts';
 import { trayMenu } from '../src/main/menus/tray.ts';
 import { ControlError } from '../src/common/computer-control.ts';
+import { PageSession, type StreamEvent } from '../src/common/page.ts';
+import { unmaskedDeep } from '../src/common/masks.ts';
 import { PLUGIN_IDS, type Plugins } from '../src/common/plugins.ts';
 
 const deepTitles = (menu: MenuItem[]): string[] =>
@@ -94,4 +96,21 @@ test('a desktop tool refusal reads Chinese to the agent and the display language
   assert.equal(e.shown(), 'Needs its own permission: control');
   await i18n.changeLanguage('ja');
   assert.equal(new ControlError('disabled', 'disabled').shown(), 'PC操作はオフです');
+});
+
+test('redaction markers in agentd replies and pushed events read in the display language; zh-Hans keeps the data', async (t) => {
+  t.after(() => i18n.changeLanguage('zh-Hans'));
+  const body = { reply: '号码是 [已遮蔽:电话]，邮箱 [已遮蔽:邮箱]', rows: [{ text: 'token=[凭据已遮蔽]' }], n: 3 };
+  assert.deepEqual(unmaskedDeep(body), body);
+  const pushed: (StreamEvent | null)[] = [];
+  const page = new PageSession((_id, _stream, _kind, payload) => pushed.push(payload));
+  let emit: (e: StreamEvent) => void = () => {};
+  page.subscribe(0, 'feed', 1, { subscribe: (_after, onEvent) => ((emit = onEvent), () => {}) }, null);
+  await i18n.changeLanguage('en');
+  assert.deepEqual(unmaskedDeep(body), { reply: '号码是 [hidden: phone]，邮箱 [hidden: email]', rows: [{ text: 'token=[hidden: credential]' }], n: 3 });
+  // agentd's JSON escapes non-ASCII text; the event is read as JSON, not as its raw text.
+  emit({ event: 'line', id: '7', data: JSON.stringify({ text: '[已遮蔽:密钥]' }).replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`) });
+  assert.deepEqual(JSON.parse(pushed[0]!.data), { text: '[hidden: key]' });
+  await i18n.changeLanguage('ja');
+  assert.equal((unmaskedDeep('[已遮蔽:银行卡]') as string), '[非表示:カード番号]');
 });

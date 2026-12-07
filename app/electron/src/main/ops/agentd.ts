@@ -3,6 +3,7 @@ import { agentdError, checkRequest, HandleRequired, rejected, RouteTable, swapHa
 import { asObject } from '../../common/json.ts';
 import type { Interaction } from '../../common/stack-cards.ts';
 import { type Approval, answerQuestion, approvalQuestion } from '../../common/stack-source.ts';
+import { unmaskedDeep } from '../../common/masks.ts';
 import { markNow } from '../../common/turn-marks.ts';
 import { type AgentdClient, NotSentError } from '../agentd/client.ts';
 import type { Ops, OpsContext } from './context.ts';
@@ -109,7 +110,7 @@ export function agentdOps(ctx: OpsContext): Ops {
         ctx.turnMarks?.acceptedBody(status, asObject(json),
           submittedAt);
       }
-      const reply: Record<string, unknown> = { status, body: json };
+      const reply: Record<string, unknown> = { status, body: unmaskedDeep(json) };
       if (status < 200 || status >= 300) reply.error = agentdError(status, json);
       return reply;
     },

@@ -247,5 +247,19 @@
     "accepted": "Accepted this version",
     "rejected": "Rejected",
     "rejectedNote": "Rejected: {{note}}"
+  },
+  "mask": {
+    "privateKey": "[hidden: private key]",
+    "secret": "[hidden: key]",
+    "email": "[hidden: email]",
+    "phone": "[hidden: phone]",
+    "idCard": "[hidden: ID number]",
+    "ssn": "[hidden: SSN]",
+    "card": "[hidden: card number]",
+    "shellCredential": "[hidden: credential]",
+    "shellValue": "[hidden]",
+    "shellSecret": "[hidden: key]",
+    "shellEmail": "[hidden: email]",
+    "shellPhone": "[hidden: phone]"
   }
 }

@@ -243,5 +243,19 @@
     "accepted": "このバージョンを承認しました",
     "rejected": "差し戻し済み",
     "rejectedNote": "差し戻し済み：{{note}}"
+  },
+  "mask": {
+    "privateKey": "[非表示:秘密鍵]",
+    "secret": "[非表示:キー]",
+    "email": "[非表示:メール]",
+    "phone": "[非表示:電話番号]",
+    "idCard": "[非表示:身分証番号]",
+    "ssn": "[非表示:社会保障番号]",
+    "card": "[非表示:カード番号]",
+    "shellCredential": "[非表示:認証情報]",
+    "shellValue": "[非表示]",
+    "shellSecret": "[非表示:キー]",
+    "shellEmail": "[非表示:メール]",
+    "shellPhone": "[非表示:電話番号]"
   }
 }
