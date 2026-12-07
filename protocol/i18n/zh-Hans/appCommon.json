@@ -47,7 +47,8 @@
       "noChallenge": "请先让会话请求指定窗口，再选择权限。",
       "waiting_other": "请明确选择此窗口可用的权限；不选择就不会读取或操作。执行操作：允许在此窗口内操作最多 {{count}} 次（{{minutes}} 分钟内）。",
       "disabled": "设置 › 能力 中启用电脑操作；每个窗口仍需单独授权。"
-    }
+    },
+    "defaultAction": "只有你启用后，才会查看或操作指定窗口。"
   },
   "desktopAction": {
     "quickInputArgs": "quickInput 的参数应是 {scopeId, files}",

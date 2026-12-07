@@ -49,7 +49,8 @@
       "waiting_one": "Choose what’s allowed in this window; nothing is read or operated until you do. Perform Actions: up to {{count}} action in this window (within {{minutes}} min).",
       "waiting_other": "Choose what’s allowed in this window; nothing is read or operated until you do. Perform Actions: up to {{count}} actions in this window (within {{minutes}} min).",
       "disabled": "Turn on Computer Control in Settings › Abilities; each window still needs its own permission."
-    }
+    },
+    "defaultAction": "It views or operates the chosen window only after you turn it on."
   },
   "desktopAction": {
     "quickInputArgs": "quickInput takes {scopeId, files}",

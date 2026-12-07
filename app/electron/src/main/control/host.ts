@@ -7,7 +7,7 @@ import type { ShellPlatform } from '../../common/config.ts';
 import {
   ACTION_GAP_SECONDS, ACTIONS, actParams, appRefusal, canRequest, chooseApp, type ComputerUsePanelState, type ComputerUsePhase,
   computerUseState, CONSENT, ControlConsent, ControlError, ControlInterruption, type ControlPermission, type ControlRequest,
-  type ControlResponse, type ControlTarget, DEFAULT_ACTION, decodeApps, decodeRequest, displayState, DRIVER, errorResponse, grantState,
+  type ControlResponse, type ControlTarget, decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, grantState,
   helperFailure, initialPanelState, MESSAGES, observedElements, okResponse, PERMISSION_TITLES, PERMISSIONS, PID_MAX, requestedInteger,
   sameFrame, sameTarget, targetJSON, titleRefusal, validSession, WAIT_SECONDS, WINDOW_ID_MAX,
 } from '../../common/computer-control.ts';
@@ -71,7 +71,7 @@ export class ControlHost {
   private system: { ax: boolean | null; screen: boolean | null } = { ax: null, screen: null };
   private names = new Map<number, string | null>();
   private panel: ComputerUsePanelState = initialPanelState();
-  private shown: { phase: ComputerUsePhase; action: string } = { phase: 'ready', action: DEFAULT_ACTION };
+  private shown: { phase: ComputerUsePhase; action: string } = { phase: 'ready', action: defaultAction() };
   private expiryRefresh = 0;
   private cancelExpiry: (() => void) | null = null;
   private stopped = false;
@@ -328,7 +328,7 @@ export class ControlHost {
           this.active = false;
         }
         if (this.shown.phase === 'completed' || this.shown.phase === 'failed') this.publish(this.shown.phase, this.shown.action, false);
-        else this.publish('ready', DEFAULT_ACTION, false);
+        else this.publish('ready', defaultAction(), false);
         this.notify();
         return okResponse(id, { released });
       });

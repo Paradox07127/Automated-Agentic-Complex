@@ -47,7 +47,8 @@
       "noChallenge": "先にセッションからウィンドウを指定してリクエストしてから、権限を選んでください。",
       "waiting_other": "このウィンドウで許可する権限を選んでください。選ばない限り読み取りも操作もしません。操作の実行：このウィンドウ内で最大 {{count}} 回（{{minutes}} 分以内）。",
       "disabled": "設定 › 機能 でPC操作をオンにしてください。ウィンドウごとに個別の許可が必要です。"
-    }
+    },
+    "defaultAction": "有効にした後にだけ、指定したウィンドウを確認・操作します。"
   },
   "desktopAction": {
     "quickInputArgs": "quickInput の引数は {scopeId, files} です",

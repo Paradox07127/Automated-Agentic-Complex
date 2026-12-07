@@ -207,7 +207,7 @@ export type ComputerUsePhase = 'disabled' | 'ready' | 'waitingPermission' | 'obs
   | 'completed' | 'failed';
 export type GrantState = 'off' | 'allowed' | 'systemPermissionRequired' | 'unavailable';
 
-export const DEFAULT_ACTION = '只有你启用后，才会查看或操作指定窗口。';
+export const defaultAction = () => i18n.t('appCommon:computerControl.defaultAction');
 
 export interface ComputerUsePanelState {
   phase: ComputerUsePhase;
@@ -223,7 +223,7 @@ export interface ComputerUsePanelState {
 }
 
 export function initialPanelState(): ComputerUsePanelState {
-  return { phase: 'disabled', targetApp: null, action: DEFAULT_ACTION, scopeChips: [], permissions: {}, pendingGrants: [],
+  return { phase: 'disabled', targetApp: null, action: defaultAction(), scopeChips: [], permissions: {}, pendingGrants: [],
     showsPermissionChoices: true, canResume: false, challenge: null };
 }
 
