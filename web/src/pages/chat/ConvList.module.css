@@ -1,13 +1,47 @@
 /* Topic column (prototype .clist / .topic): head with fold, search and new; two-line plates, the selected one a yellow block. */
 .root {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   gap: 10px;
   height: 100%;
   min-height: 0;
   min-width: 0;
   padding: 8px 10px 18px 16px;
   color: var(--ef-text-1);
+}
+
+/* Her contact line: head, name over the message count, the unread count at the right; no plate of its own. */
+.contact {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
+.root[data-fold] .contact {
+  justify-content: center;
+}
+
+.ava > span {
+  width: 32px;
+  height: 32px;
+}
+
+.contact > .col {
+  flex: 1;
+}
+
+.unread {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--ef-sp-4);
+  border-radius: 9px;
+  background: var(--ef-g-reddot);
+  color: var(--ef-g-btn-hover);
+  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 18px var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .head {

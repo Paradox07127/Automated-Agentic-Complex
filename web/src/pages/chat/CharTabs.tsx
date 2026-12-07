@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ContextMenu, pageKeysOff, Tabs, type MenuItem } from '../../ui';
+import { HeadBar } from '../../features/character/HeadBar';
+import { ContextMenu, pageKeysOff, type MenuItem } from '../../ui';
 import type { ChatCharacter } from './useChatData';
 import styles from './CharTabs.module.css';
 
@@ -23,7 +24,7 @@ export interface CharTabsProps {
   menuFor: (c: ChatCharacter) => MenuItem[];
 }
 
-/** One avatar tab per character in the header, a green dot on the one on the desktop; Q / E step through them. */
+/** The characters' heads in the header, a green dot on the one on the desktop; Q / E step through them, a right click opens her menu. */
 export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabsProps) {
   const [ctx, setCtx] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
   const [shownFor, setShownFor] = useState(selected);
@@ -50,26 +51,15 @@ export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabs
   const open = chars.find((c) => c.id === ctx?.id);
   return (
     <>
-      <Tabs
+      <HeadBar
         label="角色"
-        variant="avatar"
-        keys={false}
-        value={selected ?? ''}
-        onChange={onPick}
-        onTabContextMenu={(id, at) => setCtx({ id, at })}
-        tabs={chars.map((c) => {
+        tabs
+        viewed={selected}
+        onPick={onPick}
+        onMenu={(id, at) => setCtx({ id, at })}
+        heads={chars.map((c) => {
           const desk = c.id === present;
-          return {
-            id: c.id,
-            label: c.name,
-            ariaLabel: desk ? `${c.name}，在桌面` : c.name,
-            avatar: (
-              <span className={styles.ava}>
-                <Face c={c} />
-                {desk && <span className={styles.desk} />}
-              </span>
-            ),
-          };
+          return { id: c.id, name: c.name, head: c.head, using: desk, ariaLabel: desk ? `${c.name}，在桌面` : c.name };
         })}
       />
       <ContextMenu label={open?.name ?? ''} items={open ? menuFor(open) : []} at={open ? (ctx?.at ?? null) : null} onClose={() => setCtx(null)} />

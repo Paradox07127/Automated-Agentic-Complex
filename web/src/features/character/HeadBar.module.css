@@ -1,0 +1,157 @@
+/* The heads row in the middle of the shell's top bar: round heads only, the viewed one lit with a thin ring, the one on the desktop with a green dot. */
+
+/* The bar's tab plate, holding the heads in place of tabs: no tab band and no fixed fades; the row fades only the ends it cuts. */
+:global([data-slot='tabs']):has(> .heads) {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+}
+
+/* Narrow enough to leave the bar's crumb and right-hand keys their room at any window width. The 50 px bar holds a 44 px head and 3 px above and below for its ring. */
+.heads {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  max-width: min(600px, calc(100vw - 600px));
+  height: 50px;
+  padding: 3px var(--ef-sp-6);
+  overflow: auto hidden;
+  scrollbar-width: none;
+  -webkit-app-region: no-drag;
+}
+
+.heads[data-fade='start'] {
+  -webkit-mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px);
+  mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px);
+}
+
+.heads[data-fade='end'] {
+  -webkit-mask: linear-gradient(90deg, var(--ef-hud-shade) calc(100% - 24px), transparent);
+  mask: linear-gradient(90deg, var(--ef-hud-shade) calc(100% - 24px), transparent);
+}
+
+.heads[data-fade='both'] {
+  -webkit-mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px calc(100% - 24px), transparent);
+  mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px calc(100% - 24px), transparent);
+}
+
+.head {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.head[disabled] {
+  cursor: default;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ef-surface-3);
+  color: var(--ef-text-2);
+  opacity: 0.55;
+  transition: opacity 0.12s var(--ef-ease-mech);
+}
+
+.head:hover:not([disabled]) .face,
+.head[data-viewed] .face {
+  opacity: 1;
+}
+
+/* The viewed head: a thin ring just outside it. */
+.head[data-viewed] {
+  box-shadow: 0 0 0 2px var(--ef-accent);
+}
+
+.face :global([data-stub='CharacterArt']) {
+  width: 100%;
+  height: 100%;
+}
+
+.face :global([data-stub='CharacterArt'])::before,
+.face :global([data-stub='CharacterArt'])::after {
+  display: none;
+}
+
+.face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: none;
+}
+
+/* A damaged package: the head greyed, an orange 「!」 on its lower right. */
+.head[data-bad] .face {
+  filter: grayscale(1);
+}
+
+.bad {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ef-g-reddot);
+  color: var(--ef-g-btn-hover);
+  font: var(--ef-fw-wide) var(--ef-fs-eyebrow) / 14px var(--ef-font-sans);
+  text-align: center;
+}
+
+/* In use (on the desktop): a green dot sitting on the circle's upper right edge, cut from the bar by a dark rim. */
+.dot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ef-success-green);
+  box-shadow: 0 0 0 2px var(--ef-canvas);
+}
+
+/* Target of a switch in progress: a thin ring turning round the head. */
+.spin {
+  position: absolute;
+  inset: -3px;
+  border: 2px solid transparent;
+  border-top-color: var(--ef-accent);
+  border-right-color: var(--ef-accent);
+  border-radius: 50%;
+  animation: head-spin 0.9s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes head-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.head:focus-visible {
+  outline: 2px solid var(--ef-text-1);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion]) .spin {
+  animation: none;
+}

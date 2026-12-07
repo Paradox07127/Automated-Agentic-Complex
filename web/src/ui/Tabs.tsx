@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { gameClips } from '../design/gameClips.generated';
 import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
@@ -10,7 +10,7 @@ import stepStyles from './TabsSteps.module.css';
 
 /**
  * 页内二级页签：未选灰字，选中项是白色点纹板加两侧光晕、深色字；计数写成「待处理 [3]」；Q / E 键帽常显在页签条两端，←→ Home End 切换。
- * 给了 icon 的页签和 avatar、steps 两个变体都是顶栏的图标格：格 50 高，选中黄块 76×56 下垂 6 px。
+ * 给了 icon 的页签和 steps 变体都是顶栏的图标格：格 50 高，选中黄块 76×56 下垂 6 px。
  */
 export interface TabsProps {
   /** 页签；计数读不到时给 'error'，写成警告色的「读不到」；给了 icon 的页签图标在上、名字写在图标下 */
@@ -25,8 +25,6 @@ export interface TabsProps {
     draft?: boolean;
     /** 这一格开始新的一组：前面留宽间隔，画一条更长更实的分隔线 */
     gap?: boolean;
-    /** avatar 变体：图标位上的头像 */
-    avatar?: ReactNode;
     /** steps 变体：右上菱形，完成 / 未到 / 要处理 / 跳过 */
     step?: TabStep;
     /** 读屏名称，默认 label */
@@ -34,8 +32,8 @@ export interface TabsProps {
     /** 页面导览指向这一格时的锚点（data-guide） */
     guide?: string | undefined;
   }>;
-  /** avatar：角色头像格（对话页）；steps：步骤格（首次设置） */
-  variant?: 'avatar' | 'steps';
+  /** steps：步骤格（首次设置） */
+  variant?: 'steps';
 
   /** 当前页签 id */
   value: string;
@@ -47,8 +45,6 @@ export interface TabsProps {
   loop?: boolean;
   /** 切换 */
   onChange?: (id: string) => void;
-  /** 右键一个页签 */
-  onTabContextMenu?: (id: string, at: { x: number; y: number }) => void;
 }
 
 export type TabStep = 'done' | 'todo' | 'mark' | 'skip';
@@ -58,7 +54,7 @@ const STEP_WORD: Record<TabStep, string> = { done: '完成', todo: '未到', mar
 /** tabSelectOut: the tab just left folds its plate for this long. */
 const LEAVE_MS = 333;
 
-export function Tabs({ tabs, value, label, keys = true, loop = true, variant, onChange, onTabContextMenu }: TabsProps) {
+export function Tabs({ tabs, value, label, keys = true, loop = true, variant, onChange }: TabsProps) {
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const sel = tabs.findIndex((t) => t.id === current);
@@ -156,19 +152,12 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
             data-guide={t.guide}
             title={cell ? t.label : undefined}
             onClick={() => go(i, false)}
-            onContextMenu={
-              onTabContextMenu &&
-              ((e) => {
-                e.preventDefault();
-                onTabContextMenu(t.id, { x: e.clientX, y: e.clientY });
-              })
-            }
           >
             {cell && (
               <>
                 <span className={styles.slc} data-g={i === sel ? 'slc' : 'flash'} aria-hidden="true" />
                 <span className={styles.ic} data-g={i === sel ? 'slcIcon' : 'icon'} title={why}>
-                  {variant === 'avatar' ? t.avatar : t.icon && <Icon name={t.icon} size={20} />}
+                  {t.icon && <Icon name={t.icon} size={20} />}
                 </span>
               </>
             )}
@@ -221,7 +210,6 @@ export const TabsDemos: Array<{ name: string; props: TabsProps }> = [
       ],
     },
   },
-  { name: 'avatar', props: { label: '角色', value: 'si', keys: false, variant: 'avatar', tabs: [{ id: 'si', label: '示例乙', avatar: <DemoFace /> }, { id: 'jia', label: '示例甲', avatar: <DemoFace /> }, { id: 'bing', label: '示例丙', avatar: <DemoFace /> }] } },
   {
     name: 'steps',
     props: {
@@ -238,7 +226,3 @@ export const TabsDemos: Array<{ name: string; props: TabsProps }> = [
     },
   },
 ];
-
-function DemoFace() {
-  return <span className={styles.demoFace} aria-hidden="true" />;
-}

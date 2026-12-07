@@ -1,7 +1,9 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { formatClock, type Conversation } from '../../domain';
 import { Btn, ContextMenu, Field, Icon, IconBtn, SearchField, type IconName, type MenuItem } from '../../ui';
+import { Face } from './CharTabs';
 import { CellsIn } from './motion';
+import { useUnread, type ChatCharacter } from './useChatData';
 import styles from './ConvList.module.css';
 
 /** agentd takes a title of 1–80 characters (history.py Conversations title()). */
@@ -12,6 +14,8 @@ const BUSY_NEW = '角色执行中，结束后可新建';
 export interface ConvListProps {
   /** Her name: the topics' group label. */
   who: string;
+  /** Her contact line atop the column; none while she is not in the roster. */
+  contact: ChatCharacter | null;
   /** Not archived, pinned first then newest. */
   conversations: Conversation[];
   archived: Conversation[];
@@ -111,7 +115,33 @@ function Row({ c, on, now, icon, editing, onOpen, onMenu, onKey, onDone }: {
   );
 }
 
-/** Her topics: head (fold, search, new), pinned first, 新话题, then 已归档 N; right click manages a row. */
+/** Her contact line: head, name, her topics' message count and an orange count of the unread ones; folded, the head alone. */
+function Contact({ c, turns, folded }: { c: ChatCharacter; turns: number; folded: boolean }) {
+  const unread = useUnread(c.id, turns);
+  const count = `${turns} 条消息`;
+  return (
+    <div className={styles.contact} data-contact={c.id} title={folded ? `${c.name}，${count}` : undefined}>
+      <span className={styles.ava}>
+        <Face c={c} />
+      </span>
+      {!folded && (
+        <>
+          <span className={styles.col}>
+            <span className={styles.title}>{c.name}</span>
+            <span className={styles.pv}>{count}</span>
+          </span>
+          {unread > 0 && (
+            <span className={styles.unread} data-unread={unread} role="img" aria-label={`${unread} 条未读`}>
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Her topics: her contact line, head (fold, search, new), pinned first, 新话题, then 已归档 N; right click manages a row. */
 export function ConvList(p: ConvListProps) {
   const { conversations, archived, selected, busy, now, folded } = p;
   const [q, setQ] = useState('');
@@ -163,6 +193,7 @@ export function ConvList(p: ConvListProps) {
   );
   return (
     <nav ref={root} className={styles.root} aria-label="话题" data-fold={folded || undefined}>
+      {p.contact && <Contact c={p.contact} turns={conversations.reduce((n, c) => n + c.turn_count, 0)} folded={folded} />}
       <div className={styles.head}>
         <IconBtn icon="g-fold" size="sm" label={folded ? '展开左栏' : '折叠左栏'} onClick={p.onFold} />
         {!folded && <SearchField value={q} label="搜索话题" placeholder="搜索话题" onChange={setQ} />}

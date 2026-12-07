@@ -346,20 +346,6 @@
   background: var(--ef-tabpc-sel-icon);
 }
 
-/* Avatar cells (the chat page's characters): the head in the icon's place, its name under it. */
-.tabs[data-variant='avatar'] .ic {
-  width: 26px;
-  height: 26px;
-}
-
-/* A long name ends in an ellipsis; the cell's title holds it whole. */
-.tabs[data-variant='avatar'] .name {
-  display: block;
-  max-width: 8em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Step cells: a diamond at the top right, white done, hollow not reached, orange needs you, dashed skipped. */
 .step {
   position: absolute;
@@ -397,12 +383,4 @@
 
 .tab[aria-selected='true'] > .step[data-step='done'] {
   background: var(--ef-tabpc-sel-icon);
-}
-
-.demoFace {
-  display: block;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 30%, var(--ef-text-2), var(--ef-surface-3) 80%);
 }

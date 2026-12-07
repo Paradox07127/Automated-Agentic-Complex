@@ -12,6 +12,7 @@ const conv = (id: string, title: string, over: Partial<Conversation> = {}): Conv
 
 const props = (over: Partial<ConvListProps> = {}): ConvListProps => ({
   who: '示例乙',
+  contact: null,
   conversations: [conv('a', '周报整理', { active: true }), conv('b', '十月开销')],
   archived: [conv('z', '旧版协议的问题', { archived: true })],
   selected: 'a',

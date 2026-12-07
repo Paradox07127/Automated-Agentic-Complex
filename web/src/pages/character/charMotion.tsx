@@ -2,7 +2,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { gameClips } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
-import styles from './charMotion.module.css';
 
 /** `?still=1` from the URL: the shell marks html.still only after the page's first effects ran. */
 export const still = () => /[?&]still=1(&|$)/.test(window.location.hash);
@@ -23,16 +22,4 @@ export function useSwitchFade(mid: RefObject<HTMLElement | null>, current: strin
     last.current = current;
     void clip.play();
   }, [current, clip]);
-}
-
-/** charHeadSelect in the current roster card: the yellow bar spreads and the selection glow rises behind the head. */
-export function HeadPick() {
-  const ref = useRef<HTMLSpanElement>(null);
-  useGameClip(gameClips.charHeadSelect, ref, { autoplay: !still() });
-  return (
-    <span ref={ref} className={styles.pick} aria-hidden="true">
-      <i className={styles.pickSel} data-g="sel" />
-      <i className={styles.pickBar} data-g="bg" />
-    </span>
-  );
 }

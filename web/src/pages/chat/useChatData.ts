@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { AgentdCallError, get, seg } from '../../bridge/agentd';
@@ -279,6 +279,38 @@ export function useCharacters() {
       names: Object.fromEntries(list.map((c) => [c.id, c.name])) as Record<string, string>,
     }),
   });
+}
+
+const seenKey = (id: string) => `ef.chat.seenTurns.${id}`;
+
+/** Her turns that came since the user last left her chat: `turns` (her unarchived topics' turn counts) less the count kept in
+ *  localStorage then. Calling it means she is the one open. The count holds while the user looks and is kept as they leave her
+ *  (another character, another page, the window hidden); none is unread on her first visit. */
+export function useUnread(id: string, turns: number): number {
+  const latest = useRef(turns);
+  // Set after commit: leaving her keeps her count, not the next character's.
+  useEffect(() => {
+    latest.current = turns;
+  });
+  const [visit, setVisit] = useState(0);
+  const seen = useMemo(() => {
+    const kept = localStorage.getItem(seenKey(id));
+    return kept === null ? null : Number(kept) || 0;
+    // A new visit reads the kept count again.
+  }, [id, visit]);
+  useEffect(() => {
+    const keep = () => localStorage.setItem(seenKey(id), String(latest.current));
+    const shown = () => {
+      if (document.visibilityState === 'hidden') keep();
+      else setVisit((v) => v + 1);
+    };
+    document.addEventListener('visibilitychange', shown);
+    return () => {
+      document.removeEventListener('visibilitychange', shown);
+      keep();
+    };
+  }, [id]);
+  return seen === null ? 0 : Math.max(0, turns - seen);
 }
 
 /** `/state` character: the one on the desktop, whom agentd answers as; the avatar's pushed state keeps it current. */

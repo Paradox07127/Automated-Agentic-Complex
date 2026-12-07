@@ -110,10 +110,6 @@
    "sha256": "1b3b00faaa69c1ae62be898ef531d710f73fa0ba6a2f71fb08b2de13ad709937"
   },
   {
-   "file": "pages/character/char-head-selected-side.png",
-   "sha256": "37839db4e742d1222b1ecfe28c6ddb0eb13b09727a8491150ff11e10de374f0c"
-  },
-  {
    "file": "pages/chat/sns-empty-mask.png",
    "sha256": "614650de2086c838e24612349d15d45158317c20065528bc10b8f839302945bc"
   },

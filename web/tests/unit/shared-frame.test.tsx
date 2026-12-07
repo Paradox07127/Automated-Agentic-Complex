@@ -142,7 +142,6 @@ describe('ExpandRow', () => {
 
 describe('Tabs variants', () => {
   const icon = <Tabs label="页签" keys={false} value="a" tabs={[{ id: 'a', label: '轮次', icon: 'history' }, { id: 'b', label: '日志', icon: 'file' }]} />;
-  const avatar = <Tabs label="角色" keys={false} variant="avatar" value="a" tabs={[{ id: 'a', label: '示例乙', avatar: <i /> }, { id: 'b', label: '示例甲', avatar: <i /> }]} />;
   const steps = <Tabs label="步骤" keys={false} variant="steps" value="a" tabs={[{ id: 'a', label: '角色', icon: 'user', step: 'done' }, { id: 'b', label: '对话', icon: 'g-chat', step: 'mark' }]} />;
 
   /** The class names that size a cell and its selected block. */
@@ -154,27 +153,16 @@ describe('Tabs variants', () => {
     return out;
   };
 
-  it('draws icon, avatar and step tabs as the same cell with the same hanging block', () => {
+  it('draws icon and step tabs as the same cell with the same hanging block', () => {
     const a = shape(icon);
     expect(a.every((t) => t.icon && t.block)).toBe(true);
-    expect(shape(avatar)).toEqual(a);
     expect(shape(steps)).toEqual(a);
   });
 
-  it('reads the avatar tab by its own label and the step state as a diamond', () => {
-    render(<Tabs label="角色" keys={false} variant="avatar" value="a" tabs={[{ id: 'a', label: '示例乙', ariaLabel: '示例乙，在桌面', avatar: <i /> }]} />);
-    expect(screen.getByRole('tab', { name: '示例乙，在桌面' }).getAttribute('title')).toBe('示例乙');
-    cleanup();
+  it('reads the step state as a diamond', () => {
     render(steps);
     expect(screen.getByRole('img', { name: '完成' })).toBeTruthy();
     expect(screen.getByRole('img', { name: '要处理' })).toBeTruthy();
-  });
-
-  it('reports a right click on a tab', () => {
-    let hit: string | null = null;
-    render(<Tabs label="角色" keys={false} variant="avatar" value="a" onTabContextMenu={(id) => (hit = id)} tabs={[{ id: 'a', label: '示例乙', avatar: <i /> }, { id: 'b', label: '示例甲', avatar: <i /> }]} />);
-    fireEvent.contextMenu(screen.getByRole('tab', { name: '示例甲' }));
-    expect(hit).toBe('b');
   });
 });
 

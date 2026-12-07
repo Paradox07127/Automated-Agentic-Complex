@@ -1,10 +1,4 @@
-/* The head drawn into an avatar tab (ui/Tabs variant="avatar") and the conversation dialogs: a round face, a green dot on the one on the desktop. */
-.ava {
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-
+/* Her round face in the conversation dialogs and the topic column's contact line. */
 .face {
   position: relative;
   display: block;
@@ -31,15 +25,4 @@
     radial-gradient(circle at 50% 40%, var(--ef-paper-text) 0 22%, transparent 23%),
     radial-gradient(ellipse 38% 30% at 50% 100%, var(--ef-paper-text) 0 96%, transparent 100%),
     radial-gradient(circle at 50% 30%, var(--ef-g-btn-light-off), var(--ef-btn-dark) 80%);
-}
-
-.desk {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ef-success);
-  box-shadow: 0 0 0 2px var(--ef-canvas);
 }
