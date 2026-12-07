@@ -16,11 +16,10 @@ import re
 import struct
 import sys
 
-# The Header's source_index_sha256 holds the SHA-256 of source-index.json. Formats stay DXGI values and states D3D11 descriptions (the
-# loader translates); each DynamicAddress keeps its fields with the six D3D11 view fields (bind_flags .. srv_flags) 0, a ubo's byte_count
-# the block size of the SPIR-V that binds it.
+# Formats stay DXGI values and states D3D11 descriptions (the loader translates); each DynamicAddress keeps its fields with the six
+# D3D11 view fields (bind_flags .. srv_flags) 0, a ubo's byte_count the block size of the SPIR-V that binds it.
 MAGIC = b'EFWVKP01'
-VERSION = 5
+VERSION = 6
 NONE = 0xFFFFFFFF
 
 # type -> (struct code, C++ type)
@@ -69,11 +68,11 @@ TABLES = ['strings', 'blobs', 'targets', 'textures', 'subresources', 'programs',
           'draws', 'vertex_buffers', 'bindings', 'dynamic_addresses', 'producers', 'actors']
 
 STRUCTS = {
+    # character and package_version: the strings of the package id and version.
     'Header': Struct('Header', 'magic:u8[8] version:u32 header_bytes:u32 file_bytes:u32 width:u32 height:u32 output_target:u32 character:u32 '
-                     'scene_sha256:u8[32] manifest_sha256:u8[32] source_index_sha256:u8[32] library_revision:u8[32] '
-                     + ' '.join('%s_offset:u32 %s_count:u32' % (t, t) for t in TABLES)),
-    # `file` names the blob by its path in the character directory (blob_name_ok); C++ checks SHA-256 and size on load.
-    'Blob': Struct('Blob', 'sha256:u8[32] size:u64 file:u32'),
+                     'package_version:u32 ' + ' '.join('%s_offset:u32 %s_count:u32' % (t, t) for t in TABLES)),
+    # `file` names the blob by its path in the character directory (blob_name_ok); C++ checks the size on load.
+    'Blob': Struct('Blob', 'size:u64 file:u32'),
     'Target': Struct('Target', 'name:u32 width:u32 height:u32 texture_format:u32 view_format:u32 srv_format:u32 bind_flags:u32 is_depth:u32 has_stencil:u32'),
     'Texture': Struct('Texture', 'name:u32 dimension:u32 width:u32 height:u32 depth:u32 mip_count:u32 array_size:u32 format:u32 misc_flags:u32 '
                       'blob:u32 first_subresource:u32 subresource_count:u32'),
@@ -130,7 +129,7 @@ STRUCTS = {
     # indices (u32), then the 16-aligned byte data the entries point into (offsets from the file start).
     'FrameHeader': Struct('FrameHeader', 'magic:u8[8] version:u32 frame_index:u32 address_count:u32 visible_draw_count:u32 package_sha256:u8[32]'),
     'FrameEntry': Struct('FrameEntry', 'offset:u32 byte_count:u32'),
-    # spirv_blob: the game's original SPIR-V, its sha256 the stage's source_spirv_sha256; entry: the name of its one OpEntryPoint.
+    # spirv_blob: the game's original SPIR-V; entry: the name of its one OpEntryPoint.
     'VkProgram': Struct('VkProgram', 'stage:u32 spirv_blob:u32 first_binding:u32 binding_count:u32 name:u32 entry:u32'),
     # From SPIR-V reflection, by (set, binding): category a VkCategory, kind a BindingKind (cb for ubos, structured for ssbos), stride
     # the ssbo's runtime array stride, block_bytes the ubo block size.

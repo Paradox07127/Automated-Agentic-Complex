@@ -6,7 +6,8 @@ naming rules in naming-design.md section 2).
 
 A v1 package is a zip of the package tree whose renderer files sit under runtime/characters/<id>/. The v2 package has them at
 its root, names every payload after what it holds, stores each payload once, and every `file` reference of its JSON documents
-names an entry from the package root. vulkan/frame.bin keeps its record layout; only its blob names change.
+names an entry from the package root. No JSON key names a sha256: a stage names its program by `program` (the program id), an
+index block is named by its entry (`indices`). vulkan/frame.bin goes from version 5 to package_format.VERSION (6).
 """
 import argparse
 import collections
@@ -15,6 +16,7 @@ import json
 from pathlib import Path
 import posixpath
 import re
+import struct
 import sys
 import zipfile
 
@@ -28,8 +30,7 @@ HASHED = re.compile(r'(source/Files|vulkan/blobs|programs/artifacts|graph/(Objec
 DROPPED = re.compile(r'interaction/physics-source/.*|provenance/edit-[^/]*\.json|lighting/environment/evidence/.*')
 # Payloads besides the hash-named ones that a reference may share with another (naming-design section 5).
 SHARED = re.compile(r'(interaction/entities/[^/]+/)?actor/clips/[^/]+\.keys|lighting/environment/cube\.bc6h')
-# Keys naming sha256 that card A2 replaces with names; the actor archives' rig.sha256 stays as well.
-KEEP_SHA = {'indices_sha256', 'source_spirv_sha256'}
+PROGRAM_MANIFEST = re.compile(r'programs/manifest[^/]*\.json')
 ACTOR_SCHEMA = 'metal-actor-source-export-v1'
 CHANNELS = {0: 'position', 1: 'normal', 2: 'tangent', 3: 'color', **{4+i: 'uv%d' % i for i in range(8)}, 12: 'blendweight', 13: 'blendindices'}
 STAGES = {0: 'vs', 1: 'ps'}
@@ -90,31 +91,50 @@ def json_format(raw, doc):
 
 # ---- frame.bin -------------------------------------------------------------------------------------------------------
 
+# Version 5 (a v1 package's frame.bin) differs from package_format's only in its Header and Blob.
+LAYOUTS = {5: dict(Header=pf.Struct('Header', 'magic:u8[8] version:u32 header_bytes:u32 file_bytes:u32 width:u32 height:u32 output_target:u32 '
+                                    'character:u32 scene_sha256:u8[32] manifest_sha256:u8[32] source_index_sha256:u8[32] library_revision:u8[32] '
+                                    + ' '.join('%s_offset:u32 %s_count:u32' % (t, t) for t in pf.TABLES)),
+                   Blob=pf.Struct('Blob', 'sha256:u8[32] size:u64 file:u32')),
+           pf.VERSION: dict(Header=pf.STRUCTS['Header'], Blob=pf.STRUCTS['Blob'])}
+# String offset fields of the tables (windows_package.Package.debug); an appearance actor's first, parent and node are strings too.
+STRING_FIELDS = ('name', 'phase', 'mesh', 'semantic_name', 'entry')
+
+
+def record_struct(version, table):
+    return LAYOUTS[version]['Blob'] if table == 'blobs' else pf.table_struct(table)
+
+
 def frame_tables(data):
-    """(header, {table: body bytes}, {table: unpacked records}) of a vulkan/frame.bin."""
-    head = pf.STRUCTS['Header']
-    require(data[:8] == pf.MAGIC and len(data) >= head.size, 'vulkan/frame.bin is not %s' % pf.MAGIC.decode())
+    """(header, {table: body bytes}, {table: unpacked records}) of a vulkan/frame.bin of a version in LAYOUTS."""
+    require(data[:8] == pf.MAGIC and len(data) >= 12, 'vulkan/frame.bin is not %s' % pf.MAGIC.decode())
+    version = struct.unpack_from('<I', data, 8)[0]
+    require(version in LAYOUTS, 'vulkan/frame.bin is version %d, not one of %s' % (version, sorted(LAYOUTS)))
+    head = LAYOUTS[version]['Header']
+    require(len(data) >= head.size, 'vulkan/frame.bin is shorter than its header')
     h = head.unpack(data)
-    require(h['version'] == pf.VERSION and h['file_bytes'] == len(data), 'vulkan/frame.bin is version %d, not %d' % (h['version'], pf.VERSION))
+    require(h['file_bytes'] == len(data), 'vulkan/frame.bin is %d bytes, its header says %d' % (len(data), h['file_bytes']))
     bodies, rows, offset = {}, {}, head.size
     for t in pf.TABLES:
-        size = 1 if t == 'strings' else pf.table_struct(t).size
+        size = 1 if t == 'strings' else record_struct(version, t).size
         offset = (offset+15) & ~15
         require(h[t+'_offset'] == offset, 'vulkan/frame.bin table %s is not where the writer puts it' % t)
         bodies[t] = data[offset:offset+h[t+'_count']*size]; offset += len(bodies[t])
-        if t != 'strings': rows[t] = [pf.table_struct(t).unpack(bodies[t], i*size) for i in range(h[t+'_count'])]
+        if t != 'strings': rows[t] = [record_struct(version, t).unpack(bodies[t], i*size) for i in range(h[t+'_count'])]
     require(offset == len(data), 'vulkan/frame.bin has bytes after its last table')
     return h, bodies, rows
 
 
 def frame_bytes(h, bodies):
-    """vulkan/frame.bin of header h and table bodies, laid out as the writer does (windows_package.Package.serialize)."""
-    values, layout, offset = dict(h), [], pf.STRUCTS['Header'].size
+    """vulkan/frame.bin of header h (of version h['version']) and table bodies, laid out as the writer does
+    (windows_package.Package.serialize)."""
+    head = LAYOUTS[h['version']]['Header']
+    values, layout, offset = dict(h, header_bytes=head.size), [], head.size
     for t in pf.TABLES:
         offset = (offset+15) & ~15; layout.append((t, offset)); offset += len(bodies[t])
-        values[t+'_offset'] = offset-len(bodies[t]); values[t+'_count'] = len(bodies[t]) // (1 if t == 'strings' else pf.table_struct(t).size)
+        values[t+'_offset'] = offset-len(bodies[t]); values[t+'_count'] = len(bodies[t]) // (1 if t == 'strings' else record_struct(h['version'], t).size)
     values['file_bytes'] = offset
-    out = bytearray(offset); out[:pf.STRUCTS['Header'].size] = pf.STRUCTS['Header'].pack(values)
+    out = bytearray(offset); out[:head.size] = head.pack(values)
     for t, o in layout: out[o:o+len(bodies[t])] = bodies[t]
     return bytes(out)
 
@@ -123,33 +143,32 @@ def text(strings, offset):
     return None if offset == pf.NONE else strings[offset:strings.index(b'\0', offset)].decode()
 
 
-def rename_blobs(data, names):
-    """data (vulkan/frame.bin) with each blob record's file string replaced by names[old string]. A new name no longer than the
-    old one overwrites it in place, a longer one is appended; the old bytes become NULs unless another string field holds their
-    offset. Returns (bytes, number of strings appended, number of old strings left in place)."""
+def frame_v6(data, names, version):
+    """The package_format.VERSION frame.bin of version 5 data: blob records without sha256 whose file is names[old file], the
+    header without its sha256 fields and library revision and with package_version the string `version`, and a strings table
+    holding each string a field names once. Returns (bytes, old strings bytes, new strings bytes)."""
     h, bodies, rows = frame_tables(data)
-    strings = bytearray(bodies['strings'])
-    # The other string fields (package_format.py; windows_package.Package.debug): an appearance record's first, parent and node too.
-    held = {h['character']}
-    for t, records in rows.items():
-        for f, _, _ in pf.table_struct(t).fields:
-            if f in ('name', 'phase', 'mesh', 'semantic_name', 'entry'): held.update(r[f] for r in records)
-    held.update(r[f] for r in rows['actors'] if r['kind'] == KIND['appearance'] for f in ('first', 'parent', 'node'))
-    moved, appended, kept = {}, 0, 0
-    for r in rows['blobs']:
-        o = r['file']
-        if o in moved: r['file'] = moved[o]; continue
-        old = text(strings, o); new = names[old]
-        if new == old: moved[o] = o; continue
-        raw = new.encode()
-        if o not in held and len(raw) <= len(old.encode()):
-            strings[o:o+len(old.encode())] = raw+bytes(len(old.encode())-len(raw)); moved[o] = o; continue
-        moved[o] = len(strings); strings += raw+b'\0'; appended += 1
-        if o in held: kept += 1
-        else: strings[o:o+len(old.encode())] = bytes(len(old.encode()))
-        r['file'] = moved[o]
-    bodies = dict(bodies, strings=bytes(strings), blobs=b''.join(pf.table_struct('blobs').pack(r) for r in rows['blobs']))
-    return frame_bytes(h, bodies), appended, kept
+    require(h['version'] == 5, 'vulkan/frame.bin is version %d, not 5' % h['version'])
+    old, strings, at = bodies['strings'], bytearray(b'\0'), {'': 0}
+
+    def put(s):
+        if s not in at: at[s] = len(strings); strings.extend(s.encode()+b'\0')
+        return at[s]
+
+    def move(o):
+        return pf.NONE if o == pf.NONE else put(text(old, o))
+    fields = {f for f, _, _ in pf.STRUCTS['Header'].fields}
+    head = dict({k: v for k, v in h.items() if k in fields}, version=pf.VERSION, character=move(h['character']), package_version=put(version))
+    for t in pf.TABLES[1:]:
+        for r in rows[t]:
+            if t == 'blobs':
+                del r['sha256']; r['file'] = put(names[text(old, r['file'])]); continue
+            for f in STRING_FIELDS:
+                if f in r: r[f] = move(r[f])
+            if t == 'actors' and r['kind'] == KIND['appearance']:
+                for f in ('first', 'parent', 'node'): r[f] = move(r[f])
+    bodies = {t: bytes(strings) if t == 'strings' else b''.join(pf.table_struct(t).pack(r) for r in rows[t]) for t in pf.TABLES}
+    return frame_bytes(head, bodies), len(old), len(strings)
 
 
 # ---- conversion ------------------------------------------------------------------------------------------------------
@@ -182,8 +201,8 @@ class Conversion:
         for n in sorted(self.kept): self.by_content[self.content[n]].append(n)
         self.docs = {n: json.loads(self.data[n]) for n in self.kept if n.endswith('.json')}
         self.report = dict(package=self.path.name, character=self.cid, dropped_entries=len(self.dropped), counters=[],
-                           removed_keys=collections.Counter(), dropped_refs=collections.Counter(), external_refs=[], sha_mismatch=0,
-                           json_layout_changed=[])
+                           removed_keys=collections.Counter(), replaced_keys=collections.Counter(), dropped_refs=collections.Counter(),
+                           external_refs=[], sha_mismatch=0, json_layout_changed=[])
 
     def flat(self, name):
         if name.startswith(self.C): return name[len(self.C):]
@@ -587,14 +606,13 @@ class Conversion:
         value = self.docs[doc]
         fmt = json_format(self.data[doc], value)
         changed = False
-        actor = isinstance(value, dict) and value.get('schema') == ACTOR_SCHEMA
         for path, row in list(refs(value)):
             target = self.links.get((doc, path))
             if target is None: continue
             new = names[target]
             if row['file'] != new: row['file'] = new; changed = True
             for key in ('sha256', 'byte_count'):
-                if key in row and not (actor and path == ('rig',) and key == 'sha256'):
+                if key in row:
                     del row[key]; changed = True; self.report['removed_keys']['%s (file reference)' % key] += 1
         for d, path in self.external:
             if d != doc: continue
@@ -610,22 +628,55 @@ class Conversion:
                 grand = value
                 for p in path[:-2]: grand = grand[p]
                 del grand[path[-2]]
-        changed |= self.strip(value, actor, ())
+        changed |= self.rekey(value, doc, names, ())
+        changed |= self.strip(value)
         if not changed: return self.data[doc]
         kw, tail, exact = fmt
         if not exact: self.report['json_layout_changed'].append(doc)
         return (json.dumps(value, **kw)+tail).encode()
 
-    def strip(self, value, actor, path):
-        """Removes every key naming sha256 except KEEP_SHA and an actor archive's rig.sha256; True when one went."""
+    def rekey(self, value, doc, names, path):
+        """In place of each source_spirv_sha256 (and a programs manifest row's source_sha256) `program`, the id of that stage's
+        program, or, for a list of SPIR-V digests (an EFMI pass table row's vertex and fragment SPIR-V), `programs`, their ids; in
+        place of each indices_sha256 `indices`, the entry name of that index block. True when one changed."""
+        changed = False
+        if isinstance(value, dict):
+            for k in value: changed |= self.rekey(value[k], doc, names, path+(k,))
+            keys = dict(source_spirv_sha256='program', indices_sha256='indices')
+            if PROGRAM_MANIFEST.fullmatch(doc) and len(path) == 2 and path[0] == 'programs': keys['source_sha256'] = 'program'
+            if isinstance(value.get('source_spirv_sha256'), list): keys['source_spirv_sha256'] = 'programs'
+            if not keys.keys() & value.keys(): return changed
+            out = {}
+            for k, v in value.items():
+                if k not in keys: out[k] = v; continue
+                where = '%s: %s %s' % (self.path.name, doc, '.'.join(map(str, path+(k,))))
+                require(keys[k] not in value, '%s: the row has %s already' % (where, keys[k]))
+                if keys[k] == 'program':
+                    out['program'] = self.program_ids.get((v, value.get('stage')))
+                    require(out['program'] is not None, '%s names no program: %s' % (where, v))
+                elif keys[k] == 'programs':
+                    ids = {s: sorted({p for (d, _), p in self.program_ids.items() if d == s}) for s in v}
+                    require(all(len(i) == 1 for i in ids.values()), '%s names no one program for each of %s' % (where, v))
+                    out['programs'] = [ids[s][0] for s in v]
+                else:
+                    block = self.by_content.get(v)
+                    require(block, '%s names no index block: %s' % (where, v))
+                    out['indices'] = names[block[0]]
+                self.report['replaced_keys'][k] += 1
+            value.clear(); value.update(out); changed = True
+        elif isinstance(value, list):
+            for i, v in enumerate(value): changed |= self.rekey(v, doc, names, path+(i,))
+        return changed
+
+    def strip(self, value):
+        """Removes every key naming sha256; True when one went."""
         changed = False
         if isinstance(value, dict):
             for k in list(value):
-                if 'sha256' in k and k not in KEEP_SHA and not (actor and path == ('rig',) and k == 'sha256'):
-                    del value[k]; changed = True; self.report['removed_keys'][k] += 1
-                else: changed |= self.strip(value[k], actor, path+(k,))
+                if 'sha256' in k: del value[k]; changed = True; self.report['removed_keys'][k] += 1
+                else: changed |= self.strip(value[k])
         elif isinstance(value, list):
-            for i, v in enumerate(value): changed |= self.strip(v, actor, path+(i,))
+            for v in value: changed |= self.strip(v)
         return changed
 
     def convert(self):
@@ -640,8 +691,9 @@ class Conversion:
             if new in out: continue
             if n.endswith('.json') and n in self.docs: out[new] = self.rewrite(n, names)
             elif n == 'vulkan/frame.bin':
-                out[new], appended, kept = rename_blobs(self.data[n], {old: names[t] for old, t in self.frame_targets.items()})
-                self.report.update(frame_strings_appended=appended, frame_strings_left=kept)
+                out[new], before, after = frame_v6(self.data[n], {old: names[t] for old, t in self.frame_targets.items()},
+                                                   self.docs['character.json']['version'])
+                self.report.update(frame_strings_bytes=[before, after])
             else: out[new] = self.data[n]
         self.report.update(entries=len(out), hashed_v1=sum(1 for n in self.data if HASHED.fullmatch(n)), shared=len(self.kept)-len(out),
                            bytes_v1=sum(len(b) for b in self.data.values()), bytes_v2=sum(len(b) for b in out.values()),
@@ -677,7 +729,7 @@ def main(argv=None):
     for p in inputs(a.packages):
         target, report = convert(p, a.out)
         summary = {k: v for k, v in report.items() if k != 'renamed'}
-        summary['removed_keys'] = dict(report['removed_keys']); summary['dropped_refs'] = dict(report['dropped_refs'])
+        for k in ('removed_keys', 'replaced_keys', 'dropped_refs'): summary[k] = dict(report[k])
         print(json.dumps(dict(summary, output=str(target)), ensure_ascii=False), flush=True)
     return 0
 
