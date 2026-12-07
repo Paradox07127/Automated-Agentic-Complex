@@ -1,4 +1,7 @@
+import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
+import { labelTable } from '../../features/labelTable';
+import i18next from '../../i18n';
 import { isoToMsOrNull } from '../../domain/units';
 import { navigate } from '../../shell/nav';
 import { Btn, KV } from '../../ui';
@@ -9,32 +12,22 @@ import { ttsText } from '../../domain/voiceState';
 import styles from './State.module.css';
 
 /** server.py `_diag_voice` voice values. */
-const VOICE: Readonly<Record<string, string>> = {
-  idle: '空闲',
-  synthesizing: '合成中',
-  playing: '播放中',
-  playing_estimated: '播放中（估计）',
-  buffering: '缓冲中',
-  interrupted: '被打断',
-  unknown: '不确定',
-};
+const VOICE: Readonly<Record<string, string>> = labelTable(
+  ['idle', 'synthesizing', 'playing', 'playing_estimated', 'buffering', 'interrupted', 'unknown'] as const,
+  (id) => (id === 'idle' ? i18next.t('common:status.idle') : i18next.t(`diag:now.voice.${id}`)),
+);
 
 /** spatial.py TICK_TYPES, the body behaviors /diag/state behavior.running lists. */
-const SPATIAL: Readonly<Record<string, string>> = {
-  idle: '静止待机',
-  observe: '观察周围',
-  short_walk: '短距移动',
-  sit: '坐姿',
-  hold_window_edge: '倚靠窗口边缘',
-  climb_window_top: '停靠窗口顶部',
-};
+const SPATIAL: Readonly<Record<string, string>> = labelTable(
+  ['idle', 'observe', 'short_walk', 'sit', 'hold_window_edge', 'climb_window_top'] as const,
+  (id) => i18next.t(`diag:now.spatial.${id}`),
+);
 
 /** behavior.py CATEGORY_NAMES; proactive.focus.category is the wire identifier. */
-const CATEGORY: Readonly<Record<string, string>> = {
-  coding: '编程', terminal: '终端', browsing: '浏览网页', assistant: '使用 AI 助手', files: '文件管理',
-  reading: '阅读文档', writing: '文本编辑', media: '影音播放', meeting: '会议', game: '游戏',
-  other: '其他', canvas: '使用画布', remote_desktop: '使用远程桌面',
-};
+const CATEGORY: Readonly<Record<string, string>> = labelTable(
+  ['coding', 'terminal', 'browsing', 'assistant', 'files', 'reading', 'writing', 'media', 'meeting', 'game', 'other', 'canvas', 'remote_desktop'] as const,
+  (id) => i18next.t(`diag:now.category.${id}`),
+);
 
 export interface NowPanelProps {
   d: WireDiagState;
@@ -42,17 +35,21 @@ export interface NowPanelProps {
 
 function speechFailed(f: NonNullable<WireDiagState['mouth_voice']['speech_failed']>): string {
   const at = isoToMsOrNull(f.at);
-  return `${at != null ? `${formatClock(at, { seconds: true })}，` : ''}语音合成失败${f.reason ? `：${ttsText(f.reason)}` : ''}`;
+  const time = at != null ? formatClock(at, { seconds: true }) : null;
+  const why = f.reason ? ttsText(f.reason) : null;
+  if (time != null) return why != null ? i18next.t('diag:now.speechFailedAtWhy', { time, why }) : i18next.t('diag:now.speechFailedAt', { time });
+  return why != null ? i18next.t('diag:now.speechFailedWhy', { why }) : i18next.t('diag:now.speechFailed');
 }
 
 /** 嘴和声音、身体、主动判断、会话和仪式 from their /diag/state blocks, one line each. */
 export function NowPanel({ d }: NowPanelProps) {
+  const { t } = useTranslation(['diag', 'common']);
   const mv = d.mouth_voice;
   const p = d.proactive;
   const next = isoToMsOrNull(p.next_judge_at);
   const sessions = d.sessions.sessions;
   const stale = sessions.filter((s) => s.stale).length;
-  const running = d.behavior.running.map((r) => SPATIAL[r.type] ?? '其他动作').join('、');
+  const running = d.behavior.running.map((r) => SPATIAL[r.type] ?? t('now.otherMotion')).join(t('shared.listSep'));
   const labels = d.character_state.labels;
   const mood = (labels?.mood && stateWord('mood', labels.mood)) || d.body.mood;
   return (
@@ -60,41 +57,51 @@ export function NowPanel({ d }: NowPanelProps) {
       <KV
         items={[
           {
-            key: '语音与输出',
-            value: `${mv.mouth === 'busy' ? '输出中' : '空闲'} │ ${mv.voice ? (VOICE[mv.voice] ?? mv.voice) : '未配置语音'}${mv.muted ? ' │ 已静音' : ''}${mv.avatar_visible ? '' : ' │ 角色已隐藏'}`,
+            key: t('now.voiceOutput'),
+            value: [
+              mv.mouth === 'busy' ? t('now.outputting') : t('common:status.idle'),
+              mv.voice ? (VOICE[mv.voice] ?? mv.voice) : t('now.noVoice'),
+              mv.muted ? t('shared.muted') : null,
+              mv.avatar_visible ? null : t('now.avatarHidden'),
+            ]
+              .filter(Boolean)
+              .join(' │ '),
           },
           ...(mv.speech_failed
             ? [
                 {
-                  key: '上次输出失败',
+                  key: t('now.lastOutputFailed'),
                   value: (
                     <>
                       {speechFailed(mv.speech_failed)}{' '}
                       <Btn size="sm" variant="text" go onClick={() => navigate({ page: 'settings', group: 'speak', item: 'tts' })}>
-                        前往设置
+                        {t('common:actions.goToSettings')}
                       </Btn>
                     </>
                   ),
                 },
               ]
             : []),
-          { key: '状态与动作', value: [d.body.activity && (BEHAVIOR[d.body.activity] ?? '其他动作'), mood, running && `执行中：${running}`].filter(Boolean).join(' │ ') || null },
           {
-            key: '主动判断',
+            key: t('now.stateMotion'),
+            value: [d.body.activity && (BEHAVIOR[d.body.activity] ?? t('now.otherMotion')), mood, running && t('now.runningList', { list: running })].filter(Boolean).join(' │ ') || null,
+          },
+          {
+            key: t('now.judge'),
             value: [
-              p.focus ? `当前焦点：${CATEGORY[p.focus.category] ?? '其他'}` : '无当前焦点',
-              next != null ? `下次 ${formatClock(next, { seconds: true })}` : null,
-              p.last_judge ? `上次 ${JUDGE_BACKEND[p.last_judge.backend] ?? '其他后端'}` : null,
-              p.misses ? `未命中 ${p.misses} 次` : null,
+              p.focus ? t('now.focus', { category: CATEGORY[p.focus.category] ?? t('now.category.other') }) : t('now.noFocus'),
+              next != null ? t('now.nextJudge', { time: formatClock(next, { seconds: true }) }) : null,
+              p.last_judge ? t('now.lastJudge', { backend: JUDGE_BACKEND[p.last_judge.backend] ?? t('now.otherBackend') }) : null,
+              p.misses ? t('now.misses', { count: p.misses }) : null,
             ]
               .filter(Boolean)
               .join(' │ '),
           },
           {
-            key: '会话',
-            value: sessions.length ? `${sessions.length} 个${stale ? ` │ 已过期 ${stale}` : ''}` : '无',
+            key: t('now.sessions'),
+            value: sessions.length ? (stale ? t('now.sessionCountStale', { count: sessions.length, stale }) : t('now.sessionCount', { count: sessions.length })) : t('shared.none'),
           },
-          { key: '仪式', value: `待触发 ${d.rituals.pending.length} │ 今日已触发 ${d.rituals.today.length}` },
+          { key: t('now.rituals'), value: t('now.ritualCounts', { pending: d.rituals.pending.length, today: d.rituals.today.length }) },
         ]}
       />
     </div>

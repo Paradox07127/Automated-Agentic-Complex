@@ -4,6 +4,8 @@ import type { AgentdConnection, ProcessState, ServiceId, SupervisorTarget } from
 import type { Health, VisualStateKey, WireRuntimePublic } from '../../domain';
 import { composeHealth } from '../../domain/adapt';
 import { failureEntry, failureWords, type Failure } from '../../domain/errorText';
+import { labelTable } from '../../features/labelTable';
+import i18next from '../../i18n';
 import type { NavTarget } from '../overview/nav';
 import type { WireDiagState } from '../../domain/wire';
 import type { WireCapabilities } from './wire';
@@ -15,20 +17,13 @@ export type ProcessKey = 'agentd' | 'avatar' | 'voice' | 'voiceText' | ServiceId
 export type ProcKey = SupervisorTarget | ServiceId | 'voice' | 'voiceText';
 type Supervised = Partial<Record<ProcKey, ProcessState>>;
 
-/** The services' rows: name and what the shell's process is for. */
-export const SERVICE_ROWS: readonly [ServiceId, string, string][] = [
-  ['tts', '口型同步接口', '连接口型同步接口'],
-  ['tts_api', 'GPT-SoVITS 接口', '连接 GPT-SoVITS 接口'],
-  ['tts_openai', 'OpenAI 兼容接口', '连接 OpenAI 兼容接口'],
-  ['motion', '动作服务', '连接动作生成服务'],
-  ['mocap', '动捕服务', '连接视频动捕服务'],
-  ['llm', '模型服务', '连接兼容模型服务'],
-];
+/** The services' rows, in order; each has a name and what the shell's process is for. */
+export const SERVICE_ROWS: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai', 'motion', 'mocap', 'llm'];
 
-/** agentd's local voice engine's rows: name and program. */
-const VOICE_ROWS: readonly ['voice' | 'voiceText', string, string][] = [
-  ['voice', 'GPT-SoVITS 引擎', 'gsv_server'],
-  ['voiceText', '语音文本前端', 'text_sidecar.py'],
+/** agentd's local voice engine's rows: id and program. */
+const VOICE_ROWS: readonly ['voice' | 'voiceText', string][] = [
+  ['voice', 'gsv_server'],
+  ['voiceText', 'text_sidecar.py'],
 ];
 
 /** One supervised child. */
@@ -49,16 +44,19 @@ export function parseChild(state: string | undefined): Child {
   return ['running', 'starting', 'stopped', 'portInUse', 'external'].includes(state) ? { kind: state as Child['kind'] } : { kind: 'unknown' };
 }
 
-const CHILD_TEXT: Record<Child['kind'], [VisualStateKey, string]> = {
-  running: ['running', '运行中'],
-  starting: ['waiting', '启动中'],
-  stopped: ['stopped', '已停止'],
-  backoff: ['warning', '重启中'],
-  portInUse: ['failed', '端口被占用'],
-  external: ['running', '外部进程'],
-  failed: ['failed', '启动失败'],
-  unknown: ['idle', '未知'],
+const CHILD_TONE: Record<Child['kind'], VisualStateKey> = {
+  running: 'running',
+  starting: 'waiting',
+  stopped: 'stopped',
+  backoff: 'warning',
+  portInUse: 'failed',
+  external: 'running',
+  failed: 'failed',
+  unknown: 'idle',
 };
+
+const childText = (kind: Child['kind']): string =>
+  kind === 'running' || kind === 'stopped' || kind === 'unknown' ? i18next.t(`common:status.${kind}`) : i18next.t(`diag:process.child.${kind}`);
 
 export interface DiagProcess {
   key: ProcKey;
@@ -98,11 +96,12 @@ export function processesOf(sup: Supervised | null, connection: AgentdConnection
   const row = (key: ProcKey, name: string, sub: string): DiagProcess => {
     const c = parseChild(sup?.[key]?.state);
     const cause = causeOf(sup?.[key], c);
-    let [tone, text] = CHILD_TEXT[c.kind];
+    let [tone, text] = [CHILD_TONE[c.kind], childText(c.kind)];
     const state = text;
-    if (cause) text = `${text}：${failureWords(cause, PART_OF[key]).reason}`;
-    else if (c.kind === 'failed' && c.reason) text = `${text}：${c.reason}`;
-    if (key === 'agentd' && connection != null && connection !== 'connected' && c.kind === 'running') [tone, text] = ['failed', connection === 'unauthorized' ? '拒绝连接' : '无响应'];
+    if (cause) text = i18next.t('diag:process.withReason', { state: text, reason: failureWords(cause, PART_OF[key]).reason });
+    else if (c.kind === 'failed' && c.reason) text = i18next.t('diag:process.withReason', { state: text, reason: c.reason });
+    if (key === 'agentd' && connection != null && connection !== 'connected' && c.kind === 'running')
+      [tone, text] = ['failed', connection === 'unauthorized' ? i18next.t('diag:process.refused') : i18next.t('common:status.notResponding')];
     return {
       key,
       name,
@@ -119,9 +118,9 @@ export function processesOf(sup: Supervised | null, connection: AgentdConnection
       restartable: key === 'agentd' || key === 'avatar',
     };
   };
-  const services = SERVICE_ROWS.filter(([k]) => sup?.[k]).map(([k, name, sub]) => row(k, name, sub));
-  const voice = VOICE_ROWS.filter(([k]) => sup?.[k]).map(([k, name, sub]) => row(k, name, sub));
-  return [row('agentd', '后台服务', 'agentd'), row('avatar', '角色', '渲染宿主'), ...services, ...voice];
+  const services = SERVICE_ROWS.filter((k) => sup?.[k]).map((k) => row(k, i18next.t(`diag:process.service.${k}.name`), i18next.t(`diag:process.service.${k}.sub`)));
+  const voice = VOICE_ROWS.filter(([k]) => sup?.[k]).map(([k, sub]) => row(k, i18next.t(`diag:process.voice.${k}`), sub));
+  return [row('agentd', i18next.t('diag:shared.agentd'), 'agentd'), row('avatar', i18next.t('common:nav.operator'), i18next.t('diag:shared.renderHost')), ...services, ...voice];
 }
 
 /** Attention and too-high lines per process: CPU as a share of one core in percent, memory in MB. */
@@ -166,79 +165,44 @@ export interface DiagIssue {
   to: NavTarget | null;
 }
 
-const CAP_LABEL: Readonly<Record<string, string>> = {
-  generation: '对白模型',
-  mouth: '对话',
-  voice: '语音',
-  personal_agent: '角色运行',
-};
+const CAP_LABEL: Readonly<Record<string, string>> = labelTable(['generation', 'mouth', 'voice', 'personal_agent'] as const, (id) => i18next.t(`diag:cap.name.${id}`));
 const CAP_ORDER = ['generation', 'mouth', 'voice'];
 
-/** Capability reason codes from agentd (capabilities.py, trace_format.py). */
-export const CAP_REASON: Readonly<Record<string, string>> = {
-  missing_api_key: '未配置 API 密钥',
-  sign_in_required: '未登录 ChatGPT',
-  plan_usage_not_enabled: '未授权订阅额度',
-  secret_store_unavailable: '系统凭据存储无法访问',
-  credential_permissions: '凭据文件权限须为 600',
-  settings_unreadable: '无法读取配置文件',
-  no_tts: '未配置语音合成，当前仅展示文字',
-  no_llm: '角色运行环境未就绪',
-  tts_unavailable: 'TTS 服务不可用',
-  unreachable: '无法连接 TTS 服务',
-  bad_stream: 'TTS 返回的音频流损坏',
-  empty_stream: 'TTS 未返回音频',
-  not_running: '未运行',
-  // personal_agent / generation: the runtime status error (character_agent/integration.py).
-  runtime_missing: '执行内核未安装',
-  local_runtime_missing: '未找到本地执行内核程序',
-  bundled_runtime_missing: '应用内置内核不完整',
-  runtime_discovery_pending: '正在检测执行内核',
-  runtime_probe_pending: '正在检查执行内核程序',
-  local_node_missing: '未找到本地 Node.js',
-  runtime_version_not_verified: '内核兼容性检查未通过',
-  runtime_protocol_unavailable: '角色入口不可用',
-  sdk_protocol_unavailable: '内核缺少必要接口',
-  sdk_policy_capability_missing: '内核缺少必要的权限控制能力',
-  sdk_effort_capability_missing: '内核缺少所需的推理设置能力',
-  codex_model_catalog_unavailable: '无法读取内核模型目录',
-  native_login_required: '尚未登录内核',
-  pi_connection_missing: 'Pi 无可用模型连接',
-  acp_agent_missing: '未选择 ACP 智能体',
-  acp_auth_required: 'ACP 智能体尚未登录',
-  product_login_required: '尚未在应用内登录内核',
-  product_login_checking: '正在检查登录状态',
-  pi_provider_model_required: '未填写服务提供方和模型',
-  character_context_unavailable: '角色资料未就绪',
-  unsupported_openai_endpoint: '不支持此接口地址',
-  missing_provider_api_key: '未配置 API 密钥',
-  local_no_auth_requires_compatible: '免密钥连接仅限本地兼容服务',
-  unauthenticated_provider_requires_loopback: '免密钥连接仅限本地回环地址',
-  native_login_requires_native_provider: '本地登录须配合本地工具服务使用',
-  exited: '本地模型进程已退出',
-  timeout: '响应超时',
-  plugin_off: '所属功能已关闭',
-  not_configured: '未配置语音合成服务',
-  start_failed: '语音模块启动出错',
-};
+/** Capability reason codes from agentd (capabilities.py, trace_format.py); personal_agent and generation also carry the
+ *  runtime status error (character_agent/integration.py). */
+export const CAP_REASON: Readonly<Record<string, string>> = labelTable(
+  [
+    'missing_api_key', 'sign_in_required', 'plan_usage_not_enabled', 'secret_store_unavailable', 'credential_permissions', 'settings_unreadable',
+    'no_tts', 'no_llm', 'tts_unavailable', 'unreachable', 'bad_stream', 'empty_stream', 'not_running', 'runtime_missing', 'local_runtime_missing',
+    'bundled_runtime_missing', 'runtime_discovery_pending', 'runtime_probe_pending', 'local_node_missing', 'runtime_version_not_verified',
+    'runtime_protocol_unavailable', 'sdk_protocol_unavailable', 'sdk_policy_capability_missing', 'sdk_effort_capability_missing',
+    'codex_model_catalog_unavailable', 'native_login_required', 'pi_connection_missing', 'acp_agent_missing', 'acp_auth_required',
+    'product_login_required', 'product_login_checking', 'pi_provider_model_required', 'character_context_unavailable', 'unsupported_openai_endpoint',
+    'missing_provider_api_key', 'local_no_auth_requires_compatible', 'unauthenticated_provider_requires_loopback',
+    'native_login_requires_native_provider', 'exited', 'timeout', 'plugin_off', 'not_configured', 'start_failed',
+  ] as const,
+  (id) => (id === 'not_running' ? i18next.t('common:status.notRunning') : i18next.t(`diag:cap.reason.${id}`)),
+);
 
 /** Voice reasons with a variable tail, by prefix; the more specific first. */
-const CAP_REASON_PREFIX: ReadonlyArray<[string, string]> = [
-  ['not_configured:', '语音合成服务未配置完整'],
-  ['unsupported:', '当前角色不支持语音'],
-  ['ensure:', '语音服务没能启动'],
-  ['probe:base_not_ready', '语音底模未就绪'],
-  ['probe:engine_failed', '语音引擎出错'],
-  ['probe:', '语音服务检测未通过'],
-  ['engine_failed', '语音引擎出错'],
-  ['base_absent', '语音底模未下载'],
-  ['base_downloading', '语音底模下载中'],
-  ['base_failed', '语音底模下载失败'],
-];
+const CAP_REASON_PREFIX = [
+  ['not_configured:', 'notConfigured'],
+  ['unsupported:', 'unsupported'],
+  ['ensure:', 'ensure'],
+  ['probe:base_not_ready', 'baseNotReady'],
+  ['probe:engine_failed', 'engineFailed'],
+  ['probe:', 'probe'],
+  ['engine_failed', 'engineFailed'],
+  ['base_absent', 'baseAbsent'],
+  ['base_downloading', 'baseDownloading'],
+  ['base_failed', 'baseFailed'],
+] as const;
 
 /** A capability reason code in words; 其他原因 for a code this page does not know. */
-export const capReason = (code: string): string =>
-  CAP_REASON[code] ?? CAP_REASON_PREFIX.find(([prefix]) => code.startsWith(prefix))?.[1] ?? '其他原因';
+export const capReason = (code: string): string => {
+  const prefix = CAP_REASON_PREFIX.find(([p]) => code.startsWith(p))?.[1];
+  return CAP_REASON[code] ?? (prefix ? i18next.t(`diag:cap.reasonPrefix.${prefix}`) : i18next.t('diag:cap.other'));
+};
 
 const CAP_FIX: Readonly<Record<string, NavTarget>> = {
   generation: { page: 'settings', group: 'kernel', item: 'kernel' },
@@ -262,8 +226,8 @@ export function issuesOf(caps: WireCapabilities | null): DiagIssue[] {
     .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
     .map(([name, it]) => ({
       id: name,
-      title: `${CAP_LABEL[name] ?? name}${it.state === 'unavailable' ? '不可用' : '受限'}`,
-      detail: it.reason ? capReason(it.reason) : '后台服务未返回原因',
+      title: i18next.t(it.state === 'unavailable' ? 'diag:cap.unavailable' : 'diag:cap.limited', { name: CAP_LABEL[name] ?? name }),
+      detail: it.reason ? capReason(it.reason) : i18next.t('diag:cap.noReason'),
       ...(it.reason ? { code: it.reason } : {}),
       to: (it.reason ? REASON_FIX[it.reason] : undefined) ?? CAP_FIX[name] ?? null,
     }));

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { formatClock, fpsReadout, type RenderSample } from '../../domain';
 import { useThrottled } from '../../domain/useThrottled';
 import type { AvatarDetails } from '../../bridge/protocol';
@@ -30,6 +31,7 @@ export interface ResourcesProps {
 
 /** 渲染：the frame readings large, frame rate and frame time over the last minute side by side, then the host's details. */
 export function Resources({ samples, renderWhy, details, onProc, onLogs }: ResourcesProps) {
+  const { t } = useTranslation(['diag', 'common']);
   // The readouts take a new sample at most once a second; the charts draw every one.
   const cur = useThrottled([...samples].reverse().find((s) => s.fps != null) ?? null);
   const over = overBudget(samples);
@@ -38,37 +40,43 @@ export function Resources({ samples, renderWhy, details, onProc, onLogs }: Resou
   const t0 = t1 - 59_000;
   const none = samples.length === 0;
   return (
-    <section className={styles.sec} aria-label="渲染">
+    <section className={styles.sec} aria-label={t('render.section')}>
       <SecHead
-        title="帧"
+        title={t('render.title')}
         micro="FRAME 60 S"
-        info="帧数据来自宿主每秒一次的上报；暂停时不读。"
+        info={t('render.info')}
         right={
           <>
-            <span>近 60 秒 │ 每秒一个读数</span>
+            <span>{t('render.span')}</span>
             {none && (
               <Btn size="sm" onClick={onProc}>
-                查看进程
+                {t('shared.viewProc')}
               </Btn>
             )}
           </>
         }
       />
       <div className={styles.band} data-nav-target="diag-render">
-        <ReadTick size="lg" value={fpsReadout(cur?.fps)} unit="fps" label={p ? `帧率 │ 目标 ${p.fpsTarget}` : '帧率'} />
-        <ReadTick size="lg" value={num1(cur?.p95_ms)} unit="ms" label={`P95 帧耗时 │ 超预算 ${over} 秒`} tone={over > 0 ? 'warn' : 'main'} />
+        <ReadTick size="lg" value={fpsReadout(cur?.fps)} unit="fps" label={p ? t('render.fpsTarget', { target: p.fpsTarget }) : t('host.fps')} />
+        <ReadTick size="lg" value={num1(cur?.p95_ms)} unit="ms" label={t('render.p95', { count: over })} tone={over > 0 ? 'warn' : 'main'} />
         <ReadTick size="lg" value={num1(cur?.gpu_ms)} unit="ms" label="GPU" tone="ink" />
-        <ReadTick size="lg" value={p ? String(Math.round(p.gpuAllocatedMB)) : '—'} unit={p ? 'MB' : undefined} label="显存" tone="ink" />
+        <ReadTick size="lg" value={p ? String(Math.round(p.gpuAllocatedMB)) : '—'} unit={p ? 'MB' : undefined} label={t('host.vram')} tone="ink" />
         <span className={styles.opt}>
-          <ReadTick size="lg" value={p ? String(p.fpsRequested) : '—'} unit={p ? 'fps' : undefined} label={p ? `请求帧率 │ ${p.suspended != null || p.fpsRequested === 0 ? '暂停中' : '未暂停'}` : '请求帧率'} tone="ink" />
+          <ReadTick
+            size="lg"
+            value={p ? String(p.fpsRequested) : '—'}
+            unit={p ? 'fps' : undefined}
+            label={p ? (p.suspended != null || p.fpsRequested === 0 ? t('render.requestedPaused') : t('render.requestedRunning')) : t('render.requested')}
+            tone="ink"
+          />
         </span>
       </div>
       <div className={styles.charts}>
-        <GameFrame variant="chart" compact title="帧率" micro="FRAME RATE 60 S" label="帧率">
+        <GameFrame variant="chart" compact title={t('host.fps')} micro="FRAME RATE 60 S" label={t('host.fps')}>
           <div className={styles.plot}>
             <LineChart
-              label="帧率 60 秒"
-              series={[{ id: 'fps', label: '帧率', pts: samples.map((s) => [s.at, s.fps] as Pt) }]}
+              label={t('render.fpsChart')}
+              series={[{ id: 'fps', label: t('host.fps'), pts: samples.map((s) => [s.at, s.fps] as Pt) }]}
               t0={t0}
               t1={t1}
               yMin={20}
@@ -76,8 +84,8 @@ export function Resources({ samples, renderWhy, details, onProc, onLogs }: Resou
               h={CHART_H}
               area
               limit={[
-                { v: 60, label: '目标 60', name: '目标线' },
-                { v: 30, label: '过低 30', tone: 'danger', name: '过低线' },
+                { v: 60, label: t('render.targetAt', { value: 60 }), name: t('render.targetLine') },
+                { v: 30, label: t('render.lowAt', { value: 30 }), tone: 'danger', name: t('render.lowLine') },
               ]}
               fmtY={(v) => (v == null ? '—' : `${Math.round(v)} fps`)}
               fmtT={hms}
@@ -86,10 +94,10 @@ export function Resources({ samples, renderWhy, details, onProc, onLogs }: Resou
             />
           </div>
         </GameFrame>
-        <GameFrame variant="chart" compact title="帧耗时" micro="FRAME TIME MS" label="帧耗时">
+        <GameFrame variant="chart" compact title={t('render.frameTime')} micro="FRAME TIME MS" label={t('render.frameTime')}>
           <div className={styles.plot}>
             <LineChart
-              label="帧耗时 P95 和 GPU"
+              label={t('render.frameTimeChart')}
               series={[
                 { id: 'p95', label: 'P95', pts: samples.map((s) => [s.at, s.p95_ms] as Pt) },
                 { id: 'gpu', label: 'GPU', pts: samples.map((s) => [s.at, s.gpu_ms] as Pt) },
@@ -99,7 +107,7 @@ export function Resources({ samples, renderWhy, details, onProc, onLogs }: Resou
               yMin={0}
               yMax={30}
               h={CHART_H}
-              limit={{ v: FRAME_BUDGET_MS, label: `预算 ${FRAME_BUDGET_MS}`, tone: 'warning', name: '预算线' }}
+              limit={{ v: FRAME_BUDGET_MS, label: t('render.budgetAt', { value: FRAME_BUDGET_MS }), tone: 'warning', name: t('render.budgetLine') }}
               fmtY={(v) => (v == null ? '—' : `${v.toFixed(1)} ms`)}
               fmtT={hms}
               st={none ? 'empty' : 'ok'}
@@ -109,42 +117,42 @@ export function Resources({ samples, renderWhy, details, onProc, onLogs }: Resou
         </GameFrame>
       </div>
       {hasDetails(details) && (
-        <GameFrame title="宿主详情" micro="AVATAR DETAILS" label="宿主详情">
+        <GameFrame title={t('host.title')} micro="AVATAR DETAILS" label={t('host.title')}>
           <div className={styles.host}>
             <div className={styles.kv}>
               <KV
                 items={[
-                  { key: '渲染器', value: rendererName(details.renderer) },
-                  { key: '构建', value: details.build ? details.build.slice(0, 8) : null, mono: true },
-                  { key: '角色', value: p?.character ?? null },
+                  { key: t('host.renderer'), value: rendererName(details.renderer) },
+                  { key: t('host.build'), value: details.build ? details.build.slice(0, 8) : null, mono: true },
+                  { key: t('host.character'), value: p?.character ?? null },
                 ]}
               />
               <KV
                 items={[
-                  { key: '外观', value: p?.appearance ?? null },
-                  { key: '超采样', value: p ? `${p.ssaa}×` : null },
-                  { key: '阴影', value: p ? String(p.shadowResolution) : null },
+                  { key: t('host.appearance'), value: p?.appearance ?? null },
+                  { key: t('host.ssaa'), value: p ? `${p.ssaa}×` : null },
+                  { key: t('host.shadow'), value: p ? String(p.shadowResolution) : null },
                 ]}
               />
               <KV
                 items={[
-                  { key: '描边', value: p?.outline ?? null },
-                  { key: '暂停', value: p ? (p.suspended != null ? suspendedText(p.suspended) : '无') : null },
+                  { key: t('host.outline'), value: p?.outline ?? null },
+                  { key: t('host.pause'), value: p ? (p.suspended != null ? suspendedText(p.suspended) : t('shared.none')) : null },
                   {
-                    key: '上次异常',
+                    key: t('host.lastIssue'),
                     value: p?.error && onLogs ? (
                       <>
                         {p.error}{' '}
                         <Btn size="sm" variant="text" go onClick={onLogs}>
-                          日志
+                          {t('common:nav.logs')}
                         </Btn>
                       </>
-                    ) : (p?.error ?? (p ? '无' : null)),
+                    ) : (p?.error ?? (p ? t('shared.none') : null)),
                   },
                 ]}
               />
             </div>
-            <RawFold raw={detailRaw(details)} rawLabel="宿主详情原文" />
+            <RawFold raw={detailRaw(details)} rawLabel={t('host.raw')} />
           </div>
         </GameFrame>
       )}

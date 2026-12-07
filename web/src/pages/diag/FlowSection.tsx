@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { formatClock, formatMs, type VisualStateKey } from '../../domain';
 import { Btn, SecHead, Sheet, Skel } from '../../ui';
 import { GameTable, ReadTick, StatusLamp } from '../../ui/game';
@@ -53,37 +54,40 @@ export interface FlowSectionProps {
 
 /** 管道: the last hour of the turn pipeline; a node opens its failures in the right column. */
 export function FlowSection(p: FlowSectionProps) {
+  const { t } = useTranslation(['diag', 'common']);
   const node = p.sel ? (p.nodes.find((n) => n.id === p.sel) ?? null) : null;
   return (
-    <section className={styles.sec} aria-label="管道">
+    <section className={styles.sec} aria-label={t('flow.section')}>
       <SecHead
-        title="轮次管道"
-        info="节点的次数是近 1 小时轮次走过的估算；耗时是后台服务记下的近 1 小时中位数，输入和台词不单独计时，写「—」，重启后台服务后重新累计。观察、解读、记忆提取的次数在记忆管线页。"
+        title={t('flow.title')}
+        info={t('flow.info')}
         right={
           <>
             <span className={styles.head}>
-              近 1 小时 │ <b className="num">{p.turns}</b> 轮 │ 失败{' '}
-              <b className="num" data-bad={p.fails > 0 || undefined}>
-                {p.fails}
-              </b>
-              {p.liveAt && <StatusLamp state="running" label={`正在「${p.liveAt}」`} />}
+              <Trans
+                t={t}
+                i18nKey="flow.head"
+                values={{ turns: p.turns, fails: p.fails }}
+                components={{ num: <b className="num" />, bad: <b className="num" data-bad={p.fails > 0 || undefined} /> }}
+              />
+              {p.liveAt && <StatusLamp state="running" label={t('flow.liveAt', { node: p.liveAt })} />}
             </span>
           </>
         }
       />
       {p.error && (
         <p className={styles.note} role="status">
-          无法读取轮次：{p.error}{' '}
+          {t('flow.turnsUnreadable', { why: p.error })}{' '}
           <Btn size="sm" icon="refresh" onClick={p.onRetry}>
-            重试
+            {t('common:actions.retry')}
           </Btn>
         </p>
       )}
       {!p.loading && !p.error && p.turns === 0 && (
         <p className={styles.note}>
-          近 1 小时无对话轮次{' '}
+          {t('shared.noTurnsLastHour')}{' '}
           <Btn size="sm" onClick={p.onChat}>
-            前往对话
+            {t('flow.goChat')}
           </Btn>
         </p>
       )}
@@ -91,7 +95,7 @@ export function FlowSection(p: FlowSectionProps) {
         <div className={styles.face}>
           {p.loading ? <Skel rows={3} shape="cards" /> : <DgFlow nodes={p.nodes} edges={p.edges} sel={p.sel} onPick={p.onPick} onStation={p.onStation} live={p.live} dead={p.dead} calm={p.calm} />}
         </div>
-        <Sheet open={node != null} title={node ? `${node.label}节点` : '说明'} head="none" dockFrom={1200} onClose={p.onClear}>
+        <Sheet open={node != null} title={node ? t('flow.nodeTitle', { node: node.label }) : t('flow.legend.title')} head="none" dockFrom={1200} onClose={p.onClear}>
           {node ? <NodeDetail node={node} fails={p.failsOf(node.id)} approvals={p.approvals} onTasks={p.onTasks} onTrace={p.onTrace} onClear={p.onClear} onVoice={p.onVoice} /> : <Legend />}
         </Sheet>
       </div>
@@ -101,6 +105,7 @@ export function FlowSection(p: FlowSectionProps) {
 }
 
 function NodeDetail({ node, fails, approvals, onTasks, onTrace, onClear, onVoice }: { node: FlowNode; fails: FailRow[]; approvals: number; onTasks: () => void; onTrace: (turnId: string | null) => void; onClear: () => void; onVoice: () => void }) {
+  const { t } = useTranslation(['diag', 'common']);
   const s = node.stat;
   return (
     <div className={styles.side}>
@@ -109,24 +114,24 @@ function NodeDetail({ node, fails, approvals, onTasks, onTrace, onClear, onVoice
         <StatusLamp state={LAMP[node.state]} label={STATE_TEXT[node.state]} />
       </div>
       <div className={styles.band}>
-        <ReadTick value={String(s?.count ?? 0)} label="近 1 小时" />
-        <ReadTick value={String(s?.fail ?? 0)} label="失败" tone={s?.fail ? 'bad' : 'ink'} />
-        <ReadTick value={s?.p50 == null ? '—' : formatMs(s.p50).split(' ')[0]} unit={s?.p50 == null ? undefined : formatMs(s.p50).split(' ')[1]} label="p50 耗时" tone="ink" />
+        <ReadTick value={String(s?.count ?? 0)} label={t('shared.lastHour')} />
+        <ReadTick value={String(s?.fail ?? 0)} label={t('common:status.failed')} tone={s?.fail ? 'bad' : 'ink'} />
+        <ReadTick value={s?.p50 == null ? '—' : formatMs(s.p50).split(' ')[0]} unit={s?.p50 == null ? undefined : formatMs(s.p50).split(' ')[1]} label={t('flow.p50')} tone="ink" />
       </div>
       {node.id === 'appr' && approvals > 0 && (
         <div className={styles.gr}>
-          <span>待处理审批：{approvals} 项</span>
+          <span>{t('flow.approvals', { count: approvals })}</span>
           <Btn size="sm" onClick={onTasks}>
-            前往任务
+            {t('flow.goTasks')}
           </Btn>
         </div>
       )}
       {fails.length > 0 ? (
         <GameTable
-          label="最近失败"
+          label={t('flow.recentFails')}
           columns={[
-            { key: 't', label: '时间', width: '68px' },
-            { key: 'c', label: '失败', width: 'minmax(0, 1fr)' },
+            { key: 't', label: t('flow.time'), width: '68px' },
+            { key: 'c', label: t('common:status.failed'), width: 'minmax(0, 1fr)' },
           ]}
           rows={fails.map((f) => ({
             id: f.id,
@@ -141,25 +146,25 @@ function NodeDetail({ node, fails, approvals, onTasks, onTrace, onClear, onVoice
             },
             end: (
               <Btn size="sm" onClick={() => onTrace(f.turn_id)}>
-                打开
+                {t('common:actions.open')}
               </Btn>
             ),
           }))}
         />
       ) : (
-        <p className={styles.note}>近 1 小时无失败记录</p>
+        <p className={styles.note}>{t('flow.noFails')}</p>
       )}
       <div className={styles.acts}>
         {node.id === 'tts' && node.state === 'att' && (
           <Btn size="sm" go onClick={onVoice}>
-            前往设置
+            {t('common:actions.goToSettings')}
           </Btn>
         )}
         <Btn size="sm" onClick={() => onTrace(null)}>
-          在对话轮次中查看
+          {t('flow.viewInTurns')}
         </Btn>
         <Btn size="sm" variant="secondary" onClick={onClear}>
-          取消选中
+          {t('shared.deselect')}
         </Btn>
       </div>
     </div>
@@ -167,24 +172,20 @@ function NodeDetail({ node, fails, approvals, onTasks, onTrace, onClear, onVoice
 }
 
 function Legend() {
-  const rows: Array<[NodeState, string]> = [
-    ['ok', '近 1 小时内经过且无失败'],
-    ['fail', '红色角标表示失败次数'],
-    ['att', '语音合成连接失败或存在待处理确认'],
-    ['idle', '近 1 小时内未经过'],
-  ];
+  const { t } = useTranslation('diag');
+  const rows: NodeState[] = ['ok', 'fail', 'att', 'idle'];
   return (
     <div className={styles.side}>
       <div className={styles.sideHead}>
-        <b>说明</b>
+        <b>{t('flow.legend.title')}</b>
       </div>
-      {rows.map(([st, text]) => (
+      {rows.map((st) => (
         <div key={st} className={styles.gr}>
           <StatusLamp state={LAMP[st]} label={STATE_TEXT[st]} />
-          <span>{text}</span>
+          <span>{t(`flow.legend.${st}`)}</span>
         </div>
       ))}
-      <p className={styles.note}>点击节点可查看对应失败详情；单轮执行轨迹请在「对话轮次」查看。</p>
+      <p className={styles.note}>{t('flow.legend.note')}</p>
     </div>
   );
 }

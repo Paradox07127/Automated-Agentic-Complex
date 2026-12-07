@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { type HeldLines, type WireDiagGate } from '../../domain';
+import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { Btn } from '../../ui';
@@ -19,15 +21,16 @@ export const SPEAK_WHEN: NavTarget = { page: 'settings', group: 'speak', item: '
 /** What currently holds proactive speech back (gate switches); empty when nothing does. */
 export function gateHolds(g: WireDiagGate): string[] {
   const out: string[] = [];
-  if (!g.enabled) out.push('主动发言已关闭');
-  if (g.meeting) out.push('会议中');
-  if (g.stage === 'offstage') out.push('用户不在或角色已隐藏');
-  if (g.stage === 'quiet') out.push('用户正忙');
-  if (g.focus) out.push('专注中');
-  if (g.user_speaking) out.push('用户正在语音输入');
-  if (g.typing) out.push('用户正在打字');
-  if (g.fullscreen) out.push('前台全屏');
-  if (g.quiet_now) out.push('免打扰时段中');
+  const hold = (id: 'off' | 'meeting' | 'offstage' | 'busy' | 'focus' | 'speaking' | 'typing' | 'fullscreen' | 'quietHours') => out.push(i18next.t(`diag:gate.hold.${id}`));
+  if (!g.enabled) hold('off');
+  if (g.meeting) hold('meeting');
+  if (g.stage === 'offstage') hold('offstage');
+  if (g.stage === 'quiet') hold('busy');
+  if (g.focus) hold('focus');
+  if (g.user_speaking) hold('speaking');
+  if (g.typing) hold('typing');
+  if (g.fullscreen) hold('fullscreen');
+  if (g.quiet_now) hold('quietHours');
   return out;
 }
 
@@ -35,6 +38,7 @@ const pct = (n: number, total: number): string => (total > 0 ? `${Math.round((n 
 
 /** One lamp per gate condition, one row per category with lines waiting and what for, today's count with «被拦 N». */
 export function GatePanel({ waiting, gate }: GatePanelProps) {
+  const { t } = useTranslation(['diag', 'common']);
   const dev = useDevMode();
   const [stats, setStats] = useState<ProactiveStats | null>(null);
 
@@ -63,22 +67,22 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
   const replied = entries.reduce((s, [, v]) => s + v.replied, 0);
   const accepted = entries.reduce((s, [, v]) => s + v.accepted, 0);
   const responded = replied + accepted;
-  const conds: Array<[string, boolean, string, string]> = [
-    ['主动发言开关', gate.enabled, '已开启', '已关闭'],
-    ['会议状态', !gate.meeting, '无', '会议中'],
-    ['前台全屏', !gate.fullscreen, '否', '全屏中'],
-    ['语音输入状态', !gate.user_speaking, '无', '语音输入中'],
+  const conds: Array<['switch' | 'meeting' | 'fullscreen' | 'speaking', boolean]> = [
+    ['switch', gate.enabled],
+    ['meeting', !gate.meeting],
+    ['fullscreen', !gate.fullscreen],
+    ['speaking', !gate.user_speaking],
   ];
 
   return (
     <div className={styles.rows}>
-      {conds.map(([k, ok, yes, no]) => (
+      {conds.map(([k, ok]) => (
         <div key={k} className={styles.gr}>
-          <span className={styles.k}>{k}</span>
-          <StatusLamp state={ok ? 'ok' : 'warning'} label={ok ? yes : no} />
-          {k === '主动发言开关' && !ok && (
+          <span className={styles.k}>{t(`gate.cond.${k}.name`)}</span>
+          <StatusLamp state={ok ? 'ok' : 'warning'} label={ok ? t(`gate.cond.${k}.ok`) : t(`gate.cond.${k}.held`)} />
+          {k === 'switch' && !ok && (
             <Btn size="sm" go onClick={() => navigate(SPEAK_WHEN)}>
-              前往设置
+              {t('common:actions.goToSettings')}
             </Btn>
           )}
         </div>
@@ -86,38 +90,42 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
       {waiting.map((w) => (
         <div key={w.key} className={styles.gr}>
           <span className={styles.k}>{w.label}</span>
-          <span className={styles.v}>等{w.waits.join('、')}</span>
+          <span className={styles.v}>{t('gate.waitsFor', { what: w.waits.join(t('shared.listSep')) })}</span>
         </div>
       ))}
       <div className={styles.gr}>
-        <span className={styles.k}>今天主动发言</span>
+        <span className={styles.k}>{t('gate.today')}</span>
         <span className={styles.v}>
           <b className="num">{gate.today}</b>
           <span className={styles.dim}>
-            被拦 <b className="num">{gate.blocked_today}</b>
+            <Trans t={t} i18nKey="gate.blockedCount" values={{ n: gate.blocked_today }} components={{ num: <b className="num" /> }} />
           </span>
         </span>
       </div>
       <div className={styles.gr}>
-        <span className={styles.k}>免打扰时段</span>
-        <span className={styles.v}>{gate.quiet_now ? '生效中' : gate.quiet_hours.length > 0 ? '已设置' : '未设置'}</span>
+        <span className={styles.k}>{t('gate.quiet.name')}</span>
+        <span className={styles.v}>{gate.quiet_now ? t('gate.quiet.now') : gate.quiet_hours.length > 0 ? t('gate.quiet.set') : t('gate.quiet.unset')}</span>
       </div>
       {dev && stats != null && (
         <>
           <MicroLabel>LAST 7 DAYS</MicroLabel>
           <span className={styles.dim}>
-            近 7 天主动 <span className="num">{shown}</span> 条 │ 有回应 <span className="num">{responded}</span>（<span className="num">{pct(responded, shown)}</span>） │ 采纳建议{' '}
-            <span className="num">{accepted}</span>
+            <Trans
+              t={t}
+              i18nKey="gate.week.summary"
+              values={{ shown, responded, rate: pct(responded, shown), accepted }}
+              components={{ num: <span className="num" /> }}
+            />
           </span>
           {entries.length > 0 && (
-            <table className={styles.st7} aria-label="近 7 天主动发言回应">
+            <table className={styles.st7} aria-label={t('gate.week.table')}>
               <thead>
                 <tr>
-                  <th scope="col">触发</th>
-                  <th scope="col">主动</th>
-                  <th scope="col">有回应</th>
-                  <th scope="col">采纳建议</th>
-                  <th scope="col">回应率</th>
+                  <th scope="col">{t('gate.week.trigger')}</th>
+                  <th scope="col">{t('gate.week.shown')}</th>
+                  <th scope="col">{t('gate.week.responded')}</th>
+                  <th scope="col">{t('gate.week.accepted')}</th>
+                  <th scope="col">{t('gate.week.rate')}</th>
                 </tr>
               </thead>
               <tbody>

@@ -1,6 +1,7 @@
 // `full` demo: the hourly stage aggregate and the process history show only with the mock data.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { resetVoice } from '../../bridge/agentd';
 import { keyText } from '../../bridge/platformText';
@@ -8,6 +9,7 @@ import { DIAG_STATE_KEY } from '../../data/diag';
 import { formatAgo } from '../../domain/time';
 import { formatClock, formatDuration, type WireDiagState, type WireVoice } from '../../domain';
 import { isoToMsOrNull } from '../../domain/units';
+import i18next from '../../i18n';
 import { Btn, Dialog, Empty, ErrBar, Kbd, Menu, pageKeysOff, Skel, type IconName } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { useDemo } from '../../shell/demo';
@@ -26,8 +28,9 @@ import { overBudget, Resources } from './Resources';
 import { healthOf, issuesOf, processesOf } from './status';
 import { UsageCard } from './UsageCard';
 import { clock, useAgentdRuntime, useDecisions, useDiagSnap, useDiagStream, useFailEvents, useRenderStats, useSideReads, useTurns } from './useDiag';
-import { CONFIRM, serviceSettings, useDiagActions, viewLogs, type RestartTarget } from './useDiagActions';
+import { confirmOf, serviceSettings, useDiagActions, viewLogs, type RestartTarget } from './useDiagActions';
 import { seedOf, useProcSamples } from './useProcSamples';
+import { sourceLabel } from './model';
 import { reasonOf } from './reason';
 import type { WireDiagItem } from './wire';
 import styles from './Diag.module.css';
@@ -37,17 +40,19 @@ const HOUR = 3_600_000;
 type BackTab = 'turns' | 'lanes' | 'behavior' | 'logs';
 export type Tab = DiagTab | BackTab;
 // Two groups, 现在 then 回看; the first 回看 tab opens the second group.
-export const TABS: ReadonlyArray<{ id: Tab; label: string; icon: IconName; wm: string }> = [
-  { id: 'overview', label: '总览', icon: 'd-overview', wm: 'DIAG' },
-  { id: 'proc', label: '进程', icon: 'd-proc', wm: 'PROC' },
-  { id: 'render', label: '帧与负载', icon: 'd-render', wm: 'FRAME' },
-  { id: 'flow', label: '链路', icon: 'd-flow', wm: 'FLOW' },
-  { id: 'state', label: '内部状态', icon: 'd-state', wm: 'STATE' },
-  { id: 'turns', label: '对话轮次', icon: 'history', wm: 'TRACE' },
-  { id: 'lanes', label: '事件线', icon: 'hub', wm: 'TRACE' },
-  { id: 'behavior', label: '行为决策', icon: 'hand', wm: 'BEHAVIOR' },
-  { id: 'logs', label: '日志', icon: 'file', wm: 'LOG' },
+export const TABS: ReadonlyArray<{ id: Tab; icon: IconName; wm: string }> = [
+  { id: 'overview', icon: 'd-overview', wm: 'DIAG' },
+  { id: 'proc', icon: 'd-proc', wm: 'PROC' },
+  { id: 'render', icon: 'd-render', wm: 'FRAME' },
+  { id: 'flow', icon: 'd-flow', wm: 'FLOW' },
+  { id: 'state', icon: 'd-state', wm: 'STATE' },
+  { id: 'turns', icon: 'history', wm: 'TRACE' },
+  { id: 'lanes', icon: 'hub', wm: 'TRACE' },
+  { id: 'behavior', icon: 'hand', wm: 'BEHAVIOR' },
+  { id: 'logs', icon: 'file', wm: 'LOG' },
 ];
+export const tabLabel = (id: Tab): string =>
+  id === 'overview' ? i18next.t('common:nav.overview') : id === 'turns' ? i18next.t('common:nav.chatTurns') : id === 'logs' ? i18next.t('common:nav.logs') : i18next.t(`diag:tabs.${id}`);
 const ROW_ITEMS = new Set(['agentd', 'avatar', 'voice']);
 /** Trace kinds that add a turn to the list or settle one. */
 const LIST_KINDS = new Set(['input.received', 'model.finished', 'playback.ended', 'playback.interrupted', 'cancel.acked', 'turn.settled']);
@@ -62,6 +67,7 @@ export interface NowViewProps {
 
 /** 现在: 总览, 进程, 帧与负载, 链路, 内部状态. */
 export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
+  const { t } = useTranslation(['diag', 'common']);
   const { state, demo, still } = useDemo();
   const go = useGo();
   const toast = useToast();
@@ -111,10 +117,10 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
       (r) => setTts(r.tts),
       (e: unknown) => {
         void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
-        toast(`没能重新连接语音：${reasonOf(e)}`, { severity: 'danger', persistent: true });
+        toast(t('now.voiceReconnectFailed', { why: reasonOf(e) }), { severity: 'danger', persistent: true });
       },
     );
-  }, [qc, toast]);
+  }, [qc, toast, t]);
 
   useEffect(() => {
     if (item && ROW_ITEMS.has(item)) setHighlight(item);
@@ -156,12 +162,12 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     const bad = q.data?.events.find((e) => e.status === 'failed');
     const at = bad ? nodeOfKind(bad.kind) : null;
     if (at) failAt[t.id] = at;
-    const code = bad?.attrs.code ?? bad?.attrs.error ?? bad?.kind ?? '失败';
-    failRows.push({ id: t.id, turn_id: t.turn_id, at: t.started_at, src: USER.has(t.source) ? '对话' : '主动发言', code: String(code), node: at ?? 'model' });
+    const code = bad?.attrs.code ?? bad?.attrs.error ?? bad?.kind ?? i18next.t('common:status.failed');
+    failRows.push({ id: t.id, turn_id: t.turn_id, at: t.started_at, src: sourceLabel(USER.has(t.source) ? 'text' : 'proactive'), code: String(code), node: at ?? 'model' });
   });
   const hooks = d?.hooks;
   const hookLast = isoToMsOrNull(hooks?.claude.last_at) ?? 0;
-  const hookSub = !hooks ? '读取失败' : hooks.claude.installed ? (hookLast ? formatAgo(now - hookLast) : '已安装') : '未安装';
+  const hookSub = !hooks ? t('flow.hook.readFailed') : hooks.claude.installed ? (hookLast ? formatAgo(now - hookLast) : t('flow.hook.installed')) : t('flow.hook.notInstalled');
   const { nodes, edges } = flowOf({
     turns: allTurns,
     decisions: decisions.data ?? [],
@@ -232,14 +238,14 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   }, [node, offline, togglePause]);
 
   const gone = staleAt != null && tab !== 'overview' && (
-    <ErrBar message="后台服务无响应" staleAt={staleAt || undefined} extra={<RestartAgentd onClick={() => setConfirm('agentd')} />} />
+    <ErrBar message={t('shared.agentdNotResponding')} staleAt={staleAt || undefined} extra={<RestartAgentd onClick={() => setConfirm('agentd')} />} />
   );
-  const c = confirm ? CONFIRM[confirm] : null;
+  const c = confirm ? confirmOf(confirm) : null;
   const close = () => setConfirm(null);
   const marks: Partial<Record<Tab, string>> = {
-    ...(health?.avatar && procs?.find((p) => p.key === 'avatar')?.tone === 'failed' ? { proc: '角色进程未运行' } : {}),
-    ...(staleAt != null ? { proc: '后台服务无响应' } : {}),
-    ...(hourFails > 0 && !offline ? { flow: `近 1 小时失败 ${hourFails} 轮` } : {}),
+    ...(health?.avatar && procs?.find((p) => p.key === 'avatar')?.tone === 'failed' ? { proc: t('now.avatarDown') } : {}),
+    ...(staleAt != null ? { proc: t('shared.agentdNotResponding') } : {}),
+    ...(hourFails > 0 && !offline ? { flow: t('now.hourFails', { count: hourFails }) } : {}),
   };
 
   return (
@@ -252,14 +258,16 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
         right={
           <span className={styles.reads}>
             {!loading && (
-              <>
-                <span className={styles.long}>链路</span>
-                <b className="num">{linkOk}</b>项正常<span className={styles.sl} />出错<b className="num" data-bad={linkBad > 0 || undefined}>{linkBad}</b>
-              </>
+              <Trans
+                t={t}
+                i18nKey="now.linkReads"
+                values={{ ok: linkOk, bad: linkBad }}
+                components={{ long: <span className={styles.long} />, num: <b className="num" />, sl: <span className={styles.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
+              />
             )}
             <span className={styles.lamp} role="status">
-              <StatusLamp size="sm" state={offline ? 'broken' : paused ? 'paused' : 'ok'} label={offline ? '已断开' : paused ? '已暂停' : '实时'} onDark />
-              {staleAt ? <> │ 截至 <span className="num">{formatClock(staleAt)}</span></> : null}
+              <StatusLamp size="sm" state={offline ? 'broken' : paused ? 'paused' : 'ok'} label={offline ? t('common:status.disconnected') : paused ? t('common:status.paused') : t('now.live')} onDark />
+              {staleAt ? <Trans t={t} i18nKey="now.asOf" values={{ time: formatClock(staleAt) }} components={{ num: <span className="num" /> }} /> : null}
             </span>
           </span>
         }
@@ -271,30 +279,30 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
               variant="bar"
               held
               items={[
-                { keys: ['Q', 'E'], label: '切页签' },
-                { keys: ['1', '9'], label: '直达页签' },
-                { keys: ['Space'], label: '暂停', more: true },
-                { keys: ['esc'], label: node ? '取消选中' : '主页' },
+                { keys: ['Q', 'E'], label: t('now.keys.switchTab') },
+                { keys: ['1', '9'], label: t('now.keys.jumpTab') },
+                { keys: ['Space'], label: t('common:actions.pause'), more: true },
+                { keys: ['esc'], label: node ? t('shared.deselect') : t('common:nav.home') },
               ].map((it) => ({ ...it, keys: it.keys.map((k) => keyText(k)) }))}
             />
           </span>
         }
         actions={
           <>
-            <Btn size="sm" icon={paused ? 'play' : 'stop'} disabled={offline} disabledReason="后台已断开" onClick={togglePause}>
-              {paused ? '继续' : '暂停'}
+            <Btn size="sm" icon={paused ? 'play' : 'stop'} disabled={offline} disabledReason={t('shared.agentdGone')} onClick={togglePause}>
+              {paused ? t('common:actions.continue') : t('common:actions.pause')}
             </Btn>
             <Btn size="sm" icon="copy" onClick={act.copyDiag}>
-              复制诊断信息
+              {t('now.copyDiag')}
             </Btn>
             <Menu
-              label="重启"
+              label={t('shared.restart')}
               align="right"
               items={[
-                { kind: 'item', label: '重启后台服务', onSelect: () => setConfirm('agentd') },
-                { kind: 'item', label: '重启角色进程', onSelect: () => setConfirm('avatar') },
+                { kind: 'item', label: t('common:actions.restartBackgroundService'), onSelect: () => setConfirm('agentd') },
+                { kind: 'item', label: t('shared.restartAvatar'), onSelect: () => setConfirm('avatar') },
                 { kind: 'sep' },
-                { kind: 'item', label: '全部重启…', danger: true, onSelect: () => setConfirm('all') },
+                { kind: 'item', label: t('now.restartAll'), danger: true, onSelect: () => setConfirm('all') },
               ]}
             />
           </>
@@ -366,7 +374,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
           ) : loading ? (
             <Skel rows={3} shape="cards" />
           ) : (
-            <Empty size="compact" title="后台服务断开时无法读取内部状态" desc={staleAt ? `最后记录时间为 ${formatClock(staleAt)}，重启后台服务后将重新读取` : '重启后台服务后将重新读取'} />
+            <Empty size="compact" title={t('now.stateGone')} desc={staleAt ? t('now.stateGoneSince', { time: formatClock(staleAt) }) : t('now.stateGoneHint')} />
           )}
         </div>
       )}
@@ -378,7 +386,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
           footer={
             <>
               <Btn variant="secondary" onClick={close}>
-                取消
+                {t('common:actions.cancel')}
               </Btn>
               <Btn
                 variant={c.danger ? 'danger' : 'primary'}

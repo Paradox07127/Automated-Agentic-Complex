@@ -1,6 +1,7 @@
 // 诊断 › 行为决策: her state and her behavior decisions on one time axis.
 import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { formatClock, localMidnight } from '../../domain';
 import { useDemo } from '../../shell/demo';
@@ -21,6 +22,7 @@ const BEAT_LIMIT = 200;
 const startOf = (range: Range, now: number) => (range === 'today' ? localMidnight(now) : now - DAY);
 
 export function BehaviorView({ tabs }: { tabs: ReactNode }) {
+  const { t } = useTranslation(['diag', 'common']);
   const { state, demo } = useDemo();
   const fb = useFeedback();
   const qc = useQueryClient();
@@ -48,7 +50,7 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   const none = state === 'empty' || cs.data === null;
   const charState = state === 'loading' ? undefined : none ? null : cs.data;
   const t0 = startOf(range, now);
-  const restartAgentd = () => void getBridge().supervisor.restart('agentd').then(() => fb.toast('正在重新连接后台服务…'));
+  const restartAgentd = () => void getBridge().supervisor.restart('agentd').then(() => fb.toast(t('behavior.reconnecting')));
 
   const reset = () => {
     const s = cs.data;
@@ -57,35 +59,35 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
       (fresh) => {
         qc.setQueryData(['character', 'state'], fresh);
         void qc.invalidateQueries({ queryKey: ['character', 'history'] });
-        fb.toast('已重置状态');
+        fb.toast(t('behavior.reset.done'));
       },
       (e: unknown) => {
         const f = failure(e);
         if (f.kind === 'conflict') void cs.refetch();
-        fb.toast(f.kind === 'other' ? `重置失败：${f.text}` : f.text, { severity: 'danger' });
+        fb.toast(f.kind === 'other' ? t('behavior.reset.failed', { why: f.text }) : f.text, { severity: 'danger' });
       },
     );
   };
   const ask = () =>
     fb.ask({
-      title: '重置角色状态？',
-      note: '精力与心情将恢复默认值，变化原因及状态历史将被清除；记忆数据不受影响。',
+      title: t('behavior.reset.title'),
+      note: t('behavior.reset.note'),
       danger: true,
-      confirmLabel: '重置',
+      confirmLabel: t('behavior.reset.confirm'),
       children: (
         <ul className={styles.list}>
           <li>
-            状态历史：近 24 小时的 <b>{log.data?.length ?? 0}</b> 个记录点
+            <Trans t={t} i18nKey="behavior.reset.history" count={log.data?.length ?? 0} components={{ b: <b /> }} />
           </li>
           <li>
-            变化原因：<b>{cs.data?.causes.length ?? 0}</b> 条
+            <Trans t={t} i18nKey="behavior.reset.causes" count={cs.data?.causes.length ?? 0} components={{ b: <b /> }} />
           </li>
-          <li className={styles.keep}>保留：行为决策记录、记忆与动作开关</li>
+          <li className={styles.keep}>{t('behavior.reset.keep')}</li>
         </ul>
       ),
       onConfirm: reset,
     });
-  const resetWhy = disconnected ? '后台已断开' : !cs.data || none ? '尚无状态可重置' : undefined;
+  const resetWhy = disconnected ? t('shared.agentdGone') : !cs.data || none ? t('behavior.reset.nothing') : undefined;
 
   return (
     <div className={styles.page} data-page="diag" data-tab="behavior">
@@ -95,15 +97,15 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
         right={
           state === 'loading' || cs.isPending ? (
             <span className={styles.lamp} role="status">
-              <Spinner label="读取中" />
-              读取中
+              <Spinner label={t('common:status.loading')} />
+              {t('common:status.loading')}
             </span>
           ) : (
             <span className={styles.lamp}>
-              <StatusLamp state={disconnected ? 'broken' : 'ok'} label={disconnected ? '后台已断开' : '已连接'} />
+              <StatusLamp state={disconnected ? 'broken' : 'ok'} label={disconnected ? t('shared.agentdGone') : t('common:status.connected')} />
               {readAt != null && (
                 <span data-fold="1">
-                  {disconnected ? '停于' : '读取于'} <b>{formatClock(readAt, { seconds: true })}</b>
+                  <Trans t={t} i18nKey={disconnected ? 'behavior.stoppedAt' : 'behavior.readAt'} values={{ time: formatClock(readAt, { seconds: true }) }} components={{ b: <b /> }} />
                 </span>
               )}
             </span>
@@ -113,14 +115,26 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
       <BottomBarSlot
         actions={
           <Btn icon="refresh" disabled={resetWhy != null} disabledReason={resetWhy} onClick={ask}>
-            重置状态…
+            {t('behavior.reset.button')}
           </Btn>
         }
       />
       {(stateError || disconnected) && (
         <div className={styles.bars}>
-          {stateError && <ErrBar message={`读取角色状态失败：${cs.error ? failure(cs.error).text : '角色渲染进程无响应'}`} {...(readAt != null ? { staleAt: readAt } : {})} onRetry={() => void cs.refetch()} />}
-          {disconnected && <ErrBar message={`后台服务已断开 │ 状态与决策停于 ${readAt != null ? formatClock(readAt) : '断开前'}`} tone="warning" onRetry={restartAgentd} />}
+          {stateError && (
+            <ErrBar
+              message={t('behavior.stateFailed', { why: cs.error ? failure(cs.error).text : t('behavior.hostNotResponding') })}
+              {...(readAt != null ? { staleAt: readAt } : {})}
+              onRetry={() => void cs.refetch()}
+            />
+          )}
+          {disconnected && (
+            <ErrBar
+              message={readAt != null ? t('behavior.disconnectedAt', { time: formatClock(readAt) }) : t('behavior.disconnectedBefore')}
+              tone="warning"
+              onRetry={restartAgentd}
+            />
+          )}
         </div>
       )}
       <Behavior

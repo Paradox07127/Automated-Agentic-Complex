@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { useWidth } from '../../charts/useWidth';
 import { formatClock, type StateCause, type StatePoint } from '../../domain';
 import type { Beat, BeatSource } from '../character/api';
 import { BEAT_SOURCE, BEHAVIOR, CAUSE_SHORT, CAUSES } from '../../features/character/labels';
+import i18next from '../../i18n';
 import styles from './Chart.module.css';
 
 export interface StateDecisionChartProps {
@@ -37,7 +39,7 @@ const TAGS = 4;
 
 export const causeName = (c: StateCause) => CAUSES[c.cause] ?? c.cause;
 const shortName = (c: StateCause) => CAUSE_SHORT[c.cause] ?? causeName(c);
-export const attrName = (c: StateCause) => (c.attr === 'energy' ? '精力' : '心情');
+export const attrName = (c: StateCause) => (c.attr === 'energy' ? i18next.t('diag:behavior.energy') : i18next.t('diag:behavior.mood'));
 export const signed = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`;
 
 /** The curve's value at `t`, straight between logged points. */
@@ -75,6 +77,7 @@ function hourTicks(t0: number, t1: number, step: number): number[] {
 
 /** 精力（实线）和心情（虚线）曲线、变化原因竖线和小牌，下面三条决策泳道，共用一条时间轴和一根光标；图下一行读那一刻。 */
 export function StateDecisionChart(p: StateDecisionChartProps) {
+  const { t } = useTranslation('diag');
   const [box, width] = useWidth<HTMLDivElement>(720);
   const CH = useCurveHeight();
   const [hover, setHover] = useState<number | null>(null);
@@ -147,13 +150,13 @@ export function StateDecisionChart(p: StateDecisionChartProps) {
 
   return (
     <div className={styles.chart}>
-      <div ref={box} className={styles.plot} role="group" tabIndex={0} aria-label={`${p.label}；←→ 换一个决策`} onKeyDown={key}>
+      <div ref={box} className={styles.plot} role="group" tabIndex={0} aria-label={t('chart.keys', { label: p.label })} onKeyDown={key}>
         <svg role="img" aria-label={p.label} width={W} height={H} viewBox={`0 0 ${W} ${H}`} onMouseMove={move} onMouseLeave={() => setHover(null)} onClick={click}>
           <rect x={L} y={CT} width={W - L - R} height={CH} className={styles.frame} />
           {grid}
           <line x1={L} x2={W - R} y1={y(SLEEPY)} y2={y(SLEEPY)} className={styles.ref} />
           <text x={L + 6} y={y(SLEEPY) - 4} className={styles.refl}>
-            困 {SLEEPY}
+            {t('chart.sleepy', { value: SLEEPY })}
           </text>
           {causes.map((c) => (
             <line key={`c${c.at}${c.attr}`} x1={x(c.at)} x2={x(c.at)} y1={CT} y2={CT + CH} className={styles.cause} data-on={c.at === p.pick || undefined} />
@@ -217,7 +220,7 @@ export function StateDecisionChart(p: StateDecisionChartProps) {
               </defs>
               <rect x={x(p.stoppedAt)} y={CT} width={Math.max(0, x(p.t1) - x(p.stoppedAt))} height={H - AX - CT} fill="url(#beh-hz)" />
               <text x={x(p.stoppedAt) - 6} y={CT + CH - 8} textAnchor="end" className={styles.note}>
-                {formatClock(p.stoppedAt)} 断开，之后没有数据
+                {t('chart.stopped', { time: formatClock(p.stoppedAt) })}
               </text>
             </>
           )}
@@ -241,6 +244,7 @@ export function StateDecisionChart(p: StateDecisionChartProps) {
 
 /** One line for the cursor: the time, the cause there, the decision in force and who made it, energy and mood then. */
 function PickLine({ at, pts, causes, beats, t0, t1 }: StateDecisionChartProps & { at: number | null; pts: StatePoint[] }) {
+  const { t } = useTranslation('diag');
   if (at == null || at < t0) return <div className={styles.pick} />;
   const near = (t1 - t0) / 500;
   const beat = [...beats].reverse().find((b) => b.at <= at + near);
@@ -261,18 +265,18 @@ function PickLine({ at, pts, causes, beats, t0, t1 }: StateDecisionChartProps & 
     parts.push(
       <Fragment key="b">
         <span>
-          选择「<b>{BEHAVIOR[beat.chosen] ?? beat.chosen}</b>」
+          <Trans t={t} i18nKey="chart.chose" values={{ behavior: BEHAVIOR[beat.chosen] ?? beat.chosen }} components={{ b: <b /> }} />
         </span>
         <span className={styles.m}>
           {BEAT_SOURCE[beat.source]}
-          {Math.abs(beat.at - at) > near && `（${formatClock(beat.at)} 起）`}
+          {Math.abs(beat.at - at) > near && t('chart.since', { time: formatClock(beat.at) })}
         </span>
       </Fragment>,
     );
   if (e != null && v != null)
     parts.push(
       <span key="v" className={`${styles.m} ${styles.then}`}>
-        当时精力 <b className={styles.num}>{e.toFixed(2)}</b>，心情 <b className={styles.num}>{signed(v)}</b>
+        <Trans t={t} i18nKey="chart.then" values={{ energy: e.toFixed(2), mood: signed(v) }} components={{ num: <b className={styles.num} /> }} />
       </span>,
     );
   return (

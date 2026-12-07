@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AppInfo } from '../../bridge/protocol';
 import { formatClock, formatDuration, type Health, type VisualStateKey, type WireDiagState, type WireRuntimePublic } from '../../domain';
 import { ttsText, voiceSource, voiceText } from '../../domain/voiceState';
+import i18next from '../../i18n';
 import { Btn, ErrBar, SecHead, Skel } from '../../ui';
 import { Barcode, DeviceRow, ReadTick, type DeviceRowProps } from '../../ui/game';
 import type { NavTarget } from '../overview/nav';
 import { ErrorPanel } from './ErrorPanel';
+import { STATE_TEXT } from './flow';
 import { gateHolds, SPEAK_WHEN } from './GatePanel';
 import { cpuParts, memParts } from './procText';
 import { CAP_REASON, LIMITS, lampOf, levelOf, SERVICE_ROWS, type DiagIssue, type DiagProcess } from './status';
@@ -57,10 +60,11 @@ interface Row extends DeviceRowProps {
 
 /** 总览：one row per part (lamp, word, reason, fix, where to look next), dependencies as a tree, then the pipeline and proactive speech in one line each, then the error records. */
 export function Overview(p: OverviewProps) {
+  const { t } = useTranslation(['diag', 'common']);
   if (p.loading)
     return (
       <div className={styles.view}>
-        <SecHead title="链路" micro="SERVICE DEVICE LINK" />
+        <SecHead title={t('overview.link')} micro="SERVICE DEVICE LINK" />
         <Skel rows={5} shape="cards" />
       </div>
     );
@@ -71,12 +75,12 @@ export function Overview(p: OverviewProps) {
     <div className={styles.view}>
       {gone && (
         <ErrBar
-          message="后台服务无响应"
+          message={t('shared.agentdNotResponding')}
           staleAt={p.staleAt || undefined}
           extra={
             <>
               <Btn size="sm" go onClick={() => p.go({ page: 'diag', tab: 'logs', src: 'agentd' })}>
-                日志
+                {t('common:nav.logs')}
               </Btn>
               <RestartAgentd onClick={() => p.onRestart('agentd')} />
             </>
@@ -86,10 +90,10 @@ export function Overview(p: OverviewProps) {
       {p.screenOff && (
         <ErrBar
           tone="warning"
-          message={p.textOnly ? '屏幕录制未授权 │ 观察功能仅读取窗口文本，不截取画面' : '屏幕录制未授权'}
+          message={p.textOnly ? t('overview.screenOffTextOnly') : t('overview.screenOff')}
           extra={
             <Btn size="sm" onClick={() => p.go({ page: 'settings', group: 'perm', item: 'screenRecording' })}>
-              前往设置
+              {t('common:actions.goToSettings')}
             </Btn>
           }
         />
@@ -102,15 +106,15 @@ export function Overview(p: OverviewProps) {
           extra={
             i.to ? (
               <Btn size="sm" onClick={() => i.to && p.go(i.to)}>
-                前往设置
+                {t('common:actions.goToSettings')}
               </Btn>
             ) : undefined
           }
         />
       ))}
-      <SecHead title="链路" count={link.length} micro="SERVICE DEVICE LINK" />
+      <SecHead title={t('overview.link')} count={link.length} micro="SERVICE DEVICE LINK" />
       <div className={styles.board}>{link.map((r) => rowEl(r, p.highlight))}</div>
-      <SecHead title="运行" count={run.length} micro="RUNTIME 1H" />
+      <SecHead title={t('overview.run')} count={run.length} micro="RUNTIME 1H" />
       <div className={styles.board}>{run.map((r) => rowEl(r, p.highlight))}</div>
       <ErrorPanel now={p.now} go={p.go} />
       {p.source && <Source info={p.source} />}
@@ -120,9 +124,10 @@ export function Overview(p: OverviewProps) {
 
 /** The only yellow button of a view: agentd is gone. */
 export function RestartAgentd({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation('common');
   return (
     <Btn size="sm" variant="primary" icon="refresh" onClick={onClick}>
-      重启后台服务
+      {t('actions.restartBackgroundService')}
     </Btn>
   );
 }
@@ -147,22 +152,33 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   const proc = (k: string) => p.procs?.find((x) => x.key === k) ?? null;
   const agentd = proc('agentd');
   const avatar = proc('avatar');
-  const services = SERVICE_ROWS.flatMap(([k]) => proc(k) ?? []);
+  const services = SERVICE_ROWS.flatMap((k) => proc(k) ?? []);
   const h = p.health;
   const caps = (ids: (id: string) => boolean) => p.issues.filter((i) => ids(i.id));
+  const t = i18next.t;
+  const unknown = t('common:status.unknown');
 
   const [cpuV, cpuU] = gone ? ['—', undefined] : cpuParts(agentd?.cpu_percent ?? null);
   const [memV, memU] = gone ? ['—', undefined] : memParts(agentd?.memory_mb ?? null);
   const agentdRow: Row = {
     key: 'agentd',
     icon: 'data',
-    name: '后台服务',
+    name: t('diag:shared.agentd'),
     sub: agentd?.pid != null ? `agentd │ pid ${agentd.pid}` : 'agentd',
     state: gone ? 'failed' : agentd ? lampOf(agentd) : 'idle',
-    stateLabel: gone ? '无响应' : (agentd?.status_text ?? '未知'),
-    why: gone ? (at ? `自 ${at} 起无响应` : '无法读取后台状态') : h?.agentd.up && h.agentd.started_at ? `运行 ${formatDuration(p.now - h.agentd.started_at)} │ 连接正常` : '连接正常',
-    reads: [tick(cpuV, cpuU, 'CPU', levelOf(gone ? null : (agentd?.cpu_percent ?? null), LIMITS.agentd.cpu) ?? 'main'), tick(memV, memU, '内存', levelOf(gone ? null : (agentd?.memory_mb ?? null), LIMITS.agentd.mem) ?? 'ink', true)],
-    go: { label: '查看进程', onClick: () => p.onTab('proc') },
+    stateLabel: gone ? t('common:status.notResponding') : (agentd?.status_text ?? unknown),
+    why: gone
+      ? at
+        ? t('diag:overview.agentd.goneSince', { time: at })
+        : t('diag:overview.agentd.unreadable')
+      : h?.agentd.up && h.agentd.started_at
+        ? t('diag:overview.agentd.upFor', { time: formatDuration(p.now - h.agentd.started_at) })
+        : t('diag:overview.agentd.linkOk'),
+    reads: [
+      tick(cpuV, cpuU, 'CPU', levelOf(gone ? null : (agentd?.cpu_percent ?? null), LIMITS.agentd.cpu) ?? 'main'),
+      tick(memV, memU, t('diag:shared.memory'), levelOf(gone ? null : (agentd?.memory_mb ?? null), LIMITS.agentd.mem) ?? 'ink', true),
+    ],
+    go: { label: t('diag:shared.viewProc'), onClick: () => p.onTab('proc') },
   };
 
   const kernelIssue = caps((id) => KERNEL_CAPS.has(id))[0];
@@ -170,18 +186,22 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   const runtimeRow: Row = {
     key: 'runtime',
     icon: 'kernel',
-    name: '执行内核',
+    name: t('diag:overview.runtime.name'),
     sub: [h?.runtime.name || null, rt?.model || null].filter(Boolean).join(' │ ') || '—',
     child: 'mid',
     ...(gone
-      ? { state: 'idle' as const, stateLabel: '未知', why: '后台服务已断开，无法读取内核状态', dim: true }
+      ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:overview.runtime.gone'), dim: true }
       : h?.runtime.ready
         ? kernelIssue
           ? { state: 'warning' as const, stateLabel: kernelIssue.title, why: kernelIssue.detail }
-          : { state: 'ok' as const, stateLabel: '就绪', why: '内核检测通过' }
-        : { state: 'failed' as const, stateLabel: '不可用', why: kernelIssue?.detail ?? (h?.runtime.error ? (CAP_REASON[h.runtime.error] ?? '其他原因') : '无法读取内核状态') }),
+          : { state: 'ok' as const, stateLabel: t('common:status.ready'), why: t('diag:overview.runtime.ok') }
+        : {
+            state: 'failed' as const,
+            stateLabel: t('common:status.unavailable'),
+            why: kernelIssue?.detail ?? (h?.runtime.error ? (CAP_REASON[h.runtime.error] ?? t('diag:cap.other')) : t('diag:overview.runtime.unreadable')),
+          }),
     micro: 'RUNTIME',
-    go: { label: '设置 › 内核', external: true, onClick: () => p.go(kernelIssue?.to ?? { page: 'settings', group: 'kernel', item: 'kernel' }) },
+    go: { label: t('diag:overview.runtime.go'), external: true, onClick: () => p.go(kernelIssue?.to ?? { page: 'settings', group: 'kernel', item: 'kernel' }) },
   };
 
   const p95 = (v: number | null) => (v == null ? ['—', undefined] : [v.toFixed(1), 'ms']) as [string, string | undefined];
@@ -189,33 +209,33 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   const avatarRow: Row = {
     key: 'avatar',
     icon: 'user',
-    name: '桌面角色',
-    sub: avatar?.pid != null ? `渲染宿主 │ pid ${avatar.pid}` : '渲染宿主',
+    name: t('diag:overview.avatar.name'),
+    sub: avatar?.pid != null ? t('diag:overview.avatar.subPid', { pid: avatar.pid }) : t('diag:shared.renderHost'),
     child: 'mid',
     state: avatar ? lampOf(avatar) : 'idle',
-    stateLabel: avatar?.status_text ?? '未知',
+    stateLabel: avatar?.status_text ?? unknown,
     why:
       backoff != null
-        ? `${backoff} 秒后自动重启`
+        ? t('diag:overview.restartIn', { count: backoff })
         : avatar && avatar.tone === 'running'
           ? p.fps != null
             ? p.over > 0
-              ? `近 60 秒 P95 超出预算 ${p.over} 秒`
-              : '帧率稳定'
+              ? t('diag:overview.avatar.overBudget', { count: p.over })
+              : t('diag:overview.avatar.steady')
             : p.renderWhy
-          : '当前未显示角色',
+          : t('diag:overview.avatar.hidden'),
     actions:
       avatar && avatar.tone !== 'running' && backoff == null ? (
         <Btn size="sm" variant="secondary" icon="refresh" onClick={() => p.onRestart('avatar')}>
-          重启角色进程
+          {t('diag:shared.restartAvatar')}
         </Btn>
       ) : undefined,
     reads:
       p.fps != null
-        ? [tick(String(Math.round(p.fps)), 'fps', '帧率'), tick(...p95(p.p95), 'P95', p.over > 0 ? 'warn' : 'ink', true)]
+        ? [tick(String(Math.round(p.fps)), 'fps', t('diag:host.fps')), tick(...p95(p.p95), 'P95', p.over > 0 ? 'warn' : 'ink', true)]
         : undefined,
     micro: 'AVATAR',
-    go: { label: '查看帧与负载', onClick: () => p.onTab('render') },
+    go: { label: t('diag:overview.avatar.go'), onClick: () => p.onTab('render') },
   };
 
   const tts = p.d?.connections.tts;
@@ -225,25 +245,34 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   const voiceRow: Row = {
     key: 'voice',
     icon: 'voice',
-    name: '语音',
-    sub: [tts ? (voiceSource(tts.provider) ?? 'TTS') : 'TTS', p.d?.mouth_voice.muted ? '已静音' : null].filter(Boolean).join(' │ '),
+    name: t('plugins:voice'),
+    sub: [tts ? (voiceSource(tts.provider) ?? 'TTS') : 'TTS', p.d?.mouth_voice.muted ? t('diag:shared.muted') : null].filter(Boolean).join(' │ '),
     child: services.length > 0 ? 'mid' : 'last',
     micro: 'TTS',
-    go: { label: '设置 › 交流', external: true, onClick: () => p.go({ page: 'settings', group: 'speak', item: 'tts' }) },
+    go: { label: t('diag:overview.voice.go'), external: true, onClick: () => p.go({ page: 'settings', group: 'speak', item: 'tts' }) },
     ...(gone
-      ? { state: 'idle' as const, stateLabel: '未知', why: '后台服务已断开，无法读取语音状态', dim: true }
+      ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:overview.voice.gone'), dim: true }
       : v === 'unreachable'
         ? {
             state: 'failed' as const,
-            stateLabel: '无法连接',
-            why: [tts?.result && tts.result !== 'complete' && tts.result !== 'cancelled' ? ttsText(tts.result) : voiceIssue?.detail, retry ? `${Math.ceil(retry)} 秒后自动重试，期间仅展示文字回复` : '当前仅展示文字回复'].filter(Boolean).join(' │ '),
+            stateLabel: t('common:status.cantConnect'),
+            why: [
+              tts?.result && tts.result !== 'complete' && tts.result !== 'cancelled' ? ttsText(tts.result) : voiceIssue?.detail,
+              retry ? t('diag:overview.voice.retryIn', { count: Math.ceil(retry) }) : t('diag:overview.voice.textOnly'),
+            ]
+              .filter(Boolean)
+              .join(' │ '),
             actions: (
               <Btn size="sm" variant="secondary" icon="refresh" onClick={p.onVoiceReset}>
-                重新连接
+                {t('diag:overview.voice.reconnect')}
               </Btn>
             ),
           }
-        : { state: (v === 'ready' ? 'ok' : v === 'probing' ? 'waiting' : 'idle') as VisualStateKey, stateLabel: v === 'ready' ? '就绪' : voiceText(v, null), why: v === 'off' ? CAP_REASON.no_tts : tts?.at ? `上一句 ${formatClock(Date.parse(tts.at))}` : voiceText(v, null) }),
+        : {
+            state: (v === 'ready' ? 'ok' : v === 'probing' ? 'waiting' : 'idle') as VisualStateKey,
+            stateLabel: v === 'ready' ? t('common:status.ready') : voiceText(v, null),
+            why: v === 'off' ? CAP_REASON.no_tts : tts?.at ? t('diag:overview.voice.lastLine', { time: formatClock(Date.parse(tts.at)) }) : voiceText(v, null),
+          }),
   };
 
   const serviceRows: Row[] = services.map((s, i) => ({
@@ -254,34 +283,40 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     child: i === services.length - 1 ? 'last' : 'mid',
     state: lampOf(s),
     stateLabel: s.status_text,
-    why: s.backoff_s != null ? `${s.backoff_s} 秒后自动重启` : '由应用托管的隧道或本地进程',
+    why: s.backoff_s != null ? t('diag:overview.restartIn', { count: s.backoff_s }) : t('diag:overview.service.why'),
     actions:
       lampOf(s) === 'ok' ? undefined : (
         <Btn size="sm" go onClick={() => p.go({ page: 'settings', group: 'services', item: `svc_${s.key}` })}>
-          前往设置
+          {t('common:actions.goToSettings')}
         </Btn>
       ),
     micro: s.key.toUpperCase(),
-    go: { label: '查看进程', onClick: () => p.onTab('proc') },
+    go: { label: t('diag:shared.viewProc'), onClick: () => p.onTab('proc') },
   }));
 
   const f = p.flow;
   const flowRow: Row = {
     key: 'flow',
     icon: 'hub',
-    name: '轮次管道',
-    sub: '近 1 小时',
-    go: { label: '查看链路', onClick: () => p.onTab('flow') },
-    reads: [tick(String(f.turns), undefined, '轮'), tick(String(f.fails), undefined, '失败', f.fails ? 'bad' : 'ink', true)],
+    name: t('diag:flow.title'),
+    sub: t('diag:shared.lastHour'),
+    go: { label: t('diag:overview.flow.go'), onClick: () => p.onTab('flow') },
+    reads: [tick(String(f.turns), undefined, t('diag:overview.flow.turns')), tick(String(f.fails), undefined, t('common:status.failed'), f.fails ? 'bad' : 'ink', true)],
     ...(gone
-      ? { state: 'idle' as const, stateLabel: at ? `停于 ${at}` : '未知', why: '后台服务已断开，以下为最后缓存的数据', dim: true }
+      ? { state: 'idle' as const, stateLabel: at ? t('diag:overview.flow.stoppedAt', { time: at }) : unknown, why: t('diag:overview.flow.gone'), dim: true }
       : f.fails > 0
-        ? { state: 'warning' as const, stateLabel: '存在失败', why: [f.worst ? `「${f.worst.label}」失败 ${f.worst.n} 次` : null, f.approvals ? `待处理审批 ${f.approvals} 项` : null].filter(Boolean).join(' │ ') }
+        ? {
+            state: 'warning' as const,
+            stateLabel: t('diag:overview.flow.hasFails'),
+            why: [f.worst ? t('diag:overview.flow.worst', { node: f.worst.label, count: f.worst.n }) : null, f.approvals ? t('diag:shared.approvals', { count: f.approvals }) : null]
+              .filter(Boolean)
+              .join(' │ '),
+          }
         : f.approvals
-          ? { state: 'waiting' as const, stateLabel: '需要注意', why: `待处理审批 ${f.approvals} 项` }
+          ? { state: 'waiting' as const, stateLabel: STATE_TEXT.att, why: t('diag:shared.approvals', { count: f.approvals }) }
           : f.turns === 0
-            ? { state: 'idle' as const, stateLabel: '空闲', why: '近 1 小时无对话轮次' }
-            : { state: 'ok' as const, stateLabel: '正常', why: '近 1 小时无失败' }),
+            ? { state: 'idle' as const, stateLabel: t('common:status.idle'), why: t('diag:shared.noTurnsLastHour') }
+            : { state: 'ok' as const, stateLabel: STATE_TEXT.ok, why: t('diag:overview.flow.noFails') }),
   };
 
   const g = p.d?.gate;
@@ -289,19 +324,19 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   const gateRow: Row = {
     key: 'gate',
     icon: 'radio',
-    name: '主动发言',
-    sub: '今天',
-    go: { label: '查看内部状态', onClick: () => p.onTab('state') },
+    name: t('diag:gate.name'),
+    sub: t('diag:shared.today'),
+    go: { label: t('diag:overview.gate.go'), onClick: () => p.onTab('state') },
     ...(gone || !g
-      ? { state: 'idle' as const, stateLabel: '未知', why: gone ? '后台服务已断开' : '无法读取闸门状态', dim: gone, micro: 'GATE' }
+      ? { state: 'idle' as const, stateLabel: unknown, why: gone ? t('diag:shared.agentdDisconnected') : t('diag:overview.gate.unreadable'), dim: gone, micro: 'GATE' }
       : {
           state: (holds.length ? 'warning' : 'ok') as VisualStateKey,
-          stateLabel: holds.length ? '暂不允许' : '允许',
-          why: holds.length ? holds.join(' │ ') : '无拦截条件',
-          reads: [tick(String(g.today), undefined, '今天'), tick(String(g.blocked_today), undefined, '被拦', 'ink', true)],
+          stateLabel: holds.length ? t('diag:overview.gate.held') : t('diag:overview.gate.allowed'),
+          why: holds.length ? holds.join(' │ ') : t('diag:overview.gate.clear'),
+          reads: [tick(String(g.today), undefined, t('diag:shared.today')), tick(String(g.blocked_today), undefined, t('diag:gate.blocked'), 'ink', true)],
           actions: g.enabled ? undefined : (
             <Btn size="sm" go onClick={() => p.go(SPEAK_WHEN)}>
-              前往设置
+              {t('common:actions.goToSettings')}
             </Btn>
           ),
         }),
@@ -312,6 +347,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
 
 /** 运行来源: the packaged app, or a dev deployment marked in the warning colour so a test does not run the wrong build. */
 function Source({ info }: { info: AppInfo }) {
+  const { t } = useTranslation('diag');
   const dev = info.source === 'dev';
   return (
     <p className={styles.source} data-dev={dev || undefined}>
@@ -321,18 +357,18 @@ function Source({ info }: { info: AppInfo }) {
           ▲
         </span>
       )}
-      <span>运行来源</span>
+      <span>{t('overview.source.label')}</span>
       {dev ? (
         <>
-          <b>开发目录</b>
+          <b>{t('overview.source.dev')}</b>
           <span className="num" data-selectable title={info.devCommit}>
-            {info.devCommit.slice(0, 9) || '没有收据'}
+            {info.devCommit.slice(0, 9) || t('overview.source.noReceipt')}
           </span>
-          {info.devDirty && <span>含未提交改动</span>}
+          {info.devDirty && <span>{t('overview.source.dirty')}</span>}
         </>
       ) : (
         <>
-          <b>正式打包</b>
+          <b>{t('overview.source.packaged')}</b>
           {info.buildGit && (
             <span className="num" data-selectable>
               {info.buildGit.slice(0, 9)}

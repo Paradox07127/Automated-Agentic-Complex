@@ -1,30 +1,30 @@
+import { useTranslation } from 'react-i18next';
 import { formatTokens, type WireDiagBudget, type WireUsage } from '../../domain';
+import { labelTable } from '../../features/labelTable';
+import i18next from '../../i18n';
 import { SecHead, Spinner } from '../../ui';
 import { GameFrame, MicroLabel } from '../../ui/game';
 import styles from './Flow.module.css';
 
-const TOKC = [
-  { id: 'in', label: '新输入' },
-  { id: 'cache', label: '缓存' },
-  { id: 'out', label: '输出' },
-] as const;
+const TOKC = ['in', 'cache', 'out'] as const;
+const tokName = (id: (typeof TOKC)[number]): string => i18next.t(`diag:usage.tokens.${id}`);
 /** usage.py billing channels. */
 const CHANNEL: Readonly<Record<string, string>> = {
   anthropic_api: 'Anthropic',
   openai_api: 'OpenAI',
   chatgpt_subscription: 'Codex CLI',
-  compatible_api: '兼容接口',
   deepseek_api: 'DeepSeek',
-  unknown: '未知渠道',
 };
-const CALL_LABEL: Readonly<Record<string, string>> = { mouth: '对话回复', character_agent: '角色运行', observe_summary: '观察摘要', decision: '动作决策', judge: '主动判断' };
+const channelName = (k: string): string =>
+  CHANNEL[k] ?? (k === 'compatible_api' ? i18next.t('diag:usage.channel.compatible') : k === 'unknown' ? i18next.t('diag:usage.channel.unknown') : k);
+const CALL_LABEL: Readonly<Record<string, string>> = labelTable(['mouth', 'character_agent', 'observe_summary', 'decision', 'judge'] as const, (id) => i18next.t(`diag:usage.call.${id}`));
 
 const parts = (u: WireUsage) => ({ in: u.input_tokens, cache: u.cache_read_input_tokens + u.cache_creation_input_tokens, out: u.output_tokens });
 
 export type BarRow = { k: string; label: string; v: number };
 
 /** Grey bars, the largest one in the emphasis colour. */
-export function DgBars({ rows, label, fmt = (v) => `${v} 次` }: { rows: BarRow[]; label: string; fmt?: (v: number) => string }) {
+export function DgBars({ rows, label, fmt = (v) => i18next.t('diag:flow.count', { count: v }) }: { rows: BarRow[]; label: string; fmt?: (v: number) => string }) {
   const mx = Math.max(1, ...rows.map((r) => r.v));
   const top = rows.reduce<(typeof rows)[number] | null>((a, b) => (!a || b.v > a.v ? b : a), null);
   return (
@@ -50,11 +50,12 @@ export interface UsageCardProps {
 
 /** 模型调用 (`/diag/state` budget.model): today's calls by kind and tokens by channel. */
 export function UsageCard({ budget, loading }: UsageCardProps) {
+  const { t } = useTranslation('diag');
   const m = budget?.model ?? null;
   const chans = m
     ? Object.entries(m.by_channel)
         .filter(([, u]) => u.calls > 0)
-        .map(([k, u]) => ({ k, label: CHANNEL[k] ?? k, p: parts(u) }))
+        .map(([k, u]) => ({ k, label: channelName(k), p: parts(u) }))
     : [];
   const cmax = Math.max(1, ...chans.map((c) => c.p.in + c.p.cache + c.p.out));
   const calls = m
@@ -63,28 +64,28 @@ export function UsageCard({ budget, loading }: UsageCardProps) {
         .sort((a, b) => b.v - a.v)
     : [];
   return (
-    <section id="diag-usage" className={styles.col} data-nav-target="diag-usage" aria-label="模型调用">
+    <section id="diag-usage" className={styles.col} data-nav-target="diag-usage" aria-label={t('usage.title')}>
       <SecHead
         variant="diag"
-        title="模型调用"
-        info="按调用种类数次数；按通道数 token：实色是新输入，斜纹是缓存，灰色是输出。"
-        right="今天"
+        title={t('usage.title')}
+        info={t('usage.info')}
+        right={t('shared.today')}
       />
-      <GameFrame label="今天的模型调用">
+      <GameFrame label={t('usage.frame')}>
         <div className={styles.calls}>
           <MicroLabel>BY CALL</MicroLabel>
-          {calls.length > 0 ? <DgBars label="按调用次数" rows={calls} /> : <p className={styles.note}>{loading ? <><Spinner /> 正在读取</> : '今日尚无模型调用'}</p>}
+          {calls.length > 0 ? <DgBars label={t('usage.byCall')} rows={calls} /> : <p className={styles.note}>{loading ? <><Spinner /> {t('usage.reading')}</> : t('usage.noCalls')}</p>}
           <MicroLabel>BY CHANNEL TOKEN</MicroLabel>
           {chans.length > 0 ? (
-            <div className={styles.bars} role="list" aria-label="按通道 token">
+            <div className={styles.bars} role="list" aria-label={t('usage.byChannel')}>
               {chans.map((c) => {
                 const sum = c.p.in + c.p.cache + c.p.out;
                 return (
-                  <div key={c.k} role="listitem" className={styles.bar} aria-label={`${c.label} ${TOKC.map((t) => `${t.label} ${formatTokens(c.p[t.id])}`).join(' │ ')}`}>
+                  <div key={c.k} role="listitem" className={styles.bar} aria-label={`${c.label} ${TOKC.map((id) => `${tokName(id)} ${formatTokens(c.p[id])}`).join(' │ ')}`}>
                     <span className={styles.bl}>{c.label}</span>
                     <span className={styles.stk} style={{ width: `${(sum / cmax) * 100}%` }}>
-                      {TOKC.map((t) => (
-                        <i key={t.id} data-k={t.id} style={{ width: `${sum ? (c.p[t.id] / sum) * 100 : 0}%` }} />
+                      {TOKC.map((id) => (
+                        <i key={id} data-k={id} style={{ width: `${sum ? (c.p[id] / sum) * 100 : 0}%` }} />
                       ))}
                     </span>
                     <span className={styles.bv}>{formatTokens(sum)}</span>
@@ -93,7 +94,7 @@ export function UsageCard({ budget, loading }: UsageCardProps) {
               })}
             </div>
           ) : (
-            <p className={styles.note}>{m ? `新输入 ${formatTokens(parts(m).in)} │ 缓存 ${formatTokens(parts(m).cache)} │ 输出 ${formatTokens(parts(m).out)}` : '—'}</p>
+            <p className={styles.note}>{m ? TOKC.map((id) => `${tokName(id)} ${formatTokens(parts(m)[id])}`).join(' │ ') : '—'}</p>
           )}
         </div>
       </GameFrame>

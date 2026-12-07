@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
 import { LineChart, type Pt } from '../../charts';
 import { Btn, Icon, type IconName } from '../../ui';
@@ -33,7 +34,9 @@ export interface ProcRowProps {
 
 /** One process as a statistic row: dark name plate │ curve since the page opened with its two threshold lines │ CPU and memory │ 日志, 重启. */
 export function ProcRow({ p, metric, samples, now, uptime, stale, action, highlight, onLogs, onRestart, onFix }: ProcRowProps) {
+  const { t } = useTranslation(['diag', 'common']);
   const lim = LIMITS[p.key];
+  const metricName = metric === 'cpu' ? 'CPU' : t('shared.memory');
   const [warn, bad] = lim[metric];
   const pts = samples.map((s) => [s.at, (metric === 'cpu' ? s.cpu : s.mem)[p.key] ?? null] as const);
   const t0 = samples[0]?.at ?? now;
@@ -57,16 +60,16 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
         <b className={styles.name}>{p.name}</b>
         <small className={styles.sub}>{p.pid != null ? `${p.sub} │ pid ${p.pid}` : p.sub}</small>
         <span className={styles.state}>
-          {busy ? <span className={styles.busy}>◌ 正在重启…</span> : <StatusLamp state={state} label={stale ? '无响应' : p.state_text} onDark />}
-          <small>{p.backoff_s != null && !busy ? `退避 ${p.backoff_s} 秒后重试` : `运行 ${uptime ?? '—'}`}</small>
+          {busy ? <span className={styles.busy}>{t('proc.restartingMark')}</span> : <StatusLamp state={state} label={stale ? t('common:status.notResponding') : p.state_text} onDark />}
+          <small>{p.backoff_s != null && !busy ? t('proc.backoff', { count: p.backoff_s }) : t('proc.uptime', { time: uptime ?? '—' })}</small>
           {p.cause && !busy && !stale && <ErrorNotice inline onDark failure={p.cause} component={PART_OF[p.key]} onLogs={null} />}
         </span>
         <i className={styles.bar} aria-hidden="true" />
       </div>
       <div className={styles.cv}>
         <LineChart
-          label={`${p.name} ${metric === 'cpu' ? 'CPU' : '内存'}，近 ${mins} 分钟`}
-          series={[{ id: p.key, label: metric === 'cpu' ? 'CPU' : '内存', pts: pts.map(([t, v]) => [t, v] as Pt) }]}
+          label={t('proc.chartLabel', { name: p.name, metric: metricName, count: mins })}
+          series={[{ id: p.key, label: metricName, pts: pts.map(([at, v]) => [at, v] as Pt) }]}
           t0={t0}
           t1={now}
           yMin={0}
@@ -74,37 +77,37 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
           h={CHART_H}
           area
           limit={[
-            { v: warn, label: `注意 ${fmt(warn)}`, tone: 'warning', name: '注意线' },
-            { v: bad, label: `过高 ${fmt(bad)}`, tone: 'danger', name: '过高线' },
+            { v: warn, label: t('proc.warnAt', { value: fmt(warn) }), tone: 'warning', name: t('proc.warnLine') },
+            { v: bad, label: t('proc.badAt', { value: fmt(bad) }), tone: 'danger', name: t('proc.badLine') },
           ]}
           fmtY={fmt}
-          fmtT={(t) => formatClock(t, { seconds: true })}
+          fmtT={(at) => formatClock(at, { seconds: true })}
           st={few ? 'empty' : stale ? 'disconnected' : 'ok'}
-          empty="刚开始记录"
+          empty={t('proc.justStarted')}
           {...(stale && !few ? { stoppedAt: samples.at(-1)?.at ?? now } : {})}
         />
       </div>
       <div className={styles.reads}>
-        <ReadTick value={cpuV} unit={cpuU} label="CPU │ 单核占比" tone={cpuL ?? 'main'} />
+        <ReadTick value={cpuV} unit={cpuU} label={t('proc.cpuTick')} tone={cpuL ?? 'main'} />
         <span className={styles.mem}>
-          <ReadTick value={memV} unit={memU} label={`内存 │ 注意线 ${memText(lim.mem[0])}`} tone={memL ?? 'ink'} />
+          <ReadTick value={memV} unit={memU} label={t('proc.memTick', { value: memText(lim.mem[0]) })} tone={memL ?? 'ink'} />
           <span className={styles.meter}>
-            <LoadBar variant="port" fraction={stale || p.memory_mb == null ? 0 : p.memory_mb / lim.mem[1]} thresholds={[lim.mem[0] / lim.mem[1]]} label={`${p.name}内存，刻度是注意线，满格是过高线`} />
+            <LoadBar variant="port" fraction={stale || p.memory_mb == null ? 0 : p.memory_mb / lim.mem[1]} thresholds={[lim.mem[0] / lim.mem[1]]} label={t('proc.memBar', { name: p.name })} />
           </span>
         </span>
       </div>
       <div className={styles.acts}>
         <Btn size="sm" icon="file" onClick={onLogs}>
-          日志
+          {t('common:nav.logs')}
         </Btn>
         {onFix && (
           <Btn size="sm" go onClick={onFix}>
-            前往设置
+            {t('common:actions.goToSettings')}
           </Btn>
         )}
         {p.restartable && (
-          <Btn size="sm" variant="secondary" icon="refresh" disabled={busy} disabledReason="正在重启" onClick={onRestart}>
-            重启
+          <Btn size="sm" variant="secondary" icon="refresh" disabled={busy} disabledReason={t('proc.restarting')} onClick={onRestart}>
+            {t('shared.restart')}
           </Btn>
         )}
         {action?.phase === 'done' && action.text && <span className={styles.done}>{action.text}</span>}

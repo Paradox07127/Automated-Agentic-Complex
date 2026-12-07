@@ -1,7 +1,8 @@
 import { useWidth } from '../../charts/useWidth';
 import { formatMs } from '../../domain';
 import { CountBadge } from '../../ui';
-import { COLS, HOOK_TIP, LANES, STATE_TEXT, type FlowEdge, type FlowNode, type NodeId, type NodeStat } from './flow';
+import i18next from '../../i18n';
+import { COLS, hookTip, LANES, laneName, STATE_TEXT, type FlowEdge, type FlowNode, type NodeId, type NodeStat } from './flow';
 import styles from './DgFlow.module.css';
 
 const LH = 88;
@@ -26,17 +27,22 @@ export interface DgFlowProps {
 
 const stat = (s: NodeStat) => (
   <>
-    <span>{s.count} 次</span>
+    <span>{i18next.t('diag:flow.count', { count: s.count })}</span>
     <span>{s.p50 == null ? '—' : formatMs(s.p50)}</span>
   </>
 );
 
 export function nodeTip(n: FlowNode): string {
-  if (n.station) return `${n.label} │ 次数在记忆管线页`;
+  const t = i18next.t;
+  if (n.station) return t('diag:flow.tip.station', { node: n.label });
   const head = `${n.label} │ ${STATE_TEXT[n.state]}`;
   const s = n.stat;
-  const body = s ? `近 1 小时 ${s.count} 次${s.p50 != null ? ` │ p50 ${formatMs(s.p50)}` : ''}${s.fail ? ` │ 失败 ${s.fail}` : ''}` : n.sub ? n.sub : '近 1 小时没有经过';
-  return [head, body, n.id === 'hook' ? HOOK_TIP : null].filter(Boolean).join('\n');
+  const body = s
+    ? [t('diag:flow.tip.count', { count: s.count }), s.p50 != null ? `p50 ${formatMs(s.p50)}` : null, s.fail ? t('diag:flow.tip.fails', { n: s.fail }) : null].filter(Boolean).join(' │ ')
+    : n.sub
+      ? n.sub
+      : t('diag:flow.tip.none');
+  return [head, body, n.id === 'hook' ? hookTip() : null].filter(Boolean).join('\n');
 }
 
 /** 轮次管道: dark plates with a state strip on three lanes, dashed belts with their counts; the belt the turn in progress is on runs yellow. */
@@ -63,7 +69,7 @@ export function DgFlow({ nodes, edges, sel, onPick, onStation, live, dead, calm 
       {LANES.map(([l, en], yi) => (
         <div key={l} className={styles.lane} style={{ top: yi * LH, height: LH }}>
           <span>
-            {l}
+            {laneName(l)}
             <small>{en}</small>
           </span>
         </div>
@@ -115,14 +121,14 @@ export function DgFlow({ nodes, edges, sel, onPick, onStation, live, dead, calm 
             data-nav-target={`flow-${n.id}`}
             style={{ left: n.cx - nw / 2, top: n.top, width: nw, height: NH }}
             aria-pressed={station ? undefined : sel === n.id}
-            aria-label={tip.replace(/\n/g, '，')}
+            aria-label={tip.replace(/\n/g, i18next.t('diag:shared.commaSep'))}
             title={tip}
             onClick={() => (station ? onStation(station) : onPick(n.id))}
           >
             <i className={styles.strip} aria-hidden="true" />
             <b className={styles.nl}>{n.label}</b>
             <span className={`${styles.ns} num`} data-stat={!station && n.stat ? '' : undefined}>
-              {station ? '记忆管线 ›' : n.stat ? stat(n.stat) : (n.sub ?? '0 次')}
+              {station ? i18next.t('diag:flow.station') : n.stat ? stat(n.stat) : (n.sub ?? i18next.t('diag:flow.count', { count: 0 }))}
             </span>
             {n.state === 'fail' ? (
               <span className={styles.badge} aria-hidden="true">

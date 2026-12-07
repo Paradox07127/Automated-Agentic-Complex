@@ -1,6 +1,8 @@
 // Pipeline flow model: node layout, the path a turn takes, and last-hour counts from /trace/turns and /trace/decisions.
 import type { Turn, TurnResult } from '../../domain';
 import { isoToMs } from '../../domain/units';
+import { labelTable } from '../../features/labelTable';
+import i18next from '../../i18n';
 import type { WireTraceEvent } from './wire';
 
 export type NodeId = 'obs' | 'interp' | 'input' | 'ctx' | 'judge' | 'model' | 'line' | 'tts' | 'play' | 'motion' | 'hook' | 'sess' | 'appr' | 'memx';
@@ -33,28 +35,30 @@ export interface FlowEdge {
 }
 
 export const COLS = 8;
-export const LANES: ReadonlyArray<[string, string]> = [
-  ['观察旁路', 'SIDE'],
-  ['主线', 'MAIN'],
-  ['Claude / Codex', 'HOOK'],
+/** The lanes top down: id and the small English mark under its name. */
+export const LANES: ReadonlyArray<['side' | 'main' | 'hook', string]> = [
+  ['side', 'SIDE'],
+  ['main', 'MAIN'],
+  ['hook', 'HOOK'],
 ];
+export const laneName = (id: 'side' | 'main' | 'hook'): string => i18next.t(`diag:flow.lane.${id}`);
 
 /** server.py PHASES drawn as one production line; the side lanes are the memory pipeline's stations and the coding-tool hooks. */
-const NODE_DEF: ReadonlyArray<[NodeId, string, number, number]> = [
-  ['obs', '观察', 0, 0],
-  ['interp', '解读', 1, 0],
-  ['input', '输入', 0, 1],
-  ['ctx', '上下文', 1, 1],
-  ['judge', '判断', 2, 1],
-  ['model', '模型', 3, 1],
-  ['line', '台词', 4, 1],
-  ['tts', '语音', 5, 1],
-  ['play', '播放', 6, 1],
-  ['motion', '动作', 7, 1],
-  ['hook', '审批 hook', 0, 2],
-  ['sess', '会话', 1, 2],
-  ['appr', '审批', 2, 2],
-  ['memx', '记忆提取', 4, 2],
+const NODE_DEF: ReadonlyArray<[NodeId, number, number]> = [
+  ['obs', 0, 0],
+  ['interp', 1, 0],
+  ['input', 0, 1],
+  ['ctx', 1, 1],
+  ['judge', 2, 1],
+  ['model', 3, 1],
+  ['line', 4, 1],
+  ['tts', 5, 1],
+  ['play', 6, 1],
+  ['motion', 7, 1],
+  ['hook', 0, 2],
+  ['sess', 1, 2],
+  ['appr', 2, 2],
+  ['memx', 4, 2],
 ];
 
 /** Nodes whose numbers live on the 记忆管线 page. */
@@ -75,8 +79,10 @@ const EDGE_DEF: ReadonlyArray<[NodeId, NodeId]> = [
   ['sess', 'appr'],
 ];
 
-export const STATE_TEXT: Record<NodeState, string> = { ok: '正常', att: '需要注意', fail: '有失败', idle: '空闲' };
-export const HOOK_TIP = 'Claude Code / Codex 的 hook 事件';
+export const STATE_TEXT: Record<NodeState, string> = labelTable(['ok', 'att', 'fail', 'idle'] as const, (id) =>
+  id === 'idle' ? i18next.t('common:status.idle') : i18next.t(`diag:flow.state.${id}`),
+);
+export const hookTip = (): string => i18next.t('diag:flow.hookTip');
 
 const MAIN: NodeId[] = ['input', 'ctx', 'judge', 'model', 'line', 'tts', 'play', 'motion'];
 /** input.received sources that start from an observation rather than the user. */
@@ -171,7 +177,8 @@ export function flowOf(f: FlowInput): { nodes: FlowNode[]; edges: FlowEdge[] } {
     add(edgeN, 'sess>appr', opened.length);
   }
   const waiting = waitingApprovals(f.decisions, f.since) > 0;
-  const nodes = NODE_DEF.map(([id, label, xi, yi]): FlowNode => {
+  const nodes = NODE_DEF.map(([id, xi, yi]): FlowNode => {
+    const label = i18next.t(`diag:flow.node.${id}`);
     const station = STATION[id];
     if (station) return { id, label, xi, yi, stat: null, state: 'idle', station };
     const h = f.hourly?.[id];

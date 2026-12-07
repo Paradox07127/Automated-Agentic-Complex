@@ -2,6 +2,7 @@
 // with its total, last time and last message, newest first; a row opens its records, a record with a turn jumps to 对话轮次.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { ErrorRecordRow } from '../../bridge/logs';
 import { formatClock } from '../../domain';
@@ -38,6 +39,7 @@ function when(at: number, now: number): string {
 }
 
 export function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => void }) {
+  const { t } = useTranslation('diag');
   const q = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors() });
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const groups = q.data && groupsOf(q.data.records);
@@ -49,10 +51,10 @@ export function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => vo
     });
   return (
     <>
-      <SecHead title="错误" count={groups?.length} micro="ERROR RECORD" />
-      <Region q={{ ...q, data: groups }} what="错误记录" reserve={{ rows: 3 }} empty={{ text: '没有错误记录' }}>
+      <SecHead title={t('errors.title')} count={groups?.length} micro="ERROR RECORD" />
+      <Region q={{ ...q, data: groups }} what={t('errors.what')} reserve={{ rows: 3 }} empty={{ text: t('errors.none') }}>
         {(list) => (
-          <ul className={s.list} aria-label="错误">
+          <ul className={s.list} aria-label={t('errors.title')}>
             {list.map(({ key, total, records }) => {
               const last = records[0]!;
               return (
@@ -78,7 +80,7 @@ export function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => vo
                             </span>
                             {turn && (
                               <Btn size="sm" variant="text" onClick={() => go({ page: 'diag', tab: 'turns', turn })}>
-                                对话轮次 ›
+                                {t('errors.toTurns')}
                               </Btn>
                             )}
                           </li>

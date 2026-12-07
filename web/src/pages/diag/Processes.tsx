@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next';
 import type { ServiceId } from '../../bridge/protocol';
 import { Btn, Empty, SecHead, Skel } from '../../ui';
 import { GameSeg } from '../../ui/game';
@@ -30,34 +31,35 @@ export interface ProcessesProps {
   onService?: (key: ServiceId) => void;
 }
 
-const SERVICES: ReadonlySet<ProcKey> = new Set(SERVICE_ROWS.map(([k]) => k));
+const SERVICES: ReadonlySet<ProcKey> = new Set(SERVICE_ROWS);
 
 /** 进程：one statistic row per supervised process; the CPU / 内存 switch picks what every curve draws. */
 export function Processes({ rows, error, onRetry, samples, now, metric, onMetric, uptime, agentdGone, actions, highlight, onRestart, onLogs, onService }: ProcessesProps) {
   const cpu = rows?.reduce((a, p) => a + (p.cpu_percent ?? 0), 0) ?? 0;
   const mem = rows?.reduce((a, p) => a + (p.memory_mb ?? 0), 0) ?? 0;
   const mins = Math.max(1, Math.round((now - (samples[0]?.at ?? now)) / 60_000));
+  const { t } = useTranslation(['diag', 'common']);
   return (
-    <section className={styles.sec} aria-label="进程">
+    <section className={styles.sec} aria-label={t('tabs.proc')}>
       <SecHead
-        title="进程"
+        title={t('tabs.proc')}
         count={rows?.length}
         micro="PROCESS MONITOR"
-        info="CPU 为单核占比，可超过 100%。曲线记录近 30 分钟读数，应用每 10 秒采样一次，页面打开后随刷新追加。"
+        info={t('proc.info')}
         right={
           <>
             {rows && (
               <span className={styles.total}>
-                合计 CPU <b className="num">{cpuText(cpu)}</b> │ 内存 <b className="num">{memText(mem)}</b>
+                <Trans t={t} i18nKey="proc.total" values={{ cpu: cpuText(cpu), mem: memText(mem) }} components={{ num: <b className="num" /> }} />
               </span>
             )}
             <GameSeg
-              label="曲线"
+              label={t('proc.curve')}
               size="compact"
               value={metric}
               options={[
                 { value: 'cpu', label: 'CPU' },
-                { value: 'mem', label: '内存' },
+                { value: 'mem', label: t('shared.memory') },
               ]}
               onChange={(v) => onMetric(v === 'mem' ? 'mem' : 'cpu')}
             />
@@ -67,11 +69,11 @@ export function Processes({ rows, error, onRetry, samples, now, metric, onMetric
       {error && !rows ? (
         <Empty
           size="compact"
-          title="无法读取进程状态"
+          title={t('proc.unreadable')}
           desc={error}
           action={
             <Btn size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
-              重试
+              {t('common:actions.retry')}
             </Btn>
           }
         />
@@ -98,7 +100,7 @@ export function Processes({ rows, error, onRetry, samples, now, metric, onMetric
             ))}
           </div>
           <p className={styles.legend}>
-            {metric === 'cpu' ? 'CPU' : '内存'} │ 近 <span className="num">{mins}</span> 分钟
+            <Trans t={t} i18nKey="proc.legend" values={{ metric: metric === 'cpu' ? 'CPU' : t('shared.memory') }} count={mins} components={{ num: <span className="num" /> }} />
           </p>
         </>
       )}

@@ -1,0 +1,616 @@
+{
+  "shared": {
+    "agentd": "后台服务",
+    "agentdNotResponding": "后台服务无响应",
+    "agentdDisconnected": "后台服务已断开",
+    "agentdGone": "后台已断开",
+    "renderHost": "渲染宿主",
+    "restart": "重启",
+    "restartAvatar": "重启角色进程",
+    "viewProc": "查看进程",
+    "memory": "内存",
+    "muted": "已静音",
+    "lastHour": "近 1 小时",
+    "today": "今天",
+    "none": "无",
+    "deselect": "取消选中",
+    "noTurnsLastHour": "近 1 小时无对话轮次",
+    "approvals_other": "待处理审批 {{count}} 项",
+    "listSep": "、",
+    "commaSep": "，"
+  },
+  "tabs": {
+    "label": "诊断页签",
+    "proc": "进程",
+    "render": "帧与负载",
+    "flow": "链路",
+    "state": "内部状态",
+    "lanes": "事件线",
+    "behavior": "行为决策"
+  },
+  "source": {
+    "text": "对话",
+    "voice": "语音",
+    "proactive": "主动发言",
+    "announce": "消息",
+    "ritual": "仪式",
+    "gift": "礼物",
+    "background": "后台任务"
+  },
+  "judgeBackend": {
+    "rules": "规则",
+    "haiku": "Claude Haiku",
+    "elephant-1": "决策服务",
+    "anthropic": "Claude",
+    "chatgpt": "ChatGPT",
+    "decision_router": "决策路由",
+    "character_agent": "角色内核"
+  },
+  "activity": {
+    "idle": "空闲",
+    "relax": "放松",
+    "fidget": "小动作",
+    "think": "思考",
+    "wait": "等待",
+    "react": "反应",
+    "yawn": "打哈欠",
+    "sleep": "睡觉",
+    "fly": "空中施术",
+    "guard": "戒备"
+  },
+  "readReason": {
+    "unknown_trace": "该轮次未记录事件",
+    "no_trace": "后台服务未启用事件记录库",
+    "no_memory": "后台服务未开启记忆功能"
+  },
+  "renderWhy": {
+    "unavailable": "当前窗口环境无法接收角色帧数据",
+    "notRunning": "角色进程未运行 │ 宿主未上报帧数据",
+    "noFrames": "宿主未上报帧数据"
+  },
+  "host": {
+    "title": "宿主详情",
+    "raw": "宿主详情原文",
+    "suspend": {
+      "system_sleep": "系统睡眠",
+      "screen_sleep": "屏幕睡眠",
+      "session_inactive": "会话不活跃",
+      "switching": "切换角色"
+    },
+    "paused": "画面暂停中",
+    "pausedFor": "画面暂停中 │ {{reason}}",
+    "unsupportedSetting": {
+      "ssaa": "SSAA 已关闭",
+      "temporal_aa": "时域抗锯齿未生效"
+    },
+    "renderer": "渲染器",
+    "build": "构建",
+    "character": "角色",
+    "appearance": "外观",
+    "ssaa": "超采样",
+    "shadow": "阴影",
+    "outline": "描边",
+    "pause": "暂停",
+    "lastIssue": "上次异常",
+    "quality": "画质",
+    "unsupported": "未生效设置",
+    "fps": "帧率",
+    "vram": "显存",
+    "framesSubmitted": "已提交帧",
+    "motion": "动作",
+    "lastError": "上次错误",
+    "position": "位置",
+    "size": "大小",
+    "characterValue": "{{character}} │ {{appearance}}",
+    "characterFallback": "{{character}} │ {{appearance}}（{{fallback}} 不可用）",
+    "qualityValue": "SSAA {{ssaa}}× │ 阴影 {{shadow}} │ 描边 {{outline}}",
+    "fpsValue": "目标 {{target}} / 请求 {{requested}}"
+  },
+  "process": {
+    "service": {
+      "tts": { "name": "口型同步接口", "sub": "连接口型同步接口" },
+      "tts_api": { "name": "GPT-SoVITS 接口", "sub": "连接 GPT-SoVITS 接口" },
+      "tts_openai": { "name": "OpenAI 兼容接口", "sub": "连接 OpenAI 兼容接口" },
+      "motion": { "name": "动作服务", "sub": "连接动作生成服务" },
+      "mocap": { "name": "动捕服务", "sub": "连接视频动捕服务" },
+      "llm": { "name": "模型服务", "sub": "连接兼容模型服务" }
+    },
+    "voice": {
+      "voice": "GPT-SoVITS 引擎",
+      "voiceText": "语音文本前端"
+    },
+    "child": {
+      "starting": "启动中",
+      "backoff": "重启中",
+      "portInUse": "端口被占用",
+      "external": "外部进程",
+      "failed": "启动失败"
+    },
+    "withReason": "{{state}}：{{reason}}",
+    "refused": "拒绝连接"
+  },
+  "cap": {
+    "name": {
+      "generation": "对白模型",
+      "mouth": "对话",
+      "voice": "语音",
+      "personal_agent": "角色运行"
+    },
+    "unavailable": "{{name}}不可用",
+    "limited": "{{name}}受限",
+    "noReason": "后台服务未返回原因",
+    "other": "其他原因",
+    "reason": {
+      "missing_api_key": "未配置 API 密钥",
+      "sign_in_required": "未登录 ChatGPT",
+      "plan_usage_not_enabled": "未授权订阅额度",
+      "secret_store_unavailable": "系统凭据存储无法访问",
+      "credential_permissions": "凭据文件权限须为 600",
+      "settings_unreadable": "无法读取配置文件",
+      "no_tts": "未配置语音合成，当前仅展示文字",
+      "no_llm": "角色运行环境未就绪",
+      "tts_unavailable": "TTS 服务不可用",
+      "unreachable": "无法连接 TTS 服务",
+      "bad_stream": "TTS 返回的音频流损坏",
+      "empty_stream": "TTS 未返回音频",
+      "runtime_missing": "执行内核未安装",
+      "local_runtime_missing": "未找到本地执行内核程序",
+      "bundled_runtime_missing": "应用内置内核不完整",
+      "runtime_discovery_pending": "正在检测执行内核",
+      "runtime_probe_pending": "正在检查执行内核程序",
+      "local_node_missing": "未找到本地 Node.js",
+      "runtime_version_not_verified": "内核兼容性检查未通过",
+      "runtime_protocol_unavailable": "角色入口不可用",
+      "sdk_protocol_unavailable": "内核缺少必要接口",
+      "sdk_policy_capability_missing": "内核缺少必要的权限控制能力",
+      "sdk_effort_capability_missing": "内核缺少所需的推理设置能力",
+      "codex_model_catalog_unavailable": "无法读取内核模型目录",
+      "native_login_required": "尚未登录内核",
+      "pi_connection_missing": "Pi 无可用模型连接",
+      "acp_agent_missing": "未选择 ACP 智能体",
+      "acp_auth_required": "ACP 智能体尚未登录",
+      "product_login_required": "尚未在应用内登录内核",
+      "product_login_checking": "正在检查登录状态",
+      "pi_provider_model_required": "未填写服务提供方和模型",
+      "character_context_unavailable": "角色资料未就绪",
+      "unsupported_openai_endpoint": "不支持此接口地址",
+      "missing_provider_api_key": "未配置 API 密钥",
+      "local_no_auth_requires_compatible": "免密钥连接仅限本地兼容服务",
+      "unauthenticated_provider_requires_loopback": "免密钥连接仅限本地回环地址",
+      "native_login_requires_native_provider": "本地登录须配合本地工具服务使用",
+      "exited": "本地模型进程已退出",
+      "timeout": "响应超时",
+      "plugin_off": "所属功能已关闭",
+      "not_configured": "未配置语音合成服务",
+      "start_failed": "语音模块启动出错"
+    },
+    "reasonPrefix": {
+      "notConfigured": "语音合成服务未配置完整",
+      "unsupported": "当前角色不支持语音",
+      "ensure": "语音服务没能启动",
+      "baseNotReady": "语音底模未就绪",
+      "engineFailed": "语音引擎出错",
+      "probe": "语音服务检测未通过",
+      "baseAbsent": "语音底模未下载",
+      "baseDownloading": "语音底模下载中",
+      "baseFailed": "语音底模下载失败"
+    }
+  },
+  "confirm": {
+    "all": {
+      "title": "全部重启？",
+      "note": "依次重启后台服务与角色进程。进行中的任务将中断，重启后不会自动重新运行。",
+      "label": "全部重启"
+    },
+    "agentd": {
+      "title": "重启后台服务？",
+      "note": "进行中的任务将中断，重启后不会自动重新运行。"
+    },
+    "avatar": {
+      "title": "重启角色进程？",
+      "note": "角色进程将重启并短暂中断画面显示数秒；运行中的任务不受影响。"
+    }
+  },
+  "actions": {
+    "notSupported": "当前版本窗口不支持",
+    "failed": "操作失败",
+    "restarted": "✓ 已重启 │ {{time}}",
+    "restartFailedMark": "■ 重启失败",
+    "restartUnseen": "■ 未检测到重启",
+    "restartedAll": "已全部重启：{{names}}",
+    "restartedNames": "已重启{{names}}",
+    "restartedSome": "已重启{{ok}}；{{bad}}未能重新启动",
+    "notBack": "{{names}}未能重新启动",
+    "restarting": "{{names}}正在重启",
+    "restartFailed": "重启失败：{{why}}",
+    "copied": "诊断信息已复制（不含对话内容）",
+    "copyFailed": "复制失败：{{why}}"
+  },
+  "now": {
+    "voiceReconnectFailed": "没能重新连接语音：{{why}}",
+    "avatarDown": "角色进程未运行",
+    "hourFails_other": "近 1 小时失败 {{count}} 轮",
+    "linkReads": "<long>链路</long><num>{{ok}}</num>项正常<sl></sl>出错<bad>{{bad}}</bad>",
+    "live": "实时",
+    "asOf": " │ 截至 <num>{{time}}</num>",
+    "keys": {
+      "switchTab": "切页签",
+      "jumpTab": "直达页签"
+    },
+    "copyDiag": "复制诊断信息",
+    "restartAll": "全部重启…",
+    "stateGone": "后台服务断开时无法读取内部状态",
+    "stateGoneSince": "最后记录时间为 {{time}}，重启后台服务后将重新读取",
+    "stateGoneHint": "重启后台服务后将重新读取",
+    "voice": {
+      "synthesizing": "合成中",
+      "playing": "播放中",
+      "playing_estimated": "播放中（估计）",
+      "buffering": "缓冲中",
+      "interrupted": "被打断",
+      "unknown": "不确定"
+    },
+    "spatial": {
+      "idle": "静止待机",
+      "observe": "观察周围",
+      "short_walk": "短距移动",
+      "sit": "坐姿",
+      "hold_window_edge": "倚靠窗口边缘",
+      "climb_window_top": "停靠窗口顶部"
+    },
+    "category": {
+      "coding": "编程",
+      "terminal": "终端",
+      "browsing": "浏览网页",
+      "assistant": "使用 AI 助手",
+      "files": "文件管理",
+      "reading": "阅读文档",
+      "writing": "文本编辑",
+      "media": "影音播放",
+      "meeting": "会议",
+      "game": "游戏",
+      "other": "其他",
+      "canvas": "使用画布",
+      "remote_desktop": "使用远程桌面"
+    },
+    "speechFailed": "语音合成失败",
+    "speechFailedWhy": "语音合成失败：{{why}}",
+    "speechFailedAt": "{{time}}，语音合成失败",
+    "speechFailedAtWhy": "{{time}}，语音合成失败：{{why}}",
+    "voiceOutput": "语音与输出",
+    "outputting": "输出中",
+    "noVoice": "未配置语音",
+    "avatarHidden": "角色已隐藏",
+    "lastOutputFailed": "上次输出失败",
+    "stateMotion": "状态与动作",
+    "otherMotion": "其他动作",
+    "runningList": "执行中：{{list}}",
+    "judge": "主动判断",
+    "focus": "当前焦点：{{category}}",
+    "noFocus": "无当前焦点",
+    "nextJudge": "下次 {{time}}",
+    "lastJudge": "上次 {{backend}}",
+    "otherBackend": "其他后端",
+    "misses_other": "未命中 {{count}} 次",
+    "sessions": "会话",
+    "sessionCount_other": "{{count}} 个",
+    "sessionCountStale_other": "{{count}} 个 │ 已过期 {{stale}}",
+    "rituals": "仪式",
+    "ritualCounts": "待触发 {{pending}} │ 今日已触发 {{today}}"
+  },
+  "overview": {
+    "link": "链路",
+    "run": "运行",
+    "screenOff": "屏幕录制未授权",
+    "screenOffTextOnly": "屏幕录制未授权 │ 观察功能仅读取窗口文本，不截取画面",
+    "restartIn_other": "{{count}} 秒后自动重启",
+    "agentd": {
+      "goneSince": "自 {{time}} 起无响应",
+      "unreadable": "无法读取后台状态",
+      "upFor": "运行 {{time}} │ 连接正常",
+      "linkOk": "连接正常"
+    },
+    "runtime": {
+      "name": "执行内核",
+      "gone": "后台服务已断开，无法读取内核状态",
+      "ok": "内核检测通过",
+      "unreadable": "无法读取内核状态",
+      "go": "设置 › 内核"
+    },
+    "avatar": {
+      "name": "桌面角色",
+      "subPid": "渲染宿主 │ pid {{pid}}",
+      "overBudget_other": "近 60 秒 P95 超出预算 {{count}} 秒",
+      "steady": "帧率稳定",
+      "hidden": "当前未显示角色",
+      "go": "查看帧与负载"
+    },
+    "voice": {
+      "go": "设置 › 交流",
+      "gone": "后台服务已断开，无法读取语音状态",
+      "retryIn_other": "{{count}} 秒后自动重试，期间仅展示文字回复",
+      "textOnly": "当前仅展示文字回复",
+      "reconnect": "重新连接",
+      "lastLine": "上一句 {{time}}"
+    },
+    "service": {
+      "why": "由应用托管的隧道或本地进程"
+    },
+    "flow": {
+      "go": "查看链路",
+      "turns": "轮",
+      "stoppedAt": "停于 {{time}}",
+      "gone": "后台服务已断开，以下为最后缓存的数据",
+      "hasFails": "存在失败",
+      "worst_other": "「{{node}}」失败 {{count}} 次",
+      "noFails": "近 1 小时无失败"
+    },
+    "gate": {
+      "go": "查看内部状态",
+      "unreadable": "无法读取闸门状态",
+      "held": "暂不允许",
+      "allowed": "允许",
+      "clear": "无拦截条件"
+    },
+    "source": {
+      "label": "运行来源",
+      "dev": "开发目录",
+      "noReceipt": "没有收据",
+      "dirty": "含未提交改动",
+      "packaged": "正式打包"
+    }
+  },
+  "flow": {
+    "section": "管道",
+    "title": "轮次管道",
+    "info": "节点的次数是近 1 小时轮次走过的估算；耗时是后台服务记下的近 1 小时中位数，输入和台词不单独计时，写「—」，重启后台服务后重新累计。观察、解读、记忆提取的次数在记忆管线页。",
+    "head": "近 1 小时 │ <num>{{turns}}</num> 轮 │ 失败 <bad>{{fails}}</bad>",
+    "liveAt": "正在「{{node}}」",
+    "turnsUnreadable": "无法读取轮次：{{why}}",
+    "goChat": "前往对话",
+    "nodeTitle": "{{node}}节点",
+    "p50": "p50 耗时",
+    "approvals_other": "待处理审批：{{count}} 项",
+    "goTasks": "前往任务",
+    "recentFails": "最近失败",
+    "time": "时间",
+    "noFails": "近 1 小时无失败记录",
+    "viewInTurns": "在对话轮次中查看",
+    "legend": {
+      "title": "说明",
+      "ok": "近 1 小时内经过且无失败",
+      "fail": "红色角标表示失败次数",
+      "att": "语音合成连接失败或存在待处理确认",
+      "idle": "近 1 小时内未经过",
+      "note": "点击节点可查看对应失败详情；单轮执行轨迹请在「对话轮次」查看。"
+    },
+    "lane": {
+      "side": "观察旁路",
+      "main": "主线",
+      "hook": "Claude / Codex"
+    },
+    "node": {
+      "obs": "观察",
+      "interp": "解读",
+      "input": "输入",
+      "ctx": "上下文",
+      "judge": "判断",
+      "model": "模型",
+      "line": "台词",
+      "tts": "语音",
+      "play": "播放",
+      "motion": "动作",
+      "hook": "审批 hook",
+      "sess": "会话",
+      "appr": "审批",
+      "memx": "记忆提取"
+    },
+    "state": {
+      "ok": "正常",
+      "att": "需要注意",
+      "fail": "有失败"
+    },
+    "hookTip": "Claude Code / Codex 的 hook 事件",
+    "hook": {
+      "readFailed": "读取失败",
+      "installed": "已安装",
+      "notInstalled": "未安装"
+    },
+    "count_other": "{{count}} 次",
+    "station": "记忆管线 ›",
+    "tip": {
+      "station": "{{node}} │ 次数在记忆管线页",
+      "count_other": "近 1 小时 {{count}} 次",
+      "fails": "失败 {{n}}",
+      "none": "近 1 小时没有经过"
+    }
+  },
+  "gate": {
+    "name": "主动发言",
+    "blocked": "被拦",
+    "hold": {
+      "off": "主动发言已关闭",
+      "meeting": "会议中",
+      "offstage": "用户不在或角色已隐藏",
+      "busy": "用户正忙",
+      "focus": "专注中",
+      "speaking": "用户正在语音输入",
+      "typing": "用户正在打字",
+      "fullscreen": "前台全屏",
+      "quietHours": "免打扰时段中"
+    },
+    "cond": {
+      "switch": { "name": "主动发言开关", "ok": "已开启", "held": "已关闭" },
+      "meeting": { "name": "会议状态", "ok": "无", "held": "会议中" },
+      "fullscreen": { "name": "前台全屏", "ok": "否", "held": "全屏中" },
+      "speaking": { "name": "语音输入状态", "ok": "无", "held": "语音输入中" }
+    },
+    "waitsFor": "等{{what}}",
+    "today": "今天主动发言",
+    "blockedCount": "被拦 <num>{{n}}</num>",
+    "quiet": {
+      "name": "免打扰时段",
+      "now": "生效中",
+      "set": "已设置",
+      "unset": "未设置"
+    },
+    "week": {
+      "summary": "近 7 天主动 <num>{{shown}}</num> 条 │ 有回应 <num>{{responded}}</num>（<num>{{rate}}</num>） │ 采纳建议 <num>{{accepted}}</num>",
+      "table": "近 7 天主动发言回应",
+      "trigger": "触发",
+      "shown": "主动",
+      "responded": "有回应",
+      "accepted": "采纳建议",
+      "rate": "回应率"
+    }
+  },
+  "state": {
+    "section": "状态",
+    "turn": "当前轮",
+    "mismatch": "回答语言错配 <num>{{mismatched}}/{{lines}}</num>",
+    "ended": "上一轮已结束",
+    "noTurn": "现在没有进行中的轮次",
+    "gate": "主动发言闸门",
+    "held": "暂时不说",
+    "clear": "可以说",
+    "now": "现在",
+    "raw": "状态原文",
+    "phases": "当前轮 {{phases}}",
+    "phaseTitleCur": "{{phase}} │ {{ms}}（进行中）",
+    "phaseCur": " │ 进行中"
+  },
+  "proc": {
+    "info": "CPU 为单核占比，可超过 100%。曲线记录近 30 分钟读数，应用每 10 秒采样一次，页面打开后随刷新追加。",
+    "total": "合计 CPU <num>{{cpu}}</num> │ 内存 <num>{{mem}}</num>",
+    "curve": "曲线",
+    "unreadable": "无法读取进程状态",
+    "legend_other": "{{metric}} │ 近 <num>{{count}}</num> 分钟",
+    "restartingMark": "◌ 正在重启…",
+    "restarting": "正在重启",
+    "backoff_other": "退避 {{count}} 秒后重试",
+    "uptime": "运行 {{time}}",
+    "chartLabel_other": "{{name}} {{metric}}，近 {{count}} 分钟",
+    "warnAt": "注意 {{value}}",
+    "warnLine": "注意线",
+    "badAt": "过高 {{value}}",
+    "badLine": "过高线",
+    "justStarted": "刚开始记录",
+    "cpuTick": "CPU │ 单核占比",
+    "memTick": "内存 │ 注意线 {{value}}",
+    "memBar": "{{name}}内存，刻度是注意线，满格是过高线"
+  },
+  "render": {
+    "section": "渲染",
+    "title": "帧",
+    "info": "帧数据来自宿主每秒一次的上报；暂停时不读。",
+    "span": "近 60 秒 │ 每秒一个读数",
+    "fpsTarget": "帧率 │ 目标 {{target}}",
+    "p95_other": "P95 帧耗时 │ 超预算 {{count}} 秒",
+    "requested": "请求帧率",
+    "requestedPaused": "请求帧率 │ 暂停中",
+    "requestedRunning": "请求帧率 │ 未暂停",
+    "fpsChart": "帧率 60 秒",
+    "targetAt": "目标 {{value}}",
+    "targetLine": "目标线",
+    "lowAt": "过低 {{value}}",
+    "lowLine": "过低线",
+    "frameTime": "帧耗时",
+    "frameTimeChart": "帧耗时 P95 和 GPU",
+    "budgetAt": "预算 {{value}}",
+    "budgetLine": "预算线"
+  },
+  "usage": {
+    "title": "模型调用",
+    "info": "按调用种类数次数；按通道数 token：实色是新输入，斜纹是缓存，灰色是输出。",
+    "frame": "今天的模型调用",
+    "byCall": "按调用次数",
+    "byChannel": "按通道 token",
+    "reading": "正在读取",
+    "noCalls": "今日尚无模型调用",
+    "tokens": {
+      "in": "新输入",
+      "cache": "缓存",
+      "out": "输出"
+    },
+    "channel": {
+      "compatible": "兼容接口",
+      "unknown": "未知渠道"
+    },
+    "call": {
+      "mouth": "对话回复",
+      "character_agent": "角色运行",
+      "observe_summary": "观察摘要",
+      "decision": "动作决策",
+      "judge": "主动判断"
+    }
+  },
+  "chart": {
+    "keys": "{{label}}；←→ 换一个决策",
+    "sleepy": "困 {{value}}",
+    "stopped": "{{time}} 断开，之后没有数据",
+    "chose": "选择「<b>{{behavior}}</b>」",
+    "since": "（{{time}} 起）",
+    "then": "当时精力 <num>{{energy}}</num>，心情 <num>{{mood}}</num>"
+  },
+  "behavior": {
+    "energy": "精力",
+    "mood": "心情",
+    "engagement": "投入",
+    "activity": "当前活动",
+    "affectsOn": "状态影响行为 开",
+    "affectsOff": "状态影响行为 关",
+    "plate": "角色当前状态",
+    "section": "状态与决策",
+    "causes": "变化原因",
+    "range": "时间范围",
+    "range24h": "24 小时",
+    "frame": "精力与心情 │ 行为决策",
+    "capped_other": "仅显示最近 {{count}} 条决策",
+    "noCurve": "状态尚未开始记录 │ 角色首次活动后开始绘制",
+    "noBeatsToday": "今天尚无行为决策 │ 角色每次选择动作时记录",
+    "noBeats24h": "近 24 小时尚无行为决策 │ 角色每次选择动作时记录",
+    "chartToday": "精力和心情曲线，下方为同一时间轴上的行为决策（今天）",
+    "chart24h": "精力和心情曲线，下方为同一时间轴上的行为决策（近 24 小时）",
+    "noCauses": "尚无变化原因",
+    "reconnecting": "正在重新连接后台服务…",
+    "reset": {
+      "done": "已重置状态",
+      "failed": "重置失败：{{why}}",
+      "title": "重置角色状态？",
+      "note": "精力与心情将恢复默认值，变化原因及状态历史将被清除；记忆数据不受影响。",
+      "confirm": "重置",
+      "history_other": "状态历史：近 24 小时的 <b>{{count}}</b> 个记录点",
+      "causes_other": "变化原因：<b>{{count}}</b> 条",
+      "keep": "保留：行为决策记录、记忆与动作开关",
+      "nothing": "尚无状态可重置",
+      "button": "重置状态…"
+    },
+    "stoppedAt": "停于 <b>{{time}}</b>",
+    "readAt": "读取于 <b>{{time}}</b>",
+    "stateFailed": "读取角色状态失败：{{why}}",
+    "hostNotResponding": "角色渲染进程无响应",
+    "disconnectedAt": "后台服务已断开 │ 状态与决策停于 {{time}}",
+    "disconnectedBefore": "后台服务已断开 │ 状态与决策停于 断开前"
+  },
+  "errors": {
+    "title": "错误",
+    "what": "错误记录",
+    "none": "没有错误记录",
+    "toTurns": "对话轮次 ›"
+  },
+  "hours": {
+    "hour": "{{hour}} 时",
+    "last24h": "近 24 小时",
+    "last7d": "近 7 天",
+    "infoHour": "每小时一根柱：灰是成功、红是失败；黄线是那段时间的 p50 用时。点柱子去对话轮次的那段时间。",
+    "infoDay": "每天一根柱：灰是成功、红是失败；黄线是那段时间的 p50 用时。点柱子去对话轮次的那段时间。",
+    "truncated": "读数到了上限，更早的轮次没有算进来。",
+    "range": "范围",
+    "days7": "7 天",
+    "titleHour": "轮次 │ 小时",
+    "titleDay": "轮次 │ 天",
+    "bars": "轮次柱",
+    "barTitle_other": "{{name}} │ {{count}} 轮 │ 失败 {{fails}}",
+    "barAria_other": "{{name}}，{{count}} 轮，失败 {{fails}}，在对话轮次里打开"
+  }
+}

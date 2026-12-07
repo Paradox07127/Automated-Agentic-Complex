@@ -1,0 +1,616 @@
+{
+  "shared": {
+    "agentd": "バックグラウンドサービス",
+    "agentdNotResponding": "バックグラウンドサービスが応答しません",
+    "agentdDisconnected": "バックグラウンドサービスが切断されました",
+    "agentdGone": "バックグラウンドサービス切断中",
+    "renderHost": "描画ホスト",
+    "restart": "再起動",
+    "restartAvatar": "オペレータープロセスを再起動",
+    "viewProc": "プロセスを確認",
+    "memory": "メモリ",
+    "muted": "ミュート中",
+    "lastHour": "直近1時間",
+    "today": "今日",
+    "none": "なし",
+    "deselect": "選択解除",
+    "noTurnsLastHour": "直近1時間の会話ターンはありません",
+    "approvals_other": "承認待ち {{count}} 件",
+    "listSep": "、",
+    "commaSep": "、"
+  },
+  "tabs": {
+    "label": "診断タブ",
+    "proc": "プロセス",
+    "render": "フレームと負荷",
+    "flow": "パイプライン",
+    "state": "内部状態",
+    "lanes": "イベント",
+    "behavior": "行動判断"
+  },
+  "source": {
+    "text": "会話",
+    "voice": "ボイス",
+    "proactive": "自発的な発言",
+    "announce": "メッセージ",
+    "ritual": "儀式",
+    "gift": "ギフト",
+    "background": "バックグラウンドタスク"
+  },
+  "judgeBackend": {
+    "rules": "ルール",
+    "haiku": "Claude Haiku",
+    "elephant-1": "判断サービス",
+    "anthropic": "Claude",
+    "chatgpt": "ChatGPT",
+    "decision_router": "判断ルーター",
+    "character_agent": "オペレーターAIエンジン"
+  },
+  "activity": {
+    "idle": "待機",
+    "relax": "リラックス",
+    "fidget": "小さな仕草",
+    "think": "思考",
+    "wait": "待つ",
+    "react": "反応",
+    "yawn": "あくび",
+    "sleep": "睡眠",
+    "fly": "空中アーツ",
+    "guard": "警戒"
+  },
+  "readReason": {
+    "unknown_trace": "このターンのイベントは記録されていません",
+    "no_trace": "バックグラウンドサービスでイベントログが有効になっていません",
+    "no_memory": "バックグラウンドサービスで記憶機能がオフです"
+  },
+  "renderWhy": {
+    "unavailable": "現在のウィンドウ環境ではオペレーターのフレームデータを受け取れません",
+    "notRunning": "オペレータープロセス停止中 │ ホストからフレームデータが届いていません",
+    "noFrames": "ホストからフレームデータが届いていません"
+  },
+  "host": {
+    "title": "ホスト詳細",
+    "raw": "ホスト詳細の原文",
+    "suspend": {
+      "system_sleep": "システムスリープ",
+      "screen_sleep": "画面スリープ",
+      "session_inactive": "セッション非アクティブ",
+      "switching": "オペレーター切り替え中"
+    },
+    "paused": "描画一時停止中",
+    "pausedFor": "描画一時停止中 │ {{reason}}",
+    "unsupportedSetting": {
+      "ssaa": "SSAA オフ",
+      "temporal_aa": "テンポラルAA未適用"
+    },
+    "renderer": "レンダラー",
+    "build": "ビルド",
+    "character": "オペレーター",
+    "appearance": "外見",
+    "ssaa": "スーパーサンプリング",
+    "shadow": "影",
+    "outline": "輪郭線",
+    "pause": "一時停止",
+    "lastIssue": "前回の異常",
+    "quality": "画質",
+    "unsupported": "未適用の設定",
+    "fps": "フレームレート",
+    "vram": "VRAM",
+    "framesSubmitted": "送信済みフレーム",
+    "motion": "モーション",
+    "lastError": "前回のエラー",
+    "position": "位置",
+    "size": "サイズ",
+    "characterValue": "{{character}} │ {{appearance}}",
+    "characterFallback": "{{character}} │ {{appearance}}（{{fallback}} 使用不可）",
+    "qualityValue": "SSAA {{ssaa}}× │ 影 {{shadow}} │ 輪郭線 {{outline}}",
+    "fpsValue": "目標 {{target}} / 要求 {{requested}}"
+  },
+  "process": {
+    "service": {
+      "tts": { "name": "リップシンクインターフェース", "sub": "リップシンクインターフェースに接続" },
+      "tts_api": { "name": "GPT-SoVITS インターフェース", "sub": "GPT-SoVITS インターフェースに接続" },
+      "tts_openai": { "name": "OpenAI 互換インターフェース", "sub": "OpenAI 互換インターフェースに接続" },
+      "motion": { "name": "モーションサービス", "sub": "モーション生成サービスに接続" },
+      "mocap": { "name": "モーキャプサービス", "sub": "動画モーションキャプチャサービスに接続" },
+      "llm": { "name": "モデルサービス", "sub": "互換モデルサービスに接続" }
+    },
+    "voice": {
+      "voice": "GPT-SoVITS エンジン",
+      "voiceText": "音声テキストフロントエンド"
+    },
+    "child": {
+      "starting": "起動中",
+      "backoff": "再起動中",
+      "portInUse": "ポート使用中",
+      "external": "外部プロセス",
+      "failed": "起動失敗"
+    },
+    "withReason": "{{state}}：{{reason}}",
+    "refused": "接続拒否"
+  },
+  "cap": {
+    "name": {
+      "generation": "対話モデル",
+      "mouth": "会話",
+      "voice": "ボイス",
+      "personal_agent": "オペレーター実行"
+    },
+    "unavailable": "{{name}}使用不可",
+    "limited": "{{name}}制限中",
+    "noReason": "バックグラウンドサービスが理由を返しませんでした",
+    "other": "その他の理由",
+    "reason": {
+      "missing_api_key": "API Key が設定されていません",
+      "sign_in_required": "ChatGPT にログインしていません",
+      "plan_usage_not_enabled": "サブスクリプションの利用が許可されていません",
+      "secret_store_unavailable": "システムの認証情報ストアにアクセスできません",
+      "credential_permissions": "認証情報ファイルの権限は 600 にする必要があります",
+      "settings_unreadable": "設定ファイルを読み込めません",
+      "no_tts": "音声合成が未設定のため、テキストのみ表示しています",
+      "no_llm": "オペレーターの実行環境が準備できていません",
+      "tts_unavailable": "TTS サービス使用不可",
+      "unreachable": "TTS サービスに接続できません",
+      "bad_stream": "TTS から届いた音声ストリームが壊れています",
+      "empty_stream": "TTS から音声が届きません",
+      "runtime_missing": "AIエンジン未インストール",
+      "local_runtime_missing": "ローカルのAIエンジンが見つかりません",
+      "bundled_runtime_missing": "内蔵AIエンジンが不完全です",
+      "runtime_discovery_pending": "AIエンジンを検出中",
+      "runtime_probe_pending": "AIエンジンのプログラムを確認中",
+      "local_node_missing": "ローカルの Node.js が見つかりません",
+      "runtime_version_not_verified": "AIエンジンの互換性チェックに通りませんでした",
+      "runtime_protocol_unavailable": "オペレーターの入口が使えません",
+      "sdk_protocol_unavailable": "AIエンジンに必要なインターフェースがありません",
+      "sdk_policy_capability_missing": "AIエンジンに必要な権限制御の機能がありません",
+      "sdk_effort_capability_missing": "AIエンジンに必要な推論設定の機能がありません",
+      "codex_model_catalog_unavailable": "AIエンジンのモデル一覧を読み込めません",
+      "native_login_required": "AIエンジンにログインしていません",
+      "pi_connection_missing": "Pi に使えるモデル接続がありません",
+      "acp_agent_missing": "ACP エージェントが選ばれていません",
+      "acp_auth_required": "ACP エージェントにログインしていません",
+      "product_login_required": "AIエンジンにアプリ内でログインしていません",
+      "product_login_checking": "ログイン状態を確認中",
+      "pi_provider_model_required": "サービスプロバイダーとモデルが未入力です",
+      "character_context_unavailable": "オペレーターの資料が準備できていません",
+      "unsupported_openai_endpoint": "このインターフェースのアドレスには対応していません",
+      "missing_provider_api_key": "API Key が設定されていません",
+      "local_no_auth_requires_compatible": "キーなしの接続はローカルの互換サービスでのみ使えます",
+      "unauthenticated_provider_requires_loopback": "キーなしの接続はローカルのループバックアドレスでのみ使えます",
+      "native_login_requires_native_provider": "ローカルログインはローカルのツールサービスでのみ使えます",
+      "exited": "ローカルのモデルプロセスが終了しました",
+      "timeout": "応答がタイムアウトしました",
+      "plugin_off": "所属する機能がオフです",
+      "not_configured": "音声合成サービスが未設定です",
+      "start_failed": "音声モジュールの起動に失敗しました"
+    },
+    "reasonPrefix": {
+      "notConfigured": "音声合成サービスの設定が不完全です",
+      "unsupported": "現在のオペレーターはボイスに対応していません",
+      "ensure": "音声サービスを起動できませんでした",
+      "baseNotReady": "音声ベースモデルが準備できていません",
+      "engineFailed": "音声エンジンエラー",
+      "probe": "音声サービスのチェックに通りませんでした",
+      "baseAbsent": "音声ベースモデル未ダウンロード",
+      "baseDownloading": "音声ベースモデルをダウンロード中",
+      "baseFailed": "音声ベースモデルのダウンロードに失敗しました"
+    }
+  },
+  "confirm": {
+    "all": {
+      "title": "すべて再起動しますか？",
+      "note": "バックグラウンドサービスとオペレータープロセスを順に再起動します。進行中のタスクは中断され、再起動後に自動では再実行されません。",
+      "label": "すべて再起動"
+    },
+    "agentd": {
+      "title": "バックグラウンドサービスを再起動しますか？",
+      "note": "進行中のタスクは中断され、再起動後に自動では再実行されません。"
+    },
+    "avatar": {
+      "title": "オペレータープロセスを再起動しますか？",
+      "note": "オペレータープロセスが再起動し、数秒間表示が途切れます。実行中のタスクには影響しません。"
+    }
+  },
+  "actions": {
+    "notSupported": "現在のバージョンのウィンドウは対応していません",
+    "failed": "操作に失敗しました",
+    "restarted": "✓ 再起動済み │ {{time}}",
+    "restartFailedMark": "■ 再起動失敗",
+    "restartUnseen": "■ 再起動を検出できません",
+    "restartedAll": "すべて再起動しました：{{names}}",
+    "restartedNames": "{{names}}を再起動しました",
+    "restartedSome": "{{ok}}を再起動しました。{{bad}}は再起動できませんでした",
+    "notBack": "{{names}}は再起動できませんでした",
+    "restarting": "{{names}}は再起動中です",
+    "restartFailed": "再起動失敗：{{why}}",
+    "copied": "診断情報をコピーしました（会話内容は含みません）",
+    "copyFailed": "コピー失敗：{{why}}"
+  },
+  "now": {
+    "voiceReconnectFailed": "ボイスに再接続できませんでした：{{why}}",
+    "avatarDown": "オペレータープロセス停止中",
+    "hourFails_other": "直近1時間で {{count}} ターン失敗",
+    "linkReads": "<long>接続</long><num>{{ok}}</num>件正常<sl></sl>エラー<bad>{{bad}}</bad>",
+    "live": "リアルタイム",
+    "asOf": " │ <num>{{time}}</num> 時点",
+    "keys": {
+      "switchTab": "タブ切り替え",
+      "jumpTab": "タブへ移動"
+    },
+    "copyDiag": "診断情報をコピー",
+    "restartAll": "すべて再起動…",
+    "stateGone": "バックグラウンドサービスが切断中のため内部状態を読み込めません",
+    "stateGoneSince": "最終記録は {{time}} です。バックグラウンドサービスを再起動すると再読み込みします",
+    "stateGoneHint": "バックグラウンドサービスを再起動すると再読み込みします",
+    "voice": {
+      "synthesizing": "合成中",
+      "playing": "再生中",
+      "playing_estimated": "再生中（推定）",
+      "buffering": "バッファリング中",
+      "interrupted": "中断",
+      "unknown": "不明"
+    },
+    "spatial": {
+      "idle": "静止待機",
+      "observe": "周囲を観察",
+      "short_walk": "短距離移動",
+      "sit": "座る",
+      "hold_window_edge": "ウィンドウの縁にもたれる",
+      "climb_window_top": "ウィンドウの上に乗る"
+    },
+    "category": {
+      "coding": "プログラミング",
+      "terminal": "ターミナル",
+      "browsing": "Web閲覧",
+      "assistant": "AIアシスタント使用",
+      "files": "ファイル管理",
+      "reading": "ドキュメント閲覧",
+      "writing": "テキスト編集",
+      "media": "メディア再生",
+      "meeting": "会議",
+      "game": "ゲーム",
+      "other": "その他",
+      "canvas": "キャンバス使用",
+      "remote_desktop": "リモートデスクトップ使用"
+    },
+    "speechFailed": "音声合成失敗",
+    "speechFailedWhy": "音声合成失敗：{{why}}",
+    "speechFailedAt": "{{time}}、音声合成失敗",
+    "speechFailedAtWhy": "{{time}}、音声合成失敗：{{why}}",
+    "voiceOutput": "ボイスと出力",
+    "outputting": "出力中",
+    "noVoice": "ボイス未設定",
+    "avatarHidden": "オペレーター非表示",
+    "lastOutputFailed": "前回の出力失敗",
+    "stateMotion": "状態とモーション",
+    "otherMotion": "その他のモーション",
+    "runningList": "実行中：{{list}}",
+    "judge": "自発判断",
+    "focus": "現在のフォーカス：{{category}}",
+    "noFocus": "フォーカスなし",
+    "nextJudge": "次回 {{time}}",
+    "lastJudge": "前回 {{backend}}",
+    "otherBackend": "その他のバックエンド",
+    "misses_other": "未ヒット {{count}} 回",
+    "sessions": "セッション",
+    "sessionCount_other": "{{count}} 件",
+    "sessionCountStale_other": "{{count}} 件 │ 期限切れ {{stale}}",
+    "rituals": "儀式",
+    "ritualCounts": "発動待ち {{pending}} │ 今日発動済み {{today}}"
+  },
+  "overview": {
+    "link": "接続",
+    "run": "稼働",
+    "screenOff": "画面収録が許可されていません",
+    "screenOffTextOnly": "画面収録が許可されていません │ 観察はウィンドウのテキストのみ読み取り、画面は撮影しません",
+    "restartIn_other": "{{count}}秒後に自動で再起動",
+    "agentd": {
+      "goneSince": "{{time}} から応答なし",
+      "unreadable": "バックグラウンドサービスの状態を読み込めません",
+      "upFor": "稼働 {{time}} │ 接続正常",
+      "linkOk": "接続正常"
+    },
+    "runtime": {
+      "name": "AIエンジン",
+      "gone": "バックグラウンドサービスが切断されたため、AIエンジンの状態を読み込めません",
+      "ok": "AIエンジンのチェックに通過",
+      "unreadable": "AIエンジンの状態を読み込めません",
+      "go": "設定 › AIエンジン"
+    },
+    "avatar": {
+      "name": "デスクトップのオペレーター",
+      "subPid": "描画ホスト │ pid {{pid}}",
+      "overBudget_other": "直近60秒で P95 が予算を {{count}} 秒超過",
+      "steady": "フレームレート安定",
+      "hidden": "現在オペレーターは表示されていません",
+      "go": "フレームと負荷を確認"
+    },
+    "voice": {
+      "go": "設定 › コミュニケーション",
+      "gone": "バックグラウンドサービスが切断されたため、ボイスの状態を読み込めません",
+      "retryIn_other": "{{count}}秒後に自動で再試行します。それまではテキストの返答のみ表示します",
+      "textOnly": "現在はテキストの返答のみ表示しています",
+      "reconnect": "再接続",
+      "lastLine": "前回の発話 {{time}}"
+    },
+    "service": {
+      "why": "アプリが管理するトンネルまたはローカルプロセス"
+    },
+    "flow": {
+      "go": "パイプラインを確認",
+      "turns": "ターン",
+      "stoppedAt": "{{time}} で停止",
+      "gone": "バックグラウンドサービスが切断されました。以下は最後にキャッシュしたデータです",
+      "hasFails": "失敗あり",
+      "worst_other": "「{{node}}」が {{count}} 回失敗",
+      "noFails": "直近1時間に失敗なし"
+    },
+    "gate": {
+      "go": "内部状態を確認",
+      "unreadable": "ゲートの状態を読み込めません",
+      "held": "保留中",
+      "allowed": "許可",
+      "clear": "妨げる条件なし"
+    },
+    "source": {
+      "label": "実行元",
+      "dev": "開発フォルダー",
+      "noReceipt": "レシートなし",
+      "dirty": "未コミットの変更あり",
+      "packaged": "正式パッケージ"
+    }
+  },
+  "flow": {
+    "section": "パイプライン",
+    "title": "ターンパイプライン",
+    "info": "ノードの回数は直近1時間のターンが通過した推定値です。所要時間はバックグラウンドサービスが記録した直近1時間の中央値で、入力とセリフは個別に計測せず「—」と表示し、バックグラウンドサービスの再起動後に集計し直します。観察・解釈・記憶抽出の回数は記憶パイプラインのページにあります。",
+    "head": "直近1時間 │ <num>{{turns}}</num> ターン │ 失敗 <bad>{{fails}}</bad>",
+    "liveAt": "「{{node}}」を処理中",
+    "turnsUnreadable": "ターンを読み込めません：{{why}}",
+    "goChat": "会話へ",
+    "nodeTitle": "{{node}}ノード",
+    "p50": "p50 所要時間",
+    "approvals_other": "承認待ち：{{count}} 件",
+    "goTasks": "タスクへ",
+    "recentFails": "最近の失敗",
+    "time": "時刻",
+    "noFails": "直近1時間の失敗記録はありません",
+    "viewInTurns": "会話ターンで確認",
+    "legend": {
+      "title": "凡例",
+      "ok": "直近1時間に通過し、失敗なし",
+      "fail": "赤いバッジは失敗回数を示します",
+      "att": "音声合成の接続に失敗、または確認待ちあり",
+      "idle": "直近1時間に通過なし",
+      "note": "ノードをクリックすると失敗の詳細を確認できます。1ターンの実行の流れは「会話ターン」で確認してください。"
+    },
+    "lane": {
+      "side": "観察サイド",
+      "main": "メインライン",
+      "hook": "Claude / Codex"
+    },
+    "node": {
+      "obs": "観察",
+      "interp": "解釈",
+      "input": "入力",
+      "ctx": "コンテキスト",
+      "judge": "判断",
+      "model": "モデル",
+      "line": "セリフ",
+      "tts": "ボイス",
+      "play": "再生",
+      "motion": "モーション",
+      "hook": "承認 hook",
+      "sess": "セッション",
+      "appr": "承認",
+      "memx": "記憶抽出"
+    },
+    "state": {
+      "ok": "正常",
+      "att": "要注意",
+      "fail": "失敗あり"
+    },
+    "hookTip": "Claude Code / Codex の hook イベント",
+    "hook": {
+      "readFailed": "読み込み失敗",
+      "installed": "インストール済み",
+      "notInstalled": "未インストール"
+    },
+    "count_other": "{{count}} 回",
+    "station": "記憶パイプライン ›",
+    "tip": {
+      "station": "{{node}} │ 回数は記憶パイプラインのページにあります",
+      "count_other": "直近1時間 {{count}} 回",
+      "fails": "失敗 {{n}}",
+      "none": "直近1時間に通過なし"
+    }
+  },
+  "gate": {
+    "name": "自発的な発言",
+    "blocked": "保留",
+    "hold": {
+      "off": "自発的な発言がオフ",
+      "meeting": "会議中",
+      "offstage": "ユーザー不在またはオペレーター非表示",
+      "busy": "ユーザーが作業中",
+      "focus": "集中モード中",
+      "speaking": "ユーザーが音声入力中",
+      "typing": "ユーザーが入力中",
+      "fullscreen": "前面が全画面",
+      "quietHours": "サイレント時間帯中"
+    },
+    "cond": {
+      "switch": { "name": "自発的な発言スイッチ", "ok": "ON", "held": "OFF" },
+      "meeting": { "name": "会議状態", "ok": "なし", "held": "会議中" },
+      "fullscreen": { "name": "前面の全画面", "ok": "いいえ", "held": "全画面中" },
+      "speaking": { "name": "音声入力状態", "ok": "なし", "held": "音声入力中" }
+    },
+    "waitsFor": "{{what}}待ち",
+    "today": "今日の自発的な発言",
+    "blockedCount": "保留 <num>{{n}}</num>",
+    "quiet": {
+      "name": "サイレント時間帯",
+      "now": "適用中",
+      "set": "設定済み",
+      "unset": "未設定"
+    },
+    "week": {
+      "summary": "直近7日 自発 <num>{{shown}}</num> 件 │ 反応あり <num>{{responded}}</num>（<num>{{rate}}</num>） │ 提案採用 <num>{{accepted}}</num>",
+      "table": "直近7日の自発的な発言への反応",
+      "trigger": "トリガー",
+      "shown": "自発",
+      "responded": "反応あり",
+      "accepted": "提案採用",
+      "rate": "反応率"
+    }
+  },
+  "state": {
+    "section": "状態",
+    "turn": "現在のターン",
+    "mismatch": "返答言語の不一致 <num>{{mismatched}}/{{lines}}</num>",
+    "ended": "前のターンは終了しました",
+    "noTurn": "進行中のターンはありません",
+    "gate": "自発的な発言のゲート",
+    "held": "発言を控え中",
+    "clear": "発言可能",
+    "now": "現在",
+    "raw": "状態の原文",
+    "phases": "現在のターン {{phases}}",
+    "phaseTitleCur": "{{phase}} │ {{ms}}（進行中）",
+    "phaseCur": " │ 進行中"
+  },
+  "proc": {
+    "info": "CPU は1コアあたりの使用率で、100% を超えることがあります。曲線は直近30分の読み取り値で、アプリが10秒ごとに記録し、ページを開いた後は更新のたびに追加します。",
+    "total": "合計 CPU <num>{{cpu}}</num> │ メモリ <num>{{mem}}</num>",
+    "curve": "曲線",
+    "unreadable": "プロセスの状態を読み込めません",
+    "legend_other": "{{metric}} │ 直近 <num>{{count}}</num> 分",
+    "restartingMark": "◌ 再起動中…",
+    "restarting": "再起動中",
+    "backoff_other": "{{count}}秒後に再試行",
+    "uptime": "稼働 {{time}}",
+    "chartLabel_other": "{{name}} {{metric}}、直近 {{count}} 分",
+    "warnAt": "注意 {{value}}",
+    "warnLine": "注意ライン",
+    "badAt": "過大 {{value}}",
+    "badLine": "過大ライン",
+    "justStarted": "記録を開始したばかりです",
+    "cpuTick": "CPU │ 1コアあたり",
+    "memTick": "メモリ │ 注意ライン {{value}}",
+    "memBar": "{{name}}のメモリ。目盛りは注意ライン、満タンは過大ライン"
+  },
+  "render": {
+    "section": "描画",
+    "title": "フレーム",
+    "info": "フレームデータはホストが1秒に1回送信します。一時停止中は読み取りません。",
+    "span": "直近60秒 │ 1秒ごとに読み取り",
+    "fpsTarget": "フレームレート │ 目標 {{target}}",
+    "p95_other": "P95 フレーム時間 │ 予算超過 {{count}} 秒",
+    "requested": "要求フレームレート",
+    "requestedPaused": "要求フレームレート │ 一時停止中",
+    "requestedRunning": "要求フレームレート │ 稼働中",
+    "fpsChart": "フレームレート 60秒",
+    "targetAt": "目標 {{value}}",
+    "targetLine": "目標ライン",
+    "lowAt": "過小 {{value}}",
+    "lowLine": "過小ライン",
+    "frameTime": "フレーム時間",
+    "frameTimeChart": "フレーム時間 P95 と GPU",
+    "budgetAt": "予算 {{value}}",
+    "budgetLine": "予算ライン"
+  },
+  "usage": {
+    "title": "モデル呼び出し",
+    "info": "呼び出しは種類別に回数を、トークンはチャネル別に数えます。塗りつぶしは新規入力、斜線はキャッシュ、灰色は出力です。",
+    "frame": "今日のモデル呼び出し",
+    "byCall": "種類別の呼び出し回数",
+    "byChannel": "チャネル別トークン",
+    "reading": "読み込み中",
+    "noCalls": "今日のモデル呼び出しはまだありません",
+    "tokens": {
+      "in": "新規入力",
+      "cache": "キャッシュ",
+      "out": "出力"
+    },
+    "channel": {
+      "compatible": "互換 API",
+      "unknown": "不明"
+    },
+    "call": {
+      "mouth": "会話の返答",
+      "character_agent": "オペレーター",
+      "observe_summary": "観察要約",
+      "decision": "動作判断",
+      "judge": "自発判断"
+    }
+  },
+  "chart": {
+    "keys": "{{label}}；←→ で判断を切り替え",
+    "sleepy": "眠い {{value}}",
+    "stopped": "{{time}} に切断、以降はデータなし",
+    "chose": "「<b>{{behavior}}</b>」を選択",
+    "since": "（{{time}} から）",
+    "then": "当時の元気 <num>{{energy}}</num>、気分 <num>{{mood}}</num>"
+  },
+  "behavior": {
+    "energy": "元気",
+    "mood": "気分",
+    "engagement": "集中",
+    "activity": "現在の活動",
+    "affectsOn": "状態が行動に影響 ON",
+    "affectsOff": "状態が行動に影響 OFF",
+    "plate": "オペレーターの現在の状態",
+    "section": "状態と判断",
+    "causes": "変化の理由",
+    "range": "期間",
+    "range24h": "24時間",
+    "frame": "元気と気分 │ 行動判断",
+    "capped_other": "最新 {{count}} 件の判断のみ表示",
+    "noCurve": "状態はまだ記録されていません │ オペレーターの最初の活動後に描画を開始します",
+    "noBeatsToday": "今日の行動判断はまだありません │ オペレーターがモーションを選ぶたびに記録します",
+    "noBeats24h": "直近24時間の行動判断はまだありません │ オペレーターがモーションを選ぶたびに記録します",
+    "chartToday": "元気と気分の曲線、下は同じ時間軸の行動判断（今日）",
+    "chart24h": "元気と気分の曲線、下は同じ時間軸の行動判断（直近24時間）",
+    "noCauses": "変化の理由はまだありません",
+    "reconnecting": "バックグラウンドサービスに再接続中…",
+    "reset": {
+      "done": "状態をリセットしました",
+      "failed": "リセット失敗：{{why}}",
+      "title": "オペレーターの状態をリセットしますか？",
+      "note": "元気と気分がデフォルト値に戻り、変化の理由と状態の履歴が消去されます。記憶データには影響しません。",
+      "confirm": "リセット",
+      "history_other": "状態の履歴：直近24時間の記録点 <b>{{count}}</b> 件",
+      "causes_other": "変化の理由：<b>{{count}}</b> 件",
+      "keep": "保持：行動判断の記録、記憶、モーションのスイッチ",
+      "nothing": "リセットできる状態がまだありません",
+      "button": "状態をリセット…"
+    },
+    "stoppedAt": "<b>{{time}}</b> で停止",
+    "readAt": "<b>{{time}}</b> に読み込み",
+    "stateFailed": "オペレーターの状態を読み込めませんでした：{{why}}",
+    "hostNotResponding": "オペレーターの描画プロセスが応答しません",
+    "disconnectedAt": "バックグラウンドサービスが切断されました │ 状態と判断は {{time}} で停止",
+    "disconnectedBefore": "バックグラウンドサービスが切断されました │ 状態と判断は切断前で停止"
+  },
+  "errors": {
+    "title": "エラー",
+    "what": "エラー記録",
+    "none": "エラー記録はありません",
+    "toTurns": "会話ターン ›"
+  },
+  "hours": {
+    "hour": "{{hour}}時",
+    "last24h": "直近24時間",
+    "last7d": "直近7日",
+    "infoHour": "1時間ごとに1本の棒：灰色は成功、赤は失敗です。黄色の線はその時間帯の p50 所要時間です。棒をクリックすると会話ターンのその時間帯を開きます。",
+    "infoDay": "1日ごとに1本の棒：灰色は成功、赤は失敗です。黄色の線はその日の p50 所要時間です。棒をクリックすると会話ターンのその日を開きます。",
+    "truncated": "読み取り上限に達したため、それより前のターンは含まれていません。",
+    "range": "範囲",
+    "days7": "7日",
+    "titleHour": "ターン │ 時間",
+    "titleDay": "ターン │ 日",
+    "bars": "ターンの棒グラフ",
+    "barTitle_other": "{{name}} │ {{count}} ターン │ 失敗 {{fails}}",
+    "barAria_other": "{{name}}、{{count}} ターン、失敗 {{fails}}、会話ターンで開く"
+  }
+}

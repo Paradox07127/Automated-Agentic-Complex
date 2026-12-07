@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import type { ProcessState, ServiceId, SupervisorTarget } from '../../bridge/protocol';
 import { formatClock } from '../../domain';
+import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import type { PushToast } from '../../shell/toast';
 import { parseChild, type ProcessKey } from './status';
@@ -13,7 +14,7 @@ export type RestartTarget = 'agentd' | 'avatar' | 'all';
 /** Per-row action state after the user acted: restart in flight, or done. */
 export type RowAction = { kind: 'restart'; phase: 'busy' | 'done'; at: number; text?: string };
 
-const NAME: Record<'agentd' | 'avatar', string> = { agentd: '后台服务', avatar: '角色' };
+const name = (k: 'agentd' | 'avatar'): string => (k === 'agentd' ? i18next.t('diag:shared.agentd') : i18next.t('common:nav.operator'));
 
 /** The 日志 tab's source of a process row; voice runs inside agentd, the services share one log. */
 const LOG_OF: Record<ProcessKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voiceText', tts: 'services', tts_api: 'services', tts_openai: 'services', motion: 'services', mocap: 'services', llm: 'services' };
@@ -24,14 +25,16 @@ export const viewLogs = (key: ProcessKey) => navigate({ page: 'diag', tab: 'logs
 /** A service's row in 设置 › 服务; the voice interfaces' services share the voice card. */
 export const serviceSettings = (key: ServiceId) => navigate({ page: 'settings', group: 'services', item: `svc_${key.startsWith('tts') ? 'tts' : key}` });
 
-export const CONFIRM: Record<RestartTarget, { title: string; note: string; danger: boolean; label: string }> = {
-  all: { title: '全部重启？', note: '依次重启后台服务与角色进程。进行中的任务将中断，重启后不会自动重新运行。', danger: true, label: '全部重启' },
-  agentd: { title: '重启后台服务？', note: '进行中的任务将中断，重启后不会自动重新运行。', danger: true, label: '重启后台服务' },
-  avatar: { title: '重启角色进程？', note: '角色进程将重启并短暂中断画面显示数秒；运行中的任务不受影响。', danger: false, label: '重启角色进程' },
-};
+/** The restart dialog of a target. */
+export const confirmOf = (target: RestartTarget): { title: string; note: string; danger: boolean; label: string } => ({
+  title: i18next.t(`diag:confirm.${target}.title`),
+  note: i18next.t(`diag:confirm.${target}.note`),
+  danger: target !== 'avatar',
+  label: target === 'agentd' ? i18next.t('common:actions.restartBackgroundService') : target === 'avatar' ? i18next.t('diag:shared.restartAvatar') : i18next.t('diag:confirm.all.label'),
+});
 
 /** A bridge op's rejection as one short reason; the shell may not implement the op. */
-export const why = (e: unknown) => ((e as { code?: string } | null)?.code === 'not_implemented' ? '当前版本窗口不支持' : '操作失败');
+export const why = (e: unknown) => ((e as { code?: string } | null)?.code === 'not_implemented' ? i18next.t('diag:actions.notSupported') : i18next.t('diag:actions.failed'));
 
 /** How long a dispatched restart waits for supervisor.state to show the process up again. */
 const RESTART_WAIT_MS = 60_000;
@@ -48,7 +51,7 @@ interface Restart {
   poll?: ReturnType<typeof setInterval>;
 }
 
-const names = (keys: SupervisorTarget[]) => keys.map((k) => NAME[k]).join('、');
+const names = (keys: SupervisorTarget[]) => keys.map(name).join(i18next.t('diag:shared.listSep'));
 
 /** Restart and copy: every control shows progress in its row and ends with a toast. A restart is done when
  *  supervisor.state (`sup`) shows the process running with a new pid, or failed. */
@@ -67,14 +70,19 @@ export function useDiagActions(now: number, toast: PushToast, sup: Partial<Recor
       inFlight.current.delete(key);
       r.result[key] = result === 'ok' ? 'ok' : 'failed';
       const at = clock();
-      mark([key], { kind: 'restart', phase: 'done', at, text: result === 'ok' ? `✓ 已重启 │ ${formatClock(at)}` : result === 'failed' ? '■ 重启失败' : '■ 未检测到重启' });
+      const text = result === 'ok' ? i18next.t('diag:actions.restarted', { time: formatClock(at) }) : result === 'failed' ? i18next.t('diag:actions.restartFailedMark') : i18next.t('diag:actions.restartUnseen');
+      mark([key], { kind: 'restart', phase: 'done', at, text });
       if (r.keys.some((k) => !r.result[k])) return;
       clearTimeout(r.timer);
       clearInterval(r.poll);
       const ok = r.keys.filter((k) => r.result[k] === 'ok');
       const bad = r.keys.filter((k) => r.result[k] !== 'ok');
-      if (bad.length === 0) toast(r.target === 'all' ? `已全部重启：${names(ok)}` : `已重启${names(ok)}`, { severity: 'success' });
-      else toast([ok.length ? `已重启${names(ok)}` : '', `${names(bad)}未能重新启动`].filter(Boolean).join('；'), { severity: 'danger', persistent: true });
+      if (bad.length === 0) toast(r.target === 'all' ? i18next.t('diag:actions.restartedAll', { names: names(ok) }) : i18next.t('diag:actions.restartedNames', { names: names(ok) }), { severity: 'success' });
+      else
+        toast(ok.length ? i18next.t('diag:actions.restartedSome', { ok: names(ok), bad: names(bad) }) : i18next.t('diag:actions.notBack', { names: names(bad) }), {
+          severity: 'danger',
+          persistent: true,
+        });
     },
     [mark, toast],
   );
@@ -106,7 +114,7 @@ export function useDiagActions(now: number, toast: PushToast, sup: Partial<Recor
     (target: RestartTarget) => {
       const keys: SupervisorTarget[] = target === 'all' ? ['agentd', 'avatar'] : [target];
       const busy = keys.filter((k) => inFlight.current.has(k));
-      if (busy.length > 0) return void toast(`${names(busy)}正在重启`);
+      if (busy.length > 0) return void toast(i18next.t('diag:actions.restarting', { names: names(busy) }));
       const r: Restart = { target, keys, from: Object.fromEntries(keys.map((k) => [k, supRef.current?.[k]])), result: {} };
       for (const k of keys) inFlight.current.set(k, r);
       mark(keys, { kind: 'restart', phase: 'busy', at: now });
@@ -123,8 +131,8 @@ export function useDiagActions(now: number, toast: PushToast, sup: Partial<Recor
         })
         .catch((e: unknown) => {
           for (const k of keys) if (inFlight.current.get(k) === r) inFlight.current.delete(k);
-          mark(keys, { kind: 'restart', phase: 'done', at: now, text: '■ 重启失败' });
-          toast(`重启失败：${why(e)}`, { severity: 'danger', persistent: true });
+          mark(keys, { kind: 'restart', phase: 'done', at: now, text: i18next.t('diag:actions.restartFailedMark') });
+          toast(i18next.t('diag:actions.restartFailed', { why: why(e) }), { severity: 'danger', persistent: true });
         });
     },
     [mark, now, toast, qc, settle],
@@ -134,8 +142,8 @@ export function useDiagActions(now: number, toast: PushToast, sup: Partial<Recor
   const copyDiag = useCallback(() => {
     getBridge()
       .app.action('copy_diagnostics')
-      .then(() => toast('诊断信息已复制（不含对话内容）'))
-      .catch((e: unknown) => toast(`复制失败：${why(e)}`, { severity: 'danger' }));
+      .then(() => toast(i18next.t('diag:actions.copied')))
+      .catch((e: unknown) => toast(i18next.t('diag:actions.copyFailed', { why: why(e) }), { severity: 'danger' }));
   }, [toast]);
 
   return { actions, restart, copyDiag };

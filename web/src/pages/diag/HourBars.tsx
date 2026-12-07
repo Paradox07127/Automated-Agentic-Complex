@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { formatMs, localMidnight, type Turn } from '../../domain';
 import { SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
@@ -45,10 +46,13 @@ export interface HourBarsProps {
 
 /** 近 24 小时 / 近 7 天: one bar a bucket, grey for done and red for failed; the yellow line is the bucket's p50. */
 export function HourBars({ buckets, range, onRange, onPick, truncated }: HourBarsProps) {
+  const { t } = useTranslation('diag');
   const mx = Math.max(1, ...buckets.map((b) => b.n));
   const pmax = Math.max(1, ...buckets.map((b) => b.p50 ?? 0));
   const w = 100 / buckets.length;
-  const name = (b: HourBucket) => (range === '7d' ? `${new Date(b.at).getMonth() + 1}/${new Date(b.at).getDate()}` : `${pad2(new Date(b.at).getHours())} 时`);
+  const week = range === '7d';
+  const name = (b: HourBucket) => (week ? `${new Date(b.at).getMonth() + 1}/${new Date(b.at).getDate()}` : t('hours.hour', { hour: pad2(new Date(b.at).getHours()) }));
+  const span = week ? t('hours.last7d') : t('hours.last24h');
   let pen = false;
   const line = buckets
     .map((b, i) => {
@@ -60,24 +64,24 @@ export function HourBars({ buckets, range, onRange, onPick, truncated }: HourBar
     .join('');
   const ticks = range === '7d' ? [0, 2, 4, 6] : [0, 6, 12, 18, 23];
   return (
-    <section className={styles.col} aria-label={range === '7d' ? '近 7 天' : '近 24 小时'}>
+    <section className={styles.col} aria-label={span}>
       <SecHead
-        title={range === '7d' ? '近 7 天' : '近 24 小时'}
-        info={`每${range === '7d' ? '天' : '小时'}一根柱：灰是成功、红是失败；黄线是那段时间的 p50 用时。点柱子去对话轮次的那段时间。${truncated ? '读数到了上限，更早的轮次没有算进来。' : ''}`}
+        title={span}
+        info={`${week ? t('hours.infoDay') : t('hours.infoHour')}${truncated ? t('hours.truncated') : ''}`}
         right={
           <GameSeg
-            label="范围"
+            label={t('hours.range')}
             size="compact"
             value={range}
             options={[
               { value: '24h', label: '24 h' },
-              { value: '7d', label: '7 天' },
+              { value: '7d', label: t('hours.days7') },
             ]}
             onChange={(v) => onRange(v === '7d' ? '7d' : '24h')}
           />
         }
       />
-      <GameFrame variant="chart" title={range === '7d' ? '轮次 │ 天' : '轮次 │ 小时'} micro={range === '7d' ? 'TURNS DAILY' : 'TURNS HOURLY'} label="轮次柱">
+      <GameFrame variant="chart" title={week ? t('hours.titleDay') : t('hours.titleHour')} micro={week ? 'TURNS DAILY' : 'TURNS HOURLY'} label={t('hours.bars')}>
         <div className={styles.hours}>
           {buckets.map((b, i) => (
             <button
@@ -85,8 +89,8 @@ export function HourBars({ buckets, range, onRange, onPick, truncated }: HourBar
               type="button"
               className={styles.hb}
               style={{ left: `calc(${i * w}% + 1px)`, width: `calc(${w}% - 3px)` }}
-              title={`${name(b)} │ ${b.n} 轮 │ 失败 ${b.fail}${b.p50 != null ? ` │ p50 ${formatMs(b.p50)}` : ''}`}
-              aria-label={`${name(b)}，${b.n} 轮，失败 ${b.fail}，在对话轮次里打开`}
+              title={`${t('hours.barTitle', { name: name(b), count: b.n, fails: b.fail })}${b.p50 != null ? ` │ p50 ${formatMs(b.p50)}` : ''}`}
+              aria-label={t('hours.barAria', { name: name(b), count: b.n, fails: b.fail })}
               onClick={() => onPick(b.at)}
             >
               <i style={{ height: `${((b.n - b.fail) / mx) * 100}%` }} />

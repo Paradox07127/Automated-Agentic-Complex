@@ -1,20 +1,22 @@
 // 诊断: 现在 (NowView) and 回看 (对话轮次, 事件线, 行为决策, 日志) under one set of tabs.
 import { useCallback, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { pageKeysOff, Tabs } from '../../ui';
 import { useGo, useParam } from '../overview/nav';
 import { TraceView } from '../trace/Page';
 import { BehaviorView } from './BehaviorView';
-import { NowView, TABS, type Tab } from './NowView';
+import { NowView, tabLabel, TABS, type Tab } from './NowView';
 
 const asTab = (v: string | null): Tab | null => TABS.find((t) => t.id === v)?.id ?? null;
 
 export function DiagPage() {
+  const { t } = useTranslation('diag');
   const go = useGo();
   const item = useParam('item');
   const tab: Tab = asTab(useParam('tab')) ?? (item === 'usage' ? 'flow' : item === 'state' ? 'state' : 'overview');
   const setTab = useCallback((id: Tab) => go({ page: 'diag', ...(id === 'overview' ? {} : { tab: id }) }), [go]);
   const tabs = (marks: Partial<Record<Tab, string>> = {}) => (
-    <Tabs label="诊断页签" keys={false} value={tab} tabs={TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon, mark: marks[t.id], gap: t.id === 'turns' }))} onChange={(id) => setTab(asTab(id) ?? 'overview')} />
+    <Tabs label={t('tabs.label')} keys={false} value={tab} tabs={TABS.map((x) => ({ id: x.id, label: tabLabel(x.id), icon: x.icon, mark: marks[x.id], gap: x.id === 'turns' }))} onChange={(id) => setTab(asTab(id) ?? 'overview')} />
   );
 
   // 1–9 jump to a tab.

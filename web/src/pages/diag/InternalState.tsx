@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next';
 import { fromTurnNow, fromWaiting } from '../../domain/adapt';
 import { RawFold } from '../../features/trace';
 import { SecHead } from '../../ui';
@@ -15,38 +16,41 @@ export interface InternalStateProps {
 
 /** 状态: the turn in progress, the proactive speech gate and what she is doing now, the raw /diag/state folded last. */
 export function InternalState({ d }: InternalStateProps) {
+  const { t } = useTranslation(['diag', 'common']);
   const turn = fromTurnNow(d.turn);
   const live = turn != null && turn.phase != null && turn.phase !== 'ended';
   const holds = gateHolds(d.gate);
   const raw = JSON.stringify(d, null, 2);
   return (
-    <section className={styles.sec} aria-label="状态" data-nav-target="diag-state">
+    <section className={styles.sec} aria-label={t('state.section')} data-nav-target="diag-state">
       <SecHead
-        title="当前轮"
+        title={t('state.turn')}
         right={
           <span className={styles.dim}>
-            回答语言错配{' '}
-            <b className="num">
-              {d.turn.language.mismatched}/{d.turn.language.lines}
-            </b>
+            <Trans
+              t={t}
+              i18nKey="state.mismatch"
+              values={{ mismatched: d.turn.language.mismatched, lines: d.turn.language.lines }}
+              components={{ num: <b className="num" /> }}
+            />
           </span>
         }
       />
       <div className={styles.phase}>
-        <StatusLamp state={live ? 'running' : 'idle'} label={live ? sourceLabel(d.turn.source ?? '') : '空闲'} />
-        {live && turn ? <PhaseStack turn={turn} /> : <span className={styles.dim}>{turn ? '上一轮已结束' : '现在没有进行中的轮次'}</span>}
+        <StatusLamp state={live ? 'running' : 'idle'} label={live ? sourceLabel(d.turn.source ?? '') : t('common:status.idle')} />
+        {live && turn ? <PhaseStack turn={turn} /> : <span className={styles.dim}>{turn ? t('state.ended') : t('state.noTurn')}</span>}
         <MicroLabel>TURN LIVE</MicroLabel>
       </div>
       <div className={styles.two}>
-        <GameFrame title="主动发言闸门" micro="GATE" label="主动发言闸门">
+        <GameFrame title={t('state.gate')} micro="GATE" label={t('state.gate')}>
           <div className={styles.panel}>
             <div className={styles.lampHead}>
-              <StatusLamp state={holds.length ? 'warning' : 'ok'} label={holds.length ? '暂时不说' : '可以说'} />
+              <StatusLamp state={holds.length ? 'warning' : 'ok'} label={holds.length ? t('state.held') : t('state.clear')} />
             </div>
             <GatePanel waiting={fromWaiting(d.gate)} gate={d.gate} />
           </div>
         </GameFrame>
-        <GameFrame title="现在" micro="CURRENT" label="现在">
+        <GameFrame title={t('state.now')} micro="CURRENT" label={t('state.now')}>
           <div className={styles.panel}>
             <NowPanel d={d} />
           </div>
@@ -54,7 +58,7 @@ export function InternalState({ d }: InternalStateProps) {
       </div>
       <RawFold
         raw={raw}
-        rawLabel="状态原文"
+        rawLabel={t('state.raw')}
       />
     </section>
   );
