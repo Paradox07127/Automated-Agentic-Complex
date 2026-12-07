@@ -95,7 +95,8 @@
     "nav": "メインナビゲーション",
     "home": "ホームへ",
     "scrollPrev": "タブを左へスクロール",
-    "scrollNext": "タブを右へスクロール"
+    "scrollNext": "タブを右へスクロール",
+    "help": "ヘルプ"
   },
   "computerUse": {
     "scope": {

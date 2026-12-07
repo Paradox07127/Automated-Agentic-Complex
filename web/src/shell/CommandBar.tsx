@@ -217,7 +217,7 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
         <div className={styles.slot} ref={actionRef} data-slot="action" />
         {pageTour(activeId) && (
           <span className={styles.gear}>
-            <IconBtn icon="help" shape="round" label="帮助" onClick={() => window.dispatchEvent(new Event(REPLAY_GUIDE))} />
+            <IconBtn icon="help" shape="round" label={t('commandBar.help')} onClick={() => window.dispatchEvent(new Event(REPLAY_GUIDE))} />
           </span>
         )}
         {activeId !== 'settings' && (

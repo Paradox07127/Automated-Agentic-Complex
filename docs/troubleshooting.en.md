@@ -182,7 +182,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在设置的「交流」页填好语音服务的令牌 | `open_voice_settings` |
 | `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，已被跳过 | 在设置的「感知」页改正这条规则 | `open_exclude_list` |
 | `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在设置的「感知」页重新保存排除名单 | `open_exclude_list` |
-| `timeout` | agentd | 这次请求等了太久没有回应，已经超时 | 再试一次；反复出现时测试一下模型连接 | `retest_model` |
+| `timeout` | agentd | 这次请求等了太久仍无响应，已经超时 | 再试一次；反复出现时测试一下模型连接 | `retest_model` |
 | `auth_expired` | agentd | 对话用的模型账号登录已过期 | 在设置的「内核」页重新登录后再试 | `open_kernel`, `retest_model` |
 | `rate_limited` | agentd | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
 | `network` | agentd | 连不上需要的网络服务 | 检查网络和代理设置后重试 | `open_proxy`, `retest_model` |
@@ -191,7 +191,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `refusal` | agentd | 模型拒绝回答这次的内容 | 换个说法再试 | — |
 | `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
 | `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「内核」页选好模型后再试 | `open_kernel` |
-| `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步交给角色 | — |
+| `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |
 | `run_busy` | agentd | 角色还在处理上一件事 | 等当前回复结束，或先停下它再发 | — |
 | `runner_disconnected` | agentd | 负责对话的程序中途断开了 | 再发一次；反复出现时重启后台服务 | `restart_backend` |
 | `runner_not_running` | agentd | 负责对话的程序没有在运行 | 在设置的「内核」页重新检测；仍不行时重启后台服务 | `open_kernel`, `restart_backend` |

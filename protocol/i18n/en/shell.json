@@ -96,7 +96,8 @@
     "nav": "Main navigation",
     "home": "Back to Home",
     "scrollPrev": "Scroll tabs left",
-    "scrollNext": "Scroll tabs right"
+    "scrollNext": "Scroll tabs right",
+    "help": "Help"
   },
   "computerUse": {
     "scope": {

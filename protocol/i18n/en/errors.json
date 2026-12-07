@@ -167,6 +167,10 @@
     "reason": "The live preview service disconnected",
     "next": "Click Retry"
   },
+  "preview_failed": {
+    "reason": "The live preview didn’t show up",
+    "next": "Click Retry; if it keeps happening, re-import this Operator pack"
+  },
   "superseded": {
     "reason": "This request was replaced by a later one",
     "next": "No action needed"
@@ -203,6 +207,26 @@
     "reason": "This process crashed 5 times within 300 seconds, so automatic restarts have stopped",
     "next": "Check the log, then reopen the app"
   },
+  "op_failed": {
+    "reason": "An action the window asked for didn’t finish",
+    "next": "Try again; if it keeps happening, copy the diagnostics"
+  },
+  "host_message_rejected": {
+    "reason": "The Operator view sent a message it couldn’t read; it was ignored",
+    "next": "Nothing to do; if it keeps happening, update to the latest version"
+  },
+  "page_exception": {
+    "reason": "Something went wrong on this page; some content may be missing",
+    "next": "Switch to another page and come back; if it keeps happening, copy the diagnostics"
+  },
+  "switch_failed": {
+    "reason": "The Operator didn’t switch",
+    "next": "Read the reason in the notice, then switch again"
+  },
+  "import_failed": {
+    "reason": "The Operator pack wasn’t imported",
+    "next": "Read the reason in the notice, then import a complete Operator pack"
+  },
   "no_state": {
     "reason": "The background service isn’t ready yet",
     "next": "Try again later"
@@ -238,6 +262,106 @@
   "task_already_accepted": {
     "reason": "This task has already been accepted and can’t continue",
     "next": "Use Assign Again on the Tasks page to assign it again"
+  },
+  "http_4xx": {
+    "reason": "The background service didn’t accept this request",
+    "next": "Check what you entered and try again; if it keeps happening, copy the diagnostics"
+  },
+  "http_5xx": {
+    "reason": "The background service hit an error with this request",
+    "next": "Try again later; if it keeps happening, restart the background service"
+  },
+  "speech_failed": {
+    "reason": "This reply couldn’t be turned into speech",
+    "next": "Test the voice service again; if it still fails, check Speech Synthesis in Settings"
+  },
+  "tts_token_missing": {
+    "reason": "The voice service has an address but no token yet",
+    "next": "Enter the voice service token in Settings › Communication"
+  },
+  "blacklist_pattern_invalid": {
+    "reason": "A window-title rule in the exclude list is written wrongly and was skipped",
+    "next": "Fix this rule in Settings › Awareness"
+  },
+  "blacklist_unreadable": {
+    "reason": "The exclude list can’t be read; until it’s fixed, the Operator sees no windows",
+    "next": "Save the exclude list again in Settings › Awareness"
+  },
+  "timeout": {
+    "reason": "This request waited too long without a reply and timed out",
+    "next": "Try again; if it keeps happening, test the model connection"
+  },
+  "auth_expired": {
+    "reason": "The sign-in of the model account used for chat has expired",
+    "next": "Sign in again in Settings › AI Engine, then try again"
+  },
+  "rate_limited": {
+    "reason": "Too many messages were sent to the model; it’s limited for now",
+    "next": "Wait a moment, then send again"
+  },
+  "network": {
+    "reason": "Can’t reach a network service it needs",
+    "next": "Check the network and proxy settings, then try again"
+  },
+  "cli_exit_": {
+    "reason": "The program that runs the chat quit unexpectedly",
+    "next": "Send again; if it keeps happening, check again in Settings › AI Engine"
+  },
+  "quota_exhausted": {
+    "reason": "The model account has used up its quota",
+    "next": "Top up or switch accounts with the model service, then check again in Settings › AI Engine"
+  },
+  "refusal": {
+    "reason": "The model declined to answer this",
+    "next": "Try saying it another way"
+  },
+  "tool_failed": {
+    "reason": "A tool the Operator used this time didn’t succeed",
+    "next": "Check the related files or action, then try again"
+  },
+  "select_model": {
+    "reason": "No model has been chosen for chat yet",
+    "next": "Choose a model in Settings › AI Engine, then try again"
+  },
+  "run_timeout": {
+    "reason": "This took too long and was stopped",
+    "next": "Try again; for a big job, give it to the Operator in a few steps"
+  },
+  "run_busy": {
+    "reason": "The Operator is still working on the last thing",
+    "next": "Wait for the current reply to finish, or stop it first, then send"
+  },
+  "runner_disconnected": {
+    "reason": "The program that runs the chat disconnected partway",
+    "next": "Send again; if it keeps happening, restart the background service"
+  },
+  "runner_not_running": {
+    "reason": "The program that runs the chat isn’t running",
+    "next": "Check again in Settings › AI Engine; if it still fails, restart the background service"
+  },
+  "sdk_startup_timeout": {
+    "reason": "The program that runs the chat didn’t start in time",
+    "next": "Check again in Settings › AI Engine, then try again"
+  },
+  "sdk_unavailable": {
+    "reason": "The program that runs the chat is missing a part it needs",
+    "next": "Check again in Settings › AI Engine; if it still fails, reinstall it"
+  },
+  "pi_runtime_unavailable": {
+    "reason": "The built-in chat program couldn’t start",
+    "next": "Check again in Settings › AI Engine, then try again"
+  },
+  "tool_unavailable": {
+    "reason": "A tool the Operator wants to use isn’t available right now",
+    "next": "In Settings › Abilities, make sure the related switch is on, then try again"
+  },
+  "unknown_tool": {
+    "reason": "The Operator tried to use a tool that doesn’t exist",
+    "next": "Send again; if it keeps happening, copy the diagnostics"
+  },
+  "frame_too_large": {
+    "reason": "What would go to the model this time is too large to send",
+    "next": "Shorten it or attach fewer files, then try again"
   },
   "helper_exit": {
     "reason": "The system helper quit unexpectedly",

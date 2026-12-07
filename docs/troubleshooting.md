@@ -182,7 +182,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在设置的「交流」页填好语音服务的令牌 | 打开语音合成设置 |
 | `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，已被跳过 | 在设置的「感知」页改正这条规则 | 打开排除名单 |
 | `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在设置的「感知」页重新保存排除名单 | 打开排除名单 |
-| `timeout` | agentd | 这次请求等了太久没有回应，已经超时 | 再试一次；反复出现时测试一下模型连接 | 重新测试模型连接 |
+| `timeout` | agentd | 这次请求等了太久仍无响应，已经超时 | 再试一次；反复出现时测试一下模型连接 | 重新测试模型连接 |
 | `auth_expired` | agentd | 对话用的模型账号登录已过期 | 在设置的「内核」页重新登录后再试 | 打开内核设置、重新测试模型连接 |
 | `rate_limited` | agentd | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
 | `network` | agentd | 连不上需要的网络服务 | 检查网络和代理设置后重试 | 打开代理设置、重新测试模型连接 |
@@ -191,7 +191,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `refusal` | agentd | 模型拒绝回答这次的内容 | 换个说法再试 | — |
 | `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
 | `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「内核」页选好模型后再试 | 打开内核设置 |
-| `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步交给角色 | — |
+| `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |
 | `run_busy` | agentd | 角色还在处理上一件事 | 等当前回复结束，或先停下它再发 | — |
 | `runner_disconnected` | agentd | 负责对话的程序中途断开了 | 再发一次；反复出现时重启后台服务 | 重启后台服务 |
 | `runner_not_running` | agentd | 负责对话的程序没有在运行 | 在设置的「内核」页重新检测；仍不行时重启后台服务 | 打开内核设置、重启后台服务 |

@@ -95,7 +95,8 @@
     "nav": "主导航",
     "home": "回主页",
     "scrollPrev": "向左滚动页签",
-    "scrollNext": "向右滚动页签"
+    "scrollNext": "向右滚动页签",
+    "help": "帮助"
   },
   "computerUse": {
     "scope": {
