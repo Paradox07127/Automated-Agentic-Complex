@@ -147,6 +147,9 @@ class VoiceProvider:
     def warm(self):
         """Readies the engine for the bound voice's first line; nothing by default."""
 
+    def wake(self):
+        """Readies a stopped engine for a voiced turn whose reply the model is still writing; nothing by default."""
+
     def close(self):
         """Stops what the provider runs, at agentd's shutdown; nothing by default."""
 
@@ -295,6 +298,12 @@ class EngineVoice(VoiceProvider):
             threading.Thread(target=self.speech.engine.warm,
                              args=(self.speech.character, self.speech.language, self.speech.package),
                              name="gsv-cpp-warm", daemon=True).start()
+
+    def wake(self):
+        """warm() when the local engine's processes are stopped (never started, or stopped when idle); a running
+        engine is left as it is, so a turn speaks no second warm-up line."""
+        if self.processes is not None and self.processes.status().state == STOPPED:
+            self.warm()
 
     def close(self):
         if self.processes is not None:

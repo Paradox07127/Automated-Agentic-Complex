@@ -4,6 +4,7 @@ a cut disconnects, and server errors leave the line text only with their reason.
 from argparse import Namespace
 import base64
 import hashlib
+import http.client
 import io
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -284,6 +285,45 @@ class EngineTest(Case):
         warm.join(10)
         self.assertFalse(warm.is_alive())
         self.assertEqual(procs.status().state, STOPPED)
+
+    def test_wake_starts_stopped_processes_and_warms_them_but_leaves_running_ones_alone(self):
+        procs, relay, voice = self.make()
+        voice.wake()
+        support.until(self, lambda: self.records("tts"), 60)
+        [tts] = self.records("tts")
+        self.assertEqual(tts["body"]["text"], "你好。")
+        with mock.patch.object(relay.engine, "warm") as warm:
+            voice.wake()
+        warm.assert_not_called()
+
+    def test_a_clause_arriving_while_the_sidecar_warms_its_front_end_waits_for_it(self):
+        warmed = self.dir / "warmed"
+        procs, relay, voice = self.make(FAKE_GSV_SIDECAR_WARM_FILE=str(warmed))
+        utterance = relay.begin_utterance("line-1", generation=0)
+        relay.add_clause(utterance, "你好。")
+        relay.end_utterance(utterance)
+        support.until(self, lambda: self.records("server"), 60)
+        argv = self.records("server")[0]["argv"]
+        port = argv[argv.index("--port") + 1]
+
+        def answers():
+            conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=1)
+            try:
+                conn.request("GET", "/health")
+                return json.loads(conn.getresponse().read())["sidecar"]
+            except OSError:
+                return False
+            finally:
+                conn.close()
+        support.until(self, answers, 30, "gsv_server answers beside the warming sidecar")
+        time.sleep(10 * FakeProcesses.READY_POLL_S)  # the supervisor would have taken the server as ready by now
+        self.assertEqual((procs.status().state, self.records("tts")), (STARTING, []))
+        touched = time.time()
+        warmed.touch()
+        lines = collect(relay, 60)
+        self.assertEqual(lines[-1]["event"], "complete")
+        [tts] = self.records("tts")
+        self.assertGreaterEqual(tts["at"], touched)
 
     def test_a_cut_mid_stream_disconnects(self):
         procs, relay, voice = self.make(FAKE_GSV_TTS_HOLD="1")

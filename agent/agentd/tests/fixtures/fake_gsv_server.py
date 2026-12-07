@@ -8,6 +8,8 @@ FAKE_GSV_DEVICES    what --list-devices prints
 FAKE_GSV_LIST_S     seconds --list-devices takes before it records and prints
 FAKE_GSV_SERVER_EXIT  set: the server prints a load error and exits 1, as when the default voice fails to load
 FAKE_GSV_SIDECAR_NEVER_READY  set: the sidecar's /health keeps saying ready: false
+FAKE_GSV_SIDECAR_WARM_FILE  a file: the sidecar's /health says ready: false until it exists, as while it warms its
+                    Chinese front end
 FAKE_GSV_TTS_STATUS  an HTTP status /tts answers with a sidecar error instead of audio
 FAKE_GSV_TTS_EMPTY  set: the stream ends after its WAV header, as when synthesis fails once streaming
 FAKE_GSV_TTS_FAIL   set: synthesis fails after the first segment; the stream counts it in /metrics' errors and then
@@ -124,8 +126,10 @@ def sidecar(argv):
     args = parser.parse_args(argv)
     record("sidecar")
     watch_parent(args.parent_pid)
-    ready = not os.environ.get("FAKE_GSV_SIDECAR_NEVER_READY")
-    serve(args.port, lambda: {"ok": True, "ready": ready, "warm_ms": 0.0})
+    never = os.environ.get("FAKE_GSV_SIDECAR_NEVER_READY")
+    warm_file = os.environ.get("FAKE_GSV_SIDECAR_WARM_FILE")
+    serve(args.port, lambda: {"ok": True, "ready": not never and (not warm_file or os.path.exists(warm_file)),
+                              "warm_ms": 0.0})
 
 
 def server(argv):

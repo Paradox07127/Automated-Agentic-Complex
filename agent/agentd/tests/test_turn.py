@@ -17,6 +17,8 @@ from support import deny_blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 import daemon.speech_control as agentd  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
+from voice.providers.gsv_cpp_proc import STARTING, STOPPED, GsvCppStatus  # noqa: E402
+from voice.voice_provider import EngineVoice  # noqa: E402
 import test_capture  # noqa: E402
 import test_server  # noqa: E402
 import test_speech  # noqa: E402
@@ -107,6 +109,36 @@ class FakeEnsurer:
 
     def request(self):
         self.requests += 1
+
+
+class StoppedProcesses:
+    """A GsvCppProcesses double, stopped until start(), which adds "start" to order; it never turns ready."""
+
+    def __init__(self, order):
+        self.order, self.state = order, STOPPED
+
+    def start(self):
+        self.order.append("start")
+        self.state = STARTING
+
+    def stop(self):
+        self.state = STOPPED
+
+    def status(self):
+        return GsvCppStatus(self.state, None, None, None, None, None, None)
+
+
+class OrderedRelay(test_server.FakeRelay):
+    """FakeRelay that adds "clause" to order per clause; a local voice's relay names her package."""
+    character, package = "voice_a", None
+
+    def __init__(self, order):
+        super().__init__()
+        self.order = order
+
+    def add_clause(self, utterance_id, text, text_language=None):
+        self.order.append("clause")
+        return super().add_clause(utterance_id, text, text_language)
 
 
 def relay_for(case,tts_class=test_speech.FakeTTS, clock=time.monotonic, **fake):
@@ -538,6 +570,32 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(self.say("静音")[0], 200)
         self.assertEqual(self.cancel()[0], 202)
         self.assertEqual(muted.requests, 0)
+
+    def local_voice(self):
+        """A local engine's EngineVoice on stopped processes, as server.voice and its relay as server.speech; the list
+        it returns gets "start" when the processes start, "warm" when the warm-up line runs and "clause" per clause."""
+        order = []
+        processes = StoppedProcesses(order)
+        relay = OrderedRelay(order)
+        relay.engine = SimpleNamespace(wire_provider="local-gsv", warm=lambda *voice: order.append("warm"))
+        voice = EngineVoice(relay, base=SimpleNamespace(state=lambda: SimpleNamespace(name="ready")),
+                            processes=processes)
+        self.addCleanup(voice.close)
+        self.server.voice, self.server.speech = voice, relay
+        return order
+
+    def test_a_voiced_turn_starts_the_stopped_engine_and_its_warm_up_before_the_first_clause(self):
+        order = self.local_voice()
+        self.assertEqual(self.say("你好")[0], 202)
+        self.assertTrue(wait_for(lambda: "clause" in order and "warm" in order))
+        self.assertEqual(order[0], "start", order)
+
+    def test_a_turn_with_her_voice_off_starts_no_engine(self):
+        order = self.local_voice()
+        self.server.character_voice_enabled = False
+        self.assertEqual(self.say("你好")[0], 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(order, [])
 
     def test_barge_in_cuts_a_proactive_line_at_once(self):
         tts, relay = relay_for(self, segments=20, delay=0.05)

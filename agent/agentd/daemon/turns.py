@@ -163,6 +163,8 @@ class TurnsMixin:
                 self.feed.publish("turn_accepted", {"line_id": line_id, "conversation_id": trace["conversation_id"],
                                                     "source": source, "trace_id": trace["trace_id"], "side": side})
                 self.spatial.wake()  # its next poll sends the think of a speaking line now
+                if not self._text_only(source):
+                    self.voice.wake()  # a stopped local engine starts and warms while the model writes the reply
                 threading.Thread(target=self._run_character_line,
                                  args=(line_id, text, cancel, generation, wait, refused, source, trace),
                                  kwargs=options, daemon=True).start()
