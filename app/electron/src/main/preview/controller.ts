@@ -147,7 +147,7 @@ export class PreviewController implements PreviewHost {
     const mods = this.options.modSettings?.(id) ?? {};
     const renderArgs = this.options.renderArgs?.();
     const expression = this.expression?.character === id ? this.expression.id : null;
-    return this.options.view.load({ bundle: library.bundle, character: library.character, clip, expression,
+    return this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
       rate: 1, appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
       loop: loop && clip !== null, ...(renderArgs && { renderArgs }),
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),

@@ -1169,7 +1169,7 @@ function opsContext(surface: Surface): OpsContext {
           : pick(['openFile'], i18n.t('appMain:picker.runtime')),
       pickFolder: (purpose) => pick(['openDirectory'], folderPrompt(purpose)),
       pickPackage: () => pick(packagePickerProperties(), i18n.t('appMain:picker.package'),
-        [fileFilter(i18n.t('appMain:picker.packageFilter'), ['endfield-character', 'json'])]),
+        [fileFilter(i18n.t('appMain:picker.packageFilter'), ['acchar'])]),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };
         const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
@@ -1243,7 +1243,7 @@ function makeServe(): UiServe | null {
     }
     const catalog = config?.characterCatalog ?? null;
     return uiServer(root, art, catalog === null ? null
-      : { file: (id, kind) => characterArt(catalog, id, kind), image: (file) => nativeImage.createFromPath(file) });
+      : { bytes: (id, kind) => characterArt(catalog, id, kind), image: (bytes) => nativeImage.createFromBuffer(bytes) });
   } catch (e) {
     log(`no web UI (${e instanceof Error ? e.message : String(e)}); showing the error page`);
     return null;

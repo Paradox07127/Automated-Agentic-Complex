@@ -48,7 +48,7 @@ test('a migration opens the window at its first progress line, updates it, and c
   assert.deepEqual(events, ['open', '0/2', '1/2', '2/2', 'close', 'prepared']);
   assert.equal(tools.calls.at(-1)!.tool, 'distribution_seed.py');
   const catalog = String(JSON.parse(readFileSync(launch.configPath, 'utf8')).character_catalog);
-  assert.match(catalog, /seed-20261127\.1-from-/);
+  assert.match(catalog, /seed-20261127\.1[\\/]current\.json$/);
   // The progress lines and the result stay in the migration log.
   assert.equal(readFileSync(join(app.support, 'seed-migration.log'), 'utf8'),
     'progress 0 2\r\nprogress 1 2\r\nprogress 2 2\r\n{"revision": "r2", "ids": ["fixture"]}\r\n');
