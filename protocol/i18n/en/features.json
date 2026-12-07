@@ -98,7 +98,7 @@
       "goTerminal": "Go to Terminal ↗"
     },
     "question": {
-      "noLimit": "No time limit │",
+      "noLimit": "No limit │",
       "answered": "✓ Answered",
       "options": "Options",
       "optionsFor": "Options: {{question}}",

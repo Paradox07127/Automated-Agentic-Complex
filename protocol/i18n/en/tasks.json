@@ -35,7 +35,7 @@
     "list": "Task list",
     "search": {
       "label": "Search past tasks",
-      "placeholder": "Search titles or results"
+      "placeholder": "Search tasks"
     },
     "deleteSchedule": {
       "title": "Delete “{{title}}”?",
@@ -192,7 +192,7 @@
     }
   },
   "board": {
-    "awaitingReview": "Awaiting Review",
+    "awaitingReview": "To Review",
     "toolRunning": "Running Tool │ {{tool}}",
     "idleFor": "Idle │ {{time}}",
     "session": "{{tool}} Session"
@@ -358,8 +358,8 @@
     "review": {
       "title": "Review v{{version}}",
       "titleWith": "Review v{{version}}: {{name}}",
-      "body": "{{check}}. Accepting marks the task completed; to reject, say what to change and the Operator makes the next version.",
-      "bodyFiles": "{{check}} │ Outputs <b>{{seen}} / {{total}}</b> seen. Accepting marks the task completed; to reject, say what to change and the Operator makes the next version.",
+      "body": "{{check}}. Accept to complete the task, or reject with what to change for a new version.",
+      "bodyFiles": "{{check}} │ Outputs <b>{{seen}} / {{total}}</b> seen. Accept to complete the task, or reject with what to change for a new version.",
       "submitting": "Submitting",
       "accept": "Accept v{{version}}",
       "collapse": "Hide",

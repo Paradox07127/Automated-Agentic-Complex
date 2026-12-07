@@ -151,11 +151,11 @@
     "selfcheck": {
       "passed": "チェック通過",
       "failed": "チェック失敗",
-      "attempted": "セルフチェック済み",
-      "attemptedNoResult": "セルフチェック済み、結果は未記録",
-      "notChecked": "セルフチェックなし",
+      "attempted": "自己確認済み",
+      "attemptedNoResult": "自己確認済み、結果は未記録",
+      "notChecked": "自己確認なし",
       "passedLabel": "{{n}}/{{total}} 件の成果物がチェック通過",
-      "attemptedLabel": "{{n}}/{{total}} 件の成果物をセルフチェック"
+      "attemptedLabel": "{{n}}/{{total}} 件の成果物を自己確認"
     },
     "check": {
       "artifact_current": "ファイルの内容が変わりました",

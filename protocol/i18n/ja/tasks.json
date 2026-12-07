@@ -34,7 +34,7 @@
     "list": "タスク一覧",
     "search": {
       "label": "過去のタスクを検索",
-      "placeholder": "タイトルや結果を検索"
+      "placeholder": "タスクを検索"
     },
     "deleteSchedule": {
       "title": "「{{title}}」を削除しますか？",
@@ -179,7 +179,7 @@
     },
     "sched": {
       "lastFailed": "前回の実行に失敗",
-      "proposal": "オペレーターの提案",
+      "proposal": "提案",
       "on": "ON",
       "next": "次回 {{when}}",
       "afterSession": "セッション終了後に実行",
@@ -353,8 +353,8 @@
     "review": {
       "title": "レビュー v{{version}}",
       "titleWith": "レビュー v{{version}}：{{name}}",
-      "body": "{{check}}。受け入れるとタスクは完了になります。差し戻す場合は修正内容を書くと、オペレーターが次の版を作ります。",
-      "bodyFiles": "{{check}} │ 成果物 <b>{{seen}} / {{total}}</b> 確認済み。受け入れるとタスクは完了になります。差し戻す場合は修正内容を書くと、オペレーターが次の版を作ります。",
+      "body": "{{check}}。受け入れると完了。差し戻す時は修正内容を書けば、オペレーターが次の版を作ります。",
+      "bodyFiles": "{{check}} │ 成果物 <b>{{seen}} / {{total}}</b> 確認済み。受け入れると完了。差し戻す時は修正内容を書けば、オペレーターが次の版を作ります。",
       "submitting": "送信中",
       "accept": "v{{version}} を受け入れる",
       "collapse": "閉じる",
@@ -439,7 +439,7 @@
     "check": {
       "passed": "チェック通過",
       "failed": "チェック不通過",
-      "self": "セルフチェック済み",
+      "self": "自己確認済み",
       "none": "未チェック"
     },
     "verdict": {

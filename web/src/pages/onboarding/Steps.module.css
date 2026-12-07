@@ -112,8 +112,13 @@
   font: 300 30px / 1 var(--ef-font-num);
 }
 
+/* Longer than zh's one line: wraps centered, six CJK characters a line, at Japanese phrase breaks where it can. */
 .addTx {
+  max-width: 6.5em;
   font-size: 12px;
+  text-align: center;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
 }
 
 .empty {
