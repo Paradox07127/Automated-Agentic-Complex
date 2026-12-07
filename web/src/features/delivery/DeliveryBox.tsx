@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Delivery } from '../../domain';
+import i18next from '../../i18n';
 import { Icon } from '../../ui';
 import { ArtifactList } from './ArtifactList';
 import { DeliveryChain } from './DeliveryChain';
@@ -26,12 +28,13 @@ export interface DeliveryBoxProps {
 
 /** Header tag: undecided versions all read "已送达 · 待决定" so it never contradicts "产物 0/2 打开过". */
 function stateText(d: Delivery): string {
-  if (d.state === 'accepted') return '已接受';
-  if (d.state === 'rejected') return '已驳回';
-  return d.state === 'produced' ? '已产出 │ 待决定' : '已送达 │ 待决定';
+  if (d.state === 'accepted') return i18next.t('features:delivery.state.accepted');
+  if (d.state === 'rejected') return i18next.t('features:delivery.state.rejected');
+  return d.state === 'produced' ? i18next.t('features:delivery.state.produced') : i18next.t('features:delivery.state.presented');
 }
 
 export function DeliveryBox({ deliveries, now, canReveal, onOpen, onReveal, onCopyPath, secondaryEmphasis }: DeliveryBoxProps) {
+  const { t } = useTranslation('features');
   const [shown, setShown] = useState<string | null>(null);
   const sorted = [...deliveries].sort((a, b) => a.version - b.version);
   const at = sorted.findIndex((x) => x.id === shown);
@@ -41,7 +44,7 @@ export function DeliveryBox({ deliveries, now, canReveal, onOpen, onReveal, onCo
   const prev = sorted[i - 1];
   const reviewing = d.decided_at == null;
   return (
-    <section data-stub="DeliveryBox" className={styles.box} data-review={reviewing || undefined} data-quiet={secondaryEmphasis || undefined} aria-label={`交付 v${d.version}`}>
+    <section data-stub="DeliveryBox" className={styles.box} data-review={reviewing || undefined} data-quiet={secondaryEmphasis || undefined} aria-label={t('delivery.title', { version: d.version })}>
       <span className={styles.wm} aria-hidden="true">
         <Icon name="file" size={32} />
       </span>
@@ -53,7 +56,7 @@ export function DeliveryBox({ deliveries, now, canReveal, onOpen, onReveal, onCo
       <div className={styles.inner}>
         <header className={styles.head}>
           <div className={styles.title}>
-            <span className={styles.code}>交付 v{d.version}</span>
+            <span className={styles.code}>{t('delivery.title', { version: d.version })}</span>
             <span className={styles.tag} data-state={d.state}>
               {stateText(d)}
             </span>
@@ -64,7 +67,7 @@ export function DeliveryBox({ deliveries, now, canReveal, onOpen, onReveal, onCo
           </div>
         </header>
         {d.redacted ? (
-          <p className={styles.prev}>这一版已撤回，内容不再显示</p>
+          <p className={styles.prev}>{t('delivery.redacted')}</p>
         ) : (
           <ArtifactList artifacts={d.artifacts} canReveal={canReveal} onOpen={onOpen} onReveal={onReveal} onCopyPath={onCopyPath} />
         )}

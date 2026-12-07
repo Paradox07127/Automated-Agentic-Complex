@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatClock, isReviewableDelivery, type ActiveRun, type Delivery, type EffectiveState, type PendingItem, type Task } from '../../domain';
 import { Btn, Icon, IconBtn, StatusTag } from '../../ui';
 import { DecisionBar } from '../approval';
@@ -51,6 +52,7 @@ export interface TaskDrawerProps {
 }
 
 export function TaskDrawer({ task, effective, now, delivery: latest = null, deliveries, activeRun = null, pending = [], planSource = 'live', rejecting = false, stoppedAt = null, canReveal, kernelName, busy, inSheet, onClose, onOpenTask, onAction, onReceipt }: TaskDrawerProps) {
+  const { t } = useTranslation(['features', 'common']);
   const [rej, setRej] = useState(rejecting);
   const [shown, setShown] = useState<string | null>(null);
   const versions = deliveries ?? (latest ? [latest] : []);
@@ -68,28 +70,28 @@ export function TaskDrawer({ task, effective, now, delivery: latest = null, deli
   const status = statusKey(task, effective, stoppedAt);
   const statusText = statusLabel(task, effective, pending, stoppedAt);
   return (
-    <aside data-stub="TaskDrawer" data-effective={effective} data-rejecting={rej || undefined} data-in-sheet={inSheet || undefined} className={styles.root} aria-label={`任务 │ ${task.title}`}>
+    <aside data-stub="TaskDrawer" data-effective={effective} data-rejecting={rej || undefined} data-in-sheet={inSheet || undefined} className={styles.root} aria-label={t('task.drawer.label', { title: task.title })}>
       {!inSheet && (
         <header className={styles.head}>
           <h2 className={styles.title}>{task.title}</h2>
-          {onClose && <IconBtn icon="close" label="关闭任务抽屉" onClick={onClose} />}
+          {onClose && <IconBtn icon="close" label={t('task.drawer.close')} onClick={onClose} />}
         </header>
       )}
       <p className={styles.sub}>
         <span className={styles.loc} aria-hidden="true">
           <Icon name="loc" size={14} />
         </span>
-        {sourceLabel(task)} │ 来自这段对话
+        {sourceLabel(task)} │ {t('task.drawer.fromChat')}
       </p>
       <dl className={styles.dl}>
         <div className={styles.obj}>
-          <dt>状态</dt>
+          <dt>{t('task.drawer.status')}</dt>
           <dd>
             {status === 'waiting' ? <StatusTag state={status} label={statusText} /> : <StatusLamp state={status} label={statusText} />}
           </dd>
         </div>
         <div className={styles.obj}>
-          <dt>步骤</dt>
+          <dt>{t('task.sections.steps')}</dt>
           <dd>
             <PlanProgress plan={activeRun ? activeRun.plan : task.steps.length > 0 ? { revision: 1, steps: task.steps } : null} source={activeRun ? planSource : 'snapshot'} completed={task.status === 'succeeded'} ended={!activeRun && (task.ended_at != null || task.status === 'needs_review')} hasRun={task.run_count > 0} />
           </dd>
@@ -98,7 +100,7 @@ export function TaskDrawer({ task, effective, now, delivery: latest = null, deli
           <>
             {/* 'viewed' goes when the delivery's own rows are on screen, not the drawer's head. */}
             <div ref={visible} className={styles.reward}>
-              <dt>产物</dt>
+              <dt>{t('delivery.artifacts')}</dt>
               <dd>
                 <ArtifactList
                   artifacts={delivery.artifacts}
@@ -111,7 +113,7 @@ export function TaskDrawer({ task, effective, now, delivery: latest = null, deli
               </dd>
             </div>
             <div className={styles.reward}>
-              <dt>版本</dt>
+              <dt>{t('task.drawer.version')}</dt>
               <dd className={styles.ver}>
                 <VersionChain deliveries={versions} selected={delivery.id} onPick={setShown} />
                 <DeliveryChain delivery={delivery} now={now} size="compact" />
@@ -127,7 +129,7 @@ export function TaskDrawer({ task, effective, now, delivery: latest = null, deli
               <Icon name="stop" size={14} />
             </span>
             <span>
-              已停止 │ <span className="num">{stopTime != null ? formatClock(stopTime) : '—'}</span> │ 已写出的产物保留。这一版不能再接受或驳回。
+              {t('common:status.stopped')} │ <span className="num">{stopTime != null ? formatClock(stopTime) : '—'}</span> │ {t('task.drawer.stoppedNote')}
             </span>
           </div>
           {resumable && <RejectBox mode="continue" kernelName={kernelName} onSubmit={(note, useCurrentKernel) => onAction?.({ kind: 'continue', note, useCurrentKernel })} />}
@@ -136,8 +138,8 @@ export function TaskDrawer({ task, effective, now, delivery: latest = null, deli
         <>
           <DecisionBar
             kind="review"
-            primary={{ label: '接受这一版', loading: busy && !rej, disabled: busy, onClick: () => onAction?.({ kind: 'accept', deliveryId: delivery.id }) }}
-            secondary={[{ label: rej ? '收起' : '驳回…', disabled: busy, onClick: () => setRej(!rej) }]}
+            primary={{ label: t('task.needs.accept'), loading: busy && !rej, disabled: busy, onClick: () => onAction?.({ kind: 'accept', deliveryId: delivery.id }) }}
+            secondary={[{ label: t(rej ? 'task.drawer.collapse' : 'task.drawer.reject'), disabled: busy, onClick: () => setRej(!rej) }]}
           />
           {rej && (
             <RejectBox
@@ -153,7 +155,7 @@ export function TaskDrawer({ task, effective, now, delivery: latest = null, deli
           {/* The picked version's decision; running and 继续 are the task's, whatever version is shown. */}
           {delivery?.decided_at != null && (
             <p className={styles.done} role="status">
-              ✓ 当前版本{delivery.state === 'accepted' ? '已接受' : '已驳回'}
+              {t(delivery.state === 'accepted' ? 'task.drawer.versionAccepted' : 'task.drawer.versionRejected')}
             </p>
           )}
           {jobRunning ? (
@@ -161,7 +163,7 @@ export function TaskDrawer({ task, effective, now, delivery: latest = null, deli
               <span className={styles.timerIc} aria-hidden="true">
                 <Icon name="clock" size={14} />
               </span>
-              后台任务执行中，结束后可以补充要求。
+              {t('task.drawer.jobRunning')}
             </p>
           ) : carryOn ? (
             <RejectBox mode="continue" kernelName={kernelName} onSubmit={(note, useCurrentKernel) => onAction?.({ kind: 'continue', note, useCurrentKernel })} />
@@ -171,7 +173,7 @@ export function TaskDrawer({ task, effective, now, delivery: latest = null, deli
       {onOpenTask && (
         <div className={styles.foot}>
           <Btn size="sm" variant="text" icon="ext" onClick={onOpenTask}>
-            在任务中打开
+            {t('task.drawer.openInTask')}
           </Btn>
         </div>
       )}

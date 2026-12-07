@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CountdownLine, CountdownRing } from '../../charts';
 import { AGENT_NAME, type Approval, type ApprovalOutcome } from '../../domain';
+import i18next from '../../i18n';
 import type { CardAction } from '../../surfaces/stack/actions';
 import { Btn, Menu, type MenuItem } from '../../ui';
 import { Fold } from '../../ui/Fold';
+import { labelTable } from '../labelTable';
 import { approvalOrigin, cwdFrom, fieldsOf, scopeLine, type ApprovalView, type Fields } from './approvalView';
 import { CmdBlock } from './CmdBlock';
 import { dangerRuleText } from './dangerRule';
@@ -19,7 +22,7 @@ export type { ApprovalOutcome } from '../../domain';
 /** 「命中危险规则：强制推送 Git 分支」; an unknown rule keeps only the head, its code in the tooltip. */
 export function ruleLine(rule: string): string {
   const text = dangerRuleText(rule);
-  return text === dangerRuleText('') ? text : `命中危险规则：${text}`;
+  return text === dangerRuleText('') ? text : i18next.t('features:approval.ruleLine', { rule: text });
 }
 
 /** 审批卡：主窗口和桌面共用；直角面板，按钮在卡内的 DecisionBar；危险时批准只能鼠标点。 */
@@ -65,16 +68,18 @@ export const CONFIRM_MS = 3500;
 
 /** 「（n 秒）」 after 确认批准: whole seconds left of CONFIRM_MS since it mounted; hidden from the button's name. */
 export function ConfirmLeft() {
+  const { t } = useTranslation(['features', 'common']);
   const [end] = useState(() => Date.now() + CONFIRM_MS);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, []);
-  return <span aria-hidden="true">（{Math.max(1, Math.ceil((end - now) / 1000))} 秒）</span>;
+  return <span aria-hidden="true">{t('approval.confirmLeft', { seconds: Math.max(1, Math.ceil((end - now) / 1000)) })}</span>;
 }
 
 export function ApprovalCard({ approval: given, view, onExtra, surface = 'main', position, previewOpen, outcome = null, timelineReason, sessionReason, onDecide, onOpenSession, onOpenTimeline, paper, compact, confirmDanger = paper != null, details = 'inline', busy = false }: ApprovalCardProps) {
+  const { t } = useTranslation(['features', 'common']);
   const approval: Fields = given ?? fieldsOf(view!);
   const left = useCountdown(approval.seconds_left, outcome == null);
   const [scope, setScope] = useState(false);
@@ -88,7 +93,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
   const expired = outcome == null && left != null && left <= 0;
   const shown: ApprovalOutcome | null = outcome ?? (expired ? { kind: 'expired', at: approval.since + (approval.window_s ?? 0) * 1000 } : null);
   const live = shown == null;
-  const agent = AGENT_NAME[approval.agent] ?? (approval.agent || '会话');
+  const agent = AGENT_NAME[approval.agent] ?? (approval.agent || t('approval.session'));
   const sourceTip = [approval.source, approval.display_session].filter(Boolean).join(' │ ');
   const decide = (session: boolean) => {
     if (!busy) onDecide?.(!danger && approval.scope_ok && session ? 'allow_session' : 'allow', dispatch ? mode : undefined);
@@ -107,7 +112,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
     setConfirming(false);
     decideAllow();
   };
-  const approveLabel = twice && confirming ? '确认批准' : '批准';
+  const approveLabel = twice && confirming ? t('approval.confirmApprove') : t('common:actions.approve');
   const deny = () => {
     if (!busy) onDecide?.('deny');
   };
@@ -135,21 +140,21 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
     <p className={styles.meta}>
       {approval.cwd && (
         <span>
-          目录 <code>{approval.cwd}</code>
+          {t('approval.dir')} <code>{approval.cwd}</code>
         </span>
       )}
-      <Btn variant="link" disabled={sessionOff} disabledReason={sessionReason ?? '没有会话关联'} tip="打开这个会话" onClick={onOpenSession}>
-        会话 ↗
+      <Btn variant="link" disabled={sessionOff} disabledReason={sessionReason ?? t('approval.noSession')} tip={t('approval.openSessionTip')} onClick={onOpenSession}>
+        {t('approval.sessionLink')}
       </Btn>
-      <Btn variant="link" disabled={timelineOff} disabledReason={timelineReason ?? '这次审批没有记到对话轮次'} tip="在诊断的对话轮次里打开这一轮" onClick={onOpenTimeline}>
-        时间线 ↗
+      <Btn variant="link" disabled={timelineOff} disabledReason={timelineReason ?? t('approval.noTurn')} tip={t('approval.openTurnTip')} onClick={onOpenTimeline}>
+        {t('approval.timelineLink')}
       </Btn>
     </p>
   );
   const scopeBox = live && !danger && approval.scope_ok && (
     <label className={styles.chk}>
       <input type="checkbox" checked={scope} onChange={(e) => setScope(e.target.checked)} />
-      本会话都允许同类操作
+      {t('approval.scopeCheck')}
     </label>
   );
   const from = dispatch && cwdFrom(dispatch);
@@ -157,25 +162,25 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
     <>
       {dispatch && (
         <p className={styles.meta}>
-          <span>派给</span>
+          <span>{t('approval.dispatchTo')}</span>
           <code>{AGENT_NAME[dispatch.target] ?? dispatch.target}</code>
           <span>{dispatch.prompt}</span>
         </p>
       )}
       {dispatch && (
         <p className={styles.meta}>
-          目录 <code>{dispatch.cwd}</code>
+          {t('approval.dir')} <code>{dispatch.cwd}</code>
           {from && <span>{from}</span>}
         </p>
       )}
       {dispatch?.source === 'voice' && dispatch.utterance && (
         <p className={styles.meta}>
-          <span>原话</span>
+          <span>{t('approval.utterance')}</span>
           <span>{dispatch.utterance}</span>
         </p>
       )}
       {live && dispatch && dispatch.modes.length > 1 && (
-        <p className={styles.meta} role="radiogroup" aria-label="运行模式">
+        <p className={styles.meta} role="radiogroup" aria-label={t('approval.runMode')}>
           {dispatch.modes.map((m) => (
             <label key={m} className={styles.chk}>
               <input type="radio" name={`mode-${approval.id}`} checked={mode === m} onChange={() => setMode(m)} />
@@ -202,9 +207,9 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
       <div data-stub="DecisionReceipt" className={receiptStyles.root} data-kind="expired" role="status">
         <div className={receiptStyles.line}>
           <span className={receiptStyles.mark} aria-hidden="true" />
-          <span>已超时 │ 请求已失效</span>
+          <span>{t('approval.receipt.expired')}</span>
         </div>
-        <p className={receiptStyles.note}>后果：{view.expiredNote}</p>
+        <p className={receiptStyles.note}>{t('approval.receipt.consequence', { note: view.expiredNote })}</p>
       </div>
     ) : (
       <DecisionReceipt outcome={shown} agent={agent} origin={approvalOrigin(approval)} onGoTerminal={onOpenSession} />
@@ -217,7 +222,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
         </span>
       )}
       {approval.title}
-      {danger && <span className={styles.vh}>（危险操作）</span>}
+      {danger && <span className={styles.vh}>{t('approval.dangerSuffix')}</span>}
     </>
   );
   const rule = danger && approval.danger_rule && (
@@ -226,7 +231,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
     </p>
   );
 
-  const minor = details === 'fold' && (rule || links) ? <Fold id={`approval-details-${approval.id}`} label="详情" count={(rule ? 1 : 0) + (links ? (approval.cwd ? 3 : 2) : 0)}>{rule}{links}</Fold> : null;
+  const minor = details === 'fold' && (rule || links) ? <Fold id={`approval-details-${approval.id}`} label={t('common:actions.details')} count={(rule ? 1 : 0) + (links ? (approval.cwd ? 3 : 2) : 0)}>{rule}{links}</Fold> : null;
 
   // Enter or Space on a dangerous 批准 shows the same hint as Enter on the card.
   const onPaperKey = (e: KeyboardEvent<HTMLElement>) => {
@@ -246,7 +251,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
           data-outcome={shown?.kind}
           data-compact={compact || undefined}
           tabIndex={0}
-          aria-label={`审批：${approval.title}`}
+          aria-label={t('approval.cardLabel', { title: approval.title })}
           onKeyDown={onPaperKey}
         >
           <header className={styles.pHead}>
@@ -277,9 +282,9 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
               {rule}
               {body}
               {preview}
-              <Fold id={`approval-${approval.id}`} label="详情" summary={approval.cwd ?? undefined}>
+              <Fold id={`approval-${approval.id}`} label={t('common:actions.details')} summary={approval.cwd ?? undefined}>
                 {links}
-                {live && <p className={styles.meta}>悬停不暂停倒计时</p>}
+                {live && <p className={styles.meta}>{t('approval.hoverNoPause')}</p>}
                 {scopeBox}
               </Fold>
             </>
@@ -287,19 +292,19 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
           {receipt}
           {live && danger && hint && (
             <p className={styles.pHint} role="alert">
-              危险操作只能用鼠标点击「批准」
+              {t('approval.mouseOnly', { action: t('common:actions.approve') })}
             </p>
           )}
           {!compact && covers}
           {live && (
             <div className={styles.pFoot}>
-              {more.length > 0 && <Menu label="更多操作" icon="more" items={more} align="right" />}
+              {more.length > 0 && <Menu label={t('shared.moreActions')} icon="more" items={more} align="right" />}
               <Btn variant="secondary" size="lg" tail="close" loading={busy} onClick={deny}>
-                拒绝
+                {t('common:actions.deny')}
               </Btn>
               {!danger && approval.scope_ok && (
                 <Btn variant="secondary" size="lg" loading={busy} onClick={() => decide(true)}>
-                  本对话都允许
+                  {t('common:actions.allowForThisChat')}
                 </Btn>
               )}
               <span data-approve="" className={styles.approve}>
@@ -325,7 +330,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
         data-dangerous={danger || undefined}
         data-outcome={shown?.kind}
         tabIndex={0}
-        aria-label={`审批：${approval.title}`}
+        aria-label={t('approval.cardLabel', { title: approval.title })}
         onKeyDown={onKeyDown}
       >
         <header className={styles.head}>
@@ -351,7 +356,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
             meta={<CountdownRing size="mini" secondsLeft={left} windowS={approval.window_s} />}
             primary={{ label: approveLabel, kbd: '⏎', loading: busy, onClick: allow }}
             // Only a broker tool card's deny carries a reason; a role approval's answer has no field for one.
-            secondary={[{ label: '拒绝', kbd: 'esc', disabled: busy, onClick: deny, withReason: given && !dispatch ? (r) => onDecide?.('deny', undefined, r) : undefined }, ...(!danger && approval.scope_ok ? [{ label: '本对话都允许', disabled: busy, onClick: () => decide(true) }] : [])]}
+            secondary={[{ label: t('common:actions.deny'), kbd: 'esc', disabled: busy, onClick: deny, withReason: given && !dispatch ? (r) => onDecide?.('deny', undefined, r) : undefined }, ...(!danger && approval.scope_ok ? [{ label: t('common:actions.allowForThisChat'), disabled: busy, onClick: () => decide(true) }] : [])]}
             more={more}
             onEscape={deny}
             hint={hint}
@@ -364,4 +369,4 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
 }
 
 /** sessions/own.py MODES. */
-const MODE_LABEL: Readonly<Record<string, string>> = { read_only: '只读', workspace_write: '可改工作区' };
+const MODE_LABEL: Readonly<Record<string, string>> = labelTable(['read_only', 'workspace_write'] as const, (id) => i18next.t(`features:approval.mode.${id}`));

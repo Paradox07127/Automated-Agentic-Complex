@@ -1,4 +1,5 @@
 import type { KeyboardEvent, MouseEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { revealText } from '../../bridge/platformText';
 import type { Artifact } from '../../domain';
 import { Icon, Menu, type MenuItem } from '../../ui';
@@ -24,6 +25,7 @@ export interface ArtifactListProps {
 const isTable = (name: string) => /\.(csv|xlsx|numbers)$/i.test(name);
 
 export function ArtifactList({ artifacts, layout = 'chips', canReveal, onOpen, onReveal, onCopyPath }: ArtifactListProps) {
+  const { t } = useTranslation(['features', 'common']);
   const opened = artifacts.filter((a) => a.opened).length;
   // ⏎ opens the focused row, ↑↓ move between rows; keys from the ⋯ menu stay with the menu.
   const onRowKey = (e: KeyboardEvent<HTMLTableRowElement>, path: string) => {
@@ -42,16 +44,16 @@ export function ArtifactList({ artifacts, layout = 'chips', canReveal, onOpen, o
     if (e.currentTarget.contains(e.target as Node) && !(e.target as HTMLElement).closest('[data-stub="Menu"]')) onOpen?.(path);
   };
   const menu = (a: Artifact): MenuItem[] => [
-    { kind: 'item', label: '打开', hint: '⏎', onSelect: () => onOpen?.(a.absolute_path) },
-    ...(canReveal ? [{ kind: 'item' as const, label: revealText('在 Finder 中显示'), onSelect: () => onReveal?.(a.absolute_path) }] : []),
-    { kind: 'item', label: '复制路径', onSelect: () => onCopyPath?.(a.absolute_path) },
+    { kind: 'item', label: t('common:actions.open'), hint: '⏎', onSelect: () => onOpen?.(a.absolute_path) },
+    ...(canReveal ? [{ kind: 'item' as const, label: revealText(t('delivery.list.reveal')), onSelect: () => onReveal?.(a.absolute_path) }] : []),
+    { kind: 'item', label: t('delivery.list.copyPath'), onSelect: () => onCopyPath?.(a.absolute_path) },
   ];
   return (
     <div data-stub="ArtifactList" data-layout={layout} className={styles.root}>
       <p className={styles.count} data-unopened={opened < artifacts.length || undefined}>
-        产物 <span className="num">{opened}</span>/<span className="num">{artifacts.length}</span> 打开过
+        <Trans t={t} i18nKey="delivery.list.opened" values={{ opened, total: artifacts.length }} components={{ num: <span className="num" /> }} />
       </p>
-      <table className={styles.table} aria-label="产物，回车打开">
+      <table className={styles.table} aria-label={t('delivery.list.tableLabel')}>
         <colgroup>
           <col />
           <col className={styles.colSeen} />
@@ -59,7 +61,7 @@ export function ArtifactList({ artifacts, layout = 'chips', canReveal, onOpen, o
         </colgroup>
         <thead className={styles.head}>
           <tr>
-            {['名称', '看过', '操作'].map((h) => (
+            {[t('delivery.list.colName'), t('delivery.list.colSeen'), t('delivery.list.colActions')].map((h) => (
               <th key={h} scope="col">
                 <span className={styles.vh}>{h}</span>
               </th>
@@ -77,9 +79,9 @@ export function ArtifactList({ artifacts, layout = 'chips', canReveal, onOpen, o
                   <span className={styles.text}>{a.name}</span>
                 </span>
               </td>
-              <td className={styles.seen}>{a.opened ? '看过' : ''}</td>
+              <td className={styles.seen}>{a.opened ? t('delivery.list.seen') : ''}</td>
               <td className={styles.more}>
-                <Menu label={`更多操作：${a.name}`} icon="more" items={menu(a)} align="right" />
+                <Menu label={t('shared.moreActionsFor', { name: a.name })} icon="more" items={menu(a)} align="right" />
               </td>
             </tr>
           ))}

@@ -1,8 +1,9 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { formatClock, formatDuration, type Delivery, type StepEvent, type ToolItem } from '../../domain';
 import { ChartState, Waterfall } from '../../charts';
 import { ErrBar } from '../../ui';
-import { buildLanes, defaultSegment, PHASE_LABEL, toolFamily, toolsIn } from './waterfall';
+import { buildLanes, defaultSegment, phaseLabel, toolFamily, toolsIn } from './waterfall';
 import styles from './RunWaterfall.module.css';
 
 /** 运行瀑布：每个 generation 一条泳道，工具刻度，终止节点（成功绿 ✓、失败 ✕）；←/→ 切段，可切表格。 */
@@ -32,12 +33,13 @@ export interface RunWaterfallProps {
 }
 
 export function RunWaterfall({ steps, tools, deliveries = [], now, status = 'ok', queued, highlightTool = null, generation = null, onGeneration, onRetry }: RunWaterfallProps) {
+  const { t } = useTranslation(['features', 'common']);
   const lanes = useMemo(() => buildLanes(steps, tools, deliveries, now), [steps, tools, deliveries, now]);
   const [picked, setPicked] = useState<number | null>(null);
   if (status === 'error') {
     return (
       <div data-stub="RunWaterfall" data-nav-target="run-waterfall" className={styles.root}>
-        <ErrBar message="运行步骤详情暂不可用" onRetry={onRetry} />
+        <ErrBar message={t('task.run.stepsUnavailable')} onRetry={onRetry} />
       </div>
     );
   }
@@ -45,8 +47,8 @@ export function RunWaterfall({ steps, tools, deliveries = [], now, status = 'ok'
     return (
       <div data-stub="RunWaterfall" data-nav-target="run-waterfall" className={styles.root}>
         <div className={styles.queued}>
-          <span className={styles.lab}>第 1 次</span>
-          <span className={styles.dash}>{queued ? '尚未开始运行 │ 排队中' : '尚无步骤记录'}</span>
+          <span className={styles.lab}>{t('task.run.nth', { n: 1 })}</span>
+          <span className={styles.dash}>{t(queued ? 'task.run.queued' : 'task.run.noSteps')}</span>
         </div>
       </div>
     );
@@ -64,14 +66,18 @@ export function RunWaterfall({ steps, tools, deliveries = [], now, status = 'ok'
     setPicked(Math.max(0, Math.min(segs.length - 1, si + (e.key === 'ArrowRight' ? 1 : -1))));
   };
   return (
-    <div data-stub="RunWaterfall" data-nav-target="run-waterfall" className={styles.root} tabIndex={0} role="group" aria-label="运行瀑布，←/→ 在段间移动" onKeyDown={move}>
+    <div data-stub="RunWaterfall" data-nav-target="run-waterfall" className={styles.root} tabIndex={0} role="group" aria-label={t('task.run.groupLabel')} onKeyDown={move}>
       {lanes && slow && (
         <div className={styles.head}>
           <span>
-            运行 <span className="num">{lanes.generations.length}</span> 次 │ 工具 <span className="num">{tools.length}</span> 次 │ 最慢：{PHASE_LABEL[slow.phase]}{' '}
-            <span className="num">{formatDuration(slow.end - slow.start)}</span>
+            <Trans
+              t={t}
+              i18nKey="task.run.summary"
+              values={{ runs: lanes.generations.length, tools: tools.length, phase: phaseLabel(slow.phase), duration: formatDuration(slow.end - slow.start) }}
+              components={{ num: <span className="num" /> }}
+            />
           </span>
-          <span className={styles.gens} role="group" aria-label="运行次数">
+          <span className={styles.gens} role="group" aria-label={t('task.run.gensLabel')}>
             {lanes.generations.map((g) => (
               <button
                 key={g.generation}
@@ -79,7 +85,7 @@ export function RunWaterfall({ steps, tools, deliveries = [], now, status = 'ok'
                 className={styles.gen}
                 data-outcome={g.outcome}
                 aria-pressed={generation === g.generation}
-                title={`第 ${ordinal(g.generation)} 次 │ ${g.outcome === 'failed' ? '失败' : g.outcome === 'ok' ? '已完成' : '进行中'}`}
+                title={`${t('task.run.nth', { n: ordinal(g.generation) })} │ ${t(g.outcome === 'failed' ? 'common:status.failed' : g.outcome === 'ok' ? 'common:status.completed' : 'common:status.inProgress')}`}
                 onClick={() => {
                   setPicked(null);
                   onGeneration?.(generation === g.generation ? null : g.generation);
@@ -90,15 +96,15 @@ export function RunWaterfall({ steps, tools, deliveries = [], now, status = 'ok'
             ))}
           </span>
           <span className={styles.sp} />
-          <span className={styles.hint}>←/→ 切换段</span>
+          <span className={styles.hint}>{t('task.run.hint')}</span>
         </div>
       )}
-      <ChartState state={status === 'loading' ? 'loading' : 'ok'} emptyText="还没开始运行" height={120}>
+      <ChartState state={status === 'loading' ? 'loading' : 'ok'} emptyText={t('task.run.notStarted')} height={120}>
         {lanes && (
           <Waterfall
             rows={lanes.rows}
             totalMs={lanes.t1 - lanes.t0}
-            label="运行瀑布"
+            label={t('task.run.label')}
             ticks={ticks}
             marks={lanes.marks}
             terminal={lanes.terminal}
@@ -110,14 +116,14 @@ export function RunWaterfall({ steps, tools, deliveries = [], now, status = 'ok'
       {cur && status === 'ok' && (
         <p className={styles.sel} aria-live="polite">
           <b>
-            第 {ordinal(cur.generation)} 次 │ {PHASE_LABEL[cur.phase]}
+            {t('task.run.nth', { n: ordinal(cur.generation) })} │ {phaseLabel(cur.phase)}
           </b>{' '}
           │ {cur.name} │{' '}
           <span className="num">
-            {formatClock(cur.start, { seconds: true })} → {cur.status === 'current' ? '现在' : formatClock(cur.end, { seconds: true })} │ {formatDuration(cur.end - cur.start)}
+            {formatClock(cur.start, { seconds: true })} → {cur.status === 'current' ? t('task.run.now') : formatClock(cur.end, { seconds: true })} │ {formatDuration(cur.end - cur.start)}
           </span>{' '}
-          │ 工具 <span className="num">{toolsIn(cur, tools)}</span> 次
-          {cur.status === 'failed' && <span className={styles.fail}> │ ■ 在这一段失败</span>}
+          │ <Trans t={t} i18nKey="task.run.toolCalls" count={toolsIn(cur, tools)} components={{ num: <span className="num" /> }} />
+          {cur.status === 'failed' && <span className={styles.fail}> │ {t('task.run.failedHere')}</span>}
         </p>
       )}
     </div>

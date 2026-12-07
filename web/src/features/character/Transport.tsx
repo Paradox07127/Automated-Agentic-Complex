@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionProgress } from '../../bridge';
 import { Icon } from '../../ui';
 import type { Toast } from './feedback';
@@ -18,6 +19,7 @@ export function clock(s: number): string {
 /** The shell's report of the desktop play (`avatar.onActionProgress`) and the page's control of it; a seek shows where it
  *  was let go until her first report after she took it. */
 export function useActionTransport(toast: Toast) {
+  const { t } = useTranslation(['features', 'common']);
   const [progress, setProgress] = useState<ActionProgress | null>(null);
   const [seek, setSeek] = useState<{ at: number; taken: boolean } | null>(null);
   useEffect(
@@ -35,7 +37,7 @@ export function useActionTransport(toast: Toast) {
       (e: unknown) => {
         setSeek(null);
         const code = (e as { code?: string } | null)?.code;
-        if (code !== 'not_playing') toast(`无法${op === 'pause' ? '暂停' : op === 'resume' ? '继续' : '跳转'}：${code === 'busy' ? '角色正在被拖动' : '角色渲染进程无响应'}`, { severity: 'danger' });
+        if (code !== 'not_playing') toast(t(`character.transport.failed.${op}`, { reason: t(code === 'busy' ? 'character.transport.dragging' : 'character.rendererNoResponse') }), { severity: 'danger' });
       },
     );
   };
@@ -49,6 +51,7 @@ export interface TransportProps {
 
 /** 桌面播放器：暂停 / 继续方键、已播 / 总长（数字字体）、一条可点可拖的进度线（黄色已播段、白菱形头）；进度线上 ← / → 跳 5 秒，空格暂停或继续。 */
 export function Transport({ progress, onControl }: TransportProps) {
+  const { t: tr } = useTranslation(['features', 'common']);
   const { durationS: total, paused } = progress;
   const [drag, setDrag] = useState<number | null>(null);
   // The pointer is down on the bar; read by events that come before the next render.
@@ -84,8 +87,8 @@ export function Transport({ progress, onControl }: TransportProps) {
   };
   const text = `${clock(t)} / ${clock(total)}`;
   return (
-    <div role="group" aria-label="播放器" className={styles.tr} data-transport="" data-paused={paused || undefined}>
-      <button type="button" className={styles.key} aria-label={paused ? '继续' : '暂停'} title={paused ? '继续' : '暂停'} onClick={toggle}>
+    <div role="group" aria-label={tr('character.transport.label')} className={styles.tr} data-transport="" data-paused={paused || undefined}>
+      <button type="button" className={styles.key} aria-label={tr(paused ? 'common:actions.continue' : 'common:actions.pause')} title={tr(paused ? 'common:actions.continue' : 'common:actions.pause')} onClick={toggle}>
         {paused ? <Icon name="play" size={14} /> : <i className={styles.pause} aria-hidden="true" />}
       </button>
       <span className={styles.time} aria-hidden="true">
@@ -97,7 +100,7 @@ export function Transport({ progress, onControl }: TransportProps) {
         ref={barRef}
         role="slider"
         tabIndex={0}
-        aria-label="播放进度"
+        aria-label={tr('character.transport.progress')}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={t}

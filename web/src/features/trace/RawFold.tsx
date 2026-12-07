@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { intlLocale } from '../../i18n';
 import { Menu, type MenuItem } from '../../ui';
 import { Fold } from '../../ui/Fold';
 import { CodeBlock } from './CodeBlock';
@@ -22,7 +24,9 @@ export interface RawFoldProps {
   onCopy?: (raw: string) => void;
 }
 
-export function RawFold({ summary, children, raw, rawLabel = '原文', defaultOpen = false, actions, onCopy }: RawFoldProps) {
+export function RawFold({ summary, children, raw, rawLabel: givenLabel, defaultOpen = false, actions, onCopy }: RawFoldProps) {
+  const { t } = useTranslation('features');
+  const rawLabel = givenLabel ?? t('trace.raw');
   const lines = raw == null ? 0 : raw.replace(/\n$/, '').split('\n').length;
   const chars = raw == null ? 0 : raw.replace(/\n/g, '').length;
   return (
@@ -41,10 +45,11 @@ export function RawFold({ summary, children, raw, rawLabel = '原文', defaultOp
           defaultOpen={defaultOpen}
           summary={
             <>
-              <span className="num">{lines}</span> 行 │ <span className="num">{chars.toLocaleString('en-US')}</span> 字
+              <Trans t={t} i18nKey="trace.lines" count={lines} values={{ n: lines }} components={{ num: <span className="num" /> }} /> │{' '}
+              <Trans t={t} i18nKey="trace.chars" count={chars} values={{ n: chars.toLocaleString(intlLocale()) }} components={{ num: <span className="num" /> }} />
             </>
           }
-          right={actions && actions.length > 0 ? <Menu label="更多操作" icon="more" items={actions} align="right" /> : undefined}
+          right={actions && actions.length > 0 ? <Menu label={t('shared.moreActions')} icon="more" items={actions} align="right" /> : undefined}
         >
           <CodeBlock code={raw} label={rawLabel} onCopy={onCopy} />
         </Fold>

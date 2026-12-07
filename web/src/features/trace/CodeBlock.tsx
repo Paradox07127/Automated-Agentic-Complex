@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { Btn, IconBtn } from '../../ui';
 import { MoreLines } from '../../ui/MoreLines';
@@ -18,7 +19,8 @@ export interface CodeBlockProps {
   onCopy?: (code: string) => void;
 }
 
-export function CodeBlock({ code, preview = 20, wrap: wrapInit = true, label = '原文', onCopy }: CodeBlockProps) {
+export function CodeBlock({ code, preview = 20, wrap: wrapInit = true, label, onCopy }: CodeBlockProps) {
+  const { t } = useTranslation(['features', 'common']);
   const [all, setAll] = useState(false);
   const [wrap, setWrap] = useState(wrapInit);
   const [copied, setCopied] = useState(false);
@@ -48,12 +50,12 @@ export function CodeBlock({ code, preview = 20, wrap: wrapInit = true, label = '
   };
 
   return (
-    <div data-stub="CodeBlock" data-selectable="" className={styles.root} data-wrap={wrap || undefined} role="group" aria-label={label}>
+    <div data-stub="CodeBlock" data-selectable="" className={styles.root} data-wrap={wrap || undefined} role="group" aria-label={label ?? t('trace.raw')}>
       <div className={styles.tools}>
         <Btn variant="text" size="sm" pressed={wrap} onClick={() => setWrap((w) => !w)}>
-          自动换行
+          {t('trace.wrap')}
         </Btn>
-        <IconBtn icon={copied ? 'check' : 'copy'} label={copied ? '已复制' : '复制'} size="sm" onClick={() => void copy()} />
+        <IconBtn icon={copied ? 'check' : 'copy'} label={copied ? t('trace.copied') : t('common:actions.copy')} size="sm" onClick={() => void copy()} />
       </div>
       <pre id={preId} className={styles.pre}>
         {shown.map((l, i) => (

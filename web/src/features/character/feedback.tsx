@@ -1,6 +1,7 @@
 // Page plumbing: the page clock, the page's hash query, and confirm plus toast feedback.
 import { useMemo, useState, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
 import { toast, type ToastOptions } from '../../shell/toast';
 import { Btn, Dialog, ErrBar } from '../../ui';
@@ -29,6 +30,7 @@ export type Toast = (message: string, opts?: ToastOptions) => void;
 
 /** Page confirm dialog plus the shell toast. */
 export function useFeedback(): { toast: Toast; ask: (spec: ConfirmSpec) => void; node: ReactNode } {
+  const { t } = useTranslation();
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const node = confirm && (
     <Dialog
@@ -38,7 +40,7 @@ export function useFeedback(): { toast: Toast; ask: (spec: ConfirmSpec) => void;
       footer={
         <>
           <Btn variant="secondary" kbd="esc" onClick={() => setConfirm(null)}>
-            {confirm.cancelLabel ?? '取消'}
+            {confirm.cancelLabel ?? t('actions.cancel')}
           </Btn>
           <Btn
             variant={confirm.danger ? 'danger' : 'primary'}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge, type ImportedMotionEntry, type MotionEditFailure, type MotionRemoveResult, type MotionRenameResult } from '../../bridge';
+import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { motionImportReason } from './labels';
 
@@ -29,7 +30,7 @@ class ListFailure extends Error {
   }
 }
 
-const hostText = (e: unknown) => ((e as { code?: string } | null)?.code === 'not_implemented' ? '当前版本暂不支持' : '角色渲染进程无响应');
+const hostText = (e: unknown) => i18next.t((e as { code?: string } | null)?.code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
 
 /** `character.listImportedMotions` of `character` with rename and remove; `onChanged` runs once the avatar is back with the change. */
 export function useMotionLibrary({ character, onChanged }: { character: string; onChanged: () => void }): MotionLibrary {
@@ -49,7 +50,8 @@ export function useMotionLibrary({ character, onChanged }: { character: string; 
   const refetch = () => void list.refetch();
   const error = !list.isError ? null : list.error instanceof ListFailure ? motionImportReason(list.error.failure.reason, list.error.failure.detail) : hostText(list.error);
 
-  const edit = (what: string, call: Promise<MotionRenameResult | MotionRemoveResult>) => {
+  const edit = (what: 'rename' | 'remove', call: Promise<MotionRenameResult | MotionRemoveResult>) => {
+    const failed = (reason: string) => i18next.t(`features:character.motionLibrary.${what}Failed`, { reason });
     setBusy(true);
     call.then(
       (r) => {
@@ -57,11 +59,11 @@ export function useMotionLibrary({ character, onChanged }: { character: string; 
         if (r.ok) {
           refetch();
           onChanged();
-        } else toast(`${what}没有完成：${motionImportReason(r.reason, r.detail)}`, { severity: 'danger' });
+        } else toast(failed(motionImportReason(r.reason, r.detail)), { severity: 'danger' });
       },
       (e: unknown) => {
         setBusy(false);
-        toast(`${what}没有完成：${hostText(e)}`, { severity: 'danger' });
+        toast(failed(hostText(e)), { severity: 'danger' });
       },
     );
   };
@@ -69,8 +71,8 @@ export function useMotionLibrary({ character, onChanged }: { character: string; 
   return {
     character,
     byId,
-    rename: (id, title) => edit('改名', getBridge().character.renameMotion(character, id, title)),
-    remove: (id) => edit('删除', getBridge().character.removeMotion(character, id)),
+    rename: (id, title) => edit('rename', getBridge().character.renameMotion(character, id, title)),
+    remove: (id) => edit('remove', getBridge().character.removeMotion(character, id)),
     busy,
     error,
     refetch,

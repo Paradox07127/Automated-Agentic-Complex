@@ -1,38 +1,42 @@
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { formatDuration, formatRemaining, sortPending, type Approval, type Delivery, type PendingItem, type Question } from '../../domain';
+import i18next from '../../i18n';
 import { Btn, ErrBar } from '../../ui';
 import { DecisionBar } from '../approval';
+import { labelTable } from '../labelTable';
 import { RejectBox } from './RejectBox';
 import type { TaskAction } from './TaskDetail';
 import styles from './TaskNeeds.module.css';
 
 /** Delivery decision failure codes and their copy (deliveries.py:240-283, http.py:42-43,64). */
-export type DecideFailCode =
-  | 'task_not_reviewable'
-  | 'delivery_superseded'
-  | 'delivery_already_decided'
-  | 'delivery_scope_revoked'
-  | 'invalid_delivery_revision'
-  | 'delivery_version_changed'
-  | 'delivery_revoked'
-  | 'unknown_delivery'
-  | 'unknown_task'
-  | 'invalid_canonical_task'
-  | 'invalid_delivery_payload';
+const DECIDE_FAIL_CODES = [
+  'task_not_reviewable',
+  'delivery_superseded',
+  'delivery_already_decided',
+  'delivery_scope_revoked',
+  'invalid_delivery_revision',
+  'delivery_version_changed',
+  'delivery_revoked',
+  'unknown_delivery',
+  'unknown_task',
+  'invalid_canonical_task',
+  'invalid_delivery_payload',
+] as const;
+export type DecideFailCode = (typeof DECIDE_FAIL_CODES)[number];
 
-export const DECIDE_FAIL: Record<DecideFailCode, { text: string; next?: string; action?: TaskAction }> = {
-  task_not_reviewable: { text: '这项任务现在不能复核' },
-  delivery_superseded: { text: '已有更新的一版', next: '看最新版', action: { kind: 'open_latest' } },
-  delivery_already_decided: { text: '这一版已经处理过' },
-  delivery_scope_revoked: { text: '资料授权已撤销，无法接受当前版本', next: '前往设置 › 能力', action: { kind: 'open_settings', group: 'perm', item: 'scope' } },
-  invalid_delivery_revision: { text: '版本校验未通过', next: '查看最新版', action: { kind: 'open_latest' } },
-  delivery_version_changed: { text: '当前版本已在其他位置更新', next: '查看最新版', action: { kind: 'open_latest' } },
-  delivery_revoked: { text: '当前版本已撤回，无法操作' },
-  unknown_delivery: { text: '未找到该交付版本' },
-  unknown_task: { text: '未找到该任务' },
-  invalid_canonical_task: { text: '任务标识无效' },
-  invalid_delivery_payload: { text: '提交失败：请求内容不完整' },
+const DECIDE_NEXT: Partial<Record<DecideFailCode, { next: 'seeLatest' | 'viewLatest' | 'permSettings'; action: TaskAction }>> = {
+  delivery_superseded: { next: 'seeLatest', action: { kind: 'open_latest' } },
+  delivery_scope_revoked: { next: 'permSettings', action: { kind: 'open_settings', group: 'perm', item: 'scope' } },
+  invalid_delivery_revision: { next: 'viewLatest', action: { kind: 'open_latest' } },
+  delivery_version_changed: { next: 'viewLatest', action: { kind: 'open_latest' } },
 };
+
+export const DECIDE_FAIL: Record<DecideFailCode, { text: string; next?: string; action?: TaskAction }> = labelTable(DECIDE_FAIL_CODES, (code) => {
+  const then = DECIDE_NEXT[code];
+  const text = i18next.t(`features:task.decideFail.${code}`);
+  return then ? { text, next: i18next.t(`features:task.decideNext.${then.next}`), action: then.action } : { text };
+});
 
 export interface TaskNeedsProps {
   /** 等决定的那一版 */
@@ -51,6 +55,7 @@ export interface TaskNeedsProps {
 
 /** "需要你做的" block on top of the detail: review decision, or the approval / question shortcut. */
 export function TaskNeeds({ review, pending, now, kernelName, decideFail, busy, rejecting = false, onAction }: TaskNeedsProps) {
+  const { t } = useTranslation(['features', 'common']);
   const [rej, setRej] = useState(rejecting);
   const approvals = sortPending(pending.filter((p): p is Approval => p.kind === 'approval' && !p.resolved));
   const questions = pending.filter((p): p is Question => p.kind === 'question' && !p.resolved);
@@ -63,8 +68,8 @@ export function TaskNeeds({ review, pending, now, kernelName, decideFail, busy, 
         key="approval"
         kind="approval"
         title={first.title}
-        meta={`${approvals.length} 张 │ ${formatRemaining(first.seconds_left)}${danger > 0 ? ` │ 其中 ${danger} 张危险` : ''}`}
-        primary={{ label: '前往审批 →', onClick: () => onAction?.({ kind: 'open_pending', pendingId: first.id }) }}
+        meta={`${t('task.needs.approvalsMeta', { count: approvals.length, remaining: formatRemaining(first.seconds_left) })}${danger > 0 ? ` │ ${t('task.needs.dangerCount', { count: danger })}` : ''}`}
+        primary={{ label: t('task.needs.goApprove'), onClick: () => onAction?.({ kind: 'open_pending', pendingId: first.id }) }}
       />,
     );
   }
@@ -74,9 +79,9 @@ export function TaskNeeds({ review, pending, now, kernelName, decideFail, busy, 
         key={q.id}
         kind="question"
         title={q.title}
-        meta={`${formatRemaining(q.seconds_left)} │ 等了 ${formatDuration(now - q.since)}`}
+        meta={`${formatRemaining(q.seconds_left)} │ ${t('approval.wait.text', { duration: formatDuration(now - q.since) })}`}
         secondaryEmphasis={approvals.length > 0 || i > 0}
-        primary={{ label: '去回答 →', onClick: () => onAction?.({ kind: 'open_pending', pendingId: q.id }) }}
+        primary={{ label: t('task.needs.goAnswer'), onClick: () => onAction?.({ kind: 'open_pending', pendingId: q.id }) }}
       />,
     );
   });
@@ -87,21 +92,21 @@ export function TaskNeeds({ review, pending, now, kernelName, decideFail, busy, 
       <div key="review" className={styles.review}>
         <DecisionBar
           kind="review"
-          title={`复核 v${review.version}`}
+          title={t('task.needs.reviewTitle', { version: review.version })}
           meta={
             <>
-              {review.verification_source === 'auto' ? '✓ 已自动检查' : '▲ 未验证'}
+              {t(review.verification_source === 'auto' ? 'delivery.verify.auto' : 'shared.unverified')}
               {opened < review.artifacts.length && (
                 <>
-                  {' │ 产物 '}
-                  <span className="num">{opened}</span>/<span className="num">{review.artifacts.length}</span> 打开过
+                  {' │ '}
+                  <Trans t={t} i18nKey="delivery.list.opened" values={{ opened, total: review.artifacts.length }} components={{ num: <span className="num" /> }} />
                 </>
               )}
             </>
           }
           secondaryEmphasis={approvals.length > 0 || questions.length > 0}
-          primary={{ label: '接受这一版', loading: busy && !rej, onClick: () => onAction?.({ kind: 'accept', deliveryId: review.id }) }}
-          secondary={[{ label: rej ? '收起补充要求' : '驳回这一版…', onClick: () => setRej(!rej) }]}
+          primary={{ label: t('task.needs.accept'), loading: busy && !rej, onClick: () => onAction?.({ kind: 'accept', deliveryId: review.id }) }}
+          secondary={[{ label: t(rej ? 'task.needs.hideNote' : 'task.needs.rejectThis'), onClick: () => setRej(!rej) }]}
         />
         {fail && (
           <ErrBar
@@ -130,7 +135,7 @@ export function TaskNeeds({ review, pending, now, kernelName, decideFail, busy, 
   }
   if (blocks.length === 0) return null;
   return (
-    <section className={styles.root} aria-label="待处理">
+    <section className={styles.root} aria-label={t('common:status.pending')}>
       {blocks}
     </section>
   );

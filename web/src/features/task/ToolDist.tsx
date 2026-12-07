@@ -1,4 +1,6 @@
+import { useTranslation } from 'react-i18next';
 import { formatMs, type ToolItem } from '../../domain';
+import i18next from '../../i18n';
 import { BarList, type BarListRow } from '../../charts';
 import { InfoTip } from '../../ui';
 import { toolFamily } from './waterfall';
@@ -25,19 +27,20 @@ export function toolRows(tools: readonly ToolItem[], now: number): BarListRow[] 
     g.n += 1;
     by.set(k, g);
   }
-  return [...by.entries()].map(([k, g]) => ({ key: k, label: k, value: g.ms, readout: `${formatMs(g.ms)} │ ${g.n} 次` }));
+  return [...by.entries()].map(([k, g]) => ({ key: k, label: k, value: g.ms, readout: `${formatMs(g.ms)} │ ${i18next.t('features:task.tools.calls', { count: g.n })}` }));
 }
 
 export function ToolDist({ tools, now, selected = null, onPick }: ToolDistProps) {
+  const { t } = useTranslation('features');
   return (
     <div data-stub="ToolDist" className={styles.root}>
       {tools.length === 0 ? (
-        <p className={styles.note}>没有调用工具。</p>
+        <p className={styles.note}>{t('task.tools.none')}</p>
       ) : (
-        <BarList rows={toolRows(tools, now)} label="工具耗时" top={6} otherReadout={formatMs} selected={selected} onPick={(k) => onPick?.(k === selected ? null : k)} />
+        <BarList rows={toolRows(tools, now)} label={t('task.tools.label')} top={6} otherReadout={formatMs} selected={selected} onPick={(k) => onPick?.(k === selected ? null : k)} />
       )}
       <p className={styles.note}>
-        <InfoTip>点击某个工具后，上方瀑布图仅高亮该工具的调用刻度</InfoTip>
+        <InfoTip>{t('task.tools.tip')}</InfoTip>
       </p>
     </div>
   );

@@ -1,0 +1,666 @@
+{
+  "shared": {
+    "moreActions": "その他の操作",
+    "moreActionsFor": "その他の操作：{{name}}",
+    "unverified": "▲ 未検証",
+    "listSep": "、",
+    "clauseSep": "；"
+  },
+  "approval": {
+    "session": "セッション",
+    "cardLabel": "承認：{{title}}",
+    "titleFallback": "この操作には承認が必要です",
+    "harnessOrigin": "{{agent}} │ 承認リクエスト",
+    "notRun": "この呼び出しは実行されませんでした",
+    "later": "後で",
+    "cancelRequest": "このリクエストをキャンセル",
+    "callKindLine": "種類：{{kind}}",
+    "callKind": {
+      "read": "読み取り",
+      "edit": "編集",
+      "delete": "削除",
+      "move": "移動",
+      "search": "検索",
+      "execute": "実行",
+      "think": "思考",
+      "fetch": "アクセス",
+      "switch_mode": "モード切り替え",
+      "other": "その他"
+    },
+    "argLine": "{{key}}：{{value}}",
+    "expired": {
+      "dispatch": "タスクは送られず、何も始まっていません",
+      "own": "この呼び出しは実行されず、セッションは「拒否」として続きます",
+      "hook": "このツール呼び出しは「未承認」として扱われ、{{agent}} はこのステップで止まり、ターミナルでの対応を待ちます"
+    },
+    "scope": {
+      "allEdits": "今後は確認しません：このセッションでのワークスペース内のすべての編集と mkdir/touch/rm/rmdir/mv/cp/sed",
+      "allEditsAnd": "今後は確認しません：このセッションでのワークスペース内のすべての編集と mkdir/touch/rm/rmdir/mv/cp/sed；ほかに {{detail}}",
+      "sameFiles": "今後は確認しません：{{files}} への変更",
+      "other": "今後は確認しません：{{detail}}"
+    },
+    "cwdFrom": {
+      "explicit": "指定されたフォルダー",
+      "focusSession": "フォーカス中のセッション {{session}}（{{state}}）から",
+      "project": "プロジェクト {{project}} から特定",
+      "cwd": "オペレーターが指定したフォルダー",
+      "focus": "フォーカス中のセッションから",
+      "workspace": "既定のワークスペース"
+    },
+    "dangerRule": {
+      "sudo": "管理者として実行",
+      "pipe_to_shell": "ダウンロードした内容をそのままターミナルで実行",
+      "rm_recursive": "強制的に再帰削除",
+      "recursive_permissions": "権限や所有者を再帰的に変更",
+      "disk": "ディスクへ直接書き込み・消去",
+      "find_delete": "ファイルを一括検索して削除",
+      "git_force_push": "Git ブランチを強制プッシュ",
+      "git_discard": "未コミットの Git 変更を破棄",
+      "sensitive_path": "システム・鍵・設定ファイルを変更"
+    },
+    "dangerRuleGeneric": "危険ルールに該当",
+    "ruleLine": "危険ルールに該当：{{rule}}",
+    "confirmLeft": "（{{seconds}} 秒）",
+    "confirmApprove": "承認を確定",
+    "dir": "フォルダー",
+    "noSession": "関連するセッションがありません",
+    "openSessionTip": "このセッションを開く",
+    "sessionLink": "セッション ↗",
+    "noTurn": "この承認は会話ターンに記録されていません",
+    "openTurnTip": "診断の会話ターンでこのターンを開く",
+    "timelineLink": "タイムライン ↗",
+    "scopeCheck": "このセッションでは同様の操作をすべて許可",
+    "dispatchTo": "依頼先",
+    "utterance": "発言",
+    "runMode": "実行モード",
+    "mode": {
+      "read_only": "読み取り専用",
+      "workspace_write": "ワークスペースを変更可"
+    },
+    "dangerSuffix": "（危険な操作）",
+    "hoverNoPause": "ホバーしてもカウントダウンは止まりません",
+    "mouseOnly": "危険な操作はマウスで「{{action}}」をクリックしてください",
+    "bar": {
+      "withReasonLabel": "理由を添えて{{action}}",
+      "addReason": "理由を添える",
+      "reasonLabel": "{{action}}の理由",
+      "reasonPlaceholder": "理由をひと言（Return で送信、esc で閉じる）"
+    },
+    "receipt": {
+      "approved": "承認済み",
+      "denied": "拒否済み",
+      "expired": "タイムアウト │ リクエストは無効です",
+      "failed": "決定を届けられませんでした",
+      "elsewhere": "別の場所で処理済み",
+      "expiredHook": "タイムアウト │ ターミナルに戻しました",
+      "consequence": "結果：{{note}}",
+      "elsewhereNote": "このリクエストは別の場所で処理済みです。操作は不要です",
+      "goTerminal": "ターミナルへ ↗"
+    },
+    "question": {
+      "noLimit": "期限なし │",
+      "answered": "✓ 回答済み",
+      "options": "選択肢",
+      "optionsFor": "選択肢：{{question}}",
+      "writeAnswer": "回答を書く",
+      "writeAnswerFor": "回答を書く：{{question}}",
+      "placeholder": "または回答を直接入力…（⏎ で送信、⇧⏎ で改行）",
+      "needAnswer": "選択肢を選ぶか回答を書いてください",
+      "submit": "回答を送信",
+      "cancel": "リクエストをキャンセル"
+    },
+    "cmdTruncated": "▲ コマンドは途中までです：元は <num>{{length}}</num> 文字で、上の部分だけが届きました",
+    "diff": {
+      "title": "差分プレビュー",
+      "content": "内容プレビュー"
+    },
+    "wait": {
+      "label": "{{duration}} 待機中、{{level}}/3",
+      "text": "{{duration}} 待機"
+    }
+  },
+  "delivery": {
+    "artifacts": "成果物",
+    "accepted": "受け入れ済み",
+    "rejected": "差し戻し済み",
+    "title": "納品 v{{version}}",
+    "chain": {
+      "label": "納品状況",
+      "steps": {
+        "produced": "作成",
+        "presented": "届け済み",
+        "viewed": "詳細確認",
+        "decided": "決定"
+      },
+      "tips": {
+        "produced": "オペレーターが成果物を書き出しました",
+        "presented": "納品が初めて画面に表示されました",
+        "viewed": "タスク詳細かドロワーを開きました（成果物を開いたとは限りません）",
+        "decided": "受け入れまたは差し戻し"
+      },
+      "decidedAt": "{{verdict}} {{time}}",
+      "notReached": "未到達",
+      "waiting": "{{duration}} 待機中"
+    },
+    "verify": {
+      "auto": "✓ 自動チェック済み",
+      "failed": "▲ チェックまたは実行に失敗",
+      "autoTip": "納品前に自動チェックを通過しました",
+      "failedTip": "実行または成果物チェックに失敗しました。引き続き修正が必要です",
+      "manualTip": "自動チェックをまだ通過していません。結果を確認してから決めてください"
+    },
+    "selfcheck": {
+      "passed": "チェック通過",
+      "failed": "チェック失敗",
+      "attempted": "セルフチェック済み",
+      "attemptedNoResult": "セルフチェック済み、結果は未記録",
+      "notChecked": "セルフチェックなし",
+      "passedLabel": "{{n}}/{{total}} 件の成果物がチェック通過",
+      "attemptedLabel": "{{n}}/{{total}} 件の成果物をセルフチェック"
+    },
+    "check": {
+      "artifact_current": "ファイルの内容が変わりました",
+      "nonempty": "ファイルが空です",
+      "input_current": "参照元が変わったか使えません",
+      "artifact_input_current": "成果物の参照元が変わりました",
+      "source_authorized": "参照元が未許可か未読み取りです",
+      "source_provenance": "成果物に必要な出典記録がありません",
+      "source_reference": "本文に必要な引用がありません",
+      "required_section": "必要な章がありません",
+      "json_parse": "JSON の形式エラー",
+      "csv_required": "CSV ファイルが必要です",
+      "csv_shape": "CSV の行・列の形式エラー",
+      "required_column": "必要な列がありません",
+      "row_count": "データ行数が合いません",
+      "numeric_column": "数値の形式エラー",
+      "calculation": "計算結果が合いません",
+      "scope_revoked": "資料へのアクセス許可が取り消されました",
+      "scope_expired": "資料へのアクセス許可が期限切れです",
+      "scope_changed": "許可したフォルダーが変わりました"
+    },
+    "checkFailed": "チェック不合格",
+    "checkWithField": "{{check}}（{{field}}）",
+    "checkLine": "{{name}}：{{problems}}",
+    "checksFailedLabel": "成果物チェック失敗",
+    "checksFailed": "成果物がチェックを通過しませんでした。要望を追加して修正を続けてください。",
+    "list": {
+      "reveal": "Finder で表示",
+      "copyPath": "パスをコピー",
+      "opened": "成果物 <num>{{opened}}</num>/<num>{{total}}</num> 件を開きました",
+      "tableLabel": "成果物（Return で開く）",
+      "colName": "名前",
+      "colSeen": "確認済み",
+      "colActions": "操作",
+      "seen": "確認済み"
+    },
+    "state": {
+      "accepted": "受け入れ済み",
+      "rejected": "差し戻し済み",
+      "produced": "作成済み │ 決定待ち",
+      "presented": "届け済み │ 決定待ち"
+    },
+    "redacted": "この版は取り下げられ、内容は表示されません",
+    "versions": {
+      "label": "バージョン",
+      "undecided": "決定待ち"
+    }
+  },
+  "kernel": {
+    "label": "{{name}} の準備状況",
+    "steps": {
+      "installed": "インストール済み",
+      "entry": "入口使用可",
+      "signedIn": "ログイン済み"
+    },
+    "builtinSdk": "内蔵 SDK",
+    "detected": "検出済み",
+    "notDetected": "未検出",
+    "noLogin": "ログイン不要",
+    "signedIn": "ログイン済み",
+    "notSignedIn": "未ログイン",
+    "unreachable": "未到達",
+    "reason": {
+      "notInstalled": "実行ファイルが見つかりません。インストール後に「再検出」をクリックしてください",
+      "noEntry": "AIエンジンの入口が使えません。CLI ツールを更新してから「再検出」をクリックしてください",
+      "noLoginCommand": "自動ログインのコマンドがありません。ツールの説明に従ってログインしてから「再検出」をクリックしてください"
+    },
+    "runLead": "ターミナルで実行",
+    "runInTerminal": "ターミナルで実行",
+    "recheck": "再検出",
+    "switchTo": "{{name}} に切り替え"
+  },
+  "plan": {
+    "waiting": "計画を待っています",
+    "endedNoPlan": "実行終了 │ 保存された計画なし",
+    "runningNoPlan": "実行中 │ 計画はまだありません",
+    "stepsLabel": "計画のステップ",
+    "steps": "ステップ",
+    "saved": "保存された計画",
+    "savedComplete": "保存された計画 │ すべて完了",
+    "current": "現在：{{step}}",
+    "openInTask": "タスクで開く │ 実行タイムライン ↗"
+  },
+  "task": {
+    "source": {
+      "role": "オペレータータスク",
+      "code": "エージェントセッション",
+      "ext": "外部セッション"
+    },
+    "status": {
+      "canceledAt": "キャンセル済み │ {{time}}",
+      "awaitingApprovals_other": "承認待ち │ {{count}} 件",
+      "awaitingReview": "レビュー待ち"
+    },
+    "phase": {
+      "prepare": "準備",
+      "execute": "実行",
+      "verify": "検証",
+      "awaiting": "未対応",
+      "suspended": "バックグラウンドで保留",
+      "end": "終了"
+    },
+    "run": {
+      "nth": "{{n}} 回目",
+      "rejectedMark": "v{{version}} 差し戻し",
+      "stepsUnavailable": "実行ステップの詳細は利用できません",
+      "queued": "未開始 │ 待機列",
+      "noSteps": "ステップの記録はまだありません",
+      "groupLabel": "実行タイムライン（←/→ で区間を移動）",
+      "summary": "実行 <num>{{runs}}</num> 回 │ ツール <num>{{tools}}</num> 回 │ 最長：{{phase}} <num>{{duration}}</num>",
+      "gensLabel": "実行回",
+      "hint": "←/→ 区間を切り替え",
+      "notStarted": "まだ実行されていません",
+      "label": "実行タイムライン",
+      "now": "現在",
+      "toolCalls_other": "ツール <num>{{count}}</num> 回",
+      "failedHere": "■ この区間で失敗"
+    },
+    "decideFail": {
+      "task_not_reviewable": "このタスクは今レビューできません",
+      "delivery_superseded": "新しい版があります",
+      "delivery_already_decided": "この版は処理済みです",
+      "delivery_scope_revoked": "資料へのアクセス許可が取り消されたため、この版は受け入れできません",
+      "invalid_delivery_revision": "バージョンの確認に失敗しました",
+      "delivery_version_changed": "この版は別の場所で更新されました",
+      "delivery_revoked": "この版は取り下げられたため操作できません",
+      "unknown_delivery": "納品の版が見つかりません",
+      "unknown_task": "タスクが見つかりません",
+      "invalid_canonical_task": "タスク ID が無効です",
+      "invalid_delivery_payload": "送信に失敗しました：リクエストの内容が不完全です"
+    },
+    "decideNext": {
+      "seeLatest": "最新版へ",
+      "viewLatest": "最新版を確認",
+      "permSettings": "設定 › 機能へ"
+    },
+    "needs": {
+      "approvalsMeta_other": "{{count}} 件 │ {{remaining}}",
+      "dangerCount_other": "うち危険 {{count}} 件",
+      "goApprove": "承認へ →",
+      "goAnswer": "回答へ →",
+      "reviewTitle": "レビュー v{{version}}",
+      "accept": "この版を受け入れ",
+      "hideNote": "要望を閉じる",
+      "rejectThis": "この版を差し戻し…"
+    },
+    "sections": {
+      "steps": "ステップ",
+      "tools": "ツール",
+      "files": "ファイル",
+      "filesCap": "読み取り・書き込み・変更したファイル",
+      "sessionControl": "セッション操作",
+      "liveInTerminal": "リアルタイム出力はターミナルで確認",
+      "sendPlaceholder": "このエージェントセッションに追加の指示を送る…",
+      "sendLabel": "エージェントセッションに指示を送る",
+      "sendEmpty": "送る内容を先に入力してください",
+      "send": "送信",
+      "dir": "フォルダー",
+      "runs": "実行",
+      "runCount_other": "<num>{{count}}</num> 回",
+      "viewTurns": "会話ターンを確認",
+      "queued": "待機列",
+      "queuedNote": "フォアグラウンドのタスクが終わると開始します",
+      "interrupted": "中断",
+      "interruptedNote": "タスクは中断されました（{{time}}）。自動では再実行されません。"
+    },
+    "noSession": "関連するセッションが見つかりません",
+    "jumpTerminal": "ターミナルへ",
+    "drawer": {
+      "label": "タスク │ {{title}}",
+      "close": "タスクのドロワーを閉じる",
+      "fromChat": "この会話から",
+      "status": "状態",
+      "version": "バージョン",
+      "stoppedNote": "書き出した成果物は残ります。この版はもう受け入れも差し戻しもできません。",
+      "collapse": "閉じる",
+      "reject": "差し戻し…",
+      "versionAccepted": "✓ この版は受け入れ済み",
+      "versionRejected": "✓ この版は差し戻し済み",
+      "jobRunning": "バックグラウンドのタスクを実行中です。終わったら要望を追加できます。",
+      "openInTask": "タスクで開く"
+    },
+    "detail": {
+      "startedAt": "{{time}} 開始",
+      "took": "所要 {{duration}}",
+      "elapsed": "経過 {{duration}}",
+      "runPending": "実行は未対応",
+      "canContinue": "作成済みの成果物は残ります。下で指示を追加して続けられます。",
+      "extNote": "外部セッションはこのアプリが依頼したものではないため、状態のみ表示し、実行タイムラインはありません。"
+    },
+    "stop": {
+      "action": "タスクを停止",
+      "keep": "停止しない",
+      "titleOne": "「{{title}}」を停止しますか？",
+      "titleMany_other": "選択した {{count}} 件のタスクを停止しますか？",
+      "body": "実行中のステップは中断されます。{{after}}外部セッションには影響しません。",
+      "after": {
+        "all": "作成済みの成果物は残り、あとでタスク詳細から「続ける」ことができます。",
+        "none": "作成済みの成果物は残りますが、停止後は再開できません。",
+        "some": "作成済みの成果物は残ります。オペレータータスクはあとで「続ける」ことができ、それ以外は停止後に再開できません。"
+      },
+      "notStopped": {
+        "needsReview": "このタスクはレビュー待ちのため停止できません",
+        "ended": "このタスクはすでに終了しています",
+        "changed": "バックグラウンドサービスがこのタスクを停止できませんでした：状態が変わったため、更新して確認してください"
+      }
+    },
+    "reject": {
+      "noteReject": "要望（差し戻し後、オペレーターはこれをもとに続けます。このカードのみ）",
+      "noteContinue": "要望（このカードのみ）",
+      "placeholderReject": "例：集計表を作者ごとに列を分ける",
+      "placeholderContinue": "例：金額は小数点以下2桁にする",
+      "useKernel": "選択中のAIエンジンを使う",
+      "useKernelNamed": "選択中のAIエンジンを使う（{{name}}）",
+      "noteEmpty": "先に要望を書いてください",
+      "submit": "差し戻して続ける"
+    },
+    "files": {
+      "op": {
+        "write": "新規",
+        "modify": "変更"
+      },
+      "empty": "この実行ではファイルを書き込んでいません",
+      "barLabel": "追加 {{added}} 行、削除 {{removed}} 行"
+    },
+    "tools": {
+      "calls_other": "{{count}} 回",
+      "none": "ツールは呼び出されていません。",
+      "label": "ツールの所要時間",
+      "tip": "ツールをクリックすると、上のタイムラインでそのツールの呼び出しだけが強調されます"
+    }
+  },
+  "trace": {
+    "raw": "原文",
+    "wrap": "折り返し",
+    "copied": "コピー済み",
+    "lines_other": "<num>{{n}}</num> 行",
+    "chars_other": "<num>{{n}}</num> 文字"
+  },
+  "character": {
+    "quoted": "「{{names}}」",
+    "quoteJoin": "」「",
+    "notSupported": "このバージョンではまだ対応していません",
+    "rendererNoResponse": "オペレーターの描画プロセスが応答しません",
+    "cause": {
+      "session_done": "会話が終わったところ",
+      "dispatch_done": "依頼したタスクが完了",
+      "dispatch_failed": "依頼したタスクが未完了",
+      "task_verified": "タスクが検証を通過",
+      "task_failed": "タスクの実行に失敗",
+      "session_error": "会話で問題が発生",
+      "user_spoke": "あなたと会話",
+      "feedback_useful": "あなたが「役立った」と評価",
+      "short_walk": "少し歩いた",
+      "climb_window_top": "ウィンドウの上に登った",
+      "line": "ひと言話した"
+    },
+    "causeShort": {
+      "session_done": "会話終了",
+      "dispatch_done": "タスク完了",
+      "dispatch_failed": "依頼失敗",
+      "task_verified": "チェック通過",
+      "task_failed": "タスクエラー",
+      "session_error": "会話エラー",
+      "user_spoke": "会話",
+      "feedback_useful": "役立った",
+      "short_walk": "歩く",
+      "climb_window_top": "窓の上へ",
+      "line": "発言"
+    },
+    "doing": {
+      "sit": "座って待機",
+      "observe": "画面を観察",
+      "idle": "待機",
+      "short_walk": "少し移動",
+      "hold_window_edge": "窓辺にもたれる",
+      "climb_window_top": "窓の上に座る",
+      "relax": "リラックス",
+      "think": "思考中",
+      "wait": "待機中",
+      "sleep": "休眠"
+    },
+    "state": {
+      "energy": {
+        "lively": "元気",
+        "okay": "普通",
+        "sleepy": "疲れ気味",
+        "very_sleepy": "とても疲れている"
+      },
+      "mood": {
+        "good": "良好",
+        "low": "落ち込み",
+        "steady": "安定"
+      },
+      "engagement": {
+        "absorbed": "集中",
+        "some": "ふつう",
+        "idle": "待機"
+      }
+    },
+    "section": {
+      "talk": {
+        "name": "会話",
+        "note": "音声や会話の間にランダムで再生"
+      },
+      "react": {
+        "name": "リアクション",
+        "note": "イベントで再生"
+      },
+      "idle": {
+        "name": "待機",
+        "note": "待機中に順番に再生"
+      },
+      "move": {
+        "name": "移動とポーズ",
+        "note": "全画面レイヤーで移動"
+      },
+      "touch": {
+        "name": "触れ合い",
+        "note": "カーソル操作で再生"
+      },
+      "battle": {
+        "name": "モーション披露",
+        "note": "待機中にときどき披露"
+      }
+    },
+    "behavior": {
+      "idle": "待機",
+      "relax": "リラックス",
+      "fidget": "小さな仕草",
+      "think": "思考",
+      "wait": "待つ",
+      "react": "リアクション",
+      "yawn": "あくび",
+      "sleep": "眠る",
+      "fly": "空中アーツ",
+      "guard": "警戒"
+    },
+    "beatSource": {
+      "rules": "ルール",
+      "hard": "固定ルール"
+    },
+    "motionImport": {
+      "too_many_actions": "モーション数が上限（128 件）に達しました",
+      "too_many_media": "モーション付属メディアが上限（128 件）に達しました",
+      "bad_vmd": "この VMD ファイルを読み込めません",
+      "too_long": "モーションの長さが上限の 360 秒を超えています",
+      "missing_bones": "現在のオペレーターのボーンはこの MMD モーションに対応していません",
+      "busy": "オペレーターの切り替え中か、別のインポートが進行中です。しばらくしてから再試行してください",
+      "validate_failed": "オペレーター描画プロセスの検証に失敗しました",
+      "unsupported_format": "このファイル形式には対応していません",
+      "bad_source": "元のファイルを読み込めません",
+      "no_animation": "ファイルに有効なモーションデータがありません",
+      "unmapped_skeleton": "標準の人型ボーン対応を認識できません",
+      "already_imported": "このモーションはインポート済みです",
+      "unknown_action": "モーションが見つかりません",
+      "not_imported": "このモーションはユーザーがインポートしたものではありません",
+      "bad_title": "名前は 1–64 文字にしてください",
+      "linked_motion": "関連するモーションのつなぎや参照があるため削除できません",
+      "outside_package": "オペレーターパックにパック外を指すパスがあるため、安全のため変更しませんでした",
+      "bad_zip": "アーカイブを読み込めないか、パスに安全上の問題があります",
+      "scan_gone": "認識結果が無効になりました。もう一度インポートしてください"
+    },
+    "mmdIgnored": {
+      "not_motion": "モーションでも音声でもないファイル",
+      "no_keys": "有効なキーフレームなし",
+      "bad_vmd": "このファイルを読み込めません"
+    },
+    "outfitImport": {
+      "unsupported_mod": "この MOD を認識できません：EFMI MOD でないか、このバージョンでまだ対応していない形式です。別の MOD にするか、今後のバージョンをお待ちください",
+      "merged_skeleton": "この MOD は統合スケルトン形式で、このバージョンではまだ対応していません。別の MOD にするか、今後のバージョンをお待ちください",
+      "unsafe_path": "MOD にフォルダー外を指すパスがあるため、安全のためインポートしませんでした。信頼できる入手元の MOD をお使いください",
+      "unmapped_component": "MOD に現在のオペレーターのモデルと合わないパーツがあり、別のオペレーター用かもしれません。対象のオペレーターを確認するか、別の MOD にしてください",
+      "bone_out_of_range": "MOD が現在のオペレーターのスケルトン外のボーンを参照しており、別のオペレーター用かもしれません。対象のオペレーターを確認するか、別の MOD にしてください",
+      "missing_channel": "MOD に現在のオペレーターのモデルに必要なデータがなく、ファイルが不完全かもしれません。再ダウンロードするか、別の MOD にしてください",
+      "texture_mismatch": "MOD のテクスチャに対応するモデルパーツを特定できません。別の MOD にするか、今後のバージョンをお待ちください",
+      "nothing_to_import": "この MOD は現在のオペレーターのテクスチャやモデルを何も変えないため、見た目は変わりません。別の MOD にしてください",
+      "not_this_character": "この MOD は現在のオペレーター用ではありません。対応するオペレーターに切り替えてからインポートするか、別の MOD にしてください",
+      "unsupported_texture_format": "MOD にこのバージョンで未対応のテクスチャ形式があります。別の MOD にするか、今後のバージョンをお待ちください",
+      "unsupported_geometry": "MOD のモデル変更方法にこのバージョンはまだ対応していません。別の MOD にするか、今後のバージョンをお待ちください",
+      "geometry_invalid": "MOD のモデルファイルが破損しているか、データが不整合です。再ダウンロードするか、別の MOD にしてください",
+      "channel_unresolved": "このバージョンでは MOD のモデルデータを補完できません。別の MOD にするか、今後のバージョンをお待ちください",
+      "geometry_too_large": "MOD のモデルがインポート上限を超えています。より軽い MOD にしてください",
+      "ambiguous_ini": "MOD フォルダーに入口の .ini ファイルが複数あり、どれを使うか決められません。対象の .ini だけを残して再試行してください",
+      "absent_template_mesh": "MOD が置き換えようとしているメッシュが現在のオペレーターのモデルにありません。対象のオペレーターを確認するか、別の MOD にしてください",
+      "absent_template_submesh": "MOD が置き換えようとしているサブメッシュが現在のオペレーターのモデルにありません。対象のオペレーターを確認するか、別の MOD にしてください",
+      "index_format": "MOD のモデルのインデックス形式にこのバージョンはまだ対応していません。別の MOD にするか、今後のバージョンをお待ちください",
+      "unknown_bone": "MOD が現在のオペレーターにないボーンを参照しており、別のオペレーター用かもしれません。対象のオペレーターを確認するか、別の MOD にしてください",
+      "duplicate_bone": "MOD が追加するボーンの名前がオペレーターの既存ボーンと重なっており、このバージョンではまだ扱えません。別の MOD にするか、今後のバージョンをお待ちください",
+      "duplicate_submesh": "MOD に同じモデル部分を置き換える設定が 2 つあり、優先度を決められません。別の MOD にするか、今後のバージョンをお待ちください",
+      "graph_store_missing": "アプリのインポート部品が不完全です。アプリを再インストールするか、アップデートをお待ちください",
+      "skin_matrices_layout": "現在のオペレーターのボーンデータ配置がこの MOD のモデルにまだ対応していません。今後のバージョンをお待ちください",
+      "channel_size": "MOD のモデルデータの長さが想定と異なり、ファイルが破損しているかもしれません。再ダウンロードするか、別の MOD にしてください",
+      "texture_size": "MOD のテクスチャファイルのサイズが異常で、破損しているかもしれません。再ダウンロードするか、別の MOD にしてください",
+      "buffer_size": "MOD のモデルバッファファイルのサイズが異常で、破損しているかもしれません。再ダウンロードするか、別の MOD にしてください",
+      "mod_too_large": "MOD ファイルがインポート上限を超えています。より小さい MOD にしてください",
+      "duplicate_appearance": "この MOD はインポート済みで、外見の一覧にすでにあります",
+      "invalid_mapping": "指定したパーツ対応ファイルを読み込めません。ファイルを確認するか、指定を外して再インポートしてください",
+      "invalid_slot_hints": "内蔵のテクスチャスロット対応表が破損しています。アプリを再インストールするか、アップデートをお待ちください",
+      "invalid_lod1_bones": "内蔵のボーン対応表が破損しています。アプリを再インストールするか、アップデートをお待ちください",
+      "invalid_mod_settings": "MOD のスイッチから作った設定表が検証を通らず、オペレーターは変更されていません。別の MOD にするか、今後のバージョンをお待ちください",
+      "busy": "別の外見のインポートがまだ終わっていません。しばらくしてから再試行してください",
+      "validate_failed": "インポート結果がオペレーター描画プロセスの検証を通らず、オペレーターは変更されていません。別の MOD にするか、今後のバージョンをお待ちください",
+      "not_imported": "この外見はユーザーがインポートしたものではありません"
+    },
+    "outfitImportUnknown": "インポーターがこのバージョンでまだ対応していないエラーコードを返しました。別の MOD にするか、今後のバージョンをお待ちください",
+    "outfitImportNamed": {
+      "unmapped_component": "MOD の「{{name}}」が現在のオペレーターのモデルと合わず、別のオペレーター用かもしれません。対象のオペレーターを確認するか、別の MOD にしてください",
+      "texture_mismatch": "MOD のテクスチャ「{{name}}」に対応するモデルパーツを特定できません。別の MOD にするか、今後のバージョンをお待ちください"
+    },
+    "outfitGeometry": {
+      "custom_shader_output": "MOD の「{{name}}」はカスタムシェーダーでモデルを生成しており、このバージョンではまだ対応していません。別の MOD にするか、今後のバージョンをお待ちください",
+      "shapekey_default": "MOD が既定でシェイプキーを有効にしており、このバージョンではまだ対応していません。別の MOD にするか、今後のバージョンをお待ちください",
+      "stream_only": "MOD の「{{name}}」はモデルデータの一部ストリームだけを変更しており、このバージョンではまだ対応していません。別の MOD にするか、今後のバージョンをお待ちください",
+      "buffer_layout": "MOD の「{{name}}」のモデルデータ配置にはまだ対応していません。別の MOD にするか、今後のバージョンをお待ちください",
+      "no_draw": "MOD の「{{name}}」は既定でモデルを描画せず、このバージョンではまだ対応していません。別の MOD にするか、今後のバージョンをお待ちください",
+      "submesh": "MOD の「{{name}}」が現在のオペレーターのモデルのどこを置き換えるか特定できません。別の MOD にするか、今後のバージョンをお待ちください",
+      "bone_unresolved": "MOD のボーンが現在のオペレーターのスケルトンと合わず、別のオペレーター用かもしれません。対象のオペレーターを確認するか、別の MOD にしてください",
+      "buffer_size": "MOD のモデルファイル「{{name}}」のサイズが異常で、ダウンロードが不完全かもしれません。再ダウンロードするか、別の MOD にしてください",
+      "index_range": "MOD の「{{name}}」のモデルインデックスが範囲外で、ファイルが破損しているかもしれません。再ダウンロードするか、別の MOD にしてください",
+      "stream_count": "MOD の「{{name}}」の複数のモデルデータの長さが合わず、ファイルが破損しているかもしれません。再ダウンロードするか、別の MOD にしてください"
+    },
+    "outfitWarning": {
+      "texture_unbound": "テクスチャ「{{name}}」に対応するパーツがなく、適用されていません",
+      "texture_guessed": "テクスチャ「{{file}}」にスロットの指定がないため、形式から「{{slot}}」に配置しました。見た目を確認してください",
+      "texture_unsupported": "テクスチャ「{{name}}」の形式は未対応のため、適用されていません",
+      "external_namespace": "テクスチャ「{{name}}」は別の MOD のパーツに依存しており対応できないため、適用されていません",
+      "needs_mips": "テクスチャ「{{name}}」にミップマップ（Mipmaps）がなく、遠景がぼやけることがあります",
+      "format_tag": "テクスチャ「{{name}}」のファイル名の形式表記が実際と異なるため、実際の形式で読み込みました",
+      "geometry_not_applied": "MOD による「{{name}}」のモデル変更は適用されていません",
+      "stale_hash": "MOD の「{{name}}」は旧版のパーツ識別子を指しています。ここでは適用されていますが、元のゲームでは反映されません",
+      "stream_only_ignored": "MOD の「{{name}}」はモデルデータの一部ストリームだけを変更しており、適用されていません",
+      "shader_patch_ignored": "MOD の「{{name}}」はゲームのシェーダーを変更しており、適用されていません",
+      "shader_patch_ignored_files": "MOD の「{{name}}」はゲームのシェーダーを変更しており、適用されていません。専用テクスチャ{{files}}も適用されていません",
+      "custom_shader_ignored": "MOD の「{{name}}」のカスタムシェーダー効果は適用されていません",
+      "shader_textures_ignored": "MOD のカスタムシェーダー専用のテクスチャ{{files}}は適用されていません",
+      "shapekey_ignored": "MOD のシェイプキーは適用されていません",
+      "morph_ignored": "MOD の変形効果は適用されていません",
+      "weights_renormalized": "MOD モデルのボーンウェイトの合計が異常だったため、比率に合わせて正規化しました",
+      "zero_weights_fixed": "MOD モデルの一部の頂点にボーンウェイトがなかったため、自動で補いました",
+      "file_missing": "MOD が参照するファイル「{{name}}」が存在しないため、スキップしました",
+      "bones_appended": "MOD が「{{name}}」にボーンを追加しました",
+      "normals_recomputed": "MOD モデルの法線を再計算しました。陰影が元の MOD とわずかに異なることがあります",
+      "outline_normals_recomputed": "MOD モデルのアウトライン法線を再計算しました。アウトラインが元の MOD とわずかに異なることがあります",
+      "color0_ignored": "MOD モデルの頂点カラーは適用されていません",
+      "setting_fixed": "このスイッチは MOD で固定されており、切り替えられません",
+      "variant_unplaced": "一部のテクスチャのバリエーションに対応するパーツがなく、インポートされていません",
+      "segment_unmappable": "一部のパーツが現在のオペレーターのモデルと合わず、インポートされていません",
+      "eff_target_absent": "MOD が置き換える対象「{{name}}」が現在のオペレーターにないため、適用されていません",
+      "eff_material_other": "MOD の「{{name}}」は別のパーツのマテリアルを参照しているため、元のテクスチャを残しました"
+    },
+    "playRefused": {
+      "not_playable": "このモーションは単独で再生できません",
+      "missing": "このモーションは必要なリソースが足りず、再生できません",
+      "unknown_action": "現在のオペレーターにはこのモーションがありません",
+      "wrong_character": "読み込まれているオペレーターがこのモーションと合いません",
+      "switching": "オペレーターを切り替え中です。完了後に再生できます",
+      "releasing": "オペレーターを切り替え中です。完了後に再生できます",
+      "busy": "オペレーターは今モーションを切り替えられません。しばらくしてから再試行してください",
+      "not_ready": "オペレーターのモーションを読み込み中です。しばらくしてから再試行してください",
+      "not_implemented": "このバージョンではリアルタイムプレビューにまだ対応していません"
+    },
+    "adjusted": {
+      "required": "必須のコアモーション",
+      "missing": "リソース不足",
+      "last_in_section": "区分ごとに少なくとも 1 つ残す必要があります"
+    },
+    "switchStage": {
+      "prepare": "アンロード",
+      "avatar": "リソース読み込み",
+      "commit": "準備完了"
+    },
+    "importStage": {
+      "read": "ファイル読み込み",
+      "sample": "キーフレーム補間",
+      "retarget": "ボーンのリターゲット",
+      "compose": "外見の合成",
+      "write": "オペレーターパック書き込み",
+      "validate": "検証",
+      "publish": "公開",
+      "reload": "オペレーター読み込み"
+    },
+    "importRun": {
+      "label": "インポートの進行状況",
+      "kind": "オペレーターをインポート"
+    },
+    "transport": {
+      "label": "プレーヤー",
+      "progress": "再生位置",
+      "dragging": "オペレーターがドラッグされています",
+      "failed": {
+        "pause": "一時停止できません：{{reason}}",
+        "resume": "再開できません：{{reason}}",
+        "seek": "移動できません：{{reason}}"
+      }
+    },
+    "motionEdit": {
+      "rename": "名前を変更",
+      "name": "モーション名",
+      "remove": "モーションを削除"
+    },
+    "motionLibrary": {
+      "renameFailed": "名前の変更が完了しませんでした：{{reason}}",
+      "removeFailed": "削除が完了しませんでした：{{reason}}"
+    }
+  }
+}

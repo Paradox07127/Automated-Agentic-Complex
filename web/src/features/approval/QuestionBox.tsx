@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CountdownRing } from '../../charts';
 import { type Question, type QuestionItem } from '../../domain';
 import { Btn, OptionRow, TextArea } from '../../ui';
@@ -34,6 +35,7 @@ type Draft = { selected: string | null; text: string };
 const answerOf = (d: Draft | undefined): string[] => [d?.selected ?? '', d?.text.trim() ?? ''].filter((x) => x.length > 0);
 
 export function QuestionBox({ question, now, compact, selected = null, text = '', onChange, onAnswer, onCancel, secondaryEmphasis }: QuestionBoxProps) {
+  const { t } = useTranslation('features');
   const items: QuestionItem[] = question.questions.length > 0 ? question.questions : [{ id: '', question: question.title, options: question.options.map((label) => ({ label })) }];
   const firstId = items[0]?.id ?? '';
   const [drafts, setDrafts] = useState<Record<string, Draft>>({ [firstId]: { selected, text } });
@@ -65,14 +67,14 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
       <div className={styles.head}>
         {!compact && <h3 className={styles.title}>{question.title}</h3>}
         <span className={styles.time}>
-          {question.seconds_left == null ? <span>不限时 │</span> : <CountdownRing secondsLeft={left} windowS={null} size="mini" onPaper={compact} />}
+          {question.seconds_left == null ? <span>{t('approval.question.noLimit')}</span> : <CountdownRing secondsLeft={left} windowS={null} size="mini" onPaper={compact} />}
           <WaitMeter since={question.since} now={now} onPaper={compact} />
         </span>
       </div>
       <p className={styles.source}>{question.source}</p>
       {question.resolved ? (
         <p className={styles.done} role="status">
-          ✓ 已回答
+          {t('approval.question.answered')}
         </p>
       ) : (
         <>
@@ -81,15 +83,15 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
             return (
               <div key={q.id} className={styles.item}>
                 {i > 0 && <h4 className={styles.title}>{q.question}</h4>}
-                <div className={styles.options} role="listbox" aria-label={items.length > 1 ? `选项：${q.question}` : '选项'}>
+                <div className={styles.options} role="listbox" aria-label={items.length > 1 ? t('approval.question.optionsFor', { question: q.question }) : t('approval.question.options')}>
                   {q.options.map((o) => (
                     <OptionRow key={o.label} label={o.description ? `${o.label} │ ${o.description}` : o.label} size={compact ? 'desk' : 'main'} selected={o.label === d.selected} onClick={() => update(q.id, { selected: o.label === d.selected ? null : o.label, text: d.text })} />
                   ))}
                 </div>
                 <TextArea
                   rows={compact ? 1 : 2}
-                  label={items.length > 1 ? `写下回答：${q.question}` : '写下回答'}
-                  placeholder="或者直接写你的回答…（⏎ 提交，⇧⏎ 换行）"
+                  label={items.length > 1 ? t('approval.question.writeAnswerFor', { question: q.question }) : t('approval.question.writeAnswer')}
+                  placeholder={t('approval.question.placeholder')}
                   value={d.text}
                   onChange={(text) => update(q.id, { selected: d.selected, text })}
                   onKeyDown={onKey}
@@ -100,12 +102,12 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
           {compact ? (
             // On the paper desk card the outer card already says what it waits for; keep one row of small buttons.
             <div className={styles.foot}>
-              <Btn variant="primary" size="sm" disabled={!canSubmit} disabledReason="选一个选项或写下回答" onClick={() => submit()}>
-                提交回答
+              <Btn variant="primary" size="sm" disabled={!canSubmit} disabledReason={t('approval.question.needAnswer')} onClick={() => submit()}>
+                {t('approval.question.submit')}
               </Btn>
               {onCancel && (
                 <Btn variant="text" size="sm" onClick={onCancel}>
-                  取消请求
+                  {t('approval.question.cancel')}
                 </Btn>
               )}
             </div>
@@ -114,8 +116,8 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
               inset
               secondaryEmphasis={secondaryEmphasis}
               kind="question"
-              primary={{ label: '提交回答', disabled: !canSubmit, disabledReason: '选一个选项或写下回答', onClick: () => submit() }}
-              secondary={onCancel ? [{ label: '取消请求', onClick: onCancel }] : []}
+              primary={{ label: t('approval.question.submit'), disabled: !canSubmit, disabledReason: t('approval.question.needAnswer'), onClick: () => submit() }}
+              secondary={onCancel ? [{ label: t('approval.question.cancel'), onClick: onCancel }] : []}
             />
           )}
         </>

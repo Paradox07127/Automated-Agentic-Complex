@@ -1,19 +1,15 @@
 import { useEffect, useState } from 'react';
 import { getBridge, type ImportState } from '../../bridge';
+import i18next from '../../i18n';
+import { labelTable } from '../labelTable';
 
-const STAGE: Record<string, string> = {
-  read: '读取文件',
-  sample: '插值关键帧',
-  retarget: '重定向骨骼',
-  compose: '合成外观',
-  write: '写入角色包',
-  validate: '校验',
-  publish: '发布',
-  reload: '载入角色',
-};
+const STAGE: Record<string, string> = labelTable(
+  ['read', 'sample', 'retarget', 'compose', 'write', 'validate', 'publish', 'reload'] as const,
+  (id) => i18next.t(`features:character.importStage.${id}`),
+);
 
 /** A progress stage in words; 准备中 before the first one. */
-export const importStageLabel = (stage: string | null) => (stage == null ? '准备中' : (STAGE[stage] ?? stage));
+export const importStageLabel = (stage: string | null) => (stage == null ? i18next.t('common:status.preparing') : (STAGE[stage] ?? stage));
 
 const IDLE: ImportState = { running: false, kind: null, title: null, stage: null, fraction: 0 };
 

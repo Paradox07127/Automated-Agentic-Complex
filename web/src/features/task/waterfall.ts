@@ -1,15 +1,9 @@
 // Run waterfall adapter: `/agent/tasks/{id}/steps` events plus tool items → Waterfall rows, ticks and marks.
 import type { Delivery, StageStatus, StepEvent, StepPhase, ToolItem } from '../../domain';
 import type { WaterfallProps, WaterfallRow } from '../../charts';
+import i18next from '../../i18n';
 
-export const PHASE_LABEL: Record<StepPhase, string> = {
-  prepare: '准备',
-  execute: '执行',
-  verify: '验证',
-  awaiting: '待处理',
-  suspended: '后台挂起',
-  end: '结束',
-};
+export const phaseLabel = (phase: StepPhase): string => i18next.t(`features:task.phase.${phase}`);
 
 /** One drawn segment, in time order across all generations. */
 export interface RunSegment {
@@ -64,11 +58,11 @@ export function buildLanes(steps: readonly StepEvent[], tools: readonly ToolItem
   const rows: WaterfallRow[] = gens.map((g, index) => ({
     id: `g${g}`,
     // Generation is an isolation token, not the task's display ordinal.
-    label: `第 ${index + 1} 次`,
+    label: i18next.t('features:task.run.nth', { n: index + 1 }),
     terminal: outcomeTerminal(generations.find((x) => x.generation === g)?.outcome),
     stages: segments
       .filter((s) => s.generation === g)
-      .map((s) => ({ name: `${PHASE_LABEL[s.phase]} │ ${s.name}`, start_ms: s.start - t0, duration_ms: s.end - s.start, status: s.status })),
+      .map((s) => ({ name: `${phaseLabel(s.phase)} │ ${s.name}`, start_ms: s.start - t0, duration_ms: s.end - s.start, status: s.status })),
   }));
   const ticks = tools.flatMap((it) => {
     const w = windows.find((x) => it.created_at >= x.start && it.created_at <= x.end) ?? windows.at(-1);
@@ -77,8 +71,8 @@ export function buildLanes(steps: readonly StepEvent[], tools: readonly ToolItem
   });
   const marks: RunLanes['marks'] = [];
   for (const d of deliveries) {
-    if (d.produced_at >= t0 && d.produced_at <= t1 && d.version > 1) marks.push({ atMs: d.produced_at - t0, label: `交付 v${d.version}` });
-    if (d.state === 'rejected' && d.decided_at != null && d.decided_at >= t0 && d.decided_at <= t1) marks.push({ atMs: d.decided_at - t0, label: `v${d.version} 已驳回` });
+    if (d.produced_at >= t0 && d.produced_at <= t1 && d.version > 1) marks.push({ atMs: d.produced_at - t0, label: i18next.t('features:delivery.title', { version: d.version }) });
+    if (d.state === 'rejected' && d.decided_at != null && d.decided_at >= t0 && d.decided_at <= t1) marks.push({ atMs: d.decided_at - t0, label: i18next.t('features:task.run.rejectedMark', { version: d.version }) });
   }
   const lastGen = generations.at(-1);
   const terminal = lastGen?.outcome === 'running' ? null : (lastGen?.outcome ?? null);

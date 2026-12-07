@@ -1,5 +1,6 @@
 import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { formatRemaining, type VisualStateKey } from '../../domain';
+import { useTranslation } from 'react-i18next';
+import type { VisualStateKey } from '../../domain';
 import { Btn, Menu, StatusTag, type MenuItem } from '../../ui';
 import styles from './DecisionBar.module.css';
 
@@ -53,6 +54,7 @@ const isActivation = (e: KeyboardEvent<HTMLElement>) => e.key === 'Enter' || e.k
 const onApprove = (e: KeyboardEvent<HTMLElement>) => !!(e.target as HTMLElement).closest('[data-approve]');
 
 export function DecisionBar({ kind, title, meta, dangerous, primary, secondary = [], more, onEscape, hint, inset, secondaryEmphasis }: DecisionBarProps) {
+  const { t } = useTranslation('features');
   const [blocked, setBlocked] = useState(false);
   // Which secondary action's reason field is open, by index: the actions are new objects on every render.
   const [reason, setReason] = useState<{ i: number; text: string } | null>(null);
@@ -95,7 +97,7 @@ export function DecisionBar({ kind, title, meta, dangerous, primary, secondary =
         {meta != null && <span className={styles.meta}>{meta}</span>}
       </div>
       <div className={styles.acts}>
-        {more && more.length > 0 && <Menu label="更多操作" icon="more" items={more} align="right" />}
+        {more && more.length > 0 && <Menu label={t('shared.moreActions')} icon="more" items={more} align="right" />}
         {secondary.slice(0, 2).map((a, i) => (
           // Index key: a toggling label must not remount the button and drop focus.
           <Fragment key={i}>
@@ -103,8 +105,8 @@ export function DecisionBar({ kind, title, meta, dangerous, primary, secondary =
               {a.label}
             </Btn>
             {a.withReason && (
-              <Btn variant="link" label={`${a.label}并附一句理由`} aria-expanded={reason?.i === i} disabled={a.disabled} disabledReason={a.disabledReason} onClick={() => setReason(reason?.i === i ? null : { i, text: '' })}>
-                附理由
+              <Btn variant="link" label={t('approval.bar.withReasonLabel', { action: a.label })} aria-expanded={reason?.i === i} disabled={a.disabled} disabledReason={a.disabledReason} onClick={() => setReason(reason?.i === i ? null : { i, text: '' })}>
+                {t('approval.bar.addReason')}
               </Btn>
             )}
           </Fragment>
@@ -127,8 +129,8 @@ export function DecisionBar({ kind, title, meta, dangerous, primary, secondary =
         <input
           className={styles.reason}
           type="text"
-          aria-label={`${secondary[reason.i]?.label ?? ''}理由`}
-          placeholder="一句理由，回车发出，esc 收起"
+          aria-label={t('approval.bar.reasonLabel', { action: secondary[reason.i]?.label ?? '' })}
+          placeholder={t('approval.bar.reasonPlaceholder')}
           maxLength={500}
           autoFocus
           value={reason.text}
@@ -138,27 +140,9 @@ export function DecisionBar({ kind, title, meta, dangerous, primary, secondary =
       )}
       {dangerous && (hint || blocked) && (
         <p className={styles.hint} role="alert">
-          危险操作只能用鼠标点击「{primary.label}」
+          {t('approval.mouseOnly', { action: primary.label })}
         </p>
       )}
     </div>
   );
 }
-
-export const DecisionBarDemos: Array<{ name: string; props: DecisionBarProps }> = [
-  { name: 'approval', props: { kind: 'approval', title: 'git push origin main', meta: formatRemaining(32), primary: { label: '批准', kbd: '⏎' }, secondary: [{ label: '拒绝', kbd: 'esc' }] } },
-  { name: 'danger', props: { kind: 'approval', title: 'rm -rf build/', meta: formatRemaining(18), dangerous: true, primary: { label: '批准' }, secondary: [{ label: '拒绝', kbd: 'esc' }] } },
-  { name: 'danger-hint', props: { kind: 'approval', title: 'rm -rf build/', dangerous: true, hint: true, primary: { label: '批准' }, secondary: [{ label: '拒绝', kbd: 'esc' }] } },
-  {
-    name: 'review',
-    props: {
-      kind: 'review',
-      title: '复核 v2',
-      meta: '未验证 │ 产物 0/2 已看',
-      primary: { label: '接受 v2' },
-      secondary: [{ label: '驳回…' }],
-      more: [{ kind: 'item', label: '复制路径' }],
-    },
-  },
-  { name: 'question', props: { kind: 'question', title: '周报要不要包含外部会话？', meta: '不限时 │ 等了 4 分', primary: { label: '回答' } } },
-];

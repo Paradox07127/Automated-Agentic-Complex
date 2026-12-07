@@ -1,0 +1,666 @@
+{
+  "shared": {
+    "moreActions": "更多操作",
+    "moreActionsFor": "更多操作：{{name}}",
+    "unverified": "▲ 未验证",
+    "listSep": "、",
+    "clauseSep": "；"
+  },
+  "approval": {
+    "session": "会话",
+    "cardLabel": "审批：{{title}}",
+    "titleFallback": "这一次操作需要审批",
+    "harnessOrigin": "{{agent}} │ 请求批准",
+    "notRun": "这次调用没有执行",
+    "later": "稍后",
+    "cancelRequest": "取消这个请求",
+    "callKindLine": "类型：{{kind}}",
+    "callKind": {
+      "read": "读取",
+      "edit": "编辑",
+      "delete": "删除",
+      "move": "移动",
+      "search": "搜索",
+      "execute": "执行",
+      "think": "思考",
+      "fetch": "访问",
+      "switch_mode": "切换模式",
+      "other": "其他"
+    },
+    "argLine": "{{key}}：{{value}}",
+    "expired": {
+      "dispatch": "任务没有派出，什么都没有开始",
+      "own": "这次调用没有执行，会话按「拒绝」继续",
+      "hook": "这次工具调用按「未批准」处理，{{agent}} 会停在这一步，待用户在终端处理"
+    },
+    "scope": {
+      "allEdits": "之后不再问：本会话在工作区里的所有编辑和 mkdir/touch/rm/rmdir/mv/cp/sed",
+      "allEditsAnd": "之后不再问：本会话在工作区里的所有编辑和 mkdir/touch/rm/rmdir/mv/cp/sed；另含 {{detail}}",
+      "sameFiles": "之后不再问：对 {{files}} 的改动",
+      "other": "之后不再问：{{detail}}"
+    },
+    "cwdFrom": {
+      "explicit": "指定的目录",
+      "focusSession": "取自焦点会话 {{session}}（{{state}}）",
+      "project": "按项目 {{project}} 找到",
+      "cwd": "角色给的目录",
+      "focus": "取自焦点会话",
+      "workspace": "默认工作区"
+    },
+    "dangerRule": {
+      "sudo": "以管理员身份运行",
+      "pipe_to_shell": "把下载的内容直接交给终端执行",
+      "rm_recursive": "强制递归删除",
+      "recursive_permissions": "递归修改权限或所有者",
+      "disk": "直接写入或抹掉磁盘",
+      "find_delete": "批量查找并删除文件",
+      "git_force_push": "强制推送 Git 分支",
+      "git_discard": "丢弃未提交的 Git 改动",
+      "sensitive_path": "改动系统、密钥或配置文件"
+    },
+    "dangerRuleGeneric": "命中危险规则",
+    "ruleLine": "命中危险规则：{{rule}}",
+    "confirmLeft": "（{{seconds}} 秒）",
+    "confirmApprove": "确认批准",
+    "dir": "目录",
+    "noSession": "没有会话关联",
+    "openSessionTip": "打开这个会话",
+    "sessionLink": "会话 ↗",
+    "noTurn": "这次审批没有记到对话轮次",
+    "openTurnTip": "在诊断的对话轮次里打开这一轮",
+    "timelineLink": "时间线 ↗",
+    "scopeCheck": "本会话都允许同类操作",
+    "dispatchTo": "派给",
+    "utterance": "原话",
+    "runMode": "运行模式",
+    "mode": {
+      "read_only": "只读",
+      "workspace_write": "可改工作区"
+    },
+    "dangerSuffix": "（危险操作）",
+    "hoverNoPause": "悬停不暂停倒计时",
+    "mouseOnly": "危险操作只能用鼠标点击「{{action}}」",
+    "bar": {
+      "withReasonLabel": "{{action}}并附一句理由",
+      "addReason": "附理由",
+      "reasonLabel": "{{action}}理由",
+      "reasonPlaceholder": "一句理由，回车发出，esc 收起"
+    },
+    "receipt": {
+      "approved": "已批准",
+      "denied": "已拒绝",
+      "expired": "已超时 │ 请求已失效",
+      "failed": "未能送达处理结果",
+      "elsewhere": "已在其他位置处理",
+      "expiredHook": "已超时 │ 已交回终端处理",
+      "consequence": "后果：{{note}}",
+      "elsewhereNote": "该请求已在其他位置处理，无需重复操作",
+      "goTerminal": "去终端 ↗"
+    },
+    "question": {
+      "noLimit": "不限时 │",
+      "answered": "✓ 已回答",
+      "options": "选项",
+      "optionsFor": "选项：{{question}}",
+      "writeAnswer": "写下回答",
+      "writeAnswerFor": "写下回答：{{question}}",
+      "placeholder": "或者直接写你的回答…（⏎ 提交，⇧⏎ 换行）",
+      "needAnswer": "选一个选项或写下回答",
+      "submit": "提交回答",
+      "cancel": "取消请求"
+    },
+    "cmdTruncated": "▲ 命令已截断：原长 <num>{{length}}</num> 字符，后台只传来上面这一段",
+    "diff": {
+      "title": "差异预览",
+      "content": "内容预览"
+    },
+    "wait": {
+      "label": "已等待 {{duration}}，{{level}}/3 格",
+      "text": "等了 {{duration}}"
+    }
+  },
+  "delivery": {
+    "artifacts": "产物",
+    "accepted": "已接受",
+    "rejected": "已驳回",
+    "title": "交付 v{{version}}",
+    "chain": {
+      "label": "交付状态",
+      "steps": {
+        "produced": "产出",
+        "presented": "送达",
+        "viewed": "看过详情",
+        "decided": "决定"
+      },
+      "tips": {
+        "produced": "角色写出产物",
+        "presented": "交付第一次出现在界面上",
+        "viewed": "你打开过任务详情或抽屉（不代表打开过产物）",
+        "decided": "接受或驳回"
+      },
+      "decidedAt": "{{verdict}} {{time}}",
+      "notReached": "未到达",
+      "waiting": "等待 {{duration}}"
+    },
+    "verify": {
+      "auto": "✓ 已自动检查",
+      "failed": "▲ 检查或执行失败",
+      "autoTip": "交付前已通过自动检查",
+      "failedTip": "执行或产物检查失败，需要继续修复",
+      "manualTip": "尚未通过自动检查，结果需用户查看后再决定"
+    },
+    "selfcheck": {
+      "passed": "检查通过",
+      "failed": "检查失败",
+      "attempted": "尝试自检",
+      "attemptedNoResult": "尝试自检，结果未记录",
+      "notChecked": "未自检",
+      "passedLabel": "{{n}}/{{total}} 个产物检查通过",
+      "attemptedLabel": "{{n}}/{{total}} 个产物尝试自检"
+    },
+    "check": {
+      "artifact_current": "文件内容已变化",
+      "nonempty": "文件为空",
+      "input_current": "来源已变化或不可用",
+      "artifact_input_current": "产物所用来源已变化",
+      "source_authorized": "来源未授权或未读取",
+      "source_provenance": "产物缺少要求的来源记录",
+      "source_reference": "缺少要求的正文引用",
+      "required_section": "缺少要求的章节",
+      "json_parse": "JSON 格式错误",
+      "csv_required": "要求 CSV 文件",
+      "csv_shape": "CSV 行列格式错误",
+      "required_column": "缺少要求的列",
+      "row_count": "数据行数不符",
+      "numeric_column": "数值格式错误",
+      "calculation": "计算结果不符",
+      "scope_revoked": "资料授权已撤销",
+      "scope_expired": "资料授权已过期",
+      "scope_changed": "授权目录已变化"
+    },
+    "checkFailed": "检查未通过",
+    "checkWithField": "{{check}}（{{field}}）",
+    "checkLine": "{{name}}：{{problems}}",
+    "checksFailedLabel": "产物检查失败",
+    "checksFailed": "产物检查未通过，请补充要求后继续修复。",
+    "list": {
+      "reveal": "在 Finder 中显示",
+      "copyPath": "复制路径",
+      "opened": "产物 <num>{{opened}}</num>/<num>{{total}}</num> 打开过",
+      "tableLabel": "产物，回车打开",
+      "colName": "名称",
+      "colSeen": "看过",
+      "colActions": "操作",
+      "seen": "看过"
+    },
+    "state": {
+      "accepted": "已接受",
+      "rejected": "已驳回",
+      "produced": "已产出 │ 待决定",
+      "presented": "已送达 │ 待决定"
+    },
+    "redacted": "这一版已撤回，内容不再显示",
+    "versions": {
+      "label": "版本链",
+      "undecided": "待决定"
+    }
+  },
+  "kernel": {
+    "label": "{{name}} 就绪状态",
+    "steps": {
+      "installed": "已安装",
+      "entry": "入口可用",
+      "signedIn": "已登录"
+    },
+    "builtinSdk": "内置 SDK",
+    "detected": "已检测",
+    "notDetected": "未检测到",
+    "noLogin": "无需登录",
+    "signedIn": "已登录",
+    "notSignedIn": "未登录",
+    "unreachable": "不可达",
+    "reason": {
+      "notInstalled": "未检测到可执行文件，安装后请点击「重新检测」",
+      "noEntry": "执行内核入口不可用，请更新 CLI 工具后点击「重新检测」",
+      "noLoginCommand": "无自动登录命令，请按工具文档完成登录后点击「重新检测」"
+    },
+    "runLead": "在终端执行",
+    "runInTerminal": "在终端运行",
+    "recheck": "重新检测",
+    "switchTo": "改用 {{name}}"
+  },
+  "plan": {
+    "waiting": "正在等计划",
+    "endedNoPlan": "运行已结束 │ 没有保存的计划",
+    "runningNoPlan": "已在运行 │ 还没有计划",
+    "stepsLabel": "计划步骤",
+    "steps": "步骤",
+    "saved": "已保存的计划",
+    "savedComplete": "已保存的计划 │ 已全部完成",
+    "current": "当前：{{step}}",
+    "openInTask": "在任务中打开 │ 看运行瀑布 ↗"
+  },
+  "task": {
+    "source": {
+      "role": "角色任务",
+      "code": "智能体会话",
+      "ext": "外部会话"
+    },
+    "status": {
+      "canceledAt": "已取消 │ {{time}}",
+      "awaitingApprovals_other": "待批准 │ {{count}} 张",
+      "awaitingReview": "待复核"
+    },
+    "phase": {
+      "prepare": "准备",
+      "execute": "执行",
+      "verify": "验证",
+      "awaiting": "待处理",
+      "suspended": "后台挂起",
+      "end": "结束"
+    },
+    "run": {
+      "nth": "第 {{n}} 次",
+      "rejectedMark": "v{{version}} 已驳回",
+      "stepsUnavailable": "运行步骤详情暂不可用",
+      "queued": "尚未开始运行 │ 排队中",
+      "noSteps": "尚无步骤记录",
+      "groupLabel": "运行瀑布，←/→ 在段间移动",
+      "summary": "运行 <num>{{runs}}</num> 次 │ 工具 <num>{{tools}}</num> 次 │ 最慢：{{phase}} <num>{{duration}}</num>",
+      "gensLabel": "运行次数",
+      "hint": "←/→ 切换段",
+      "notStarted": "还没开始运行",
+      "label": "运行瀑布",
+      "now": "现在",
+      "toolCalls_other": "工具 <num>{{count}}</num> 次",
+      "failedHere": "■ 在这一段失败"
+    },
+    "decideFail": {
+      "task_not_reviewable": "这项任务现在不能复核",
+      "delivery_superseded": "已有更新的一版",
+      "delivery_already_decided": "这一版已经处理过",
+      "delivery_scope_revoked": "资料授权已撤销，无法接受当前版本",
+      "invalid_delivery_revision": "版本校验未通过",
+      "delivery_version_changed": "当前版本已在其他位置更新",
+      "delivery_revoked": "当前版本已撤回，无法操作",
+      "unknown_delivery": "未找到该交付版本",
+      "unknown_task": "未找到该任务",
+      "invalid_canonical_task": "任务标识无效",
+      "invalid_delivery_payload": "提交失败：请求内容不完整"
+    },
+    "decideNext": {
+      "seeLatest": "看最新版",
+      "viewLatest": "查看最新版",
+      "permSettings": "前往设置 › 能力"
+    },
+    "needs": {
+      "approvalsMeta_other": "{{count}} 张 │ {{remaining}}",
+      "dangerCount_other": "其中 {{count}} 张危险",
+      "goApprove": "前往审批 →",
+      "goAnswer": "去回答 →",
+      "reviewTitle": "复核 v{{version}}",
+      "accept": "接受这一版",
+      "hideNote": "收起补充要求",
+      "rejectThis": "驳回这一版…"
+    },
+    "sections": {
+      "steps": "步骤",
+      "tools": "工具",
+      "files": "文件",
+      "filesCap": "读取、写入或修改过的文件",
+      "sessionControl": "会话控制",
+      "liveInTerminal": "实时输出请在终端查看",
+      "sendPlaceholder": "向当前智能体会话发送补充指令…",
+      "sendLabel": "向智能体会话发送指令",
+      "sendEmpty": "请先输入要发送的内容",
+      "send": "发送",
+      "dir": "目录",
+      "runs": "运行",
+      "runCount_other": "<num>{{count}}</num> 次",
+      "viewTurns": "查看对话轮次",
+      "queued": "排队",
+      "queuedNote": "等待前台任务完成后开始",
+      "interrupted": "中断",
+      "interruptedNote": "任务已中断（{{time}}），不会自动重新运行。"
+    },
+    "noSession": "未找到关联会话",
+    "jumpTerminal": "跳转至终端",
+    "drawer": {
+      "label": "任务 │ {{title}}",
+      "close": "关闭任务抽屉",
+      "fromChat": "来自这段对话",
+      "status": "状态",
+      "version": "版本",
+      "stoppedNote": "已写出的产物保留。这一版不能再接受或驳回。",
+      "collapse": "收起",
+      "reject": "驳回…",
+      "versionAccepted": "✓ 当前版本已接受",
+      "versionRejected": "✓ 当前版本已驳回",
+      "jobRunning": "后台任务执行中，结束后可以补充要求。",
+      "openInTask": "在任务中打开"
+    },
+    "detail": {
+      "startedAt": "{{time}} 开始",
+      "took": "用时 {{duration}}",
+      "elapsed": "已 {{duration}}",
+      "runPending": "运行待处理",
+      "canContinue": "已生成的产物会保留，可在下方继续补充指令。",
+      "extNote": "外部会话并非由本应用派发，此处仅展示状态，不提供运行瀑布流。"
+    },
+    "stop": {
+      "action": "停止任务",
+      "keep": "不停止",
+      "titleOne": "停止「{{title}}」？",
+      "titleMany_other": "停止选中的 {{count}} 个任务？",
+      "body": "正在执行的步骤会被中断。{{after}}外部会话不受影响。",
+      "after": {
+        "all": "已生成的产物会保留，后续可在任务详情中「继续」。",
+        "none": "已生成的产物会保留，停止后无法恢复执行。",
+        "some": "已生成的产物会保留；角色任务后续可「继续」，其余任务停止后无法恢复执行。"
+      },
+      "notStopped": {
+        "needsReview": "当前任务待复核，无法停止",
+        "ended": "该任务已结束，无需停止",
+        "changed": "后台服务未能停止该任务：任务状态已变更，请刷新查看"
+      }
+    },
+    "reject": {
+      "noteReject": "补充要求（驳回后角色据此继续，只作用于这张卡）",
+      "noteContinue": "补充要求（只作用于这张卡）",
+      "placeholderReject": "例如：统计表按作者再拆一列",
+      "placeholderContinue": "例如：金额保留两位小数",
+      "useKernel": "使用当前选中的内核",
+      "useKernelNamed": "使用当前选中的内核（{{name}}）",
+      "noteEmpty": "先写补充要求",
+      "submit": "驳回并继续"
+    },
+    "files": {
+      "op": {
+        "write": "写",
+        "modify": "改"
+      },
+      "empty": "这次运行没有写文件",
+      "barLabel": "增 {{added}} 行，删 {{removed}} 行"
+    },
+    "tools": {
+      "calls_other": "{{count}} 次",
+      "none": "没有调用工具。",
+      "label": "工具耗时",
+      "tip": "点击某个工具后，上方瀑布图仅高亮该工具的调用刻度"
+    }
+  },
+  "trace": {
+    "raw": "原文",
+    "wrap": "自动换行",
+    "copied": "已复制",
+    "lines_other": "<num>{{n}}</num> 行",
+    "chars_other": "<num>{{n}}</num> 字"
+  },
+  "character": {
+    "quoted": "「{{names}}」",
+    "quoteJoin": "」「",
+    "notSupported": "当前版本暂不支持",
+    "rendererNoResponse": "角色渲染进程无响应",
+    "cause": {
+      "session_done": "对话刚结束",
+      "dispatch_done": "委派的任务已完成",
+      "dispatch_failed": "委派的任务未完成",
+      "task_verified": "任务已通过验证",
+      "task_failed": "任务执行失败",
+      "session_error": "对话发生异常",
+      "user_spoke": "与你对话",
+      "feedback_useful": "你标记了有用",
+      "short_walk": "走了一段",
+      "climb_window_top": "爬上了窗口顶",
+      "line": "说了一句"
+    },
+    "causeShort": {
+      "session_done": "会话完成",
+      "dispatch_done": "任务完成",
+      "dispatch_failed": "派发失败",
+      "task_verified": "检查通过",
+      "task_failed": "任务出错",
+      "session_error": "会话出错",
+      "user_spoke": "对话",
+      "feedback_useful": "反馈有用",
+      "short_walk": "走动",
+      "climb_window_top": "爬上窗顶",
+      "line": "发言"
+    },
+    "doing": {
+      "sit": "坐姿待机",
+      "observe": "观察屏幕",
+      "idle": "待机",
+      "short_walk": "短距离移动",
+      "hold_window_edge": "扶靠窗沿",
+      "climb_window_top": "倚坐窗顶",
+      "relax": "放松",
+      "think": "思考中",
+      "wait": "等待中",
+      "sleep": "休眠"
+    },
+    "state": {
+      "energy": {
+        "lively": "充沛",
+        "okay": "正常",
+        "sleepy": "疲倦",
+        "very_sleepy": "极疲倦"
+      },
+      "mood": {
+        "good": "良好",
+        "low": "低落",
+        "steady": "平稳"
+      },
+      "engagement": {
+        "absorbed": "专注",
+        "some": "一般",
+        "idle": "空闲"
+      }
+    },
+    "section": {
+      "talk": {
+        "name": "对话",
+        "note": "语音或对话期间随机触发"
+      },
+      "react": {
+        "name": "反应",
+        "note": "由事件触发"
+      },
+      "idle": {
+        "name": "待机",
+        "note": "空闲时轮换播放"
+      },
+      "move": {
+        "name": "移动与姿态",
+        "note": "在全屏层移动"
+      },
+      "touch": {
+        "name": "互动",
+        "note": "光标交互触发"
+      },
+      "battle": {
+        "name": "动作展示",
+        "note": "待机时偶发展示动作"
+      }
+    },
+    "behavior": {
+      "idle": "待机",
+      "relax": "放松",
+      "fidget": "小动作",
+      "think": "思考",
+      "wait": "等待",
+      "react": "反应",
+      "yawn": "打哈欠",
+      "sleep": "睡着",
+      "fly": "空中施术",
+      "guard": "戒备"
+    },
+    "beatSource": {
+      "rules": "规则",
+      "hard": "硬规则"
+    },
+    "motionImport": {
+      "too_many_actions": "动作数量已达上限（128 条）",
+      "too_many_media": "动作配套媒体已达上限（128 条）",
+      "bad_vmd": "无法读取该 VMD 文件",
+      "too_long": "动作时长超过 360 秒上限",
+      "missing_bones": "当前角色骨骼与该 MMD 动作不兼容",
+      "busy": "正在切换角色或有其他导入任务进行中，请稍后重试",
+      "validate_failed": "角色渲染进程校验未通过",
+      "unsupported_format": "不支持该文件格式",
+      "bad_source": "无法读取源文件",
+      "no_animation": "文件中未包含有效动作数据",
+      "unmapped_skeleton": "无法识别标准人形骨骼映射",
+      "already_imported": "该动作已导入",
+      "unknown_action": "未找到该动作",
+      "not_imported": "该动作并非用户导入项",
+      "bad_title": "名称须为 1–64 个字符",
+      "linked_motion": "存在关联的动作衔接或其他动作行引用，无法删除",
+      "outside_package": "角色包包含指向包外的路径，出于安全限制未予修改",
+      "bad_zip": "压缩包无法读取或存在路径安全风险",
+      "scan_gone": "识别结果已失效，请重新导入"
+    },
+    "mmdIgnored": {
+      "not_motion": "非动作或音频文件",
+      "no_keys": "无有效关键帧",
+      "bad_vmd": "无法读取该文件"
+    },
+    "outfitImport": {
+      "unsupported_mod": "无法识别此模组：可能并非 EFMI 模组，或使用了当前版本尚不支持的格式；请更换模组或等待后续版本支持",
+      "merged_skeleton": "此模组使用了合并骨架格式，当前版本暂不支持；请更换模组或等待后续版本支持",
+      "unsafe_path": "模组包含指向模组目录之外的路径，出于安全限制未导入；请更换来源可靠的模组",
+      "unmapped_component": "模组存在无法匹配当前角色模型的部件，可能适用于其他角色；请确认目标角色或更换模组",
+      "bone_out_of_range": "模组引用的骨骼超出当前角色骨架范围，可能适用于其他角色；请确认目标角色或更换模组",
+      "missing_channel": "模组缺少当前角色模型所需的数据通道，文件可能不完整；请重新下载或更换模组",
+      "texture_mismatch": "无法识别模组贴图对应的模型部件；请更换模组或等待后续版本支持",
+      "nothing_to_import": "该模组未对当前角色应用任何贴图或模型变更，导入后无视觉变化；请更换模组",
+      "not_this_character": "该模组不适用于当前角色；请切换至对应角色后再导入，或更换模组",
+      "unsupported_texture_format": "模组包含当前版本暂不支持的贴图格式；请更换模组或等待后续版本支持",
+      "unsupported_geometry": "模组使用的模型修改方式当前版本暂不支持；请更换模组或等待后续版本支持",
+      "geometry_invalid": "模组模型文件已损坏或数据不一致；请重新下载或更换模组",
+      "channel_unresolved": "当前版本无法补全此模组的模型数据；请更换模组或等待后续版本支持",
+      "geometry_too_large": "模组模型体积超出导入上限；请更换更精简的模组",
+      "ambiguous_ini": "模组目录中存在多个入口 .ini 文件，无法确定使用哪一个；请仅保留目标 .ini 文件后重试",
+      "absent_template_mesh": "当前角色模型中不存在该模组试图替换的网格；请确认目标角色或更换模组",
+      "absent_template_submesh": "当前角色模型中不存在该模组试图替换的子网格部分；请确认目标角色或更换模组",
+      "index_format": "模组模型索引数据格式当前版本暂不支持；请更换模组或等待后续版本支持",
+      "unknown_bone": "模组引用了当前角色不存在的骨骼，可能适用于其他角色；请确认目标角色或更换模组",
+      "duplicate_bone": "模组新增的骨骼与角色现有骨骼重名，当前版本暂不支持处理；请更换模组或等待后续版本支持",
+      "duplicate_submesh": "模组存在两处配置替换同一模型区块，无法确定优先级；请更换模组或等待后续版本支持",
+      "graph_store_missing": "当前应用的导入组件不完整；请重新安装应用或等待版本更新",
+      "skin_matrices_layout": "当前角色骨骼数据布局与该模组模型暂不兼容；请等待后续版本支持",
+      "channel_size": "模组模型数据长度与预期不符，文件可能已损坏；请重新下载或更换模组",
+      "texture_size": "模组贴图文件大小异常，文件可能已损坏；请重新下载或更换模组",
+      "buffer_size": "模组模型缓冲区文件大小异常，文件可能已损坏；请重新下载或更换模组",
+      "mod_too_large": "模组文件体积超出导入上限；请更换体积较小的模组",
+      "duplicate_appearance": "该模组已导入，外观列表中已存在此项目",
+      "invalid_mapping": "指定的部件映射文件无法读取；请检查该文件或取消指定后重新导入",
+      "invalid_slot_hints": "内置贴图槽位映射表已损坏；请重新安装应用或等待版本更新",
+      "invalid_lod1_bones": "内置骨骼映射表已损坏；请重新安装应用或等待版本更新",
+      "invalid_mod_settings": "模组开关生成的配置表未通过校验，未对角色做出更改；请更换模组或等待后续版本支持",
+      "busy": "另一项外观导入尚未完成，请稍后再试",
+      "validate_failed": "导入结果未通过角色渲染进程校验，未对角色做出更改；请更换模组或等待后续版本支持",
+      "not_imported": "该外观并非用户导入项"
+    },
+    "outfitImportUnknown": "导入器返回了当前版本尚未适配的错误代码；请更换模组或等待后续版本支持",
+    "outfitImportNamed": {
+      "unmapped_component": "模组中的「{{name}}」无法匹配当前角色模型，可能适用于其他角色；请确认目标角色或更换模组",
+      "texture_mismatch": "无法识别模组贴图「{{name}}」对应的模型部件；请更换模组或等待后续版本支持"
+    },
+    "outfitGeometry": {
+      "custom_shader_output": "模组中的「{{name}}」使用自定义着色器生成模型，当前版本暂不支持；请更换模组或等待后续版本支持",
+      "shapekey_default": "模组默认启用了形态键，当前版本暂不支持；请更换模组或等待后续版本支持",
+      "stream_only": "模组中的「{{name}}」仅修改了部分模型数据流，当前版本暂不支持；请更换模组或等待后续版本支持",
+      "buffer_layout": "模组中的「{{name}}」模型数据排布格式暂未适配；请更换模组或等待后续版本支持",
+      "no_draw": "模组中的「{{name}}」默认不绘制模型，当前版本暂不支持；请更换模组或等待后续版本支持",
+      "submesh": "无法识别模组中的「{{name}}」应替换当前角色模型的哪一部分；请更换模组或等待后续版本支持",
+      "bone_unresolved": "模组引用的骨骼无法匹配当前角色骨架，可能适用于其他角色；请确认目标角色或更换模组",
+      "buffer_size": "模组模型文件「{{name}}」大小异常，文件可能未下载完整；请重新下载或更换模组",
+      "index_range": "模组中的「{{name}}」模型索引超出范围，文件可能已损坏；请重新下载或更换模组",
+      "stream_count": "模组中的「{{name}}」多项模型数据长度不一致，文件可能已损坏；请重新下载或更换模组"
+    },
+    "outfitWarning": {
+      "texture_unbound": "贴图「{{name}}」未找到对应部件，未应用",
+      "texture_guessed": "贴图「{{file}}」未标注槽位，已按格式放入「{{slot}}」，请确认显示效果",
+      "texture_unsupported": "贴图「{{name}}」格式暂不支持，未应用",
+      "external_namespace": "贴图「{{name}}」依赖其他模组部件，无法匹配，未应用",
+      "needs_mips": "贴图「{{name}}」缺少多级渐远纹理（Mipmaps），远景显示可能较模糊",
+      "format_tag": "贴图「{{name}}」文件名标注格式与实际不符，已按实际格式加载",
+      "geometry_not_applied": "模组对「{{name}}」的模型修改未应用",
+      "stale_hash": "模组中的「{{name}}」指向旧版部件标识，此处仍已应用，但在原游戏中不会生效",
+      "stream_only_ignored": "模组中的「{{name}}」仅修改了部分模型数据流，未应用",
+      "shader_patch_ignored": "模组中的「{{name}}」修改了游戏着色器，未应用",
+      "shader_patch_ignored_files": "模组中的「{{name}}」修改了游戏着色器，未应用；其专用贴图{{files}}亦未应用",
+      "custom_shader_ignored": "模组中的「{{name}}」使用的自定义着色器效果未应用",
+      "shader_textures_ignored": "仅用于模组自定义着色器的贴图{{files}}未应用",
+      "shapekey_ignored": "模组的形态键未应用",
+      "morph_ignored": "模组的变形效果未应用",
+      "weights_renormalized": "模组模型骨骼权重之和异常，已自动按比例归一化",
+      "zero_weights_fixed": "模组模型部分顶点缺少骨骼权重，已自动补全",
+      "file_missing": "模组引用的文件「{{name}}」不存在，已跳过",
+      "bones_appended": "模组为「{{name}}」追加了骨骼",
+      "normals_recomputed": "模组模型法线已重新计算，光影效果可能与原模组略有差异",
+      "outline_normals_recomputed": "模组模型描边法线已重新计算，描边效果可能与原模组略有差异",
+      "color0_ignored": "模组模型的顶点颜色未应用",
+      "setting_fixed": "该开关已在模组中固定，不支持切换",
+      "variant_unplaced": "部分贴图变体未找到对应部件，未导入",
+      "segment_unmappable": "部分部件无法匹配当前角色模型，未导入",
+      "eff_target_absent": "当前角色不存在模组需替换的目标「{{name}}」，未应用",
+      "eff_material_other": "模组中的「{{name}}」引用了其他部件的材质，已保留原贴图"
+    },
+    "playRefused": {
+      "not_playable": "此动作不支持单独播放",
+      "missing": "此动作缺少所需资源，无法播放",
+      "unknown_action": "当前角色不包含此动作",
+      "wrong_character": "当前加载的角色与该动作不匹配",
+      "switching": "角色切换进行中，完成后可播放",
+      "releasing": "角色切换进行中，完成后可播放",
+      "busy": "角色当前无法切换动作，请稍后再试",
+      "not_ready": "角色动作资源仍在加载中，请稍后再试",
+      "not_implemented": "当前版本暂不支持实时预览"
+    },
+    "adjusted": {
+      "required": "核心必需动作",
+      "missing": "缺少资源",
+      "last_in_section": "分区内至少保留一项"
+    },
+    "switchStage": {
+      "prepare": "卸载",
+      "avatar": "加载资源",
+      "commit": "就绪"
+    },
+    "importStage": {
+      "read": "读取文件",
+      "sample": "插值关键帧",
+      "retarget": "重定向骨骼",
+      "compose": "合成外观",
+      "write": "写入角色包",
+      "validate": "校验",
+      "publish": "发布",
+      "reload": "载入角色"
+    },
+    "importRun": {
+      "label": "导入进度",
+      "kind": "导入角色"
+    },
+    "transport": {
+      "label": "播放器",
+      "progress": "播放进度",
+      "dragging": "角色正在被拖动",
+      "failed": {
+        "pause": "无法暂停：{{reason}}",
+        "resume": "无法继续：{{reason}}",
+        "seek": "无法跳转：{{reason}}"
+      }
+    },
+    "motionEdit": {
+      "rename": "重命名",
+      "name": "动作名称",
+      "remove": "删除动作"
+    },
+    "motionLibrary": {
+      "renameFailed": "改名没有完成：{{reason}}",
+      "removeFailed": "删除没有完成：{{reason}}"
+    }
+  }
+}

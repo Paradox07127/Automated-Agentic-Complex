@@ -1,4 +1,6 @@
+import { useTranslation } from 'react-i18next';
 import type { Task } from '../../domain';
+import i18next from '../../i18n';
 import { Btn, Dialog } from '../../ui';
 
 /** A stopped character ledger task continues from its checkpoint (http.py); a stopped job or run does not (jobs.py resume). */
@@ -16,16 +18,10 @@ const ENDED = new Set<Task['status']>(['succeeded', 'accepted', 'rejected', 'fai
 
 /** Why a job cancel answered cancelled:false: jobs.py settles only a queued, running, interrupted or waiting_user job. */
 export function notStopped(t: Task): string {
-  if (t.status === 'needs_review') return '当前任务待复核，无法停止';
-  if (ENDED.has(t.status)) return '该任务已结束，无需停止';
-  return '后台服务未能停止该任务：任务状态已变更，请刷新查看';
+  if (t.status === 'needs_review') return i18next.t('features:task.stop.notStopped.needsReview');
+  if (ENDED.has(t.status)) return i18next.t('features:task.stop.notStopped.ended');
+  return i18next.t('features:task.stop.notStopped.changed');
 }
-
-const AFTER: Record<StopResume, string> = {
-  all: '已生成的产物会保留，后续可在任务详情中「继续」。',
-  none: '已生成的产物会保留，停止后无法恢复执行。',
-  some: '已生成的产物会保留；角色任务后续可「继续」，其余任务停止后无法恢复执行。',
-};
 
 /** 停止任务确认：全站一个动词、一个确认框；默认焦点在「不停止」；写明产物保留，以及之后能不能「继续」。 */
 export interface StopConfirmProps {
@@ -42,7 +38,8 @@ export interface StopConfirmProps {
 }
 
 export function StopConfirm({ open, target, resume = 'none', onConfirm, onCancel }: StopConfirmProps) {
-  const title = typeof target === 'number' ? `停止选中的 ${target} 个任务？` : `停止「${target}」？`;
+  const { t } = useTranslation('features');
+  const title = typeof target === 'number' ? t('task.stop.titleMany', { count: target }) : t('task.stop.titleOne', { title: target });
   return (
     <div data-stub="StopConfirm" hidden={!open}>
       <Dialog
@@ -52,21 +49,16 @@ export function StopConfirm({ open, target, resume = 'none', onConfirm, onCancel
         footer={
           <>
             <Btn variant="secondary" kbd="esc" onClick={onCancel}>
-              不停止
+              {t('task.stop.keep')}
             </Btn>
             <Btn variant="danger" onClick={onConfirm}>
-              停止任务
+              {t('task.stop.action')}
             </Btn>
           </>
         }
       >
-        <p>{`正在执行的步骤会被中断。${AFTER[resume]}外部会话不受影响。`}</p>
+        <p>{t('task.stop.body', { after: t(`task.stop.after.${resume}`) })}</p>
       </Dialog>
     </div>
   );
 }
-
-export const StopConfirmDemos: Array<{ name: string; props: StopConfirmProps }> = [
-  { name: 'single', props: { open: true, target: '汇总 10 月开销表' } },
-  { name: 'many', props: { open: true, target: 2 } },
-];

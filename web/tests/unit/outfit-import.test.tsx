@@ -12,7 +12,7 @@ import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { useModTable } from '../../src/pages/character/LookPane';
 import { Operator } from '../../src/pages/character/Operator';
 import type { Toast } from '../../src/features/character/feedback';
-import { OUTFIT_IMPORT_REASON, OUTFIT_IMPORT_UNKNOWN, outfitImportReason, outfitImportWarning } from '../../src/features/character/labels';
+import { OUTFIT_IMPORT_REASON, outfitImportReason, outfitImportUnknown, outfitImportWarning } from '../../src/features/character/labels';
 
 const noop = () => {};
 
@@ -449,6 +449,6 @@ describe('导入外观 · 失败原因', () => {
     expect(outfitImportReason('unsupported_geometry', 'unsupported_geometry:new_kind:X')).toBe(OUTFIT_IMPORT_REASON.unsupported_geometry);
     expect(outfitImportReason('missing_channel', undefined)).toBe(OUTFIT_IMPORT_REASON.missing_channel);
     expect(outfitImportReason('internal', 'unknown_character: si')).toBe('unknown_character: si');
-    expect(outfitImportReason('no_such_code', 'no_such_code:x')).toBe(OUTFIT_IMPORT_UNKNOWN);
+    expect(outfitImportReason('no_such_code', 'no_such_code:x')).toBe(outfitImportUnknown());
   });
 });

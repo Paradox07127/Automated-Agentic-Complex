@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
 import { Btn } from '../../ui';
 import type { ApprovalOutcome } from './ApprovalCard';
@@ -16,18 +17,11 @@ export interface DecisionReceiptProps {
   origin: ApprovalOrigin;
 }
 
-const LABEL: Record<ApprovalOutcome['kind'], string> = {
-  approved: '已批准',
-  denied: '已拒绝',
-  expired: '已超时 │ 请求已失效',
-  failed: '未能送达处理结果',
-  elsewhere: '已在其他位置处理',
-};
-
-export function DecisionReceipt({ outcome, agent = '会话', onGoTerminal, origin }: DecisionReceiptProps) {
+export function DecisionReceipt({ outcome, agent, onGoTerminal, origin }: DecisionReceiptProps) {
+  const { t } = useTranslation('features');
   const { kind } = outcome;
   const hook = origin === 'hook';
-  const label = kind === 'expired' && hook ? '已超时 │ 已交回终端处理' : kind === 'failed' || kind === 'expired' ? LABEL[kind] : (outcome.text ?? LABEL[kind]);
+  const label = kind === 'expired' && hook ? t('approval.receipt.expiredHook') : kind === 'failed' || kind === 'expired' ? t(`approval.receipt.${kind}`) : (outcome.text ?? t(`approval.receipt.${kind}`));
   return (
     <div data-stub="DecisionReceipt" className={styles.root} data-kind={kind} role="status">
       <div className={styles.line}>
@@ -44,17 +38,17 @@ export function DecisionReceipt({ outcome, agent = '会话', onGoTerminal, origi
       </div>
       {kind === 'expired' && (
         <p className={styles.note}>
-          后果：{expiredNote(origin, agent)}
-          {hook && <> <span className={styles.unverified}>▲ 未验证</span></>}
+          {t('approval.receipt.consequence', { note: expiredNote(origin, agent ?? t('approval.session')) })}
+          {hook && <> <span className={styles.unverified}>{t('shared.unverified')}</span></>}
         </p>
       )}
-      {kind === 'elsewhere' && <p className={styles.note}>该请求已在其他位置处理，无需重复操作</p>}
+      {kind === 'elsewhere' && <p className={styles.note}>{t('approval.receipt.elsewhereNote')}</p>}
       {kind === 'failed' && outcome.text && <p className={styles.note}>{outcome.text}</p>}
       {hook && (kind === 'expired' || kind === 'failed') && (
         // Wrapped so the grid does not stretch the link across the card.
         <span>
-          <Btn variant="link" disabled={!onGoTerminal} disabledReason="没有会话关联" onClick={onGoTerminal}>
-            去终端 ↗
+          <Btn variant="link" disabled={!onGoTerminal} disabledReason={t('approval.noSession')} onClick={onGoTerminal}>
+            {t('approval.receipt.goTerminal')}
           </Btn>
         </span>
       )}

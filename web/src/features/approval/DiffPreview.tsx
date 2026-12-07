@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MoreLines } from '../../ui/MoreLines';
 import styles from './DiffPreview.module.css';
 
@@ -36,6 +37,7 @@ export function diffCounts(preview: string): { added: number; removed: number } 
 }
 
 export function DiffPreview({ preview, defaultOpen = false, bare }: DiffPreviewProps) {
+  const { t } = useTranslation('features');
   const [open, setOpen] = useState(defaultOpen);
   const diffId = useId();
   const lines = linesOf(preview);
@@ -47,13 +49,13 @@ export function DiffPreview({ preview, defaultOpen = false, bare }: DiffPreviewP
         <span className={styles.head}>
           {counts ? (
             <>
-              差异预览{' '}
+              {t('approval.diff.title')}{' '}
               <span className="num">
                 <span className={styles.addN}>+{counts.added}</span> <span className={styles.delN}>−{counts.removed}</span>
               </span>
             </>
           ) : (
-            '内容预览'
+            t('approval.diff.content')
           )}
         </span>
       )}

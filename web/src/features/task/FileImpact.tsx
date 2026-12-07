@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { FileEffect } from '../../domain';
 import { ChartState } from '../../charts';
 import styles from './FileImpact.module.css';
@@ -12,7 +13,6 @@ export interface FileImpactProps {
   onOpen?: (path: string) => void;
 }
 
-const OP: Record<FileEffect['op'], string> = { write: '写', modify: '改' };
 const BAR_PX = 80;
 
 function byDir(files: readonly FileEffect[]) {
@@ -26,16 +26,17 @@ function byDir(files: readonly FileEffect[]) {
 }
 
 export function FileImpact({ files, status = 'ok', onOpen }: FileImpactProps) {
+  const { t } = useTranslation('features');
   const max = Math.max(1, ...files.map((f) => (f.added ?? 0) + (f.removed ?? 0)));
   const count = (op: FileEffect['op']) => files.filter((f) => f.op === op).length;
   return (
     <div data-stub="FileImpact" className={styles.root}>
-      <ChartState state={status === 'ok' && files.length === 0 ? 'empty' : status} emptyText="这次运行没有写文件" height={60} need={27}>
+      <ChartState state={status === 'ok' && files.length === 0 ? 'empty' : status} emptyText={t('task.files.empty')} height={60} need={27}>
         <div className={styles.head}>
           {(['write', 'modify'] as const).map((op) => (
             <span key={op} className={styles.sum}>
               <span className={styles.op} data-op={op}>
-                {OP[op]}
+                {t(`task.files.op.${op}`)}
               </span>
               <span className="num">{count(op)}</span>
             </span>
@@ -47,12 +48,12 @@ export function FileImpact({ files, status = 'ok', onOpen }: FileImpactProps) {
             {fs.map((f) => (
               <div key={f.path} className={styles.row}>
                 <span className={styles.op} data-op={f.op}>
-                  {OP[f.op]}
+                  {t(`task.files.op.${f.op}`)}
                 </span>
                 <button type="button" className={styles.name} title={f.path} onClick={() => onOpen?.(f.path)}>
                   {f.name}
                 </button>
-                <span className={styles.bar} role="img" aria-label={`增 ${f.added ?? 0} 行，删 ${f.removed ?? 0} 行`}>
+                <span className={styles.bar} role="img" aria-label={t('task.files.barLabel', { added: f.added ?? 0, removed: f.removed ?? 0 })}>
                   <i className={styles.add} style={{ width: ((f.added ?? 0) / max) * BAR_PX }} />
                   <i className={styles.del} style={{ width: ((f.removed ?? 0) / max) * BAR_PX }} />
                 </span>

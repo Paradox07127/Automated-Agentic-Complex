@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { useTranslation } from 'react-i18next';
 import { stateVisual, type Delivery } from '../../domain';
 import styles from './VersionChain.module.css';
 
@@ -15,11 +16,12 @@ export interface VersionChainProps {
 const GLYPH: Record<Delivery['state'], string> = { accepted: '✓', rejected: '✕', produced: '◆', presented: '◆', viewed: '◆' };
 
 export function VersionChain({ deliveries, onPick, selected }: VersionChainProps) {
+  const { t } = useTranslation('features');
   const vs = [...deliveries].sort((a, b) => a.version - b.version);
   return (
-    <span data-stub="VersionChain" className={styles.root} role="list" aria-label="版本链">
+    <span data-stub="VersionChain" className={styles.root} role="list" aria-label={t('delivery.versions.label')}>
       {vs.map((d, i) => {
-        const label = d.state === 'accepted' || d.state === 'rejected' ? stateVisual(d.state).label : '待决定';
+        const label = d.state === 'accepted' || d.state === 'rejected' ? stateVisual(d.state).label : t('delivery.versions.undecided');
         const tip = `v${d.version} │ ${label}`;
         const body = (
           <>

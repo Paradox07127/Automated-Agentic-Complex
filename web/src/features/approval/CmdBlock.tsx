@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { MoreLines } from '../../ui/MoreLines';
 import styles from './CmdBlock.module.css';
 
@@ -14,6 +15,7 @@ export interface CmdBlockProps {
 }
 
 export function CmdBlock({ cmd, truncated, origLen, paper }: CmdBlockProps) {
+  const { t } = useTranslation('features');
   const ref = useRef<HTMLPreElement>(null);
   const [open, setOpen] = useState(false);
   // Wrapped lines the whole command takes; 0 while it fits in two.
@@ -46,7 +48,7 @@ export function CmdBlock({ cmd, truncated, origLen, paper }: CmdBlockProps) {
       </pre>
       {truncated ? (
         <p className={styles.trunc}>
-          ▲ 命令已截断：原长 <span className="num">{origLen ?? '—'}</span> 字符，后台只传来上面这一段
+          <Trans t={t} i18nKey="approval.cmdTruncated" values={{ length: origLen ?? '—' }} components={{ num: <span className="num" /> }} />
         </p>
       ) : (
         lines > 0 && <MoreLines total={lines} open={open} controls={preId} onToggle={() => setOpen((o) => !o)} />

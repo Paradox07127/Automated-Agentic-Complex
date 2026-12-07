@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { formatClock, formatDuration, isReviewableDelivery, type ActiveRun, type Delivery, type EffectiveState, type FileEffect, type PendingItem, type StepEvent, type Task, type ToolItem } from '../../domain';
 import { Btn, ErrBar, Icon, StatusTag } from '../../ui';
 import { DeliveryBox, useDeliveryVisibility, type OnDeliveryReceipt } from '../delivery';
@@ -69,6 +70,7 @@ export interface TaskDetailProps {
 }
 
 export function TaskDetail(props: TaskDetailProps) {
+  const { t } = useTranslation(['features', 'common']);
   const { task, effective, now, deliveries = [], pending = [], activeRun = null, stoppedAt = null, decideFail, decideBusy, canReveal, kernelName, sessionId = null, onAction } = props;
   const latest = [...deliveries].sort((a, b) => b.version - a.version)[0] ?? null;
   const visible = useDeliveryVisibility<HTMLElement>(latest, props.onReceipt, 'viewed');
@@ -94,16 +96,17 @@ export function TaskDetail(props: TaskDetailProps) {
         <span>{sourceLabel(task)}</span>
         {started != null && (
           <span className="num">
-            │ {formatClock(started)} 开始 │ {task.ended_at != null ? `用时 ${formatDuration(task.ended_at - started)}` : `已 ${formatDuration(now - started)}`}
+            │ {t('task.detail.startedAt', { time: formatClock(started) })} │{' '}
+            {task.ended_at != null ? t('task.detail.took', { duration: formatDuration(task.ended_at - started) }) : t('task.detail.elapsed', { duration: formatDuration(now - started) })}
           </span>
         )}
-        {activeRun?.state.startsWith('awaiting') && <span className={styles.wait}>│ 运行待处理</span>}
+        {activeRun?.state.startsWith('awaiting') && <span className={styles.wait}>│ {t('task.detail.runPending')}</span>}
       </p>
       {stopped && (
         <div className={styles.note} role="status">
           <span>
-            已停止 │ <span className="num">{stoppedAt != null ? formatClock(stoppedAt) : task.ended_at != null ? formatClock(task.ended_at) : '—'}</span> │{' '}
-            {canContinue(task) ? '已生成的产物会保留，可在下方继续补充指令。' : '已生成的产物会保留，停止后无法恢复执行。'}
+            {t('common:status.stopped')} │ <span className="num">{stoppedAt != null ? formatClock(stoppedAt) : task.ended_at != null ? formatClock(task.ended_at) : '—'}</span> │{' '}
+            {t(canContinue(task) ? 'task.detail.canContinue' : 'task.stop.after.none')}
           </span>
         </div>
       )}
@@ -135,9 +138,9 @@ export function TaskDetail(props: TaskDetailProps) {
       <TaskSections {...props} />
       {task.source === 'ext' && (
         <div className={styles.note}>
-          <span>外部会话并非由本应用派发，此处仅展示状态，不提供运行瀑布流。</span>
-          <Btn size="sm" variant="text" icon="ext" disabled={!sessionId} disabledReason="未找到关联会话" onClick={() => sessionId && onAction?.({ kind: 'jump_terminal', sessionId })}>
-            跳转至终端
+          <span>{t('task.detail.extNote')}</span>
+          <Btn size="sm" variant="text" icon="ext" disabled={!sessionId} disabledReason={t('task.noSession')} onClick={() => sessionId && onAction?.({ kind: 'jump_terminal', sessionId })}>
+            {t('task.jumpTerminal')}
           </Btn>
         </div>
       )}
@@ -149,7 +152,7 @@ export function TaskDetail(props: TaskDetailProps) {
       {live && task.source !== 'ext' && !codeLive && (
         <div className={styles.stop}>
           <Btn variant="ghost" icon="stop" onClick={() => onAction?.({ kind: 'stop' })}>
-            停止任务
+            {t('task.stop.action')}
           </Btn>
         </div>
       )}

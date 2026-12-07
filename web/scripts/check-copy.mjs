@@ -206,6 +206,7 @@ export const MIGRATED = [
   'src/ui/useRegion.ts',
   'src/ui/game',
   'src/charts',
+  'src/features',
 ];
 
 /** Key-cap tokens the shell and the page exchange, not text. */

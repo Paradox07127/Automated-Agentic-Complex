@@ -1,17 +1,14 @@
+import i18next from '../../i18n';
+import { labelTable } from '../labelTable';
+
+/** character_state.py VALENCE keys. */
+export const VALENCE_CAUSES = ['session_done', 'dispatch_done', 'dispatch_failed', 'task_verified', 'task_failed', 'session_error', 'user_spoke', 'feedback_useful'] as const;
+
 /** Cause names: character_state.py VALENCE keys. */
-export const CAUSE_LABELS: Record<string, string> = {
-  session_done: '对话刚结束',
-  dispatch_done: '委派的任务已完成',
-  dispatch_failed: '委派的任务未完成',
-  task_verified: '任务已通过验证',
-  task_failed: '任务执行失败',
-  session_error: '对话发生异常',
-  user_spoke: '与你对话',
-  feedback_useful: '你标记了有用',
-};
+export const CAUSE_LABELS: Record<string, string> = labelTable(VALENCE_CAUSES, (id) => i18next.t(`features:character.cause.${id}`));
 
 /** Switch stages, in CharacterSwitch's order; a failure stops at one stage with its reason. */
 export const SWITCH_STAGES = ['prepare', 'avatar', 'commit'] as const;
 
 /** Stage names on screen. */
-export const SWITCH_STAGE_LABELS: Record<(typeof SWITCH_STAGES)[number], string> = { prepare: '卸载', avatar: '加载资源', commit: '就绪' };
+export const SWITCH_STAGE_LABELS: Record<(typeof SWITCH_STAGES)[number], string> = labelTable(SWITCH_STAGES, (id) => i18next.t(`features:character.switchStage.${id}`));

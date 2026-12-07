@@ -1,4 +1,5 @@
 // 改名 and 删除 of an imported motion, on the 导入 pane and the MMD page.
+import { useTranslation } from 'react-i18next';
 import { Btn, Dialog } from '../../ui';
 import type { MotionLibrary } from './useMotionLibrary';
 import dialog from '../../ui/Dialog.module.css';
@@ -13,6 +14,7 @@ export type MotionEdit = { kind: 'rename'; id: string; title: string } | { kind:
 
 /** 改名 or 删除动作 of an imported motion; `removeNote` says what the delete takes away. */
 export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: MotionEdit; removeNote: string; onEdit: (e: MotionEdit | null) => void; library: MotionLibrary }) {
+  const { t } = useTranslation(['features', 'common']);
   const close = () => onEdit(null);
   const saveTitle = (title: string) => {
     if (!titleOk(title)) return;
@@ -24,21 +26,21 @@ export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: 
     return (
       <Dialog
         open
-        title="重命名"
+        title={t('character.motionEdit.rename')}
         onClose={close}
         footer={
           <>
             <Btn variant="secondary" onClick={close}>
-              取消
+              {t('common:actions.cancel')}
             </Btn>
-            <Btn variant="primary" disabled={!titleOk(edit.title)} disabledReason="名称须为 1–64 个字符" onClick={() => saveTitle(edit.title)}>
-              保存
+            <Btn variant="primary" disabled={!titleOk(edit.title)} disabledReason={t('character.motionImport.bad_title')} onClick={() => saveTitle(edit.title)}>
+              {t('common:actions.save')}
             </Btn>
           </>
         }
       >
         <label className={dialog.field}>
-          动作名称
+          {t('character.motionEdit.name')}
           <input
             className={dialog.input}
             value={edit.title}
@@ -55,12 +57,12 @@ export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: 
   return (
     <Dialog
       open
-      title="删除动作"
+      title={t('character.motionEdit.remove')}
       onClose={close}
       footer={
         <>
           <Btn variant="secondary" onClick={close}>
-            取消
+            {t('common:actions.cancel')}
           </Btn>
           <Btn
             variant="danger"
@@ -69,7 +71,7 @@ export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: 
               library.remove(edit.id);
             }}
           >
-            删除
+            {t('common:actions.delete')}
           </Btn>
         </>
       }

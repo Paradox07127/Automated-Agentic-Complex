@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
 import { Btn, SecHead } from '../../ui';
 import { Fold } from '../../ui/Fold';
@@ -10,6 +11,7 @@ import styles from './TaskSections.module.css';
 
 /** Detail body under the delivery box: 01 steps, 02 tools, 03 files, session log, meta rows. */
 export function TaskSections({ task, now, deliveries = [], steps = [], tools = [], files = [], stepsStatus = 'ok', sessionId = null, toolFocus = null, stoppedAt = null, onAction }: TaskDetailProps) {
+  const { t } = useTranslation('features');
   const [tool, setTool] = useState<string | null>(toolFocus);
   const [gen, setGen] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
@@ -20,7 +22,7 @@ export function TaskSections({ task, now, deliveries = [], steps = [], tools = [
     <>
       {waterfall && (
         <section className={styles.sec}>
-          <Fold variant="head" label="步骤" count={task.steps.length || undefined} defaultOpen head={{ no: '01' }}>
+          <Fold variant="head" label={t('task.sections.steps')} count={task.steps.length || undefined} defaultOpen head={{ no: '01' }}>
             <RunWaterfall
               steps={steps}
               tools={tools}
@@ -38,38 +40,38 @@ export function TaskSections({ task, now, deliveries = [], steps = [], tools = [
       )}
       {waterfall && !queued && (
         <section className={styles.sec}>
-          <Fold variant="head" label="工具" count={tools.length} defaultOpen={toolFocus != null} head={{ no: '02' }}>
+          <Fold variant="head" label={t('task.sections.tools')} count={tools.length} defaultOpen={toolFocus != null} head={{ no: '02' }}>
             <ToolDist tools={tools} now={now} selected={tool} onPick={setTool} />
           </Fold>
         </section>
       )}
       {task.source === 'role' && !queued && (
         <section className={styles.sec}>
-          <SecHead no="03" title="文件" count={files.length} right={<span className={styles.cap}>读取、写入或修改过的文件</span>} />
+          <SecHead no="03" title={t('task.sections.files')} count={files.length} right={<span className={styles.cap}>{t('task.sections.filesCap')}</span>} />
           <FileImpact files={files} status={stepsStatus} onOpen={(path) => onAction?.({ kind: 'open_artifact', path })} />
         </section>
       )}
       {codeLive && (
         <section className={styles.sec}>
-          <SecHead no="01" title="会话控制" right={<span className={styles.cap}>{task.agent} │ 实时输出请在终端查看</span>} />
+          <SecHead no="01" title={t('task.sections.sessionControl')} right={<span className={styles.cap}>{task.agent} │ {t('task.sections.liveInTerminal')}</span>} />
           <div className={styles.send}>
-            <input className={styles.input} placeholder="向当前智能体会话发送补充指令…" value={msg} onChange={(e) => setMsg(e.target.value)} aria-label="向智能体会话发送指令" />
+            <input className={styles.input} placeholder={t('task.sections.sendPlaceholder')} value={msg} onChange={(e) => setMsg(e.target.value)} aria-label={t('task.sections.sendLabel')} />
             <Btn
               variant="ghost"
               disabled={msg.trim() === ''}
-              disabledReason="请先输入要发送的内容"
+              disabledReason={t('task.sections.sendEmpty')}
               onClick={() => {
                 onAction?.({ kind: 'send_session', text: msg.trim() });
                 setMsg('');
               }}
             >
-              发送
+              {t('task.sections.send')}
             </Btn>
             <Btn variant="ghost" icon="stop" onClick={() => onAction?.({ kind: 'stop' })}>
-              停止任务
+              {t('task.stop.action')}
             </Btn>
-            <Btn variant="text" icon="ext" disabled={!sessionId} disabledReason="未找到关联会话" onClick={() => sessionId && onAction?.({ kind: 'jump_terminal', sessionId })}>
-              跳转至终端
+            <Btn variant="text" icon="ext" disabled={!sessionId} disabledReason={t('task.noSession')} onClick={() => sessionId && onAction?.({ kind: 'jump_terminal', sessionId })}>
+              {t('task.jumpTerminal')}
             </Btn>
           </div>
         </section>
@@ -77,32 +79,32 @@ export function TaskSections({ task, now, deliveries = [], steps = [], tools = [
       <dl className={styles.dl}>
         {task.cwd && (
           <>
-            <dt>目录</dt>
+            <dt>{t('task.sections.dir')}</dt>
             <dd className={styles.mono}>{task.cwd}</dd>
           </>
         )}
         {task.run_count > 0 && task.source !== 'ext' && (
           <>
-            <dt>运行</dt>
+            <dt>{t('task.sections.runs')}</dt>
             <dd>
-              <span className="num">{task.run_count}</span> 次{' '}
+              <Trans t={t} i18nKey="task.sections.runCount" count={task.run_count} components={{ num: <span className="num" /> }} />{' '}
               <Btn size="sm" variant="text" icon="ext" onClick={() => onAction?.({ kind: 'open_timeline' })}>
-                查看对话轮次
+                {t('task.sections.viewTurns')}
               </Btn>
             </dd>
           </>
         )}
         {queued && (
           <>
-            <dt>排队</dt>
-            <dd>等待前台任务完成后开始</dd>
+            <dt>{t('task.sections.queued')}</dt>
+            <dd>{t('task.sections.queuedNote')}</dd>
           </>
         )}
         {task.status === 'interrupted' && (
           <>
-            <dt>中断</dt>
+            <dt>{t('task.sections.interrupted')}</dt>
             <dd>
-              任务已中断（{task.ended_at != null ? formatClock(task.ended_at) : '—'}），不会自动重新运行。
+              {t('task.sections.interruptedNote', { time: task.ended_at != null ? formatClock(task.ended_at) : '—' })}
             </dd>
           </>
         )}

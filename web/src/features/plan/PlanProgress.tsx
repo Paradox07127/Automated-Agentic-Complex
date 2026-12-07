@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { Plan } from '../../domain';
 import { SegMeter } from '../../charts';
 import { Btn, Fraction, Spinner } from '../../ui';
@@ -22,13 +23,14 @@ export interface PlanProgressProps {
 }
 
 export function PlanProgress({ plan, source = 'live', completed, ended, hasRun = true, size = 'drawer', onOpen }: PlanProgressProps) {
+  const { t } = useTranslation('features');
   if (!hasRun) return null;
   if (plan == null) {
     return (
       <div data-stub="PlanProgress" data-source={source} data-size={size} className={styles.root}>
         <span className={styles.line}>
-          {!ended && <Spinner label="正在等计划" />}
-          <span className={styles.note}>{ended ? '运行已结束 │ 没有保存的计划' : '已在运行 │ 还没有计划'}</span>
+          {!ended && <Spinner label={t('plan.waiting')} />}
+          <span className={styles.note}>{t(ended ? 'plan.endedNoPlan' : 'plan.runningNoPlan')}</span>
         </span>
       </div>
     );
@@ -43,25 +45,25 @@ export function PlanProgress({ plan, source = 'live', completed, ended, hasRun =
           steps={plan.steps}
           size={size === 'drawer' ? 'main' : 'mini'}
           snapshot={snapshot ? (completed ? 'complete' : 'unknown') : undefined}
-          label="计划步骤"
+          label={t('plan.stepsLabel')}
           hideFraction
         />
-        <Fraction value={done} total={plan.steps.length} label="步骤" />
+        <Fraction value={done} total={plan.steps.length} label={t('plan.steps')} />
       </span>
       {size !== 'row' && (
         <span className={styles.note}>
           {snapshot
             ? completed
-              ? '已保存的计划 │ 已全部完成'
-              : '已保存的计划'
-            : `当前：${current?.text ?? '—'}`}
+              ? t('plan.savedComplete')
+              : t('plan.saved')
+            : t('plan.current', { step: current?.text ?? '—' })}
         </span>
       )}
       {onOpen && size !== 'row' && (
         // Wrapped so the column does not stretch the link across the box.
         <span>
           <Btn variant="link" onClick={onOpen}>
-            在任务中打开 │ 看运行瀑布 ↗
+            {t('plan.openInTask')}
           </Btn>
         </span>
       )}

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { formatDuration } from '../../domain';
 import { MINUTE } from '../../domain/units';
 import styles from './WaitMeter.module.css';
@@ -20,17 +21,18 @@ export function waitLevel(ms: number): 1 | 2 | 3 {
 }
 
 export function WaitMeter({ since, now, onPaper }: WaitMeterProps) {
+  const { t } = useTranslation('features');
   const waited = Math.max(0, now - since);
   const level = waitLevel(waited);
   const text = formatDuration(waited);
   return (
-    <span data-stub="WaitMeter" className={styles.root} data-paper={onPaper || undefined} role="img" aria-label={`已等待 ${text}，${level}/3 格`}>
+    <span data-stub="WaitMeter" className={styles.root} data-paper={onPaper || undefined} role="img" aria-label={t('approval.wait.label', { duration: text, level })}>
       <span className={styles.cells} aria-hidden="true">
         {[1, 2, 3].map((i) => (
           <i key={i} className={i <= level ? styles.on : undefined} />
         ))}
       </span>
-      <span className={styles.text}>等了 {text}</span>
+      <span className={styles.text}>{t('approval.wait.text', { duration: text })}</span>
     </span>
   );
 }

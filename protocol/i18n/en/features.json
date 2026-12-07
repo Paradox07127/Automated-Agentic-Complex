@@ -1,0 +1,675 @@
+{
+  "shared": {
+    "moreActions": "More Actions",
+    "moreActionsFor": "More actions: {{name}}",
+    "unverified": "▲ Not verified",
+    "listSep": ", ",
+    "clauseSep": "; "
+  },
+  "approval": {
+    "session": "Session",
+    "cardLabel": "Approval: {{title}}",
+    "titleFallback": "This action needs approval",
+    "harnessOrigin": "{{agent}} │ Asks for approval",
+    "notRun": "This call did not run",
+    "later": "Later",
+    "cancelRequest": "Cancel This Request",
+    "callKindLine": "Type: {{kind}}",
+    "callKind": {
+      "read": "Read",
+      "edit": "Edit",
+      "delete": "Delete",
+      "move": "Move",
+      "search": "Search",
+      "execute": "Run",
+      "think": "Think",
+      "fetch": "Fetch",
+      "switch_mode": "Switch mode",
+      "other": "Other"
+    },
+    "argLine": "{{key}}: {{value}}",
+    "expired": {
+      "dispatch": "The task was not sent; nothing has started",
+      "own": "This call did not run; the session continues as if denied",
+      "hook": "This tool call counts as not approved; {{agent}} stops at this step until you handle it in the terminal"
+    },
+    "scope": {
+      "allEdits": "Won't ask again: every edit in the workspace and mkdir/touch/rm/rmdir/mv/cp/sed in this session",
+      "allEditsAnd": "Won't ask again: every edit in the workspace and mkdir/touch/rm/rmdir/mv/cp/sed in this session; also {{detail}}",
+      "sameFiles": "Won't ask again: changes to {{files}}",
+      "other": "Won't ask again: {{detail}}"
+    },
+    "cwdFrom": {
+      "explicit": "Folder given",
+      "focusSession": "From focused session {{session}} ({{state}})",
+      "project": "Found by project {{project}}",
+      "cwd": "Folder the Operator gave",
+      "focus": "From the focused session",
+      "workspace": "Default workspace"
+    },
+    "dangerRule": {
+      "sudo": "Runs as administrator",
+      "pipe_to_shell": "Runs downloaded content straight in the terminal",
+      "rm_recursive": "Force-deletes folders and everything in them",
+      "recursive_permissions": "Changes permissions or owner of everything in a folder",
+      "disk": "Writes to or erases a disk directly",
+      "find_delete": "Finds and deletes files in bulk",
+      "git_force_push": "Force-pushes a Git branch",
+      "git_discard": "Discards uncommitted Git changes",
+      "sensitive_path": "Changes system, key or configuration files"
+    },
+    "dangerRuleGeneric": "Matches a danger rule",
+    "ruleLine": "Matches a danger rule: {{rule}}",
+    "confirmLeft": " ({{seconds}}s)",
+    "confirmApprove": "Confirm Approval",
+    "dir": "Folder",
+    "noSession": "No linked session",
+    "openSessionTip": "Open this session",
+    "sessionLink": "Session ↗",
+    "noTurn": "This approval was not logged to a chat turn",
+    "openTurnTip": "Open this turn in Diagnostics › Chat Turns",
+    "timelineLink": "Timeline ↗",
+    "scopeCheck": "Allow similar actions for this session",
+    "dispatchTo": "Send to",
+    "utterance": "You said",
+    "runMode": "Run mode",
+    "mode": {
+      "read_only": "Read only",
+      "workspace_write": "Can edit workspace"
+    },
+    "dangerSuffix": " (dangerous)",
+    "hoverNoPause": "Hovering does not pause the countdown",
+    "mouseOnly": "Dangerous actions need a mouse click on “{{action}}”",
+    "bar": {
+      "withReasonLabel": "{{action}} with a reason",
+      "addReason": "Add Reason",
+      "reasonLabel": "Reason to {{action}}",
+      "reasonPlaceholder": "One-line reason; Return sends, Esc closes"
+    },
+    "receipt": {
+      "approved": "Approved",
+      "denied": "Denied",
+      "expired": "Timed out │ Request expired",
+      "failed": "Couldn’t deliver the decision",
+      "elsewhere": "Handled elsewhere",
+      "expiredHook": "Timed out │ Back to the terminal",
+      "consequence": "Result: {{note}}",
+      "elsewhereNote": "This request was handled elsewhere; nothing more to do",
+      "goTerminal": "Go to Terminal ↗"
+    },
+    "question": {
+      "noLimit": "No time limit │",
+      "answered": "✓ Answered",
+      "options": "Options",
+      "optionsFor": "Options: {{question}}",
+      "writeAnswer": "Write an answer",
+      "writeAnswerFor": "Write an answer: {{question}}",
+      "placeholder": "Or type your answer… (⏎ to submit, ⇧⏎ for a new line)",
+      "needAnswer": "Pick an option or write an answer",
+      "submit": "Submit Answer",
+      "cancel": "Cancel Request"
+    },
+    "cmdTruncated": "▲ Command cut short: <num>{{length}}</num> characters in full; only the part above came through",
+    "diff": {
+      "title": "Changes",
+      "content": "Content Preview"
+    },
+    "wait": {
+      "label": "Waited {{duration}}, {{level}}/3",
+      "text": "Waited {{duration}}"
+    }
+  },
+  "delivery": {
+    "artifacts": "Outputs",
+    "accepted": "Accepted",
+    "rejected": "Rejected",
+    "title": "Delivery v{{version}}",
+    "chain": {
+      "label": "Delivery status",
+      "steps": {
+        "produced": "Made",
+        "presented": "Delivered",
+        "viewed": "Seen",
+        "decided": "Decided"
+      },
+      "tips": {
+        "produced": "The Operator wrote the outputs",
+        "presented": "The delivery first showed up on screen",
+        "viewed": "You opened the task details or drawer (not the outputs themselves)",
+        "decided": "Accepted or rejected"
+      },
+      "decidedAt": "{{verdict}} {{time}}",
+      "notReached": "Not yet",
+      "waiting": "Waiting {{duration}}"
+    },
+    "verify": {
+      "auto": "✓ Auto-checked",
+      "failed": "▲ Check or run failed",
+      "autoTip": "Passed automatic checks before delivery",
+      "failedTip": "The run or output checks failed; it needs more fixing",
+      "manualTip": "Not auto-checked yet; look at the results before you decide"
+    },
+    "selfcheck": {
+      "passed": "passed checks",
+      "failed": "check failed",
+      "attempted": "self-checked",
+      "attemptedNoResult": "self-checked, result not recorded",
+      "notChecked": "not self-checked",
+      "passedLabel": "{{n}}/{{total}} outputs passed checks",
+      "attemptedLabel": "{{n}}/{{total}} outputs self-checked"
+    },
+    "check": {
+      "artifact_current": "File content changed",
+      "nonempty": "File is empty",
+      "input_current": "A source changed or is unavailable",
+      "artifact_input_current": "A source the output used has changed",
+      "source_authorized": "A source was not authorized or not read",
+      "source_provenance": "The output lacks the required source record",
+      "source_reference": "Missing the required citation in the text",
+      "required_section": "Missing a required section",
+      "json_parse": "JSON format error",
+      "csv_required": "A CSV file is required",
+      "csv_shape": "CSV rows or columns are malformed",
+      "required_column": "Missing a required column",
+      "row_count": "Row count doesn’t match",
+      "numeric_column": "Number format error",
+      "calculation": "Calculation result doesn’t match",
+      "scope_revoked": "Data access was revoked",
+      "scope_expired": "Data access expired",
+      "scope_changed": "Authorized folder changed"
+    },
+    "checkFailed": "Check failed",
+    "checkWithField": "{{check}} ({{field}})",
+    "checkLine": "{{name}}: {{problems}}",
+    "checksFailedLabel": "Output checks failed",
+    "checksFailed": "The outputs failed their checks. Add what’s needed, then continue fixing.",
+    "list": {
+      "reveal": "Show in Finder",
+      "copyPath": "Copy Path",
+      "opened": "Outputs <num>{{opened}}</num>/<num>{{total}}</num> opened",
+      "tableLabel": "Outputs; press Return to open",
+      "colName": "Name",
+      "colSeen": "Seen",
+      "colActions": "Actions",
+      "seen": "Seen"
+    },
+    "state": {
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "produced": "Made │ Undecided",
+      "presented": "Delivered │ Undecided"
+    },
+    "redacted": "This version was withdrawn; its content is no longer shown",
+    "versions": {
+      "label": "Versions",
+      "undecided": "Undecided"
+    }
+  },
+  "kernel": {
+    "label": "{{name}} readiness",
+    "steps": {
+      "installed": "Installed",
+      "entry": "Entry Ready",
+      "signedIn": "Signed In"
+    },
+    "builtinSdk": "Built-in SDK",
+    "detected": "Detected",
+    "notDetected": "Not found",
+    "noLogin": "No sign-in needed",
+    "signedIn": "Signed in",
+    "notSignedIn": "Not signed in",
+    "unreachable": "Not reached",
+    "reason": {
+      "notInstalled": "No executable found. Install it, then click “Check Again”",
+      "noEntry": "The AI Engine’s entry is unavailable. Update the CLI tool, then click “Check Again”",
+      "noLoginCommand": "No automatic sign-in command. Sign in as the tool’s docs describe, then click “Check Again”"
+    },
+    "runLead": "Run in a terminal",
+    "runInTerminal": "Run in Terminal",
+    "recheck": "Check Again",
+    "switchTo": "Use {{name}}"
+  },
+  "plan": {
+    "waiting": "Waiting for a plan",
+    "endedNoPlan": "Run ended │ No saved plan",
+    "runningNoPlan": "Running │ No plan yet",
+    "stepsLabel": "Plan steps",
+    "steps": "Steps",
+    "saved": "Saved plan",
+    "savedComplete": "Saved plan │ All done",
+    "current": "Now: {{step}}",
+    "openInTask": "Open in Tasks │ Run timeline ↗"
+  },
+  "task": {
+    "source": {
+      "role": "Operator Task",
+      "code": "Agent Session",
+      "ext": "External Session"
+    },
+    "status": {
+      "canceledAt": "Canceled │ {{time}}",
+      "awaitingApprovals_one": "Awaiting Approval │ {{count}}",
+      "awaitingApprovals_other": "Awaiting Approval │ {{count}}",
+      "awaitingReview": "Awaiting Review"
+    },
+    "phase": {
+      "prepare": "Prepare",
+      "execute": "Run",
+      "verify": "Verify",
+      "awaiting": "Pending",
+      "suspended": "Paused in background",
+      "end": "End"
+    },
+    "run": {
+      "nth": "Run {{n}}",
+      "rejectedMark": "v{{version}} rejected",
+      "stepsUnavailable": "Run step details are unavailable",
+      "queued": "Not started │ Queued",
+      "noSteps": "No steps recorded yet",
+      "groupLabel": "Run timeline; ←/→ move between segments",
+      "summary": "Runs <num>{{runs}}</num> │ Tool calls <num>{{tools}}</num> │ Slowest: {{phase}} <num>{{duration}}</num>",
+      "gensLabel": "Runs",
+      "hint": "←/→ Switch segment",
+      "notStarted": "Not started yet",
+      "label": "Run timeline",
+      "now": "now",
+      "toolCalls_one": "<num>{{count}}</num> tool call",
+      "toolCalls_other": "<num>{{count}}</num> tool calls",
+      "failedHere": "■ Failed in this segment"
+    },
+    "decideFail": {
+      "task_not_reviewable": "This task can’t be reviewed now",
+      "delivery_superseded": "A newer version exists",
+      "delivery_already_decided": "This version was already handled",
+      "delivery_scope_revoked": "Data access was revoked; this version can’t be accepted",
+      "invalid_delivery_revision": "Version check failed",
+      "delivery_version_changed": "This version was updated elsewhere",
+      "delivery_revoked": "This version was withdrawn; nothing to do",
+      "unknown_delivery": "Delivery version not found",
+      "unknown_task": "Task not found",
+      "invalid_canonical_task": "Invalid task ID",
+      "invalid_delivery_payload": "Submit failed: the request was incomplete"
+    },
+    "decideNext": {
+      "seeLatest": "See Latest",
+      "viewLatest": "View Latest",
+      "permSettings": "Go to Settings › Abilities"
+    },
+    "needs": {
+      "approvalsMeta_one": "{{count}} request │ {{remaining}}",
+      "approvalsMeta_other": "{{count}} requests │ {{remaining}}",
+      "dangerCount_one": "{{count}} dangerous",
+      "dangerCount_other": "{{count}} dangerous",
+      "goApprove": "Go to Approval →",
+      "goAnswer": "Go Answer →",
+      "reviewTitle": "Review v{{version}}",
+      "accept": "Accept Version",
+      "hideNote": "Hide Request",
+      "rejectThis": "Reject Version…"
+    },
+    "sections": {
+      "steps": "Steps",
+      "tools": "Tools",
+      "files": "Files",
+      "filesCap": "Files read, written or changed",
+      "sessionControl": "Session Control",
+      "liveInTerminal": "See live output in the terminal",
+      "sendPlaceholder": "Send more instructions to this agent session…",
+      "sendLabel": "Send instructions to the agent session",
+      "sendEmpty": "Type something to send first",
+      "send": "Send",
+      "dir": "Folder",
+      "runs": "Runs",
+      "runCount_one": "<num>{{count}}</num> time",
+      "runCount_other": "<num>{{count}}</num> times",
+      "viewTurns": "View Chat Turns",
+      "queued": "Queued",
+      "queuedNote": "Starts when the foreground task finishes",
+      "interrupted": "Interrupted",
+      "interruptedNote": "The task was interrupted ({{time}}) and won’t run again on its own."
+    },
+    "noSession": "No linked session found",
+    "jumpTerminal": "Go to Terminal",
+    "drawer": {
+      "label": "Task │ {{title}}",
+      "close": "Close task drawer",
+      "fromChat": "From this chat",
+      "status": "Status",
+      "version": "Version",
+      "stoppedNote": "Outputs written so far are kept. This version can no longer be accepted or rejected.",
+      "collapse": "Hide",
+      "reject": "Reject…",
+      "versionAccepted": "✓ This version was accepted",
+      "versionRejected": "✓ This version was rejected",
+      "jobRunning": "A background task is running; you can add requests when it ends.",
+      "openInTask": "Open in Tasks"
+    },
+    "detail": {
+      "startedAt": "Started {{time}}",
+      "took": "Took {{duration}}",
+      "elapsed": "{{duration}} so far",
+      "runPending": "Run pending",
+      "canContinue": "Outputs made so far are kept; you can continue with more instructions below.",
+      "extNote": "External sessions aren’t started by this app; only their status is shown, with no run timeline."
+    },
+    "stop": {
+      "action": "Stop Task",
+      "keep": "Don’t Stop",
+      "titleOne": "Stop “{{title}}”?",
+      "titleMany_one": "Stop {{count}} selected task?",
+      "titleMany_other": "Stop {{count}} selected tasks?",
+      "body": "Steps in progress will be interrupted. {{after}} External sessions are not affected.",
+      "after": {
+        "all": "Outputs made so far are kept; you can “Continue” later from the task details.",
+        "none": "Outputs made so far are kept; a stopped task can’t resume.",
+        "some": "Outputs made so far are kept; Operator tasks can “Continue” later, the others can’t resume."
+      },
+      "notStopped": {
+        "needsReview": "This task is awaiting review and can’t be stopped",
+        "ended": "This task has already ended",
+        "changed": "The background service couldn’t stop this task: its status changed. Refresh to see it."
+      }
+    },
+    "reject": {
+      "noteReject": "Your request (the Operator continues from it after the rejection; applies to this card only)",
+      "noteContinue": "Your request (applies to this card only)",
+      "placeholderReject": "e.g. split the table by author into another column",
+      "placeholderContinue": "e.g. keep two decimal places for amounts",
+      "useKernel": "Use the selected AI Engine",
+      "useKernelNamed": "Use the selected AI Engine ({{name}})",
+      "noteEmpty": "Write your request first",
+      "submit": "Reject and Continue"
+    },
+    "files": {
+      "op": {
+        "write": "New",
+        "modify": "Edit"
+      },
+      "empty": "This run wrote no files",
+      "barLabel": "{{added}} lines added, {{removed}} removed"
+    },
+    "tools": {
+      "calls_one": "{{count}} call",
+      "calls_other": "{{count}} calls",
+      "none": "No tools were called.",
+      "label": "Tool time",
+      "tip": "Click a tool to highlight only its calls in the timeline above"
+    }
+  },
+  "trace": {
+    "raw": "Raw Output",
+    "wrap": "Wrap Lines",
+    "copied": "Copied",
+    "lines_one": "<num>{{n}}</num> line",
+    "lines_other": "<num>{{n}}</num> lines",
+    "chars_one": "<num>{{n}}</num> character",
+    "chars_other": "<num>{{n}}</num> characters"
+  },
+  "character": {
+    "quoted": "“{{names}}”",
+    "quoteJoin": "”, “",
+    "notSupported": "Not supported in this version yet",
+    "rendererNoResponse": "The Operator renderer is not responding",
+    "cause": {
+      "session_done": "A chat just ended",
+      "dispatch_done": "An assigned task finished",
+      "dispatch_failed": "An assigned task didn’t finish",
+      "task_verified": "A task passed verification",
+      "task_failed": "A task failed",
+      "session_error": "A chat ran into a problem",
+      "user_spoke": "Chatted with you",
+      "feedback_useful": "You marked something useful",
+      "short_walk": "Took a short walk",
+      "climb_window_top": "Climbed onto a window",
+      "line": "Said something"
+    },
+    "causeShort": {
+      "session_done": "Session done",
+      "dispatch_done": "Task done",
+      "dispatch_failed": "Assign failed",
+      "task_verified": "Check passed",
+      "task_failed": "Task error",
+      "session_error": "Session error",
+      "user_spoke": "Chat",
+      "feedback_useful": "Useful",
+      "short_walk": "Walk",
+      "climb_window_top": "Climbed up",
+      "line": "Spoke"
+    },
+    "doing": {
+      "sit": "Sitting idle",
+      "observe": "Watching the screen",
+      "idle": "Idle",
+      "short_walk": "Short walk",
+      "hold_window_edge": "Leaning on a window",
+      "climb_window_top": "Sitting on a window",
+      "relax": "Relaxing",
+      "think": "Thinking",
+      "wait": "Waiting",
+      "sleep": "Resting"
+    },
+    "state": {
+      "energy": {
+        "lively": "Lively",
+        "okay": "Normal",
+        "sleepy": "Tired",
+        "very_sleepy": "Exhausted"
+      },
+      "mood": {
+        "good": "Good",
+        "low": "Low",
+        "steady": "Steady"
+      },
+      "engagement": {
+        "absorbed": "Focused",
+        "some": "Moderate",
+        "idle": "Idle"
+      }
+    },
+    "section": {
+      "talk": {
+        "name": "Talk",
+        "note": "Plays at random during voice or chat"
+      },
+      "react": {
+        "name": "Reactions",
+        "note": "Plays on events"
+      },
+      "idle": {
+        "name": "Idle",
+        "note": "Rotates while idle"
+      },
+      "move": {
+        "name": "Movement & Poses",
+        "note": "Moves across the full-screen layer"
+      },
+      "touch": {
+        "name": "Interaction",
+        "note": "Plays on cursor interaction"
+      },
+      "battle": {
+        "name": "Showcase",
+        "note": "Shows off a move now and then while idle"
+      }
+    },
+    "behavior": {
+      "idle": "Idle",
+      "relax": "Relax",
+      "fidget": "Fidget",
+      "think": "Think",
+      "wait": "Wait",
+      "react": "React",
+      "yawn": "Yawn",
+      "sleep": "Sleep",
+      "fly": "Mid-air Arts",
+      "guard": "On Guard"
+    },
+    "beatSource": {
+      "rules": "Rules",
+      "hard": "Hard rules"
+    },
+    "motionImport": {
+      "too_many_actions": "Motion limit reached (128)",
+      "too_many_media": "Motion media limit reached (128)",
+      "bad_vmd": "Can’t read this VMD file",
+      "too_long": "Motion is longer than the 360-second limit",
+      "missing_bones": "The current Operator’s bones don’t fit this MMD motion",
+      "busy": "Switching Operators or another import is running; try again shortly",
+      "validate_failed": "The Operator renderer’s validation failed",
+      "unsupported_format": "This file format isn’t supported",
+      "bad_source": "Can’t read the source file",
+      "no_animation": "The file has no usable motion data",
+      "unmapped_skeleton": "Can’t recognize a standard humanoid bone mapping",
+      "already_imported": "This motion is already imported",
+      "unknown_action": "Motion not found",
+      "not_imported": "This motion wasn’t imported by you",
+      "bad_title": "Names must be 1–64 characters",
+      "linked_motion": "Other motions link to or reference this one; it can’t be deleted",
+      "outside_package": "The Operator Pack points outside itself; left unchanged for safety",
+      "bad_zip": "The archive can’t be read or has unsafe paths",
+      "scan_gone": "The scan result expired; import again"
+    },
+    "mmdIgnored": {
+      "not_motion": "Not a motion or audio file",
+      "no_keys": "No usable keyframes",
+      "bad_vmd": "Can’t read this file"
+    },
+    "outfitImport": {
+      "unsupported_mod": "Can’t recognize this mod: it may not be an EFMI mod, or it uses a format this version doesn’t support yet. Try another mod or wait for a later version",
+      "merged_skeleton": "This mod uses a merged skeleton, which this version doesn’t support yet. Try another mod or wait for a later version",
+      "unsafe_path": "The mod points outside its own folder, so it wasn’t imported for safety. Use a mod from a trusted source",
+      "unmapped_component": "Some parts of the mod don’t match the current Operator’s model; it may be for another Operator. Check the target Operator or try another mod",
+      "bone_out_of_range": "The mod uses bones beyond the current Operator’s skeleton; it may be for another Operator. Check the target Operator or try another mod",
+      "missing_channel": "The mod lacks data the current Operator’s model needs; the files may be incomplete. Download it again or try another mod",
+      "texture_mismatch": "Can’t tell which model part a mod texture belongs to. Try another mod or wait for a later version",
+      "nothing_to_import": "The mod changes no texture or model on the current Operator, so nothing would look different. Try another mod",
+      "not_this_character": "This mod isn’t for the current Operator. Switch to that Operator before importing, or try another mod",
+      "unsupported_texture_format": "The mod has a texture format this version doesn’t support yet. Try another mod or wait for a later version",
+      "unsupported_geometry": "The mod changes the model in a way this version doesn’t support yet. Try another mod or wait for a later version",
+      "geometry_invalid": "The mod’s model files are damaged or inconsistent. Download it again or try another mod",
+      "channel_unresolved": "This version can’t complete the mod’s model data. Try another mod or wait for a later version",
+      "geometry_too_large": "The mod’s model is over the import size limit. Try a lighter mod",
+      "ambiguous_ini": "The mod folder has more than one entry .ini file. Keep only the one you want, then try again",
+      "absent_template_mesh": "The current Operator’s model has no mesh this mod tries to replace. Check the target Operator or try another mod",
+      "absent_template_submesh": "The current Operator’s model has no submesh this mod tries to replace. Check the target Operator or try another mod",
+      "index_format": "The mod’s model index format isn’t supported in this version yet. Try another mod or wait for a later version",
+      "unknown_bone": "The mod uses bones the current Operator doesn’t have; it may be for another Operator. Check the target Operator or try another mod",
+      "duplicate_bone": "Bones the mod adds share names with the Operator’s bones, which this version can’t handle yet. Try another mod or wait for a later version",
+      "duplicate_submesh": "Two settings in the mod replace the same model part, so neither can win. Try another mod or wait for a later version",
+      "graph_store_missing": "The app’s import component is incomplete. Reinstall the app or wait for an update",
+      "skin_matrices_layout": "The current Operator’s bone data layout doesn’t fit this mod’s model yet. Wait for a later version",
+      "channel_size": "The mod’s model data has the wrong length; the file may be damaged. Download it again or try another mod",
+      "texture_size": "A mod texture file has an odd size; it may be damaged. Download it again or try another mod",
+      "buffer_size": "A mod model buffer file has an odd size; it may be damaged. Download it again or try another mod",
+      "mod_too_large": "The mod files are over the import size limit. Try a smaller mod",
+      "duplicate_appearance": "This mod is already imported and in the appearance list",
+      "invalid_mapping": "The chosen part mapping file can’t be read. Check the file, or clear it and import again",
+      "invalid_slot_hints": "The built-in texture slot map is damaged. Reinstall the app or wait for an update",
+      "invalid_lod1_bones": "The built-in bone map is damaged. Reinstall the app or wait for an update",
+      "invalid_mod_settings": "The settings made from the mod’s switches failed validation; the Operator was not changed. Try another mod or wait for a later version",
+      "busy": "Another appearance import is still running; try again shortly",
+      "validate_failed": "The import failed the Operator renderer’s validation; the Operator was not changed. Try another mod or wait for a later version",
+      "not_imported": "This appearance wasn’t imported by you"
+    },
+    "outfitImportUnknown": "The importer returned an error code this version doesn’t know yet. Try another mod or wait for a later version",
+    "outfitImportNamed": {
+      "unmapped_component": "“{{name}}” in the mod doesn’t match the current Operator’s model; it may be for another Operator. Check the target Operator or try another mod",
+      "texture_mismatch": "Can’t tell which model part the mod texture “{{name}}” belongs to. Try another mod or wait for a later version"
+    },
+    "outfitGeometry": {
+      "custom_shader_output": "“{{name}}” in the mod builds its model with a custom shader, which this version doesn’t support yet. Try another mod or wait for a later version",
+      "shapekey_default": "The mod turns on shape keys by default, which this version doesn’t support yet. Try another mod or wait for a later version",
+      "stream_only": "“{{name}}” in the mod changes only some model data streams, which this version doesn’t support yet. Try another mod or wait for a later version",
+      "buffer_layout": "The model data layout of “{{name}}” in the mod isn’t supported yet. Try another mod or wait for a later version",
+      "no_draw": "“{{name}}” in the mod doesn’t draw its model by default, which this version doesn’t support yet. Try another mod or wait for a later version",
+      "submesh": "Can’t tell which part of the current Operator’s model “{{name}}” in the mod should replace. Try another mod or wait for a later version",
+      "bone_unresolved": "The mod’s bones don’t match the current Operator’s skeleton; it may be for another Operator. Check the target Operator or try another mod",
+      "buffer_size": "The mod model file “{{name}}” has an odd size and may not have downloaded fully. Download it again or try another mod",
+      "index_range": "Model indices in “{{name}}” in the mod are out of range; the file may be damaged. Download it again or try another mod",
+      "stream_count": "Model data in “{{name}}” in the mod has mismatched lengths; the file may be damaged. Download it again or try another mod"
+    },
+    "outfitWarning": {
+      "texture_unbound": "Texture “{{name}}” has no matching part; not applied",
+      "texture_guessed": "Texture “{{file}}” has no slot label and was placed in “{{slot}}” by its format; check how it looks",
+      "texture_unsupported": "Texture “{{name}}” uses an unsupported format; not applied",
+      "external_namespace": "Texture “{{name}}” depends on parts of another mod and can’t be matched; not applied",
+      "needs_mips": "Texture “{{name}}” has no mipmaps; it may look blurry from a distance",
+      "format_tag": "The format in texture “{{name}}”’s file name doesn’t match the file; loaded by its actual format",
+      "geometry_not_applied": "The mod’s model change to “{{name}}” was not applied",
+      "stale_hash": "“{{name}}” in the mod points to an old part ID; it’s applied here but won’t work in the original game",
+      "stream_only_ignored": "“{{name}}” in the mod changes only some model data streams; not applied",
+      "shader_patch_ignored": "“{{name}}” in the mod changes game shaders; not applied",
+      "shader_patch_ignored_files": "“{{name}}” in the mod changes game shaders; not applied. Its own textures {{files}} were not applied either",
+      "custom_shader_ignored": "The custom shader effect of “{{name}}” in the mod was not applied",
+      "shader_textures_ignored": "Textures used only by the mod’s custom shaders, {{files}}, were not applied",
+      "shapekey_ignored": "The mod’s shape keys were not applied",
+      "morph_ignored": "The mod’s morph effects were not applied",
+      "weights_renormalized": "The mod model’s bone weights didn’t add up and were scaled to fit",
+      "zero_weights_fixed": "Some vertices in the mod model had no bone weights; they were filled in",
+      "file_missing": "File “{{name}}” the mod refers to doesn’t exist; skipped",
+      "bones_appended": "The mod added bones to “{{name}}”",
+      "normals_recomputed": "The mod model’s normals were recalculated; lighting may differ slightly from the original mod",
+      "outline_normals_recomputed": "The mod model’s outline normals were recalculated; outlines may differ slightly from the original mod",
+      "color0_ignored": "The mod model’s vertex colors were not applied",
+      "setting_fixed": "This switch is fixed in the mod and can’t be changed",
+      "variant_unplaced": "Some texture variants had no matching part; not imported",
+      "segment_unmappable": "Some parts don’t match the current Operator’s model; not imported",
+      "eff_target_absent": "The current Operator has no “{{name}}” for the mod to replace; not applied",
+      "eff_material_other": "“{{name}}” in the mod uses another part’s material; the original texture was kept"
+    },
+    "playRefused": {
+      "not_playable": "This motion can’t be played on its own",
+      "missing": "This motion is missing resources and can’t play",
+      "unknown_action": "The current Operator doesn’t have this motion",
+      "wrong_character": "The loaded Operator doesn’t match this motion",
+      "switching": "Switching Operators; you can play it when that’s done",
+      "releasing": "Switching Operators; you can play it when that’s done",
+      "busy": "The Operator can’t change motion right now; try again shortly",
+      "not_ready": "The Operator’s motions are still loading; try again shortly",
+      "not_implemented": "Live preview isn’t supported in this version yet"
+    },
+    "adjusted": {
+      "required": "Required core motion",
+      "missing": "Missing resources",
+      "last_in_section": "Keep at least one per section"
+    },
+    "switchStage": {
+      "prepare": "Unload",
+      "avatar": "Load Resources",
+      "commit": "Ready"
+    },
+    "importStage": {
+      "read": "Reading files",
+      "sample": "Interpolating keyframes",
+      "retarget": "Retargeting bones",
+      "compose": "Composing appearance",
+      "write": "Writing Operator Pack",
+      "validate": "Validating",
+      "publish": "Publishing",
+      "reload": "Loading Operator"
+    },
+    "importRun": {
+      "label": "Import progress",
+      "kind": "Importing Operator"
+    },
+    "transport": {
+      "label": "Player",
+      "progress": "Playback position",
+      "dragging": "the Operator is being dragged",
+      "failed": {
+        "pause": "Can’t pause: {{reason}}",
+        "resume": "Can’t resume: {{reason}}",
+        "seek": "Can’t jump: {{reason}}"
+      }
+    },
+    "motionEdit": {
+      "rename": "Rename",
+      "name": "Motion name",
+      "remove": "Delete Motion"
+    },
+    "motionLibrary": {
+      "renameFailed": "Rename didn’t finish: {{reason}}",
+      "removeFailed": "Delete didn’t finish: {{reason}}"
+    }
+  }
+}
