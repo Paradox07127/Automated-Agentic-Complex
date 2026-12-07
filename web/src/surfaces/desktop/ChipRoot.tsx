@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { useSystemTheme } from '../../shell/useSystemTheme';
 import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
@@ -36,11 +37,8 @@ const LOOK_MS = 2000;
 /** 气泡透明度 without a setting. */
 const BUBBLE_ALPHA = 0.9;
 
-const RITUAL: Readonly<Record<string, { shape: MarkShape; label: string }>> = {
-  report: { shape: 'report', label: '今日汇报' },
-  morning: { shape: 'morning', label: '早安' },
-  birthday: { shape: 'birthday', label: '生日' },
-};
+const RITUALS = ['report', 'morning', 'birthday'] as const satisfies readonly MarkShape[];
+const isRitual = (k: string | undefined): k is (typeof RITUALS)[number] => RITUALS.includes(k as (typeof RITUALS)[number]);
 
 /** Up to the first 。！？!? or the line's end: the tip of 未读. */
 function firstSentence(text: string): string {
@@ -78,6 +76,7 @@ interface Item {
  * Hidden while she is docked or her hover buttons are open.
  */
 export function ChipRoot() {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [q] = useState(stackQuery);
   const still = q.get('still') === '1';
   useSystemTheme(q.get('theme'));
@@ -161,26 +160,27 @@ export function ChipRoot() {
     const openStack = () => void bridge.desktop.action('openStack').catch(() => {});
     switch (m.kind) {
       case 'offline':
-        return { key: m.kind, shape: 'plug', label: '未接入', cap: '未接入', tip: '未接入：无法连接后台服务，点击重启', onClick: () => void bridge.supervisor.restart('agentd').catch(() => {}) };
+        return { key: m.kind, shape: 'plug', label: t('common:status.notConnected'), cap: t('chip.offlineCap'), tip: t('chip.offlineTip'), onClick: () => void bridge.supervisor.restart('agentd').catch(() => {}) };
       case 'waiting':
-        return { key: m.kind, shape: 'waiting', label: `待批准 ${m.count} 项`, tip: `待批准 ${m.count} 项`, cap: `待批准 ${m.count}`, onClick: openStack };
+        return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), cap: t('chip.waitingCap', { count: m.count }), onClick: openStack };
       case 'error':
         return {
-          key: m.kind, shape: 'error', label: '出错', tip: '出错', cap: '出错',
+          key: m.kind, shape: 'error', label: t('common:status.error'), tip: t('common:status.error'), cap: t('common:status.error'),
           onClick: () => {
             setSeen((s) => new Set([...s, ...m.errors]));
             openStack();
           },
         };
       case 'reminder':
-        return { key: m.kind, shape: 'reminder', label: `提醒 ${m.count} 条`, tip: `提醒 ${m.count} 条`, count: m.count, onClick: openStack };
+        return { key: m.kind, shape: 'reminder', label: t('chip.reminders', { count: m.count }), tip: t('chip.reminders', { count: m.count }), count: m.count, onClick: openStack };
       case 'unread':
         return {
-          key: m.kind, shape: 'unread', label: `未读 ${m.count} 条`, tip: state?.unread ? firstSentence(state.unread.text) : `未读 ${m.count} 条`,
+          key: m.kind, shape: 'unread', label: t('chip.unread', { count: m.count }), tip: state?.unread ? firstSentence(state.unread.text) : t('chip.unread', { count: m.count }),
           count: m.count, onClick: () => void bridge.desktop.action('openUnread').catch(() => {}),
         };
       case 'ritual': {
-        const r = RITUAL[m.ritual ?? ''] ?? { shape: 'report', label: '提示' };
+        const kind = m.ritual ?? undefined;
+        const r = isRitual(kind) ? { shape: kind, label: t(`chip.ritual.${kind}`) } : { shape: 'report' as const, label: t('chip.ritual.other') };
         const at = unclaimed;
         return { key: m.kind, shape: r.shape, label: r.label, tip: r.label, onClick: () => void bridge.desktop.action('claimRitual').then(() => setClaimed(at), () => {}) };
       }
@@ -190,19 +190,19 @@ export function ChipRoot() {
     const tasks = () => bridge.window.openMain('/tasks');
     switch (m.kind) {
       case 'listening':
-        return { key: m.kind, shape: 'listening', label: '录音中', tip: '录音中' };
+        return { key: m.kind, shape: 'listening', label: t('common:status.recording'), tip: t('common:status.recording') };
       case 'working': {
-        const label = bar?.phase === 'thinking' || view.role?.state === 'thinking' ? '思考中' : '执行中';
+        const label = bar?.phase === 'thinking' || view.role?.state === 'thinking' ? t('common:status.thinking') : t('common:status.working');
         return { key: m.kind, shape: 'working', label, tip: doing, onClick: tasks };
       }
       case 'watching':
-        return { key: m.kind, shape: 'watching', label: '观察桌面', tip: looked?.title ?? '观察桌面', flash: looked != null };
+        return { key: m.kind, shape: 'watching', label: t('chip.watching'), tip: looked?.title ?? t('chip.watching'), flash: looked != null };
       case 'focus':
-        return { key: m.kind, shape: 'focus', label: `专注 还剩 ${m.count} 分钟`, tip: `专注 还剩 ${m.count} 分钟`, count: m.count };
+        return { key: m.kind, shape: 'focus', label: t('chip.focus', { minutes: m.count }), tip: t('chip.focus', { minutes: m.count }), count: m.count };
       case 'background':
-        return { key: m.kind, shape: 'background', label: `后台任务 ${m.count} 个`, tip: `后台任务 ${m.count} 个`, count: m.count };
+        return { key: m.kind, shape: 'background', label: t('chip.background', { count: m.count }), tip: t('chip.background', { count: m.count }), count: m.count };
       case 'done':
-        return { key: m.kind, shape: 'done', label: '已完成', tip: '已完成', onClick: tasks };
+        return { key: m.kind, shape: 'done', label: t('common:status.completed'), tip: t('common:status.completed'), onClick: tasks };
     }
   };
 
@@ -216,7 +216,7 @@ export function ChipRoot() {
   // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
   const drawn = [...(mood ? ['mood'] : []), ...primaries.map((i) => i.key), ...ambients.map((i) => i.key)];
   const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
-  const moodTip = mood ? (mood === 'busy' ? `${MOOD_WORD.busy}：${doing}` : MOOD_WORD[mood]) : '';
+  const moodTip = mood ? (mood === 'busy' ? t('chip.moodDoing', { mood: MOOD_WORD.busy, doing }) : MOOD_WORD[mood]) : '';
   const tipOf = (items: Item[]) => {
     const it = items.find((i) => i.key === hovered);
     return it ? <div className={styles.tip} data-chip-tip="" role="tooltip">{it.tip}</div> : null;

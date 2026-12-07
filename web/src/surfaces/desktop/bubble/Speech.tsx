@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { messageBlocks } from '../../../pages/chat/MessageText';
 import type { NavTarget } from '../../../shell/nav';
 import { Btn } from '../../../ui/Btn';
@@ -11,6 +12,7 @@ import styles from './Bubble.module.css';
  * An error says why, with its next step through `go`.
  */
 export function Speech({ bar, name, onOpen, go }: { bar: Bar; name: string; onOpen: () => void; go?: (to: NavTarget) => void }) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const body = useRef<HTMLDivElement>(null);
   const [clamped, setClamped] = useState(false);
   const streamed = useRef(false);
@@ -44,9 +46,9 @@ export function Speech({ bar, name, onOpen, go }: { bar: Bar; name: string; onOp
           className={styles.say}
           data-fade={clamped && live ? '' : undefined}
           tabIndex={clamped && !live ? 0 : undefined}
-          aria-label={clamped && !live ? '完整回复，可滚动' : undefined}
+          aria-label={clamped && !live ? t('bubble.fullReply') : undefined}
         >
-          {bar.phase === 'thinking' ? <span className={styles.sr}>思考中</span> : messageBlocks(bar.text, bar.phase === 'streaming', false)}
+          {bar.phase === 'thinking' ? <span className={styles.sr}>{t('common:status.thinking')}</span> : messageBlocks(bar.text, bar.phase === 'streaming', false)}
           {live && (
             <span className={styles.dots} aria-hidden="true">
               <i />
@@ -61,10 +63,10 @@ export function Speech({ bar, name, onOpen, go }: { bar: Bar; name: string; onOp
             <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>
           </span>
         )}
-        {bar.phase === 'interrupted' && <p className={styles.note}>已打断</p>}
+        {bar.phase === 'interrupted' && <p className={styles.note}>{t('bubble.interrupted')}</p>}
         {clamped && !live && (
           <button type="button" className={styles.more} data-region="" onClick={onOpen}>
-            展开全文
+            {t('bubble.expand')}
           </button>
         )}
       </div>

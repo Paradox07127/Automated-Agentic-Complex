@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction } from '../../../../bridge';
 import type { WheelPress } from '../../../../ui/game/GameWheel';
 import type { CommandSlotProps } from '../../types';
@@ -10,6 +11,7 @@ import styles from './RingSlot.module.css';
 /** Her wheel, centred where she was right-clicked. 展示, 动作 and 姿态 open their level in place; any other chosen item closes the
  *  panel, and its receipt goes to her bubble. */
 export function RingSlot({ state, command, close }: CommandSlotProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
   const [round, setRound] = useState(0);
   const mounted = useRef(false);
@@ -83,10 +85,10 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   // A level's centre names the slot that opened it on the level above: 展示 is 06, 动作 and 姿态 07.
   const center =
     level === null
-      ? { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? '角色', desc: '待命' }
+      ? { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: t('ring.standby') }
       : level === 'view'
-        ? { en: '06', name: '展示', desc: '' }
-        : { en: '07', name: level === 'actions' ? '动作' : '姿态', desc: '' };
+        ? { en: '06', name: t('ring.view'), desc: '' }
+        : { en: '07', name: level === 'actions' ? t('common:nav.motions') : t('ring.poses'), desc: '' };
   return (
     <div data-slot="ring" className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       <CommandRing

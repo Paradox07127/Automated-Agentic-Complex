@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { messageBlocks } from '../../../pages/chat/MessageText';
 import type { NavTarget } from '../../../shell/nav';
@@ -28,10 +29,11 @@ export interface CommWindowProps {
 
 /** One line of hers: whole, with the squares while she thinks or streams, and why and the next step when it failed. */
 function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const fail = bar.phase === 'error' ? failOf(bar) : null;
   return (
     <div className={`${bubble.say} ${styles.her}`} data-phase={bar.phase}>
-      {bar.phase === 'thinking' ? <span className={bubble.sr}>思考中</span> : messageBlocks(bar.text, bar.phase === 'streaming', false)}
+      {bar.phase === 'thinking' ? <span className={bubble.sr}>{t('common:status.thinking')}</span> : messageBlocks(bar.text, bar.phase === 'streaming', false)}
       {live(bar) && (
         <span className={bubble.dots} aria-hidden="true">
           <i />
@@ -45,7 +47,7 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
           <Btn variant="ghost" size="sm" onClick={() => go(fail.next!.to)}>{fail.next.label}</Btn>
         </span>
       )}
-      {bar.phase === 'interrupted' && <p className={bubble.note}>已打断</p>}
+      {bar.phase === 'interrupted' && <p className={bubble.note}>{t('bubble.interrupted')}</p>}
     </div>
   );
 }
@@ -55,6 +57,7 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
  * input row on the right; ✕ on the top right corner. The log keeps to its newest words unless scrolled up, and its top fades once scrolled.
  */
 export function CommWindow({ name, log, error, go, onOpenChat, onClose, children }: CommWindowProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [head, setHead] = useState<string | null>(null);
   useEffect(() => {
     const bridge = getBridge();
@@ -101,7 +104,7 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
       onChange={() => setTyped((n) => n + 1)}
     >
       <div className={styles.x} data-region="">
-        <IconBtn icon="close" label="关闭" onClick={onClose} />
+        <IconBtn icon="close" label={t('common:actions.close')} onClick={onClose} />
       </div>
       <div className={styles.port} aria-hidden="true">
         {head && <img className={styles.art} src={head} alt="" />}
@@ -111,7 +114,7 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
           <div className={styles.grip} data-drag="">
             <p className={bubble.name}>{name}</p>
           </div>
-          <IconBtn icon="g-chat" size="sm" label="在对话页打开" onClick={() => onOpenChat(last?.kind === 'her' ? last.bar.id : null)} />
+          <IconBtn icon="g-chat" size="sm" label={t('bubble.openInChat')} onClick={() => onOpenChat(last?.kind === 'her' ? last.bar.id : null)} />
         </div>
         <div
           ref={msgs}
@@ -128,7 +131,7 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
           {log.map((e) =>
             e.kind === 'you' ? (
               <p key={`you:${e.id}`} className={styles.you}>
-                <span className={styles.mark}>你</span>
+                <span className={styles.mark}>{t('bubble.you')}</span>
                 {e.text}
               </p>
             ) : (

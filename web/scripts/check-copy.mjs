@@ -43,10 +43,23 @@ export const MIGRATED = [
   'src/ui',
   'src/charts',
   'src/features',
+  'src/surfaces',
 ];
 
-/** Demo data under MIGRATED directories, left in Chinese (with `*.demos.ts(x)` files). */
-const DEMO_DATA = ['src/bridge/fake/'];
+/** Files under MIGRATED left in Chinese: demo data (as `*.demos.ts(x)` files are), and words other code matches as they are —
+ *  agentd's commitment commands, the route titles Tiles.tsx copies, the receipt stack/actions.ts compares. */
+const UNMIGRATED = [
+  'src/bridge/fake/',
+  'src/surfaces/desktop/bubble/demo.ts',
+  'src/surfaces/desktop/cmd/console/demos.ts',
+  'src/surfaces/desktop/cmd/input/demo.ts',
+  'src/surfaces/desktop/comm/commDemo.ts',
+  'src/surfaces/desktop/demos.ts',
+  'src/surfaces/stack/demos.ts',
+  'src/surfaces/desktop/cmd/input/selection.ts',
+  'src/surfaces/desktop/cmd/console/Tiles.tsx',
+  'src/surfaces/stack/actions.ts',
+];
 
 /** Key-cap tokens the shell and the page exchange, not text. */
 const KEY_CAPS = /^右[⌥⌃]$/;
@@ -369,7 +382,7 @@ export function run(root, migrated = MIGRATED) {
     const at = join(root, m);
     for (const file of statSync(at).isDirectory() ? walk(at) : [at]) {
       const rel = relative(root, file).split('\\').join('/');
-      if (DEMO_DATA.some((d) => rel.startsWith(d))) continue;
+      if (UNMIGRATED.some((d) => rel.startsWith(d))) continue;
       for (const h of cjkHits(file, readFileSync(file, 'utf8'))) hits.add(`${rel}:${h}`);
     }
   }

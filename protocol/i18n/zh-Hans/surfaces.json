@@ -1,0 +1,363 @@
+{
+  "shared": {
+    "quickInput": "快速输入",
+    "voiceInput": "语音输入",
+    "noCapture": "当前渲染器未提供截图能力",
+    "auto": "自动",
+    "sendFailed": "发送失败：{{reason}}"
+  },
+  "agentd": {
+    "offline": "未接入：无法连接后台服务",
+    "unreachable": "连不上后台",
+    "notRunning": "后台服务未运行",
+    "noResponse": "后台服务无响应",
+    "kernelNotReady": "执行内核未就绪"
+  },
+  "bubble": {
+    "kind": {
+      "remind": "提醒",
+      "usage": "费用"
+    },
+    "failed": "{{title}}：{{reason}}",
+    "justNow": "刚刚",
+    "adjustLimit": "调整上限",
+    "voicePreparing": "语音准备中",
+    "expandPast": "展开全文：{{text}}",
+    "reply": "回复",
+    "feedbackFailed": "反馈发送失败，可以重试",
+    "vote": {
+      "useful": "有帮助",
+      "less": "减少此类提示",
+      "sent": "{{label}}（已发送）"
+    },
+    "interrupted": "已打断",
+    "openInChat": "在对话页打开",
+    "you": "你",
+    "fullReply": "完整回复，可滚动",
+    "expand": "展开全文",
+    "notAccepted": "后台服务未接收该请求",
+    "sentToOperator": "已发送至角色",
+    "dropFailed": "快速输入没有打开：{{reason}}"
+  },
+  "confirm": {
+    "label": "待批准：{{title}}",
+    "more_other": "另有 {{count}} 项",
+    "timeLeft": "剩余 {{seconds}} 秒",
+    "fold": "折起",
+    "confirmApprove": "确认批准"
+  },
+  "chip": {
+    "ritual": {
+      "report": "今日汇报",
+      "morning": "早安",
+      "birthday": "生日",
+      "other": "提示"
+    },
+    "offlineCap": "未接入",
+    "offlineTip": "未接入：无法连接后台服务，点击重启",
+    "waiting_other": "待批准 {{count}} 项",
+    "waitingCap": "待批准 {{count}}",
+    "reminders_other": "提醒 {{count}} 条",
+    "unread_other": "未读 {{count}} 条",
+    "watching": "观察桌面",
+    "focus": "专注 还剩 {{minutes}} 分钟",
+    "background_other": "后台任务 {{count}} 个",
+    "moodDoing": "{{mood}}：{{doing}}"
+  },
+  "computerUse": {
+    "phase": {
+      "disabled": "电脑操作已关闭",
+      "ready": "等待你的任务",
+      "waitingPermission": "等待你的选择",
+      "observing": "正在查看",
+      "executing": "正在操作",
+      "verifying": "正在检查结果",
+      "paused": "已暂停",
+      "completed": "已完成",
+      "failed": "操作未完成"
+    },
+    "scope": {
+      "observation": "观察控件",
+      "text": "读取文字",
+      "image": "查看截图",
+      "control": "执行操作"
+    },
+    "grant": {
+      "off": "未启用",
+      "allowed": "已允许",
+      "systemPermissionRequired": "需系统授权",
+      "unavailable": "不可用"
+    },
+    "confirming": "正在确认",
+    "allowScope": "允许{{scope}}",
+    "checked": "已勾选，点击取消授权",
+    "unchecked": "未勾选",
+    "collapse": "收起电脑操作状态",
+    "allOptional": "均可选",
+    "noAutoGrant": "不会因打开此面板自动授权",
+    "stopAnytime": "你可以随时停止",
+    "stopNow": "立即取消当前电脑操作",
+    "label": "电脑操作状态",
+    "offReason": "「设置 › 能力」中未启用「电脑操作」，角色无法查看或操作窗口"
+  },
+  "dock": {
+    "talkHold": "录音中…松开发送",
+    "talkTap": "录音中…再次点击发送",
+    "micDenied": "未接入：缺少麦克风权限，点击前往「设置 › 能力 › 系统权限」开启",
+    "voiceOff": "未启用：当前设备不支持按住语音输入",
+    "lookOff": "已关闭：请在「设置 › 感知」中开启「屏幕识读」",
+    "hide": "隐藏",
+    "quietUntil": "免打扰到 {{time}}",
+    "label": "角色的按钮"
+  },
+  "camera": {
+    "area": "镜头",
+    "fullBody": "全身",
+    "closeup": "近景",
+    "fov": "视场角",
+    "reset": "复位"
+  },
+  "photo": {
+    "saved": "已保存至 {{file}}",
+    "failed": "拍摄失败：{{reason}}",
+    "unsupported": "当前版本暂不支持",
+    "noResponse": "角色渲染进程无响应",
+    "title": "拍照",
+    "camera": "相机",
+    "noDepth": "景深能力尚未就绪：角色渲染器支持拍照景深后即可调节光圈与对焦",
+    "aperture": "光圈",
+    "focus": "对焦",
+    "manual": "手动",
+    "focusDistance": "对焦距离",
+    "lead": "拍摄桌面角色图像（透明背景）"
+  },
+  "resize": {
+    "handle": "调整大小手柄",
+    "size": "大小",
+    "min": "最小",
+    "max": "最大"
+  },
+  "console": {
+    "label": "Agentic Complex 菜单",
+    "closeMenu": "关闭菜单",
+    "quickInputFailed": "未能打开快速输入，请重试。",
+    "openMessageFailed": "未能打开这条消息，请重试。",
+    "markReadFailed": "未能标为已读，请重试。",
+    "configError": "配置出错",
+    "configReadFailed": "配置读取失败",
+    "openSettings": "打开设置",
+    "viewDiagnostics": "查看诊断",
+    "agentdStatus": "后台服务状态",
+    "agentdStarting": "后台服务正在启动，就绪后将自动连接",
+    "retryIn": "{{seconds}} 秒后自动重试",
+    "openMain": "打开主窗口",
+    "more_other": "还有 {{count}} 项",
+    "news": "消息",
+    "quitConfirm": "退出确认",
+    "quitWarn": "后台服务与桌面角色将一并停止",
+    "quit": "退出",
+    "keys": "常用入口",
+    "opening": "正在打开",
+    "waiting": {
+      "reviews": "待复核",
+      "total_other": "{{count}} 项待处理"
+    },
+    "process": {
+      "running": "运行中",
+      "external": "外部运行",
+      "starting": "启动中",
+      "backoff": "等待重启",
+      "portInUse": "端口占用",
+      "reconnecting": "重连中"
+    },
+    "cell": {
+      "agentd": "后台",
+      "helper": "助手"
+    }
+  },
+  "ring": {
+    "label": "角色的轮盘",
+    "standby": "待命",
+    "noPoses": "当前版本角色不支持姿态设置",
+    "noGift": "当前角色尚未导入原作赠礼动作",
+    "goChat": "打开对话",
+    "goChatDesc": "在主窗口打开对话页",
+    "resize": "调整大小",
+    "resizeDesc": "拖动四角调整角色大小",
+    "quietEnd": "结束免打扰",
+    "quietEndDesc": "恢复主动交互",
+    "quiet": "免打扰",
+    "quietDesc": "暂停主动交互 30 分钟",
+    "photoDesc": "调节光圈与对焦，拍摄透明背景图像",
+    "home": "重置位置",
+    "homeDesc": "将角色与浮窗恢复至默认位置",
+    "view": "展示",
+    "stop": "停止动作",
+    "goCharacter": "角色设置",
+    "goCharacterDesc": "切换角色、外观、姿态与镜头",
+    "framing": "半身",
+    "adjustCamera": "调整镜头",
+    "roam": "自由活动",
+    "roamOn": "已开启：角色将在屏幕内自由移动",
+    "roamOff": "允许角色在屏幕内自由移动",
+    "poses": "姿态",
+    "gift": "送礼物",
+    "giftDesc": "看角色收礼的动作",
+    "receipt": {
+      "hidden": "角色已隐藏 30 分钟 │ {{time}} 恢复",
+      "hiddenKey": "角色已隐藏 30 分钟 │ {{time}} 恢复 │ {{key}} 显示",
+      "passOff": "已关闭全部点穿",
+      "passOn": "已开启临时鼠标穿透",
+      "passOnKey": "已开启临时鼠标穿透 │ {{key}} 关闭",
+      "quietOn": "免打扰已开启 │ {{time}} 恢复",
+      "quietEnd": "免打扰已结束",
+      "roamOff": "已关闭自由活动",
+      "roamOn": "已开启自由活动",
+      "fullBody": "已切换为全身",
+      "bust": "已切换为半身",
+      "stopped": "动作已停止",
+      "danceFailed": "{{name}} 未能播放：{{reason}}",
+      "notInSetlist": "演出列表中不含该舞蹈",
+      "noResponse": "角色未响应播放请求",
+      "failed": "{{name}} 操作失败：{{reason}}"
+    }
+  },
+  "comm": {
+    "lost": "后台已重启，这一轮没有完成",
+    "failed": "本轮回复出错，未能完整输出"
+  },
+  "presence": {
+    "state": {
+      "runningTool": "工具执行中",
+      "compacting": "整理上下文中",
+      "subagent": "派发子任务中",
+      "background": "后台执行中",
+      "stale": "可能在等待",
+      "unknown": "状态未知"
+    },
+    "backgroundTask": "后台任务"
+  },
+  "quickInput": {
+    "source": {
+      "selection": "选中文字",
+      "clipboard": "剪贴板"
+    },
+    "listSep": "、",
+    "unreadable": "无法读取 {{types}} 内容，将仅发送文件路径",
+    "readable_other": "可读取 {{count}} 个文件",
+    "attached_other": "已附带 {{count}} 项内容",
+    "removeAttachment": "移除附件",
+    "overflow": "附带内容超出长度限制，发送时将仅截取前段",
+    "readWindow": "读这个窗口：{{window}}",
+    "readWindowBare": "读这个窗口",
+    "skipWindow": "不读这个窗口",
+    "chars_other": "{{count}} 字",
+    "truncated": "内容过长，已截取前 2000 字",
+    "skipText": "不带这段文字",
+    "remindWhen": "什么时候提醒",
+    "sending": "正在发送",
+    "withText": "对这段文字",
+    "sendTo": "发送至角色",
+    "sendToNoMemory": "发送至角色 │ 无痕对话（本轮不记入记忆）",
+    "sendToRemember": "发送至角色 │ 写入记忆",
+    "send": "发送",
+    "action": {
+      "explain": "解释",
+      "translate": "翻译",
+      "fix": "改错",
+      "ask": "问角色",
+      "remember": "记住",
+      "remind": "提醒"
+    },
+    "remindAt": {
+      "minutes10": "10 分钟",
+      "hour1": "1 小时",
+      "tomorrow9": "明天 9 点"
+    },
+    "instruction": {
+      "explain": "解释这段文字",
+      "translate": "翻译这段文字：中文译成英文，其他语言译成中文",
+      "fix": "改正这段文字里的错字和语病，只回改好的文字"
+    },
+    "drop": {
+      "link": "链接：{{url}}",
+      "text": "文字：{{text}}",
+      "path": "文件路径：{{path}}",
+      "header": "用户拖入："
+    },
+    "noModel": "登录 Claude Code 或 Codex，或在设置里给 pi 填一个 API key",
+    "notSentKept": "当前内容尚未发送，已保留在输入框中",
+    "noModelTitle": "未配置可用模型",
+    "youSaid": "你：",
+    "lookWindow": "看看这个窗口",
+    "lookThese": "看看这些",
+    "tooLong": "最多 {{max}} 字，长文请在对话页发送",
+    "pluginOff": "所需功能已关闭，请在设置中开启后重试",
+    "placeholder": "陪我聊会儿天",
+    "fieldLabel": "对 {{name}} 说的话",
+    "title": "对 {{name}} 说",
+    "openChat": "打开对话页",
+    "close": "关闭快速输入",
+    "current_other": "当前 {{count}} 字",
+    "kept": "已保留输入内容",
+    "retrySend": "重试发送",
+    "notAccepted": "后台服务未接收该消息",
+    "attachWindow": "附上当前窗口",
+    "attachWindowOff": "附上当前窗口（已关闭，点击前往设置开启屏幕识读）",
+    "noMemory": "无痕对话",
+    "voiceLive": "录音中，点击发送",
+    "typeFirst": "请输入消息后再发送",
+    "sendMessage": "发送消息"
+  },
+  "stack": {
+    "crashed": "浮窗出错，已记到日志",
+    "avatar": {
+      "title": "角色加载失败",
+      "label": "角色：{{title}}",
+      "restarted": "已重新启动",
+      "restarting": "正在重新启动",
+      "restart": "重新启动",
+      "openedDiag": "已在主窗口打开：诊断 › 角色进程",
+      "goDiag": "前往诊断",
+      "restartFailed": "重启失败：{{reason}}"
+    },
+    "voice": {
+      "failed": {
+        "download": "下载失败：{{reason}}",
+        "retry": "重试失败：{{reason}}",
+        "import": "导入失败：{{reason}}"
+      },
+      "importFolder": "从文件夹导入",
+      "label": "语音：{{title}}",
+      "openedPerms": "已在主窗口打开：设置 › 能力 › 系统权限",
+      "goPerms": "前往系统权限",
+      "download": "下载",
+      "later": "以后再说",
+      "downloadingHint": "下载将在后台继续，可松开按键",
+      "progress": "下载进度",
+      "recording": "正在录音…"
+    },
+    "toast": {
+      "declined": "未确认，该决定未发送",
+      "partialReject": "已驳回当前版本，但补充要求未能送达",
+      "notSent": "没能送达：{{reason}}",
+      "snoozeFailed": "没能延后提醒：{{reason}}",
+      "completeFailed": "没能完成提醒：{{reason}}",
+      "snoozedHour": "已延后 1 小时 │ {{time}} 再提醒",
+      "snoozedMinutes_other": "已延后 {{count}} 分钟 │ {{time}} 再提醒",
+      "jumped": "已跳转至终端 │ 会话 {{id}}",
+      "markSessionFailed": "未能标记会话为已读",
+      "jumpFailed": "跳转终端失败：{{reason}}",
+      "openedSession": "已打开会话：{{title}}",
+      "markReadFailed": "未能标记为已读",
+      "openSessionFailed": "打开会话失败：{{reason}}",
+      "copied": "已复制：{{text}}",
+      "revealed": "已在 Finder 中显示：{{name}}",
+      "revealedWindows": "已在资源管理器中显示：{{name}}",
+      "revealFailed": "无法定位文件：{{reason}}",
+      "ranInTerminal": "已在终端运行命令：「{{command}}」",
+      "runFailed": "终端运行失败：{{reason}}",
+      "copiedCommand": "已复制「{{command}}」 │ 请粘贴至终端运行"
+    }
+  }
+}

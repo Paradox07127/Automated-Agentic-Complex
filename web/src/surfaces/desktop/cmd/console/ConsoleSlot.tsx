@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
 import { keyText } from '../../../../bridge/platformText';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
@@ -34,6 +35,7 @@ const TIGHT_BELOW = 540;
 /** Menu bar popover, most needed first: her and the main window, what waits, the unread news, the main window's most used
  *  pages, then whether all is well. Decisions stay in the main window. */
 export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
   const [note, setNote] = useState<string | null>(null);
   const [working, setWorking] = useState<'input' | null>(null);
@@ -79,27 +81,27 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
       await bridge.desktop.action('quickInput');
       close();
     } catch {
-      setNote('未能打开快速输入，请重试。');
+      setNote(t('console.quickInputFailed'));
     } finally {
       setWorking(null);
     }
   };
   const openAnnouncement = (id: string) => {
-    void bridge.desktop.openAnnouncement(id).then(close, () => setNote('未能打开这条消息，请重试。'));
+    void bridge.desktop.openAnnouncement(id).then(close, () => setNote(t('console.openMessageFailed')));
   };
   const markAllRead = () => {
-    void bridge.desktop.markAllRead().catch(() => setNote('未能标为已读，请重试。'));
+    void bridge.desktop.markAllRead().catch(() => setNote(t('console.markReadFailed')));
   };
 
   const cells = statusCells(runtime, state?.pips.helper, offline);
   // Its name, Operator and doing lines need the full height in the short form too.
   const card = (
-    <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? '角色'} head={head}
+    <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? t('common:nav.operator')} head={head}
       doing={offline ? '—' : (doingOf(presence) ?? '—')} onClick={() => go({ page: 'character' })} />
   );
   return (
     <section className={styles.card} style={maxHeight === undefined ? shapes : { ...shapes, maxHeight }} data-slot="console" data-region="" data-tight={tight || undefined}
-      role="dialog" aria-label="Agentic Complex 菜单">
+      role="dialog" aria-label={t('console.label')}>
       <header className={styles.head}>
         {asking ? (
           <QuitAsk cancel={cancelQuit} quit={() => void bridge.desktop.action('quit')} />
@@ -108,43 +110,43 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             <span className={styles.ttl}>
               <b>Agentic Complex</b>
             </span>
-            <CloseKey box={{ width: 26, height: 26 }} icon="settings" label="设置" onClick={() => go({ page: 'settings' })} />
-            <CloseKey box={{ width: 26, height: 26 }} icon="power" danger label="退出 Agentic Complex" onClick={() => setAsking(true)} />
-            <CloseKey box={{ width: 26, height: 26 }} label="关闭菜单" onClick={close} />
+            <CloseKey box={{ width: 26, height: 26 }} icon="settings" label={t('common:nav.settings')} onClick={() => go({ page: 'settings' })} />
+            <CloseKey box={{ width: 26, height: 26 }} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => setAsking(true)} />
+            <CloseKey box={{ width: 26, height: 26 }} label={t('console.closeMenu')} onClick={close} />
           </>
         )}
       </header>
       <div className={styles.body}>
         {configError != null ? (
-          <div data-fix="配置" role="group" aria-label="配置出错">
-          <ErrBar message="配置读取失败" detail={configError}
+          <div data-fix="config" role="group" aria-label={t('console.configError')}>
+          <ErrBar message={t('console.configReadFailed')} detail={configError}
             actions={
               <>
-                <WhiteCapsule label="打开设置" icon="settings" tone="accent" size="sm" onClick={() => go({ page: 'settings' })} />
-                <WhiteCapsule label="查看诊断" icon="radio" size="sm" onClick={() => go({ page: 'diag', item: 'agentd' })} />
+                <WhiteCapsule label={t('console.openSettings')} icon="settings" tone="accent" size="sm" onClick={() => go({ page: 'settings' })} />
+                <WhiteCapsule label={t('console.viewDiagnostics')} icon="radio" size="sm" onClick={() => go({ page: 'diag', item: 'agentd' })} />
               </>
             } />
           </div>
         ) : (
           <>
             {offline && starting && (
-              <div data-fix="后台" role="group" aria-label="后台服务状态">
-              <ErrBar tone="warning" message="后台服务正在启动，就绪后将自动连接" detail={backoff != null ? `${backoff} 秒后自动重试` : undefined} />
+              <div data-fix="agentd" role="group" aria-label={t('console.agentdStatus')}>
+              <ErrBar tone="warning" message={t('console.agentdStarting')} detail={backoff != null ? t('console.retryIn', { seconds: backoff }) : undefined} />
               </div>
             )}
             <div className={styles.hero}>
               {card}
-              <YellowKey label="打开主窗口" icon="side" micro={keyText('⌘0')} vertical autoFocus onClick={() => go({ page: 'home' })} />
+              <YellowKey label={t('console.openMain')} icon="side" micro={keyText('⌘0')} vertical autoFocus onClick={() => go({ page: 'home' })} />
             </div>
             {waiting && (
               <div data-sec="waiting">
                 <DarkRow title={waiting.title} sub={waiting.kind} mark="new" compact onPress={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}
-                  end={<span className={styles.more}>{waiting.total > 1 && `还有 ${waiting.total - 1} 项`}<Icon name="chev" size={16} /></span>} />
+                  end={<span className={styles.more}>{waiting.total > 1 && t('console.more', { count: waiting.total - 1 })}<Icon name="chev" size={16} /></span>} />
               </div>
             )}
             {unread.length > 0 && (
               <NewsBanner box={{ width: INNER, height: newsHeight }} still={document.documentElement.classList.contains('still')}
-                items={unread.map((r) => ({ kind: '消息', title: r.text, at: r.time, go: () => openAnnouncement(r.id) }))}
+                items={unread.map((r) => ({ kind: t('console.news'), title: r.text, at: r.time, go: () => openAnnouncement(r.id) }))}
                 count={unread.length} onReadAll={markAllRead} />
             )}
             <Keys go={go} offline={offline} quickInput={() => void quickInput()} quickBusy={working === 'input'} />
@@ -155,7 +157,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
           <div className={styles.status}>
             {/* A failed cell is a link that is down: the same plug and 未接入 as the panels, its own word as the tip. Each opens its page. */}
             <StatusRow items={cells.map((c) => ({ name: c.name, failed: c.tone === 'failed', onClick: () => go(c.to),
-              state: c.tone === 'failed' ? <PowerMark state="unlinked" reason={c.label} /> : <StatusLamp size="sm" state={c.tone} label={c.label} /> }))} />
+              state: c.tone === 'failed' ? <PowerMark state="unlinked" reason={c.label} /> : <span className={styles.lampTip} title={c.label}><StatusLamp size="sm" state={c.tone} label={c.label} /></span> }))} />
           </div>
         )}
       </div>

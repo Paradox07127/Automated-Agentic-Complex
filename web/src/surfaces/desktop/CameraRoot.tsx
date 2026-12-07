@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type CameraAction, type CameraOverlayState } from '../../bridge';
 import { Btn, Slider } from '../../ui';
 import { useRegions } from './hooks/useRegions';
@@ -22,6 +23,7 @@ function barPosition(area: CameraOverlayState['area'], w: number, h: number) {
  *  page draws the receiving area and the bar and sends the pointer and the buttons. Esc is 取消: the camera goes back to
  *  what it was before this session. */
 export function CameraRoot() {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const ref = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<CameraOverlayState | null>(null);
@@ -78,21 +80,21 @@ export function CameraRoot() {
     <div ref={ref} className={styles.root} data-theme="dark" onWheel={wheel}>
       <div
         role="application"
-        aria-label="镜头"
+        aria-label={t('camera.area')}
         className={styles.area}
         data-region
         style={{ left: area.x, top: area.y, width: area.width, height: area.height }}
         onMouseDown={drag}
       />
       <div ref={bar} role="toolbar" className={styles.bar} data-region style={barPosition(area, size.w, size.h)}>
-        {!bust && button('全身', 'fullBody', editing)}
-        {!bust && button('近景', 'closeup', closeup)}
-        {fov !== undefined && <Slider label="视场角" min={20} max={60} step={1} value={fov} unit="°" onChange={(v) => void camera.fov(v)} />}
-        {button('复位', 'reset', editing)}
+        {!bust && button(t('camera.fullBody'), 'fullBody', editing)}
+        {!bust && button(t('camera.closeup'), 'closeup', closeup)}
+        {fov !== undefined && <Slider label={t('camera.fov')} min={20} max={60} step={1} value={fov} unit="°" onChange={(v) => void camera.fov(v)} />}
+        {button(t('camera.reset'), 'reset', editing)}
         <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void camera.act('cancel')}>
-          取消
+          {t('common:actions.cancel')}
         </Btn>
-        {button('完成', 'commit', editing, true)}
+        {button(t('common:actions.finish'), 'commit', editing, true)}
       </div>
     </div>
   );

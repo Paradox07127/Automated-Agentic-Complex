@@ -2,6 +2,7 @@
 import type { DesktopState, AgenticComplexBridge } from '../../../../bridge';
 import { formatClock, type Severity } from '../../../../domain';
 import { failureText } from '../../../../domain/errorText';
+import i18next from '../../../../i18n';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import type { CmdActionId, CmdLevel } from '../actions';
 
@@ -38,6 +39,7 @@ function failure(e: unknown): string {
 
 export async function runCmdAction(item: RunItem, { bridge, state, now }: RunContext): Promise<Outcome> {
   const keys = state?.hotkeys ?? {};
+  const t = i18next.t;
   try {
     switch (item.id) {
       case 'goChat':
@@ -47,12 +49,14 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
       case 'show':
         await bridge.desktop.action('show');
         return CLOSE;
-      case 'hide':
+      case 'hide': {
         await bridge.desktop.action('hide');
-        return receipt(`角色已隐藏 30 分钟 │ ${formatClock(now() + 30 * MINUTE)} 恢复${keys.hk_hide ? ` │ ${keys.hk_hide} 显示` : ''}`);
+        const time = formatClock(now() + 30 * MINUTE);
+        return receipt(keys.hk_hide ? t('surfaces:ring.receipt.hiddenKey', { time, key: keys.hk_hide }) : t('surfaces:ring.receipt.hidden', { time }));
+      }
       case 'pass':
         await bridge.desktop.action('clickThroughAll');
-        return receipt(state?.clickThroughAll ? '已关闭全部点穿' : `已开启临时鼠标穿透${keys.hk_pass ? ` │ ${keys.hk_pass} 关闭` : ''}`);
+        return receipt(state?.clickThroughAll ? t('surfaces:ring.receipt.passOff') : keys.hk_pass ? t('surfaces:ring.receipt.passOnKey', { key: keys.hk_pass }) : t('surfaces:ring.receipt.passOn'));
       case 'photo':
         await bridge.desktop.action('photo');
         return CLOSE;
@@ -61,20 +65,20 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
         return CLOSE;
       case 'quiet':
         await bridge.desktop.action('quiet');
-        return receipt(`免打扰已开启 │ ${formatClock(now() + 30 * MINUTE)} 恢复`);
+        return receipt(t('surfaces:ring.receipt.quietOn', { time: formatClock(now() + 30 * MINUTE) }));
       case 'quietEnd':
         await bridge.desktop.action('quietEnd');
-        return receipt('免打扰已结束');
+        return receipt(t('surfaces:ring.receipt.quietEnd'));
       case 'home':
         await bridge.desktop.action('resetPosition');
         await bridge.desktop.action('resetBoxes');
         return CLOSE;
       case 'roam':
         await bridge.desktop.action('freeRoam');
-        return receipt(state?.freeRoam ? '已关闭自由活动' : '已开启自由活动');
+        return receipt(t(state?.freeRoam ? 'surfaces:ring.receipt.roamOff' : 'surfaces:ring.receipt.roamOn'));
       case 'framing':
         await bridge.desktop.action('framing');
-        return receipt(state?.framing === 'bust' ? '已切换为全身' : '已切换为半身');
+        return receipt(t(state?.framing === 'bust' ? 'surfaces:ring.receipt.fullBody' : 'surfaces:ring.receipt.bust'));
       case 'adjustCamera':
         await bridge.desktop.action('adjustCamera');
         return CLOSE;
@@ -83,17 +87,17 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
         return CLOSE;
       case 'stop':
         await bridge.desktop.action('stopPlay');
-        return receipt('动作已停止');
+        return receipt(t('surfaces:ring.receipt.stopped'));
       case 'dance': {
         // The list plays on from this dance with its own loop setting.
         const r = await bridge.avatar.playPlaylist({ start: item.start ?? 0 });
-        return r.ok ? CLOSE : receipt(`${item.label} 未能播放：${r.reason === 'empty' ? '演出列表中不含该舞蹈' : '角色未响应播放请求'}`, 'danger');
+        return r.ok ? CLOSE : receipt(t('surfaces:ring.receipt.danceFailed', { name: item.label, reason: t(r.reason === 'empty' ? 'surfaces:ring.receipt.notInSetlist' : 'surfaces:ring.receipt.noResponse') }), 'danger');
       }
       case 'pose':
         await bridge.desktop.action('pose', item.pose ?? undefined);
         return CLOSE;
     }
   } catch (e) {
-    return receipt(`${item.label} 操作失败：${failure(e)}`, 'danger');
+    return receipt(i18next.t('surfaces:ring.receipt.failed', { name: item.label, reason: failure(e) }), 'danger');
   }
 }

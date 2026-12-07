@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../bridge';
 import { formatClock } from '../../domain';
+import i18next from '../../i18n';
 import { navRoute } from '../../shell/nav';
 import { useSystemTheme } from '../../shell/useSystemTheme';
 import { OptionStack, type OptionStackItem } from '../../ui/game/OptionStack';
@@ -23,28 +25,28 @@ export type Talk = 'hold' | 'tap' | null;
  *  records only 说话 is left. */
 export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk): OptionStackItem[] {
   const p = readPresence(presence);
-  const away = p.offline ? '未接入：无法连接后台服务' : undefined;
+  const away = p.offline ? i18next.t('surfaces:agentd.offline') : undefined;
   const voice: OptionStackItem = {
     id: 'talk',
-    label: talk === 'hold' ? '录音中…松开发送' : talk === 'tap' ? '录音中…再次点击发送' : '语音输入',
+    label: talk === 'hold' ? i18next.t('surfaces:dock.talkHold') : talk === 'tap' ? i18next.t('surfaces:dock.talkTap') : i18next.t('surfaces:shared.voiceInput'),
     icon: 'mic',
     live: talk != null,
     off: talk
       ? undefined
       : (away ??
         (s?.pips.voice === 'denied'
-          ? '未接入：缺少麦克风权限，点击前往「设置 › 能力 › 系统权限」开启'
+          ? i18next.t('surfaces:dock.micDenied')
           : s?.pips.voice === 'off'
-            ? '未启用：当前设备不支持按住语音输入'
+            ? i18next.t('surfaces:dock.voiceOff')
             : undefined)),
   };
   if (talk) return [voice];
-  const lookOff = s?.plugins.includes('screen_reading') ? undefined : '已关闭：请在「设置 › 感知」中开启「屏幕识读」';
+  const lookOff = s?.plugins.includes('screen_reading') ? undefined : i18next.t('surfaces:dock.lookOff');
   return [
-    { id: 'chat', label: '对话', icon: 'g-chat', off: away },
+    { id: 'chat', label: i18next.t('common:nav.chat'), icon: 'g-chat', off: away },
     voice,
-    { id: 'look', label: '屏幕识读', icon: 'look', off: away ?? lookOff },
-    { id: 'hide', label: '隐藏', icon: 'eye' },
+    { id: 'look', label: i18next.t('plugins:screen_reading'), icon: 'look', off: away ?? lookOff },
+    { id: 'hide', label: i18next.t('surfaces:dock.hide'), icon: 'eye' },
   ];
 }
 
@@ -59,6 +61,7 @@ const LEFT_ROWS = new Set(['chat', 'talk']);
  * right end, and leaves the middle, over her, without a region.
  */
 export function DockRoot() {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [q] = useState(stackQuery);
   const still = q.get('still') === '1';
   useSystemTheme(q.get('theme'));
@@ -132,7 +135,7 @@ export function DockRoot() {
   if (open && !up) setUp(true);
   const quietUntil = state?.quietUntil != null && state.quietUntil > Date.now() ? state.quietUntil : null;
   const items = dockItems(state, presence, talk);
-  const note = quietUntil != null && !talk ? `免打扰到 ${formatClock(quietUntil)}` : undefined;
+  const note = quietUntil != null && !talk ? t('dock.quietUntil', { time: formatClock(quietUntil) }) : undefined;
   const split = dock?.side === 'split';
   const column = (rows: OptionStackItem[], side: 'left' | 'right', withNote: boolean) =>
     rows.length > 0 && (
@@ -154,7 +157,7 @@ export function DockRoot() {
   return (
     <div ref={rootRef} className={styles.root} data-surface-root="dock" data-side={dock?.side}>
       {up && (
-        <div className={styles.cols} role="group" aria-label="角色的按钮" data-split={split || undefined}>
+        <div className={styles.cols} role="group" aria-label={t('dock.label')} data-split={split || undefined}>
           {split
             ? [column(items.filter((it) => LEFT_ROWS.has(it.id)), 'left', false), column(items.filter((it) => !LEFT_ROWS.has(it.id)), 'right', true)]
             : column(items, dock?.side === 'left' ? 'left' : 'right', true)}

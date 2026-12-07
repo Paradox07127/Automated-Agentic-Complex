@@ -1,0 +1,375 @@
+{
+  "shared": {
+    "quickInput": "Quick Input",
+    "voiceInput": "Voice Input",
+    "noCapture": "The current renderer can't take screenshots",
+    "auto": "Auto",
+    "sendFailed": "Couldn't send: {{reason}}"
+  },
+  "agentd": {
+    "offline": "Not connected: can't reach the background service",
+    "unreachable": "Can't reach the background service",
+    "notRunning": "The background service isn't running",
+    "noResponse": "The background service isn't responding",
+    "kernelNotReady": "The AI engine isn't ready"
+  },
+  "bubble": {
+    "kind": {
+      "remind": "Reminder",
+      "usage": "Cost"
+    },
+    "failed": "{{title}}: {{reason}}",
+    "justNow": "Just now",
+    "adjustLimit": "Adjust Limit",
+    "voicePreparing": "Preparing voice",
+    "expandPast": "Show full text: {{text}}",
+    "reply": "Reply",
+    "feedbackFailed": "Couldn't send feedback. You can try again.",
+    "vote": {
+      "useful": "Helpful",
+      "less": "Show fewer like this",
+      "sent": "{{label}} (sent)"
+    },
+    "interrupted": "Interrupted",
+    "openInChat": "Open in Chat",
+    "you": "You",
+    "fullReply": "Full reply, scrollable",
+    "expand": "Show All",
+    "notAccepted": "The background service didn't accept the request",
+    "sentToOperator": "Sent to the Operator",
+    "dropFailed": "Quick Input didn't open: {{reason}}"
+  },
+  "confirm": {
+    "label": "Awaiting approval: {{title}}",
+    "more_one": "{{count}} more",
+    "more_other": "{{count}} more",
+    "timeLeft": "{{seconds}}s left",
+    "fold": "Fold",
+    "confirmApprove": "Confirm Approval"
+  },
+  "chip": {
+    "ritual": {
+      "report": "Today's Report",
+      "morning": "Good Morning",
+      "birthday": "Birthday",
+      "other": "Notice"
+    },
+    "offlineCap": "Offline",
+    "offlineTip": "Not connected: can't reach the background service. Click to restart.",
+    "waiting_one": "{{count}} awaiting approval",
+    "waiting_other": "{{count}} awaiting approval",
+    "waitingCap": "Approve {{count}}",
+    "reminders_one": "{{count}} reminder",
+    "reminders_other": "{{count}} reminders",
+    "unread_one": "{{count}} unread",
+    "unread_other": "{{count}} unread",
+    "watching": "Watching Desktop",
+    "focus": "Focus: {{minutes}} min left",
+    "background_one": "{{count}} background task",
+    "background_other": "{{count}} background tasks",
+    "moodDoing": "{{mood}}: {{doing}}"
+  },
+  "computerUse": {
+    "phase": {
+      "disabled": "Computer Control is off",
+      "ready": "Waiting for your task",
+      "waitingPermission": "Waiting for your choice",
+      "observing": "Looking",
+      "executing": "Operating",
+      "verifying": "Checking the result",
+      "paused": "Paused",
+      "completed": "Completed",
+      "failed": "Not completed"
+    },
+    "scope": {
+      "observation": "Read Controls",
+      "text": "Read Text",
+      "image": "View Screenshots",
+      "control": "Take Actions"
+    },
+    "grant": {
+      "off": "Disabled",
+      "allowed": "Allowed",
+      "systemPermissionRequired": "Needs System Permission",
+      "unavailable": "Unavailable"
+    },
+    "confirming": "Confirming",
+    "allowScope": "Allow: {{scope}}",
+    "checked": "Selected. Click to revoke.",
+    "unchecked": "Not selected",
+    "collapse": "Hide Computer Control status",
+    "allOptional": "All optional",
+    "noAutoGrant": "Opening this panel grants nothing",
+    "stopAnytime": "You can stop at any time",
+    "stopNow": "Cancel the current Computer Control now",
+    "label": "Computer Control status",
+    "offReason": "Computer Control is off in Settings › Abilities, so the Operator can't view or operate windows"
+  },
+  "dock": {
+    "talkHold": "Recording… release to send",
+    "talkTap": "Recording… click again to send",
+    "micDenied": "Not connected: no microphone permission. Click to turn it on in Settings › Abilities › System Permissions.",
+    "voiceOff": "Disabled: this device doesn't support Hold to Talk",
+    "lookOff": "Off: turn on Read My Screen in Settings › Awareness",
+    "hide": "Hide",
+    "quietUntil": "Do Not Disturb until {{time}}",
+    "label": "Operator's buttons"
+  },
+  "camera": {
+    "area": "Camera",
+    "fullBody": "Full Body",
+    "closeup": "Close-Up",
+    "fov": "Field of View",
+    "reset": "Reset Camera"
+  },
+  "photo": {
+    "saved": "Saved to {{file}}",
+    "failed": "Couldn't take the photo: {{reason}}",
+    "unsupported": "Not supported in this version",
+    "noResponse": "The Operator's renderer isn't responding",
+    "title": "Take Photo",
+    "camera": "Camera",
+    "noDepth": "Depth of field isn't ready yet: aperture and focus can be adjusted once the Operator's renderer supports it",
+    "aperture": "Aperture",
+    "focus": "Focus",
+    "manual": "Manual",
+    "focusDistance": "Focus Distance",
+    "lead": "Capture the desktop Operator (transparent background)"
+  },
+  "resize": {
+    "handle": "Resize handle",
+    "size": "Size",
+    "min": "Min",
+    "max": "Max"
+  },
+  "console": {
+    "label": "Agentic Complex Menu",
+    "closeMenu": "Close Menu",
+    "quickInputFailed": "Couldn't open Quick Input. Please try again.",
+    "openMessageFailed": "Couldn't open this message. Please try again.",
+    "markReadFailed": "Couldn't mark as read. Please try again.",
+    "configError": "Settings error",
+    "configReadFailed": "Couldn't read the settings",
+    "openSettings": "Open Settings",
+    "viewDiagnostics": "View Diagnostics",
+    "agentdStatus": "Background service status",
+    "agentdStarting": "The background service is starting and will connect when ready",
+    "retryIn": "Retrying in {{seconds}}s",
+    "openMain": "Open App",
+    "more_one": "{{count}} more",
+    "more_other": "{{count}} more",
+    "news": "Message",
+    "quitConfirm": "Confirm Quit",
+    "quitWarn": "The background service and the desktop Operator will stop too",
+    "quit": "Quit",
+    "keys": "Quick Access",
+    "opening": "Opening",
+    "waiting": {
+      "reviews": "Awaiting Review",
+      "total_one": "{{count}} item pending",
+      "total_other": "{{count}} items pending"
+    },
+    "process": {
+      "running": "On",
+      "external": "Running Externally",
+      "starting": "Starting",
+      "backoff": "Waiting to Restart",
+      "portInUse": "Port in Use",
+      "reconnecting": "Reconnecting"
+    },
+    "cell": {
+      "agentd": "Service",
+      "helper": "Helper"
+    }
+  },
+  "ring": {
+    "label": "Operator's Quick Wheel",
+    "standby": "Standing By",
+    "noPoses": "This Operator version doesn't support poses",
+    "noGift": "This Operator's gift motion from the original game isn't imported yet",
+    "goChat": "Open Chat",
+    "goChatDesc": "Opens Chat in the main window",
+    "resize": "Resize",
+    "resizeDesc": "Drag the corners to resize the Operator",
+    "quietEnd": "End DND",
+    "quietEndDesc": "Ends Do Not Disturb and resumes Proactive Interaction",
+    "quiet": "DND",
+    "quietDesc": "Do Not Disturb: pauses Proactive Interaction for 30 minutes",
+    "photoDesc": "Adjust aperture and focus, then capture with a transparent background",
+    "home": "Reset Spot",
+    "homeDesc": "Moves the Operator and overlays back to their default places",
+    "view": "Display",
+    "stop": "Stop Motion",
+    "goCharacter": "Operator",
+    "goCharacterDesc": "Switch Operator, appearance, pose and camera",
+    "framing": "Upper Body",
+    "adjustCamera": "Adjust View",
+    "roam": "Free Roam",
+    "roamOn": "On: the Operator moves freely around the screen",
+    "roamOff": "Let the Operator move freely around the screen",
+    "poses": "Poses",
+    "gift": "Give Gift",
+    "giftDesc": "See the Operator's motion for receiving a gift",
+    "receipt": {
+      "hidden": "Operator hidden for 30 minutes │ Back at {{time}}",
+      "hiddenKey": "Operator hidden for 30 minutes │ Back at {{time}} │ {{key}} to show",
+      "passOff": "Click-through off everywhere",
+      "passOn": "Temporary click-through on",
+      "passOnKey": "Temporary click-through on │ {{key}} to turn off",
+      "quietOn": "Do Not Disturb on │ Ends at {{time}}",
+      "quietEnd": "Do Not Disturb ended",
+      "roamOff": "Free Roam off",
+      "roamOn": "Free Roam on",
+      "fullBody": "Switched to Full Body",
+      "bust": "Switched to Upper Body",
+      "stopped": "Motion stopped",
+      "danceFailed": "Couldn't play {{name}}: {{reason}}",
+      "notInSetlist": "This dance isn't in the setlist",
+      "noResponse": "The Operator didn't respond to the play request",
+      "failed": "{{name}} failed: {{reason}}"
+    }
+  },
+  "comm": {
+    "lost": "The background service restarted; this reply didn't finish",
+    "failed": "Something went wrong; the reply is incomplete"
+  },
+  "presence": {
+    "state": {
+      "runningTool": "Running a Tool",
+      "compacting": "Tidying Context",
+      "subagent": "Assigning Subtasks",
+      "background": "Working in Background",
+      "stale": "May Be Waiting",
+      "unknown": "Unknown State"
+    },
+    "backgroundTask": "Background Task"
+  },
+  "quickInput": {
+    "source": {
+      "selection": "Selected Text",
+      "clipboard": "Clipboard"
+    },
+    "listSep": ", ",
+    "unreadable": "Can't read {{types}} files; only their paths will be sent",
+    "readable_one": "{{count}} file can be read",
+    "readable_other": "{{count}} files can be read",
+    "attached_one": "{{count}} item attached",
+    "attached_other": "{{count}} items attached",
+    "removeAttachment": "Remove Attachment",
+    "overflow": "The attachment is over the length limit; only the beginning will be sent",
+    "readWindow": "Read this window: {{window}}",
+    "readWindowBare": "Read this window",
+    "skipWindow": "Don't Read This Window",
+    "chars_one": "{{count}} character",
+    "chars_other": "{{count}} characters",
+    "truncated": "Too long; cut to the first 2000 characters",
+    "skipText": "Don't Attach This Text",
+    "remindWhen": "When to Remind",
+    "sending": "Sending",
+    "withText": "With This Text",
+    "sendTo": "Send to the Operator",
+    "sendToNoMemory": "Send to the Operator │ Incognito Chat (this turn isn't remembered)",
+    "sendToRemember": "Send to the Operator │ Saved to Memory",
+    "send": "Send",
+    "action": {
+      "explain": "Explain",
+      "translate": "Translate",
+      "fix": "Fix Errors",
+      "ask": "Ask Operator",
+      "remember": "Remember",
+      "remind": "Remind"
+    },
+    "remindAt": {
+      "minutes10": "10 min",
+      "hour1": "1 hour",
+      "tomorrow9": "Tomorrow 9 AM"
+    },
+    "instruction": {
+      "explain": "Explain this text",
+      "translate": "Translate this text: English into Chinese, other languages into English",
+      "fix": "Fix the typos and grammar mistakes in this text; reply with the fixed text only"
+    },
+    "drop": {
+      "link": "Link: {{url}}",
+      "text": "Text: {{text}}",
+      "path": "File path: {{path}}",
+      "header": "Dropped in by the user:"
+    },
+    "noModel": "Sign in to Claude Code or Codex, or enter an API key for pi in Settings",
+    "notSentKept": "Nothing was sent; your text is kept in the box",
+    "noModelTitle": "No Model Set Up",
+    "youSaid": "You: ",
+    "lookWindow": "Take a look at this window",
+    "lookThese": "Take a look at these",
+    "tooLong": "Up to {{max}} characters. Send longer text from Chat.",
+    "pluginOff": "A feature this needs is off. Turn it on in Settings and try again.",
+    "placeholder": "Chat with me for a while",
+    "fieldLabel": "What to say to {{name}}",
+    "title": "Say to {{name}}",
+    "openChat": "Open Chat",
+    "close": "Close Quick Input",
+    "current_one": "Now {{count}} character",
+    "current_other": "Now {{count}} characters",
+    "kept": "Your text is kept",
+    "retrySend": "Retry Sending",
+    "notAccepted": "The background service didn't accept the message",
+    "attachWindow": "Attach Current Window",
+    "attachWindowOff": "Attach Current Window (off; click to turn on Read My Screen in Settings)",
+    "noMemory": "Incognito Chat",
+    "voiceLive": "Recording, click to send",
+    "typeFirst": "Type a message first",
+    "sendMessage": "Send Message"
+  },
+  "stack": {
+    "crashed": "The overlay hit an error; it was logged",
+    "avatar": {
+      "title": "The Operator didn't load",
+      "label": "Operator: {{title}}",
+      "restarted": "Restarted",
+      "restarting": "Restarting",
+      "restart": "Restart",
+      "openedDiag": "Opened in the main window: Diagnostics › Operator Process",
+      "goDiag": "Go to Diagnostics",
+      "restartFailed": "Restart failed: {{reason}}"
+    },
+    "voice": {
+      "failed": {
+        "download": "Download failed: {{reason}}",
+        "retry": "Retry failed: {{reason}}",
+        "import": "Import failed: {{reason}}"
+      },
+      "importFolder": "Import from Folder",
+      "label": "Voice: {{title}}",
+      "openedPerms": "Opened in the main window: Settings › Abilities › System Permissions",
+      "goPerms": "Go to System Permissions",
+      "download": "Download",
+      "later": "Not Now",
+      "downloadingHint": "The download goes on in the background; you can release the key",
+      "progress": "Download progress",
+      "recording": "Recording…"
+    },
+    "toast": {
+      "declined": "Not confirmed; the decision wasn't sent",
+      "partialReject": "Rejected this version, but the extra request didn't go through",
+      "notSent": "Couldn't deliver: {{reason}}",
+      "snoozeFailed": "Couldn't snooze the reminder: {{reason}}",
+      "completeFailed": "Couldn't complete the reminder: {{reason}}",
+      "snoozedHour": "Snoozed 1 hour │ Reminding at {{time}}",
+      "snoozedMinutes_one": "Snoozed {{count}} minute │ Reminding at {{time}}",
+      "snoozedMinutes_other": "Snoozed {{count}} minutes │ Reminding at {{time}}",
+      "jumped": "Jumped to the terminal │ Session {{id}}",
+      "markSessionFailed": "Couldn't mark the session as read",
+      "jumpFailed": "Couldn't jump to the terminal: {{reason}}",
+      "openedSession": "Opened session: {{title}}",
+      "markReadFailed": "Couldn't mark as read",
+      "openSessionFailed": "Couldn't open the session: {{reason}}",
+      "copied": "Copied: {{text}}",
+      "revealed": "Shown in Finder: {{name}}",
+      "revealedWindows": "Shown in File Explorer: {{name}}",
+      "revealFailed": "Couldn't find the file: {{reason}}",
+      "ranInTerminal": "Ran in the terminal: “{{command}}”",
+      "runFailed": "Couldn't run in the terminal: {{reason}}",
+      "copiedCommand": "Copied “{{command}}” │ Paste it into a terminal to run"
+    }
+  }
+}

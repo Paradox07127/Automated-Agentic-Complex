@@ -1,11 +1,12 @@
 // Carries out card and key actions through the bridge; every action ends in a visible change or toast.
 import { getBridge, type StackDecision } from '../../bridge';
-import { revealText } from '../../bridge/platformText';
+import { shellPlatform } from '../../bridge/platformText';
 import { AgentdCallError, call } from '../../bridge/agentd';
 import { completeReminder, snoozeReminder } from '../../data/reminders';
 import { navRoute } from '../../shell/nav';
 import { formatClock, type Severity } from '../../domain';
 import { failureText } from '../../domain/errorText';
+import i18next from '../../i18n';
 import type { CardAction } from './actions';
 import { isStackApproval, type StackCard } from './model';
 
@@ -20,9 +21,9 @@ export interface StackUi {
 }
 
 /** Native rejects with `declined` when the user said no to its confirm dialog. */
-export const DECLINED_TOAST = '未确认，该决定未发送';
+export const declinedToast = (): string => i18next.t('surfaces:stack.toast.declined');
 /** Native rejects with `partial` when the reject went through but the note's resume / continue did not. */
-const PARTIAL_REJECT = '已驳回当前版本，但补充要求未能送达';
+const partialReject = (): string => i18next.t('surfaces:stack.toast.partialReject');
 
 /** Reply code the native shim puts on a rejected op (`stale`, `partial`, `offline` …). */
 const codeOf = (e: unknown): unknown => (e as { code?: unknown } | null)?.code;
@@ -30,8 +31,9 @@ const codeOf = (e: unknown): unknown => (e as { code?: unknown } | null)?.code;
 /** `cardOf` reads the stack's current card by id. */
 export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard | undefined) {
   const bridge = getBridge();
+  const t = i18next.t;
   const say = (text: string, tone: Severity = 'neutral') => ui.toast({ text, tone });
-  const notSent = (e: unknown) => say(codeOf(e) === 'declined' ? DECLINED_TOAST : `没能送达：${e instanceof Error ? e.message : String(e)}`, 'danger');
+  const notSent = (e: unknown) => say(codeOf(e) === 'declined' ? declinedToast() : t('surfaces:stack.toast.notSent', { reason: e instanceof Error ? e.message : String(e) }), 'danger');
 
   /** A card agentd already settled elsewhere (`stale`, 404, 409) needs no word. */
   const send = async (id: string, decision: StackDecision, confirmed = false) => {
@@ -40,15 +42,15 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
     } catch (e) {
       const code = codeOf(e);
       if (code === 'stale' || e instanceof AgentdCallError && (e.status === 404 || e.status === 409)) return;
-      if (code === 'partial') return say(PARTIAL_REJECT, 'warning');
+      if (code === 'partial') return say(partialReject(), 'warning');
       notSent(e);
     }
   };
 
   /** A reminder's 延后 or 完成 agentd refused (or the bridge did not send); the card stays. */
-  const reminderFailed = (e: unknown, lead: string) => {
+  const reminderFailed = (e: unknown, step: 'snooze' | 'complete') => {
     const f = e instanceof AgentdCallError ? { status: e.status, code: e.code, detail: e.detail ?? null } : { status: 0 };
-    say(`${lead}：${failureText(f).text}`, 'danger');
+    say(t(step === 'snooze' ? 'surfaces:stack.toast.snoozeFailed' : 'surfaces:stack.toast.completeFailed', { reason: failureText(f).text }), 'danger');
   };
 
   /** The reminder is settled in agentd: it leaves for history on native's stack. */
@@ -91,15 +93,15 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
           (due) => {
             const until = formatClock(due * 1000);
             reminderSettled(a.id);
-            say(`已延后 ${a.minutes === 60 ? '1 小时' : `${a.minutes} 分钟`} │ ${until} 再提醒`);
+            say(a.minutes === 60 ? t('surfaces:stack.toast.snoozedHour', { time: until }) : t('surfaces:stack.toast.snoozedMinutes', { count: a.minutes, time: until }));
           },
-          (e: unknown) => reminderFailed(e, '没能延后提醒'),
+          (e: unknown) => reminderFailed(e, 'snooze'),
         );
         return;
       case 'complete':
         completeReminder(a.commitment).then(
           () => reminderSettled(a.id),
-          (e: unknown) => reminderFailed(e, '没能完成提醒'),
+          (e: unknown) => reminderFailed(e, 'complete'),
         );
         return;
       case 'open':
@@ -108,43 +110,43 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
       case 'jump-terminal':
         Promise.resolve(bridge.open.jumpToSession(a.sessionId)).then(
           () => {
-            say(`已跳转至终端 │ 会话 ${a.sessionId}`);
-            void call('POST', '/desktop/sessions/seen', { session_id: a.sessionId }).catch(() => say('未能标记会话为已读', 'warning'));
+            say(t('surfaces:stack.toast.jumped', { id: a.sessionId }));
+            void call('POST', '/desktop/sessions/seen', { session_id: a.sessionId }).catch(() => say(t('surfaces:stack.toast.markSessionFailed'), 'warning'));
           },
-          (e: unknown) => say(`跳转终端失败：${e instanceof Error ? e.message : String(e)}`, 'danger'),
+          (e: unknown) => say(t('surfaces:stack.toast.jumpFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger'),
         );
         return;
       case 'open-session':
         bridge.open.jumpToSession(a.sessionId).then(
           () => {
-            say(`已打开会话：${a.title}`);
+            say(t('surfaces:stack.toast.openedSession', { title: a.title }));
             // agentd marks only a done or error row seen; running work is untouched.
-            void call('POST', '/desktop/sessions/seen', { session_id: a.sessionId }).catch(() => say('未能标记为已读', 'warning'));
+            void call('POST', '/desktop/sessions/seen', { session_id: a.sessionId }).catch(() => say(t('surfaces:stack.toast.markReadFailed'), 'warning'));
           },
-          (e: unknown) => say(`打开会话失败：${e instanceof Error ? e.message : String(e)}`, 'danger'),
+          (e: unknown) => say(t('surfaces:stack.toast.openSessionFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger'),
         );
         return;
       case 'copy':
         void bridge.clipboard.writeText(a.text);
-        return say(`已复制：${a.text}`);
+        return say(t('surfaces:stack.toast.copied', { text: a.text }));
       case 'reveal':
         Promise.resolve(bridge.open.revealInFinder(a.path)).then(
-          () => say(`${revealText('已在 Finder 中显示')}：${a.path.split(/[\\/]/).at(-1) ?? a.path}`),
-          (e: unknown) => say(`无法定位文件：${e instanceof Error ? e.message : String(e)}`, 'danger'),
+          () => say(t(shellPlatform() === 'windows' ? 'surfaces:stack.toast.revealedWindows' : 'surfaces:stack.toast.revealed', { name: a.path.split(/[\\/]/).at(-1) ?? a.path })),
+          (e: unknown) => say(t('surfaces:stack.toast.revealFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger'),
         );
         return;
       case 'run-in-terminal':
         if (bridge.capabilities.runInTerminal) {
           Promise.resolve(bridge.open.runInTerminal(a.command)).then(
-            () => say(`已在终端运行命令：「${a.command}」`),
+            () => say(t('surfaces:stack.toast.ranInTerminal', { command: a.command })),
             (e: unknown) => {
-              if (codeOf(e) !== 'declined') say(`终端运行失败：${e instanceof Error ? e.message : String(e)}`, 'danger');
+              if (codeOf(e) !== 'declined') say(t('surfaces:stack.toast.runFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger');
             },
           );
           return;
         }
         void bridge.clipboard.writeText(a.command);
-        return say(`已复制「${a.command}」 │ 请粘贴至终端运行`);
+        return say(t('surfaces:stack.toast.copiedCommand', { command: a.command }));
     }
   };
 

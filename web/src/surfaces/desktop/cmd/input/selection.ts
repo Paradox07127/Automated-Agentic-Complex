@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getBridge, type DesktopCommand, type DropItem, type SayRequest } from '../../../../bridge';
+import i18next from '../../../../i18n';
 
 export interface ScopeAttachment {
   kind: 'scope';
@@ -50,15 +51,15 @@ export function useAttachment(): Attachment | null {
 function withDrop(typed: string, a: ScopeAttachment): { chars: string[]; kept: number } {
   const lines = (a.items ?? []).flatMap((i) =>
     i.kind === 'url'
-      ? [`链接：${i.url}`]
+      ? [i18next.t('surfaces:quickInput.drop.link', { url: i.url })]
       : i.kind === 'text'
-        ? [`文字：${i.text}`]
+        ? [i18next.t('surfaces:quickInput.drop.text', { text: i.text })]
         : !a.scopeId || (a.unsupported ?? []).includes(i.path)
-          ? [`文件路径：${i.path}`]
+          ? [i18next.t('surfaces:quickInput.drop.path', { path: i.path })]
           : [],
   );
   // /say takes at most 2000 characters (agentd api/speech.py MAX_SAY); the dropped part gives way to the typed text.
-  return { chars: [...(lines.length ? `${typed}\n\n用户拖入：\n${lines.join('\n')}` : typed)], kept: 2000 };
+  return { chars: [...(lines.length ? `${typed}\n\n${i18next.t('surfaces:quickInput.drop.header')}\n${lines.join('\n')}` : typed)], kept: 2000 };
 }
 
 /** Attaches a selection as the quote of the typed `r`, or a drop's read scope and any dropped links, text or unreadable file paths. */
@@ -80,33 +81,21 @@ export function dropOverflows(typed: string, a: Attachment | null | undefined): 
 
 export type SelectionAction = 'explain' | 'translate' | 'fix' | 'ask' | 'remember' | 'remind';
 
-export const ACTIONS: ReadonlyArray<[SelectionAction, string]> = [
-  ['explain', '解释'],
-  ['translate', '翻译'],
-  ['fix', '改错'],
-  ['ask', '问角色'],
-  ['remember', '记住'],
-  ['remind', '提醒'],
-];
+export const ACTIONS: readonly SelectionAction[] = ['explain', 'translate', 'fix', 'ask', 'remember', 'remind'];
 
 /** 提醒's times, as shown and as agentd's 「提醒我…」 parser reads them (commitments.py `RELATIVE`, `CLOCK`). */
-export const REMIND_AT: ReadonlyArray<[string, string]> = [
-  ['10 分钟', '10分钟后'],
-  ['1 小时', '1小时后'],
-  ['明天 9 点', '明天上午9点'],
+export const REMIND_AT: ReadonlyArray<['minutes10' | 'hour1' | 'tomorrow9', string]> = [
+  ['minutes10', '10分钟后'],
+  ['hour1', '1小时后'],
+  ['tomorrow9', '明天上午9点'],
 ];
 
 /** Asked of her alone, out of memory: the instruction, a blank line, then the text. */
-const INSTRUCTION: Partial<Record<SelectionAction, string>> = {
-  explain: '解释这段文字',
-  translate: '翻译这段文字：中文译成英文，其他语言译成中文',
-  fix: '改正这段文字里的错字和语病，只回改好的文字',
-};
+const hasInstruction = (a: SelectionAction): a is 'explain' | 'translate' | 'fix' => a === 'explain' || a === 'translate' || a === 'fix';
 
 /** The `/say` request of `action` on `text`; 提醒 takes `when`, one of `REMIND_AT`'s spoken times. */
 export function selectionSay(action: SelectionAction, text: string, when = ''): SayRequest {
-  const instruction = INSTRUCTION[action];
-  if (instruction) return { text: `${instruction}\n\n${text}`, attachWindow: false, noMemory: true };
+  if (hasInstruction(action)) return { text: `${i18next.t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}`, attachWindow: false, noMemory: true };
   if (action === 'ask') return { text, attachWindow: false, noMemory: true };
   const said = action === 'remember' ? `记住 ${text}` : `提醒我${when} ${text}`;
   return { text: said, attachWindow: false, noMemory: false };

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { stateVisual, type VisualStateKey } from '../../domain';
 import { IconBtn, StatusTag } from '../../ui';
 import { StatusLamp } from '../../ui/game/StatusLamp';
@@ -30,6 +31,7 @@ export interface HudCardProps {
 const ASKS = new Set<VisualStateKey>(['awaiting_approval', 'awaiting_input', 'waiting_user', 'needs_review']);
 
 export function HudCard({ title, state, label, meta, onClose, footer, children, eyebrow, priority = 2, alarm }: HudCardProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   return (
     <section
       className={styles.card}
@@ -66,7 +68,7 @@ export function HudCard({ title, state, label, meta, onClose, footer, children, 
           {meta != null && <span className={styles.meta}>{meta}</span>}
           {onClose && (
             <span className={styles.x}>
-              <IconBtn icon="close" size="sm" label="关闭" onClick={onClose} />
+              <IconBtn icon="close" size="sm" label={t('common:actions.close')} onClick={onClose} />
             </span>
           )}
         </header>

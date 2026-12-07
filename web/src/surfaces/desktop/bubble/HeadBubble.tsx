@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../../../ui/Icon';
 import styles from './HeadBubble.module.css';
 
@@ -6,11 +7,11 @@ import styles from './HeadBubble.module.css';
 export type BubbleKind = 'speech' | 'remind' | 'done' | 'error' | 'notice';
 
 /** The kind row of the kinds that have one: its icon and word. */
-const HEAD: Partial<Record<BubbleKind, { icon: IconName; word: string }>> = {
-  remind: { icon: 'bell', word: '提醒' },
-  done: { icon: 'check', word: '已完成' },
-  error: { icon: 'warn', word: '出错' },
-};
+const HEAD = {
+  remind: { icon: 'bell', word: 'surfaces:bubble.kind.remind' },
+  done: { icon: 'check', word: 'common:status.completed' },
+  error: { icon: 'warn', word: 'common:status.error' },
+} as const satisfies Partial<Record<BubbleKind, { icon: IconName; word: string }>>;
 
 /** The card's corner radius and its tail: 16 wide at the base, 12 out; beside her it leaves 20 below the card's top. */
 const R = 16;
@@ -54,7 +55,8 @@ export interface HeadBubbleProps {
  * line along the bottom edge, below the text. The whole card drags the panel; native lets a press without travel click.
  */
 export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, hovered = false, drag = true, children }: HeadBubbleProps) {
-  const head = HEAD[kind];
+  const { t: tr } = useTranslation(['surfaces', 'common', 'plugins']);
+  const head = kind in HEAD ? HEAD[kind as keyof typeof HEAD] : undefined;
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -109,7 +111,7 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
       {head && (
         <p className={styles.kind} data-k={kind}>
           <Icon name={head.icon} size={14} />
-          {head.word}
+          {tr(head.word)}
           {time && <span className={styles.time}>{time}</span>}
         </p>
       )}

@@ -5,7 +5,7 @@ import type { AgenticComplexBridge, DesktopAnchor, StackPayload, StreamEvent } f
 import { CONFIRM_MS } from '../../src/features/approval/ApprovalCard';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
-import { DECLINED_TOAST } from '../../src/surfaces/stack/useStackActions';
+import { declinedToast } from '../../src/surfaces/stack/useStackActions';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
 
@@ -166,7 +166,7 @@ describe('the bubble approval card: a dangerous 批准', () => {
     await b.cards([plain]);
     await flush(async () => fireEvent.click(allowButton()));
     const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
-    expect(within(card).getByRole('alert').textContent).toBe(DECLINED_TOAST);
+    expect(within(card).getByRole('alert').textContent).toBe(declinedToast());
     expect(within(card).getByRole('button', { name: '拒绝' })).toBeTruthy();
     expect(allowButton()).toBeTruthy();
   });

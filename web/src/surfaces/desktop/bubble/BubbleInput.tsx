@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { DesktopState } from '../../../bridge';
 import { stackQuery } from '../../stack/stackQuery';
 import { inputPreset } from '../cmd/input/demo';
@@ -21,6 +22,7 @@ export interface BubbleInputProps {
 /** 快速输入 in the 通讯窗's input row; each open starts from its prefill or the draft esc kept, and only its first line
  *  answers what 回复 quoted. */
 export function BubbleInput({ open, state, attachment, onDrop, onClose, onSent }: BubbleInputProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [q] = useState(stackQuery);
   const preset = window.agenticComplex ? undefined : inputPreset(q.get('demo'));
   const [sent, setSent] = useState({ n: 0, count: 0 });
@@ -30,7 +32,7 @@ export function BubbleInput({ open, state, attachment, onDrop, onClose, onSent }
     <div className={styles.input} data-slot="input">
       <QuickInput
         key={`${open.n}.${rounds}`}
-        role={state?.character?.name ?? '角色'}
+        role={state?.character?.name ?? t('common:nav.operator')}
         prefill={first ? open.prefill : undefined}
         voice={state?.pips.voice === 'on'}
         autoFocus={q.get('still') !== '1'}

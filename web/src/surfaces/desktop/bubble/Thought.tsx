@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18next from '../../../i18n';
 import { getBridge, type SayResult } from '../../../bridge';
 import { Btn } from '../../../ui/Btn';
 import type { PresenceThought } from '../tags/presence';
@@ -8,13 +10,14 @@ import styles from './Bubble.module.css';
 type Offer = 'idle' | 'busy' | 'sent' | { failed: string };
 
 function sayFailure(r: Extract<SayResult, { ok: false }>): string {
-  if (r.reason === 'agentd') return '后台服务未运行';
-  if (r.reason === 'kernel') return '执行内核未就绪';
-  return r.detail ?? '后台服务未接收该请求';
+  if (r.reason === 'agentd') return i18next.t('surfaces:agentd.notRunning');
+  if (r.reason === 'kernel') return i18next.t('surfaces:agentd.kernelNotReady');
+  return r.detail ?? i18next.t('surfaces:bubble.notAccepted');
 }
 
 /** 想法: her latest thought, once per thought, with her offer (sent as the user's 好 through `desktop.say`). */
 export function Thought({ thought: shown, composing }: { thought: PresenceThought; composing: boolean }) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [offer, setOffer] = useState<{ id: string; state: Offer } | null>(null);
   const sent = offer?.id === shown.id ? offer.state : 'idle';
 
@@ -44,7 +47,7 @@ export function Thought({ thought: shown, composing }: { thought: PresenceThough
       {!composing && offered && (
         <div className={styles.btns}>
           {sent === 'sent' ? (
-            <span className={styles.note}>已发送至角色</span>
+            <span className={styles.note}>{t('bubble.sentToOperator')}</span>
           ) : (
             <Btn variant="primary" size="sm" loading={sent === 'busy'} onClick={() => void send(offered.id, offered.reply ?? '')}>
               {offered.offer}
@@ -52,7 +55,7 @@ export function Thought({ thought: shown, composing }: { thought: PresenceThough
           )}
         </div>
       )}
-      {typeof sent === 'object' && <p className={styles.err}>发送失败：{sent.failed}</p>}
+      {typeof sent === 'object' && <p className={styles.err}>{t('shared.sendFailed', { reason: sent.failed })}</p>}
     </div>
   );
 }

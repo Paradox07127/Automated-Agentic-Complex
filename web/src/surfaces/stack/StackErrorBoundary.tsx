@@ -1,10 +1,12 @@
 import { Component, useEffect, useRef, type ErrorInfo, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { ErrBar } from '../../ui/ErrBar';
 import styles from './StackErrorBoundary.module.css';
 
 /** The crashed stack folds to one line; its rect is the only click region so 重试 can be pressed. */
 function Crashed({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const r = ref.current?.getBoundingClientRect();
@@ -14,7 +16,7 @@ function Crashed({ onRetry }: { onRetry: () => void }) {
   return (
     <div className={styles.root}>
       <div ref={ref} className={styles.line} data-region>
-        <ErrBar message="浮窗出错，已记到日志" onRetry={onRetry} />
+        <ErrBar message={t('stack.crashed')} onRetry={onRetry} />
       </div>
     </div>
   );

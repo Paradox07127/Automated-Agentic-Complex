@@ -1,6 +1,8 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { type SayRequest, type SayResult } from '../../../../bridge';
 import { failureText } from '../../../../domain/errorText';
+import i18next from '../../../../i18n';
 import { Btn, ErrBar, IconBtn, TextArea } from '../../../../ui';
 import { PowerState, type PowerStateProps } from '../../../../ui/game';
 import styles from './QuickInputBox.module.css';
@@ -53,14 +55,15 @@ const COMMIT_SLOP_MS = 50;
 
 /** agentd's `/say` limit (say_text), counted without the surrounding whitespace. */
 const MAX_TEXT = 2000;
-const TOO_LONG = `最多 ${MAX_TEXT} 字，长文请在对话页发送`;
 
 /** A refusal's sentence: the page's own, else the one for agentd's code and status. plugin_off stays out of codeText,
  *  whose callers tell it apart by the code failureText keeps for an unmapped one. */
 const refusalText = (f: SayFailure): string =>
-  f.detail ?? (f.code === 'plugin_off' ? '所需功能已关闭，请在设置中开启后重试' : failureText({ status: f.status ?? 0, code: f.code }).text);
+  f.detail ?? (f.code === 'plugin_off' ? i18next.t('surfaces:quickInput.pluginOff') : failureText({ status: f.status ?? 0, code: f.code }).text);
 
 export function QuickInputBox(p: QuickInputBoxProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const tooLongText = t('quickInput.tooLong', { max: MAX_TEXT });
   const ta = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const endedAt = useRef(-Infinity);
@@ -102,8 +105,8 @@ export function QuickInputBox(p: QuickInputBoxProps) {
         rows={rows}
         value={p.text}
         readOnly={p.sending}
-        placeholder="陪我聊会儿天"
-        label={`对 ${p.role} 说的话`}
+        placeholder={t('quickInput.placeholder')}
+        label={t('quickInput.fieldLabel', { name: p.role })}
         onChange={p.onText}
         onCompositionStart={() => {
           composing.current = true;
@@ -117,13 +120,13 @@ export function QuickInputBox(p: QuickInputBoxProps) {
     </div>
   );
   return (
-    <div className={styles.box} role="dialog" aria-label="快速输入" data-err={err ? err.reason : undefined} data-nomem={p.noMemory || undefined} data-region="">
+    <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-err={err ? err.reason : undefined} data-nomem={p.noMemory || undefined} data-region="">
       <div className={styles.head}>
         <span className={styles.deco} aria-hidden="true" />
-        <span className={styles.title}>{`对 ${p.role} 说`}</span>
+        <span className={styles.title}>{t('quickInput.title', { name: p.role })}</span>
         <span className={styles.esc}>
-          <IconBtn icon="g-chat" size="sm" label="打开对话页" onClick={p.onOpenChat} />
-          <IconBtn icon="close" size="sm" label="关闭快速输入" onClick={p.onClose} />
+          <IconBtn icon="g-chat" size="sm" label={t('quickInput.openChat')} onClick={p.onOpenChat} />
+          <IconBtn icon="close" size="sm" label={t('quickInput.close')} onClick={p.onClose} />
         </span>
       </div>
       {p.attachment}
@@ -136,31 +139,31 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       )}
       {tooLong && !err && (
         <div className={styles.err} data-theme="dark">
-          <ErrBar tone="warning" message={TOO_LONG} detail={`当前 ${[...p.text.trim()].length} 字`} />
+          <ErrBar tone="warning" message={tooLongText} detail={t('quickInput.current', { count: [...p.text.trim()].length })} />
         </div>
       )}
       {err && (
         <div className={styles.err} data-theme="dark">
           {err.reason === 'agentd' && (
-            <ErrBar message="后台服务未运行" detail="已保留输入内容"
-              actions={<Btn variant="ghost" size="sm" onClick={p.onRestartBackend}>重启后台服务</Btn>} />
+            <ErrBar message={t('agentd.notRunning')} detail={t('quickInput.kept')}
+              actions={<Btn variant="ghost" size="sm" onClick={p.onRestartBackend}>{t('common:actions.restartBackgroundService')}</Btn>} />
           )}
           {err.reason === 'kernel' && (
-            <ErrBar tone="warning" message="执行内核未就绪" detail={err.detail ?? (err.code ? refusalText(err) : '已保留输入内容')}
-              actions={<Btn variant="ghost" size="sm" icon="refresh" onClick={p.onRecheck}>重试发送</Btn>} />
+            <ErrBar tone="warning" message={t('agentd.kernelNotReady')} detail={err.detail ?? (err.code ? refusalText(err) : t('quickInput.kept'))}
+              actions={<Btn variant="ghost" size="sm" icon="refresh" onClick={p.onRecheck}>{t('quickInput.retrySend')}</Btn>} />
           )}
-          {err.reason === 'rejected' && <ErrBar message={`发送失败：${err.detail || err.status != null ? refusalText(err) : '后台服务未接收该消息'}`} detail="已保留输入内容" />}
+          {err.reason === 'rejected' && <ErrBar message={t('shared.sendFailed', { reason: err.detail || err.status != null ? refusalText(err) : t('quickInput.notAccepted') })} detail={t('quickInput.kept')} />}
         </div>
       )}
       <div className={styles.footer} data-row="send">
         {/* 附上当前窗口 is left out while a window is attached already. */}
-        {p.onAttach && !p.attachDisabled && <IconBtn icon="g-window" size="sm" label="附上当前窗口" pressed={p.attach} onClick={() => p.onAttach?.(!p.attach)} />}
-        {p.onLookOff && <IconBtn icon="g-window" size="sm" label="附上当前窗口（已关闭，点击前往设置开启屏幕识读）" onClick={p.onLookOff} />}
-        <IconBtn icon="ghost" size="sm" label="无痕对话" pressed={p.noMemory} onClick={() => p.onNoMemory(!p.noMemory)} />
-        {p.voice && <IconBtn icon="mic" size="sm" label={p.voice.live ? '录音中，点击发送' : '语音输入'} pressed={p.voice.live} onClick={p.voice.onToggle} />}
+        {p.onAttach && !p.attachDisabled && <IconBtn icon="g-window" size="sm" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => p.onAttach?.(!p.attach)} />}
+        {p.onLookOff && <IconBtn icon="g-window" size="sm" label={t('quickInput.attachWindowOff')} onClick={p.onLookOff} />}
+        <IconBtn icon="ghost" size="sm" label={t('quickInput.noMemory')} pressed={p.noMemory} onClick={() => p.onNoMemory(!p.noMemory)} />
+        {p.voice && <IconBtn icon="mic" size="sm" label={p.voice.live ? t('quickInput.voiceLive') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
         <span className={styles.send}>
-          <Btn variant="primary" icon="send" disabled={!said || tooLong} disabledReason={tooLong ? TOO_LONG : '请输入消息后再发送'} loading={p.sending} onClick={send}>
-            发送消息
+          <Btn variant="primary" icon="send" disabled={!said || tooLong} disabledReason={tooLong ? tooLongText : t('quickInput.typeFirst')} loading={p.sending} onClick={send}>
+            {t('quickInput.sendMessage')}
           </Btn>
         </span>
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type Region } from '../../bridge';
 import type { ResizeCorner, ResizeOverlayState } from '../../bridge/resize';
 import { Btn } from '../../ui';
@@ -23,6 +24,7 @@ function bracketStyle(c: ResizeCorner, f: Region) {
  *  draws the brackets, the four handles, the percentage chip and the 恢复默认 / 取消 / 完成 bar, and sends the drags and the buttons.
  *  Esc is 取消: her size goes back to what it was before this session. */
 export function ResizeRoot() {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const ref = useRef<HTMLDivElement>(null);
   const chip = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -80,7 +82,7 @@ export function ResizeRoot() {
           <div
             key={c}
             role="slider"
-            aria-label="调整大小手柄"
+            aria-label={t('resize.handle')}
             aria-valuenow={Math.round(scale * 100)}
             aria-valuemin={50}
             aria-valuemax={200}
@@ -96,24 +98,24 @@ export function ResizeRoot() {
           </div>
         );
       })}
-      <div ref={chip} role="group" aria-label="大小" className={styles.chip} style={{ left: layout.chip.x, top: layout.chip.y }}>
+      <div ref={chip} role="group" aria-label={t('resize.size')} className={styles.chip} style={{ left: layout.chip.x, top: layout.chip.y }}>
         <span className={styles.percent}>{percent}</span>
         <span className={styles.ruler} aria-hidden="true">
           <span className={styles.track} />
           <span className={styles.fill} style={{ width: RULER_WIDTH * rulerPosition(scale) }} />
           <span className={styles.tick} style={{ left: RULER_WIDTH * rulerPosition(1) - 0.5 }} />
         </span>
-        {limit && <span className={styles.limit}>{limit === 'min' ? '最小' : '最大'}</span>}
+        {limit && <span className={styles.limit}>{limit === 'min' ? t('resize.min') : t('resize.max')}</span>}
       </div>
       <div ref={bar} role="toolbar" className={styles.bar} data-region style={{ left: layout.bar.x, top: layout.bar.y }}>
         <Btn size="sm" variant="secondary" onClick={() => void resize.act('restoreDefault')}>
-          恢复默认
+          {t('common:actions.resetToDefault')}
         </Btn>
         <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void resize.act('cancel')}>
-          取消
+          {t('common:actions.cancel')}
         </Btn>
         <Btn size="sm" variant="primary" onClick={() => void resize.act('done')}>
-          完成
+          {t('common:actions.finish')}
         </Btn>
       </div>
     </div>

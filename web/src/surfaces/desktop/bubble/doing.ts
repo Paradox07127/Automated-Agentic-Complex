@@ -1,4 +1,5 @@
 // The bubble's 正在做 row from agentd's `/desktop/presence` `role` (`role.doing`).
+import i18next from '../../../i18n';
 import { ACTIVE, readPresence, stateLabel } from '../tags/presence';
 
 type Obj = Record<string, unknown>;
@@ -14,7 +15,7 @@ export interface Doing {
 /** `role.doing` first; an agentd without it gives the intention or state word while she runs, her activity while idle. */
 export function doingOf(raw: unknown): Doing {
   const presence = readPresence(raw);
-  if (presence.offline) return { text: '连不上后台', since: null };
+  if (presence.offline) return { text: i18next.t('surfaces:agentd.unreachable'), since: null };
   const role = obj(obj(raw)?.role);
   const view = presence.role;
   const doing = str(role?.doing);

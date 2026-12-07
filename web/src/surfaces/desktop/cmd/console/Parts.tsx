@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Btn } from '../../../../ui';
 import type { Pt } from '../../../../ui/game';
 import styles from './ConsoleSlot.module.css';
@@ -22,6 +23,7 @@ export const pathOf = (pts: readonly Pt[]) => `path("M${pts.map(([x, y]) => `${x
 
 /** 退出's one step of confirmation, in place of the head row's title and keys; Escape or 取消 puts the row back. */
 export function QuitAsk({ cancel, quit }: { cancel: () => void; quit: () => void }) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   useEffect(() => {
     // Ahead of the panel's own Escape, which would close it.
     const escape = (e: KeyboardEvent) => {
@@ -33,13 +35,13 @@ export function QuitAsk({ cancel, quit }: { cancel: () => void; quit: () => void
     return () => window.removeEventListener('keydown', escape, true);
   }, [cancel]);
   return (
-    <div className={styles.confirm} role="alertdialog" aria-label="退出确认">
-      <span className={styles.ask}>后台服务与桌面角色将一并停止</span>
+    <div className={styles.confirm} role="alertdialog" aria-label={t('console.quitConfirm')}>
+      <span className={styles.ask}>{t('console.quitWarn')}</span>
       <Btn size="sm" variant="ghost" onClick={cancel}>
-        取消
+        {t('common:actions.cancel')}
       </Btn>
       <Btn size="sm" variant="danger" onClick={quit}>
-        退出
+        {t('console.quit')}
       </Btn>
     </div>
   );

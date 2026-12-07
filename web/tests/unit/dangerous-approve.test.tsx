@@ -7,7 +7,7 @@ import { A1, A3 } from '../../src/mock/fixtures/ids';
 import { stackScenario } from '../../src/mock/stack';
 import type { CardAction } from '../../src/surfaces/stack/actions';
 import type { StackCard } from '../../src/surfaces/stack/model';
-import { DECLINED_TOAST, useStackActions } from '../../src/surfaces/stack/useStackActions';
+import { declinedToast, useStackActions } from '../../src/surfaces/stack/useStackActions';
 import { stubMatchMedia } from './mediaStub';
 
 // A dangerous approve on the desktop paper card takes two clicks within CONFIRM_MS, and only that
@@ -115,6 +115,6 @@ describe('useStackActions: a decision that did not go out', () => {
     const toast = vi.fn();
     const { result } = renderHook(() => useStackActions({ toast }, () => card));
     await act(async () => result.current.act({ type: 'decide', id: card.id, decision: 'allow', generation: card.item.generation }));
-    expect(toast.mock.calls[0]![0].text).toBe(DECLINED_TOAST);
+    expect(toast.mock.calls[0]![0].text).toBe(declinedToast());
   });
 });

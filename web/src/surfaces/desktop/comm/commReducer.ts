@@ -1,6 +1,7 @@
 // 通讯条 state machine: IDLE (no bar) → STREAMING → LINGER → FADING → IDLE; INTERRUPTED and ERROR stay
 // their own time; HELD (hover or expanded) and PINNED stop the clock. Pure, so the timing is unit-tested.
 import { codeText } from '../../../domain/errorText';
+import i18next from '../../../i18n';
 import { NEXT } from '../../../domain/replyFailure';
 import type { NavTarget } from '../../../shell/nav';
 
@@ -86,17 +87,18 @@ export const MAX_BARS = 2;
 /** Error codes of lines the panel ended itself. */
 export const LOST = 'feed_lost';
 export const NO_REPLY = 'no_reply';
-const ENDED: Readonly<Record<string, string>> = {
-  [LOST]: '后台已重启，这一轮没有完成',
-  [NO_REPLY]: '后台服务无响应',
-};
+const ENDED = {
+  [LOST]: 'surfaces:comm.lost',
+  [NO_REPLY]: 'surfaces:agentd.noResponse',
+} as const;
 
 export const INITIAL: CommState = { bars: [], run: null, seq: 0, closed: [] };
 
 /** What an error bar says, and the one next step its code offers. */
 export function failOf(bar: Bar): { reason: string; next: { label: string; to: NavTarget } | null } {
   const code = bar.error ?? '';
-  return { reason: ENDED[code] ?? codeText(code) ?? '本轮回复出错，未能完整输出', next: NEXT[code] ?? null };
+  const ended = code === LOST || code === NO_REPLY ? i18next.t(ENDED[code]) : null;
+  return { reason: ended ?? codeText(code) ?? i18next.t('surfaces:comm.failed'), next: NEXT[code] ?? null };
 }
 
 /** How long a finished line stays: clamp(3.5 s + 70 ms × characters, 4 s, 15 s). */

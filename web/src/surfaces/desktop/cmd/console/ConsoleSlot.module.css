@@ -66,6 +66,21 @@
   min-width: 0;
 }
 
+/* A state word longer than its third of the row ends in an ellipsis; its wrapper carries the whole word as a title. */
+.status [data-stub='StatusLamp'] {
+  min-width: 0;
+}
+
+.status [data-stub='StatusLamp'] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lampTip {
+  display: contents;
+}
+
 /* Desktop panels draw text at full opacity; the shared row and card fade their second line with opacity. */
 .status b {
   opacity: 1;

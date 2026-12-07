@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { shellPlatform } from '../../../../bridge/platformText';
 import { GameWheel, type GameWheelCenter, type WheelPress } from '../../../../ui/game/GameWheel';
 import type { CmdItem } from '../actions';
@@ -45,6 +46,7 @@ function useCommandHeld(): boolean {
 /** Her wheel, the right click's and the hot key's alike: 8 slots a level, a pick runs at once or opens the next level in
  *  place. Dark in both themes. */
 export function CommandRing({ items, center, level, at, press, onRun, onBack, onClose }: CommandRingProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const keys = useCommandHeld();
   return (
     <div data-theme="dark" data-keys={keys || undefined} data-region="" style={{ position: 'relative', width: WHEEL_BOX, height: WHEEL_BOX }}>
@@ -54,7 +56,7 @@ export function CommandRing({ items, center, level, at, press, onRun, onBack, on
         origin={at}
         press={press}
         bounds={{ width: WHEEL_BOX, height: WHEEL_BOX }}
-        label="角色的轮盘"
+        label={t('ring.label')}
         level={level}
         onRun={(_, i) => {
           const item = items[i];

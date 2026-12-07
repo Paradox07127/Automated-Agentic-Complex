@@ -1,6 +1,7 @@
 // Her wheel's action table: 8 slots a level. 展示 and 动作 open their level in place, 动作's 姿态 the poses'; the rest run at once.
 import type { AvatarAction, DesktopState } from '../../../bridge';
 import { formatElapsed } from '../../../domain';
+import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
@@ -23,16 +24,13 @@ export interface CmdItem extends GameWheelItem {
 
 /** How many of her setlist's dances 动作's level holds. */
 const DANCES = 6;
-/** The shell's reason for a renderer that lists no `poses` (app/electron camera/pose.ts `FAILURES.unsupported`). */
-const NO_POSES = '当前版本角色不支持姿态设置';
-
 /** Her gift actions in order of preference, as the shell picks one (app/electron common/desktop-action.ts `GIFT_IDS`). */
 const GIFT_IDS = ['receive_gift', 'library_interact_receive_gift', 'interact_receive_gift'];
 
 /** Why 送礼物 cannot play with her action list, as the shell would refuse it; null when it can. */
 export function giftOff(actions: readonly AvatarAction[]): string | null {
   const gift = GIFT_IDS.map((id) => actions.find((a) => a.id === id)).find((a) => a !== undefined);
-  if (!gift || gift.missing) return gift?.missingReason || '当前角色尚未导入原作赠礼动作';
+  if (!gift || gift.missing) return gift?.missingReason || i18next.t('surfaces:ring.noGift');
   return null;
 }
 
@@ -40,19 +38,20 @@ export function giftOff(actions: readonly AvatarAction[]): string | null {
  *  no `capture`, 展示 opens viewItems, and 动作 is 停止 while she plays, named from her `actions`. */
 export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = []): CmdItem[] {
   const quiet = s?.quietUntil != null && s.quietUntil > now;
+  const t = i18next.t;
   return [
-    { id: 'goChat', label: '打开对话', icon: 'file', desc: '在主窗口打开对话页', to: { page: 'chat' } },
-    { id: 'resize', label: '调整大小', icon: 'tune', desc: '拖动四角调整角色大小' },
+    { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'file', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
+    { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc') },
     quiet
-      ? { id: 'quietEnd', label: '结束免打扰', icon: 'moon', desc: '恢复主动交互', on: true }
-      : { id: 'quiet', label: '免打扰', icon: 'moon', desc: '暂停主动交互 30 分钟' },
-    { id: 'photo', label: '拍照', icon: 'eye', desc: '调节光圈与对焦，拍摄透明背景图像', ...(s?.capture === false && { off: '当前渲染器未提供截图能力' }) },
-    { id: 'home', label: '重置位置', icon: 'loc', desc: '将角色与浮窗恢复至默认位置' },
-    { id: 'view', label: '展示', icon: 'look', deeper: true },
+      ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t('surfaces:ring.quietEndDesc'), on: true }
+      : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', desc: t('surfaces:ring.quietDesc') },
+    { id: 'photo', label: t('surfaces:photo.title'), icon: 'eye', desc: t('surfaces:ring.photoDesc'), ...(s?.capture === false && { off: t('surfaces:shared.noCapture') }) },
+    { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') },
+    { id: 'view', label: t('surfaces:ring.view'), icon: 'look', deeper: true },
     s?.playing != null
-      ? { id: 'stop', label: '停止动作', icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
-      : { id: 'actions', label: '动作', icon: 'play', deeper: true },
-    { id: 'goCharacter', label: '角色设置', icon: 'user', desc: '切换角色、外观、姿态与镜头', to: { page: 'character' } },
+      ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
+      : { id: 'actions', label: t('common:nav.motions'), icon: 'play', deeper: true },
+    { id: 'goCharacter', label: t('surfaces:ring.goCharacter'), icon: 'user', desc: t('surfaces:ring.goCharacterDesc'), to: { page: 'character' } },
   ];
 }
 
@@ -60,9 +59,9 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
 export function viewItems(s: DesktopState | null): CmdItem[] {
   const bust = s?.framing === 'bust';
   return [
-    { id: 'framing', label: '半身', icon: 'user', on: bust },
-    { id: 'adjustCamera', label: '调整镜头', icon: 'grid' },
-    ...(bust ? [] : [{ id: 'roam', label: '自由活动', icon: 'sync', desc: s?.freeRoam ? '已开启：角色将在屏幕内自由移动' : '允许角色在屏幕内自由移动', on: s?.freeRoam === true } satisfies CmdItem]),
+    { id: 'framing', label: i18next.t('surfaces:ring.framing'), icon: 'user', on: bust },
+    { id: 'adjustCamera', label: i18next.t('surfaces:ring.adjustCamera'), icon: 'grid' },
+    ...(bust ? [] : [{ id: 'roam', label: i18next.t('surfaces:ring.roam'), icon: 'sync', desc: i18next.t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true } satisfies CmdItem]),
   ];
 }
 
@@ -83,8 +82,9 @@ export function actionItems(s: DesktopState | null, setlist: readonly string[], 
         ? { id: 'dance', label: d.a.label, icon: 'play', desc: d.a.durationS != null ? formatElapsed(d.a.durationS * 1000) : '', start: d.start, on: s?.playing === d.a.id }
         : null;
     }),
-    s?.poses ? { id: 'poses', label: '姿态', icon: 'pin', deeper: true } : { id: 'poses', label: '姿态', icon: 'pin', off: NO_POSES },
-    { id: 'gift', label: '送礼物', icon: 'redeem', desc: '看角色收礼的动作', ...(gift != null && { off: gift }) },
+    // The shell's reason for a renderer that lists no `poses` (app/electron camera/pose.ts `FAILURES.unsupported`).
+    s?.poses ? { id: 'poses', label: i18next.t('surfaces:ring.poses'), icon: 'pin', deeper: true } : { id: 'poses', label: i18next.t('surfaces:ring.poses'), icon: 'pin', off: i18next.t('surfaces:ring.noPoses') },
+    { id: 'gift', label: i18next.t('surfaces:ring.gift'), icon: 'redeem', desc: i18next.t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
   ];
 }
 
@@ -94,7 +94,7 @@ export function poseItems(s: DesktopState | null): CmdItem[] {
   const poses = s?.poses;
   if (!poses) return [];
   return [
-    { id: 'pose', label: '自动', icon: 'refresh', pose: null, on: poses.current === null },
+    { id: 'pose', label: i18next.t('surfaces:shared.auto'), icon: 'refresh', pose: null, on: poses.current === null },
     ...poses.slots.map((p): CmdItem => ({
       id: 'pose',
       label: p.title,

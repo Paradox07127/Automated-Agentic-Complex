@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type SayReplyTo, type SayRequest, type SayResult, type SaySurface } from '../../../../bridge';
 import { get } from '../../../../bridge/agentd';
 import type { WireRuntimePublic } from '../../../../domain';
@@ -20,6 +21,7 @@ let draft = '';
 /** Why no model can answer (`GET /character/runtime`'s chat route, the one `/say` uses, not ready), read at open and on recheck; null
  *  while one can or nothing was read. */
 function useNoModel() {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [why, setWhy] = useState<string | null>(null);
   const probe = (refresh: boolean) => {
     const demo = fakeDemo();
@@ -27,7 +29,7 @@ function useNoModel() {
     return get<WireRuntimePublic>(`/character/runtime${qs ? `?${qs}` : ''}`).then(
       ({ routes: { chat: r } }) => {
         if (!r.ready && r.error && !r.error.endsWith('_pending')) {
-          return codeText(r.error) ?? '登录 Claude Code 或 Codex，或在设置里给 pi 填一个 API key';
+          return codeText(r.error) ?? t('quickInput.noModel');
         }
         return null;
       },
@@ -76,6 +78,7 @@ export interface QuickInputProps {
 /** 快速输入 through `desktop.say`: a sent line echoes in place for 2 s; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
 export function QuickInput({ role, prefill, voice, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onSent }: QuickInputProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
   const [text, setText] = useState(initial?.text ?? prefill ?? draft);
   const [attach, setAttach] = useState(false);
@@ -154,15 +157,15 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
     onClose(false);
   };
   const unlinked = offline
-    ? { title: '后台服务无响应', reason: '当前内容尚未发送，已保留在输入框中', action: { label: '重启后台服务', onClick: restartBackend } }
+    ? { title: t('agentd.noResponse'), reason: t('quickInput.notSentKept'), action: { label: t('common:actions.restartBackgroundService'), onClick: restartBackend } }
     : noModel != null
-      ? { title: '未配置可用模型', reason: noModel, action: { label: '前往设置', onClick: () => settings({ page: 'settings', group: 'kernel', item: 'svc' }) } }
+      ? { title: t('quickInput.noModelTitle'), reason: noModel, action: { label: t('common:actions.goToSettings'), onClick: () => settings({ page: 'settings', group: 'kernel', item: 'svc' }) } }
       : undefined;
 
   if (echo != null)
     return (
       <p className={styles.echo} role="status" data-region="">
-        <span className={styles.you}>你：</span>
+        <span className={styles.you}>{t('quickInput.youSaid')}</span>
         {echo}
       </p>
     );
@@ -181,9 +184,9 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
       attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending} onDrop={() => onDrop?.()} onSend={(r) => void send(r)} />}
       blank={
         attachment?.kind === 'window'
-          ? '看看这个窗口'
+          ? t('quickInput.lookWindow')
           : attachment?.kind === 'scope' && (attachment.scopeId || attachment.items?.length)
-            ? '看看这些'
+            ? t('quickInput.lookThese')
             : undefined
       }
       attach={attach}

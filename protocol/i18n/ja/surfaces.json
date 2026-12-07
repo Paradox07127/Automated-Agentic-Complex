@@ -1,0 +1,363 @@
+{
+  "shared": {
+    "quickInput": "クイック入力",
+    "voiceInput": "音声入力",
+    "noCapture": "現在のレンダラーはスクリーンショットに対応していません",
+    "auto": "オート",
+    "sendFailed": "送信失敗：{{reason}}"
+  },
+  "agentd": {
+    "offline": "未接続：バックグラウンドサービスに接続できません",
+    "unreachable": "バックグラウンドに接続できません",
+    "notRunning": "バックグラウンドサービスが停止しています",
+    "noResponse": "バックグラウンドサービスが応答しません",
+    "kernelNotReady": "AIエンジンの準備ができていません"
+  },
+  "bubble": {
+    "kind": {
+      "remind": "リマインダー",
+      "usage": "利用料"
+    },
+    "failed": "{{title}}：{{reason}}",
+    "justNow": "たった今",
+    "adjustLimit": "上限を調整",
+    "voicePreparing": "音声を準備中",
+    "expandPast": "全文を表示：{{text}}",
+    "reply": "返信",
+    "feedbackFailed": "フィードバックを送信できませんでした。再試行できます。",
+    "vote": {
+      "useful": "役に立った",
+      "less": "この種の提示を減らす",
+      "sent": "{{label}}（送信済み）"
+    },
+    "interrupted": "中断済み",
+    "openInChat": "会話ページで開く",
+    "you": "あなた",
+    "fullReply": "返答全文（スクロール可）",
+    "expand": "全文表示",
+    "notAccepted": "バックグラウンドサービスがリクエストを受け付けませんでした",
+    "sentToOperator": "オペレーターに送信済み",
+    "dropFailed": "クイック入力を開けませんでした：{{reason}}"
+  },
+  "confirm": {
+    "label": "承認待ち：{{title}}",
+    "more_other": "ほか {{count}} 件",
+    "timeLeft": "残り {{seconds}} 秒",
+    "fold": "折りたたむ",
+    "confirmApprove": "承認を確定"
+  },
+  "chip": {
+    "ritual": {
+      "report": "今日の報告",
+      "morning": "おはよう",
+      "birthday": "誕生日",
+      "other": "お知らせ"
+    },
+    "offlineCap": "未接続",
+    "offlineTip": "未接続：バックグラウンドサービスに接続できません。クリックで再起動",
+    "waiting_other": "承認待ち {{count}} 件",
+    "waitingCap": "承認待ち {{count}}",
+    "reminders_other": "リマインダー {{count}} 件",
+    "unread_other": "未読 {{count}} 件",
+    "watching": "デスクトップを観察中",
+    "focus": "集中 残り {{minutes}} 分",
+    "background_other": "バックグラウンドタスク {{count}} 件",
+    "moodDoing": "{{mood}}：{{doing}}"
+  },
+  "computerUse": {
+    "phase": {
+      "disabled": "PC操作はOFFです",
+      "ready": "タスク待ち",
+      "waitingPermission": "選択待ち",
+      "observing": "確認中",
+      "executing": "操作中",
+      "verifying": "結果を確認中",
+      "paused": "一時停止中",
+      "completed": "完了",
+      "failed": "操作未完了"
+    },
+    "scope": {
+      "observation": "コントロールを確認",
+      "text": "テキストを読み取り",
+      "image": "スクリーンショットを確認",
+      "control": "操作を実行"
+    },
+    "grant": {
+      "off": "無効",
+      "allowed": "許可済み",
+      "systemPermissionRequired": "システム権限が必要",
+      "unavailable": "使用不可"
+    },
+    "confirming": "確認中",
+    "allowScope": "{{scope}}を許可",
+    "checked": "選択済み。クリックで許可を取り消し",
+    "unchecked": "未選択",
+    "collapse": "PC操作の状態を閉じる",
+    "allOptional": "どれも任意",
+    "noAutoGrant": "このパネルを開いても自動では許可されません",
+    "stopAnytime": "いつでも停止できます",
+    "stopNow": "現在のPC操作を今すぐ取り消す",
+    "label": "PC操作の状態",
+    "offReason": "「設定 › 機能」で「PC操作」が無効のため、オペレーターはウィンドウを確認・操作できません"
+  },
+  "dock": {
+    "talkHold": "録音中…離すと送信",
+    "talkTap": "録音中…もう一度クリックで送信",
+    "micDenied": "未接続：マイクの権限がありません。クリックして「設定 › 機能 › システム権限」でONにしてください",
+    "voiceOff": "無効：このデバイスは長押しで音声入力に対応していません",
+    "lookOff": "OFF：「設定 › 認識」で「画面読み取り」をONにしてください",
+    "hide": "非表示",
+    "quietUntil": "{{time}} までサイレント",
+    "label": "オペレーターのボタン"
+  },
+  "camera": {
+    "area": "カメラ",
+    "fullBody": "全身",
+    "closeup": "クローズアップ",
+    "fov": "視野角",
+    "reset": "視点リセット"
+  },
+  "photo": {
+    "saved": "{{file}} に保存しました",
+    "failed": "撮影失敗：{{reason}}",
+    "unsupported": "このバージョンでは未対応",
+    "noResponse": "オペレーターの描画プロセスが応答しません",
+    "title": "写真撮影",
+    "camera": "カメラ",
+    "noDepth": "被写界深度はまだ使えません：オペレーターのレンダラーが対応すると絞りとフォーカスを調整できます",
+    "aperture": "絞り",
+    "focus": "フォーカス",
+    "manual": "マニュアル",
+    "focusDistance": "フォーカス距離",
+    "lead": "デスクトップのオペレーターを撮影（透過背景）"
+  },
+  "resize": {
+    "handle": "サイズ変更ハンドル",
+    "size": "サイズ",
+    "min": "最小",
+    "max": "最大"
+  },
+  "console": {
+    "label": "Agentic Complex メニュー",
+    "closeMenu": "メニューを閉じる",
+    "quickInputFailed": "クイック入力を開けませんでした。もう一度お試しください。",
+    "openMessageFailed": "このメッセージを開けませんでした。もう一度お試しください。",
+    "markReadFailed": "既読にできませんでした。もう一度お試しください。",
+    "configError": "設定エラー",
+    "configReadFailed": "設定を読み込めませんでした",
+    "openSettings": "設定を開く",
+    "viewDiagnostics": "診断を確認",
+    "agentdStatus": "バックグラウンドサービスの状態",
+    "agentdStarting": "バックグラウンドサービスを起動中です。準備ができると自動で接続します",
+    "retryIn": "{{seconds}} 秒後に自動で再試行",
+    "openMain": "メイン画面",
+    "more_other": "ほか {{count}} 件",
+    "news": "メッセージ",
+    "quitConfirm": "終了の確認",
+    "quitWarn": "バックグラウンドサービスとデスクトップのオペレーターも停止します",
+    "quit": "終了",
+    "keys": "よく使う項目",
+    "opening": "開いています",
+    "waiting": {
+      "reviews": "レビュー待ち",
+      "total_other": "未対応 {{count}} 件"
+    },
+    "process": {
+      "running": "稼働",
+      "external": "外部で稼働中",
+      "starting": "起動中",
+      "backoff": "再起動待ち",
+      "portInUse": "ポート使用中",
+      "reconnecting": "再接続中"
+    },
+    "cell": {
+      "agentd": "サービス",
+      "helper": "ヘルパー"
+    }
+  },
+  "ring": {
+    "label": "オペレーターのクイックメニュー",
+    "standby": "待機中",
+    "noPoses": "このバージョンのオペレーターはポーズ設定に対応していません",
+    "noGift": "このオペレーターには原作のプレゼントモーションがまだインポートされていません",
+    "goChat": "会話を開く",
+    "goChatDesc": "メインウィンドウで会話ページを開く",
+    "resize": "サイズ調整",
+    "resizeDesc": "四隅をドラッグしてオペレーターのサイズを調整",
+    "quietEnd": "サイレント終了",
+    "quietEndDesc": "自発的な交流を再開",
+    "quiet": "サイレント",
+    "quietDesc": "自発的な交流を30分間停止",
+    "photoDesc": "絞りとフォーカスを調整し、透過背景で撮影",
+    "home": "初期位置へ",
+    "homeDesc": "オペレーターとフローティングウィンドウを初期位置に戻す",
+    "view": "表示",
+    "stop": "モーションを停止",
+    "goCharacter": "キャラ設定",
+    "goCharacterDesc": "オペレーター切り替え、外見、ポーズ、カメラ",
+    "framing": "上半身",
+    "adjustCamera": "視点移動",
+    "roam": "自由行動",
+    "roamOn": "ON：オペレーターが画面内を自由に移動します",
+    "roamOff": "オペレーターが画面内を自由に移動できるようにする",
+    "poses": "ポーズ",
+    "gift": "プレゼント",
+    "giftDesc": "オペレーターがプレゼントを受け取るモーションを見る",
+    "receipt": {
+      "hidden": "オペレーターを30分間非表示 │ {{time}} に再表示",
+      "hiddenKey": "オペレーターを30分間非表示 │ {{time}} に再表示 │ {{key}} で表示",
+      "passOff": "すべてのクリック透過をOFFにしました",
+      "passOn": "一時的なクリック透過をONにしました",
+      "passOnKey": "一時的なクリック透過をONにしました │ {{key}} でOFF",
+      "quietOn": "サイレントON │ {{time}} に解除",
+      "quietEnd": "サイレントを終了しました",
+      "roamOff": "自由行動をOFFにしました",
+      "roamOn": "自由行動をONにしました",
+      "fullBody": "全身に切り替えました",
+      "bust": "上半身に切り替えました",
+      "stopped": "モーションを停止しました",
+      "danceFailed": "{{name}} を再生できません：{{reason}}",
+      "notInSetlist": "このダンスは演目リストにありません",
+      "noResponse": "オペレーターが再生リクエストに応答しません",
+      "failed": "{{name}} の操作に失敗：{{reason}}"
+    }
+  },
+  "comm": {
+    "lost": "バックグラウンドが再起動したため、このターンは完了しませんでした",
+    "failed": "返答中にエラーが発生し、最後まで出力できませんでした"
+  },
+  "presence": {
+    "state": {
+      "runningTool": "ツール実行中",
+      "compacting": "コンテキスト整理中",
+      "subagent": "サブタスクを依頼中",
+      "background": "バックグラウンドで実行中",
+      "stale": "待機中の可能性",
+      "unknown": "状態不明"
+    },
+    "backgroundTask": "バックグラウンドタスク"
+  },
+  "quickInput": {
+    "source": {
+      "selection": "選択テキスト",
+      "clipboard": "クリップボード"
+    },
+    "listSep": "、",
+    "unreadable": "{{types}} の内容は読み取れないため、ファイルパスのみ送信します",
+    "readable_other": "{{count}} 件のファイルを読み取れます",
+    "attached_other": "{{count}} 件を添付済み",
+    "removeAttachment": "添付を削除",
+    "overflow": "添付内容が上限を超えているため、先頭部分のみ送信します",
+    "readWindow": "このウィンドウを読む：{{window}}",
+    "readWindowBare": "このウィンドウを読む",
+    "skipWindow": "このウィンドウを読まない",
+    "chars_other": "{{count}} 文字",
+    "truncated": "長すぎるため、先頭2000文字に切り詰めました",
+    "skipText": "このテキストを添付しない",
+    "remindWhen": "リマインドのタイミング",
+    "sending": "送信中",
+    "withText": "このテキストに",
+    "sendTo": "オペレーターに送信",
+    "sendToNoMemory": "オペレーターに送信 │ シークレット会話（このターンは記憶しません）",
+    "sendToRemember": "オペレーターに送信 │ 記憶に保存",
+    "send": "送信",
+    "action": {
+      "explain": "説明",
+      "translate": "翻訳",
+      "fix": "添削",
+      "ask": "オペレーターに質問",
+      "remember": "記憶",
+      "remind": "リマインド"
+    },
+    "remindAt": {
+      "minutes10": "10分",
+      "hour1": "1時間",
+      "tomorrow9": "明日 9時"
+    },
+    "instruction": {
+      "explain": "この文章を説明してください",
+      "translate": "この文章を翻訳してください：日本語は英語に、ほかの言語は日本語に",
+      "fix": "この文章の誤字と文法の誤りを直し、直した文章だけを返してください"
+    },
+    "drop": {
+      "link": "リンク：{{url}}",
+      "text": "テキスト：{{text}}",
+      "path": "ファイルパス：{{path}}",
+      "header": "ユーザーがドロップした内容："
+    },
+    "noModel": "Claude Code か Codex にログインするか、設定で pi に API キーを入力してください",
+    "notSentKept": "まだ送信していません。入力内容は残してあります",
+    "noModelTitle": "使用できるモデルが未設定",
+    "youSaid": "あなた：",
+    "lookWindow": "このウィンドウを見て",
+    "lookThese": "これを見て",
+    "tooLong": "最大 {{max}} 文字です。長文は会話ページから送信してください",
+    "pluginOff": "必要な機能がOFFです。設定でONにしてから再試行してください",
+    "placeholder": "少しおしゃべりしよう",
+    "fieldLabel": "{{name}} に話すこと",
+    "title": "{{name}} に話す",
+    "openChat": "会話ページを開く",
+    "close": "クイック入力を閉じる",
+    "current_other": "現在 {{count}} 文字",
+    "kept": "入力内容は保持されています",
+    "retrySend": "送信を再試行",
+    "notAccepted": "バックグラウンドサービスがメッセージを受け付けませんでした",
+    "attachWindow": "現在のウィンドウを添付",
+    "attachWindowOff": "現在のウィンドウを添付（OFF。クリックして設定で画面読み取りをONに）",
+    "noMemory": "シークレット会話",
+    "voiceLive": "録音中、クリックで送信",
+    "typeFirst": "メッセージを入力してから送信してください",
+    "sendMessage": "メッセージを送信"
+  },
+  "stack": {
+    "crashed": "フローティングウィンドウでエラーが発生しました。ログに記録済みです",
+    "avatar": {
+      "title": "オペレーターの読み込みに失敗",
+      "label": "オペレーター：{{title}}",
+      "restarted": "再起動済み",
+      "restarting": "再起動中",
+      "restart": "再起動",
+      "openedDiag": "メインウィンドウで開きました：診断 › オペレータープロセス",
+      "goDiag": "診断へ",
+      "restartFailed": "再起動失敗：{{reason}}"
+    },
+    "voice": {
+      "failed": {
+        "download": "ダウンロード失敗：{{reason}}",
+        "retry": "再試行失敗：{{reason}}",
+        "import": "インポート失敗：{{reason}}"
+      },
+      "importFolder": "フォルダからインポート",
+      "label": "ボイス：{{title}}",
+      "openedPerms": "メインウィンドウで開きました：設定 › 機能 › システム権限",
+      "goPerms": "システム権限へ",
+      "download": "ダウンロード",
+      "later": "あとで",
+      "downloadingHint": "ダウンロードはバックグラウンドで続きます。キーを離しても大丈夫です",
+      "progress": "ダウンロードの進行状況",
+      "recording": "録音中…"
+    },
+    "toast": {
+      "declined": "未確認のため、この判断は送信されませんでした",
+      "partialReject": "このバージョンは差し戻しましたが、追加の要望は届きませんでした",
+      "notSent": "送信できませんでした：{{reason}}",
+      "snoozeFailed": "リマインダーを延期できませんでした：{{reason}}",
+      "completeFailed": "リマインダーを完了できませんでした：{{reason}}",
+      "snoozedHour": "1時間延期 │ {{time}} に再通知",
+      "snoozedMinutes_other": "{{count}}分延期 │ {{time}} に再通知",
+      "jumped": "ターミナルへ移動 │ セッション {{id}}",
+      "markSessionFailed": "セッションを既読にできませんでした",
+      "jumpFailed": "ターミナルへ移動できませんでした：{{reason}}",
+      "openedSession": "セッションを開きました：{{title}}",
+      "markReadFailed": "既読にできませんでした",
+      "openSessionFailed": "セッションを開けませんでした：{{reason}}",
+      "copied": "コピーしました：{{text}}",
+      "revealed": "Finder で表示しました：{{name}}",
+      "revealedWindows": "エクスプローラーで表示しました：{{name}}",
+      "revealFailed": "ファイルが見つかりません：{{reason}}",
+      "ranInTerminal": "ターミナルでコマンドを実行しました：「{{command}}」",
+      "runFailed": "ターミナルで実行できませんでした：{{reason}}",
+      "copiedCommand": "「{{command}}」をコピーしました │ ターミナルに貼り付けて実行してください"
+    }
+  }
+}

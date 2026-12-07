@@ -1,5 +1,6 @@
 // What the 状态签 and 任务轨 read from agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, ≤3 rows per list.
 import { sessionName } from '../../../domain';
+import i18next from '../../../i18n';
 import { stackQuery } from '../../stack/stackQuery';
 import { presenceSessions } from '../../stack/sessions';
 import type { Bar } from '../comm/commReducer';
@@ -9,21 +10,22 @@ import type { Ritual } from './useRitual';
 export const ACTIVE: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'awaiting_approval', 'awaiting_input', 'compacting', 'subagent']);
 
 /** Short state words; agentd's own labels address the user. */
-const STATE_LABEL: Readonly<Record<string, string>> = {
-  thinking: '思考中',
-  running_tool: '工具执行中',
-  awaiting_approval: '待批准',
-  awaiting_input: '待回答',
-  compacting: '整理上下文中',
-  subagent: '派发子任务中',
-  done: '已完成',
-  background: '后台执行中',
-  error: '出错',
-  stale: '可能在等待',
-  idle: '空闲',
-};
+const STATE_LABEL = {
+  thinking: 'common:status.thinking',
+  running_tool: 'surfaces:presence.state.runningTool',
+  awaiting_approval: 'common:status.awaitingApproval',
+  awaiting_input: 'common:status.awaitingAnswer',
+  compacting: 'surfaces:presence.state.compacting',
+  subagent: 'surfaces:presence.state.subagent',
+  done: 'common:status.completed',
+  background: 'surfaces:presence.state.background',
+  error: 'common:status.error',
+  stale: 'surfaces:presence.state.stale',
+  idle: 'common:status.idle',
+} as const;
 
-export const stateLabel = (state: string): string => STATE_LABEL[state] ?? '状态未知';
+export const stateLabel = (state: string): string =>
+  i18next.t(Object.hasOwn(STATE_LABEL, state) ? STATE_LABEL[state as keyof typeof STATE_LABEL] : 'surfaces:presence.state.unknown');
 
 export interface PresenceRole {
   state: string;
@@ -137,7 +139,7 @@ export function readPresence(raw: unknown): PresenceView {
         const row = obj(b);
         const runId = str(row?.run_id);
         const generation = num(row?.generation);
-        return runId && generation != null ? [{ runId, generation, title: str(row?.title) ?? '后台任务' }] : [];
+        return runId && generation != null ? [{ runId, generation, title: str(row?.title) ?? i18next.t('surfaces:presence.backgroundTask') }] : [];
       }),
       since: num(r.since),
       body: body && { activity: str(body.activity), mood: str(body.mood) },

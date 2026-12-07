@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getBridge, type DropItem, type StackPayload } from '../../../bridge';
 import { AgentdCallError, call } from '../../../bridge/agentd';
 import type { NoticeVariant } from '../../../domain';
+import i18next from '../../../i18n';
 import type { ApprovalStackItem } from '../../../features/approval';
 import { isStackApproval, type StackCard } from '../../stack/model';
 import { stageDrop } from '../cmd/input/selection';
@@ -77,7 +78,7 @@ export function useBubbleCards(demo: StackPayload | null) {
     void askAbout(drop).then(
       () => void getBridge().stack.collapse(drop.id).catch(() => {}),
       (e: unknown) => {
-        if (latestDrop.current === drop.id) setDropError(`快速输入没有打开：${why(e)}`);
+        if (latestDrop.current === drop.id) setDropError(i18next.t('surfaces:bubble.dropFailed', { reason: why(e) }));
       },
     );
   }, [drop]);

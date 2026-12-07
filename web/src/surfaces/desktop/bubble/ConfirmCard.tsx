@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { approvalView, CONFIRM_MS, type ApprovalStackItem } from '../../../features/approval';
 import { ConfirmLeft } from '../../../features/approval/ApprovalCard';
 import { useCountdown } from '../../../features/approval/useCountdown';
@@ -25,6 +26,7 @@ export interface ConfirmCardProps {
  * status mark's 待批准 n.
  */
 export function ConfirmCard({ card, more, tail = null, act, onDetails, note = null }: ConfirmCardProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const v = approvalView(card);
   const allow = v.action('allow');
   const deny = v.action('deny');
@@ -56,13 +58,13 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
       data-danger={v.dangerous || undefined}
       data-tail={tail ?? undefined}
       role="alertdialog"
-      aria-label={`待批准：${v.title}`}
+      aria-label={t('confirm.label', { title: v.title })}
     >
       <span className={styles.drag} data-drag="" aria-hidden="true" />
       <p className={styles.tag}>
-        <span aria-hidden="true">◆</span> 待批准{more > 0 && ` │ 另有 ${more} 项`}
-        {secondsLeft != null && <span className={styles.time}>剩余 {Math.ceil(secondsLeft)} 秒</span>}
-        <button type="button" className={styles.fold} aria-label="折起" title="折起" onClick={() => act({ type: 'collapse', id: card.id })}>
+        <span aria-hidden="true">◆</span> {t('common:status.awaitingApproval')}{more > 0 && ` │ ${t('confirm.more', { count: more })}`}
+        {secondsLeft != null && <span className={styles.time}>{t('confirm.timeLeft', { seconds: Math.ceil(secondsLeft) })}</span>}
+        <button type="button" className={styles.fold} aria-label={t('confirm.fold')} title={t('confirm.fold')} onClick={() => act({ type: 'collapse', id: card.id })}>
           <Icon name="close" size={14} />
         </button>
       </p>
@@ -80,22 +82,22 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
       <div className={styles.row}>
         <span className={styles.link}>
           <Btn variant="text" size="sm" onClick={onDetails}>
-            详情
+            {t('common:actions.details')}
           </Btn>
         </span>
         {deny && (
           <Btn variant="secondary" size="sm" onClick={() => act(deny)}>
-            拒绝
+            {t('common:actions.deny')}
           </Btn>
         )}
         {session && (
           <Btn variant="secondary" size="sm" onClick={() => act(session)}>
-            本对话都允许
+            {t('common:actions.allowForThisChat')}
           </Btn>
         )}
         {allow && (
           <Btn variant="primary" size="sm" mouseOnly={v.dangerous} onClick={() => approve(allow)}>
-            {v.dangerous && confirming ? '确认批准' : '批准'}
+            {v.dangerous && confirming ? t('confirm.confirmApprove') : t('common:actions.approve')}
             {v.dangerous && confirming && <ConfirmLeft />}
           </Btn>
         )}

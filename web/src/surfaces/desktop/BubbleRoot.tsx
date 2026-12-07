@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
 import { formatClock } from '../../domain';
 import { useSystemTheme } from '../../shell/useSystemTheme';
@@ -131,6 +132,7 @@ function tailOf(a: DesktopAnchor | null): 'left' | 'right' | 'top' | 'bottom' | 
  * the 通讯窗, which takes her lines while open and keeps everything else back until it closes. Native sizes and places the panel.
  */
 export function BubbleRoot() {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [q] = useState(stackQuery);
   const still = q.get('still') === '1';
   useSystemTheme(q.get('theme'));
@@ -309,7 +311,7 @@ export function BubbleRoot() {
     onClose = () => setAgain(null);
     away = { key: `again:${again.kind}:${again.id}`, text: again.text, ms: lingerMs(again.text) };
   } else if (due && pick === `card:${due.id}`) {
-    strip = { tone: 'remind', icon: 'bell', word: '提醒' };
+    strip = { tone: 'remind', icon: 'bell', word: t('bubble.kind.remind') };
     main = <Reminder card={due} />;
     text = due.title;
     time = formatClock(due.at);
@@ -317,39 +319,39 @@ export function BubbleRoot() {
     away = { key: pick, text, ms: lingerMs(text) };
   } else if (cards.failed && pick === `card:${cards.failed.id}`) {
     const f = cards.failed;
-    strip = { tone: 'error', icon: 'warn', word: '出错' };
-    main = <p className={bubble.text}>{f.title}：{f.reason}</p>;
-    text = `${f.title}：${f.reason}`;
+    strip = { tone: 'error', icon: 'warn', word: t('common:status.error') };
+    main = <p className={bubble.text}>{t('bubble.failed', { title: f.title, reason: f.reason })}</p>;
+    text = t('bubble.failed', { title: f.title, reason: f.reason });
     card = f.id;
-    one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute({ page: 'tasks', sel: f.task_id }))}>查看详情</Btn>;
+    one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute({ page: 'tasks', sel: f.task_id }))}>{t('common:actions.viewDetails')}</Btn>;
     onClose = () => putCard(f.id);
     away = { key: pick, text, ms: ERROR_MS };
   } else if (broken && pick === `card:${broken.id}`) {
-    strip = { tone: 'error', icon: 'warn', word: '出错', card: true };
+    strip = { tone: 'error', icon: 'warn', word: t('common:status.error'), card: true };
     main = <AvatarLoadingStackCard card={broken} act={act} />;
     text = broken.title;
   } else if (cards.done && pick === `card:${cards.done.id}`) {
     const d = cards.done;
-    strip = { tone: 'done', icon: 'check', word: '已完成' };
+    strip = { tone: 'done', icon: 'check', word: t('common:status.completed') };
     main = <p className={bubble.text}>{d.title}</p>;
     text = d.title;
-    time = '刚刚';
+    time = t('bubble.justNow');
     card = d.id;
-    one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute(d.task_id ? { page: 'tasks', sel: d.task_id } : { page: 'tasks' }))}>打开</Btn>;
+    one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute(d.task_id ? { page: 'tasks', sel: d.task_id } : { page: 'tasks' }))}>{t('common:actions.open')}</Btn>;
     onClose = () => putCard(d.id);
     away = { key: pick, text, ms: DONE_MS };
   } else if (cards.usage && pick === `card:${cards.usage.id}`) {
     const u = cards.usage;
-    strip = { tone: 'warn', icon: 'info', word: '费用' };
+    strip = { tone: 'warn', icon: 'info', word: t('bubble.kind.usage') };
     main = <p className={bubble.text}>{u.title}</p>;
     text = u.title;
     time = formatClock(u.at);
     card = u.id;
-    one = <Btn variant="link" size="sm" onClick={() => go({ page: 'settings', group: 'kernel', item: 'capUsd' })}>调整上限</Btn>;
+    one = <Btn variant="link" size="sm" onClick={() => go({ page: 'settings', group: 'kernel', item: 'capUsd' })}>{t('bubble.adjustLimit')}</Btn>;
     onClose = () => putCard(u.id);
     away = { key: pick, text, ms: lingerMs(text) };
   } else if (hint && pick === `card:${hint.id}`) {
-    strip = { tone: 'warn', icon: hint.phase === 'mic_denied' ? 'mic' : 'voice', word: '语音', card: true };
+    strip = { tone: 'warn', icon: hint.phase === 'mic_denied' ? 'mic' : 'voice', word: t('plugins:voice'), card: true };
     main = <VoiceHintStackCard card={hint} act={act} />;
     text = hint.title;
   } else if (bar && pick === `line:${bar.id}` && bar.phase === 'error') {
@@ -361,7 +363,7 @@ export function BubbleRoot() {
     one = (
       <span className={bubble.acts}>
         {next && <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
-        <Btn variant="text" size="sm" onClick={() => openChat(bar.id)}>查看详情</Btn>
+        <Btn variant="text" size="sm" onClick={() => openChat(bar.id)}>{t('common:actions.viewDetails')}</Btn>
       </span>
     );
     onClose = () => dispatch({ type: 'close', id: bar.id });
@@ -376,7 +378,7 @@ export function BubbleRoot() {
     main = (
       <>
         <Speech bar={bar} name="" onOpen={() => input.expand(bar)} />
-        {preparing && <p className={bubble.note} role="status">语音准备中</p>}
+        {preparing && <p className={bubble.note} role="status">{t('bubble.voicePreparing')}</p>}
       </>
     );
     stop = stopOf(bar);
@@ -420,7 +422,7 @@ export function BubbleRoot() {
     main = (
       <div className={bubble.stack}>
         {past.rows.map((r) => (
-          <button key={r.id} type="button" className={bubble.past} data-past="" aria-label={`展开全文：${r.text}`} onClick={() => input.expand(saidBar(r.id, r.text))}>
+          <button key={r.id} type="button" className={bubble.past} data-past="" aria-label={t('bubble.expandPast', { text: r.text })} onClick={() => input.expand(saidBar(r.id, r.text))}>
             <span>{r.text}</span>
           </button>
         ))}
@@ -484,7 +486,7 @@ export function BubbleRoot() {
   const extra = notice != null || cards.dropError != null || input.error != null || (replyTo?.id != null && feedbackError === replyTo.id);
   const tail = docked ? null : tailOf(anchor);
   const acts = replyTo || onClose ? (
-    <Acts key={replyTo?.id ?? 'idle'} replyLabel="回复" onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
+    <Acts key={replyTo?.id ?? 'idle'} replyLabel={t('bubble.reply')} onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
   ) : stop ? <StopAct onStop={stop} /> : null;
   const close = onClose && <CloseAct onClose={onClose} />;
   // Her line keeps one key from thinking to its end, so the card stays as it grows.
@@ -520,7 +522,7 @@ export function BubbleRoot() {
       }
     };
     body = (
-      <CommWindow name={state?.character?.name ?? '角色'} log={input.log} error={input.error} go={go} onClose={closeComm}
+      <CommWindow name={state?.character?.name ?? t('common:nav.operator')} log={input.log} error={input.error} go={go} onClose={closeComm}
         onOpenChat={(turn) => {
           if (turn) openChat(turn);
           else go({ page: 'chat' });
@@ -547,7 +549,7 @@ export function BubbleRoot() {
             {notice.text}
           </p>
         )}
-        {replyTo?.id != null && feedbackError === replyTo.id && <p className={bubble.err} role="status">反馈发送失败，可以重试</p>}
+        {replyTo?.id != null && feedbackError === replyTo.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed')}</p>}
         {cards.dropError && <p className={bubble.err} role="alert">{cards.dropError}</p>}
         {input.error && <p className={bubble.err} role="alert">{input.error}</p>}
       </>

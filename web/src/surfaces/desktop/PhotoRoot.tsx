@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { PhotoOverlayState, PhotoSettings } from '../../bridge/photo';
 import { Btn, Slider } from '../../ui';
@@ -32,6 +33,7 @@ function barPosition(anchor: PhotoOverlayState['anchor'], w: number, h: number) 
  *  shutter and the last result. Native covers her screen with the page and holds her photo state while it is open; Esc,
  *  关闭 and a press outside the bar close it. */
 export function PhotoRoot() {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const ref = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLElement>(null);
   const [state, setState] = useState<PhotoOverlayState | null>(null);
@@ -80,18 +82,18 @@ export function PhotoRoot() {
     getBridge()
       .photo.capture()
       .then(
-        (r) => setShot({ busy: false, text: `已保存至 ${r.file}` }),
-        (e: unknown) => setShot({ busy: false, text: `拍摄失败：${codeOf(e) === 'not_implemented' ? '当前版本暂不支持' : '角色渲染进程无响应'}` }),
+        (r) => setShot({ busy: false, text: t('photo.saved', { file: r.file }) }),
+        (e: unknown) => setShot({ busy: false, text: t('photo.failed', { reason: codeOf(e) === 'not_implemented' ? t('photo.unsupported') : t('photo.noResponse') }) }),
       );
   };
 
   return (
     <div ref={ref} className={styles.root} data-theme="dark">
-      <section ref={bar} className={styles.bar} data-region aria-label="拍照" style={barPosition(state.anchor, size.w, size.h)}>
-        <div className={styles.part} aria-label="相机" role="group">
+      <section ref={bar} className={styles.bar} data-region aria-label={t('photo.title')} style={barPosition(state.anchor, size.w, size.h)}>
+        <div className={styles.part} aria-label={t('photo.camera')} role="group">
           {!state.photo && (
             <div className={styles.note} role="status">
-              景深能力尚未就绪：角色渲染器支持拍照景深后即可调节光圈与对焦
+              {t('photo.noDepth')}
             </div>
           )}
           <div className={styles.cam} data-off={camOff || undefined}>
@@ -100,12 +102,12 @@ export function PhotoRoot() {
             </span>
             <div className={styles.body}>
               <div className={styles.hd}>
-                <span className={styles.t}>光圈</span>
+                <span className={styles.t}>{t('photo.aperture')}</span>
                 <b className={styles.ro} data-readout="aperture">
                   {fNumber(aperture)}
                 </b>
               </div>
-              <Slider label="光圈" min={1.4} max={32} step={0.1} value={aperture} defaultValue={OPEN.aperture} disabled={camOff} onChange={(v) => send({ aperture: v })} />
+              <Slider label={t('photo.aperture')} min={1.4} max={32} step={0.1} value={aperture} defaultValue={OPEN.aperture} disabled={camOff} onChange={(v) => send({ aperture: v })} />
             </div>
           </div>
           <div className={styles.cam} data-off={camOff || undefined}>
@@ -114,15 +116,15 @@ export function PhotoRoot() {
             </span>
             <div className={styles.body}>
               <div className={styles.hd}>
-                <span className={styles.t}>对焦</span>
+                <span className={styles.t}>{t('photo.focus')}</span>
                 <GameSeg
                   variant="setting"
                   size="compact"
-                  label="对焦"
+                  label={t('photo.focus')}
                   value={focus === 'auto' ? 'auto' : 'manual'}
                   options={[
-                    { value: 'auto', label: '自动' },
-                    { value: 'manual', label: '手动' },
+                    { value: 'auto', label: t('shared.auto') },
+                    { value: 'manual', label: t('photo.manual') },
                   ]}
                   disabled={camOff}
                   onChange={(v) => (v === 'auto' ? send({ focus: 'auto' }) : focus === 'auto' && send({ focus: FOCUS_FAR }))}
@@ -135,7 +137,7 @@ export function PhotoRoot() {
                 )}
               </div>
               {focus !== 'auto' && (
-                <Slider label="对焦距离" min={0.1} max={FOCUS_FAR} step={0.1} value={focus} defaultValue={FOCUS_FAR} unit="m" disabled={camOff} onChange={(v) => send({ focus: v })} />
+                <Slider label={t('photo.focusDistance')} min={0.1} max={FOCUS_FAR} step={0.1} value={focus} defaultValue={FOCUS_FAR} unit="m" disabled={camOff} onChange={(v) => send({ focus: v })} />
               )}
             </div>
           </div>
@@ -143,28 +145,28 @@ export function PhotoRoot() {
         <div className={styles.shutter}>
           <div className={styles.msg}>
             <MicroLabel>Transparent Capture</MicroLabel>
-            <b>拍摄桌面角色图像（透明背景）</b>
-            <span role="status">{shot.text ?? (off ? '当前渲染器未提供截图能力' : '')}</span>
+            <b>{t('photo.lead')}</b>
+            <span role="status">{shot.text ?? (off ? t('shared.noCapture') : '')}</span>
           </div>
           <button
             type="button"
             className={styles.shut}
-            aria-label="拍照"
+            aria-label={t('photo.title')}
             aria-disabled={off || undefined}
             aria-busy={shot.busy || undefined}
-            title={off ? '当前渲染器未提供截图能力' : undefined}
+            title={off ? t('shared.noCapture') : undefined}
             onClick={take}
           >
             <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">
               <path fill="currentColor" d="M8.5 3h7l1.8 3H22v15H2V6h4.7zM12 8.5a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6zm0 2.3a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z" />
             </svg>
             <span className={styles.lbl} aria-hidden="true">
-              拍照
+              {t('photo.title')}
             </span>
           </button>
         </div>
         <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void getBridge().photo.close()}>
-          关闭
+          {t('common:actions.close')}
         </Btn>
       </section>
     </div>

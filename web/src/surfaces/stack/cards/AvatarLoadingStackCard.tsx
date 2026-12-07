@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { Btn } from '../../../ui';
 import { ErrorNotice } from '../../../ui/ErrorNotice';
@@ -15,6 +16,7 @@ export interface AvatarLoadingStackCardProps {
 }
 
 export function AvatarLoadingStackCard({ card, act }: AvatarLoadingStackCardProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [restart, setRestart] = useState<{ state: 'idle' | 'busy' | 'sent' } | { state: 'failed'; text: string }>({ state: 'idle' });
   const onRestart = () => {
     setRestart({ state: 'busy' });
@@ -26,25 +28,25 @@ export function AvatarLoadingStackCard({ card, act }: AvatarLoadingStackCardProp
   return (
     <CardFrame cardId={card.id}>
       <HudCard
-        title="角色加载失败"
-        label={`角色：${card.title}`}
+        title={t('stack.avatar.title')}
+        label={t('stack.avatar.label', { title: card.title })}
         priority={priorityOf(card)}
         footer={
           <>
-            <Btn variant="secondary" size="sm" icon="refresh" loading={restart.state === 'busy'} disabled={restart.state === 'sent'} disabledReason="已重新启动" onClick={onRestart}>
-              {restart.state === 'sent' ? '正在重新启动' : '重新启动'}
+            <Btn variant="secondary" size="sm" icon="refresh" loading={restart.state === 'busy'} disabled={restart.state === 'sent'} disabledReason={t('stack.avatar.restarted')} onClick={onRestart}>
+              {restart.state === 'sent' ? t('stack.avatar.restarting') : t('stack.avatar.restart')}
             </Btn>
-            <Btn variant="ghost" size="sm" onClick={() => act({ type: 'open', to: { page: 'diag', item: 'avatar', focus: 'proc-avatar' }, message: '已在主窗口打开：诊断 › 角色进程' })}>
-              前往诊断
+            <Btn variant="ghost" size="sm" onClick={() => act({ type: 'open', to: { page: 'diag', item: 'avatar', focus: 'proc-avatar' }, message: t('stack.avatar.openedDiag') })}>
+              {t('stack.avatar.goDiag')}
             </Btn>
             <Btn variant="ghost" size="sm" onClick={() => act({ type: 'archive', id: card.id })}>
-              关闭
+              {t('common:actions.close')}
             </Btn>
           </>
         }
       >
         <ErrorNotice inline failure={card.code ? { code: card.code, detail: card.detail } : { code: '', detail: card.title }} component="renderer" />
-        {restart.state === 'failed' && <p className={styles.err}>重启失败：{restart.text}</p>}
+        {restart.state === 'failed' && <p className={styles.err}>{t('stack.avatar.restartFailed', { reason: restart.text })}</p>}
       </HudCard>
     </CardFrame>
   );
