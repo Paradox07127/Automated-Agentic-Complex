@@ -48,66 +48,66 @@ def references(doc,kind):
     if kind=='source':
         require(doc.get('schema') in ['endfield-whole-source-sampler-v4','endfield-native-character-manifest-v1'],'unknown source schema')
         for i,draw in enumerate(doc['draws']):
-            yield ('draws',i,'indices'),draw['indices'],'blob',''
-            for j,r in enumerate(draw['attributes']):yield ('draws',i,'attributes',j),r,'blob',''
+            yield ('draws',i,'indices'),draw['indices'],'blob'
+            for j,r in enumerate(draw['attributes']):yield ('draws',i,'attributes',j),r,'blob'
             for j,r in enumerate(draw['resources']):
                 if 'cube' in str(r.get('reflected_type','')).lower() and doc.get('original_cube'):continue
-                if isinstance(r.get('file'),str) and isinstance(r.get('sha256'),str):yield ('draws',i,'resources',j),r,'blob',''
-            if 'cutout' in draw:yield ('draws',i,'cutout'),draw['cutout'],'blob',''
-        for j,r in enumerate(doc.get('texture_variants') or []):yield ('texture_variants',j),r,'blob',''
-        if doc.get('original_cube'):yield ('original_cube',),doc['original_cube'],'blob',''
+                if isinstance(r.get('file'),str) and isinstance(r.get('sha256'),str):yield ('draws',i,'resources',j),r,'blob'
+            if 'cutout' in draw:yield ('draws',i,'cutout'),draw['cutout'],'blob'
+        for j,r in enumerate(doc.get('texture_variants') or []):yield ('texture_variants',j),r,'blob'
+        if doc.get('original_cube'):yield ('original_cube',),doc['original_cube'],'blob'
     elif kind=='library':
         require(doc.get('schema')=='metal-program-library-v1','unknown program schema')
         # A Windows package leaves the Metal artifacts out and keeps the manifest.
         for i,p in enumerate(doc['programs']):
             for artifact in ['library','msl','air','reflection']:
-                if p.get(artifact):yield ('programs',i,artifact),p[artifact],'optional_blob',''
+                if p.get(artifact):yield ('programs',i,artifact),p[artifact],'optional_blob'
     elif kind=='graph':
         require(doc.get('schema')=='metal-frame-graph-v1','unknown graph schema')
         for key in ['textures','passes','frame_inputs']:
-            for p,r in pointers(doc.get(key),(key,)):yield p,r,'blob',''
+            for p,r in pointers(doc.get(key),(key,)):yield p,r,'blob'
     elif kind=='archive':
         require(doc.get('schema')=='metal-actor-source-export-v1','unknown actor schema')
-        yield ('rig',),doc['rig'],'opaque',''
-        for i,r in enumerate(doc['clips']):yield ('clips',i),r,'actor_clip',''
+        yield ('rig',),doc['rig'],'opaque'
+        for i,r in enumerate(doc['clips']):yield ('clips',i),r,'actor_clip'
     elif kind=='actor_clip':
         require(doc.get('schema') in ('metal-actor-clip-v1','metal-actor-clip-v2') and (doc['schema']=='metal-actor-clip-v2')==('base' in doc),'unknown actor clip schema')
         # The oracle file is test and build-time evidence; a release bundle may leave it out.
-        yield ('keys',),doc['keys'],'blob','';yield ('oracle',),doc['oracle'],'optional_blob',''
-        if 'base' in doc:yield ('base','keys'),doc['base']['keys'],'blob','';yield ('base','bones'),doc['base']['bones'],'blob',''
+        yield ('keys',),doc['keys'],'blob';yield ('oracle',),doc['oracle'],'optional_blob'
+        if 'base' in doc:yield ('base','keys'),doc['base']['keys'],'blob';yield ('base','bones'),doc['base']['bones'],'blob'
     elif kind=='presentation':
         require(doc.get('schema')=='endfield-character-pack/v1','unknown presentation document schema')
+        typed={'animation/motion-media.json':'motion_media','animation/facial-animations.json':'facial_library','interaction/bone-physics.json':'bone_physics','interaction/composites.json':'composites'}
         for section in ['render','animation','interaction']:
             for p,r in pointers(doc.get(section),(section,),pinned=False):
-                # render.manifest names the native source manifest; it is not a file under render/.
+                # render.manifest names the native source manifest, which the entry's source reaches.
                 if p==('render','manifest'):continue
-                typed={'motion-media.json':'motion_media','facial-animations.json':'facial_library'} if section=='animation' else {'bone-physics.json':'bone_physics','composites.json':'composites'} if section=='interaction' else {}
-                yield p,r,typed.get(r['file'],'opaque'),section
+                yield p,r,typed.get(r['file'],'opaque')
     elif kind=='facial_library':
         require(doc.get('schema')=='endfield-runtime-facial-library/v1','unknown facial library schema')
-        for i,row in enumerate(doc['clips']):yield ('clips',i,'animation'),row['animation'],'opaque',''
+        for i,row in enumerate(doc['clips']):yield ('clips',i,'animation'),row['animation'],'opaque'
     elif kind=='composites':
         require(doc.get('schema')=='endfield-runtime-composites/v1','unknown composite schema')
         for i,row in enumerate(doc['entities']):
-            yield ('entities',i,'archive'),row['archive'],'archive',''
-            yield ('entities',i,'palette'),row['palette'],'opaque',''
+            yield ('entities',i,'archive'),row['archive'],'archive'
+            yield ('entities',i,'palette'),row['palette'],'opaque'
     elif kind=='motion_media':
         require(doc.get('schema') in ['endfield-motion-media/v1','endfield-motion-media/v2'],'unknown motion media schema')
         for i,track in enumerate(doc['tracks']):
             # v2 tracks without BGM carry no audio.
-            if doc['schema']=='endfield-motion-media/v1' or 'audio' in track:yield ('tracks',i,'audio'),track['audio'],'blob',''
-            if doc['schema']=='endfield-motion-media/v2' and 'camera' in track:yield ('tracks',i,'camera'),track['camera'],'blob',''
+            if doc['schema']=='endfield-motion-media/v1' or 'audio' in track:yield ('tracks',i,'audio'),track['audio'],'blob'
+            if doc['schema']=='endfield-motion-media/v2' and 'camera' in track:yield ('tracks',i,'camera'),track['camera'],'blob'
     elif kind=='bone_physics':
         require(doc.get('schema') in ['metal-actor-bone-physics/v1','metal-actor-bone-physics/v2'],'unknown bone physics schema')
-        for i,r in enumerate(doc['source_files']):yield ('source_files',i),r,'blob',''
+        for i,r in enumerate(doc['source_files']):yield ('source_files',i),r,'blob'
     elif kind=='lighting':
         require(doc.get('schema')=='metal-product-lighting/v1','unknown lighting schema')
-        yield ('sphere_source',),doc['sphere_source'],'opaque',''
-        if doc.get('environment'):yield ('environment',),doc['environment'],'hdri',''
+        yield ('sphere_source',),doc['sphere_source'],'opaque'
+        if doc.get('environment'):yield ('environment',),doc['environment'],'hdri'
     elif kind=='hdri':
         require(doc.get('schema')=='metal-product-hdri-environment-input-v1','unknown HDRI schema')
-        for key in ['source_manifest','probe_evidence']:yield (key,),doc[key],'opaque',''
-        yield ('reflection_cube',),doc['reflection_cube'],'blob',''
+        for key in ['source_manifest','probe_evidence']:yield (key,),doc[key],'opaque'
+        yield ('reflection_cube',),doc['reflection_cube'],'blob'
     elif kind=='scene_objects':
         require(doc.get('schema')=='endfield-scene-objects-v1','unknown scene objects schema')
     elif kind not in ['blob','optional_blob','opaque']:raise BundleError('unknown component kind: '+kind)
@@ -154,16 +154,16 @@ class Builder:
         if kind in ['blob','opaque']:self.documents[identity]=original;return original
         doc=load(source);changed=False
         refs=list(references(doc,kind))
-        for p,r,sub,section in refs:
+        for p,r,sub in refs:
             raw=r['file'];abs_path=pathlib.PurePosixPath(raw).is_absolute()
             # ProductHDRIInput currently accepts an absolute proof reference.
             # Rebase only this explicit consumed boundary, never arbitrary blobs.
             require(not abs_path or kind=='hdri' and p in [('source_manifest',),('probe_evidence',)],'absolute runtime dependency: '+str(p))
-            src=(pathlib.Path(raw) if abs_path else source_base/section/str(relative(raw))).resolve()
-            if not abs_path:require(src.is_relative_to((source_base/section).resolve()),'source dependency symlink escapes component')
+            src=(pathlib.Path(raw) if abs_path else source_base/str(relative(raw))).resolve()
+            if not abs_path:require(src.is_relative_to(source_base.resolve()),'source dependency symlink escapes component')
             if abs_path:rel='evidence/'+r['sha256']+'.json'
             else:rel=raw
-            dst=target_base/section/rel
+            dst=target_base/rel
             if pool is not None and not src.is_file():src=pool[0]/(r['sha256']+'.bytes');dst=pool[1]/(r['sha256']+'.bytes')
             child=self.component(src,str(dst),sub,r.get('sha256'),r.get('byte_count'),source.parent if kind=='archive' else None,pathlib.PurePosixPath(target).parent if kind=='archive' else None)
             if child is None:continue
@@ -182,7 +182,7 @@ def character_coverage(root,entry,required=()):
     """required: appearances besides the default that must show the default clip fully prepared."""
     source=load(root/entry['source']['file']);graph=load(root/entry['graph']['file']);pack=load(root/entry['presentation']['file']);archive=load(root/entry['actor_archive']['file'])
     presentation=(root/entry['presentation']['file']).parent
-    contract=load(pack_rows.resolve(presentation/'animation',pack_rows.single(pack,'animation','palette_contract')))
+    contract=load(pack_rows.resolve(presentation,pack_rows.single(pack,'animation','palette_contract')))
     aliases={}
     shared=pack_rows.find(presentation,pack,'interaction','shared-interactions.json')
     if shared:
@@ -269,7 +269,7 @@ def require_emitted(raw):
     require(emitted(scene,record,metal)==raw,'neutral package does not emit the frame graph byte for byte')
 def neutral_path(entry,path):return str(pathlib.PurePosixPath(entry['graph']['file']).parent.parent/path)
 def vulkan_blobs(data):
-    """(name, sha256, size) of each blob record of the frame table bytes data."""
+    """(name, size) of each blob record of the frame table bytes data."""
     f=package_format;head=f.STRUCTS['Header']
     require(data[:8]==f.MAGIC and len(data)>=head.size,'vulkan frame table is not '+f.MAGIC.decode())
     h=head.unpack(data)
@@ -283,7 +283,7 @@ def vulkan_blobs(data):
         b=blob.unpack(data,h['blobs_offset']+i*blob.size);end=strings.find(b'\0',b['file'])
         require(end>=0,'vulkan blob name is not NUL-terminated');name=strings[b['file']:end].decode(errors='replace')
         require(f.blob_name_ok(name),'vulkan blob name leaves the character directory: '+name)
-        yield name,b['sha256'].hex(),b['size']
+        yield name,b['size']
 def write_neutral(root,entry,graph):
     """For tools that change a frame graph: writes graph as entry's frame graph, in emit_metal's form.
     root is the bundle directory; the caller lists the file in bundle.json."""
@@ -301,7 +301,7 @@ def build(recipe_path,output):
         for c in recipe['characters']:
             name=c['id'];relative(name);require('/' not in name and name not in [e['id'] for e in entries],'duplicate/invalid character id')
             e=dict(id=name,default_clip=c['default_clip'],default_appearance=c.get('default_appearance','default'))
-            # The presentation document sits in the character folder; its render/, animation/ and interaction/ resolve beside it.
+            # The presentation document sits in the character folder; its rows name files from that folder.
             for field,kind,directory in [('presentation','presentation',None),('actor_archive','archive','actor'),('source','source','source'),('library','library','programs'),('graph','graph','graph'),('lighting','lighting','lighting')]:
                 item=c[field];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
                 dest=f'characters/{name}/presentation.json' if directory is None else f'characters/{name}/{directory}/{path.name}'
@@ -336,8 +336,8 @@ def reached(root,manifest,indexed):
         if (path,kind) in visited:return
         visited.add((path,kind))
         if kind in ['opaque','blob','optional_blob']:return
-        for _,child,sub,section in references(load(root/path),kind):
-            relative(child['file']);base=actor_root if kind=='actor_clip' else pathlib.PurePosixPath(path).parent;require(base is not None,'actor clip root missing');target=str(base/section/child['file']);visit(dict(child,file=target),sub,pathlib.PurePosixPath(path).parent if kind=='archive' else None,pools.get(path) if kind=='graph' else None)
+        for _,child,sub in references(load(root/path),kind):
+            relative(child['file']);base=actor_root if kind=='actor_clip' else pathlib.PurePosixPath(path).parent;require(base is not None,'actor clip root missing');target=str(base/child['file']);visit(dict(child,file=target),sub,pathlib.PurePosixPath(path).parent if kind=='archive' else None,pools.get(path) if kind=='graph' else None)
     for e in manifest['characters']:
         pools[str(relative(e['graph']['file']))]=pathlib.PurePosixPath(e['source']['file']).parent/'Files'
         for field,kind in [('presentation','presentation'),('actor_archive','archive'),('source','source'),('library','library'),('graph','graph'),('lighting','lighting')]:visit(e[field],kind)
@@ -345,7 +345,7 @@ def reached(root,manifest,indexed):
         if VULKAN[0] in e:
             require(e[VULKAN[0]]['file']==neutral_path(e,VULKAN[1]),'vulkan_frame must be '+neutral_path(e,VULKAN[1]))
             visit(e[VULKAN[0]],'opaque');folder=pathlib.PurePosixPath(e[VULKAN[0]]['file']).parent.parent
-            for name,_,_ in vulkan_blobs((root/e[VULKAN[0]]['file']).read_bytes()):
+            for name,_ in vulkan_blobs((root/e[VULKAN[0]]['file']).read_bytes()):
                 path=str(folder/name);require(path in indexed,'vulkan blob is not in the bundle: '+path);runtime.add(path)
     if 'scene' in manifest:visit(manifest['scene']['objects'],'scene_objects')
     # The readers of the documents references() leaves opaque open the files they name by a "file" key, relative to the

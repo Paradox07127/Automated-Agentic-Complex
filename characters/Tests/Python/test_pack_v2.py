@@ -11,6 +11,7 @@ import zipfile
 PACKAGING = Path(__file__).resolve().parents[2]/'packaging'
 sys.path[:0] = [str(PACKAGING)]
 import container  # noqa: E402
+import native_bundle  # noqa: E402
 import pack_v2  # noqa: E402
 import package_format as pf  # noqa: E402
 
@@ -36,7 +37,18 @@ def frame(blobs, version=5):
     return pack_v2.frame_bytes(dict(layout['Header'].defaults(), magic=pf.MAGIC, version=version, character=1, **package_version), bodies)
 
 
-def v1_package(path, frame_version=5):
+def presentation(rows):
+    """{member: bytes} of a presentation.json whose rows name files beside their section (rows 'section', as a v1 package has them)
+    or from the character directory (rows 'root', as a chain build writes them), and the files they name."""
+    def row(section, name):return dict(file=name if rows == 'section' else section+'/'+name)
+    pack = dict(schema='endfield-character-pack/v1', id='t', render=dict(manifest=row('source', 'manifest.json'), config=row('render', 'render-config.json')),
+                animation=dict(palette_contract=row('animation', 'palette-contract.json'), data=[row('animation', 'humanoid.json')]),
+                interaction=dict(data=[row('interaction', 'efmi-pass-table.json')]))
+    return {C+'presentation.json': json.dumps(pack, indent=2).encode(), C+'animation/palette-contract.json': b'{"clips": []}',
+            C+'animation/humanoid.json': b'{"bones": {}}', C+'render/render-config.json': b'{"camera": {}}'}
+
+
+def v1_package(path, frame_version=5, rows=None):
     indices, position, material, keys = b'\1\0\2\0\3\0', b'\0'*36, b'\7'*16, b'EFKEY002'+b'\5'*8
     variant, library = b'\x09'*32, b'MTLB'+b'\3'*12
     files = {name: data for name, data in [('indices', indices), ('position', position), ('material', material), ('variant', variant)]}
@@ -76,6 +88,7 @@ def v1_package(path, frame_version=5):
         C+'vulkan/frame.bin': frame([('source/'+hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)], frame_version),
     }
     members.update({C+'source/'+hashed[k]: v for k, v in files.items()})
+    if rows:members.update(presentation(rows))
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as z:
         for name, data in members.items(): z.writestr(name, data)
 
@@ -148,6 +161,10 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(pack_v2.text(bodies['strings'], rows['targets'][0]['name']), 'color')
         self.assertEqual(bodies['strings'], b'\0t\x001.0.0\0source/meshes/Body_main/submesh0.idx16\0actor/clips/A.keys\0color\0')
 
+    def test_native_bundle_reads_the_frame_blob_names(self):
+        self.assertEqual(list(native_bundle.vulkan_blobs(self.package.read('vulkan/frame.bin'))),
+                         [('source/meshes/Body_main/submesh0.idx16', 6), ('actor/clips/A.keys', 16)])
+
     def test_shared_payload_stored_once(self):
         for clip in ('A', 'SourceUI_A'):
             self.assertEqual(self.json['actor/clips/%s.json' % clip], dict(schema='metal-actor-clip-v1', keys=dict(file='actor/clips/A.keys')))
@@ -191,6 +208,22 @@ class TreeTest(unittest.TestCase):
             by_tree = container.Package(pack_v2.convert(root/'chain-out', root/'tree')[0])
             self.assertEqual(by_tree.names(), by_zip.names())
             self.assertEqual([n for n in by_zip.names() if by_tree.read(n) != by_zip.read(n)], [])
+
+    def test_a_tree_whose_rows_name_files_from_the_root_converts_as_one_whose_rows_do_not(self):
+        """A chain build's presentation rows are <section>/<file> already: they are not prefixed again."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); v1 = root/('t-1.0.0'+pack_v2.V1_EXTENSION)
+            v1_package(v1, rows='section'); v1_package(root/'chain.zip', rows='root')
+            with zipfile.ZipFile(root/'chain.zip') as z: z.extractall(root/'chain-out')
+            (root/'zip').mkdir(); (root/'tree').mkdir()
+            by_zip = container.Package(pack_v2.convert(v1, root/'zip')[0])
+            by_tree = container.Package(pack_v2.convert(root/'chain-out', root/'tree')[0])
+            self.assertEqual(by_tree.names(), by_zip.names())
+            self.assertEqual([n for n in by_zip.names() if by_tree.read(n) != by_zip.read(n)], [])
+            pack = json.loads(by_tree.read('presentation.json'))
+            self.assertEqual([pack['render']['manifest'], pack['render']['config'], pack['animation']['palette_contract'], *pack['animation']['data'], *pack['interaction']['data']],
+                             [dict(file=n) for n in ('source/manifest.json', 'render/render-config.json', 'animation/palette-contract.json', 'animation/humanoid.json',
+                                                     'interaction/efmi-pass-table.json')])
 
 
 if __name__ == '__main__':
