@@ -102,10 +102,22 @@ def shipping_path(path):
     return path.startswith(tuple(scope + '/' for scope in SCOPES))
 
 
-def source_files(root, profile_dirs=True):
+def remembered(digests):
+    """digest, which with digests ({path: sha256}) given reads only the paths not in it and adds them."""
+    if digests is None:
+        return digest
+    def read(path):
+        if path not in digests:
+            digests[path] = digest(path)
+        return digests[path]
+    return read
+
+
+def source_files(root, profile_dirs=True, digests=None):
     """SHA-256 by checkout-relative path of every shipping_path file, with a stable key for the selected profile in any
-    checkout."""
+    checkout. digests: see remembered."""
     root = Path(root)
+    digest = remembered(digests)
     files = profile_inputs(root, profile_dirs)
     for scope in SCOPES:
         # followlinks=False matches rglob('*'): symlinked directories are not entered, symlinked files are hashed.
@@ -127,8 +139,8 @@ def fingerprint(files):
     return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
 
 
-def compute(root, profile_dirs=True):
+def compute(root, profile_dirs=True, digests=None):
     """(files, fingerprint); profile_dirs=False leaves out the profile's directories, which may be git-ignored, so that
-    a checkout and a copy made from git hash the same files."""
-    files = source_files(root, profile_dirs)
+    a checkout and a copy made from git hash the same files. digests: see remembered."""
+    files = source_files(root, profile_dirs, digests)
     return files, fingerprint(files)

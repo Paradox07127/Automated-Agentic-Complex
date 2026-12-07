@@ -16,10 +16,13 @@ import subprocess
 import sys
 import time
 
-# A script runs when its path starts a command (after ; & | ( or env assignments) or follows an interpreter.
+# A script runs when its path starts a command (after ; & | ( or env assignments, or as a shell's quoted -c argument)
+# or follows an interpreter. Separators inside other quoted text are blanked out first (see unquoted).
 INTERPRETER = r'(?:\S*/)?(?:bash|sh|zsh|python3?(?:\.\d+)?|exec)\s+(?:-\S+\s+)*'
-RUNS = (r'(?:(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*(?:' + INTERPRETER + r')?|(?:^|\s)' + INTERPRETER + r')'
-        r'["\']?(?:\S*/)?{script}(?=$|[\s"\';&|)])')
+SHELL_ARGUMENT = r'(?:^|[\s;&|(/])(?:bash|sh|zsh)\s+(?:-\w+\s+)*'
+RUNS = (r'(?:(?:^|[;&|(\n]|' + SHELL_ARGUMENT + r'["\'])\s*(?:\w+=\S*\s+)*(?:' + INTERPRETER + r')?|(?:^|\s)'
+        + INTERPRETER + r')["\']?(?:\S*/)?{script}(?=$|[\s"\';&|)])')
+OPENS_SHELL_ARGUMENT = re.compile(SHELL_ARGUMENT + '$')
 # A heredoc body is data (a file, a commit message, a Python script) unless the command it feeds is a shell.
 HEREDOC = re.compile(r'^([^\n]*?)<<-?\s*([\'"]?)(\w+)\2([^\n]*\n).*?^\s*\3[ \t]*$', re.M | re.S)
 SHELL = re.compile(r'(?:^|[\s;&|(/])(?:bash|sh|zsh)(?=\s|$)')
@@ -37,12 +40,38 @@ RULES = [
 QUEUE_MESSAGE = '门禁和 GPU 锁要排队：用 Bash 的 run_in_background: true 跑，跑完会通知你；不要轮询，也不要前台等'
 # A foreground run of these queues.
 QUEUED = [
-    re.compile(RUNS.format(script=r'gate\.py')),
+    re.compile(RUNS.format(script=r'gate\.py') + r'(?![^;&|\n]*\s(?:-h|--help)(?=[\s;&|)]|$))'),
     re.compile(RUNS.format(script=r'gpu-lock\.sh')),
     re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'),
 ]
 MOVES_MAIN = re.compile(r'\bgit\b[^;&|\n]*\s(?:merge|update-ref)(?=\s|$)')
 FF_MERGE = re.compile(r'\bgit((?:\s+-C\s+\S+)?)[^;&|\n]*?\smerge\s[^;&|\n]*--ff-only[^;&|\n]*?\s([^\s;&|)-][^\s;&|)]*)\s*(?=$|[;&|)\n])')
+
+
+def unquoted(command):
+    """command with ; & | ( and newlines inside quotes made spaces, but in a shell's -c argument and in "$(", and
+    without comments, whose quote characters quote nothing."""
+    out, quote, code, i = [], None, False, 0
+    while i < len(command):
+        c = command[i]
+        if quote is None and c == '#' and (not out or out[-1] in ' \t\n;&|('):
+            while i < len(command) and command[i] != '\n':
+                i += 1
+            continue
+        escaped = c == '\\' and quote != "'" and i + 1 < len(command)
+        if escaped:
+            i += 1
+            out.append(c)
+            c = command[i]
+        if quote is None and c in '\'"' and not escaped:
+            quote, code = c, bool(OPENS_SHELL_ARGUMENT.search(''.join(out)))
+        elif c == quote and not escaped:
+            quote = None
+        elif quote and not code and c in ';&|(\n' and not (c == '(' and quote == '"' and out[-1:] == ['$']):
+            c = ' '
+        out.append(c)
+        i += 1
+    return ''.join(out)
 
 
 def unpassed_merge(command, cwd):
@@ -99,12 +128,13 @@ def main():
     tool_input = hook.get('tool_input') or {}
     command = tool_input.get('command') or ''
     command = HEREDOC.sub(lambda m: m[0] if SHELL.search(m[1]) else m[1] + m[4], command)
+    commands = unquoted(command)
     for runs, also, message in RULES:
-        if not runs.search(command) or (also and not also.search(command)):
+        if not runs.search(commands) or (also and not also.search(command)):
             continue
         print(message, file=sys.stderr)
         return 2
-    if tool_input.get('run_in_background') is not True and any(runs.search(command) for runs in QUEUED):
+    if tool_input.get('run_in_background') is not True and any(runs.search(commands) for runs in QUEUED):
         print(QUEUE_MESSAGE, file=sys.stderr)
         return 2
     message = unpassed_merge(command, hook.get('cwd') or '.')

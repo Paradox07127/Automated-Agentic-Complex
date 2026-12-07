@@ -21,6 +21,9 @@ BLOCKED = [
     "bash <<'EOF'\nbash app/build_app.sh\nEOF",
     "cat > notes.txt <<EOF\nhi\nEOF\nbash app/build_app.sh",
     '(cd app && bash build_app.sh)',
+    'cd x && tools/qa/gate.py --profile release',
+    "bash -c 'cd x && python3 tools/qa/gate.py --profile commit'",
+    "# don't\npython3 -I tools/qa/gate.py --profile commit",
 ]
 
 # A link to another checkout's node_modules: web-ci's npm ci empties the target through it.
@@ -43,6 +46,12 @@ ALLOWED = [
     "git commit -q -F - <<'EOF'\nRun bash app/build_app.sh only through the runner\nEOF",
     "python3 - <<'EOF'\nBLOCKED = [\n    'echo start; python3 \"tools/qa/gate.py\" --profile commit',\n]\nEOF",
     '',
+    # Quoted text is an argument, not a command, unless a shell runs it.
+    'grep -n "keep = \\|keep=" tools/qa/gate.py',
+    "grep -n -E 'dev|gate.py|wait' x.md",
+    'git commit -m "Fix it; tools/qa/gate.py --profile commit runs on the runner"',
+    'python3 -I tools/qa/gate.py --help',
+    'python3 -I tools/qa/gate.py --checkout . -h',
 ]
 
 
@@ -58,6 +67,10 @@ QUEUED = [
     'python3 -I "$CLAUDE_PROJECT_DIR/tools/qa/gate_daemon.py" pack',
     "python3 -I 'tools/qa/gate_daemon.py' release",
     'python3 -I tools/qa/gate_daemon.py wait abc..def',
+    'bash -c "python3 tools/qa/gate.py --profile dev"',
+    'bash -lc "cd /x && tools/qa/gate.py --profile dev"',
+    'echo "$(python3 tools/qa/gate.py --profile dev)"',
+    "bash <<'EOF'\npython3 tools/qa/gate.py --profile dev\nEOF",
 ]
 QUEUED_ALLOWED = [
     "cat > t.sh <<'EOF'\ntools/platform/gpu-lock.sh probe true\npython3 tools/qa/gate.py --profile dev\nEOF",

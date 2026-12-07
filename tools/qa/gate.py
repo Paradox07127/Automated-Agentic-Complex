@@ -10,8 +10,11 @@ Usage: gate.py --profile <name> [--checkout <dir>] [--logs <dir>] [--only a,b | 
 or under a suite path git ignores and modified after <base>'s commit time), plus the suites they require; a changed
 file that no suite and no_suite lists runs the full profile, and so does no changed file unless the profile sets
 "empty_changes": "none".
-Phases run one after another, the lanes of a phase at once; a profile must run each suite a suite requires before it,
-earlier in its lane or in an earlier phase. Prints each suite's result lines in profile order, then
+A profile must run each suite a suite requires before it, earlier in its lane or in an earlier phase. An item of a lane
+starts once the item before it in its lane and the suites it requires are done, and of the earlier phases the suites
+fatal to the gate, those that take a lock it takes and those whose cwd is under its paths; at most as many items run at
+once as the widest phase has lanes. A suite whose requirement failed is skipped. Prints each suite's result lines in
+profile order, then
 `receipt: <path>` and GATE PASS or GATE FAIL; exits 1 on failure. Without --logs the logs are deleted after the run.
 A suite with paths, outside a lock block and not fatal reuses a stored PASS of the same inputs (see cache_keys) unless
 another suite that runs requires it; --no-cache reads no stored result. A run stores the PASS of each such suite it ran
@@ -21,13 +24,13 @@ A suite's "os" lists the systems it runs on (default macos); elsewhere it is ski
 the Windows build host: outside Windows, gate.py runs it through HOST_RUNNER test (private; absent in a public checkout),
 which runs it there in the win-ci profile; only win-* profiles may hold such a suite, and it reuses no stored result.
 A suite that runs longer than SUITE_TIMEOUT seconds (each module of a suite with modules) is killed with its process
-group and fails.
+group and fails. A suite with modules starts them longest first by the seconds of its last run (see module_seconds).
 Outside Windows a run holds one of the two `gate` slots of tools/platform/fifo_lock.py in the main checkout, and a suite
 whose cwd is in the directory of private/suites.json (one directory for every worktree) or that needs a window or the gpu runs in its one-slot
 `private-build` lock. Locks are taken in the order gate, gpu, private-build: a suite holding private-build takes no gpu lock.
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import contextlib
 import dataclasses
 import datetime
@@ -308,6 +311,9 @@ def _under(path, entries):
     return any(path == entry or (entry.endswith('/') and path.startswith(entry)) for entry in entries)
 
 
+IMAGES = ('.png', '.jpg', '.jpeg', '.gif', '.webp')
+
+
 def select(doc, changed):
     """(ids of the suites the changed files reach, with what they require, None) or (None, why the full profile runs).
 
@@ -321,7 +327,8 @@ def select(doc, changed):
     picked = {sid for sid, suite in suites.items() if 'paths' not in suite or '.' in suite['paths']}
     for path in changed:
         hit = {sid for sid, suite in suites.items() if _under(path, suite.get('paths', []))}
-        if not hit and not _under(path, doc.get('no_suite', [])):
+        # An image outside every suite's paths is a screenshot a session left, not an input.
+        if not hit and not _under(path, doc.get('no_suite', [])) and not path.lower().endswith(IMAGES):
             return None, f"{path} is in no suite's paths"
         picked |= hit
     return with_requires(suites, picked), None
@@ -414,10 +421,14 @@ def suite_environ():
     return {k: v for k, v in os.environ.items() if k != release.PROFILE_ENV}
 
 
+def builds_privately(suite):
+    return suite.get('cwd', '').startswith(PRIVATE_CWD) or bool(LOCKED_NEEDS & set(suite.get('needs', [])))
+
+
 @contextlib.contextmanager
 def private_build(suite, ctx):
     """Holds private-build for a suite whose cwd is under PRIVATE_CWD or that needs a window or the gpu."""
-    if os.name == 'nt' or not (suite.get('cwd', '').startswith(PRIVATE_CWD) or LOCKED_NEEDS & set(suite.get('needs', []))):
+    if os.name == 'nt' or not builds_privately(suite):
         yield
         return
     repo = Path(ctx['repo'])
@@ -439,11 +450,25 @@ def run_one(suite, ctx):
     if 'modules' in suite:
         def one(entry):
             name, directory, module = entry
+            begun = time.monotonic()
             code, text = run_command(command(suite, dict(ctx, module=module)), directory, env,
                                      logs / suite['id'] / f'{name}.log', timeout)
-            return name, code, text
+            return name, code, text, round(time.monotonic() - begun, 1)
+        names = module_names(suite, ctx)
+        stored = module_seconds(Path(ctx['repo']), suite['id'])
+        try:
+            last = json.loads(stored.read_text())
+        except (FileNotFoundError, ValueError):
+            last = {}
+        # Longest first by the last run, a module it did not run first of all, so that no long one starts last.
+        order = sorted(names, key=lambda entry: -last.get(entry[0], float('inf')))
         with ThreadPoolExecutor(suite.get('jobs', JOBS)) as pool:
-            modules = list(pool.map(one, module_names(suite, ctx)))
+            ran = {name: rest for name, *rest in pool.map(one, order)}
+        modules = [(name, *ran[name][:2]) for name, _, _ in names]
+        stored.parent.mkdir(parents=True, exist_ok=True)
+        partial = stored.with_suffix(f'.{os.getpid()}.tmp')
+        partial.write_text(json.dumps({name: ran[name][2] for name, _, _ in names}, indent=1) + '\n')
+        os.replace(partial, stored)
         code, output, log = max([rc for _, rc, _ in modules], default=0), '', f'{suite["id"]}/'
     else:
         log = f'{suite["id"]}.log'
@@ -506,47 +531,99 @@ def plan(doc, profile_name, only, only_reason='not in --only'):
     return phases
 
 
-def run_lane(items, ctx, hits):
-    """[(item, [SuiteResult])]; a suite in hits takes that result without running; a failed fatal suite skips the rest
-    of its lane."""
-    done, stopped = [], None
-    for entry in items:
-        if entry[0] == 'skip':
-            done.append((entry, []))
-        elif stopped:
-            names = [entry[1]['id']] if entry[0] == 'suite' else [s['id'] for s in entry[2]]
-            done.append((('skip', entry[1] if entry[0] == 'suite' else None, f'after fatal {stopped}', names), []))
-        elif entry[0] == 'suite':
-            result = hits.get(entry[1]['id']) or run_suite(entry[1], ctx)
-            done.append((entry, [result]))
-            if result.status == 'FAIL' and entry[1].get('fatal'):
-                stopped = entry[1]['id']
-        else:
-            done.append((entry, run_block(entry[1], entry[2], ctx)))
-    return done
+def follows(earlier, later):
+    """Whether the item `later` of a later phase waits for `earlier` though it requires none of its suites: `earlier`
+    holds a suite fatal to the gate, takes a lock `later` takes, or runs a suite in a cwd (where it builds) that is under
+    the paths of `later`."""
+    paths = [path for suite in later['suites'] for path in suite.get('paths', [])]
+    return (any(suite.get('fatal') == 'gate' for suite in earlier['suites']) or bool(earlier['locks'] & later['locks'])
+            or any(suite.get('cwd') and ('.' in paths or _under(suite['cwd'].rstrip('/') + '/', paths))
+                   for suite in earlier['suites']))
+
+
+def schedule(phases):
+    """The items of phases in profile order, each a dict with its phase, lane, entry, suites, locks and the indices of the
+    items it waits for: those before it in its lane, those with a suite it requires and the earlier ones it follows."""
+    nodes = []
+    for p, lanes in enumerate(phases):
+        for lane, items in enumerate(lanes):
+            for entry in items:
+                suites = [] if entry[0] == 'skip' else [entry[1]] if entry[0] == 'suite' else entry[2]
+                locks = ({entry[1]['lock']} if entry[0] == 'block' else set()) | \
+                    ({PRIVATE_BUILD} if any(builds_privately(suite) for suite in suites) else set())
+                nodes.append(dict(phase=p, lane=(p, lane), entry=entry, suites=suites, locks=locks))
+    owner = {suite['id']: n for n, node in enumerate(nodes) for suite in node['suites']}
+    for n, node in enumerate(nodes):
+        node['waits'] = {m for m in range(n) if nodes[m]['lane'] == node['lane']}
+        node['waits'] |= {owner[need] for suite in node['suites'] for need in suite.get('requires', [])
+                          if need in owner and owner[need] != n}
+        node['waits'] |= {m for m in range(n) if nodes[m]['phase'] < node['phase'] and follows(nodes[m], node)}
+    return nodes
 
 
 def run_profile(phases, ctx, hits=None):
     """(lines, results, skipped suites, passed, seconds per phase). hits: {suite id: SuiteResult} reused in place of
-    running the suite."""
-    outcome, abort, phase_seconds = [], None, []
-    for lanes in phases:
-        if abort:
-            for items in lanes:
-                for entry in items:
-                    names = [entry[1]['id']] if entry[0] != 'block' else [s['id'] for s in entry[2]]
-                    outcome.append((('skip', None, f'after fatal {abort.id}', names), []))
-            phase_seconds.append(0.0)
-            continue
-        begun = time.monotonic()
-        with ThreadPoolExecutor(max(1, len(lanes))) as pool:
-            for done in pool.map(lambda items: run_lane(items, ctx, hits or {}), lanes):
-                outcome += done
-        phase_seconds.append(round(time.monotonic() - begun, 1))
-        for entry, results in outcome:
-            for result in results:
-                if result.status == 'FAIL' and entry[0] == 'suite' and entry[1].get('fatal') == 'gate':
-                    abort = abort or result
+    running the suite.
+
+    An item starts once the items it waits for (see schedule) are done and fewer items run than the widest phase has
+    lanes, earlier items first. A failed fatal suite skips the rest of its lane, a failed suite fatal to the gate every
+    later phase, and a suite whose requirement failed or was skipped so is skipped."""
+    hits, nodes = hits or {}, schedule(phases)
+    width = max([1, *map(len, phases)])
+    done, running, spans, failed, stopped, abort = {}, {}, {}, set(), {}, None
+
+    def run(entry):
+        return [run_suite(entry[1], ctx)] if entry[0] == 'suite' else run_block(entry[1], entry[2], ctx)
+    with ThreadPoolExecutor(width) as pool:
+        while len(done) < len(nodes):
+            for n, node in enumerate(nodes):
+                if n in done or n in running.values() or not node['waits'] <= done.keys():
+                    continue
+                entry, names = node['entry'], [suite['id'] for suite in node['suites']]
+                fatal = f'after fatal {abort[0].id}' if abort and abort[1] < node['phase'] else None
+                if not fatal and entry[0] != 'skip' and node['lane'] in stopped:
+                    fatal = f'after fatal {stopped[node["lane"]]}'
+                if fatal:
+                    names = names or entry[3]
+                    done[n] = [(('skip', entry[1] if entry[0] == 'suite' else None, fatal, names), [])]
+                    failed.update(names)
+                    continue
+                if entry[0] == 'skip':
+                    done[n] = [(entry, [])]
+                    continue
+                unmet = {suite['id']: bad[0] for suite in node['suites']
+                         if (bad := [need for need in suite.get('requires', []) if need in failed])}
+                skips = [(('skip', suite, f'after failed {unmet[suite["id"]]}', [suite['id']]), [])
+                         for suite in node['suites'] if suite['id'] in unmet]
+                left = [suite for suite in node['suites'] if suite['id'] not in unmet]
+                if not left:
+                    done[n] = skips
+                    failed.update(unmet)
+                elif entry[0] == 'suite' and entry[1]['id'] in hits:
+                    done[n] = [(entry, [hits[entry[1]['id']]])]
+                elif len(running) < width:
+                    failed.update(unmet)
+                    node['skips'], node['began'] = skips, time.monotonic()
+                    node['ran'] = entry if entry[0] == 'suite' else ('block', entry[1], left)
+                    running[pool.submit(run, node['ran'])] = n
+            if running:
+                for future in wait(running, return_when=FIRST_COMPLETED)[0]:
+                    n = running.pop(future)
+                    node, results = nodes[n], future.result()
+                    spans[n] = (node['began'], time.monotonic())
+                    done[n] = node['skips'] + [(node['ran'], results)]
+                    failed.update(result.id for result in results if result.status == 'FAIL')
+                    entry = node['entry']
+                    if entry[0] == 'suite' and results[0].status == 'FAIL' and entry[1].get('fatal'):
+                        stopped[node['lane']] = entry[1]['id']
+                        if entry[1]['fatal'] == 'gate':
+                            abort = abort or (results[0], node['phase'])
+    outcome = [pair for n in range(len(nodes)) for pair in done[n]]
+    abort = abort and abort[0]
+    phase_seconds = []
+    for p in range(len(phases)):
+        ran = [spans[n] for n in spans if nodes[n]['phase'] == p]
+        phase_seconds.append(round(max(end for _, end in ran) - min(start for start, _ in ran), 1) if ran else 0.0)
     lines, results, skipped = [], [], []
     for entry, done in outcome:
         if entry[0] == 'skip':
@@ -595,6 +672,11 @@ def cache_dir(repo):
     return (Path(common).parent if common else Path(repo)) / '.local/cache/gate-results'
 
 
+def module_seconds(repo, sid):
+    """<main checkout>/.local/cache/gate-module-seconds/<sid>.json: {module log name: seconds} of the suite's last run."""
+    return cache_dir(repo).parent / 'gate-module-seconds' / f'{sid}.json'
+
+
 @contextlib.contextmanager
 def checkout_lock(repo, profile):
     """Holds repo's own one-slot lock, then one of the gate slots of fifo_lock in repo's main checkout, and prints
@@ -622,30 +704,51 @@ def checkout_lock(repo, profile):
         yield mine + queued
 
 
-def blobs(repo, entries):
-    """{path: id} of the existing tracked and untracked, not ignored, files under entries: their git blob id.
+def blobs(repo, entries, known=None, digests=None):
+    """{path: id} of the existing tracked and untracked, not ignored, files under entries: their git blob id, known's
+    for the paths in it (see blob_ids).
 
     An entry git lists nothing under (a directory git ignores) gives the sha256 of each file under it outside
-    UNHASHED_DIRS instead."""
+    UNHASHED_DIRS instead, through digests (see source_fingerprint.remembered)."""
     listed = subprocess.run(['git', '-C', str(repo), 'ls-files', '-z', '-c', '-o', '--exclude-standard', '--', *entries],
                             capture_output=True, check=True).stdout.decode().split('\0')
     paths = sorted({path for path in listed if path and _under(path, entries) and Path(repo, path).is_file()})
-    ids = subprocess.run(['git', '-C', str(repo), 'hash-object', '--stdin-paths'], input=''.join(p + '\n' for p in paths),
-                         capture_output=True, text=True, check=True).stdout.split()
-    found = dict(zip(paths, ids))
+    found = blob_ids(repo, paths, known or {})
+    digest = source_fingerprint.remembered(digests)
     for entry in entries:
         if any(_under(path, [entry]) for path in paths):
             continue
         root = Path(repo, entry)
         if root.is_file():
-            found[entry] = source_fingerprint.digest(root)
+            found[entry] = digest(root)
         for directory, dirnames, filenames in os.walk(root):
             dirnames[:] = [name for name in dirnames if name not in UNHASHED_DIRS]
             for name in filenames:
                 path = Path(directory, name)
                 if name != '.DS_Store' and path.is_file():
-                    found[path.relative_to(repo).as_posix()] = source_fingerprint.digest(path)
+                    found[path.relative_to(repo).as_posix()] = digest(path)
     return dict(sorted(found.items()))
+
+
+def blob_ids(repo, paths, known):
+    """{path: git blob id} of the files paths: known's ({path: id}), and for the others what git hash-object reads."""
+    rest = [path for path in paths if path not in known]
+    read = subprocess.run(['git', '-C', str(repo), 'hash-object', '--stdin-paths'], input=''.join(p + '\n' for p in rest),
+                          capture_output=True, text=True, check=True).stdout.split() if rest else []
+    return {**{path: known[path] for path in paths if path in known}, **dict(zip(rest, read))}
+
+
+def clean_index(repo):
+    """{path: blob id} of the tracked regular files from the index when git status lists nothing, so that no file need
+    be read for its id; else None."""
+    if subprocess.run(['git', '--no-optional-locks', '-C', str(repo), 'status', '--porcelain', '-z',
+                       '--untracked-files=all'], capture_output=True, check=True).stdout:
+        return None
+    staged = subprocess.run(['git', '-C', str(repo), 'ls-files', '-s', '-z'], capture_output=True,
+                            check=True).stdout.decode()
+    # Mode, id, stage, then the path after a tab; a symbolic link's id is not that of the file it names.
+    return {path: meta.split()[1] for meta, path in (line.split('\t', 1) for line in staged.split('\0') if line)
+            if meta.startswith(('100644 ', '100755 '))}
 
 
 def library_digest(repo):
@@ -660,13 +763,15 @@ def library_digest(repo):
         return 'absent'
 
 
-def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None):
+def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digests=None):
     """{suite id: key} of the suites to run whose PASS may be reused: with paths, outside lock blocks, not fatal and
     not run on the Windows host.
 
     A key covers the resolved suite, the gate's own files, the toolchain, the AAC_* and AGENTD_PYTHON
     environment, the files under the suite's paths and the key of each suite it requires, transitively; a suite in
-    LIBRARY_SUITES also covers library_digest. When given, inputs keeps the path maps that were read for diagnosis."""
+    LIBRARY_SUITES also covers library_digest. When given, inputs keeps the path maps that were read for diagnosis,
+    index (see clean_index) gives the blob ids of the files in it, and digests (see source_fingerprint.remembered)
+    keeps the files read for their sha256."""
     suites = [e[1] for lanes in phases for items in lanes for e in items
               if e[0] == 'suite' and e[1].get('paths') and not e[1].get('fatal') and not e[1].get('host')]
     if not suites:
@@ -679,17 +784,18 @@ def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None):
         if suite['id'] not in needed:
             needed[suite['id']] = suite
             todo += [resolved.get(sid, doc['suites'][sid]) for sid in suite.get('requires', [])]
-    files = blobs(repo, sorted({path for suite in needed.values() for path in suite.get('paths', []) if path != '.'}))
-    # "." adds the working-tree bytes of every tracked file, including paths outside any component.
-    tracked = {}
+    # "." adds the blob id of the working-tree bytes of every tracked file, including paths outside any component.
+    known, tracked = dict(index or {}), {}
     if any('.' in suite.get('paths', []) for suite in needed.values()):
-        names = subprocess.check_output(['git', '-C', str(repo), 'ls-files', '-z']).decode().split('\0')
-        for name in filter(None, names):
-            path = Path(repo, name)
-            tracked[name] = source_fingerprint.digest(path) if path.is_file() else None
+        names = [name for name in subprocess.check_output(['git', '-C', str(repo), 'ls-files', '-z']).decode().split('\0')
+                 if name]
+        known.update(blob_ids(repo, [name for name in names if Path(repo, name).is_file()], known))
+        tracked = {name: known.get(name) for name in names}
+    files = blobs(repo, sorted({path for suite in needed.values() for path in suite.get('paths', []) if path != '.'}),
+                  known, digests)
     # The interpreter, not its path: each checkout's agent/.venv path differs, and a path would keep checkouts apart.
     env = dict(suite_environ(), AGENTD_PYTHON=os.path.realpath(ctx['agentd_python']))
-    common = dict(gate=sorted(blobs(repo, doc.get('full_on', [])).items()), tools=tools,
+    common = dict(gate=sorted(blobs(repo, doc.get('full_on', []), known, digests).items()), tools=tools,
                   runner=sha256(Path(__file__).resolve(), Path(source_fingerprint.__file__), Path(gate_receipt.__file__)),
                   env=sorted((k, v) for k, v in env.items() if k.startswith('AAC_') or k == 'AGENTD_PYTHON'))
     if inputs is not None:
@@ -802,8 +908,8 @@ def main(argv=None):
             ['bash', str(RUNNER_ROOT / 'tools/platform/agentd-python.sh')], capture_output=True, text=True, check=True).stdout.strip()
         ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python, name=repo.name)
         tools = toolchain()
-        initial_inputs = {}
-        keys = cache_keys(doc, phases, repo, ctx, tools, inputs=initial_inputs)
+        initial_inputs, digests = {}, {}
+        keys = cache_keys(doc, phases, repo, ctx, tools, inputs=initial_inputs, index=clean_index(repo), digests=digests)
         folder = cache_dir(repo)
         hits = {} if args.no_cache else cache_hits(phases, keys, folder)
         if hits:
@@ -811,7 +917,7 @@ def main(argv=None):
                        for s in ([e[1]] if e[0] == 'suite' else e[2])]
             head.append(f'CACHE: {len(hits)} of {len(planned)} suites reused')
         started = datetime.datetime.now(datetime.timezone.utc)
-        files, f0 = source_fingerprint.compute(repo)
+        files, f0 = source_fingerprint.compute(repo, digests=digests)
         guard = release.source_state(repo)
         changed = set(git(repo, 'diff', '--name-only', 'HEAD').splitlines()) | set(
             git(repo, 'ls-files', '--others', '--exclude-standard').splitlines())
@@ -819,10 +925,12 @@ def main(argv=None):
         lines, results, skipped, passed, phases_s = run_profile(phases, ctx, hits)
         ended = time.monotonic()
         lines = head + lines
-        final_files, f1 = source_fingerprint.compute(repo)
+        digests = {}
+        final_files, f1 = source_fingerprint.compute(repo, digests=digests)
         # The keys also cover test inputs outside the shipping fingerprint.
         final_inputs = {}
-        final_keys = cache_keys(doc, phases, repo, ctx, tools, inputs=final_inputs) if f1 == f0 else None
+        final_keys = cache_keys(doc, phases, repo, ctx, tools, inputs=final_inputs, index=clean_index(repo),
+                                digests=digests) if f1 == f0 else None
         same = f1 == f0 and final_keys == keys
         if not same:
             lines.append('SOURCES-CHANGED FAIL')
