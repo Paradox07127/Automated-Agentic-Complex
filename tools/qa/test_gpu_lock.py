@@ -61,6 +61,16 @@ class FifoLock(unittest.TestCase):
         path = self.dir / 'order'
         return path.read_text().split() if path.exists() else []
 
+    def ticket(self, label, name='gate', **fields):
+        """Writes a ticket of this live process at the end of name's queue, with room before it for a first ticket."""
+        folder = self.dir / f'{name}.queue'
+        folder.mkdir(exist_ok=True)
+        stamp = 1_000_000 + 10 * len([p for p in folder.iterdir() if fifo_lock.TICKET.fullmatch(p.name)])
+        path = folder / f'{stamp:020d}-{os.getpid()}'
+        ticket = dict(pid=os.getpid(), label=label, since='2026-12-07T00:00:00Z', first=False, exclusive=False)
+        path.write_text(json.dumps(dict(ticket, **fields)), encoding='utf-8')
+        return path
+
     def test_free_lock_runs_the_command(self):
         done = subprocess.run(['bash', str(SCRIPT), 'probe', 'bash', '-c', 'exit 3'], env=self.env,
                               capture_output=True, text=True, timeout=30)
@@ -123,6 +133,70 @@ class FifoLock(unittest.TestCase):
         # g0 and g1 start at once and may write their marks in either order.
         self.assertEqual(sorted(self.order()[:2]), ['g0', 'g1'])
         self.assertEqual(self.order()[2:], ['r1', 'r2', 's1', 's2'])
+
+    def test_an_exclusive_ticket_waits_while_two_tickets_hold_the_gate_slots(self):
+        self.ticket('g0')
+        self.ticket('g1')
+        self.ticket('install', exclusive=True)
+        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', True), ('install', False)])
+
+    def test_an_exclusive_ticket_holds_alone_once_the_tickets_ahead_left(self):
+        g0 = self.ticket('g0')
+        self.ticket('install', exclusive=True)
+        self.ticket('g1')
+        self.assertEqual(self.labels('gate'), [('g0', True), ('install', False), ('g1', False)])
+        g0.unlink()
+        self.assertEqual(self.labels('gate'), [('install', True), ('g1', False)])
+
+    def test_the_tickets_behind_an_exclusive_ticket_hold_once_it_left(self):
+        install = self.ticket('install', exclusive=True)
+        self.ticket('g0')
+        self.ticket('g1')
+        self.ticket('g2')
+        self.assertEqual(self.labels('gate'), [('install', True), ('g0', False), ('g1', False), ('g2', False)])
+        install.unlink()
+        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', True), ('g2', False)])
+
+    def test_a_first_ticket_queues_behind_a_waiting_exclusive_ticket(self):
+        self.ticket('g0')
+        self.ticket('g1')
+        self.ticket('install', exclusive=True)
+        self.ticket('s1')
+        with mock.patch.dict(os.environ, {fifo_lock.FIRST_ENV: 'gate'}):
+            fifo_lock.enter(self.dir / 'gate.queue', 'r1', False)
+        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', True), ('install', False), ('r1', False),
+                                               ('s1', False)])
+
+    def test_an_exclusive_run_waits_for_the_holders_runs_alone_and_then_lets_the_later_runs_in(self):
+        hold = lambda mark: ['bash', '-c', f'echo {mark} >> "$0/order"; until [ -f "$0/release-{mark}" ]; do sleep 0.05; done',
+                             self.tmp.name]
+        runs = [self.start('gate', f'g{n}', *hold(f'g{n}')) for n in range(2)]
+        until(lambda: sorted(self.order()) == ['g0', 'g1'])
+        runs.append(self.start('--exclusive', 'gate', 'install', 'bash', '-c', 'echo install >> "$0/order"',
+                               self.tmp.name))
+        until(lambda: len(self.labels('gate')) == 3)
+        runs.append(self.start('gate', 'g2', *hold('g2')))
+        until(lambda: len(self.labels('gate')) == 4)
+        self.assertEqual(self.labels('gate')[2:], [('install', False), ('g2', False)])
+        done = subprocess.run([sys.executable, '-I', str(FIFO), 'status'], env=self.env, capture_output=True, text=True,
+                              timeout=30)
+        self.assertRegex(done.stdout, r'  waits at 3: install since \S+ \(pid \d+, exclusive\)')
+        (self.dir / 'release-g0').touch()
+        until(lambda: len(self.labels('gate')) == 3)
+        self.assertEqual(self.labels('gate'), [('g1', True), ('install', False), ('g2', False)])
+        (self.dir / 'release-g1').touch()
+        until(lambda: len(self.order()) == 4)
+        self.assertEqual(self.order()[2:], ['install', 'g2'])
+        (self.dir / 'release-g2').touch()
+        for proc in runs:
+            self.assertEqual(proc.wait(60), 0)
+
+    def test_exclusive_and_yield_together_are_a_usage_error(self):
+        done = subprocess.run([sys.executable, '-I', str(FIFO), 'run', '--exclusive', '--yield', 'gate', 'x', 'true'],
+                              env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn('usage: fifo_lock.py run [--yield | --exclusive]', done.stderr)
+        self.assertEqual(self.labels('gate'), [])
 
     def test_a_ticket_of_a_dead_pid_is_removed(self):
         queue = self.dir / 'gpu.queue'
