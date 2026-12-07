@@ -19,7 +19,7 @@ from observation.blacklist import Blacklist, entry_hides
 from support import deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
 from infra.canonical_json import dump
-from character_agent.services.observation import CHANGED_PENDING, FIRST_PENDING, FRAME_KEEP_S, FRESH, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
+from character_agent.services.observation import CHANGED_PENDING, FIRST_PENDING, FRAME_KEEP_S, FRESH, IMAGE_KEEP_S, MIN_GAP, ObservationService, TEXT_KEEP_S
 from character_agent.services.worklog import WorkLogService
 from character_agent.services.worklog_digest import _line
 from observation.activity import assemble, interpreted
@@ -764,12 +764,12 @@ class ObservationTests(unittest.TestCase):
         self.source(nodes=[{'role':'AXStaticText','value':'Working for 2s'}])
         self.assertEqual(self.o.interval(),600)
         self.source(self.BUILT)
-        self.assertEqual(self.o.interval(),60)
+        self.assertEqual(self.o.interval(),MIN_GAP)
         self.o.clock=lambda:time.time()+91
-        self.assertEqual(self.o.interval(),60)
+        self.assertEqual(self.o.interval(),MIN_GAP)
         self.o.clock=time.time;self.o.clear()
         for i in range(65):self.source('Compile failed '+str(i),key=str(i))
-        self.assertEqual(self.o.interval(),60)
+        self.assertEqual(self.o.interval(),MIN_GAP)
 
     def test_scheduler_ignores_hook_frames_and_waits_while_the_user_is_away(self):
         self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
@@ -778,11 +778,11 @@ class ObservationTests(unittest.TestCase):
                 metadata={'kind':'live_hook','app':'claude','label':'s1'})
         self.assertEqual(self.o.interval(),600)
         self.source(self.BUILT)
-        self.assertEqual(self.o.interval(),60)
+        self.assertEqual(self.o.interval(),MIN_GAP)
         self.server.activity=lambda:{'activity':'away','mode':'away','confidence':1}
         self.assertEqual(self.o.interval(),math.inf)
         self.server.activity=lambda:{'activity':'editing_code','mode':'coding','confidence':.9}
-        self.assertEqual(self.o.interval(),60)
+        self.assertEqual(self.o.interval(),MIN_GAP)
 
     def test_a_batch_takes_each_sources_newest_frame_and_marks_its_older_ones_with_it(self):
         self.ready();now=time.time()
@@ -818,18 +818,18 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(changes['previous_id'],seen)
         self.assertIn('-step 0',changes['text']);self.assertIn('+step 2',changes['text']);self.assertNotIn('step 1',changes['text'])
 
-    def test_scheduler_waits_for_captures_to_settle_and_a_minute_between_runs(self):
+    def test_scheduler_waits_for_captures_to_settle_and_the_minimum_gap_between_runs(self):
         self.ready();now=time.time();self.o.clock=lambda:now
         due=lambda:self.o.clock()-self.o.last_attempt>=self.o.interval()
         self.source();self.o.last_attempt=now-600
         self.o.clock=lambda:now+10;self.assertFalse(due())
         self.o.clock=lambda:now+16;self.assertTrue(due())
-        self.o.last_attempt=now-30;self.assertFalse(due())
+        self.o.last_attempt=now+30-MIN_GAP;self.assertFalse(due())
         self.o.clock=lambda:now+30;self.assertTrue(due())
         # A large backlog no longer shortens the wait: the newest frame must still settle.
         self.o.last_attempt=now-600
         for i in range(100):self.source('Compile failed '+str(i),key='window-'+str(i))
-        self.assertNotEqual(self.o.interval(),60)
+        self.assertNotEqual(self.o.interval(),MIN_GAP)
         self.assertFalse(due())
         self.o.clock=lambda:now+46;self.assertTrue(due())
         # Back from away, the first run follows the same rule.
@@ -960,7 +960,7 @@ class ObservationTests(unittest.TestCase):
         try:
             with patch.object(self.o,'next_scope',return_value=self.o),patch.object(self.o,'interval',side_effect=lambda:calls.append(1) or math.inf):
                 run(now-30);self.assertEqual(calls,[])
-                run(now-60);self.assertEqual(len(calls),3)
+                run(now-MIN_GAP);self.assertEqual(len(calls),3)
         finally:self.o.stopped=stopped;self.o.worker=None
 
     def test_a_switched_away_queue_not_due_yet_does_not_hold_up_the_on_screen_one(self):
@@ -975,8 +975,8 @@ class ObservationTests(unittest.TestCase):
             def set(self):pass
         try:
             with patch.object(self.o,'next_scope',side_effect=lambda cycle:older if cycle%3==2 else self.o), \
-                    patch.object(self.o,'interval',return_value=60),patch.object(self.o,'run_once',lambda:runs.append('active')):
-                self.o.last_attempt=now-100;self.o.worker=None;self.o.stopped=Turns(9)
+                    patch.object(self.o,'interval',return_value=MIN_GAP),patch.object(self.o,'run_once',lambda:runs.append('active')):
+                self.o.last_attempt=now-MIN_GAP-40;self.o.worker=None;self.o.stopped=Turns(9)
                 self.o.start();self.o.worker.join(5)
         finally:self.o.stopped=stopped;self.o.worker=None
         self.assertEqual(runs,['active']*6)
@@ -1116,12 +1116,12 @@ class ObservationTests(unittest.TestCase):
     def test_the_scheduler_reuses_its_due_time_until_a_frame_arrives(self):
         self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
         self.source(self.BUILT)
-        self.assertEqual(self.o.interval(),60);self.assertIs(self.o.next_scope(0),self.o)
+        self.assertEqual(self.o.interval(),MIN_GAP);self.assertIs(self.o.next_scope(0),self.o)
         queries=[];self.db.set_trace_callback(queries.append)
         try:
             later=time.time()+30;self.o.clock=lambda:later
             for _ in range(3):
-                self.assertEqual(self.o.interval(),60);self.assertIs(self.o.next_scope(0),self.o)
+                self.assertEqual(self.o.interval(),MIN_GAP);self.assertIs(self.o.next_scope(0),self.o)
             self.assertEqual(queries,[])
             self.source(self.BUILT)  # an unchanged recapture of a pending frame moves its time
             queries.clear();self.o.interval()
@@ -1130,7 +1130,7 @@ class ObservationTests(unittest.TestCase):
             self.server.activity=lambda:{'activity':'away','mode':'away','confidence':1}
             self.assertEqual(self.o.interval(),math.inf)
             self.server.activity=lambda:{'activity':'editing_code','mode':'coding','confidence':.9}
-            queries.clear();self.assertEqual(self.o.interval(),60);self.assertTrue(queries)
+            queries.clear();self.assertEqual(self.o.interval(),MIN_GAP);self.assertTrue(queries)
             self.reply=self.finding(self.o.pending(1)[0]['id'],'Build succeeded',state='result_observed');self.o.run_once()
             self.assertEqual(self.o.interval(),600);self.assertIsNone(self.o.next_scope(0))
         finally: self.db.set_trace_callback(None);self.o.clock=time.time
@@ -1184,7 +1184,7 @@ class ObservationTests(unittest.TestCase):
         now=time.time();due=self.interpreted(now)
         for i in range(1,7):
             self.o.clock=lambda i=i:now+5*i;self.source(self.LOG+'x'*(30*i))
-        self.o.clock=lambda:now+130;self.assertFalse(due())
+        self.o.clock=lambda:now+MIN_GAP+10;self.assertFalse(due())
         self.source(self.LOG+'x'*210);self.assertTrue(due())
         self.reply=self.finding(self.o.pending(1)[0]['id']);self.tick()
         self.assertEqual(self.attempts(),2);self.assertEqual(self.o.backlog_count(),0)
@@ -1198,9 +1198,9 @@ class ObservationTests(unittest.TestCase):
         due=lambda:self.o.clock()-self.o.last_attempt>=self.o.interval()
         self.o.clock=lambda:now+5
         self.source('Claude chat\n'+self.LOG+'tiny',key='claude',app='Claude',bundle_id='com.anthropic.claudefordesktop',window_id=9)
-        self.o.clock=lambda:now+100;self.assertFalse(due())
+        self.o.clock=lambda:now+MIN_GAP+40;self.assertFalse(due())
         self.source(self.LOG+'tiny',key='xcode')
-        self.o.clock=lambda:now+116;self.assertTrue(due())
+        self.o.clock=lambda:now+MIN_GAP+56;self.assertTrue(due())
 
     def test_a_window_back_at_an_earlier_text_is_read_again(self):
         # Only the text last read from the window counts as seen: a failure that returns after a success is new.
@@ -1214,7 +1214,7 @@ class ObservationTests(unittest.TestCase):
         self.o.clock=lambda:now+1000;self.tick()
         self.assertEqual(self.attempts(),3)
         self.o.clock=lambda:now+1010;self.source(self.LOG+'new failure: linker error in Renderer.swift\n'*5)
-        self.o.clock=lambda:now+1100;self.assertTrue(due())
+        self.o.clock=lambda:now+1000+MIN_GAP;self.assertTrue(due())
 
     def test_an_input_value_typed_again_after_another_is_read_again(self):
         now=time.time();self.ready();self.o.clock=lambda:now
@@ -1230,9 +1230,9 @@ class ObservationTests(unittest.TestCase):
     def test_a_control_tree_change_runs_but_a_changed_value_waits(self):
         now=time.time();due=self.interpreted(now,nodes=[{'role':'AXStaticText','value':'a'}])
         self.o.clock=lambda:now+5;self.source(self.LOG+'tiny',nodes=[{'role':'AXStaticText','value':'b'}])
-        self.o.clock=lambda:now+130;self.assertFalse(due())
+        self.o.clock=lambda:now+MIN_GAP+10;self.assertFalse(due())
         self.source(self.LOG+'tiny',nodes=[{'role':'AXStaticText','value':'b'},{'role':'AXButton','value':'Stop'}])
-        self.o.clock=lambda:now+146;self.assertTrue(due())
+        self.o.clock=lambda:now+MIN_GAP+26;self.assertTrue(due())
 
     def test_a_small_change_runs_ten_minutes_after_its_text_arrived(self):
         now=time.time();due=self.interpreted(now)

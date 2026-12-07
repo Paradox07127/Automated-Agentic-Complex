@@ -51,7 +51,7 @@ AGENT_KINDS = ('live_hook','agent','prompt')
 # A run waits until no captured (non-input) frame has been stored for this long.
 SETTLE = 15
 # Runs on captured frames start at least this far apart.
-MIN_GAP = 60
+MIN_GAP = 180
 # With no changed pending frame the queue is looked at again this often, without a model call.
 IDLE = 600
 # A pending text waits at most this long after it first arrived, so a window that never settles is still read.

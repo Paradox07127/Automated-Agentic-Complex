@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_continuous_observation as base
-from character_agent.services.observation import CHANGED_PENDING, FRESH, TEXT_KEEP_S
+from character_agent.services.observation import CHANGED_PENDING, FRESH, MIN_GAP, TEXT_KEEP_S
 from infra.store import open_store
 from observation.activity import ActivityDecisions
 
@@ -21,7 +21,7 @@ QUEUE_KEYS = ('pending_sources','queue','observed_at','current_sources')
 def reference(o):
     db,cid,cutoff,fresh=o.db,o.character,o.clock()-TEXT_KEEP_S,o.clock()-FRESH
     newest=db.execute("SELECT max(f.at) "+PENDING+" AND f.character_id=? AND f.origin!='input_event' AND f.at>=?",(cid,fresh)).fetchone()[0]
-    interval=600 if newest is None or not db.execute(CHANGED_PENDING,(cid,)).fetchone() else max(60,newest+15-o.last_attempt)
+    interval=600 if newest is None or not db.execute(CHANGED_PENDING,(cid,)).fetchone() else max(MIN_GAP,newest+15-o.last_attempt)
     latest,seen=[],set()
     for ident,key,page in db.execute("SELECT id,source_key,json_extract(metadata,'$.transport_page') FROM observation_frames WHERE character_id=? AND at>=? ORDER BY rowid DESC LIMIT 256",(cid,cutoff)):
         if not page and key not in seen and len(latest)<4: latest.append(ident);seen.add(key)
