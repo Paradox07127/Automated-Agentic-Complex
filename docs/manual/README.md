@@ -23,17 +23,22 @@
 - [快速输入](her/quick-input.md)
 - [显示或隐藏她](her/hide.md)
 - [鼠标穿透](her/click-through.md)
+- [夜里和你离开时她会睡](her/sleep.md)
+- [把文件、文字或链接拖给她](her/drop-file.md)
 
 ## 基本操作
 
 - [搜索设置和命令面板](basics/settings-search.md)
 - [开机启动](basics/launch-at-login.md)
+- [每日用量上限](basics/usage-cap.md)
 
 ## 对话与声音
 
 - [AI 对话](talk/ai-chat.md)
 - [语音：听她说、对她说](talk/voice.md)
 - [回复语言](talk/reply-language.md)
+- [提醒](talk/reminders.md)
+- [记忆页：看她记住了什么](talk/memory.md)
 
 ## 角色与外观
 
