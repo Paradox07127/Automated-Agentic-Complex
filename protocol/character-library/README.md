@@ -1,17 +1,17 @@
 # 角色包合同
 
-`constants.json` 是角色包读取器（`agent/agentd/character_library.py`）的常量；`agent/agentd/tests/test_character_library_contract.py` 在两边不一致时失败。`fixtures/` 里是合同的样例：`library/` 和 `empty-library/` 是角色库，`voice-model-package/` 是带声线模型的纯文字角色包。
+`constants.json` 是角色包读取器（`agent/agentd/character_library.py`）的常量。`fixtures/` 里是合同的样例：`package/` 是一个包的条目树，`library/` 是装了它的角色库（包文件是 `characters/packaging/container.py` 的 `write` 对 `package/` 写出的字节，`test_character_library.py` 核对），`empty-library/` 是空库，`voice-model-package/` 是带声线模型的纯文字角色包的条目树。
 
 ## 格式
 
-角色包像 mod 一样随时导入：导入只解压或拷贝、发布，不校验。包能不能用，在 agentd 和渲染器加载时见分晓；读不了、解析失败就报错。
+一个角色包是一个文件（`characters/packaging/container.py`：zip，条目全部不压缩，数据按 16 字节对齐），装进库后原地读，不解压。导入只检查一次：文件能按包打开（zip 结构、不压缩、条目名、越界），`character.json` 能解析并写明 id 和版本；不算哈希、没有文件清单。
 
-- 目录 `current.json`：`characters[] = {id, definition: {file}}`，`native_bundle = {file}`。`native-<sha256>.json` 的文件名由发布时算一次，读取端不比对。读取端跳过不是对象、`id` 不合规或与前面重复的条目；`default_character` 不在留下的条目里时不用它。`characters` 不是数组时整个目录读不了。
-- `character.json` 没有文件清单。组件引用（`render.native_bundle`、`persona.card`/`lore`、`ui.head`/`portrait`、`game_data`、声线的 `ar`/`reference`）只有 `{file}`，路径相对包目录。包的文件就是包目录里的文件。
-- native bundle（包内的 `bundle.json` 和库里聚合的 `native-*.json`）没有 `files[]`；条目引用（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`、`library_ssaa1`、`vulkan_frame`、`scene.objects`）只有 `{file}`。pool 文件（`Files/<sha256>.bytes`）是原样还是压缩容器，看文件头魔数。
-- 加载时不算 sha256、不比字节数、不逐级查符号链接、不查文件是否存在；只读要用的文件。
-- `character.json` 字节的 sha256 是包的身份：动作衔接的 `package_sha256`、`check` 判断 `same`。用到时才算。
-- 升级跨版本复用已装的文件：只按 `Files/<sha256>.bytes` 文件名复用，其余文件照常拷贝。
+- 库布局：`current.json`；`packages/<id>/<version>.endfield-character`；同一版本换了字节再导入时是 `<version>-2.endfield-character`（再有 `-3`…）；`packages/<id>/<包文件名去扩展名>.unpacked/<条目名>` 是外部进程按路径打开的条目（`voice/` 下全部）；`user/<id>/<version>/<条目名>` 是覆盖层，读条目时先看它；`user/<id>/imports/<kind>/` 是用户导入的记录和保留的源文件。
+- 目录 `current.json`：`schema = endfield-character-library/v2`，`characters[] = {id, version, package}`（`package` 是库内相对路径），`default_character`，`revision`（目录内容和各覆盖层修改时间的摘要，覆盖层变了它就变）。读取端跳过不是对象、`id` 不合规、`package` 不是该 id 和版本的包文件名或与前面重复的条目；`default_character` 不在留下的条目里时不用它。`schema` 不对或 `characters` 不是数组时整个目录读不了。
+- 目录没写的包文件、unpacked 目录、覆盖层和 `.import-*.tmp`，启动时和每次发布后删掉；Windows 上被别的进程打开着删不掉的，下次再删。
+- `character.json` 没有文件清单。组件引用（`render.native_bundle`、`persona.card`/`lore`、`ui.head`/`portrait`、`game_data`、声线的 `ar`/`reference`）只有 `{file}`，是包内条目名。
+- native bundle（包内的 `bundle.json`）没有 `files[]`；条目引用（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`、`library_ssaa1`、`vulkan_frame`、`scene.objects`）只有 `{file}`，相对 bundle 所在目录。
+- 包的身份是 id + 版本 + 包文件名；缓存另加覆盖层的修改时间（agentd 的 `Package.key`）。`check` 判断 `same` 比的是包文件字节。
 
 ## 声线组件
 
@@ -43,4 +43,4 @@
 
 ## 导出和发行种子
 
-声线只留在主人自己的设备上。导出（`export_package`）带声线模型的包时，写出的包没有 `components.voice` 和模型的文件，`character.json` 按此重写；其余文件不变。只有声线绑定、没有 `model` 的包原样导出。发行种子（`distribution_seed.py`）装种子里的角色时同样去掉声线模型；用户自己的角色原样保留。
+声线只留在主人自己的设备上。导出（`export_package`）没有覆盖层、也没有声线模型的包时，复制包文件；否则按合并后的条目写一个新包，带声线模型的去掉 `components.voice` 和模型的文件，`character.json` 按此重写。发行种子（`distribution_seed.py`）装种子里的角色时同样去掉声线模型；用户自己的角色连同覆盖层原样保留，同一版本的覆盖层照搬，换了版本的按导入记录重建。
