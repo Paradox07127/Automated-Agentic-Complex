@@ -2356,7 +2356,7 @@ export interface Resources {
       "quietEndDesc": "恢复主动交互",
       "quiet": "免打扰",
       "quietDesc": "暂停主动交互 30 分钟",
-      "photoDesc": "调节光圈与对焦，拍摄透明背景图像",
+      "photoDesc": "拍摄透明背景的角色图像",
       "home": "重置位置",
       "homeDesc": "将角色与浮窗恢复至默认位置",
       "view": "展示",
@@ -2388,7 +2388,17 @@ export interface Resources {
         "notInSetlist": "演出列表中不含该舞蹈",
         "noResponse": "角色未响应播放请求",
         "failed": "{{name}} 操作失败：{{reason}}"
-      }
+      },
+      "dances": "舞蹈",
+      "playlist": "播放演出列表",
+      "playlistDesc": "从头播放演出列表",
+      "emptySetlist": "演出列表是空的，先在 MMD 页加入舞蹈",
+      "goGenerate": "生成动作",
+      "goGenerateDesc": "在角色页用一句话生成新动作",
+      "goMocap": "视频复刻",
+      "goMocapDesc": "在 MMD 页从视频提取动作",
+      "goMmd": "打开 MMD 页",
+      "goMmdDesc": "管理舞蹈与演出列表"
     },
     "comm": {
       "lost": "后台已重启，这一轮没有完成",

@@ -368,6 +368,7 @@ export function CharacterPage() {
           chains={<MotionSettings character={cur} switching={switching} offline={offline} toast={fb.toast} />}
           pane={isPane(pane) ? pane : 'overview'}
           {...(row && pane === 'motion' ? { motionRow: row } : {})}
+          {...(pane === 'motion' && params.get('view') === 'generate' ? { motionView: 'generate' as const } : {})}
           // agentd's state of the character before a switch is not hers.
           charState={none || cs.data?.character_id !== cur ? null : (cs.data ?? null)}
           {...(demo === 'ok' ? { seed: OK_SEED } : {})}

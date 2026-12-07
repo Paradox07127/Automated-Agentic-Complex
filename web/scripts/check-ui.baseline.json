@@ -1007,12 +1007,12 @@
   },
   "src/ui/game/GameWheel.module.css": {
     "fontPx": 3,
-    "color": 25,
-    "space": 3,
+    "color": 23,
+    "space": 2,
     "radius": 1
   },
   "src/ui/game/GameWheel.tsx": {
-    "color": 3
+    "color": 4
   },
   "src/ui/game/IndexCell.module.css": {
     "space": 1,

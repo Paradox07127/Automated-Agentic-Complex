@@ -20,7 +20,7 @@ function install() {
   return { facial: vi.spyOn(bridge.avatar.preview, 'facial') };
 }
 
-function Op({ motionRow }: { motionRow?: string }) {
+function Op({ motionRow, motionView }: { motionRow?: string; motionView?: 'generate' }) {
   const [client] = useState(createQueryClient);
   return (
     <QueryClientProvider client={client}>
@@ -37,6 +37,7 @@ function Op({ motionRow }: { motionRow?: string }) {
         charState={STATE_WITH_CAUSES}
         toast={noop}
         {...(motionRow ? { motionRow } : {})}
+        {...(motionView ? { motionView } : {})}
       />
     </QueryClientProvider>
   );
@@ -69,6 +70,16 @@ describe('动作 tabs', () => {
     await tab('表情');
     rerender(<Op motionRow="nod" />);
     expect(screen.getByRole('grid', { name: '全部动作' })).toBeTruthy();
+  });
+
+  it('a link to 生成 (`?view=generate`) opens that tab, on opening and from another tab', async () => {
+    install();
+    const { rerender } = render(<Op motionView="generate" />);
+    expect(screen.getByRole('region', { name: '生成试播' })).toBeTruthy();
+    await tab('表情');
+    rerender(<Op />);
+    rerender(<Op motionView="generate" />);
+    expect(screen.getByRole('region', { name: '生成试播' })).toBeTruthy();
   });
 
   it('lets a held face go when the page goes', async () => {

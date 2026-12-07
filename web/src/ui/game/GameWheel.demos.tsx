@@ -1,18 +1,32 @@
 import type { GameWheelItem, GameWheelCenter, GameWheelProps } from './GameWheel';
-
 const noop = () => undefined;
-const ITEMS: GameWheelItem[] = [
+const ITEMS: (GameWheelItem | null)[] = [
   { id: 'chat', label: '对话页', icon: 'file', desc: '主窗口打开对话' },
   { id: 'pending', label: '待处理', icon: 'bell', desc: '2 项待处理', count: 2 },
   { id: 'quiet', label: '免打扰', icon: 'moon', desc: '30 分钟里不主动说话' },
-  { id: 'photo', label: '拍照', icon: 'eye', desc: '调光圈、对焦，拍透明背景的照片' },
+  null,
   { id: 'home', label: '放回原位', icon: 'loc', desc: '角色和浮窗回到默认位置' },
-  { id: 'roam', label: '自由活动', icon: 'sync', desc: '开着：角色会在屏幕上走动', on: true },
+  { id: 'view', label: '展示', icon: 'look', deeper: true },
   { id: 'actions', label: '动作', icon: 'play', deeper: true },
   { id: 'char', label: '角色页', icon: 'user', desc: '换角色、外观、姿态、镜头' },
 ];
 const CENTER: GameWheelCenter = { en: 'AGENTIC COMPLEX', name: '示例乙', desc: '待命' };
-// 动作's level with 4 dances in her setlist, one playing, and 姿态's with the held pose and one she lacks.
+// 展示's level in full framing, free roam on, 拍照 last.
+const VIEW: GameWheelItem[] = [
+  { id: 'framing', label: '半身', icon: 'user' },
+  { id: 'adjustCamera', label: '调整镜头', icon: 'grid' },
+  { id: 'roam', label: '自由活动', icon: 'sync', desc: '开着：角色会在屏幕上走动', on: true },
+  { id: 'photo', label: '拍照', icon: 'eye', desc: '调光圈、对焦，拍透明背景的照片' },
+];
+// 动作's level with both motion plug-ins on, 舞蹈's with 4 dances, one playing, and 姿态's with the held pose and one she lacks.
+const ACTIONS: GameWheelItem[] = [
+  { id: 'dances', label: '舞蹈', icon: 'play', deeper: true },
+  { id: 'playlist', label: '播放歌单', icon: 'radio', desc: '从头播放歌单' },
+  { id: 'poses', label: '姿态', icon: 'pin', deeper: true },
+  { id: 'gift', label: '送礼物', icon: 'redeem', desc: '看角色收礼的动作' },
+  { id: 'goGenerate', label: '生成动作', icon: 'bolt', desc: '在角色页用一句话生成新动作' },
+  { id: 'goMocap', label: '视频复刻', icon: 'eye', desc: '在 MMD 页从视频提取动作' },
+];
 const DANCES: (GameWheelItem | null)[] = [
   { id: 'd1', label: '极乐净土', icon: 'play', desc: '03:58' },
   { id: 'd2', label: '恋爱循环（完整版）', icon: 'play', desc: '04:12' },
@@ -20,8 +34,8 @@ const DANCES: (GameWheelItem | null)[] = [
   { id: 'd4', label: 'ヒバナ', icon: 'play', desc: '03:20' },
   null,
   null,
-  { id: 'poses', label: '姿态', icon: 'pin', deeper: true },
-  { id: 'gift', label: '送礼物', icon: 'redeem', desc: '看角色收礼的动作' },
+  null,
+  { id: 'goMmd', label: '打开 MMD 页', icon: 'ext', desc: '在角色页管理舞蹈与歌单' },
 ];
 const POSES: GameWheelItem[] = [
   { id: 'auto', label: '自动', icon: 'refresh' },
@@ -36,8 +50,10 @@ export const GameWheelDemos: Array<{ name: string; props: GameWheelProps }> = [
   { name: 'idle', props: { items: ITEMS, center: CENTER, onRun: noop, onClose: noop } },
   {
     name: 'playing',
-    props: { items: ITEMS.map((it) => (it.id === 'actions' ? { id: 'stop', label: '停止', icon: 'stop', desc: 'Lamb.', on: true } : it)), center: CENTER, onRun: noop, onClose: noop },
+    props: { items: ITEMS.map((it) => (it?.id === 'actions' ? { id: 'stop', label: '停止', icon: 'stop', desc: 'Lamb.', on: true } : it)), center: CENTER, onRun: noop, onClose: noop },
   },
-  { name: 'actions', props: { items: DANCES, center: { en: '07', name: '动作', desc: '' }, level: 'actions', onRun: noop, onBack: noop, onClose: noop } },
-  { name: 'poses', props: { items: POSES, center: { en: '07', name: '姿态', desc: '' }, level: 'poses', onRun: noop, onBack: noop, onClose: noop } },
+  { name: 'view', props: { items: VIEW, center: { en: '06', name: '展示', desc: '' }, level: 'view', onRun: noop, onBack: noop, onClose: noop } },
+  { name: 'actions', props: { items: ACTIONS, center: { en: '07', name: '动作', desc: '' }, level: 'actions', onRun: noop, onBack: noop, onClose: noop } },
+  { name: 'dances', props: { items: DANCES, center: { en: '01', name: '舞蹈', desc: '' }, level: 'dances', onRun: noop, onBack: noop, onClose: noop } },
+  { name: 'poses', props: { items: POSES, center: { en: '03', name: '姿态', desc: '' }, level: 'poses', onRun: noop, onBack: noop, onClose: noop } },
 ];

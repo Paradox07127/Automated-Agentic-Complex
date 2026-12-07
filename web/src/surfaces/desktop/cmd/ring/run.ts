@@ -8,13 +8,15 @@ import type { CmdActionId, CmdLevel } from '../actions';
 
 export type Outcome = { kind: 'close' } | { kind: 'receipt'; text: string; tone: Severity };
 
-/** A wheel item that runs (动作 and 姿态 open a level instead), or one of the console's switches. */
+/** A wheel item that runs (展示, 动作, 舞蹈 and 姿态 open a level instead), or one of the console's switches. */
 export interface RunItem {
   id: Exclude<CmdActionId, CmdLevel> | 'hide' | 'show' | 'pass';
   label: string;
   to?: NavTarget;
-  /** A dance's index in her saved setlist. */
+  /** A dance's, or 播放歌单's, index in her saved setlist. */
   start?: number;
+  /** A dance outside her setlist: its action id. */
+  play?: string;
   /** A pose's row id, null for 自动. */
   pose?: string | null;
 }
@@ -44,6 +46,9 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
     switch (item.id) {
       case 'goChat':
       case 'goCharacter':
+      case 'goMmd':
+      case 'goGenerate':
+      case 'goMocap':
         if (item.to) bridge.window.openMain(navRoute(item.to));
         return CLOSE;
       case 'show':
@@ -88,7 +93,12 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
       case 'stop':
         await bridge.desktop.action('stopPlay');
         return receipt(t('surfaces:ring.receipt.stopped'));
-      case 'dance': {
+      case 'dance':
+      case 'playlist': {
+        if (item.play !== undefined) {
+          await bridge.avatar.playAction(item.play, 1);
+          return CLOSE;
+        }
         // The list plays on from this dance with its own loop setting.
         const r = await bridge.avatar.playPlaylist({ start: item.start ?? 0 });
         return r.ok ? CLOSE : receipt(t('surfaces:ring.receipt.danceFailed', { name: item.label, reason: t(r.reason === 'empty' ? 'surfaces:ring.receipt.notInSetlist' : 'surfaces:ring.receipt.noResponse') }), 'danger');

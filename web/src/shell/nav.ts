@@ -42,7 +42,7 @@ export type NavTarget =
     }
   | { page: 'home'; focus?: string }
   /** `pane: 'mmd'`: `sel` the dance (an `mmd_` id) to select, `view: 'mocap'` opens 视频复刻. */
-  | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'manage' | 'mmd'; row?: string; sel?: string; view?: 'mocap'; focus?: string }
+  | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'manage' | 'mmd'; row?: string; sel?: string; view?: 'mocap' | 'generate'; focus?: string }
   | {
       page: 'diag';
       /** 现在: overview … state; 回看: turns … logs. */

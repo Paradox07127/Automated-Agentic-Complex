@@ -8,7 +8,7 @@ import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
 import type { AvatarAction } from '../../src/bridge';
 import type { WireRuntimePublic } from '../../src/domain';
-import { actionItems, giftOff, pendingCount, poseItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
+import { actionItems, danceItems, giftOff, pendingCount, poseItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
 import { CommandRing } from '../../src/surfaces/desktop/cmd/ring/CommandRing';
 import { runCmdAction, type RunItem } from '../../src/surfaces/desktop/cmd/ring/run';
 import { stubMatchMedia } from './mediaStub';
@@ -59,9 +59,9 @@ const STATE: DesktopState = {
   plugins: ['light_ai', 'screen_reading'],
 };
 
-/** A slot that runs, as RingSlot hands it on; 展示, 动作 and 姿态 open a level instead. */
+/** A slot that runs, as RingSlot hands it on; 展示, 动作, 舞蹈 and 姿态 open a level instead. */
 const runs = (i: CmdItem | null | undefined): RunItem => {
-  if (!i || i.id === 'view' || i.id === 'actions' || i.id === 'poses') throw new Error(`${i?.id ?? 'an empty slot'} does not run`);
+  if (!i || i.id === 'view' || i.id === 'actions' || i.id === 'dances' || i.id === 'poses') throw new Error(`${i?.id ?? 'an empty slot'} does not run`);
   return { ...i, id: i.id };
 };
 
@@ -91,10 +91,10 @@ const POSES: NonNullable<DesktopState['poses']> = {
 };
 
 describe('the action table', () => {
-  it('展示\'s level: 半身, on in bust, and 调整镜头; 自由活动 only in full', () => {
-    expect(viewItems(STATE).map((i) => [i.id, i.label, i.on ?? false])).toEqual([['framing', '半身', false], ['adjustCamera', '调整镜头', false], ['roam', '自由活动', false]]);
+  it('展示\'s level: 半身, on in bust, and 调整镜头; 自由活动 only in full; 拍照 last', () => {
+    expect(viewItems(STATE).map((i) => [i.id, i.label, i.on ?? false])).toEqual([['framing', '半身', false], ['adjustCamera', '调整镜头', false], ['roam', '自由活动', false], ['photo', '拍照', false]]);
     expect(viewItems({ ...STATE, framing: 'full', freeRoam: true })[2]).toMatchObject({ id: 'roam', on: true });
-    expect(viewItems({ ...STATE, framing: 'bust' }).map((i) => [i.id, i.on ?? false])).toEqual([['framing', true], ['adjustCamera', false]]);
+    expect(viewItems({ ...STATE, framing: 'bust' }).map((i) => [i.id, i.on ?? false])).toEqual([['framing', true], ['adjustCamera', false], ['photo', false]]);
   });
 
   it('07 is 动作, opening a level, while nothing plays, and 停止 naming the play while she plays', () => {
@@ -108,18 +108,37 @@ describe('the action table', () => {
     expect(wheelItems({ ...STATE, playing: 'chain_x' }, now, DANCES)[6]).toMatchObject({ id: 'stop', desc: 'chain_x' });
   });
 
-  it('动作\'s level: the first 6 dances of her setlist in its order, 姿态 at 07 and 送礼物 at 08 in place, fewer dances leave holes', () => {
-    const setlist = ['mmd_love', 'mmd_gone', 'mmd_jile', 'mmd_lamb', 'mmd_hibana', 'mmd_e', 'mmd_f', 'mmd_g'];
-    const level = actionItems({ ...STATE, poses: POSES, playing: 'mmd_lamb' }, setlist, DANCES);
-    expect(level.map((i) => i?.label ?? null)).toEqual(['恋爱循环（完整版）', '极乐净土', 'Lamb.', 'ヒバナ', '舞五', '舞六', '姿态', '送礼物']);
-    // Each plays the list on from its own place in the saved list, past the id she no longer has.
-    expect(level.slice(0, 6).map((i) => i?.start)).toEqual([0, 2, 3, 4, 5, 6]);
-    expect(level[0]).toMatchObject({ id: 'dance', icon: 'play', desc: '04:12' });
-    expect(level.map((i) => i?.on ?? false)).toEqual([false, false, true, false, false, false, false, false]);
-    expect(level[6]).toMatchObject({ id: 'poses', deeper: true });
-    expect(level[6]?.off).toBeUndefined();
-    const short = actionItems(STATE, ['mmd_jile', 'mmd_lamb'], DANCES);
-    expect(short.map((i) => i?.id ?? null)).toEqual(['dance', 'dance', null, null, null, null, 'poses', 'gift']);
+  it('动作\'s level: 舞蹈, 播放歌单, 姿态, 送礼物, then 生成动作 and 视频复刻 only with their plug-in on, with no holes', () => {
+    const ids = (plugins: DesktopState['plugins']) => actionItems({ ...STATE, poses: POSES, plugins }, ['mmd_jile'], DANCES).map((i) => i?.id ?? null);
+    expect(ids(['light_ai'])).toEqual(['dances', 'playlist', 'poses', 'gift']);
+    expect(ids(['light_ai', 'motion_generation'])).toEqual(['dances', 'playlist', 'poses', 'gift', 'goGenerate']);
+    expect(ids(['motion_capture'])).toEqual(['dances', 'playlist', 'poses', 'gift', 'goMocap']);
+    expect(ids(['motion_generation', 'motion_capture'])).toEqual(['dances', 'playlist', 'poses', 'gift', 'goGenerate', 'goMocap']);
+    const level = actionItems({ ...STATE, poses: POSES, plugins: ['motion_generation', 'motion_capture'] }, ['mmd_jile'], DANCES);
+    expect(level.map((i) => i?.label)).toEqual(['舞蹈', '播放演出列表', '姿态', '送礼物', '生成动作', '视频复刻']);
+    expect(level[0]).toMatchObject({ id: 'dances', deeper: true });
+    expect(level[1]).toMatchObject({ id: 'playlist', start: 0 });
+    expect(level[1]?.off).toBeUndefined();
+    expect(level[2]).toMatchObject({ id: 'poses', deeper: true });
+    expect(level[4]?.to).toEqual({ page: 'character', pane: 'motion', view: 'generate' });
+    expect(level[5]?.to).toEqual({ page: 'character', pane: 'mmd', view: 'mocap' });
+  });
+
+  it('播放歌单 is off while her setlist holds no dance she has', () => {
+    for (const setlist of [[], ['mmd_gone']]) expect(actionItems(STATE, setlist, DANCES)[1]).toMatchObject({ id: 'playlist', off: '演出列表是空的，先在 MMD 页加入舞蹈' });
+  });
+
+  it('舞蹈\'s level: her setlist\'s dances in its order, then her other dances in list order, 7 at most, and 打开 MMD 页 at 08', () => {
+    const setlist = ['mmd_lamb', 'mmd_gone', 'mmd_jile', 'mmd_lamb'];
+    const level = danceItems({ ...STATE, playing: 'mmd_love' }, setlist, DANCES);
+    expect(level.map((i) => i?.label ?? null)).toEqual(['Lamb.', '极乐净土', '恋爱循环（完整版）', 'ヒバナ', '舞五', '舞六', '舞七', '打开 MMD 页']);
+    // A setlist dance plays the list on from its place in the saved list; any other plays alone.
+    expect(level.slice(0, 7).map((i) => [i?.start, i?.play])).toEqual([[0, undefined], [2, undefined], [undefined, 'mmd_love'], [undefined, 'mmd_hibana'], [undefined, 'mmd_e'], [undefined, 'mmd_f'], [undefined, 'mmd_g']]);
+    expect(level[2]).toMatchObject({ id: 'dance', icon: 'play', desc: '04:12', on: true });
+    expect(level[7]).toMatchObject({ id: 'goMmd', to: { page: 'character', pane: 'mmd' } });
+    const more = [...DANCES, dance('mmd_h', '舞八')];
+    expect(danceItems(STATE, [], more).map((i) => i?.label ?? null)).toEqual(['极乐净土', '恋爱循环（完整版）', 'Lamb.', 'ヒバナ', '舞五', '舞六', '舞七', '打开 MMD 页']);
+    expect(danceItems(STATE, [], DANCES.slice(0, 3)).map((i) => i?.id ?? null)).toEqual(['dance', 'dance', null, null, null, null, null, 'goMmd']);
   });
 
   it('姿态\'s level: 自动 and her poses; the held one is marked, one she lacks is off with why; no poses greys 姿态', () => {
@@ -130,7 +149,7 @@ describe('the action table', () => {
     expect(level[5]).toMatchObject({ id: 'pose', off: '这个角色没有这个姿态的原作动作' });
     expect(poseItems({ ...STATE, poses: { ...POSES, current: null } })[0]?.on).toBe(true);
     // A renderer without `poses` (Windows today) sends none.
-    for (const s of [STATE, { ...STATE, poses: null }]) expect(actionItems(s, [], DANCES)[6]).toMatchObject({ id: 'poses', off: '当前版本角色不支持姿态设置' });
+    for (const s of [STATE, { ...STATE, poses: null }]) expect(actionItems(s, [], DANCES)[2]).toMatchObject({ id: 'poses', off: '当前版本角色不支持姿态设置' });
   });
 
   it('02 is 调整大小; the toggles follow the desktop state', () => {
@@ -141,18 +160,20 @@ describe('the action table', () => {
     expect(wheelItems({ ...STATE, quietUntil: now - 60_000 }, now)[2]?.id).toBe('quiet');
   });
 
-  it('04 is 拍照, greyed with why while her renderer lists no `capture`', () => {
-    expect(wheelItems(STATE)[3]).toMatchObject({ id: 'photo', label: '拍照', icon: 'eye', desc: '调节光圈与对焦，拍摄透明背景图像' });
-    expect(wheelItems({ ...STATE, capture: true })[3]?.off).toBeUndefined();
-    expect(wheelItems({ ...STATE, capture: false })[3]).toMatchObject({ id: 'photo', off: '当前渲染器未提供截图能力' });
+  it('04 is empty; 拍照 ends 展示\'s level, greyed with why while her renderer lists no `capture`', () => {
+    expect(wheelItems(STATE)[3]).toBeNull();
+    expect(wheelItems(STATE).some((i) => i?.id === 'photo')).toBe(false);
+    expect(viewItems(STATE).at(-1)).toMatchObject({ id: 'photo', label: '拍照', icon: 'eye', desc: '拍摄透明背景的角色图像' });
+    expect(viewItems({ ...STATE, capture: true }).at(-1)?.off).toBeUndefined();
+    expect(viewItems({ ...STATE, framing: 'bust', capture: false }).at(-1)).toMatchObject({ id: 'photo', off: '当前渲染器未提供截图能力' });
   });
 
   it('送礼物 is greyed with why when her package has no gift action, or has it missing', () => {
     expect(giftOff([{ id: 'receive_gift', label: '收礼', enabled: true }])).toBeNull();
     expect(giftOff([{ id: 'wave', label: '挥手', enabled: true }])).toBe('当前角色尚未导入原作赠礼动作');
     expect(giftOff([{ id: 'interact_receive_gift', label: '收礼', enabled: true, missing: true, missingReason: '缺动作文件' }])).toBe('缺动作文件');
-    expect(actionItems(STATE, [], DANCES, '缺动作文件')[7]).toMatchObject({ id: 'gift', label: '送礼物', off: '缺动作文件' });
-    expect(actionItems(STATE, [], DANCES)[7]?.off).toBeUndefined();
+    expect(actionItems(STATE, [], DANCES, '缺动作文件')[3]).toMatchObject({ id: 'gift', label: '送礼物', off: '缺动作文件' });
+    expect(actionItems(STATE, [], DANCES)[3]?.off).toBeUndefined();
   });
 
   it('counts questions, approvals and results in presence, past the first 3', () => {
@@ -164,6 +185,8 @@ describe('the action table', () => {
 
 describe('the wheel', () => {
   const center = { en: 'AGENTIC COMPLEX', name: '示例甲', desc: '待命' };
+  /** A level whose 07, where 动作 sat on the level above, opens a level too. */
+  const DEEPER_AT_07: (CmdItem | null)[] = [null, null, null, null, null, null, { id: 'poses', label: '姿态', icon: 'pin', deeper: true }, null];
 
   it('the cmd preview shows it', async () => {
     stackBridge();
@@ -178,10 +201,10 @@ describe('the wheel', () => {
     expect(outer).toMatch(/A99 99 0 1 1 /);
   });
 
-  it('shows 8 slots with their names, one level, and the key help only while ⌘ is held', () => {
+  it('shows 7 slots with their names and 04 empty, one level, and the key help only while ⌘ is held', () => {
     render(<CommandRing items={wheelItems(STATE)} center={center} onRun={() => {}} onClose={() => {}} />);
     const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
-    expect(within(wheel).getAllByRole('menuitem')).toHaveLength(8);
+    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label')?.[0])).toEqual(['1', '2', '3', '5', '6', '7', '8']);
     expect(within(wheel).getByRole('menuitem', { name: '2 调整大小' })).toBeTruthy();
     expect(wheel.textContent).toContain('示例甲');
     expect(wheel.closest('[data-keys]')).toBeNull();
@@ -194,11 +217,16 @@ describe('the wheel', () => {
   it('1–8 run their slot directly, a greyed slot does not run, esc closes', () => {
     const onRun = vi.fn();
     const onClose = vi.fn();
-    render(<CommandRing items={wheelItems({ ...STATE, capture: false })} center={center} onRun={onRun} onClose={onClose} />);
-    const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
+    const view = render(<CommandRing items={viewItems({ ...STATE, capture: false })} center={center} onRun={onRun} onClose={onClose} />);
+    let wheel = screen.getByRole('menu', { name: '角色的轮盘' });
     fireEvent.keyDown(wheel, { key: '4' });
     expect(onRun).not.toHaveBeenCalled();
     expect(wheel.textContent).toContain('当前渲染器未提供截图能力');
+    view.unmount();
+    render(<CommandRing items={wheelItems(STATE)} center={center} onRun={onRun} onClose={onClose} />);
+    wheel = screen.getByRole('menu', { name: '角色的轮盘' });
+    fireEvent.keyDown(wheel, { key: '4' });
+    expect(onRun).not.toHaveBeenCalled();
     fireEvent.keyDown(wheel, { key: '2' });
     expect(onRun).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'resize' }));
     fireEvent.keyDown(wheel, { key: 'Escape' });
@@ -219,10 +247,10 @@ describe('the wheel', () => {
     const onBack = vi.fn();
     const onClose = vi.fn();
     const view = render(
-      <CommandRing items={actionItems(STATE, ['mmd_jile'], DANCES)} center={{ en: '07', name: '动作', desc: '' }} level="actions" onBack={onBack} onRun={onRun} onClose={onClose} />,
+      <CommandRing items={danceItems(STATE, ['mmd_jile'], DANCES.slice(0, 2))} center={{ en: '01', name: '舞蹈', desc: '' }} level="dances" onBack={onBack} onRun={onRun} onClose={onClose} />,
     );
     const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
-    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 极乐净土', '7 姿态', '8 送礼物']);
+    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 极乐净土', '8 打开 MMD 页']);
     fireEvent.keyDown(wheel, { key: '3' });
     expect(onRun).not.toHaveBeenCalled();
     fireEvent.keyDown(wheel, { key: 'Escape' });
@@ -248,8 +276,8 @@ describe('the wheel', () => {
     expect(onRun).not.toHaveBeenCalled();
     await rest(150);
     expect(onRun.mock.calls.map((c) => c[0].id)).toEqual(['actions']);
-    // The pointer is still on 07, now 姿态, a slot that opens a level too.
-    const level2 = actionItems({ ...STATE, poses: POSES }, ['mmd_jile'], DANCES);
+    // The pointer is still on 07, now a slot that opens a level too.
+    const level2 = DEEPER_AT_07;
     view.rerender(<CommandRing {...props} items={level2} level="actions" press={{ phase: 'move', x: -101, y: 1 }} />);
     await rest(400);
     expect(onRun).toHaveBeenCalledTimes(1);
@@ -265,7 +293,7 @@ describe('the wheel', () => {
     const props = { center, onClose: () => {}, onRun };
     const view = render(<CommandRing {...props} items={wheelItems(STATE)} press={{ phase: 'move', x: -100, y: 0 }} />);
     await rest(350);
-    const level2 = actionItems({ ...STATE, poses: POSES }, ['mmd_jile'], DANCES);
+    const level2 = DEEPER_AT_07;
     view.rerender(<CommandRing {...props} items={level2} level="actions" press={{ phase: 'move', x: -100, y: 0 }} />);
     view.rerender(<CommandRing {...props} items={level2} level="actions" press={{ phase: 'up', x: -100, y: 0, ms: 900 }} />);
     expect(onRun.mock.calls.map((c) => c[0].id)).toEqual(['actions']);
@@ -275,7 +303,7 @@ describe('the wheel', () => {
   it('a rest armed before Esc goes back up opens nothing once the wait ends', async () => {
     const onRun = vi.fn();
     const rest = (ms: number) => flush(() => new Promise((r) => setTimeout(r, ms)));
-    const level2 = actionItems({ ...STATE, poses: POSES }, ['mmd_jile'], DANCES);
+    const level2 = DEEPER_AT_07;
     const props = { center, onClose: () => {}, onRun };
     const press = { phase: 'move', x: -100, y: 0 } as const;
     const view = render(<CommandRing {...props} items={level2} level="actions" onBack={() => {}} press={press} />);
@@ -336,12 +364,20 @@ describe('the wheel', () => {
     expect(get.mock.calls.every(([c]) => c === who)).toBe(true);
     const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
     await flush(async () => fireEvent.keyDown(wheel, { key: '7' }));
-    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 Lamb.', '2 极乐净土', '7 姿态', '8 送礼物']);
+    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 舞蹈', '2 播放演出列表', '3 姿态', '4 送礼物']);
     expect(wheel.textContent).toContain('动作');
+    await flush(async () => fireEvent.keyDown(wheel, { key: '1' }));
+    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(
+      ['1 Lamb.', '2 极乐净土', '3 恋爱循环（完整版）', '4 ヒバナ', '5 舞五', '6 舞六', '7 舞七', '8 打开 MMD 页'],
+    );
+    expect(wheel.textContent).toContain('舞蹈');
+    await flush(async () => fireEvent.keyDown(wheel, { key: 'Escape' }));
+    expect(within(wheel).getByRole('menuitem', { name: '1 舞蹈' })).toBeTruthy();
     await flush(async () => fireEvent.keyDown(wheel, { key: 'Escape' }));
     expect(within(wheel).getByRole('menuitem', { name: '7 动作' })).toBeTruthy();
     expect(close).not.toHaveBeenCalled();
     await flush(async () => fireEvent.keyDown(wheel, { key: '7' }));
+    await flush(async () => fireEvent.keyDown(wheel, { key: '1' }));
     await flush(async () => fireEvent.keyDown(wheel, { key: '2' }));
     expect(play).toHaveBeenCalledWith({ start: 1 });
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
@@ -408,7 +444,7 @@ describe('wheel actions', () => {
     expect(action.mock.calls).toEqual([['framing'], ['framing'], ['adjustCamera']]);
   });
 
-  it('6 opens 展示 in place: no 自由活动 in bust', async () => {
+  it('6 opens 展示 in place: no 自由活动 in bust, 拍照 last', async () => {
     for (const framing of ['full', 'bust'] as const) {
       vi.spyOn(stackBridge().desktop, 'onState').mockImplementation((cb) => (cb({ ...STATE, framing }), () => {}));
       mount('#/cmd?still=1');
@@ -417,7 +453,7 @@ describe('wheel actions', () => {
       const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
       await flush(async () => fireEvent.keyDown(wheel, { key: '6' }));
       expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(
-        framing === 'full' ? ['1 半身', '2 调整镜头', '3 自由活动'] : ['1 半身', '2 调整镜头'],
+        framing === 'full' ? ['1 半身', '2 调整镜头', '3 自由活动', '4 拍照'] : ['1 半身', '2 调整镜头', '3 拍照'],
       );
       expect(wheel.textContent).toContain('展示');
       cleanup();
@@ -447,6 +483,22 @@ describe('wheel actions', () => {
     const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
     for (const id of ['goChat', 'goCharacter'] as const) expect(await runCmdAction(item(id), ctx(bridge))).toEqual({ kind: 'close' });
     expect(openMain.mock.calls.map((c) => c[0])).toEqual([expect.stringMatching(/^\/chat/), expect.stringMatching(/^\/character/)]);
+  });
+
+  it('播放歌单 plays her setlist from its start; 打开 MMD 页, 生成动作 and 视频复刻 open their place on 角色', async () => {
+    const bridge = stackBridge();
+    const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
+    const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
+    const s = { ...STATE, plugins: ['motion_generation', 'motion_capture'] } satisfies DesktopState;
+    const level = actionItems(s, ['mmd_jile'], DANCES);
+    expect(await runCmdAction(runs(level[1]), ctx(bridge, s))).toEqual({ kind: 'close' });
+    expect(play).toHaveBeenCalledWith({ start: 0 });
+    for (const i of [danceItems(s, [], DANCES)[7], level[4], level[5]]) expect(await runCmdAction(runs(i), ctx(bridge, s))).toEqual({ kind: 'close' });
+    expect(openMain.mock.calls.map((c) => c[0])).toEqual([
+      expect.stringMatching(/^\/character\?pane=mmd/),
+      expect.stringMatching(/^\/character\?pane=motion&view=generate/),
+      expect.stringMatching(/^\/character\?pane=mmd&view=mocap/),
+    ]);
   });
 
   it('a layer the page closed itself is dropped when native hides the panel', () => {
@@ -489,7 +541,7 @@ describe('wheel actions', () => {
     await waitFor(() => expect(openMain).toHaveBeenCalledWith(expect.stringMatching(/^\/chat/)));
   });
 
-  it('The held right button resting on 动作 opens its level, and its release on a dance plays it', async () => {
+  it('The held right button resting on 动作, then on 舞蹈, opens their levels, and its release on a dance plays it', async () => {
     const bridge = stackBridge();
     vi.spyOn(bridge.avatar, 'actions').mockResolvedValue(DANCES);
     vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_jile'], loop: 'off', speed: 1 });
@@ -505,7 +557,11 @@ describe('wheel actions', () => {
     await screen.findByRole('menu', { name: '角色的轮盘' });
     await push({ kind: 'ringPointer', phase: 'move', x: -100, y: 0 });
     await flush(() => new Promise((r) => setTimeout(r, 350)));
+    expect(screen.getByRole('menuitem', { name: '1 舞蹈' })).toBeTruthy();
+    await push({ kind: 'ringPointer', phase: 'move', x: 0, y: -100 });
+    await flush(() => new Promise((r) => setTimeout(r, 350)));
     expect(screen.getByRole('menuitem', { name: '1 极乐净土' })).toBeTruthy();
+    await push({ kind: 'ringPointer', phase: 'move', x: 71, y: -71 });
     await push({ kind: 'ringPointer', phase: 'move', x: 0, y: -100 });
     await push({ kind: 'ringPointer', phase: 'up', x: 0, y: -100, ms: 900 });
     expect(play).toHaveBeenCalledWith({ start: 0 });
@@ -525,7 +581,7 @@ describe('wheel actions', () => {
     expect(screen.queryByRole('menu', { name: '角色的轮盘' })).toBeNull();
   });
 
-  it('送礼物 under 动作 says why it cannot play, and 8 runs nothing', async () => {
+  it('送礼物 under 动作 says why it cannot play, and 4 runs nothing', async () => {
     const bridge = stackBridge();
     vi.spyOn(bridge.avatar, 'actions').mockResolvedValue([{ id: 'wave', label: '挥手', enabled: true }]);
     const action = vi.spyOn(bridge.desktop, 'action');
@@ -534,25 +590,29 @@ describe('wheel actions', () => {
     await flush(async () => {});
     const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
     await flush(async () => fireEvent.keyDown(wheel, { key: '7' }));
-    await waitFor(() => expect(within(wheel).getByRole('menuitem', { name: /^8 送礼物/ }).getAttribute('aria-disabled')).toBe('true'));
-    await flush(async () => fireEvent.keyDown(wheel, { key: '8' }));
+    await waitFor(() => expect(within(wheel).getByRole('menuitem', { name: /^4 送礼物/ }).getAttribute('aria-disabled')).toBe('true'));
+    await flush(async () => fireEvent.keyDown(wheel, { key: '4' }));
     expect(wheel.textContent).toContain('当前角色尚未导入原作赠礼动作');
     expect(action).not.toHaveBeenCalled();
   });
 
-  it('停止 stops her play through native with a receipt; a dance plays her list from it; a pose goes to native, 自动 with none', async () => {
+  it('停止 stops her play through native with a receipt; a setlist dance plays her list from it, any other plays alone; a pose goes to native, 自动 with none', async () => {
     const bridge = stackBridge();
     const action = vi.spyOn(bridge.desktop, 'action');
     const play = vi.spyOn(bridge.avatar, 'playPlaylist');
+    const alone = vi.spyOn(bridge.avatar, 'playAction').mockResolvedValue();
     const playing = { ...STATE, playing: 'mmd_lamb' };
     const stop = wheelItems(playing, Date.now(), DANCES)[6];
     expect(await runCmdAction(runs(stop), ctx(bridge, playing))).toEqual({ kind: 'receipt', tone: 'success', text: '动作已停止' });
-    const [first] = actionItems(STATE, ['mmd_gone', 'mmd_jile'], DANCES);
+    const [first, other] = danceItems(STATE, ['mmd_gone', 'mmd_jile'], DANCES);
     play.mockResolvedValueOnce({ ok: true });
     expect(await runCmdAction(runs(first), ctx(bridge))).toEqual({ kind: 'close' });
     expect(play).toHaveBeenCalledWith({ start: 1 });
     play.mockResolvedValueOnce({ ok: false, reason: 'not_started' });
     expect(await runCmdAction(runs(first), ctx(bridge))).toMatchObject({ kind: 'receipt', tone: 'danger', text: '极乐净土 未能播放：角色未响应播放请求' });
+    expect(await runCmdAction(runs(other), ctx(bridge))).toEqual({ kind: 'close' });
+    expect(alone.mock.calls).toEqual([['mmd_love', 1]]);
+    expect(play).toHaveBeenCalledTimes(2);
     const [auto, , , sit] = poseItems({ ...STATE, poses: POSES });
     expect(await runCmdAction(runs(sit), ctx(bridge))).toEqual({ kind: 'close' });
     expect(await runCmdAction(runs(auto), ctx(bridge))).toEqual({ kind: 'close' });

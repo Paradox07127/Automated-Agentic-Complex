@@ -1,20 +1,15 @@
 /* generalabilitypanel_pc at half size. Dark in both themes: the game's wheel is a black disc and must read over any
    desktop. */
 .wheel {
+  /* Slot text sits outside the disc, over any desktop: a dark halo cast down and right keeps it legible on white. */
+  --gw-ink-shadow: 1px 1px 0 rgb(0 0 0 / 90%), 1px 1px 2px rgb(0 0 0 / 85%), 1px 1px 5px rgb(0 0 0 / 60%);
+
   position: relative;
   width: 520px;
   height: 520px;
   color: var(--ef-g-watch-ink);
   outline: none;
   pointer-events: none;
-}
-
-/* The desktop dims round the wheel: dark under the disc (r 117), gone by r 200, inside the 257 px box edge. */
-.vignette {
-  position: absolute;
-  inset: 3px;
-  border-radius: 50%;
-  background: radial-gradient(circle closest-side, rgb(0 0 0 / 40%) 0 45%, rgb(0 0 0 / 22%) 62%, transparent 78%);
 }
 
 /* Opening: turns in from 40° and grows from .9 over 330 ms, flickering once in its first 90 ms (quickmenuIn, shortened). */
@@ -56,13 +51,27 @@
   overflow: visible;
 }
 
-.shade {
-  fill: rgb(0 0 0 / 55%);
-}
-
 .disc {
   fill: var(--ef-g-wheel-bg);
   stroke: rgb(255 255 255 / 6%);
+}
+
+/* The pointed slot's key: dark frosted face, the game's white wedge light faint over it, a clear rim, a small shadow
+   down right. */
+.key {
+  fill: color-mix(in srgb, var(--ef-g-wheel-bg) 88%, transparent);
+  filter: drop-shadow(2px 3px 2px rgb(0 0 0 / 40%));
+}
+
+.keySheen {
+  opacity: 0.3;
+}
+
+.keyRim {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ef-g-watch-ink) 70%, transparent);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
 }
 
 .lit {
@@ -92,10 +101,22 @@
   stroke: rgb(255 255 255 / 40%);
   stroke-linecap: round;
   stroke-width: 2.4;
+  transition: stroke var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
 .frame[data-on] {
   stroke: rgb(255 255 255 / 90%);
+}
+
+/* The pointed slot's light, arc and arrow fade in at the game's button hover. */
+.selIn {
+  animation: gw-sel var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade) both;
+}
+
+@keyframes gw-sel {
+  from {
+    opacity: 0;
+  }
 }
 
 .frameGlow {
@@ -142,24 +163,28 @@
   transition: transform var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
+/* Wider than the slot by 12 px each side, still centred under the icon. */
 .name {
   display: inline-block;
-  max-width: 64px;
+  max-width: 88px;
   overflow: hidden;
   text-overflow: ellipsis;
   margin-top: 3px;
-  color: rgb(255 255 255 / 76%);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 16px var(--ef-font-sans);
+  margin-inline: calc(-1 * var(--ef-sp-12));
+  color: var(--ef-g-watch-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 18px var(--ef-font-sans);
   white-space: nowrap;
-  text-shadow: 1px 1px 0 rgb(0 0 0 / 60%);
+  text-shadow: var(--gw-ink-shadow);
+  transition: color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
 .no {
   position: absolute;
   top: -6px;
   right: 6px;
-  color: rgb(255 255 255 / 42%);
+  color: var(--ef-g-tick);
   font: var(--ef-fw-semibold) var(--ef-fs-micro) / 1 var(--ef-font-num);
+  text-shadow: var(--gw-ink-shadow);
 }
 
 /* The count sits on the icon's other shoulder from the slot number. */
@@ -176,9 +201,10 @@
   font: 700 11px / 16px var(--ef-font-num);
 }
 
-/* The pointed slot: its name moves to the centre, its icon grows a little. */
+/* The pointed slot: its name turns the accent, its icon grows a little. */
 .slot[data-sel] .name {
-  visibility: hidden;
+  color: var(--ef-accent);
+  text-shadow: 1px 1px 0 rgb(0 0 0 / 70%);
 }
 
 .slot[data-sel] .icon {
@@ -190,7 +216,7 @@
 }
 
 .slot[data-off] .name {
-  color: rgb(255 255 255 / 55%);
+  color: color-mix(in srgb, var(--ef-danger-vivid) 55%, var(--ef-g-watch-ink));
 }
 
 .slot[data-on] .name {
@@ -240,7 +266,7 @@
 .desc {
   min-height: 18px;
   color: rgb(255 255 255 / 72%);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / 18px var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 18px var(--ef-font-sans);
 }
 
 .desc[data-bad] {
@@ -277,11 +303,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .content,
-  .center {
+  .center,
+  .selIn {
     animation: none;
   }
 }
 
-:global(.still) :is(.content, .center) {
+:global(.still) :is(.content, .center, .selIn) {
   animation: none;
 }

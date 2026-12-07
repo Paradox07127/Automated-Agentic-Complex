@@ -68,6 +68,8 @@ export interface OperatorProps {
   pane?: Pane;
   /** A link's motion (`?row=`, an action id): selected and scrolled to when the page opens. */
   motionRow?: string;
+  /** A link's motion tab (`?view=generate`): opened when the page opens and when a new link lands. */
+  motionView?: 'generate';
   charState: CharacterState | null;
   /** Unsaved switches a demo opens with. */
   seed?: Record<string, boolean>;
@@ -103,7 +105,12 @@ export function Operator(p: OperatorProps) {
   const [sel, setSel] = useState(p.motionRow ?? '');
   // A new link (`?row=`) while the table stays open selects its motion too.
   const [landed, setLanded] = useState(p.motionRow);
-  const [motionTab, setMotionTab] = useState<MotionTab>('motion');
+  const [motionTab, setMotionTab] = useState<MotionTab>(p.motionView ?? 'motion');
+  const [viewLanded, setViewLanded] = useState(p.motionView);
+  if (p.motionView !== viewLanded) {
+    setViewLanded(p.motionView);
+    if (p.motionView) setMotionTab(p.motionView);
+  }
   if (p.motionRow !== landed) {
     setLanded(p.motionRow);
     if (p.motionRow) {

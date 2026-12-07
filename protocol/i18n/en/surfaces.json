@@ -195,7 +195,7 @@
     "quietEndDesc": "Ends Do Not Disturb and resumes Proactive Interaction",
     "quiet": "DND",
     "quietDesc": "Do Not Disturb: pauses Proactive Interaction for 30 minutes",
-    "photoDesc": "Adjust aperture and focus, then capture with a transparent background",
+    "photoDesc": "Capture the Operator with a transparent background",
     "home": "Reset Spot",
     "homeDesc": "Moves the Operator and overlays back to their default places",
     "view": "Display",
@@ -227,7 +227,17 @@
       "notInSetlist": "This dance isn't in the setlist",
       "noResponse": "The Operator didn't respond to the play request",
       "failed": "{{name}} failed: {{reason}}"
-    }
+    },
+    "dances": "Dances",
+    "playlist": "Play Setlist",
+    "playlistDesc": "Plays the setlist from the start",
+    "emptySetlist": "The setlist is empty: add dances on the MMD page first",
+    "goGenerate": "Generate Motion",
+    "goGenerateDesc": "Make a new motion from one sentence on the Operator page",
+    "goMocap": "Video Motion Capture",
+    "goMocapDesc": "Take a motion from a video on the MMD page",
+    "goMmd": "Open MMD",
+    "goMmdDesc": "Manage dances and the setlist"
   },
   "comm": {
     "lost": "The background service restarted; this reply didn't finish",
