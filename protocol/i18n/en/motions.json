@@ -38,7 +38,7 @@
     "noPlay": "Playing on the desktop isn’t supported in this version",
     "noSequence": "This version’s renderer can’t preview motion chains",
     "noLive": "Live preview is off",
-    "noSha": "Can’t read the Operator pack’s version checksum, so changes can’t be checked or applied",
+    "noPackageKey": "Can’t read the Operator pack’s version, so changes can’t be checked or applied",
     "groupsFail": {
       "not_current": "Not the Operator loaded now",
       "motion_graph_missing": "This Operator pack has no motion graph"

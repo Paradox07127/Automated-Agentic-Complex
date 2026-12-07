@@ -365,7 +365,7 @@ function Settings({ character: id, switching, offline, toast }: MotionSettingsPr
       {ce.editing && (
         <ChainEditBar
           n={ce.edits.length}
-          block={lock ?? (ce.hasKey ? ce.stale : t('settings.noSha'))}
+          block={lock ?? (ce.hasKey ? ce.stale : t('settings.noPackageKey'))}
           busy={ce.busy}
           outcome={ce.outcome}
           general={ce.general(openRow ? proposedSegs(g, ix, openRow.key, ce.edits).map((s) => s.clip) : [])}

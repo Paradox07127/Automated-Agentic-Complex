@@ -715,7 +715,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
       }
     },
-    /** A package or a folder with character.json, installed with character_tool; agentd started on an empty library has no
+    /** A .acchar package file, installed with character_tool; agentd started on an empty library has no
      *  mouth, persona or state to switch, so it starts again on the new one. */
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
