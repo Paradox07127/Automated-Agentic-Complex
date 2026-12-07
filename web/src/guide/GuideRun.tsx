@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { useTranslation } from 'react-i18next';
 import { Btn, CharacterArt, Icon } from '../ui';
 import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, type Box } from './engine';
+import type { Narrator } from './narrate';
 import type { GuideTour } from './tours';
 import styles from './Guide.module.css';
 
@@ -22,6 +23,8 @@ export interface GuideRunProps {
   saved: Readonly<Record<string, unknown>>;
   /** The current character, who speaks in her box. */
   her: { name: string; head?: string | undefined };
+  /** Reads her lines aloud; null keeps her silent. */
+  voice: Narrator | null;
   /** `done` after the last step, `skip` on 跳过 or Esc, `missing` when a strong tour lost its target. */
   onEnd: (how: GuideEnd) => void;
 }
@@ -41,7 +44,7 @@ function frameOf(b: Box, circle: boolean): Box {
 const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.width, height: b.height });
 
 /** One tour on screen: the frame over the step's target, the dimmed rest, and the step's card or her box. */
-export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
+export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const { t } = useTranslation(['guide', 'common']);
   const strong = tour.kind === 'strong';
   const [index, setIndex] = useState(() => nextStep(tour, 0));
@@ -117,6 +120,13 @@ export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
   useEffect(() => {
     if (shown) (strong && !step?.next ? cardRef.current : nextRef.current)?.focus();
   }, [index, shown]);
+
+  // Her box's line is read once it shows.
+  useEffect(() => {
+    if (!shown || step?.speaker !== 'her' || !voice) return;
+    voice.say(fillKeys(step.text, saved));
+    return () => voice.stop();
+  }, [index, shown, voice]);
 
   useEffect(() => {
     if (!step) return;

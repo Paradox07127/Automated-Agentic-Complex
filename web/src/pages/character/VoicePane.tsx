@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type ImportState } from '../../bridge';
 import { previewVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, saveCharacterVoice } from '../../bridge/agentd';
+import { speechGain, toBuffer } from '../../domain/pcm';
 import { voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
 import type { Toast } from '../../features/character/feedback';
@@ -106,22 +107,6 @@ type PackImport = ReturnType<typeof usePackImport>;
 /** The upload's bar; `tone` for the dark or light rows of 声线, else it follows the app theme. */
 const packBar = (pack: PackImport, tone?: 'light' | 'dark') =>
   pack.progress && <LoadBar fraction={pack.progress.fraction} name={pack.progress.title ?? undefined} {...(tone ? { tone } : {})} />;
-
-/** Base64 s16le mono as a float AudioBuffer. */
-function toBuffer(audio: BaseAudioContext, pcm: string, rate: number): AudioBuffer {
-  const bin = atob(pcm);
-  const n = bin.length >> 1;
-  const buf = audio.createBuffer(1, n, rate);
-  const out = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) {
-    const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
-    out[i] = (v >= 0x8000 ? v - 0x10000 : v) / 32768;
-  }
-  return buf;
-}
-
-/** The desktop's speaker gain (agentd's speech.begin `gain`): 语音音量 times 响度补偿 as an amplitude factor, within 0 to 4. */
-const speechGain = (volume: number, loudnessDb: number | null) => Math.min(4, Math.max(0, volume * 10 ** ((loudnessDb ?? 0) / 20)));
 
 /** One clip at a time through Web Audio, at `gain`; `at` is the playing clip's id and how far it is. */
 function usePcmPlayer() {

@@ -5,6 +5,7 @@ import { GUIDE_DEMO } from '../shell/demo';
 import { overlayOpen } from '../ui';
 import { canOpen } from './engine';
 import { GuideRun, type GuideEnd } from './GuideRun';
+import { narrator, type Narrator } from './narrate';
 import { navigate } from '../shell/nav';
 import { pageTour, TOURS, type GuideTour } from './tours';
 
@@ -48,6 +49,27 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   const bridge = getBridge();
   const roster = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled: bridge.capabilities.avatar && run != null });
   const me = roster.data?.find((c) => c.active);
+  const [voice, setVoice] = useState<Narrator | null>(null);
+
+  // Her voice for this tour, asked once as it opens.
+  useEffect(() => {
+    if (!run || !me) return;
+    let live = true;
+    let mine: Narrator | null = null;
+    const volume = run.saved.voice_volume;
+    void narrator(me.id, typeof volume === 'number' ? volume : 1).then(
+      (n) => {
+        if (live) setVoice((mine = n));
+        else n?.close();
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+      mine?.close();
+      setVoice(null);
+    };
+  }, [run, me?.id]);
 
   // Read on every page change: 重新运行首次设置 empties the list while this window stays open.
   useEffect(() => {
@@ -149,5 +171,5 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   }, [tour, run, start]);
 
   if (!run || run.tour.page !== page) return null;
-  return <GuideRun key={run.tour.id} tour={run.tour} saved={run.saved} her={{ name: me?.name ?? '', head: me?.head }} onEnd={end} />;
+  return <GuideRun key={run.tour.id} tour={run.tour} saved={run.saved} her={{ name: me?.name ?? '', head: me?.head }} voice={voice} onEnd={end} />;
 }

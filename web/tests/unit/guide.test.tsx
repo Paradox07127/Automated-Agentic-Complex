@@ -41,7 +41,7 @@ describe('weak tour', () => {
   it('passes over a step whose target is not on screen, then ends done', () => {
     anchor('here');
     const onEnd = vi.fn();
-    render(<GuideRun tour={tour} saved={{}} her={her} onEnd={onEnd} />);
+    render(<GuideRun tour={tour} saved={{}} her={her} voice={null} onEnd={onEnd} />);
     expect(card()?.textContent).toContain('在屏上的一步');
     expect(screen.queryByText('不在屏上的一步')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '下一步' }));
@@ -55,7 +55,7 @@ describe('weak tour', () => {
     const el = anchor('here');
     const own = vi.fn();
     el.addEventListener('click', own);
-    render(<GuideRun tour={tour} saved={{}} her={her} onEnd={() => {}} />);
+    render(<GuideRun tour={tour} saved={{}} her={her} voice={null} onEnd={() => {}} />);
     fireEvent.click(el);
     expect(own).toHaveBeenCalledOnce();
     expect(card()?.textContent).toContain('最后一句');
@@ -95,7 +95,7 @@ describe('strong tour', () => {
   it('a step without a target takes a click anywhere only after 600 ms', () => {
     vi.useFakeTimers();
     const onEnd = vi.fn();
-    const { container } = render(<GuideRun tour={tour} saved={{}} her={her} onEnd={onEnd} />);
+    const { container } = render(<GuideRun tour={tour} saved={{}} her={her} voice={null} onEnd={onEnd} />);
     const block = () => container.querySelector<HTMLElement>('[data-guide-block]')!;
     act(() => void vi.advanceTimersByTime(ARM_MS - 1));
     fireEvent.click(block());
@@ -113,11 +113,11 @@ describe('strong tour', () => {
 
   it('ends at a step whose target is missing instead of passing over it', async () => {
     const onEnd = vi.fn();
-    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'gone', speaker: 'tip', text: '二' }] }} saved={{}} her={her} onEnd={onEnd} />);
+    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'gone', speaker: 'tip', text: '二' }] }} saved={{}} her={her} voice={null} onEnd={onEnd} />);
     expect(card()).toBeNull();
     anchor('here');
     cleanup();
-    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'gone', speaker: 'tip', text: '二' }, { speaker: 'her', text: '三' }] }} saved={{}} her={her} onEnd={onEnd} />);
+    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'gone', speaker: 'tip', text: '二' }, { speaker: 'her', text: '三' }] }} saved={{}} her={her} voice={null} onEnd={onEnd} />);
     fireEvent.click(document.querySelector('[data-guide="here"]')!);
     await waitFor(() => expect(onEnd).toHaveBeenCalledWith('missing'), { timeout: WAIT_MS + 1500 });
     expect(screen.queryByText('三')).toBeNull();
@@ -127,7 +127,7 @@ describe('strong tour', () => {
     const onEnd = vi.fn();
     const here = anchor('here');
     here.addEventListener('click', () => void anchor('later', { left: 400, top: 300, width: 120, height: 32 }));
-    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'later', speaker: 'tip', text: '二' }] }} saved={{}} her={her} onEnd={onEnd} />);
+    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'later', speaker: 'tip', text: '二' }] }} saved={{}} her={her} voice={null} onEnd={onEnd} />);
     fireEvent.click(here);
     await waitFor(() => expect(card()?.textContent).toContain('二'));
     expect(onEnd).not.toHaveBeenCalled();
@@ -143,6 +143,7 @@ describe('strong tour', () => {
         tour={{ ...tour, steps: [{ target: 'switch', speaker: 'tip', text: '一', next: true }, { target: 'switch', speaker: 'tip', text: '二', next: true }, { speaker: 'her', text: '三' }] }}
         saved={{}}
         her={her}
+        voice={null}
         onEnd={onEnd}
       />,
     );
@@ -161,7 +162,7 @@ describe('strong tour', () => {
 
   it('a step without `next` shows no 下一步', () => {
     anchor('here');
-    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { speaker: 'her', text: '二' }] }} saved={{}} her={her} onEnd={() => {}} />);
+    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { speaker: 'her', text: '二' }] }} saved={{}} her={her} voice={null} onEnd={() => {}} />);
     expect(card()?.textContent).toContain('点亮起的位置继续');
     expect(screen.queryByRole('button', { name: '下一步' })).toBeNull();
   });
@@ -237,7 +238,7 @@ describe('{key:…}', () => {
 
   it('a step shows its text with the key filled in', () => {
     anchor('here');
-    render(<GuideRun tour={{ id: 'k', page: 'chat', kind: 'weak', steps: [{ target: 'here', speaker: 'tip', text: '按住 {key:hk_ptt} 说话' }] }} saved={{ hk_ptt: '⌃⌥V' }} her={her} onEnd={() => {}} />);
+    render(<GuideRun tour={{ id: 'k', page: 'chat', kind: 'weak', steps: [{ target: 'here', speaker: 'tip', text: '按住 {key:hk_ptt} 说话' }] }} saved={{ hk_ptt: '⌃⌥V' }} her={her} voice={null} onEnd={() => {}} />);
     expect(card()?.textContent).toContain('按住 ⌃⌥V 说话');
   });
 });
