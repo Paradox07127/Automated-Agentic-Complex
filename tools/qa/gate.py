@@ -856,14 +856,16 @@ def main(argv=None):
             suites_sha256=sha256(*suites_files()),
             runner_sha256=gate_receipt.runner_digest(RUNNER_ROOT, repo),
             host=dict(tools, macos=platform.mac_ver()[0]),
-            logs_kept=keep, suites=[dataclasses.asdict(r) for r in results], skipped_suites=skipped, selection=selection,
+            logs_kept=keep or not passed, suites=[dataclasses.asdict(r) for r in results], skipped_suites=skipped, selection=selection,
             cache=dict(enabled=not args.no_cache, reused=[r.id for r in results if r.cached]),
             timing=dict(queue_s=round(queued, 1), setup_s=setup_s, phases_s=phases_s, teardown_s=round(time.monotonic() - ended, 1)))
         stored = gate_receipt.write(receipt, logs if keep else None, gate_receipt.store_dir(repo))
-        if not keep:
+        if not keep and passed:
             shutil.rmtree(logs)
         for line in lines:
             print(line)
+        if not keep and not passed:
+            print(f'logs: {logs}')  # a red run keeps its suite logs, so the failing tests can be read
         print(f'receipt: {logs / gate_receipt.LATEST if keep else stored}')
         print('GATE PASS' if passed else 'GATE FAIL')
         return 0 if passed else 1
