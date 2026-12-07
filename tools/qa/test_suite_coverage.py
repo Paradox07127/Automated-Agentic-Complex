@@ -26,8 +26,10 @@ class SuiteCoverageTest(unittest.TestCase):
 
     @unittest.skipUnless((REPO / 'private/suites.json').exists(), 'a public checkout lacks the private suites')
     def test_every_tracked_private_test_file_has_a_suite(self):
-        listed = subprocess.run(['git', '-C', str(REPO / 'private'), 'ls-files', '-z'], capture_output=True, text=True, check=True).stdout
-        tracked = [Path('private', f).as_posix() for f in listed.split('\0') if f]
+        # That repository is committed once a day: the gate runs the files on disk, deleted ones out and new ones in.
+        listed = subprocess.run(['git', '-C', str(REPO / 'private'), 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+                                capture_output=True, text=True, check=True).stdout
+        tracked = [Path('private', f).as_posix() for f in listed.split('\0') if f and (REPO / 'private' / f).is_file()]
         self.assertEqual(unplaced(tracked, gate.load_suites()['suites'], REPO), [])
 
     def test_a_suite_names_the_repo_files_its_tests_read_by_relative_path(self):
