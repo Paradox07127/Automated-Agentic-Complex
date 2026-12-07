@@ -1,14 +1,18 @@
-// What a preview `load` needs of a character package: its native bundle (on Windows the character directory efw takes as
-// `--package`) and the archive clip that plays an action. Each document is read by its reference's file and must stay in
-// the package.
-import { dirname, resolve } from 'node:path';
+// What a preview `load` needs of a character package: the package file and its overlay directory, which both preview services
+// open themselves, and the archive clip that plays an action. Each document is the package entry its reference names,
+// relative to the entry that holds the reference.
+import { statSync } from 'node:fs';
+import { posix } from 'node:path';
 import type { ShellPlatform } from '../../common/config.ts';
 import { isObject } from '../../common/json.ts';
-import { containedRealPath, loadCatalogCharacter, readJsonObject } from '../catalog.ts';
+import { loadCatalogCharacter, readEntryJson } from '../catalog.ts';
+import { entryNameOk } from '../character-package.ts';
 
 export interface MotionLibrary {
-  /** The native bundle; on Windows the character directory. */
-  bundle: string;
+  /** The package file. */
+  package: string;
+  /** Its overlay directory; null while it has none. */
+  overlay: string | null;
   character: string;
   /** The actor archive's clips in order, each with the first playable action that lists it. */
   clips: { clip: string; actionID: string | null }[];
@@ -20,31 +24,33 @@ class MotionError extends Error {}
 
 /** The library entry's package, or null when the catalog has no such character. */
 export function loadMotionLibrary(catalog: string, characterID: string, platform: ShellPlatform): MotionLibrary | null {
-  const onEscape = () => new MotionError('motion_path_escape');
   const onDocument = () => new MotionError('motion_document');
-  const character = loadCatalogCharacter(catalog, characterID, { realpath: true, onEscape, onNonObject: onDocument });
+  const character = loadCatalogCharacter(catalog, characterID, { onNonObject: onDocument });
   if (!character) return null;
-  const { pkgDir: root, json: def } = character;
-  const contained = (path: string) => containedRealPath(root, path, onEscape);
+  const { package: pkg, json: def } = character;
+  const read = (name: string) => {
+    if (!entryNameOk(name)) throw new MotionError('motion_path_escape');
+    return readEntryJson(pkg, name, onDocument);
+  };
   const reference = (owner: string, raw: unknown) => {
     if (!isObject(raw) || typeof raw.file !== 'string') throw new MotionError('motion_reference');
-    const path = contained(resolve(dirname(owner), raw.file));
-    return { path, document: readJsonObject(path, onDocument) };
+    const name = posix.join(posix.dirname(owner), raw.file);
+    return { name, document: read(name) };
   };
   const render = isObject(def.components) ? def.components.render : undefined;
   if (!isObject(render) || !isObject(render.native_bundle) || typeof render.native_bundle.file !== 'string') {
     throw new MotionError('text_only_package');
   }
-  const bundle = contained(resolve(root, render.native_bundle.file));
-  const native = readJsonObject(bundle, onDocument);
+  const bundle = render.native_bundle.file;
+  const native = read(bundle);
   const role = (Array.isArray(native.characters) ? native.characters : []).find((c: unknown) => isObject(c) && c.id === characterID);
   if (!isObject(role)) throw new MotionError('motion_role');
   const archive = reference(bundle, role.actor_archive).document;
-  const { path: packPath, document: pack } = reference(bundle, role.presentation);
+  const { name: packName, document: pack } = reference(bundle, role.presentation);
   const section = (name: string, file: string): Json | null => {
     const s = pack[name];
     const ref = isObject(s) && Array.isArray(s.data) ? s.data.find((d: unknown) => isObject(d) && d.file === file) : undefined;
-    return ref === undefined ? null : reference(resolve(dirname(packPath), name, 'owner.json'), ref).document;
+    return ref === undefined ? null : reference(posix.join(posix.dirname(packName), name, 'owner.json'), ref).document;
   };
   const actions: Json[] = [];
   for (const part of ['animation', 'interaction']) {
@@ -66,9 +72,10 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
     const name = row.name;
     clips.push({ clip: name, actionID: firstAction.get(name) ?? null });
   }
-  if (platform !== 'windows') return { bundle, character: characterID, clips };
-  const frame = role.vulkan_frame;
-  if (!isObject(frame) || typeof frame.file !== 'string') throw new MotionError('motion_vulkan_frame');
-  // The directory holding vulkan/, as config.ts's vulkanPackage.
-  return { bundle: dirname(dirname(contained(resolve(dirname(bundle), frame.file)))), character: characterID, clips };
+  // efw previews only a character whose bundle entry names its frame table.
+  if (platform === 'windows' && (!isObject(role.vulkan_frame) || typeof role.vulkan_frame.file !== 'string')) {
+    throw new MotionError('motion_vulkan_frame');
+  }
+  const overlay = pkg.overlay !== null && statSync(pkg.overlay, { throwIfNoEntry: false })?.isDirectory() === true ? pkg.overlay : null;
+  return { package: pkg.path, overlay, character: characterID, clips };
 }

@@ -1,5 +1,4 @@
 """motion_tool probes and scans motion sources and finds its packaged tools; motion_fixture builds the motion package other tests import into."""
-import hashlib
 import importlib.util
 import io
 import json
@@ -25,22 +24,22 @@ needs_numpy = unittest.skipUnless(NUMPY, "the importer needs numpy; run with .lo
 
 
 def motion_fixture(root, cid="fixture", rows=1, rig=None):
-    """test_character_library's package with a runtime the importer can extend: a rig, one idle clip and the action files.
+    """test_character_library's package source tree with what the importer extends: a rig, one idle clip and the action
+    files; support.pack makes it a package file.
 
     A rig with nodes gets test_vmd_import's humanoid.json of it."""
-    doc = fixture(root, cid)
-    shutil.rmtree(root / "runtime"); runtime = root / "runtime"
-    def put(path, value, base=""):
+    fixture(root, cid)
+    def put(path, value):
         data = value if isinstance(value, bytes) else (json.dumps(value, ensure_ascii=False) + "\n").encode()
-        target = runtime / path; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(data)
-        return dict(file=path[len(base):], sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
-    source = put("render/source.json", {"schema": "endfield-native-character-manifest-v1", "draws": []})
+        target = root / path; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(data)
+        return dict(file=path)
+    source = put("source/manifest.json", {"schema": "endfield-native-character-manifest-v1", "draws": []})
     lengths = {"idle": (1.0, True)}
-    clips = [dict(put("clips/%s.json" % name, {"schema": "metal-actor-clip-v1", "name": name,
-        "keys": put("clips/%s.keys" % name, b"EFKEY001"), "oracle": put("clips/%s.oracle" % name, b"EFPOSE01")}),
+    clips = [dict(put("actor/clips/%s.json" % name, {"schema": "metal-actor-clip-v1", "name": name,
+        "keys": put("actor/clips/%s.keys" % name, b"EFKEY001"), "oracle": put("actor/clips/%s.oracle" % name, b"EFPOSE01")}),
         name=name, length=length, loop=loop) for name, (length, loop) in lengths.items()]
-    archive = put("actor.json", {"schema": "metal-actor-source-export-v1", "source_bundle_sha256": "0" * 64,
-        "rig": put("rig.json", rig or {"schema": "metal-actor-rig-v1", "nodes": []}),
+    archive = put("actor/manifest.json", {"schema": "metal-actor-source-export-v1",
+        "rig": put("actor/rig.json", rig or {"schema": "metal-actor-rig-v1", "nodes": []}),
         "clips": clips})
     row = lambda i: {"id": "fixture_%d" % i, "name": "idle", "section": "idle", "clips": ["idle"] if i == 0 else []}
     actions = lambda items: {"schema": "endfield-character-actions-v1", "actions": items}
@@ -51,17 +50,16 @@ def motion_fixture(root, cid="fixture", rows=1, rig=None):
     animation = {"actions.json": actions([row(i) for i in range(rows)]),
                  "intent-motion-map.json": {"clips": {"idle": {}}}, **humanoid}
     interaction = {"actions.json": actions([]), "motion-metadata.json": {"clips": {}}, "blend-times.json": {"clips": {}}}
-    named = lambda path, value, base: {"file": put(path, value, base)["file"]}
-    pack = put("pack.json", {"schema": "endfield-character-pack/v1", "id": cid, "render": {"manifest": {"file": "source.json"}},
+    pack = put("presentation.json", {"schema": "endfield-character-pack/v1", "id": cid, "render": {"manifest": source},
         "appearances": [{"id": "default"}],
-        "animation": {"palette_contract": named("animation/palette.json", {"clips": [{"name": name, "loop": loop, "length": length}
-                                                                                     for name, (length, loop) in lengths.items()], "meshes": []}, "animation/"),
-                      "data": [named("animation/" + name, value, "animation/") for name, value in animation.items()]},
-        "interaction": {"data": [named("interaction/" + name, value, "interaction/") for name, value in interaction.items()]}})
+        "animation": {"palette_contract": put("animation/palette.json", {"clips": [{"name": name, "loop": loop, "length": length}
+                                                                                   for name, (length, loop) in lengths.items()], "meshes": []}),
+                      "data": [put("animation/" + name, value) for name, value in animation.items()]},
+        "interaction": {"data": [put("interaction/" + name, value) for name, value in interaction.items()]}})
     entry = dict(id=cid, default_clip="idle", default_appearance="default", presentation=pack, actor_archive=archive, source=source,
-        library=put("programs.json", {"schema": "metal-program-library-v1", "programs": []}),
-        graph=put("graph.json", {"schema": "metal-frame-graph-v1", "manifest_sha256": source["sha256"], "passes": []}),
-        lighting=put("lighting.json", {"schema": "metal-product-lighting/v1", "sphere_source": put("sphere.json", {})}))
+        library=put("programs/manifest.json", {"schema": "metal-program-library-v1", "programs": []}),
+        graph=put("graph/frame-graph.json", {"schema": "metal-frame-graph-v1", "passes": []}),
+        lighting=put("lighting/lighting.json", {"schema": "metal-product-lighting/v1", "sphere_source": put("lighting/sphere.json", {})}))
     put("bundle.json", {"schema": "metal-native-character-bundle/v1", "characters": [entry]})
 
 

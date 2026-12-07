@@ -1,7 +1,7 @@
 // `character.importMotion`, `importOutfit`, `removeOutfit` and `mmd.scan`, `importScan`, `setMedia`, `detail` against a fake picker,
 // fake tools and a fake link.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { flushLogs } from '../src/main/log.ts';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -21,6 +21,7 @@ import { characterOps, dropMmdScans, type ImportPicker, mmdOps, mmdScanRoot } fr
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import type { PreviewHost } from '../src/main/ops/preview.ts';
 import { runAgentdTool } from '../src/main/ops/tools.ts';
+import { writeCharacter, writeLibrary } from './character-package.ts';
 
 class Link implements AvatarHost {
   hello: AvatarHello | null = { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: ['actions'] };
@@ -767,7 +768,7 @@ test('character.importPackage reports as package under the folder\'s name; a fai
     assert.deepEqual(await f.call('character.importPackage'), { ok: true });
     assert.deepEqual([f.pushed[0], f.pushed.at(-1)], [state('package', 'jsspsi-1.2.105', null, 0), IDLE]);
     f.tool = async () => ({ last: '', status: 2, stderr: 'progress line\narchive_unindexed_payload: runtime/extra.bin\n' });
-    f.picks = [join(f.dir, 'si.endfield-character')];
+    f.picks = [join(f.dir, 'si.acchar')];
     assert.deepEqual(await f.call('character.importPackage'), { ok: false, reason: 'archive_unindexed_payload', detail: 'runtime/extra.bin' });
     await flushLogs();
     const records = readFileSync(join(f.dir, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -777,13 +778,13 @@ test('character.importPackage reports as package under the folder\'s name; a fai
   }
 });
 
-/** A picked folder `batch` and two picked files, and character_tool's check of them: the folder's `a.endfield-character`,
- *  package folder `b` and `d.endfield-character`, then `x.endfield-character` and `notes.txt`. `check()` answers the check
+/** A picked folder `batch` and two picked files, and character_tool's check of them: the folder's `a.acchar`,
+ *  package folder `b` and `d.acchar`, then `x.acchar` and `notes.txt`. `check()` answers the check
  *  of the picked paths. */
 function batch(f: Fixture) {
   const dir = join(f.dir, 'batch');
-  const x = join(f.dir, 'x.endfield-character'), notes = join(f.dir, 'notes.txt');
-  const sources = [join(dir, 'a.endfield-character'), join(dir, 'b'), join(dir, 'd.endfield-character'), x, notes];
+  const x = join(f.dir, 'x.acchar'), notes = join(f.dir, 'notes.txt');
+  const sources = [join(dir, 'a.acchar'), join(dir, 'b'), join(dir, 'd.acchar'), x, notes];
   const row = (id: string, name: string, incoming: string, installed: string | null, relation: string, outfits = 0) =>
     ({ id, name, incoming_version: incoming, installed_version: installed, relation, installed_imports: { outfits, motions: 0 } });
   const rows = [row('aster', '阿斯特', '1.0.0', null, 'new'), row('si', '斯', '1.2.116', '1.2.105', 'newer', 2),
@@ -802,18 +803,18 @@ test('character.importPackage check: a folder\'s packages and the picked files, 
     const reply = await f.call('character.importPackage', { step: 'check', folder: false }) as { ok: boolean; token: string; candidates: unknown[] };
     assert.deepEqual(f.asked, [{ title: '导入角色',
       message: '选择 .endfield-character 角色包、角色目录里的 character.json、包含 character.json 的目录，或存放多个角色的文件夹；支持多选',
-      extensions: ['endfield-character', 'json'], folder: false }]);
+      extensions: ['acchar'], folder: false }]);
     assert.deepEqual(f.tools, [['character_tool.py', 'check', b.dir, b.x, b.notes, '--library', LIBRARY(f)]]);
     assert.equal(reply.ok, true);
     assert.equal(typeof reply.token, 'string');
     assert.deepEqual(reply.candidates, [
-      { index: 0, source: b.sources[0], file: 'a.endfield-character', id: 'aster', name: '阿斯特', incomingVersion: '1.0.0', installedVersion: null, relation: 'new',
+      { index: 0, source: b.sources[0], file: 'a.acchar', id: 'aster', name: '阿斯特', incomingVersion: '1.0.0', installedVersion: null, relation: 'new',
         installedImports: { outfits: 0, motions: 0 } },
       { index: 1, source: b.sources[1], file: 'b', id: 'si', name: '斯', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
         installedImports: { outfits: 2, motions: 0 } },
-      { index: 2, source: b.sources[2], file: 'd.endfield-character', id: 'cedar', name: '陈', incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same',
+      { index: 2, source: b.sources[2], file: 'd.acchar', id: 'cedar', name: '陈', incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same',
         installedImports: { outfits: 0, motions: 0 } },
-      { index: 3, source: b.x, file: 'x.endfield-character', id: 'birch', name: '桦', incomingVersion: '0.9.0', installedVersion: '1.0.0', relation: 'older',
+      { index: 3, source: b.x, file: 'x.acchar', id: 'birch', name: '桦', incomingVersion: '0.9.0', installedVersion: '1.0.0', relation: 'older',
         installedImports: { outfits: 0, motions: 0 } },
       { index: 4, source: b.notes, file: 'notes.txt', error: 'unsupported_package_file' },
     ]);
@@ -991,16 +992,16 @@ test('character.renameMotion and removeMotion restart the renderer while holding
 
 /** A library of `ids` at `library/current.json`, `def` its default. */
 function catalog(f: Fixture, ids: string[], def: string) {
-  mkdirSync(LIBRARY(f), { recursive: true });
-  writeFileSync(join(LIBRARY(f), 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1', default_character: def,
-    characters: ids.map((id) => ({ id, definition: { file: `packages/${id}/1.0.0/character.json` } })) }));
+  writeLibrary(LIBRARY(f), ids.map((id) => ({ id, entries: { 'character.json': definition(id, '1.0.0') } })), { default_character: def });
 }
+
+const definition = (id: string, version: string) => ({ id, version, display: { name: { 'zh-Hans': id } } });
 
 const removed = (ids: string[]): ToolResult => ({ last: JSON.stringify({ revision: 'r', ids }), status: 0, stderr: '' });
 
-const DAMAGED_DEFINITION = 'packages/si/1.0.0/character.json';
+const DAMAGED_PACKAGE = 'packages/si/1.0.0.acchar';
 const foundDamage = (present: boolean): ToolResult => ({
-  last: JSON.stringify(present ? [{ id: 'si', definition: DAMAGED_DEFINITION }] : []), status: 0, stderr: '',
+  last: JSON.stringify(present ? [{ id: 'si', package: DAMAGED_PACKAGE }] : []), status: 0, stderr: '',
 });
 
 test('character.removePackage of another character runs character_tool remove while holding the switch, refreshes the roster and the preview', async () => {
@@ -1084,7 +1085,7 @@ test('character.removePackage owns the switch before reading /state and through 
     await reading.promise;
     const second = f.call('character.removePackage', 'aster');
     const third = f.call('character.switchTo', 'aster');
-    f.picks = ['/package.endfield-character'];
+    f.picks = ['/package.acchar'];
     const fourth = f.call('character.importPackage');
     await new Promise((resolve) => setImmediate(resolve));
     const heldWhileReading = f.switcher.held;
@@ -1359,30 +1360,27 @@ test('character.removePackage: bad_args for a bad id, busy while switching, char
   }
 });
 
-/** `id`'s package at version 1.0.0 under the fixture's library, as `catalog` names it. */
-function packageDir(f: Fixture, id: string, version = '1.0.0'): string {
-  const dir = join(LIBRARY(f), 'packages', id, version);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'character.json'), JSON.stringify({ id, version, display: { name: { 'zh-Hans': id } } }));
-  return dir;
+/** `id`'s package file at `version` under the fixture's library, as `catalog` names it; its catalog row. */
+function packageFile(f: Fixture, id: string, version = '1.0.0') {
+  return writeCharacter(LIBRARY(f), { id, version, entries: { 'character.json': definition(id, version) } });
 }
 
 test('character.exportPackage asks where to save, exports beside it under another name, then moves it over the chosen file', async () => {
   const f = fixture();
   try {
     catalog(f, ['aster', 'si'], 'si');
-    const pkg = packageDir(f, 'aster');
+    packageFile(f, 'aster');
     const out = join(f.dir, 'out');
-    writeFileSync(`${out}.endfield-character`, 'old');
-    f.tool = (_script, args) => (writeFileSync(args[3]!, 'zip'), { last: JSON.stringify({ file: args[3], stripped_appearances: ['mod_1'] }), status: 0, stderr: '' });
+    writeFileSync(`${out}.acchar`, 'old');
+    f.tool = (_script, args) => (writeFileSync(args[args.indexOf('--output') + 1]!, 'zip'), { last: JSON.stringify({ file: args[3], stripped_appearances: ['mod_1'] }), status: 0, stderr: '' });
     f.picks = [out];
-    assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: true, file: `${out}.endfield-character`, stripped: 1 });
-    assert.deepEqual(f.asked, [{ title: '导出角色包', name: 'aster-1.0.0.endfield-character' }]);
-    const [[script, command, source, flag, partial]] = f.tools as [string[]];
-    assert.deepEqual([script, command, source, flag], ['character_tool.py', 'export', realpathSync(pkg), '--output']);
+    assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: true, file: `${out}.acchar`, stripped: 1 });
+    assert.deepEqual(f.asked, [{ title: '导出角色包', name: 'aster-1.0.0.acchar' }]);
+    const [[script, command, id, libraryFlag, library, flag, partial]] = f.tools as [string[]];
+    assert.deepEqual([script, command, id, libraryFlag, library, flag], ['character_tool.py', 'export', 'aster', '--library', LIBRARY(f), '--output']);
     assert.equal(dirname(partial!), f.dir);
-    assert.ok(partial!.endsWith('.endfield-character'));
-    assert.equal(readFileSync(`${out}.endfield-character`, 'utf8'), 'zip');
+    assert.ok(partial!.endsWith('.acchar'));
+    assert.equal(readFileSync(`${out}.acchar`, 'utf8'), 'zip');
     assert.deepEqual(readdirSync(f.dir).filter((n) => n.startsWith('.')), []);
     assert.deepEqual(f.calls, ['pick held=false', 'tool held=true']);
     assert.equal(f.switcher.held, false);
@@ -1395,13 +1393,13 @@ test('character.exportPackage: cancelled runs nothing; a failed export keeps the
   const f = fixture();
   try {
     catalog(f, ['aster', 'si'], 'si');
-    packageDir(f, 'aster');
+    packageFile(f, 'aster');
     f.picks = [null];
     assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: false, reason: 'cancelled' });
     assert.deepEqual(f.tools, []);
-    const out = join(f.dir, 'kept.endfield-character');
+    const out = join(f.dir, 'kept.acchar');
     writeFileSync(out, 'old');
-    f.tool = (_script, args) => (writeFileSync(args[3]!, 'half'), { last: '', status: 2, stderr: 'missing_or_escaping_file: character.json\n' });
+    f.tool = (_script, args) => (writeFileSync(args[args.indexOf('--output') + 1]!, 'half'), { last: '', status: 2, stderr: 'missing_or_escaping_file: character.json\n' });
     f.picks = [out];
     assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: false, reason: 'missing_or_escaping_file', detail: 'character.json' });
     assert.equal(readFileSync(out, 'utf8'), 'old');
@@ -1418,13 +1416,13 @@ test('character.exportPackage keeps the original failure and releases the switch
   const f = fixture();
   try {
     catalog(f, ['aster', 'si'], 'si');
-    packageDir(f, 'aster');
-    const out = join(f.dir, 'kept.endfield-character');
+    packageFile(f, 'aster');
+    const out = join(f.dir, 'kept.acchar');
     writeFileSync(out, 'old');
     f.picks = [out, out];
     // A directory at the temporary path makes both rename over the chosen file and nonrecursive cleanup fail.
     f.tool = (_script, args) => {
-      mkdirSync(args[3]!);
+      mkdirSync(args[args.indexOf('--output') + 1]!);
       return { last: '{}', status: 0, stderr: '' };
     };
     const failed = await f.call('character.exportPackage', 'aster') as { error: { code: string; detail: string } };
@@ -1435,7 +1433,7 @@ test('character.exportPackage keeps the original failure and releases the switch
     assert.ok(f.calls.some((line) => line.startsWith('log character export temporary package cleanup failed')));
 
     f.tool = (_script, args) => {
-      writeFileSync(args[3]!, 'new');
+      writeFileSync(args[args.indexOf('--output') + 1]!, 'new');
       return { last: '{}', status: 0, stderr: '' };
     };
     assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: true, file: out, stripped: 0 });
@@ -1449,16 +1447,11 @@ test('character.exportPackage keeps the original failure and releases the switch
 const SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
 const catalogFile = (f: Fixture) => join(LIBRARY(f), 'current.json');
 
-/** Writes the library catalog listing `ids`, each definition's sha256 that of its file unless `sha256` names another. */
-/** The catalog of `ids`, each at packages/<id>/<its version in `versions`, else 1.0.0>. */
+/** The catalog of `ids`, each at packages/<id>/<its version in `versions`, else 1.0.0>.acchar. */
 function publishFixture(f: Fixture, ids: string[], versions: Record<string, string> = {}) {
-  const characters = ids.map((id) => {
-    const version = versions[id] ?? '1.0.0';
-    packageDir(f, id, version);
-    return { id, definition: { file: `packages/${id}/${version}/character.json` } };
-  });
+  const characters = ids.map((id) => packageFile(f, id, versions[id] ?? '1.0.0'));
   mkdirSync(LIBRARY(f), { recursive: true });
-  writeFileSync(catalogFile(f), JSON.stringify({ schema: 'endfield-character-library/v1', characters }));
+  writeFileSync(catalogFile(f), JSON.stringify({ schema: 'endfield-character-library/v2', characters }));
   return characters;
 }
 
@@ -1570,7 +1563,7 @@ test('D36 onboarding import refreshes the visible role and reports sync-unconfir
   try {
     f.switcher.current = null;
     publishFixture(f, []);
-    const picked = join(f.dir, 'first.endfield-character');
+    const picked = join(f.dir, 'first.acchar');
     f.picks = [picked];
     f.tool = (_script, args) => {
       if (args[0] === 'check') return checkedReply(picked, 'si');
@@ -1644,7 +1637,7 @@ test('D36 removal declines to attribute an unreadable or still-listed catalog an
 test('D36 onboarding import requires the picked package\'s definition in the catalog', async () => {
   const { f, changes } = publicationFixture();
   try {
-    const picked = join(f.dir, 'first.endfield-character');
+    const picked = join(f.dir, 'first.acchar');
     f.picks = [picked];
     f.tool = (_script, args) => {
       if (args[0] === 'check') return checkedReply(picked, 'si');

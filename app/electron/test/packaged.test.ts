@@ -61,6 +61,10 @@ test('a portable app writes a fresh config from its components with the defaults
   assert.equal((await preparePackaged(app.options, tools.ports))!.configPath, configPath);
   assert.equal(tools.calls.length, 1);
   assert.equal(readFileSync(configPath, 'utf8'), before);
+  // compose takes each characters. payload's package file and writes a stage named after the build.
+  const { args } = tools.calls[0]!;
+  assert.deepEqual(args.slice(args.indexOf('compose') + 1), ['--package', join(app.bundle, 'characters.fixture/payload/fixture-1.0.0.acchar'),
+    '--default', 'fixture', '--output', join(app.support, '.characters-20261126.1')]);
 });
 
 test("each distribution id has its own agentd state dir; the app's own id keeps the default one", async (t) => {

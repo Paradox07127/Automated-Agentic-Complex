@@ -87,7 +87,7 @@ test('the CSP allows scripts, styles and fonts only from the UI scheme, and no n
 
 test('a file that cannot be read once found answers the 404 with the CSP',
   { skip: process.platform === 'win32' ? 'POSIX file modes' : false }, () => {
-    const gone = uiServer(root, null, { file: () => join(tmp, 'no-such-head.png'), image: () => { throw new Error('unused'); } });
+    const gone = uiServer(root, null, { bytes: () => null, image: () => { throw new Error('unused'); } });
     const head = gone('agentic-complex-ui://app/characters/cedar/head.png');
     assert.deepEqual([head.status, head.headers['Content-Security-Policy']], [404, CSP]);
     if (process.getuid?.() === 0) return;

@@ -34,8 +34,8 @@ class NoGenerator:
 class AvatarMotionToolTest(integration.IntegrationFixture):
     def setUp(self):
         super().setUp()
-        package = self.root / "pkg"
-        animation = package / "runtime" / "characters" / "t" / "animation"
+        package = SimpleNamespace(root=self.root / "pkg", id="t", version="1.0.0", key=("t", "1.0.0", "pkg", None))
+        animation = package.root / "animation"
         animation.mkdir(parents=True)
         (animation / "actions.json").write_text(json.dumps({"schema": "x", "actions": ROWS}), encoding="utf-8")
         (animation / "clip-catalog.json").write_text(json.dumps({"schema": "x", "clips": CLIPS}), encoding="utf-8")

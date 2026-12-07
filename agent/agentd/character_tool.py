@@ -20,10 +20,10 @@ def reason(error, where):
     """`<code>: <detail>` on one line (package_failure); where, the path the command read, is the detail of a bare code."""
     code, detail = package_failure(error)
     return f"{code}: {detail or where}"
-import resource_store
 
 
 def compose(sources, default, output):
+    """A new library at output holding the package files sources, default its default character."""
     output = Path(output)
     need(not output.is_symlink(), "output_already_exists")
     if output.exists():
@@ -32,17 +32,9 @@ def compose(sources, default, output):
     output.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".compose-", dir=output.parent))
     try:
-        def copy_payload_file(source, destination):
-            resource_store.link_or_copy(source, destination)
-            shutil.copymode(source, destination)
-        packages = []
-        for source in sources:
-            package = Package(source)
-            destination = stage / "packages" / package.id / package.version
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(package.root, destination, copy_function=copy_payload_file)
-            packages.append(Package(destination))
-        snapshot = Library(stage).publish(packages, default=default)
+        library = Library(stage)
+        for source in sources: library.install(source)
+        snapshot = library.publish(library.packages(), default=default)
         stage.rename(output)
         return snapshot
     finally:
@@ -52,13 +44,15 @@ def compose(sources, default, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("install", "validate", "export"):
+    for name in ("install", "validate"):
         sub = commands.add_parser(name); sub.add_argument("source", type=Path)
         if name == "install":
             sub.add_argument("--library", type=Path, required=True)
             sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version")
             sub.add_argument('--repair', action='store_true', help='recheck that the selected installed package is damaged before replacing it')
-        if name == "export": sub.add_argument("--output", type=Path, required=True)
+    sub = commands.add_parser("export", help="write the installed character's package, with the user's changes, to a new file")
+    sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
+    sub.add_argument("--output", type=Path, required=True)
     sub = commands.add_parser("list"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser('damage'); sub.add_argument('--library', type=Path, required=True)
     sub = commands.add_parser('prune'); sub.add_argument('--catalog', type=Path, required=True)
@@ -115,15 +109,17 @@ def main():
         elif args.command == "export":
             from character_library import export_package
             from outfit_tool import imported, strip
+            package = Library(args.library).package(args.character)
+            need(package is not None, "unknown_character: " + args.character)
             # A mod's appearance stays on this machine: the export is a stripped copy.
-            stripped = imported(Package(args.source))
+            stripped = imported(package)
             if stripped:
                 with tempfile.TemporaryDirectory(prefix="endfield-export-") as temporary:
-                    export_package(strip(args.source, Path(temporary) / "package", stripped, local=False).root, args.output)
-            else: export_package(args.source, args.output)
+                    export_package(strip(package, Path(temporary) / "overlay", stripped, local=False), args.output)
+            else: export_package(package, args.output)
             result = dict(file=str(args.output), stripped_appearances=stripped)
         else:
-            package = Package(args.source); result = dict(id=package.id, sha256=package.sha256, capabilities=package.capabilities)
+            package = Package(args.source); result = dict(id=package.id, version=package.version, capabilities=package.capabilities)
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except BAD_PACKAGE as error:
