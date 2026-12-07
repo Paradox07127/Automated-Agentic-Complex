@@ -183,6 +183,17 @@ class CharacterLibraryTests(unittest.TestCase):
             library.publish_overlay("fixture", imported_overlay(base, self.root / "late", "mod_b"), built_from=built_from)
         self.assertEqual((library.package("fixture").root / "ui/head.png").read_bytes(), b"new head")
 
+    def test_each_publication_counts_the_revision_up_overlay_changes_too(self):
+        library = Library(self.root / "library")
+        self.assertEqual(library.snapshot()["revision"], 0)
+        library.install(published(self.root / "base"))
+        self.assertEqual(library.snapshot()["revision"], 1)
+        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
+        revision = library.snapshot()["revision"]
+        self.assertIsInstance(revision, int)
+        self.assertEqual(revision, 2)
+        self.assertEqual(read_json(library.root / "current.json")["revision"], 2)
+
     def test_a_reimport_of_the_installed_version_with_other_bytes_gets_the_next_number(self):
         library = Library(self.root / "library")
         first = published(self.root / "first")

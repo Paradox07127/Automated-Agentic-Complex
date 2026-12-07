@@ -7,7 +7,7 @@
 一个角色包是一个文件（`characters/packaging/container.py`：zip，条目全部不压缩，数据按 16 字节对齐），装进库后原地读，不解压。导入只检查一次：文件能按包打开（zip 结构、不压缩、条目名、越界），`character.json` 能解析并写明 id 和版本；不算哈希、没有文件清单。
 
 - 库布局：`current.json`；`packages/<id>/<version>.acchar`；同一版本换了字节再导入时是 `<version>-2.acchar`（再有 `-3`…）；`packages/<id>/<包文件名去扩展名>.unpacked/<条目名>` 是外部进程按路径打开的条目（`voice/` 下全部）；`user/<id>/<version>/<条目名>` 是覆盖层，读条目时先看它；`user/<id>/imports/<kind>/` 是用户导入的记录和保留的源文件。
-- 目录 `current.json`：`schema = endfield-character-library/v2`，`characters[] = {id, version, package}`（`package` 是库内相对路径），`default_character`，`revision`（目录内容和各覆盖层修改时间的摘要，覆盖层变了它就变）。读取端跳过不是对象、`id` 不合规、`package` 不是该 id 和版本的包文件名或与前面重复的条目；`default_character` 不在留下的条目里时不用它。`schema` 不对或 `characters` 不是数组时整个目录读不了。
+- 目录 `current.json`：`schema = endfield-character-library/v2`，`characters[] = {id, version, package}`（`package` 是库内相对路径），`default_character`，`revision`（整数，每次发布加 1，覆盖层的改动也经发布，所以也加 1；新库首次发布为 1，没有目录时读作 0；不是整数时读作 0）。读取端跳过不是对象、`id` 不合规、`package` 不是该 id 和版本的包文件名或与前面重复的条目；`default_character` 不在留下的条目里时不用它。`schema` 不对或 `characters` 不是数组时整个目录读不了。
 - 目录没写的包文件、unpacked 目录、覆盖层和 `.import-*.tmp`，启动时和每次发布后删掉；Windows 上被别的进程打开着删不掉的，下次再删。
 - `character.json` 没有文件清单。组件引用（`render.native_bundle`、`persona.card`/`lore`、`ui.head`/`portrait`、`game_data`、声线的 `ar`/`reference`）只有 `{file}`，是包内条目名。
 - native bundle（包内的 `bundle.json`）没有 `files[]`；条目引用（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`、`library_ssaa1`、`vulkan_frame`、`scene.objects`）只有 `{file}`，相对 bundle 所在目录。

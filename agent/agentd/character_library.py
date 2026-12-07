@@ -14,7 +14,6 @@ from contextlib import ExitStack, contextmanager, suppress
 import copy
 import errno
 import filecmp
-import hashlib
 from importlib.resources.abc import Traversable
 import io
 import json
@@ -44,7 +43,6 @@ import container
 ID = re.compile(r"^[a-z0-9_]+$")
 UNINSTALL_INTENT = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
-SHA = re.compile(r"^[0-9a-f]{64}$")
 CURRENT_CATALOG = "current.json"
 SCHEMA = "endfield-character-library/v2"
 SUFFIX = ".acchar"
@@ -530,7 +528,7 @@ class Library:
         path = self.root / self.catalog_name
         if not path.exists():
             need(self.catalog_name == CURRENT_CATALOG, "missing_catalog")
-            return dict(schema=SCHEMA, revision="", characters=[])
+            return dict(schema=SCHEMA, revision=0, characters=[])
         doc = read_json(path)
         # Writers must not overwrite a catalog they cannot read; a bad entry is skipped.
         need(isinstance(doc, dict) and doc.get("schema") == SCHEMA and isinstance(doc.get('characters'), list), 'unsupported_catalog_schema')
@@ -543,7 +541,7 @@ class Library:
                 kept.setdefault(entry['id'], entry)
         doc['characters'] = list(kept.values())
         if doc.get('default_character') not in list(kept): doc.pop('default_character', None)
-        doc.setdefault('revision', '')
+        doc.setdefault('revision', 0)
         return doc
 
     def overlay_dir(self, character, version): return self.root / "user" / character / version
@@ -873,29 +871,25 @@ class Library:
                 sync_directory(overlay.parent)
             finally: shutil.rmtree(copied, ignore_errors=True)
             old, retained = self._survivors(before, target)
-            # The catalog's revision covers the overlays: readers that watch it see the change.
+            # Each publication counts the catalog's revision up: readers that watch it see the overlay change.
             self.publish(old + [current], before=before, retained=retained)
             self._prune_locked(lambda line: None)
             return self.load_entry(target)
 
-    def _overlay_stamp(self, character, version):
-        try: return self.overlay_dir(character, version).stat().st_mtime_ns
-        except FileNotFoundError: return None
-
     def publish(self, packages, default=None, *, before=None, retained=None):
         # before: the catalog this locked operation read; retained: the rows of carried-forward roles by ID.
         if default is not None: need(default in {p.id for p in packages}, "unknown_default_character")
+        before = before if before is not None else self.snapshot()
         retained = retained or {}
         entries = [retained.get(package.id) or dict(id=package.id, version=package.version,
                                                     package=package.path.relative_to(self.root).as_posix())
                    for package in sorted(packages, key=lambda x: x.id)]
         if default is None and packages:
-            previous_default = (before if before is not None else self.snapshot()).get('default_character')
+            previous_default = before.get('default_character')
             default = previous_default if previous_default in {p.id for p in packages} else packages[0].id
         # An empty library has no default_character.
         payload = dict(schema=SCHEMA, characters=entries, **(dict(default_character=default) if default is not None else {}))
-        stamps = [self._overlay_stamp(entry["id"], entry["version"]) for entry in entries]
-        snapshot = dict(payload, revision=hashlib.sha256(json_bytes(payload) + json_bytes(stamps)).hexdigest())
+        snapshot = dict(payload, revision=before["revision"] + 1)
         write_json(self.root / CURRENT_CATALOG, snapshot)
         return snapshot
 

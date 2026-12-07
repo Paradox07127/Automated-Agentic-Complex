@@ -89,6 +89,6 @@ export function writeCharacter(library: string, c: LibraryCharacter): { id: stri
 export function writeLibrary(library: string, characters: LibraryCharacter[], fields: Record<string, unknown> = {}): string {
   const rows = characters.map((c) => writeCharacter(library, c));
   const catalog = join(library, 'current.json');
-  writeFileSync(catalog, JSON.stringify({ schema: 'endfield-character-library/v2', revision: 'r1', characters: rows, ...fields }));
+  writeFileSync(catalog, JSON.stringify({ schema: 'endfield-character-library/v2', revision: 1, characters: rows, ...fields }));
   return catalog;
 }

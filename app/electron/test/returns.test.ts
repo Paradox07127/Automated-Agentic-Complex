@@ -200,7 +200,7 @@ function characterTool(args: string[]): { last: string; status: number; stderr: 
     writeFileSync(output, 'zip');
     return { last: JSON.stringify({ file: output, stripped_appearances: ['mod_1a2b3c4d'] }), status: 0, stderr: '' };
   }
-  return { last: JSON.stringify({ revision: 'r', ids: ['si'] }), status: 0, stderr: '' };
+  return { last: JSON.stringify({ revision: 1, ids: ['si'] }), status: 0, stderr: '' };
 }
 
 /** outfit_tool as the fixtures have it: the mod imports as `mod_1a2b3c4d`, and removing it succeeds. */

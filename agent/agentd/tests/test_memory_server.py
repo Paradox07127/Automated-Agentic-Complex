@@ -678,6 +678,15 @@ class UninstallCleanupTest(MemoryServerCase):
         self.assertEqual((status, body["stage"]), (200, "complete"))
         self.assertEqual(self.uninstall_rows(), ({"profile", "aster", "global"}, [("aster",)], [("aster",)]))
 
+    def test_cleanup_waits_when_the_catalog_reads_as_empty_after_the_lstat(self):
+        path = self.remove()
+        before = self.uninstall_rows()
+        empty = dict(schema=character_library.SCHEMA, revision=0, characters=[])
+        with patch.object(character_library.Library, "snapshot", return_value=empty):
+            status, body = self.request("DELETE", path)
+        self.assertEqual((status, body["stage"]), (503, "facts"))
+        self.assertEqual(self.uninstall_rows(), before)
+
     def test_cleanup_preserves_pending_state_when_a_later_catalog_sync_fails(self):
         path = self.remove()
         with patch.object(self.server, "state", None):
