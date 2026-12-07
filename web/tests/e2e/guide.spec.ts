@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { TOURS } from '../../src/guide/tours';
 
 // Page tours (fake bridge, `guide=new`: no tour seen yet): every step of every tour opens with its anchor on the page and its
-// card inside the window; a renamed or removed `data-guide` fails here. 跳过 keeps the tour shut; the top bar's 「?」 opens it again.
+// card inside the window; a renamed or removed `data-guide` fails here. 跳过 keeps the tour shut; 重看本页导览 in the top bar's
+// 「?」 panel opens it again.
 
 /** The URL that shows every step of a tour: 无可用模型 for 对话's third step, 屏幕感知 on for 记忆's 回顾. */
 const QUERY: Record<string, string> = { chat: 'guide=new&demo=nomodel', memory: 'guide=new&plugins=screen_awareness' };
@@ -49,6 +50,7 @@ test('跳过 keeps the tour shut on the next visit; 「?」 opens it again', asy
   await page.waitForTimeout(1500);
   await expect(card).toHaveCount(0);
   await page.getByRole('button', { name: '帮助' }).click();
+  await page.getByRole('dialog', { name: '帮助' }).getByRole('button', { name: '重看本页导览' }).click();
   await expect(card).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);

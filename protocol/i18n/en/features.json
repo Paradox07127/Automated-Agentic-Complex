@@ -701,5 +701,25 @@
       "open_data_settings": "Open data settings",
       "open_tasks": "Open tasks"
     }
+  },
+  "help": {
+    "title": "Help",
+    "tabsLabel": "Help tabs",
+    "tabs": {
+      "page": "This page",
+      "manual": "Manual",
+      "trouble": "Troubleshoot"
+    },
+    "replay": "Replay this page's tour",
+    "pageEmpty": "This page has no tour or manual entries",
+    "browse": "Browse the manual",
+    "back": "Back to the manual",
+    "go": "Take me there",
+    "on": "On",
+    "off": "Off",
+    "recent": "Recent errors",
+    "noErrors": "No recent errors",
+    "errorsUnread": "Can't read the error records",
+    "common": "Common problems"
   }
 }

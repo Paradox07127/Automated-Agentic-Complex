@@ -36,7 +36,7 @@ export const TOURS: readonly GuideTour[] = [
     steps: [
       { target: 'home-pages', speaker: 'her', text: '欢迎回来！左边的大键直接进入各个页面。' },
       { target: 'home-tools', speaker: 'tip', text: '右边是常用操作和各页的分区，点一下就到。灰色的功能还没开启，点它会带你去开启。' },
-      { speaker: 'her', text: '其他页面右上角的「?」可以随时重看那一页的说明。' },
+      { target: 'home-help', speaker: 'tip', shape: 'circle', text: '右上角的「?」打开帮助，页面说明、手册和排障都在里面。' },
     ],
   },
   {

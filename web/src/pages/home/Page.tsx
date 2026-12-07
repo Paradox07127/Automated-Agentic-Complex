@@ -8,6 +8,7 @@ import { useMemory } from '../../data/memory';
 import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, fromGoal, localMidnight, sortPending, type WireGoal } from '../../domain';
 import { doing as doingWord, stateWord } from '../../features/character/labels';
+import { openHelp } from '../../features/help';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from '../../shell/desktopOps';
@@ -32,7 +33,7 @@ import { draftFor, type CreateDraft } from '../tasks/CreateForm';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc, Now, type RunItem } from './Disc';
-import { BANNER, CARD, CLOSE, COUNTERS, leftTiles, QUIT, STAGE, STATUS, TOP_ICONS } from './geometry';
+import { BANNER, CARD, CLOSE, COUNTERS, HELP, leftTiles, QUIT, STAGE, STATUS, TOP_ICONS } from './geometry';
 import { RightList, type ListKey } from './RightList';
 import { RIGHT, type ActId } from './rightKeys';
 import { Contours, Floor } from './Terrain';
@@ -303,6 +304,9 @@ export function HomePage() {
             </div>
             <Counters box={COUNTERS} now={now} still={still} />
             <CloseKey box={QUIT} icon="power" danger label="退出 Agentic Complex" onClick={() => setQuitting(true)} />
+            <span className={styles.guideFit} data-guide="home-help" data-guide-fit="">
+              <CloseKey box={HELP} icon="help" label="帮助" onClick={openHelp} />
+            </span>
             <CloseKey box={CLOSE} />
             <Status box={STATUS} conn={conn} />
             {entered && !still && <Sway root={hud} on={attended} />}

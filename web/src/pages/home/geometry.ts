@@ -116,6 +116,9 @@ export const STATUS: Box = box(0, -256, 316, 22);
 /** Top_RightNode: the clock strip, top right, left of the close key; as wide as the time and the longest date. */
 export const COUNTERS: Box = box(312, -240, 204, 30);
 
+/** The help key, top right, left of the clock strip, where the top bar of the other pages has its 「?」. */
+export const HELP: Box = box(184, -240, 32, 32);
+
 /** CloseButtonNode: closes the window, top right. */
 export const CLOSE: Box = box(446, -240, 32, 32);
 

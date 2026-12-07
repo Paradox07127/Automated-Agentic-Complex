@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { keyText } from '../bridge/platformText';
-import { REPLAY_GUIDE } from '../guide/GuideLayer';
-import { pageTour } from '../guide/tours';
+import { openHelp } from '../features/help';
 import { fxCalm, Icon, IconBtn, isTyping, Kbd, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
 import { useDevMode } from './devMode';
 import { navigate, pageTitle, type PageId } from './nav';
@@ -215,11 +214,9 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
       <div className={styles.right}>
         <div className={styles.slot} ref={rightRef} data-slot="status" />
         <div className={styles.slot} ref={actionRef} data-slot="action" />
-        {pageTour(activeId) && (
-          <span className={styles.gear}>
-            <IconBtn icon="help" shape="round" label={t('commandBar.help')} onClick={() => window.dispatchEvent(new Event(REPLAY_GUIDE))} />
-          </span>
-        )}
+        <span className={styles.gear}>
+          <IconBtn icon="help" shape="round" label={t('commandBar.help')} onClick={openHelp} />
+        </span>
         {activeId !== 'settings' && (
           <span className={styles.gear}>
             <IconBtn icon="settings" label={t('common:nav.settings')} shortcut={keyText('⌘,')} onClick={() => navigate({ page: 'settings' })} />

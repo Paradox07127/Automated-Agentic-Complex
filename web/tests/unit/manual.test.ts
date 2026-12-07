@@ -3,42 +3,18 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { MANUAL, parse, type ManualSource } from '../../src/features/help/manual';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const manual = join(root, 'docs/manual');
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
 
-const KEYS = new Set(['id', 'group', 'title', 'order', 'plugin', 'target', 'related']);
 const REQUIRED = ['id', 'group', 'title', 'order'];
-
-interface Entry {
-  file: string;
-  head: Record<string, string>;
-  body: string;
-}
-
-/** The `key: value` lines between the opening `---` pair; throws on anything else. */
-function parse(file: string, text: string): Entry {
-  const lines = text.split('\n');
-  if (lines[0] !== '---') throw new Error(`${file}: does not start with ---`);
-  const end = lines.indexOf('---', 1);
-  if (end < 0) throw new Error(`${file}: no closing ---`);
-  const head: Record<string, string> = {};
-  for (const line of lines.slice(1, end)) {
-    const m = /^([a-z]+): (.+)$/.exec(line);
-    if (!m) throw new Error(`${file}: head line is not key: value: ${line}`);
-    const key = m[1]!;
-    if (!KEYS.has(key)) throw new Error(`${file}: unknown key ${key}`);
-    if (key in head) throw new Error(`${file}: key ${key} twice`);
-    head[key] = m[2]!.trim();
-  }
-  return { file, head, body: lines.slice(end + 1).join('\n') };
-}
 
 const index = JSON.parse(readFileSync(join(manual, 'index.json'), 'utf8')) as { groups: Array<{ id: string; label: string }> };
 const groupIds = index.groups.map((g) => g.id);
 
-const entries: Entry[] = readdirSync(manual)
+const entries: ManualSource[] = readdirSync(manual)
   .filter((d) => statSync(join(manual, d)).isDirectory())
   .flatMap((d) =>
     readdirSync(join(manual, d))
@@ -75,6 +51,10 @@ describe('docs/manual', () => {
       expect(groupIds, e.file).toContain(e.head.group);
       expect(e.head.order, e.file).toMatch(/^\d+$/);
     }
+  });
+
+  it('bundles every entry into the app', () => {
+    expect(MANUAL.map((e) => `${e.group}/${e.id}.md`).sort()).toEqual(entries.map((e) => e.file).sort());
   });
 
   it('keeps entry ids unique', () => {

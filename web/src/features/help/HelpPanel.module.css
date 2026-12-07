@@ -1,0 +1,104 @@
+/* Help panel: the tabs stay at the top of the drawer while its content scrolls under them. */
+.panel {
+  display: grid;
+  gap: var(--ef-space-block);
+  min-width: 0;
+}
+
+.tabs {
+  position: sticky;
+  top: calc(-1 * var(--ef-space-block));
+  z-index: 1;
+  margin-top: calc(-1 * var(--ef-space-block));
+  padding: var(--ef-space-block) 0 var(--ef-sp-8);
+  border-bottom: 1px solid var(--ef-line);
+  background: var(--ef-raised);
+}
+
+/* Tabs gives a selected name the icon cells' colour, which is dark on the light theme's dark plate. */
+.tabs [role='tab'][aria-selected='true'] > span {
+  color: var(--ef-tab2-sel-text);
+}
+
+.group {
+  display: grid;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
+.rows {
+  display: grid;
+  gap: var(--ef-sp-4);
+}
+
+.fixes {
+  display: grid;
+  gap: var(--ef-sp-12);
+}
+
+.fixes > * + * {
+  padding-top: var(--ef-sp-12);
+  border-top: 1px solid var(--ef-line);
+}
+
+.acts,
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-8);
+}
+
+.related {
+  padding-top: var(--ef-sp-12);
+  border-top: 1px solid var(--ef-line);
+}
+
+.entry {
+  display: grid;
+  gap: var(--ef-sp-12);
+  min-width: 0;
+}
+
+.back {
+  display: flex;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-8);
+}
+
+.title {
+  margin: 0;
+  min-width: 0;
+  font: var(--ef-t-h2);
+  overflow-wrap: anywhere;
+}
+
+.body {
+  display: grid;
+  gap: var(--ef-sp-8);
+  color: var(--ef-text-1);
+  font: var(--ef-t-text);
+  overflow-wrap: anywhere;
+}
+
+.body p,
+.body ul,
+.body ol {
+  margin: 0;
+}
+
+.body ul,
+.body ol {
+  display: grid;
+  gap: var(--ef-sp-4);
+  padding-left: var(--ef-sp-20);
+}
+
+.body strong {
+  font-weight: var(--ef-fw-semibold);
+}

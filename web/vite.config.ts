@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // Demo modules: the app build may drop them when nothing uses their exports, though their top-level code calls functions.
@@ -8,9 +9,13 @@ const DEMO = /\/src\/mock\/|\.demos\.tsx?$|\/src\/pages\/[^/]+\/demos\.ts$/;
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [react()],
-  // tools/dev/dev_console.py: the shell serves these pages on its own scheme, whose URLs carry no port, so the HMR client
-  // dials the server's address itself.
-  ...(process.env.EF_DEV_HMR_PORT ? { server: { ws: { protocol: 'ws', host: '127.0.0.1', clientPort: Number(process.env.EF_DEV_HMR_PORT) } } } : {}),
+  server: {
+    // The help panel imports docs/manual's entries `?raw`, which the dev server serves only from allowed directories.
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../docs/manual', import.meta.url))] },
+    // tools/dev/dev_console.py: the shell serves these pages on its own scheme, whose URLs carry no port, so the HMR client
+    // dials the server's address itself.
+    ...(process.env.EF_DEV_HMR_PORT ? { ws: { protocol: 'ws', host: '127.0.0.1', clientPort: Number(process.env.EF_DEV_HMR_PORT) } } : {}),
+  },
   css: {
     modules: { localsConvention: 'camelCaseOnly' },
   },

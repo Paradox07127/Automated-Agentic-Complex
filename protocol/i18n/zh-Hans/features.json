@@ -692,5 +692,25 @@
       "open_data_settings": "打开数据设置",
       "open_tasks": "打开任务页"
     }
+  },
+  "help": {
+    "title": "帮助",
+    "tabsLabel": "帮助页签",
+    "tabs": {
+      "page": "本页",
+      "manual": "手册",
+      "trouble": "排障"
+    },
+    "replay": "重看本页导览",
+    "pageEmpty": "这一页没有导览和手册条目",
+    "browse": "浏览手册",
+    "back": "返回手册",
+    "go": "带我去",
+    "on": "已开启",
+    "off": "已关闭",
+    "recent": "最近的错误",
+    "noErrors": "最近没有出错",
+    "errorsUnread": "读不到错误记录",
+    "common": "常见问题"
   }
 }

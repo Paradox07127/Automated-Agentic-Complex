@@ -9,6 +9,7 @@ import { HeaderSlotContext } from './headerSlot';
 import { navigate, pageTitle, useLandingFocus, type PageId } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
+import { HelpPanel } from '../features/help';
 import { GuideLayer } from '../guide/GuideLayer';
 import type { WireCapabilities } from '../pages/diag/wire';
 import { getPlugins, setRunningPlugins } from './plugins';
@@ -154,6 +155,7 @@ export function Layout() {
         </div>
       </div>
       <GuideLayer page={route?.id} still={still} demo={demo} />
+      <HelpPanel page={route?.id} />
       <div id={MODAL_ROOT_ID} className={styles.modalRoot} />
       <ToastHost />
     </HeaderSlotContext.Provider>
