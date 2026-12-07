@@ -112,7 +112,7 @@ class PrivacyRevocationTest(unittest.TestCase):
             def stream(self,text,context):
                 entered.set();released.wait(3);yield from super().stream(text,context)
             def cancel_active(self): closed.set();released.set()
-        mouth=HeldMouth(Script(['late secret reply']),lore_path=False)
+        mouth=HeldMouth(Script(['late secret reply']),lore=False)
         self.server.mouth=mouth
         cancel=self.server._line_cancel=threading.Event()
         errors=[]

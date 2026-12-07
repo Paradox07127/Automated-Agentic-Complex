@@ -5,7 +5,6 @@ or refused, nothing is published: the line's clause_intent already drives the pa
 A host's POST /motions/generate runs in a slot of its own and always answers with one C1 `motion` event."""
 from collections import OrderedDict
 from functools import cached_property
-import hashlib
 import importlib
 import inspect
 import json
@@ -62,23 +61,23 @@ def request_trace(request_id):
     return str(uuid.uuid5(uuid.NAMESPACE_URL, "endfield-motion-request:" + request_id))
 
 
-def live_retarget(package_root, cache_dir):
+def live_retarget(package, cache_dir):
     """LiveRetarget from the app's runtime/content when it is there, else the dev checkout's agentic_complex_build."""
     from motion_tool import importer
-    return importlib.import_module(importer() + ".live_motion").LiveRetarget(package_root, cache_dir)
+    return importlib.import_module(importer() + ".live_motion").LiveRetarget(package, cache_dir)
 
 
 class Performer:
-    def __init__(self, settings, publish, package_root, cache_dir, *, offer,
+    def __init__(self, settings, publish, package, cache_dir, *, offer,
                  trace=lambda kind, trace_id, **fields: None, client: HttpMotionProvider | None = None, store=None, retarget=live_retarget,
                  clock=time.monotonic, perform_budget=PERFORM_BUDGET, request_budget=REQUEST_BUDGET,
                  service_url=None, ensurer=None):
         """settings: MotionSettings; publish(event, data): the /events publish, for `motion` answers; offer(spec) ->
-        (admitted, reason): Spatial.offer, which sends each perform behavior; package_root() -> the current
-        character's installed package root; trace(kind, trace_id, attrs=...): the trace step sink;
-        retarget(package_root, cache_dir) -> a LiveRetarget; service_url: --motion-url, None when the service is off;
+        (admitted, reason): Spatial.offer, which sends each perform behavior; package() -> the current character's
+        installed Package; trace(kind, trace_id, attrs=...): the trace step sink;
+        retarget(package, cache_dir) -> a LiveRetarget; service_url: --motion-url, None when the service is off;
         ensurer: the ServiceEnsurer that starts the service before each use, or None."""
-        self.settings, self.publish, self.package_root, self.cache_dir = settings, publish, package_root, cache_dir
+        self.settings, self.publish, self.package, self.cache_dir = settings, publish, package, cache_dir
         self.service_url, self.ensurer = service_url, ensurer
         self.offer = offer
         self.trace, self.clock = trace, clock
@@ -88,9 +87,9 @@ class Performer:
         self.store = store or MotionStore()
         self.tried = TriedStore(Path(cache_dir).parent / TRIED_DIR)  # beside motion-cache in agentd's state dir
         self._retarget = retarget
-        self._retargets = {}  # (package root, service URL) -> its LiveRetarget, fed that service's skeleton
-        self._gesture_cache = (None, None, {})  # (package root, mtimes, catalog.load of it): current character's game gestures
-        self._motion_cache = (None, None, [])  # (package root, mtimes, motions() of it)
+        self._retargets = {}  # (Package.key, service URL) -> its LiveRetarget, fed that service's skeleton
+        self._gesture_cache = (None, {})  # (Package.key, catalog.load of it): current character's game gestures
+        self._motion_cache = (None, [])  # (Package.key, motions() of it)
         self._pending = None  # the next motion to run: (prompt, seconds, generation, trace_id, began, trace texts)
         self._busy = False  # the worker thread runs
         self._requests = {}  # behavior_id -> its waiting geometry job (request, began), oldest first
@@ -127,30 +126,28 @@ class Performer:
             self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {})
 
     def _gestures(self):
-        """The current character's catalog, read again only when the package root or its mtimes change; {} when unreadable."""
+        """The current character's catalog, read again only when her Package.key changes; {} when unreadable."""
         try:
-            root = Path(self.package_root())
-            mtimes = catalog.package_mtimes(root)
+            package = self.package()
             with self._lock:
-                if self._gesture_cache[0] != root or self._gesture_cache[1] != mtimes:
-                    self._gesture_cache = (root, mtimes, catalog.load(root))
-                return self._gesture_cache[2]
+                if self._gesture_cache[0] != package.key:
+                    self._gesture_cache = (package.key, catalog.load(package.root))
+                return self._gesture_cache[1]
         except Exception:  # this runs on the turn's thread: an unreadable package leaves every motion to generation
             return {}
 
     def motions(self):
         """avatar_motions_list's rows of the current character, [{id, name, description, section, tags, length_s}] of
-        catalog.playable, read again only when the package root or its mtimes change; [] when unreadable."""
+        catalog.playable, read again only when her Package.key changes; [] when unreadable."""
         try:
-            root = Path(self.package_root())
-            mtimes = catalog.package_mtimes(root)
+            package = self.package()
             with self._lock:
-                if self._motion_cache[0] != root or self._motion_cache[1] != mtimes:
-                    self._motion_cache = (root, mtimes, [
+                if self._motion_cache[0] != package.key:
+                    self._motion_cache = (package.key, [
                         {"id": row["id"], "name": row.get("name"), "description": row.get("description"),
                          "section": row["section"], "tags": row.get("tags") or [], "length_s": length}
-                        for row, length in catalog.playable(root)])
-                return self._motion_cache[2]
+                        for row, length in catalog.playable(package.root)])
+                return self._motion_cache[1]
         except Exception:  # this runs on the turn's thread, like _gestures
             return []
 
@@ -244,11 +241,11 @@ class Performer:
         if not self.ensurer.wait_ready(timeout):
             raise ServiceError("ensure_failed")
 
-    def _retarget_for(self, root, url, token):
-        key = (root, url)
+    def _retarget_for(self, package, url, token):
+        key = (package.key, url)
         with self._fit_lock:
             if key not in self._retargets:
-                retarget = self._retarget(root, self.cache_dir)
+                retarget = self._retarget(package, self.cache_dir)
                 retarget.skeleton(self.client.skeleton(url, token))
                 self._retargets[key] = retarget
             return self._retargets[key]
@@ -262,7 +259,7 @@ class Performer:
         def run():
             try:
                 self._ensure(service_ensure.TIMEOUT)
-                self._retarget_for(Path(self.package_root()), url, self.settings.token())
+                self._retarget_for(self.package(), url, self.settings.token())
             except Exception as error:
                 LOG.warning("motion prewarm failed: %s", error.reason if isinstance(error, ServiceError) else repr(error))
         threading.Thread(target=run, name="motion-prewarm", daemon=True).start()
@@ -280,7 +277,7 @@ class Performer:
             self._ensure(self._generate_timeout(began, TRY_BUDGET))
             health = self.client.health(url, token)
             stage = "retarget"
-            retarget = self._retarget_for(Path(self.package_root()), url, token)
+            retarget = self._retarget_for(self.package(), url, token)
             stage = "generate"
             called = self.clock()
             npz = self.client.generate(url, token, TEST_PROMPT, TEST_SECONDS, seed=TEST_SEED,
@@ -302,14 +299,14 @@ class Performer:
         if found is not None:
             return found
         try:
-            package = package_key(self.package_root())
+            package = self.package()
         except Exception:  # no current character, or her package does not load: an unknown motion as before
             return None
-        return None if package is None else self.tried.get(package, motion_id)
+        return self.tried.get((package.id, package.version), motion_id)
 
     def try_motion(self, prompt, seconds):
         """POST /motions/try: the user's own words generated, retargeted for the current character and stored, also
-        on disk for that package version, on the caller's thread; {id, meta_sha256, keys_sha256, rig_sha256, length_s}.
+        on disk for that package version, on the caller's thread; {id, package, length_s}.
         ServiceError with its reason, or generate_failed / retarget_failed."""
         stage = "generate"
         try:
@@ -320,8 +317,8 @@ class Performer:
             self._ensure(service_ensure.TIMEOUT)
             npz = self.client.generate(url, token, prompt, seconds, timeout=TRY_BUDGET)
             stage = "retarget"
-            root = Path(self.package_root())
-            retarget = self._retarget_for(root, url, token)
+            package = self.package()
+            retarget = self._retarget_for(package, url, token)
             motion_id = "gm-" + secrets.token_hex(8)
             meta, keys, _ = retarget.clip(npz, motion_id)
             length = meta.get("length")
@@ -333,11 +330,8 @@ class Performer:
             raise ServiceError(f"{stage}_failed") from error
         meta_bytes = json.dumps(meta).encode()
         self.store.put(motion_id, meta_bytes, keys)
-        package = package_key(root)
-        if package is not None:  # a dev package root without character.json keeps it in memory only
-            self.tried.put(package, motion_id, meta_bytes, keys)
-        return {"id": motion_id, "meta_sha256": hashlib.sha256(meta_bytes).hexdigest(),
-                "keys_sha256": hashlib.sha256(keys).hexdigest(), "rig_sha256": retarget.rig_sha256, "length_s": length}
+        self.tried.put((package.id, package.version), motion_id, meta_bytes, keys)
+        return {"id": motion_id, "package": retarget.rig_package, "length_s": length}
 
     def _perform(self, prompt, seconds, generation, trace_id, began, texts):
         stage = "retarget"
@@ -347,7 +341,7 @@ class Performer:
                 raise ServiceError("no_service")
             token = self.settings.token()
             self._ensure(self._generate_timeout(began, self.perform_budget))
-            retarget = self._retarget_for(Path(self.package_root()), url, token)
+            retarget = self._retarget_for(self.package(), url, token)
             self._in_time(began, self.perform_budget)
             stage = "generate"
             caps = self.client.capabilities(url) if hasattr(self.client, "capabilities") else {}
@@ -409,9 +403,7 @@ class Performer:
                     "turn_generation": generation, "priority": PRIORITY,
                     "expires_at_ms": int((time.time() + length + HOST_WAIT) * 1000), "intensity": 1.0,
                     "channels": ["full_body"], "exit": [], "trace_id": trace_id,
-                    "motion": {"id": motion_id, "meta_sha256": hashlib.sha256(meta_bytes).hexdigest(),
-                               "keys_sha256": hashlib.sha256(keys).hexdigest(),
-                               "rig_sha256": retarget.rig_sha256, "length_s": length}}
+                    "motion": {"id": motion_id, "package": retarget.rig_package, "length_s": length}}
             self.store.put(motion_id, meta_bytes, keys)
             # an offer that raises may have published already: its files stay until the store evicts them
             admitted, refused = self.offer(spec)  # stale when the turn moved while it generated
@@ -442,7 +434,7 @@ class Performer:
                 raise ServiceError("no_service")
             token = self.settings.token()
             self._ensure(self._generate_timeout(began, self.request_budget))
-            retarget = self._retarget_for(Path(self.package_root()), url, token)
+            retarget = self._retarget_for(self.package(), url, token)
             prompt, constraints = build(body["kind"], body["seconds"], body["geometry"], retarget.to_kimodo)
             stage = "generate"
             called = self.clock()
@@ -475,10 +467,7 @@ class Performer:
                 raise ServiceError("retarget_failed")
             meta_bytes, tracks_bytes = json.dumps(meta).encode(), json.dumps(tracks).encode()
             self.store.put(motion_id, meta_bytes, keys, tracks_bytes)
-            self._answer(body, {"ok": True, "motion": {
-                "id": motion_id, "meta_sha256": hashlib.sha256(meta_bytes).hexdigest(),
-                "keys_sha256": hashlib.sha256(keys).hexdigest(), "rig_sha256": retarget.rig_sha256,
-                "length_s": length, "tracks_sha256": hashlib.sha256(tracks_bytes).hexdigest()}})
+            self._answer(body, {"ok": True, "motion": {"id": motion_id, "package": retarget.rig_package, "length_s": length}})
         except Exception as error:  # the host plays the pack's clips for any failure
             reason = error.reason if isinstance(error, ServiceError) else f"{stage}_failed"
             self._answer(body, {"ok": False, "reason": EVENT_REASONS.get(reason, "failed")})
@@ -493,24 +482,12 @@ class Performer:
 
 # The last generated motions in memory, for GET /motions/<id>/meta, /keys and /tracks.
 KEPT = 16
-CHARACTER_ID = re.compile(r"[a-z0-9_]{1,64}")
-
-
-def package_key(root):
-    """(character id, SHA-256 of character.json) of the package at root, or None when it is unreadable."""
-    try:
-        raw = (Path(root) / "character.json").read_bytes()
-        character = json.loads(raw)["id"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    if not isinstance(character, str) or not CHARACTER_ID.fullmatch(character):
-        return None
-    return character, hashlib.sha256(raw).hexdigest()
 
 
 class TriedStore:
-    """The user's tried motions on disk: root/<character id>/<character.json sha256>/<motion id>/{meta.json, keys.bin},
-    index.json listing the last `kept` of that package version, oldest first. Another version sees none of them."""
+    """The user's tried motions on disk: root/<character id>/<package version>/<motion id>/{meta.json, keys.bin},
+    index.json listing the last `kept` of that package version, oldest first. Another version sees none of them.
+    package: (character id, version)."""
 
     def __init__(self, root, kept=KEPT):
         self.root, self.kept = Path(root), kept

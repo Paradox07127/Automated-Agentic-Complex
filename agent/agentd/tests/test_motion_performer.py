@@ -1,5 +1,4 @@
 """The generated motion backend: settings, the performer with a fake service and retarget, its routes and turns."""
-import hashlib
 import http.client
 import json
 from pathlib import Path
@@ -7,6 +6,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -34,7 +34,13 @@ def bound_prompt(server):
 UI, EVENTS = support.UI, "events-token"
 SERVICE_URL = "http://127.0.0.1:48830"  # --motion-url
 SERVICE = {"backend": "generated", "token": "service-secret"}
-PACKAGES = Path(__file__).resolve().parent / "fixtures" / "motion-catalog"  # <id>/runtime/characters/<id>/animation
+PACKAGES = Path(__file__).resolve().parent / "fixtures" / "motion-catalog"  # <id>/animation, a package root each
+
+
+def fixture_package(root, version="1.0.0"):
+    """A stand-in for the library Package of the directory root: what the performer reads of one."""
+    root = Path(root)
+    return SimpleNamespace(root=root, id=root.name, version=version, key=(root.name, version, root.name, None))
 
 
 
@@ -82,11 +88,11 @@ class FakeEnsurer:
 
 
 class FakeRetarget:
-    rig_sha256 = "c" * 64
     quality = {"removed_travel_m": 0.02, "toe_min_cm": 1.3, "hips_excursion_m": 0.05}
 
-    def __init__(self, package_root, cache_dir):
-        self.package_root, self.cache_dir, self.doc = package_root, cache_dir, None
+    def __init__(self, package, cache_dir):
+        self.package, self.cache_dir, self.doc = package, cache_dir, None
+        self.rig_package = f"{package.id}@{package.version}"
 
     def skeleton(self, doc):
         self.doc = doc
@@ -98,8 +104,7 @@ class FakeRetarget:
                                                  "kind": kind, "rate_hz": 30, "loop": False}
         return ({"schema": "metal-actor-clip-v1", "name": motion_id, "length": 3.0, "frame_rate": 30, "loop": False,
                  "curves": [], "curve_provenance": {"quality": dict(self.quality)},
-                 "keys": {"file": f"{motion_id}.keys", "sha256": hashlib.sha256(keys).hexdigest(),
-                          "byte_count": len(keys)}}, keys, tracks)
+                 "keys": {"file": f"{motion_id}.keys"}}, keys, tracks)
 
 
 class MotionCase(unittest.TestCase):
@@ -120,10 +125,10 @@ class MotionCase(unittest.TestCase):
 
     request = support.request
 
-    def performer(self, package_root=None, service_url=SERVICE_URL, ensurer=None, **client):
+    def performer(self, package=None, service_url=SERVICE_URL, ensurer=None, **client):
         self.client = FakeClient(self.clock, **client)
         self.server.motion = Performer(self.settings, self.server.registry.publish_event,
-                                       package_root or (lambda: self.state / "pkg"), self.state / "cache",
+                                       package or (lambda: fixture_package(self.state / "pkg")), self.state / "cache",
                                        offer=self.server.spatial.offer, trace=self.trace, client=self.client, retarget=FakeRetarget, clock=self.clock,
                                        service_url=service_url, ensurer=ensurer)
         return self.server.motion
@@ -162,15 +167,13 @@ class PerformerTest(MotionCase):
         self.assertEqual((behavior["type"], behavior["trigger"]["source"], behavior["turn_generation"],
                           behavior["trace_id"]), ("perform", "agent", 4, "trace-1"))
         motion = behavior["motion"]
-        self.assertEqual((motion["rig_sha256"], motion["length_s"]), ("c" * 64, 3.0))
+        self.assertEqual(motion, {"id": motion["id"], "package": "pkg@1.0.0", "length_s": 3.0})
         status, kind, meta = self.fetch(f"/motions/{motion['id']}/meta")
         self.assertEqual((status, kind), (200, "application/json"))
-        self.assertEqual(hashlib.sha256(meta).hexdigest(), motion["meta_sha256"])
         self.assertEqual(json.loads(meta)["name"], motion["id"])
         status, kind, keys = self.fetch(f"/motions/{motion['id']}/keys", token=UI)
         self.assertEqual((status, kind), (200, "application/octet-stream"))
-        self.assertEqual(hashlib.sha256(keys).hexdigest(), motion["keys_sha256"])
-        self.assertEqual(json.loads(meta)["keys"]["sha256"], motion["keys_sha256"])
+        self.assertEqual((json.loads(meta)["keys"], keys[:8]), ({"file": f"{motion['id']}.keys"}, b"EFKEY001"))
         self.assertEqual(self.fetch("/motions/gm-0000000000000000/keys")[::2], (404, b'{"error": "unknown_motion"}'))
         self.assertEqual(self.fetch(f"/motions/{motion['id']}/meta", token="hook-token")[0], 401)
         self.assertEqual(self.texts[0], {"prompt": "waves her right hand happily"})
@@ -307,7 +310,7 @@ class MatchTest(MotionCase):
         super().setUp()
         self.settings.update(SERVICE)
         self.root = PACKAGES / "aster"
-        self.performer(package_root=lambda: self.root)
+        self.performer(package=lambda: fixture_package(self.root))
 
     def test_a_named_game_gesture_is_published_as_an_action_without_the_service(self):
         before = time.time()
@@ -635,7 +638,7 @@ class GameGestureTurnTest(MotionCase):
     def setUp(self):
         super().setUp()
         self.server.character = "aster"
-        self.performer(package_root=lambda: PACKAGES / "aster")
+        self.performer(package=lambda: fixture_package(PACKAGES / "aster"))
 
     def say(self, reply):
         self.server.mouth = test_server.FakeMouth(reply)
@@ -709,7 +712,7 @@ class QualityAndConstraintTest(MotionCase):
 
         self.client = CapableClient(self.clock)
         self.server.motion = Performer(self.settings, self.server.registry.publish_event,
-                                       lambda: self.state / "pkg", self.state / "cache",
+                                       lambda: fixture_package(self.state / "pkg"), self.state / "cache",
                                        offer=self.server.spatial.offer, trace=self.trace,
                                        client=self.client, retarget=CapableRetarget, clock=self.clock,
                                        service_url=SERVICE_URL)

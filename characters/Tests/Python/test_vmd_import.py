@@ -11,7 +11,7 @@ import wave
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(CHARACTERS))
-from agentic_complex_build.import_vmd import checked_vmd,checked_morph_vmd,checked_pmd,encode_clip,prepare_music,ref
+from agentic_complex_build.import_vmd import checked_vmd,checked_morph_vmd,checked_pmd,encode_clip,prepare_music
 from agentic_complex_build.mmd.io import Vmd,BoneKey,MorphKey,write_vmd,write_pmd
 from agentic_complex_build.mmd.reference import build_pmd
 from agentic_complex_build.mmd.native_rig import NativeRig
@@ -20,7 +20,6 @@ from agentic_complex_build.mmd.retarget import VmdToNative
 from agentic_complex_build import secondary_fit,stance
 from agentic_complex_build.pose_family import Poses
 from agentic_complex_build.mmd.rig_math import DIGITS,Retarget,bone
-import native_bundle
 
 # The fixture rigs' node name of each humanoid bone and extras.twist name.
 LIMBS={'Shoulder':'Clavicle','UpperArm':'UpperArm','LowerArm':'Forearm','Hand':'Hand','UpperLeg':'Thigh','LowerLeg':'Calf','Foot':'Foot','Toes':'Toe0'}
@@ -146,18 +145,15 @@ class VmdImportTests(unittest.TestCase):
         doc=authored_rig()
         for build in [NativeRig,stance.Rig,Poses,secondary_fit.roles,secondary_fit.twist_rules]:
             with self.subTest(build.__qualname__),self.assertRaisesRegex(ValueError,'humanoid_map_missing'):build(doc)
-    def testMusicTrimPaddingAndNativeDependencyClosure(self):
+    def testMusicTrimAndPadding(self):
         source=self.root/'stereo.wav'
         with wave.open(str(source),'wb')as w:
             w.setparams((2,2,48000,0,'NONE','not compressed'));w.writeframes(struct.pack('<hh',800,-400)*4800)
         output=self.root/'animation/music/test.wav';report=prepare_music(source,output,.05,.1)
-        self.assertEqual(report['padded_frames'],2400)
+        self.assertEqual(report['padded_frames'],2400);self.assertEqual(report['source'],'stereo.wav')
         with wave.open(str(output),'rb')as w:
             self.assertEqual(w.getnframes(),4800);self.assertEqual(struct.unpack('<hh',w.readframes(1)),(800,-400))
             w.setpos(4799);self.assertEqual(w.readframes(1),bytes(4))
-        doc=dict(schema='endfield-motion-media/v1',tracks=[dict(audio=ref(output,self.root/'animation'))])
-        deps=list(native_bundle.references(doc,'motion_media'))
-        self.assertEqual(deps[0][1]['file'],'music/test.wav')
         with self.assertRaises(ValueError):prepare_music(source,output,float('nan'),.1)
     def testNegativeMusicStartLeadsWithSilence(self):
         source=self.root/'stereo.wav'

@@ -54,15 +54,17 @@ def sources_moved(before,after):
 
 
 def check_no_imported_appearance(catalog):
-    """Refuses a release library with a kind=imported appearance in any pack: a user's mod never ships."""
-    library=catalog.parent;found=[]
-    for row in json.loads(catalog.read_text(encoding='utf-8')).get('characters',[]):
-        definition=library/row['definition']['file'];render=json.loads(definition.read_text(encoding='utf-8'))['components'].get('render')
-        if render is None:continue
-        bundle=definition.parent/render['native_bundle']['file']
-        for character in json.loads(bundle.read_text(encoding='utf-8'))['characters']:
-            pack=json.loads((bundle.parent/character['presentation']['file']).read_text(encoding='utf-8'))
-            found+=[row['id']+'/'+a['id'] for a in pack.get('appearances',[]) if a.get('kind')=='imported']
+    """Refuses a release library whose catalog names a package with a user overlay (user/<id>/<version>/, where an import
+    writes) or a kind=imported appearance: a user's mod never ships."""
+    if str(ROOT/'agent/agentd') not in sys.path:sys.path.insert(0,str(ROOT/'agent/agentd'))
+    from character_library import Library,read_json
+    found=[]
+    for package in Library(catalog.parent,catalog.name).packages():
+        if package.has_overlay():found.append(package.id+': user overlay')
+        if not package.render_enabled:continue
+        bundle=package.resolve(package.native_ref).parent
+        pack=read_json(bundle/package.native_entry['presentation']['file'])
+        found+=[package.id+'/'+a['id'] for a in pack.get('appearances',[]) if a.get('kind')=='imported']
     if found:raise ValueError('release_contains_imported_appearance: '+', '.join(found))
 
 

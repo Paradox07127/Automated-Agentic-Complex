@@ -1,6 +1,4 @@
 """GET /characters/<id>/mod-settings: each appearance's settings from the installed pack's interaction/mod-settings.json."""
-from pathlib import PurePosixPath
-
 from character import pack_rows
 from character_library import PackageError, pack_row, read_json
 from route_registry import CHARACTER_MOD_SETTINGS_PATH
@@ -16,10 +14,9 @@ def read(package):
     table = dict(schema=SCHEMA, appearances={})
     if package.native_entry is None:  # a text-only package has no presentation document
         return None, table
-    presentation = PurePosixPath(package.native_ref["file"]).parent / package.native_entry["presentation"]["file"]
-    pack = read_json(package.resolve(dict(package.native_entry["presentation"], file=str(presentation))))
+    pack = read_json(package.resolve(package.native_entry["presentation"]))
     if pack_row(pack_rows.listed, pack, "interaction", "mod-settings.json"):
-        data = read_json(package.named(presentation.parent / "interaction", "mod-settings.json"))
+        data = read_json(package.named("interaction", "mod-settings.json"))
         table.update(schema=data["schema"], appearances={
             appearance: {"settings": [{k: s[k] for k in FIELDS if k in s} for s in entry["settings"]]}
             for appearance, entry in data["appearances"].items()})
@@ -40,5 +37,5 @@ def route(h, method, path):
     except PackageError as error:  # an installed file cannot be read
         h.json(409, {"error": str(error)})
         return True
-    h.json(200, dict(character=package.id, package_sha256=package.sha256, **table))
+    h.json(200, dict(character=package.id, package_key=package.key_text, **table))
     return True

@@ -64,7 +64,7 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 - `packages-built/<id>/`：导入后的角色包。
 - `library/current.json`：新库，含全部原角色；选中角色的包版本补丁号加 1，默认角色保留。包用 APFS 克隆复制，不改输入库。
 - `import-result.json`：数组，每个角色一项，每项是 `take.build_result(...)` 的结果，`created_at` 为 UTC 秒；可用 `take.check_result` 校验。
-- 加 `--export` 后还有 `<id>.endfield-character`。
+- 加 `--export` 后还有 `<id>.acchar`。
 
 失败时删掉整个输出目录。离线入口不写库索引 `motion-imports/<角色>/imports.json`；这一步只在 App 的 `motion_tool.py import` 里做。
 
@@ -125,7 +125,7 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
   --title '导入舞蹈' --output .local/cache/my-vmd-generation --export
 ```
 
-- 输出同 `import_motion`：`packages-built/<id>/`、`library/current.json`、`import-result.json`，加 `--export` 后还有各角色的 `.endfield-character`。导入的动作出现在角色现有的动作菜单里。
+- 输出同 `import_motion`：`packages-built/<id>/`、`library/current.json`、`import-result.json`，加 `--export` 后还有各角色的 `.acchar`。导入的动作出现在角色现有的动作菜单里。
 - `--source-model original.pmd` 用动作原模型的 PMD 骨架校准；省略时用项目自行编写的标准 MMD 控制骨架。原模型比例不同会影响重定向效果。角色骨架、rest scale、原有动作、网格、shader 和光照资产保留。
 - `--start 30 --duration 4` 只导入一段，起止量化到 30 fps。单段最多 360 秒，输入范围和求值内存都有上限；长文件可以分段导入。`--no-foot-ik` 关闭目标脚部修正。
 - 每次输出必须是新目录，不能在输入包或输入库里面。失败时清理本次的暂存目录。

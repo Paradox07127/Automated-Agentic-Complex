@@ -1,6 +1,6 @@
 // character.*, mmd.* and onboarding.* ops, over fakes of agentd and the tools.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,6 +15,7 @@ import { flushLogs } from '../src/main/log.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import type { ToolResult } from '../src/main/ops/context.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
+import { writeLibrary } from './character-package.ts';
 
 interface Fake {
   /** agentd's `GET /state` character; undefined: agentd does not answer. */
@@ -76,19 +77,15 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
   return (op: string, ...args: unknown[]) => handle(surface, { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
 }
 
-/** The size of `id`'s character.json in the fixture's library, its package's only file. */
-const bytes = (dir: string, id: string) => statSync(join(dir, 'library', id, 'character.json')).size;
+const SI = { id: 'si', version: '1.2.2', display: { name: { 'zh-Hans': '斯', en: 'Si' } }, components: { voice: { character: 'si', language: 'zh' } } };
+const CEDAR = { id: 'cedar', display: { name: { 'zh-Hans': '陈' } } };
+/** The size of `id`'s character.json in the fixture's library, its package's only entry. */
+const bytes = (id: string) => Buffer.byteLength(JSON.stringify(id === 'si' ? SI : CEDAR));
 
 function withDir(body: (dir: string, fake: Fake) => Promise<void>): () => Promise<void> {
   return async () => {
     const dir = mkdtempSync(join(tmpdir(), 'character-'));
-    mkdirSync(join(dir, 'library', 'si'), { recursive: true });
-    mkdirSync(join(dir, 'library', 'cedar'), { recursive: true });
-    writeFileSync(join(dir, 'library', 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1',
-      characters: [{ id: 'si', definition: { file: 'si/character.json' } }, { id: 'cedar', definition: { file: 'cedar/character.json' } }] }));
-    writeFileSync(join(dir, 'library', 'si', 'character.json'), JSON.stringify({ id: 'si', version: '1.2.2', display: { name: { 'zh-Hans': '斯', en: 'Si' } },
-      components: { voice: { character: 'si', language: 'zh' } } }));
-    writeFileSync(join(dir, 'library', 'cedar', 'character.json'), JSON.stringify({ id: 'cedar', display: { name: { 'zh-Hans': '陈' } } }));
+    writeLibrary(join(dir, 'library'), [{ id: 'si', entries: { 'character.json': SI } }, { id: 'cedar', entries: { 'character.json': CEDAR } }]);
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ python: '/usr/bin/python3', motion_playlist: { items: ['a'], loop: 'one', speed: 2 } }));
     const fake: Fake = { character: 'si', facts: [], writeStatus: 200, sent: [], tools: [], picked: null, restarts: 0, rosters: 0,
       heldAtState: [], avatarRestarts: 0, tool: () => ({ last: '{}', status: 0, stderr: '' }) };
@@ -125,24 +122,24 @@ test('character.list gives the current character the appearances and the worn ap
     hiddenLayers: ['bag'] };
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.list'), { ok: true, value: [
-    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, voice: true, stage: false, bytes: bytes(dir, 'si'),
+    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, voice: true, stage: false, bytes: bytes('si'),
       appearances: [{ id: 'default', name: '默认', desc: '常服', kind: 'outfit' }, { id: 'summer', name: '夏装', desc: '' }],
       layers: [{ id: 'coat', name: '外套', visible: true }, { id: 'bag', name: '包', visible: false }] },
-    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false, stage: false, bytes: bytes(dir, 'cedar') },
+    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false, stage: false, bytes: bytes('cedar') },
   ] });
   // While the renderer still shows another character its lists are not this one's.
   fake.avatar.currentCharacter = 'cedar';
   assert.deepEqual(((await call('character.list')) as { value: Record<string, unknown>[] }).value[0],
-    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true, stage: false, bytes: bytes(dir, 'si') });
+    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true, stage: false, bytes: bytes('si') });
 }));
 
 test('a package imported into a library agentd runs without a character restarts agentd and the renderer', withDir(async (dir, fake) => {
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: false, reason: 'cancelled' } });
-  fake.picked = '/pkg/si.endfield-character';
+  fake.picked = '/pkg/si.acchar';
   fake.character = null;
   assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: true } });
-  assert.deepEqual(fake.tools.at(-1), ['character_tool.py', 'install', '/pkg/si.endfield-character', '--library', join(dir, 'library')]);
+  assert.deepEqual(fake.tools.at(-1), ['character_tool.py', 'install', '/pkg/si.acchar', '--library', join(dir, 'library')]);
   assert.equal(fake.restarts, 1);
   assert.equal(fake.avatarRestarts, 1, 'the renderer starts again too, on the new roster (restartChildren)');
   fake.character = 'si';
@@ -150,14 +147,9 @@ test('a package imported into a library agentd runs without a character restarts
   assert.equal(fake.restarts, 1, 'agentd has a character');
   assert.equal(fake.avatarRestarts, 1);
   assert.equal(fake.rosters, 2, 'each import that succeeded refreshes the roster the renderer launches from');
-  // Windows's file panel picks a package folder by its character.json.
-  fake.picked = join('/pkg', 'si', 'character.json');
-  assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: true } });
-  assert.equal(fake.tools.at(-1)![2], join('/pkg', 'si'));
-  assert.equal(fake.rosters, 3);
   fake.tool = () => ({ last: '', status: 2, stderr: 'bad package' });
   assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: false, reason: 'internal_error', detail: 'bad package' } });
-  assert.equal(fake.rosters, 3);
+  assert.equal(fake.rosters, 2);
 }));
 
 test('motion ops check ids and titles, run motion_tool on the current character and pass on its failures', withDir(async (dir, fake) => {

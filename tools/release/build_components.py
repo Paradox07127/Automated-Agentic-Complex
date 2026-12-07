@@ -11,11 +11,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
-from character_library import Library, Package, json_bytes, skip_file_manager_files
+from character_library import SUFFIX, Library, write_package
 from resource_store import digest
 import component_manifest
 import local_paths
-import pool_codec
 from harness_runtime import LAYOUT, copy_python_site, python_pins, validate_runtime
 from release import check_no_imported_appearance
 from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES
@@ -233,42 +232,23 @@ def stage_runtime_python_windows(stage, *, python, prepared_site, pins):
     return dict(id='runtime.python', version=version, entrypoints={'python': 'python.exe'}, provides={}, requires={})
 
 
-def stage_character(package, target, platform):
-    """Copy package to target. A macOS payload leaves out the Vulkan frame table and its blobs, which only the Windows
-    renderer reads, and stores its pool files compressed where that is smaller: its native bundle differs from the
-    library's. A Windows payload leaves out the Metal program artifacts and keeps their manifests."""
-    shutil.copytree(package.root, target, ignore=skip_file_manager_files)
-    if not package.render_enabled: return
-    prefix = target / PurePosixPath(package.native_ref['file']).parent
-    if platform == 'windows-x64':
-        for field in ('library', 'library_ssaa1'):
-            if field not in package.native_entry: continue
-            manifest = prefix / package.native_entry[field]['file']
-            for program in json.loads(manifest.read_bytes())['programs']:
-                for kind in ('library', 'msl', 'air', 'reflection'):
-                    # library and library_ssaa1 share artifacts.
-                    if program.get(kind): (manifest.parent / program[kind]['file']).unlink(missing_ok=True)
-        return
-    if 'vulkan_frame' in package.native_entry:
-        shutil.rmtree(prefix / PurePosixPath(package.native_entry['vulkan_frame']['file']).parent)
-        native = dict(package.native, characters=[{key: value for key, value in package.native_entry.items() if key != 'vulkan_frame'}])
-        (target / package.native_ref['file']).write_bytes(json_bytes(native))
-    compress_pool(target)
+def stage_character(package, target):
+    """The payload of package's characters.<id> component in the new directory target: one package file,
+    <id>-<version>.acchar, at its root; the installed file, or a new one of its merged entries when it has an overlay.
+    The same file serves every platform."""
+    target.mkdir(parents=True)
+    output = target / f'{package.id}-{package.version}{SUFFIX}'
+    if package.has_overlay(): write_package(package, output)
+    else: shutil.copyfile(package.path, output)
+    return output
 
 
-def compress_pool(target):
-    """Replace each file of the pool of the package at target (Files/ beside its source manifest) by its pool_codec container
-    where that is smaller; return the files replaced. A file that already starts with the container's magic stays as it is."""
-    package = Package(target)
-    pool = target / PurePosixPath(package.native_ref['file']).parent / PurePosixPath(package.native_entry['source']['file']).parent / 'Files'
-    stored = 0
-    for path in sorted(pool.glob("*")):
-        data = path.read_bytes()
-        if data.startswith(pool_codec.MAGIC): continue
-        container = pool_codec.encode(data)
-        if container is None: continue
-        path.write_bytes(container); stored += 1
-    return stored
+def payload_package(payload):
+    """The package file of a characters.<id> payload: the one .acchar at its root, as app/electron/src/main/packaged.ts
+    takes it."""
+    found = [path for path in Path(payload).iterdir() if path.name.endswith(SUFFIX)]
+    if len(found) != 1: raise ValueError(f'character_payload_not_one_package: {payload}: {len(found)} package files')
+    return found[0]
 
 
 def stage_fbx_tool(fbx_tool, service, name='fbx-motion'):
@@ -417,7 +397,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, librar
                            provides={}, requires={}))
     for package in packages:
         id = 'characters.' + package.id
-        stage_character(package, stage / id / 'payload', platform)
+        stage_character(package, stage / id / 'payload')
         components.append(dict(id=id, version=package.version, entrypoints={}, provides={}, requires={}))
     return components
 

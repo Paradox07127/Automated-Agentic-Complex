@@ -24,7 +24,7 @@ class ProfileRouteTest(BindingCase):
     def install(self, build, cid):
         source, library = self.state_dir / ("source-" + cid), self.state_dir / "library"
         build(source, cid)
-        Library(library).install(source)
+        Library(library).install(support.pack(source))
         self.server.characters = Repository(library / "current.json")
 
     def test_the_fields_and_records_of_the_package(self):

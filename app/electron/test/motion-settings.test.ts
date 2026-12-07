@@ -57,15 +57,18 @@ test('overrides: config.json motion_overrides keeps one set per character; other
   assert.equal(overridesEmpty(loadOverrides(stored, 'si')!), false);
 });
 
-const PROPOSAL = { schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_sha256: 'ab'.repeat(32),
+const PROPOSAL = { schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: 'si@1.2.42#0',
   edits: [{ op: 'set', clip: 'a', next: null, exit: 'b', hold: 0 }, { op: 'replace', chain: 'c', index: 1, clip: 'd' },
     { op: 'insert', chain: 'c', index: 2, clip: 'e' }, { op: 'blend', clip: 'a', seconds: 2 }] };
 
-test('chain proposal: exactly its four keys, the v1 schema, a lowercase sha256 and one or more edits', () => {
+test('chain proposal: exactly its four keys, the v1 schema, a package key of 1–200 bytes and one or more edits', () => {
   assert.equal(chainProposal(PROPOSAL), PROPOSAL);
   assert.equal(chainProposal({ ...PROPOSAL, schema: 'v2' }), null);
   assert.equal(chainProposal({ ...PROPOSAL, character: 'x'.repeat(65) }), null);
-  assert.equal(chainProposal({ ...PROPOSAL, package_sha256: 'AB'.repeat(32) }), null);
+  assert.equal(chainProposal({ ...PROPOSAL, package_key: '' }), null);
+  assert.equal(chainProposal({ ...PROPOSAL, package_key: 'x'.repeat(201) }), null);
+  assert.notEqual(chainProposal({ ...PROPOSAL, package_key: 'x'.repeat(200) }), null);
+  assert.equal(chainProposal({ ...PROPOSAL, package_key: 42 }), null);
   assert.equal(chainProposal({ ...PROPOSAL, edits: [] }), null);
   assert.equal(chainProposal({ ...PROPOSAL, note: '' }), null);
 });

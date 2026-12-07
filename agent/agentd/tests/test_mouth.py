@@ -6,15 +6,16 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import support  # noqa: E402,F401
 from brain import characters  # noqa: E402
 from brain.provider import SECTIONS, Mouth, render_persona  # noqa: E402
 
-PERSONA = characters.card_path(characters.default())
+PERSONA = characters.card_file(characters.default())
 
 
 class MouthTest(unittest.TestCase):
     def test_card_renders_every_section_with_tagged_examples(self):
-        mouth = Mouth(lore_path=False)
+        mouth = Mouth(lore=False)
         text = render_persona(mouth.card)
         for tag in SECTIONS:
             self.assertIn(f"<{tag}>", text)
@@ -27,7 +28,7 @@ class MouthTest(unittest.TestCase):
             path = Path(tmp) / "card.json"
             path.write_text(json.dumps(card, ensure_ascii=False), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "canon"):
-                Mouth(persona_path=path)
+                Mouth(persona=path)
 
     def test_familiarity_rules_are_optional_and_follow_the_relationship(self):
         card = json.loads(PERSONA.read_text(encoding="utf-8"))
@@ -39,7 +40,7 @@ class MouthTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "card.json"
             path.write_text(json.dumps(card, ensure_ascii=False), encoding="utf-8")
-            Mouth(persona_path=path, lore_path=False)
+            Mouth(persona=path, lore=False)
 
 
 if __name__ == "__main__":

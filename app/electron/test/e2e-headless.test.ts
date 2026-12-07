@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { request } from 'node:http';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -46,9 +46,9 @@ const E2E_PORT = await e2ePort();
 const MOCK_RENDERER = 'mock_host.py runs as the renderer through a #!/bin/sh wrapper and connects to the Unix socket, both macOS only';
 /** The Windows renderer and a frame package for it, from the gate (electron-e2e-win); the scenario that uses them says why it skips. */
 const EFW = process.env.AAC_EFW ? resolve(process.env.AAC_EFW) : '';
-const EFW_PACKAGE = process.env.AAC_EFW_PACKAGE ? resolve(process.env.AAC_EFW_PACKAGE) : '';
+const EFW_CATALOG = process.env.AAC_EFW_CATALOG ? resolve(process.env.AAC_EFW_CATALOG) : '';
 const REAL_EFW = !existsSync(EFW) ? `no efw.exe at AAC_EFW (${EFW || 'unset'}); private\\renderer\\windows\\run.bat builds it`
-  : !existsSync(join(EFW_PACKAGE, 'vulkan', 'frame.bin')) ? `no vulkan/frame.bin in the character directory at AAC_EFW_PACKAGE (${EFW_PACKAGE || 'unset'})` : false;
+  : !existsSync(EFW_CATALOG) ? `no v2 library current.json at AAC_EFW_CATALOG (${EFW_CATALOG || 'unset'})` : false;
 /** A character library whose default character's bundle entry has `vulkan_frame`, from the gate (electron-e2e-win). */
 const EFW_LIBRARY = process.env.AAC_EFW_LIBRARY ? resolve(process.env.AAC_EFW_LIBRARY) : '';
 const REAL_EFW_LIBRARY = !existsSync(EFW) ? `no efw.exe at AAC_EFW (${EFW || 'unset'}); private\\renderer\\windows\\run.bat builds it`
@@ -473,11 +473,11 @@ if (process.platform === 'win32') test('Windows: the real efw.exe (offscreen) st
   { skip: SKIP || REAL_EFW, timeout: 120_000 }, async () => {
     const dir = mkdtempSync(join(tmpdir(), 'efw-')), support = join(dir, 'support');
     mkdirSync(support);
-    // The package's directory is named after its character, as renderer-win-host passes it.
-    const character = basename(EFW_PACKAGE);
+    // The library's default character; the supervisor adds --agentic-complex-character.
+    const character = (JSON.parse(readFileSync(EFW_CATALOG, 'utf8')) as { default_character: string }).default_character;
     const configPath = join(dir, 'config.json');
     writeFileSync(configPath, JSON.stringify({
-      characters: [{ id: character, name: character, avatar_app: dirname(EFW), avatar_args: ['--package', EFW_PACKAGE, '--offscreen'] }],
+      characters: [{ id: character, name: character, avatar_app: dirname(EFW), avatar_args: ['--character-catalog', EFW_CATALOG, '--offscreen'] }],
       avatar_executable: EFW, agentd_dir: dir, python: process.execPath, agentd_port: 1, support_dir: support,
       agentd_state_dir: join(dir, 'state') }));
     const config = loadConfig(configPath);
@@ -520,10 +520,6 @@ if (process.platform === 'win32') test('Windows: from character_catalog alone th
       python: process.execPath, agentd_port: 1, support_dir: support, agentd_state_dir: join(dir, 'state') }));
     const config = loadConfig(configPath);
     const character = config.character;
-    // The character library's layout: packages/<id>/<sha>/character.json, its character directory runtime/characters/<id>.
-    const entry = (JSON.parse(readFileSync(EFW_LIBRARY, 'utf8')) as { characters: { id: string; definition: { file: string } }[] })
-      .characters.find((c) => c.id === character)!;
-    const expected = join(dirname(EFW_LIBRARY), dirname(entry.definition.file), 'runtime', 'characters', character);
     const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { version: 'e2e' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: (line) => writeFileSync(join(dir, 'hostlink.log'), `${line}\n`, { flag: 'a' }) });
     const states: string[] = [];
@@ -539,8 +535,8 @@ if (process.platform === 'win32') test('Windows: from character_catalog alone th
       const command = execFileSync('powershell.exe', ['-NoProfile', '-Command',
         `(Get-CimInstance Win32_Process -Filter "ProcessId=${renderer.pid}").CommandLine`], { encoding: 'utf8' }).trim();
       t.diagnostic(`efw command line: ${command}`);
-      assert.ok(command.includes(`--package ${expected}`), command);
-      assert.ok(!command.includes('--character-catalog'), command);
+      assert.ok(command.includes(`--character-catalog ${EFW_LIBRARY}`), command);
+      assert.ok(!command.includes('--package'), command);
       assert.equal(link.hello?.pid, renderer.pid);
       assert.equal(link.hello?.character, character);
       assert.equal(link.lastPipeline?.renderer, 'vulkan');
@@ -720,11 +716,9 @@ if (process.platform === 'win32') for (const restartOnly of [false, true]) test(
     writeFileSync(shellConfig, JSON.stringify({ ...JSON.parse(readFileSync(stack.configPath, 'utf8')) as Record<string, unknown>,
       character_catalog: SWITCH_LIBRARY, avatar_app: dirname(EFW) }));
     const config = loadConfig(shellConfig);
-    // The character library's layout: packages/<id>/<sha>/character.json, its character directory runtime/characters/<id>.
-    const entries = (JSON.parse(readFileSync(SWITCH_LIBRARY, 'utf8')) as { characters: { id: string; definition: { file: string } }[] }).characters;
+    const entries = (JSON.parse(readFileSync(SWITCH_LIBRARY, 'utf8')) as { characters: { id: string }[] }).characters;
     const first = config.character;
     const second = entries.find((c) => c.id !== first)!.id;
-    const directory = (id: string) => join(dirname(SWITCH_LIBRARY), dirname(entries.find((c) => c.id === id)!.definition.file), 'runtime', 'characters', id);
     const log = (line: string) => writeFileSync(join(stack.dir, 'hostlink.log'), `${line}\n`, { flag: 'a' });
     const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { version: 'e2e' },
       fps: () => ({ userFps: 60, batteryLow: true }), log });
@@ -763,11 +757,11 @@ if (process.platform === 'win32') for (const restartOnly of [false, true]) test(
         t.diagnostic(`efw command line after ${from} -> ${to}: ${command}`);
         if (restartOnly) {
           assert.notEqual(renderer.pid, before);
-          assert.ok(command.includes(`--package ${directory(to)}`), command);
+          assert.ok(command.includes(`--character-catalog ${SWITCH_LIBRARY}`), command);
           assert.equal(link.hello?.character, to);
         } else {
           assert.equal(renderer.pid, before, `${states}\n${avatarLog()}`);
-          assert.ok(command.includes(`--package-of ${to}=${directory(to)}`), command);
+          assert.ok(command.includes(`--character-catalog ${SWITCH_LIBRARY}`) && !command.includes('--package'), command);
           assert.equal(link.currentCharacter, to);
         }
         assert.equal(link.hello?.pid, renderer.pid);

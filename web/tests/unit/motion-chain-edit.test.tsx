@@ -13,7 +13,7 @@ import { indexGraph } from '../../src/pages/character/motions/chainPath';
 import type { MotionGraph } from '../../src/pages/character/motions/graph';
 import { click, detail, FIDGET, IDLE, mount, openChain, PAT, PONDER, PONDER_END, PONDER_LOOP, RELAX, THINK, TO_RELAX, WAVE } from './chainPage';
 
-const SHA = 'ab'.repeat(32);
+const KEY = 'si@1.2.42#0';
 
 /** 17 key bones stacked 10 cm apart and moved `dx` cm sideways: two such poses are |dx₁ − dx₂| cm apart. */
 const pose = (dx: number) => Array.from({ length: 17 }, (_, i) => [dx, i * 10, 0]);
@@ -45,7 +45,7 @@ async function edit(key: string) {
 }
 
 beforeEach(() => {
-  Object.assign(MOTION_GRAPH, { poses: POSES, package_sha256: SHA });
+  Object.assign(MOTION_GRAPH, { poses: POSES, package_key: KEY });
   bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   toast = vi.fn<Toast>();
@@ -54,7 +54,7 @@ afterEach(() => {
   cleanup();
   const g = MOTION_GRAPH as Record<string, unknown>;
   delete g.poses;
-  g.package_sha256 = 'a'.repeat(64);
+  g.package_key = 'si@1.0.0#0';
   delete window.agenticComplex;
   vi.restoreAllMocks();
 });
@@ -126,7 +126,7 @@ describe('编辑结构', () => {
     expect(check).toHaveBeenLastCalledWith({
       schema: 'endfield-motion-chain-proposal/v1',
       character: 'si',
-      package_sha256: SHA,
+      package_key: KEY,
       edits: [
         { op: 'set', clip: PONDER_LOOP, hold: 3 },
         { op: 'insert', chain: PONDER, index: 1, clip: FIDGET },
@@ -172,7 +172,7 @@ describe('编辑结构', () => {
     expect(apply).toHaveBeenLastCalledWith({
       schema: 'endfield-motion-chain-proposal/v1',
       character: 'si',
-      package_sha256: SHA,
+      package_key: KEY,
       edits: [{ op: 'replace', chain: PONDER, index: 2, clip: FIDGET }],
     });
     expect(toast).toHaveBeenLastCalledWith('已应用到角色包（版本 1.2.43）');
@@ -214,7 +214,7 @@ describe('编辑结构', () => {
     // A motion import rebuilt the pack.
     request.mockImplementation(async (method, path, body) => {
       const r = await real(method, path, body);
-      return String(path).endsWith('/motion-graph') ? ({ ...r, body: { ...(r.body as object), package_sha256: 'cd'.repeat(32) } } as typeof r) : r;
+      return String(path).endsWith('/motion-graph') ? ({ ...r, body: { ...(r.body as object), package_key: 'si@1.2.42#1733550000000000000' } } as typeof r) : r;
     });
     await act(async () => {
       focusManager.setFocused(false);
@@ -246,7 +246,7 @@ describe('编辑结构', () => {
   });
 
   it('greys out 检查 and 应用 when the graph does not name the pack it was read from', async () => {
-    delete (MOTION_GRAPH as Record<string, unknown>).package_sha256;
+    delete (MOTION_GRAPH as Record<string, unknown>).package_key;
     await edit(PONDER);
     await click(within(cand(FIDGET)).getByRole('button', { name: '替换' }));
     expect((within(band()).getByRole('button', { name: '检查' }) as HTMLButtonElement).disabled).toBe(true);

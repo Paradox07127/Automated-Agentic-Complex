@@ -37,7 +37,7 @@
     "noPlay": "当前版本暂不支持于桌面播放",
     "noSequence": "当前版本渲染器暂不支持预览动作链",
     "noLive": "实时预览未开启",
-    "noSha": "无法获取当前角色包版本校验值，无法检查或应用",
+    "noPackageKey": "无法读取当前角色包的版本，无法检查或应用",
     "groupsFail": {
       "not_current": "非当前加载角色",
       "motion_graph_missing": "该角色包未包含动作图"

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Compile a VMD onto an existing character's native rig and emit a validated package.
+"""Compile a VMD onto an existing character's native rig and write the entries it adds or changes into the character's overlay
+stage (package_copy.overlay_stage).
 
-The output creates a NEW offline generation, never mutates the
-input library or an installed package. The ordinary character installer consumes
-the output; replacing an existing ID is performed offline, not during a live character switch.
+The command line writes a NEW offline library generation with those overlays, never mutating the input library or a package
+file; replacing an existing ID is performed offline, not during a live character switch.
 """
 from pathlib import Path
 import argparse
@@ -19,10 +19,8 @@ import wave
 
 from character import pack_rows
 from character_library import Package, Library, read_json, write_json, need, export_package
-import native_bundle
-from resource_store import digest
-from .common import canonical_json, clip_name, new_clip_name, reference as ref, sha256_bytes
-from .package_copy import finish, local_change, new_output, publish_generation, staged
+from .common import clip_name
+from .package_copy import overlay_stage, publish_generation, slug, unique
 from .stance import stances
 from .motion_import.edit import write_document
 from .motion_import.take import MAX_SECONDS, VMD_SCHEMA
@@ -201,27 +199,30 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
     return metadata, bytes(keys)
 
 
-def append_clip(root, manifest_path, rig_doc, name, q, t, sample_rate, provenance, tangent_mode='linear'):
+def append_clip(package, stage, archive_name, rig_doc, name, q, t, sample_rate, provenance, tangent_mode='linear'):
+    """Write clip name's keys, oracle and document beside the clips of the actor archive archive_name into stage, and the
+    archive listing it; returns the clip document."""
     import numpy as np
-    archive = read_json(manifest_path)
+    archive = read_json(package.root/archive_name)
     need(name not in {c['name'] for c in archive['clips']}, 'motion_already_imported')
-    base = manifest_path.parent; clips = base/'clips'; new_clip_name(clips, name)
+    clips = archive_name.rpartition('/')[0]+'/clips'; folder = package.root/clips; folded = clip_name(name).casefold()
+    need(not folder.is_dir() or all(p.name.rpartition('.')[0].casefold() != folded for p in folder.iterdir()), 'clip_name_collision:'+name)
     metadata, keys = encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode=tangent_mode)
     frames, nodes = q.shape[:2]; times = np.arange(frames)/sample_rate
-    kp = clips/(name+'.keys'); kp.parent.mkdir(exist_ok=True); kp.write_bytes(keys)
+    out = stage/clips; out.mkdir(parents=True, exist_ok=True)
+    (out/(name+'.keys')).write_bytes(keys)
     oracle = bytearray(b'EFPOSE01'); samples=[]
     for frame in sorted({0, frames//2, frames-1}):
         offset = len(oracle)
         for i, node in enumerate(rig_doc['nodes']):
             oracle.extend(struct.pack('<10f', *t[frame,i], *q[frame,i], *node['scale']))
         samples.append(dict(time=float(times[frame]), offset=offset, node_count=nodes, stride=40))
-    op = clips/(name+'.oracle'); op.write_bytes(oracle)
-    metadata = dict(metadata, keys=ref(kp,base), oracle=ref(op,base), samples=samples, independent_game_oracle=False)
-    mp = clips/(name+'.json'); write_json(mp, metadata)
-    archive['clips'].append(dict(ref(mp,base), name=name, length=metadata['length'], loop=False, curve_count=len(metadata['curves'])))
-    source = provenance.get('vmd_sha256') or provenance.get('npz_sha256') or provenance['source_sha256']
-    archive['source_bundle_sha256'] = sha256_bytes((archive['source_bundle_sha256']+source).encode())
-    write_json(manifest_path, archive)
+    (out/(name+'.oracle')).write_bytes(oracle)
+    metadata = dict(metadata, keys=dict(file=f'{clips}/{name}.keys'), oracle=dict(file=f'{clips}/{name}.oracle'), samples=samples,
+                    independent_game_oracle=False)
+    write_json(out/(name+'.json'), metadata)
+    archive['clips'].append(dict(file=f'{clips}/{name}.json', name=name, length=metadata['length'], loop=False, curve_count=len(metadata['curves'])))
+    write_json(stage/archive_name, archive)
     return metadata
 
 
@@ -365,14 +366,24 @@ def prepare_music(source, output, start, duration):
         output.parent.mkdir(parents=True,exist_ok=True)
         with wave.open(str(output),'wb') as audio:
             audio.setparams((2,2,48000,0,'NONE','not compressed')); audio.writeframes(raw)
-    return dict(source_sha256=digest(source), source_start_seconds=start, padded_frames=missing, frames=frames, sample_rate=48000)
+    return dict(source=source.name, source_start_seconds=start, padded_frames=missing, frames=frames, sample_rate=48000)
 
 
-def import_motion(package_path, vmd_path, output, source_model=None, duration=None, start=0,
+def taken_names(package):
+    """Every clip name and action id of package, casefolded: a new import's names are none of them."""
+    names = {c['name'] for c in read_json(package.resolve(package.native_entry['actor_archive']))['clips']}
+    for section in ('animation', 'interaction'):
+        path = package.root/section/'actions.json'
+        if path.is_file(): names |= {row['id'] for row in read_json(path)['actions']}
+    return {name.casefold() for name in names}
+
+
+def import_motion(package, vmd_path, stage, source_model=None, duration=None, start=0,
                   title=None, bgm=None, bgm_start=None, foot_ik=True, face=True, camera=None, progress=None,
                   source_fps=None, morph_vmd=None, morph_fps=30.0, sample_rate=30, preroll=0.0, tangent_mode='pchip', identity=None):
-    """progress(stage, fraction) is told the stages sample, retarget and write, each from 0 to 1. identity, when given, names the
-    clip and action in place of the hash of the inputs."""
+    """Write the VMD's clip into stage, the overlay package reads (package_copy.overlay_stage). progress(stage, fraction) is told
+    the stages sample, retarget and write, each from 0 to 1. identity names the clip imported_vmd_<identity>, the action
+    mmd_<identity> and its report and music; without it, the VMD's file name made a slug, -2, -3 ... when package has those names."""
     import numpy as np
     from .mmd.io import last_frame, detect_source_fps
     from .mmd.skeleton import MmdSkeleton, add_semi_standard_bones
@@ -383,7 +394,7 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
     if identity is not None:clip_name('imported_vmd_'+identity)
     progress = progress or (lambda stage, fraction: None)
     progress('sample', 0)
-    package = Package(package_path); output = new_output(package, output)
+    stage = Path(stage)
     need(math.isfinite(start) and start >= 0, 'invalid_motion_start')
     need(isinstance(sample_rate, (int, float)) and not isinstance(sample_rate, bool) and 15 <= sample_rate <= 120, 'invalid_sample_rate')
     sample_rate = int(round(sample_rate))
@@ -408,23 +419,18 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
     start=first_src/src_fps; seconds=(count-1)/sample_rate
     frame_times=first_src + np.arange(count, dtype=float)*(src_fps/sample_rate)
     if source_model:
-        model=checked_pmd(source_model); model_source=digest(source_model)
+        model=checked_pmd(source_model); model_source=Path(source_model).name
     else: model=build_pmd(); model_source='authored-standard-control-reference-v1'
     need(len(model.bones)<=4096 and len({b.name for b in model.bones})==len(model.bones), 'invalid_source_bones')
     model=add_semi_standard_bones(model); sk=MmdSkeleton(model)
     need(count*sk.B<=4_000_000,'source_evaluation_budget')
     ev=sk.evaluate_vmd(vmd, frame_times=frame_times)
     progress('sample', 1); progress('retarget', 0)
-    extra_identity = {}
-    if source_fps is not None: extra_identity['source_fps'] = src_fps
-    if sample_rate != 30: extra_identity['sample_rate'] = sample_rate
-    if morph_vmd: extra_identity.update(morph_vmd=digest(morph_vmd), morph_fps=float(morph_fps))
-    if preroll > 0: extra_identity['preroll'] = float(preroll)
-    if identity is None:identity=sha256_bytes(canonical_json(dict(vmd=digest(vmd_path),model=model_source,start=start,duration=seconds,
-        foot_ik=foot_ik,bgm=digest(bgm) if bgm else None,bgm_start=bgm_start,
-        **(dict(camera=digest(camera)) if camera else {}), **extra_identity)))[:16]
+    if identity is None:
+        taken=taken_names(package)
+        identity=unique(slug(Path(vmd_path).stem,'vmd'),lambda s:('imported_vmd_'+s).casefold() in taken or ('mmd_'+s).casefold() in taken)
     name='imported_vmd_'+identity; action='mmd_'+identity
-    rig_doc,rig_sha=package_rig(package); rig=NativeRig(rig_doc,package_humanoid(package))
+    rig_doc,rig_package=package_rig(package); rig=NativeRig(rig_doc,package_humanoid(package))
     conv=VmdToNative(rig,Retarget,sk); bake=conv.bake(ev,foot_ik=foot_ik,progress=lambda fraction:progress('retarget',fraction))
     q,t=rig.unity_pose(bake['Q'],bake['T'])
     preroll_frames=round(preroll*sample_rate)
@@ -463,8 +469,8 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
         q=np.concatenate([pre_q,q],axis=0)
         t=np.concatenate([pre_t,t],axis=0)
     total_frames=q.shape[0]; total_seconds=(total_frames-1)/sample_rate
-    provenance=dict(vmd_sha256=digest(vmd_path),source_model=model_source,source_start_seconds=start,foot_ik=foot_ik,
-                    target_rig_sha256=rig_sha,coordinate_boundary='MMD mirrorZ -> calibrated RH -> Unity mirrorX',
+    provenance=dict(vmd=Path(vmd_path).name,source_model=model_source,source_start_seconds=start,foot_ik=foot_ik,
+                    rig_package=rig_package,coordinate_boundary='MMD mirrorZ -> calibrated RH -> Unity mirrorX',
                     **({'source_fps': src_fps} if source_fps is not None else {}),
                     **({'preroll_seconds': preroll_seconds} if preroll_frames > 0 else {}))
     clip=dict(name=name,action=action,title=title or Path(vmd_path).stem,trigger='导入 VMD · 手动播放',q=q,t=t,provenance=provenance,
@@ -502,10 +508,10 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
             blink=any(slots.get(x) in ('blink','blink_l','blink_r') for x in mapped)
             clip['face']=dict(document=morph.clip_document(clip['title'],total_seconds,curves,blink,fps=sample_rate,tangent_mode=tangent_mode,time_offset=preroll_seconds),
                               mapped=mapped,unmapped=unmapped,controls=len(curves),keys=sum(map(len,curves.values())),tolerance=tolerance)
-    def report(installed,rig_unchanged):
+    def report(installed):
         [(metadata,music_info)]=installed
         doc=dict(schema=VMD_SCHEMA,character=package.id,action=action,clip=name,frames=total_frames,duration=metadata['length'],target_nodes=rig.N,
-            provenance=provenance,coverage=coverage(conv,vmd),bgm=music_info,original_rig_unchanged=rig_unchanged,
+            provenance=provenance,coverage=coverage(conv,vmd),bgm=music_info,
             scope='retargeted body/fingers; source morph/camera/light/physics are not applied')
         # Without a face clip the report keeps its earlier bytes.
         if 'face' in clip:
@@ -517,27 +523,26 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
         if warnings:doc.update(face=None,warnings=warnings)
         # The camera track is stored for the host, which does not play it (scope: source camera is not applied).
         if camera_vmd:doc.update(camera=dict(keys=len(camera_vmd.cameras),frames=count,cuts=clip['camera']['cuts'],
-            file='animation/camera/'+name+'.json',source_sha256=digest(camera),perspective=all(clip['camera']['perspective']),
+            file='animation/camera/'+name+'.json',source=Path(camera).name,perspective=all(clip['camera']['perspective']),
             coordinate_boundary=provenance['coordinate_boundary'],applied=False))
         return doc
     progress('write', 0)
-    document=install_clips(package,output,[clip],'vmd-'+identity,report)
+    document=install_clips(package,stage,[clip],'vmd-'+identity,report)
     progress('write', 1)
     return document
 
 
 def package_rig(package):
-    """The package's native rig document and the SHA-256 its actor archive records for it."""
-    native=read_json(package.root/package.native_ref['file']); entry=native['characters'][0]
-    archive_path=package.root/Path(package.native_ref['file']).parent/entry['actor_archive']['file']; archive=read_json(archive_path)
-    return read_json(archive_path.parent/archive['rig']['file']),archive['rig']['sha256']
+    """The package's native rig document and its identity, <id>@<version> of the package, which generated clips carry to the
+    renderers."""
+    archive=read_json(package.resolve(package.native_entry['actor_archive']))
+    return read_json(package.resolve(archive['rig'])),f'{package.id}@{package.version}'
 
 
 def package_face(package):
     """(face controls, emotion map, morph map or None, blink or None) from the package's animation folder; None without
     the first two. blink is {control: its peak in the palette contract's blink curves}, the value with the eyes closed."""
-    native=read_json(package.root/package.native_ref['file'])
-    animation=package.root/Path(package.native_ref['file']).parent/Path(native['characters'][0]['presentation']['file']).parent/'animation'
+    animation=package.root/'animation'
     controls,emotion,override,palette=(animation/x for x in ['original-face-controls.json','emotion-lipsync.json','mmd-morph-map.json','palette-contract.json'])
     if not (controls.is_file() and emotion.is_file()):return None
     face_controls=read_json(controls)
@@ -546,76 +551,69 @@ def package_face(package):
     return face_controls,read_json(emotion),read_json(override) if override.is_file() else None,blink
 
 
-def install_clips(package,output,clips,report_name,report):
-    """Clone the package to the NEW directory output and add each clip to its archive, palette and action menu.
+def install_clips(package,stage,clips,report_name,report):
+    """Write into stage, the overlay package reads (package_copy.overlay_stage), each clip added to package's archive, palette
+    and action menu, and provenance/<report_name>.json, the document report(installed) returns, installed being each clip's
+    (metadata, music info); returns that document.
 
     A clip holds name, action, title, trigger, q/t in Unity coordinates (F×N×4, F×N×3), the curve provenance and
-    bgm (None or source/start/file), and optionally face (its facial-animation document and mapping summary) and camera (its camera document). report(installed, rig_unchanged) returns the provenance/<report_name>.json
-    document, installed being each clip's (metadata, music info)."""
+    bgm (None or source/start/file), and optionally face (its facial-animation document and mapping summary) and camera (its
+    camera document)."""
     from .mmd.native_rig import package_humanoid
-    output=new_output(package,output)
+    root,stage=package.root,Path(stage)
     humanoid=package_humanoid(package)
-    with staged(package,output,'.vmd-') as stage:
-        definition=read_json(stage/'character.json'); runtime=stage/Path(package.native_ref['file']).parent
-        native_path=stage/package.native_ref['file']; native=read_json(native_path); entry=native['characters'][0]
-        archive_path=runtime/entry['actor_archive']['file']; archive=read_json(archive_path)
-        rig_doc=read_json(archive_path.parent/archive['rig']['file'])
-        pack_path=runtime/entry['presentation']['file']; pack=read_json(pack_path); animation=pack_path.parent/'animation'; interaction=pack_path.parent/'interaction'
-        palette_path=pack_rows.resolve(animation,pack_rows.single(pack,'animation','palette_contract')); palette=read_json(palette_path)
-        def change(folder,file,fn):
-            p=folder/file; d=read_json(p);fn(d);write_document(p,d)
-        installed=[]
-        for clip in clips:
-            name,action,q,t,bgm=clip['name'],clip['action'],clip['q'],clip['t'],clip['bgm']
-            metadata=append_clip(runtime,archive_path,rig_doc,name,q,t,clip.get('sample_rate',30),clip['provenance'],tangent_mode=clip.get('tangent_mode','pchip'))
-            stance_start,stance_end=stances(rig_doc,q,t,humanoid=humanoid)
-            palette['clips'].append(dict(name=name,loop=False,length=metadata['length']))
-            change(animation,'intent-motion-map.json',lambda d:d['clips'].update({name:dict(interruptible=True,end_at_length=True)}))
-            change(animation,'actions.json',lambda d:d['actions'].append(dict(id=action,name=clip['title'],section='idle',clips=[name],trigger=clip['trigger'],duration=metadata['length'])))
-            change(interaction,'motion-metadata.json',lambda d:d['clips'].update({name:dict(stance_start=stance_start,stance_end=stance_end)}))
-            change(interaction,'blend-times.json',lambda d:d['clips'].update({name:dict(blend_in_s=0 if bgm else .25)}))
-            music_info=None;face=clip.get('face')
-            if face:
-                face_path=animation/'face'/(name+'.json');write_json(face_path,face['document'])
-                library_path=animation/'facial-animations.json'
-                library=read_json(library_path) if library_path.exists() else dict(schema='endfield-runtime-facial-library/v1',
-                    character=pack['id'],clips=[])
-                library['clips'].append(dict(id=action,name=clip['title'],duration=metadata['length'],animation=ref(face_path,animation),motion_only=True))
-                write_json(library_path,library)
-                if not pack_rows.listed(pack,'animation','facial-animations.json'):pack['animation']['data'].append(dict(file='facial-animations.json'))
-            camera=clip.get('camera')
-            if camera:
-                camera_path=animation/'camera'/(name+'.json');camera_path.parent.mkdir(exist_ok=True);write_json(camera_path,camera)
-            if bgm or face or camera:
-                media_path=animation/'motion-media.json'
-                media=read_json(media_path) if media_path.exists() else dict(schema='endfield-motion-media/v1',tracks=[])
-                track=dict(action=action,clip=name,length=metadata['length'])
-                if bgm:
-                    music=animation/'music'/bgm['file']
-                    music_info=prepare_music(bgm['source'],music,bgm['start'],metadata['length'])
-                    track.update(audio=ref(music,animation),sample_rate=48000,channels=2)
-                if face:track['face']=dict(facial_animation=action)
-                if camera:track['camera']=ref(camera_path,animation)
-                media['tracks'].append(track)
-                if any('face' in x or 'camera' in x for x in media['tracks']):media['schema']='endfield-motion-media/v2'
-                write_json(media_path,media)
-                if not pack_rows.listed(pack,'animation','motion-media.json'):pack['animation']['data'].append(dict(file='motion-media.json'))
-            installed.append((metadata,music_info))
-        write_json(palette_path,palette)
-        if (animation/'supplemental-clips.json').exists():
-            change(animation,'supplemental-clips.json',lambda d:d.pop('base_contract_sha256',None))
-        if (animation/GRAPH).exists():
-            # From the old graph's poses, as motion_import.edit does; the new clips are unmeasured.
-            (animation/GRAPH).write_text(text(pack_graph(package.id,pack_path,archive_path,previous=read_json(animation/GRAPH))),encoding='utf-8',newline='\n')
-        write_json(pack_path,pack);entry['presentation']=dict(file=pack_path.relative_to(runtime).as_posix());entry['actor_archive']=dict(file=archive_path.relative_to(runtime).as_posix())
-        native_bundle.prune(runtime,native)
-        write_json(native_path,native);native_bundle.verify(runtime)
-        definition['components']['render']['native_bundle']=dict(file=package.native_ref['file'])
-        local_change(definition,package)
-        report=report(installed,digest(archive_path.parent/archive['rig']['file'])==archive['rig']['sha256'])
-        write_json(stage/'provenance'/(report_name+'.json'),report)
-        finish(stage,definition,output)
-        return report
+    archive_name,pack_name=package.native_entry['actor_archive']['file'],package.native_entry['presentation']['file']
+    rig_doc=read_json(root/read_json(root/archive_name)['rig']['file'])
+    pack=read_json(root/pack_name)
+    palette_name=pack_rows.single(pack,'animation','palette_contract'); palette=read_json(pack_rows.resolve(root,palette_name))
+    def change(name,fn):
+        d=read_json(root/name);fn(d);write_document(stage/name,d)
+    def listed(name):
+        if not pack_rows.listed(pack,'animation',name):pack['animation']['data'].append(dict(file='animation/'+name))
+    installed=[]
+    for clip in clips:
+        name,action,q,t,bgm=clip['name'],clip['action'],clip['q'],clip['t'],clip['bgm']
+        metadata=append_clip(package,stage,archive_name,rig_doc,name,q,t,clip.get('sample_rate',30),clip['provenance'],tangent_mode=clip.get('tangent_mode','pchip'))
+        stance_start,stance_end=stances(rig_doc,q,t,humanoid=humanoid)
+        palette['clips'].append(dict(name=name,loop=False,length=metadata['length']))
+        change('animation/intent-motion-map.json',lambda d:d['clips'].update({name:dict(interruptible=True,end_at_length=True)}))
+        change('animation/actions.json',lambda d:d['actions'].append(dict(id=action,name=clip['title'],section='idle',clips=[name],trigger=clip['trigger'],duration=metadata['length'])))
+        change('interaction/motion-metadata.json',lambda d:d['clips'].update({name:dict(stance_start=stance_start,stance_end=stance_end)}))
+        change('interaction/blend-times.json',lambda d:d['clips'].update({name:dict(blend_in_s=0 if bgm else .25)}))
+        music_info=None;face=clip.get('face')
+        if face:
+            face_name='animation/face/'+name+'.json';write_json(stage/face_name,face['document'])
+            library_path=root/'animation/facial-animations.json'
+            library=read_json(library_path) if library_path.is_file() else dict(schema='endfield-runtime-facial-library/v1',
+                character=pack['id'],clips=[])
+            library['clips'].append(dict(id=action,name=clip['title'],duration=metadata['length'],animation=dict(file=face_name),motion_only=True))
+            write_json(stage/'animation/facial-animations.json',library);listed('facial-animations.json')
+        camera=clip.get('camera')
+        if camera:
+            camera_name='animation/camera/'+name+'.json';write_json(stage/camera_name,camera)
+        if bgm or face or camera:
+            media_path=root/'animation/motion-media.json'
+            media=read_json(media_path) if media_path.is_file() else dict(schema='endfield-motion-media/v1',tracks=[])
+            track=dict(action=action,clip=name,length=metadata['length'])
+            if bgm:
+                music='animation/music/'+bgm['file']
+                music_info=prepare_music(bgm['source'],stage/music,bgm['start'],metadata['length'])
+                track.update(audio=dict(file=music),sample_rate=48000,channels=2)
+            if face:track['face']=dict(facial_animation=action)
+            if camera:track['camera']=dict(file=camera_name)
+            media['tracks'].append(track)
+            if any('face' in x or 'camera' in x for x in media['tracks']):media['schema']='endfield-motion-media/v2'
+            write_json(stage/'animation/motion-media.json',media);listed('motion-media.json')
+        installed.append((metadata,music_info))
+    write_json(stage/palette_name,palette)
+    if (root/'animation'/GRAPH).is_file():
+        # From the old graph's poses, as motion_import.edit does; the new clips are unmeasured.
+        graph=text(pack_graph(package.id,root/pack_name,root/archive_name,previous=read_json(root/'animation'/GRAPH)))
+        (stage/'animation'/GRAPH).write_text(graph,encoding='utf-8',newline='\n')
+    write_json(stage/pack_name,pack)
+    document=report(installed)
+    write_json(stage/'provenance'/(report_name+'.json'),document)
+    return document
 
 
 def main():
@@ -637,12 +635,12 @@ def main():
     a.output.mkdir(parents=True);reports=[];selected={}
     try:
         for cid in a.character:
-            target=a.output/'packages-built'/cid
-            report=import_motion(by[cid].root,a.vmd,target,a.source_model,a.duration,a.start,a.title,a.bgm,a.bgm_start,
+            target=a.output/'overlays'/cid;target.parent.mkdir(exist_ok=True);package=overlay_stage(by[cid],target)
+            report=import_motion(package,a.vmd,target,a.source_model,a.duration,a.start,a.title,a.bgm,a.bgm_start,
                                  not a.no_foot_ik,source_fps=a.source_fps,morph_vmd=a.morph_vmd,morph_fps=a.morph_fps,
                                  sample_rate=a.sample_rate,preroll=a.preroll)
             reports.append(report);selected[cid]=target
-            if a.export:export_package(target,a.output/(cid+'.endfield-character'))
+            if a.export:export_package(package,a.output/(cid+'.acchar'))
         publish_generation(source,a.output/'library',selected)
         write_json(a.output/'import-result.json',dict(passed=True,catalog=str(a.output/'library/current.json'),reports=reports))
         print(json.dumps(dict(passed=True,catalog=str(a.output/'library/current.json'),reports=reports),ensure_ascii=False))

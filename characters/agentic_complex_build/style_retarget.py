@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from character_library import Package, read_json, write_json
+from character_library import read_json, write_json
 from .common import sha256_file
 from . import import_generated, secondary_fit
 from .import_vmd import package_rig
@@ -95,20 +95,20 @@ def load_stand():
     return json.loads(resources.files(__package__).joinpath(STAND_FILE).read_text(encoding='utf-8'))
 
 
-def rig_reference(package_root):
+def rig_reference(package):
     """The character's mean idle pose in the rig's RH frame, heading-normalised to the rest L->R Thigh axis:
-    dict(clip, rotations: node name -> 3x3), or None without an idle clip of an ordinary stance."""
-    package = Package(package_root); rig_doc = package_rig(package)[0]
+    dict(clip, rotations: node name -> 3x3), or None without an idle clip of an ordinary stance. package: a
+    character_library Package."""
+    rig_doc = package_rig(package)[0]
     humanoid = package_humanoid(package); rig = NativeRig(rig_doc, humanoid)
-    # The actor archive as package_rig finds it; secondary_fit.actor_dir assumes the character packages' layout.
-    entry = read_json(package.root/package.native_ref['file'])['characters'][0]
-    archive = package.root/Path(package.native_ref['file']).parent/entry['actor_archive']['file']; actor = archive.parent
+    archive = package.resolve(package.native_entry['actor_archive'])
     rest = np.array([n['position']+n['rotation']+n['scale'] for n in rig_doc['nodes']], float)
-    pack = package.root/Path(package.native_ref['file']).parent/package.native_entry['presentation']['file']
+    pack = package.resolve(package.native_entry['presentation'])
     # The package's declared idle bases; a package without motion-bindings.json (the importer's fixtures) has none.
-    bindings = read_json(pack.parent/'animation/motion-bindings.json') if (pack.parent/'animation/motion-bindings.json').exists() else {}
+    bindings_path = package.root/'animation/motion-bindings.json'
+    bindings = read_json(bindings_path) if bindings_path.exists() else {}
     wanted = bindings.get('idle_bases') or [bindings[k] for k in ('overview',) if k in bindings]
-    found = {c['name']: read_json(actor/c['file']) for c in read_json(archive)['clips'] if c['name'] in wanted}
+    found = {c['name']: read_json(package.root/c['file']) for c in read_json(archive)['clips'] if c['name'] in wanted}
     # secondary_fit's body bones are Retarget's mapped bones with the pelvis in place of the hips.
     pelvis = secondary_fit.pack_pelvis(pack)
     nodes = [rig.hips]+[rig.ids[n] for n in secondary_fit.roles(rig_doc, humanoid, pelvis)[0]]
@@ -117,7 +117,7 @@ def rig_reference(package_root):
     for name in (n for n in wanted if n in found):
         clip = found[name]
         times = np.linspace(0, clip['length'], max(2, int(round(clip['length']*import_generated.FPS))+1))
-        pose = secondary_fit.sample_clip(actor, clip, rest, times, list(range(rig.N)))
+        pose = secondary_fit.sample_clip(package.root, clip, rest, times, list(range(rig.N)))
         # Unity -> RH is NativeRig's mirrorX boundary.
         world = rig.fk(pose[..., 3:7]*[1, -1, -1, 1], pose[..., :3]*[-1, 1, 1])
         lat, _, hipw = hip_frame(rig, world)

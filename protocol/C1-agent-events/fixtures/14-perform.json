@@ -1,5 +1,5 @@
 {
- "description": "生成动作：perform 的 motion 指向 GET /motions/<id>/meta 和 keys，宿主取到并校验后当身体片段播完回 completed；第二条取文件或校验失败回 rejected / unsupported",
+ "description": "生成动作：perform 的 motion 指向 GET /motions/<id>/meta 和 keys，宿主取到后当身体片段播完回 completed；第二条取文件失败回 rejected / unsupported",
  "messages": [
   {
    "event": "behavior",
@@ -25,9 +25,7 @@
    "trace_id": "0d6c2b7e-6a1f-4f0e-9a51-2f4b8f1c9e30",
    "motion": {
     "id": "gm-3f9a0c41d27e65b8",
-    "meta_sha256": "5b1e0f6d3c2a49875b1e0f6d3c2a49875b1e0f6d3c2a49875b1e0f6d3c2a4987",
-    "keys_sha256": "c7d2a9e4f1b03856c7d2a9e4f1b03856c7d2a9e4f1b03856c7d2a9e4f1b03856",
-    "rig_sha256": "9e8f7a6b5c4d3e2f9e8f7a6b5c4d3e2f9e8f7a6b5c4d3e2f9e8f7a6b5c4d3e2f",
+    "package": "yvonne@1.0.14",
     "length_s": 3.0
    }
   },
@@ -79,9 +77,7 @@
    "trace_id": "4c1d9a3e-8b2f-4d6a-b7e1-5a9c3f2d1e08",
    "motion": {
     "id": "gm-a1b2c3d4e5f60718",
-    "meta_sha256": "5b1e0f6d3c2a49875b1e0f6d3c2a49875b1e0f6d3c2a49875b1e0f6d3c2a4987",
-    "keys_sha256": "c7d2a9e4f1b03856c7d2a9e4f1b03856c7d2a9e4f1b03856c7d2a9e4f1b03856",
-    "rig_sha256": "9e8f7a6b5c4d3e2f9e8f7a6b5c4d3e2f9e8f7a6b5c4d3e2f9e8f7a6b5c4d3e2f",
+    "package": "yvonne@1.0.14",
     "length_s": 2.0
    }
   },

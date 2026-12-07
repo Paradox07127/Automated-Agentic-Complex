@@ -81,8 +81,8 @@ export interface MotionGraph {
   /** Chain key (its first clip) → its segments in play order. */
   chains: Record<string, GraphSeg[]>;
   poses?: Record<string, GraphPose>;
-  /** The installed pack's character.json sha256, which a structure proposal names; agentd's reply does not carry it yet. */
-  package_sha256?: string;
+  /** The installed pack's `<id>@<version>#<overlay revision>`, which a structure proposal names. */
+  package_key?: string;
 }
 
 /** GET /characters/:id/motion-graph; null when the installed pack has none (404 motion_graph_missing). */

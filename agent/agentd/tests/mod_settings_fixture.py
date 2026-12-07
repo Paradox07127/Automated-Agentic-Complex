@@ -45,31 +45,24 @@ TABLE = {"schema": "endfield-mod-settings/v1", "appearances": {"mod_a": {
 
 
 def modded(root, table=TABLE, variants=VARIANTS, draws=DRAWS, store=None):
-    """The weapon fixture with a real source manifest, a mod_a appearance and, unless table is None, mod-settings.json.
-    store, when given, turns each variant's raw bytes into the bytes its file stores."""
+    """The weapon fixture's package source with a real source manifest, a mod_a appearance and, unless table is None,
+    interaction/mod-settings.json. store, when given, turns each variant's raw bytes into the bytes its file stores."""
     fixture(root, weapon=True)
     def rewrite(path, value):
         data = value if isinstance(value, bytes) else (json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode()
         (root / path).parent.mkdir(parents=True, exist_ok=True); (root / path).write_bytes(data)
-        return dict(file=path.removeprefix("runtime/"))
-    bundle = json.loads((root / "runtime/bundle.json").read_text(encoding="utf-8"))
-    pack = json.loads((root / "runtime/pack.json").read_text(encoding="utf-8"))
+        return dict(file=path)
+    pack = json.loads((root / "presentation.json").read_text(encoding="utf-8"))
     rows = []
     for i, variant in enumerate(variants or []):
         raw = b"variant %d" % i if store is None else b"variant %d " % i * 2000
-        blob = rewrite("runtime/Files/variant%d.bytes" % i, raw if store is None else store(raw))
+        blob = rewrite("source/textures/variant%d.tex" % i, raw if store is None else store(raw))
         rows.append(dict(blob, sha256=hashlib.sha256(raw).hexdigest(), byte_count=len(raw), **variant))
     manifest = {"schema": "endfield-native-character-manifest-v1", "draws": draws}
     if variants is not None: manifest["texture_variants"] = rows
-    source = rewrite("runtime/source.json", manifest)
-    graph = json.loads((root / "runtime/graph.json").read_text(encoding="utf-8"))
-    graph["manifest_sha256"] = hashlib.sha256((root / "runtime/source.json").read_bytes()).hexdigest()
-    graph = rewrite("runtime/graph.json", graph)
-    pack["render"]["manifest"] = source
+    rewrite("source/manifest.json", manifest)
     pack["appearances"] = pack["appearances"] + [{"id": "mod_a", "name": "mod"}]
     if table is not None:
-        rewrite("runtime/interaction/mod-settings.json", table)
-        pack["interaction"] = {"data": [dict(file="mod-settings.json")]}
-    presentation = rewrite("runtime/pack.json", pack)
-    bundle["characters"][0].update(presentation=presentation, source=source, graph=graph)
-    rewrite("runtime/bundle.json", bundle)
+        rewrite("interaction/mod-settings.json", table)
+        pack["interaction"] = {"data": [dict(file="interaction/mod-settings.json")]}
+    rewrite("presentation.json", pack)

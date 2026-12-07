@@ -3,17 +3,21 @@
 
 A JSON string value is a local absolute path when it starts with /Users/, /private/, /var/, /tmp/ or /Volumes/, or
 contains /Users/; each one is listed with its file and key. Every file, JSON or not, is also searched byte for byte
-for /Users/. Exit status 1 when anything is found.
+for /Users/. A character package file's entries are searched as files named <package>/<entry>.
+Exit status 1 when anything is found.
 Stdlib only.
 """
 import argparse
 import json
 from pathlib import Path
 import sys
+import zipfile
 
 PREFIXES = ('/Users/', '/private/', '/var/', '/tmp/', '/Volumes/')
 USERS = '/Users/'
 IN_BYTES = USERS + ' in the bytes'
+# character_library.SUFFIX: a zip of stored entries.
+PACKAGE_SUFFIX = '.acchar'
 
 
 def local(value):
@@ -30,12 +34,23 @@ def values(value, pointer=()):
         yield '/'.join(pointer), value
 
 
+def files(root):
+    """(name, bytes) of every file under root in path order, a package file's entries in their place."""
+    root = Path(root)
+    for path in sorted(p for p in root.rglob('*') if p.is_file()):
+        name = path.relative_to(root).as_posix()
+        if path.suffix != PACKAGE_SUFFIX:
+            yield name, path.read_bytes(); continue
+        with zipfile.ZipFile(path) as package:
+            for entry in sorted(package.infolist(), key=lambda entry: entry.filename):
+                if not entry.is_dir(): yield name + '/' + entry.filename, package.read(entry)
+
+
 def find(root):
     """[{file, key, value}] over every file under root in path order; key is None for a byte hit."""
-    root = Path(root); hits = []
-    for path in sorted(p for p in root.rglob('*') if p.is_file()):
-        name = path.relative_to(root).as_posix(); data = path.read_bytes()
-        if path.suffix == '.json':
+    hits = []
+    for name, data in files(root):
+        if name.endswith('.json'):
             try:document = json.loads(data)
             except ValueError:document = None
             hits += [dict(file=name, key=key, value=value) for key, value in values(document)]

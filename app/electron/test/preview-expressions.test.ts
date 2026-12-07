@@ -30,7 +30,7 @@ class FakeView implements PreviewView {
   control(): void {}
 }
 
-const library: MotionLibrary = { bundle: '/b.json', character: 'si',
+const library: MotionLibrary = { package: '/b.acchar', overlay: null, character: 'si',
   clips: [{ clip: 'A_idle', actionID: null }, { clip: 'A_wave', actionID: 'wave' }] };
 const rect = { x: 0, y: 0, w: 300, h: 400 };
 

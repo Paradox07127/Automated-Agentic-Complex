@@ -96,7 +96,7 @@
     "mocapVideo": "Choose a video file for motion capture",
     "video": "Video",
     "runtime": "Choose the Operator runtime’s executable",
-    "package": "Choose an .endfield-character Operator Pack, a folder containing character.json, or the character.json in an Operator folder",
+    "package": "Choose an .acchar Operator Pack",
     "packageFilter": "Operator Pack"
   },
   "capture": {
@@ -129,7 +129,7 @@
     "chooseBgmMessage": "Optional: audio to play with the motion. Cancel to import without background music",
     "cleanupUnconfirmed": "The background service isn’t connected or didn’t confirm the cleanup",
     "importPacks": "Import Operators",
-    "importPacksMessage": "Choose an .endfield-character Operator Pack, the character.json in an Operator folder, a folder containing character.json, or a folder holding several Operators; you can pick more than one",
+    "importPacksMessage": "Choose an .acchar Operator Pack or a folder holding several Operator Packs; you can pick more than one",
     "noPacks": "No Operator Pack at the chosen location",
     "packProgress": "{{index}} of {{total}}: {{name}}",
     "importFailed": "Operator Pack import failed: {{error}}",

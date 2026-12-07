@@ -197,15 +197,15 @@ function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progresse
   const folder = '/Users/demo/Downloads/角色';
   const none = { outfits: 0, motions: 0 };
   const candidates: PackageCandidate[] = [
-    { index: 0, source: `${folder}/aurora.endfield-character`, file: 'aurora.endfield-character', id: 'aurora', name: '示例丁',
+    { index: 0, source: `${folder}/aurora.acchar`, file: 'aurora.acchar', id: 'aurora', name: '示例丁',
       incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: none },
-    { index: 1, source: `${folder}/si`, file: 'si', id: 'si', name: '示例乙', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
+    { index: 1, source: `${folder}/si.acchar`, file: 'si.acchar', id: 'si', name: '示例乙', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
       installedImports: { outfits: 2, motions: 1 } },
-    { index: 2, source: `${folder}/cedar.endfield-character`, file: 'cedar.endfield-character', id: 'cedar', name: '示例丙',
+    { index: 2, source: `${folder}/cedar.acchar`, file: 'cedar.acchar', id: 'cedar', name: '示例丙',
       incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same', installedImports: none },
-    { index: 3, source: `${folder}/voice_a.endfield-character`, file: 'voice_a.endfield-character', id: 'voice_a', name: '示例甲',
+    { index: 3, source: `${folder}/voice_a.acchar`, file: 'voice_a.acchar', id: 'voice_a', name: '示例甲',
       incomingVersion: '1.0.3', installedVersion: '1.1.0', relation: 'older', installedImports: none },
-    { index: 4, source: `${folder}/notes.endfield-character`, file: 'notes.endfield-character', error: 'missing_character_definition' },
+    { index: 4, source: `${folder}/notes.acchar`, file: 'notes.acchar', error: 'missing_character_definition' },
   ];
   let token: string | null = null;
   const run = async (request?: PackageImportRequest): Promise<{ ok: boolean; reason?: string } | PackageCheckResult | PackageInstallResult> => {
@@ -413,7 +413,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         if (id === character) character = avatar.characterId = CHARACTERS.find((c) => !removed.has(c.id))?.id ?? '';
         return { ok: true };
       },
-      exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.endfield-character`, stripped: outfit.looks(id).length }),
+      exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar`, stripped: outfit.looks(id).length }),
       ...imports.motions,
       ...outfit.ops,
       importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit),

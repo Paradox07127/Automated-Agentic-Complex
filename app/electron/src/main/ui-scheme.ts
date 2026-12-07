@@ -16,10 +16,10 @@ export interface ArtImage {
 }
 
 export interface CharacterArt {
-  /** The package file of a character's head, portrait or background; null for an unknown id or a missing file. */
-  file(id: string, kind: ArtKind): string | null;
-  /** The image in a file (`nativeImage.createFromPath`). */
-  image(file: string): ArtImage;
+  /** The bytes of a character's head or portrait in her package; null for an unknown id or a missing entry. */
+  bytes(id: string, kind: ArtKind): Buffer | null;
+  /** The image the bytes hold (`nativeImage.createFromBuffer`). */
+  image(bytes: Buffer): ArtImage;
 }
 
 const PORTRAIT_MAX_PIXELS = 1024;
@@ -64,8 +64,8 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
   try {
     if (art !== null) realArt = realpathSync(art);
   } catch { /* no art: the pages go without it */ }
-  /** Downscaled portraits by character id, validated against the resolved package file's path, mtime and size. */
-  const portraits = new Map<string, { file: string; mtimeMs: number; size: number; png: Buffer }>();
+  /** Downscaled portraits by character id, with the bytes they were made from. */
+  const portraits = new Map<string, { source: Buffer; png: Buffer }>();
 
   /** The PNG of `characters/<id>/<kind>.png`, a portrait at most PORTRAIT_MAX_PIXELS on its
    *  longest side. */
@@ -73,32 +73,17 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     const [top, id, name] = parts;
     const kind = name?.endsWith('.png') ? name.slice(0, -4) : null;
     if (characters === null || parts.length !== 3 || top !== 'characters' || (kind !== 'head' && kind !== 'portrait')) return null;
-    const file = characters.file(id!, kind);
-    if (file === null) return null;
-    if (kind !== 'portrait') {
-      try {
-        return readFileSync(file);
-      } catch {
-        return null;
-      }
-    }
-    let mtimeMs = 0, size = 0;
-    try {
-      const st = statSync(file);
-      mtimeMs = st.mtimeMs;
-      size = st.size;
-    } catch {
-      return null;
-    }
+    const bytes = characters.bytes(id!, kind);
+    if (bytes === null || kind !== 'portrait') return bytes;
     const cached = portraits.get(id!);
-    if (cached !== undefined && cached.file === file && cached.mtimeMs === mtimeMs && cached.size === size) return cached.png;
-    const image = characters.image(file);
+    if (cached !== undefined && cached.source.equals(bytes)) return cached.png;
+    const image = characters.image(bytes);
     if (image.isEmpty()) return null;
     const { width, height } = image.getSize();
     const scale = PORTRAIT_MAX_PIXELS / Math.max(width, height);
     const png = scale >= 1 ? image.toPNG()
       : image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' }).toPNG();
-    portraits.set(id!, { file, mtimeMs, size, png });
+    portraits.set(id!, { source: bytes, png });
     return png;
   };
 

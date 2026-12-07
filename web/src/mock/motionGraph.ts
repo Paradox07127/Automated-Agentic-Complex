@@ -19,7 +19,7 @@ const edge = (from: string, to: string, kind: string, gap: number | null, blend_
 export const MOTION_GRAPH = {
   schema: 'endfield-motion-graph/v1',
   character: 'si',
-  package_sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  package_key: 'si@1.0.0#0',
   crossfade_s: 0.25,
   runtime: { excluded_families: { value: [], source: 'ActorMotionPolicy.excludedFamilies' } },
   groups: [

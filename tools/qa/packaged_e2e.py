@@ -222,22 +222,16 @@ def main_checkout():
 
 
 def build_library(source_library, python, agentd, library):
-    """Clones pelica, chen and arcane from source_library (read only) and publishes their current.json with the app's own
-    library code."""
-    rows = {row['id']: row['definition']['file'] for row in json.loads((source_library / 'current.json').read_text())['characters']}
-    copies = []
+    """A new library at library holding the package files of pelica, chen and arcane from source_library (read only), pelica the
+    default, composed with the app's own library code."""
+    rows = {row['id']: row['package'] for row in json.loads((source_library / 'current.json').read_text())['characters']}
+    packages = []
     for cid in CHARACTERS:
         if cid not in rows: raise Failure('%s is not in %s' % (cid, source_library / 'current.json'))
-        source = (source_library / rows[cid]).parent
-        target = library / source.relative_to(source_library)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['cp', '-c', '-R', str(source), str(target)], check=True)
-        copies.append(str(target))
-    script = ('import sys; sys.path.insert(0, sys.argv[1]); from character_library import Library, Package; '
-              'print(Library(sys.argv[2]).publish([Package(p) for p in sys.argv[4:]], default=sys.argv[3])["revision"])')
-    run = subprocess.run([str(python), '-I', '-c', script, str(agentd), str(library), CHARACTERS[0], *copies],
-                         capture_output=True, text=True)
-    if run.returncode: raise Failure('library publish failed: ' + (run.stderr.strip().splitlines() or ['exit %d' % run.returncode])[-1])
+        packages += ['--package', str(source_library / rows[cid])]
+    run = subprocess.run([str(python), '-I', str(Path(agentd) / 'character_tool.py'), 'compose', *packages, '--default', CHARACTERS[0],
+                          '--output', str(library)], capture_output=True, text=True)
+    if run.returncode: raise Failure('library compose failed: ' + (run.stderr.strip().splitlines() or ['exit %d' % run.returncode])[-1])
     return library / 'current.json'
 
 

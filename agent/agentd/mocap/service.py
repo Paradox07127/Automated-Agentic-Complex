@@ -1,7 +1,6 @@
 """Client, bounded clip store, and capture orchestrator for external video mocap."""
 from collections import OrderedDict
 from functools import cached_property
-import hashlib
 import http.client
 import importlib
 import json
@@ -36,10 +35,10 @@ class ServiceError(Exception):
         self.reason = reason
 
 
-def default_retarget(package_root, cache_dir):
+def default_retarget(package, cache_dir):
     """MocapRetarget from the app's runtime/content when staged, else dev checkout's agentic_complex_build."""
     from motion_tool import importer
-    return importlib.import_module(importer() + ".mocap_retarget").MocapRetarget(package_root, cache_dir)
+    return importlib.import_module(importer() + ".mocap_retarget").MocapRetarget(package, cache_dir)
 
 
 class MocapStore:
@@ -208,10 +207,11 @@ def check_capture_body(body):
 
 
 class MocapService:
-    def __init__(self, settings, package_root, cache_dir, *, service_url=None, ensurer=None,
+    def __init__(self, settings, package, cache_dir, *, service_url=None, ensurer=None,
                  client=None, store=None, retarget=default_retarget):
+        """package() -> the current character's installed Package; retarget(package, cache_dir) -> a MocapRetarget."""
         self.settings = settings
-        self.package_root = package_root
+        self.package = package
         self.cache_dir = Path(cache_dir)
         self.service_url = service_url
         self.ensurer = ensurer
@@ -233,11 +233,11 @@ class MocapService:
         if not self.ensurer.wait_ready(timeout):
             raise ServiceError("ensure_failed")
 
-    def _retarget_for(self, pkg_root):
-        key = str(pkg_root)
+    def _retarget_for(self, package):
+        key = package.key
         with self._fit_lock:
             if key not in self._retargets:
-                self._retargets[key] = self._retarget_factory(pkg_root, self.cache_dir)
+                self._retargets[key] = self._retarget_factory(package, self.cache_dir)
             return self._retargets[key]
 
     def health(self):
@@ -284,7 +284,7 @@ class MocapService:
 
         t0 = time.perf_counter()
         try:  # the character the capture started on, also after a switch meanwhile
-            pkg_root = Path(self.package_root())
+            package = self.package()
         except Exception as err:
             raise ServiceError("retarget_failed") from err
         self._ensure(service_ensure.TIMEOUT)
@@ -303,7 +303,7 @@ class MocapService:
 
         t_retarget0 = time.perf_counter()
         try:
-            rt = self._retarget_for(pkg_root)
+            rt = self._retarget_for(package)
             clip_id = "mc-" + secrets.token_hex(8)
             meta, keys, face_doc, quality = rt.retarget_npz(npz_bytes, clip_id, anime_style=eff_anime)
         except Exception as err:
@@ -320,9 +320,7 @@ class MocapService:
 
         return {
             "id": clip_id,
-            "meta_sha256": hashlib.sha256(meta_bytes).hexdigest(),
-            "keys_sha256": hashlib.sha256(keys).hexdigest(),
-            "rig_sha256": rt.rig_sha256,
+            "package": rt.rig_package,
             "length_s": float(length_s),
             "frames": int(quality.get("frames", 0)),
             "fps": int(quality.get("fps", 30)),
@@ -358,7 +356,7 @@ class MocapService:
 
         t0 = time.perf_counter()
         self._ensure(service_ensure.TIMEOUT)
-        pkg_root = Path(self.package_root())
+        package = self.package()
         t_analyze0 = time.perf_counter()
         frame_doc = self.client.analyze_frame(
             self.service_url,
@@ -373,8 +371,8 @@ class MocapService:
         analyze_ms = (time.perf_counter() - t_analyze0) * 1000.0
 
         t_retarget0 = time.perf_counter()
-        rt = self._retarget_for(pkg_root)
-        key = (str(pkg_root), stream_id)
+        rt = self._retarget_for(package)
+        key = (package.key, stream_id)
         lock, states = self._live_state(key)
         try:
             with lock:

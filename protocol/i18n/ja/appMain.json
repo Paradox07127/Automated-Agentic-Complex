@@ -96,7 +96,7 @@
     "mocapVideo": "モーションキャプチャに使う動画ファイルを選択してください",
     "video": "動画",
     "runtime": "オペレーターランタイムの実行ファイルを選択してください",
-    "package": ".endfield-character オペレーターパック、character.json を含むフォルダ、またはオペレーターフォルダ内の character.json を選択してください",
+    "package": ".acchar オペレーターパックを選択してください",
     "packageFilter": "オペレーターパック"
   },
   "capture": {
@@ -129,7 +129,7 @@
     "chooseBgmMessage": "任意：モーションと一緒に再生する音声です。キャンセルするとBGMなしでインポートします",
     "cleanupUnconfirmed": "バックグラウンドサービスが未接続か、クリーンアップの結果を確認できていません",
     "importPacks": "オペレーターをインポート",
-    "importPacksMessage": ".endfield-character オペレーターパック、オペレーターフォルダ内の character.json、character.json を含むフォルダ、または複数のオペレーターを置いたフォルダを選択してください（複数選択可）",
+    "importPacksMessage": ".acchar オペレーターパック、または複数のオペレーターパックを置いたフォルダを選択してください（複数選択可）",
     "noPacks": "選択した場所にオペレーターパックがありません",
     "packProgress": "{{index}}/{{total}} 件目：{{name}}",
     "importFailed": "オペレーターパックのインポートに失敗しました：{{error}}",

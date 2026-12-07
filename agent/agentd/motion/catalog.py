@@ -13,16 +13,9 @@ GROUPS = [dict(g, pattern=re.compile(g["regex"], re.I))
           for g in json.loads((Path(__file__).with_name("phrases.json")).read_text(encoding="utf-8"))]
 
 
-def package_mtimes(package_root):
-    """Mtimes of the animation catalog files under package_root so callers can invalidate caches on in-place edits."""
-    return tuple((str(p), p.stat().st_mtime_ns)
-                 for d in sorted(Path(package_root).glob("runtime/characters/*/animation"))
-                 for p in (d / "actions.json", d / "clip-catalog.json") if p.exists())
-
-
 def load(package_root):
     """{action_id: {length_s, clips, gestures}} of the package's gestures, in actions.json row order; {} when the package
-    has no animation files."""
+    has no animation files. package_root: the package's root, a Traversable."""
     return {action["id"]: {"length_s": length, "clips": action["clips"], "gestures": action.get("gestures") or []}
             for action, length in playable(package_root)}
 
@@ -30,22 +23,22 @@ def load(package_root):
 def playable(package_root):
     """[(actions.json row, length_s)] of the rows a gesture or avatar_motion may play, in row order; [] when the package
     has no animation files."""
+    animation = package_root / "animation"
+    try:
+        actions = json.loads((animation / "actions.json").read_text(encoding="utf-8"))["actions"]
+        clips = json.loads((animation / "clip-catalog.json").read_text(encoding="utf-8"))["clips"]
+    except FileNotFoundError:
+        return []
+    lengths = {clip["name"]: clip["length"] for clip in clips}
     found = []
-    for animation in sorted(Path(package_root).glob("runtime/characters/*/animation")):
-        try:
-            actions = json.loads((animation / "actions.json").read_text(encoding="utf-8"))["actions"]
-            clips = json.loads((animation / "clip-catalog.json").read_text(encoding="utf-8"))["clips"]
-        except FileNotFoundError:
+    for action in actions:
+        names = action.get("clips") or []
+        if action.get("section") not in SECTIONS or action.get("command") or action.get("unavailable_reason") \
+                or not names or any(name not in lengths for name in names):
             continue
-        lengths = {clip["name"]: clip["length"] for clip in clips}
-        for action in actions:
-            names = action.get("clips") or []
-            if action.get("section") not in SECTIONS or action.get("command") or action.get("unavailable_reason") \
-                    or not names or any(name not in lengths for name in names):
-                continue
-            length = action.get("duration") or sum(lengths[name] for name in names)
-            if MIN_LENGTH <= length <= MAX_LENGTH:
-                found.append((action, round(length, 3)))
+        length = action.get("duration") or sum(lengths[name] for name in names)
+        if MIN_LENGTH <= length <= MAX_LENGTH:
+            found.append((action, round(length, 3)))
     return found
 
 

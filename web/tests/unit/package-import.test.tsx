@@ -23,7 +23,7 @@ const CANDIDATES: PackageCandidate[] = [
   { index: 2, ...src('voice_a'), id: 'voice_a', name: '较旧', incomingVersion: '1.0.0', installedVersion: '1.1.0', relation: 'older', ...none },
   { index: 3, ...src('cedar'), id: 'cedar', name: '同版本', incomingVersion: '2.0.0', installedVersion: '2.0.0', relation: 'same_version_different_content', ...none },
   { index: 4, ...src('dahlia'), id: 'dahlia', name: '已装', incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same', ...none },
-  { index: 5, ...src('notes.endfield-character'), error: 'missing_character_definition' },
+  { index: 5, ...src('notes.acchar'), error: 'missing_character_definition' },
 ];
 
 let bridge: ReturnType<typeof createFakeBridge>;
@@ -58,7 +58,7 @@ describe('PackageDialog', () => {
     expect(row(3).textContent).toContain('版本相同、内容不同');
     expect(replace(4)?.getAttribute('aria-checked')).toBe('false');
     expect(replace(5)).toBeNull();
-    expect(row(5).textContent).toContain('notes.endfield-character');
+    expect(row(5).textContent).toContain('notes.acchar');
     expect(row(5).textContent).toContain('缺少 character.json');
     fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
     expect(install).toHaveBeenLastCalledWith([{ index: 0, replace: false }, { index: 1, replace: true }]);
@@ -501,11 +501,11 @@ describe('the character page', () => {
   it('exports a character from 角色管理 and says where it went and what it left out', async () => {
     const roster = await bridge.character.list();
     const other = roster.find((c) => !c.active)!;
-    const exported = vi.spyOn(bridge.character, 'exportPackage').mockResolvedValue({ ok: true, file: '/Users/demo/Downloads/x.endfield-character', stripped: 2 });
+    const exported = vi.spyOn(bridge.character, 'exportPackage').mockResolvedValue({ ok: true, file: '/Users/demo/Downloads/x.acchar', stripped: 2 });
     const pane = await openManage();
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: `导出 ${other.name}` })));
     expect(exported).toHaveBeenCalledWith(other.id);
-    await waitFor(() => expect(document.body.textContent).toContain('已导出到 /Users/demo/Downloads/x.endfield-character，本机导入的 2 套外观没有导出'));
+    await waitFor(() => expect(document.body.textContent).toContain('已导出到 /Users/demo/Downloads/x.acchar，本机导入的 2 套外观没有导出'));
   });
 
   it('reads her actions again once her own package was replaced under the same id', async () => {

@@ -3276,7 +3276,7 @@ class LocalMotionsTest(SpatialCase):
             encoding="utf-8")  # her way down: she flies only with one
         path = self.pack / "presentation.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
-        doc["animation"]["data"].append({"file": "motion-graph.json"})
+        doc["animation"]["data"].append({"file": "animation/motion-graph.json"})
         path.write_text(json.dumps(doc), encoding="utf-8")
         self.start(enter=False)
         self.directed()
@@ -3326,7 +3326,7 @@ class LocalMotionsTest(SpatialCase):
             encoding="utf-8")
         path = self.pack / "presentation.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
-        doc["animation"]["data"].append({"file": "motion-graph.json"})
+        doc["animation"]["data"].append({"file": "animation/motion-graph.json"})
         path.write_text(json.dumps(doc), encoding="utf-8")
         written = traced(self.spatial)
         self.start(enter=False)
@@ -3470,6 +3470,7 @@ def think_pack(root, clips=THINK):
     def motion_map(m):
         m["clips"].update({name: row[2] for name, row in clips.items()})
         m["events"]["session.thinking"]["pool"] = [{"clip": "think1_start"}]
+    edit("presentation.json", lambda d: d.update(id="think"))
     edit("actor/manifest.json", lambda d: d["clips"].extend(
         {"name": n, "length": r[0], "loop": r[1]} for n, r in clips.items()))
     edit("animation/palette-contract.json", lambda d: d["clips"].extend(

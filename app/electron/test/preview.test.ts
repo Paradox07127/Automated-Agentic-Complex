@@ -64,7 +64,7 @@ class FakePresenter {
   }
 }
 
-const selection = (o: Partial<PreviewSelection> = {}): PreviewSelection => ({ bundle: '/lib/si/runtime/bundle.json',
+const selection = (o: Partial<PreviewSelection> = {}): PreviewSelection => ({ package: '/lib/packages/si/1.0.0.acchar', overlay: null,
   character: 'si', clip: null, expression: null, rate: 1, appearance: null, request: 0, modSettings: null, loop: false, ...o });
 
 function session(firstFrameTimeout = 5000, releaseAfter = 5000) {
@@ -82,7 +82,7 @@ test('a load connects, sends the selection and resolves once its first frame is 
   let live = false;
   const loaded = s.load(selection({ clip: 'wave', appearance: 'summer', loop: true })).then(() => { live = true; });
   assert.equal(transport.connections.length, 1);
-  assert.deepEqual(transport.sent, [{ op: 'view', turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame: [0, 0, 1, 1] }, { op: 'load', bundle: '/lib/si/runtime/bundle.json',
+  assert.deepEqual(transport.sent, [{ op: 'view', turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame: [0, 0, 1, 1] }, { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null,
     character: 'si', rate: 1, load_id: 1, clip: 'wave', appearance: 'summer', loop: true }]);
   transport.emit({ event: 'loaded', load_id: 1, character: 'si', clip: 'wave' });
   transport.emit({ event: 'frame', load_id: 0 }, 'old', 7);
@@ -99,7 +99,7 @@ test('a load connects, sends the selection and resolves once its first frame is 
   assert.equal(transport.ops().filter((o) => o === 'load').length, 1);
   // A new revision of the same action plays it again on the same connection.
   s.load(selection({ clip: 'wave', appearance: 'summer', loop: true, request: 2 })).catch(() => {});
-  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si',
+  assert.deepEqual(transport.sent.at(-1), { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si',
     rate: 1, load_id: 2, clip: 'wave', appearance: 'summer', loop: true });
   assert.equal(transport.connections.length, 1);
   s.disconnect();
@@ -190,7 +190,7 @@ test('off screen past releaseAfter it ends the connection; the next load connect
   assert.deepEqual(transport.sent.at(-1), { op: 'pause' }, 'nothing to resume on an ended connection');
   const again = s.load(selection({ clip: 'wave' }));
   assert.equal(transport.connections.length, 2);
-  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si',
+  assert.deepEqual(transport.sent.at(-1), { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si',
     rate: 1, load_id: 2 }, 'her idle, not the drawn one-shot');
   transport.emit({ event: 'frame', load_id: 2 }, 'surface-b', 1);
   presenter.finish();
@@ -349,7 +349,7 @@ test('a load answers for its own frame only: the load it replaced is rejected, n
 });
 
 test('a rebuild for new render arguments or output does not replay a drawn one-shot; a loop keeps looping; after a sequence it is her idle', async () => {
-  const load = (m: Message) => ({ op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si', rate: 1, ...m });
+  const load = (m: Message) => ({ op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si', rate: 1, ...m });
   {
     const { s, transport, presenter } = session();
     // Rebuilt before its first frame, the clip still plays.
@@ -454,7 +454,7 @@ test('view sends the op and keeps it: a new connection gets it again with every 
   assert.equal(transport.connections.length, 0, 'no connection before a load');
   s.load(selection()).catch(() => {});
   assert.deepEqual(transport.sent, [{ op: 'view', turn: 30, tilt: 10, zoom: 0.5, pan: [0.1, -0.2], frame: [0.25, 0, 0.5, 1] },
-    { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si', rate: 1, load_id: 1 }]);
+    { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si', rate: 1, load_id: 1 }]);
   const later = { turn: -725.5, tilt: -80, zoom: 1.6, pan: [0, 0.4] as [number, number], frame: [0.3, 0.1, 0.4, 0.9] as [number, number, number, number] };
   s.view(later);
   assert.deepEqual(transport.sent.at(-1), { op: 'view', ...later });
@@ -464,7 +464,7 @@ test('view sends the op and keeps it: a new connection gets it again with every 
   transport.emit({ event: 'disconnected' });
   s.load(selection()).catch(() => {});
   assert.equal(transport.connections.length, 2);
-  assert.deepEqual(transport.sent.slice(-2), [{ op: 'view', ...later }, { op: 'load', bundle: '/lib/si/runtime/bundle.json',
+  assert.deepEqual(transport.sent.slice(-2), [{ op: 'view', ...later }, { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null,
     character: 'si', rate: 1, load_id: 3 }]);
   s.disconnect();
 });
@@ -479,7 +479,7 @@ test('a session no view was asked of resets a reused service to the default view
   s.disconnect();
 });
 
-const STAGE_LOAD = { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si', rate: 1, clip: 'A_dance', stage: true,
+const STAGE_LOAD = { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si', rate: 1, clip: 'A_dance', stage: true,
   action: 'mmd_a' };
 
 test('a stage load carries stage and action and stands at 0 s paused; control reaches the service and positions of the current load the page', () => {
@@ -512,7 +512,7 @@ test('a non-stage load, an error or the service going away ends the stage: null 
   transport.emit({ event: 'position', load_id: 1, t: 1, duration: 12.5, playing: true });
   s.load(selection({ clip: 'wave' })).catch(() => {});
   assert.deepEqual(positions, [{ t: 1, duration: 12.5, playing: true, action: 'mmd_a' }, null]);
-  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si', rate: 1,
+  assert.deepEqual(transport.sent.at(-1), { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si', rate: 1,
     load_id: 2, clip: 'wave' });
   s.control({ op: 'pause' });
   s.control({ op: 'seek', at: 1 });
@@ -557,7 +557,7 @@ class FakeView implements PreviewView {
   control(c: StageControl): void { this.controls.push(c); }
 }
 
-const library: MotionLibrary = { bundle: '/b.json', character: 'si',
+const library: MotionLibrary = { package: '/b.acchar', overlay: null, character: 'si',
   clips: [{ clip: 'A_idle', actionID: null }, { clip: 'A_wave', actionID: 'wave' }, { clip: 'A_wave2', actionID: 'wave' }] };
 
 test('the controller passes a view to the window preview', () => {
@@ -591,8 +591,8 @@ test('show plays the first clip of the action as the current character, idle wit
   character = 'si';
   assert.equal(await c.show(rect, 'wave', true, 4), true);
   assert.equal(await c.show(rect, null, true, 5), true);
-  assert.deepEqual(view.loads.map((s) => [s.clip, s.loop, s.request, s.appearance, s.bundle]),
-    [['A_wave', true, 4, 'summer', '/b.json'], [null, false, 5, 'summer', '/b.json']]);
+  assert.deepEqual(view.loads.map((s) => [s.clip, s.loop, s.request, s.appearance, s.package]),
+    [['A_wave', true, 4, 'summer', '/b.acchar'], [null, false, 5, 'summer', '/b.acchar']]);
   assert.equal(reads, 1, 'read once per character');
   await assert.rejects(c.show(rect, 'jump', false, 6), new BridgeFailure('failed', '这个动作不能单独预览'));
   assert.equal(reads, 2, 'a missing action reads the library again');
@@ -644,17 +644,17 @@ test('a library read that fails after a hide is not kept: the next show of her r
   assert.equal(reads, 2);
 });
 
-test('a package change (an outfit import restarts her) drops the read library: the next show plays the new bundle', async () => {
+test('a package change (an outfit import restarts her) drops the read library: the next show plays the new package', async () => {
   const view = new FakeView();
   let current = library, appearance = 'summer', reads = 0;
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance }), library: async () => { reads += 1; return current; } });
   const rect = { x: 0, y: 0, w: 300, h: 400 };
   await c.show(rect, null, false, 0);
-  current = { ...library, bundle: '/b2.json' };
+  current = { ...library, package: '/b2.acchar' };
   c.packagesChanged();
   appearance = 'imported';
   await c.show(rect, null, false, 0);
-  assert.deepEqual(view.loads.map((s) => [s.bundle, s.appearance]), [['/b.json', 'summer'], ['/b2.json', 'imported']]);
+  assert.deepEqual(view.loads.map((s) => [s.package, s.appearance]), [['/b.acchar', 'summer'], ['/b2.acchar', 'imported']]);
   assert.equal(reads, 2);
 });
 
@@ -699,9 +699,9 @@ test('the show a settings save brings answers the page: a failed load rejects it
 test('a selection with render arguments and an output sends them as render_args and output; one without sends neither', async () => {
   const { s, transport } = session();
   s.load(selection()).catch(() => {});
-  assert.deepEqual(Object.keys(transport.sent.at(-1)!).sort(), ['bundle', 'character', 'load_id', 'op', 'rate']);
+  assert.deepEqual(Object.keys(transport.sent.at(-1)!).sort(), ['character', 'load_id', 'op', 'overlay', 'package', 'rate']);
   s.load(selection({ renderArgs: ['--agentic-complex-ssaa', '1'], output: [720, 864] })).catch(() => {});
-  assert.deepEqual(transport.sent.at(-1), { op: 'load', bundle: '/lib/si/runtime/bundle.json', character: 'si', rate: 1,
+  assert.deepEqual(transport.sent.at(-1), { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si', rate: 1,
     load_id: 2, render_args: ['--agentic-complex-ssaa', '1'], output: [720, 864] });
   // Another output is another selection.
   s.load(selection({ renderArgs: ['--agentic-complex-ssaa', '1'], output: [960, 1152] })).catch(() => {});
@@ -754,7 +754,7 @@ test('a controller without render arguments or mod settings sends a selection wi
   const view = new FakeView();
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
   await c.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 0);
-  assert.deepEqual(view.loads, [{ bundle: '/b.json', character: 'si', clip: null, expression: null, rate: 1,
+  assert.deepEqual(view.loads, [{ package: '/b.acchar', overlay: null, character: 'si', clip: null, expression: null, rate: 1,
     appearance: null, request: 0, modSettings: null, loop: false }]);
 });
 

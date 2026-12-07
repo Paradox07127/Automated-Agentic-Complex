@@ -9,8 +9,8 @@ import { chainFailure, reasonText } from './chainReasons';
 /** The last check's verdict, or why the last check or apply failed. */
 export type ChainOutcome = { check: ChainCheck } | { failed: string; problems: ChainProblem[] };
 
-/** `sha` is the installed pack's character.json sha256 the graph was read from; `onApplied` reads the rebuilt pack again. */
-export function useChainEdit(character: string, sha: string | undefined, toast: Toast, onApplied: () => void) {
+/** `packageKey` is the `package_key` of the pack the graph was read from; `onApplied` reads the rebuilt pack again. */
+export function useChainEdit(character: string, packageKey: string | undefined, toast: Toast, onApplied: () => void) {
   const [editing, setEditing] = useState(false);
   const [edits, setEdits] = useState<ChainEdit[]>([]);
   // The pack the edits were made against.
@@ -19,13 +19,13 @@ export function useChainEdit(character: string, sha: string | undefined, toast: 
   const [busy, setBusy] = useState<'check' | 'apply' | null>(null);
   const problems = !outcome ? [] : 'check' in outcome ? outcome.check.problems : outcome.problems;
   const change = (next: ChainEdit[]) => {
-    if (edits.length === 0) setPinned(sha);
+    if (edits.length === 0) setPinned(packageKey);
     setEdits(next);
     setOutcome(null);
   };
   // Said when the graph was read again from another pack since the first edit: its positions may no longer be the ones edited.
-  const stale = edits.length > 0 && pinned !== sha ? i18next.t('motions:chainEdit.stale') : null;
-  const proposal = (): ChainProposal => ({ schema: 'endfield-motion-chain-proposal/v1', character, package_sha256: pinned ?? '', edits });
+  const stale = edits.length > 0 && pinned !== packageKey ? i18next.t('motions:chainEdit.stale') : null;
+  const proposal = (): ChainProposal => ({ schema: 'endfield-motion-chain-proposal/v1', character, package_key: pinned ?? '', edits });
   const failed = (e: unknown) => {
     const f = chainFailure(e);
     setOutcome({ failed: f.text, problems: f.problems });
@@ -36,7 +36,7 @@ export function useChainEdit(character: string, sha: string | undefined, toast: 
     edits,
     outcome,
     busy,
-    hasSha: !!sha,
+    hasKey: !!packageKey,
     /** Why the edits cannot be checked or applied against the pack read now; null when they can. */
     stale,
     toggle: () => setEditing((on) => !on),

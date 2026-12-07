@@ -345,7 +345,7 @@ export interface Resources {
       "mocapVideo": "选择用于动作捕捉的视频文件",
       "video": "视频",
       "runtime": "选择角色运行时的可执行文件",
-      "package": "选择 .endfield-character 角色包、包含 character.json 的目录，或角色目录里的 character.json",
+      "package": "选择 .acchar 角色包",
       "packageFilter": "角色包"
     },
     "capture": {
@@ -378,7 +378,7 @@ export interface Resources {
       "chooseBgmMessage": "可选：和动作一起播放的音频；取消则不带背景音乐导入",
       "cleanupUnconfirmed": "后台未连接或未确认清理结果",
       "importPacks": "导入角色",
-      "importPacksMessage": "选择 .endfield-character 角色包、角色目录里的 character.json、包含 character.json 的目录，或存放多个角色的文件夹；支持多选",
+      "importPacksMessage": "选择 .acchar 角色包，或存放多个角色包的文件夹；支持多选",
       "noPacks": "所选位置没有角色包",
       "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
       "importFailed": "角色包导入失败：{{error}}",
@@ -4589,7 +4589,7 @@ export interface Resources {
       "noPlay": "当前版本暂不支持于桌面播放",
       "noSequence": "当前版本渲染器暂不支持预览动作链",
       "noLive": "实时预览未开启",
-      "noSha": "无法获取当前角色包版本校验值，无法检查或应用",
+      "noPackageKey": "无法读取当前角色包的版本，无法检查或应用",
       "groupsFail": {
         "not_current": "非当前加载角色",
         "motion_graph_missing": "该角色包未包含动作图"

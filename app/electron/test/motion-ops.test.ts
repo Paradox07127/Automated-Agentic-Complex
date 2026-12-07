@@ -313,7 +313,7 @@ test('avatar.playChain: not listed is not_implemented; a renderer coming back is
   }
 });
 
-const PROPOSAL = { schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_sha256: '0123456789abcdef'.repeat(4),
+const PROPOSAL = { schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: 'si@1.2.42#1733550000000000000',
   edits: [{ op: 'set', clip: 'A_think_loop', hold: 3 }, { op: 'insert', chain: 'A_think_start', index: 1, clip: 'A_nod' }] };
 const CHECKED = { ok: false, problems: [{ edit: 1, reason: 'unknown_clip:A_nod' }],
   graph_changes: { chains_added: [], chains_removed: [], chains_changed: [] } };
@@ -361,8 +361,8 @@ test('avatar.motionChain.*: the tool failure line is the code, a bad proposal is
     assert.deepEqual(await f.call('avatar.motionChain.apply', PROPOSAL), err('internal', 'motion_tool printed no result: {"ok": tr'));
     reply = { last: '{"ok": false}', status: 0, stderr: '' };
     assert.deepEqual(await f.call('avatar.motionChain.apply', PROPOSAL), err('internal', 'motion_tool printed no result: {"ok": false}'));
-    const detail = '{schema, character, package_sha256, edits: 1+ of set, replace, insert or blend}';
-    for (const value of [undefined, { ...PROPOSAL, edits: [] }, { ...PROPOSAL, package_sha256: 'ABC' },
+    const detail = '{schema, character, package_key, edits: 1+ of set, replace, insert or blend}';
+    for (const value of [undefined, { ...PROPOSAL, edits: [] }, { ...PROPOSAL, package_key: '' },
       { ...PROPOSAL, edits: [{ op: 'set', clip: 'a' }] }, { ...PROPOSAL, edits: [{ op: 'insert', chain: 'a', index: 0, clip: 'b' }] },
       { ...PROPOSAL, edits: [{ op: 'blend', clip: 'a', seconds: 3 }] }, { ...PROPOSAL, extra: true }]) {
       assert.deepEqual(await f.call('avatar.motionChain.check', value), err('invalid_args', detail));

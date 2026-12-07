@@ -232,8 +232,8 @@ const batchImport = <T>(ops: Pick<CharacterOps, 'importPackage'>, request: Packa
   (ops.importPackage as unknown as (request: PackageImportRequest) => Promise<T>)(request);
 
 /** Opens the picker (files, folders or both; with the `filesOrFolderPicker` capability off a folder when `folder`, else files)
- *  and checks each package found: a picked package, and in any other folder each `.endfield-character` and each folder with
- *  character.json directly in it. Nothing is written. */
+ *  and checks each package found: a picked package file, and in a picked folder each `.acchar` directly in it. Nothing is
+ *  written. */
 export const checkPackages = (ops: Pick<CharacterOps, 'importPackage'>, folder: boolean): Promise<PackageCheckResult> =>
   batchImport(ops, { step: 'check', folder });
 

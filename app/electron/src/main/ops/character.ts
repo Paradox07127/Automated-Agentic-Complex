@@ -2,8 +2,7 @@
 // config.json, package import, motion, MMD and outfit import, the shared MMD library's list and its bake into the current
 // character, her expressions; `motion.tryGenerate`; `voice.importPack`. The previews are not here.
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
-import { lstat, readdir } from 'node:fs/promises';
+import { mkdirSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
@@ -30,9 +29,8 @@ import type { LivePosePayload } from '../renderer/link.ts';
 import { saveLastAppearance } from '../placement/store.ts';
 import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
-import {
-  type CatalogEntry, containedPackagePath, containedRealPath, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readJsonObject,
-} from '../catalog.ts';
+import { type CatalogEntry, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readEntryJson } from '../catalog.ts';
+import type { CharacterPackage } from '../character-package.ts';
 import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, reloadAvatar } from './holding.ts';
@@ -207,21 +205,6 @@ async function currentCharacter(ctx: OpsContext): Promise<string | null> {
   return ctx.switcher?.current ?? null;
 }
 
-/** The logical bytes of every file under a package directory; `changed` when a file went away during the scan. */
-async function measurePackage(dir: string): Promise<{ bytes: number; changed: boolean }> {
-  let bytes = 0, changed = false;
-  for (const e of await readdir(dir, { recursive: true, withFileTypes: true })) {
-    if (!e.isFile()) continue;
-    const st = await lstat(join(e.parentPath, e.name)).catch((error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      throw error;
-    });
-    if (st?.isFile() === true) bytes += st.size;
-    else changed = true;
-  }
-  return { bytes, changed };
-}
-
 /** The directory of the library's `current.json`, which the tools take as `--library`. */
 function libraryDir(ctx: OpsContext): string {
   if (!ctx.library?.catalog) throw new MotionFailureError({ reason: 'internal', detail: i18n.t('appMain:shared.noLibraryDir') });
@@ -229,9 +212,9 @@ function libraryDir(ctx: OpsContext): string {
 }
 
 /** The current character's appearances and the layers of the one she wears, as the renderer
- *  reported them, an imported appearance with the warnings of its import report in the package at `pkg`; nothing while it
+ *  reported them, an imported appearance with the warnings of its import report in `pkg`; nothing while it
  *  shows another character. */
-function looksOf(ctx: OpsContext, id: string, pkg: string): Record<string, unknown> {
+function looksOf(ctx: OpsContext, id: string, pkg: CharacterPackage): Record<string, unknown> {
   const avatar = ctx.avatar;
   if (!avatar || avatar.currentCharacter !== id) return {};
   const worn = avatar.currentAppearance;
@@ -242,38 +225,34 @@ function looksOf(ctx: OpsContext, id: string, pkg: string): Record<string, unkno
   return { appearances, ...(layers.length > 0 ? { layers } : {}) };
 }
 
-/** `warnings` of import_outfit's report on appearance `id` in the package at `pkg`; throws when it cannot be read. */
-function importWarnings(pkg: string, id: string): string[] {
-  const warnings = readJsonObject(containedPackagePath(pkg, `provenance/outfit-${id}.json`)).warnings;
+/** `warnings` of import_outfit's report on appearance `id` in `pkg`; throws when it cannot be read. */
+function importWarnings(pkg: CharacterPackage, id: string): string[] {
+  const warnings = readEntryJson(pkg, `provenance/outfit-${id}.json`).warnings;
   if (!Array.isArray(warnings) || !warnings.every((w) => typeof w === 'string')) throw new Error(`bad_outfit_report: ${id}`);
   return warnings;
 }
 
-/** Resolves `kind` art inside `pkgDir` from a parsed `character.json` object; null when absent or escaping. */
-function resolveArtFile(pkgDir: string, definition: Record<string, unknown>, kind: ArtKind): string | null {
+/** The entry of `kind` art in `pkg` from its parsed `character.json` object; null when it has none. */
+function artEntry(pkg: CharacterPackage, definition: Record<string, unknown>, kind: ArtKind): string | null {
+  const ref = artReference(definition, kind);
+  return ref !== null && pkg.has(ref.file) ? ref.file : null;
+}
+
+/** The bytes behind `characters/<id>/<kind>.png`, read from her package; null for an unknown id or a missing or refused entry. */
+export function characterArt(catalog: string, id: string, kind: ArtKind): Buffer | null {
   try {
-    const ref = artReference(definition, kind);
-    return ref === null ? null : containedPackagePath(pkgDir, ref.file);
+    const character = loadCatalogCharacter(catalog, id);
+    const entry = character === null ? null : artEntry(character.package, character.json, kind);
+    return entry === null ? null : character!.package.read(entry);
   } catch {
     return null;
   }
 }
 
-/** The package file behind `characters/<id>/<kind>.png`: a reference inside the package with no symbolic link on the way;
- *  null for an unknown id or a missing or refused file. */
-export function characterArt(catalog: string, id: string, kind: ArtKind): string | null {
-  try {
-    const character = loadCatalogCharacter(catalog, id, { strictSymlinks: true });
-    return character === null ? null : resolveArtFile(character.pkgDir, character.json, kind);
-  } catch {
-    return null;
-  }
-}
-
-/** The package's presentation document for id (from its native bundle) and the document's path in the package; null for a package
+/** The package's presentation document for id (from its native bundle) and the document's entry name; null for a package
  *  without a native bundle or one that does not list id. */
-function presentationOf(root: string, def: Record<string, unknown>, id: string): { file: string; doc: Record<string, unknown> } | null {
-  const read = (file: string) => readJsonObject(containedRealPath(root, file));
+function presentationOf(pkg: CharacterPackage, def: Record<string, unknown>, id: string): { file: string; doc: Record<string, unknown> } | null {
+  const read = (file: string) => readEntryJson(pkg, file);
   const render = isObject(def.components) ? def.components.render : undefined;
   const bundleFile = isObject(render) ? fileOf(render.native_bundle) : null;
   if (bundleFile === null) return null;
@@ -287,24 +266,24 @@ function presentationOf(root: string, def: Record<string, unknown>, id: string):
 const fileOf = (ref: unknown) => (isObject(ref) && typeof ref.file === 'string' ? ref.file : null);
 
 /** Whether the presentation document lists `interaction/stage.json` (the showcase the renderer draws in fullscreen). */
-function hasStage(root: string, def: Record<string, unknown>, id: string): boolean {
-  const interaction = presentationOf(root, def, id)?.doc.interaction;
+function hasStage(pkg: CharacterPackage, def: Record<string, unknown>, id: string): boolean {
+  const interaction = presentationOf(pkg, def, id)?.doc.interaction;
   return isObject(interaction) && Array.isArray(interaction.data) && interaction.data.some((d: unknown) => fileOf(d) === 'stage.json');
 }
 
 /** The emotion poses of the package's `animation/expression-availability.json` (beside its presentation document) that her face can show, as
  *  `{id: pose name, name: its emotion key}` in its order; none for a package without a native bundle or the file, or an id the catalog does not list. */
 function packageExpressions(catalog: string, id: string): { id: string; name: string }[] {
-  const character = loadCatalogCharacter(catalog, id, { realpath: true });
+  const character = loadCatalogCharacter(catalog, id);
   if (character === null) return [];
-  const { pkgDir: root, json: def } = character;
-  const presentation = presentationOf(root, def, id);
+  const { package: pkg, json: def } = character;
+  const presentation = presentationOf(pkg, def, id);
   if (presentation === null) return [];
   const animation = presentation.doc.animation;
   const data = isObject(animation) && Array.isArray(animation.data) ? animation.data : [];
   const ref = fileOf(data.find((d: unknown) => fileOf(d) === 'expression-availability.json'));
   if (ref === null) return [];
-  const poses = readJsonObject(containedRealPath(root, posix.join(posix.dirname(presentation.file), 'animation', ref))).poses;
+  const poses = readEntryJson(pkg, posix.join(posix.dirname(presentation.file), 'animation', ref)).poses;
   return (Array.isArray(poses) ? poses : []).flatMap((p: unknown) => {
     if (!isObject(p) || p.adaptable !== true || typeof p.name !== 'string') return [];
     const at = p.name.indexOf(EMOTION);
@@ -353,14 +332,14 @@ function catalogEntries(catalog: string): CatalogEntry[] | null {
   try { return readCatalogDocument(catalog).entries; } catch { return null; }
 }
 
-/** Whether character_tool's error exit still left the catalog in the operation's target state: `id`'s definition differs
- *  from `before` and is there for an install (each publishes a new definition path), gone for a removal. Syncing the
+/** Whether character_tool's error exit still left the catalog in the operation's target state: `id`'s package differs
+ *  from `before` and is there for an install (each places a package file under a new name), gone for a removal. Syncing the
  *  catalog's directory can fail after the catalog was replaced. */
 function publishedDespiteError(catalog: string, reply: ToolResult, before: CatalogEntry[] | null, id: string, removal: boolean): boolean {
   const now = reply.status === 2 && before !== null ? catalogEntries(catalog) : null;
   if (now === null) return false;
-  const row = now.find((entry) => entry.id === id)?.definition;
-  return row !== before!.find((entry) => entry.id === id)?.definition && (row === undefined) === removal;
+  const row = now.find((entry) => entry.id === id)?.package;
+  return row !== before!.find((entry) => entry.id === id)?.package && (row === undefined) === removal;
 }
 
 /** character_tool's failure: its last stderr line `<code>[: <detail>]` (protocol/errors/README.md), else `internal_error` with
@@ -473,28 +452,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   const liveStops = new Map<string, number>();
   /** The last package check, until its install or the next check. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
-  type Damage = { definition: string };
+  type Damage = { package: string };
   let damaged = new Map<string, Damage>();
   let checkingDamage: Promise<Map<string, Damage>> | null = null;
-  /** Package sizes by catalog revision and definition: an install, even at the same path, changes the revision. */
-  const packageSizes = new Map<string, Promise<number>>();
-
-  /** `dir`'s size, shared by the reads of one published definition (`key`). A scan that saw a file go away is measured again
-   *  at the next read. */
-  function packageBytes(dir: string, key: string): Promise<number> {
-    const cached = packageSizes.get(key);
-    if (cached !== undefined) return cached;
-    const forget = () => { if (packageSizes.get(key) === measured) packageSizes.delete(key); };
-    const measured: Promise<number> = measurePackage(dir).then(({ bytes, changed }) => {
-      if (changed) forget();
-      return bytes;
-    }, (error: unknown) => {
-      forget();
-      throw error;
-    });
-    packageSizes.set(key, measured);
-    return measured;
-  }
 
   /** A single probe for concurrent roster reads. Keeps the CLI's recovery decision separate from art/preview availability. */
   function scanDamage(catalog: string): Promise<Map<string, Damage>> {
@@ -502,8 +462,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (basename(catalog) !== 'current.json' || typeof ctx.library?.runTool !== 'function') return Promise.resolve(new Map());
     checkingDamage = ctx.library.runTool('character_tool.py', ['damage', '--library', dirname(catalog)]).then((reply) => {
       if (reply.status !== 0) throw new ToolError(reply.stderr);
-      const rows = JSON.parse(reply.last) as { id: string; definition: string }[];
-      return new Map(rows.map((row) => [row.id, { definition: row.definition }]));
+      const rows = JSON.parse(reply.last) as { id: string; package: string }[];
+      return new Map(rows.map((row) => [row.id, { package: row.package }]));
     }).finally(() => { checkingDamage = null; });
     return checkingDamage;
   }
@@ -591,7 +551,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   async function checkPackages(library: string, folder: boolean): Promise<unknown> {
     const paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importPacks'),
       message: i18n.t('appMain:character.importPacksMessage'),
-      extensions: ['endfield-character', 'json'],
+      extensions: ['acchar'],
       folder });
     if (paths.length === 0) return { ok: false, reason: 'cancelled' };
     try {
@@ -713,9 +673,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const current = await currentCharacter(ctx);
       try {
         const doc = readCatalogDocument(catalog);
-        const sizeKey = (entry: CatalogEntry) => JSON.stringify([catalog, doc.revision, entry.definition]);
-        const published = new Set(doc.entries.map(sizeKey));
-        for (const key of packageSizes.keys()) if (!published.has(key)) packageSizes.delete(key);
         // Without the scan, a row that cannot be read is listed as the scan would list it.
         let scanFailed = false;
         damaged = doc.entries.length === 0 ? new Map() : await scanDamage(catalog).catch((e: unknown) => {
@@ -726,45 +683,39 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const damagedEntry = (entry: CatalogEntry) => {
           let listed = characterEntry({ id: entry.id }, entry.id, false);
           try {
-            listed = characterEntry(readCatalogEntry(doc.root, entry, { strictSymlinks: true }).json, entry.id, false);
+            listed = characterEntry(readCatalogEntry(doc.root, entry).json, entry.id, false);
           } catch { /* the unrecoverable label is still named by the catalog ID */ }
           return { ...listed, damaged: true };
         };
-        const realRoot = realpathSync(dirname(catalog));
-        return await Promise.all(doc.entries.map(async (entry) => {
-          if (damaged.get(entry.id)?.definition === entry.definition) return damagedEntry(entry);
+        return doc.entries.map((entry) => {
+          if (damaged.get(entry.id)?.package === entry.package) return damagedEntry(entry);
           let read: ReturnType<typeof readCatalogEntry>;
           try {
-            read = readCatalogEntry(doc.root, entry, { onEscape: () => new Error('missing_or_escaping_file') });
+            read = readCatalogEntry(doc.root, entry);
           } catch (e) {
             if (scanFailed) return damagedEntry(entry);
             throw e;
           }
-          const { pkgDir: defDir, json: parsed } = read;
+          const { package: pkg, json: parsed } = read;
           const active = entry.id === current;
-          let pkgDir: string | null = null;
-          try {
-            pkgDir = dirname(containedPackagePath(realRoot, entry.definition));
-          } catch { /* symlink or escaping path: no art served */ }
           // A missing head or portrait is left out.
-          const art = pkgDir === null ? {}
-            : Object.fromEntries((['head', 'portrait'] as const).filter((kind) => resolveArtFile(pkgDir, parsed, kind) !== null)
-              .map((kind) => [kind, `${SCHEME}://${HOST}/characters/${entry.id}/${kind}.png`]));
+          const art = Object.fromEntries((['head', 'portrait'] as const).filter((kind) => artEntry(pkg, parsed, kind) !== null)
+            .map((kind) => [kind, `${SCHEME}://${HOST}/characters/${entry.id}/${kind}.png`]));
           // character_library.py `view()`'s version: the package's character.json `version`.
           const { version } = parsed as { version?: unknown };
           let stage = false;
           try {
-            stage = pkgDir !== null && hasStage(pkgDir, parsed, entry.id);
+            stage = hasStage(pkg, parsed, entry.id);
           } catch { /* an unreadable bundle or presentation document: no showcase */ }
           const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art,
-            ...(pkgDir !== null && { bytes: await packageBytes(pkgDir, sizeKey(entry)) }) };
-          return active ? { ...listed, ...looksOf(ctx, entry.id, defDir) } : listed;
-        }));
+            bytes: pkg.bytes() };
+          return active ? { ...listed, ...looksOf(ctx, entry.id, pkg) } : listed;
+        });
       } catch (e) {
         throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
       }
     },
-    /** A package or a folder with character.json, installed with character_tool; agentd started on an empty library has no
+    /** A .acchar package file, installed with character_tool; agentd started on an empty library has no
      *  mouth, persona or state to switch, so it starts again on the new one. */
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
@@ -799,15 +750,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (typeof token !== 'string' || items === null) throw new BridgeFailure('bad_args', 'character.importPackage');
         return installPackages(catalog, token, items);
       }
-      const picked = await ctx.dialog.pickPackage();
-      if (picked === null) return { ok: false, reason: 'cancelled' };
-      // Windows's file panel cannot pick a folder: a package's character.json stands for it.
-      const source = basename(picked) === 'character.json' ? dirname(picked) : picked;
+      const source = await ctx.dialog.pickPackage();
+      if (source === null) return { ok: false, reason: 'cancelled' };
       const sw = ctx.switcher;
       const hold = sw?.hold();
       if (sw && !hold) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };
       try {
-        await imports(ctx).tracker.run('package', source.endsWith('.endfield-character') ? basename(source, '.endfield-character') : basename(source),
+        await imports(ctx).tracker.run('package', source.endsWith('.acchar') ? basename(source, '.acchar') : basename(source),
           async (progress) => {
             const before = catalogEntries(catalog);
             const reply = await ctx.library!.runTool('character_tool.py',
@@ -875,7 +824,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       try {
         const doc = readCatalogDocument(catalog);
         const selectedDamage = damaged.get(id);
-        const knownDamage = selectedDamage !== undefined && doc.entries.some((entry) => entry.id === id && entry.definition === selectedDamage.definition);
+        const knownDamage = selectedDamage !== undefined && doc.entries.some((entry) => entry.id === id && entry.package === selectedDamage.package);
         if (removingDamage !== knownDamage) return { ok: false, reason: 'invalid_package', detail: i18n.t('appMain:character.rescanBeforeRemove') };
         const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
         let current = others.length > 0 ? await currentCharacter(ctx) : null;
@@ -947,7 +896,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
       return { ok: true, ...(cleanup && { cleanup }), ...(cleanup && cleanup.stage !== 'complete' && { forgetFailed: cleanup.detail ?? cleanup.stage }) };
     },
-    /** Writes `id`'s package as a `.endfield-character` where the user chooses, without the appearances imported on this
+    /** Writes `id`'s package as a `.acchar` where the user chooses, without the appearances imported on this
      *  machine (`stripped` counts them); an existing file there is replaced only once the export has succeeded. */
     'character.exportPackage': async ([of]) => {
       const id = characterArg(of);
@@ -956,20 +905,20 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (!catalog) return { ok: false, reason: i18n.t('appMain:shared.noLibraryDir') };
       const missing = missingComponent(ctx);
       if (missing !== null) return { ok: false, reason: i18n.t('appMain:character.exportFailed', { error: missing }) };
-      const found = loadCatalogCharacter(catalog, id, { strictSymlinks: true });
+      const found = loadCatalogCharacter(catalog, id);
       if (found === null) return { ok: false, reason: 'unknown_character', detail: id };
       const version = typeof found.json.version === 'string' ? found.json.version : '';
-      const chosen = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${version}.endfield-character` });
+      const chosen = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${version}.acchar` });
       if (chosen === null) return { ok: false, reason: 'cancelled' };
-      const file = chosen.endsWith('.endfield-character') ? chosen : `${chosen}.endfield-character`;
+      const file = chosen.endsWith('.acchar') ? chosen : `${chosen}.acchar`;
       const sw = ctx.switcher;
       // An install over her package while the export reads it would delete files under it.
       if (sw && (sw.busy || sw.held)) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };
       // character_tool refuses an existing output, and a failed export must not cost the file already there.
-      const partial = join(dirname(file), `.${randomUUID()}.endfield-character`);
+      const partial = join(dirname(file), `.${randomUUID()}.acchar`);
       if (sw) sw.held = true;
       try {
-        const reply = await ctx.library!.runTool('character_tool.py', ['export', found.pkgDir, '--output', partial]);
+        const reply = await ctx.library!.runTool('character_tool.py', ['export', id, '--library', dirname(catalog), '--output', partial]);
         if (reply.status !== 0) {
           const failure = packageToolFailure(reply.stderr);
           return { ok: false, reason: failure.code, ...detailField(failure) };
